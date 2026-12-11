@@ -39,6 +39,13 @@ export type SocketFactory = (url: string, headers: Record<string, string>, handl
  * none may be hidden by falling back silently. `hostOutdated`: the host runs an older protocol; the socket stays open
  * for `OLDER_HOST_METHODS` alone, so the host can still be updated, and delivers no events.
  */
+/** How many heartbeats of silence end a connection. */
+export const SILENT_BEATS = 3.5
+/** With calls unanswered, silence this long makes the client ask the host whether it is still answering. */
+export const LATE_SILENCE_MS = 3000
+/** A ping unanswered this long means the host is busy: the connection is open, but nothing comes back. */
+export const LATE_PING_MS = 2000
+
 export type SocketState =
   'connecting' | 'ready' | 'closed' | 'rejected' | 'unsupported' | 'appOutdated' | 'hostOutdated'
 
@@ -76,6 +83,11 @@ export interface RuntimeSocketOptions {
   maxBackoffMs?: number
   connectTimeoutMs?: number
   heartbeatMs?: number
+  /**
+   * Told when the host stops answering while the connection stays open, and when it answers again: a host that is busy
+   * is not a host that is gone, and the views say so instead of showing it unreachable.
+   */
+  onLate?(late: boolean): void
   random?: () => number
   /** Calls sent and not yet answered before further ones wait here; the host's own limit by default. */
   maxInFlight?: number
@@ -127,6 +139,10 @@ export class RuntimeSocket {
   private timers = new Set<ReturnType<typeof setTimeout>>()
   private subscription: SocketSubscription | null = null
   private beat: ReturnType<typeof setInterval> | undefined
+  private lateWatch: ReturnType<typeof setInterval> | undefined
+  private probedAt = 0
+  /** The host has calls it has not answered and did not answer a ping either; the connection itself is open. */
+  late = false
   private lastHeard = 0
   private connectedAt = 0
   private suspended = false
@@ -271,6 +287,7 @@ export class RuntimeSocket {
         this.ready = false
         this.olderHost = false
         clearInterval(this.beat)
+        this.stopLateWatch()
         for (const [id, call] of this.pending) {
           this.pending.delete(id)
           call.reject(lost('Connection lost before the host answered'))
@@ -314,6 +331,51 @@ export class RuntimeSocket {
     }
   }
 
+  private setLate(late: boolean) {
+    if (this.late === late) return
+    this.late = late
+    this.options.onLate?.(late)
+  }
+
+  private stopLateWatch() {
+    clearInterval(this.lateWatch)
+    this.lateWatch = undefined
+    this.probedAt = 0
+    this.setLate(false)
+  }
+
+  /**
+   * While calls wait for answers, checks each second that the host still answers at all. A call may simply be long, so
+   * silence alone proves nothing: after `LATE_SILENCE_MS` without a frame the host is pinged, and only a ping left
+   * unanswered for `LATE_PING_MS` means it is not answering. Any frame clears it. Runs only while calls are in flight,
+   * so an idle phone's radio sleeps.
+   */
+  private watchLate() {
+    if (this.lateWatch) return
+    this.lateWatch = setInterval(() => {
+      const socket = this.socket
+      if (!socket || !this.ready || (!this.running.size && !this.late)) return this.stopLateWatch()
+      const now = Date.now()
+      if (this.probedAt && this.lastHeard >= this.probedAt) {
+        this.probedAt = 0
+        this.setLate(false)
+        if (!this.running.size) return this.stopLateWatch()
+      }
+      if (!this.probedAt) {
+        if (now - this.lastHeard < LATE_SILENCE_MS) return
+        this.probedAt = now
+        try {
+          socket.send(encodeSocketFrame({ t: 'ping' }))
+        } catch {
+          // A socket that cannot send is closing; its close ends the watch.
+        }
+        return
+      }
+      if (now - this.probedAt >= LATE_PING_MS) this.setLate(true)
+    }, 1000)
+    ;(this.lateWatch as { unref?: () => void }).unref?.()
+  }
+
   private startHeartbeat(socket: SocketLike) {
     const every = this.options.heartbeatMs ?? 25_000
     clearInterval(this.beat)
@@ -322,7 +384,9 @@ export class RuntimeSocket {
       // After a pause of this process, frames that arrived meanwhile are still unread: judge the host on the next beat.
       const late = Date.now() - lastBeat > every * 1.5
       lastBeat = Date.now()
-      if (!late && Date.now() - this.lastHeard > every * 2.5) {
+      // Three beats and a half of silence: a host held up by its own work for a minute keeps its connection (it is
+      // shown busy meanwhile), and a route that really died is still noticed within a little over that.
+      if (!late && Date.now() - this.lastHeard > every * SILENT_BEATS) {
         socket.close()
         return
       }
@@ -419,6 +483,7 @@ export class RuntimeSocket {
           },
         })
         this.running.add(mine)
+        this.watchLate()
         try {
           socket.send(
             encodeSocketFrame({
@@ -566,6 +631,7 @@ export class RuntimeSocket {
     for (const timer of this.timers) clearTimeout(timer)
     this.timers.clear()
     clearInterval(this.beat)
+    this.stopLateWatch()
     if (!socket) return
     this.socket = null
     this.ready = false
@@ -581,6 +647,7 @@ export class RuntimeSocket {
   close() {
     this.closed = true
     clearInterval(this.beat)
+    this.stopLateWatch()
     for (const timer of this.timers) clearTimeout(timer)
     this.timers.clear()
     const socket = this.socket

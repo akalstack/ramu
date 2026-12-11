@@ -1,6 +1,7 @@
 // Project / task / binding model. Every surface (editor, diff, terminal, agent)
 // takes its working directory from a RepositoryBinding, never from the repo root.
 import { branchForTitle, validBranchName, type BranchChoice } from '@ramu/shared/workspaceDefaults'
+import { StaleRead } from '../background/staleRead'
 import { forgetReadOnly } from '../agent/readOnlyThreads'
 import { scopeKey } from '../background/threadScopes'
 import { channelThreadKey, conversationThreadKey, keptThreadKey } from './channelThreads'
@@ -611,6 +612,21 @@ export class Workspace {
    * checkout has out. Several repositories go by the first in name order, as bindings do. Threads without a branch
    * (no project, a plain folder, a worktree still being set up) are absent.
    */
+  private readonly branchReads = new Map<string, StaleRead<string | null>>()
+
+  /**
+   * A checkout's branch, for the thread list. It is read again each time, so a switch shows at once; but `git` can take
+   * seconds on a busy host, and then the list gets the branch read last rather than wait.
+   */
+  private checkedOut(root: string): Promise<string | null> {
+    let read = this.branchReads.get(root)
+    if (!read) {
+      read = new StaleRead(() => gitCli.checkedOutBranch(root), { freshMs: 0, lateMs: 250 })
+      this.branchReads.set(root, read)
+    }
+    return read.get()
+  }
+
   async threadBranches(tasks: Task[]): Promise<Map<string, string>> {
     const worktreeBranches = new Map<string, string>()
     const rows = this.db
@@ -630,7 +646,7 @@ export class Workspace {
       await Promise.all(
         projectIds.map(async (projectId) => {
           const first = this.listRepositories(projectId)[0]
-          return [projectId, first ? await gitCli.checkedOutBranch(first.root) : null] as const
+          return [projectId, first ? await this.checkedOut(first.root) : null] as const
         }),
       ),
     )

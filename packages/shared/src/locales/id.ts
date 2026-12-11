@@ -4558,6 +4558,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Waiting for upload': 'Menunggu unggahan',
   'Waiting for upload · {0}': 'Menunggu unggahan · {0}',
   'Waiting for the upload to finish. It holds no agent slot.': 'Menunggu unggahan selesai. Tidak memakai slot agen.',
+  'Host busy · catching up': 'Host sibuk · menyusul',
+  'Host busy · catching up. This is what it last sent; it answers again by itself.':
+    'Host sibuk · menyusul. Ini yang terakhir dikirimnya; host akan merespons lagi dengan sendirinya.',
   'Room for agents': 'Ruang untuk agen',
   'The host sets this limit from its memory, cores and load.': 'Host menetapkan batas ini dari memori, core, dan bebannya.',
   'You chose this limit.': 'Kamu yang memilih batas ini.',

@@ -21,7 +21,7 @@ The phone asks separately during setup and has its own switch under **Settings â
 
 Two plain-text logs stay in Ramu's folder (`~/Library/Application Support/Ramu` on macOS, `~/.config/Ramu` on Linux):
 
-- `background.log`: what the background service prints, such as its address, connecting devices and pauses of five seconds or more.
+- `background.log`: what the background service prints, such as its address, connecting devices and each pause a window could notice, with the calls that were running and the call that held the service.
 - `desktop-errors.log`: each failed call from the desktop window, with time, method, host and error, never its content. It rotates at 2 MB.
 
 A service started with `ramu up` logs to the system log: `journalctl --user -u ramu` on Linux, Console on macOS.

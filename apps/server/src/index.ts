@@ -1554,7 +1554,7 @@ const pauser: PressurePauser | null =
   process.platform === 'win32'
     ? null
     : new PressurePauser({
-        pressure: () => resources.pressure(),
+        pressure: () => resources.pausePressure(),
         work: async () => {
           const holding = commandQueue.runningTasks()
           if (!holding.size) return []
@@ -4309,9 +4309,11 @@ const runningCalls = new RunningCalls()
 const socketOptions = {
   log: (message: string) => console.error(message),
   track: (method: string) => runningCalls.start(method),
+  held: (what: string, ms: number) => runningCalls.held(what, ms),
 }
 const responsiveness = watchResponsiveness(runningCalls, (message) => console.error(message))
 resources.responsiveness = () => responsiveness.summary()
+resources.servicePaused = () => responsiveness.sustained()
 const localSockets = serveSockets(runtime, localSocketHost, socketOptions)
 /** Any way a device can reach this host right now, beyond this computer. */
 function reachable() {

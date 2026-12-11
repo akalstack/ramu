@@ -20,6 +20,8 @@ import { readProcesses } from './resources'
 import { stopProcess } from '../ramuDaemons'
 
 const run = promisify(execFile)
+/** A list in progress this long is answered with the last one. */
+const LATE_MS = 1500
 const FRESH_MS = 1500
 const WEB_CACHE_MS = 15_000
 const STOP_WAIT_MS = 3000
@@ -311,12 +313,22 @@ export class ServerService {
   }
 
   async list(taskId?: string): Promise<ThreadServer[]> {
-    const all =
-      this.cached && Date.now() - this.cached.at < FRESH_MS
-        ? this.cached.value
-        : await (this.reading ??= this.read().finally(() => {
-            this.reading = null
-          }))
+    const last = this.cached
+    let all: ThreadServer[]
+    if (last && Date.now() - last.at < FRESH_MS) all = last.value
+    else {
+      const reading = (this.reading ??= this.read().finally(() => {
+        this.reading = null
+      }))
+      // Listing ports and processes takes seconds on a busy host. A window drawing its list gets the last one rather
+      // than wait; stopping and releasing clear it first, so they always act on a new one.
+      all = last
+        ? await Promise.race([
+            reading.catch(() => last.value),
+            new Promise<ThreadServer[]>((resolve) => setTimeout(() => resolve(last.value), LATE_MS).unref()),
+          ])
+        : await reading
+    }
     return taskId ? all.filter((server) => server.taskId === taskId) : all
   }
 

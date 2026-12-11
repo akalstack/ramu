@@ -1358,9 +1358,16 @@ function ChatView({
   // never lengthen the menu.
   const say_ = (text: string) => translate(shown.language, text)
   const hostName = computer?.name ?? tr('Host unavailable')
-  const hostStatus =
-    computer?.status === 'online' ? tr('Online') : computer?.status === 'connecting' ? tr('Connecting…') : tr('Offline')
-  const hostOnline = computer?.status === 'online'
+  const hostBusy = computer?.status === 'online' && !!computer.busy
+  const hostStatus = hostBusy
+    ? tr('Host busy · catching up')
+    : computer?.status === 'online'
+      ? tr('Online')
+      : computer?.status === 'connecting'
+        ? tr('Connecting…')
+        : tr('Offline')
+  // A busy host is named in the header like one that is not reachable, since work waits on it either way.
+  const hostOnline = computer?.status === 'online' && !hostBusy
   const submenus: Record<string, import('../../../components/Screen').HeaderMenuAction['submenu']> = {
     continue: { title: tr('Continue'), icon: 'arrow.triangle.branch' },
     more: { title: tr('Tools'), icon: 'wrench.and.screwdriver' },
@@ -1574,9 +1581,9 @@ function ChatView({
                   </T>
                   {hostOnline ? null : (
                     <>
-                      <ConnectionDot status={computer?.status ?? 'offline'} size={5} />
+                      <ConnectionDot status={hostBusy ? 'connecting' : (computer?.status ?? 'offline')} size={5} />
                       <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-                        {hostName}
+                        {hostBusy ? hostStatus : hostName}
                       </T>
                     </>
                   )}

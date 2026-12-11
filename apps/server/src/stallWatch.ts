@@ -9,6 +9,10 @@ const WINDOW = 20
 /** How finely the loop's delay is measured: finer wakes the process more often for little more to see. */
 const RESOLUTION_MS = 20
 
+/** A pause this long, in this many of the last minute's intervals, counts as the service being held up for good. */
+export const SUSTAINED_PAUSE_MS = 1000
+export const SUSTAINED_PAUSES = 3
+
 /** One interval of the main loop: how late it ran, in milliseconds, and the share of the time it was busy. */
 export type LoopSample = ServiceResponsiveness
 
@@ -53,6 +57,14 @@ export class LoopWindow {
     if (this.samples.length > this.size) this.samples.shift()
   }
 
+  /**
+   * Whether the service kept pausing: at least `SUSTAINED_PAUSES` of the last minute's intervals each held a pause
+   * of a second or more. One long pause is an accident; several in a minute is a host with more work than it takes.
+   */
+  sustained(): boolean {
+    return this.samples.filter((sample) => sample.maxMs >= SUSTAINED_PAUSE_MS).length >= SUSTAINED_PAUSES
+  }
+
   summary(): ServiceResponsiveness | null {
     if (!this.samples.length) return null
     const medians = this.samples.map((sample) => sample.p50Ms).sort((a, b) => a - b)
@@ -74,14 +86,14 @@ export class LoopWindow {
  * the slow ones that had just ended, so a window that waited can be traced to what held the service.
  */
 export function watchResponsiveness(
-  calls: Pick<RunningCalls, 'list' | 'endedSince'>,
+  calls: Pick<RunningCalls, 'list' | 'endedSince'> & Partial<Pick<RunningCalls, 'heldSince'>>,
   log: (message: string) => void,
   {
     now = Date.now,
     everyMs = EVERY_MS,
     monitor = nodeMonitor(RESOLUTION_MS),
   }: { now?: () => number; everyMs?: number; monitor?: LoopMonitor } = {},
-): { summary(): ServiceResponsiveness | null; stop(): void } {
+): { summary(): ServiceResponsiveness | null; sustained(): boolean; stop(): void } {
   const window = new LoopWindow()
   let last = now()
   const timer = setInterval(() => {
@@ -93,16 +105,19 @@ export function watchResponsiveness(
     if (sample.maxMs < PAUSE_MS) return
     const running = calls.list()
     const ended = calls.endedSince(since)
+    const holding = calls.heldSince?.(since) ?? []
     const pause =
       sample.maxMs >= LONG_PAUSE_MS ? `${(sample.maxMs / 1000).toFixed(1)} s` : `${Math.round(sample.maxMs)} ms`
     log(
       `The service paused for ${pause}. Calls running: ${running.length ? running.join(', ') : 'none'}.` +
-        (ended.length ? ` Slow calls that ended: ${ended.join(', ')}.` : ''),
+        (ended.length ? ` Slow calls that ended: ${ended.join(', ')}.` : '') +
+        (holding.length ? ` Held the service: ${holding.join(', ')}.` : ''),
     )
   }, everyMs)
   timer.unref()
   return {
     summary: () => window.summary(),
+    sustained: () => window.sustained(),
     stop: () => {
       clearInterval(timer)
       monitor.stop()
@@ -114,6 +129,7 @@ export function watchResponsiveness(
 export class RunningCalls {
   private readonly calls = new Map<number, { method: string; at: number }>()
   private ended: { method: string; ms: number; at: number }[] = []
+  private holds: { what: string; ms: number; at: number }[] = []
   private next = 0
 
   constructor(private readonly now: () => number = Date.now) {}
@@ -136,6 +152,24 @@ export class RunningCalls {
     return [...this.calls.values()]
       .slice(0, limit)
       .map((call) => `${call.method} (${((at - call.at) / 1000).toFixed(1)} s)`)
+  }
+
+  /**
+   * A call kept the service busy this long without letting anything else run. Unlike a call that only waited on a
+   * command, this is the pause itself, so it is what the log names as the cause.
+   */
+  held(what: string, ms: number): void {
+    if (ms < PAUSE_MS / 2) return
+    this.holds.push({ what: what.slice(0, 100), ms, at: this.now() })
+    if (this.holds.length > 20) this.holds.shift()
+  }
+
+  /** What kept the service busy since `at`, the longest first. */
+  heldSince(at: number): string[] {
+    return this.holds
+      .filter((hold) => hold.at >= at)
+      .sort((a, b) => b.ms - a.ms)
+      .map((hold) => `${hold.what} (${Math.round(hold.ms)} ms)`)
   }
 
   /** Calls that took long enough to be a pause and ended after `at`. */

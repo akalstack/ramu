@@ -55,7 +55,11 @@ export interface HostSocket {
   /** Asks the host for on-demand channels (see `hostSubscription.ts`) until the returned function is called. */
   watch(channels: readonly string[], keys?: Record<string, readonly string[]>): () => void
   /** Hears the host's events and the socket's state changes until the returned function is called. */
-  listen(listener: { event(channel: string, payload: unknown): void; state?(state: string): void }): () => void
+  listen(listener: {
+    event(channel: string, payload: unknown): void
+    state?(state: string): void
+    late?(late: boolean): void
+  }): () => void
 }
 let socketProvider: ((address: string, token: string) => HostSocket) | null = null
 let closeSocket: ((address: string, token: string) => void) | undefined
@@ -262,7 +266,15 @@ export class HostClient {
    * with the listener already attached so nothing that changes during the snapshot is missed. The socket reconnects on
    * its own; the caller starts another stream, and hydrates again, when this one ends.
    */
-  async stream(receive: (...args: PushArgs) => void, ready: () => Promise<void>, signal: AbortSignal) {
+  /**
+   * `late` is told when the host stops answering although the connection stays open, and when it answers again.
+   */
+  async stream(
+    receive: (...args: PushArgs) => void,
+    ready: () => Promise<void>,
+    signal: AbortSignal,
+    late?: (late: boolean) => void,
+  ) {
     if (signal.aborted) return
     const socket = socketOf(this.address, this.token)
     try {
@@ -285,6 +297,9 @@ export class HostClient {
       },
       state: (state) => {
         if (state !== 'ready') gone()
+      },
+      late: (value) => {
+        if (!signal.aborted) late?.(value)
       },
     })
     let hydrationError: unknown

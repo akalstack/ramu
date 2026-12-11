@@ -64,3 +64,23 @@ it('lists calls in progress oldest first, by how long each has run', () => {
   done()
   expect(calls.list()).toEqual([expect.stringMatching(/^agent\.events/)])
 })
+
+it('names what held the service, the longest first, and counts a service that keeps pausing', async () => {
+  const calls = new RunningCalls()
+  const logged: string[] = []
+  const watch = watchResponsiveness(calls, (line) => logged.push(line), {
+    everyMs: 1000,
+    monitor: readings(sample(2, 900, 1200), sample(2, 900, 1500), sample(2, 100, 150), sample(2, 900, 2000)),
+  })
+  calls.held('tasks.list', 40)
+  calls.held('agent.events answer', 700)
+  calls.held('tasks.list', 1100)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(logged[0]).toBe(
+    'The service paused for 1200 ms. Calls running: none. Held the service: tasks.list (1100 ms), agent.events answer (700 ms).',
+  )
+  expect(watch.sustained()).toBe(false)
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(watch.sustained()).toBe(true)
+  watch.stop()
+})

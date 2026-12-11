@@ -237,6 +237,19 @@ export class ResourceService {
     heavyCommands: automaticHeavyLimit(availableParallelism()),
   })
 
+  /** Whether the service itself kept pausing over the last minute, from its loop watch. */
+  servicePaused: () => boolean = () => false
+
+  /**
+   * The pressure that suspends the least important threads' heavy commands: the host's, and a service that keeps
+   * pausing counted like a saturated processor, since the builds that hold it up are what standing still relieves.
+   */
+  pausePressure(): HostPressure | null {
+    const pressure = this.pressure()
+    if (!this.servicePaused()) return pressure
+    return { memory: pressure?.memory ?? false, cpu: true, ...(pressure?.disk ? { disk: true } : {}) }
+  }
+
   /** Test device platforms ready here, refreshed by the host now and then; reported with the memory reading. */
   testDevices: ('ios' | 'android')[] = []
 

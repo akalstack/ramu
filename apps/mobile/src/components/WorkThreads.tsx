@@ -26,6 +26,7 @@ import {
   Plus,
   SquarePen,
   WifiOff,
+  Hourglass,
   Unlink,
   X,
   Archive,
@@ -649,6 +650,25 @@ export function WorkThreads() {
             <LargeTitle>{say('Threads')}</LargeTitle>
             <SearchEntry label={t.search} onPress={() => router.push('/search')} />
             <WorkPinned />
+            {!merged && pc?.status === 'online' && pc.busy ? (
+              <View
+                accessibilityRole="text"
+                style={{
+                  margin: space.l,
+                  marginBottom: 0,
+                  padding: space.m,
+                  borderRadius: radius.m,
+                  backgroundColor: c.fill,
+                  flexDirection: 'row',
+                  gap: space.m,
+                }}
+              >
+                <Hourglass size={16} color={c.text2} />
+                <T size={font.control} tone="text2" style={{ flex: 1, lineHeight: 19 }}>
+                  {say('Host busy · catching up. This is what it last sent; it answers again by itself.')}
+                </T>
+              </View>
+            ) : null}
             {!merged && pc?.status === 'offline' ? (
               <View
                 style={{
