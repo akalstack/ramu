@@ -33,7 +33,8 @@ export function chatStarters(
       ? {
           key: 'project',
           label: t('Start work in {0}', { 0: project }),
-          text: t('Start a thread in {0} to ', { 0: project }),
+          // A trailing space, so the person carries on typing what the thread should do.
+          text: `${t('Start a thread in {0} to', { 0: project })} `,
         }
       : {
           key: 'abilities',

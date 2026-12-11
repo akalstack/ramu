@@ -11293,7 +11293,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Using tool': 'Memakai alat',
   'Don’t pair': 'Jangan pasangkan',
   'Start work in {0}': 'Mulai kerja di {0}',
-  'Start a thread in {0} to ': 'Mulai thread di {0} untuk ',
+  'Start a thread in {0} to': 'Mulai thread di {0} untuk',
   'What can you do?': 'Kamu bisa bantu apa saja?',
   'What can you help me with, and where should I start?': 'Kamu bisa bantu apa saja, dan sebaiknya aku mulai dari mana?',
   'Review my open pull requests': 'Tinjau pull request-ku yang terbuka',
