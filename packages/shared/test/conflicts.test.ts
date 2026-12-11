@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { conflictGroup, mergeKeyedConflicts, ownLines, parseConflicts, resolveConflicts } from '../src/conflicts'
+import {
+  conflictGroup,
+  dedupeKeys,
+  duplicateKeys,
+  mergeKeyedConflicts,
+  ownLines,
+  parseConflicts,
+  resolveConflicts,
+} from '../src/conflicts'
 
 const file = [
   'keep 1',
@@ -73,28 +81,53 @@ describe('mergeKeyedConflicts', () => {
     ].join('\n')
 
   it('keeps the keys both sides added, current first', () => {
-    expect(mergeKeyedConflicts(catalog(["  'B': 'b',"], ["  'C': 'c',", "  'B': 'b',"]))).toBe(
-      ['export const id = {', "  'A': 'a',", "  'B': 'b',", "  'C': 'c',", '}'].join('\n'),
-    )
+    expect(mergeKeyedConflicts(catalog(["  'B': 'b',"], ["  'C': 'c',", "  'B': 'b',"]), 'incoming')).toEqual({
+      text: ['export const id = {', "  'A': 'a',", "  'B': 'b',", "  'C': 'c',", '}'].join('\n'),
+      kept: 0,
+    })
   })
 
-  it('leaves a key both sides gave different values to', () => {
-    expect(mergeKeyedConflicts(catalog(["  'B': 'b',"], ["  'B': 'beh',"]))).toBeNull()
+  it('keeps main’s value for a key both sides gave different values, and counts it', () => {
+    expect(mergeKeyedConflicts(catalog(["  'B': 'b',"], ["  'B': 'beh',"]), 'incoming')).toEqual({
+      text: ['export const id = {', "  'A': 'a',", "  'B': 'beh',", '}'].join('\n'),
+      kept: 1,
+    })
+    expect(mergeKeyedConflicts(catalog(["  'B': 'b',"], ["  'B': 'beh',"]), 'current')?.text).toContain("'B': 'b',")
   })
 
   it('leaves anything that is not one entry per line', () => {
-    expect(mergeKeyedConflicts(catalog(['  call(),'], ["  'B': 'b',"]))).toBeNull()
-    expect(mergeKeyedConflicts('no conflicts')).toBeNull()
+    expect(mergeKeyedConflicts(catalog(['  call(),'], ["  'B': 'b',"]), 'incoming')).toBeNull()
+    expect(mergeKeyedConflicts('no conflicts', 'incoming')).toBeNull()
   })
 })
 
-describe('conflictGroup', () => {
-  it('needs the person and offers every file a side while markers are left', () => {
-    expect(conflictGroup(3, 1)).toEqual({ left: 2, needsYou: true, resolveAll: true, stageResolved: true })
-    expect(conflictGroup(2, 0)).toEqual({ left: 2, needsYou: true, resolveAll: true, stageResolved: false })
+describe('duplicate keys in a keyed file', () => {
+  const file = (entries: string[]) => ['export const id = {', ...entries, '}', ''].join('\n')
+
+  it('finds a key given twice in one object, and not the same key in another object', () => {
+    expect(duplicateKeys(file(["  'A': 'a',", "  'B': 'b',", "  'A': 'ah',"]))).toEqual([{ key: 'A', lines: [1, 3] }])
+    const nested = ['const x = {', '  en: {', "    'A': 'a',", '  },', '  id: {', "    'A': 'a',", '  },', '}'].join(
+      '\n',
+    )
+    expect(duplicateKeys(nested)).toEqual([])
   })
 
-  it('offers only staging once no file has markers, so a side cannot overwrite the resolution', () => {
-    expect(conflictGroup(6, 6)).toEqual({ left: 0, needsYou: false, resolveAll: false, stageResolved: true })
+  it('keeps main’s value once and counts the keys whose values differed', () => {
+    const merged = file(["  'A': 'a',", "  'B': 'mine',", "  'C': 'c',", "  'B': 'main',", "  'C': 'c',"])
+    const main = file(["  'A': 'a',", "  'B': 'main',"])
+    expect(dedupeKeys(merged, main)).toEqual({
+      text: file(["  'A': 'a',", "  'C': 'c',", "  'B': 'main',"]),
+      removed: 2,
+      kept: 1,
+    })
+  })
+
+  it('keeps the first entry when main does not have the key', () => {
+    expect(dedupeKeys(file(["  'B': 'one',", "  'B': 'two',"]), null)).toEqual({
+      text: file(["  'B': 'one',"]),
+      removed: 1,
+      kept: 1,
+    })
+    expect(dedupeKeys(file(["  'B': 'one',"]), null)).toMatchObject({ removed: 0 })
   })
 })

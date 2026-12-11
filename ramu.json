@@ -1,6 +1,6 @@
 {
   "stack": {
-    "quickCheck": "pnpm --filter \"{apps/**}[origin/main]\" --filter \"{packages/**}[origin/main]\" --workspace-concurrency=1 typecheck"
+    "quickCheck": "node scripts/check-keyed.mjs && pnpm --filter \"{apps/**}[origin/main]\" --filter \"{packages/**}[origin/main]\" --workspace-concurrency=1 typecheck"
   },
   "deliver": {
     "mode": "push",

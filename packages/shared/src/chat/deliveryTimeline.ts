@@ -235,6 +235,14 @@ export function deliveryLines(given: readonly DeliveryEntry[]): DeliveryLine[] {
       ...(ended !== undefined && ended > started && !live ? { ms: ended - started } : {}),
       step: entry.step,
     })
+    if (entry.step === 'landed' && entry.keptMain)
+      lines.push({
+        label: entry.keptMain === 1 ? 'Kept main’s translation for 1 key' : 'Kept main’s translation for {0} keys',
+        ...(entry.keptMain > 1 ? { values: { 0: entry.keptMain } } : {}),
+        state: 'done',
+        at: entry.at,
+        step: entry.step,
+      })
   })
   // Asked and not yet in line: the next step shows as pending, so the card never stops at what the person did.
   if (running && JOINING.has(current.step)) {

@@ -1,6 +1,8 @@
 // Friendly Indonesian copy. Keep English technical terms when an Indonesian equivalent feels uncommon or forced.
 // English source copy is the key and the fallback for new strings.
 export const indonesian: Readonly<Record<string, string>> = {
+  'Kept main’s translation for 1 key': 'Mempertahankan terjemahan main untuk 1 kunci',
+  'Kept main’s translation for {0} keys': 'Mempertahankan terjemahan main untuk {0} kunci',
   'When CI runs on main: the quick check and the tests for what changed run here, the batch lands, and CI runs the full suite on main. Otherwise on CI while this host is busy, here when it is not.': 'Jika CI berjalan di main: pemeriksaan cepat dan tes untuk yang berubah dijalankan di sini, batch masuk, lalu CI menjalankan rangkaian tes penuh di main. Selain itu di CI saat host ini sibuk, di sini saat tidak.',
   'Landing with 1 other thread': 'Masuk bersama 1 thread lain',
   'Waiting for {0} runners': 'Menunggu runner {0}',

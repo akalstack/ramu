@@ -353,13 +353,17 @@ export type DeliveryNote =
    * those test files ran again: the files, or an empty list when the whole command ran again.
    */
   | { step: 'check'; command: string; ok: boolean; output?: string; flaky?: string[] }
-  /** `ciAfter` when only the quick check and related tests ran first, so CI runs the full suite on main now. */
+  /**
+   * `ciAfter` when only the quick check and related tests ran first, so CI runs the full suite on main now. `keptMain`
+   * counts keys in keyed files (translation catalogs) both sides gave different values, where main's was kept.
+   */
   | {
       step: 'landed'
       branch: string
       commit: string
       pushed: boolean
       settled?: string[]
+      keptMain?: number
       skipped?: DeliverySkip[]
       ciAfter?: boolean
     }

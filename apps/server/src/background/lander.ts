@@ -11,6 +11,7 @@ import type { DeliveryStep } from '@ramu/shared/ship'
 import { clipText } from '@ramu/shared/text'
 import { commitBranchInfo, currentBranch, git, headOid, operation, publishRemote } from '../workspace/git'
 import {
+  dedupeKeyed,
   fastForward,
   regenerate,
   settleConflicts,
@@ -83,6 +84,8 @@ interface Merged {
   /** The candidate after this branch's merge. */
   oid: string
   settled: string[]
+  /** Keys this branch and main both gave different values in keyed files, where main's value was kept. */
+  keptMain: number
 }
 
 interface Candidate {
@@ -336,7 +339,7 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
       if (!(await operation(cwd))) return attention(`merging them failed: ${clip(error)}`)
       const files = await unmerged(cwd)
       const done = await settleConflicts(cwd, { ...input, onStep: undefined }, files, 'ours')
-      if (done !== true) {
+      if (!done || 'kind' in done) {
         await git(cwd, ['merge', '--abort']).catch(() => {})
         return attention(
           done === false
@@ -345,6 +348,7 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
         )
       }
     }
+    await dedupeKeyed(cwd, input.settle?.keyed ?? [], local)
     return (await headOid(cwd)) ?? attention('the merge left no commit')
   }
 
@@ -360,6 +364,7 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
         continue
       }
       const settled: string[] = []
+      let keptMain = 0
       try {
         await git(cwd, [
           'merge',
@@ -377,7 +382,7 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
         const files = await unmerged(cwd)
         // The candidate is main, so main's side of each merge is "ours".
         const done = await settleConflicts(cwd, { ...input, onStep: undefined }, files, 'ours')
-        if (done !== true) {
+        if (!done || 'kind' in done) {
           await git(cwd, ['merge', '--abort']).catch(() => {})
           if (done === false) candidate.conflicts.push({ ...item, files })
           else candidate.failed = { ok: false, command: done.command, output: done.output }
@@ -386,8 +391,11 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
         }
         settled.push(...files)
         candidate.settledCount += files.length
+        keptMain += done.kept
       }
-      candidate.merged.push({ ...item, oid: (await headOid(cwd))!, settled })
+      // Main's value wins for a key it and the branch both gave; one two branches in the batch both added keeps the first.
+      keptMain += await dedupeKeyed(cwd, input.settle?.keyed ?? [], base)
+      candidate.merged.push({ ...item, oid: (await headOid(cwd))!, settled, keptMain })
     }
     // Generated files follow their sources across the whole batch, conflict or not.
     if (!candidate.failed && candidate.merged.length && input.settle?.generated.length) {
@@ -438,6 +446,7 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
         pushed,
         files,
         settled: [...new Set(item.settled)],
+        keptMain: item.keptMain,
         from: `${item.oid}^1`,
         to: item.oid,
       })

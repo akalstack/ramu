@@ -150,6 +150,20 @@ describe('landing two threads that both change generated files', () => {
     expect(readFileSync(join(root, 'locales/id.ts'), 'utf8')).toContain("'Two': 'Dua'")
   })
 
+  it('keeps main’s translation once when main and the branch both added a key elsewhere in the catalog', async () => {
+    writeFileSync(join(root, 'locales/id.ts'), catalog(["  'Ready': 'Siap',\n", "  'Other': 'Lain',\n"]))
+    await commit(root, 'locales/id.ts', readFileSync(join(root, 'locales/id.ts'), 'utf8'))
+    // The branch adds the same key after another line, so Git merges both copies cleanly.
+    writeFileSync(join(tree, 'locales/id.ts'), catalog(["  'Mine': 'Punyaku',\n", "  'Ready': 'Siap cabang',\n"]))
+    const result = await land({ settle, run })
+    expect(result).toMatchObject({ kind: 'landed', keptMain: 1 })
+    const landed = readFileSync(join(root, 'locales/id.ts'), 'utf8')
+    expect(landed.match(/'Ready'/g)).toHaveLength(1)
+    expect(landed).toContain("'Ready': 'Siap',")
+    expect(landed).toContain("'Mine': 'Punyaku'")
+    expect((await git(root, ['log', '-1', '--format=%P', 'main'])).trim().split(' ')).toHaveLength(2)
+  })
+
   it('hands back a conflict in a source line both changed, leaving the branch as it was', async () => {
     writeFileSync(join(tree, 'src/a.ts'), 'a from booking\n')
     generate(tree)

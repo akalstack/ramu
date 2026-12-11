@@ -332,6 +332,28 @@ describe('Ramu’s own translation catalogs', () => {
     expect(merged).toContain("'Done': 'Selesai'")
     expect(merged).not.toContain('<<<<<<<')
   })
+
+  it('keeps one entry when main and a branch both add a key, with main’s translation, and counts it', async () => {
+    writeFileSync(join(root, '.gitattributes'), 'packages/shared/src/locales/*.ts merge=union\n')
+    const file = 'packages/shared/src/locales/id.ts'
+    const catalog = (entries: string[]) => `export const indonesian = {\n  'Hello': 'Halo',\n${entries.join('')}}\n`
+    await commit(root, file, catalog([]))
+    await git(root, ['push', '-q', 'origin', 'main'])
+    const one = await thread('one', file, catalog(["  'Ready': 'Siap dari cabang',\n", "  'Same': 'Sama',\n"]))
+    const two = await thread('two', 'two.ts', 'two\n')
+    await commit(two.cwd, file, catalog(["  'Same': 'Sama',\n", "  'Later': 'Nanti',\n"]))
+    await commit(root, file, catalog(["  'Done': 'Selesai',\n", "  'Ready': 'Siap',\n"]))
+    await git(root, ['push', '-q', 'origin', 'main'])
+    const results = await land([one, two], { settle: { generated: [], keyed: ['packages/shared/src/locales/*.ts'] } })
+    expect(results.get('one')).toMatchObject({ kind: 'landed', keptMain: 1 })
+    expect(results.get('two')).toMatchObject({ kind: 'landed', keptMain: 0 })
+    const landed = readFileSync(join(root, file), 'utf8')
+    expect(landed.match(/'Ready'/g)).toHaveLength(1)
+    expect(landed).toContain("'Ready': 'Siap',")
+    expect(landed.match(/'Same'/g)).toHaveLength(1)
+    expect(landed).toContain("'Later': 'Nanti'")
+    expect(landed).toContain("'Done': 'Selesai'")
+  })
 })
 
 describe('moving the lander checkout', () => {

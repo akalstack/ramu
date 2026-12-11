@@ -55,6 +55,7 @@ const landedAs = (oid: string, more: Partial<Extract<LandResult, { kind: 'landed
   pushed: false,
   files: [],
   settled: [],
+  keptMain: 0,
   ...more,
 })
 

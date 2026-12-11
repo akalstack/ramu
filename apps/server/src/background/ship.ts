@@ -2366,6 +2366,7 @@ export class ShipService implements ShipRounds {
         commit: result.oid.slice(0, 12),
         pushed: result.pushed,
         ...(result.settled.length ? { settled: result.settled.slice(0, 50) } : {}),
+        ...(result.keptMain ? { keptMain: result.keptMain } : {}),
         ...(how.skipped?.length ? { skipped: how.skipped } : {}),
         ...(how.ciAfter && result.pushed ? { ciAfter: true } : {}),
       })

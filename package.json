@@ -31,7 +31,7 @@
     "ui:add": "pnpm --filter @ramu/web ui:add",
     "server": "node apps/server/dist/cli.js",
     "check": "pnpm format:check && pnpm lint && pnpm knip && pnpm typecheck && pnpm test && pnpm test:scripts && pnpm build",
-    "test:scripts": "node --test scripts/release/release.test.mjs scripts/release/winget.test.mjs scripts/release/flatpak.test.mjs scripts/install.test.mjs scripts/perf/perf.test.mjs",
+    "test:scripts": "node --test scripts/release/release.test.mjs scripts/release/winget.test.mjs scripts/release/flatpak.test.mjs scripts/install.test.mjs scripts/perf/perf.test.mjs scripts/check-keyed.test.mjs",
     "release:prepare": "node scripts/release/release.mjs prepare",
     "release:draft": "node scripts/release/release.mjs draft",
     "release:verify": "node scripts/release/release.mjs verify",
