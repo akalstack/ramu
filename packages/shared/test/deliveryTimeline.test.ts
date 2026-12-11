@@ -54,7 +54,7 @@ describe('deliveryLines', () => {
     expect(lines.map(read)).toEqual([
       ['Ramu’s chat asked to deliver', undefined, 'done'],
       ['In line · {0} ahead', { 0: 2 }, 'done'],
-      ['Merged main, with {0} other threads', { 0: 2 }, 'done'],
+      ['Landing with {0} other threads', { 0: 2 }, 'done'],
       ['Running the tests', undefined, 'live'],
     ])
     expect(lines[1]!.ms).toBe(1)
@@ -65,7 +65,94 @@ describe('deliveryLines', () => {
 
   it('names a single other thread in the batch in the singular', () => {
     const lines = deliveryLines([{ step: 'merging', with: ['Header'], at: 1 }])
-    expect(lines.map(read)).toEqual([['Merging main, with 1 other thread', { 0: 1 }, 'live']])
+    expect(lines.map(read)).toEqual([['Landing with 1 other thread', { 0: 1 }, 'live']])
+  })
+
+  it('links the threads a batch lands with when the host names them', () => {
+    const others = [
+      { taskId: 't2', title: 'Header' },
+      { taskId: 't3', title: 'Footer' },
+    ]
+    const [line] = deliveryLines([{ step: 'merging', with: ['Header', 'Footer'], others, at: 1 }])
+    expect(read(line!)).toEqual(['Landing with {0} other threads', { 0: 2 }, 'live'])
+    expect(line!.links).toEqual(others)
+    expect(line!.detail).toBeUndefined()
+  })
+
+  it('says which thread bisecting blamed and why, on its own card and on the others', () => {
+    const thread = { taskId: 't2', title: 'Header' }
+    const own = deliveryLines([
+      { step: 'bisecting', at: 1 },
+      { step: 'blamed', thread, self: true, command: 'pnpm test', at: 2 },
+      { step: 'returned', reason: 'checks', command: 'pnpm test', at: 3 },
+    ])
+    expect(read(own[1]!)).toEqual([
+      'Bisecting found this thread makes {0} fail; the others land without it',
+      { 0: 'pnpm test' },
+      'failed',
+    ])
+    const other = deliveryLines([
+      { step: 'bisecting', at: 1 },
+      { step: 'blamed', thread, self: false, command: 'pnpm test', at: 2 },
+      { step: 'landed', branch: 'main', commit: 'abcdef123', pushed: true, at: 3 },
+    ])
+    expect(read(other[1]!)).toEqual([
+      'Bisecting blamed {0}: {1} fails with it, so it stays out',
+      { 0: 'Header', 1: 'pnpm test' },
+      'done',
+    ])
+    expect(other[1]!.links).toEqual([thread])
+  })
+
+  it('reads a check that passed on retry as landed with its flaky tests named, not as a failure', () => {
+    const lines = deliveryLines([
+      { step: 'checking', command: 'pnpm test', at: 1 },
+      { step: 'check', command: 'pnpm test', ok: true, flaky: ['apps/server/test/a.test.ts'], at: 5 },
+    ])
+    expect(read(lines[0]!)).toEqual(['Passed on retry: 1 flaky test', undefined, 'warning'])
+    expect(lines[0]!.detail).toBe('apps/server/test/a.test.ts')
+    const two = deliveryLines([{ step: 'check', command: 'pnpm test', ok: true, flaky: ['a', 'b'], at: 1 }])
+    expect(read(two[0]!)).toEqual(['Passed on retry: {0} flaky tests', { 0: 2 }, 'warning'])
+    const whole = deliveryLines([{ step: 'check', command: 'pnpm test', ok: true, flaky: [], at: 1 }])
+    expect(read(whole[0]!)).toEqual(['Passed on retry: a flaky check', undefined, 'warning'])
+  })
+
+  it('shows a run the Git host never ran as waiting on its runners, not as failed', () => {
+    const lines = deliveryLines([
+      { step: 'ci', at: 1 },
+      { step: 'ci', url: 'https://ci/run', at: 2 },
+      { step: 'ci', outage: { host: 'GitHub', attempt: 1 }, at: 3 },
+    ])
+    expect(lines).toHaveLength(1)
+    expect(read(lines[0]!)).toEqual(['Waiting for {0} runners', { 0: 'GitHub' }, 'live'])
+    expect(lines[0]).toMatchObject({ url: 'https://ci/run', skip: 'ci' })
+    expect(deliveryOutcome([{ step: 'ci', outage: { host: 'GitHub', attempt: 1 }, at: 1 }])).toBe('running')
+  })
+
+  it('follows CI on main after a CI-first landing as one line that ends passed or failed', () => {
+    const landed: DeliveryEntry = {
+      step: 'landed',
+      branch: 'main',
+      commit: 'abcdef123',
+      pushed: true,
+      ciAfter: true,
+      at: 1,
+    }
+    const running = deliveryLines([landed, { step: 'main-ci', state: 'running', url: 'https://ci/1', at: 2 }])
+    expect(running[0]!.detail).toContain('CI runs the full suite on main now')
+    expect(read(running.at(-1)!)).toEqual(['CI is running the full suite on main', undefined, 'live'])
+    const failed = deliveryLines([
+      landed,
+      { step: 'main-ci', state: 'running', url: 'https://ci/1', at: 2 },
+      { step: 'done', at: 3 },
+      { step: 'main-ci', state: 'failed', command: 'Check (macos-15)', at: 4 },
+    ])
+    expect(failed.map((line) => line.step)).toEqual(['landed', 'done', 'main-ci'])
+    expect(read(failed.at(-1)!)).toEqual(['CI failed on main: {0}', { 0: 'Check (macos-15)' }, 'failed'])
+    expect(failed.at(-1)!.url).toBe('https://ci/1')
+    expect(deliveryOutcome([landed, { step: 'main-ci', state: 'failed', at: 2 }])).toBe('landed')
+    const passed = deliveryLines([landed, { step: 'main-ci', state: 'passed', at: 2 }])
+    expect(read(passed.at(-1)!)).toEqual(['CI passed on main', undefined, 'done'])
   })
 
   it('shows a pending step right after the person asks, so the card never stops at their click', () => {

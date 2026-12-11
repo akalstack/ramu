@@ -334,16 +334,53 @@ export type DeliveryNote =
   | { step: 'requested'; by: DeliveryRequester }
   /** Joined its repository's line; `again` after it was handed a fix. */
   | { step: 'queued'; position: number; again?: boolean }
-  /** Landing with other threads in one batch, by their titles. */
-  | { step: 'merging'; with?: string[] }
+  /**
+   * Landing with other threads in one batch, by their titles; `others` names them with their threads so the card links
+   * them (an older host sends only `with`).
+   */
+  | { step: 'merging'; with?: string[]; others?: DeliveryThread[] }
   | { step: 'regenerating' | 'bisecting' | 'landing' }
-  /** Waiting for the repository's CI on the batch, with the run's address once CI reports it. */
-  | { step: 'ci'; url?: string }
+  /**
+   * Waiting for the repository's CI on the batch, with the run's address once CI reports it. `outage` while the Git
+   * host has not run its jobs (no runner, stuck in its queue, cancelled by the host): Ramu retried the run `attempt`
+   * times and it is waiting on `host`, not failing.
+   */
+  | { step: 'ci'; url?: string; outage?: { host: string; attempt: number } }
   /** A check under way, named by its command when known. */
   | { step: 'checking'; command?: string }
-  /** How a check ended, with the end of its log when it failed. */
-  | { step: 'check'; command: string; ok: boolean; output?: string }
-  | { step: 'landed'; branch: string; commit: string; pushed: boolean; settled?: string[]; skipped?: DeliverySkip[] }
+  /**
+   * How a check ended, with the end of its log when it failed. `flaky` when it failed only in its tests and passed when
+   * those test files ran again: the files, or an empty list when the whole command ran again.
+   */
+  | { step: 'check'; command: string; ok: boolean; output?: string; flaky?: string[] }
+  /** `ciAfter` when only the quick check and related tests ran first, so CI runs the full suite on main now. */
+  | {
+      step: 'landed'
+      branch: string
+      commit: string
+      pushed: boolean
+      settled?: string[]
+      skipped?: DeliverySkip[]
+      ciAfter?: boolean
+    }
+  /**
+   * A batch failed and bisecting it found the thread at fault: `thread` itself when `self`, else the other thread named,
+   * with the check that fails with it. The others land without it.
+   */
+  | { step: 'blamed'; thread: DeliveryThread; self: boolean; command: string }
+  /**
+   * The repository's CI on main after a CI-first landing: running, passed, failed with the checks named in `command`,
+   * waiting on the Git host's runners after `attempt` retries, or `stalled`: Ramu stopped following it, because the
+   * host (`host`) kept running none of its jobs or it did not finish.
+   */
+  | {
+      step: 'main-ci'
+      state: 'running' | 'passed' | 'failed' | 'outage' | 'stalled'
+      url?: string
+      command?: string
+      host?: string
+      attempt?: number
+    }
   /** The person let it go without CI or its checks; the risk is theirs, so the card and the landing say so. */
   | { step: 'skipped'; skip: DeliverySkip }
   /** New commits came after a skip, so the checks run again for them. */
@@ -378,6 +415,12 @@ export type DeliveryNote =
   | { step: 'checks-skipped'; always?: boolean }
   /** The checks the person approved, committed to `file` on the thread's branch so they land with it. */
   | { step: 'checks-saved'; checks: string[]; files: string[] }
+
+/** Another thread a delivery card names, so the person can open it. */
+export interface DeliveryThread {
+  taskId: string
+  title: string
+}
 
 /** Where a thread waits in its repository's line to deliver, as the thread shows it. */
 export interface DeliveryPlace {

@@ -41,6 +41,9 @@ describe('heavyCommand', () => {
     ['node --test test/*.test.mjs', 'test'],
     ['node --test --test-timeout=60000 test/*.test.mjs && pnpm test:desktop-smoke', 'app'],
     ['pnpm test:desktop-smoke', 'app'],
+    // A perf run starts the desktop app and streams threads through it.
+    ['pnpm perf:check', 'app'],
+    ['node --no-warnings scripts/perf/perf.mjs --attempts 2', 'app'],
     ['node scripts/smoke/desktop-smoke.mjs', 'app'],
     ['node /tmp/ramu-reveal-shots/launch.mjs', 'app'],
     ['cd /tmp/ramu-reveal-qa && node screenshot-panel.mjs --dark', 'app'],

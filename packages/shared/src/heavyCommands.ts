@@ -17,10 +17,10 @@ const WRAPPERS = new Set(['env', 'time', 'nice', 'nohup', 'caffeinate', 'command
 const VALUE_FLAGS = new Set(['--filter', '-F', '--dir', '-C', '--prefix', '--workspace', '-w', '--cwd'])
 const INSTALL_VERBS = new Set(['install', 'i', 'ci', 'add'])
 const TEST_SCRIPT = /^(test|tests|check|ci|verify|e2e)(:.+)?$/
-/** Package scripts that drive the app or a browser: `test:desktop-smoke`, `e2e`, `screenshots`. */
-const APP_SCRIPT = /(^|[:-])(smoke|e2e|screenshots?|shots)([:-]|$)/
+/** Package scripts that drive the app or a browser: `test:desktop-smoke`, `e2e`, `screenshots`, `perf:check`. */
+const APP_SCRIPT = /(^|[:-])(smoke|e2e|screenshots?|shots|perf)([:-]|$)/
 /** A script that launches an app or a browser cannot be told from its command, so its name or `RAMU_HEAVY=app` says so. */
-const APP_SCRIPT_FILE = /(launch|shots?|screenshots?|smoke|e2e|playwright|puppeteer|electron)[^/\s]*\.[cm]?[jt]s$/i
+const APP_SCRIPT_FILE = /(launch|shots?|screenshots?|smoke|e2e|perf|playwright|puppeteer|electron)[^/\s]*\.[cm]?[jt]s$/i
 const MARKED_APP = /(^|\s)RAMU_HEAVY=app(\s|$)/
 const APP_BINARIES = new Set(['electron', 'chromium', 'chrome', 'google-chrome', 'chromium-browser', 'msedge'])
 const BUILD_SCRIPT = /^(build|dist|package|compile)(:.+)?$/

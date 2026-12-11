@@ -1,3 +1,4 @@
+import type { FlakyTest } from '../flakyTests'
 import type { FullSuitePlace } from '../landing'
 import type { DeliveryRecommendation, FinishLine, ShipLimits, ShipOptions } from '../ship'
 
@@ -29,6 +30,11 @@ export interface ShipProjectStatus {
   fullSuite: { chosen: FullSuitePlace | null; repository: FullSuitePlace | null; place: FullSuitePlace }
   /** What Deliver does by default: the repositories' committed `deliver.mode`, held to their limits; older hosts omit it. */
   deliverMode?: import('../ship').DeliveryMode
+  /**
+   * Tests that failed while Deliver landed this project's threads and passed when run again, by repository, the most
+   * recently seen first; older hosts omit it.
+   */
+  flakyTests?: (FlakyTest & { repo: string })[]
 }
 
 /** Something Ship did without the person asking, listed in Needs you's Done with Open and Undo. */

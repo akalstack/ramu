@@ -24,6 +24,7 @@ import type {
   PullRequestInput,
   PullRequestReviewDecision,
 } from '@ramu/shared/types'
+import type { CiJob } from '@ramu/shared/ciOutage'
 import { parseGhAuthStatus } from '@ramu/shared/forgeAccounts'
 import {
   githubApiBase,
@@ -1136,6 +1137,98 @@ export async function commitChecksFeedback(cwd: string, sha: string, branch: str
   return redactSecrets(brokenBranchPrompt(sha, branch, await failedCheckSections(cwd, failed)))
 }
 
+interface RawWorkflowRun {
+  id: number
+  status?: string
+  conclusion?: string | null
+}
+
+interface RawWorkflowJob {
+  id: number
+  name?: string
+  status?: string
+  conclusion?: string | null
+  runner_id?: number | null
+  created_at?: string
+  started_at?: string | null
+  steps?: unknown[]
+}
+
+/** A GitHub Actions job in the shape every host's jobs are read in; `message` is its first annotation. */
+export function githubCiJob(job: RawWorkflowJob, message?: string): CiJob {
+  const status = job.status === 'in_progress' ? 'running' : job.status === 'completed' ? 'completed' : 'queued'
+  return {
+    name: job.name ?? String(job.id),
+    status,
+    conclusion: job.conclusion?.toLowerCase() ?? null,
+    started: !!job.runner_id || (job.steps?.length ?? 0) > 0,
+    queuedAt: job.created_at ? Date.parse(job.created_at) : null,
+    ...(message ? { message } : {}),
+  }
+}
+
+const workflowRuns = async (cwd: string, owner: string, repo: string, sha: string) =>
+  (
+    await githubRest<{ workflow_runs?: RawWorkflowRun[] } | null>(
+      cwd,
+      'GET',
+      `/repos/${owner}/${repo}/actions/runs?head_sha=${sha}&per_page=20`,
+    )
+  )?.workflow_runs ?? []
+
+/** The Actions jobs that ran (or wait to run) on one commit, with the annotation that says why a job never started. */
+export async function ciJobs(cwd: string, sha: string): Promise<{ host: string; jobs: CiJob[] }> {
+  const remote = await forgeRemoteOf(cwd)
+  if (!remote) throw new ForgeError('This repository has no GitHub remote.', 'no-remote')
+  const base = `/repos/${remote.owner}/${remote.repo}`
+  const jobs: CiJob[] = []
+  for (const run of await workflowRuns(cwd, remote.owner, remote.repo, sha)) {
+    const listed =
+      (
+        await githubRest<{ jobs?: RawWorkflowJob[] } | null>(
+          cwd,
+          'GET',
+          `${base}/actions/runs/${run.id}/jobs?per_page=100`,
+        )
+      )?.jobs ?? []
+    for (const job of listed) {
+      // Only a job that ended badly has words worth reading; a job's check run shares its id.
+      const failed = job.status === 'completed' && job.conclusion !== 'success' && job.conclusion !== 'skipped'
+      const annotations = failed
+        ? await githubRest<{ message?: string }[] | null>(cwd, 'GET', `${base}/check-runs/${job.id}/annotations`).catch(
+            () => null,
+          )
+        : null
+      jobs.push(githubCiJob(job, annotations?.find((annotation) => annotation.message)?.message))
+    }
+  }
+  return { host: 'GitHub', jobs }
+}
+
+/**
+ * Runs a commit's workflow runs again after the host failed to run them: a run still queued is cancelled first, since
+ * GitHub only reruns a finished run, and a finished one reruns its failed and cancelled jobs.
+ */
+export async function retryCi(cwd: string, sha: string): Promise<void> {
+  const remote = await forgeRemoteOf(cwd)
+  if (!remote) throw new ForgeError('This repository has no GitHub remote.', 'no-remote')
+  const base = `/repos/${remote.owner}/${remote.repo}/actions/runs`
+  for (const run of await workflowRuns(cwd, remote.owner, remote.repo, sha)) {
+    if (run.status === 'completed' && run.conclusion === 'success') continue
+    if (run.status !== 'completed') {
+      await githubRest(cwd, 'POST', `${base}/${run.id}/cancel`).catch(() => null)
+      for (let wait = 0; wait < 12; wait++) {
+        await new Promise((resolve) => setTimeout(resolve, 5_000))
+        const now = await githubRest<RawWorkflowRun | null>(cwd, 'GET', `${base}/${run.id}`).catch(() => null)
+        if (now?.status === 'completed') break
+      }
+      await githubRest(cwd, 'POST', `${base}/${run.id}/rerun`)
+      continue
+    }
+    await githubRest(cwd, 'POST', `${base}/${run.id}/rerun-failed-jobs`)
+  }
+}
+
 interface RawProtection {
   required_status_checks?: { contexts?: string[]; checks?: { context: string }[] } | null
 }
@@ -1384,6 +1477,8 @@ registerForgeAdapter({
   checksFeedback,
   commitChecks,
   commitChecksFeedback,
+  ciJobs,
+  retryCi,
   productionAddress,
   listIssues,
   issueDetails,
