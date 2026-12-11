@@ -40,7 +40,8 @@ export function limitNoteTitle(wait: Pick<ProviderWaitState, 'retryAt' | 'guesse
   return limitNote(wait).title
 }
 
-function limitNote(wait: Pick<ProviderWaitState, 'retryAt' | 'guessed'>) {
+function limitNote(wait: Pick<ProviderWaitState, 'retryAt' | 'guessed' | 'network'>) {
+  if (wait.network) return noteTitle('Connection lost · trying again by itself')
   if (wait.guessed) return noteTitle('Limit reached · resuming automatically')
   const at = new Date(wait.retryAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   return noteTitle('Limit reached · resumes around {0}', { 0: at })
@@ -599,7 +600,12 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       kind: 'note',
       id: `wait-${lastWait}`,
       wait: true,
-      limit: { retryAt: wait.retryAt, guessed: wait.guessed, ...(wait.provider ? { provider: wait.provider } : {}) },
+      limit: {
+        retryAt: wait.retryAt,
+        guessed: wait.guessed,
+        ...(wait.provider ? { provider: wait.provider } : {}),
+        ...(wait.network ? { network: true as const } : {}),
+      },
       ...limitNote(wait),
     })
   const groups = helperGroups(events).groups

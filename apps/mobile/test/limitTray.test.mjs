@@ -115,3 +115,10 @@ test('Limit reached and Paused are separate: a paused goal keeps its own words',
   assert.ok(!titles.some((title) => title.startsWith('Limit reached') && /paused/i.test(title)))
   assert.ok(titles.some((title) => /paused/i.test(title) && !title.startsWith('Limit reached')))
 })
+
+test('a dropped connection says so, and is tried again even with auto-resume off', () => {
+  const row = model({ ...guessed, network: true }, { autoResume: false }, { autoResume: false })
+  assert.equal(row.title, 'connectionLost')
+  assert.equal(row.autoResume.value, true)
+  assert.equal(row.detail, 'limitAutoUnknown')
+})

@@ -30,7 +30,7 @@ export function LimitTrayRow({
 }) {
   useLanguage()
   const view = limitTrayView(wait, autoResume.effective.value, now)
-  const { title, detail } = limitTrayCopy(view, autoResume.effective.source, stillLimited)
+  const { title, detail } = limitTrayCopy(view, autoResume.effective.source, stillLimited, !!wait.network)
   const tooltip = [
     `${title} · ${detail}`,
     wait.reason,

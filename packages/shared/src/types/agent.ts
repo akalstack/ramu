@@ -155,6 +155,11 @@ export interface ProviderWaitFields {
   resetNotifiedAt?: number
   /** Why the thread is held, when it is not only the limit (for example a handoff that does not fit another model). */
   reason?: string
+  /**
+   * `network`: held because the connection to its provider dropped (a network drop, the Mac waking, the service briefly
+   * down), not at a limit. It is tried again by itself whatever auto-resume says, backing off to every 15 minutes.
+   */
+  cause?: 'network'
 }
 
 /** One short fact an approval card shows as a chip, such as the project or the model a new thread runs. */
