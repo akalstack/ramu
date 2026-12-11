@@ -33,3 +33,6 @@ function load(url) {
 
 /** Loads `apps/mobile/src/<path>` with its imports, relative and `@ramu/shared` alike. */
 export const appModule = (path) => load(new URL(path, src))
+
+/** Loads `packages/shared/src/<path>`, the same module the app's own imports of it get. */
+export const sharedModule = (path) => load(new URL(path, shared))

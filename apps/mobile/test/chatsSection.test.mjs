@@ -1,10 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appModule } from './tsModule.mjs'
+import { appModule, sharedModule } from './tsModule.mjs'
 
 const { chatsRows } = appModule('runtime/threadGroups')
+const { chatAppsToOpen } = sharedModule('chat/conversations')
 
-const thread = (id, host, extra = {}) => ({ id, computerId: host, projectId: 'p', status: 'idle', ...extra })
+const thread = (id, host, extra = {}) => ({
+  id,
+  computerId: host,
+  projectId: 'p',
+  status: 'idle',
+  lastActiveAt: 0,
+  ...extra,
+})
 const inApp = (id, host, extra) =>
   thread(id, host, { projectId: 'no-project', channel: { id: 'ramu-chat', name: 'Ramu', inApp: true }, ...extra })
 const telegram = (id, host, extra) =>
@@ -17,6 +25,7 @@ const rowsFor = (threads, options = {}) =>
     inAppOn: () => true,
     preferred: 'a',
     folded: false,
+    appFolded: () => false,
     quiet: false,
     needOf: (entry) => entry.need ?? 'idle',
     ...options,
@@ -24,7 +33,7 @@ const rowsFor = (threads, options = {}) =>
 const shape = (rows) =>
   rows.map((row) =>
     row.kind === 'chats-group'
-      ? `group:${row.group.kind}`
+      ? `group:${row.group.name}:${row.count}${row.folded ? ':folded' : ''}`
       : row.kind === 'conversation'
         ? `${'  '.repeat(row.depth)}${row.chat.id}`
         : row.kind,
@@ -36,7 +45,7 @@ test('Chats lead with the chats in the app, then chat apps, and keep busy conver
     telegram('tg-busy', 'a', { status: 'running', need: 'running' }),
     inApp('chat', 'a', { pinnedAt: 5 }),
   ])
-  assert.deepEqual(shape(rows), ['chats-head', 'group:in-app', 'chat', 'group:chat-app', 'tg-busy'])
+  assert.deepEqual(shape(rows), ['chats-head', 'chat', 'group:Telegram:1', 'tg-busy'])
   assert.deepEqual(
     rest.map((entry) => entry.id),
     ['work'],
@@ -53,7 +62,7 @@ test('with chats off there is no heading: nothing without chat apps, their conve
   const off = { inAppOn: () => false }
   assert.deepEqual(rowsFor([thread('work', 'a')], off).rows, [])
   const { rows, rest } = rowsFor([thread('work', 'a'), inApp('old-chat', 'a'), telegram('tg', 'a')], off)
-  assert.deepEqual(shape(rows), ['group:chat-app', 'tg'])
+  assert.deepEqual(shape(rows), ['group:Telegram:1', 'tg'])
   assert.deepEqual(
     rest.map((entry) => entry.id),
     ['work'],
@@ -63,7 +72,7 @@ test('with chats off there is no heading: nothing without chat apps, their conve
 test('a host too old to say has no heading and no Start a chat', () => {
   const unknown = { inAppOn: () => undefined }
   assert.deepEqual(rowsFor([thread('work', 'a')], unknown).rows, [])
-  assert.deepEqual(shape(rowsFor([telegram('tg', 'a')], unknown).rows), ['group:chat-app', 'tg'])
+  assert.deepEqual(shape(rowsFor([telegram('tg', 'a')], unknown).rows), ['group:Telegram:1', 'tg'])
 })
 
 test('the heading starts chats on the host on screen when it keeps them, else on another that does', () => {
@@ -71,12 +80,12 @@ test('the heading starts chats on the host on screen when it keeps them, else on
   const on = (host) => host === 'b'
   assert.equal(rowsFor([], { hosts, inAppOn: on }).rows[0].host, 'b')
   assert.equal(rowsFor([], { hosts, inAppOn: () => true, preferred: 'b' }).rows[0].host, 'b')
-  // Each host's chats in the app are their own group, so several hosts each say where theirs are.
-  const { rows } = rowsFor([inApp('x', 'a'), inApp('y', 'b')], { hosts, inAppOn: () => true })
-  assert.deepEqual(
-    rows.filter((row) => row.kind === 'chats-group').map((row) => row.group.host),
-    ['a', 'b'],
-  )
+  // Every host's chats in the app are one list by recency, with no heading between hosts.
+  const { rows } = rowsFor([inApp('x', 'a', { lastActiveAt: 1 }), inApp('y', 'b', { lastActiveAt: 2 })], {
+    hosts,
+    inAppOn: () => true,
+  })
+  assert.deepEqual(shape(rows), ['chats-head', 'y', 'x'])
 })
 
 test('folded, the heading alone stays, amber while a conversation needs the person, else working while one runs', () => {
@@ -98,15 +107,7 @@ test('a thread reporting to a chat sits right under it, indented, and not again 
     telegram('tg', 'a'),
     thread('tg-helper', 'a', { reportsTo: 'tg' }),
   ])
-  assert.deepEqual(shape(rows), [
-    'chats-head',
-    'group:in-app',
-    'chat',
-    '  helper',
-    'group:chat-app',
-    'tg',
-    '  tg-helper',
-  ])
+  assert.deepEqual(shape(rows), ['chats-head', 'chat', '  helper', 'group:Telegram:1', 'tg', '  tg-helper'])
   assert.deepEqual(
     rest.map((entry) => entry.id),
     ['work'],
@@ -123,7 +124,7 @@ test('a thread reporting to another thread, or to a chat on another host, stays 
     ],
     { hosts: ['a', 'b'] },
   )
-  assert.deepEqual(shape(rows), ['chats-head', 'group:in-app', 'chat'])
+  assert.deepEqual(shape(rows), ['chats-head', 'chat'])
   assert.deepEqual(
     rest.map((entry) => entry.id),
     ['parent', 'sub', 'far'],
@@ -147,4 +148,89 @@ test('with chats turned off, the threads that reported to a hidden chat list bel
     rest.map((entry) => entry.id),
     ['first', 'helper', 'last'],
   )
+})
+
+test('each linked chat app is a counted group under the chats in the app, the most recent first inside', () => {
+  const slack = (id, host, extra) =>
+    thread(id, host, { projectId: 'no-project', channel: { id: 'sl', name: 'Slack' }, ...extra })
+  const { rows } = rowsFor([
+    telegram('tg-old', 'a', { lastActiveAt: 1 }),
+    inApp('chat-old', 'a', { lastActiveAt: 2 }),
+    slack('sl', 'a', { lastActiveAt: 3 }),
+    telegram('tg-new', 'a', { lastActiveAt: 9 }),
+    inApp('chat-new', 'a', { lastActiveAt: 8 }),
+  ])
+  assert.deepEqual(shape(rows), [
+    'chats-head',
+    'chat-new',
+    'chat-old',
+    'group:Telegram:2',
+    'tg-new',
+    'tg-old',
+    'group:Slack:1',
+    'sl',
+  ])
+  // The first row of each list draws no hairline above it.
+  assert.deepEqual(
+    rows.filter((row) => row.kind === 'conversation' && row.first).map((row) => row.chat.id),
+    ['chat-new', 'tg-new', 'sl'],
+  )
+  assert.ok(rows.every((row) => row.kind !== 'chats-group' || !row.namesHost))
+  // Start a chat sits where the chats in the app list, above the groups.
+  assert.deepEqual(shape(rowsFor([telegram('tg', 'a')]).rows), ['chats-head', 'chats-start', 'group:Telegram:1', 'tg'])
+})
+
+test('two hosts linking the same app each name their host; one app on one host does not', () => {
+  const { rows } = rowsFor([telegram('a-tg', 'a'), telegram('b-tg', 'b')], { hosts: ['a', 'b'] })
+  assert.deepEqual(
+    rows.filter((row) => row.kind === 'chats-group').map((row) => [row.group.key, row.namesHost]),
+    [
+      ['a:tg', true],
+      ['b:tg', true],
+    ],
+  )
+})
+
+test('a folded group keeps its heading alone, marked while a chat inside needs the person or works', () => {
+  const folded = { appFolded: (key) => key === 'a:tg' }
+  const threads = [inApp('chat', 'a'), telegram('tg', 'a', { need: 'needs-you' }), telegram('tg-2', 'a')]
+  const { rows, apps } = rowsFor(threads, folded)
+  assert.deepEqual(shape(rows), ['chats-head', 'chat', 'group:Telegram:2:folded'])
+  assert.equal(rows[2].attention, 'needs-you')
+  assert.deepEqual(apps, [{ key: 'a:tg', folded: true, needing: ['tg'] }])
+  assert.equal(rowsFor([telegram('tg', 'a', { need: 'running' })], folded).rows.at(-1).attention, 'running')
+  assert.equal(rowsFor([telegram('tg', 'a')], folded).rows.at(-1).attention, null)
+  // Open, the rows say it themselves.
+  assert.equal(rowsFor(threads).rows[2].attention, null)
+  // A filter shows a folded group's matches.
+  assert.deepEqual(shape(rowsFor(threads, { ...folded, quiet: true }).rows), [
+    'chats-head',
+    'chat',
+    'group:Telegram:2',
+    'tg',
+    'tg-2',
+  ])
+})
+
+test('a folded group opens by itself when a chat inside starts needing the person, and only then', () => {
+  const folded = { appFolded: () => true }
+  const seen = new Map()
+  const read = (threads, options = folded) => chatAppsToOpen(seen, rowsFor(threads, options).apps)
+  // Folded with a chat already needing the person: it stays as the person left it.
+  assert.deepEqual(read([telegram('tg', 'a', { need: 'needs-you' }), telegram('tg-2', 'a')]), [])
+  assert.deepEqual(read([telegram('tg', 'a', { need: 'needs-you' }), telegram('tg-2', 'a', { need: 'running' })]), [])
+  assert.deepEqual(read([telegram('tg', 'a', { need: 'needs-you' }), telegram('tg-2', 'a', { need: 'needs-you' })]), [
+    'a:tg',
+  ])
+  // The whole section folded, the groups are still watched.
+  assert.deepEqual(read([telegram('tg', 'a'), inApp('chat', 'a')], { ...folded, folded: true }), [])
+  assert.deepEqual(
+    read([telegram('tg', 'a'), thread('helper', 'a', { reportsTo: 'tg', need: 'needs-you' })], {
+      ...folded,
+      folded: true,
+    }),
+    ['a:tg'],
+  )
+  // An open group has nothing to open.
+  assert.deepEqual(read([telegram('tg', 'a', { need: 'needs-you' })], { appFolded: () => false }), [])
 })

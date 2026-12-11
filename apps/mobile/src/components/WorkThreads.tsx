@@ -5,10 +5,10 @@ import { IDENTITY_VIEW_KEY, useHostsIdentities } from '../runtime/identities'
 import { recentThreads } from '../runtime/recentThreads'
 import { chatsRows, identityChoices, identityOfProject, splitDone } from '../runtime/threadGroups'
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { staysInView, workGroup } from '@ramu/shared/workGroups'
 import { firstNested, nestUnderParents, parentThreadId } from '@ramu/shared/workThreads'
-import type { ConversationGroup } from '@ramu/shared/chat/conversations'
+import { chatAppsToOpen, type ConversationGroup } from '@ramu/shared/chat/conversations'
 import {
   BackHandler,
   Platform,
@@ -61,8 +61,9 @@ import { useDelayedStatus } from '../runtime/useDelayedStatus'
 import { SyncLine } from './WorkingLine'
 import {
   CHATS_FOLDED_KEY,
-  ChatsGroupLabel,
+  ChatAppHead,
   ChatsHead,
+  chatAppFoldedKey,
   StartChatRow,
   useChannelKinds,
   useInAppChat,
@@ -72,14 +73,21 @@ type Position = { first?: boolean; last?: boolean; gap?: number }
 type HomeRow = { key: string } & Position &
   (
     | { kind: 'label'; text: string; right?: string }
-    | { kind: 'chat'; chat: Chat; divider?: boolean; earlierRuns?: number; depth?: number }
+    | { kind: 'chat'; chat: Chat; divider?: boolean; earlierRuns?: number; depth?: number; inChats?: boolean }
     | { kind: 'done'; count: number; closed: boolean }
     // `group` set: show the rest of one section (or fewer again); unset: more of the flat filtered list.
     | { kind: 'more'; group?: string; hidden?: number }
     // Finished threads the hosts hold back, read a page at a time.
     | { kind: 'older'; count: number }
     | { kind: 'chats-head'; host: string; folded: boolean; attention: 'needs-you' | 'running' | null }
-    | { kind: 'chats-group'; group: ConversationGroup<Chat> }
+    | {
+        kind: 'chats-group'
+        group: ConversationGroup<Chat>
+        count: number
+        folded: boolean
+        attention: 'needs-you' | 'running' | null
+        namesHost: boolean
+      }
     | { kind: 'chats-start'; host: string }
   )
 
@@ -236,7 +244,12 @@ export function WorkThreads() {
     identityOfProject(identities, computerId, projectId)
   // Conversations lead the list under Chats whatever they are doing, so the sections below never list them again.
   const inAppOn = useInAppChat()
-  const chatsFolded = store.drafts?.[CHATS_FOLDED_KEY] === '1'
+  const { drafts, setDraft } = store
+  const chatsFolded = drafts?.[CHATS_FOLDED_KEY] === '1'
+  // The folded chat app groups as one value, so typing a draft elsewhere does not build the list again.
+  const foldedApps = Object.keys(drafts ?? {})
+    .filter((key) => key.startsWith(chatAppFoldedKey({ key: '' })) && drafts[key] === '1')
+    .join('\n')
   const chatsPart = useMemo(
     () =>
       chatsRows(mine, {
@@ -245,11 +258,17 @@ export function WorkThreads() {
         inAppOn,
         preferred: selected,
         folded: chatsFolded,
+        appFolded: (key) => foldedApps.split('\n').includes(chatAppFoldedKey({ key })),
         quiet: filtering || shownProject !== null,
         needOf: (chat) => workGroup(chat, rowGoal(chat)),
       }),
-    [mine, shownHosts, inAppOn, selected, chatsFolded, filtering, shownProject],
+    [mine, shownHosts, inAppOn, selected, chatsFolded, foldedApps, filtering, shownProject],
   )
+  // A folded chat app's group opens by itself when a chat inside starts needing the person.
+  const neededBefore = useRef(new Map<string, ReadonlySet<string>>())
+  useEffect(() => {
+    for (const key of chatAppsToOpen(neededBefore.current, chatsPart.apps)) setDraft(chatAppFoldedKey({ key }), '0')
+  }, [chatsPart.apps, setDraft])
   const channelKind = useChannelKinds(
     chatsPart.rows.flatMap((row) =>
       row.kind === 'chats-group' && row.group.kind === 'chat-app' ? [row.group.host] : [],
@@ -307,9 +326,16 @@ export function WorkThreads() {
     for (const row of chatsPart.rows)
       out.push(
         row.kind === 'conversation'
-          ? { key: `chats:${row.chat.id}`, kind: 'chat', chat: row.chat, depth: row.depth, divider: !row.first }
+          ? {
+              key: `chats:${row.chat.id}`,
+              kind: 'chat',
+              chat: row.chat,
+              depth: row.depth,
+              divider: !row.first,
+              inChats: row.depth === 0,
+            }
           : row.kind === 'chats-group'
-            ? { key: `chats-group:${row.group.key}`, kind: 'chats-group', group: row.group }
+            ? { ...row, key: `chats-group:${row.group.key}` }
             : { ...row, key: row.kind },
       )
     if (pinned.length) {
@@ -480,6 +506,7 @@ export function WorkThreads() {
           divider={row.divider}
           earlierRuns={row.earlierRuns}
           depth={row.depth}
+          inChats={row.inChats}
           queued={queued.get(row.chat.id)}
           oneHost={!merged}
           selectable
@@ -506,9 +533,12 @@ export function WorkThreads() {
       ) : row.kind === 'chats-head' ? (
         <ChatsHead host={row.host} folded={row.folded} attention={row.attention} />
       ) : row.kind === 'chats-group' ? (
-        <ChatsGroupLabel
+        <ChatAppHead
           group={row.group}
-          hostName={merged ? computers.find((host) => host.id === row.group.host)?.name : undefined}
+          count={row.count}
+          folded={row.folded}
+          attention={row.attention}
+          hostName={row.namesHost ? computers.find((host) => host.id === row.group.host)?.name : undefined}
           kind={channelKind(row.group.host, row.group.channelId)}
         />
       ) : row.kind === 'chats-start' ? (

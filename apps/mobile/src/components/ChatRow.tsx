@@ -40,6 +40,8 @@ import {
   showsHost,
   showsStateWord,
   threadRowFact,
+  threadRowOneLine,
+  threadRowPlace,
   threadRowStatus,
 } from '@ramu/shared/chat/threadRowFact'
 import { NO_PROJECT } from '@ramu/shared/types'
@@ -93,6 +95,11 @@ type ChatRowProps = {
   depth?: number
   /** The list shows one host's threads, so its rows don't each repeat that host's name. */
   oneHost?: boolean
+  /**
+   * A conversation's row in the Chats section, which already says what it is: the row leaves its chat app's name out,
+   * and reads in one line when its second line would be empty.
+   */
+  inChats?: boolean
 }
 
 /** The list makes its rows' props again on every change, so a row compares what it draws, not the objects. */
@@ -102,6 +109,7 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   a.selectable === b.selectable &&
   a.depth === b.depth &&
   a.oneHost === b.oneHost &&
+  a.inChats === b.inChats &&
   a.queued?.count === b.queued?.count &&
   a.queued?.attention === b.queued?.attention &&
   sameThread(a.chat, b.chat)
@@ -121,6 +129,7 @@ export const ChatRow = memo(function ChatRow({
   queued,
   depth = 0,
   oneHost,
+  inChats = false,
 }: ChatRowProps) {
   const say = useSay()
   const { c, textSize } = useTheme()
@@ -211,13 +220,16 @@ export const ChatRow = memo(function ChatRow({
   const hostName = useStoreValue(({ computers }) =>
     showsHost(computers.length) && !oneHost ? computers.find((pc) => pc.id === chat.computerId)?.name : undefined,
   )
-  // A chat app's conversation thread, outside any project, is named by its app.
-  const projectName =
-    useStoreValue(
+  // A chat app's conversation thread, outside any project, is named by its app; under Chats its group names it.
+  const projectName = threadRowPlace({
+    project: useStoreValue(
       ({ projects }) => projects.find((p) => p.computerId === chat.computerId && p.id === chat.projectId)?.name,
-    ) ?? chat.channel?.name
+    ),
+    channel: chat.channel?.name,
+    inChats,
+  })
   const hostPart = [hostName ? shortHostName(hostName) : '', online ? '' : strings.offline].filter(Boolean).join(' · ')
-  const where = [projectName ?? say('No project'), hostPart].filter(Boolean).join(' · ')
+  const where = [projectName ?? (inChats ? '' : say('No project')), hostPart].filter(Boolean).join(' · ')
   // Every agent that has worked here, named to VoiceOver only: the desktop's thread list draws no agent marks, and the
   // same mark on every row said nothing.
   const allAgents = chat.providers?.length ? chat.providers : chat.provider ? [chat.provider] : []
@@ -242,6 +254,12 @@ export const ChatRow = memo(function ChatRow({
             removes: true,
           },
         ]
+  // A chat with nothing to say under its title is one line tall.
+  const oneLine = threadRowOneLine({
+    inChats,
+    detail: [projectName, hostPart, fact, word, helpers, waitedCommands, queued],
+  })
+  const height = oneLine ? 44 : 60
   // Where it stands goes at the end of the last line, so the title keeps the width of its line.
   const badges = (
     <>
@@ -303,7 +321,7 @@ export const ChatRow = memo(function ChatRow({
           accessibilityState={selecting ? { selected: picked } : open ? { selected: true } : undefined}
           style={[
             {
-              ...(stacked ? { minHeight: 60 } : { height: 60 }),
+              ...(stacked ? { minHeight: height } : { height }),
               paddingVertical: 8,
               ...(indent ? { paddingLeft: space.l + indent } : null),
             },
@@ -412,9 +430,11 @@ export const ChatRow = memo(function ChatRow({
                 </T>
               )}
             </View>
-            {/* One line under the title on every row, so the list keeps one rhythm: its project and host, then one
-                fact (its pull request, else its branch). A thread outside any project leaves the project out. */}
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+            {/* One line under the title on every thread's row, so the list keeps one rhythm: its project and host, then
+                one fact (its pull request, else its branch). A thread outside any project leaves the project out. */}
+            <View
+              style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, display: oneLine ? 'none' : 'flex' }}
+            >
               <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                 {[
                   projectName || hostPart ? (
