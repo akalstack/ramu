@@ -125,6 +125,19 @@ describe('Ramu tool calls', () => {
     expect(ramuToolHasOwnUi(use('Bash', { command: 'ls' }))).toBe(false)
   })
 
+  it('reads a refused goal update as not updated, not as the status it asked for', () => {
+    const call = { name: 'update_goal', args: { status: 'completed', reason: 'All done' } }
+    expect(describeRamuTool(call)).toMatchObject({ running: 'Updating the goal', subject: 'completed' })
+    expect(describeRamuTool(call, 'Wait for the question to be answered.')).toEqual(
+      expect.objectContaining({ done: 'Goal not updated' }),
+    )
+    expect(describeRamuTool(call, 'Wait for the question to be answered.').subject).toBeUndefined()
+    expect(describeRamuTool(call, JSON.stringify({ status: 'completed' }))).toMatchObject({
+      done: 'Updated the goal',
+      subject: 'completed',
+    })
+  })
+
   it('describes goal and surface tools cleanly', () => {
     expect(
       describeRamuTool({

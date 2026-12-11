@@ -506,9 +506,12 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
         { label: 'Status', value: text(data.status) ?? '' },
       ])
     case 'update_goal':
-      return reply('Updated the goal', 'Updating the goal', 'sparkles', text(args.status) ?? text(data.status), [
-        { label: 'Why', value: text(args.reason) ?? '' },
-      ])
+      // A refused update returns its reason, not the goal: the status it asked for did not happen.
+      return result !== undefined && !text(data.status)
+        ? reply('Goal not updated', 'Updating the goal', 'sparkles')
+        : reply('Updated the goal', 'Updating the goal', 'sparkles', text(data.status) ?? text(args.status), [
+            { label: 'Why', value: text(args.reason) ?? '' },
+          ])
     case 'routine_create':
       return reply('Created a routine', 'Creating a routine', 'calendar', text(data.timing) ?? text(args.name))
     case 'routine_update':

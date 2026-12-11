@@ -4098,6 +4098,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Checking the goal': 'Memeriksa goal',
   'Updated the goal': 'Memperbarui goal',
   'Updating the goal': 'Memperbarui goal',
+  'Goal not updated': 'Goal tidak diperbarui',
   'Listed test devices': 'Melihat daftar perangkat uji',
   'Listing test devices': 'Melihat daftar perangkat uji',
   'Opened test device': 'Membuka perangkat uji',
