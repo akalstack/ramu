@@ -2033,6 +2033,18 @@ export interface RamuMethods extends ArtifactMethods {
     projectId: string,
     place: import('./landing').FullSuitePlace | null,
   ): import('./types/ship').ShipProjectStatus
+  /** Turns the project's pre-land review on or off on this host: a model reviews the change about to land. */
+  'ship.setPreLandReview'(projectId: string, on: boolean): import('./types/ship').ShipProjectStatus
+  /**
+   * Preview landing: what landing would put on main now, per repository, computed in a temporary checkout and changing
+   * nothing. For a thread, it and the threads ahead of it in line; for a repository, its whole line.
+   */
+  'ship.previewLanding'(target: { threadId: string } | { repoId: string }): import('./landingPreview').LandingPreview[]
+  /** How Deliver went for a repository over the last 7 or 30 days, from its delivery cards. */
+  'ship.insights'(
+    repoId: string,
+    days: import('./deliveryInsights').InsightWindow,
+  ): import('./deliveryInsights').DeliveryInsights
   /** What Set up CI checks on a repository of the project, from its last fetched default branch. */
   'ci.preview'(projectId: string, repoId: string): CiPreview
   /**

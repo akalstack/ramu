@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { FINISH_LINES, type FinishLine, type ShipOptions } from '@ramu/shared/ship'
 import { FULL_SUITE_PLACES, type FullSuitePlace } from '@ramu/shared/landing'
+import type { InsightWindow } from '@ramu/shared/deliveryInsights'
 import { id } from '../schemas'
 import type { RegisterHandlers } from '../types'
 
@@ -72,6 +73,31 @@ export const registerShipHandlers: RegisterHandlers = (ctx) => {
       run: (projectId: string, place: FullSuitePlace | null) => {
         ship().setFullSuite(project(projectId), place)
         return ship().projectStatus(projectId)
+      },
+    },
+    'ship.setPreLandReview': {
+      args: z.tuple([id, z.boolean()]),
+      run: (projectId: string, on: boolean) => {
+        ship().setPreLandReview(project(projectId), on)
+        return ship().projectStatus(projectId)
+      },
+    },
+    'ship.previewLanding': {
+      args: z.tuple([z.union([z.object({ threadId: id }).strict(), z.object({ repoId: id }).strict()])]),
+      run: (target: { threadId: string } | { repoId: string }) => {
+        if ('repoId' in target) {
+          ctx.workspace.getRepository(target.repoId)
+          return ship().previewLanding({ repoId: target.repoId })
+        }
+        ctx.workspace.getTask(target.threadId)
+        return ship().previewLanding({ taskId: target.threadId })
+      },
+    },
+    'ship.insights': {
+      args: z.tuple([id, z.union([z.literal(7), z.literal(30)])]),
+      run: (repoId: string, days: InsightWindow) => {
+        ctx.workspace.getRepository(repoId)
+        return ship().deliveryInsights(repoId, days)
       },
     },
   }

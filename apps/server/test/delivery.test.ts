@@ -77,6 +77,26 @@ describe('landing a thread on main', () => {
     expect(await rev(root, 'main')).toBe(main)
   })
 
+  it('fails like a check when the pre-land review blocks, after running beside the checks', async () => {
+    const main = await rev(root, 'main')
+    await commit(tree, 'booking.html', 'x\n')
+    const order: string[] = []
+    const result = await land({
+      checks: ['npm test'],
+      run: async () => {
+        order.push('check')
+        return { ok: true, output: '' }
+      },
+      review: async () => {
+        order.push('review')
+        return [{ severity: 'blocking', kind: 'regression', file: 'booking.html', text: 'Breaks the page' }]
+      },
+    })
+    expect(order).toEqual(['review', 'check'])
+    expect(result).toMatchObject({ kind: 'checks', command: 'Pre-land review' })
+    expect(await rev(root, 'main')).toBe(main)
+  })
+
   it('takes in a push made to the Git host meanwhile before pushing', async () => {
     const other = join(dir, 'other')
     await git(dir, ['clone', '-q', origin, other])

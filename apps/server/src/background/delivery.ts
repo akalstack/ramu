@@ -3,6 +3,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { dedupeKeys, mergeKeyedConflicts } from '@ramu/shared/conflicts'
+import { PRE_LAND_REVIEW, reviewFailure, type LandingFinding } from '@ramu/shared/landingReview'
 import type { DeliveryStep } from '@ramu/shared/ship'
 import { clipText } from '@ramu/shared/text'
 import { inScope } from '@ramu/shared/threadScope'
@@ -34,6 +35,11 @@ export interface LandInput {
   settle?: ConflictSettling
   /** Told as each step starts, for the thread's row and the line's view. */
   onStep?(step: DeliveryStep): void
+  /**
+   * The pre-land review of the change from main at `base` to `oid`, run beside the checks. Its findings, or null when
+   * the project does not review or the review could not run; a blocking finding fails the landing like a check.
+   */
+  review?(base: string, oid: string): Promise<LandingFinding[] | null>
   /** The person stopped the delivery: it ends before main moves, with the thread's branch as it was. */
   signal?: AbortSignal
 }
@@ -180,6 +186,10 @@ export async function landOnMain(input: LandInput): Promise<LandResult> {
         return { kind: 'conflict', branch, defaultBranch, files }
       }
     }
+    const head = await headOid(cwd)
+    // Started before the checks and read after them, so it adds no wait while they are slower.
+    const reviewing =
+      branch !== defaultBranch && head ? input.review?.(bases.at(-1)!, head).catch(() => null) : undefined
     if (input.checks.length) input.onStep?.('checking')
     for (const command of input.checks) {
       if (input.signal?.aborted) return stopped()
@@ -187,6 +197,10 @@ export async function landOnMain(input: LandInput): Promise<LandResult> {
       if (input.signal?.aborted) return stopped()
       if (!result.ok) return { kind: 'checks', command, output: clipText(result.output.trim(), CHECK_OUTPUT) }
     }
+    const findings = await reviewing
+    if (input.signal?.aborted) return stopped()
+    if (findings?.some((finding) => finding.severity === 'blocking'))
+      return { kind: 'checks', command: PRE_LAND_REVIEW, output: clipText(reviewFailure(findings), CHECK_OUTPUT) }
     const oid = await headOid(cwd)
     if (!oid) return { kind: 'blocked', reason: 'The thread’s branch has no commits.' }
     // The last moment a stop applies: from here main moves.

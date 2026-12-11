@@ -1,15 +1,26 @@
 // Ship carries a thread's change to the project's finish line. It is built on the pull request watch: the watch hands
 // failing checks and review comments to the thread, and Ship counts those rounds, tells the agent to push its fixes,
 // and says what comes next when the pull request reaches the finish line, needs merging or is merged.
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { askedMessage, ramuMessage, withHiddenContext } from '@ramu/shared/chat/visibleMessage'
 import { fullSuiteRunsOn, type FullSuitePlace } from '@ramu/shared/landing'
 import { CI_QUEUE_LIMIT, outageStep } from '@ramu/shared/ciOutage'
 import { recordFlaky, type FlakyTest } from '@ramu/shared/flakyTests'
+import { deliveryInsights, type DeliveryInsights, type InsightWindow } from '@ramu/shared/deliveryInsights'
+import {
+  PRE_LAND_REVIEW,
+  REVIEW_ANSWER_LIMIT,
+  clipDiff,
+  landingReviewPrompt,
+  parseLandingReview,
+  type LandingFinding,
+  type LandingReview,
+} from '@ramu/shared/landingReview'
+import type { LandingPreview } from '@ramu/shared/landingPreview'
 import { redactSecrets } from '@ramu/shared/secrets'
 import type { AppPreferences, PullRequestFeedbackKind, PullRequestWaiting } from '@ramu/shared/types'
 import { parseForgeRemote } from '@ramu/shared/forgeRemote'
@@ -25,6 +36,7 @@ import {
   shipStep,
   viaPullRequest,
   type DeliveryAction,
+  type DeliveryEntry,
   type DeliveryMode,
   type DeliveryNote,
   type DeliveryPlace,
@@ -56,7 +68,7 @@ import {
 } from '../workspace/projectConfig'
 import { redactKnownSecrets } from '../agent/secretGuard'
 import { hasWork, landOnMain, type CheckRun, type LandResult } from './delivery'
-import { landBatch, revertLanding, type SuiteRun } from './lander'
+import { landBatch, previewBatch, revertLanding, type SuiteRun } from './lander'
 import { findChecks, saveChecks, type FoundChecks } from './checkSetup'
 import { CI_FILES, ciFirstRuns, ciOnMain, hostOutage } from './ciFirst'
 import { retryFlaky } from './flakyRetry'
@@ -119,6 +131,16 @@ const MAIN_CI = 'delivery-main-ci'
 /** How long a line waits before trying again when main moved or needs attention, doubling each try up to the cap. */
 const WAIT_FIRST = 60_000
 const WAIT_CAP = 30 * 60_000
+/** How long a pre-land review may take before the landing goes on without it. */
+const REVIEW_TIMEOUT = 10 * 60_000
+/** Reviews kept by the change they read, so a batch checked again after main moved is not reviewed twice. */
+const REVIEWS_KEPT = 20
+/** Files a review skips: lockfiles say nothing a person reviews, and they are most of a dependency bump. */
+const REVIEW_SKIPS = ['**/pnpm-lock.yaml', '**/package-lock.json', '**/yarn.lock', '**/Cargo.lock', '**/go.sum']
+/** Previews kept by the commits they merged, so asking again for the same heads answers at once. */
+const PREVIEWS_KEPT = 20
+/** Insights are read again at most this often. */
+const INSIGHTS_TTL = 60_000
 
 /** A thread waiting in its repositories' line to land on main. */
 interface QueueEntry {
@@ -343,6 +365,15 @@ export interface ShipHost {
   busy?(): boolean
   /** A short agent step for Set up checks, when detection leaves the commands open; answers with a JSON array. */
   resolveChecks?(taskId: string, prompt: string, signal: AbortSignal): Promise<string>
+  /**
+   * The pre-land review's model call, on the person's review model (else one from a second provider, else the thread's
+   * own), with no tools; its answer, and what it cost when the provider says.
+   */
+  reviewLanding?(
+    taskId: string,
+    prompt: string,
+    options: { maxLength: number; timeoutMs: number; signal: AbortSignal },
+  ): Promise<{ message: string; model: string; costUsd: number | null }>
 }
 
 /** Replies Ship posted on one pull request. */
@@ -362,6 +393,8 @@ interface ProjectChoice {
   decided?: boolean
   /** Where the lander runs a batch's full suite; absent follows the repository's `deliver.fullSuite`. */
   fullSuite?: FullSuitePlace
+  /** A model reviews the change about to land beside the checks; off unless the person turns it on. */
+  preLandReview?: boolean
 }
 
 export class ShipService implements ShipRounds {
@@ -378,6 +411,13 @@ export class ShipService implements ShipRounds {
   private readonly controls = new Map<string, LandingControl>()
   /** Threads whose landing is being reverted now. */
   private readonly reverting = new Set<string>()
+  /** Pre-land reviews by the change they read; one that failed is dropped so the next landing tries again. */
+  private readonly reviews = new Map<string, Promise<LandingReview | null>>()
+  /** Landing previews by repository and the commits they merged. */
+  private readonly previews = new Map<string, Promise<LandingPreview | null>>()
+  /** Each repository's previews run one at a time. */
+  private readonly previewing = new Map<string, Promise<unknown>>()
+  private readonly insightReads = new Map<string, { at: number; value: DeliveryInsights }>()
 
   constructor(
     private readonly workspace: Workspace,
@@ -463,7 +503,15 @@ export class ShipService implements ShipRounds {
             .map((test) => ({ ...test, repo: repository.name })),
         )
         .sort((a, b) => b.lastSeen - a.lastSeen),
+      preLandReview: saved.preLandReview === true,
     }
+  }
+
+  /** Turns the pre-land review on or off for the project on this host. */
+  setPreLandReview(projectId: string, on: boolean): void {
+    const { preLandReview: _previous, ...saved } = this.choice(projectId)
+    this.workspace.setAppState(projectKey(projectId), on ? { ...saved, preLandReview: true } : saved)
+    this.changed()
   }
 
   /** Where the project's lander runs a batch's full suite on this host; null follows the repository's `ramu.json`. */
@@ -1117,6 +1165,122 @@ export class ShipService implements ShipRounds {
   }
 
   /**
+   * Preview landing: what landing would put on main now, per repository, without landing it. For a thread waiting in a
+   * line, the threads ahead of it land with it; one not in line lands alone. For a repository, its whole line.
+   * Computed in a temporary checkout and kept by the commits it merged, so asking again for the same heads is instant.
+   */
+  async previewLanding(target: { taskId: string } | { repoId: string }): Promise<LandingPreview[]> {
+    const waiting = this.queue().filter((entry) => !entry.returned)
+    const inLine = (repoId: string) => waiting.filter((entry) => entry.repoIds?.includes(repoId))
+    const member = (entry: Pick<QueueEntry, 'taskId' | 'sessionId'>, repoId: string) => {
+      try {
+        const binding = this.checkouts(entry.sessionId).find((candidate) => candidate.repoId === repoId)
+        return binding
+          ? [{ taskId: entry.taskId, title: this.workspace.getTask(entry.taskId).title, cwd: binding.cwd }]
+          : []
+      } catch {
+        return []
+      }
+    }
+    if ('repoId' in target) {
+      const members = inLine(target.repoId).flatMap((entry) => member(entry, target.repoId))
+      const preview = members.length ? await this.previewOne(target.repoId, members) : null
+      return preview ? [preview] : []
+    }
+    const session = this.agents
+      .list(target.taskId)
+      .filter((candidate) => !candidate.parentId)
+      .at(-1)
+    if (!session) return []
+    const own = { taskId: target.taskId, sessionId: session.id }
+    const previews: LandingPreview[] = []
+    for (const repoId of [...new Set(this.checkouts(session.id).map((binding) => binding.repoId))]) {
+      const line = inLine(repoId)
+      const at = line.findIndex((entry) => entry.taskId === target.taskId)
+      const batch = at < 0 ? [own] : line.slice(0, at + 1)
+      const members = batch.flatMap((entry) => member(entry, repoId))
+      const preview = members.length ? await this.previewOne(repoId, members) : null
+      if (preview) previews.push(preview)
+    }
+    return previews
+  }
+
+  private async previewOne(
+    repoId: string,
+    members: { taskId: string; title: string; cwd: string }[],
+  ): Promise<LandingPreview | null> {
+    const repository = this.workspace.getRepository(repoId)
+    const heads = await Promise.all(
+      members.map(
+        async (item) =>
+          `${item.taskId}@${(await headOid(item.cwd).catch(() => null)) ?? ''}${(await git(item.cwd, ['status', '--porcelain']).catch(() => '')).trim() ? '+' : ''}`,
+      ),
+    )
+    // Any branch or remote-tracking ref that moved (main here or on the Git host) makes a new preview.
+    const mains = await git(repository.root, ['for-each-ref', '--format=%(objectname)', 'refs/heads', 'refs/remotes'])
+      .then((out) => createHash('sha256').update(out).digest('hex').slice(0, 16))
+      .catch(() => '')
+    const key = [repoId, mains, ...heads].join('\0')
+    const cached = this.previews.get(key)
+    if (cached) return cached
+    const deliver = await committedDeliverConfig(repository.root)
+    const landers = dirname(this.host.landerDir?.(repoId, repository.root) ?? join(tmpdir(), 'ramu-landers', repoId))
+    const before = this.previewing.get(repoId) ?? Promise.resolve()
+    const value = before
+      .catch(() => {})
+      .then(() =>
+        previewBatch({
+          root: repository.root,
+          workdir: join(landers, 'previews', `${repoId}-${randomUUID().slice(0, 8)}`),
+          branches: members.map((item) => ({
+            id: item.taskId,
+            taskId: item.taskId,
+            cwd: item.cwd,
+            message: item.title,
+          })),
+          settle: { generated: deliver.generated ?? [], keyed: deliver.keyed ?? [] },
+        }),
+      )
+      .then((preview) => (preview ? { ...preview, repoId, repo: repository.name, at: Date.now() } : null))
+    this.previewing.set(repoId, value)
+    this.previews.set(key, value)
+    for (const old of [...this.previews.keys()].slice(0, Math.max(0, this.previews.size - PREVIEWS_KEPT)))
+      this.previews.delete(old)
+    value.catch(() => this.previews.delete(key))
+    return value
+  }
+
+  /**
+   * Delivery insights for a repository over the last `days`, from its threads' delivery cards: time in line and in
+   * checks, why work went back, the slowest checks and the flaky tests. Read again at most once a minute.
+   */
+  deliveryInsights(repoId: string, days: InsightWindow): DeliveryInsights {
+    const key = `${repoId}:${days}`
+    const now = Date.now()
+    const cached = this.insightReads.get(key)
+    if (cached && now - cached.at < INSIGHTS_TTL) return cached.value
+    const repository = this.workspace.getRepository(repoId)
+    const since = now - days * 86_400_000
+    const several = this.workspace.listRepositories(repository.projectId).length > 1
+    const deliveries = new Map<string, DeliveryEntry[]>()
+    for (const task of this.workspace.listTasks(repository.projectId)) {
+      if (task.lastActiveAt < since) continue
+      if (several && !this.workspace.listBindings(task.id).some((binding) => binding.repoId === repoId)) continue
+      for (const session of this.agents.list(task.id))
+        for (const event of this.agents.eventsOfKinds(session.id, ['delivery']))
+          if (event.kind === 'delivery')
+            deliveries.set(event.deliveryId, [...(deliveries.get(event.deliveryId) ?? []), ...event.entries])
+    }
+    const value = deliveryInsights([...deliveries.values()], {
+      now,
+      days,
+      flakyTests: this.workspace.getAppState<FlakyTest[]>(`${FLAKY}${repoId}`, []),
+    })
+    this.insightReads.set(key, { at: now, value })
+    return value
+  }
+
+  /**
    * The person's controls on a delivery, from its card, the header or the line's view. Each is safe to repeat: a
    * second Stop, Skip or Revert finds it done and changes nothing.
    */
@@ -1698,6 +1862,93 @@ export class ShipService implements ShipRounds {
   }
 
   /**
+   * The pre-land review for a landing, when the project turned it on: it reads the change from main to the candidate,
+   * notes itself on each thread's card as it starts and ends, and answers its findings. A review that could not run
+   * answers null, and the landing goes on without it; skipping the checks skips it too.
+   */
+  private reviewer(input: {
+    projectId: string
+    root: string
+    taskIds: string[]
+    titles: string[]
+    control: LandingControl
+    deliver: DeliverConfig
+  }): ((base: string, oid: string) => Promise<LandingFinding[] | null>) | undefined {
+    if (!this.choice(input.projectId).preLandReview || !this.host.reviewLanding) return undefined
+    const skips = [
+      ...REVIEW_SKIPS,
+      ...(input.deliver.generated ?? []).flatMap((entry) => entry.files),
+      ...(input.deliver.keyed ?? []),
+    ]
+    return async (base, oid) => {
+      if (input.control.skipped.has('checks')) return null
+      const diff = await git(input.root, [
+        'diff',
+        '--no-ext-diff',
+        '--no-color',
+        base,
+        oid,
+        '--',
+        '.',
+        ...skips.map((pattern) => `:(exclude,glob)${pattern}`),
+      ]).catch(() => null)
+      if (diff === null) return null
+      if (!diff.trim()) return []
+      const entries = input.taskIds.flatMap((taskId) => this.entryOf(taskId) ?? [])
+      for (const entry of entries) this.note(entry, { step: 'review', state: 'running' })
+      const key = createHash('sha256').update(diff).digest('hex')
+      let pending = this.reviews.get(key)
+      if (!pending) {
+        pending = this.runReview(input.taskIds[0] ?? '', input.titles, diff, input.control.stop.signal)
+        this.reviews.set(key, pending)
+        for (const old of [...this.reviews.keys()].slice(0, Math.max(0, this.reviews.size - REVIEWS_KEPT)))
+          this.reviews.delete(old)
+        void pending.then((review) => {
+          if (!review) this.reviews.delete(key)
+        })
+      }
+      const review = await pending
+      if (input.control.stop.signal.aborted) return null
+      const blocked = review?.findings.some((finding) => finding.severity === 'blocking')
+      for (const entry of entries)
+        this.note(entry, {
+          step: 'review',
+          state: !review ? 'failed' : blocked ? 'blocked' : 'passed',
+          ...(review ? { review } : {}),
+        })
+      this.changed()
+      return review?.findings ?? null
+    }
+  }
+
+  private async runReview(
+    taskId: string,
+    titles: string[],
+    whole: string,
+    signal: AbortSignal,
+  ): Promise<LandingReview | null> {
+    const { diff, truncated } = clipDiff(whole)
+    try {
+      const answer = await this.host.reviewLanding!(taskId, landingReviewPrompt({ titles, diff, truncated }), {
+        maxLength: REVIEW_ANSWER_LIMIT,
+        timeoutMs: REVIEW_TIMEOUT,
+        signal,
+      })
+      const findings = parseLandingReview(answer.message)
+      if (!findings) return null
+      return {
+        findings: findings.slice(0, 30),
+        model: answer.model,
+        ...(answer.costUsd !== null ? { costUsd: answer.costUsd } : {}),
+        ...(truncated ? { truncated: true } : {}),
+      }
+    } catch (error) {
+      if (!signal.aborted) console.error('Pre-land review:', error)
+      return null
+    }
+  }
+
+  /**
    * Runs one command of a landing. During the checks step it is the project's suite or quick check, which the person
    * may skip: skipped beforehand it does not run, and skipped while it runs it ends and counts as passed, at their risk.
    * Generators run whatever the person skips, since landed generated files must match their sources.
@@ -1917,6 +2168,14 @@ export class ShipService implements ShipRounds {
           if (taskId) this.step(taskId, step)
         }
       },
+      review: this.reviewer({
+        projectId,
+        root,
+        taskIds: members.map((member) => member.entry.taskId),
+        titles: members.map((member) => member.title),
+        control,
+        deliver,
+      }),
     })
     const bisected = members.length > 1
     // Bisecting found the threads at fault: every card in the batch says which one, and why.
@@ -1924,7 +2183,12 @@ export class ShipService implements ShipRounds {
       for (const blamed of members) {
         const result = results.get(blamed.entry.sessionId)
         // A commit or merge that failed is the branch's own state, not something bisecting found.
-        if (result?.kind !== 'checks' || /^git (commit|merge)\b/.test(result.command)) continue
+        if (
+          result?.kind !== 'checks' ||
+          /^git (commit|merge)\b/.test(result.command) ||
+          result.command === PRE_LAND_REVIEW
+        )
+          continue
         for (const member of members)
           this.note(member.entry, {
             step: 'blamed',
@@ -2298,6 +2562,14 @@ export class ShipService implements ShipRounds {
         settle: { generated: deliver.generated ?? [], keyed: deliver.keyed ?? [] },
         onStep: (step) => this.step(entry.taskId, step),
         signal: control.stop.signal,
+        review: this.reviewer({
+          projectId: entry.projectId,
+          root,
+          taskIds: [entry.taskId],
+          titles: [task.title],
+          control,
+          deliver,
+        }),
       })
       if (result.kind === 'stopped') {
         this.stopped(entry)

@@ -385,6 +385,15 @@ export type DeliveryNote =
       host?: string
       attempt?: number
     }
+  /**
+   * The pre-land review of the change about to land, beside the checks: under way, passed (with any notes), blocked by
+   * a finding, or `failed` when it could not run, which does not stop the landing.
+   */
+  | {
+      step: 'review'
+      state: 'running' | 'passed' | 'blocked' | 'failed'
+      review?: import('./landingReview').LandingReview
+    }
   /** The person let it go without CI or its checks; the risk is theirs, so the card and the landing say so. */
   | { step: 'skipped'; skip: DeliverySkip }
   /** New commits came after a skip, so the checks run again for them. */
