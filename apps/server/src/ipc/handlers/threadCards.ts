@@ -104,6 +104,33 @@ export const registerThreadCardHandlers: RegisterHandlers = (ctx) => {
           z.object({ action: z.literal('move'), position: z.number().int().min(1).max(1000) }).strict(),
           z.object({ action: z.literal('revert') }).strict(),
           z.object({ action: z.literal('fix') }).strict(),
+          z
+            .object({
+              action: z.literal('checks'),
+              choice: z.enum(['skip', 'setup', 'cancel', 'use']),
+              always: z.boolean().optional(),
+              edited: z
+                .array(
+                  z
+                    .object({
+                      repoId: id,
+                      checks: z
+                        .array(
+                          z
+                            .string()
+                            .trim()
+                            .min(1)
+                            .max(1000)
+                            .regex(/^[^\n\r]+$/),
+                        )
+                        .max(10),
+                    })
+                    .strict(),
+                )
+                .max(20)
+                .optional(),
+            })
+            .strict(),
         ]),
       ]),
       run: async (threadId: string, action: DeliveryAction) => {

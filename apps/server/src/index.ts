@@ -2009,6 +2009,22 @@ const ship = new ShipService(
       await origin.run({ network: false }, () => dispatcher.invoke('tasks.done', [taskId, done]))
     },
     handsOff: (taskId) => threads.handsOff(taskId),
+    // Set up checks asks the thread's own model only to settle what detection left open, as quiet upkeep work.
+    resolveChecks: async (taskId, prompt, signal) => {
+      const main = agents
+        .list(taskId)
+        .filter((session) => !session.parentId)
+        .at(-1)
+      const preferences = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
+      const settings = withWorkModel(
+        main?.settings ?? DEFAULT_AGENT_SETTINGS,
+        resolveWorkModel(upkeepChoice(preferences.intelligence), {
+          ...(main ? { thread: main.settings } : {}),
+          models: workspace.getAppState<ModelPreferences | null>('model-preferences', null),
+        }),
+      )
+      return (await agents.analyze(prompt, settings, 4000, { timeoutMs: 120_000, signal, purpose: 'other' })).message
+    },
   },
   () => send('workspace:changed', {}),
 )

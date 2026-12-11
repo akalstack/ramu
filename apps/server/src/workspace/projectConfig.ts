@@ -209,7 +209,7 @@ export async function committedStackCommand(
 }
 
 /** The default branch's committed ref: the Git host's copy when there is one, else the local branch. */
-async function committedConfigRef(root: string, fetch: boolean): Promise<string | null> {
+export async function committedConfigRef(root: string, fetch: boolean): Promise<string | null> {
   const { defaultBranch } = await commitBranchInfo(root).catch(() => ({ defaultBranch: null }))
   if (!defaultBranch) return null
   // A local default branch can carry commits nobody reviewed. Fetched first when an agent starts shipping, so a
@@ -266,4 +266,22 @@ export async function committedDeliverConfig(root: string): Promise<DeliverConfi
     }
   }
   return {}
+}
+
+/**
+ * The project configuration file committed on the default branch, by its name, with its text; `text` is null when the
+ * branch has none, and `file` then names the one to create.
+ */
+export async function committedConfigFile(
+  root: string,
+): Promise<{ ref: string; file: 'ramu.json' | '.ramu/config.json'; text: string | null } | null> {
+  const ref = await committedConfigRef(root, false)
+  if (!ref) return null
+  for (const file of ['ramu.json', '.ramu/config.json'] as const) {
+    const text = await git(root, ['show', `${ref}:${file}`]).catch(() => null)
+    if (text === null) continue
+    if (text.length > 256 * 1024) throw new Error(`${file} is too large to change.`)
+    return { ref, file, text }
+  }
+  return { ref, file: 'ramu.json', text: null }
 }

@@ -638,7 +638,7 @@ export const AgentView = memo(function AgentView({
       (!busyAgent &&
         !thread.delivery &&
         threadDeliverable(thread) &&
-        !['running', 'failed', 'blocked', 'returned'].includes(latestDelivery?.outcome ?? '')))
+        !['running', 'failed', 'blocked', 'returned', 'checks', 'proposed'].includes(latestDelivery?.outcome ?? '')))
   const filesChanged =
     reviews.find((review) => review.sessionId === view.sessionId && review.files.length > 0)?.files.length ?? null
   useEffect(() => {

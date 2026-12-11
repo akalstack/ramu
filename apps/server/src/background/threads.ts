@@ -2056,7 +2056,9 @@ With continue (the default), a thread with no project moves into this project wh
             note:
               delivered.mode === 'pr'
                 ? 'The thread was told the steps to a pull request; its report says when it is open.'
-                : 'It is in the line to land on main; its report says where it landed, or what went back to it.',
+                : delivered.checks === 'asking'
+                  ? 'The project has no checks to run before landing yet, so the person is asked on the delivery card to set them up or deliver without them. Nothing more to do here.'
+                  : 'It is in the line to land on main; its report says where it landed, or what went back to it.',
           }
         }),
     )
