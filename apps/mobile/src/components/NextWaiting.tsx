@@ -8,7 +8,7 @@ import { useSay } from '../i18n'
 import { waitingOrder } from '../runtime/nextWaiting'
 import { useTriageItems } from '../runtime/needsYouWaiting'
 import { threadRoute } from '../runtime/splitLayout'
-import { useStore } from '../runtime/store'
+import { useLatestStore } from '../runtime/store'
 import { font, radius, slopFor, space, useTheme } from '../theme'
 import { Glass } from './Glass'
 import { PressGrow } from './Motion'
@@ -32,7 +32,7 @@ export function NextWaitingPill({
 }) {
   const say = useSay()
   const { c } = useTheme()
-  const store = useStore()
+  const latest = useLatestStore()
   const router = useRouter()
   const { from } = useLocalSearchParams<{ from?: string }>()
   const order = waitingOrder(useTriageItems(null))
@@ -53,7 +53,7 @@ export function NextWaitingPill({
           tap()
           // Replaced rather than pushed, so Back still returns to where the person came from, not through each one.
           router.replace(
-            threadRoute(store.resolveChat(next.host, next.taskId), from === 'needs-you' ? 'needs-you' : 'threads'),
+            threadRoute(latest().resolveChat(next.host, next.taskId), from === 'needs-you' ? 'needs-you' : 'threads'),
           )
         }}
       >

@@ -5,7 +5,7 @@ import { Monitor, Smartphone, Square } from '../icons'
 import type { ComputerSessionSummary } from '@ramu/shared/api'
 import { isTestDevice, screenWords } from '@ramu/shared/computerStatus'
 import { useComputerUse } from '../runtime/computerUse'
-import { useStore } from '../runtime/store'
+import { useLatestStore, useStoreValue } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { font, radius, slopFor, space, useTheme } from '../theme'
 import { T } from './ui'
@@ -43,10 +43,10 @@ function ScreenNotice({
   onOpen?(): void
 }) {
   const say = useSay()
-  const store = useStore()
   const { c } = useTheme()
   const [busy, setBusy] = useState(false)
-  const online = store.isOnline(chat.computerId)
+  const latest = useLatestStore()
+  const online = useStoreValue((store) => store.isOnline(chat.computerId))
   // Unreachable, the host cannot say its agent still works there, so only the screen is named.
   const active = online && session.controller.kind === 'agent' && !session.paused
   const words = screenWords(session.runtime.id)
@@ -71,7 +71,7 @@ function ScreenNotice({
           onPress={(event) => {
             event.stopPropagation()
             setBusy(true)
-            void store
+            void latest()
               .invoke(chat.computerId, 'computer.revoke', session.screen)
               .then(() => refresh())
               .catch((error) =>

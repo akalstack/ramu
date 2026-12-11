@@ -3,7 +3,7 @@ import { View } from 'react-native'
 import { Server, Unplug } from '../icons'
 import { serverUrl, type ThreadServer } from '@ramu/shared/servers'
 import type { Chat } from '../runtime/types'
-import { useStore } from '../runtime/store'
+import { useLatestStore, useStoreValue } from '../runtime/store'
 import { useSay } from '../i18n'
 import { font, space, useTheme } from '../theme'
 import { ActivityPill } from './ActivityPill'
@@ -41,13 +41,13 @@ export function ThreadServers({
 }) {
   const say = useSay()
   const { c } = useTheme()
-  const store = useStore()
   const hostId = chat.computerId
   const taskId = chat.taskId
-  const online = store.isOnline(hostId)
-  const owner = store.computers.find((computer) => computer.id === hostId)?.access !== 'viewer'
-  const invoke = useRef(store.invoke)
-  invoke.current = store.invoke
+  const online = useStoreValue((store) => store.isOnline(hostId))
+  const owner = useStoreValue(
+    (store) => store.computers.find((computer) => computer.id === hostId)?.access !== 'viewer',
+  )
+  const latest = useLatestStore()
   const sheet = useRef({ open, onClose })
   sheet.current = { open, onClose }
   const every = useRef(0)
@@ -66,8 +66,8 @@ export function ThreadServers({
     const read = () => {
       if (reading) return
       reading = true
-      void invoke
-        .current(hostId, 'servers.list', taskId)
+      void latest()
+        .invoke(hostId, 'servers.list', taskId)
         .then(
           (list) => {
             // Build daemons are not servers to open; Resources lists them, and Ramu stops them once the thread rests.
@@ -100,7 +100,7 @@ export function ThreadServers({
       readNow.current = null
       clearTimeout(timer)
     }
-  }, [hostId, taskId, online, owner, revision])
+  }, [hostId, taskId, online, owner, revision, latest])
   // Opening the list reads it at once rather than at the slower pace it was on.
   useEffect(() => {
     if (open) readNow.current?.()
@@ -110,8 +110,8 @@ export function ThreadServers({
   const stop = (server: ThreadServer) => {
     setStopping(key(server))
     setError(null)
-    void invoke
-      .current(hostId, 'servers.stop', server.taskId, server.pid, server.port)
+    void latest()
+      .invoke(hostId, 'servers.stop', server.taskId, server.pid, server.port)
       .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)))
       .finally(() => {
         setStopping(null)

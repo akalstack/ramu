@@ -128,6 +128,7 @@ const storeHooks = (mock) => {
   return mock?.useStore
     ? {
         useStoreValue: (select) => select(mock.useStore()),
+        useStoreFields: (select) => select(mock.useStore()),
         useLatestStore: () => latest,
         useAppLanguage: () => mock.useStore().language ?? 'en',
         ...mock,

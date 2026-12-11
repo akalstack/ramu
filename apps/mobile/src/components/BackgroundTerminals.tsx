@@ -14,7 +14,7 @@ import {
 import { translate } from '@ramu/shared/i18n'
 import { TerminalOutputBuffer, unseenOutput, type TerminalChunk } from '@ramu/shared/workspace/terminalOutput'
 import type { Chat } from '../runtime/types'
-import { useStore } from '../runtime/store'
+import { useLatestStore, useStoreFields, useStoreValue } from '../runtime/store'
 import { useOpenTerminalLink } from '../runtime/openFile'
 import { providerCommands } from '../runtime/threadActivity'
 import { CommandSheet } from './CommandSheet'
@@ -58,7 +58,9 @@ export function BackgroundTerminals({
   onOpen(): void
   onClose(): void
 }) {
-  const store = useStore()
+  // Always mounted under an open thread, so it draws from what it shows only; a tap reads the store as it is then.
+  const store = useStoreFields((s) => ({ language: s.language, computers: s.computers }))
+  const latest = useLatestStore()
   // A command opens in a sheet of its own. It stays open once the command ends and leaves the list, so its last output
   // can still be read there.
   const [command, setCommand] = useState<{ id: string; name: string } | null>(null)
@@ -67,10 +69,8 @@ export function BackgroundTerminals({
     taskId = chat.taskId,
     scope = `${hostId}:${taskId}`
   const openTerminalLink = useOpenTerminalLink(hostId, taskId)
-  const online = store.isOnline(hostId)
+  const online = useStoreValue((s) => s.isOnline(hostId))
   const t = (text: string, params?: Record<string, string | number>) => translate(store.language, text, params)
-  const io = useRef({ invoke: store.invoke, subscribe: store.subscribe, watch: store.watch })
-  io.current = { invoke: store.invoke, subscribe: store.subscribe, watch: store.watch }
   const [selection, setSelection] = useState<{ scope: string; id: string } | null>(null)
   const [viewing, setViewing] = useState(false)
   const [tab, setTab] = useState<LogTab>('output')
@@ -115,7 +115,7 @@ export function BackgroundTerminals({
       }
       setList({ scope, rows: previous, status: 'loading' })
       try {
-        const all = await io.current.invoke(hostId, 'term.background.list', taskId)
+        const all = await latest().invoke(hostId, 'term.background.list', taskId)
         if (!active || mine !== revision) return
         if (all.some((row) => row.taskId !== taskId))
           throw new Error('Background command details changed. Refresh before continuing.')
@@ -135,14 +135,14 @@ export function BackgroundTerminals({
     }
     refresh.current = { scope, run: load }
     void load()
-    const off = io.current.subscribe(hostId, (channel, value) => {
+    const off = latest().subscribe(hostId, (channel, value) => {
       if (channel === 'term:changed' && value.taskId === taskId) void load()
     })
     return () => {
       active = false
       off()
     }
-  }, [scope, hostId, taskId, online])
+  }, [scope, hostId, taskId, online, latest])
   useEffect(() => {
     const epoch = ++generation.current
     acting.current = false
@@ -187,7 +187,7 @@ export function BackgroundTerminals({
       hydrating = true
       setDetail({ key: detailKey, record, status: 'loading' })
       try {
-        const result = await io.current.invoke(hostId, 'term.background.inspect', taskId, selected)
+        const result = await latest().invoke(hostId, 'term.background.inspect', taskId, selected)
         if (!active || mine !== revision || generation.current !== epoch) return
         if (result.id !== selected || result.taskId !== taskId)
           throw new Error('Background command details changed. Refresh before continuing.')
@@ -206,7 +206,7 @@ export function BackgroundTerminals({
       }
     }
     inspect.current = { key: detailKey, run: load }
-    const off = io.current.subscribe(hostId, (channel, value) => {
+    const off = latest().subscribe(hostId, (channel, value) => {
       if (!active) return
       if (channel === 'term:changed' && value.taskId === taskId) void load()
       if (channel === 'term:exit' && value.id === selected) void load()
@@ -223,7 +223,7 @@ export function BackgroundTerminals({
       }
     })
     // Asked for before the first read, so nothing printed after it is missed; only while this command is on screen.
-    const unwatch = io.current.watch(hostId, ['term:data', 'term:behind'], {
+    const unwatch = latest().watch(hostId, ['term:data', 'term:behind'], {
       'term:data': [selected],
       'term:behind': [selected],
     })
@@ -236,7 +236,7 @@ export function BackgroundTerminals({
       acting.current = false
       off()
     }
-  }, [scope, hostId, taskId, showing, selected, detailKey, online])
+  }, [scope, hostId, taskId, showing, selected, detailKey, online, latest])
 
   // A command that ends leaves the list, and the list closes once nothing runs.
   const ready = list.scope === scope && list.status === 'ready'
@@ -261,7 +261,7 @@ export function BackgroundTerminals({
     setPending(true)
     setActionError(null)
     try {
-      const fresh = await io.current.invoke(hostId, 'term.background.inspect', taskId, command.id)
+      const fresh = await latest().invoke(hostId, 'term.background.inspect', taskId, command.id)
       if (!valid(scope, epoch)) return
       if (fresh.id !== command.id || fresh.taskId !== taskId)
         throw new Error('Background command details changed. Refresh before continuing.')
@@ -270,7 +270,7 @@ export function BackgroundTerminals({
       if (force && (fresh.state !== 'stopping' || !fresh.capabilities.forceStop))
         throw new Error('Try a normal stop before force stop.')
       if (!force && fresh.state === 'stopping') return
-      await io.current.invoke(hostId, 'term.background.stop', taskId, command.id, force)
+      await latest().invoke(hostId, 'term.background.stop', taskId, command.id, force)
     } catch (error) {
       if (valid(scope, epoch)) setActionError(error instanceof Error ? error.message : String(error))
     } finally {
@@ -329,8 +329,8 @@ export function BackgroundTerminals({
         onPress: () =>
           void (
             entry.kind === 'terminal'
-              ? io.current.invoke(hostId, 'term.background.stop', taskId, entry.id, false)
-              : io.current.invoke(hostId, 'agent.stopTask', chat.sessionId!, entry.id)
+              ? latest().invoke(hostId, 'term.background.stop', taskId, entry.id, false)
+              : latest().invoke(hostId, 'agent.stopTask', chat.sessionId!, entry.id)
           )
             .catch((error: unknown) => Alert.alert(t('Could not stop'), String(error)))
             .finally(() => {

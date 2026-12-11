@@ -294,9 +294,10 @@ export function ChatActionsSheet({
   /** Runs once the thread is deleted or archived, so a thread screen can leave itself. */
   onGone?: () => void
 }) {
-  const store = useStore()
-  const latestStore = useRef(store)
-  latestStore.current = store
+  // Always mounted under an open thread, so it draws from what it shows only; a tap reads the store as it is then.
+  const latest = useLatestStore()
+  const language = useStoreValue((store) => store.language)
+  const online = useStoreValue((store) => store.isOnline(chat.computerId))
   const t = useT()
   const [naming, setNaming] = useState(false)
   const titleRequest = useRef(false)
@@ -311,33 +312,35 @@ export function ChatActionsSheet({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [open, rename] by design; the title is read as of that run
   }, [open, rename])
-  const viewOnly = store.computers?.find((host) => host.id === chat.computerId)?.access === 'viewer'
+  const viewOnly = useStoreValue(
+    (store) => store.computers?.find((host) => host.id === chat.computerId)?.access === 'viewer',
+  )
   const writable = () =>
-    latestStore.current.isOnline(chat.computerId) &&
-    latestStore.current.computers?.find((host) => host.id === chat.computerId)?.access !== 'viewer'
+    latest().isOnline(chat.computerId) &&
+    latest().computers?.find((host) => host.id === chat.computerId)?.access !== 'viewer'
   const commands = useChatCommands(chat)
   const router = useRouter()
-  const say = (text: string, values?: TranslationValues) => translate(store.language, text, values)
+  const say = (text: string, values?: TranslationValues) => translate(language, text, values)
   const archived = chat.status === 'archived'
   const kept = !!chat.channel?.kept && !archived && !shownDone(chat)
   const pinned = chat.pinnedAt !== null
   const chatDone = shownDone(chat)
   const run = async (fn: () => Promise<unknown>) => {
-    if (hostAway(latestStore.current, chat) || !writable()) return
+    if (hostAway(latest(), chat) || !writable()) return
     onClose()
     try {
       await fn()
       // A thread's own action changes that thread; the rest of the host is read as it changes.
-      await store.refresh(chat.computerId, new Set([chat.taskId]))
+      await latest().refresh(chat.computerId, new Set([chat.taskId]))
     } catch (error) {
       Alert.alert(say('Could not update thread'), error instanceof Error ? error.message : String(error))
     }
   }
   /** A quick action: the row changes at once, the host confirms after, and a refusal puts it back with Try again. */
   const change = (patch: ThreadPatch, call: () => Promise<unknown>, kind: string) => {
-    if (hostAway(latestStore.current, chat) || !writable()) return Promise.resolve(false)
+    if (hostAway(latest(), chat) || !writable()) return Promise.resolve(false)
     onClose()
-    return runChatAction(() => latestStore.current, chat.id, patch, call, `${chat.id}:${kind}`)
+    return runChatAction(() => latest(), chat.id, patch, call, `${chat.id}:${kind}`)
   }
   const confirmDelete = () => commands.confirmDelete(onGone, onClose)
   const [following, setFollowing] = useState(false)
@@ -359,7 +362,7 @@ export function ChatActionsSheet({
         icon: Pencil,
         label: say('Rename'),
         onPress: () => {
-          if (!hostAway(latestStore.current, chat) && writable()) setRenaming(true)
+          if (!hostAway(latest(), chat) && writable()) setRenaming(true)
         },
       },
     ],
@@ -375,14 +378,14 @@ export function ChatActionsSheet({
                     ? t.retryTitleGeneration
                     : t.renameWithAI,
               onPress:
-                naming || chat.titleGenerationState === 'pending' || !store.isOnline(chat.computerId)
+                naming || chat.titleGenerationState === 'pending' || !online
                   ? undefined
                   : () => {
                       if (!writable() || titleRequest.current) return
                       titleRequest.current = true
                       setNaming(true)
                       void run(() =>
-                        store.invoke(chat.computerId, 'tasks.generateTitle', chat.taskId, chat.settings!, true),
+                        latest().invoke(chat.computerId, 'tasks.generateTitle', chat.taskId, chat.settings!, true),
                       ).finally(() => {
                         titleRequest.current = false
                         setNaming(false)
@@ -399,7 +402,7 @@ export function ChatActionsSheet({
         onPress: () =>
           void change(
             { pinnedAt: pinned ? null : Date.now() },
-            () => store.invoke(chat.computerId, 'tasks.pin', chat.taskId, !pinned),
+            () => latest().invoke(chat.computerId, 'tasks.pin', chat.taskId, !pinned),
             'pin',
           ),
       },
@@ -409,7 +412,7 @@ export function ChatActionsSheet({
         icon: GitPullRequest,
         label: say('Pull requests…'),
         onPress: () => {
-          if (hostAway(latestStore.current, chat)) return
+          if (hostAway(latest(), chat)) return
           onClose()
           router.push({ pathname: '/chat/[id]/pull-requests', params: { id: chat.id } })
         },
@@ -420,7 +423,7 @@ export function ChatActionsSheet({
         icon: CalendarClock,
         label: say('Schedule a message…'),
         onPress: () => {
-          if (hostAway(latestStore.current, chat) || !writable()) return
+          if (hostAway(latest(), chat) || !writable()) return
           onClose()
           router.push({ pathname: '/routine-edit', params: { computer: chat.computerId, thread: chat.id } })
         },
@@ -432,7 +435,7 @@ export function ChatActionsSheet({
         label: say('Follow in chat…'),
         group: 'reports',
         onPress: () => {
-          if (hostAway(latestStore.current, chat) || !writable()) return
+          if (hostAway(latest(), chat) || !writable()) return
           onClose()
           setTimeout(() => setFollowing(true), 300)
         },
@@ -441,8 +444,8 @@ export function ChatActionsSheet({
     'clear-chat': [
       ...clearChatItems(
         chat,
-        () => latestStore.current,
-        () => !hostAway(latestStore.current, chat) && writable(),
+        () => latest(),
+        () => !hostAway(latest(), chat) && writable(),
         onClose,
       ),
     ],
@@ -451,7 +454,7 @@ export function ChatActionsSheet({
         icon: chatDone ? RotateCcw : Check,
         label: say(chatDone ? 'Reopen' : 'Mark done'),
         onPress: () => {
-          if (hostAway(latestStore.current, chat) || !writable()) return
+          if (hostAway(latest(), chat) || !writable()) return
           onClose()
           void commands.toggleDone()
         },
@@ -464,11 +467,11 @@ export function ChatActionsSheet({
         onPress: () =>
           void change(
             { status: archived ? 'idle' : 'archived' },
-            () => store.invoke(chat.computerId, 'tasks.archive', chat.taskId, !archived),
+            () => latest().invoke(chat.computerId, 'tasks.archive', chat.taskId, !archived),
             'archive',
           ).then((changed) => {
             if (changed && !archived) {
-              offerThreadUndo(store, chat, 'archived')
+              offerThreadUndo(latest(), chat, 'archived')
               onGone?.()
             }
           }),
@@ -493,7 +496,7 @@ export function ChatActionsSheet({
           {
             icon: Play,
             label: say(chat.hold.kind === 'room' && chat.hold.next ? 'Continue now' : 'Start now'),
-            onPress: () => void run(() => store.invoke(chat.computerId, 'threads.startNow', chat.taskId)),
+            onPress: () => void run(() => latest().invoke(chat.computerId, 'threads.startNow', chat.taskId)),
           },
           // As on the desktop: a thread's own start or next turn moves up the line, and a start can be cancelled
           // (marked done, with Undo). Heavy commands keep the order their agents started them in.
@@ -502,13 +505,14 @@ export function ChatActionsSheet({
                 {
                   icon: ArrowUp,
                   label: say('Move up'),
-                  onPress: () => void run(() => store.invoke(chat.computerId, 'threads.moveParked', chat.taskId, 'up')),
+                  onPress: () =>
+                    void run(() => latest().invoke(chat.computerId, 'threads.moveParked', chat.taskId, 'up')),
                 },
                 {
                   icon: ChevronsUp,
                   label: say('Move to front'),
                   onPress: () =>
-                    void run(() => store.invoke(chat.computerId, 'threads.moveParked', chat.taskId, 'front')),
+                    void run(() => latest().invoke(chat.computerId, 'threads.moveParked', chat.taskId, 'front')),
                 },
               ]
             : []),
@@ -520,8 +524,8 @@ export function ChatActionsSheet({
                   label: say('Cancel start'),
                   onPress: () =>
                     void run(async () => {
-                      await store.invoke(chat.computerId, 'tasks.done', chat.taskId, true)
-                      offerThreadUndo(latestStore.current, chat, 'done')
+                      await latest().invoke(chat.computerId, 'tasks.done', chat.taskId, true)
+                      offerThreadUndo(latest(), chat, 'done')
                     }),
                 },
               ]),
@@ -549,7 +553,7 @@ export function ChatActionsSheet({
   return (
     <>
       <Sheet open={open} onClose={onClose} title={renaming ? say('Rename thread') : chat.title}>
-        {viewOnly ? <T tone="text2">{VIEW_ONLY_WRITE_NOTICE[store.language]}</T> : null}
+        {viewOnly ? <T tone="text2">{VIEW_ONLY_WRITE_NOTICE[language]}</T> : null}
         {renaming ? (
           <View style={{ padding: space.l, gap: space.m }}>
             <TextField
@@ -563,7 +567,7 @@ export function ChatActionsSheet({
                 title.trim() &&
                 void change(
                   { title: title.trim() },
-                  () => store.invoke(chat.computerId, 'tasks.rename', chat.taskId, title.trim()),
+                  () => latest().invoke(chat.computerId, 'tasks.rename', chat.taskId, title.trim()),
                   'rename',
                 )
               }
@@ -581,7 +585,7 @@ export function ChatActionsSheet({
                 onPress={() =>
                   void change(
                     { title: title.trim() },
-                    () => store.invoke(chat.computerId, 'tasks.rename', chat.taskId, title.trim()),
+                    () => latest().invoke(chat.computerId, 'tasks.rename', chat.taskId, title.trim()),
                     'rename',
                   )
                 }

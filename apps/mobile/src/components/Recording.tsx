@@ -3,7 +3,7 @@ import { Alert, Pressable, StyleSheet, View } from 'react-native'
 import { CircleDot, Clapperboard, Square } from '../icons'
 import { RECORDING_ENDED, type ThreadRecording } from '@ramu/shared/recording'
 import { useSay } from '../i18n'
-import { useStore } from '../runtime/store'
+import { useLatestStore, useStoreValue } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { useRecording } from '../runtime/useRecording'
 import { font, radius, slopFor, space, useTheme } from '../theme'
@@ -14,12 +14,14 @@ import { Card, T } from './ui'
 /** Says the agent is recording and what, with its Stop beside it, until it ends. */
 export function RecordingNotice({ chat }: { chat: Chat }) {
   const say = useSay()
-  const store = useStore()
   const { c } = useTheme()
   const recording = useRecording(chat.computerId, chat.taskId)
   const [stopping, setStopping] = useState(false)
+  const latest = useLatestStore()
+  const viewOnly = useStoreValue(
+    (store) => store.computers.find((host) => host.id === chat.computerId)?.access === 'viewer',
+  )
   if (!recording) return null
-  const viewOnly = store.computers.find((host) => host.id === chat.computerId)?.access === 'viewer'
   const label = say('Recording {0}', { 0: recording.name })
   return (
     <ActivityPill
@@ -38,7 +40,7 @@ export function RecordingNotice({ chat }: { chat: Chat }) {
             disabled={stopping}
             onPress={() => {
               setStopping(true)
-              void store
+              void latest()
                 .invoke(chat.computerId, 'recordings.stop', chat.taskId, recording.id)
                 .catch((error) =>
                   Alert.alert(say('Could not stop recording'), error instanceof Error ? error.message : String(error)),

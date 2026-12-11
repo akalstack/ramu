@@ -1,12 +1,12 @@
 import { VIEW_ONLY_BROWSER_NOTICE } from '../runtime/viewerAccess'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Linking, ScrollView, View } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
 import { canOpenBrowserLinkOnDevice } from '@ramu/shared/browserLinks'
 import { browserViewerProblem } from '@ramu/shared/browserViewerProblem'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import type { Chat } from '../runtime/types'
-import { useStore } from '../runtime/store'
+import { useLatestStore, useStoreFields } from '../runtime/store'
 import { seenPresented, usePagePresented } from '../runtime/browserPresented'
 import { font, space } from '../theme'
 import { Button, T } from './ui'
@@ -31,7 +31,13 @@ export function BrowserActivity({
   openTabId?: string | null
   onOpened?(): void
 }) {
-  const store = useStore()
+  // Only what it draws: another thread streaming redraws none of it.
+  const store = useStoreFields((s) => ({
+    language: s.language,
+    computers: s.computers,
+    online: s.isOnline(chat.computerId),
+  }))
+  const latest = useLatestStore()
   const t = (key: string) => translate(store.language, key)
   const [hosted, setHosted] = useState(false)
   const [hostManaged, setHostManaged] = useState(false)
@@ -40,10 +46,8 @@ export function BrowserActivity({
   const [externalURLs, setExternalURLs] = useState<string[]>([])
   const [status, setStatus] = useState('')
   const [revision, refresh] = useState(0)
-  const online = store.isOnline(chat.computerId)
+  const online = store.online
   const viewOnly = store.computers?.find((host) => host.id === chat.computerId)?.access === 'viewer'
-  const io = useRef(store)
-  io.current = store
   // The viewer on screen is the person looking: the Browser pill stops saying a page is ready for them.
   const presented = usePagePresented(chat.computerId, chat.taskId, chat.items)
   useEffect(() => {
@@ -53,7 +57,7 @@ export function BrowserActivity({
     if (viewOnly || !open || !online || !chat.taskId) return
     let active = true
     setStatus('Loading…')
-    void io.current
+    void latest()
       .invoke(chat.computerId, 'hostBrowser.status')
       .then((status) => {
         if (!active) return
@@ -71,23 +75,25 @@ export function BrowserActivity({
         setHosted(false)
         setHostReason('Could not check the host browser. Try again.')
       })
-    void io.current.invoke(chat.computerId, 'browser.activity', chat.taskId).then(
-      (result) => {
-        if (!active) return
-        setTabs(result.tabs)
-        setExternalURLs(result.externalURLs ?? [])
-        setStatus(result.available ? '' : 'Open Ramu on the execution host to use its integrated browser.')
-      },
-      (reason) => {
-        if (!active) return
-        setTabs([])
-        setStatus(browserViewerProblem(reason instanceof Error ? reason.message : String(reason)).text)
-      },
-    )
+    void latest()
+      .invoke(chat.computerId, 'browser.activity', chat.taskId)
+      .then(
+        (result) => {
+          if (!active) return
+          setTabs(result.tabs)
+          setExternalURLs(result.externalURLs ?? [])
+          setStatus(result.available ? '' : 'Open Ramu on the execution host to use its integrated browser.')
+        },
+        (reason) => {
+          if (!active) return
+          setTabs([])
+          setStatus(browserViewerProblem(reason instanceof Error ? reason.message : String(reason)).text)
+        },
+      )
     return () => {
       active = false
     }
-  }, [chat.computerId, chat.taskId, open, online, revision, viewOnly])
+  }, [chat.computerId, chat.taskId, open, online, revision, viewOnly, latest])
   if (!chat.taskId) return null
   const host = store.computers.find((computer) => computer.id === chat.computerId)?.name ?? chat.computerId
   // One full-screen surface for every state, so iOS never swaps modals while the host check finishes.

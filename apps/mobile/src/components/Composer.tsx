@@ -84,7 +84,7 @@ import {
 import { ROW_FONT_LIMIT, font, radius, space, useTheme } from '../theme'
 import { providerNames } from '../runtime/types'
 import { beginUpload, deliverUpload, endUpload, setArrivingFiles, usePendingUpload } from '../runtime/pendingUploads'
-import { useLatestStore, useStore } from '../runtime/store'
+import { useLatestStore, useStore, useStoreFields } from '../runtime/store'
 import { registerBox, returnUnsent, withUnsent, type UnsentDraft } from '../runtime/unsentDraft'
 import { BUSY_MODE_DEVICE_KEY, resolveBusyMode } from '../runtime/busyMode'
 import { sharedValue } from '@ramu/shared/sharedFields'
@@ -1006,7 +1006,18 @@ export function Composer({
   }, [autoFocus])
   const { c } = useTheme()
   const t = useT()
-  const store = useStore()
+  const latest = useLatestStore()
+  // What the box draws from the store, for its own thread: another thread streaming changes none of it, so the box is not
+  // drawn again for that. What a tap does reads the store as it is then.
+  const store = useStoreFields((s) => ({
+    language: s.language,
+    drafts: s.drafts,
+    selected: s.selected,
+    computers: s.computers,
+    mobileLayers: s.mobileLayers,
+    appPreferences: s.appPreferences,
+    chat: chatId ? s.chats.find((entry) => entry.id === chatId) : undefined,
+  }))
   const say = (text: string, values?: TranslationValues) => translate(store.language, text, values)
   const [text, setText] = useState(() => (draftKey ? (store.drafts[draftKey] ?? '') : ''))
   const [busy, setBusy] = useState(false)
@@ -1064,7 +1075,7 @@ export function Composer({
     setAttachments((old) => (old.some((entry) => entry.id === added.id) ? old : [...old, added]))
   })
   // The Auto-resume choice belongs to the thread's session, so it is offered once the thread has one.
-  const limitChat = chatId ? store.chats.find((entry) => entry.id === chatId) : undefined
+  const limitChat = store.chat
   const field = useMemo(() => shownDraft(text), [text])
   const fieldNow = useRef(field)
   fieldNow.current = field
@@ -1086,7 +1097,7 @@ export function Composer({
   const save = (next: string) => {
     edits.current++
     setText(next)
-    if (draftKey) store.setDraft(draftKey, next)
+    if (draftKey) latest().setDraft(draftKey, next)
   }
   // Takes the text as the box shows it, where a quote is a short token, and keeps the draft whole. When a change took a
   // whole quote or reference, the field is drawn again with the caret where the change was; true then.
@@ -1231,7 +1242,7 @@ export function Composer({
     edits.current++
     const next = text + value
     setText(next)
-    if (draftKey) store.setDraft(draftKey, next)
+    if (draftKey) latest().setDraft(draftKey, next)
   }
   const discoverScope = scope ?? taskId
   const discoveryOwner = JSON.stringify([pc, discoverScope, draftKey])
@@ -1254,10 +1265,10 @@ export function Composer({
     menuTimer.current = setTimeout(run, SHEET_SETTLE_MS)
   }
   const discover = async () => {
-    if (!discoverScope || !store.isOnline(pc)) return
+    if (!discoverScope || !latest().isOnline(pc)) return
     const owner = discoveryOwner
     try {
-      const skills = await store.invoke(pc, 'skills.list', discoverScope)
+      const skills = await latest().invoke(pc, 'skills.list', discoverScope)
       if (discovery.current !== owner) return
       setSkills(skills)
       setFilter('')
@@ -1283,7 +1294,7 @@ export function Composer({
         if (room <= 0) break
         let files: PickedFile[] = []
         try {
-          files = await pickFiles(store, pc, source, room)
+          files = await pickFiles(latest(), pc, source, room)
         } catch (error) {
           failed(error)
         }
@@ -1296,9 +1307,9 @@ export function Composer({
           chosen++
           room--
           try {
-            const added = await uploadFile(store, pc, file)
+            const added = await uploadFile(latest(), pc, file)
             deliverUpload(owner, added, (attachment) => {
-              if (savedKey) store.addDraftAttachment(savedKey, attachment)
+              if (savedKey) latest().addDraftAttachment(savedKey, attachment)
             })
           } catch (error) {
             failed(error, file.name)
@@ -1312,7 +1323,7 @@ export function Composer({
     }
   }
   useEffect(() => {
-    if (draftKey) store.setDraft(`${draftKey}:attachments`, JSON.stringify(attachments))
+    if (draftKey) latest().setDraft(`${draftKey}:attachments`, JSON.stringify(attachments))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [attachments] by design; the values it reads beyond these are current as of that run
   }, [attachments])
   // Emptying the box on send already cleared the saved context; writing it again would erase a file Explorer added
@@ -1323,11 +1334,11 @@ export function Composer({
       keepSavedContext.current = false
       return
     }
-    if (draftKey) store.setDraft(`${draftKey}:context`, JSON.stringify(context))
+    if (draftKey) latest().setDraft(`${draftKey}:context`, JSON.stringify(context))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [context] by design; the values it reads beyond these are current as of that run
   }, [context])
   useEffect(() => {
-    if (draftKey) store.setDraft(`${draftKey}:mentions`, JSON.stringify(mentions))
+    if (draftKey) latest().setDraft(`${draftKey}:mentions`, JSON.stringify(mentions))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [mentions] by design; the values it reads beyond these are current as of that run
   }, [mentions])
   const restoredOwner = useRef(draftKey)
@@ -1376,7 +1387,7 @@ export function Composer({
     revision.current += 1
   }, [text, draftKey])
   // Where the next message goes when a usage limit would move it to the fallback, as the desktop's route chip says.
-  const routeChat = chatId ? store.chats.find((entry) => entry.id === chatId) : undefined
+  const routeChat = store.chat
   const nextRoute = useNextRoute(routeChat)
   // The route chip already says why the next message moves; the notice below covers a limit that was reached.
   const near = useNearLimit(routeChat?.computerId ?? '', model, !!routeChat && !nextRoute.chip && !limited)
@@ -1400,13 +1411,12 @@ export function Composer({
     context: JSON.stringify(context),
     mentions: JSON.stringify(mentions),
   }
-  const latestStore = useLatestStore()
   const writeBox = (next: UnsentDraft) => {
     setText(next.text)
     setAttachments(next.attachments)
     setContext(next.context)
     setMentions(next.mentions)
-    if (draftKey) store.setDraft(draftKey, next.text)
+    if (draftKey) latest().setDraft(draftKey, next.text)
   }
   const takeBack = useRef((_unsent: UnsentDraft) => {})
   takeBack.current = (unsent) => {
@@ -1430,7 +1440,7 @@ export function Composer({
   })
   /** Stores values on the host and returns their references, for the thread this box sends to or, before it exists, the host. */
   const saveSecrets = async (secrets: { label: string; secret: string }[]) =>
-    (await store.invoke(pc, 'agent.saveSecrets', taskId ?? null, secrets)).map(secretReference)
+    (await latest().invoke(pc, 'agent.saveSecrets', taskId ?? null, secrets)).map(secretReference)
   const insertSecret = async (label: string, secret: string) => {
     const [reference] = await saveSecrets([{ label, secret }])
     const shown = fieldNow.current.text
@@ -1512,8 +1522,8 @@ export function Composer({
       const merged = [...mentioned, ...context.filter((file) => !mentionedKeys.has(fileContextKey(file)))]
       if (merged.length > 30) throw new Error(t.fileReferenceLimit)
       if (draftKey && store.drafts[`${draftKey}:restored-attachments`] === 'yes' && attachments.length) {
-        if (!store.isOnline(pc)) throw new Error(t.savedAttachmentOffline)
-        const status = await store.invoke(
+        if (!latest().isOnline(pc)) throw new Error(t.savedAttachmentOffline)
+        const status = await latest().invoke(
           pc,
           'attachments.status',
           attachments.map((file) => file.id),
@@ -1546,9 +1556,9 @@ export function Composer({
         setCaret(0)
         setForced(undefined)
         if (draftKey) {
-          store.clearComposerDraft(draftKey, {})
-          store.setDraft(draftKey, '')
-          store.setDraft(`${draftKey}:restored-attachments`, '')
+          latest().clearComposerDraft(draftKey, {})
+          latest().setDraft(draftKey, '')
+          latest().setDraft(`${draftKey}:restored-attachments`, '')
         }
       }
       // Above anything typed since, and into its own draft when another box, or none, is on screen by now.
@@ -1558,7 +1568,13 @@ export function Composer({
         if (shown.current && origin.current === submittedOwner) {
           if (edits.current === editsAtSend) writeBox(sentState)
           else takeBack.current(sentState)
-        } else if (submittedOwner) returnUnsent(submittedOwner, sentState, () => latestStore().drafts, store.setDraft)
+        } else if (submittedOwner)
+          returnUnsent(
+            submittedOwner,
+            sentState,
+            () => latest().drafts,
+            (key, text) => latest().setDraft(key, text),
+          )
       }
       clearBox()
       const editsAtSend = edits.current

@@ -7,7 +7,7 @@ import { mobileThreadActivity } from '../runtime/threadActivity'
 import type { ActivityKind } from '@ramu/shared/chat/threadActivity'
 import { goalChipView } from '../runtime/goalChip'
 import type { Chat } from '../runtime/types'
-import { useStore } from '../runtime/store'
+import { useLatestStore, useStoreValue } from '../runtime/store'
 import { useSay } from '../i18n'
 import { space } from '../theme'
 import { ClampedText, Sheet, T, type Icon } from './ui'
@@ -72,11 +72,15 @@ export function ThreadActivity({
   leading?: ReactNode
   actions?: { label: string; icon: Icon; onPress(): void }[]
 }) {
-  const store = useStore()
+  // Only what it draws, for this thread's host; a tap reads the store as it is then.
+  const latest = useLatestStore()
   const say = useSay()
-  const online = store.isOnline(chat.computerId)
+  const online = useStoreValue((store) => store.isOnline(chat.computerId))
   // Opening the app or changing networks reconnects first; only a host that did not answer is offline.
-  const connecting = store.computers?.find((host) => host.id === chat.computerId)?.status === 'connecting'
+  const connecting = useStoreValue(
+    (store) => store.computers?.find((host) => host.id === chat.computerId)?.status === 'connecting',
+  )
+  const maxTurns = useStoreValue((store) => store.appPreferences?.[chat.computerId]?.goals?.maxTurns)
   const activity = mobileThreadActivity(chat, online)
   // As the desktop's tray: a steer waits in the transcript after the latest tool call, so only queued messages count.
   const queued = chat.queue.filter((message) => message.mode !== 'steer')
@@ -273,12 +277,12 @@ export function ThreadActivity({
         {online && opened === 'goal' && chat.goal ? (
           <GoalSheet
             goal={chat.goal}
-            onToggle={() => store.toggleGoal(chat.id)}
-            onClear={() => confirmClearGoal(say, () => store.clearGoal(chat.id))}
-            onVerify={(command) => store.setGoalVerify(chat.id, command)}
-            defaultLimit={store.appPreferences[chat.computerId]?.goals?.maxTurns ?? DEFAULT_GOAL_PREFERENCES.maxTurns}
-            onLimit={(limit) => store.setGoalLimit(chat.id, limit)}
-            onQuickCheck={(on) => store.setGoalQuick(chat.id, on)}
+            onToggle={() => latest().toggleGoal(chat.id)}
+            onClear={() => confirmClearGoal(say, () => latest().clearGoal(chat.id))}
+            onVerify={(command) => latest().setGoalVerify(chat.id, command)}
+            defaultLimit={maxTurns ?? DEFAULT_GOAL_PREFERENCES.maxTurns}
+            onLimit={(limit) => latest().setGoalLimit(chat.id, limit)}
+            onQuickCheck={(on) => latest().setGoalQuick(chat.id, on)}
           />
         ) : null}
         {online && opened === 'queue' ? (
@@ -286,14 +290,14 @@ export function ThreadActivity({
             goal={null}
             queue={queued}
             paused={chat.queuePaused}
-            onRemove={online ? (message) => store.removeQueued(chat.id, message) : undefined}
+            onRemove={online ? (message) => latest().removeQueued(chat.id, message) : undefined}
             // Sending, steering and editing take the message out to the thread or the message box, so the sheet steps
             // aside for it; removing and reordering stay, since several may follow.
             onSendNow={
               online
                 ? (message) => {
                     setOpened(null)
-                    store.sendQueuedNow(chat.id, message)
+                    latest().sendQueuedNow(chat.id, message)
                   }
                 : undefined
             }
@@ -301,7 +305,7 @@ export function ThreadActivity({
               online
                 ? (message) => {
                     setOpened(null)
-                    store.steerQueued(chat.id, message)
+                    latest().steerQueued(chat.id, message)
                   }
                 : undefined
             }
@@ -322,9 +326,9 @@ export function ThreadActivity({
                     const ids = chat.queue.map((message) => message.id)
                     const order = moveQueued(ids, ids, id, delta)
                     if (!order) return
-                    void store
+                    void latest()
                       .invoke(chat.computerId, 'agent.reorderQueued', chat.sessionId!, order)
-                      .then(() => store.refresh(chat.computerId))
+                      .then(() => latest().refresh(chat.computerId))
                       .catch((error) => showError(error instanceof Error ? error.message : String(error)))
                   }
                 : undefined
@@ -332,7 +336,7 @@ export function ThreadActivity({
             running={chat.status === 'running'}
             onResumeQueue={
               online && chat.sessionId
-                ? () => void store.invoke(chat.computerId, 'agent.resumeQueue', chat.sessionId!).catch(failed)
+                ? () => void latest().invoke(chat.computerId, 'agent.resumeQueue', chat.sessionId!).catch(failed)
                 : undefined
             }
           />

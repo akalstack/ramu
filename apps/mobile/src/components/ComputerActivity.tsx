@@ -36,7 +36,7 @@ import { screenView, screenViewerProblem, type ScreenNextStep } from '@ramu/shar
 import { controlToggle, screenStepAction, showsControlLine } from '../runtime/screenViewer'
 import { ScreenProblem } from './ScreenProblem'
 import type { Chat } from '../runtime/types'
-import { useStore } from '../runtime/store'
+import { useLatestStore, useStore, useStoreFields } from '../runtime/store'
 import { font, space, useTheme } from '../theme'
 import { Button, Sheet, T, tap } from './ui'
 import {
@@ -805,7 +805,13 @@ export function ComputerActivity({
   onClose(): void
   device?: boolean
 }) {
-  const store = useStore()
+  // Always mounted under an open thread, so it draws from what it shows only; a tap reads the store as it is then.
+  const store = useStoreFields((s) => ({
+    language: s.language,
+    computers: s.computers,
+    online: s.isOnline(chat.computerId),
+  }))
+  const latest = useLatestStore()
   const t = (key: string) => translate(store.language, key)
   const [session, setSession] = useState<ComputerSessionSummary | null>(null)
   const [runtime, setRuntime] = useState<ReturnType<import('@ramu/shared/api').RamuMethods['computer.status']> | null>(
@@ -815,9 +821,7 @@ export function ComputerActivity({
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
   const [revision, refresh] = useState(0)
-  const io = useRef(store)
-  io.current = store
-  const online = store.isOnline(chat.computerId)
+  const online = store.online
   const viewOnly = store.computers.find((computer) => computer.id === chat.computerId)?.access === 'viewer'
   useEffect(() => {
     if (!open || !chat.taskId || !online) return
@@ -825,7 +829,7 @@ export function ComputerActivity({
     if (viewOnly || device) {
       let active = true
       const read = () =>
-        readScreen(io.current.invoke, chat, device).then(
+        readScreen(latest().invoke, chat, device).then(
           (session) => {
             if (!active) return
             setSession(session)
@@ -848,10 +852,7 @@ export function ComputerActivity({
     }
     let active = true
     setStatus('')
-    void Promise.all([
-      io.current.invoke(chat.computerId, 'computer.status'),
-      readScreen(io.current.invoke, chat, device),
-    ])
+    void Promise.all([latest().invoke(chat.computerId, 'computer.status'), readScreen(latest().invoke, chat, device)])
       .then(([runtime, session]) => {
         if (!active) return
         setRuntime(runtime)
@@ -869,27 +870,29 @@ export function ComputerActivity({
     if (!open || !online || viewOnly || device) return
     let active = true
     setApps([])
-    void io.current.invoke(chat.computerId, 'computer.apps').then(
-      (apps) => {
-        if (active) setApps(apps)
-      },
-      () => {},
-    )
+    void latest()
+      .invoke(chat.computerId, 'computer.apps')
+      .then(
+        (apps) => {
+          if (active) setApps(apps)
+        },
+        () => {},
+      )
     return () => {
       active = false
     }
-  }, [open, chat.computerId, online, viewOnly, device, revision])
+  }, [open, chat.computerId, online, viewOnly, device, revision, latest])
   if (!chat.taskId) return null
   const words = screenWords(device ? testDeviceScreen(chat.taskId) : 'local')
   const host = store.computers.find((computer) => computer.id === chat.computerId)?.name ?? chat.computerId
   const grant = async (app?: string) => {
-    if (busy || io.current.computers.find((host) => host.id === chat.computerId)?.access === 'viewer') return
+    if (busy || latest().computers.find((host) => host.id === chat.computerId)?.access === 'viewer') return
     setBusy(true)
     setStatus('')
     try {
-      if (!runtime?.enabled) await store.invoke(chat.computerId, 'computer.setEnabled', true)
-      if (io.current.computers.find((host) => host.id === chat.computerId)?.access === 'viewer') return
-      const granted = await store.invoke(chat.computerId, 'computer.grant', chat.taskId!, {
+      if (!runtime?.enabled) await latest().invoke(chat.computerId, 'computer.setEnabled', true)
+      if (latest().computers.find((host) => host.id === chat.computerId)?.access === 'viewer') return
+      const granted = await latest().invoke(chat.computerId, 'computer.grant', chat.taskId!, {
         observe: true,
         input: true,
         ...(app ? { app } : {}),
