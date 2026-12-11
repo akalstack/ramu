@@ -262,7 +262,7 @@ function AttachmentPreview({
               data-image-chrome
               variant="ghost"
               className={cn(
-                'absolute top-1/2 h-16 w-9 -translate-y-1/2 rounded-(--radius-m) border border-white/10 bg-black/40 p-0 text-white/85 opacity-60 backdrop-blur-md transition-[opacity,background-color] group-hover/viewer:opacity-100 hover:bg-black/60 hover:text-white focus-visible:opacity-100 disabled:pointer-events-none disabled:opacity-0 [&_svg]:size-5',
+                'absolute top-1/2 h-16 w-9 -translate-y-1/2 rounded-(--radius-full) border border-white/10 bg-black/40 p-0 text-white/85 opacity-60 backdrop-blur-md transition-[opacity,background-color] group-hover/viewer:opacity-100 hover:bg-black/60 hover:text-white focus-visible:opacity-100 disabled:pointer-events-none disabled:opacity-0 [&_svg]:size-5',
                 direction < 0 ? 'left-2' : 'right-2',
               )}
               aria-label={t(direction < 0 ? 'Previous attachment' : 'Next attachment')}
