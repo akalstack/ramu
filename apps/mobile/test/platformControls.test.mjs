@@ -15332,3 +15332,29 @@ test('the phone review offers each service’s own verdicts, Azure DevOps’s vo
   assert.deepEqual(chosen, ['wont-fix'])
   threadHooks.dispose()
 })
+
+test('a split button rests as a primary Button while its menu half still opens the alternatives', () => {
+  const hooks = hookHarness()
+  const ui = load('components/ui.tsx', 'ios', { react: { ...require('react'), ...hooks.react } })
+  let menu = 0
+  const tree = hooks.render(() =>
+    ui.SplitButton({
+      title: 'Commit',
+      onPress() {},
+      onMenu: () => menu++,
+      menuLabel: 'Commit options',
+      size: 'lg',
+      disabled: true,
+    }),
+  )
+  const main = tree.props.children[0]
+  assert.equal(main.type, ui.Button)
+  assert.equal(main.props.disabled, true)
+  assert.equal(main.props.size, 'lg')
+  assert.equal(main.props.style.borderTopRightRadius, 0)
+  const chevron = tree.props.children[1]
+  assert.equal(chevron.props.accessibilityLabel, 'Commit options')
+  assert.equal(chevron.props.disabled, undefined)
+  chevron.props.onPress()
+  assert.equal(menu, 1)
+})

@@ -364,6 +364,73 @@ export function Button({
   )
 }
 
+/**
+ * One action with its alternatives beside it, as the desktop's SplitButton: the main half does the usual thing and the
+ * chevron opens the others. The main half is the phone's Button, so it rests and works the same; the chevron stays
+ * usable while the main action waits, since the alternatives may still apply.
+ */
+export function SplitButton({
+  title,
+  icon,
+  onPress,
+  onMenu,
+  menuLabel,
+  kind = 'primary',
+  size = 'default',
+  disabled,
+  busy,
+  style,
+}: {
+  title: string
+  icon?: Icon
+  onPress: () => void
+  onMenu: () => void
+  menuLabel: string
+  kind?: 'primary' | 'secondary'
+  size?: ButtonSize
+  disabled?: boolean
+  busy?: boolean
+  style?: StyleProp<ViewStyle>
+}) {
+  const { c } = useTheme()
+  const height = control.height[size]
+  const bg = kind === 'primary' ? c.primary : c.fill
+  const fg = kind === 'primary' ? c.primaryInk : c.text
+  return (
+    <View style={[{ flexDirection: 'row', gap: 1, minHeight: height }, style]}>
+      <Button
+        title={title}
+        icon={icon}
+        onPress={onPress}
+        kind={kind}
+        size={size}
+        disabled={disabled}
+        busy={busy}
+        style={{ flex: 1, borderTopRightRadius: 0, borderBottomRightRadius: 0 }}
+      />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={menuLabel}
+        hitSlop={slopFor(height)}
+        onPress={onMenu}
+        android_ripple={{ color: kind === 'primary' ? 'rgba(255,255,255,0.16)' : c.pressed }}
+        style={({ pressed }) => ({
+          width: height,
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderTopRightRadius: radius.s,
+          borderBottomRightRadius: radius.s,
+          overflow: 'hidden',
+          backgroundColor: pressed && kind !== 'primary' ? c.pressed : bg,
+          opacity: pressed && kind === 'primary' ? 0.8 : 1,
+        })}
+      >
+        <ChevronDown size={control.icon[size]} color={fg} strokeWidth={2} />
+      </Pressable>
+    </View>
+  )
+}
+
 /** The desktop's destructive fill: the error colour darkened so white words read on it in any theme. */
 const destructiveFill = (bad: string) => (/^#[0-9a-f]{6}$/i.test(bad) ? mixColors(bad, '#000000', 0.3) : bad)
 

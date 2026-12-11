@@ -1,6 +1,6 @@
 import { ActionError } from './Screen'
 import { useCallback, useEffect, useState } from 'react'
-import { Pressable, TextInput, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { Pencil, SmilePlus, Trash2 } from '../icons'
 import type { ForgeService, PullRequestConversationComment, PullRequestWrite } from '@ramu/shared/types'
 import { PULL_REQUEST_REACTIONS, supportsPullRequest } from '@ramu/shared/pullRequestSupport'
@@ -11,7 +11,7 @@ import { useStore } from '../runtime/store'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { pullRequestCopy } from '../runtime/pullRequestCopy'
 import { ThreadReply } from './ThreadReply'
-import { Button, Card, IconButton, T } from './ui'
+import { Button, Card, IconButton, T, TextField } from './ui'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -25,27 +25,15 @@ export function CommentField(props: {
   label: string
   placeholder?: string
 }) {
-  const { c } = useTheme()
   return (
-    <TextInput
+    <TextField
       value={props.value}
       onChangeText={props.onChangeText}
       multiline
       maxLength={COMMENT_MAX}
       placeholder={props.placeholder}
-      placeholderTextColor={c.text3}
       accessibilityLabel={props.label}
-      style={{
-        color: c.text,
-        backgroundColor: c.fill,
-        borderRadius: radius.s,
-        paddingHorizontal: space.m,
-        paddingVertical: space.s,
-        fontSize: font.control,
-        minHeight: 72,
-        maxHeight: 240,
-        textAlignVertical: 'top',
-      }}
+      style={{ minHeight: 72, maxHeight: 240, textAlignVertical: 'top' }}
     />
   )
 }

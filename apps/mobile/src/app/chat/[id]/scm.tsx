@@ -90,6 +90,7 @@ import {
   Row,
   Segmented,
   Sheet,
+  SplitButton,
   T,
   TextField,
   tap,
@@ -1527,68 +1528,32 @@ export default function SourceControl() {
                   />
                 </View>
               </View>
-              <View
-                style={{
-                  flexDirection: 'row',
-                  minHeight: control.height.lg,
-                  borderRadius: radius.s,
-                  overflow: 'hidden',
-                  opacity: busy ? 0.6 : 1,
+              <SplitButton
+                size="lg"
+                icon={gates.syncOnly ? RefreshCcw : Check}
+                title={
+                  busy
+                    ? tr('Working…')
+                    : gates.syncOnly
+                      ? published
+                        ? `${tr('Sync changes')} ${behind}↓ ${ahead}↑`
+                        : tr('Publish branch')
+                      : tr(label)
+                }
+                busy={busy}
+                disabled={!!blocked}
+                onPress={() => {
+                  tap()
+                  if (!gates.syncOnly) commit()
+                  else if (published) sync()
+                  else void run(() => gitAction('git.push'), tr('Published {0} to origin', { 0: branch }))
                 }}
-              >
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={busy || !!blocked}
-                  accessibilityState={{ disabled: busy || !!blocked }}
-                  onPress={() => {
-                    tap()
-                    if (!gates.syncOnly) commit()
-                    else if (published) sync()
-                    else void run(() => gitAction('git.push'), tr('Published {0} to origin', { 0: branch }))
-                  }}
-                  style={({ pressed }) => ({
-                    flex: 1,
-                    opacity: blocked ? control.disabledOpacity : pressed ? 0.8 : 1,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: control.gap.lg,
-                    backgroundColor: c.primary,
-                  })}
-                >
-                  {gates.syncOnly ? (
-                    <RefreshCcw size={control.icon.lg} color={c.primaryInk} strokeWidth={2} />
-                  ) : (
-                    <Check size={control.icon.lg} color={c.primaryInk} strokeWidth={2} />
-                  )}
-                  <T size={control.label.lg} weight="500" style={{ color: c.primaryInk }}>
-                    {busy
-                      ? tr('Working…')
-                      : gates.syncOnly
-                        ? published
-                          ? `${tr('Sync changes')} ${behind}↓ ${ahead}↑`
-                          : tr('Publish branch')
-                        : tr(label)}
-                  </T>
-                </Pressable>
-                <View style={{ width: 1, backgroundColor: 'rgba(255,255,255,0.18)' }} />
-                <Pressable
-                  accessibilityLabel={tr('Commit options')}
-                  onPress={() => {
-                    tap()
-                    setSheet('action')
-                  }}
-                  style={({ pressed }) => ({
-                    width: control.height.lg,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    backgroundColor: c.primary,
-                    opacity: pressed ? 0.8 : 1,
-                  })}
-                >
-                  <ChevronDown size={control.icon.lg} color={c.primaryInk} />
-                </Pressable>
-              </View>
+                menuLabel={tr('Commit options')}
+                onMenu={() => {
+                  tap()
+                  setSheet('action')
+                }}
+              />
               <T
                 size={font.caption}
                 tone={blocked && blocked !== 'No changes in this checkout.' ? 'need' : 'text2'}
