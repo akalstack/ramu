@@ -140,7 +140,8 @@ export function ChatSyncStatus({ label }: { label: string }) {
       data-chat-sync
     >
       <ChatFade identity={label} animate>
-        <span className="flex items-center gap-2 rounded-full bg-raised px-3 py-1 text-caption text-muted-foreground shadow-md">
+        {/* A quiet line under the header, not a control: no surface of its own, and the transcript never moves for it. */}
+        <span className="flex items-center gap-1.5 text-caption text-(--text-3)">
           <Spinner role="presentation" aria-hidden aria-label={undefined} className="size-3.5 flex-none" />
           {label}
         </span>

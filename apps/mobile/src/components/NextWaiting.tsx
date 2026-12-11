@@ -9,12 +9,12 @@ import { waitingOrder } from '../runtime/nextWaiting'
 import { useTriageItems } from '../runtime/needsYouWaiting'
 import { threadRoute } from '../runtime/splitLayout'
 import { useLatestStore } from '../runtime/store'
-import { font, radius, slopFor, space, useTheme } from '../theme'
+import { control, font, radius, slopFor, space, useTheme } from '../theme'
 import { Glass } from './Glass'
 import { PressGrow } from './Motion'
 import { T, tap } from './ui'
 
-const HEIGHT = 32
+const HEIGHT = control.floating
 
 /**
  * Over the transcript, once the thread on screen no longer waits on the person and others do: opens the next thread
@@ -55,7 +55,7 @@ export function NextWaitingPill({
   // Says what the step opens and how many wait, in the desktop header's words.
   const label = others === 1 ? say('Next: 1 thread needs you') : say('Next: {0} threads need you', { 0: others })
   return (
-    <View style={style}>
+    <View style={[{ flexShrink: 1 }, style]}>
       <NativePressable
         accessibilityRole="button"
         accessibilityLabel={label}
@@ -77,7 +77,7 @@ export function NextWaitingPill({
                   paddingHorizontal: space.m,
                 }}
               >
-                <T size={font.control} tone="text2" numberOfLines={1}>
+                <T size={font.control} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
                   {label}
                 </T>
                 <ArrowRight size={14} color={c.text2} />

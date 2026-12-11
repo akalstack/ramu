@@ -42,7 +42,7 @@ import {
   BookmarkCheck,
   ArrowUpRight,
 } from '../../../icons'
-import { font, radius, space, useTheme } from '../../../theme'
+import { control, font, radius, slopFor, space, useTheme } from '../../../theme'
 import { ThreadSplit } from '../../../components/SplitPane'
 import { useInDetailPane } from '../../../components/paneContext'
 import { ChatFindBar, FIND_BAR_HEIGHT } from '../../../components/ChatFindBar'
@@ -1028,7 +1028,16 @@ function ChatView({
     : threadStatus(chat, false, chat.goal && { ...chat.goal, verifying: !!chat.goal.claim })
   // A running thread already shows it works at the end of the chat, so the header marks only what needs a look.
   const headerKind = headerStatus ? statusKind(headerStatus) : null
-  const headerGlyph = headerKind && headerKind !== 'running' ? <StatusGlyph status={headerKind} size={11} /> : null
+  // The mark always comes with its word: a glyph alone under the title read as a stray red dot.
+  const headerGlyph =
+    headerStatus && headerKind && headerKind !== 'running' ? (
+      <>
+        <StatusGlyph status={headerKind} size={11} />
+        <T size={font.caption} tone="text2" numberOfLines={1}>
+          {`${tr(headerStatus.short, headerStatus.values)} ·`}
+        </T>
+      </>
+    ) : null
   const identity = projectIdentity(hostIdentities, chat?.projectId)
   const projectEntry = chat.projectId === STANDALONE ? undefined : shown.projects.find((p) => p.id === chat.projectId)
   const project = chat.projectId === STANDALONE ? tr('Standalone') : projectEntry?.name
@@ -2069,6 +2078,13 @@ function ChatView({
                     }
                   />
                 </ImageGalleryProvider>
+                {/* A quiet line under the header while the thread catches up, over the list rather than in it, so the
+                    conversation does not move when it goes. */}
+                {syncShown ? (
+                  <View pointerEvents="none" style={{ position: 'absolute', top: space.xs, left: 0, right: 0 }}>
+                    <SyncLine quiet />
+                  </View>
+                ) : null}
                 {/* Covers the transcript while it settles at its end, then fades away; the composer stays above it. */}
                 <OpeningCover visible={!revealed} color={c.window} top={0} bottom={composerHeight} />
                 {/* Beside the thread list the header is part of the page, and a fade from the top would wash it out. */}
@@ -2367,74 +2383,61 @@ function ChatView({
                       />
                     )}
                   </ComposerDock>
-                  {chat.taskId && !chat.pending ? (
-                    // At the trailing edge above the message box, over Scroll to latest and Catching up when they show.
-                    <NextWaitingPill
-                      host={chat.computerId}
-                      taskId={chat.taskId}
-                      goRef={nextWaitingGo}
-                      style={{
-                        position: 'absolute',
-                        right: space.m,
-                        bottom: composerHeight + space.s + (away ? 34 + space.s : 0) + (syncShown ? 32 + space.s : 0),
-                      }}
-                    />
-                  ) : null}
-                  {/* Floats just above the message box, where Scroll to latest does, and over it when that shows, so
-                      the transcript never moves for it. */}
-                  {syncShown ? (
-                    <View
-                      pointerEvents="none"
-                      style={{
-                        position: 'absolute',
-                        left: 0,
-                        right: 0,
-                        alignItems: 'center',
-                        bottom: composerHeight + space.s + (away ? 34 + space.s : 0),
-                      }}
-                    >
-                      <SyncLine />
-                    </View>
-                  ) : null}
-                  <Presence
-                    visible={away}
-                    fade={false}
-                    // While the agent works it turns into a spinner, so a reader scrolled up still sees the turn is running.
+                  {/* One centered row floating just above the message box: Scroll to latest and Next, one height, so
+                      neither stacks over the other and the transcript never moves for them. */}
+                  <View
+                    pointerEvents="box-none"
                     style={{
                       position: 'absolute',
-                      alignSelf: 'center',
+                      left: space.m,
+                      right: space.m,
                       bottom: composerHeight + space.s,
+                      flexDirection: 'row',
+                      justifyContent: 'center',
+                      alignItems: 'center',
+                      gap: space.s,
                     }}
                   >
-                    <NativePressable
-                      accessibilityRole="button"
-                      accessibilityLabel={running ? tr('Agent is working. Scroll to latest') : tr('Scroll to latest')}
-                      // The send button's size, so the two round controls match; the slop keeps the target at 44 points.
-                      hitSlop={5}
-                      onPress={() => {
-                        tap()
-                        setAway(false)
-                        toEnd(true)
-                      }}
-                    >
-                      {({ pressed }) => (
-                        <PressGrow pressed={pressed}>
-                          {/* Not interactive glass: its press bulge balloons a button this small over the transcript. */}
-                          <Glass
-                            floating
-                            radius={radius.full}
-                            style={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}
-                          >
-                            {running ? (
-                              <LoadingDots color={c.text} />
-                            ) : (
-                              <ArrowDown size={18} color={c.text} strokeWidth={2.4} />
-                            )}
-                          </Glass>
-                        </PressGrow>
-                      )}
-                    </NativePressable>
-                  </Presence>
+                    <Presence visible={away} fade={false}>
+                      <NativePressable
+                        accessibilityRole="button"
+                        accessibilityLabel={running ? tr('Agent is working. Scroll to latest') : tr('Scroll to latest')}
+                        // The send button's size, so the round controls match; the slop keeps the target at 44 points.
+                        hitSlop={slopFor(control.floating)}
+                        onPress={() => {
+                          tap()
+                          setAway(false)
+                          toEnd(true)
+                        }}
+                      >
+                        {({ pressed }) => (
+                          <PressGrow pressed={pressed}>
+                            {/* Not interactive glass: its press bulge balloons a button this small over the transcript. */}
+                            <Glass
+                              floating
+                              radius={radius.full}
+                              style={{
+                                width: control.floating,
+                                height: control.floating,
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              {running ? (
+                                // While the agent works it is a spinner, so a reader scrolled up still sees the turn runs.
+                                <LoadingDots color={c.text} />
+                              ) : (
+                                <ArrowDown size={18} color={c.text} strokeWidth={2.4} />
+                              )}
+                            </Glass>
+                          </PressGrow>
+                        )}
+                      </NativePressable>
+                    </Presence>
+                    {chat.taskId && !chat.pending ? (
+                      <NextWaitingPill host={chat.computerId} taskId={chat.taskId} goRef={nextWaitingGo} />
+                    ) : null}
+                  </View>
                 </KeyboardLift>
               </CancelPendingSettings.Provider>
             </OpenThreadViewer.Provider>

@@ -59,6 +59,11 @@ export const control = {
   gap: { sm: SPACE[1], default: 6, lg: 6 },
   /** The desktop's dimmed disabled control. */
   disabledOpacity: 0.4,
+  /**
+   * The controls floating in one row above the message box (Scroll to latest, Catching up, Next): one height, the send
+   * button's, so the circle and the capsules beside it line up.
+   */
+  floating: 34,
 } as const
 
 /** Hit slop that brings a control of this height up to the touch target. */
