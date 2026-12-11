@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import {
   bitbucketApi,
   bitbucketMergeOptions,
+  bitbucketViewerReview,
   parseBitbucketRemote,
   parseComments,
   parseListPullRequest,
@@ -789,4 +790,89 @@ it('requests changes as its own status, and refuses a vote only Azure DevOps has
   } finally {
     fake.done()
   }
+})
+
+it('extracts viewer review time and post-review commits, replies and re-requests from Bitbucket activity', () => {
+  const me = { uuid: '{bo}', nickname: 'bo' }
+  const ana = { uuid: '{ana}', nickname: 'ana' }
+  const t = (iso: string) => Date.parse(iso)
+  // Bitbucket returns activity newest-first.
+  const activity = [
+    {
+      update: {
+        date: '2026-11-01T13:00:00Z',
+        author: ana,
+        source: { commit: { hash: 'h2' } },
+        changes: { reviewers: { added: [me] } },
+      },
+    },
+    {
+      update: {
+        date: '2026-11-01T11:00:00Z',
+        author: ana,
+        source: { commit: { hash: 'h2' } },
+      },
+    },
+    {
+      changes_request: { date: '2026-11-01T10:00:00Z', user: me },
+    },
+    {
+      update: {
+        date: '2026-11-01T08:00:00Z',
+        author: ana,
+        source: { commit: { hash: 'h1' } },
+      },
+    },
+  ]
+  const comments = [
+    { id: 1, user: me, created_on: '2026-11-01T09:50:00Z', content: { raw: 'Fix this' } },
+    { id: 2, parent: { id: 1 }, user: ana, created_on: '2026-11-01T12:00:00Z', content: { raw: 'Done' } },
+    { id: 3, user: ana, created_on: '2026-11-01T12:30:00Z', content: { raw: 'Unrelated note' } },
+  ]
+  const rawPr = {
+    participants: [{ role: 'REVIEWER', approved: false, state: 'changes_requested', user: me }],
+    source: { branch: { name: 'feat' }, commit: { hash: 'h2' } },
+    updated_on: '2026-11-01T13:00:00Z',
+  }
+  expect(bitbucketViewerReview(rawPr, me, activity, comments)).toEqual({
+    verdict: 'request-changes',
+    current: false,
+    reviewedAt: t('2026-11-01T10:00:00Z'),
+    latestCommitAt: t('2026-11-01T11:00:00Z'),
+    latestReplyAt: t('2026-11-01T12:00:00Z'),
+    replyCount: 1,
+    reRequestedAt: t('2026-11-01T13:00:00Z'),
+  })
+  // Falls back to participant.participated_on when the approval event fell off the activity page.
+  expect(
+    bitbucketViewerReview(
+      {
+        participants: [
+          { role: 'REVIEWER', approved: true, state: 'approved', user: me, participated_on: '2026-11-01T10:00:00Z' },
+        ],
+        source: { branch: { name: 'feat' }, commit: { hash: 'h1' } },
+        updated_on: '2026-11-01T10:00:00Z',
+      },
+      me,
+      [],
+      [],
+    ),
+  ).toEqual({
+    verdict: 'approve',
+    current: true,
+    reviewedAt: t('2026-11-01T10:00:00Z'),
+  })
+  // Comment-only review with no activity after it still sets verdict='comment' and reviewedAt.
+  expect(
+    bitbucketViewerReview(
+      { participants: [], source: { branch: { name: 'feat' }, commit: { hash: 'h1' } } },
+      me,
+      [],
+      [{ id: 1, user: me, created_on: '2026-11-01T09:50:00Z', content: { raw: 'Looks close' } }],
+    ),
+  ).toEqual({
+    verdict: 'comment',
+    current: true,
+    reviewedAt: t('2026-11-01T09:50:00Z'),
+  })
 })

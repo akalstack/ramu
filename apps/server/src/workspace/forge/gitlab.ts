@@ -1,5 +1,6 @@
 // GitLab merge requests, pipelines and issues through the REST API (v4), with a token saved in Settings, the user's
 // own `glab` sign-in or a `GITLAB_TOKEN`. Like github.ts, Git runs with argument arrays only; the token is sent only to the project's origin.
+import { mapBounded } from '@ramu/shared/mapBounded'
 import type { ForgeTrackerIssue, ForgeTrackerRead } from './trackerIssues'
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -26,6 +27,7 @@ import type {
   PullRequestFile,
   PullRequestList,
   PullRequestSummary,
+  PullRequestViewerReview,
   PullRequestThread,
   PullRequestTimelineEvent,
   ReviewCommentDraft,
@@ -53,6 +55,7 @@ import {
   type InvolvedPullRequest,
 } from './adapter'
 import { enrichOpen } from './enrich'
+import { ReviewActivityCache } from './reviewActivityCache'
 import { checksRollup, withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { findExecutable } from '../../providers/providerBinaries'
 import { ForgeError, failureExcerpt, pullRequestDraft, forgetForgeRemote, publishRemoteUrl } from './github'
@@ -303,7 +306,7 @@ export async function gitlabInvolvedPullRequests(
           search({ scope: 'all', reviewer_username: username }),
         ])
         const seen = new Set<string>()
-        return [...opened, ...review, ...assigned]
+        const items = [...opened, ...review, ...assigned]
           .filter((raw) => !seen.has(raw.web_url) && seen.add(raw.web_url))
           .map((raw): InvolvedPullRequest => {
             const repository = raw.references?.full?.replace(/!\d+$/, '') ?? projectPathOf(raw.web_url)
@@ -316,6 +319,21 @@ export async function gitlabInvolvedPullRequests(
               pr: parseListMergeRequest(raw, username),
             }
           })
+        return await mapBounded(items, 4, async (item): Promise<InvolvedPullRequest> => {
+          if (item.pr.group !== 'review') return item
+          const viewerReview = await gitlabActivityCache
+            .read(item.pr.url, `${item.pr.updatedAt}\0${item.pr.headCommit ?? ''}`, async () => {
+              const base = `/projects/${encode(item.repository)}/merge_requests/${item.pr.number}`
+              const [discussions, approvals, reviewers] = await Promise.all([
+                gitlabApi<RawDiscussion[]>(target, `${base}/discussions?per_page=100`),
+                gitlabApi<RawApprovals>(target, `${base}/approvals`).catch(() => null),
+                gitlabApi<RawReviewerState[]>(target, `${base}/reviewers`).catch(() => null),
+              ])
+              return gitlabViewerReviewFromParts(discussions, username, approvals, reviewers) ?? null
+            })
+            .catch(() => null)
+          return viewerReview ? { ...item, pr: { ...item.pr, viewerReview } } : item
+        })
       } catch (error) {
         console.error(`Merge requests on ${origin}:`, redactSecrets(String((error as Error).message)))
         return []
@@ -1019,12 +1037,118 @@ export function gitlabMergeRules(
   }
 }
 
+const gitlabActivityCache = new ReviewActivityCache<PullRequestViewerReview | null>(5 * 60_000)
+
+/** Drops cached GitLab post-review activity reads, for tests or after local writes. */
+export const forgetGitlabActivityCache = () => gitlabActivityCache.forget()
+
+const noteTime = (date: string | undefined) => (date ? Date.parse(date) || 0 : 0)
+
+/**
+ * Extracts the person's latest review time and post-review commits, replies and re-requests from a merge request's
+ * discussions (which carry both human threads and GitLab's system notes).
+ */
+export function gitlabViewerReview(
+  discussions: RawDiscussion[],
+  viewer: string | null,
+  existing: { approvedBy?: string[]; changesRequestedBy?: string[]; reviewerState?: string } = {},
+): PullRequestViewerReview | undefined {
+  const me = viewer?.toLowerCase()
+  if (!me) return undefined
+  const named = (names: string[] | undefined) => !!names?.some((name) => name.toLowerCase() === me)
+  let latestReviewAt = 0
+  let latestSystemVerdict: ReviewVerdict | null = null
+  let latestCommentAt = 0
+  let latestCommitAt = 0
+  let reRequestedAt = 0
+  for (const discussion of discussions) {
+    for (const note of discussion.notes) {
+      const at = noteTime(note.created_at)
+      const actor = note.author?.username?.toLowerCase()
+      if (note.system) {
+        const sentence = note.body.trim().split('\n')[0]?.trim() ?? ''
+        if (actor === me) {
+          if (sentence === 'approved this merge request' && at >= latestReviewAt) {
+            latestReviewAt = at
+            latestSystemVerdict = 'approve'
+          } else if (/^requested changes$/i.test(sentence) && at >= latestReviewAt) {
+            latestReviewAt = at
+            latestSystemVerdict = 'request-changes'
+          }
+        }
+        if (/^added \d+ commits?$/i.test(sentence) && at > latestCommitAt) {
+          latestCommitAt = at
+        }
+        if (/^requested (?:a )?review from /i.test(sentence)) {
+          for (const match of sentence.matchAll(/@([\w.-]*[\w-])/g)) {
+            if (match[1]!.toLowerCase() === me && at > reRequestedAt) reRequestedAt = at
+          }
+        }
+      } else if (actor === me && at > latestCommentAt) {
+        latestCommentAt = at
+      }
+    }
+  }
+  const verdict: ReviewVerdict | null = named(existing.changesRequestedBy)
+    ? 'request-changes'
+    : named(existing.approvedBy)
+      ? 'approve'
+      : (latestSystemVerdict ?? (existing.reviewerState === 'reviewed' || latestCommentAt > 0 ? 'comment' : null))
+  if (!verdict) return undefined
+  const reviewedAt = Math.max(latestReviewAt, latestCommentAt)
+  if (!reviewedAt) return { verdict, current: true }
+  let latestReplyAt = 0
+  let replyCount = 0
+  for (const discussion of discussions) {
+    const userNotes = discussion.notes.filter((note) => !note.system)
+    if (!userNotes.some((note) => note.author?.username?.toLowerCase() === me)) continue
+    for (const note of userNotes) {
+      if (note.author?.username?.toLowerCase() === me) continue
+      const at = noteTime(note.created_at)
+      if (at > reviewedAt) {
+        replyCount++
+        if (at > latestReplyAt) latestReplyAt = at
+      }
+    }
+  }
+  return {
+    verdict,
+    current: !(latestCommitAt > reviewedAt),
+    reviewedAt,
+    ...(latestCommitAt > 0 ? { latestCommitAt } : {}),
+    ...(latestReplyAt > 0 ? { latestReplyAt, replyCount } : {}),
+    ...(reRequestedAt > 0 ? { reRequestedAt } : {}),
+  }
+}
+
+function gitlabViewerReviewFromParts(
+  discussions: RawDiscussion[],
+  viewer: string | null,
+  approvals: RawApprovals | null,
+  reviewers: RawReviewerState[] | null,
+): PullRequestViewerReview | undefined {
+  const me = viewer?.toLowerCase()
+  const approvedBy = (approvals?.approved_by ?? [])
+    .map((entry) => (entry as { user?: { username?: string } } | null)?.user?.username)
+    .filter((name): name is string => !!name)
+  const changesRequestedBy = (reviewers ?? [])
+    .filter((entry) => entry.state === 'requested_changes')
+    .map((entry) => entry.user?.username)
+    .filter((name): name is string => !!name)
+  const reviewerState = me
+    ? (reviewers ?? []).find((entry) => entry.user?.username?.toLowerCase() === me)?.state
+    : undefined
+  return gitlabViewerReview(discussions, viewer, { approvedBy, changesRequestedBy, reviewerState })
+}
+
 /** What a list row lacks: the head pipeline's state, whether it is approved, and its unresolved threads. */
 export async function mergeRequestDetails(
   a: Access,
   iid: number,
   /** The list row, to say what it waits on people for from what this reads. */
   row?: PullRequestSummary,
+  /** The signed-in username, for computing post-review activity from the discussions already fetched. */
+  viewer?: string | null,
 ): Promise<Partial<PullRequestSummary>> {
   const [one, approvals, discussions, reviewers] = await Promise.all([
     projectApi<{ head_pipeline?: { status?: string } | null; detailed_merge_status?: string }>(
@@ -1044,6 +1168,10 @@ export async function mergeRequestDetails(
   const approvedBy = (approvals?.approved_by ?? [])
     .map((entry) => (entry as { user?: { username?: string } } | null)?.user?.username)
     .filter((name): name is string => !!name)
+  const viewerReview =
+    discussions && viewer && row?.group !== 'mine'
+      ? gitlabViewerReviewFromParts(discussions, viewer, approvals, reviewers)
+      : undefined
   const details: Partial<PullRequestSummary> = {
     checks: pipeline ? checksRollup([{ state: jobState({ status: pipeline, allow_failure: false }) }]) : null,
     reviewDecision: changesRequestedBy.length
@@ -1051,6 +1179,7 @@ export async function mergeRequestDetails(
       : reviewDecision(one.detailed_merge_status, approvedBySomeone(approvals)),
     ...(approvals ? { approvedBy } : {}),
     ...(reviewers ? { changesRequestedBy } : {}),
+    ...(viewerReview ? { viewerReview } : {}),
     ...(discussions
       ? {
           openThreads: discussions.filter((discussion) => {
@@ -1072,9 +1201,11 @@ export async function mergeRequestDetails(
 
 /**
  * The person's own approval or change request, from who approved and who asked for changes. GitLab keeps either
- * until it is taken back or a push resets it, so the one on record is current.
+ * until it is taken back or a push resets it, so the one on record is current. Preserves a richer `viewerReview`
+ * already computed from discussions.
  */
 export function withViewerReview(pr: PullRequestSummary, viewer: string | null): PullRequestSummary {
+  if (pr.viewerReview) return pr
   const me = viewer?.toLowerCase()
   if (!me) return pr
   const named = (names: string[] | undefined) => !!names?.some((name) => name.toLowerCase() === me)
@@ -1113,7 +1244,7 @@ export async function listPullRequests(cwd: string, options: { includeClosed: bo
       pullRequests: (
         await enrichOpen(
           [...open, ...done].map((raw) => parseListMergeRequest(raw, viewer)),
-          (pr) => mergeRequestDetails(a, pr.number, pr),
+          (pr) => mergeRequestDetails(a, pr.number, pr, viewer),
         )
       ).map((pr) => withViewerReview(pr, viewer)),
     }

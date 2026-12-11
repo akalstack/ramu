@@ -96,7 +96,7 @@ export function withPullRequestWrite(pr: PullRequestSummary, write: PullRequestW
     case 'reviewers':
       return { ...pr, requestedReviewers: added(pr.requestedReviewers, write) }
     case 'review':
-      return { ...pr, viewerReview: { verdict: write.verdict, current: true } }
+      return { ...pr, viewerReview: { verdict: write.verdict, current: true, reviewedAt: Date.now() } }
     case 'withdraw-review': {
       const { viewerReview: _withdrawn, ...rest } = pr
       return rest

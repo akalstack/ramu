@@ -15,7 +15,10 @@ import {
   isCustomizedPullRequestListPrefs,
   parsePullRequestListPrefs,
   pullRequestGroupOf,
+  pullRequestNeedsYou,
   pullRequestRepoDisplay,
+  pullRequestReviewFollowUp,
+  pullRequestRowTime,
   pullRequestStageWord,
   matchesPullRequest,
   matchesPullRequestFile,
@@ -687,5 +690,182 @@ describe('pull request list customization', () => {
     expect(isCustomizedPullRequestListPrefs(parsed)).toBe(true)
     expect(pullRequestRepoDisplay({ projectName: 'ramu', repoName: 'ramu' })).toBe('ramu')
     expect(pullRequestRepoDisplay({ projectName: 'web', repoName: 'web-app' })).toBe('web / web-app')
+  })
+})
+
+describe('reviewed pull request follow-up activity', () => {
+  const reviewed = (viewerReview: PullRequestSummary['viewerReview'], extra: Partial<PullRequestSummary> = {}) => {
+    const item = pr({
+      number: 94,
+      group: 'review',
+      author: 'bo',
+      updatedAt: 1_000,
+      viewerReview,
+      ...extra,
+    })
+    return { pr: item, stage: pullRequestStage(item) }
+  }
+
+  it('moves a reviewed PR with no post-review activity to Waiting on others and excludes it from Needs you', () => {
+    for (const extra of [
+      {},
+      { reviewDecision: 'changes-requested' as const },
+      { reviewDecision: 'approved' as const },
+      { checks: 'failure' as const },
+    ]) {
+      const row = reviewed(
+        {
+          verdict: 'approve',
+          current: true,
+          reviewedAt: 2_000,
+          latestCommitAt: 1_500,
+          latestReplyAt: 1_800,
+          reRequestedAt: 1_000,
+        },
+        extra,
+      )
+      expect(pullRequestReviewFollowUp(row.pr)).toEqual({ kind: 'waiting' })
+      expect(pullRequestNeedsYou(row)).toBe(false)
+      expect(pullRequestGroupOf(row)).toBe('waiting')
+      expect(inPullRequestFilter(row, 'needs-you')).toBe(false)
+      expect(
+        pullRequestStageWord(row.stage, {
+          asked: true,
+          yours: false,
+          followUp: pullRequestReviewFollowUp(row.pr),
+        }),
+      ).toEqual({ label: 'Waiting on author', tone: 'muted', running: false })
+    }
+    // Drafted replies/review ready to send still keep the PR in Needs your review.
+    const drafted = {
+      pr: reviewed({ verdict: 'comment', current: true, reviewedAt: 2_000 }).pr,
+      stage: 'replies-ready' as const,
+    }
+    expect(pullRequestNeedsYou(drafted)).toBe(true)
+    expect(pullRequestGroupOf(drafted)).toBe('review')
+    expect(
+      pullRequestStageWord(drafted.stage, {
+        asked: true,
+        yours: true,
+        followUp: pullRequestReviewFollowUp(drafted.pr),
+      }),
+    ).toEqual({ label: 'Replies ready', tone: 'warn', running: false })
+  })
+
+  it('returns to Needs your review on new commits, replies or re-request with the right label and activity time', () => {
+    const commits = reviewed({ verdict: 'request-changes', current: false, reviewedAt: 2_000, latestCommitAt: 3_500 })
+    expect(pullRequestNeedsYou(commits)).toBe(true)
+    expect(pullRequestGroupOf(commits)).toBe('review')
+    expect(pullRequestRowTime(commits.pr)).toBe(3_500)
+    expect(
+      pullRequestStageWord(commits.stage, {
+        asked: true,
+        yours: true,
+        followUp: pullRequestReviewFollowUp(commits.pr),
+      }),
+    ).toEqual({ label: 'New commits since your review', tone: 'warn', running: false })
+
+    const oneReply = reviewed({
+      verdict: 'comment',
+      current: true,
+      reviewedAt: 2_000,
+      latestReplyAt: 4_000,
+      replyCount: 1,
+    })
+    expect(pullRequestNeedsYou(oneReply)).toBe(true)
+    expect(pullRequestGroupOf(oneReply)).toBe('review')
+    expect(pullRequestRowTime(oneReply.pr)).toBe(4_000)
+    expect(
+      pullRequestStageWord(oneReply.stage, {
+        asked: true,
+        yours: true,
+        followUp: pullRequestReviewFollowUp(oneReply.pr),
+      }),
+    ).toEqual({ label: '1 new reply', tone: 'warn', running: false })
+
+    const manyReplies = reviewed({
+      verdict: 'comment',
+      current: true,
+      reviewedAt: 2_000,
+      latestReplyAt: 4_500,
+      replyCount: 3,
+    })
+    expect(
+      pullRequestStageWord(manyReplies.stage, {
+        asked: true,
+        yours: true,
+        followUp: pullRequestReviewFollowUp(manyReplies.pr),
+      }),
+    ).toEqual({ label: '{0} new replies', values: { 0: 3 }, tone: 'warn', running: false })
+
+    const reRequested = reviewed({ verdict: 'approve', current: true, reviewedAt: 2_000, reRequestedAt: 5_000 })
+    expect(pullRequestNeedsYou(reRequested)).toBe(true)
+    expect(pullRequestGroupOf(reRequested)).toBe('review')
+    expect(pullRequestRowTime(reRequested.pr)).toBe(5_000)
+    expect(
+      pullRequestStageWord(reRequested.stage, {
+        asked: true,
+        yours: true,
+        followUp: pullRequestReviewFollowUp(reRequested.pr),
+      }),
+    ).toEqual({ label: 'Re-review requested', tone: 'warn', running: false })
+  })
+
+  it('orders follow-up precedence as re-request > new commits > replies', () => {
+    const all = reviewed({
+      verdict: 'request-changes',
+      current: false,
+      reviewedAt: 1_000,
+      latestReplyAt: 2_000,
+      replyCount: 2,
+      latestCommitAt: 3_000,
+      reRequestedAt: 4_000,
+    })
+    expect(pullRequestReviewFollowUp(all.pr)).toEqual({ kind: 're-requested', at: 4_000 })
+    expect(pullRequestRowTime(all.pr)).toBe(4_000)
+
+    const commitsAndReplies = reviewed({
+      verdict: 'request-changes',
+      current: false,
+      reviewedAt: 1_000,
+      latestReplyAt: 5_000,
+      replyCount: 2,
+      latestCommitAt: 3_000,
+    })
+    expect(pullRequestReviewFollowUp(commitsAndReplies.pr)).toEqual({ kind: 'commits', at: 3_000 })
+    expect(pullRequestRowTime(commitsAndReplies.pr)).toBe(3_000)
+  })
+
+  it('falls back to today’s behaviour when post-review activity is unknown', () => {
+    const unknown = reviewed({ verdict: 'approve', current: true })
+    expect(pullRequestReviewFollowUp(unknown.pr)).toEqual({ kind: 'unknown' })
+    expect(pullRequestNeedsYou(unknown)).toBe(true)
+    expect(pullRequestGroupOf(unknown)).toBe('review')
+    expect(pullRequestRowTime(unknown.pr)).toBe(1_000)
+    expect(
+      pullRequestStageWord('review-required', {
+        asked: true,
+        reviewed: true,
+        yours: true,
+        followUp: pullRequestReviewFollowUp(unknown.pr),
+      }),
+    ).toEqual({ label: 'You reviewed', tone: 'muted', running: false })
+  })
+
+  it('sorts by post-review activity time and translates all new labels to Indonesian', () => {
+    const newerActivity = reviewed({
+      verdict: 'comment',
+      current: true,
+      reviewedAt: 1_000,
+      latestReplyAt: 9_000,
+      replyCount: 2,
+    })
+    const olderPr = { pr: pr({ number: 10, updatedAt: 5_000 }), stage: 'review-required' as const }
+    expect(sortPullRequestRows([olderPr, newerActivity], 'updated').map((row) => row.pr.number)).toEqual([94, 10])
+    expect(translate('id', 'Waiting on author')).toBe('Menunggu penulis')
+    expect(translate('id', 'New commits since your review')).toBe('Commit baru sejak tinjauanmu')
+    expect(translate('id', '1 new reply')).toBe('1 balasan baru')
+    expect(translate('id', '{0} new replies', { 0: 3 })).toBe('3 balasan baru')
+    expect(translate('id', 'Re-review requested')).toBe('Tinjauan ulang diminta')
   })
 })

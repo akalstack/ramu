@@ -138,6 +138,27 @@ export type PullRequestChecksState = 'failure' | 'pending' | 'success' | null
 /** Which part of the list a pull request belongs to for the account in use. */
 export type PullRequestGroup = 'mine' | 'review' | 'other'
 
+/**
+ * The person's own latest sent review on a pull request and any activity since, where the hosting service reports it.
+ * When `reviewedAt` is absent the service could not check post-review activity, so callers fall back to treating a
+ * requested review as still needing attention rather than hiding it.
+ */
+export interface PullRequestViewerReview {
+  verdict: ReviewVerdict
+  /** True while no new commits were pushed since this review, as the service reports it. */
+  current: boolean
+  /** When the person's latest review was submitted (ms since epoch), when known. */
+  reviewedAt?: number
+  /** Latest commit time on the pull request (ms since epoch), when known. */
+  latestCommitAt?: number
+  /** Latest reply or comment from someone else on the person's threads after their review (ms since epoch). */
+  latestReplyAt?: number
+  /** Count of new replies or comments from someone else on the person's threads after their review. */
+  replyCount?: number
+  /** Latest time review was requested of the person (ms since epoch), when known. */
+  reRequestedAt?: number
+}
+
 /** One row of a repository's pull request list. */
 export interface PullRequestSummary {
   number: number
@@ -161,8 +182,8 @@ export interface PullRequestSummary {
   approvedBy?: string[]
   /** Reviewers whose latest review requests changes, where the service lists them. */
   changesRequestedBy?: string[]
-  /** The person's own latest sent review, where the service reports it. `current` while nothing was pushed since. */
-  viewerReview?: { verdict: ReviewVerdict; current: boolean }
+  /** The person's own latest sent review and any post-review activity, where the service reports it. */
+  viewerReview?: PullRequestViewerReview
   /** What it still waits on people for; see `PullRequestWaiting`. */
   waiting?: PullRequestWaiting
   group: PullRequestGroup

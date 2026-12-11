@@ -17,6 +17,7 @@ import {
   setThreadStatus,
   updatePullRequest,
   withdrawReview,
+  gitlabViewerReview,
   withViewerReview,
   submitReview,
   gitlabApi,
@@ -1018,4 +1019,113 @@ it('reports the viewer’s own approval or change request from who gave them', (
   })
   expect(withViewerReview({ ...row, approvedBy: ['bo'] }, 'me').viewerReview).toBeUndefined()
   expect(withViewerReview({ ...row, approvedBy: ['me'] }, null).viewerReview).toBeUndefined()
+  // Preserves richer post-review activity when already populated from discussions.
+  const enriched = {
+    ...row,
+    approvedBy: ['me'],
+    viewerReview: { verdict: 'approve' as const, current: true, reviewedAt: 1000 },
+  }
+  expect(withViewerReview(enriched, 'me').viewerReview).toEqual(enriched.viewerReview)
+})
+
+it('extracts viewer review time and post-review commits, replies and re-requests from GitLab discussions', () => {
+  const t = (iso: string) => Date.parse(iso)
+  const discussions = [
+    {
+      id: 'sys1',
+      notes: [
+        {
+          id: 1,
+          system: true,
+          body: 'requested review from @Me',
+          author: { id: 2, username: 'bo' },
+          created_at: '2026-11-01T09:00:00Z',
+        },
+        {
+          id: 2,
+          system: true,
+          body: 'requested changes',
+          author: { id: 1, username: 'me' },
+          created_at: '2026-11-01T10:00:00Z',
+        },
+        {
+          id: 3,
+          system: true,
+          body: 'added 2 commits',
+          author: { id: 2, username: 'bo' },
+          created_at: '2026-11-01T11:00:00Z',
+        },
+        {
+          id: 4,
+          system: true,
+          body: 'requested review from @me and @cy',
+          author: { id: 2, username: 'bo' },
+          created_at: '2026-11-01T13:00:00Z',
+        },
+      ],
+    },
+    {
+      id: 'd1',
+      notes: [
+        {
+          id: 10,
+          system: false,
+          body: 'Check null case',
+          author: { id: 1, username: 'me' },
+          created_at: '2026-11-01T09:55:00Z',
+        },
+        {
+          id: 11,
+          system: false,
+          body: 'Fixed in latest push',
+          author: { id: 2, username: 'bo' },
+          created_at: '2026-11-01T12:00:00Z',
+        },
+      ],
+    },
+    {
+      id: 'd2',
+      notes: [
+        {
+          id: 20,
+          system: false,
+          body: 'Unrelated thread',
+          author: { id: 3, username: 'cy' },
+          created_at: '2026-11-01T12:30:00Z',
+        },
+      ],
+    },
+  ]
+  expect(gitlabViewerReview(discussions, 'me', { changesRequestedBy: ['me'] })).toEqual({
+    verdict: 'request-changes',
+    current: false,
+    reviewedAt: t('2026-11-01T10:00:00Z'),
+    latestCommitAt: t('2026-11-01T11:00:00Z'),
+    latestReplyAt: t('2026-11-01T12:00:00Z'),
+    replyCount: 1,
+    reRequestedAt: t('2026-11-01T13:00:00Z'),
+  })
+  // Approval with no subsequent activity stays current with reviewedAt set.
+  expect(
+    gitlabViewerReview(
+      [
+        {
+          id: 's',
+          notes: [
+            {
+              id: 1,
+              system: true,
+              body: 'approved this merge request',
+              author: { id: 1, username: 'me' },
+              created_at: '2026-11-01T10:00:00Z',
+            },
+          ],
+        },
+      ],
+      'me',
+      { approvedBy: ['me'] },
+    ),
+  ).toEqual({ verdict: 'approve', current: true, reviewedAt: t('2026-11-01T10:00:00Z') })
+  // When discussions have no timestamp for the viewer's approval, reviewedAt is omitted for safe fallback.
+  expect(gitlabViewerReview([], 'me', { approvedBy: ['me'] })).toEqual({ verdict: 'approve', current: true })
 })
