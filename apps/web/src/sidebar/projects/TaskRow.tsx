@@ -262,8 +262,9 @@ export function TaskRow({
               <PullRequestIcon pr={task.pullRequest} stage={task.pullRequest.stage} size={12} />
             </span>
           )
-        : task.mode === 'worktree' &&
-          !branch && (
+        : // A worktree whose branch is not known yet; a branch the row leaves out is still there.
+          task.mode === 'worktree' &&
+          !ownBranch && (
             <span className="flex flex-none items-center" title={t('Isolated worktree')}>
               <GitBranch
                 size={12}

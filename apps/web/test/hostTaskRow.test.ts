@@ -203,7 +203,15 @@ it('adds a context line only when there is a project or branch to name', () => {
   // Under its project's own header the branch shows too.
   expect(renderToStaticMarkup(TaskRow({ task: branched }))).toContain('feat/fix-login')
   // The branch Ramu named after the thread repeats its title, so it stays out of the row.
-  expect(renderToStaticMarkup(TaskRow({ task: { ...task, branch: 'ramu/fix-login' } }))).not.toContain('ramu/fix-login')
+  const derived = renderToStaticMarkup(
+    TaskRow({ task: { ...task, mode: 'worktree', branch: 'ramu/fix-login' }, wide: true }),
+  )
+  expect(derived).not.toContain('ramu/fix-login')
+  // Nor does a mark stand in for it: the worktree mark is for a branch not known yet.
+  expect(derived).not.toContain('Isolated worktree')
+  expect(renderToStaticMarkup(TaskRow({ task: { ...task, mode: 'worktree', branch: undefined } }))).toContain(
+    'Isolated worktree',
+  )
 })
 
 it('names its host first, only when there is more than one', () => {
