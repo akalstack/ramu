@@ -1168,7 +1168,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '${0} used this month': '${0} terpakai bulan ini',
   'Monthly limit in US dollars': 'Batas bulanan dalam dolar AS',
   '{0} on {1}': '{0} di {1}',
-  '{0} in {1} on {2}': '{0} di {1} lewat {2}',
   'That is past what this channel may use this month. I let the owner know.':
     'Itu melebihi batas pemakaian kanal ini bulan ini. Pemiliknya sudah kuberi tahu.',
   '{0}’s request on {1} stopped at this channel’s monthly limit (${2}).':

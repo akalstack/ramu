@@ -66,7 +66,7 @@ export function IncomingMessage({
         {at !== undefined && <CardTime at={at} />}
       </header>
       {(lead || (body && (more !== 'hidden' || open))) && (
-        <div className="flex min-w-0 flex-col gap-1 px-3 pb-2.5 pl-9">
+        <div className="flex min-w-0 flex-col gap-1 px-3 pb-2.5 pl-9 [&_.ramu-prose>:first-child]:mt-0 [&_.ramu-prose>:last-child]:mb-0">
           {lead}
           {body && (more !== 'hidden' || open) && <CardFold folded={more === 'long' && !open}>{body}</CardFold>}
         </div>

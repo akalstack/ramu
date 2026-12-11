@@ -69,6 +69,8 @@ it('draws a first message a chat wrote as an incoming message, waiting after its
   expect(html).toContain('after')
   expect(html).toContain('Add the ETA field')
   expect(html).toContain('Cancel start')
+  // An incoming message has no pencil of its own, so the line under it carries one.
+  expect(html).toContain('aria-label="Change message"')
   expect(html).not.toContain('data-host-notes')
 })
 

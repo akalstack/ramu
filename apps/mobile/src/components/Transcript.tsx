@@ -3,7 +3,6 @@ import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { toolOutput } from '@ramu/shared/chat/toolLog'
 import { keepsOpen, OpenMemory } from '@ramu/shared/chat/openFolds'
 import { openKeysOf } from '../runtime/openFolds'
-import { channelOriginTitle } from '@ramu/shared/chat/channelOrigin'
 import {
   REPORT_ASK_LABELS,
   REPORT_GLYPHS,
@@ -1455,10 +1454,7 @@ function MessageCard({
   const detail = from.detail ?? ''
   const thread = from.kind === 'channel-message' ? null : from
   const sender = messageSender(from)
-  const label =
-    from.kind === 'channel-message'
-      ? channelOriginTitle(from, say)
-      : senderLabel(sender as Exclude<typeof sender, { kind: 'person' }>, say)
+  const label = senderLabel(sender as Exclude<typeof sender, { kind: 'person' }>, say)
   const taskId = thread?.taskId
   const go =
     taskId && !thread.host && !thread.ramuChat
@@ -1475,7 +1471,13 @@ function MessageCard({
       label={label}
       icon={<Icon size={14} color={c.text2} />}
       sender={label}
-      meta={thread?.host ? say('on {0}', { '0': thread.host }) : undefined}
+      meta={
+        thread?.host
+          ? say('on {0}', { '0': thread.host })
+          : from.kind === 'channel-message'
+            ? from.conversation
+            : undefined
+      }
       at={at}
       onPress={go}
       hint={go ? say('Open thread') : undefined}

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Textarea } from '@/components/desktop-input'
 import { useQuery } from '@tanstack/react-query'
-import { Clock, Gauge, X } from '@/icons'
+import { Clock, Gauge, PenLine, X } from '@/icons'
 import { limitedStartNote } from '@ramu/shared/chat/threadStatus'
 import { ownPeak } from '@ramu/shared/providers/routing'
 import type { AgentSettings, MessageOrigin, ParkedThread, Task } from '@ramu/shared/types'
@@ -100,7 +100,16 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
             editor={editor}
             onEdit={busy ? undefined : () => setEditing(parked.prompt)}
           />
-          <SendsWhenStarted task={task} parked={parked} busy={busy} />
+          <SendsWhenStarted
+            task={task}
+            parked={parked}
+            busy={busy}
+            onEdit={
+              editing === null && messageSender(parked.from).kind !== 'person'
+                ? () => setEditing(parked.prompt)
+                : undefined
+            }
+          />
           {parked.messages.map((message, index) => (
             <div key={`${message.at}-${index}`} className="flex flex-col" data-parked-message="">
               <ParkedMessage
@@ -182,7 +191,18 @@ function ParkedMessage({
  * the thread it starts after, a link that opens it). Edit is here too when the first message is not the person's
  * bubble, which has its own pencil; Cancel start ends a thread that waits on another, as Host notes does for room.
  */
-function SendsWhenStarted({ task, parked, busy }: { task: Task; parked: ParkedThread; busy: boolean }) {
+function SendsWhenStarted({
+  task,
+  parked,
+  busy,
+  onEdit,
+}: {
+  task: Task
+  parked: ParkedThread
+  busy: boolean
+  /** Set when the first message is drawn as an incoming message, which has no pencil of its own. */
+  onEdit?: () => void
+}) {
   useLanguage()
   const ws = useWorkspace()
   const { invoke } = useHost()
@@ -211,6 +231,19 @@ function SendsWhenStarted({ task, parked, busy }: { task: Task; parked: ParkedTh
         </span>
       ) : (
         <span>{t('waiting for room')}</span>
+      )}
+      {onEdit && (
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          className="text-muted-foreground"
+          disabled={busy}
+          aria-label={t('Change message')}
+          title={t('Edit message')}
+          onClick={onEdit}
+        >
+          <PenLine size={13} />
+        </Button>
       )}
       {after && (
         <Button

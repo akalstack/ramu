@@ -23,7 +23,6 @@ import {
   Undo2,
   X,
 } from '@/icons'
-import { channelOriginTitle } from '@ramu/shared/chat/channelOrigin'
 import { messageSender, senderLabel } from '@ramu/shared/chat/messageSender'
 import { IncomingMessage, isLongMessage } from '../../../chat/IncomingMessage'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
@@ -746,10 +745,7 @@ function SenderLink({ label, sender, personId }: { label: string; sender: string
 function MessageFrom({ from, at }: { from: Exclude<MessageOrigin, { kind: 'ramu' | 'thread-report' }>; at?: number }) {
   const thread = from.kind === 'thread-message' ? from : null
   const sender = messageSender(from)
-  const label =
-    from.kind === 'channel-message'
-      ? channelOriginTitle(from, t)
-      : senderLabel(sender as Exclude<typeof sender, { kind: 'person' }>, t)
+  const label = senderLabel(sender as Exclude<typeof sender, { kind: 'person' }>, t)
   const detail = from.detail ?? ''
   return (
     <IncomingMessage
@@ -767,7 +763,13 @@ function MessageFrom({ from, at }: { from: Exclude<MessageOrigin, { kind: 'ramu'
           label
         )
       }
-      meta={thread?.host ? t('on {0}', { '0': thread.host }) : undefined}
+      meta={
+        thread?.host
+          ? t('on {0}', { '0': thread.host })
+          : from.kind === 'channel-message'
+            ? from.conversation
+            : undefined
+      }
       at={at}
       body={detail ? <MarkdownText className="msg assistant text-foreground">{detail}</MarkdownText> : undefined}
       more={isLongMessage(detail) ? 'long' : undefined}
