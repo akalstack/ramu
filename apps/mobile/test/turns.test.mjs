@@ -943,3 +943,95 @@ test('a wake that asks the person something keeps its question in view inside th
   assert.ok(rows.some((r) => r.kind === 'permission'))
   assert.ok(rows.some((r) => r.kind === 'text' && r.text === 'Tests passed. Deploy now?'))
 })
+
+test('a missing result never infers stopped: idle stays Worked for, busy/awaited stay working, real stop/failure say so', () => {
+  const noResult = [
+    { kind: 'user', text: 'build android', at: 0 },
+    ...tool('gradle', 60_000),
+    { kind: 'text', text: 'Started the Gradle build.', at: 720_000 },
+  ]
+  // Last turn with no result while idle (e.g. provider omitted result or idle state arrived without result).
+  const idle = summaries(foldTurns(transcript(noResult), false, false))[0]
+  assert.equal(idle.label, 'Worked for 12m')
+  assert.equal(idle.running, undefined)
+  const idleState = summaries(
+    foldTurns(
+      transcript([...noResult, { kind: 'state', state: 'idle', at: 720_000 }]),
+      false,
+      false,
+      undefined,
+      [],
+      false,
+      'idle',
+    ),
+  )[0]
+  assert.equal(idleState.label, 'Worked for 12m')
+  assert.equal(idleState.running, undefined)
+
+  // Catching up while the thread is still busy keeps the turn live and unfolded.
+  const catchingUpBusy = foldTurns(transcript(noResult), true, false)
+  assert.deepEqual(catchingUpBusy[1].running, { since: 0, text: 'Working · {0}' })
+  assert.deepEqual(catchingUpBusy[1].items, [])
+  // Catching up with a history cut (no opening user event yet) while idle shows neutral Worked, never Stopped.
+  const catchingUpCut = summaries(foldTurns(transcript(noResult.slice(1)), false, false))[0]
+  assert.equal(catchingUpCut.label, 'Worked')
+
+  // Waiting on a background command while idle and without a result keeps the turn working.
+  const gradle = {
+    agentId: 'gradle-1',
+    name: './gradlew assembleRelease',
+    taskType: 'local_bash',
+    background: true,
+    awaited: true,
+    startedAt: 60_000,
+  }
+  const waiting = summaries(
+    foldTurns(transcript(noResult), false, false, undefined, [{ ...gradle, status: 'running' }]),
+  )[0]
+  assert.deepEqual(waiting.running, { since: 0, text: 'Waiting on ./gradlew assembleRelease · {0}' })
+  // Once that background command finishes, the turn settles with its full duration.
+  const settledAfterBuild = summaries(
+    foldTurns(transcript(noResult), false, false, undefined, [{ ...gradle, status: 'completed', endedAt: 900_000 }]),
+  )[0]
+  assert.equal(settledAfterBuild.running, undefined)
+  assert.equal(settledAfterBuild.label, 'Worked for 15m')
+
+  // Real stop: state: 'stopped' end marker, explicit thread state 'stopped', or interrupted result.
+  const stoppedMarker = summaries(
+    foldTurns(transcript([...noResult, { kind: 'state', state: 'stopped', at: 720_000 }]), false, false),
+  )[0]
+  assert.equal(stoppedMarker.label, 'Stopped after 12m')
+  const stoppedThread = summaries(
+    foldTurns(transcript(noResult), false, false, undefined, [{ ...gradle, status: 'running' }], false, 'stopped'),
+  )[0]
+  assert.equal(stoppedThread.label, 'Stopped after 12m')
+  assert.equal(stoppedThread.running, undefined)
+  const stoppedResult = summaries(
+    foldTurns(
+      transcript([...noResult, { kind: 'result', isError: false, text: 'interrupted', costUsd: null, at: 720_000 }]),
+      false,
+      false,
+    ),
+  )[0]
+  assert.equal(stoppedResult.label, 'Stopped after 12m')
+
+  // Real failure: state: 'failed', error event, thread state 'failed', or failed result.
+  const failedMarker = summaries(
+    foldTurns(transcript([...noResult, { kind: 'state', state: 'failed', at: 720_000 }]), false, false),
+  )[0]
+  assert.equal(failedMarker.label, 'Failed after 12m')
+  const failedError = summaries(
+    foldTurns(transcript([...noResult, { kind: 'error', message: 'OOM', at: 720_000 }]), false, false),
+  )[0]
+  assert.equal(failedError.label, 'Failed after 12m')
+  const failedThread = summaries(foldTurns(transcript(noResult), false, false, undefined, [], false, 'failed'))[0]
+  assert.equal(failedThread.label, 'Failed after 12m')
+  const failedResult = summaries(
+    foldTurns(
+      transcript([...noResult, { kind: 'result', isError: true, text: 'Network error', costUsd: null, at: 720_000 }]),
+      false,
+      false,
+    ),
+  )[0]
+  assert.equal(failedResult.label, 'Failed after 12m')
+})

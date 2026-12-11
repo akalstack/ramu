@@ -44,7 +44,7 @@ import {
   turnCalls,
   turnStartedAt,
 } from '@ramu/shared/chat/agentActivity'
-import { workingHeadline } from '@ramu/shared/chat/turnHeadline'
+import { turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { GoalLimitNote } from '../chat/GoalBar'
 import { GoalChip, ThreadInspector, useReviewChanges, useReviewShortcut } from './agent/components/ThreadInspector'
 import { PermissionRequestCard } from './agent/components/PermissionRequestCard'
@@ -608,7 +608,8 @@ export const AgentView = memo(function AgentView({
   // A stopped turn can be picked up again: Stop in this view, or a turn the provider reports as interrupted.
   const [interrupted, setInterrupted] = useState(false)
   const lastResult = model.lastResult
-  const stopped = interrupted || (lastResult?.kind === 'result' && reportedStop(lastResult))
+  const stopped =
+    interrupted || session?.state === 'stopped' || (lastResult?.kind === 'result' && reportedStop(lastResult))
   useEffect(() => {
     if (working) setInterrupted(false)
   }, [working])
@@ -1256,15 +1257,24 @@ export const AgentView = memo(function AgentView({
       const lastTurnHasWork = !!lastTurn?.items.some(
         (block) => block.kind === 'tools' || block.event.kind === 'thinking' || block.event.kind === 'earlier-work',
       )
+      const lastTurnFinished = !!lastTurn && (lastTurn.ended || (!working && session?.state !== 'needs-input'))
+      const lastTurnOutcome = lastTurn
+        ? turnOutcome({
+            resultFailed: lastTurn.ended && !!lastTurn.failed,
+            resultInterrupted: lastTurn.ended && !!lastTurn.interrupted,
+            endedFailed: !lastTurn.ended && !!lastTurn.failed,
+            endedStopped: !lastTurn.ended && !!lastTurn.interrupted,
+            isLast: true,
+            threadStopped: stopped,
+            threadFailed: session?.state === 'failed',
+          })
+        : 'worked'
       const topCounts =
         toolCalls !== 'hidden' &&
         !!lastTurn &&
-        ((!lastTurn.ended && working && session?.state !== 'needs-input') ||
-          (lastTurn.ended &&
-            !lastTurn.interrupted &&
-            !lastTurn.failed &&
-            !stopped &&
-            session?.state !== 'failed' &&
+        ((!lastTurnFinished && working && session?.state !== 'needs-input') ||
+          (lastTurnFinished &&
+            lastTurnOutcome === 'worked' &&
             session?.state !== 'needs-input' &&
             (working || !!waitingOn?.length) &&
             lastTurnHasWork))

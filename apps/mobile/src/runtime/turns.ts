@@ -1,11 +1,17 @@
 import type { TranslationValues } from '@ramu/shared/i18n'
-import type { AgentTask } from '@ramu/shared/types'
+import type { AgentSessionState, AgentTask } from '@ramu/shared/types'
 import { formatDuration } from '@ramu/shared/chat/agentActivity'
 import { holdsTurn, turnWorkEnd } from '@ramu/shared/chat/helperPresentation'
 import { approvalOutcome } from '@ramu/shared/chat/resolvedApprovals'
 import { turnShown } from '@ramu/shared/chat/turnResult'
 import { continuedParts, routineWake, wakeOnlyOrigin } from '@ramu/shared/chat/turnContinuations'
-import { outcomeHeadline, workingHeadline, type TurnCall, type WorkingWait } from '@ramu/shared/chat/turnHeadline'
+import {
+  outcomeHeadline,
+  turnOutcome,
+  workingHeadline,
+  type TurnCall,
+  type WorkingWait,
+} from '@ramu/shared/chat/turnHeadline'
 
 export { formatDuration }
 
@@ -117,6 +123,8 @@ export function foldTurns(
   awaited: readonly AgentTask[] = [],
   /** A message is on its way: the thread turning busy for it must not read as the finished turn above resuming. */
   nextSent = false,
+  /** The thread's current state, when known, so an explicit stop or failure applies even without a result item. */
+  threadState?: AgentSessionState,
 ): TranscriptItem[] {
   const turns: TranscriptItem[][] = []
   // Work after a turn's end opens a turn too, unless the result it ended on says the agent carried the turn on.
@@ -240,20 +248,25 @@ export function foldTurns(
             ...parts.slice(wake + 1).flatMap((part) => [...(part.head ? [part.head] : []), ...part.items]),
           ]
         : []
-      const clean = !!result && !result.interrupted && !result.failed
-      // A clean result's turn lasted until the sub-agents it started and the commands it waited on were done, since the
+      const outcome = turnOutcome({
+        resultFailed: result?.failed,
+        resultInterrupted: result?.interrupted,
+        endedFailed: !result && (ends.some((item) => item.failed) || body.some((item) => item.kind === 'error')),
+        endedStopped: !result && ends.some((item) => item.interrupted),
+        isLast,
+        threadState,
+      })
+      const baseEnd =
+        (result ?? ends[0])?.at ?? body.findLast((item) => item.kind !== 'note' && item.at !== undefined)?.at
+      // A completed turn lasted until the sub-agents it started and the commands it waited on were done, since the
       // person watched them under it.
-      const endedAt = clean
-        ? turnWorkEnd(result.at, [...helpersOf(turn), ...awaited], startOf(turns[index + 1]))
-        : ((result ?? ends[0])?.at ?? body.findLast((item) => item.kind !== 'note' && item.at !== undefined)?.at)
-      // The result is in, yet the thread is still at work under this turn: its clock keeps running until the thread stops.
-      const resumed = isLast && clean && !waiting && !nextSent && (live || helpersWorking)
-      const failed =
-        Boolean(result?.failed) ||
-        (!result && (ends.some((item) => item.failed) || body.some((item) => item.kind === 'error')))
-      // A message steered into a running turn starts the next turn before the result; with no stop, failure or idle
-      // in between, the agent carried on rather than stopped.
-      const done = result ? !result.interrupted && !result.failed : !isLast && !ends.length && !failed
+      const endedAt =
+        outcome === 'worked' && baseEnd !== undefined
+          ? turnWorkEnd(baseEnd, [...helpersOf(turn), ...awaited], startOf(turns[index + 1]))
+          : baseEnd
+      // The turn is done (or idle with no stop or failure), yet the thread or its helpers are still at work under it:
+      // its clock keeps running until they stop.
+      const resumed = isLast && outcome === 'worked' && !waiting && !nextSent && (live || helpersWorking)
       const duration = startedAt !== undefined && endedAt !== undefined ? Math.max(0, endedAt - startedAt) : undefined
       const resumedOpts = activeHelpers.length ? { waitingOn: activeHelpers } : {}
       const total = going
@@ -262,11 +275,7 @@ export function foldTurns(
           : workingHeadline(calls, say, liveOpts)
         : resumed
           ? workingHeadline(calls, say, resumedOpts)
-          : outcomeHeadline(
-              failed ? 'failed' : done ? 'worked' : 'stopped',
-              say,
-              duration === undefined ? undefined : formatDuration(duration),
-            )
+          : outcomeHeadline(outcome, say, duration === undefined ? undefined : formatDuration(duration))
       // Updates sent with the message that heads each part stay right under it, above the work that folds.
       const leads = shownParts.map((part) => {
         let lead = 0

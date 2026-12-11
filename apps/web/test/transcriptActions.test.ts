@@ -180,17 +180,39 @@ it('keeps a running turn open without counting while its host is unreachable', (
   expect(summary(html)).toBeUndefined()
 })
 
-it('distinguishes stopped and failed turns, and keeps them from reading as working while helpers wind down', () => {
+it('distinguishes stopped and failed turns from missing results, and keeps awaited work live without a result', () => {
+  // Explicit stop evidence (thread stopped or turn interrupted) stays Stopped even if helpers are winding down.
   expect(summary(render({ ended: true, working: false, helpersWorking: true, stopped: true, clock }))).toBe(
     'Stopped after 30s',
   )
   expect(summary(render({ ended: true, working: true, clock: { ...clock, interrupted: true } }))).toBe(
     'Stopped after 30s',
   )
+  expect(summary(render({ ended: false, working: false, stopped: true, clock }))).toBe('Stopped after 30s')
+  expect(summary(render({ ended: false, working: false, clock: { ...clock, interrupted: true } }))).toBe(
+    'Stopped after 30s',
+  )
+  // Explicit failure evidence reports Failed after ….
   expect(summary(render({ ended: true, working: false, clock: { ...clock, failed: true } }))).toBe('Failed after 30s')
   expect(summary(render({ ended: false, working: false, failed: true, clock }))).toBe('Failed after 30s')
-  // No result arrived: the session was stopped under the turn.
-  expect(summary(render({ ended: false, working: false, clock }))).toBe('Stopped after 30s')
+  // No result arrived while idle and with no stop/failure evidence: neutral Worked for …, never inferred as Stopped.
+  expect(summary(render({ ended: false, working: false, clock }))).toBe('Worked for 30s')
+  // No result arrived yet while waiting on an awaited background command: keeps counting as Waiting on ….
+  expect(
+    summary(
+      render({
+        ended: false,
+        working: false,
+        helpersWorking: true,
+        waitingOn: [{ name: './gradlew assembleRelease', isCommand: true }],
+        clock,
+      }),
+    ),
+  ).toMatch(/^Waiting on \.\/gradlew assembleRelease · \d/)
+  // No result arrived yet while the thread is still busy (catching up): stays unfolded and running.
+  const busyHtml = render({ ended: false, working: true, clock: { startedAt: 1_000 } })
+  expect(summary(busyHtml)).toBeUndefined()
+  expect(busyHtml).toContain('Running git status')
 })
 
 it('reads work the agent picked up by itself, as after a background command, as Worked for once settled', () => {

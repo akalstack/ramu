@@ -114,7 +114,7 @@ export function toTurns(blocks: Block[], events: AgentEvent[]): Turn[] {
     if (
       event.kind === 'state' &&
       (event.state === 'idle' || event.state === 'failed' || event.state === 'stopped') &&
-      !ends.has(user)
+      (!ends.has(user) || (ends.get(user)!.state === 'idle' && event.state !== 'idle'))
     )
       ends.set(user, { at: event.at, state: event.state })
   }
@@ -133,7 +133,7 @@ export function toTurns(blocks: Block[], events: AgentEvent[]): Turn[] {
     // A message steered into a running turn starts the next turn before the agent reports a result; with no stop or
     // failure in between, the agent carried on rather than stopped.
     if (!turn.ended && index < turns.length - 1 && !end && !turn.failed) turn.ended = true
-    if (turn.endedAt !== undefined && turn.ended && !turn.interrupted && !turn.failed)
+    if (turn.endedAt !== undefined && !turn.interrupted && !turn.failed)
       turn.endedAt = turnWorkEnd(
         turn.endedAt,
         [

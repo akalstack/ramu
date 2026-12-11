@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatDuration, isTurnThinking, turnCalls } from '../src/chat/agentActivity'
-import { outcomeHeadline, workingHeadline, type TurnCall } from '../src/chat/turnHeadline'
+import { outcomeHeadline, turnOutcome, workingHeadline, type TurnCall } from '../src/chat/turnHeadline'
 import { translate } from '../src/i18n'
 import type { AgentEvent } from '../src/types'
 
@@ -95,6 +95,25 @@ describe('workingHeadline', () => {
     expect(workingHeadline([], id, { goal: true, elapsed: '1m' })).toBe('Mengerjakan goal · 1m')
     expect(outcomeHeadline('worked', id, '1m 23s')).toBe('Dikerjakan selama 1m 23s')
     expect(outcomeHeadline('failed', id, '8s')).toBe('Gagal setelah 8s')
+  })
+})
+
+describe('turnOutcome', () => {
+  it('only returns stopped or failed on explicit evidence, never from a missing result', () => {
+    expect(turnOutcome()).toBe('worked')
+    expect(turnOutcome({ isLast: true, threadState: 'idle' })).toBe('worked')
+    expect(turnOutcome({ isLast: true, threadState: 'restored' })).toBe('worked')
+    expect(turnOutcome({ resultInterrupted: true })).toBe('stopped')
+    expect(turnOutcome({ endedStopped: true })).toBe('stopped')
+    expect(turnOutcome({ isLast: true, threadState: 'stopped' })).toBe('stopped')
+    expect(turnOutcome({ isLast: true, threadStopped: true })).toBe('stopped')
+    expect(turnOutcome({ resultFailed: true })).toBe('failed')
+    expect(turnOutcome({ endedFailed: true })).toBe('failed')
+    expect(turnOutcome({ isLast: true, threadState: 'failed' })).toBe('failed')
+    expect(turnOutcome({ isLast: true, threadFailed: true })).toBe('failed')
+    // Live thread state never rewrites an earlier turn's outcome.
+    expect(turnOutcome({ isLast: false, threadState: 'stopped', threadStopped: true })).toBe('worked')
+    expect(turnOutcome({ isLast: false, threadState: 'failed', threadFailed: true })).toBe('worked')
   })
 })
 

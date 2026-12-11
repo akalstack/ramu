@@ -2,7 +2,7 @@ import { t as translate, useLanguage, currentLanguage, formatLocale } from '../.
 import { type ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
 import { formatChatDate } from '@ramu/shared/chat/chatDates'
 import { elapsedText, turnCall } from '@ramu/shared/chat/agentActivity'
-import { outcomeHeadline, workingHeadline } from '@ramu/shared/chat/turnHeadline'
+import { outcomeHeadline, turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import type { ChatGoal } from '@ramu/shared/types'
 import { GoalDone, GoalNote } from '../../../chat/GoalBar'
 import { TurnChanges } from '../../../Changes'
@@ -265,17 +265,19 @@ export const TranscriptTurn = memo(function TranscriptTurn({
     (lastBlock?.kind === 'event' && lastBlock.event.kind === 'thinking'
       ? true
       : calls.length === 0 && !turn.items.some((block) => block.kind === 'event' && block.event.kind === 'text'))
-  // The result is in, yet the thread is still at work under this turn: sub-agents it started are running, or the agent
-  // picked the work up again and has shown nothing new. Its clock keeps running until the thread stops.
-  const resumed =
-    isLast &&
-    turn.ended &&
-    !turn.interrupted &&
-    !turn.failed &&
-    !ctx.stopped &&
-    !ctx.failed &&
-    !needsInput &&
-    (working || ctx.helpersWorking)
+  const outcome = turnOutcome({
+    resultFailed: turn.ended && !!turn.failed,
+    resultInterrupted: turn.ended && !!turn.interrupted,
+    endedFailed: !turn.ended && !!turn.failed,
+    endedStopped: !turn.ended && !!turn.interrupted,
+    isLast,
+    threadStopped: !!ctx.stopped,
+    threadFailed: !!ctx.failed,
+  })
+  // The turn is done (or idle with no stop or failure), yet the thread is still at work under it: sub-agents or
+  // awaited commands it started are running, or the agent picked the work up again and has shown nothing new. Its clock
+  // keeps running until the thread stops.
+  const resumed = isLast && finished && outcome === 'worked' && !needsInput && (working || ctx.helpersWorking)
   // A turn still running counts at its top, where the "Worked for" line will be.
   const running = isLast && !finished && working && !needsInput
   const startedAt = turn.cut
@@ -293,12 +295,9 @@ export const TranscriptTurn = memo(function TranscriptTurn({
       : (turn.endedAt ??
         (finished || needsInput ? turn.items.map(blockAt).findLast((at) => at !== undefined) : undefined))
   const duration = startedAt !== undefined && endedAt !== undefined ? Math.max(0, endedAt - startedAt) : undefined
-  // Distinguish an error failure from a user stop so the turn summary states the true outcome.
-  const failed = finished && (!!turn.failed || (isLast && !!ctx.failed))
-  const stopped =
-    finished &&
-    !failed &&
-    (!!turn.interrupted || (isLast && !!ctx.stopped) || (!turn.ended && turn.endedAt !== undefined))
+  // Distinguish an error failure from a user stop using explicit evidence only; a missing result never implies a stop.
+  const failed = finished && outcome === 'failed'
+  const stopped = finished && outcome === 'stopped'
   const workingOpts = {
     goal: ctx.goalActive,
     starting: isLast && !!ctx.starting,
@@ -339,22 +338,14 @@ export const TranscriptTurn = memo(function TranscriptTurn({
           }
         />
       )}
-      {/* A stopped or failed turn keeps its duration here. */}
-      {/* Not for a turn that has only just been sent: the thread reports itself busy a moment after the message. */}
-      {finished &&
-        (!turn.ended || turn.interrupted || turn.failed) &&
-        !folded.length &&
-        (stopped || failed || turn.items.length > 0) && (
-          <div className="turn-working text-muted-foreground tabular-nums" role="status">
-            <span>
-              {outcomeHeadline(
-                failed ? 'failed' : stopped ? 'stopped' : 'worked',
-                translate,
-                duration === undefined ? undefined : formatDuration(duration),
-              )}
-            </span>
-          </div>
-        )}
+      {/* A stopped or failed turn keeps its duration here when it has no folded work. */}
+      {finished && !resumed && !folded.length && (stopped || failed) && (
+        <div className="turn-working text-muted-foreground tabular-nums" role="status">
+          <span>
+            {outcomeHeadline(outcome, translate, duration === undefined ? undefined : formatDuration(duration))}
+          </span>
+        </div>
+      )}
       {parts.map((part, index) => {
         // The turn's first fold carries its whole time; each part after a steer says how long it went on from there.
         const first = parts.findIndex((p) => p.folded.length) === index
@@ -363,13 +354,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
         const partStart = part.steer ? blockAt(part.steer) : startedAt
         const partDuration =
           partStart !== undefined && partEnd !== undefined ? Math.max(0, partEnd - partStart) : undefined
-        const settled =
-          finished &&
-          turn.ended &&
-          !turn.interrupted &&
-          !turn.failed &&
-          !(isLast && (ctx.stopped || ctx.failed)) &&
-          !resumed
+        const settled = finished && outcome === 'worked' && !resumed
         const waitingOnPerson = isLast && !finished && needsInput
         // The turn's whole time, from its message to its end, through every steer and every time the agent carried it on
         // by itself; each later part says how long it went on from there ("Continued for").

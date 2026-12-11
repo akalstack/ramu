@@ -1,4 +1,4 @@
-import type { AgentToolKind } from '../types'
+import type { AgentSessionState, AgentToolKind } from '../types'
 import { mcpToolWords } from '@ramu/shared/chat/mcpToolWords'
 
 /** One call the main agent made in a turn, as the turn's live headline needs it; each app fills this from its own rows. */
@@ -32,6 +32,25 @@ export interface WorkingHeadlineOptions {
 }
 
 export type TurnOutcome = 'worked' | 'stopped' | 'failed'
+
+export interface TurnOutcomeEvidence {
+  /** Provider result explicitly reported a failure. */
+  resultFailed?: boolean
+  /** Provider result explicitly reported a stop/interruption. */
+  resultInterrupted?: boolean
+  /** A terminal state marker or error item recorded a failure (when no result settled the turn). */
+  endedFailed?: boolean
+  /** A terminal state marker recorded a stop (when no result settled the turn). */
+  endedStopped?: boolean
+  /** Whether this is the thread's latest turn, so live thread state applies to it. */
+  isLast?: boolean
+  /** The thread's current state (e.g. `'stopped'` by the person, or `'failed'`). */
+  threadState?: AgentSessionState
+  /** Explicit thread-level stop (e.g. Stop pressed in this client before the state event arrives). */
+  threadStopped?: boolean
+  /** Explicit thread-level failure. */
+  threadFailed?: boolean
+}
 
 type Say = (text: string, values?: Record<string, string>) => string
 
@@ -217,6 +236,26 @@ export function workingHeadline(
           ? say('Thinking')
           : say(goal ? 'Working on goal' : 'Working')))
   return elapsed === undefined ? phrase : `${phrase} · ${elapsed}`
+}
+
+/**
+ * Decides a finished turn's outcome from explicit evidence only. A missing provider result (catching up, history cut,
+ * a provider that omits result events, or going idle while waiting on a background command) never implies a stop:
+ * without explicit failure or stop evidence the outcome is the neutral `'worked'`.
+ */
+export function turnOutcome({
+  resultFailed = false,
+  resultInterrupted = false,
+  endedFailed = false,
+  endedStopped = false,
+  isLast = false,
+  threadState,
+  threadStopped = false,
+  threadFailed = false,
+}: TurnOutcomeEvidence = {}): TurnOutcome {
+  if (resultFailed || endedFailed || (isLast && (threadFailed || threadState === 'failed'))) return 'failed'
+  if (resultInterrupted || endedStopped || (isLast && (threadStopped || threadState === 'stopped'))) return 'stopped'
+  return 'worked'
 }
 
 /**

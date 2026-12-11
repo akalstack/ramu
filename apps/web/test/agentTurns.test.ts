@@ -51,6 +51,20 @@ it('treats a turn the agent carried on from, after a steered message, as finishe
       { kind: 'state', state: 'failed', at: 2 },
     ])[0],
   ).toEqual({ ended: false, interrupted: false, failed: true })
+  // An idle state without a provider result never implies a stop or failure, while a subsequent explicit stop does.
+  expect(
+    turnsOf([
+      { kind: 'user', text: 'go', at: 1 },
+      { kind: 'state', state: 'idle', at: 2 },
+    ])[0],
+  ).toEqual({ ended: false, interrupted: false, failed: false })
+  expect(
+    turnsOf([
+      { kind: 'user', text: 'go', at: 1 },
+      { kind: 'state', state: 'idle', at: 2 },
+      { kind: 'state', state: 'stopped', at: 3 },
+    ])[0],
+  ).toEqual({ ended: false, interrupted: true, failed: false })
 })
 
 it('opens a new turn when the agent works again after a result, such as a goal continuing on its own', () => {
