@@ -42,13 +42,17 @@ export interface ThreadStatus {
  * value slots a thread waiting for room uses (`{2}` the place, `{0}` of `{1}` running). `ahead` counts the commands
  * before it.
  */
-export function queuedCommandStatus(command: QueuedCommand, running: number, limit: number): ThreadStatus {
+export function queuedCommandStatus(command: QueuedCommand, running: number, limit: number, app = false): ThreadStatus {
   return {
     kind: 'waiting',
     short: 'Waiting for room · {2}',
-    full: 'Waiting for room to run {3} · {2} in line · {0} of {1} heavy commands running',
+    full: app
+      ? 'Waiting for room to run {3} · {2} in line · {0} of {1} app or browser launches running'
+      : 'Waiting for room to run {3} · {2} in line · {0} of {1} heavy commands running',
     values: { 0: running, 1: limit, 2: ordinal(command.ahead + 1), 3: commandLine(command.command, 60) },
-    next: 'It runs by itself when a heavy command ends, or choose Start now.',
+    next: app
+      ? 'It runs by itself when the app or browser another thread launched closes, or choose Start now.'
+      : 'It runs by itself when a heavy command ends, or choose Start now.',
   }
 }
 
@@ -56,14 +60,14 @@ export function queuedCommandStatus(command: QueuedCommand, running: number, lim
 export function queuedCall(hold: ThreadHold | null | undefined, toolUseId: string): ThreadStatus | null {
   if (hold?.kind !== 'command') return null
   const command = hold.commands.find((entry) => entry.toolUseId === toolUseId)
-  return command ? queuedCommandStatus(command, hold.running, hold.limit) : null
+  return command ? queuedCommandStatus(command, hold.running, hold.limit, hold.app) : null
 }
 
 /** A thread waiting its turn on the screen or an app, or for room on its host; it goes on by itself. */
 export function holdStatus(hold: ThreadHold): ThreadStatus {
   if (hold.kind === 'command') {
     const first = hold.commands[0]!
-    const status = queuedCommandStatus(first, hold.running, hold.limit)
+    const status = queuedCommandStatus(first, hold.running, hold.limit, hold.app)
     return hold.commands.length > 1
       ? {
           ...status,

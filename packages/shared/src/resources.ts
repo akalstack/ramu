@@ -131,6 +131,8 @@ export interface HostRoom extends RoomCounts {
    * for room, so they are why more can run than the limit. Absent from a host that does not report it.
    */
   startedByPerson?: number
+  /** App and browser launches agents started: how many run of how many may, and how many wait their turn. */
+  apps?: { running: number; limit: number; waiting: number }
   /** The providers of agents at work whose heavy commands do not wait for room, by name; see `commandsHeld`. */
   unheld?: string[]
   waiting: { taskId: string; title: string; position: number; why: 'agents' | 'memory' | 'processor' | 'disk' }[]
@@ -750,6 +752,7 @@ export function resourceReport(input: ResourceReportInput) {
             automatic: room.automatic,
             ...(room.startedByPerson !== undefined ? { startedByPerson: room.startedByPerson } : {}),
             ...(room.unheld?.length ? { commandsNotHeld: room.unheld } : {}),
+            ...(room.apps ? { appLaunches: room.apps } : {}),
             takenBy: {
               agents: room.agents,
               testDevices: room.devices,

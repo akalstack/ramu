@@ -11156,6 +11156,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} in use · limit {1}': '{0} terpakai · batas {1}',
   'Threads you start yourself or push with Start now start right away. Threads agents start wait for room.':
     'Thread yang Anda mulai sendiri atau dorong dengan Mulai sekarang langsung berjalan. Thread yang dimulai agen menunggu tempat.',
+  'Waiting for room to run {3} · {2} in line · {0} of {1} app or browser launches running':
+    'Menunggu tempat untuk menjalankan {3} · urutan ke-{2} · {0} dari {1} peluncuran aplikasi atau browser berjalan',
+  'It runs by itself when the app or browser another thread launched closes, or choose Start now.':
+    'Berjalan sendiri saat aplikasi atau browser yang diluncurkan thread lain ditutup, atau pilih Mulai sekarang.',
+  'Apps and browsers: {0} of {1} open': 'Aplikasi dan browser: {0} dari {1} terbuka',
+  'Apps and browsers: {0} of {1} open · {2} waiting': 'Aplikasi dan browser: {0} dari {1} terbuka · {2} menunggu',
   '{0} commands aren’t held: builds and tests they start run at once.':
     'Perintah {0} tidak ditahan: build dan tes yang dimulainya langsung berjalan.',
   'More is running than the limit allows, so threads agents start wait until there is room.':

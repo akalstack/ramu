@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { appLaunch } from '@ramu/shared/heavyCommands'
 import type { QueuedCommand, ThreadHold } from '@ramu/shared/types'
 
 /** Who runs a heavy command: the thread, the agent session and, when the provider names it, the call. */
@@ -20,6 +21,8 @@ export interface CommandRoom {
 
 interface Waiting extends CommandOwner {
   id: string
+  /** It launches an app or a browser, so it waits in that line. */
+  app: boolean
   since: number
   aheadAtStart: number
   admit: (how: 'room' | 'start-now') => void
@@ -29,6 +32,7 @@ interface Waiting extends CommandOwner {
 
 interface Running extends CommandOwner {
   id: string
+  app: boolean
   /** What the slot is waiting on to end: the call itself, or a background command it became. */
   until: { kind: 'call' } | { kind: 'task'; agentId?: string } | { kind: 'terminal'; terminalId: string }
 }
@@ -37,8 +41,10 @@ interface Running extends CommandOwner {
  * A host's line for heavy commands (installs, test suites, builds) that agents start. Several threads each running a
  * full build or `pnpm install` at once keep the processor and disk saturated, and every one of them, and the person's
  * own apps, slow down. Only `limit()` run at once; the rest wait, first come, first served, and each runs by itself
- * when one ends. **Start now** lets a thread's commands through at once. Nothing is stored: after a restart the
- * commands' processes are gone too.
+ * when one ends. Commands that launch a desktop app or a browser wait in a line of their own, `appLimit()` at a time:
+ * each is most of a gigabyte, and a full line of builds must not keep a quick screenshot waiting, nor the other way
+ * round. **Start now** lets a thread's commands through at once. Nothing is stored: after a restart the commands'
+ * processes are gone too.
  */
 export class CommandQueue {
   private line: Waiting[] = []
@@ -49,7 +55,18 @@ export class CommandQueue {
     /** Told when a command joins or leaves the line, so the thread's state and its command's row follow. */
     private readonly changed: () => void = () => {},
     private readonly now: () => number = Date.now,
+    private readonly appLimit: () => number = () => 1,
   ) {}
+
+  private limitOf(app: boolean): number {
+    return app ? this.appLimit() : this.limit()
+  }
+
+  private runningOf(app: boolean): number {
+    let count = 0
+    for (const slot of this.running.values()) if (slot.app === app) count += 1
+    return count
+  }
 
   /**
    * Room for one heavy command: at once while fewer than the limit run and nobody waits, otherwise once its turn comes.
@@ -60,12 +77,13 @@ export class CommandQueue {
     const id = randomUUID()
     const since = this.now()
     if (signal?.aborted) return Promise.reject(new Error('Stopped waiting for room.'))
-    if (!this.line.length && this.running.size < this.limit()) {
-      this.running.set(id, { ...owner, id, until: { kind: 'call' } })
+    const app = appLaunch(owner.command)
+    if (!this.line.some((entry) => entry.app === app) && this.runningOf(app) < this.limitOf(app)) {
+      this.running.set(id, { ...owner, id, app, until: { kind: 'call' } })
       return Promise.resolve({ id, how: 'free', waitedMs: 0, aheadAtStart: 0 })
     }
     return new Promise((resolve, reject) => {
-      const aheadAtStart = this.line.length
+      const aheadAtStart = this.line.filter((entry) => entry.app === app).length
       const abort = () => {
         if (!this.line.some((entry) => entry.id === id)) return
         this.line = this.line.filter((entry) => entry.id !== id)
@@ -75,11 +93,12 @@ export class CommandQueue {
       this.line.push({
         ...owner,
         id,
+        app,
         since,
         aheadAtStart,
         admit: (how) => {
           signal?.removeEventListener('abort', abort)
-          this.running.set(id, { ...owner, id, until: { kind: 'call' } })
+          this.running.set(id, { ...owner, id, app, until: { kind: 'call' } })
           resolve({ id, how, waitedMs: this.now() - since, aheadAtStart })
         },
         drop: () => {
@@ -96,6 +115,15 @@ export class CommandQueue {
   /** Heavy commands running now, which weigh on the room agents start in. */
   runningCount(): number {
     return this.running.size
+  }
+
+  /** App and browser launches running now, of how many may. */
+  apps(): { running: number; limit: number; waiting: number } {
+    return {
+      running: this.runningOf(true),
+      limit: this.appLimit(),
+      waiting: this.line.filter((entry) => entry.app).length,
+    }
   }
 
   release(id: string): void {
@@ -182,7 +210,16 @@ export class CommandQueue {
   /** Gives room to the first in line while fewer than the limit run. */
   pump(): void {
     const admitted: Waiting[] = []
-    while (this.line.length && this.running.size + admitted.length < this.limit()) admitted.push(this.line.shift()!)
+    // Each line by itself, first come, first served: a full line of builds does not hold an app launch, or the reverse.
+    for (const app of [false, true]) {
+      let room = this.limitOf(app) - this.runningOf(app)
+      for (const entry of this.line.filter((waiting) => waiting.app === app)) {
+        if (room <= 0) break
+        admitted.push(entry)
+        room -= 1
+      }
+    }
+    this.line = this.line.filter((entry) => !admitted.includes(entry))
     // Those still waiting show how many run now, so they hear of each change too.
     if (admitted.length || this.line.length) this.changed()
     for (const entry of admitted) entry.admit('room')
@@ -191,16 +228,25 @@ export class CommandQueue {
   /** The thread's heavy commands waiting for room, with how many wait ahead of each, or null when none waits. */
   holdOf(taskId: string): Extract<ThreadHold, { kind: 'command' }> | null {
     const commands: QueuedCommand[] = []
-    this.line.forEach((entry, ahead) => {
-      if (entry.taskId === taskId)
+    const ahead = { app: 0, heavy: 0 }
+    let app = false
+    for (const entry of this.line) {
+      const line = entry.app ? 'app' : 'heavy'
+      if (entry.taskId === taskId) {
+        if (!commands.length) app = entry.app
         commands.push({
           id: entry.id,
           command: entry.command,
-          ahead,
+          ahead: ahead[line],
           ...(entry.toolUseId ? { toolUseId: entry.toolUseId } : {}),
         })
-    })
-    return commands.length ? { kind: 'command', commands, running: this.running.size, limit: this.limit() } : null
+      }
+      ahead[line] += 1
+    }
+    // The figures are those of the line its first waiting command is in.
+    return commands.length
+      ? { kind: 'command', commands, running: this.runningOf(app), limit: this.limitOf(app), ...(app ? { app } : {}) }
+      : null
   }
 }
 

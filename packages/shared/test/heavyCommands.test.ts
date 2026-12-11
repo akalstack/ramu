@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { automaticHeavyLimit, commandsHeld, heavyCommand, longRunningCommand } from '../src/heavyCommands'
+import {
+  appLaunch,
+  appLaunchLimit,
+  automaticHeavyLimit,
+  commandsHeld,
+  heavyCommand,
+  longRunningCommand,
+} from '../src/heavyCommands'
 
 describe('heavyCommand', () => {
   it.each([
@@ -30,7 +37,18 @@ describe('heavyCommand', () => {
     ['vitest run', 'test'],
     ['npx --yes vitest run', 'test'],
     ['node --test test/*.test.mjs', 'test'],
-    ['node --test --test-timeout=60000 test/*.test.mjs && pnpm test:desktop-smoke', 'test'],
+    ['node --test --test-timeout=60000 test/*.test.mjs && pnpm test:desktop-smoke', 'app'],
+    ['pnpm test:desktop-smoke', 'app'],
+    ['node scripts/smoke/desktop-smoke.mjs', 'app'],
+    ['node /tmp/ramu-reveal-shots/launch.mjs', 'app'],
+    ['cd /tmp/ramu-reveal-qa && node screenshot-panel.mjs --dark', 'app'],
+    ['npx electron .', 'app'],
+    ['./node_modules/electron/dist/Electron.app/Contents/MacOS/Electron apps/desktop', 'app'],
+    ['npx playwright test', 'app'],
+    ['pnpm exec playwright test tests/panel.spec.ts', 'app'],
+    ['pnpm e2e', 'app'],
+    ['RAMU_HEAVY=app node check.mjs', 'app'],
+    ['pnpm build && RAMU_HEAVY=app node check.mjs', 'app'],
     ['pnpm exec vitest run "src/**/*.test.ts"', 'test'],
     ['turbo run build', 'build'],
     ['turbo run test --filter=web', 'test'],
@@ -75,7 +93,7 @@ describe('heavyCommand', () => {
     'cd apps/web && pnpm dev',
     'bash -c "git status"',
     'cargo check',
-    'npx cypress open',
+    'npx playwright install',
   ])('%s is light', (command) => {
     expect(heavyCommand(command)).toBeNull()
   })
@@ -97,6 +115,16 @@ describe('commandsHeld', () => {
     // Codex on Auto asks only when it chooses to, and Cursor never asks.
     expect(commandsHeld('codex', 'auto')).toBe(false)
     expect(commandsHeld('cursor', 'full')).toBe(false)
+  })
+})
+
+describe('app launches', () => {
+  it('have a line of their own, one at a time below 32 GB', () => {
+    expect(appLaunch('pnpm test:desktop-smoke')).toBe(true)
+    expect(appLaunch('pnpm test')).toBe(false)
+    expect(appLaunch('node scripts/report.mjs')).toBe(false)
+    expect(appLaunchLimit(16 * 1024 ** 3)).toBe(1)
+    expect(appLaunchLimit(32 * 1024 ** 3)).toBe(2)
   })
 })
 

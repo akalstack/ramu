@@ -376,6 +376,17 @@ function RoomMeter({
           },
         ]}
       />
+      {room.apps && room.apps.running + room.apps.waiting > 0 ? (
+        <T size={font.caption} tone="text2">
+          {room.apps.waiting
+            ? say('Apps and browsers: {0} of {1} open · {2} waiting', {
+                0: room.apps.running,
+                1: room.apps.limit,
+                2: room.apps.waiting,
+              })
+            : say('Apps and browsers: {0} of {1} open', { 0: room.apps.running, 1: room.apps.limit })}
+        </T>
+      ) : null}
       {room.unheld?.length ? (
         <T size={font.caption} tone="text2">
           {say('{0} commands aren’t held: builds and tests they start run at once.', { 0: room.unheld.join(', ') })}

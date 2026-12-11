@@ -148,6 +148,8 @@ export type ThreadHold =
       commands: QueuedCommand[]
       running: number
       limit: number
+      /** It waits in the line for app and browser launches, which `running` and `limit` then count. */
+      app?: boolean
     }
 
 /** One heavy command waiting its turn. `toolUseId` is the agent's call that runs it, when the provider names one. */

@@ -294,6 +294,17 @@ describe('heavy commands waiting for room', () => {
       'Waiting for room to run pnpm install · 1st in line · 2 of 2 heavy commands running',
     )
     expect(translate('id', first.short, first.values)).toBe('Menunggu tempat · ke-1')
+    // An app or browser launch names its own line.
+    const launch = holdStatus({
+      kind: 'command',
+      commands: [{ id: 'q', command: 'pnpm test:desktop-smoke', ahead: 1 }],
+      running: 1,
+      limit: 1,
+      app: true,
+    })
+    expect(translate('en', launch.full, launch.values)).toBe(
+      'Waiting for room to run pnpm test:desktop-smoke · 2nd in line · 1 of 1 app or browser launches running',
+    )
   })
 
   it('still asks for the person’s answer first', () => {

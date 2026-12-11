@@ -33,7 +33,13 @@ import { ResourceService } from './background/resources'
 import { eventWrites } from './agent/eventWrites'
 import { AdmissionQueue, threadsAtWork } from './background/admission'
 import { CommandQueue } from './background/commandQueue'
-import { automaticHeavyLimit, commandsHeld, heavyCommand, longRunningCommand } from '@ramu/shared/heavyCommands'
+import {
+  appLaunchLimit,
+  automaticHeavyLimit,
+  commandsHeld,
+  heavyCommand,
+  longRunningCommand,
+} from '@ramu/shared/heavyCommands'
 import { desktopAppOf } from './background/appUpdates'
 import {
   installedRuntime as installedAppRuntime,
@@ -911,6 +917,8 @@ const commandQueue = new CommandQueue(
     workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).heavyCommandsAtOnce ??
     automaticHeavyLimit(availableParallelism()),
   () => send('workspace:changed', {}),
+  Date.now,
+  () => appLaunchLimit(totalmem()),
 )
 // Its host is read lazily: the agent service and the terminals are made below.
 const commandWakes = new CommandWakes({
@@ -1247,6 +1255,7 @@ const resources: ResourceService = new ResourceService({
       limit: agentLimit(),
       automatic: chosenAgentLimit() === undefined,
       startedByPerson: admission.startedByPerson(workingThreads()),
+      apps: commandQueue.apps(),
       unheld: [
         ...new Set(
           agents

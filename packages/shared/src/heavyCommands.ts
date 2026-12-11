@@ -3,8 +3,12 @@
  * commands that, started by several threads at once, keep a host's processor and disk saturated for minutes, so the
  * host runs only a few at a time and the rest wait their turn. Anything else (a single test file, a typecheck, git,
  * a dev server or a watcher) never waits.
+ *
+ * `app` is a command that launches a desktop app or a browser to check something in it: an Electron app, a browser
+ * test run, a smoke test or a screenshot script. Each is hundreds of megabytes and a busy processor for as long as it
+ * runs, so they have a line of their own with a smaller limit.
  */
-export type HeavyKind = 'install' | 'test' | 'build' | 'project'
+export type HeavyKind = 'install' | 'test' | 'build' | 'project' | 'app'
 
 const PACKAGE_MANAGERS = new Set(['pnpm', 'npm', 'yarn', 'bun'])
 /** Words that only run what follows them. */
@@ -13,6 +17,12 @@ const WRAPPERS = new Set(['env', 'time', 'nice', 'nohup', 'caffeinate', 'command
 const VALUE_FLAGS = new Set(['--filter', '-F', '--dir', '-C', '--prefix', '--workspace', '-w', '--cwd'])
 const INSTALL_VERBS = new Set(['install', 'i', 'ci', 'add'])
 const TEST_SCRIPT = /^(test|tests|check|ci|verify|e2e)(:.+)?$/
+/** Package scripts that drive the app or a browser: `test:desktop-smoke`, `e2e`, `screenshots`. */
+const APP_SCRIPT = /(^|[:-])(smoke|e2e|screenshots?|shots)([:-]|$)/
+/** A script that launches an app or a browser cannot be told from its command, so its name or `RAMU_HEAVY=app` says so. */
+const APP_SCRIPT_FILE = /(launch|shots?|screenshots?|smoke|e2e|playwright|puppeteer|electron)[^/\s]*\.[cm]?[jt]s$/i
+const MARKED_APP = /(^|\s)RAMU_HEAVY=app(\s|$)/
+const APP_BINARIES = new Set(['electron', 'chromium', 'chrome', 'google-chrome', 'chromium-browser', 'msedge'])
 const BUILD_SCRIPT = /^(build|dist|package|compile)(:.+)?$/
 /** Runs that keep going until stopped hold no turn: they never end, so they would keep their room forever. */
 const WATCHING = /(^|\s)(--watch|--watchAll|watch|dev|serve|start)(\s|$)|--watch=/
@@ -57,6 +67,7 @@ function packageVerb(args: string[]): { verb: string; rest: string[] } | null {
 
 function runnerKind(name: string, args: string[]): HeavyKind | null {
   const sub = args.find((arg) => !arg.startsWith('-'))
+  if (APP_BINARIES.has(name.split('/').at(-1)!.toLowerCase())) return 'app'
   switch (name) {
     case 'vitest':
     case 'jest':
@@ -70,12 +81,15 @@ function runnerKind(name: string, args: string[]): HeavyKind | null {
     case 'ctest':
       return 'test'
     case 'playwright':
-      return sub === 'test' ? 'test' : null
+      return sub === 'test' || sub === 'open' || sub === 'codegen' ? 'app' : null
     case 'cypress':
-      return sub === 'run' ? 'test' : null
+      return sub === 'run' || sub === 'open' ? 'app' : null
     case 'node':
-      // Node's own runner; a script it runs is judged by the project's heavy commands instead.
-      return args.includes('--test') ? 'test' : null
+    case 'tsx':
+      // Node's own runner, or a script named for launching an app; any other script is judged by the project's own
+      // heavy commands.
+      if (sub && APP_SCRIPT_FILE.test(sub)) return 'app'
+      return name === 'node' && args.includes('--test') ? 'test' : null
     case 'go':
     case 'cargo':
     case 'swift':
@@ -146,6 +160,7 @@ function runnerKind(name: string, args: string[]): HeavyKind | null {
 }
 
 function segmentKind(segment: string): HeavyKind | null {
+  if (MARKED_APP.test(segment)) return 'app'
   if (WATCHING.test(segment)) return null
   const all = words(segment)
   const [name, ...args] = all
@@ -156,6 +171,8 @@ function segmentKind(segment: string): HeavyKind | null {
     // `yarn` on its own installs.
     if (!run) return name === 'yarn' ? 'install' : null
     if (INSTALL_VERBS.has(run.verb) || (name === 'yarn' && run.verb === 'add')) kind = 'install'
+    else if (APP_SCRIPT.test(run.verb)) kind = 'app'
+    else if (name === 'bun' && run.verb !== 'run' && APP_SCRIPT_FILE.test(run.verb)) kind = 'app'
     else if (TEST_SCRIPT.test(run.verb)) kind = 'test'
     else if (BUILD_SCRIPT.test(run.verb)) kind = 'build'
     else if (run.verb === 'exec' || run.verb === 'dlx' || run.verb === 'x')
@@ -188,7 +205,15 @@ const normalize = (command: string) => command.trim().replace(/\s+/g, ' ')
 export function heavyCommand(command: string, project: readonly string[] = []): HeavyKind | null {
   const segments = segmentsOf(command)
   const kinds = segments.map(segmentKind).filter((kind): kind is HeavyKind => kind !== null)
-  if (kinds.length) return kinds.includes('install') ? 'install' : kinds.includes('build') ? 'build' : 'test'
+  // An app launch names the line it waits in, which has the fewest places, whatever else the line also runs.
+  if (kinds.length)
+    return kinds.includes('app')
+      ? 'app'
+      : kinds.includes('install')
+        ? 'install'
+        : kinds.includes('build')
+          ? 'build'
+          : 'test'
   const line = normalize(command)
   const own = segments.map(normalize)
   return project.some((entry) => {
@@ -217,6 +242,15 @@ export function commandsHeld(provider: string, access: string): boolean {
   if (provider === 'cursor') return false
   return provider !== 'codex' || access !== 'auto'
 }
+
+/** Whether the command launches a desktop app or a browser, which waits in the line for those. */
+export const appLaunch = (command: string): boolean => heavyCommand(command) === 'app'
+
+/**
+ * How many app and browser launches run at once on a host: one, or two from 32 GB of memory. Each built Electron app
+ * with its browser holds most of a gigabyte, so two threads checking the app at once is what a 16 GB host cannot take.
+ */
+export const appLaunchLimit = (totalBytes: number): number => (totalBytes >= 32 * 1024 ** 3 ? 2 : 1)
 
 /** How many heavy commands run at once on a host by default: a quarter of its cores, at least one. */
 export const automaticHeavyLimit = (cores: number): number => Math.max(1, Math.floor(cores / 4))

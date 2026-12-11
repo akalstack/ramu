@@ -260,6 +260,17 @@ function RoomMeter({ hostId, room, tasks }: { hostId: string; room: HostRoom; ta
           },
         ]}
       />
+      {room.apps && room.apps.running + room.apps.waiting > 0 && (
+        <p className="m-0 text-caption text-(--text-3)">
+          {room.apps.waiting
+            ? t('Apps and browsers: {0} of {1} open · {2} waiting', {
+                0: room.apps.running,
+                1: room.apps.limit,
+                2: room.apps.waiting,
+              })
+            : t('Apps and browsers: {0} of {1} open', { 0: room.apps.running, 1: room.apps.limit })}
+        </p>
+      )}
       {!!room.unheld?.length && (
         <p className="m-0 text-caption text-(--text-3)">
           {t('{0} commands aren’t held: builds and tests they start run at once.', { 0: room.unheld.join(', ') })}
