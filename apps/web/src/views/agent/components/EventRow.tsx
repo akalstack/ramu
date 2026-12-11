@@ -6,6 +6,7 @@ import { LiveChatCard } from '../../../live/LiveCard'
 import { ReviewDraftCard } from './ReviewDraftCard'
 import { CommandNote } from '../../../chat/CommandNote'
 import { RamuEventRow } from './RamuEventRow'
+import { messageSender } from '@ramu/shared/chat/messageSender'
 import { LocalInlineAction } from '@/components/inline-action'
 import { ContinuedCard } from './ContinuedCard'
 import { CheckoutClashCard } from './CheckoutClashCard'
@@ -247,20 +248,25 @@ export function EventRow({
           </span>
         </div>
       )
-    case 'user':
-      if (e.from?.kind === 'ramu') return <RamuEventRow from={e.from} />
-      if (e.from) return <ThreadMessageCard from={e.from} at={e.at} answered={answered} />
+    case 'user': {
+      if (e.from?.kind === 'ramu') return <RamuEventRow from={e.from} at={e.at} />
+      const sender = messageSender(e.from)
+      if (e.from && sender.kind !== 'person') return <ThreadMessageCard from={e.from} at={e.at} answered={answered} />
+      // The person's own words from a chat app of theirs keep their bubble, showing what they wrote there.
+      const via = sender.kind === 'person' ? sender.via : undefined
       return (
         <UserMessage
-          event={e}
+          event={via ? { ...e, text: sender.kind === 'person' && sender.text ? sender.text : e.text } : e}
+          via={via}
           taskId={taskId}
           latest={latest}
           askedQuestions={askedQuestions}
           editor={editor}
-          onEdit={onEdit}
+          onEdit={via ? undefined : onEdit}
           onOpenAgent={onOpenAgent}
         />
       )
+    }
     case 'text':
       return (
         <AssistantText

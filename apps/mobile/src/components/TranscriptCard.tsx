@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react'
-import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native'
+import { useState, type ReactNode } from 'react'
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
 import type { ReportTone } from '@ramu/shared/chat/threadReport'
 import { ago, useSay } from '../i18n'
-import { font, space, useTheme } from '../theme'
+import { font, radius, space, useTheme } from '../theme'
 import { Disclosure } from './Motion'
 import { Card, T, tap, paletteTone, type Tone } from './ui'
 import { canMask, gradientStyle, MaskedView } from './OverflowRow'
@@ -201,6 +201,98 @@ export function CardActions({
           <Disclosure open={more.open} size={12} color={c.text2} />
         </Pressable>
       ) : null}
+    </View>
+  )
+}
+
+/** Words longer than this, or on more lines, fold to a few lines with Show more. */
+export const isLongMessage = (text: string) => text.length > 600 || text.split('\n').length > 10
+
+/**
+ * User input the person did not type (another thread, a chat app, a routine, Ramu itself), as on the desktop: full
+ * width on a quiet surface with a hairline border, under a sender line with its mark and name, so it never reads as
+ * the person's own bubble. `lead` stays shown; `body` folds when `more` is `long`, or waits for Show more when `hidden`.
+ */
+export function IncomingCard({
+  label,
+  icon,
+  sender,
+  meta,
+  at,
+  lead,
+  body,
+  more,
+  onPress,
+  hint,
+}: {
+  label: string
+  icon: ReactNode
+  sender: string
+  meta?: string
+  at?: number
+  lead?: ReactNode
+  body?: ReactNode
+  more?: 'long' | 'hidden'
+  onPress?: () => void
+  hint?: string
+}) {
+  const { c } = useTheme()
+  const [open, setOpen] = useState(false)
+  const showBody = !!body && (more !== 'hidden' || open)
+  return (
+    <View
+      accessibilityLabel={label}
+      style={{
+        marginVertical: space.s,
+        borderRadius: radius.card,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: c.line,
+        backgroundColor: c.surface,
+        paddingBottom: more && body ? 0 : space.s,
+      }}
+    >
+      <Pressable
+        onPress={onPress}
+        disabled={!onPress}
+        accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityHint={hint}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.s,
+          paddingHorizontal: space.m,
+          paddingTop: space.s,
+          paddingBottom: space.xs,
+        }}
+      >
+        <View style={{ width: 16, alignItems: 'center' }}>{icon}</View>
+        <T size={font.caption} weight="600" tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+          {sender}
+        </T>
+        {meta ? (
+          <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {meta}
+          </T>
+        ) : null}
+        <View style={{ flex: 1 }} />
+        {at !== undefined ? (
+          <T
+            size={font.caption}
+            tone="text2"
+            accessibilityLabel={new Date(at).toLocaleString()}
+            style={{ fontVariant: ['tabular-nums'] }}
+          >
+            {ago(at)}
+          </T>
+        ) : null}
+      </Pressable>
+      {lead || showBody ? (
+        <View style={{ paddingLeft: space.m + 16 + space.s, paddingRight: space.m, gap: space.xs }}>
+          {lead}
+          {showBody ? <CardFold folded={more === 'long' && !open}>{body}</CardFold> : null}
+        </View>
+      ) : null}
+      {more && body ? <CardActions more={{ open, onToggle: () => setOpen((value) => !value) }} /> : null}
     </View>
   )
 }

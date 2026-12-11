@@ -7275,8 +7275,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} was interrupted': '{0} terhenti',
   '{0} stopped mid-work': '{0} berhenti di tengah pekerjaan',
   '{0} was stopped': '{0} dihentikan',
-  'Message from {0}': 'Pesan dari {0}',
-  'Message from Ramu’s chat': 'Pesan dari chat Ramu',
   'From Ramu’s chat': 'Dari chat Ramu',
   'Hide parts': 'Sembunyikan bagian',
   'Show parts': 'Tampilkan bagian',

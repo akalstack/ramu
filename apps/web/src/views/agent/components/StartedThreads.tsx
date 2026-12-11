@@ -24,6 +24,8 @@ import {
   X,
 } from '@/icons'
 import { channelOriginTitle } from '@ramu/shared/chat/channelOrigin'
+import { messageSender, senderLabel } from '@ramu/shared/chat/messageSender'
+import { IncomingMessage, isLongMessage } from '../../../chat/IncomingMessage'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import {
   REPORT_ASK_LABELS,
@@ -736,55 +738,41 @@ function SenderLink({ label, sender, personId }: { label: string; sender: string
   )
 }
 
-/** Text longer than this folds to a few lines with Show more. */
-const LONG_MESSAGE = 600
-
 /**
- * A message from another thread (or an earlier host's main chat) or a linked chat app, as a card: who sent it (a link to that thread) and
- * when, then what it said, folded with Show more when long. It sits apart from the person's own messages, which keep
- * the message bubble.
+ * A message from another thread (or an earlier host's main chat) or someone in a linked chat app, as an incoming
+ * message: who sent it (a link to that thread, or to the person in People) and when, then what it said, folded with
+ * Show more when long. The person's own messages keep the message bubble.
  */
 function MessageFrom({ from, at }: { from: Exclude<MessageOrigin, { kind: 'ramu' | 'thread-report' }>; at?: number }) {
-  const [open, setOpen] = useState(false)
   const thread = from.kind === 'thread-message' ? from : null
+  const sender = messageSender(from)
   const label =
     from.kind === 'channel-message'
       ? channelOriginTitle(from, t)
-      : from.ramuChat
-        ? t('Message from Ramu’s chat')
-        : t('Message from {0}', { '0': from.title })
-  const Icon = from.kind === 'channel-message' ? MessageCircle : MessageSquareShare
+      : senderLabel(sender as Exclude<typeof sender, { kind: 'person' }>, t)
   const detail = from.detail ?? ''
-  const long = detail.length > LONG_MESSAGE || detail.split('\n').length > 10
   return (
-    <TranscriptCard label={label} role="note" data-message-from="">
-      <CardHeader
-        icon={<Icon />}
-        title={
-          thread && !thread.ramuChat ? (
-            <span className="flex min-w-0 items-center gap-1">
-              <span className="flex-none font-normal text-muted-foreground">{t('From')}</span>
-              <ThreadLink taskId={thread.taskId} host={thread.host} title={thread.title} />
-            </span>
-          ) : from.kind === 'channel-message' && from.personId && label.includes(from.sender) ? (
-            <SenderLink label={label} sender={from.sender} personId={from.personId} />
-          ) : from.kind === 'channel-message' ? (
-            label
-          ) : (
-            t('From Ramu’s chat')
-          )
-        }
-        meta={thread?.host ? t('on {0}', { '0': thread.host }) : undefined}
-        at={at}
-      />
-      {detail && (
-        <CardBody>
-          <CardFold folded={long && !open}>
-            <MarkdownText className="msg assistant text-foreground">{detail}</MarkdownText>
-          </CardFold>
-        </CardBody>
-      )}
-      {long && <CardActions more={{ open, onToggle: () => setOpen(!open) }} />}
-    </TranscriptCard>
+    <IncomingMessage
+      label={label}
+      icon={from.kind === 'channel-message' ? <MessageCircle /> : <MessageSquareShare />}
+      sender={
+        thread && !thread.ramuChat ? (
+          <span className="flex min-w-0 items-center gap-1">
+            <span className="flex-none font-normal">{t('From')}</span>
+            <ThreadLink taskId={thread.taskId} host={thread.host} title={thread.title} />
+          </span>
+        ) : from.kind === 'channel-message' && from.personId && label.includes(from.sender) ? (
+          <SenderLink label={label} sender={from.sender} personId={from.personId} />
+        ) : (
+          label
+        )
+      }
+      meta={thread?.host ? t('on {0}', { '0': thread.host }) : undefined}
+      at={at}
+      body={detail ? <MarkdownText className="msg assistant text-foreground">{detail}</MarkdownText> : undefined}
+      more={isLongMessage(detail) ? 'long' : undefined}
+      data-message-from=""
+      data-incoming-kind={from.kind === 'channel-message' ? 'channel' : 'thread'}
+    />
   )
 }

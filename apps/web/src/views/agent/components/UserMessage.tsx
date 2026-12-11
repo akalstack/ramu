@@ -7,6 +7,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  MessageCircle,
   MousePointerClick,
   PenLine,
   ShieldQuestion,
@@ -142,8 +143,11 @@ export function UserMessage({
   editor,
   onEdit,
   onOpenAgent,
+  via,
 }: {
   event: Extract<AgentEvent, { kind: 'user' }>
+  /** The chat app the person wrote this in, named above their bubble. */
+  via?: string
   taskId?: string
   latest: boolean
   /** What each question request asked, so answers show the choices they were picked from. */
@@ -269,6 +273,11 @@ export function UserMessage({
             <RelayIcon name={relay.name} address={relay.address} />
             {translate('To ')}
             {relay.name}
+          </>
+        ) : via ? (
+          <>
+            <MessageCircle size={12} />
+            {translate('via {0}', { '0': via })}
           </>
         ) : undefined
       }
