@@ -42,6 +42,7 @@ import { failed } from '../runtime/feedback'
 import { showToast } from '../runtime/toast'
 import { T, succeeded, tap } from './ui'
 import { UndoToast } from './UndoToast'
+import { SmoothImage } from './SmoothImage'
 
 /** Eases to a stop without going past it. */
 const SETTLE = { duration: 200, easing: Easing.out(Easing.cubic) }
@@ -719,11 +720,10 @@ const ZoomableImage = memo(function ZoomableImage({
         ]}
       >
         {measured ? (
-          <Image
-            source={{ uri: image.uri }}
-            resizeMode="contain"
+          <SmoothImage
+            uri={image.uri}
+            fit="contain"
             accessibilityLabel={image.alt}
-            accessibilityIgnoresInvertColors
             onLoad={() => setState('shown')}
             onError={() => setState((now) => (now === 'shown' ? now : 'failed'))}
             style={{ width: '100%', height: '100%' }}

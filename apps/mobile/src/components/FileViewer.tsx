@@ -2,16 +2,7 @@ import { ActionError } from './Screen'
 import { Spinner } from './Spinner'
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { HOST_FILES_REPO, hostFilesBinding } from '@ramu/shared/workspace/fileLinks'
-import {
-  AccessibilityInfo,
-  Alert,
-  Image,
-  Linking,
-  ScrollView,
-  TextInput,
-  View,
-  type ScrollViewInstance,
-} from 'react-native'
+import { AccessibilityInfo, Alert, Linking, ScrollView, TextInput, View, type ScrollViewInstance } from 'react-native'
 import { SvgXml } from 'react-native-svg'
 import {
   Check,
@@ -53,6 +44,7 @@ import { markdownLinkTarget, previewImagePath } from '@ramu/shared/workspace/fil
 import { useOpenLink } from '../runtime/openFile'
 import { diffMethod, type Revision } from '../runtime/gitRevision'
 import { Button, Segmented, T } from '../components/ui'
+import { SmoothImage } from './SmoothImage'
 
 type Mode = 'file' | 'changes' | 'staged' | 'revision'
 const PROBLEM_ICONS: Record<FileProblemKind, typeof File> = {
@@ -858,9 +850,9 @@ export function FileViewer({
                 style={{ borderRadius: radius.m, backgroundColor: c.code }}
                 contentContainerStyle={{ alignItems: 'center', justifyContent: 'center' }}
               >
-                <Image
-                  source={{ uri: state.uri }}
-                  resizeMode="contain"
+                <SmoothImage
+                  uri={state.uri}
+                  fit="contain"
                   accessibilityLabel={name}
                   style={{ width: '100%', aspectRatio: 1, minHeight: 240 }}
                 />

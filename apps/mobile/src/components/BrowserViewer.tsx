@@ -4,7 +4,7 @@ import { hasClosedTab, rememberClosedTabs, takeClosedTab } from '@ramu/shared/cl
 import { PermissionNeeded, RequestPermission } from './DevicePermissions'
 import { VIEW_ONLY_BROWSER_NOTICE } from '../runtime/viewerAccess'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, AppState, Image, PanResponder, Platform, StyleSheet, TextInput, View } from 'react-native'
+import { Alert, AppState, PanResponder, Platform, StyleSheet, TextInput, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
@@ -83,6 +83,7 @@ import {
   frameLayout,
   quietControlState,
 } from '../runtime/browserViewerState'
+import { SmoothImage } from './SmoothImage'
 
 /** This device's choice of page layout. Phone layout is the default; Desktop layout is remembered once chosen. */
 const SHORTCUTS = browserShortcuts()
@@ -1042,10 +1043,11 @@ export function BrowserViewer({
             accessibilityHint={own ? t('Tap to click, hold to right-click, drag to scroll') : undefined}
             style={{ width: placed.width, height: placed.height, marginTop: placed.top }}
           >
-            <Image
+            <SmoothImage
               pointerEvents="none"
-              source={{ uri: frame }}
-              resizeMode="contain"
+              uri={frame}
+              fit="contain"
+              live
               style={{ width: '100%', height: '100%' }}
             />
             {/* One native hit target: image descendants must never change touch coordinates. */}

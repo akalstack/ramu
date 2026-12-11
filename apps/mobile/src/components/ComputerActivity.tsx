@@ -1,7 +1,7 @@
 import { VIEW_ONLY_COMPUTER_NOTICE } from '../runtime/viewerAccess'
 import { PermissionNeeded, RequestPermission } from './DevicePermissions'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AppState, Image, PanResponder, ScrollView, View, type GestureResponderEvent } from 'react-native'
+import { AppState, PanResponder, ScrollView, View, type GestureResponderEvent } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import { useRouter } from 'expo-router'
 import {
@@ -61,6 +61,7 @@ import {
   showsLocalInputLimit,
   streamsVideo,
 } from '@ramu/shared/computerStatus'
+import { SmoothImage } from './SmoothImage'
 
 type Frame = { uri: string; width: number; height: number; capturedAt: number; generation: number }
 
@@ -693,9 +694,10 @@ function ComputerViewer({
                 )
               })()
             ) : frame ? (
-              <Image
-                source={{ uri: frame.uri }}
-                resizeMode="contain"
+              <SmoothImage
+                uri={frame.uri}
+                fit="contain"
+                live
                 style={{ width: '100%', height: '100%', opacity: screenState.problem ? 0.5 : 1 }}
               />
             ) : null}

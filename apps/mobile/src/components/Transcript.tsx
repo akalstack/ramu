@@ -234,6 +234,7 @@ import { LearningTurnLine } from './LearningReviews'
 import { LiveChatCard } from './LiveCard'
 import { SplitCard } from './SplitCard'
 import { ActionPlaceButton, actionAnswerLabel } from './ActionPlaceButton'
+import { SmoothImage } from './SmoothImage'
 
 /** Drops the model change waiting for the next send; set by the chat screen that holds it. */
 export const CancelPendingSettings = createContext<() => void>(() => {})
@@ -582,9 +583,9 @@ function ImageBlock({ uri: source, alt, size }: { uri: string; alt?: string; siz
     )
   return (
     <ImagePreview uri={uri} alt={alt}>
-      <Image
-        source={{ uri }}
-        resizeMode="cover"
+      <SmoothImage
+        uri={uri}
+        fit="cover"
         style={
           size
             ? { width: size, height: size, borderRadius: radius.s, backgroundColor: c.fill }

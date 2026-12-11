@@ -28,6 +28,7 @@ import { NativeMarkdown, TextMarkContext, nativeMarkdown } from './NativeMarkdow
 import { markSource } from '../runtime/textMark'
 import { QUOTE_SCHEME, markdownFileHrefs, nativeMarkdownSource, splitCodeFences } from '../runtime/nativeMarkdownSource'
 import { markdownBlocks } from '@ramu/shared/chat/markdownBlocks'
+import { SmoothImage } from './SmoothImage'
 
 // Markdown on the phone. The native Markdown view (NativeMarkdown) draws it in every app build, with native selection and
 // its menu; the block renderer below draws it where that view does not exist (the web build), from React Native parts,
@@ -281,10 +282,10 @@ function MarkdownImage({ src, alt, thumbnail = false }: { src: string; alt: stri
   if (thumbnail)
     return (
       <ImagePreview uri={uri} alt={alt}>
-        <Image
-          source={{ uri }}
+        <SmoothImage
+          uri={uri}
           accessibilityLabel={alt}
-          resizeMode="cover"
+          fit="cover"
           style={{
             width: THUMBNAIL * Math.min(1.75, Math.max(1, ratio)),
             height: THUMBNAIL,
@@ -296,10 +297,10 @@ function MarkdownImage({ src, alt, thumbnail = false }: { src: string; alt: stri
     )
   return (
     <ImagePreview uri={uri} alt={alt}>
-      <Image
-        source={{ uri }}
+      <SmoothImage
+        uri={uri}
         accessibilityLabel={alt}
-        resizeMode="contain"
+        fit="contain"
         style={{ width: '100%', aspectRatio: ratio, maxHeight: 420, borderRadius: radius.m, backgroundColor: c.fill }}
       />
     </ImagePreview>

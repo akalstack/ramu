@@ -268,6 +268,8 @@ function load(file, os, given = {}, globals = {}) {
     './hostedWidth': { useHostedWidth: () => ({ width: 390, onLayout() {} }) },
     // The theme's kept pictures live in the phone's files; these tests draw themes without any.
     './pictures': { subscribeThemePictures: () => () => {}, themePicturesVersion: () => 0, themePicture: () => null },
+    // Pictures decode through expo-image when the build has it; the trees show the one wrapper either way.
+    './SmoothImage': { SmoothImage: 'SmoothImage' },
     ...overrides,
   }
   mocks['react-native'] = { ...native, ...mocks['react-native'] }
@@ -9851,7 +9853,7 @@ for (const os of ['ios', 'android']) {
     type([{ kind: 'text', text: 'Kept text' }])
     await settle()
     assert.deepEqual(calls, [])
-    assert.ok(find(tree, 'Image'))
+    assert.ok(find(tree, 'SmoothImage'))
     // A viewer has no control action, no keyboard and no Stop in the menu.
     assert.equal(toggle(tree, 'Let the agent continue'), undefined)
     assert.equal(toggle(tree, 'Take over'), undefined)
@@ -10442,7 +10444,7 @@ for (const os of ['ios', 'android']) {
     // Release events can report coordinates from a nested native target. Only the original
     // surface-local touch plus its displacement may determine the browser click.
     tree = render()
-    const image = nodes(tree).find((node) => node.props?.source?.uri?.includes('frame'))
+    const image = nodes(tree).find((node) => node.type === 'SmoothImage' && node.props.uri.includes('frame'))
     assert.equal(image.props.pointerEvents, 'none')
     assert.ok(nodes(tree).some((node) => node.props.pointerEvents === 'box-only' && node.props.collapsable === false))
     pan.onPanResponderGrant({ nativeEvent: { locationX: 50, locationY: 60 } })
