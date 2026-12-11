@@ -409,6 +409,14 @@ describe('Ramu goals', () => {
     expect(prompts).toHaveLength(2)
   })
 
+  it('refuses completion while a message waits, naming it so the agent knows to end the turn and read it', async () => {
+    service.setGoal(id, 'Implement login')
+    await service.submit(id, 'Also include logout\n\n<ramu-context>\nhidden\n</ramu-context>', 'queue')
+    await expect(service.updateGoal(id, 'completed', 'Done', evidence)).rejects.toThrow(
+      'A message has not reached you yet ("Also include logout"): end this turn to read it, then complete.',
+    )
+  })
+
   it('queued user messages run before goal continuation', async () => {
     service.setGoal(id, 'Implement login')
     await service.submit(id, 'Also include logout', 'queue')

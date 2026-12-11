@@ -358,3 +358,80 @@ it('replaces a waiting Ramu status message with a newer one about the same thing
     'Merged into main',
   ])
 })
+
+describe('Ramu feedback while the agent works', () => {
+  let state: string, steer: ReturnType<typeof vi.fn>, recorded: AgentEvent[]
+  beforeEach(() => {
+    state = 'running'
+    recorded = []
+    steer = vi.fn().mockResolvedValue(undefined)
+    dispatcher = new MessageDispatcher({
+      shutdown: () => false,
+      get: () => ({ id: 'session', state, provider: 'codex', covers: ['/repo'] }),
+      queued: () => messages,
+      queuePaused: () => paused,
+      threadDone: () => false,
+      providerWait: () => null,
+      transitioning: new Set(),
+      activeWriter: () => null,
+      activeTools: new Map(),
+      runners: new Map([['session', { steer }]]),
+      live: new Map(),
+      record: (_id: string, event: AgentEvent) => {
+        if (event.kind === 'queue') {
+          messages = event.messages
+          paused = !!event.paused
+        } else recorded.push(event)
+      },
+      send,
+    } as unknown as MessageDispatcherHost)
+  })
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 120))
+
+  it('reaches the running turn at once instead of waiting for it to end', async () => {
+    dispatcher.enqueueBackground(
+      'session',
+      'Checks failed on main',
+      { cwd: '/repo', branch: 'fix' },
+      { kind: 'ramu', title: 'Checks failed' },
+    )
+    await settled()
+    expect(steer).toHaveBeenCalledWith('Checks failed on main', [])
+    expect(messages).toEqual([])
+    expect(recorded).toEqual([expect.objectContaining({ kind: 'user', text: 'Checks failed on main', steered: true })])
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('waits in the queue while the checkout is on another branch, or the queue is held', async () => {
+    vi.mocked(currentBranch).mockResolvedValue('other')
+    dispatcher.enqueueBackground('session', 'Checks failed on main', { cwd: '/repo', branch: 'fix' })
+    await settled()
+    vi.mocked(currentBranch).mockResolvedValue('fix')
+    paused = true
+    dispatcher.enqueueBackground('session', 'Review comments', { cwd: '/repo', branch: 'fix' })
+    await settled()
+    expect(steer).not.toHaveBeenCalled()
+    expect(messages.map((message) => message.text)).toEqual(['Checks failed on main', 'Review comments'])
+  })
+
+  it("lets the person's own message start an idle thread while Ramu's feedback waits for its branch", async () => {
+    state = 'idle'
+    messages = [feedback]
+    vi.mocked(currentBranch).mockResolvedValue('other')
+    await expect(dispatcher.submit('session', 'Look at the login', 'queue', [], undefined, true)).resolves.toBe(
+      'started',
+    )
+    expect(send).toHaveBeenCalledWith(
+      'session',
+      'Look at the login',
+      [],
+      undefined,
+      true,
+      undefined,
+      false,
+      undefined,
+      false,
+    )
+    expect(messages).toEqual([feedback])
+  })
+})

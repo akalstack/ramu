@@ -264,7 +264,11 @@ export class MessageDispatcher {
     this.host.record(id, { kind: 'queue', messages, paused })
   }
 
-  /** Durable background input; preserve a user's paused queue and never steer a running turn. An update joins. */
+  /**
+   * Durable background input; preserve a user's paused queue. An update joins the next request. Anything else reaches a
+   * running turn as soon as it is on its branch, on an agent that takes input without stopping: waiting for the turn to
+   * end held check results for as long as a goal kept the agent going.
+   */
   enqueueBackground(
     id: string,
     text: string,
@@ -293,6 +297,29 @@ export class MessageDispatcher {
     this.updateQueue(id, [...queued, message])
     this.workspaceQueue.add(id)
     this.wakeWorkspaceQueue()
+    if (!update && !this.host.queuePaused(id)) void this.steerBackground(id, message.id)
+  }
+
+  /** Steers a background message into the running turn once its checkout is on its branch; otherwise it stays queued. */
+  private async steerBackground(id: string, messageId: string): Promise<void> {
+    const waiting = () =>
+      this.host.queued(id).find((entry) => entry.id === messageId && !entry.held && !this.sendingMessages.has(entry.id))
+    const message = waiting()
+    const session = this.host.get(id)
+    if (!message || !WRITING_STATES.includes(session.state) || !this.canSteer(session)) return
+    try {
+      await this.validateCheckout(message)
+    } catch {
+      // On another branch it waits in the queue, as it does for an idle thread.
+      return
+    }
+    const now = this.host.get(id)
+    if (this.host.shutdown() || !waiting() || !WRITING_STATES.includes(now.state) || this.host.queuePaused(id)) return
+    this.updateQueue(
+      id,
+      this.host.queued(id).map((entry) => (entry.id === messageId ? { ...entry, mode: 'steer' } : entry)),
+    )
+    await this.dispatchSteering(id)
   }
 
   /** Re-register durable background messages after a service restart without unpausing user input. */
@@ -372,7 +399,10 @@ export class MessageDispatcher {
     }
     if (!this.canSteer(session, fromUser)) mode = 'queue'
     if (!WRITING_STATES.includes(session.state)) {
-      if (this.workspaceBusy(session.covers) || this.host.queued(id).length || this.startingSends.has(id)) {
+      // The person's message keeps its order behind their own and others' messages, but not behind Ramu's feedback
+      // waiting for its branch or in a held queue: that waited on, and blocked, everything the person sent after it.
+      const ahead = this.host.queued(id).some((message) => !fromUser || !message.checkout)
+      if (this.workspaceBusy(session.covers) || ahead || this.startingSends.has(id)) {
         this.updateQueue(id, [...this.host.queued(id), entry('queue')], false)
         this.workspaceQueue.add(id)
         this.wakeWorkspaceQueue()

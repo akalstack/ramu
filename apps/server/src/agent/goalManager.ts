@@ -686,7 +686,18 @@ export class GoalManager {
   }
 
   private completionPending(id: string): boolean {
-    return this.host.hasBlockingQuestions(id) || this.host.hasRunningTasks(id) || !!this.host.queued(id).length
+    return !!this.pendingCompletion(id)
+  }
+
+  /** What has to settle before the agent may declare the goal done, in words it can act on; null when nothing does. */
+  private pendingCompletion(id: string): string | null {
+    if (this.host.hasBlockingQuestions(id)) return 'A question or approval is still open: wait for its answer.'
+    if (this.host.hasRunningTasks(id)) return 'A helper or background task is still running: wait for it to finish.'
+    const queued = this.host.queued(id)[0]
+    if (!queued) return null
+    const words = queued.text.split('<ramu-context>')[0]!.trim().replace(/\s+/g, ' ')
+    const first = words.length > 120 ? `${words.slice(0, 119)}…` : words
+    return `A message has not reached you yet${first ? ` ("${first}")` : ''}: end this turn to read it, then complete.`
   }
 
   async updateGoal(
@@ -704,8 +715,8 @@ export class GoalManager {
       this.verifying.get(id)?.abort()
       return this.saveGoal(id, { ...goal, status, reason: reason.trim(), claim: undefined, updatedAt: Date.now() })!
     }
-    if (this.completionPending(id))
-      throw new Error('Wait for required input, queued instructions and running helpers before declaring completion.')
+    const pending = this.pendingCompletion(id)
+    if (pending) throw new Error(pending)
     const state = this.completionState(id)
     const session = this.host.get(id)
     const snapshot = await this.host.goalProbes().snapshot(session.cwd)
