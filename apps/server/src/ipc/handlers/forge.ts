@@ -190,6 +190,8 @@ const sendRepliesInput = z.object({
     .array(z.object({ threadId: z.string().min(1).max(300), outcome: replyOutcome, reply: z.string().max(8_000) }))
     .max(200),
 })
+/** A commit id as the services give them. */
+const SHA = /^[0-9a-f]{7,64}$/i
 const reviewInput = z.object({
   verdict: z.enum(['comment', 'approve', 'approve-with-suggestions', 'request-changes', 'reject']),
   body: z.string().max(20_000),
@@ -205,6 +207,7 @@ const reviewInput = z.object({
       }),
     )
     .max(100),
+  head: z.string().regex(SHA).optional(),
 })
 /** A drafted review as posted, with the person's edits to its answers to threads already on the pull request. */
 const sendReviewInput = reviewInput.extend({
@@ -647,6 +650,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
           verdict: ReviewVerdict
           body: string
           comments: { path: string; line: number; startLine?: number; body: string }[]
+          head?: string
         },
       ) => {
         // The person's own review, written in the pull request's full view; agents never reach this method.
@@ -675,6 +679,13 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       run: async (taskId: string, repoId: string, url: string) => {
         const cwd = await pullRequestCwd(taskId, repoId, url)
         return redacted(() => forge.pullRequestFiles(cwd, url))
+      },
+    },
+    'forge.newCommits': {
+      args: z.tuple([id, pullRequestRepo, prUrl, z.string().regex(SHA), z.string().regex(SHA)]),
+      run: async (taskId: string, repoId: string, url: string, since: string, head: string) => {
+        const cwd = await pullRequestCwd(taskId, repoId, url)
+        return redacted(() => forge.newCommits(cwd, url, since, head))
       },
     },
     'forge.allPullRequests': {

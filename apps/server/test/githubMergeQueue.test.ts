@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { forgeRemoteOf, githubGraphql } from '../src/workspace/forge/github'
-import { mergeOptions, mergeQueueRemoval, pullRequestAction } from '../src/workspace/forge/githubPulls'
+import { forgeRemoteOf, githubGraphql, githubRest } from '../src/workspace/forge/github'
+import { commitsBetween, mergeOptions, mergeQueueRemoval, pullRequestAction } from '../src/workspace/forge/githubPulls'
 
 // Only what the pull request adapter takes from its sibling, which would otherwise load the adapter back.
 vi.mock('../src/workspace/forge/github', () => ({
@@ -105,4 +105,11 @@ describe('merge queue removals', () => {
     answer([])
     expect(await mergeQueueRemoval('/repo', URL)).toBeNull()
   })
+})
+
+it('counts the commits a pull request gained from GitHub’s comparison of the two heads', async () => {
+  vi.mocked(forgeRemoteOf).mockResolvedValue({ origin: 'github.com', owner: 'o', repo: 'r' } as never)
+  vi.mocked(githubRest).mockResolvedValue({ ahead_by: 3 })
+  expect(await commitsBetween('/repo', URL, 'aaa', 'bbb')).toBe(3)
+  expect(vi.mocked(githubRest)).toHaveBeenCalledWith('/repo', 'GET', '/repos/o/r/compare/aaa...bbb')
 })

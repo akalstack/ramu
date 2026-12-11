@@ -5,7 +5,13 @@ import { SERVICE_LINK_TARGET } from '@ramu/shared/browserLinks'
 import { keptPullRequestRead } from './keptPullRequests'
 import { PullRequestTimeline } from './PullRequestTimeline'
 import { PageTabsList } from '@/components/page-tabs'
-import { FinishReview, PullRequestFiles, usePullRequestFiles, type PendingComment } from './PullRequestFiles'
+import {
+  FinishReview,
+  PullRequestFiles,
+  useNewCommits,
+  usePullRequestFiles,
+  type PendingComment,
+} from './PullRequestFiles'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -150,6 +156,8 @@ export function PullRequestView({
   })
   const pr: PullRequestSummary | undefined =
     inOpen ?? closedList.data?.pullRequests.find((entry) => entry.url === view.url)
+  // The diff under review stays as read; a newer head the list reports is offered, never swapped in.
+  const commits = useNewCommits(taskId, view.repoId, view.url, pr?.headCommit)
   const linked = (list.data?.threads ?? closedList.data?.threads ?? {})[view.url] ?? []
   // A list without a service is GitHub's.
   const service = list.data?.service ?? closedList.data?.service ?? 'github'
@@ -742,6 +750,7 @@ export function PullRequestView({
                   url={view.url}
                   own={mine}
                   service={service}
+                  commits={commits}
                   pending={pending}
                   onRemove={(id) => setPending((current) => current.filter((comment) => comment.id !== id))}
                   onSubmitted={() => {
@@ -924,6 +933,7 @@ export function PullRequestView({
                 setPending={setPending}
                 service={service}
                 writeThread={writeThread}
+                commits={commits}
               />
             )}
           </TabsContent>

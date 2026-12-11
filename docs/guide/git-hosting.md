@@ -34,7 +34,7 @@ Settings lists each repository's source, or what is missing. Turning the setting
 Opening a pull request shows two tabs, on the desktop and the phone:
 
 - **Overview:** where it stands (checks, reviews, conflicts, unresolved conversations), the next step (such as **Merge…**, **Fix failing checks** or **Review with agent**), its description, a timeline and its review threads.
-- **Files changed:** each file's diff with review comments on its lines. Choose **+** on a line (tap on the phone) to comment. Comments stay pending until **Finish review** submits them as a comment, approval or request for changes.
+- **Files changed:** each file's diff with review comments on its lines. Choose **+** on a line (tap on the phone) to comment. Comments stay pending until **Finish review** submits them as a comment, approval or request for changes. The diff stays as it was read: when new commits are pushed while you review, **2 new commits · Load** appears in its toolbar (on the phone, above the files) and the diff changes only when you choose **Load**. An approval or request for changes waits until you have loaded them, and Ramu refuses one made on an older head, so you never approve code you didn't see.
 
 On the desktop, clicking a pull request link anywhere in Ramu opens it on this page. **Settings → Browser → Pull request links** can open the service instead; right-click offers the other.
 

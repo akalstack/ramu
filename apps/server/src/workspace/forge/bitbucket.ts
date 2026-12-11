@@ -1188,6 +1188,15 @@ export function bitbucketMergeOptions(
   return { methods: [...methods], blockers, canDeleteBranch: !isFork(pr) && !pr.close_source_branch }
 }
 
+/** Commits `head` has that `base` does not; a long run is counted to its first page. */
+export async function commitsBetween(cwd: string, _url: string, base: string, head: string): Promise<number> {
+  const page = await repoApi<{ values?: unknown[] }>(
+    await access(cwd),
+    `/commits?include=${encodeURIComponent(head)}&exclude=${encodeURIComponent(base)}&pagelen=100`,
+  )
+  return page.values?.length ?? 0
+}
+
 const conflictsOf = (a: Access, id: number) =>
   repoApi<{ values: { status?: string }[] }>(a, `/pullrequests/${id}/diffstat?pagelen=500`).then((page) =>
     page.values.some((entry) => entry.status === 'merge conflict'),
@@ -1934,6 +1943,7 @@ export async function rerunChecks(cwd: string, url: string): Promise<number> {
 registerForgeAdapter({
   id: 'bitbucket',
   hasConflicts,
+  commitsBetween,
   repositoryAccount,
   checkAccess,
   pullRequestStatus,

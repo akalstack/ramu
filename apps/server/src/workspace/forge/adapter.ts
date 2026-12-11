@@ -85,6 +85,8 @@ export interface ForgeAdapter {
    * Whether `url` conflicts with its base, for a service whose status read does not say (`PullRequestInfo.mergeable`).
    */
   hasConflicts?(cwd: string, url: string): Promise<boolean>
+  /** How many commits `head` has that `base` does not, on `url`'s repository; absent where the service cannot say. */
+  commitsBetween?(cwd: string, url: string, base: string, head: string): Promise<number>
   /** The latest history of `url`, oldest first, for its full view. */
   pullRequestTimeline(cwd: string, url: string): Promise<PullRequestTimelineEvent[]>
   /** The files `url` changes with their diffs, for its full view; absent where not supported yet. */
@@ -106,7 +108,7 @@ export interface ForgeAdapter {
   submitReview(
     cwd: string,
     url: string,
-    review: { verdict: ReviewVerdict; body: string; comments: ReviewCommentDraft[] },
+    review: { verdict: ReviewVerdict; body: string; comments: ReviewCommentDraft[]; head?: string },
   ): Promise<void>
   /** Comments on the pull request itself, on no file, that `reviewThreads` does not already return. */
   conversation(cwd: string, url: string): Promise<PullRequestConversationComment[]>

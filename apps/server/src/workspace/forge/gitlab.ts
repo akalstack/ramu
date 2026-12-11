@@ -1551,6 +1551,15 @@ export async function mergeQueueRemoval(cwd: string, url: string): Promise<Merge
   return null
 }
 
+/** Commits `head` has that `base` does not, from GitLab's comparison. */
+export async function commitsBetween(cwd: string, _url: string, base: string, head: string): Promise<number> {
+  const compared = await projectApi<{ commits?: unknown[] } | null>(
+    await access(cwd),
+    `/repository/compare?from=${encode(base)}&to=${encode(head)}`,
+  )
+  return compared?.commits?.length ?? 0
+}
+
 /** The latest history of `url`, oldest first, from its notes: comments, approvals, review requests, pushes, states. */
 export async function pullRequestTimeline(cwd: string, url: string): Promise<PullRequestTimelineEvent[]> {
   // Newest first, so a long discussion's one page holds its latest notes rather than its earliest.
@@ -2104,6 +2113,7 @@ export async function rerunChecks(cwd: string, url: string): Promise<number> {
 registerForgeAdapter({
   id: 'gitlab',
   mergeQueueRemoval,
+  commitsBetween,
   repositoryAccount,
   checkAccess,
   pullRequestStatus,

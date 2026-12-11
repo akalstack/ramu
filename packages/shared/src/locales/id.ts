@@ -1460,6 +1460,14 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Checks passed after the push of {0}': 'Pemeriksaan lolos setelah push {0}',
   'Failing checks on {0}': 'Pemeriksaan gagal di {0}',
   'Review comments on {0}': 'Komentar review di {0}',
+  '1 new commit': '1 commit baru',
+  '{0} new commits': '{0} commit baru',
+  'New commits': 'Commit baru',
+  Load: 'Muat',
+  'Load them before you approve or request changes, so the review is of what you saw.':
+    'Muat dulu sebelum menyetujui atau meminta perubahan, supaya review sesuai dengan yang kamu lihat.',
+  'This pull request has new commits since you loaded it. Load them, look them over, and submit again.':
+    'Pull request ini punya commit baru sejak kamu memuatnya. Muat, periksa, lalu kirim lagi.',
   'Merge conflict on {0}': 'Konflik merge di {0}',
   'Removed from the merge queue: {0}': 'Dikeluarkan dari antrean merge: {0}',
   'Pull request {0} was merged': 'Pull request {0} sudah di-merge',

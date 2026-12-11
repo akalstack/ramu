@@ -1388,6 +1388,7 @@ registerForgeAdapter({
   updatePullRequest: pulls.updatePullRequest,
   rerunChecks: pulls.rerunChecks,
   mergeQueueRemoval: pulls.mergeQueueRemoval,
+  commitsBetween: pulls.commitsBetween,
   repositoryAccount,
   checkAccess,
   pullRequestStatus,

@@ -989,3 +989,11 @@ export function diffLineMatches(text: string, search: string): boolean {
   const line = text.toLowerCase()
   return words.some((word) => line.includes(word))
 }
+
+/**
+ * Whether a pull request moved past the diff being reviewed: both heads known and different. A diff read without its
+ * head (from an older host) never says so, since nothing shows it is out of date.
+ */
+export function headMoved(loaded: string | undefined, latest: string | undefined): boolean {
+  return !!loaded && !!latest && loaded !== latest
+}

@@ -2091,14 +2091,24 @@ export interface RamuMethods extends ArtifactMethods {
       verdict: import('./types').ReviewVerdict
       body: string
       comments: { path: string; line: number; startLine?: number; body: string }[]
+      /**
+       * The head commit the person reviewed. When the pull request has moved on since, the review is refused, so
+       * nobody approves code they did not see.
+       */
+      head?: string
     },
   ): void
-  /** The files the pull request changes with their diffs; null where the service is not supported yet. */
+  /**
+   * The files the pull request changes with their diffs, and the head commit they were read at; null where the service
+   * is not supported yet.
+   */
   'forge.pullRequestFiles'(
     taskId: string,
     repoId: string,
     url: string,
-  ): { files: import('./types').PullRequestFile[]; more: boolean } | null
+  ): { files: import('./types').PullRequestFile[]; more: boolean; head?: string } | null
+  /** How many commits `head` is ahead of `since` on the pull request; null where the service cannot say. */
+  'forge.newCommits'(taskId: string, repoId: string, url: string, since: string, head: string): number | null
   'forge.mergeOptions'(taskId: string, repoId: string, url: string): import('./types').MergeOptions
   /** Merge, close, reopen, mark ready or update the branch. Never available to agents. */
   'forge.pullRequestAction'(

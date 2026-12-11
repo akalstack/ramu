@@ -998,7 +998,7 @@ const placement = (comment: Omit<ReviewCommentDraft, 'id'>) => {
 export async function submitReview(
   cwd: string,
   url: string,
-  review: { verdict: ReviewVerdict; body: string; comments: ReviewCommentDraft[] },
+  review: { verdict: ReviewVerdict; body: string; comments: ReviewCommentDraft[]; head?: string },
 ): Promise<void> {
   const event = REVIEW_EVENT[review.verdict]
   if (!event) throw new Error(unsupportedVerdictText('github', review.verdict) ?? 'GitHub has no such review.')
@@ -1008,6 +1008,8 @@ export async function submitReview(
     body: review.body,
     event,
     comments: review.comments.map(placement),
+    // Ties the review to the commit the person read, so a push landing as it is sent cannot be what it approves.
+    ...(review.head ? { commit_id: review.head } : {}),
   })
 }
 
@@ -1579,4 +1581,15 @@ export async function mergeQueueRemoval(cwd: string, url: string): Promise<Merge
   const node = raw.repository?.pullRequest?.timelineItems.nodes.at(-1)
   const at = node?.createdAt ? Date.parse(node.createdAt) : NaN
   return Number.isFinite(at) ? { at, reason: node?.reason?.trim() || 'GitHub gave no reason.' } : null
+}
+
+/** Commits `head` has that `base` does not, from GitHub's comparison; a force push compares across the rewrite. */
+export async function commitsBetween(cwd: string, url: string, base: string, head: string): Promise<number> {
+  const { owner, repo } = await pullRequestTarget(cwd, url)
+  const compared = await githubRest<{ ahead_by?: number }>(
+    cwd,
+    'GET',
+    `/repos/${owner}/${repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`,
+  )
+  return compared?.ahead_by ?? 0
 }

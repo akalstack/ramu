@@ -171,10 +171,23 @@ export const pullRequestAction = async (cwd: string, url: string, action: PullRe
 export const pullRequestBody = async (cwd: string, url: string) => (await adapterFor(cwd)).pullRequestBody(cwd, url)
 export const pullRequestTimeline = async (cwd: string, url: string) =>
   (await adapterFor(cwd)).pullRequestTimeline(cwd, url)
-/** The files a pull request changes, or null where its service is not supported yet. */
+/**
+ * The files a pull request changes, with the head commit they were read at, or null where its service is not supported
+ * yet. The head is read first: a push landing between the two reads leaves the files newer than the head they name,
+ * never older, so the reviewer is offered the push again instead of approving a head they did not see.
+ */
 export const pullRequestFiles = async (cwd: string, url: string) => {
   const adapter = await adapterFor(cwd)
-  return adapter.pullRequestFiles ? adapter.pullRequestFiles(cwd, url) : null
+  if (!adapter.pullRequestFiles) return null
+  const head = (await pullRequestStatus(cwd, url, true).catch(() => null))?.pullRequest?.headCommit
+  const read = await adapter.pullRequestFiles(cwd, url)
+  return head ? { ...read, head } : read
+}
+/** How many commits a pull request gained from `since` to `head`; null where its service cannot say. */
+export async function newCommits(cwd: string, url: string, since: string, head: string): Promise<number | null> {
+  if (since === head) return 0
+  const adapter = await adapterFor(cwd)
+  return adapter.commitsBetween ? adapter.commitsBetween(cwd, url, since, head).catch(() => null) : null
 }
 /** Open pull requests involving the signed-in account across the service; GitHub only, empty elsewhere. */
 export const listInvolvedPullRequests = async (cwd: string) =>
@@ -221,11 +234,20 @@ export const resolveThread = async (cwd: string, url: string, threadId: string) 
   (await adapterFor(cwd)).resolveThread(cwd, url, threadId)
 export const requestReviews = async (cwd: string, url: string, reviewers: string[]) =>
   changing(cwd, (await adapterFor(cwd)).requestReviews(cwd, url, reviewers))
-export const submitReview = async (
+/** A review that names the head it read is refused once the pull request has moved past it. */
+export const STALE_REVIEW =
+  'This pull request has new commits since you loaded it. Load them, look them over, and submit again.'
+export async function submitReview(
   cwd: string,
   url: string,
-  review: { verdict: ReviewVerdict; body: string; comments: ReviewCommentDraft[] },
-) => changing(cwd, (await adapterFor(cwd)).submitReview(cwd, url, review))
+  review: { verdict: ReviewVerdict; body: string; comments: ReviewCommentDraft[]; head?: string },
+) {
+  if (review.head) {
+    const current = (await pullRequestStatus(cwd, url, true)).pullRequest?.headCommit
+    if (current && current !== review.head) throw new Error(STALE_REVIEW)
+  }
+  return changing(cwd, (await adapterFor(cwd)).submitReview(cwd, url, review))
+}
 export const pullRequestConversation = async (cwd: string, url: string) =>
   (await adapterFor(cwd)).conversation(cwd, url)
 export const commentOnPullRequest = async (cwd: string, url: string, body: string) =>

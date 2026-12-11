@@ -14,7 +14,7 @@ import type {
 } from '@ramu/shared/types'
 import { reviewNeedsWords, reviewVerdicts } from '@ramu/shared/pullRequestReadiness'
 import { reviewVerdictCopy } from '@ramu/shared/pullRequestSupport'
-import { diffLineMatches, matchesPullRequestFile, patchRows } from '@ramu/shared/pullRequests'
+import { diffLineMatches, headMoved, matchesPullRequestFile, patchRows } from '@ramu/shared/pullRequests'
 import { cn } from 'cn'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { t } from '../i18n'
@@ -69,16 +69,70 @@ function savedWrap(): boolean {
   }
 }
 
-/** The files a pull request changes, as its service fetches them; shared by the tab and its count. */
+/**
+ * The files a pull request changes, as its service fetches them; shared by the tab and its count. Read once and kept:
+ * the diff being reviewed is never swapped behind the person, and newer commits are offered by `useNewCommits`.
+ */
 export function usePullRequestFiles(taskId: string, repoId: string, url: string) {
   const host = useHost()
   const call = queryInvokerFor(host.id)
   return useQuery({
     queryKey: ipcQueryKeyOn(host.id, 'forge.pullRequestFiles', taskId, repoId, url),
     queryFn: () => call('forge.pullRequestFiles', taskId, repoId, url),
-    staleTime: 60_000,
+    staleTime: Infinity,
   })
 }
+
+/** Whether the pull request moved past the diff shown, by how many commits where the service says, and how to load it. */
+export interface NewCommits {
+  /** The head the shown diff was read at, which a review names so it never approves a later one. */
+  loaded: string | undefined
+  moved: boolean
+  count: number | null
+  loading: boolean
+  load: () => Promise<unknown>
+}
+
+/** Compares the diff's head with the one the pull request list last read (every minute while the window has focus). */
+export function useNewCommits(taskId: string, repoId: string, url: string, latest: string | undefined): NewCommits {
+  const host = useHost()
+  const call = queryInvokerFor(host.id)
+  const files = usePullRequestFiles(taskId, repoId, url)
+  const loaded = files.data?.head
+  const moved = headMoved(loaded, latest)
+  const count = useQuery({
+    queryKey: ipcQueryKeyOn(host.id, 'forge.newCommits', taskId, repoId, url, loaded ?? '', latest ?? ''),
+    queryFn: () => call('forge.newCommits', taskId, repoId, url, loaded!, latest!),
+    enabled: moved,
+    staleTime: Infinity,
+  })
+  return { loaded, moved, count: count.data ?? null, loading: files.isFetching, load: () => files.refetch() }
+}
+
+/** “2 new commits · Load”: the diff stays as read until the person asks for the newer one. */
+export function NewCommitsChip({ commits }: { commits: NewCommits }) {
+  if (!commits.moved) return null
+  return (
+    <span
+      role="status"
+      className="inline-flex h-[26px] flex-none items-center gap-1.5 rounded-(--radius-s) bg-fill pl-2.5 text-control text-foreground"
+    >
+      {newCommitsText(commits.count)}
+      <Button
+        size="sm"
+        variant="secondary"
+        className="h-[22px]"
+        disabled={commits.loading}
+        onClick={() => void commits.load()}
+      >
+        {commits.loading ? t('Loading…') : t('Load')}
+      </Button>
+    </span>
+  )
+}
+
+export const newCommitsText = (count: number | null) =>
+  count === 1 ? t('1 new commit') : count ? t('{0} new commits', { '0': count }) : t('New commits')
 
 /** A file's path as the services show it: the folder quiet and cut first, the file name whole. */
 export function FilePath({ file }: { file: PullRequestFile }) {
@@ -437,11 +491,14 @@ export function PullRequestFiles({
   setPending,
   service,
   writeThread,
+  commits,
 }: {
   taskId: string
   repoId: string
   url: string
   service: ForgeService
+  /** Newer commits than the diff shows, offered in the toolbar. */
+  commits: NewCommits
   /** Posts a reply, a thread's status or a comment's edit, showing it at once; throws what the service refused. */
   writeThread: (write: PullRequestWrite) => Promise<void>
   threads: PullRequestThread[]
@@ -548,6 +605,7 @@ export function PullRequestFiles({
           size="sm"
         />
         <div className="ml-auto flex items-center gap-1">
+          <NewCommitsChip commits={commits} />
           {/* View controls are icons with their name on hover, so the one action with words is Finish review. */}
           <div role="group" aria-label={t('Diff view')} className="flex items-center gap-0.5">
             <Button
@@ -738,10 +796,13 @@ export function FinishReview({
   pending,
   onRemove,
   onSubmitted,
+  commits,
 }: {
   taskId: string
   repoId: string
   url: string
+  /** The head the review is of; a pull request that moved past it waits for the newer commits to be loaded. */
+  commits: NewCommits
   /** The person's own pull request: services take a comment on it, never an approval or a request for changes. */
   own: boolean
   service: ForgeService
@@ -757,6 +818,8 @@ export function FinishReview({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const wordless = reviewNeedsWords(service, verdict) && !body.trim() && !pending.length
+  // An approval is of the code the person saw: with newer commits waiting, they are loaded first.
+  const unseen = commits.moved && verdict !== 'comment'
   const submit = async () => {
     setBusy(true)
     setError(null)
@@ -770,6 +833,7 @@ export function FinishReview({
           ...(startLine ? { startLine } : {}),
           body: text,
         })),
+        ...(commits.loaded ? { head: commits.loaded } : {}),
       })
       setBody('')
       setOpen(false)
@@ -796,7 +860,7 @@ export function FinishReview({
           value={body}
           onChange={(event) => setBody(event.target.value)}
           onKeyDown={(event) => {
-            if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !busy && !wordless) {
+            if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !busy && !wordless && !unseen) {
               event.preventDefault()
               void submit()
             }
@@ -870,8 +934,19 @@ export function FinishReview({
             {error}
           </p>
         )}
+        {commits.moved && (
+          <div className="flex items-center gap-2 rounded-(--radius-xs) bg-fill px-2 py-1.5 text-caption">
+            <span className="min-w-0 flex-1">
+              {newCommitsText(commits.count)} ·{' '}
+              {t('Load them before you approve or request changes, so the review is of what you saw.')}
+            </span>
+            <Button size="sm" variant="secondary" disabled={commits.loading} onClick={() => void commits.load()}>
+              {commits.loading ? t('Loading…') : t('Load')}
+            </Button>
+          </div>
+        )}
         <div className="flex items-center justify-end gap-1.5">
-          {wordless && (
+          {wordless && !unseen && (
             <p className="m-0 mr-auto text-caption text-muted-foreground">
               {t(verdict === 'request-changes' ? 'GitHub needs a comment to request changes.' : 'Add a comment first.')}
             </p>
@@ -879,7 +954,7 @@ export function FinishReview({
           <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
             {t('Cancel')}
           </Button>
-          <Button size="sm" disabled={busy || wordless} onClick={() => void submit()}>
+          <Button size="sm" disabled={busy || wordless || unseen} onClick={() => void submit()}>
             {busy ? t('Submitting…') : t('Submit review')}
           </Button>
         </div>
