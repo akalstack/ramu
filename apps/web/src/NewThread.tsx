@@ -45,6 +45,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AUTO_PROJECT,
+  ISSUE_CHOICES,
   NO_PROJECT,
   type AgentSettings,
   type FileContext,
@@ -190,18 +191,24 @@ function useProjectIssues(repos: Repository[]) {
       const lists = await Promise.all(
         repos.map((repo) =>
           (host === ownHostId()
-            ? ramu.invoke('forge.issues', repo.id, '')
-            : ramu.invokeOn(host, 'forge.issues', repo.id, '')
+            ? ramu.invoke('forge.issueChoices', repo.id, '')
+            : ramu.invokeOn(host, 'forge.issueChoices', repo.id, '')
           ).then(
-            (issues) => issues.map((issue) => ({ ...issue, repoId: repo.id, repoName: repo.name })),
-            () => [],
+            (found) => ({
+              issues: found.issues.map((issue) => ({ ...issue, repoId: repo.id, repoName: repo.name })),
+              truncated: found.truncated ? [repo.name] : [],
+            }),
+            () => ({ issues: [], truncated: [] }),
           ),
         ),
       )
-      return lists.flat().sort((a, b) => b.updatedAt - a.updatedAt)
+      return {
+        issues: lists.flatMap((list) => list.issues).sort((a, b) => b.updatedAt - a.updatedAt),
+        truncated: lists.flatMap((list) => list.truncated),
+      }
     },
   })
-  return query.data ?? []
+  return query.data ?? { issues: [], truncated: [] }
 }
 
 // The tray's chips are quiet like the message box's own controls: no outline and no fill until pointed at or open.
@@ -526,7 +533,7 @@ export function NewThread({
     openedOn: string
     workspace: WorktreeWorkspace
   } | null>(null)
-  const issues = useProjectIssues(repos)
+  const { issues, truncated: truncatedIssues } = useProjectIssues(repos)
   const pickIssue = async (value: string) => {
     setTrackedIssue(null)
     if (!value) return setIssue(null)
@@ -1496,6 +1503,14 @@ export function NewThread({
                         })),
                       ]}
                       onChange={(value) => void pickIssue(value)}
+                      note={
+                        truncatedIssues.length
+                          ? t('Showing the {0} most recently updated open issues of {1}', {
+                              '0': String(ISSUE_CHOICES),
+                              '1': truncatedIssues.join(', '),
+                            })
+                          : undefined
+                      }
                     />
                   )}
                 </div>

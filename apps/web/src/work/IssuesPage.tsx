@@ -4,7 +4,10 @@ import { useQueries } from '@tanstack/react-query'
 import {
   issueProgress,
   issuesByOwner,
+  ISSUE_PAGE_MAX,
+  issueListLimit,
   mergedIssueRows,
+  type IssueList,
   type IssueRow,
   type IssueState,
   type TrackedIssue,
@@ -17,6 +20,7 @@ import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { BrandIcon } from '@/components/brand-icon'
 import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadMoreRow } from '@/components/load-more-row'
 import { useLoadState } from '../lib/useLoadState'
 import { Row } from '@/components/list-row'
 import { PageTabs } from '@/components/page-tabs'
@@ -49,15 +53,22 @@ const ALL = ''
 /** Issues each host sends; the list is one page, filtered here. */
 const LIMIT = 200
 
-/** Every connected host's issues for one state; `refresh` skips the host's short cache once. */
-function useHostsIssues(computers: Computer[], state: IssueState | 'all') {
+/**
+ * Every connected host's issues for one state; `refresh` skips the host's short cache once. Load more asks each host
+ * for `pages` pages at once, which the host reads its trackers further for; a refresh asks for them all again, and the
+ * list shown stays until the larger one arrives.
+ */
+function useHostsIssues(computers: Computer[], state: IssueState | 'all', pages: number) {
   const forced = useRef(new Set<string>())
+  const limit = issueListLimit(LIMIT, pages)
   const results = useQueries({
     queries: computers.map((host) => ({
-      queryKey: ipcQueryKeyOn(host.id, 'issues.list', state),
-      queryFn: () => queryInvokerFor(host.id)('issues.list', { state, limit: LIMIT }, forced.current.delete(host.id)),
+      queryKey:
+        pages > 1 ? ipcQueryKeyOn(host.id, 'issues.list', state, limit) : ipcQueryKeyOn(host.id, 'issues.list', state),
+      queryFn: () => queryInvokerFor(host.id)('issues.list', { state, limit }, forced.current.delete(host.id)),
+      placeholderData: (previous: IssueList | undefined) => previous,
       // Opens on the list this device last read, after a restart too, so the Issues tab does not vanish while reading.
-      ...keptPullRequestRead(host.id, 'issues.list', state),
+      ...(pages > 1 ? {} : keptPullRequestRead(host.id, 'issues.list', state)),
       enabled: host.status === 'connected',
       staleTime: 60_000,
       refetchInterval: () => (document.hasFocus() ? 120_000 : false),
@@ -88,7 +99,12 @@ export function IssuesPage() {
   const [identity, setIdentity] = useState(ALL)
   const [refreshing, setRefreshing] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
-  const lists = useHostsIssues(computers, state)
+  // Load more reads further for every host at once; another state starts again from its first page.
+  const [pages, setPages] = useState(1)
+  const lists = useHostsIssues(computers, state, pages)
+  const loadingMore = pages > 1 && lists.some(({ query }) => query.isPlaceholderData && query.isFetching)
+  const moreError = pages > 1 ? (lists.find(({ query }) => query.isError)?.query.error ?? null) : null
+  const moreIssues = lists.some(({ query }) => query.data?.more) && issueListLimit(LIMIT, pages) < ISSUE_PAGE_MAX
   const sources = useHostThreads(computers)
   const hostName = (id: string) => computers.find((computer) => computer.id === id)?.name ?? ''
   const answered = lists.flatMap(({ host, query }) => (query.data ? [{ host: host.id, list: query.data }] : []))
@@ -200,7 +216,10 @@ export function IssuesPage() {
           <PageTabs
             label={t('State')}
             value={state}
-            onChange={setState}
+            onChange={(next) => {
+              setState(next)
+              setPages(1)
+            }}
             tabs={[
               { value: 'open', label: t('Open') },
               { value: 'closed', label: t('Closed') },
@@ -296,6 +315,16 @@ export function IssuesPage() {
                   {group.rows.map(row)}
                 </section>
               ))}
+              {load.state !== 'first-load' && (
+                <LoadMoreRow
+                  label={t('Load more issues')}
+                  more={moreIssues}
+                  loading={loadingMore}
+                  error={moreError ? errorText(moreError) : null}
+                  notes={cappedIssueNotes(lists.flatMap(({ query }) => query.data?.capped ?? []))}
+                  onLoadMore={() => setPages((count) => count + 1)}
+                />
+              )}
               {load.state === 'empty' && (
                 <p className="m-0 px-2 py-3 text-caption text-muted-foreground">
                   {state === 'open' ? t('No open issues') : state === 'closed' ? t('No closed issues') : t('No issues')}
@@ -320,6 +349,10 @@ export function IssuesPage() {
     </div>
   )
 }
+
+/** Trackers whose lists show only their first issues, named once each. */
+const cappedIssueNotes = (names: readonly string[]) =>
+  [...new Set(names)].map((name) => t('Showing only the first issues from {0}', { '0': name }))
 
 function YoursTag() {
   return (

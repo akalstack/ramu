@@ -3,6 +3,7 @@
 // signed URL). Responses are mapped to the same shapes `gh --json` returns so one parser serves both paths.
 import { createHash } from 'node:crypto'
 import { githubApiBase, redactSecrets } from '@ramu/shared/forgeRemote'
+import { ISSUE_CHOICES } from '@ramu/shared/types'
 
 export interface ApiAccess {
   origin: string
@@ -325,22 +326,27 @@ export async function listIssuesDirect(
   access: ApiAccess,
   search: string,
   fetchImpl?: ApiFetch,
-): Promise<{ number: number; title: string; url: string; labels: string[]; updatedAt: string }[]> {
+): Promise<{
+  issues: { number: number; title: string; url: string; labels: string[]; updatedAt: string }[]
+  truncated: boolean
+}> {
   const text = search.trim()
+  // One more than is listed tells whether there are more; the issues endpoint also counts pull requests.
+  const count = ISSUE_CHOICES + 1
   const items = text
     ? (
         await apiRequest<{ items: RestIssue[] }>(
           access,
-          `/search/issues?q=${encodeURIComponent(`repo:${access.owner}/${access.repo} is:issue is:open ${text}`)}&per_page=50`,
+          `/search/issues?q=${encodeURIComponent(`repo:${access.owner}/${access.repo} is:issue is:open ${text}`)}&per_page=${count}`,
           { fetch: fetchImpl },
         )
       ).items
     : await apiRequest<RestIssue[]>(
         access,
-        `/repos/${access.owner}/${access.repo}/issues?state=open&per_page=50&sort=updated&direction=desc`,
+        `/repos/${access.owner}/${access.repo}/issues?state=open&per_page=${count}&sort=updated&direction=desc`,
         { fetch: fetchImpl },
       )
-  return items
+  const issues = items
     .filter((issue) => !issue.pull_request)
     .map((issue) => ({
       number: issue.number,
@@ -349,6 +355,7 @@ export async function listIssuesDirect(
       labels: labelNames(issue.labels),
       updatedAt: issue.updated_at ?? '',
     }))
+  return { issues: issues.slice(0, ISSUE_CHOICES), truncated: items.length >= count || issues.length > ISSUE_CHOICES }
 }
 
 export async function issueDirect(

@@ -19,6 +19,7 @@ import { useTabActions } from './Overlays'
 import { Chip, Divider, GroupLabel, Row, Sheet, T } from './ui'
 import { BrandIcon } from './Logos'
 import { SheetGroup, SheetOption } from './SheetOptions'
+import { LoadMoreRow } from './LoadMoreRow'
 
 const ALL = ''
 const rawId = (id: string) => id.slice(id.indexOf(':') + 1)
@@ -40,7 +41,7 @@ export function WorkIssues() {
   const [menu, setMenu] = useState<IssueRow | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   // Whether a host has a tracker connected; until one does, the page says how to connect one.
-  const { lists, loaded, available, reload } = useHostIssues(state)
+  const { lists, loaded, available, reload, more, loadingMore, capped, loadMore } = useHostIssues(state)
   const load = useLoadState({ hasData: lists.length > 0, loading: !loaded })
   const actions = useTabActions()
   const multi = store.computers.length > 1
@@ -251,6 +252,16 @@ export function WorkIssues() {
               state === 'open' ? say('No open issues') : state === 'closed' ? say('No closed issues') : say('No issues')
             }
             detail={say('Issues assigned to you, mentioning you or in your projects are listed here.')}
+          />
+        ) : null}
+        {lists.length && available ? (
+          <LoadMoreRow
+            label={say('Load more issues')}
+            more={more}
+            loading={loadingMore}
+            error={null}
+            notes={capped.map((name) => say('Showing only the first issues from {0}', { 0: name }))}
+            onLoadMore={() => void loadMore()}
           />
         ) : null}
         {loaded && available && !trackers.some((entry) => entry.kind === 'jira' || entry.kind === 'linear') ? (

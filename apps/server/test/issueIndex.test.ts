@@ -8,6 +8,7 @@ import { Workspace } from '../src/workspace/workspace'
 import { IssueIndex, trackerIssueOf, type IssuePullRequests, type IssueSources } from '../src/background/issueIndex'
 import type { ForgeTrackerIssue } from '../src/workspace/forge/trackerIssues'
 import { issueDetails } from '../src/workspace/forge'
+import { startCursor, type ListCursor } from '@ramu/shared/listPages'
 
 vi.mock('../src/workspace/forge', async (actual) => ({
   ...(await actual<typeof import('../src/workspace/forge')>()),
@@ -284,6 +285,71 @@ describe('Work → Issues', () => {
     })
     await expect(issues.attach('t2', 'https://linear.test/acme/issue/ENG-99')).rejects.toThrow(/no longer listed/)
     await expect(issues.attach('gone', 'https://linear.test/acme/issue/ENG-4')).rejects.toThrow()
+  })
+})
+
+describe('Work → Issues past the first page', () => {
+  /** 130 issues in the repository, newest change first, paged 50 at a time by the cursor's offset. */
+  const many = Array.from({ length: 130 }, (_, index) =>
+    githubIssue({
+      number: 1000 - index,
+      url: `https://github.com/acme/api/issues/${1000 - index}`,
+      updatedAt: 10_000 - index,
+    }),
+  )
+  const paged = (cursor?: ListCursor) => {
+    const offset = Number(cursor?.token ?? 0)
+    const issues = many.slice(offset, offset + 50)
+    const next = offset + 50 < many.length ? { ...startCursor('open'), token: String(offset + 50) } : null
+    return { viewer: 'ada', name: 'acme/api', issues, cursor: next }
+  }
+
+  beforeEach(() => {
+    sources.repository = vi.fn(async (_root: string, _service: string, cursor?: ListCursor) => paged(cursor))
+    sources.involved = vi.fn(async () => null)
+    sources.connectors = vi.fn(() => [])
+  })
+
+  it('says more issues remain, and reads on when Load more asks for a larger page', async () => {
+    const issues = index()
+    const first = await issues.list({ limit: 50 })
+    expect(first).toMatchObject({ total: 50, more: true })
+    const larger = await issues.list({ limit: 120 })
+    expect(larger.issues).toHaveLength(120)
+    expect(larger.more).toBe(true)
+    const all = await issues.list({ limit: 200 })
+    expect(all.issues).toHaveLength(130)
+    expect(all.more).toBe(false)
+    expect(new Set(all.issues.map((issue) => issue.id)).size).toBe(130)
+    expect(sources.repository).toHaveBeenCalledTimes(3)
+  })
+
+  it('reads the pages Load more reached again on a refresh', async () => {
+    const issues = index()
+    await issues.list({ limit: 200 })
+    expect(sources.repository).toHaveBeenCalledTimes(3)
+    const refreshed = await issues.list({ limit: 50 }, true)
+    expect(sources.repository).toHaveBeenCalledTimes(6)
+    expect(refreshed.total).toBe(130)
+  })
+
+  it('names a built-in tracker whose read was full, as showing only its first issues', async () => {
+    sources.connectors = vi.fn(() => [{ id: 'built-in:linear', label: 'Linear', tracker: 'linear' as const }])
+    sources.connectorIssues = vi.fn(async (_id: string, limit: number) =>
+      Array.from({ length: limit }, (_, index) => ({
+        id: `lin-${index}`,
+        key: `ENG-${index}`,
+        title: 'Work',
+        url: `https://linear.test/acme/issue/ENG-${index}`,
+        status: 'Todo',
+        updatedAt: index,
+        project: '',
+        body: '',
+        closed: null,
+        assignedToMe: false,
+      })),
+    )
+    expect((await index().list({})).capped).toEqual(['Linear'])
   })
 })
 

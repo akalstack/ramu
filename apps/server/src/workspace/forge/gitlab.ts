@@ -20,7 +20,7 @@ import type {
   ForgeStatus,
   ForgeServiceAccount,
   GitlabSummary,
-  IssueSummary,
+  IssueChoices,
   MergeMethod,
   MergeOptions,
   MergedPullRequest,
@@ -46,6 +46,7 @@ import type {
   PullRequestCandidates,
   PullRequestPerson,
 } from '@ramu/shared/types'
+import { ISSUE_CHOICES } from '@ramu/shared/types'
 import { unsupportedPullRequestText, unsupportedVerdictText } from '@ramu/shared/pullRequestSupport'
 import { glabHosts, parseGitlabRemote, type GitlabProject } from '@ramu/shared/forgeHosts'
 import { redactSecrets } from '@ramu/shared/forgeRemote'
@@ -59,6 +60,14 @@ import {
   type InvolvedPullRequest,
 } from './adapter'
 import { enrichOpen } from './enrich'
+import {
+  LIST_PAGE,
+  advanceCursor,
+  boundaryIso,
+  firstCursor,
+  startCursor,
+  type ListCursor,
+} from '@ramu/shared/listPages'
 import { ReviewActivityCache } from './reviewActivityCache'
 import { checksRollup, withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { findExecutable } from '../../providers/providerBinaries'
@@ -830,17 +839,24 @@ interface RawIssue {
   description?: string | null
 }
 
-export async function listIssues(cwd: string, search: string): Promise<IssueSummary[]> {
+export async function listIssues(cwd: string, search: string): Promise<IssueChoices> {
   const a = await access(cwd)
   const query = search.trim() ? `&search=${encode(search.trim())}` : ''
-  const issues = (await projectApi(a, `/issues?state=opened&order_by=updated_at&per_page=30${query}`)) as RawIssue[]
-  return issues.map((issue) => ({
-    number: issue.iid,
-    title: issue.title,
-    url: issue.web_url,
-    labels: issue.labels ?? [],
-    updatedAt: issue.updated_at ? Date.parse(issue.updated_at) : 0,
-  }))
+  // One more than is listed tells whether there are more.
+  const issues = (await projectApi(
+    a,
+    `/issues?state=opened&order_by=updated_at&per_page=${ISSUE_CHOICES + 1}${query}`,
+  )) as RawIssue[]
+  return {
+    issues: issues.slice(0, ISSUE_CHOICES).map((issue) => ({
+      number: issue.iid,
+      title: issue.title,
+      url: issue.web_url,
+      labels: issue.labels ?? [],
+      updatedAt: issue.updated_at ? Date.parse(issue.updated_at) : 0,
+    })),
+    truncated: issues.length > ISSUE_CHOICES,
+  }
 }
 
 interface RawTrackerIssue extends RawIssue {
@@ -863,22 +879,47 @@ const trackerIssue = (raw: RawTrackerIssue, fallback: string): ForgeTrackerIssue
 })
 
 /**
- * Work → Issues for a GitLab checkout: the project's open issues and the open issues assigned to the signed-in account
- * on the same server.
+ * Work → Issues for a GitLab checkout: the project's open issues, newest change first from `cursor` (from the start
+ * without one), and on the first page the open issues assigned to the signed-in account on the same server, of which
+ * only the first page is read.
  */
-export async function listTrackerIssues(cwd: string): Promise<ForgeTrackerRead> {
+export async function listTrackerIssues(cwd: string, cursor?: ListCursor): Promise<ForgeTrackerRead> {
   const a = await access(cwd)
+  const from = cursor ?? startCursor('open')
+  const page = Number(from.token) || 1
+  const query = new URLSearchParams({
+    state: 'opened',
+    order_by: 'updated_at',
+    sort: 'desc',
+    per_page: String(LIST_PAGE),
+    page: String(page),
+    ...(from.before < Number.MAX_SAFE_INTEGER ? { updated_before: boundaryIso(from.before) } : {}),
+  })
   const [user, project, mine] = await Promise.all([
     viewerOf(a),
-    projectApi<RawTrackerIssue[]>(a, '/issues?state=opened&order_by=updated_at&per_page=50'),
-    gitlabApi<RawTrackerIssue[]>(
-      { ...a, origin: a.project.origin },
-      '/issues?scope=assigned_to_me&state=opened&order_by=updated_at&per_page=50',
-    ).catch(() => [] as RawTrackerIssue[]),
+    projectApi<RawTrackerIssue[]>(a, `/issues?${query}`),
+    cursor
+      ? null
+      : gitlabApi<RawTrackerIssue[]>(
+          { ...a, origin: a.project.origin },
+          `/issues?scope=assigned_to_me&state=opened&order_by=updated_at&per_page=${LIST_PAGE}`,
+        ).catch(() => [] as RawTrackerIssue[]),
   ])
+  const issues = project.map((raw) => trackerIssue(raw, a.project.path))
+  const next = advanceCursor(
+    from,
+    { rows: issues, next: project.length >= LIST_PAGE ? String(page + 1) : null },
+    'updated',
+  )
+  const kept = new Set(next.rows.map((issue) => issue.number))
   return {
     viewer: user?.username ?? null,
-    issues: [...project, ...mine].map((raw) => trackerIssue(raw, a.project.path)),
+    issues: [
+      ...issues.filter((issue) => kept.has(issue.number)),
+      ...(mine ?? []).map((raw) => trackerIssue(raw, a.project.path)),
+    ],
+    cursor: next.cursor,
+    ...((mine?.length ?? 0) >= LIST_PAGE ? { capped: true } : {}),
   }
 }
 
@@ -1329,28 +1370,100 @@ export async function listPullRequests(cwd: string, options: { includeClosed: bo
       projectApi<RawListMergeRequest[]>(a, `/merge_requests?state=${state}&order_by=updated_at&per_page=${count}`)
     const [user, open, merged, closed] = await Promise.all([
       viewerOf(a),
-      list('opened', 50),
-      options.includeClosed ? list('merged', 30) : [],
-      options.includeClosed ? list('closed', 30) : [],
+      list('opened', LIST_PAGE),
+      options.includeClosed ? list('merged', CLOSED_PAGE) : [],
+      options.includeClosed ? list('closed', CLOSED_PAGE) : [],
     ])
     const viewer = user?.username ?? null
     const done = [...merged, ...closed]
       .sort((x, y) => (Date.parse(y.updated_at ?? '') || 0) - (Date.parse(x.updated_at ?? '') || 0))
-      .slice(0, 30)
+      .slice(0, CLOSED_PAGE)
+    const parsed = (raws: RawListMergeRequest[]) => raws.map((raw) => parseListMergeRequest(raw, viewer))
+    // The next page of either list starts afresh at its oldest row's time, so only whether more remain matters here.
+    const openCursor = firstCursor(
+      'open',
+      { rows: parsed(open), next: open.length >= LIST_PAGE ? '' : null },
+      'updated',
+    )
+    const closedCursor =
+      options.includeClosed &&
+      firstCursor(
+        'closed',
+        {
+          rows: parsed(done),
+          next: merged.length >= CLOSED_PAGE || closed.length >= CLOSED_PAGE ? '' : null,
+        },
+        'updated',
+      )
     return {
       availability: 'ready',
       service: 'gitlab',
       viewer,
-      pullRequests: (
-        await enrichOpen(
-          [...open, ...done].map((raw) => parseListMergeRequest(raw, viewer)),
-          (pr) => mergeRequestDetails(a, pr.number, pr, viewer),
-        )
-      ).map((pr) => withViewerReview(pr, viewer)),
+      pullRequests: await mergeRequestRows(a, viewer, [...open, ...done]),
+      ...(openCursor || closedCursor
+        ? { more: { ...(openCursor ? { open: openCursor } : {}), ...(closedCursor ? { closed: closedCursor } : {}) } }
+        : {}),
     }
   } catch (error) {
     if (error instanceof ForgeError && error.availability) return unavailable(error.availability)
     throw error
+  }
+}
+
+/** Merged and closed merge requests the first page of that list holds. */
+const CLOSED_PAGE = 30
+
+const mergeRequestRows = async (a: Access, viewer: string | null, raws: RawListMergeRequest[]) =>
+  (
+    await enrichOpen(
+      raws.map((raw) => parseListMergeRequest(raw, viewer)),
+      (pr) => mergeRequestDetails(a, pr.number, pr, viewer),
+    )
+  ).map((pr) => withViewerReview(pr, viewer))
+
+/**
+ * The merge requests after `cursor`, newest change first: a fresh query up to the cursor's time, or the next page of
+ * the one that started there. The closed list reads every state and keeps the merged and closed ones.
+ */
+export async function pullRequestPage(
+  cwd: string,
+  cursor: ListCursor,
+): Promise<{ viewer: string | null; pullRequests: PullRequestSummary[]; cursor: ListCursor | null }> {
+  const a = await access(cwd)
+  const page = Number(cursor.token) || 1
+  const query = new URLSearchParams({
+    state: cursor.state === 'open' ? 'opened' : 'all',
+    order_by: 'updated_at',
+    sort: 'desc',
+    per_page: String(LIST_PAGE),
+    page: String(page),
+    ...(cursor.before < Number.MAX_SAFE_INTEGER ? { updated_before: boundaryIso(cursor.before) } : {}),
+  })
+  const [user, raws] = await Promise.all([
+    viewerOf(a),
+    projectApi<RawListMergeRequest[]>(a, `/merge_requests?${query}`),
+  ])
+  const viewer = user?.username ?? null
+  const kept = raws.filter((raw) =>
+    cursor.state === 'open' ? raw.state === 'opened' : raw.state === 'merged' || raw.state === 'closed',
+  )
+  const next = advanceCursor(
+    cursor,
+    {
+      rows: kept.map((raw) => parseListMergeRequest(raw, viewer)),
+      next: raws.length >= LIST_PAGE ? String(page + 1) : null,
+    },
+    'updated',
+  )
+  const wanted = new Set(next.rows.map((pr) => pr.number))
+  return {
+    viewer,
+    pullRequests: await mergeRequestRows(
+      a,
+      viewer,
+      kept.filter((raw) => wanted.has(raw.iid)),
+    ),
+    cursor: next.cursor,
   }
 }
 
@@ -2254,6 +2367,7 @@ registerForgeAdapter({
   retryCi,
   productionAddress,
   listPullRequests,
+  pullRequestPage,
   mergeOptions,
   pullRequestAction,
   pullRequestBody,

@@ -2,6 +2,8 @@ import { eachLimited } from '../eachLimited'
 import type {
   PullRequestDraftBatch,
   PullRequestList,
+  PullRequestPage,
+  PullRequestPageRequest,
   PullRequestSummary,
   PullRequestWaiting,
   RepositoryBinding,
@@ -27,6 +29,7 @@ import {
   listInvolvedPullRequests,
   listPullRequests,
   listRepositoryPullRequests,
+  pullRequestPage,
 } from '../workspace/forge'
 import type { InvolvedPullRequest } from '../workspace/forge/adapter'
 import { bitbucketRepositoryOf, parseBitbucketRemote } from '../workspace/forge/bitbucket'
@@ -273,12 +276,7 @@ export class PullRequestIndex {
           .filter((repo) => existsSync(join(repo.root, '.git')))
           .map((repo) => ({ project, repo })),
       )
-    const titles = new Map(
-      this.workspace
-        .listTaskBasics()
-        .filter((task) => task.status !== 'archived')
-        .map((task) => [task.id, task.title]),
-    )
+    const titles = this.threadTitles()
     const results: RepositoryPullRequests[] = new Array(repositories.length)
     // The search for pull requests elsewhere starts with the repositories, through the checkouts it used last time; a
     // refresh asked for searches again from here, not after every repository answered.
@@ -289,15 +287,7 @@ export class PullRequestIndex {
       try {
         // The page refreshes on its own timer and on request; a list the background look read recently is current enough.
         const list = await this.list(repo.root, repo.id, { ...options, maxAge: STALE })
-        const threads: Record<string, { taskId: string; title: string }[]> = {}
-        const local: RepositoryPullRequests['local'] = {}
-        for (const pr of list.pullRequests) {
-          const linked = this.threadsFor(pr.url).filter((taskId) => titles.has(taskId))
-          if (linked.length) threads[pr.url] = linked.map((taskId) => ({ taskId, title: titles.get(taskId)! }))
-          const { draftsReady, agentWorking } = this.localState(pr.url, linked)
-          if (draftsReady || agentWorking) local[pr.url] = { draftsReady, agentWorking }
-        }
-        results[position] = { ...base, ...list, threads, local }
+        results[position] = { ...base, ...list, ...this.annotate(list.pullRequests, titles) }
       } catch (error) {
         results[position] = {
           ...base,
@@ -318,6 +308,59 @@ export class PullRequestIndex {
     })
     if (options.includeClosed) return listed
     return [...listed, ...(await this.involvedElsewhere(listed, repositories, seen, options.force, startedAt))]
+  }
+
+  /** Ramu's own state for listed pull requests: the threads working on each and replies drafted for it. */
+  private annotate(pullRequests: readonly PullRequestSummary[], titles: Map<string, string>) {
+    const threads: Record<string, { taskId: string; title: string }[]> = {}
+    const local: RepositoryPullRequests['local'] = {}
+    for (const pr of pullRequests) {
+      const linked = this.threadsFor(pr.url).filter((taskId) => titles.has(taskId))
+      if (linked.length) threads[pr.url] = linked.map((taskId) => ({ taskId, title: titles.get(taskId)! }))
+      const { draftsReady, agentWorking } = this.localState(pr.url, linked)
+      if (draftsReady || agentWorking) local[pr.url] = { draftsReady, agentWorking }
+    }
+    return { threads, local }
+  }
+
+  private threadTitles() {
+    return new Map(
+      this.workspace
+        .listTaskBasics()
+        .filter((task) => task.status !== 'archived')
+        .map((task) => [task.id, task.title]),
+    )
+  }
+
+  /**
+   * Load more on the Pull requests page: the next page of each repository's list from the cursor its last page gave, a
+   * few repositories at a time. A repository that fails keeps its cursor and says why; the others still answer.
+   */
+  async page(requests: readonly PullRequestPageRequest[]): Promise<PullRequestPage[]> {
+    const titles = this.threadTitles()
+    const results: PullRequestPage[] = new Array(requests.length)
+    await eachLimited(requests, OVERVIEW_READS, async ({ repoId, cursor }, position) => {
+      try {
+        if (outsideRepository(repoId)) throw new Error('Pull requests found elsewhere list only their first page.')
+        const read = await pullRequestPage(this.workspace.getRepository(repoId).root, cursor)
+        results[position] = {
+          repoId,
+          pullRequests: read.pullRequests,
+          cursor: read.cursor,
+          ...this.annotate(read.pullRequests, titles),
+        }
+      } catch (error) {
+        results[position] = {
+          repoId,
+          pullRequests: [],
+          threads: {},
+          local: {},
+          cursor,
+          error: error instanceof Error ? error.message : String(error),
+        }
+      }
+    })
+    return results
   }
 
   /** The last search for pull requests involving each GitHub account, by the checkout it signed in through. */

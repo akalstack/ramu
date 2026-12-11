@@ -28,6 +28,7 @@ import type {
 } from '@ramu/shared/types'
 import { unsupportedPullRequestText, unsupportedVerdictText } from '@ramu/shared/pullRequestSupport'
 import { withPullRequestWaiting } from '@ramu/shared/pullRequests'
+import { LIST_PAGE, advanceCursor, firstCursor, type ListCursor, type ListState } from '@ramu/shared/listPages'
 import { ForgeError, forgeRemoteOf, githubAvailability, githubGraphql, githubRest } from './github'
 import { FILES_PAGE, boundedPatch } from './adapter'
 import { asCandidates, attempt, recentPeople, RECENT_PULL_REQUESTS, type RecentPerson } from './problems'
@@ -112,18 +113,39 @@ export interface RawListPullRequest {
   }
 }
 
+interface RawSearch {
+  nodes: (RawListPullRequest | Record<string, never>)[]
+  pageInfo?: { hasNextPage: boolean; endCursor: string | null }
+}
+
 interface RawList {
   viewer: { login: string }
-  open: { nodes: (RawListPullRequest | Record<string, never>)[] }
-  closed?: { nodes: (RawListPullRequest | Record<string, never>)[] }
+  open: RawSearch
+  closed?: RawSearch
   review: { nodes: ({ number: number } | Record<string, never>)[] }
 }
 
+/** Closed and merged pull requests the first page of that list holds. */
+const CLOSED_PAGE = 30
+
 const LIST_QUERY = `query($open: String!, $closed: String!, $review: String!, $withClosed: Boolean!) {
   viewer { login }
-  open: search(query: $open, type: ISSUE, first: 50) { nodes { ...pr } }
-  closed: search(query: $closed, type: ISSUE, first: 30) @include(if: $withClosed) { nodes { ...pr } }
-  review: search(query: $review, type: ISSUE, first: 50) { nodes { ... on PullRequest { number } } }
+  open: search(query: $open, type: ISSUE, first: ${LIST_PAGE}) { nodes { ...pr } pageInfo { hasNextPage endCursor } }
+  closed: search(query: $closed, type: ISSUE, first: ${CLOSED_PAGE}) @include(if: $withClosed) {
+    nodes { ...pr }
+    pageInfo { hasNextPage endCursor }
+  }
+  review: search(query: $review, type: ISSUE, first: 100) { nodes { ... on PullRequest { number } } }
+}
+${PR_FRAGMENT}`
+
+const PAGE_QUERY = `query($rows: String!, $review: String!, $after: String) {
+  viewer { login }
+  rows: search(query: $rows, type: ISSUE, first: ${LIST_PAGE}, after: $after) {
+    nodes { ...pr }
+    pageInfo { hasNextPage endCursor }
+  }
+  review: search(query: $review, type: ISSUE, first: 100) { nodes { ... on PullRequest { number } } }
 }
 ${PR_FRAGMENT}`
 
@@ -355,7 +377,54 @@ export async function listPullRequests(
     .filter(isPull)
     .filter((node) => !seen.has(node.number) && seen.add(node.number))
     .map((node) => parseListPullRequest(node, viewer, review))
-  return { availability, viewer, pullRequests: await withWaiting(cwd, named, pullRequests) }
+  const cursorOf = (state: ListState, search: RawSearch | undefined) =>
+    search &&
+    firstCursor(
+      state,
+      { rows: pullRequests.filter((pr) => (pr.state === 'open') === (state === 'open')), next: nextOf(search) },
+      'updated',
+    )
+  const open = cursorOf('open', raw.open)
+  const closed = cursorOf('closed', raw.closed)
+  return {
+    availability,
+    viewer,
+    pullRequests: await withWaiting(cwd, named, pullRequests),
+    ...(open || closed ? { more: { ...(open ? { open } : {}), ...(closed ? { closed } : {}) } } : {}),
+  }
+}
+
+const nextOf = (search: RawSearch) => (search.pageInfo?.hasNextPage ? (search.pageInfo.endCursor ?? '') : null)
+
+/** GitHub's search takes times to the second, which is also how precisely it reports them. */
+const searchTime = (at: number) => new Date(at).toISOString().replace(/\.\d+Z$/, '+00:00')
+
+/**
+ * The pull requests after `cursor` in the checkout's repository (or `elsewhere`), newest change first. A cursor whose
+ * boundary moved searches afresh up to it, so pull requests updated meanwhile cannot shift others past the page.
+ */
+export async function pullRequestPage(
+  cwd: string,
+  cursor: ListCursor,
+  elsewhere?: string,
+): Promise<{ viewer: string | null; pullRequests: PullRequestSummary[]; cursor: ListCursor | null }> {
+  const named: string = elsewhere ?? (await repository(cwd).then((remote) => `${remote.owner}/${remote.repo}`))
+  const scope = `repo:${named} is:pr`
+  const bound = cursor.before < Number.MAX_SAFE_INTEGER ? ` updated:<=${searchTime(cursor.before)}` : ''
+  const raw = await githubGraphql<{ viewer: { login: string }; rows: RawSearch; review: RawList['review'] }>(
+    cwd,
+    PAGE_QUERY,
+    {
+      rows: `${scope} ${cursor.state === 'open' ? 'is:open' : 'is:closed'}${bound} sort:updated-desc`,
+      review: `${scope} is:open review-requested:@me`,
+      after: cursor.token || null,
+    },
+  )
+  const viewer = raw.viewer.login
+  const review = new Set(raw.review.nodes.filter((node) => 'number' in node).map((node) => node.number))
+  const rows = raw.rows.nodes.filter(isPull).map((node) => parseListPullRequest(node, viewer, review))
+  const next = advanceCursor(cursor, { rows, next: nextOf(raw.rows) }, 'updated')
+  return { viewer, pullRequests: await withWaiting(cwd, named, next.rows), cursor: next.cursor }
 }
 
 const RULES_TTL = 10 * 60_000

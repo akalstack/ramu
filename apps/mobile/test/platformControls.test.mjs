@@ -8890,7 +8890,17 @@ test('the Issues tab says why it is empty: an older host, every host offline, or
     const { WorkIssues } = load('components/WorkIssues.tsx', 'ios', {
       react: hooks.react,
       '../runtime/store': { useStore: () => ({ language: 'en', computers: [{ id: 'a', status }], projects: [] }) },
-      '../runtime/issues': { useHostIssues: () => ({ ...issues, reload: async () => {} }) },
+      '../runtime/issues': {
+        useHostIssues: () => ({
+          more: false,
+          loadingMore: false,
+          capped: [],
+          loadMore: async () => {},
+          ...issues,
+          reload: async () => {},
+        }),
+      },
+      './LoadMoreRow': { LoadMoreRow: 'LoadMoreRow' },
       '../runtime/identities': {
         useIdentityView: () => ({ choices: null, only: null, toggle() {}, shows: () => true }),
       },
@@ -14937,6 +14947,11 @@ test('every pull request row opens in full on the phone, a repository in no proj
     '@ramu/shared/pullRequestAccess': access,
     '@ramu/shared/pullRequestViews': sharedModule('pullRequestViews'),
     '../runtime/pullRequestList': list,
+    '@ramu/shared/pullRequestPages': sharedModule('pullRequestPages'),
+    '../runtime/pullRequestPages': {
+      usePullRequestPages: (lists) => ({ repositories: lists, loading: false, error: null, loadMore: async () => {} }),
+    },
+    './LoadMoreRow': { LoadMoreRow: 'LoadMoreRow' },
     '../runtime/pullRequestCopy': {
       pullRequestCopy: { read: (_host, _method, closed) => (closed ? undefined : repos), keep() {} },
     },

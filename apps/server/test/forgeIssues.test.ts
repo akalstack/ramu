@@ -12,7 +12,7 @@ it('lists no issues for a folder that is not a Git repository, without running g
   const repo = join(tmp, 'repo')
   mkdirSync(plain)
   mkdirSync(join(repo, '.git'), { recursive: true })
-  const list = vi.spyOn(forge, 'listIssues').mockResolvedValue([])
+  const list = vi.spyOn(forge, 'listIssues').mockResolvedValue({ issues: [], truncated: false })
   const dispatcher = createDispatcher({ userData: join(tmp, 'profile'), send: () => {}, native: async () => null }, {
     workspace: {
       getAppState: (_key: string, fallback: unknown) => fallback,
@@ -37,7 +37,7 @@ it('lists no issues, rather than failing, when the repository has no GitHub remo
   try {
     execFileSync('git', ['init', '-q'], { cwd: dir })
     execFileSync('git', ['remote', 'add', 'origin', 'https://example.invalid/team/repo.git'], { cwd: dir })
-    await expect(forge.listIssues(dir, '')).resolves.toEqual([])
+    await expect(forge.listIssues(dir, '')).resolves.toEqual({ issues: [], truncated: false })
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

@@ -2130,6 +2130,8 @@ export interface RamuMethods extends ArtifactMethods {
    * reachable from two projects is listed once, under the first.
    */
   'forge.allPullRequests'(includeClosed: boolean, force: boolean): import('./types').RepositoryPullRequests[]
+  /** Load more on the Pull requests page: the next page of each repository's list after the cursor it gave. */
+  'forge.pullRequestPage'(requests: import('./types').PullRequestPageRequest[]): import('./types').PullRequestPage[]
   /** The pull request's description as Markdown, for its full view. */
   'forge.pullRequestDescription'(taskId: string, repoId: string, url: string): string
   /** The pull request's latest history, oldest first. */
@@ -2305,7 +2307,10 @@ export interface RamuMethods extends ArtifactMethods {
           replies?: { threadId: string; outcome: import('./types').ReviewReplyOutcome; reply: string }[]
         },
   ): void
+  /** Kept for released phone builds; newer apps use `forge.issueChoices`. */
   'forge.issues'(repoId: string, search: string): IssueSummary[]
+  /** A picker's open issues matching `search`, and whether the repository has more than it lists. */
+  'forge.issueChoices'(repoId: string, search: string): import('./types').IssueChoices
   /** Repositories the host's GitHub account can see (yours when the search is empty), or one `owner/name`; to clone. */
   /** Repositories to clone. `origin` names a GitHub Enterprise server that has a saved connection on this host. */
   'forge.searchRepositories'(search: string, origin?: string): ForgeRepositorySummary[]

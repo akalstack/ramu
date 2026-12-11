@@ -17,7 +17,7 @@ import type {
   ForgeRepositorySummary,
   ForgeStatus,
   IssueLink,
-  IssueSummary,
+  IssueChoices,
   PublishRepositoryInput,
   PullRequestDraft,
   PullRequestInfo,
@@ -25,6 +25,7 @@ import type {
   PullRequestMergeability,
   PullRequestReviewDecision,
 } from '@ramu/shared/types'
+import { ISSUE_CHOICES } from '@ramu/shared/types'
 import type { CiJob } from '@ramu/shared/ciOutage'
 import { parseGhAuthStatus } from '@ramu/shared/forgeAccounts'
 import {
@@ -1383,37 +1384,53 @@ interface RawIssue {
   comments?: { author: { login: string } | null; body: string }[]
 }
 
-export async function listIssues(cwd: string, search: string): Promise<IssueSummary[]> {
-  const args = ['issue', 'list', '--state', 'open', '--limit', '50', '--json', 'number,title,url,labels,updatedAt']
+export async function listIssues(cwd: string, search: string): Promise<IssueChoices> {
+  // One more than is listed tells whether there are more.
+  const args = [
+    'issue',
+    'list',
+    '--state',
+    'open',
+    '--limit',
+    String(ISSUE_CHOICES + 1),
+    '--json',
+    'number,title,url,labels,updatedAt',
+  ]
   if (search.trim()) args.push('--search', search.trim())
   const direct = await directAccess(cwd).catch(() => null)
   if (direct) {
     const found = await listIssuesDirect(direct, search).catch((error) => {
-      if (error instanceof GithubApiError && error.unauthorized) return []
+      if (error instanceof GithubApiError && error.unauthorized) return { issues: [], truncated: false }
       throw error
     })
-    return found.map((issue) => ({
-      number: issue.number,
-      title: issue.title,
-      url: issue.url,
-      labels: issue.labels,
-      updatedAt: issue.updatedAt ? Date.parse(issue.updatedAt) : 0,
-    }))
+    return {
+      issues: found.issues.map((issue) => ({
+        number: issue.number,
+        title: issue.title,
+        url: issue.url,
+        labels: issue.labels,
+        updatedAt: issue.updatedAt ? Date.parse(issue.updatedAt) : 0,
+      })),
+      truncated: found.truncated,
+    }
   }
   // No GitHub remote, a signed-out CLI or no CLI means no issues, not a failure.
   const output = await gh(cwd, args).catch((error) => {
     if (error instanceof ForgeError && error.availability) return null
     throw error
   })
-  if (output === null) return []
+  if (output === null) return { issues: [], truncated: false }
   const raw = JSON.parse(output) as RawIssue[]
-  return raw.map((issue) => ({
-    number: issue.number,
-    title: issue.title,
-    url: issue.url,
-    labels: (issue.labels ?? []).map((label) => label.name),
-    updatedAt: issue.updatedAt ? Date.parse(issue.updatedAt) : 0,
-  }))
+  return {
+    issues: raw.slice(0, ISSUE_CHOICES).map((issue) => ({
+      number: issue.number,
+      title: issue.title,
+      url: issue.url,
+      labels: (issue.labels ?? []).map((label) => label.name),
+      updatedAt: issue.updatedAt ? Date.parse(issue.updatedAt) : 0,
+    })),
+    truncated: raw.length > ISSUE_CHOICES,
+  }
 }
 
 const ISSUE_TEXT_CHARS = 20_000
@@ -1456,6 +1473,7 @@ export async function issueDetails(
 registerForgeAdapter({
   id: 'github',
   listPullRequests: pulls.listPullRequests,
+  pullRequestPage: pulls.pullRequestPage,
   mergeOptions: pulls.mergeOptions,
   pullRequestAction: pulls.pullRequestAction,
   mergedPullRequest: pulls.mergedPullRequest,

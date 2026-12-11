@@ -67,6 +67,10 @@ export interface IssueList {
   total: number
   /** Trackers that could not be read this time; the others still list. */
   errors: { tracker: string; message: string }[]
+  /** More issues than this page: asking for a larger `limit` lists them, reading further into the trackers. */
+  more?: boolean
+  /** Trackers whose list shows only its first issues, because the service cannot page or the host holds no more. */
+  capped?: string[]
 }
 
 export interface IssueFilter {
@@ -80,8 +84,12 @@ export interface IssueFilter {
   page?: number
 }
 
-export const ISSUE_PAGE_MAX = 200
+/** Issues one list asks for at most: Load more asks for a larger page, up to everything a host keeps. */
+export const ISSUE_PAGE_MAX = 1_000
 export const ISSUE_PAGE_DEFAULT = 50
+/** The page a list asks for after Load more was pressed `pages - 1` times, up to what one list may ask. */
+export const issueListLimit = (page: number, pages: number) => Math.min(ISSUE_PAGE_MAX, page * Math.max(1, pages))
+
 /** Issues a host keeps per tracker read, so one busy tracker cannot crowd out the rest or the answer. */
 export const ISSUES_PER_TRACKER = 200
 export const ISSUE_EXCERPT_CHARS = 1_000

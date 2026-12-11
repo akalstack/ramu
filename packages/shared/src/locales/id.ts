@@ -11605,4 +11605,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Saved to memory': 'Disimpan ke memori',
   'Notes this turn used': 'Catatan yang dipakai giliran ini',
   'Open in Memory': 'Buka di Memori',
+  'Load more pull requests': 'Muat pull request lainnya',
+  'Load more issues': 'Muat issue lainnya',
+  'Could not load more: {0}': 'Tidak bisa memuat lagi: {0}',
+  'Showing the first {0} pull requests of {1}': 'Menampilkan {0} pull request pertama dari {1}',
+  'Showing only the first issues from {0}': 'Hanya menampilkan issue pertama dari {0}',
+  'Showing the {0} most recently updated open issues of {1}': 'Menampilkan {0} issue terbuka yang terakhir diperbarui dari {1}',
 }
