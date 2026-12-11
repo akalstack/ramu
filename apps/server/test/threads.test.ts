@@ -458,7 +458,14 @@ describe('waiting for room', () => {
     })
     expect(admission.startNow(id)).toBe(true)
     await vi.waitFor(() => expect(sessions.has('started-1')).toBe(true))
-    expect((events.get('started-1')![0] as { text: string }).text).toMatch(/Wait for room[\s\S]*Any news\?/)
+    // Its agent starts with its first message, and the one that waited follows as the caller's own.
+    expect((events.get('started-1')![0] as { text: string }).text).toMatch(/^Wait for room/)
+    await vi.waitFor(() =>
+      expect(submitted.find((entry) => entry.id === 'started-1')).toMatchObject({
+        text: expect.stringContaining('Any news?'),
+        from: { kind: 'thread-message', title: 'Plan the dueDate field' },
+      }),
+    )
     // Pressed again, from a card read before it started: the thread already has its agent.
     expect(admission.startNow(id)).toBe(false)
     expect(admission.waiting(id)).toBe(false)
@@ -557,10 +564,15 @@ describe('waiting for room', () => {
     expect(agent.taskId).toBe(third)
     expect(agent.settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5', access: 'edits' })
     const text = (events.get('started-1')![0] as { text: string }).text
-    expect(text).toMatch(
-      /Fix cart rounding in integer cents[\s\S]*The person added while it waited:\n\nAlso cover discounts\.[\s\S]*The API now returns cents\./,
-    )
-    expect(text).not.toContain('Never mind this one.')
+    expect(text).toMatch(/^Fix cart rounding in integer cents/)
+    // Each message that waited follows in order under who sent it: the person's as theirs, the agent's as its thread's.
+    await vi.waitFor(() => expect(submitted.filter((entry) => entry.id === 'started-1')).toHaveLength(2))
+    const followed = submitted.filter((entry) => entry.id === 'started-1')
+    expect(followed[0]).toMatchObject({ text: 'Also cover discounts.' })
+    expect(followed[0]!.from).toBeUndefined()
+    expect(followed[1]).toMatchObject({ text: expect.stringContaining('The API now returns cents.') })
+    expect(followed[1]!.from).toMatchObject({ kind: 'thread-message' })
+    expect(followed.map((entry) => entry.text).join('\n')).not.toContain('Never mind this one.')
     expect(service.parked(third)).toBeNull()
     expect(() => service.queueParked(third, 'Too late')).toThrow(/has started/)
     admission.stop()
@@ -579,9 +591,12 @@ describe('waiting for room', () => {
       .threadId as string
     const session = await service.startParked(id, 'Cover refunds too.')
     expect(session!.taskId).toBe(id)
-    expect((events.get(session!.id)![0] as { text: string }).text).toMatch(
-      /Write payment tests[\s\S]*The person added while it waited:\n\nCover refunds too\./,
+    expect((events.get(session!.id)![0] as { text: string }).text).toMatch(/^Write payment tests/)
+    // The person's message follows the first as their own.
+    await vi.waitFor(() =>
+      expect(submitted.find((entry) => entry.id === session!.id)).toMatchObject({ text: 'Cover refunds too.' }),
     )
+    expect(submitted.find((entry) => entry.id === session!.id)!.from).toBeUndefined()
     expect(admission.waiting(id)).toBe(false)
     expect(service.startParked(id, 'again')).toBeNull()
     admission.stop()

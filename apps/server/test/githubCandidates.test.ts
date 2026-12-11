@@ -1,6 +1,8 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { pullRequestCandidates, searchPeople, updatePullRequest } from '../src/workspace/forge/githubPulls'
 import { forgeRemoteOf, githubGraphql, githubRest } from '../src/workspace/forge/github'
+import { GithubApiError } from '../src/workspace/forge/githubApi'
+import { forgetRecentPeople } from '../src/workspace/forge/problems'
 
 vi.mock('../src/workspace/forge/github', async (load) => ({
   ...(await load<typeof import('../src/workspace/forge/github')>()),
@@ -104,4 +106,68 @@ it('sets and clears a milestone on the pull request’s issue', async () => {
   await updatePullRequest('/repo', URL, { milestone: null })
   expect(githubRest).toHaveBeenLastCalledWith('/repo', 'PATCH', '/repos/o/r/issues/7', { milestone: null })
   await expect(updatePullRequest('/repo', URL, { milestone: 'x' })).rejects.toThrow('not a GitHub milestone')
+})
+
+describe('when GitHub will not list who can be assigned', () => {
+  beforeEach(() => forgetRecentPeople())
+  const recent = {
+    repository: {
+      pullRequests: {
+        nodes: [
+          {
+            updatedAt: '2026-12-10T10:00:00Z',
+            author: { login: 'kim', name: 'Kim Lee' },
+            participants: { nodes: [{ login: 'dependabot[bot]' }, { login: 'bo' }] },
+            reviewRequests: { nodes: [{ requestedReviewer: null }] },
+          },
+          {
+            updatedAt: '2026-11-01T10:00:00Z',
+            author: { login: 'old' },
+            participants: { nodes: [] },
+            reviewRequests: { nodes: [{ requestedReviewer: { login: 'ana' } }] },
+          },
+        ],
+      },
+    },
+  }
+  const answering = (refusal: Error) =>
+    vi.mocked(githubGraphql).mockImplementation(async (_cwd: string, query: string) => {
+      if (query.includes('assignableUsers')) throw refusal
+      if (query.includes('pullRequests(first')) return recent
+      if (query.includes('labels(first')) return { repository: { labels: repository.labels } }
+      return { repository: { milestones: repository.milestones } }
+    })
+
+  it('names the scope GitHub asks for and offers the latest pull requests’ people, newest first', async () => {
+    answering(
+      new GithubApiError(
+        "Your token has not been granted the required scopes to execute this query. The 'assignableUsers' field requires one of the following scopes: ['read:org'].",
+        200,
+      ),
+    )
+    const found = await pullRequestCandidates('/repo', null)
+    expect(found.problems).toEqual([
+      { kind: 'missing-permission', host: 'github', scope: 'read:org', what: 'people', place: 'o/r' },
+    ])
+    expect(found.peopleFrom).toBe('recent-pull-requests')
+    expect(found.reviewers.map((person) => person.login)).toEqual(['kim', 'bo', 'old', 'ana'])
+    expect(found.assignees?.map((person) => person.login)).toEqual(['kim', 'bo', 'old', 'ana'])
+    // The lists GitHub did send still show.
+    expect(found.labels).toHaveLength(2)
+    expect(found.milestones).toHaveLength(2)
+    expect(await searchPeople('/repo', null, 'lee')).toEqual([{ login: 'kim', name: 'Kim Lee' }])
+  })
+
+  it('falls back to the repository scope when GitHub names none', async () => {
+    answering(new GithubApiError('Resource not accessible by personal access token', 200))
+    const found = await pullRequestCandidates('/repo', null)
+    expect(found.problems?.[0]).toMatchObject({ kind: 'missing-permission', scope: 'repo', what: 'people' })
+  })
+
+  it('offers Retry, not a missing permission, when GitHub fails', async () => {
+    answering(new GithubApiError('HTTP 502: Bad gateway', 502))
+    const found = await pullRequestCandidates('/repo', null)
+    expect(found.problems).toEqual([{ kind: 'unavailable', host: 'github', what: 'people' }])
+    expect(found.reviewers.map((person) => person.login)).toEqual(['kim', 'bo', 'old', 'ana'])
+  })
 })

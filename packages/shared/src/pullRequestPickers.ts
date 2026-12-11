@@ -1,7 +1,7 @@
 // What the reviewer, assignee, label and milestone pickers list, and what choosing in them changes. Both apps draw
 // these the same way: a searchable list with a check on each chosen entry, and the choices as removable chips.
 import { matchesWords, startsWithQuery } from './search/matchWords'
-import type { PullRequestCandidates, PullRequestPerson } from './types'
+import type { ForgeFeature, ForgeProblem, PullRequestCandidates, PullRequestPerson } from './types'
 
 export type PullRequestPickerKind = 'reviewers' | 'assignees' | 'labels' | 'milestone'
 
@@ -177,3 +177,26 @@ export function pickWrite(
 /** A label's colour as a CSS colour, or null for none or one the service sent malformed. */
 export const labelColor = (color: string | undefined) =>
   color && /^[0-9a-f]{6}$/i.test(color) ? `#${color.toLowerCase()}` : null
+
+/** The lists each picker is read from, the first one that names its own people or values first. */
+const PICK_FEATURES: Record<PullRequestPickerKind, readonly ForgeFeature[]> = {
+  reviewers: ['people', 'pull-requests', 'default-reviewers'],
+  assignees: ['people', 'pull-requests'],
+  labels: ['labels'],
+  milestone: ['milestones'],
+}
+
+/**
+ * What one picker shows above its list when the service refused or failed to send what it lists: a missing permission
+ * before a failure to retry, since retrying will not fix it. Null when its lists all arrived.
+ */
+export function pickProblem(kind: PullRequestPickerKind, candidates: PullRequestCandidates): ForgeProblem | null {
+  const problems = (candidates.problems ?? []).filter((problem) => PICK_FEATURES[kind].includes(problem.what))
+  const rank = (problem: ForgeProblem) =>
+    (problem.kind === 'missing-permission' ? 0 : 10) + PICK_FEATURES[kind].indexOf(problem.what)
+  return [...problems].sort((a, b) => rank(a) - rank(b))[0] ?? null
+}
+
+/** Whether a people picker lists the recent pull requests' people because the service would not list its own. */
+export const peopleFromRecent = (kind: PullRequestPickerKind, candidates: PullRequestCandidates) =>
+  (kind === 'reviewers' || kind === 'assignees') && candidates.peopleFrom === 'recent-pull-requests'

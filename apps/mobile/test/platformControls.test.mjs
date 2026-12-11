@@ -372,6 +372,9 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/browserViewerProblem')
         return load('../../../packages/shared/src/browserViewerProblem.ts', os, {}, globals)
       if (id === '@ramu/shared/chat/toolActivity') return toolActivity
+      // Who sent a message is a plain rule on its origin, used as it is.
+      if (id === '@ramu/shared/chat/messageSender')
+        return load('../../../packages/shared/src/chat/messageSender.ts', os, {}, globals)
       if (id === '@ramu/shared/chat/trayChip')
         return load('../../../packages/shared/src/chat/trayChip.ts', os, {}, globals)
       if (id === '@ramu/shared/countBadges') return load('../../../packages/shared/src/countBadges.ts', os, {}, globals)

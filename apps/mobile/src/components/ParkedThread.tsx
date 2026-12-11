@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native'
 import { holdStatus, limitedStartNote, roomAction, roomActionLabel } from '@ramu/shared/chat/threadStatus'
 import type { AgentSettings, ParkedThread, UsageReading } from '@ramu/shared/types'
 import { usageWindow } from '@ramu/shared/usage/presentation'
-import { ArrowUp, ChevronsUp, CircleSlash, Clock, GitBranch, Hourglass, Pencil, Play, X } from '../icons'
+import { ArrowUp, ChevronsUp, CircleSlash, Clock, Hourglass, Pencil, Play, X } from '../icons'
 import { useSay } from '../i18n'
 import { useLatestStore, useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
@@ -12,10 +12,10 @@ import { font, space, useTheme } from '../theme'
 import { offerThreadUndo } from './ChatActions'
 import type { ModelChoice } from './Composer'
 import { useNearLimit } from './UsageLimitChip'
-import { Markdown } from './Markdown'
-import { UserBubble } from './Transcript'
+import { IncomingRow, UserBubble } from './Transcript'
+import { messageSender } from '@ramu/shared/chat/messageSender'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Button, Card, IconButton, Sheet, T, TextField } from './ui'
+import { Button, IconButton, Sheet, T, TextField } from './ui'
 
 /**
  * A thread's parked start, as on the desktop: read while it has no agent and again whenever the host says it changed,
@@ -84,24 +84,27 @@ export function parkedSettings(parked: ParkedThread, choice: ModelChoice): Agent
 }
 
 /**
- * In place of an empty thread: the brief its agent starts with, editable until it starts, and the messages waiting with
- * it, each marked queued with a way to take it back. What it waits for reads in the thread's status above the box.
+ * In place of an empty thread, the conversation it becomes, as on the desktop: the first message as the person's
+ * bubble (or, written by a chat or thread, as an incoming message) with a quiet line under it saying it sends when the
+ * thread starts and what it waits for, then each message queued after it. The first message edits in place.
  */
-export function ParkedBrief({
+export function ParkedConversation({
   parked,
+  chat,
   readOnly,
   onSave,
   onRemove,
-  computerId,
 }: {
   parked: ParkedThread
+  chat: Chat
   readOnly: boolean
-  computerId: string
   onSave: (prompt: string) => Promise<boolean>
   onRemove: (index: number) => void
 }) {
   const { c } = useTheme()
   const say = useSay()
+  const latest = useLatestStore()
+  const store = useStore()
   const [editing, setEditing] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const save = async () => {
@@ -110,65 +113,98 @@ export function ParkedBrief({
     if (await onSave(editing.trim())) setEditing(null)
     setSaving(false)
   }
+  const sender = messageSender(parked.from)
+  const after = parked.waiting.kind === 'thread' ? parked.waiting : null
+  const firstText = sender.kind === 'person' && sender.text ? sender.text : parked.prompt
   return (
-    <View style={{ gap: space.m, paddingTop: space.m }}>
-      <Card style={{ padding: space.m, gap: space.s }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-          <T size={font.caption} tone="text2" weight="600" style={{ flex: 1 }}>
-            {say('Brief')}
-          </T>
-          {editing === null && !readOnly ? (
-            <IconButton icon={Pencil} size={16} label={say('Edit brief')} onPress={() => setEditing(parked.prompt)} />
-          ) : null}
-        </View>
-        {editing === null ? (
-          <Markdown text={parked.prompt} density="compact" />
-        ) : (
-          <>
-            <TextField
-              value={editing}
-              onChangeText={setEditing}
-              autoFocus
-              multiline
-              maxLength={100_000}
-              accessibilityLabel={say('Brief')}
-              style={{ minHeight: 140, maxHeight: 360, textAlignVertical: 'top' }}
+    <View style={{ gap: space.xs, paddingTop: space.m }}>
+      {editing !== null ? (
+        <View style={{ gap: space.s }}>
+          <TextField
+            value={editing}
+            onChangeText={setEditing}
+            autoFocus
+            multiline
+            maxLength={100_000}
+            accessibilityLabel={say('Edit message')}
+            style={{ minHeight: 140, maxHeight: 360, textAlignVertical: 'top' }}
+          />
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space.s }}>
+            <Button kind="ghost" title={say('Cancel')} onPress={() => setEditing(null)} />
+            <Button
+              title={say('Save')}
+              disabled={saving || !editing.trim() || editing.trim() === parked.prompt}
+              onPress={() => void save()}
             />
-            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space.s }}>
-              <Button kind="ghost" title={say('Cancel')} onPress={() => setEditing(null)} />
-              <Button
-                title={say('Save')}
-                disabled={saving || !editing.trim() || editing.trim() === parked.prompt}
-                onPress={() => void save()}
-              />
-            </View>
-          </>
-        )}
-      </Card>
-      {parked.waiting.kind === 'thread' ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-          <GitBranch size={14} color={c.text2} />
-          <T size={font.caption} tone="text2" style={{ flex: 1 }}>
-            {say('Starts once “{0}” is delivered or marked done, on its latest commit', { 0: parked.waiting.title })}
-          </T>
-        </View>
-      ) : null}
-      {parked.messages.map((message, index) => (
-        <View key={`${message.at}-${index}`} style={{ alignItems: 'flex-end', gap: space.xs }}>
-          <UserBubble text={message.text} computerId={computerId} />
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-            <Clock size={12} color={c.text2} />
-            <T size={font.caption} tone="text2">
-              {message.from
-                ? say('Queued · from “{0}”', { 0: message.from })
-                : say('Queued · sent when its agent starts')}
-            </T>
-            {!readOnly ? (
-              <IconButton icon={X} size={14} label={say('Drop this waiting message')} onPress={() => onRemove(index)} />
-            ) : null}
           </View>
         </View>
-      ))}
+      ) : sender.kind === 'person' ? (
+        <View style={{ alignItems: 'flex-end' }}>
+          <UserBubble text={firstText} chat={chat} />
+        </View>
+      ) : (
+        <IncomingRow from={parked.from} chat={chat} at={chat.createdAt} />
+      )}
+      <View
+        accessibilityRole="text"
+        style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}
+      >
+        <Clock size={12} color={c.text2} />
+        <T size={font.caption} tone="text2" style={{ flexShrink: 1 }}>
+          {after
+            ? say('Sends when it starts · after {0}', { 0: after.title })
+            : say('Sends when it starts · waiting for room')}
+        </T>
+        {editing === null && !readOnly ? (
+          <IconButton icon={Pencil} size={16} label={say('Edit message')} onPress={() => setEditing(parked.prompt)} />
+        ) : null}
+        {after && !readOnly ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityHint={say('Marks it done; Undo puts it back in its place.')}
+            hitSlop={{ top: 8, bottom: 8 }}
+            onPress={() =>
+              void store
+                .invoke(chat.computerId, 'tasks.done', chat.taskId, true)
+                .then(() => offerThreadUndo(latest(), chat, 'done'))
+                .catch((error: unknown) => showError(error instanceof Error ? error.message : String(error)))
+            }
+          >
+            <T size={font.caption} tone="text2" weight="600">
+              {say('Cancel start')}
+            </T>
+          </Pressable>
+        ) : null}
+      </View>
+      {parked.messages.map((message, index) => {
+        const origin =
+          message.origin ?? (message.from ? { kind: 'thread-message' as const, title: message.from } : undefined)
+        return (
+          <View key={`${message.at}-${index}`} style={{ gap: space.xs, marginTop: space.s }}>
+            {origin && messageSender(origin).kind !== 'person' ? (
+              <IncomingRow from={origin} chat={chat} at={message.at} />
+            ) : (
+              <View style={{ alignItems: 'flex-end' }}>
+                <UserBubble text={message.text} chat={chat} />
+              </View>
+            )}
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space.xs }}>
+              <Clock size={12} color={c.text2} />
+              <T size={font.caption} tone="text2">
+                {say('Queued · sent after the first message')}
+              </T>
+              {!readOnly ? (
+                <IconButton
+                  icon={X}
+                  size={14}
+                  label={say('Drop this waiting message')}
+                  onPress={() => onRemove(index)}
+                />
+              ) : null}
+            </View>
+          </View>
+        )
+      })}
     </View>
   )
 }

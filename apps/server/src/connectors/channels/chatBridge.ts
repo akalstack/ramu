@@ -60,6 +60,8 @@ export interface ChannelHost {
     title: string,
     brief: string,
     channel: { id: string; name: string },
+    /** The sender, so the request shows as theirs and not as the person's. */
+    origin: MessageOrigin,
   ): Promise<{ taskId: string; sessionId: string }>
   /** Sends a message on to a thread already working, such as an edit of its request; its answer comes after `after`. */
   toThread(sessionId: string, text: string, origin: MessageOrigin): Promise<{ after: number }>
@@ -149,7 +151,15 @@ export class ChatBridge implements ChannelHost {
       .filter((entry) => !entry.parentId)
       .at(-1)
     if (!session) {
-      const started = (await this.invoke('agent.start', [taskId, text])) as AgentSessionInfo
+      // Opened by the message it carries, so the first one keeps who wrote it like every later one.
+      const started = (await this.invoke('agent.start', [
+        taskId,
+        text,
+        undefined,
+        undefined,
+        undefined,
+        origin,
+      ])) as AgentSessionInfo
       return { sessionId: started.id, after: 0 }
     }
     await this.rollIfDue(session.id)
@@ -205,11 +215,18 @@ export class ChatBridge implements ChannelHost {
     if (earlierDay || full) await this.agents.startFresh(sessionId)
   }
 
-  async readOnlyThread(title: string, brief: string, channel: { id: string; name: string }) {
+  async readOnlyThread(title: string, brief: string, channel: { id: string; name: string }, origin: MessageOrigin) {
     const task = await this.workspace.createTask({ projectId: NO_PROJECT, title, mode: 'current' })
     markReadOnly(this.db, task.id)
     markChannelThread(this.db, task.id, channel)
-    const session = (await this.invoke('agent.start', [task.id, brief])) as AgentSessionInfo
+    const session = (await this.invoke('agent.start', [
+      task.id,
+      brief,
+      undefined,
+      undefined,
+      undefined,
+      origin,
+    ])) as AgentSessionInfo
     return { taskId: task.id, sessionId: session.id }
   }
 

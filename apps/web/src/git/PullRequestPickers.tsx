@@ -14,6 +14,8 @@ import {
   filterPickOptions,
   labelColor,
   offersPick,
+  peopleFromRecent,
+  pickProblem,
   pickWrite,
   singlePick,
   searchesPeople,
@@ -29,6 +31,7 @@ import { errorText } from '../workspace/TaskPane'
 import { useHost } from '../workspace/HostProvider'
 import { queryInvokerFor } from './hostQuery'
 import { CommentAvatar } from './CommentAvatar'
+import { ForgeProblemNote } from './ForgeProblemNote'
 
 const TEXT: Record<PullRequestPickerKind, { title: string; search: string; none: string }> = {
   reviewers: {
@@ -147,6 +150,13 @@ function PickerPopover({
   const [query, setQuery] = useState('')
   const text = TEXT[kind]
   const found = usePeopleSearch(source, kind, query)
+  const host = useHost()
+  const client = useQueryClient()
+  const retry = async () =>
+    client.setQueryData(
+      ipcQueryKeyOn(host.id, 'forge.pullRequestCandidates', source.taskId, source.repoId, source.url),
+      await host.invoke('forge.pullRequestCandidates', source.taskId, source.repoId, source.url, true),
+    )
   const options = useMemo(
     () => allPickOptions(kind, withFound(candidates, kind, found), chosen),
     [kind, candidates, found, chosen],
@@ -163,6 +173,11 @@ function PickerPopover({
       <PopoverContent align={align} className="w-72 gap-0 p-0">
         <Command className="p-0" label={t(text.title)} shouldFilter={false} loop>
           <CommandInput placeholder={t(text.search)} value={query} onValueChange={setQuery} />
+          <ForgeProblemNote
+            problem={pickProblem(kind, candidates)}
+            recent={peopleFromRecent(kind, candidates)}
+            onRetry={retry}
+          />
           <CommandList className="max-h-72 px-1 pb-1">
             <CommandEmpty>{t('No matches')}</CommandEmpty>
             <div className="pt-1">

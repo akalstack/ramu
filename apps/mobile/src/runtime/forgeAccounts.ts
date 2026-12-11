@@ -63,7 +63,7 @@ export const TOKEN_FORMS: Readonly<
   bitbucket: {
     title: 'Connect Bitbucket Cloud',
     instructions:
-      'Create an Atlassian API token with Bitbucket scopes for repositories, pull requests, pipelines and issues, then paste it here with the email of that account.',
+      'Create an Atlassian API token with the Bitbucket scopes listed here, then paste it with the email of that account.',
     linkLabel: 'Create token on Atlassian',
     field: {
       label: 'Atlassian account email',
@@ -78,8 +78,7 @@ export const TOKEN_FORMS: Readonly<
   },
   azure: {
     title: 'Connect Azure DevOps',
-    instructions:
-      'Create a personal access token with Code (read and write), Build (read) and Work Items (read) scopes in the organization.',
+    instructions: 'Create a personal access token in the organization with the scopes listed here.',
     linkLabel: 'Create token on Azure DevOps',
     field: { label: 'Organization', placeholder: 'contoso', required: true, initial: '' },
     tokenLabel: 'Personal access token',

@@ -9,6 +9,7 @@ import type {
   PullRequestSummary,
   PullRequestWatchStatus,
 } from '@ramu/shared/types'
+import { forgeProblemText, problemOf } from '@ramu/shared/forgeScopes'
 import { pullRequestStage } from '@ramu/shared/pullRequests'
 import { control, font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
@@ -215,6 +216,8 @@ export function CurrentPullRequest({
     }
   }
   const failing = pr.checks.some((check) => check.state === 'failure')
+  // Checks the service refused or failed to send are said as such, never as "No checks".
+  const checksProblem = problemOf(pr.problems, 'checks')
   const count = (state: string) => pr.checks.filter((check) => check.state === state).length
   const checks = [
     count('failure') && say('{0} failing', { 0: count('failure') }),
@@ -269,6 +272,12 @@ export function CurrentPullRequest({
                 {checks}
               </T>
             </View>
+          ) : checksProblem ? (
+            <T size={font.caption} tone="need">
+              {checksProblem.kind === 'unavailable'
+                ? say('Couldn’t load checks')
+                : say(forgeProblemText(checksProblem).title, forgeProblemText(checksProblem).values)}
+            </T>
           ) : (
             <T size={font.caption} tone="text2">
               {say('No checks')}

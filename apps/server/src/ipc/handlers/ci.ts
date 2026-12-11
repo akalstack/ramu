@@ -45,7 +45,12 @@ export const registerCiHandlers: RegisterHandlers = (ctx) => {
             if (failed) throw new Error(failed.setupError || 'Workspace setup failed')
             if (requireCi) queueCiProtection(ctx.workspace, task.id, repoId)
             const scope = ctx.workspace.agentScope(task.id)
-            await ctx.agents.startReviewed(task.id, scope, prompt, undefined, [])
+            // Ramu writes the setup request when the person asks for checks, so it shows as Ramu's message.
+            await ctx.agents.startReviewed(task.id, scope, prompt, undefined, [], {
+              kind: 'ramu',
+              title: 'Set up checks for {0}',
+              values: { 0: title },
+            })
             ctx.host.send('workspace:changed', {})
             return { url: null, path: preview.path, protection: null }
           } catch (error) {

@@ -1,3 +1,4 @@
+import { ForgeProblemNote } from '../../../components/ForgeProblemNote'
 import { Spinner } from '../../../components/Spinner'
 import { draftsReady } from '@ramu/shared/pullRequestRoles'
 import { ownComment, threadWrite, withPullRequestWrite, withThreadWrite } from '@ramu/shared/pullRequestThreadWrites'
@@ -1754,6 +1755,14 @@ function MergeSheet({
           ))}
         </View>
       ) : null}
+      {options?.problems?.map((problem) => (
+        <ForgeProblemNote
+          key={`${problem.what}:${problem.kind}`}
+          problem={problem}
+          recent={false}
+          onRetry={() => store.invoke(computerId, 'forge.mergeOptions', taskId, repoId, url).then(setOptions)}
+        />
+      ))}
       {queue ? (
         <T size={font.control} tone="text2" style={{ marginHorizontal: space.l }}>
           {say('This branch merges through a queue. The hosting service merges the pull request in its turn.')}

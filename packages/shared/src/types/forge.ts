@@ -25,6 +25,8 @@ export interface PullRequestInfo {
   reviewDecision: PullRequestReviewDecision
   /** The latest run of each check; re-runs replace earlier results. */
   checks: ForgeCheck[]
+  /** Reads the service refused or failed, such as its checks, so what is shown may be incomplete. */
+  problems?: ForgeProblem[]
 }
 
 export interface PullRequestWatchStatus {
@@ -303,6 +305,8 @@ export interface MergeOptions {
   canDeleteBranch: boolean
   /** The branch merges through a queue: merging adds the pull request to it and the service merges it in turn. */
   queue?: boolean
+  /** Reads the service refused or failed, so the methods or blockers may be incomplete. */
+  problems?: ForgeProblem[]
 }
 
 export type PullRequestAction =
@@ -470,7 +474,52 @@ export interface PullRequestCandidates {
   milestones: PullRequestMilestoneOption[] | null
   /** Empty for a pull request not opened yet. */
   current: { reviewers: string[]; assignees: string[]; labels: string[]; milestone: string | null }
+  /** Lists the service refused or could not send, each shown above its picker instead of an empty list. */
+  problems?: ForgeProblem[]
+  /**
+   * `recent-pull-requests` when the service would not list its people, so the people offered are the authors,
+   * reviewers and participants of the repository's latest pull requests instead.
+   */
+  peopleFrom?: 'directory' | 'recent-pull-requests'
 }
+
+/** Something Ramu reads from or does on a hosting service, named so a refused permission says what it breaks. */
+export type ForgeFeature =
+  | 'account'
+  | 'repositories'
+  | 'push'
+  | 'pull-requests'
+  | 'write-pull-requests'
+  | 'comments'
+  | 'people'
+  | 'people-search'
+  | 'teams'
+  | 'default-reviewers'
+  | 'labels'
+  | 'milestones'
+  | 'merge-options'
+  | 'checks'
+  | 'check-logs'
+  | 'rerun-checks'
+  | 'issues'
+  | 'workflows'
+
+/**
+ * Why a list or read came back without what it asked for. `missing-permission`: the service refused the token (401 or
+ * 403), and `scope` names what to add. `unavailable`: the network or the service failed, so trying again may help.
+ */
+export type ForgeProblem =
+  | {
+      kind: 'missing-permission'
+      host: ForgeService
+      scope: string
+      what: ForgeFeature
+      /** The workspace, group, organization or repository the refused list belongs to. */
+      place?: string
+      /** The GitHub or GitLab server, or the Azure DevOps organization, for the link to make a new token. */
+      origin?: string
+    }
+  | { kind: 'unavailable'; host: ForgeService; what: ForgeFeature }
 
 /** A conversation comment, on no file, with what the account may do to it. */
 export interface PullRequestConversationComment extends PullRequestComment {
@@ -719,6 +768,8 @@ export interface ForgeServiceAccount {
   selected: boolean
   state: 'unchecked' | 'ok' | 'failed'
   error?: string
+  /** Scopes Ramu uses that its last check found the token lacks; absent where the check could not tell. */
+  missingScopes?: string[]
 }
 
 /** What `forge.saveServiceAccount` takes: a further account, or with `replaceId` a new token for a saved one. */
@@ -738,6 +789,8 @@ export interface GitlabSummary {
     login: string | null
     state: 'unchecked' | 'ok' | 'failed'
     error?: string
+    /** Scopes Ramu uses that the check found the token lacks; absent where it could not tell. */
+    missingScopes?: string[]
   }[]
   /** Each account saved on the host. Absent from a host that keeps only one. */
   saved?: ForgeServiceAccount[]
@@ -751,6 +804,8 @@ export interface BitbucketSummary {
   login: string | null
   state: 'unchecked' | 'ok' | 'failed'
   error?: string
+  /** Scopes Ramu uses that the check found the token lacks; absent where it could not tell. */
+  missingScopes?: string[]
   /** Each account saved on the host; the fields above describe the first. Absent from a host that keeps only one. */
   saved?: ForgeServiceAccount[]
 }
@@ -763,6 +818,8 @@ export interface AzureSummary {
   login: string | null
   state: 'unchecked' | 'ok' | 'failed'
   error?: string
+  /** Scopes Ramu uses that the check found the token lacks; absent where it could not tell. */
+  missingScopes?: string[]
   /** Each account saved on the host; the fields above describe the first. Absent from a host that keeps only one. */
   saved?: ForgeServiceAccount[]
 }

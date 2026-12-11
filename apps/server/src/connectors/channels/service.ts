@@ -707,7 +707,7 @@ export class ChannelService {
     const context = this.promptContext(channel, message, now, first)
     const app = APP_NAMES[channel.kind]
     if (role === 'owner') {
-      const origin = channelOrigin(app, message, context.person.person.id)
+      const origin = { ...channelOrigin(app, message, context.person.person.id), owner: true as const }
       const conversation = this.conversation(channel, message)
       const sent = await this.host.toConversation(ownerPrompt(app, message, context), origin, conversation)
       this.track(
@@ -730,6 +730,7 @@ export class ChannelService {
       clipText(`${message.sender.name}: ${message.text.split('\n')[0]}`, 60),
       askerPrompt(app, message, context),
       this.channelLabel(channel),
+      channelOrigin(app, message, context.person.person.id),
     )
     this.patch(channelId, (saved) => ({
       ...saved,
@@ -907,6 +908,7 @@ export class ChannelService {
       channel: app,
       sender: reaction.sender.name,
       detail: reaction.emoji,
+      ...(role === 'owner' ? { owner: true as const } : {}),
     }
     const sent = question.askedBy
       ? { sessionId: question.sessionId, ...(await this.host.toThread(question.sessionId, text, origin)) }
@@ -991,14 +993,14 @@ export class ChannelService {
       // Not read yet: the edited message takes its place.
       const sent = await this.host.toConversation(
         ownerPrompt(app, message, this.promptContext(channel, message, now)),
-        origin,
+        { ...origin, owner: true },
         this.conversationOf(channel, entry),
       )
       change = { ...sent, detail: origin.detail }
     } else {
       const sent = await this.host.toConversation(
         `The person edited the message you are answering on ${app}. It now reads:\n\n${message.text}\n\nAnswer the edited version.`,
-        origin,
+        { ...origin, owner: true },
         this.conversationOf(channel, entry),
       )
       change = { ...sent, detail: origin.detail }

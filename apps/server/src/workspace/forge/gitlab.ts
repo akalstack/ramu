@@ -1,5 +1,6 @@
 // GitLab merge requests, pipelines and issues through the REST API (v4), with a token saved in Settings, the user's
 // own `glab` sign-in or a `GITLAB_TOKEN`. Like github.ts, Git runs with argument arrays only; the token is sent only to the project's origin.
+import type { CiJob } from '@ramu/shared/ciOutage'
 import { mapBounded } from '@ramu/shared/mapBounded'
 import type { ForgeTrackerIssue, ForgeTrackerRead } from './trackerIssues'
 import { execFile } from 'node:child_process'
@@ -8,6 +9,7 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type {
+  ForgeProblem,
   ForgeAccessReport,
   ForgeAvailability,
   ForgeCheck,
@@ -59,6 +61,17 @@ import { ReviewActivityCache } from './reviewActivityCache'
 import { checksRollup, withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { findExecutable } from '../../providers/providerBinaries'
 import { ForgeError, failureExcerpt, pullRequestDraft, forgetForgeRemote, publishRemoteUrl } from './github'
+import { matchesWords } from '@ramu/shared/search/matchWords'
+import { missingScopes } from '@ramu/shared/forgeScopes'
+import {
+  asCandidates,
+  attempt,
+  forgeProblem,
+  problemSentence,
+  recentPeople,
+  RECENT_PULL_REQUESTS,
+  type RecentPerson,
+} from './problems'
 import { savedGitlabCredential, savedGitlabCredentials } from './gitlabCredentials'
 import { unpickedText } from './savedAccounts'
 import { brokenBranchPrompt } from './buildLogs'
@@ -206,9 +219,26 @@ export async function gitlabSummary(
     found.map(async ({ origin, source, id, ...auth }) => {
       if (!check) return { id, account: { origin, source, login: null, state: 'unchecked' as const } }
       try {
-        const user = await gitlabApi<{ username?: string }>({ origin, ...auth, fetch: options.fetch ?? fetch }, '/user')
+        const target = { origin, ...auth, fetch: options.fetch ?? fetch }
+        const [user, token] = await Promise.all([
+          gitlabApi<{ username?: string }>(target, '/user'),
+          // Personal, project and group access tokens say their scopes; a glab OAuth sign-in cannot, so it says nothing.
+          auth.oauth
+            ? null
+            : gitlabApi<{ scopes?: string[] } | null>(target, '/personal_access_tokens/self').catch(() => null),
+        ])
         if (id && user?.username) options.saved?.recordLogin(id, user.username)
-        return { id, account: { origin, source, login: user?.username ?? null, state: 'ok' as const } }
+        const missing = token?.scopes ? missingScopes('gitlab', token.scopes) : []
+        return {
+          id,
+          account: {
+            origin,
+            source,
+            login: user?.username ?? null,
+            state: 'ok' as const,
+            ...(missing.length ? { missingScopes: missing } : {}),
+          },
+        }
       } catch (error) {
         const failed = { state: 'failed' as const, error: redactSecrets(String((error as Error).message)) }
         return { id, account: { origin, source, login: null, ...failed } }
@@ -228,6 +258,7 @@ export async function gitlabSummary(
               login: result.login ?? account.login,
               state: result.state,
               ...('error' in result ? { error: result.error } : {}),
+              ...('missingScopes' in result ? { missingScopes: result.missingScopes } : {}),
             }
           }),
         }
@@ -405,11 +436,12 @@ export async function gitlabApi<T>(
       throw new ForgeError(`Could not reach ${target.origin}. Check the network and try again.`, null)
     })
   if (response.status === 401)
-    throw new ForgeError(`The GitLab sign-in for ${target.origin} expired. Sign in again with glab.`, 'signed-out')
-  if (response.status === 403) throw new ForgeError('This GitLab account does not have permission for that.', null)
+    throw new ForgeError(`The GitLab sign-in for ${target.origin} expired. Sign in again with glab.`, 'signed-out', 401)
+  if (response.status === 403) throw new ForgeError('This GitLab account does not have permission for that.', null, 403)
   if (response.status === 404)
-    throw new ForgeError('GitLab could not find that project, or this account cannot see it.', null)
-  if (!response.ok) throw new ForgeError(`GitLab answered ${response.status}. Try again in a moment.`, null)
+    throw new ForgeError('GitLab could not find that project, or this account cannot see it.', null, 404)
+  if (!response.ok)
+    throw new ForgeError(`GitLab answered ${response.status}. Try again in a moment.`, null, response.status)
   const text = await response.text()
   if (text.length > 8 * 1024 * 1024) throw new ForgeError('GitLab sent more than Ramu reads at once.', null)
   // Job logs are plain text; everything else is JSON.
@@ -507,6 +539,38 @@ interface RawJob {
   status: string
   allow_failure?: boolean
   web_url?: string
+  created_at?: string
+  started_at?: string | null
+  /** Why a failed job failed, such as `runner_system_failure` or `stuck_or_timeout_failure`. */
+  failure_reason?: string
+}
+
+/** A pipeline job in the shape every host's jobs are read in. */
+export function gitlabCiJob(job: RawJob): CiJob {
+  const status =
+    job.status === 'running'
+      ? 'running'
+      : ['success', 'failed', 'canceled', 'skipped', 'manual'].includes(job.status)
+        ? 'completed'
+        : 'queued'
+  const conclusion =
+    status !== 'completed'
+      ? null
+      : job.status === 'failed'
+        ? 'failure'
+        : job.status === 'canceled'
+          ? 'cancelled'
+          : job.status === 'manual'
+            ? 'skipped'
+            : job.status
+  return {
+    name: job.name,
+    status,
+    conclusion,
+    started: !!job.started_at,
+    queuedAt: job.created_at ? Date.parse(job.created_at) : null,
+    ...(job.failure_reason ? { message: job.failure_reason } : {}),
+  }
 }
 
 /** Pipeline job states as check states. A failure the pipeline allows does not fail the merge request. */
@@ -601,14 +665,19 @@ export async function pullRequestStatus(cwd: string, url?: string): Promise<Forg
   }
   const raw = await mergeRequest(a, url)
   if (!raw) return { availability: 'ready', service: 'gitlab', pullRequest: null }
+  const problems: ForgeProblem[] = []
   const [approvals, checks] = await Promise.all([
+    // Approvals only refine the review state the merge request already gives, so their absence needs no note.
     projectApi<RawApprovals>(a, `/merge_requests/${raw.iid}/approvals`).catch(() => null),
-    checksOf(a, raw.iid).catch(() => []),
+    attempt(problems, 'gitlab', 'checks', () => checksOf(a, raw.iid)),
   ])
   return {
     availability: 'ready',
     service: 'gitlab',
-    pullRequest: parseMergeRequest(raw, approvedBySomeone(approvals), checks),
+    pullRequest: {
+      ...parseMergeRequest(raw, approvedBySomeone(approvals), checks ?? []),
+      ...(problems.length ? { problems } : {}),
+    },
   }
 }
 
@@ -658,18 +727,23 @@ async function failedJobSections(a: Access, failed: ForgeCheck[]): Promise<strin
   const sections: string[] = []
   for (const check of failed.slice(0, 5)) {
     const id = check.url ? /\/-\/jobs\/(\d+)/.exec(check.url)?.[1] : undefined
+    let unreadable: string | null = null
     const log = id
       ? await gitlabApi<string>(
           { ...a, origin: a.project.origin },
           `/projects/${encode(a.project.path)}/jobs/${id}/trace`,
           { text: true },
+        ).then(
+          (text) => (typeof text === 'string' ? text : ''),
+          (error: unknown) => {
+            unreadable = problemSentence(forgeProblem('gitlab', 'check-logs', error))
+            return ''
+          },
         )
-          .then((text) => (typeof text === 'string' ? text : ''))
-          .catch(() => '')
       : ''
     const excerpt = log ? gitlabJobLog(log) : ''
     sections.push(
-      `### ${check.name}${check.url ? ` (${check.url})` : ''}\n${excerpt ? ['```', excerpt, '```'].join('\n') : 'No log available.'}`,
+      `### ${check.name}${check.url ? ` (${check.url})` : ''}\n${excerpt ? ['```', excerpt, '```'].join('\n') : (unreadable ?? 'No log available.')}`,
     )
   }
   return sections
@@ -712,6 +786,28 @@ export async function productionAddress(cwd: string): Promise<string | null> {
   )) as { external_url?: string | null }[]
   const url = environments[0]?.external_url
   return url && /^https?:\/\//.test(url) ? url : null
+}
+
+const latestPipeline = async (a: Access, sha: string) =>
+  ((await projectApi(a, `/pipelines?sha=${encode(sha)}&per_page=1`)) as { id: number; status?: string }[])[0] ?? null
+
+/** The latest pipeline's jobs on one commit, with why a failed job failed. */
+export async function ciJobs(cwd: string, sha: string): Promise<{ host: string; jobs: CiJob[] }> {
+  const a = await access(cwd)
+  const pipeline = await latestPipeline(a, sha)
+  if (!pipeline) return { host: 'GitLab', jobs: [] }
+  const jobs = (await projectApi(a, `/pipelines/${pipeline.id}/jobs?per_page=100`)) as RawJob[]
+  return { host: 'GitLab', jobs: jobs.map(gitlabCiJob) }
+}
+
+/** Retries the latest pipeline on a commit; one still waiting for a runner is cancelled first, as GitLab requires. */
+export async function retryCi(cwd: string, sha: string): Promise<void> {
+  const a = await access(cwd)
+  const pipeline = await latestPipeline(a, sha)
+  if (!pipeline) return
+  if (['created', 'pending', 'waiting_for_resource', 'preparing', 'running'].includes(pipeline.status ?? ''))
+    await projectApi(a, `/pipelines/${pipeline.id}/cancel`, { method: 'POST' }).catch(() => null)
+  await projectApi(a, `/pipelines/${pipeline.id}/retry`, { method: 'POST' })
 }
 
 export async function commitChecksFeedback(cwd: string, sha: string, branch: string): Promise<string> {
@@ -1940,29 +2036,90 @@ export function parseCandidates(
   }
 }
 
-/** Active project members whose username or name matches `query`; never the merge request's author. */
-export async function searchPeople(cwd: string, url: string | null, query: string): Promise<PullRequestPerson[]> {
-  const a = await access(cwd)
-  const [members, mr] = await Promise.all([
-    projectApi<RawMember[]>(a, `/members/all?query=${encodeURIComponent(query)}&per_page=20`),
-    url ? readMergeRequest(a, url) : Promise.resolve(null),
-  ])
-  return parseCandidates(members ?? [], [], [], mr).reviewers
+type RecentMember = RawMember & { updated_at?: string }
+
+/** The people of the project's latest merge requests in any state, newest first; needs only read access to them. */
+function recentMembers(a: Access): Promise<RecentPerson[]> {
+  return recentPeople(`gitlab\n${a.project.origin}/${a.project.path}`, async () => {
+    const page = await projectApi<
+      { author?: RecentMember | null; assignees?: RecentMember[]; reviewers?: RecentMember[]; updated_at?: string }[]
+    >(a, `/merge_requests?state=all&order_by=updated_at&sort=desc&per_page=${RECENT_PULL_REQUESTS}`)
+    return (page ?? []).flatMap((mr) => {
+      const at = Date.parse(mr.updated_at ?? '') || 0
+      return [mr.author, ...(mr.reviewers ?? []), ...(mr.assignees ?? [])].flatMap((user) =>
+        user?.username && !user.bot && !isBotName(user.username)
+          ? [
+              {
+                login: user.username,
+                at,
+                ...(user.name ? { name: user.name } : {}),
+                ...(user.avatar_url ? { avatarUrl: user.avatar_url } : {}),
+              },
+            ]
+          : [],
+      )
+    })
+  })
 }
 
+/**
+ * Active project members whose username or name matches `query`; never the merge request's author. Where the token may
+ * not list members, the people of the latest merge requests are searched instead.
+ */
+export async function searchPeople(cwd: string, url: string | null, query: string): Promise<PullRequestPerson[]> {
+  const a = await access(cwd)
+  const mr = url ? await readMergeRequest(a, url) : null
+  const members = await projectApi<RawMember[]>(a, `/members/all?query=${encodeURIComponent(query)}&per_page=20`).catch(
+    () => null,
+  )
+  if (members) return parseCandidates(members, [], [], mr).reviewers
+  return asCandidates(await recentMembers(a).catch(() => []), mr?.author?.username)
+    .filter((person) => matchesWords(`${person.login} ${person.name ?? ''}`, query))
+    .slice(0, 20)
+}
+
+/**
+ * Members, labels and milestones, each with a note where GitLab refused or failed to send it; where members cannot be
+ * listed, the people of the project's latest merge requests are offered instead.
+ */
 export async function pullRequestCandidates(cwd: string, url: string | null): Promise<PullRequestCandidates> {
   const a = await access(cwd)
+  const problems: ForgeProblem[] = []
+  const where = { place: a.project.path, origin: a.project.origin }
   const [members, labels, milestones, mr] = await Promise.all([
-    projectApi<RawMember[]>(a, '/members/all?per_page=100'),
-    projectApi<{ name: string; color?: string; description?: string | null }[]>(a, '/labels?per_page=100'),
+    attempt(problems, 'gitlab', 'people', () => projectApi<RawMember[]>(a, '/members/all?per_page=100'), where),
+    attempt(
+      problems,
+      'gitlab',
+      'labels',
+      () => projectApi<{ name: string; color?: string; description?: string | null }[]>(a, '/labels?per_page=100'),
+      where,
+    ),
     // A merge request can take its groups' milestones too; a GitLab older than 16.7 ignores the flag.
-    projectApi<{ id: number; title: string; due_date?: string | null }[]>(
-      a,
-      '/milestones?state=active&include_ancestors=true&per_page=100',
+    attempt(
+      problems,
+      'gitlab',
+      'milestones',
+      () =>
+        projectApi<{ id: number; title: string; due_date?: string | null }[]>(
+          a,
+          '/milestones?state=active&include_ancestors=true&per_page=100',
+        ),
+      where,
     ),
     url ? readMergeRequest(a, url) : Promise.resolve(null),
   ])
-  return parseCandidates(members ?? [], labels ?? [], milestones ?? [], mr)
+  const candidates = parseCandidates(members ?? [], labels ?? [], milestones ?? [], mr)
+  if (members) return { ...candidates, ...(problems.length ? { problems } : {}), peopleFrom: 'directory' }
+  const recent = await attempt(problems, 'gitlab', 'pull-requests', () => recentMembers(a), where)
+  const people = asCandidates(recent ?? [])
+  return {
+    ...candidates,
+    reviewers: people.filter((person) => person.login.toLowerCase() !== mr?.author?.username.toLowerCase()),
+    assignees: people,
+    problems,
+    peopleFrom: 'recent-pull-requests',
+  }
 }
 
 /** Retries the failed jobs of the head pipeline; nothing runs when it has not failed. */
@@ -1985,6 +2142,8 @@ registerForgeAdapter({
   checksFeedback,
   commitChecks,
   commitChecksFeedback,
+  ciJobs,
+  retryCi,
   productionAddress,
   listPullRequests,
   mergeOptions,

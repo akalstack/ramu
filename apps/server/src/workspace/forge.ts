@@ -24,6 +24,7 @@ import type {
 import { forgeAdapter, type InvolvedPullRequest } from './forge/adapter'
 import { gitlabInvolvedPullRequests } from './forge/gitlab'
 import { bitbucketInvolvedPullRequests } from './forge/bitbucket'
+import { problemSentence } from './forge/problems'
 import { azureInvolvedPullRequests } from './forge/azure'
 import { adapterFor, adapterForOrigin } from './forge/route'
 import { reviewThreadsPrompt } from './forge/reviewPrompt'
@@ -62,7 +63,8 @@ const CANDIDATES_TTL = 60_000
 const candidates = new Map<string, Map<string, { at: number; value: Promise<PullRequestCandidates> }>>()
 /**
  * Who can review or be assigned, the labels and open milestones, and what `url` has now. Kept a minute per checkout
- * and pull request; any change through this module, or `force`, reads again. A failed read is never kept.
+ * and pull request; any change through this module, or `force`, reads again. A failed read, or one with a list that
+ * failed to arrive, is never kept.
  */
 export async function pullRequestCandidates(cwd: string, url: string | null, force = false) {
   const kept = candidates.get(cwd) ?? new Map<string, { at: number; value: Promise<PullRequestCandidates> }>()
@@ -72,9 +74,16 @@ export async function pullRequestCandidates(cwd: string, url: string | null, for
   if (found && !force && Date.now() - found.at < CANDIDATES_TTL) return found.value
   const value = adapterFor(cwd).then((adapter) => adapter.pullRequestCandidates(cwd, url))
   kept.set(key, { at: Date.now(), value })
-  value.catch(() => {
-    if (kept.get(key)?.value === value) kept.delete(key)
-  })
+  // A list that failed to arrive is asked for again next time; a refused permission stays refused until it changes.
+  value.then(
+    (found) => {
+      if (found.problems?.some((problem) => problem.kind === 'unavailable') && kept.get(key)?.value === value)
+        kept.delete(key)
+    },
+    () => {
+      if (kept.get(key)?.value === value) kept.delete(key)
+    },
+  )
   return value
 }
 /** People whose name matches `query`, for a reviewer or assignee picker; none where the service cannot search. */
@@ -136,6 +145,22 @@ export async function productionAddress(cwd: string): Promise<string | null> {
   const adapter = await adapterFor(cwd)
   return adapter.productionAddress ? adapter.productionAddress(cwd).catch(() => null) : null
 }
+/** Whether Ramu reads the checks on a commit pushed to this repository, so it can follow CI on main. */
+export async function followsCommitChecks(cwd: string): Promise<boolean> {
+  return !!(await adapterFor(cwd).catch(() => null))?.commitChecks
+}
+/** The CI jobs on one commit, or null where the service does not say whether they got a runner. */
+export async function ciJobs(cwd: string, sha: string) {
+  const adapter = await adapterFor(cwd)
+  return adapter.ciJobs ? adapter.ciJobs(cwd, sha) : null
+}
+/** Runs a commit's CI again; false where the service cannot be asked to. */
+export async function retryCi(cwd: string, sha: string): Promise<boolean> {
+  const adapter = await adapterFor(cwd)
+  if (!adapter.retryCi) return false
+  await adapter.retryCi(cwd, sha)
+  return true
+}
 export async function commitChecksFeedback(cwd: string, sha: string, branch: string): Promise<string> {
   const adapter = await adapterFor(cwd)
   if (!adapter.commitChecksFeedback) throw new Error('Ramu does not follow this repository’s checks.')
@@ -159,13 +184,21 @@ export const listInvolvedPullRequests = async (cwd: string) =>
   (await adapterFor(cwd)).id === 'github' ? githubInvolved(cwd) : []
 /**
  * Open pull requests involving the signed-in account on GitLab, Bitbucket and Azure DevOps, across each account rather
- * than one checkout; `azureOrganizations` adds organizations to search beside the one Azure DevOps' connection names.
- * A service that cannot be read is left out.
+ * than one checkout; `azureOrganizations` adds organizations to search beside the one Azure DevOps' connection names,
+ * and `bitbucketRepositories` (`workspace/slug`) the repositories whose workspaces Bitbucket is searched in when its
+ * token may not list them. A service that cannot be read is left out; what a search could not read is logged with the
+ * permission it lacks.
  */
-export async function listInvolvedElsewhere(azureOrganizations: readonly string[]): Promise<InvolvedPullRequest[]> {
+export async function listInvolvedElsewhere(
+  azureOrganizations: readonly string[],
+  bitbucketRepositories: readonly string[] = [],
+): Promise<InvolvedPullRequest[]> {
   const settled = await Promise.allSettled([
     gitlabInvolvedPullRequests(),
-    bitbucketInvolvedPullRequests(),
+    bitbucketInvolvedPullRequests({ repositories: bitbucketRepositories }).then(({ rows, problems }) => {
+      for (const problem of new Set(problems.map(problemSentence))) console.error('Bitbucket pull requests:', problem)
+      return rows
+    }),
     azureInvolvedPullRequests(azureOrganizations),
   ])
   return settled.flatMap((result) => {

@@ -94,7 +94,7 @@ import { turnPageStart } from '@ramu/shared/chat/turnPage'
 import { showToast } from '../../../runtime/toast'
 import { Composer, type QueuedEdit } from '../../../components/Composer'
 import {
-  ParkedBrief,
+  ParkedConversation,
   parkedChoice,
   parkedSettings,
   useParkedThread,
@@ -1997,12 +1997,12 @@ function ChatView({
                       freeze={sendScroll.freeze}
                       // RN 0.81+ drops touches in the inset area, which left the blank room after sending unscrollable.
                       applyWorkaroundForContentInsetHitTestBug
-                      // A thread with no rows yet shows its brief while its agent waits to start, or how its conversation is loading.
+                      // A thread with no rows yet shows its first message while its agent waits to start, or how its conversation is loading.
                       ListEmptyComponent={
                         parked.data ? (
-                          <ParkedBrief
+                          <ParkedConversation
                             parked={parked.data}
-                            computerId={chat.computerId}
+                            chat={chat}
                             readOnly={viewer}
                             onSave={(prompt) => parked.edit({ prompt })}
                             onRemove={(index) => void parked.unqueue(index)}
@@ -2438,7 +2438,7 @@ function ChatView({
                                     : '',
                                 )
                               : parked.data
-                                ? tr('Add to its brief. Its agent reads this when it starts.')
+                                ? tr('Message this thread. It reads it after the first message when it starts.')
                                 : undefined
                         }
                       />

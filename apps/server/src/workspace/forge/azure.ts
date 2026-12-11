@@ -4,6 +4,7 @@
 // legacy `*.visualstudio.com` organizations answer there too.
 import { mapBounded } from '@ramu/shared/mapBounded'
 import type {
+  ForgeProblem,
   AzureSummary,
   ForgeServiceAccount,
   ForgeAccessReport,
@@ -52,9 +53,19 @@ import { enrichOpen } from './enrich'
 import { ReviewActivityCache } from './reviewActivityCache'
 import { checksRollup, withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { ForgeError, pullRequestDraft, forgetForgeRemote, publishRemoteUrl } from './github'
+import { matchesWords } from '@ramu/shared/search/matchWords'
+import {
+  attempt,
+  forgeProblem,
+  missingByProbe,
+  problemSentence,
+  recentPeople,
+  RECENT_PULL_REQUESTS,
+  type RecentPerson,
+} from './problems'
 import { azurePick, savedAzureCredentials, type AzureCredential } from './azureCredentials'
 import { unpickedText, type AccountPick } from './savedAccounts'
-import { FAILED_STEPS, failedStepLog } from './buildLogs'
+import { FAILED_STEPS, failedStepLog, unreadableLog } from './buildLogs'
 
 const API = 'https://dev.azure.com'
 const VERSION = 'api-version=7.1'
@@ -145,12 +156,14 @@ export async function azureApi<T>(target: Target, path: string, init: Init = {})
     throw new ForgeError(
       'Azure DevOps did not accept this token. Connect again in Settings → Git with a current personal access token.',
       'signed-out',
+      401,
     )
   if (response.status === 403)
-    throw new ForgeError('This Azure DevOps token does not have permission for that. Check its scopes.', null)
+    throw new ForgeError('This Azure DevOps token does not have permission for that. Check its scopes.', null, 403)
   if (response.status === 404)
-    throw new ForgeError('Azure DevOps could not find that, or this account cannot see it.', null)
-  if (!response.ok) throw new ForgeError(`Azure DevOps answered ${response.status}. Try again in a moment.`, null)
+    throw new ForgeError('Azure DevOps could not find that, or this account cannot see it.', null, 404)
+  if (!response.ok)
+    throw new ForgeError(`Azure DevOps answered ${response.status}. Try again in a moment.`, null, response.status)
   const text = await response.text()
   if (text.length > 8 * 1024 * 1024) throw new ForgeError('Azure DevOps sent more than Ramu reads at once.', null)
   return (init.text ? text : text ? JSON.parse(text) : null) as T
@@ -348,8 +361,13 @@ export async function pullRequestStatus(cwd: string, url?: string): Promise<Forg
   }
   const raw = await findPullRequest(a, url)
   if (!raw) return { availability: 'ready', service: 'azure', pullRequest: null }
-  const { checks } = await checksOf(a, raw).catch(() => ({ checks: [] }))
-  return { availability: 'ready', service: 'azure', pullRequest: parsePullRequest(raw, checks, a.repo) }
+  const problems: ForgeProblem[] = []
+  const found = await attempt(problems, 'azure', 'checks', () => checksOf(a, raw))
+  return {
+    availability: 'ready',
+    service: 'azure',
+    pullRequest: { ...parsePullRequest(raw, found?.checks ?? [], a.repo), ...(problems.length ? { problems } : {}) },
+  }
 }
 
 export async function createPullRequest(cwd: string, input: PullRequestInput): Promise<ForgeStatus> {
@@ -387,10 +405,11 @@ async function failedBuildLogs(a: Access, buildId: number): Promise<string[]> {
   )
   const logs: string[] = []
   for (const record of failed.slice(0, FAILED_STEPS)) {
-    const text = await projectApi<string>(a, `/build/builds/${buildId}/logs/${record.log!.id}`, { text: true }).catch(
-      () => '',
+    const title = `${record.name ?? 'Step'} (build ${buildId})`
+    const block = await projectApi<string>(a, `/build/builds/${buildId}/logs/${record.log!.id}`, { text: true }).then(
+      (text) => failedStepLog(title, text),
+      (error: unknown) => unreadableLog(title, problemSentence(forgeProblem('azure', 'check-logs', error))),
     )
-    const block = failedStepLog(`${record.name ?? 'Step'} (build ${buildId})`, text)
     if (block) logs.push(block)
   }
   return logs
@@ -405,7 +424,15 @@ export async function checksFeedback(cwd: string, url?: string): Promise<string>
   const failed = pr.checks.filter((check) => check.state === 'failure')
   if (!failed.length) throw new Error('No failing builds.')
   const logs = (
-    await Promise.all(builds.slice(0, FAILED_STEPS).map((id) => failedBuildLogs(a, id).catch(() => [])))
+    await Promise.all(
+      builds
+        .slice(0, FAILED_STEPS)
+        .map((id) =>
+          failedBuildLogs(a, id).catch((error: unknown) => [
+            unreadableLog(`Build ${id}`, problemSentence(forgeProblem('azure', 'check-logs', error))),
+          ]),
+        ),
+    )
   ).flat()
   return redactSecrets(
     [
@@ -650,12 +677,42 @@ export async function verifyAzureToken(credential: Target, organization: string)
   return name
 }
 
+/**
+ * The scopes a personal access token lacks in its organization, each found by one small read: repositories (Code),
+ * projects (Project and Team) and the first project's builds (Build). Azure DevOps cannot say what a token may write,
+ * so a read-only Code scope shows when a pull request is opened.
+ */
+async function azureMissingScopes(credential: Target, organization: string): Promise<string[]> {
+  const org = `/${q(organization)}/_apis`
+  const projects = azureApi<{ value?: { name?: string }[] }>(credential, `${org}/projects?$top=1`)
+  const first = await projects.then(
+    (page) => page.value?.[0]?.name ?? null,
+    () => null,
+  )
+  return missingByProbe('azure', [
+    { scope: 'Code (Read & write)', read: () => azureApi(credential, `${org}/git/repositories?$top=1`) },
+    { scope: 'Project and Team (Read)', read: () => projects },
+    ...(first
+      ? [
+          {
+            scope: 'Build (Read & execute)',
+            read: () => azureApi(credential, `/${q(organization)}/${q(first)}/_apis/build/builds?$top=1`),
+          },
+        ]
+      : []),
+  ])
+}
+
 /** Whose a token is in its organization, or why Azure DevOps refused it. */
-async function checked(credential: AzureCredential): Promise<Pick<ForgeServiceAccount, 'login' | 'state' | 'error'>> {
+async function checked(
+  credential: AzureCredential,
+): Promise<Pick<ForgeServiceAccount, 'login' | 'state' | 'error' | 'missingScopes'>> {
   if (!credential.organization)
     return { login: null, state: 'failed', error: 'Name the organization so Ramu can check this token.' }
   try {
-    return { login: await verifyAzureToken(credential, credential.organization), state: 'ok' }
+    const login = await verifyAzureToken(credential, credential.organization)
+    const missing = await azureMissingScopes(credential, credential.organization)
+    return { login, state: 'ok', ...(missing.length ? { missingScopes: missing } : {}) }
   } catch (error) {
     return { login: null, state: 'failed', error: redactSecrets((error as Error).message) }
   }
@@ -688,6 +745,7 @@ export async function azureSummary(
       login: first.login,
       state: first.state,
       ...(first.error ? { error: first.error } : {}),
+      ...(first.missingScopes ? { missingScopes: first.missingScopes } : {}),
       saved: accounts,
     }
   const pick = await azurePick({ env })
@@ -1415,7 +1473,12 @@ export async function requestReviews(cwd: string, url: string, reviewers: string
   // Someone not yet on it is found in the project's team, the people the reviewer picker lists, then in the
   // organization's directory, the people its search finds.
   const team = reviewers.some((name) => !(pr.reviewers ?? []).some((entry) => named(entry, name)))
-    ? await teamMembers(a)
+    ? await teamMembers(a).catch(() =>
+        recentIdentities(a).then(
+          (found) => found.map((entry) => entry.identity),
+          () => [],
+        ),
+      )
     : []
   const found: (RawIdentity & { isRequired?: boolean })[] = []
   for (const name of reviewers) {
@@ -1480,33 +1543,72 @@ async function directoryPeople(a: Access, query: string): Promise<RawIdentity[]>
   )
 }
 
-/** People of the organization whose name or address matches `query`; never the pull request's author. */
+/**
+ * People of the organization whose name or address matches `query`; never the pull request's author. Where the token
+ * may not search the directory, the people of the repository's latest pull requests are searched instead.
+ */
 export async function searchPeople(cwd: string, url: string | null, query: string): Promise<PullRequestPerson[]> {
   const a = await access(cwd)
   const [people, pr] = await Promise.all([
-    directoryPeople(a, query),
+    directoryPeople(a, query).catch(() =>
+      recentIdentities(a).then(
+        (found) =>
+          found
+            .filter((entry) => matchesWords(`${entry.login} ${entry.name ?? ''}`, query))
+            .map((entry) => entry.identity),
+        () => [],
+      ),
+    ),
     url ? readPullRequest(a, url) : Promise.resolve(null),
   ])
-  return parseCandidates(people, pr ? { ...pr, reviewers: [] } : null, []).reviewers
+  return parseCandidates(people, pr ? { ...pr, reviewers: [] } : null, []).reviewers.slice(0, 20)
 }
 
-/** The people of the project's default team; none where the token may not read teams. */
-async function teamMembers(a: Access): Promise<(RawIdentity & { imageUrl?: string })[]> {
+type TeamMember = RawIdentity & { imageUrl?: string }
+
+/** The people of the project's default team. Throws where the token may not read teams. */
+async function teamMembers(a: Access): Promise<TeamMember[]> {
   const org = `/${q(a.repo.organization)}/_apis/projects/${q(a.repo.project)}`
-  try {
-    const project = await azureApi<{ defaultTeam?: { id?: string } }>(a.credential, org)
-    const team = project.defaultTeam?.id
-    if (!team) return []
-    const page = await azureApi<{ value?: { identity?: RawIdentity & { imageUrl?: string } }[] }>(
-      a.credential,
-      `${org}/teams/${q(team)}/members?$top=200`,
+  const project = await azureApi<{ defaultTeam?: { id?: string } }>(a.credential, org)
+  const team = project.defaultTeam?.id
+  if (!team) return []
+  const page = await azureApi<{ value?: { identity?: TeamMember }[] }>(
+    a.credential,
+    `${org}/teams/${q(team)}/members?$top=200`,
+  )
+  return (page.value ?? []).flatMap((entry) => (entry.identity && !entry.identity.isContainer ? [entry.identity] : []))
+}
+
+type RecentIdentity = RecentPerson & { identity: TeamMember }
+
+/** The people of the repository's latest pull requests in any state, newest first; needs only Code read. */
+function recentIdentities(a: Access): Promise<RecentIdentity[]> {
+  return recentPeople(`azure\n${a.repo.organization}/${a.repo.project}/${a.repo.repo}`, async () => {
+    const page = await repoApi<{ value?: RawListPullRequest[] }>(
+      a,
+      `/pullrequests?searchCriteria.status=all&$top=${RECENT_PULL_REQUESTS}`,
     )
-    return (page.value ?? []).flatMap((entry) =>
-      entry.identity && !entry.identity.isContainer ? [entry.identity] : [],
-    )
-  } catch {
-    return []
-  }
+    return (page.value ?? []).flatMap(pullRequestIdentities)
+  })
+}
+
+/** The author and reviewers of one pull request, at when it was last closed or opened. */
+function pullRequestIdentities(pr: RawListPullRequest): RecentIdentity[] {
+  const at = Date.parse(pr.closedDate ?? pr.creationDate ?? '') || 0
+  return [pr.createdBy, ...(pr.reviewers ?? [])].flatMap((identity) => {
+    const login = nameOf(identity)
+    if (!identity?.id || !login || identity.isContainer) return []
+    const image = 'imageUrl' in identity && typeof identity.imageUrl === 'string' ? identity.imageUrl : undefined
+    return [
+      {
+        identity: { ...identity, ...(image ? { imageUrl: image } : {}) },
+        login,
+        at,
+        ...(identity.uniqueName && identity.uniqueName !== login ? { name: identity.uniqueName } : {}),
+        ...(image ? { avatarUrl: image } : {}),
+      },
+    ]
+  })
 }
 
 /**
@@ -1551,21 +1653,42 @@ export function parseCandidates(
   }
 }
 
+/**
+ * The pull request's reviewers and the project's default team, with a note where Azure DevOps refused or failed to send
+ * the team; then the people of the repository's latest pull requests are offered instead.
+ */
 export async function pullRequestCandidates(cwd: string, url: string | null): Promise<PullRequestCandidates> {
   const a = await access(cwd)
+  const problems: ForgeProblem[] = []
+  const where = { place: a.repo.project, origin: a.repo.organization }
   const [team, pr, labels] = await Promise.all([
-    teamMembers(a),
+    attempt(problems, 'azure', 'people', () => teamMembers(a), where),
     url ? readPullRequest(a, url) : Promise.resolve(null),
     url
-      ? repoApi<{ value?: { name: string; active?: boolean }[] }>(a, `/pullrequests/${idOf(url)}/labels`, {
-          preview: true,
-        }).then(
-          (page) => page.value ?? [],
-          () => [],
+      ? attempt(
+          problems,
+          'azure',
+          'labels',
+          async () =>
+            (
+              await repoApi<{ value?: { name: string; active?: boolean }[] }>(a, `/pullrequests/${idOf(url)}/labels`, {
+                preview: true,
+              })
+            ).value ?? [],
+          where,
         )
       : Promise.resolve([]),
   ])
-  return parseCandidates(team, pr, labels)
+  const fallback = team
+    ? null
+    : await attempt(problems, 'azure', 'pull-requests', async () =>
+        (await recentIdentities(a)).map((entry) => entry.identity),
+      )
+  return {
+    ...parseCandidates(team ?? fallback ?? [], pr, labels ?? []),
+    ...(problems.length ? { problems } : {}),
+    peopleFrom: team ? 'directory' : 'recent-pull-requests',
+  }
 }
 
 /**

@@ -3,7 +3,6 @@ import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { toolOutput } from '@ramu/shared/chat/toolLog'
 import { keepsOpen, OpenMemory } from '@ramu/shared/chat/openFolds'
 import { openKeysOf } from '../runtime/openFolds'
-import { channelOriginTitle } from '@ramu/shared/chat/channelOrigin'
 import {
   REPORT_ASK_LABELS,
   REPORT_GLYPHS,
@@ -208,9 +207,12 @@ import {
   CardFold,
   CardHeader,
   CardLine,
+  IncomingCard,
   TranscriptCard,
   cardTone,
+  isLongMessage,
 } from './TranscriptCard'
+import { messageSender, senderLabel } from '@ramu/shared/chat/messageSender'
 import { Glow } from './Glow'
 import { InteractiveVisibility } from './InteractiveVisibility'
 import type { RowVisibility } from '../runtime/rowVisibility'
@@ -993,11 +995,25 @@ function ErrorCard({ message, last, chat, repeats }: { message: string; last: bo
   )
 }
 
+/** Above the person's bubble, the chat app they wrote it in. */
+function ViaNote({ via }: { via: string }) {
+  const { c } = useTheme()
+  const say = useSay()
+  return (
+    <View style={{ flexDirection: 'row', alignSelf: 'flex-end', alignItems: 'center', gap: 4, marginBottom: 2 }}>
+      <MessageCircle size={12} color={c.text2} />
+      <T size={font.caption} tone="text2">
+        {say('via {0}', { '0': via })}
+      </T>
+    </View>
+  )
+}
+
 function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Chat; meta?: ItemMeta }) {
   switch (item.kind) {
     case 'user':
-      if (item.from?.kind === 'ramu') return <RamuEventRow from={item.from} />
-      if (item.from)
+      if (item.from?.kind === 'ramu') return <RamuEventRow from={item.from} at={item.at} />
+      if (item.from && messageSender(item.from).kind !== 'person')
         return (
           <ThreadMessageCards
             from={item.from}
@@ -1009,6 +1025,19 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       {
         const answers = parseAnswerMessage(item.raw ?? item.text)
         if (answers) return <AnsweredNote requestId={answers.requestId} body={answers.body} />
+      }
+      {
+        // The person's own words from a chat app of theirs keep their bubble, showing what they wrote there.
+        const sender = messageSender(item.from)
+        const via = sender.kind === 'person' ? sender.via : undefined
+        if (via && sender.kind === 'person')
+          return (
+            <MessageActions text={sender.text ?? item.text} from="user" seq={item.seq} files={item.attachments}>
+              <ViaNote via={via} />
+              <UserBubble text={sender.text ?? item.text} attachments={item.attachments} chat={chat} />
+              <UserFooter at={item.at} text={sender.text ?? item.text} seq={item.seq} files={item.attachments} />
+            </MessageActions>
+          )
       }
       return (
         <MessageActions text={item.text} from="user" seq={item.seq} files={item.attachments}>
@@ -1360,15 +1389,31 @@ function StartedThreadsCard({ threads, chat }: { threads: import('@ramu/shared/t
   )
 }
 
-/** A message longer than this starts folded. */
-const LONG_MESSAGE = 600
-
 const REPORT_TITLES: Record<import('@ramu/shared/types').ThreadReportOutcome, string> = {
   completed: '{0} finished',
   'needs-input': '{0} is waiting for you',
   failed: '{0} failed',
   interrupted: '{0} was interrupted',
   cancelled: '{0} was stopped',
+}
+
+/**
+ * A message the thread reads that the person did not write, drawn as the transcript draws it once sent; null for the
+ * person's own, which keep their bubble. A waiting thread draws its first message with this, so it does not move
+ * when its agent starts.
+ */
+export function IncomingRow({
+  from,
+  chat,
+  at,
+}: {
+  from: import('@ramu/shared/types').MessageOrigin | undefined
+  chat: Chat
+  at?: number
+}) {
+  if (!from || messageSender(from).kind === 'person') return null
+  if (from.kind === 'ramu') return <RamuEventRow from={from} at={at} />
+  return <ThreadMessageCards from={from} chat={chat} at={at} answered={false} />
 }
 
 /** Reports that reached this chat close together arrive as one update: a line saying so, then a card per thread. */
@@ -1423,7 +1468,7 @@ function ThreadMessageCard({
   return <MessageCard from={from} chat={chat} at={at} />
 }
 
-/** A message from another thread or a linked chat app, as the desktop's card: who and when, then its words. */
+/** A message from another thread or a linked chat app, as the desktop's incoming message: who and when, then its words. */
 function MessageCard({
   from,
   chat,
@@ -1438,15 +1483,12 @@ function MessageCard({
   const latestStore = useLatestStore()
   const router = useRouter()
   const detail = from.detail ?? ''
-  const long = detail.length > LONG_MESSAGE || detail.split('\n').length > 10
-  const [open, setOpen] = useState(false)
   const thread = from.kind === 'channel-message' ? null : from
-  const label =
-    from.kind === 'channel-message' ? channelOriginTitle(from, say) : say('Message from {0}', { '0': from.title })
-  const title = from.kind === 'channel-message' ? label : say('From {0}', { '0': from.title })
+  const sender = messageSender(from)
+  const label = senderLabel(sender as Exclude<typeof sender, { kind: 'person' }>, say)
   const taskId = thread?.taskId
   const go =
-    taskId && !thread.host
+    taskId && !thread.host && !thread.ramuChat
       ? () => {
           router.push({
             pathname: '/chat/[id]',
@@ -1456,24 +1498,23 @@ function MessageCard({
       : undefined
   const Icon = from.kind === 'channel-message' ? MessageCircle : MessageSquareShare
   return (
-    <TranscriptCard label={label}>
-      <CardHeader
-        icon={<Icon size={16} color={c.text2} />}
-        title={title}
-        meta={thread?.host ? say('on {0}', { '0': thread.host }) : undefined}
-        at={at}
-        onPress={go}
-        hint={go ? say('Open thread') : undefined}
-      />
-      {detail ? (
-        <CardBody>
-          <CardFold folded={long && !open}>
-            <Markdown text={detail} density="compact" />
-          </CardFold>
-        </CardBody>
-      ) : null}
-      {long ? <CardActions more={{ open, onToggle: () => setOpen((value) => !value) }} /> : null}
-    </TranscriptCard>
+    <IncomingCard
+      label={label}
+      icon={<Icon size={14} color={c.text2} />}
+      sender={label}
+      meta={
+        thread?.host
+          ? say('on {0}', { '0': thread.host })
+          : from.kind === 'channel-message'
+            ? from.conversation
+            : undefined
+      }
+      at={at}
+      onPress={go}
+      hint={go ? say('Open thread') : undefined}
+      body={detail ? <Markdown text={detail} density="compact" /> : undefined}
+      more={isLongMessage(detail) ? 'long' : undefined}
+    />
   )
 }
 
@@ -4356,42 +4397,45 @@ function InteractiveVersionRow({
 }
 
 /**
- * A message Ramu sent the thread by itself (a check failed, a review came, a site answers again), drawn as a thought
- * or tool is: what happened on one line, and opened, the message the agent read. As on the desktop.
+ * A message Ramu sent the thread by itself (a check failed, a review came, a routine ran), as the desktop's incoming
+ * message: "Ramu" or "Routine · <name>", what happened, and the message the agent read one Show more away. A routine's
+ * words are the person's own for it, so they show, clamped when long.
  */
-function RamuEventRow({ from }: { from: Extract<import('@ramu/shared/types').MessageOrigin, { kind: 'ramu' }> }) {
+function RamuEventRow({
+  from,
+  at,
+}: {
+  from: Extract<import('@ramu/shared/types').MessageOrigin, { kind: 'ramu' }>
+  at?: number
+}) {
   const { c } = useTheme()
   const say = useSay()
-  const [open, setOpen] = useState(false)
+  const sender = messageSender(from)
+  const label = senderLabel(sender as Exclude<typeof sender, { kind: 'person' }>, say)
+  const detail = from.detail ?? ''
+  const body = detail ? <Markdown text={detail} density="compact" /> : undefined
+  if (sender.kind === 'routine')
+    return (
+      <IncomingCard
+        label={label}
+        icon={<CalendarClock size={14} color={c.text2} />}
+        sender={label}
+        at={at}
+        body={body}
+        more={isLongMessage(detail) ? 'long' : undefined}
+      />
+    )
   const title = say(from.title, from.values)
   return (
-    <View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={title}
-        accessibilityState={{ expanded: open }}
-        disabled={!from.detail}
-        onPress={() => {
-          tap()
-          setOpen((value) => !value)
-        }}
-        hitSlop={{ top: 4, bottom: 4 }}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingVertical: 4 }}
-      >
-        <BellRing size={14} color={c.text2} />
-        <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
-          {title}
-        </T>
-        {from.detail ? <Disclosure open={open} color={c.text2} /> : null}
-      </Pressable>
-      {from.detail ? (
-        <Collapse open={open}>
-          <View style={{ paddingTop: space.xs }}>
-            <Markdown text={from.detail} density="compact" muted />
-          </View>
-        </Collapse>
-      ) : null}
-    </View>
+    <IncomingCard
+      label={`${label}: ${title}`}
+      icon={<BellRing size={14} color={c.text2} />}
+      sender={label}
+      at={at}
+      lead={<T size={font.control}>{title}</T>}
+      body={body}
+      more={body ? 'hidden' : undefined}
+    />
   )
 }
 

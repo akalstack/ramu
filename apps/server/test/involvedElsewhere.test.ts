@@ -4,7 +4,12 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { forgetGitlabActivityCache, gitlabInvolvedPullRequests, gitlabProjectOf } from '../src/workspace/forge/gitlab'
 import { standInCheckout } from '../src/workspace/forge/standIn'
-import { bitbucketInvolvedPullRequests, forgetBitbucketActivityCache } from '../src/workspace/forge/bitbucket'
+import {
+  bitbucketInvolvedPullRequests,
+  forgetBitbucketActivityCache,
+  forgetBitbucketRepositories,
+  searchRepositories,
+} from '../src/workspace/forge/bitbucket'
 import { azureInvolvedPullRequests, forgetAzureActivityCache } from '../src/workspace/forge/azure'
 import { ReviewActivityCache } from '../src/workspace/forge/reviewActivityCache'
 
@@ -12,6 +17,8 @@ afterEach(() => {
   vi.unstubAllEnvs()
   forgetGitlabActivityCache()
   forgetBitbucketActivityCache()
+  forgetBitbucketRepositories()
+  vi.unstubAllGlobals()
   forgetAzureActivityCache()
 })
 
@@ -51,46 +58,160 @@ it('lists GitLab merge requests the account opened, is assigned or reviews, once
   )
 })
 
-it('lists Bitbucket pull requests the account opened anywhere and reviews in its recent repositories', async () => {
+it('lists Bitbucket pull requests the account opened and reviews, workspace by workspace', async () => {
   vi.stubEnv('BITBUCKET_ACCESS_TOKEN', 'bb-token')
-  const me = { uuid: '{me}', username: 'ada' }
-  const pull = (id: number, repo: string, author: object, reviewers: object[] = []) => ({
-    id,
-    title: `Change ${id}`,
-    state: 'OPEN',
-    source: { branch: { name: `b${id}` }, repository: { full_name: repo } },
-    destination: { branch: { name: 'main' }, repository: { full_name: repo } },
-    links: { html: { href: `https://bitbucket.org/${repo}/pull-requests/${id}` } },
-    author,
-    reviewers,
-  })
   const asked: string[] = []
   const fetch = vi.fn(async (address: string) => {
     const url = new URL(address)
     const path = url.pathname.replace('/2.0', '')
     if (path === '/user') return json(me)
-    if (path === `/pullrequests/${encodeURIComponent('{me}')}` || path === '/pullrequests/{me}')
-      return json({ values: [pull(1, 'ws/site', me)] })
-    if (path === '/repositories') return json({ values: [{ full_name: 'ws/site' }, { full_name: 'ws/api' }] })
+    if (path === '/user/workspaces') return json({ values: [{ workspace: { slug: 'ws' } }] })
+    if (path === '/workspaces/ws/pullrequests/%7Bme%7D') return json({ values: [pull(1, 'ws/site', me)] })
+    if (path === '/repositories/ws')
+      return json({
+        values: [
+          { full_name: 'ws/site', updated_on: '2026-12-01T00:00:00Z' },
+          { full_name: 'ws/api', updated_on: '2026-12-02T00:00:00Z' },
+        ],
+      })
     asked.push(`${path} ${url.searchParams.get('q')}`)
     return json({ values: path.includes('/api/') ? [pull(5, 'ws/api', { uuid: '{budi}' }, [me])] : [] })
   })
   const found = await bitbucketInvolvedPullRequests({ fetch: fetch as unknown as typeof globalThis.fetch })
-  expect(found.map((row) => [row.repository, row.remote, row.pr.number, row.pr.group])).toEqual([
+  expect(found.problems).toEqual([])
+  expect(found.rows.map((row) => [row.repository, row.remote, row.pr.number, row.pr.group])).toEqual([
     ['ws/site', 'https://bitbucket.org/ws/site.git', 1, 'mine'],
     ['ws/api', 'https://bitbucket.org/ws/api.git', 5, 'review'],
   ])
+  // The most recently changed repository first.
   expect(asked).toEqual([
-    '/repositories/ws/site/pullrequests state="OPEN" AND reviewers.uuid="{me}"',
     '/repositories/ws/api/pullrequests state="OPEN" AND reviewers.uuid="{me}"',
+    '/repositories/ws/site/pullrequests state="OPEN" AND reviewers.uuid="{me}"',
   ])
+  // Nothing goes to the addresses Bitbucket removed.
+  const paths = fetch.mock.calls.map(([address]) => new URL(address).pathname)
+  expect(paths).not.toContain('/2.0/repositories')
+  expect(paths).not.toContain('/2.0/pullrequests/%7Bme%7D')
+})
+
+const me = { uuid: '{me}', username: 'ada' }
+const pull = (id: number, repo: string, author: object, reviewers: object[] = []) => ({
+  id,
+  title: `Change ${id}`,
+  state: 'OPEN',
+  source: { branch: { name: `b${id}` }, repository: { full_name: repo } },
+  destination: { branch: { name: 'main' }, repository: { full_name: repo } },
+  links: { html: { href: `https://bitbucket.org/${repo}/pull-requests/${id}` } },
+  author,
+  reviewers,
+})
+/** The body Bitbucket sends with a 403 for a token that lacks a scope. */
+const lacksWorkspace = () =>
+  new Response(
+    JSON.stringify({
+      type: 'error',
+      error: {
+        message: 'Your credentials lack one or more required privilege scopes.',
+        detail: { required: ['read:workspace:bitbucket'], granted: ['read:pullrequest:bitbucket'] },
+      },
+    }),
+    { status: 403 },
+  )
+
+it('searches the workspaces of the repositories Ramu knows when the token may not list its own', async () => {
+  vi.stubEnv('BITBUCKET_ACCESS_TOKEN', 'bb-token')
+  const fetch = vi.fn(async (address: string) => {
+    const path = new URL(address).pathname.replace('/2.0', '')
+    if (path === '/user') return json(me)
+    if (path === '/user/workspaces') return lacksWorkspace()
+    if (path === '/workspaces/lmesh/pullrequests/%7Bme%7D') return json({ values: [pull(7, 'lmesh/app', me)] })
+    if (path === '/repositories/lmesh') return json({ values: [{ full_name: 'lmesh/app' }] })
+    if (path === '/repositories/lmesh/app/pullrequests')
+      return json({ values: [pull(8, 'lmesh/app', { uuid: '{x}' }, [me])] })
+    return json({ values: [] })
+  })
+  const found = await bitbucketInvolvedPullRequests({
+    fetch: fetch as unknown as typeof globalThis.fetch,
+    // Known twice, from a project and from a search: one workspace, read once.
+    repositories: ['lmesh/app', 'LMesh/app'],
+  })
+  expect(found.rows.map((row) => [row.repository, row.pr.number, row.pr.group])).toEqual([
+    ['lmesh/app', 7, 'mine'],
+    ['lmesh/app', 8, 'review'],
+  ])
+  expect(found.problems).toEqual([
+    { kind: 'missing-permission', host: 'bitbucket', scope: 'read:workspace:bitbucket', what: 'repositories' },
+  ])
+  const authored = fetch.mock.calls.filter(([address]) => address.includes('/pullrequests/%7Bme%7D'))
+  expect(authored).toHaveLength(1)
+})
+
+it('takes a 404 from Bitbucket for a bug to log and a read to retry, never an empty answer', async () => {
+  vi.stubEnv('BITBUCKET_ACCESS_TOKEN', 'bb-token')
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const fetch = vi.fn(async (address: string) => {
+    const path = new URL(address).pathname.replace('/2.0', '')
+    if (path === '/user') return json(me)
+    if (path === '/user/workspaces') return json({ values: [{ workspace: { slug: 'ws' } }] })
+    if (path === '/workspaces/ws/pullrequests/%7Bme%7D')
+      return new Response('{"type":"error","error":{"message":"There is no API hosted at this URL"}}', { status: 404 })
+    return json({ values: [] })
+  })
+  try {
+    const found = await bitbucketInvolvedPullRequests({ fetch: fetch as unknown as typeof globalThis.fetch })
+    expect(found.problems).toEqual([{ kind: 'unavailable', host: 'bitbucket', what: 'pull-requests' }])
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('404 for /workspaces/ws/pullrequests/%7Bme%7D'))
+  } finally {
+    logged.mockRestore()
+  }
+})
+
+it('lists repositories to clone per workspace, from those Ramu knows when the token may not list workspaces', async () => {
+  vi.stubEnv('BITBUCKET_ACCESS_TOKEN', 'bb-token')
+  const repository = (name: string, updated: string) => ({
+    full_name: name,
+    is_private: true,
+    updated_on: updated,
+    links: { clone: [{ name: 'https', href: `https://x@bitbucket.org/${name}.git` }] },
+  })
+  const fetch = vi.fn(async (address: string) => {
+    const url = new URL(address)
+    const path = url.pathname.replace('/2.0', '')
+    if (path === '/user/workspaces') return lacksWorkspace()
+    if (path === '/repositories/lmesh') {
+      expect(url.searchParams.get('role')).toBe('member')
+      return json({
+        values: [repository('lmesh/app', '2026-12-01T00:00:00Z'), repository('lmesh/web', '2026-12-05T00:00:00Z')],
+      })
+    }
+    return new Response('', { status: 404 })
+  })
+  vi.stubGlobal('fetch', fetch)
+  await bitbucketInvolvedPullRequests({ repositories: ['lmesh/app'] }).catch(() => undefined)
+  const found = await searchRepositories('')
+  expect(found.map((repo) => [repo.fullName, repo.cloneUrl])).toEqual([
+    ['lmesh/web', 'https://bitbucket.org/lmesh/web.git'],
+    ['lmesh/app', 'https://bitbucket.org/lmesh/app.git'],
+  ])
+})
+
+it('says what the token lacks when no workspace can be searched for repositories to clone', async () => {
+  vi.stubEnv('BITBUCKET_ACCESS_TOKEN', 'bb-token')
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => lacksWorkspace()),
+  )
+  await expect(searchRepositories('')).rejects.toThrow(/read:workspace/)
 })
 
 it('is empty when Bitbucket is not connected', async () => {
   vi.stubEnv('BITBUCKET_ACCESS_TOKEN', '')
   vi.stubEnv('BITBUCKET_EMAIL', '')
   const fetch = vi.fn()
-  expect(await bitbucketInvolvedPullRequests({ fetch: fetch as unknown as typeof globalThis.fetch })).toEqual([])
+  expect(await bitbucketInvolvedPullRequests({ fetch: fetch as unknown as typeof globalThis.fetch })).toEqual({
+    rows: [],
+    problems: [],
+  })
   expect(fetch).not.toHaveBeenCalled()
 })
 
@@ -190,8 +311,9 @@ it('enriches reviewed outside Bitbucket PRs with post-review activity and reuses
     const url = new URL(address)
     const path = url.pathname.replace('/2.0', '')
     if (path === '/user') return json(me)
-    if (path === '/pullrequests/%7Bme%7D' || path === '/pullrequests/{me}') return json({ values: [] })
-    if (path === '/repositories') return json({ values: [{ full_name: 'ws/bop' }] })
+    if (path === '/user/workspaces') return json({ values: [{ workspace: { slug: 'ws' } }] })
+    if (path === '/workspaces/ws/pullrequests/%7Bme%7D') return json({ values: [] })
+    if (path === '/repositories/ws') return json({ values: [{ full_name: 'ws/bop' }] })
     if (path === '/repositories/ws/bop/pullrequests') return json({ values: [pull] })
     if (path === '/repositories/ws/bop/pullrequests/94/activity') {
       activityReads++
@@ -201,7 +323,7 @@ it('enriches reviewed outside Bitbucket PRs with post-review activity and reuses
     return json({ values: [] })
   })
   const first = await bitbucketInvolvedPullRequests({ fetch: fetch as unknown as typeof globalThis.fetch })
-  expect(first[0]?.pr.viewerReview).toEqual({
+  expect(first.rows[0]?.pr.viewerReview).toEqual({
     verdict: 'approve',
     current: true,
     reviewedAt: Date.parse('2026-12-10T09:00:00Z'),

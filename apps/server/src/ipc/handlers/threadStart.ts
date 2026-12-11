@@ -161,7 +161,13 @@ export function registerThreadStartHandlers(table: MethodTable, changed: () => v
         const quick = await read(false)
         if (quick.existing) return { existing: quick.existing.taskId }
         if (!quick.checkout) throw new Error('This pull request comes from a fork that cannot be checked out here.')
-        const start: unknown[] = [quick.prompt, settings, [], []]
+        // Ramu writes this first message from the pull request, so it shows as Ramu's and not as the person's words.
+        const from = {
+          kind: 'ramu',
+          title: purpose === 'review' ? 'Review the pull request {0}' : 'Work on the pull request {0}',
+          values: { 0: quick.title },
+        }
+        const start: unknown[] = [quick.prompt, settings, [], [], from]
         part('agent.start').args.parse(['task', ...start])
         const input = { projectId, title: quick.title, mode: 'worktree' as const, checkout: quick.checkout }
         const task = await create(input, undefined, start)
