@@ -126,6 +126,11 @@ export interface HostRoom extends RoomCounts {
   used: number
   limit: number
   automatic: boolean
+  /**
+   * How many of the agents at work the person started themselves or pushed through with Start now: those never wait
+   * for room, so they are why more can run than the limit. Absent from a host that does not report it.
+   */
+  startedByPerson?: number
   waiting: { taskId: string; title: string; position: number; why: 'agents' | 'memory' | 'processor' | 'disk' }[]
 }
 
@@ -148,6 +153,35 @@ export function roomBreakdown(
     devices: room.devices,
     heavy: room.heavyCommands / 2,
     servers: room.servers / 2,
+  }
+}
+
+/**
+ * The room meter's headline and the line under it, as copy keys with their values. While more runs than the limit it
+ * says how many agents run, the limit and how many of them the person started, since a bare "8.5 of 3" reads as the
+ * limit not working.
+ */
+export function roomSummary(room: Pick<HostRoom, 'used' | 'limit' | 'agents' | 'automatic' | 'startedByPerson'>): {
+  headline: string
+  note: string
+  values: Record<number, string | number>
+  over: boolean
+} {
+  const values = { 0: Math.round(room.used * 10) / 10, 1: room.limit, 2: room.agents, 3: room.startedByPerson ?? 0 }
+  const chosen = room.automatic ? 'The host sets this limit from its memory, cores and load.' : 'You chose this limit.'
+  if (room.used <= room.limit) return { headline: '{0} of {1}', note: chosen, values, over: false }
+  if (room.agents > room.limit && values[3] > 0)
+    return {
+      headline: '{2} agents running · limit {1} · {3} you started yourself',
+      note: 'Threads you start yourself or push with Start now start right away. Threads agents start wait for room.',
+      values,
+      over: true,
+    }
+  return {
+    headline: '{0} in use · limit {1}',
+    note: 'More is running than the limit allows, so threads agents start wait until there is room.',
+    values,
+    over: true,
   }
 }
 
@@ -712,6 +746,7 @@ export function resourceReport(input: ResourceReportInput) {
             used: room.used,
             limit: room.limit,
             automatic: room.automatic,
+            ...(room.startedByPerson !== undefined ? { startedByPerson: room.startedByPerson } : {}),
             takenBy: {
               agents: room.agents,
               testDevices: room.devices,

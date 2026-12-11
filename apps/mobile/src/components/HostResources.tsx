@@ -13,6 +13,7 @@ import {
   resourceThreadName,
   ROOM_WAIT_REASONS,
   roomBreakdown,
+  roomSummary,
   stopItemCall,
   stopThreadResources,
   threadActivity,
@@ -335,17 +336,14 @@ function RoomMeter({
   const store = useStore()
   const [startingId, setStartingId] = useState<string | null>(null)
   const breakdown = roomBreakdown(room)
+  const summary = roomSummary(room)
   return (
     <View style={{ gap: space.s }}>
       <Meter
         title={say('Room for agents')}
-        headline={say('{0} of {1}', { 0: breakdown.used, 1: room.limit })}
+        headline={say(summary.headline, summary.values)}
         warning={room.waiting.length ? say('{0} waiting', { 0: room.waiting.length }) : undefined}
-        note={
-          room.automatic
-            ? say('The host sets this limit from its memory, cores and load.')
-            : say('You chose this limit.')
-        }
+        note={say(summary.note)}
         total={breakdown.total}
         parts={[
           {

@@ -26,6 +26,7 @@ import {
   resourceThreadName,
   ROOM_WAIT_REASONS,
   roomBreakdown,
+  roomSummary,
   stopItemCall,
   stopThreadResources,
   threadActivity,
@@ -218,16 +219,15 @@ function ResourceMeter({
  */
 function RoomMeter({ hostId, room, tasks }: { hostId: string; room: HostRoom; tasks: readonly Task[] }) {
   const breakdown = roomBreakdown(room)
+  const summary = roomSummary(room)
   return (
     <div className="flex flex-col gap-1.5">
       <ResourceMeter
         icon={<Layers />}
         title={t('Room for agents')}
         total={breakdown.total}
-        headline={t('{0} of {1}', { 0: breakdown.used, 1: room.limit })}
-        note={
-          room.automatic ? t('The host sets this limit from its memory, cores and load.') : t('You chose this limit.')
-        }
+        headline={t(summary.headline, summary.values)}
+        note={t(summary.note)}
         {...(room.waiting.length ? { warning: t('{0} waiting', { 0: room.waiting.length }) } : {})}
         parts={[
           {

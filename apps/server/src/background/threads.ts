@@ -440,7 +440,7 @@ interface HeldMessage {
 }
 
 const WAITING_FOR_ROOM =
-  'Its start waits for room on this host, which is busy: its agent starts by itself when there is room (a line here says when), or when the person chooses Start now on its card. thread_message reaches it with its brief; do not start it again or check on it.'
+  'Its start waits for room on this host, which runs as many agents as it may or is busy: its agent starts by itself when there is room (a line here says when), or when the person chooses Start now on its card or row. Tell the person it is waiting and its place in line. thread_message reaches it with its brief; do not start it again or check on it.'
 
 /** Why Ramu picked a started thread's model, and the model and effort it starts on, for its row on the card. */
 const routed = (entry: Planned, settings: AgentSettings) => {
@@ -591,7 +591,7 @@ const ARCHIVE_DESCRIPTION = `Archive a thread, as the sidebar's Archive does: it
 interface RoomStart {
   args: unknown[]
   goal: Pick<Planned, 'goal' | 'readOnly' | 'projectId' | 'checkWith' | 'quickCheck'>
-  /** A turn answering the person asked for it: it goes ahead of unattended work and only low memory holds it. */
+  /** A turn answering the person asked for it: it waits for room like any start, ahead of unattended work. */
   requested?: true
   /** Started after another thread: waits while that thread works, then catches up with its branch's latest commit. */
   after?: { taskId: string; ref: string }
@@ -861,7 +861,7 @@ export class ThreadService {
         taskId,
         (admitted) => this.launchWaiting(taskId, admitted),
         () => this.wantsRoom(taskId),
-        waiting.requested ? 'requested' : 'unattended',
+        waiting.requested ? 'delegated' : 'unattended',
         waiting.order,
       )
     )
@@ -4929,7 +4929,7 @@ With continue (the default), a thread with no project moves into this project wh
           continue
         }
         const valid = () => this.wantsRoom(task.id)
-        const kind = options.requested ? 'requested' : 'unattended'
+        const kind = options.requested ? 'delegated' : 'unattended'
         if (options.room === 'wait') await this.admission?.wait(task.id, undefined, valid, kind)
         if (
           options.room === 'later' &&
@@ -5101,8 +5101,9 @@ With continue (the default), a thread with no project moves into this project wh
 
   /**
    * Whether the caller's turn running now answers a message the person wrote in the last half hour: what it starts is
-   * the person's own request, which neither the agent limit nor a busy processor holds. A turn nobody started in that
-   * moment (a goal continuation, a report, a routine, the brief a thread or routine was started with) waits its turn.
+   * the person's own request, which waits for room ahead of unattended work and is not held by a busy processor. A turn
+   * nobody started in that moment (a goal continuation, a report, a routine, the brief a thread or routine was started
+   * with) starts unattended work.
    */
   private answersPerson(sessionId: string, taskId: string): boolean {
     const message = this.agents.personMessageThisTurn(sessionId, Date.now() - PERSON_TURN_MS)

@@ -31,7 +31,7 @@ import { currentBranch, git } from './workspace/git'
 import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
 import { ResourceService } from './background/resources'
 import { eventWrites } from './agent/eventWrites'
-import { AdmissionQueue, agentsAtWork } from './background/admission'
+import { AdmissionQueue, threadsAtWork } from './background/admission'
 import { CommandQueue } from './background/commandQueue'
 import { automaticHeavyLimit, heavyCommand, longRunningCommand } from '@ramu/shared/heavyCommands'
 import { desktopAppOf } from './background/appUpdates'
@@ -1246,6 +1246,7 @@ const resources: ResourceService = new ResourceService({
       used: roomInUse(counts),
       limit: agentLimit(),
       automatic: chosenAgentLimit() === undefined,
+      startedByPerson: admission.startedByPerson(workingThreads()),
       waiting: admission.queued().flatMap((taskId) => {
         const wait = admission.waitOf(taskId)
         if (!wait) return []
@@ -1294,8 +1295,9 @@ const resources: ResourceService = new ResourceService({
  * test devices count like agents, since each holds as much memory; dev servers count through the memory and load they
  * use.
  */
+const workingThreads = () => threadsAtWork(agents.atWork(), (taskId) => isConversationThread(db, taskId))
 const roomCounts = (): RoomCounts => ({
-  agents: agentsAtWork(agents.atWork(), (taskId) => isConversationThread(db, taskId)),
+  agents: workingThreads().length,
   devices: new Set(testDevices.processes().map((device) => device.id)).size,
   heavyCommands: commandQueue.runningCount(),
   // Heavy ones are already counted by the queue; what never ends holds its room until it is stopped.
@@ -1376,6 +1378,7 @@ const admission: AdmissionQueue = new AdmissionQueue(
     limit: agentLimit,
     loadPerCore: () => resources.busyLoadPerCore(),
     makeRoom: () => void resources.makeRoom(),
+    working: workingThreads,
   },
   () => send('workspace:changed', {}),
 )

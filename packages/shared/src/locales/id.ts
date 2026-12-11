@@ -11151,4 +11151,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Working it out': 'Lagi menimbang',
   'Reasoned for {0}': 'Menimbang selama {0}',
   'Don’t pair': 'Jangan pasangkan',
+  '{2} agents running · limit {1} · {3} you started yourself':
+    '{2} agen berjalan · batas {1} · {3} Anda mulai sendiri',
+  '{0} in use · limit {1}': '{0} terpakai · batas {1}',
+  'Threads you start yourself or push with Start now start right away. Threads agents start wait for room.':
+    'Thread yang Anda mulai sendiri atau dorong dengan Mulai sekarang langsung berjalan. Thread yang dimulai agen menunggu tempat.',
+  'More is running than the limit allows, so threads agents start wait until there is room.':
+    'Yang berjalan melebihi batas, jadi thread yang dimulai agen menunggu sampai ada tempat.',
 }

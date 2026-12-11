@@ -1,8 +1,10 @@
+import { translate } from '../src/i18n'
 import { expect, it } from 'vitest'
 import {
   agentSafeName,
   roomNeeded,
   roomBreakdown,
+  roomSummary,
   ROOM_WAIT_REASONS,
   heaviestThreads,
   nextCpuLoad,
@@ -429,4 +431,26 @@ it('scales room usage for a meter and maps every wait reason to copy', () => {
     }).total,
   ).toBe(5)
   expect(Object.keys(ROOM_WAIT_REASONS).sort()).toEqual(['agents', 'disk', 'memory', 'processor'])
+})
+
+it('says why more runs than the limit instead of a bare figure', () => {
+  const say = (room: Parameters<typeof roomSummary>[0]) => {
+    const summary = roomSummary(room)
+    return [translate('en', summary.headline, summary.values), summary.note, summary.over]
+  }
+  // Within the limit: the plain figure and where the limit comes from.
+  expect(say({ used: 2.5, limit: 3, agents: 2, automatic: false, startedByPerson: 2 })).toEqual([
+    '2.5 of 3',
+    'You chose this limit.',
+    false,
+  ])
+  // Eight agents on a host that allows three, five of them the person's own.
+  expect(say({ used: 8.5, limit: 3, agents: 8, automatic: false, startedByPerson: 5 })).toEqual([
+    '8 agents running · limit 3 · 5 you started yourself',
+    'Threads you start yourself or push with Start now start right away. Threads agents start wait for room.',
+    true,
+  ])
+  // Over through builds and dev servers, or on a host that does not say who started what.
+  expect(say({ used: 3.5, limit: 3, agents: 3, automatic: true, startedByPerson: 3 })[0]).toBe('3.5 in use · limit 3')
+  expect(say({ used: 5, limit: 3, agents: 5, automatic: true })[0]).toBe('5 in use · limit 3')
 })

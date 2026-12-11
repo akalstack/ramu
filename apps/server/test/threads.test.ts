@@ -566,24 +566,33 @@ describe('starts the person asked for', () => {
     return admission
   }
 
-  it('starts a thread at once when the caller’s turn answers the person’s latest message, however busy the host', async () => {
-    const admission = full()
+  it('starts a thread the person just asked for past a busy processor, and makes it wait at the agent limit with its place', async () => {
+    // Three agents at work on a host that allows four, and the processor saturated: room for one more.
+    const admission = new AdmissionQueue({
+      pressure: () => ({ memory: false, cpu: true }),
+      running: () => 3,
+      limit: () => 4,
+    })
+    service.admission = admission
     await callerIn(api)
     personTurn = { seq: 3, first: false }
     const out = await tools('caller').call('thread_start', {
-      threads: [{ prompt: 'Fix the waiting for room feature' }],
+      threads: [{ prompt: 'Fix the waiting for room feature' }, { prompt: 'Explain the resources panel' }],
     })
     expect(out.started[0].note).toBeUndefined()
-    expect(calls).toContain('agent.start')
-    expect(admission.queued()).toEqual([])
+    expect(calls.filter((call) => call === 'agent.start')).toHaveLength(1)
+    // The second one is told to the caller as waiting, with its place in line and why.
+    expect(admission.queued()).toEqual([out.started[1].threadId])
+    expect(out.started[1].note).toContain('Tell the person it is waiting and its place in line')
+    expect(out.started[1].note).toContain('1st in line, because 4 of 4 agents already run here')
     admission.stop()
   })
 
-  it('holds a requested thread only while memory is low, ahead of unattended work, and says when it started', async () => {
+  it('holds a requested thread while memory is low, ahead of unattended work, and says when it started', async () => {
     let memory = true
     const admission = new AdmissionQueue({
       pressure: () => ({ memory, cpu: true }),
-      running: () => 4,
+      running: () => 3,
       limit: () => 4,
     })
     service.admission = admission
@@ -621,7 +630,13 @@ describe('starts the person asked for', () => {
   })
 
   it('holds starts from the brief a thread was started with, which nobody wrote just now', async () => {
-    const admission = full()
+    // A saturated processor with room for more agents: it holds unattended work, not what the person just asked for.
+    const admission = new AdmissionQueue({
+      pressure: () => ({ memory: false, cpu: true }),
+      running: () => 1,
+      limit: () => 4,
+    })
+    service.admission = admission
     const { task } = await callerIn(api)
     db.prepare(
       'INSERT INTO thread_links (id, group_id, source_task_id, source_session_id, target_task_id, depth, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
