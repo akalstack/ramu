@@ -38,6 +38,9 @@ export function StatusGlyph({
       style={{ width: size, height: size }}
       {...(name ? { role: 'img', 'aria-label': name, title: name } : { 'aria-hidden': true })}
     >
+      {/* The halo is an HTML element under the drawing, not an SVG circle: Chromium runs its transform and opacity on
+          the compositor, where an SVG child's animation repaints the window every frame while any thread works. */}
+      {status === 'running' ? <span className="status-glyph-pulse" data-goal={goal ? '' : undefined} /> : null}
       {/* Its size inline: rows' and buttons' icon rules would otherwise size every svg to 16px, which overflows the box and
           draws the glyph below the centre of its row. */}
       <svg
@@ -51,15 +54,11 @@ export function StatusGlyph({
         {status === 'running' && goal ? (
           <>
             <circle cx="7" cy="7" r="6" fill="none" stroke="var(--run)" strokeWidth="1.4" />
-            <circle className="status-glyph-pulse" cx="7" cy="7" r="4" fill="var(--run)" />
             <circle cx="7" cy="7" r="2.2" fill="var(--run)" />
           </>
         ) : status === 'running' ? (
-          <>
-            {/* A steady violet dot that breathes, not a spinner: a thread at work is alive, not loading. */}
-            <circle className="status-glyph-pulse" cx="7" cy="7" r="6" fill="var(--run)" />
-            <circle cx="7" cy="7" r="3.6" fill="var(--run)" />
-          </>
+          // A steady violet dot that breathes, not a spinner: a thread at work is alive, not loading.
+          <circle cx="7" cy="7" r="3.6" fill="var(--run)" />
         ) : status === 'needs-you' ? (
           <>
             <circle cx="7" cy="7" r="7" fill="var(--need-wash)" />

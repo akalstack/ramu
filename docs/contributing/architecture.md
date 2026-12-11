@@ -166,5 +166,19 @@ Teach `packages/shared/src/deployActions.ts` the platform CLI's preview and prod
 
 - `pnpm check` runs Prettier, ESLint (`eslint.config.mjs`), [knip](https://knip.dev) (`knip.json`, unused files, exports and dependencies), typechecks, unit tests, release-script tests and the build. CI runs it on macOS and Linux. While working, run the scoped checks for the package you touched (`pnpm --filter @ramu/web test`, `typecheck`).
 - `pnpm test:desktop-smoke`: the one desktop startup check, with simulated providers and an isolated profile. Run it after `pnpm build` (under `xvfb-run` on Linux). CI also runs it against packaged builds ([Packaging](packaging.md#test-a-packaged-build)).
+- `pnpm perf:check`: the one performance check, after `pnpm build` on macOS. See [Performance budgets](#performance-budgets).
 - Server tests are in `apps/server/test`, mirroring `src` by file name.
 - Provider install, login and update flows only run against live providers; validate changes there with the real CLIs.
+
+### Performance budgets
+
+[`scripts/perf/budgets.json`](../../scripts/perf/budgets.json) holds what Ramu must stay within on a 16 GB Mac:
+
+- idle CPU under 2% for the desktop app and its service together;
+- under 1.5 GB resident memory for both with five threads open;
+- a thread opens (click to transcript painted) in under 100 ms at the 95th percentile;
+- while three threads stream, a key press reaches the screen in under 50 ms at the 95th percentile, and no task in the window runs over 100 ms.
+
+`pnpm perf:check` starts the built app on a throwaway profile with the test agent streaming (`RAMU_FAKE_AGENT=1`, no model usage) and reads five loads in under two minutes: idle, one thread streaming, a phone-like socket client following it, three streaming while it types in the composer, and five streaming while it switches threads. It fails when a reading passes its budget by more than the file's `checkHeadroom` factor, and writes every reading to `output/perf/check.json`. CI runs it on macOS after the desktop smoke test; it takes too long for Deliver's checks.
+
+For a fuller reading, `node scripts/perf/perf.mjs --baseline --visible --calm 120` reads each load for 30 to 60 seconds with the window on screen, after waiting up to two minutes for the host to go quiet. `--profile` also saves a CPU profile of the window, the main process and the service for each load, to open in Chrome DevTools' Performance panel; profiling slows the app, so read budgets from a run without it. Run one measurement at a time: other work on the host is part of what it reads.

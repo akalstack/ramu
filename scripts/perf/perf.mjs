@@ -1,0 +1,472 @@
+/* global document, window, requestAnimationFrame */
+// Measures the built desktop app against scripts/perf/budgets.json under the loads a person puts on it: idle, one
+// thread streaming, a phone following one thread, three threads streaming while they type, and five streaming while
+// they switch threads. The test agent (RAMU_FAKE_AGENT=1) streams, so no model usage is spent.
+//
+//   pnpm build && pnpm perf:check                        short run; fails above a budget times its headroom
+//   node scripts/perf/perf.mjs --baseline --visible       full-length run with the window on screen
+//   node scripts/perf/perf.mjs --baseline --out output/perf --label before
+//
+// It starts the app on a profile it creates and removes, never the installed one. Run it alone: other work on the
+// host is part of what it reads.
+import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { cpus, loadavg, tmpdir, totalmem } from 'node:os'
+import { join, resolve } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { _electron as electron } from 'playwright-core'
+import { hostSubscription } from '../../apps/mobile/src/runtime/hostSubscription.ts'
+import { connect, inspectProcess, percentile, reading, round, usageBetween } from './lib.mjs'
+
+const root = resolve(import.meta.dirname, '../..')
+const argv = process.argv.slice(2)
+const flag = (name) => argv.includes(`--${name}`)
+const value = (name, fallback) => {
+  const index = argv.indexOf(`--${name}`)
+  return index >= 0 && argv[index + 1] ? argv[index + 1] : fallback
+}
+const baseline = flag('baseline')
+const label = value('label', baseline ? 'baseline' : 'check')
+const out = resolve(value('out', join(root, 'output/perf')))
+const budgets = JSON.parse(readFileSync(join(import.meta.dirname, 'budgets.json'), 'utf8'))
+// Seconds each load is read for: the baseline's are long enough to average out, the check's short enough to gate.
+const span = baseline
+  ? { settle: 20, idle: 60, stream: 30, seed: 10 }
+  : { settle: 25, idle: Number(value('idle', 15)), stream: 10, seed: 4 }
+
+// Other work on the host is part of every reading: with --calm <seconds>, wait that long at most for the load average to
+// fall under half the cores before starting.
+const calmLoad = cpus().length / 2
+const calmBy = Date.now() + Number(value('calm', 0)) * 1000
+while (loadavg()[0] > calmLoad && Date.now() < calmBy) await delay(5000)
+
+const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ramu-perf-')))
+const profile = join(dir, 'profile')
+const repo = join(dir, 'repo')
+const socketPath = join(
+  tmpdir(),
+  `ramu-${process.getuid()}-${createHash('sha256').update(profile).digest('hex').slice(0, 20)}.sock`,
+)
+mkdirSync(repo, { recursive: true })
+writeFileSync(join(repo, 'README.md'), '# Perf\n')
+for (const git of [
+  ['init', '-q', '-b', 'main'],
+  ['add', '.'],
+  ['-c', 'user.name=perf', '-c', 'user.email=perf@example.com', 'commit', '-q', '-m', 'init'],
+])
+  execFileSync('git', git, { cwd: repo })
+
+const env = {
+  ...process.env,
+  RAMU_USER_DATA: profile,
+  RAMU_WORKTREES: join(dir, 'worktrees'),
+  RAMU_FAKE_AGENT: '1',
+  RAMU_E2E_HEADLESS: '1',
+}
+delete env.ELECTRON_RENDERER_URL
+delete env.ELECTRON_RUN_AS_NODE
+
+const log = (line) => console.error(`[perf ${((performance.now() - started) / 1000).toFixed(0)}s] ${line}`)
+const started = performance.now()
+const result = {
+  label,
+  mode: baseline ? 'baseline' : 'check',
+  host: {
+    memoryGb: round(totalmem() / 1024 ** 3),
+    load1AtStart: round(loadavg()[0]),
+    swapUsedMb: (() => {
+      try {
+        return Number(/used = ([\d.]+)M/.exec(execFileSync('sysctl', ['-n', 'vm.swapusage'], { encoding: 'utf8' }))[1])
+      } catch {
+        return null
+      }
+    })(),
+  },
+  phases: {},
+}
+
+let app
+let page
+let host
+let phone
+let servicePid
+let serviceInspector
+const errors = []
+let appLog = ''
+try {
+  app = await electron.launch({
+    ...(env.RAMU_PACKAGED_EXECUTABLE
+      ? { executablePath: env.RAMU_PACKAGED_EXECUTABLE, args: [] }
+      : { args: [join(root, 'apps/desktop')] }),
+    cwd: join(root, 'apps/desktop'),
+    env,
+    timeout: 30_000,
+  })
+  const electronPid = app.process().pid
+  for (const stream of [app.process().stdout, app.process().stderr])
+    stream?.on('data', (chunk) => (appLog = (appLog + chunk.toString()).slice(-8000)))
+  app.process().on('exit', (code, signal) => (appLog += `\nThe desktop app exited: ${code ?? signal}`))
+  page = await app.firstWindow({ timeout: 15_000 })
+  page.on('pageerror', (error) => errors.push(error.message))
+  // macOS ends an app with no Dock icon about 30 seconds after it starts, and the test mode hides it.
+  await app.evaluate(({ app }) => app.dock?.show())
+  await page.waitForSelector('nav.app-sidebar .sidebar-place[data-place="needs-you"]', { timeout: 30_000 })
+  // A window that was never shown keeps the GPU process drawing at idle, which a person's window does not, so it is
+  // shown without focus. Unless --visible asks to watch, it is see-through and lets clicks pass, so a run stays out of
+  // the way of whoever uses the computer.
+  await app.evaluate(({ BrowserWindow }, visible) => {
+    const window = BrowserWindow.getAllWindows()[0]
+    window?.setSize(1400, 900)
+    if (!visible) {
+      window?.setOpacity(0)
+      window?.setIgnoreMouseEvents(true)
+    }
+    window?.showInactive()
+  }, flag('visible'))
+  host = await connect(socketPath)
+  servicePid = (await host.invoke('background.status')).pid
+  // The main process's own loop, as the service reads its own.
+  await app.evaluate(() => {
+    const { monitorEventLoopDelay } = process.getBuiltinModule('node:perf_hooks')
+    globalThis.perfLoop = monitorEventLoopDelay({ resolution: 10 })
+    globalThis.perfLoop.enable()
+  })
+  const mainLoop = () =>
+    app.evaluate(() => {
+      const loop = globalThis.perfLoop
+      const value = { p99Ms: loop.percentile(99) / 1e6, maxMs: loop.max / 1e6 }
+      loop.reset()
+      return value
+    })
+  // The window's own frames: long tasks, and how long input waits for the next paint.
+  await page.evaluate(() => {
+    window.perf = { longTasks: [], inputs: [] }
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) window.perf.longTasks.push(entry.duration)
+    }).observe({ type: 'longtask' })
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        const pressed = event.timeStamp
+        requestAnimationFrame(() => setTimeout(() => window.perf.inputs.push(performance.now() - pressed)))
+      },
+      true,
+    )
+  })
+  // The long-task reading is only worth its zero if a task it must see shows up.
+  result.longTaskProbeMs = await page.evaluate(
+    () =>
+      new Promise((done) => {
+        setTimeout(() => {
+          const began = performance.now()
+          while (performance.now() - began < 120);
+          setTimeout(() => done(Math.max(0, ...window.perf.longTasks)), 200)
+        })
+      }),
+  )
+  if (!(result.longTaskProbeMs >= 100))
+    throw new Error(`The window did not report a 120 ms task (${result.longTaskProbeMs})`)
+
+  serviceInspector = flag('profile') ? await inspectProcess(servicePid) : null
+  if (flag('profile') && !serviceInspector) log('the service opened no inspector; profiling the windows only')
+  await serviceInspector?.send('Profiler.enable')
+  const { project } = await host.invoke('projects.addFolder', repo)
+  const threads = []
+  for (let n = 1; n <= 5; n += 1)
+    threads.push(await host.invoke('tasks.create', { projectId: project.id, title: `Perf ${n}`, mode: 'current' }))
+  const states = async () =>
+    new Map((await host.invoke('tasks.list')).map((task) => [task.id, task.executionState ?? task.state]))
+  const settled = async (limitSeconds = 60) => {
+    for (let waited = 0; waited < limitSeconds * 2; waited += 1) {
+      const now = await states()
+      if (threads.every((thread) => !['running', 'starting'].includes(now.get(thread.id)))) return
+      await delay(500)
+    }
+    throw new Error('Threads were still running after the load ended')
+  }
+  const stream = (count, seconds, rate = 30) =>
+    Promise.all(
+      threads
+        .slice(0, count)
+        .map((thread) => host.invoke('agent.start', thread.id, `[stream secs=${seconds} rate=${rate}] perf load`)),
+    )
+  // Each thread gets a transcript to open: a few minutes of a real reply's length, streamed fast.
+  log('seeding transcripts')
+  await stream(5, span.seed, 200)
+  await settled()
+  await page.waitForSelector('nav.app-sidebar [data-task-row]', { timeout: 15_000 })
+  log('settling')
+  await delay(span.settle * 1000)
+
+  /** Reads one load: CPU and memory per process, both loops, service call latency and, with a phone, its socket. */
+  async function phase(name, seconds, during = async () => {}) {
+    log(`${name} for ${seconds}s`)
+    await mainLoop()
+    await page.evaluate(() => {
+      window.perf.longTasks = []
+      window.perf.inputs = []
+    })
+    const phoneBefore = phone ? { ...phone.counts, channels: { ...phone.counts.channels } } : null
+    const before = reading(electronPid, servicePid)
+    const calls = []
+    let calling = true
+    const pinging = (async () => {
+      while (calling) {
+        const began = performance.now()
+        await host.invoke('background.status')
+        calls.push(performance.now() - began)
+        await delay(500)
+      }
+    })()
+    // --profile keeps a CPU profile of the window for each load, to open in DevTools' Performance panel.
+    const cdp = flag('profile') ? await app.context().newCDPSession(page) : null
+    if (cdp) {
+      await cdp.send('Profiler.enable')
+      await cdp.send('Profiler.start')
+      // The main process too, through its own inspector.
+      await app.evaluate(() => {
+        const { Session } = process.getBuiltinModule('node:inspector')
+        globalThis.perfProfiler = new Session()
+        globalThis.perfProfiler.connect()
+        globalThis.perfProfiler.post('Profiler.enable')
+        globalThis.perfProfiler.post('Profiler.start')
+      })
+      await serviceInspector?.send('Profiler.start')
+    }
+    const work = during()
+    await delay((seconds * 1000) / 2)
+    // What keeps the window painting: every running animation halfway through the load, by name and element.
+    const animations = await page.evaluate(() =>
+      document
+        .getAnimations()
+        .filter((animation) => animation.playState === 'running')
+        .map((animation) => {
+          const target = animation.effect?.target
+          const name = animation.animationName ?? animation.transitionProperty ?? animation.id ?? 'script'
+          const where = target ? `${target.tagName.toLowerCase()}.${[...target.classList].slice(0, 3).join('.')}` : ''
+          return `${name} ${where}`
+        }),
+    )
+    await delay((seconds * 1000) / 2)
+    const extra = await work
+    if (cdp) {
+      const { profile: cpu } = await cdp.send('Profiler.stop')
+      mkdirSync(out, { recursive: true })
+      writeFileSync(join(out, `${label}-${name}.cpuprofile`), JSON.stringify(cpu))
+      await cdp.detach()
+      const main = await app.evaluate(
+        () =>
+          new Promise((done) =>
+            globalThis.perfProfiler.post('Profiler.stop', (_error, value) => {
+              globalThis.perfProfiler.disconnect()
+              done(JSON.stringify(value.profile))
+            }),
+          ),
+      )
+      writeFileSync(join(out, `${label}-${name}-main.cpuprofile`), main)
+      const service = await serviceInspector?.send('Profiler.stop')
+      if (service) writeFileSync(join(out, `${label}-${name}-service.cpuprofile`), JSON.stringify(service.profile))
+    }
+    calling = false
+    await pinging
+    const after = reading(electronPid, servicePid)
+    const usage = usageBetween(before, after)
+    const window = await page.evaluate(() => ({
+      longTaskMaxMs: Math.max(0, ...window.perf.longTasks),
+      longTasks: window.perf.longTasks.length,
+      heapMb: Math.round(performance.memory.usedJSHeapSize / 1024 / 1024),
+    }))
+    const snapshot = await host.invoke('resources.snapshot').catch(() => null)
+    result.phases[name] = {
+      ...usage,
+      mainLoop: await mainLoop().then((loop) => ({ p99Ms: round(loop.p99Ms), maxMs: round(loop.maxMs) })),
+      serviceLoop: snapshot?.responsiveness ?? null,
+      load1: round(loadavg()[0]),
+      serviceCallP50Ms: round(percentile(calls, 0.5)),
+      serviceCallP99Ms: round(percentile(calls, 0.99)),
+      renderer: { longTaskMaxMs: round(window.longTaskMaxMs), longTasks: window.longTasks, heapMb: window.heapMb },
+      animations: Object.entries(
+        animations.reduce((counts, name) => ({ ...counts, [name]: (counts[name] ?? 0) + 1 }), {}),
+      ).map(([name, count]) => (count > 1 ? `${name} x${count}` : name)),
+      ...(phoneBefore
+        ? {
+            phone: {
+              messagesPerSecond: round((phone.counts.frames - phoneBefore.frames) / usage.seconds),
+              kbPerSecond: round((phone.counts.bytes - phoneBefore.bytes) / 1024 / usage.seconds),
+              byChannel: Object.fromEntries(
+                Object.entries(phone.counts.channels)
+                  .map(([name, count]) => [name, count - (phoneBefore.channels[name] ?? 0)])
+                  .filter(([, count]) => count > 0),
+              ),
+            },
+          }
+        : {}),
+      ...(extra ?? {}),
+    }
+    log(JSON.stringify(result.phases[name]))
+  }
+
+  await phase('idle', span.idle)
+
+  await phase('stream1', span.stream, () => stream(1, span.stream + 2).then(() => undefined))
+  await settled()
+
+  // The phone follows one thread's transcript in full, by the agent session that streams it, as its thread screen does;
+  // every other thread arrives in brief.
+  phone = await connect(socketPath, hostSubscription([]))
+  await phase('phone', span.stream, async () => {
+    await stream(1, span.stream + 2)
+    const sessions = await host.invoke('agent.list', threads[0].id)
+    const session = sessions.find((each) => ['running', 'starting'].includes(each.state)) ?? sessions.at(-1)
+    await phone.subscribe(hostSubscription([{ channels: ['agent:event'], keys: { 'agent:event': [session.id] } }]))
+  })
+  await settled()
+  phone.close()
+  phone = null
+
+  // Typing in the open thread's composer while three threads stream.
+  const row = (thread) => page.locator(`nav.app-sidebar [data-task-row][data-task-id="${thread.id}"]`)
+  await row(threads[0]).click()
+  const composer = page.locator('section.task-pane[data-panel-visible] [data-composer-input]')
+  await composer.waitFor({ timeout: 15_000 })
+  await phase('stream3Typing', span.stream, async () => {
+    await stream(3, span.stream + 2)
+    await delay(1000)
+    await page.evaluate(() => {
+      window.perf.longTasks = []
+      window.perf.inputs = []
+    })
+    await composer.click()
+    const text = 'Check the session refresh path and keep the retry once. '
+    const ends = Date.now() + (span.stream - 2) * 1000
+    while (Date.now() < ends) await composer.pressSequentially(text.slice(0, 12), { delay: 70 })
+    const typing = await page.evaluate(() => ({ inputs: window.perf.inputs, longTasks: window.perf.longTasks }))
+    await composer.press('ControlOrMeta+a')
+    await composer.press('Backspace')
+    return {
+      typing: {
+        keys: typing.inputs.length,
+        inputToPaintP50Ms: round(percentile(typing.inputs, 0.5)),
+        inputToPaintP95Ms: round(percentile(typing.inputs, 0.95)),
+        inputToPaintMaxMs: round(Math.max(0, ...typing.inputs)),
+        longTaskMaxMs: round(Math.max(0, ...typing.longTasks)),
+      },
+    }
+  })
+  await settled()
+
+  // Switching between the five threads while they all stream; each opens once cold, then from its kept pane.
+  await phase('stream5Open', span.stream, async () => {
+    await stream(5, span.stream + 2)
+    await delay(500)
+    const opens = []
+    const ends = Date.now() + (span.stream - 2) * 1000
+    for (let index = 0; Date.now() < ends || index < 5; index += 1) {
+      const thread = threads[(index + 1) % threads.length]
+      const ms = await page.evaluate(
+        (id) =>
+          new Promise((done, fail) => {
+            const row = document.querySelector(`nav.app-sidebar [data-task-row][data-task-id="${id}"]`)
+            if (!row) return fail(new Error(`No sidebar row for ${id}`))
+            const clicked = performance.now()
+            row.click()
+            const check = () => {
+              const pane = document.querySelector('section.task-pane[data-panel-visible]')
+              const region = pane?.querySelector('[role="region"][aria-label="Conversation"]')
+              const shown =
+                row.classList.contains('active') &&
+                region &&
+                !region.classList.contains('invisible') &&
+                pane.querySelector('[data-transcript-row]')
+              if (shown) requestAnimationFrame(() => setTimeout(() => done(performance.now() - clicked)))
+              else if (performance.now() - clicked > 10_000) fail(new Error(`Thread ${id} did not paint`))
+              else requestAnimationFrame(check)
+            }
+            check()
+          }),
+        thread.id,
+      )
+      opens.push({ ms, cold: index < threads.length - 1 })
+      await delay(150)
+    }
+    const all = opens.map((open) => open.ms)
+    return {
+      threadOpen: {
+        opens: opens.length,
+        p50Ms: round(percentile(all, 0.5)),
+        p95Ms: round(percentile(all, 0.95)),
+        maxMs: round(Math.max(...all)),
+        coldMaxMs: round(Math.max(...opens.filter((open) => open.cold).map((open) => open.ms))),
+      },
+    }
+  })
+  await settled()
+} catch (error) {
+  result.error = String(error?.stack ?? error)
+  console.error(result.error)
+  try {
+    console.error(`Desktop app output:\n${appLog}`)
+    console.error(`Background service log:\n${readFileSync(join(profile, 'background.log'), 'utf8').slice(-4000)}`)
+  } catch {}
+} finally {
+  phone?.close()
+  serviceInspector?.close()
+  if (app) {
+    const forced = setTimeout(() => app.process().kill('SIGKILL'), 5_000)
+    await Promise.race([app.close().catch(() => {}), delay(8_000)])
+    clearTimeout(forced)
+  }
+  await host?.invoke('background.stop').catch(() => {})
+  host?.close()
+  await delay(500)
+  if (servicePid)
+    try {
+      process.kill(servicePid, 0)
+      process.kill(servicePid, 'SIGKILL')
+    } catch {}
+  rmSync(dir, { recursive: true, force: true })
+}
+
+const p = result.phases
+const measured = {
+  idleCpuPercent: p.idle?.cpuPercent,
+  rssMbFiveThreads: p.stream5Open?.rssMb,
+  threadOpenP95Ms: p.stream5Open?.threadOpen?.p95Ms,
+  typingInputToPaintP95Ms: p.stream3Typing?.typing?.inputToPaintP95Ms,
+  typingLongTaskMaxMs: p.stream3Typing?.typing?.longTaskMaxMs,
+}
+const headroom = baseline ? 1 : budgets.checkHeadroom.limit
+result.budgets = Object.fromEntries(
+  Object.entries(measured).map(([name, actual]) => [
+    name,
+    {
+      actual,
+      limit: budgets[name].limit,
+      pass: typeof actual === 'number' && actual <= budgets[name].limit * headroom,
+    },
+  ]),
+)
+result.rendererErrors = errors
+result.seconds = round((performance.now() - started) / 1000)
+mkdirSync(out, { recursive: true })
+writeFileSync(join(out, `${label}.json`), JSON.stringify(result, null, 2))
+console.log(JSON.stringify(result, null, 2))
+const failed = Object.entries(result.budgets).filter(([, budget]) => !budget.pass)
+for (const [name, budget] of failed)
+  console.error(`Over budget: ${name} ${budget.actual} > ${budget.limit}${headroom > 1 ? ` x ${headroom}` : ''}`)
+// A shared runner can stall for a few seconds; a budget fails the check only when a second full run is over it too.
+const attempt = Number(value('attempt', 1))
+if (!result.error && failed.length && !baseline && attempt < Number(value('attempts', 1))) {
+  console.error(`Run ${attempt} was over budget; running again.`)
+  const again = argv.filter((arg, index) => arg !== '--attempt' && argv[index - 1] !== '--attempt')
+  const { status } = spawnSync(
+    process.execPath,
+    [...process.execArgv, process.argv[1], ...again, '--attempt', String(attempt + 1)],
+    {
+      stdio: 'inherit',
+    },
+  )
+  process.exit(status ?? 1)
+}
+if (result.error || (failed.length && !baseline)) process.exit(1)

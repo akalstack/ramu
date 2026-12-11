@@ -40,7 +40,8 @@
     "format:check": "prettier --check .",
     "lint": "eslint .",
     "knip": "knip",
-    "test:desktop-smoke": "node --test --test-timeout=60000 scripts/smoke/desktop-smoke.mjs"
+    "test:desktop-smoke": "node --test --test-timeout=60000 scripts/smoke/desktop-smoke.mjs",
+    "perf:check": "node --no-warnings scripts/perf/perf.mjs --attempts 2"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

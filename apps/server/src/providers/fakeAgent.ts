@@ -372,6 +372,69 @@ async function* pacedTurn(delay: number): AsyncGenerator<SDKMessage, void> {
   yield msg({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0 })
 }
 
+const STREAM_WORDS =
+  'The session refresh path reads the token, checks its expiry against the clock and retries once when the store is busy. Tests cover the expired, missing and rotated cases, and the handler now returns early instead of nesting.'.split(
+    ' ',
+  )
+
+/**
+ * A turn that streams like a real model, for the performance harness: `[stream secs=60 rate=30]` sends `rate` text
+ * deltas a second as partial messages, with a command between replies, for `secs` seconds or until stopped.
+ */
+async function* streamTurn(options: Options, spec: string): AsyncGenerator<SDKMessage, void> {
+  const number = (name: string, fallback: number) => Number(new RegExp(`${name}=([\\d.]+)`).exec(spec)?.[1] ?? fallback)
+  const until = Date.now() + number('secs', 60) * 1000
+  const gap = 1000 / Math.max(1, number('rate', 30))
+  const signal = options.abortController?.signal
+  let word = 0
+  for (let reply = 0; Date.now() < until && !signal?.aborted; reply += 1) {
+    const id = `stream-${randomUUID()}`
+    yield msg({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'message_start', message: { id } } })
+    yield msg({
+      type: 'stream_event',
+      parent_tool_use_id: null,
+      event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+    })
+    let text = ''
+    for (let delta = 0; delta < 120 && Date.now() < until && !signal?.aborted; delta += 1) {
+      // A sentence ends its paragraph, so the reply arrives block by block as a real one's does.
+      const next = STREAM_WORDS[word++ % STREAM_WORDS.length]!
+      const piece = next.endsWith('.') ? `${next}\n\n` : `${next} `
+      text += piece
+      yield msg({
+        type: 'stream_event',
+        parent_tool_use_id: null,
+        event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: piece } },
+      })
+      await sleep(gap)
+    }
+    yield msg({
+      type: 'assistant',
+      uuid: randomUUID(),
+      parent_tool_use_id: null,
+      message: { id, content: [{ type: 'text', text }] },
+    })
+    yield msg({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'message_stop' } })
+    const call = `${id}-tool`
+    yield msg({
+      type: 'assistant',
+      uuid: randomUUID(),
+      parent_tool_use_id: null,
+      message: {
+        id: `${id}-call`,
+        content: [{ type: 'tool_use', id: call, name: 'Bash', input: { command: 'pnpm test' } }],
+      },
+    })
+    await sleep(gap * 10)
+    yield msg({
+      type: 'user',
+      parent_tool_use_id: null,
+      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: call, content: `ok ${reply}` }] },
+    })
+  }
+  yield msg({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0 })
+}
+
 /** A process that holds `megabytes` of memory it has touched and keeps `cores` busy for `seconds`. */
 const LOAD_SCRIPT = `
 const [megabytes, cores, seconds] = process.argv.slice(1).map(Number)
@@ -779,6 +842,11 @@ export const fakeQuery: QueryFn = ({ prompt, options }) => {
       const load = /\[load([^\]]*)\]/.exec(text.replace(/<tool-call>[\s\S]*?<\/tool-call>/g, ''))
       if (load) {
         yield* loadTurn(options, load[1]!)
+        continue
+      }
+      const stream = /\[stream([^\]]*)\]/.exec(text)
+      if (stream) {
+        yield* streamTurn(options, stream[1]!)
         continue
       }
       if (text.includes('[slow]')) {

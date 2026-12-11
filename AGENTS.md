@@ -29,7 +29,7 @@ Add or update focused tests for behavior changes and bug fixes in the package's 
 
 Run relevant tests and typechecks for affected packages, such as `pnpm --filter @ramu/web test` and `pnpm --filter @ramu/web typecheck`. Report what ran and any checks you could not complete. Documentation-only changes need formatting and link checks.
 
-For desktop-facing changes, run `pnpm build` followed by `pnpm test:desktop-smoke`. Do not rebuild while smoke runs. Keep `scripts/smoke/desktop-smoke.mjs` as the single desktop startup check; do not add another desktop e2e or performance suite. Docs, test-only, mobile-only and site-only changes need no desktop smoke. See [Architecture](docs/contributing/architecture.md#testing) and [Packaging](docs/contributing/packaging.md) for broader validation and packaged-app checks.
+For desktop-facing changes, run `pnpm build` followed by `pnpm test:desktop-smoke`. Do not rebuild while smoke runs. Keep `scripts/smoke/desktop-smoke.mjs` as the single desktop startup check and `scripts/perf/perf.mjs` (`pnpm perf:check`) as the single performance check; do not add another desktop e2e or performance suite. A change that could slow the window or the service should pass `pnpm perf:check` after `pnpm build`. Docs, test-only, mobile-only and site-only changes need no desktop smoke. See [Architecture](docs/contributing/architecture.md#testing) and [Packaging](docs/contributing/packaging.md) for broader validation and packaged-app checks.
 
 ## Landing on main
 
