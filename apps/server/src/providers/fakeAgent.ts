@@ -371,6 +371,56 @@ async function* pacedTurn(delay: number): AsyncGenerator<SDKMessage, void> {
   yield msg({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0 })
 }
 
+/**
+ * A turn that reasons as it works, for the transcript's thought rows: two thoughts back to back, a call, a thought
+ * between calls, a long command that keeps running a while, then the reply.
+ */
+async function* thoughtsTurn(delay: number): AsyncGenerator<SDKMessage, void> {
+  const say = (content: unknown[]) => msg({ type: 'assistant', parent_tool_use_id: null, message: { content } })
+  const stamp = Date.now()
+  let thoughts = 0
+  // Each thought is a message of its own, as the SDK sends them; its id is what keeps one from replacing another.
+  const think = (thinking: string) =>
+    msg({
+      type: 'assistant',
+      uuid: `thoughts-${stamp}-${thoughts++}`,
+      parent_tool_use_id: null,
+      message: { content: [{ type: 'thinking', thinking }] },
+    })
+  const call = function* (id: string, name: string, input: Record<string, string>, output: string) {
+    yield say([{ type: 'tool_use', id, name, input }])
+    yield msg({
+      type: 'user',
+      parent_tool_use_id: null,
+      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: output }] },
+    })
+  }
+  yield think(
+    'The reset flow needs a token store before anything else. The session module already hashes tokens, so the same helper can serve both.\n\nI should read it first.',
+  )
+  yield think('Checking how sessions expire will tell me whether reset tokens can share the sweep.')
+  yield* call(`thoughts-${stamp}-read`, 'Read', { file_path: 'src/auth/session.ts' }, DEMO_TOOLS[0]![2])
+  yield think('The sweep runs hourly, which is too coarse for a 30 minute token. Expiry has to be checked on use.')
+  yield* call(`thoughts-${stamp}-edit`, 'Edit', { file_path: 'src/auth/reset.ts' }, DEMO_TOOLS[2]![2])
+  const test = `thoughts-${stamp}-test`
+  yield say([
+    {
+      type: 'tool_use',
+      id: test,
+      name: 'Bash',
+      input: { command: 'pnpm vitest run test/auth/reset.test.ts --reporter verbose --coverage' },
+    },
+  ])
+  await sleep(delay)
+  yield msg({
+    type: 'user',
+    parent_tool_use_id: null,
+    message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: test, content: DEMO_TOOLS[3]![2] }] },
+  })
+  yield say([{ type: 'text', text: DEMO_REPLY }])
+  yield msg({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0 })
+}
+
 /** A turn that starts a background sub-agent which keeps working, and reports back, after the turn ends. */
 async function* agentsTurn(stopped: Set<string>, delayMs: number): AsyncGenerator<SDKMessage, void> {
   const call = `agent-call-${Date.now()}`,
@@ -752,6 +802,10 @@ export const fakeQuery: QueryFn = ({ prompt, options }) => {
       }
       if (text.includes('[paced]')) {
         yield* pacedTurn(Number(process.env.RAMU_FAKE_AGENT_DELAY ?? 2500))
+        continue
+      }
+      if (text.includes('[thoughts]')) {
+        yield* thoughtsTurn(Number(process.env.RAMU_FAKE_AGENT_DELAY ?? 2500))
         continue
       }
       if (text.includes('[rich]')) {

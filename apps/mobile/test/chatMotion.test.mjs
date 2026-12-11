@@ -33,6 +33,8 @@ function harness(reduced = false) {
       const index = cursor++
       return (slots[index] ??= { current: initial })
     },
+    createContext: (value) => ({ value }),
+    useContext: (context) => context.value,
     useEffect(effect, deps) {
       const index = cursor++
       const previous = slots[index]

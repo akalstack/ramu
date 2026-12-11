@@ -1,28 +1,13 @@
 /**
- * Bringing what a disclosure opened into view. The reader pressed a tool call, a thought, a command's output or a
- * "Worked for" fold near the end of the view: what opens grows below the row they pressed, often wholly below the
- * view. The view moves down by the least that shows it, and never so far that the row they pressed leaves the view.
+ * The desktop's part of bringing what a disclosure opened into view (see `revealShift`, shared with the phone): how
+ * the view glides there, and finding what a disclosure opened when it does not name it.
  */
 
-/** The space kept between what opened and the view's edge, so it does not sit in the edge's fade. */
-export const REVEAL_PAD_PX = 16
 /** How fast the glide closes the distance left: about a quarter of a second to arrive. */
 const GLIDE_MS = 70
 const MOVED_PX = 0.5
 /** How far up from the pressed disclosure the part it opened is looked for, when it does not name that part. */
 const MAX_DEPTH = 4
-
-/**
- * How far down the view moves to show what opened. `header` is the pressed disclosure's top and `bottom` the opened
- * part's bottom, both from the view's top; `height` is the view's. A part that fits shows its last line just above
- * the edge. One taller than the view puts the disclosure at the top, so it is read from its start. Zero when it all
- * shows already; never upward.
- */
-export function revealShift(header: number, bottom: number, height: number, pad = REVEAL_PAD_PX) {
-  const over = bottom + pad - height
-  if (over <= MOVED_PX) return 0
-  return Math.max(0, Math.min(over, header - pad))
-}
 
 /**
  * How much of `left` the view moves in a frame `elapsed` ms long. Each frame closes a share of what is left, so the

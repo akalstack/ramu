@@ -1,6 +1,6 @@
 import { CHAT_MOTION, SENT_MOTION, TOOL_MOTION } from '@ramu/shared/chat/presentation'
 import { MOTION } from '@ramu/shared/tokens'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react'
 import { AccessibilityInfo, LayoutAnimation, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import Reanimated, {
   cancelAnimation,
@@ -260,14 +260,26 @@ const COLLAPSE_MS = 120
  * on a natural-height panel avoids layout thrash and cannot stick. The row's size changes once, in a single frame, so
  * the list re-anchors once instead of following a growing row; only the drawing fades.
  */
+/**
+ * Brings what a disclosure opened into view. The chat screen provides it for its transcript, so every expandable block
+ * there behaves alike; anywhere else nothing is provided and a panel opens where it is.
+ */
+export const RevealOpened = createContext<((panel: ComponentRef<typeof View>) => void) | null>(null)
+
 export function Collapse({ open, children }: { open: boolean; children: ReactNode }) {
   const reduced = useReducedMotion()
   const opacity = useSharedValue(open ? 1 : 0)
   const wasOpen = useRef(open)
+  const reveal = useContext(RevealOpened)
+  const panel = useRef<ComponentRef<typeof View>>(null)
+  // Set when the reader opens it, until the panel has its size: one drawn already open is not theirs to follow.
+  const opening = useRef(false)
   useEffect(() => {
     const opened = open && !wasOpen.current
     wasOpen.current = open
+    if (opened) opening.current = true
     if (!open) {
+      opening.current = false
       cancelAnimation(opacity)
       opacity.value = 0
       return
@@ -283,7 +295,19 @@ export function Collapse({ open, children }: { open: boolean; children: ReactNod
   }, [open, reduced, opacity])
   const style = useAnimatedStyle(() => ({ opacity: reduced ? 1 : opacity.value }), [reduced])
   if (!open) return null
-  return <Reanimated.View style={style}>{children}</Reanimated.View>
+  return (
+    <Reanimated.View
+      ref={panel}
+      style={style}
+      onLayout={() => {
+        if (!opening.current || !panel.current) return
+        opening.current = false
+        reveal?.(panel.current)
+      }}
+    >
+      {children}
+    </Reanimated.View>
+  )
 }
 
 /**

@@ -14,7 +14,8 @@ import { attachNestedWheelLatch } from '../../../chat/wheelLatch'
 import { t as translate, useLanguage } from '../../../i18n'
 import { reducedMotion, scrollMotion } from '../../../workspace/panelMotion'
 import { NEAR_BOTTOM_PX } from '../constants'
-import { glideStep, heightsAround, openedBottom, revealShift } from '../lib/disclosureReveal'
+import { revealShift } from '@ramu/shared/chat/disclosureReveal'
+import { glideStep, heightsAround, openedBottom } from '../lib/disclosureReveal'
 import {
   awayFromEnd,
   closedAt,

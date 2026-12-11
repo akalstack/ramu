@@ -6,13 +6,20 @@ import { ThinkingRow } from '../src/views/agent/components/ThinkingRow'
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
 vi.mock('../src/chat/ChatMarkdown', () => ({ chatMarkdownComponents: {} }))
 
-it('titles the row and quotes the thought itself beneath it', () => {
+it('reads as one line in the tool rows’ style: its label, then the thought’s first sentence', () => {
   for (const active of [false, true]) {
     // A finished paragraph: a thought that ended, or one streaming past its first paragraph.
-    const html = renderToStaticMarkup(createElement(ThinkingRow, { text: 'Checking the config next\n\n', active }))
+    const html = renderToStaticMarkup(
+      createElement(ThinkingRow, { text: 'Checking the config next. Then the env.\n\n', active }),
+    )
     expect(html).toContain('lucide-lightbulb')
-    expect(html).toContain(active ? 'Thinking' : 'Thought')
-    expect(html).toMatch(/<p[^>]*thinking-line[^>]*>.*Checking the config next/)
+    expect(html).toMatch(
+      new RegExp(`<span[^>]*tool-summary[^>]*>${active ? 'Thinking' : 'Thought'} · Checking the config next\\.<`),
+    )
+    // No quoted preview under the row, and no bar down its side.
+    expect(html).not.toContain('thinking-line')
+    expect(html).not.toContain('border-l-2')
+    expect(html).not.toContain('Then the env')
     expect(html).not.toContain('sr-only')
   }
 })

@@ -448,7 +448,10 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/otherHostTargets')) return otherHostTargets
       if (id.endsWith('/correlationId')) return correlation
       if (id === '@ramu/shared/chat/fileContext') return fileContextKeys
-      if (id === '@ramu/shared/chat/replyPreview') return replyPreviews
+      if (id === '@ramu/shared/chat/replyPreview' || id === './replyPreview') return replyPreviews
+      // A work row's icon, title and tag are the rules both apps share, used as they are.
+      if (id === '@ramu/shared/chat/workRow') return sharedModule('chat/workRow')
+      if (id === '@ramu/shared/chat/thoughtLine') return sharedModule('chat/thoughtLine')
       if (id === '@ramu/shared/chat/composerTrigger') return composerTriggers
       // Thread and pull request chips, and the pull request stages `#` names, are plain rules, used as they are.
       if (id === '@ramu/shared/chat/linkChips') return sharedModule('chat/linkChips')
@@ -6200,7 +6203,7 @@ function chatView() {
     '@ramu/shared/i18n': { translate: (_language, text) => text },
     '../i18n': { useT: () => ({}), fill: (text) => text },
     './ui': { ...components, tap() {}, T: 'T', Card: 'Card' },
-    './Motion': { Collapse: 'Collapse', Disclosure: 'Disclosure', Arrive: 'Arrive' },
+    './Motion': { ActivityText: 'ActivityText', Collapse: 'Collapse', Disclosure: 'Disclosure', Arrive: 'Arrive' },
     './ChoiceOption': { Option: function Option() {} },
   })
   const invoke = (node) => {
@@ -6495,11 +6498,42 @@ test('a failed tool row wears the failed glyph and the failed edge, and uses a r
     detail: 'Error: 2 tests failed',
   }
   const tree = view.block(failed)
-  const glyph = nodes(tree).find((node) => node.type === 'StatusGlyph' || node.type?.name === 'StatusGlyph')
-  assert.equal(glyph?.props.status, 'failed')
+  // The row's mark is the shared row model's: a failed call wears the failed one in place of its tool's icon.
+  const mark = nodes(tree).find((node) => node.type?.name === 'WorkRowIcon')
+  assert.equal(mark?.props.icon, 'failed')
+  assert.equal(mark.type(mark.props).props.status, 'failed')
   assert.equal(tree.props.style?.borderLeftWidth, 2)
   assert.equal(find(tree, 'Disclosure').props.flip, undefined)
   assert.equal(find(tree, 'CircleX'), undefined)
+})
+
+test('a running call keeps its tool icon and a thought is one line that opens in place', () => {
+  const view = chatView()
+  const running = {
+    kind: 'tool',
+    id: 'run',
+    tool: 'execute',
+    source: { name: 'Bash', kind: 'execute', summary: 'pnpm test' },
+    verb: 'Bash',
+    subject: 'pnpm test',
+    status: 'in_progress',
+  }
+  const row = view.block(running)
+  assert.equal(nodes(row).find((node) => node.type?.name === 'WorkRowIcon')?.props.icon, 'execute')
+  assert.equal(
+    nodes(row).some((node) => node.type === 'StatusGlyph' || node.type?.name === 'StatusGlyph'),
+    false,
+  )
+  assert.equal(find(row, 'ActivityText').props.active, true)
+
+  const thought = { kind: 'thinking', id: 'think', text: 'Read the loader first. Then the env.\n\nMore.' }
+  let line = view.block(thought)
+  assert.equal(find(line, 'ActivityText').props.children, 'Thought · Read the loader first.')
+  assert.equal(find(line, 'Collapse').props.open, false)
+  find(line, 'Pressable').props.onPress()
+  line = view.block(thought)
+  assert.equal(find(line, 'ActivityText').props.children, 'Thought')
+  assert.equal(find(line, 'Collapse').props.open, true)
 })
 
 test('mobile resolved approval rows expand on tap, copy the full target, and render inside a folded tool row', () => {
@@ -12579,7 +12613,7 @@ test('a native tool label shimmers only while it runs past the delay, and a fini
     'components/Motion.tsx',
     'ios',
     {
-      react: hooks.react,
+      react: { ...hooks.react, createContext: require('react').createContext },
       '@ramu/shared/chat/presentation': chatPresentation,
       'react-native': {
         AccessibilityInfo: {

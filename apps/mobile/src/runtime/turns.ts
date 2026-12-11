@@ -1,4 +1,5 @@
 import type { TranslationValues } from '@ramu/shared/i18n'
+import { mergeThoughts } from '@ramu/shared/chat/workRow'
 import type { AgentSessionState, AgentTask } from '@ramu/shared/types'
 import { formatDuration } from '@ramu/shared/chat/agentActivity'
 import { holdsTurn, turnWorkEnd } from '@ramu/shared/chat/helperPresentation'
@@ -358,7 +359,7 @@ type Step = Extract<TranscriptItem, { kind: 'tool' | 'thinking' | 'note' }>
  * order. Unlike the desktop, the
  * phone keeps a thought that is still streaming inside its group too, whose headline says Thinking meanwhile, so the
  * small screen holds one compact row of work rather than reasoning spread between tools. A lone tool keeps its own
- * row, and a step with no tool beside it stands alone.
+ * row, and a step with no tool beside it stands alone. Thoughts back to back become one, as on the desktop.
  */
 export function groupTools(items: TranscriptItem[]): TranscriptItem[] {
   const grouped: TranscriptItem[] = []
@@ -371,7 +372,13 @@ export function groupTools(items: TranscriptItem[]): TranscriptItem[] {
     } else grouped.push(...run)
     run = []
   }
-  for (const item of items) {
+  // Thoughts back to back read as one row, named by the first so it stays as the person left it.
+  const steps = mergeThoughts(
+    items,
+    (item) => (item.kind === 'thinking' ? item.text : null),
+    (first, text) => ({ ...first, text }) as TranscriptItem,
+  )
+  for (const item of steps) {
     if (item.kind === 'tool' || item.kind === 'thinking' || commandFinished(item)) {
       run.push(item)
       continue

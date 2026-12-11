@@ -82,3 +82,11 @@ it('keeps a background command that ended well with the calls around it, and a f
   // With no call beside it, it keeps its own row.
   expect(groupToolThinking([ended, message])).toEqual([ended, message])
 })
+
+it('reads thoughts back to back, with no call beside them, as one row named by the first', () => {
+  expect(groupToolThinking([first, next, message, next])).toEqual([
+    { kind: 'thoughts', block: first, text: 'Inspect the files\n\nCheck the diff', blocks: [first, next] },
+    message,
+    next,
+  ])
+})
