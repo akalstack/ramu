@@ -34,6 +34,7 @@ import { isChoreThread, projectRoots } from '../workspace/ramuFolder'
 import { isConversationThread, isInAppChat } from '../workspace/channelThreads'
 import { NOT_STARTED, startedWork } from '../background/threadOutcome'
 import { ramuFileHooks } from './ramuFiles'
+import { commandGate } from './commandGate'
 import { heavyCommandHooks } from './heavyCommandHooks'
 import { projectHeavyCommands } from '../workspace/projectConfig'
 import { claudeLaunchOptions } from './claudeOptions'
@@ -561,12 +562,17 @@ export class SessionProcess {
     const readOnly = isReadOnlyThread(this.db, s.taskId)
     if (this.host.usesRunner(s.provider)) {
       let runner: AgentRunner
+      const queue = readOnly ? undefined : this.host.commandQueue()
+      const gate = queue
+        ? commandGate(queue, { taskId: s.taskId, sessionId: id }, () => projectHeavyCommands(s.cwd))
+        : undefined
       try {
         runner = this.host.runnerFactory(s.provider)(
           s,
           s.settings,
           (event, limit) => {
             if (this.host.runners.get(id) !== runner) return
+            if (event.kind === 'tool-result' && !event.running) gate?.ended(event.toolUseId)
             if (event.kind === 'usage') {
               this.host.usage()?.update(event.readings)
               return
@@ -610,6 +616,7 @@ export class SessionProcess {
           readOnly,
         )
         if (connection) runner.setTools?.(connection)
+        if (gate) runner.setCommandGate?.(gate)
         runner.goal?.onReport((report) => {
           if (this.host.runners.get(id) === runner) this.host.nativeReport(id, runner, report)
         })

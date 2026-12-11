@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { automaticHeavyLimit, heavyCommand, longRunningCommand } from '../src/heavyCommands'
+import { automaticHeavyLimit, commandsHeld, heavyCommand, longRunningCommand } from '../src/heavyCommands'
 
 describe('heavyCommand', () => {
   it.each([
@@ -84,6 +84,19 @@ describe('heavyCommand', () => {
     expect(heavyCommand('./scripts/e2e.sh', ['./scripts/e2e.sh'])).toBe('project')
     expect(heavyCommand('cd app &&   ./scripts/e2e.sh', ['./scripts/e2e.sh'])).toBe('project')
     expect(heavyCommand('./scripts/lint.sh', ['./scripts/e2e.sh'])).toBeNull()
+  })
+})
+
+describe('commandsHeld', () => {
+  it('names the providers whose commands cannot wait for room', () => {
+    expect(commandsHeld('claude-code', 'full')).toBe(true)
+    expect(commandsHeld('opencode', 'auto')).toBe(true)
+    expect(commandsHeld('antigravity', 'full')).toBe(true)
+    expect(commandsHeld('codex', 'full')).toBe(true)
+    expect(commandsHeld('codex', 'edits')).toBe(true)
+    // Codex on Auto asks only when it chooses to, and Cursor never asks.
+    expect(commandsHeld('codex', 'auto')).toBe(false)
+    expect(commandsHeld('cursor', 'full')).toBe(false)
   })
 })
 

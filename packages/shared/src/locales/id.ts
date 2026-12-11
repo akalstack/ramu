@@ -11156,6 +11156,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} in use · limit {1}': '{0} terpakai · batas {1}',
   'Threads you start yourself or push with Start now start right away. Threads agents start wait for room.':
     'Thread yang Anda mulai sendiri atau dorong dengan Mulai sekarang langsung berjalan. Thread yang dimulai agen menunggu tempat.',
+  '{0} commands aren’t held: builds and tests they start run at once.':
+    'Perintah {0} tidak ditahan: build dan tes yang dimulainya langsung berjalan.',
   'More is running than the limit allows, so threads agents start wait until there is room.':
     'Yang berjalan melebihi batas, jadi thread yang dimulai agen menunggu sampai ada tempat.',
 }

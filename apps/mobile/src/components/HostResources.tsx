@@ -376,6 +376,11 @@ function RoomMeter({
           },
         ]}
       />
+      {room.unheld?.length ? (
+        <T size={font.caption} tone="text2">
+          {say('{0} commands aren’t held: builds and tests they start run at once.', { 0: room.unheld.join(', ') })}
+        </T>
+      ) : null}
       {room.waiting.length ? (
         <View style={{ gap: space.xs }}>
           {room.waiting.slice(0, 5).map((entry) => {

@@ -8,6 +8,7 @@ import { spawnProvider, type ProviderChild } from '../agent/spawnWorker'
 import { addTokens } from './turnTokens'
 import { modelLegacyMetadata } from './modelLifecycle'
 import { modelContextWindow } from './modelContext'
+import { whenRoom, type CommandGate } from '../agent/commandGate'
 import { permissionKey } from '../agent/permissionApprovals'
 import { codexMcpConfig, sessionMcpServers, configuredMcpStatus } from './discoveredMcp'
 import { classifyLimit } from './limitClassifier'
@@ -252,8 +253,20 @@ class CodexSession implements AgentRunner {
   private readonly agents = new Set<string>()
   private readonly pending = new Map<
     string,
-    { id: number | string; questions?: Wire[]; permissions?: Wire; elicitation?: AgentElicitation }
+    {
+      id: number | string
+      questions?: Wire[]
+      permissions?: Wire
+      elicitation?: AgentElicitation
+      /** The command an approval is for and the call it runs in, so a heavy one waits for room once allowed. */
+      command?: string
+      toolUseId?: string
+    }
   >()
+  private gate?: CommandGate
+  setCommandGate(gate: CommandGate): void {
+    this.gate = gate
+  }
   private readonly goalReports = new GoalReports()
   /** Codex's own goal loop (`thread/goal/*`). Ramu speaks for the person, so its changes carry the user's origin. */
   readonly goal: NativeGoalControl = {
@@ -523,12 +536,15 @@ class CodexSession implements AgentRunner {
     const req = this.pending.get(id)
     if (!req || req.questions || req.elicitation) throw new Error('That request is no longer pending')
     this.pending.delete(id)
-    this.rpc.write({
-      id: req.id,
-      result: req.permissions
-        ? { permissions: allow ? req.permissions : {}, scope: 'turn' }
-        : { decision: allow ? 'accept' : 'decline' },
-    })
+    const answer = () =>
+      this.rpc.write({
+        id: req.id,
+        result: req.permissions
+          ? { permissions: allow ? req.permissions : {}, scope: 'turn' }
+          : { decision: allow ? 'accept' : 'decline' },
+      })
+    if (allow) whenRoom(this.gate, req.command, req.toolUseId, answer)
+    else answer()
     this.emit({ kind: 'request-resolved', requestId: id, outcome: allow ? 'allowed' : 'denied' })
     if (!this.pending.size) this.emit({ kind: 'state', state: 'running' })
   }
@@ -778,6 +794,9 @@ class CodexSession implements AgentRunner {
     }
     if (m.id !== undefined) {
       const id = String(m.id)
+      const commandOf = (request: Wire) => (typeof request.command === 'string' ? request.command : undefined)
+      const toolUseOf = (request: Wire) =>
+        typeof request.itemId === 'string' ? this.toolId(request.threadId ?? this.threadId, request.itemId) : undefined
       if (
         this.settings.access === 'full' &&
         !this.readOnly &&
@@ -785,22 +804,31 @@ class CodexSession implements AgentRunner {
           m.method === 'item/fileChange/requestApproval' ||
           m.method === 'item/permissions/requestApproval')
       ) {
-        this.rpc.write({
-          id: m.id,
-          result:
-            m.method === 'item/permissions/requestApproval'
-              ? { permissions: p.permissions, scope: 'turn' }
-              : { decision: 'accept' },
-        })
+        const accept = () =>
+          this.rpc.write({
+            id: m.id,
+            result:
+              m.method === 'item/permissions/requestApproval'
+                ? { permissions: p.permissions, scope: 'turn' }
+                : { decision: 'accept' },
+          })
+        // Full access answers at once, except a heavy command, which waits for room like any other thread's.
+        if (m.method === 'item/commandExecution/requestApproval')
+          whenRoom(this.gate, commandOf(p), toolUseOf(p), accept)
+        else accept()
       } else if (
         m.method === 'item/commandExecution/requestApproval' ||
         m.method === 'item/fileChange/requestApproval'
       ) {
-        this.pending.set(id, { id: m.id })
+        const [command, toolUseId] = [commandOf(p), toolUseOf(p)]
+        this.pending.set(id, {
+          id: m.id,
+          ...(m.method.includes('commandExecution') && command ? { command, ...(toolUseId ? { toolUseId } : {}) } : {}),
+        })
         this.emit({
           kind: 'permission-request',
           requestId: id,
-          ...(typeof p.itemId === 'string' ? { toolUseId: this.toolId(p.threadId ?? this.threadId, p.itemId) } : {}),
+          ...(toolUseId ? { toolUseId } : {}),
           toolName: m.method.includes('commandExecution') ? 'Bash' : 'Edit',
           title: m.method.includes('commandExecution') ? 'Allow command?' : 'Allow file changes?',
           detail: [p.command, p.reason].filter(Boolean).join('\n'),

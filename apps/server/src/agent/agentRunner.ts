@@ -72,6 +72,8 @@ export interface AgentRunner {
   setTools?(connection: McpConnection): void
   /** Serves the runtime's client-terminal requests; given only to providers whose adapter enables `native.terminals`. */
   setTerminals?(host: import('../providers/acpTerminals').AcpTerminalHost): void
+  /** Where the runner's heavy commands wait for room before it accepts them; see `CommandGate`. */
+  setCommandGate?(gate: import('./commandGate').CommandGate): void
   start(prompt: string, resume: string | null, attachments?: Attachment[]): Promise<void>
   send(prompt: string, attachments?: Attachment[]): Promise<void>
   steer(prompt: string, attachments?: Attachment[]): Promise<void>

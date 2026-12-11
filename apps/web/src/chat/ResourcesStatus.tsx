@@ -260,6 +260,11 @@ function RoomMeter({ hostId, room, tasks }: { hostId: string; room: HostRoom; ta
           },
         ]}
       />
+      {!!room.unheld?.length && (
+        <p className="m-0 text-caption text-(--text-3)">
+          {t('{0} commands aren’t held: builds and tests they start run at once.', { 0: room.unheld.join(', ') })}
+        </p>
+      )}
       {room.waiting.length > 0 && (
         <HostProvider hostId={hostId}>
           <ol className="m-0 flex list-none flex-col p-0">

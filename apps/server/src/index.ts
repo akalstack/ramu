@@ -33,7 +33,7 @@ import { ResourceService } from './background/resources'
 import { eventWrites } from './agent/eventWrites'
 import { AdmissionQueue, threadsAtWork } from './background/admission'
 import { CommandQueue } from './background/commandQueue'
-import { automaticHeavyLimit, heavyCommand, longRunningCommand } from '@ramu/shared/heavyCommands'
+import { automaticHeavyLimit, commandsHeld, heavyCommand, longRunningCommand } from '@ramu/shared/heavyCommands'
 import { desktopAppOf } from './background/appUpdates'
 import {
   installedRuntime as installedAppRuntime,
@@ -1247,6 +1247,19 @@ const resources: ResourceService = new ResourceService({
       limit: agentLimit(),
       automatic: chosenAgentLimit() === undefined,
       startedByPerson: admission.startedByPerson(workingThreads()),
+      unheld: [
+        ...new Set(
+          agents
+            .all()
+            .filter(
+              (session) =>
+                !session.parentId &&
+                ['starting', 'running'].includes(session.state) &&
+                !commandsHeld(session.provider, session.settings.access),
+            )
+            .map((session) => providerName(session.provider)),
+        ),
+      ],
       waiting: admission.queued().flatMap((taskId) => {
         const wait = admission.waitOf(taskId)
         if (!wait) return []

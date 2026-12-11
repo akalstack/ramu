@@ -207,5 +207,16 @@ export function longRunningCommand(command: string): boolean {
   return segmentsOf(command).some((segment) => WATCHING.test(segment))
 }
 
+/**
+ * Whether a provider's heavy commands wait for room. Claude's are held by its Bash hook, and OpenCode and the ACP
+ * agents ask before each command, which is where Ramu holds them. Codex asks before each command except on Auto
+ * access, where it decides itself when to ask; Cursor's SDK never asks. Those run a build at once, so the resources
+ * panel says so rather than showing a limit that does not hold.
+ */
+export function commandsHeld(provider: string, access: string): boolean {
+  if (provider === 'cursor') return false
+  return provider !== 'codex' || access !== 'auto'
+}
+
 /** How many heavy commands run at once on a host by default: a quarter of its cores, at least one. */
 export const automaticHeavyLimit = (cores: number): number => Math.max(1, Math.floor(cores / 4))
