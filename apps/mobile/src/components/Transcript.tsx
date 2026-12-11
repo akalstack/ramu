@@ -1368,6 +1368,25 @@ const REPORT_TITLES: Record<import('@ramu/shared/types').ThreadReportOutcome, st
   cancelled: '{0} was stopped',
 }
 
+/**
+ * A message the thread reads that the person did not write, drawn as the transcript draws it once sent; null for the
+ * person's own, which keep their bubble. A waiting thread draws its first message with this, so it does not move
+ * when its agent starts.
+ */
+export function IncomingRow({
+  from,
+  chat,
+  at,
+}: {
+  from: import('@ramu/shared/types').MessageOrigin | undefined
+  chat: Chat
+  at?: number
+}) {
+  if (!from || messageSender(from).kind === 'person') return null
+  if (from.kind === 'ramu') return <RamuEventRow from={from} at={at} />
+  return <ThreadMessageCards from={from} chat={chat} at={at} answered={false} />
+}
+
 /** Reports that reached this chat close together arrive as one update: a line saying so, then a card per thread. */
 function ThreadMessageCards({
   from,

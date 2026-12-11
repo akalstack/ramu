@@ -517,7 +517,7 @@ function EditPart({
       <Textarea
         value={prompt}
         rows={3}
-        aria-label={t('Brief')}
+        aria-label={t('First message')}
         onChange={(event) => setPrompt(event.target.value)}
         disabled={busy}
       />
