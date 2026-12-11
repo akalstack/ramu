@@ -268,7 +268,7 @@ it('marks a failed call with the failed glyph, a failed edge and words that say 
   expect(html).toContain('Couldn’t run pnpm test')
   expect(html).not.toContain('Ran pnpm test')
   expect(html).toContain('data-failed="true"')
-  expect(html).toContain('border-l-bad')
+  expect(html).toContain('before:bg-bad')
   expect(html).toContain('data-status="failed"')
   expect(html).not.toContain('lucide-circle-x')
   expect(html).toContain('Error: 2 tests failed')
