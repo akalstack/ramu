@@ -1,6 +1,6 @@
 import { t, useLanguage } from '../i18n'
 import { ChevronDown } from '@/icons'
-import { accessLevelIcon } from './AccessLevel'
+import { accessModeIcon } from './AccessLevel'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import type { AgentProvider, AgentSettings } from '@ramu/shared/types'
 import { ModelBar } from '../models/ModelBar'
@@ -15,19 +15,19 @@ export const accessModes = [
     key: 'edits',
     label: 'Allow edits',
     description: 'Edits files on its own. Asks before every command.',
-    Icon: accessLevelIcon(1),
+    Icon: accessModeIcon.edits,
   },
   {
     key: 'auto',
     label: 'Auto',
     description: 'Handles routine steps on its own where the provider can tell them apart. Asks before anything else.',
-    Icon: accessLevelIcon(2),
+    Icon: accessModeIcon.auto,
   },
   {
     key: 'full',
     label: 'Full access',
     description: 'Edits and runs commands without stopping to ask.',
-    Icon: accessLevelIcon(3),
+    Icon: accessModeIcon.full,
   },
 ] as const
 
@@ -78,7 +78,7 @@ export function AccessMenu({
   disabled?: boolean
 }) {
   useLanguage()
-  const CurrentLevel = accessModes.find((mode) => mode.key === settings.access)?.Icon ?? accessModes[2].Icon
+  const CurrentMode = accessModes.find((mode) => mode.key === settings.access)?.Icon ?? accessModes[2].Icon
   return (
     <Menu
       standard
@@ -88,7 +88,7 @@ export function AccessMenu({
       disabled={disabled}
       icon={
         <>
-          <CurrentLevel size={13} className="text-brand" />
+          <CurrentMode size={14} />
           {accessName(settings.access, settings.provider)}
           <ChevronDown size={12} />
         </>
