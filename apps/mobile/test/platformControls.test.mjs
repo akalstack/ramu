@@ -11863,6 +11863,7 @@ test('Work → Threads uses native toolbar buttons, with New thread alone in the
     'react-native': { Platform: { OS: 'ios', Version: 26 }, UIManager: { hasViewManagerConfig: () => true } },
   })
   const { WorkThreads } = load('components/WorkThreads.tsx', 'ios', {
+    '@ramu/shared/chat/threadRowFact': { showsHost: (count) => count > 1 },
     '../runtime/identities': {
       IDENTITY_VIEW_KEY: 'pref-device:identityView',
       useHostsIdentities: () => new Map(),
@@ -11958,6 +11959,7 @@ test('the status filters offer only statuses with threads listed, so a failed th
   })
   let chats = [thread('old', 'failed', 5), thread('busy', 'running'), thread('idle', 'idle')]
   const { WorkThreads } = load('components/WorkThreads.tsx', 'ios', {
+    '@ramu/shared/chat/threadRowFact': { showsHost: (count) => count > 1 },
     '../runtime/identities': {
       IDENTITY_VIEW_KEY: 'pref-device:identityView',
       useHostsIdentities: () => new Map(),
@@ -12041,6 +12043,7 @@ test('Work → Threads lists open threads by what they need whatever their proje
   ])
   let drafts = {}
   const { WorkThreads } = load('components/WorkThreads.tsx', 'ios', {
+    '@ramu/shared/chat/threadRowFact': { showsHost: (count) => count > 1 },
     '../runtime/identities': {
       IDENTITY_VIEW_KEY: 'pref-device:identityView',
       useHostsIdentities: () => identities,

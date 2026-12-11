@@ -21,6 +21,7 @@ import { useHostSelection } from '../workspace/HostSelection'
 import { HostScope, useWorkspace } from '../workspace/workspace'
 import { useHostThreads, type HostThreads } from '../work/hostThreads'
 import { ownHostId } from '../hosts'
+import { showsHost } from '@ramu/shared/chat/threadRowFact'
 import { ramuHosts } from './hostGroups'
 import { chatThreadList, NESTED_THREADS_SHOWN } from './threadFold'
 import { chatThreadGroups } from '@ramu/shared/chat/chatThreads'
@@ -60,7 +61,7 @@ export function SidebarThreads() {
   useLanguage()
   const computers = useComputers()?.computers ?? []
   const hosts = ramuHosts(computers, ownHostId())
-  const many = hosts.length > 1
+  const many = showsHost(hosts.length)
   const [query, setQuery] = useState('')
   const { show, project, host: only, identity } = useThreadFilters()
   // A host that is no longer paired cannot narrow the list.
@@ -288,7 +289,8 @@ function ThreadList({
       <SidebarChats
         groups={chats.groups}
         hosts={hosts}
-        preferred={host.id}
+        // Narrowed to one host, its list starts new chats there.
+        preferred={hosts.includes(host.id) ? host.id : (hosts[0] ?? host.id)}
         many={many}
         quiet={show !== 'all' || !!query.trim() || !!project || !!identity}
         open={openOn}
