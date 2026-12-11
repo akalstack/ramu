@@ -18,7 +18,10 @@ export function limitTrayCopy(
   view: LimitTrayView,
   source: 'thread' | 'default',
   stillLimited: boolean,
+  network = false,
 ): { title: string; detail: string } {
+  // A dropped connection is tried again whatever auto-resume says, backing off to every 15 minutes.
+  if (network) return { title: t('Connection lost'), detail: t('trying again by itself, every few minutes') }
   const time = view.resetAt ? resumeTime(view.resetAt) : ''
   const off = source === 'thread'
   let detail: string

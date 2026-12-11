@@ -68,4 +68,5 @@ Two continuations in a row that change nothing stop the goal as **No progress**.
 
 - **Goal paused:** you paused it. It never resumes by itself and stays out of **Needs you**.
 - **Limit reached · resumes …:** a provider limit. The goal continues at the reset unless auto-resume is off.
+- **Connection lost:** the connection to the provider dropped (the network went, the Mac woke up, the service was briefly down). The goal waits and tries again by itself, every few minutes at most, whatever auto-resume says, even after a restart.
 - **Goal blocked:** the agent needs an answer or an outside change. It waits in **Needs you** with the reason and a reply box; your reply resumes the goal. A goal at its turn limit waits there too, with **Continue** and **Mark done**.

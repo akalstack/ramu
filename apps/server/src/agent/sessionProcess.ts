@@ -28,6 +28,7 @@ import { goalInstructions, openGoal } from './goals'
 import type { QueryFn, PendingRequest, PrewarmFn } from './types'
 import { InputQueue } from './inputQueue'
 import { errorMessage } from './util'
+import { isConnectionError } from '../providers/connectionError'
 import { isHelperThread, isReadOnlyThread } from './readOnlyThreads'
 import { claudeHooks, createCanUseTool, readOnlyBashHooks, redactSecretsHooks } from './permissions'
 import { isChoreThread, projectRoots } from '../workspace/ramuFolder'
@@ -620,7 +621,13 @@ export class SessionProcess {
               })
               this.host.record(id, result)
               if (limit && state === 'failed') void this.host.fallback(id, limit === 'low' ? 'low' : 'high')
-              else this.host.setState(id, state)
+              else if (!(
+                state === 'failed' &&
+                event.isError &&
+                isConnectionError(event.text) &&
+                this.host.waitForGoalProvider(id, undefined, 'network')
+              ))
+                this.host.setState(id, state)
             } else this.host.record(id, event.kind === 'init' ? { ...event, provider: s.provider } : event)
           },
           readOnly,
@@ -885,6 +892,9 @@ export class SessionProcess {
     const limit = classifyLimit(error, { channel: 'error' })
     if (limit && limit.confidence === 'low' && this.host.retryQuietly(id)) return
     if (limit && this.host.waitForGoalProvider(id)) return
+    // A dropped connection is not the work failing: the turn waits and is tried again, so a goal or routine running
+    // overnight survives a network drop or the Mac waking with its connections gone.
+    if (!limit && isConnectionError(error) && this.host.waitForGoalProvider(id, undefined, 'network')) return
     const goal = this.host.getGoal(id)
     if (goal?.status === 'active')
       this.host.saveGoal(id, { ...goal, status: 'blocked', reason: errorMessage(error), updatedAt: Date.now() })

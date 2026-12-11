@@ -2,6 +2,7 @@
 // main in a worktree of its own, and runs the full suite once for the whole batch. A failing batch is bisected so only
 // the branch at fault goes back to its thread; the rest land. Main only ever fast-forwards. When main here and on the Git
 // host have both moved on, both hold landed work, so the lander joins them itself before the batch.
+import { isConnectionError } from '../providers/connectionError'
 import { existsSync, realpathSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
@@ -400,12 +401,19 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
   }
 
   /** Pushes the verified candidate when landing pushes, then fast-forwards main here. */
-  async function moveMain(oid: string): Promise<'moved' | boolean | Extract<LandResult, { kind: 'blocked' }>> {
+  async function moveMain(oid: string): Promise<'moved' | boolean | Extract<LandResult, { kind: 'blocked' | 'wait' }>> {
     if (pushing) {
       try {
         await git(root, ['push', '--quiet', remote!, `${oid}:refs/heads/${defaultBranch}`])
       } catch (error) {
         if (/\b(rejected|non-fast-forward|fetch first)\b/i.test(String(error))) return 'moved'
+        // The Git host could not be reached (the network dropped, the Mac just woke): nothing is wrong with the work,
+        // which passed its checks, so it stays in line and lands once the host answers again.
+        if (unreachable(error))
+          return {
+            kind: 'wait',
+            reason: `The Git host could not be reached to push ${defaultBranch}: ${clip(error)}. The work stays in line and lands once it answers.`,
+          }
         return { kind: 'blocked', reason: `The push to ${defaultBranch} failed: ${clip(error)}` }
       }
       await git(root, ['update-ref', remoteRef!, oid]).catch(() => {})
@@ -547,4 +555,14 @@ async function checkoutDetached(root: string, workdir: string, oid: string): Pro
   await git(workdir, ['reset', '--quiet', '--hard'])
   await git(workdir, ['checkout', '--quiet', '--detach', '--force', oid])
   await git(workdir, ['clean', '-fdq'])
+}
+
+/** A push that failed because the Git host could not be reached, not because it refused. */
+export function unreachable(error: unknown): boolean {
+  return (
+    isConnectionError(error) ||
+    /could not resolve host|unable to access|failed to connect|connection timed out|operation timed out|remote end hung up|early EOF|connection reset|network is unreachable/i.test(
+      String(error),
+    )
+  )
 }

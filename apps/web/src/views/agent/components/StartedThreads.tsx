@@ -1,5 +1,11 @@
 import { useState } from 'react'
 import { reportsHeadline } from '@ramu/shared/chat/threadReports'
+import {
+  REQUEST_SECTION_LABELS,
+  requestHeadline,
+  requestProgress,
+  requestSections,
+} from '@ramu/shared/chat/requestReport'
 import { Row } from '@/components/list-row'
 import { StatusGlyph } from '@/components/status-glyph'
 import type { StatusKind } from '@ramu/shared/tokens'
@@ -42,7 +48,14 @@ import { lifecycleChip, threadLifecycle } from '@ramu/shared/chat/threadLifecycl
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import type { TranslationValues } from '@ramu/shared/i18n'
 import { helperModelLabel } from '@ramu/shared/chat/helperPresentation'
-import type { MessageOrigin, StartedThread, Task, ThreadReportOrigin, ThreadReportOutcome } from '@ramu/shared/types'
+import type {
+  MessageOrigin,
+  ReportRequest,
+  StartedThread,
+  Task,
+  ThreadReportOrigin,
+  ThreadReportOutcome,
+} from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { InlineAction } from '@/components/inline-action'
 import { MarkdownText } from '../../../chat/MarkdownText'
@@ -147,31 +160,52 @@ const ROUTING_SIZE: Record<NonNullable<StartedThread['routing']>['size'], string
 /**
  * The threads the starting thread's agent started, as one card: a header saying how many, one row per thread with how
  * it is doing (each opens its thread, and its menu stops it reporting back), and Stop and Undo for all of them in the
- * card's action row.
+ * card's action row. Threads started together for one request are headed by it, with how many have settled; their
+ * one combined report follows when the last settles.
  */
-export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
+export function ThreadsStartedCard({ threads, request }: { threads: StartedThread[]; request?: ReportRequest }) {
   useLanguage()
   const ws = useWorkspace()
   const host = useHost()
   const { canWrite, viewOnly } = useHostWriteAccess()
   const followed = threads.every((thread) => thread.followed)
-  const title = followed
-    ? threads.length === 1
-      ? t('Following a thread')
-      : t('Following {0} threads', { '0': threads.length })
-    : threads.length === 1
-      ? t('Started a thread')
-      : t('Started {0} threads', { '0': threads.length })
+  const tasks = threads.flatMap((thread) => {
+    const task = thread.taskId && !thread.host ? ws.tasks.find((each) => each.id === thread.taskId) : undefined
+    return task ? [task] : []
+  })
+  const progress = request
+    ? requestProgress(tasks.map((task) => threadLifecycle(task, task.goalState, task.lifecycle)))
+    : null
+  const title = request
+    ? request.text
+    : followed
+      ? threads.length === 1
+        ? t('Following a thread')
+        : t('Following {0} threads', { '0': threads.length })
+      : threads.length === 1
+        ? t('Started a thread')
+        : t('Started {0} threads', { '0': threads.length })
   const estimate = threads.reduce((sum, thread) => sum + (thread.estimate ?? 0), 0)
   // A cost only when every thread has one; a partial sum would read as the whole.
   const estimateUsd = threads.every((thread) => thread.estimateUsd !== undefined)
     ? threads.reduce((sum, thread) => sum + thread.estimateUsd!, 0)
     : null
   return (
-    <TranscriptCard label={title} data-started-threads="">
+    <TranscriptCard label={title} data-started-threads="" {...(request ? { 'data-request': '' } : {})}>
       <CardHeader
         icon={<GitFork />}
         title={title}
+        {...(request
+          ? {
+              trailing: (
+                <span className="flex-none text-caption text-muted-foreground" data-request-progress="">
+                  {progress
+                    ? t(progress.text, progress.values)
+                    : t('{0} threads · one report when all settle', { '0': threads.length })}
+                </span>
+              ),
+            }
+          : {})}
         meta={
           estimate > 0 ? (
             <span title={t('From what threads agents started on this host used over the last 30 days')}>
@@ -434,9 +468,10 @@ function ThreadReports({
   at?: number
   answered: boolean
 }) {
-  const { also, ...first } = report
+  const { also, request, ...first } = report
   if (!also?.length) return <ThreadReportRow report={first} at={at} answered={answered} />
   const all = [first, ...also]
+  if (request) return <RequestReport request={request} reports={all} at={at} answered={answered} />
   const headline = reportsHeadline(all)
   const label = t(headline.text, headline.values)
   return (
@@ -446,6 +481,46 @@ function ThreadReports({
         <ThreadReportRow key={entry.taskId} report={entry} at={at} answered={answered} grouped />
       ))}
     </div>
+  )
+}
+
+/**
+ * Every report of threads started together for one request, as one card: the request, how it went, then what needs the
+ * person, what landed, what is done and what was skipped. Each thread is one line that opens to its full report.
+ */
+function RequestReport({
+  request,
+  reports,
+  at,
+  answered,
+}: {
+  request: ReportRequest
+  reports: ThreadReportOrigin[]
+  at?: number
+  answered: boolean
+}) {
+  const headline = requestHeadline(reports)
+  return (
+    <TranscriptCard label={request.text} data-request-report="">
+      <CardHeader icon={<GitFork />} title={request.text} meta={t(headline.text, headline.values)} at={at} />
+      <CardBody>
+        {requestSections(reports).map(({ section, reports: entries }) => (
+          <section
+            key={section}
+            className="flex min-w-0 flex-col gap-1.5"
+            aria-label={t(REQUEST_SECTION_LABELS[section])}
+            data-request-section={section}
+          >
+            <span className={`px-1 text-caption ${section === 'needs-you' ? 'text-need' : 'text-muted-foreground'}`}>
+              {t(REQUEST_SECTION_LABELS[section])}
+            </span>
+            {entries.map((entry) => (
+              <ThreadReportRow key={entry.taskId} report={entry} answered={answered} grouped />
+            ))}
+          </section>
+        ))}
+      </CardBody>
+    </TranscriptCard>
   )
 }
 

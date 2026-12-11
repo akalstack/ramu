@@ -33,7 +33,7 @@ export type LimitDetailKey =
 export interface LimitTrayModel {
   case: LimitTrayCase
   /** Bold title: "Limit reached", "Limit has reset" or, after a try that did not get through, "Still limited". */
-  title: 'limitReached' | 'limitHasReset' | 'limitStill'
+  title: 'limitReached' | 'limitHasReset' | 'limitStill' | 'connectionLost'
   detail: LimitDetailKey
   /** The time to put in the detail, when the reset is known. */
   resetAt?: number
@@ -50,12 +50,15 @@ export interface LimitTrayModel {
  * through. Auto-resume is the thread's own choice, else the host's default.
  */
 export function limitTrayModel(
-  wait: { retryAt: number; guessed: boolean },
+  wait: { retryAt: number; guessed: boolean; network?: true },
   settings: Pick<AgentSettings, 'autoResume'> | undefined,
   fallback: Partial<AppPreferences['fallback']> | undefined,
   options: { now?: number; stillLimited?: boolean } = {},
 ): LimitTrayModel {
-  const autoResume = effectiveAutoResume(settings ?? {}, fallback)
+  // A dropped connection is tried again whatever auto-resume says; that setting is about usage limits.
+  const autoResume = wait.network
+    ? { value: true, source: 'default' as const }
+    : effectiveAutoResume(settings ?? {}, fallback)
   const view = limitTrayView(wait, autoResume.value, options.now)
   const thread = autoResume.source === 'thread'
   const known = view.resetAt !== undefined
@@ -72,7 +75,13 @@ export function limitTrayModel(
       }[view.case]
   return {
     case: view.case,
-    title: options.stillLimited ? 'limitStill' : view.case === 'reset-off' ? 'limitHasReset' : 'limitReached',
+    title: wait.network
+      ? 'connectionLost'
+      : options.stillLimited
+        ? 'limitStill'
+        : view.case === 'reset-off'
+          ? 'limitHasReset'
+          : 'limitReached',
     detail,
     ...(view.resetAt !== undefined ? { resetAt: view.resetAt } : {}),
     action: view.action,

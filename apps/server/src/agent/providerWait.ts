@@ -74,6 +74,8 @@ const MAX_TIMEOUT = 2 ** 31 - 1
  */
 /** How long early tries are remembered: a limit met again within this time counts toward the same back-off. */
 const EARLY_TRY_MEMORY_MS = 6 * 60 * 60_000
+/** How soon a wait whose model list could not be read looks again. */
+const CATALOG_RETRY_MS = 60_000
 
 /** Wait before another early try, after `count` of them: 5, 10, 20, 40, then 60 minutes. */
 export const earlyTryBackoff = (count: number) => Math.min(60, 5 * 2 ** (count - 1)) * 60_000
@@ -122,7 +124,7 @@ export class ProviderWaits {
   /** Queues the thread's retry on its login's shared timer. With auto-resume off nothing is retried, only the reset is announced. */
   scheduleProvider(id: string, delay = 1000): void {
     if (this.host.shutdown()) return
-    if (!this.autoResumeOf(id)) {
+    if (this.providerWait(id)?.cause !== 'network' && !this.autoResumeOf(id)) {
       this.unschedule(id)
       this.scheduleNotice(id)
       return
@@ -182,8 +184,10 @@ export class ProviderWaits {
     let catalogs: ProviderCatalog[]
     try {
       catalogs = await this.host.catalog()
-    } catch (error) {
-      for (const id of ids) this.giveUp(id, error)
+    } catch {
+      // Reading the models failed, most often because the network is not back yet after a wake: the wait is kept and
+      // looked at again in a minute rather than failing every thread in it.
+      for (const id of ids) if (this.providerWait(id)) this.scheduleProvider(id, CATALOG_RETRY_MS)
       return
     }
     const ready: string[] = []
@@ -284,7 +288,7 @@ export class ProviderWaits {
   private check(id: string, catalogs: ProviderCatalog[]): 'go' | 'drop' | number {
     const wait = this.providerWait(id)
     if (this.host.shutdown() || !wait || this.providerDispatching.has(id)) return 'drop'
-    if (!this.autoResumeOf(id)) {
+    if (wait.cause !== 'network' && !this.autoResumeOf(id)) {
       this.scheduleNotice(id)
       return 'drop'
     }
@@ -307,7 +311,7 @@ export class ProviderWaits {
   private async resume(id: string, manual = false): Promise<boolean> {
     const wait = this.providerWait(id)
     if (this.host.shutdown() || !wait || this.providerDispatching.has(id)) return false
-    if (!manual && !this.autoResumeOf(id)) {
+    if (!manual && wait.cause !== 'network' && !this.autoResumeOf(id)) {
       this.scheduleNotice(id)
       return false
     }
@@ -391,7 +395,7 @@ export class ProviderWaits {
    * once the limit resets, and a goal waits the same way. Known resets schedule a retry; unknown resets back off. This
    * covers sub-agents too, so a helper at a limit waits with its login instead of failing. Returns false only at shutdown.
    */
-  waitForGoalProvider(id: string, reason?: string): boolean {
+  waitForGoalProvider(id: string, reason?: string, cause?: 'network'): boolean {
     if (this.host.shutdown()) return false
     const goal = this.host.getGoal(id)
     const session = this.host.get(id)
@@ -408,7 +412,7 @@ export class ProviderWaits {
           ? Math.max(...applicable.map((r) => r.resetsAt!))
           : 0
       })
-      .filter((reset) => reset > now)
+      .filter((reset) => reset > now && cause !== 'network')
     const retryDelay = Math.min(15 * 60_000, Math.max(60_000, (previous?.retryDelay ?? goal?.retryDelay ?? 30_000) * 2))
     const retryAt = resets.length ? Math.min(...resets) + 1000 : now + retryDelay
     // The failed attempt is over; the next one says for itself whose it is.
@@ -422,6 +426,7 @@ export class ProviderWaits {
       provider: session.provider,
       accountId: session.settings.accountId ?? 'default',
       ...(reason ? { reason } : {}),
+      ...(cause ? { cause } : {}),
     })
     // Only an active goal, or one already held by a limit, becomes a limit hold: a goal the user paused stays theirs.
     // Its reason is kept: that is the progress the next continuation starts from.

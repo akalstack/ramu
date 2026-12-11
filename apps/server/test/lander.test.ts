@@ -84,6 +84,20 @@ describe('landing a batch', () => {
     for (const file of ['api.ts', 'web.ts', 'docs.md', 'left.md']) expect(existsSync(join(root, file))).toBe(true)
   })
 
+  it('keeps the batch in line when the Git host cannot be reached to push, as after the network drops', async () => {
+    const branches = [await thread('api', 'api.ts', 'api\n')]
+    const before = await rev(origin, 'main')
+    const results = await land(branches, {
+      // The network goes while the suite runs: the push that follows cannot connect.
+      suite: async () => {
+        await git(root, ['remote', 'set-url', '--push', 'origin', 'http://127.0.0.1:9/shop.git'])
+        return { ok: true, command: '', output: '' }
+      },
+    })
+    expect(results.get('api')).toMatchObject({ kind: 'wait', reason: expect.stringContaining('could not be reached') })
+    expect(await rev(origin, 'main')).toBe(before)
+  })
+
   it('bisects a failing batch, lands the others and hands back the branch at fault with the log’s end', async () => {
     const branches = [
       await thread('api', 'api.ts', 'api\n'),

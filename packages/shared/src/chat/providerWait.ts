@@ -17,6 +17,8 @@ export interface ProviderWaitState {
   resetNotified: boolean
   /** Extra cause shown next to the limit, such as a handoff that did not fit another model. */
   reason?: string
+  /** Held by a dropped connection rather than a limit. */
+  network?: true
 }
 
 /** The open limit wait with everything the tray, sidebar and composer need, or null when the thread is not at a limit. */
@@ -30,6 +32,7 @@ export function providerWaitState(events: readonly AgentEvent[]): ProviderWaitSt
     ...(last.accountId ? { accountId: last.accountId } : {}),
     resetNotified: last.resetNotifiedAt !== undefined,
     ...(last.reason ? { reason: last.reason } : {}),
+    ...(last.cause === 'network' ? { network: true as const } : {}),
   }
 }
 

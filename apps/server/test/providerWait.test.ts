@@ -807,3 +807,84 @@ describe('early tries at a limit', () => {
     expect([1, 2, 3, 4, 5, 9].map((count) => earlyTryBackoff(count) / 60_000)).toEqual([5, 10, 20, 40, 60, 60])
   })
 })
+
+describe('a dropped connection overnight', () => {
+  it('waits and continues by itself instead of failing the thread or blocking its goal', async () => {
+    const svc = make({ autoResume: false })
+    const s = svc.start('t', scopeOf(cwd), 'task', stay)
+    await until(() => svc.get(s.id).state === 'idle')
+    svc.setGoal(s.id, 'Ship it', true)
+    script.throws = 'fetch failed: getaddrinfo ENOTFOUND api.example.com'
+    await svc.submit(s.id, 'next step', 'queue')
+    await until(() => !!waitOf(svc, s.id))
+    // Recorded: the error itself and a wait that says it is the connection, retried even with auto-resume off.
+    expect(svc.events(s.id).some((e) => e.kind === 'error' && e.message.includes('ENOTFOUND'))).toBe(true)
+    expect(waitOf(svc, s.id)).toMatchObject({ cause: 'network', guessed: true })
+    expect(failed(svc, s.id)).toBe(false)
+    expect(svc.getGoal(s.id)?.status).not.toBe('blocked')
+    expect(groups(svc).size).toBe(1)
+    script.throws = null
+    expire(svc, s.id)
+    await until(() => !waitOf(svc, s.id) && svc.get(s.id).state === 'idle' && starts.length === 3)
+    expect(failed(svc, s.id)).toBe(false)
+  })
+
+  it('keeps the wait when the model list cannot be read as it fires, as just after a wake', async () => {
+    script.limit = true
+    const svc = make()
+    const s = svc.start('t', scopeOf(cwd), 'task', stay)
+    await until(() => !!waitOf(svc, s.id))
+    vi.mocked(svc.catalog).mockRejectedValueOnce(new Error('fetch failed'))
+    script.limit = false
+    expire(svc, s.id)
+    await sleep(1500)
+    expect(failed(svc, s.id)).toBe(false)
+    expect(waitOf(svc, s.id)).not.toBeNull()
+    expect(groups(svc).size).toBe(1)
+  })
+
+  it('is kept across a restart, then continues', async () => {
+    const first = make()
+    const s = first.start('t', scopeOf(cwd), 'task', stay)
+    await until(() => first.get(s.id).state === 'idle')
+    script.throws = 'socket hang up'
+    await first.submit(s.id, 'next step', 'queue')
+    await until(() => !!waitOf(first, s.id))
+    first.stopAll(true)
+    script.throws = null
+    const restarted = make()
+    expire(restarted, s.id)
+    await restarted.recoverOnBoot()
+    await until(() => !waitOf(restarted, s.id) && starts.length === 3)
+    expect(starts[2]!.prompt).toContain(LIMIT_CONTINUATION)
+  })
+
+  it('still fails on an error that is not the connection', async () => {
+    const svc = make()
+    script.throws = 'Invalid API key: authentication failed'
+    const s = svc.start('t', scopeOf(cwd), 'task', stay)
+    await until(() => failed(svc, s.id))
+    expect(waitOf(svc, s.id)).toBeNull()
+  })
+})
+
+describe('the host sleeping', () => {
+  it('records the gap on a thread that waits or has a goal, not on an idle one, and re-arms its wait', async () => {
+    script.limit = true
+    const svc = make()
+    const waiting = svc.start('t', scopeOf(cwd), 'task', stay)
+    await until(() => !!waitOf(svc, waiting.id))
+    script.limit = false
+    const idle = svc.start('t2', scopeOf(cwd), 'other', stay)
+    await until(() => svc.get(idle.id).state === 'idle')
+    const touched = svc.hostSlept(1_000, 2_000)
+    expect(touched).toEqual([waiting.id])
+    expect(svc.events(waiting.id).filter((e) => e.kind === 'host-slept')).toEqual([
+      expect.objectContaining({ kind: 'host-slept', from: 1_000, to: 2_000 }),
+    ])
+    expect(svc.events(idle.id).some((e) => e.kind === 'host-slept')).toBe(false)
+    // Its wait fell due while the host slept: re-armed on waking, it continues now.
+    expire(svc, waiting.id)
+    await until(() => !waitOf(svc, waiting.id) && starts.length === 3)
+  })
+})

@@ -10,6 +10,7 @@ import { handbackReport, isHandbackNote, latestTasks } from '@ramu/shared/chat/a
 import { str } from './util'
 import { summarizeInput, summarizeToolResult, subagentOf, serverToolUse, serverToolResult } from './toolSummaries'
 import { classifyLimit } from '../providers/limitClassifier'
+import { isConnectionError } from '../providers/connectionError'
 import type { ContextUsageTracker } from './contextUsage'
 import type { SessionProcess } from './sessionProcess'
 import type { SessionRecorder } from './sessionRecorder'
@@ -240,6 +241,13 @@ export class ClaudeStreamPump {
             : msg.type === 'result' && msg.is_error
               ? classifyLimit(msg, { provider: 'claude-code', channel: 'error' })
               : null
+        // A turn that ended on a dropped connection waits and is tried again, as one that threw does.
+        if (!limit && msg.type === 'result' && msg.is_error && isConnectionError(resultText(msg))) {
+          this.handle(id, msg, textStream, streamText)
+          const text = resultText(msg)
+          queueMicrotask(() => this.host.fail(id, new Error(text)))
+          return
+        }
         if (limit) {
           this.host.record(id, {
             kind: 'error',
@@ -598,4 +606,10 @@ export function claudeTokens(
   return {
     tokens: { input: usage.input_tokens + cacheRead + cacheWrite, output: usage.output_tokens, cacheRead, cacheWrite },
   }
+}
+
+/** What a failed result says went wrong: its text on success-shaped errors, else the errors it lists. */
+function resultText(msg: Extract<SDKMessage, { type: 'result' }>): string {
+  if (msg.subtype === 'success') return msg.result
+  return 'errors' in msg && Array.isArray(msg.errors) ? msg.errors.join('\n') || msg.subtype : msg.subtype
 }

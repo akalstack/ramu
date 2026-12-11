@@ -321,6 +321,7 @@ import { GithubAppEvents } from './background/githubAppEvents'
 import { kindOfOrigin } from './workspace/forge/route'
 import { LifecycleFactsService } from './background/lifecycleFacts'
 import { PullRequestIndex } from './background/pullRequestIndex'
+import { SleepWatch } from './background/sleepWatch'
 import { WakeSweep } from './background/wakeSweep'
 import { IssueIndex, hostIssueSources, trackerIssueOf } from './background/issueIndex'
 import { IssueWriteBack, writeChoice } from './background/issueWriteBack'
@@ -3237,6 +3238,7 @@ async function stop(intentional = false, exitCode = 0, restart?: PreparedRestart
   // First, so an agent the shutdown ends while the rest winds down is recovered, not recorded as failed.
   agents.beginShutdown()
   clearInterval(tick)
+  sleepWatch.stop()
   // Nothing this service suspended may stay suspended once it is gone.
   pauser?.stop()
   sessionWork.stop()
@@ -4779,9 +4781,24 @@ const heartbeat = setInterval(() => {
   }
   for (const client of clients) writeEvent(client, ': ping\n\n')
 }, 20000)
+/**
+ * After the host wakes, a routine that came due while it slept runs only once its standby host has been asked who runs
+ * it now: a standby that took over while this one slept keeps it, and it does not run twice.
+ */
+let afterWake: Promise<unknown> = Promise.resolve()
+const sleepWatch = new SleepWatch((from, to) => {
+  console.error(`Host slept from ${new Date(from).toISOString()} to ${new Date(to).toISOString()}.`)
+  afterWake = routineFailover.tick().catch(console.error)
+  try {
+    agents.hostSlept(from, to)
+  } catch (error) {
+    console.error('Recording sleep:', error)
+  }
+})
+sleepWatch.start()
 const tick = setInterval(() => {
   void agents.resumeInterruptedChats().catch(console.error)
-  void routines.tick().catch(console.error)
+  void afterWake.then(() => routines.tick()).catch(console.error)
   void holidays.refresh().catch(() => {})
   void forgeTriggers.tick().catch(console.error)
   void connectorTriggers.tick().catch(console.error)

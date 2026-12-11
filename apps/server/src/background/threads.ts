@@ -104,6 +104,8 @@ import { roomNeeded, type HostResources } from '@ramu/shared/resources'
 import type { RunningMatch, SplitPartRequest, ThreadWaiting, WorkSplits } from './workSplits'
 import { FOLLOW_UP_LABEL_MAX } from '@ramu/shared/chat/followUps'
 import { FOLLOW_UP_NOTE_MAX, FOLLOW_UP_THREADS_MAX, FollowUps } from './followUps'
+import { ReportGroups, type MemberState } from './reportGroups'
+import { requestDigest } from '@ramu/shared/chat/requestReport'
 import { agentSettings } from '../ipc/schemas'
 import {
   BRIEF_MENTION,
@@ -866,6 +868,11 @@ export class ThreadService {
   ) {}
 
   private followUpStore?: FollowUps
+  private groupStore?: ReportGroups
+  /** Threads started together for one request, whose reports go to their chat once, together. */
+  get reportGroups(): ReportGroups {
+    return (this.groupStore ??= new ReportGroups(this.workspace))
+  }
   /** The notes threads wait on until the threads they started or follow have all reported. */
   get followUps(): FollowUps {
     return (this.followUpStore ??= new FollowUps(this.db, this.changed))
@@ -1743,7 +1750,9 @@ With continue (the default), a thread with no project moves into this project wh
               .min(1)
               .max(300)
               .optional()
-              .describe("With parts: the person's request in one line, shown on the card."),
+              .describe(
+                "The person's request in one line, shown on the card. Threads started together report back once, as one combined report under it, when the last one settles.",
+              ),
             access: z.enum(['edits', 'auto', 'full']).optional(),
             host: z.string().max(100).optional(),
             ...MODEL_CHOICE,
@@ -1806,7 +1815,7 @@ With continue (the default), a thread with no project moves into this project wh
             const started = await this.startThreads(
               sessionId,
               skilled.threads,
-              { access, host, model, effort, reportBack, helpers: !race, subagent },
+              { access, host, model, effort, reportBack, helpers: !race, subagent, request },
               extra.signal,
             )
             const out = skilled.skills.length ? { ...started, skills: skilled.skills } : started
@@ -4646,6 +4655,7 @@ With continue (the default), a thread with no project moves into this project wh
       reportBack = true,
       helpers = false,
       subagent,
+      request: requestLine,
     }: {
       access?: 'edits' | 'auto' | 'full'
       host?: string
@@ -4656,6 +4666,8 @@ With continue (the default), a thread with no project moves into this project wh
       helpers?: boolean
       /** false keeps a helper on the caller's own provider a thread rather than its sub-agent. */
       subagent?: boolean
+      /** The person's request in one line, for threads started together. */
+      request?: string
     },
     signal: AbortSignal,
   ) {
@@ -4804,7 +4816,16 @@ With continue (the default), a thread with no project moves into this project wh
           entry.estimate = typical.tokens
           if (typical.usd !== null) entry.estimateUsd = typical.usd
         }
-    this.agents.threadsStarted(sessionId, started)
+    // Threads started together for one request settle into one report: their chat is woken once, when the last settles.
+    const together = started.flatMap((entry) => (entry.taskId && !entry.error ? [entry.taskId] : []))
+    const group = reportBack
+      ? this.reportGroups.create(
+          caller.taskId,
+          clipText(requestLine?.trim() || started.map((entry) => entry.title).join(' · '), 300),
+          together,
+        )
+      : null
+    this.agents.threadsStarted(sessionId, started, group ?? undefined)
     await Promise.all(
       started.map((entry, index) => {
         const match = toStart[index]?.match
@@ -4842,8 +4863,12 @@ With continue (the default), a thread with no project moves into this project wh
         : {}),
       ...(reportBack
         ? {
-            note: `${hinted ? `${POSSIBLE_MATCH_NOTE} ` : ''}Each thread reports back here when it finishes or needs input.`,
-            next: 'End your turn and do not poll, sleep or loop on thread_status. When you must act once several threads are done, call follow_up with their threadIds and a note first: the report that completes the set wakes you once with it.',
+            note: group
+              ? `${hinted ? `${POSSIBLE_MATCH_NOTE} ` : ''}These threads report back together: you are woken once, with one combined report, when the last of them has finished, failed, stopped or is waiting for the person. The person sees their live state on one card meanwhile.`
+              : `${hinted ? `${POSSIBLE_MATCH_NOTE} ` : ''}Each thread reports back here when it finishes or needs input.`,
+            next: group
+              ? 'End your turn and do not poll, sleep or loop on thread_status. Pass followUp to act on a note once the combined report arrives.'
+              : 'End your turn and do not poll, sleep or loop on thread_status. When you must act once several threads are done, call follow_up with their threadIds and a note first: the report that completes the set wakes you once with it.',
           }
         : {
             note: `${hinted ? `${POSSIBLE_MATCH_NOTE} ` : ''}These threads run on their own and send no report here; the person finds them in the sidebar.`,
@@ -6169,7 +6194,9 @@ With continue (the default), a thread with no project moves into this project wh
       // not either, unless it is a chat app conversation's thread, whose job is answering there when its threads are
       // done, or it left itself a follow-up on this thread, which it ended its turn to wait for.
       const keeps = isConversationThread(this.db, source.taskId)
+      // Threads started together for one request were left to report together, which their chat ended its turn on.
       const awaited = () =>
+        !!this.reportGroups.of(source.taskId, row.targetTaskId) ||
         this.followUps.list(source.taskId).some((followUp) => followUp.threadIds.includes(row.targetTaskId))
       const pair = `${source.taskId}:${row.targetTaskId}:${signature}`
       if (
@@ -6178,6 +6205,9 @@ With continue (the default), a thread with no project moves into this project wh
         (source.state === 'restored' && !keeps && !awaited())
       ) {
         row.save(signature)
+        // A chat that takes no report now takes no combined one either: the rest go as they would alone.
+        const group = this.reportGroups.of(source.taskId, row.targetTaskId)
+        if (group) this.reportGroups.close(group.id)
         continue
       }
       reporting.add(pair)
@@ -6233,9 +6263,42 @@ With continue (the default), a thread with no project moves into this project wh
         ...delivery,
         ...withLine(delivery.delivery, summary.lifecycle),
         ...(due.length ? { followUps: due.map((followUp) => followUp.note) } : {}),
+        ...(checked ? { quickCheck: checked } : {}),
         ...summary,
       }
       row.save(signature)
+      // A thread started with others for one request holds its report until they have all settled: the chat is woken
+      // once, and the person reads one combined report rather than a card a thread while the request runs.
+      const group = this.reportGroups.of(source.taskId, row.targetTaskId)
+      if (group) {
+        this.reportGroups.hold(group.id, row.targetTaskId, {
+          from,
+          brief:
+            status === 'completed' && !outcome.error
+              ? reportBrief(
+                  title,
+                  row.targetTaskId,
+                  { ...delivery, ...withLine(delivery.delivery, summary.lifecycle) },
+                  summary.lifecycle,
+                  checked,
+                )
+              : settledBrief(
+                  title,
+                  row.targetTaskId,
+                  status,
+                  outcome.error === MID_WORK ? 'stopped mid-work' : reason,
+                  {
+                    asks: status === 'needs-input' ? (latest ?? '') : '',
+                  },
+                ),
+          followUps: due.map((followUp) => followUp.note),
+        })
+        if (outcome.status === 'completed')
+          await this.settleReported(row.targetTaskId, source.id).catch((error: unknown) =>
+            console.error('Thread report:', error),
+          )
+        continue
+      }
       // A helper's final answer is what the asking agent waits for: it goes into the turn running now rather than
       // waiting as an update for the next one, and starts a turn when the agent is idle, as any report does.
       const answer = FINAL.has(outcome.status) && isHelperThread(this.db, row.targetTaskId)
@@ -6271,6 +6334,55 @@ With continue (the default), a thread with no project moves into this project wh
           console.error('Thread report:', error),
         )
     }
+    await this.sendRequestReports([...links, ...follows])
+  }
+
+  /**
+   * Sends each request whose threads have all settled to its chat as one combined report: one turn, one card. A thread
+   * that works again after settling (the person answered it) holds the request open until it settles again.
+   */
+  private async sendRequestReports(
+    rows: readonly { targetTaskId: string; source: () => AgentSessionInfo }[],
+  ): Promise<void> {
+    const reporting = new Set<string>()
+    for (const row of rows)
+      try {
+        reporting.add(`${row.source().taskId}:${row.targetTaskId}`)
+      } catch {
+        // Its chat is gone; it reports nowhere.
+      }
+    const state = (chatTaskId: string, taskId: string): MemberState => {
+      if (!reporting.has(`${chatTaskId}:${taskId}`)) return 'gone'
+      const session = this.latestSession(taskId)
+      if (!session) return 'gone'
+      try {
+        return threadOutcome(this.db, this.agents, session.id).status === 'running' ? 'working' : 'settled'
+      } catch {
+        return 'gone'
+      }
+    }
+    const chats = new Set<string>()
+    for (const row of rows)
+      try {
+        chats.add(row.source().taskId)
+      } catch {
+        // As above.
+      }
+    for (const chatTaskId of chats)
+      for (const due of this.reportGroups.due((taskId) => state(chatTaskId, taskId), chatTaskId)) {
+        const chat = this.agents.list(due.chatTaskId).findLast((session) => !session.parentId)
+        if (!chat) continue
+        const [first, ...others] = due.held.map((entry) => entry.from)
+        const from: MessageOrigin = { ...first!, also: others, request: due.request }
+        const text = requestDigest(
+          due.request.text,
+          due.held,
+          due.held.flatMap((entry) => entry.followUps),
+        )
+        await this.agents
+          .submit(chat.id, text, 'queue', [], undefined, false, from, true)
+          .catch((error: unknown) => console.error('Thread report:', error))
+      }
   }
 
   /**
@@ -6876,6 +6988,22 @@ function deliveryLine({ branch, commit, pushed, landed, delivery }: Delivery, ch
     checked ? `checks ${checked}` : '',
   ].filter(Boolean)
   return parts.length ? `${parts.join(' · ')}.` : ''
+}
+
+/** One line about a thread that settled without finishing, for its request's combined report. */
+export function settledBrief(
+  title: string,
+  taskId: string,
+  status: ThreadReportOutcome,
+  reason: string,
+  { asks }: { asks: string },
+): string {
+  const parts = [
+    REPORTS[status],
+    reason ? clipText(reason.replace(/\s+/g, ' '), 200) : '',
+    asks ? `it asks: ${clipText(asks.replace(/\s+/g, ' '), 300)}` : '',
+  ].filter(Boolean)
+  return `"${title}" (threadId ${taskId}): ${parts.join(' · ')}`
 }
 
 /** What a starter reads when a thread it started finished with work that has not landed. */

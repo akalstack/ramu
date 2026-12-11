@@ -166,7 +166,12 @@ export type TranscriptItem = (
   /** An agent's inline card at its newest version, drawn with the app's own controls. */
   | { kind: 'inline-ui'; id: string; surface: import('@ramu/shared/chat/inlineUi').InlineSurface }
   /** Threads this thread's agent started; each row opens one. */
-  | { kind: 'threads'; id: string; threads: import('@ramu/shared/types').StartedThread[] }
+  | {
+      kind: 'threads'
+      id: string
+      threads: import('@ramu/shared/types').StartedThread[]
+      request?: import('@ramu/shared/types').ReportRequest
+    }
   /** A project's Live card the agent showed. */
   | { kind: 'live'; id: string; card: import('@ramu/shared/types/deploy').LiveCard }
   | { kind: 'pull-request-writes'; id: string; cardId: string }
@@ -336,7 +341,13 @@ export type TranscriptItem = (
       objective?: string
       wait?: boolean
       /** Set on the usage-limit note: when it is expected to lift, and whether that time is only a guess. */
-      limit?: { retryAt: number; guessed: boolean; provider?: import('@ramu/shared/types').AgentProvider }
+      limit?: {
+        retryAt: number
+        guessed: boolean
+        provider?: import('@ramu/shared/types').AgentProvider
+        /** Held by a dropped connection, not a limit; it is tried again by itself. */
+        network?: true
+      }
       settings?: import('@ramu/shared/types').AgentSettings
       previous?: import('@ramu/shared/types').AgentSettings
       /** A model change waiting for the next send: shown at the end of the chat, with no switch-back action. */

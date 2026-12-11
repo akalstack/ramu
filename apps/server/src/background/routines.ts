@@ -285,6 +285,29 @@ function latestOccurrence(
   }
   return latest
 }
+/**
+ * The occurrences from `due` up to (not including) `latest` that a host which was off or asleep never ran: only the
+ * latest runs, and these are counted so the gap is on the record. Counting stops at `cap`.
+ */
+export function skippedOccurrences(
+  rule: RoutineRule,
+  timezone: string,
+  due: number,
+  latest: number,
+  holiday?: HolidayCheck,
+  cap = 1000,
+): number {
+  if (latest <= due) return 0
+  if (rule.kind === 'interval') return Math.min(cap, Math.round((latest - due) / (rule.minutes * 60000)))
+  if (rule.kind === 'once') return 0
+  let count = 1
+  let candidate = nextOccurrence(rule, timezone, due, holiday)
+  while (candidate !== null && candidate < latest && count < cap) {
+    count++
+    candidate = nextOccurrence(rule, timezone, candidate, holiday)
+  }
+  return count
+}
 export function previewOccurrences(rule: RoutineRule, timezone: string, after: number, count = 5): number[] {
   const result: number[] = []
   for (let i = 0; i < count; i++) {
@@ -1826,8 +1849,25 @@ export class RoutineService {
           continue
         }
         const latest = latestOccurrence(s.rule, s.timezone, s.nextRunAt, now, this.holiday)
+        const skippedCount = skippedOccurrences(s.rule, s.timezone, s.nextRunAt, latest, this.holiday)
         this.db.exec('BEGIN IMMEDIATE')
         try {
+          // Times that came and went while this host was off or asleep are kept as one missed run at the first of
+          // them, so the gap shows in the routine's history rather than vanishing behind the run that catches up.
+          if (skippedCount)
+            this.db
+              .prepare(
+                "INSERT OR IGNORE INTO routine_runs (id,routine_id,due_at,status,error,created_at,term) VALUES (?,?,?,'missed',?,?,?)",
+              )
+              .run(
+                randomUUID(),
+                s.id,
+                s.nextRunAt,
+                `Missed ${skippedCount === 1 ? 'this time' : `${skippedCount} times from this one`} while the host was off or asleep; only the latest ran.`,
+                // Listed just behind the run that catches up, which is the one the routine's latest state reads.
+                Date.now() - 1,
+                s.term ?? 0,
+              )
           const run = this.enqueue(s.id, latest)
           const skipped = s.missedPolicy === 'skip' && now - latest > 60000
           if (skipped)
