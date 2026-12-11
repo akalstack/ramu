@@ -1,5 +1,6 @@
 import { KIND_VERB, toolKind } from './agentTools'
 import { toolVerb } from './toolStatus'
+import { remoteWait, type RemoteKind } from '../heavyCommands'
 import type { AgentEvent, AgentSessionState } from '../types'
 import type { TurnCall } from './turnHeadline'
 import { automaticMessage, resumedTurns, TURN_OUTPUT_KINDS } from './turnResult'
@@ -160,6 +161,11 @@ export interface AgentStep {
   label: string
   /** The command, file or query of the running tool. */
   detail?: string
+  /**
+   * The running call only waits on work elsewhere (CI, an Expo build, a deploy, an upload), since `since`: the thread
+   * reads as waiting for it and holds no agent slot on its host.
+   */
+  remote?: { kind: RemoteKind; since?: number }
 }
 
 export function currentStep(state: AgentSessionState | undefined, events: readonly AgentEvent[]): AgentStep | null {
@@ -172,7 +178,13 @@ export function currentStep(state: AgentSessionState | undefined, events: readon
     if (event.kind === 'tool-result' && !event.running) finished.add(event.toolUseId)
     else if (event.kind === 'tool-use' && !finished.has(event.toolUseId)) {
       const detail = toolStepDetail(event)
-      return { label: toolVerb(KIND_VERB[toolKind(event)], true), ...(detail ? { detail } : {}) }
+      const kind = toolKind(event)
+      const remote = kind === 'execute' && detail ? remoteWait(detail) : null
+      return {
+        label: toolVerb(KIND_VERB[kind], true),
+        ...(detail ? { detail } : {}),
+        ...(remote ? { remote: { kind: remote, ...(event.at ? { since: event.at } : {}) } } : {}),
+      }
     } else if (event.kind === 'user' || event.kind === 'result') break
   }
   return { label: agentActivityLabel(state) ?? 'Working' }

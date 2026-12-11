@@ -6,6 +6,8 @@ import {
   commandsHeld,
   heavyCommand,
   longRunningCommand,
+  remoteWait,
+  remoteWork,
 } from '../src/heavyCommands'
 
 describe('heavyCommand', () => {
@@ -143,5 +145,46 @@ describe('longRunningCommand', () => {
     expect(longRunningCommand('vitest --watch')).toBe(true)
     expect(longRunningCommand('pnpm build')).toBe(false)
     expect(longRunningCommand('pnpm test')).toBe(false)
+  })
+})
+
+describe('remote work', () => {
+  it('does not hold a cloud build, a CI run, a deploy or an upload in the heavy line', () => {
+    for (const command of [
+      'eas build --platform ios --profile production',
+      'npx eas build -p android',
+      'gh workflow run release.yml',
+      'gh run watch 123 --exit-status',
+      'vercel deploy --prod',
+      'wrangler deploy',
+      'fastlane pilot upload',
+      'xcrun notarytool submit app.zip --wait',
+      'xcrun altool --upload-app -f app.ipa',
+    ]) {
+      expect(heavyCommand(command), command).toBeNull()
+      expect(remoteWork(command), command).not.toBeNull()
+    }
+  })
+
+  it('keeps a local build heavy', () => {
+    expect(heavyCommand('eas build --local --platform ios')).toBe('build')
+    expect(remoteWork('eas build --local --platform ios')).toBeNull()
+    expect(heavyCommand('./gradlew assembleRelease')).toBe('build')
+    expect(heavyCommand('xcodebuild -scheme App archive')).toBe('build')
+  })
+
+  it('names what the line waits on', () => {
+    expect(remoteWait('gh run watch 123')).toBe('ci')
+    expect(remoteWait('cd apps/mobile && eas build -p ios')).toBe('eas')
+    expect(remoteWait('sleep 30; gh pr checks 12 --watch')).toBe('ci')
+    expect(remoteWait('vercel deploy')).toBe('deploy')
+    expect(remoteWait('xcrun notarytool submit a.zip --wait')).toBe('upload')
+  })
+
+  it('is no remote wait when the line also works here', () => {
+    expect(remoteWait('pnpm build && vercel deploy --prebuilt')).toBeNull()
+    expect(remoteWait('node scripts/prepare.mjs && gh workflow run ci.yml')).toBeNull()
+    expect(remoteWait('gh run list')).toBeNull()
+    expect(remoteWait('git status')).toBeNull()
   })
 })

@@ -29,7 +29,10 @@ import { TEST_DEVICE_GUIDE, TestDevices, testDeviceList } from './testDevice/tes
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { currentBranch, git } from './workspace/git'
 import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
-import { ResourceService, readProcesses, readPrograms } from './background/resources'
+import { ResourceService, readHostMemory, readProcesses, readPrograms } from './background/resources'
+import { RoomLimiter } from './background/roomLimiter'
+import type { PeakStat } from '@ramu/shared/roomLimit'
+import type { AgentStep } from '@ramu/shared/chat/agentActivity'
 import { commandTrees, PressurePauser } from './background/pressurePause'
 import { eventWrites } from './agent/eventWrites'
 import { AdmissionQueue, threadsAtWork } from './background/admission'
@@ -48,7 +51,13 @@ import {
   type PreparedRestart,
 } from './background/serviceRestart'
 import { ServerService } from './background/servers'
-import { automaticAgentLimit, roomInUse, type ProcessRoot, type RoomCounts } from '@ramu/shared/resources'
+import {
+  automaticAgentLimit,
+  roomInUse,
+  type HostRoom,
+  type ProcessRoot,
+  type RoomCounts,
+} from '@ramu/shared/resources'
 import { isConversationThread, isInAppChat, threadChatApp } from './workspace/channelThreads'
 import { InAppChat } from './connectors/channels/inAppChat'
 import { AGENT_DAEMON_IDLE_MS, processRoots } from './agent/processOwners'
@@ -913,10 +922,11 @@ function sweepDaemonsLater(taskId: string, state: AgentSessionState) {
 }
 let admissionReady = false
 // Heavy commands agents start wait here for room; the person changes how many run at once in Settings → System.
+const chosenHeavyLimit = () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).heavyCommandsAtOnce
+// The limit keeper is made below, once the resources it reads exist.
+const room: { limiter?: RoomLimiter } = {}
 const commandQueue = new CommandQueue(
-  () =>
-    workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).heavyCommandsAtOnce ??
-    automaticHeavyLimit(availableParallelism()),
+  () => room.limiter?.heavy().limit ?? chosenHeavyLimit() ?? automaticHeavyLimit(availableParallelism()),
   () => send('workspace:changed', {}),
   Date.now,
   () => appLaunchLimit(totalmem()),
@@ -1300,6 +1310,7 @@ const resources: ResourceService = new ResourceService({
       used: roomInUse(counts),
       limit: agentLimit(),
       automatic: chosenAgentLimit() === undefined,
+      ...roomReasons(),
       startedByPerson: admission.startedByPerson(workingThreads()),
       apps: commandQueue.apps(),
       ...(pausedThreads().length ? { paused: pausedThreads() } : {}),
@@ -1364,7 +1375,28 @@ const resources: ResourceService = new ResourceService({
  * test devices count like agents, since each holds as much memory; dev servers count through the memory and load they
  * use.
  */
-const workingThreads = () => threadsAtWork(agents.atWork(), (taskId) => isConversationThread(db, taskId))
+/**
+ * Threads whose turn stands on a call that only waits on work elsewhere (CI, a cloud build, a deploy): they hold no
+ * agent slot. Read from each working session's newest calls, and kept a moment since the line asks often.
+ */
+let remoteRead: { at: number; value: Map<string, NonNullable<AgentStep['remote']>> } | null = null
+const remoteWaits = () => {
+  if (remoteRead && Date.now() - remoteRead.at < 2000) return remoteRead.value
+  const value = new Map<string, NonNullable<AgentStep['remote']>>()
+  for (const session of agents.atWork()) {
+    if (session.state !== 'running') continue
+    const remote = agents.currentStep(session.id, session.state)?.remote
+    if (remote) value.set(session.taskId, remote)
+  }
+  remoteRead = { at: Date.now(), value }
+  return value
+}
+const workingThreads = () => {
+  const remote = remoteWaits()
+  return threadsAtWork(agents.atWork(), (taskId) => isConversationThread(db, taskId)).filter(
+    (taskId) => !remote.has(taskId),
+  )
+}
 const roomCounts = (): RoomCounts => ({
   agents: workingThreads().length,
   devices: new Set(testDevices.processes().map((device) => device.id)).size,
@@ -1373,9 +1405,32 @@ const roomCounts = (): RoomCounts => ({
   servers: terminals.liveBackgroundCommands().filter((command) => longRunningCommand(command) && !heavyCommand(command))
     .length,
 })
+/** Why the limits stand where they do, the threads waiting on remote work, and what the limit plans with. */
+const roomReasons = (): Partial<HostRoom> => {
+  const roomLimiter = room.limiter
+  if (!roomLimiter) return {}
+  const chosen = chosenAgentLimit()
+  const limit = roomLimiter.agents()
+  const remote = [...remoteWaits()].flatMap(([taskId, wait]) => {
+    try {
+      return [{ taskId, title: workspace.getTask(taskId).title, ...wait }]
+    } catch {
+      return []
+    }
+  })
+  return {
+    reason: limit.reason,
+    ...(chosen != null && limit.limit < chosen ? { chosen } : {}),
+    heavyLimit: roomLimiter.heavy(),
+    peaks: roomLimiter.expected(),
+    ...(remote.length ? { remote } : {}),
+  }
+}
 const chosenAgentLimit = () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).agentsAtOnce
 const agentLimit = () =>
-  chosenAgentLimit() ?? automaticAgentLimit(totalmem(), availableParallelism(), resources.busyLoadPerCore())
+  room.limiter?.agents().limit ??
+  chosenAgentLimit() ??
+  automaticAgentLimit(totalmem(), availableParallelism(), resources.busyLoadPerCore())
 /** Removes a worktree whose changes are already kept in Git, keeping its branch and the commits on it. */
 const removeKeptWorktree = async (repoRoot: string, cwd: string) => {
   await git(repoRoot, ['worktree', 'remove', '--force', '--', cwd])
@@ -1436,6 +1491,33 @@ const storage = new StorageService({
   changed: () => send('workspace:changed', {}),
 })
 resources.lowDisk = () => storage.lowDisk()
+const roomLimiter = (room.limiter = new RoomLimiter({
+  memory: () => readHostMemory(),
+  totalBytes: totalmem,
+  cores: availableParallelism,
+  pressure: () => resources.pressure(),
+  pauseMs: () => resources.responsiveness()?.maxMs ?? 0,
+  threads: async () => (await resources.snapshot()).threads,
+  working: () =>
+    workingThreads().flatMap((taskId) => {
+      try {
+        return [{ taskId, projectId: workspace.getTask(taskId).projectId }]
+      } catch {
+        return []
+      }
+    }),
+  waiting: () => admission.queued().length > 0,
+  inUse: () => roomInUse(roomCounts()),
+  heavy: () => commandQueue.runningCommands(),
+  chosenAgents: chosenAgentLimit,
+  chosenHeavy: chosenHeavyLimit,
+  load: () => workspace.getAppState<Record<string, PeakStat>>('room-peaks', {}),
+  save: (peaks) => workspace.setAppState('room-peaks', peaks),
+}))
+resources.automaticLimits = () => ({
+  agents: roomLimiter.automaticAgents().limit,
+  heavyCommands: roomLimiter.automaticHeavy().limit,
+})
 const admission: AdmissionQueue = new AdmissionQueue(
   {
     pressure: () => {
@@ -1516,6 +1598,7 @@ resources.checked = () => {
   hostBrowser.setLowMemory(resources.pressure()?.memory === true)
 }
 resources.start()
+roomLimiter.start()
 storage.start()
 const notices = new NeedsYouNotices(
   (items) => send('notices:changed', items),

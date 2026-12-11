@@ -369,3 +369,22 @@ describe('limitedStartNote', () => {
     )
   })
 })
+
+describe('a thread waiting on remote work', () => {
+  const waiting = (since?: number) =>
+    task({
+      status: 'running',
+      executionState: 'running',
+      step: { label: 'Running', detail: 'gh run watch 7', remote: { kind: 'ci', ...(since ? { since } : {}) } },
+    })
+
+  it('says what it waits for and for how long, not Working', () => {
+    expect(threadStatus(waiting(1000), false, null, 1000 + 3 * 60_000)).toMatchObject({
+      kind: 'waiting',
+      short: 'Waiting for CI · {0}',
+      values: { 0: '3m' },
+    })
+    expect(threadStatus(waiting(1000), false, null, 1000 + 75 * 60_000)?.values).toEqual({ 0: '1h 15m' })
+    expect(threadStatus(waiting(), false, null, 5000)).toMatchObject({ kind: 'waiting', short: 'Waiting for CI' })
+  })
+})

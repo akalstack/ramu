@@ -14,6 +14,8 @@ import {
   PAUSED_REASONS,
   ROOM_WAIT_REASONS,
   roomBreakdown,
+  roomLineValues,
+  roomLines,
   roomSummary,
   stopItemCall,
   stopThreadResources,
@@ -377,6 +379,11 @@ function RoomMeter({
           },
         ]}
       />
+      {roomLines(room).map((line) => (
+        <T key={line.key} size={font.caption} tone="text2">
+          {say(line.text, roomLineValues(line, say))}
+        </T>
+      ))}
       {room.apps && room.apps.running + room.apps.waiting > 0 ? (
         <T size={font.caption} tone="text2">
           {room.apps.waiting

@@ -27,6 +27,8 @@ import {
   PAUSED_REASONS,
   ROOM_WAIT_REASONS,
   roomBreakdown,
+  roomLineValues,
+  roomLines,
   roomSummary,
   stopItemCall,
   stopThreadResources,
@@ -261,6 +263,11 @@ function RoomMeter({ hostId, room, tasks }: { hostId: string; room: HostRoom; ta
           },
         ]}
       />
+      {roomLines(room).map((line) => (
+        <p key={line.key} className="m-0 text-caption text-(--text-3)">
+          {t(line.text, roomLineValues(line, t))}
+        </p>
+      ))}
       {room.apps && room.apps.running + room.apps.waiting > 0 && (
         <p className="m-0 text-caption text-(--text-3)">
           {room.apps.waiting

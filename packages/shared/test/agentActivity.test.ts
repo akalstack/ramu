@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentActivityLabel, steerWaitLine, turnStartedAt, turnSteps } from '../src/chat/agentActivity'
+import { agentActivityLabel, currentStep, steerWaitLine, turnStartedAt, turnSteps } from '../src/chat/agentActivity'
 import { awaitedCommands, holdsTurn, turnWorkEnd } from '../src/chat/helperPresentation'
 import type { AgentEvent } from '../src/types'
 
@@ -231,5 +231,25 @@ describe('steerWaitLine', () => {
       text: '{0} messages · send after the current step',
       values: { 0: '3' },
     })
+  })
+})
+
+describe('a step that only waits on remote work', () => {
+  it('says what it waits on and since when', () => {
+    const events: AgentEvent[] = [
+      { kind: 'user', text: 'ship it' },
+      { kind: 'tool-use', toolUseId: 'a', name: 'Bash', summary: 'gh run watch 77 --exit-status', at: 5000 },
+    ]
+    expect(currentStep('running', events)).toMatchObject({ remote: { kind: 'ci', since: 5000 } })
+  })
+
+  it('is not set for a command that works on the host, or once the call ended', () => {
+    const local: AgentEvent[] = [{ kind: 'tool-use', toolUseId: 'a', name: 'Bash', summary: 'pnpm test' }]
+    expect(currentStep('running', local)?.remote).toBeUndefined()
+    const ended: AgentEvent[] = [
+      { kind: 'tool-use', toolUseId: 'a', name: 'Bash', summary: 'gh run watch 77' },
+      { kind: 'tool-result', toolUseId: 'a', isError: false, summary: '' },
+    ]
+    expect(currentStep('running', ended)?.remote).toBeUndefined()
   })
 })

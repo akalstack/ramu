@@ -231,6 +231,12 @@ export class ResourceService {
   /** How promptly the service has answered lately, from its loop watch. */
   responsiveness: () => ServiceResponsiveness | null = () => null
 
+  /** What Automatic lets run now, from the limit keeper; the fixed rule stands in until it is set. */
+  automaticLimits: () => { agents: number; heavyCommands: number } = () => ({
+    agents: automaticAgentLimit(totalmem(), this.cores(), this.busyLoadPerCore()),
+    heavyCommands: automaticHeavyLimit(availableParallelism()),
+  })
+
   /** Test device platforms ready here, refreshed by the host now and then; reported with the memory reading. */
   testDevices: ('ios' | 'android')[] = []
 
@@ -245,8 +251,8 @@ export class ResourceService {
       ...(this.testDevices.length ? { testDevices: this.testDevices } : {}),
       ...(lowDisk ? { lowDisk } : {}),
       ...this.responsive(),
-      automaticAgents: automaticAgentLimit(totalmem(), this.cores(), this.busyLoadPerCore()),
-      automaticHeavyCommands: automaticHeavyLimit(availableParallelism()),
+      automaticAgents: this.automaticLimits().agents,
+      automaticHeavyCommands: this.automaticLimits().heavyCommands,
     }
   }
 

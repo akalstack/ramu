@@ -135,12 +135,12 @@ export class SessionStore {
    * Each thread's own agent that is starting or working on a turn, read from the sessions alone: what the line for
    * room counts, which it does for every waiting thread each time a list is drawn.
    */
-  atWork(): Pick<AgentSessionInfo, 'taskId' | 'state' | 'parentId'>[] {
+  atWork(): Pick<AgentSessionInfo, 'id' | 'taskId' | 'state' | 'parentId'>[] {
     const rows = this.db
       .prepare(
-        "SELECT task_id AS taskId, state FROM agent_sessions WHERE parent_session_id IS NULL AND state IN ('starting','running')",
+        "SELECT id, task_id AS taskId, state FROM agent_sessions WHERE parent_session_id IS NULL AND state IN ('starting','running')",
       )
-      .all() as { taskId: string; state: AgentSessionInfo['state'] }[]
+      .all() as { id: string; taskId: string; state: AgentSessionInfo['state'] }[]
     return rows.map((row) => ({ ...row, parentId: null }))
   }
 

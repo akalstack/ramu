@@ -34,6 +34,9 @@ const options = {
   secs: number('secs', 15),
   turns: number('turns', 2),
   timeout: number('timeout', 900),
+  // Other work on the host skews a run: wait up to this many seconds for the load to fall under `calmLoad`.
+  calm: number('calm', 0),
+  calmLoad: number('calmLoad', 3),
   limit: args.limit === undefined ? null : Number(args.limit),
   label: args.label ?? 'run',
   out: args.out ? resolve(args.out) : null,
@@ -44,6 +47,12 @@ if (!existsSync(entry)) {
   console.error('Build the service first: pnpm --filter @ramu/server build')
   process.exit(2)
 }
+
+const calmBy = Date.now() + options.calm * 1000
+while (loadavg()[0] > options.calmLoad && Date.now() < calmBy) await new Promise((done) => setTimeout(done, 5000))
+const loadAtStart = Math.round(loadavg()[0] * 10) / 10
+if (loadAtStart > options.calmLoad)
+  console.error(`Starting with a load of ${loadAtStart}: other work on this host skews the figures.`)
 
 const base = mkdtempSync(join(tmpdir(), 'ramu-stress-'))
 const profile = join(base, 'profile')
@@ -266,7 +275,7 @@ try {
   summary = {
     label: options.label,
     options,
-    host: { cores: cpus().length, memoryGb: round(totalmem() / 1024 ** 3), platform: process.platform },
+    host: { cores: cpus().length, memoryGb: round(totalmem() / 1024 ** 3), platform: process.platform, loadAtStart },
     finished: done >= expected,
     threads: { expected, seen, done, peakWorking },
     seconds: round(elapsed),

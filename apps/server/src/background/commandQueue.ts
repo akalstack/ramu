@@ -117,6 +117,11 @@ export class CommandQueue {
     return this.running.size
   }
 
+  /** Each command running now with its thread, for measuring what it holds. */
+  runningCommands(): { id: string; taskId: string; command: string }[] {
+    return [...this.running.values()].map(({ id, taskId, command }) => ({ id, taskId, command }))
+  }
+
   /** App and browser launches running now, of how many may. */
   /** The threads with a heavy command or an app launch running now. */
   runningTasks(): Set<string> {

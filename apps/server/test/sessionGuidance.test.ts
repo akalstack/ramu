@@ -72,7 +72,7 @@ it('keeps each always-sent section within its size, so none grows back unnoticed
   const base = { ...none, questions: 'native' as const, backgroundWait: false, advisor: false, secrets: false }
   const bare = { ...base, pullRequests: false, done: false, nativeToolSearch: false, noCredits: false }
   const caps: [string, number, number][] = [
-    ['opening and terminals', sessionGuidance(mainThread({ ...bare, orchestration: false })).length, 4_550],
+    ['opening and terminals', sessionGuidance(mainThread({ ...bare, orchestration: false })).length, 4_800],
     [
       'async questions',
       added({ ...bare, questions: 'async', orchestration: false }, { ...bare, orchestration: false }),

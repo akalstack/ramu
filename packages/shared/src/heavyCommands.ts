@@ -131,7 +131,8 @@ function runnerKind(name: string, args: string[]): HeavyKind | null {
     case 'docker':
       return sub === 'build' || (sub === 'compose' && args.includes('build')) ? 'build' : null
     case 'eas':
-      return sub === 'build' ? 'build' : null
+      // Without `--local` the build runs on Expo's servers; this host only uploads and waits.
+      return sub === 'build' && args.includes('--local') ? 'build' : null
     case 'turbo':
     case 'nx': {
       const target = args.find((arg) => /^(test|build|check)(:|$)/.test(arg))
@@ -241,6 +242,79 @@ export function longRunningCommand(command: string): boolean {
 export function commandsHeld(provider: string, access: string): boolean {
   if (provider === 'cursor') return false
   return provider !== 'codex' || access !== 'auto'
+}
+
+/** Work a command hands to someone else's machines: CI, an Expo build, a deploy or an upload to a store. */
+export type RemoteKind = 'ci' | 'eas' | 'deploy' | 'upload'
+
+const FASTLANE_UPLOAD = /^(pilot|deliver|supply|upload_\w+|testflight|appstore|firebase_app_distribution)$/
+/** Words that do no work of their own between the parts of a line that waits on a remote. */
+const FILLERS = new Set(['cd', 'sleep', 'echo', 'export', 'true', ':', 'date', 'printf'])
+
+function remoteSegment(segment: string): RemoteKind | null {
+  const all = words(segment)
+  const packaged = all[0] === 'npx' || all[0] === 'bunx' || all[0] === 'pnpx' ? all.slice(1) : all
+  const run = PACKAGE_MANAGERS.has(packaged[0] ?? '') ? packageVerb(packaged.slice(1)) : null
+  const [name, ...args] =
+    run && (run.verb === 'exec' || run.verb === 'dlx' || run.verb === 'x') ? run.rest : run ? [] : packaged
+  if (!name) return null
+  const plain = args.filter((arg) => !arg.startsWith('-'))
+  const [sub, next] = plain
+  switch (name.split('/').at(-1)) {
+    case 'eas':
+      if (sub === 'build') return args.includes('--local') ? null : 'eas'
+      return sub === 'submit' ? 'upload' : sub === 'update' || sub === 'deploy' ? 'deploy' : null
+    case 'gh':
+      if (sub === 'workflow' && next === 'run') return 'ci'
+      if (sub === 'run' && (next === 'watch' || next === 'rerun')) return 'ci'
+      return sub === 'pr' && next === 'checks' && args.includes('--watch') ? 'ci' : null
+    case 'vercel':
+      return sub === undefined || sub === 'deploy' || sub === 'redeploy' || sub === 'promote' ? 'deploy' : null
+    case 'wrangler':
+      return sub === 'deploy' || sub === 'publish' || (sub === 'pages' && next === 'deploy') ? 'deploy' : null
+    case 'netlify':
+      return sub === 'deploy' ? 'deploy' : null
+    case 'fastlane':
+      return plain.some((word) => FASTLANE_UPLOAD.test(word)) ? 'upload' : null
+    case 'xcrun':
+      return sub === 'altool' || sub === 'notarytool' ? 'upload' : null
+    case 'altool':
+    case 'notarytool':
+      return 'upload'
+    default:
+      return null
+  }
+}
+
+/**
+ * The remote work a command line starts or waits on, or null: an Expo build without `--local`, a GitHub workflow or a
+ * watch on its run, a deploy, an upload to a store or to notarization. This host does almost nothing while it runs, so
+ * the command never waits in the line for heavy commands.
+ */
+export function remoteWork(command: string): RemoteKind | null {
+  for (const segment of segmentsOf(command)) {
+    const kind = remoteSegment(segment)
+    if (kind) return kind
+  }
+  return null
+}
+
+/**
+ * Whether a command line only waits on remote work: every part of it either does (`gh run watch`, `eas build`) or is a
+ * filler such as `cd` or `sleep`, and none is heavy here. An agent whose turn stands on such a call holds no agent
+ * slot on the host: the work is on someone else's machines.
+ */
+export function remoteWait(command: string, project: readonly string[] = []): RemoteKind | null {
+  if (heavyCommand(command, project)) return null
+  let found: RemoteKind | null = null
+  for (const segment of command.split(/&&|\|\||[;|\n]/)) {
+    const [name] = words(segment)
+    if (!name) continue
+    const kind = remoteSegment(segment)
+    if (kind) found ??= kind
+    else if (!FILLERS.has(name)) return null
+  }
+  return found
 }
 
 /** Whether the command launches a desktop app or a browser, which waits in the line for those. */

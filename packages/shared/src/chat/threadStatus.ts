@@ -4,6 +4,8 @@ import type { QueuedCommand, Task, ThreadHold, TitleSource } from '../types/work
 import type { UsageReading } from '../types/usage'
 import { providerName } from '../providers/providers'
 import { commandLine } from './commandLine'
+import type { AgentStep } from './agentActivity'
+import type { RemoteKind } from '../heavyCommands'
 import {
   DELIVERY_STEP_LABELS,
   threadLifecycle,
@@ -259,6 +261,39 @@ function waitStatus(wait: LifecycleWait): ThreadStatus | null {
   }
 }
 
+/** Copy keys for a thread whose turn only waits on work elsewhere; `{0}` is how long it has waited. */
+export const REMOTE_WAITS: Record<RemoteKind, { short: string; timed: string; full: string }> = {
+  ci: {
+    short: 'Waiting for CI',
+    timed: 'Waiting for CI · {0}',
+    full: 'Waiting for CI to finish. It holds no agent slot.',
+  },
+  eas: {
+    short: 'Waiting for EAS build',
+    timed: 'Waiting for EAS build · {0}',
+    full: 'Waiting for the EAS build to finish. It holds no agent slot.',
+  },
+  deploy: {
+    short: 'Waiting for deploy',
+    timed: 'Waiting for deploy · {0}',
+    full: 'Waiting for the deploy to finish. It holds no agent slot.',
+  },
+  upload: {
+    short: 'Waiting for upload',
+    timed: 'Waiting for upload · {0}',
+    full: 'Waiting for the upload to finish. It holds no agent slot.',
+  },
+}
+
+/** "Waiting for CI · 3m": what a thread says while its turn stands on a call that only waits on remote work. */
+export function remoteWaitStatus(remote: NonNullable<AgentStep['remote']>, now = Date.now()): ThreadStatus {
+  const copy = REMOTE_WAITS[remote.kind]
+  const minutes = remote.since ? Math.floor((now - remote.since) / 60_000) : 0
+  if (minutes < 1) return { kind: 'waiting', short: copy.short, full: copy.full }
+  const waited = minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`
+  return { kind: 'waiting', short: copy.timed, full: copy.full, values: { 0: waited } }
+}
+
 /**
  * The one status a thread row, its popover and its accessible name agree on: a view of the thread's lifecycle state
  * (`threadLifecycle`) plus whether its result was viewed. Live input comes first, then a wait on the host, live work,
@@ -266,7 +301,12 @@ function waitStatus(wait: LifecycleWait): ThreadStatus | null {
  * nothing needs saying and the row shows its age. A host that is not connected shows last-known state, so callers
  * qualify it rather than hiding it.
  */
-export function threadStatus(task: LifecycleTask, unread: boolean, goal?: GoalLike | null): ThreadStatus | null {
+export function threadStatus(
+  task: LifecycleTask & Pick<Task, 'step'>,
+  unread: boolean,
+  goal?: GoalLike | null,
+  now = Date.now(),
+): ThreadStatus | null {
   const lifecycle = threadLifecycle(task, goal)
   const finished: ThreadStatus | null = unread
     ? { kind: 'finished', short: 'Finished', full: 'Finished, not viewed yet' }
@@ -286,6 +326,7 @@ export function threadStatus(task: LifecycleTask, unread: boolean, goal?: GoalLi
           next: 'Send a message to continue where it stopped.',
         }
       if (lifecycle.outcome === 'finished') return finished
+      if (task.step?.remote) return remoteWaitStatus(task.step.remote, now)
       if (lifecycle.goal === 'verifying') return { kind: 'verifying', short: 'Verifying', full: 'Verifying goal' }
       if (lifecycle.goal === 'active') return { kind: 'goal', short: 'Goal', full: 'Working toward goal' }
       return { kind: 'working', short: 'Working', full: 'Agent working' }
