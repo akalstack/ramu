@@ -24,6 +24,7 @@ import type {
 import { forgeAdapter, type InvolvedPullRequest } from './forge/adapter'
 import { gitlabInvolvedPullRequests } from './forge/gitlab'
 import { bitbucketInvolvedPullRequests } from './forge/bitbucket'
+import { problemSentence } from './forge/problems'
 import { azureInvolvedPullRequests } from './forge/azure'
 import { adapterFor, adapterForOrigin } from './forge/route'
 import { reviewThreadsPrompt } from './forge/reviewPrompt'
@@ -167,13 +168,21 @@ export const listInvolvedPullRequests = async (cwd: string) =>
   (await adapterFor(cwd)).id === 'github' ? githubInvolved(cwd) : []
 /**
  * Open pull requests involving the signed-in account on GitLab, Bitbucket and Azure DevOps, across each account rather
- * than one checkout; `azureOrganizations` adds organizations to search beside the one Azure DevOps' connection names.
- * A service that cannot be read is left out.
+ * than one checkout; `azureOrganizations` adds organizations to search beside the one Azure DevOps' connection names,
+ * and `bitbucketRepositories` (`workspace/slug`) the repositories whose workspaces Bitbucket is searched in when its
+ * token may not list them. A service that cannot be read is left out; what a search could not read is logged with the
+ * permission it lacks.
  */
-export async function listInvolvedElsewhere(azureOrganizations: readonly string[]): Promise<InvolvedPullRequest[]> {
+export async function listInvolvedElsewhere(
+  azureOrganizations: readonly string[],
+  bitbucketRepositories: readonly string[] = [],
+): Promise<InvolvedPullRequest[]> {
   const settled = await Promise.allSettled([
     gitlabInvolvedPullRequests(),
-    bitbucketInvolvedPullRequests(),
+    bitbucketInvolvedPullRequests({ repositories: bitbucketRepositories }).then(({ rows, problems }) => {
+      for (const problem of new Set(problems.map(problemSentence))) console.error('Bitbucket pull requests:', problem)
+      return rows
+    }),
     azureInvolvedPullRequests(azureOrganizations),
   ])
   return settled.flatMap((result) => {
