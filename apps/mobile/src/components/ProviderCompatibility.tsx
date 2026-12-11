@@ -1,4 +1,5 @@
 import { ActionError } from './Screen'
+import { AccountNamesToggle } from './AccountNamesToggle'
 import { Spinner } from './Spinner'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
@@ -117,7 +118,7 @@ export function ProviderCompatibility({ hostId, locked }: { hostId: string; lock
   const { known, rows } = providerRows(settings, statuses)
   return (
     <>
-      <SectionLabel>{t('Providers')}</SectionLabel>
+      <SectionLabel right={<AccountNamesToggle place="accounts" />}>{t('Providers')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
         {!rows.length ? (
           <View style={{ padding: space.m }}>

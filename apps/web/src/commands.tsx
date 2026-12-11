@@ -27,6 +27,7 @@ import { listedThreadIds } from './sidebar/projects/ThreadList'
 import { threadAtPlace } from './navigation/threadPlace'
 import { DIFF_STEP_KEYS, canStepDiff, stepDiff } from './git/diffSteps'
 import { SYMBOL_CODES } from './shortcutOverrides'
+import { setShowAccountNames, showAccountNames } from './settings/accountNames'
 
 const isMac = navigator.userAgent.includes('Mac')
 
@@ -162,6 +163,21 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       run: () => shell.openPalette('files'),
     },
     { id: 'routine.new', title: t('New routine'), category: t('Routines'), run: shell.createRoutine },
+    {
+      // For sharing a screen: one step hides every login's label and email, and every place's own eye choice with them.
+      id: 'accounts.hideNames',
+      title: t('Hide account names'),
+      category: t('View'),
+      run: () => setShowAccountNames(false),
+      when: () => showAccountNames(),
+    },
+    {
+      id: 'accounts.showNames',
+      title: t('Show account names'),
+      category: t('View'),
+      run: () => setShowAccountNames(true),
+      when: () => !showAccountNames(),
+    },
     ...(shell.addProject
       ? [{ id: 'project.add', title: t('Add project…'), category: t('Project'), run: shell.addProject }]
       : []),

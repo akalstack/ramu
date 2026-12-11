@@ -1,4 +1,6 @@
 import { DragHandle } from '@/components/drag-handle'
+import { useAccountNamesShown } from './accountNames'
+import { maskEmailsIn } from '@ramu/shared/providers/accountLabel'
 import { Input } from '@/components/desktop-input'
 import { InlineAction, LocalInlineAction } from '@/components/inline-action'
 import { Button } from '@/components/desktop-button'
@@ -87,6 +89,9 @@ export function ProviderLoginRow({
       )
     : undefined
   const off = row.enabled === false
+  // The sign-in detail may be the login's email, masked with the names while they are hidden.
+  const namesShown = useAccountNamesShown('accounts')
+  const detail = state?.detail && !namesShown ? maskEmailsIn(state.detail) : state?.detail
   const statusLine = !state
     ? checking
       ? t('Checking…')
@@ -94,7 +99,7 @@ export function ProviderLoginRow({
     : state.signedIn
       ? state.apiKey
         ? `${t('Signed in')} · ${t('API key')}`
-        : `${t('Signed in')}${state.detail && state.detail !== row.name && provider !== 'opencode' ? ` · ${state.detail}` : ''}${state.plan ? ` · ${planName(state.plan)}` : ''}`
+        : `${t('Signed in')}${detail && detail !== row.name && provider !== 'opencode' ? ` · ${detail}` : ''}${state.plan ? ` · ${planName(state.plan)}` : ''}`
       : // Why it is signed out, when the provider says (an expired or rejected key).
         t(state.detail ?? 'Not signed in')
   const finishRename = (value: string) => {

@@ -324,8 +324,15 @@ function load(file, os, given = {}, globals = {}) {
         return { accessLevelIcon: (level) => mocks['lucide-react-native'][`AccessLevel${level}`] }
       // Logins name themselves only when a host answers; tests that need names supply them.
       if (id.endsWith('/useAccountLogins')) return { useAccountLogins: () => ({}) }
-      // Login names stay hidden until a test shows them.
-      if (id.endsWith('/usageReveal')) return { useUsageReveal: () => false, setUsageReveal() {} }
+      // Login names follow the shared rules with names hidden, until a test shows them.
+      if (id.endsWith('/runtime/accountNames'))
+        return {
+          useAccountNamesShown: () => false,
+          useShowAccountNames: () => false,
+          setShowAccountNames() {},
+          setAccountNamesShownIn() {},
+          useAccountLabel: () => () => null,
+        }
       if (id === '@ramu/shared/usageAcrossHosts') return usageAcrossHosts
       if (id.endsWith('/runtime/places')) return places
       if (id === '@ramu/shared/workThreads') return workThreads
@@ -3609,27 +3616,85 @@ for (const os of ['ios', 'android']) {
   })
 }
 
-test('the account row keeps its place for a model with one login, and then has nothing to open', () => {
+test('the account row shows only while the model’s provider has several logins', () => {
   const accounts = { 'claude-code': ['work', 'home'], codex: ['default'] }
-  let configured = accounts
   const { AccountRow } = load('components/AccountRows.tsx', 'ios', {
     '../runtime/store': { useStore: () => ({ appPreferences: { a: { providerBinaries: {} } } }) },
     '../runtime/useAccountLogins': { useAccountLogins: () => ({}) },
+    '../runtime/accountNames': { useAccountLabel: () => (_provider, id) => id },
+    './AccountNamesToggle': { AccountNamesToggle: 'AccountNamesToggle' },
     '../i18n': { useSay: () => (text) => text },
     '@ramu/shared/providers/providers': {
-      AGENT_PROVIDERS: ['claude-code', 'codex'],
-      providerAccountOrder: (_config, provider) => configured[provider],
-      startingAccountId: (_config, provider, id) => id ?? configured[provider][0],
-      accountName: (_config, _provider, id) => id,
+      providerName: (provider) => provider,
+      providerAccountOrder: (_config, provider) => accounts[provider],
+      startingAccountId: (_config, provider, id) => id ?? accounts[provider][0],
     },
   })
   const row = (provider) => AccountRow({ computerId: 'a', provider, onPress() {} })
   assert.equal(row('claude-code').props.accessibilityLabel, 'Account: work')
   assert.equal(typeof row('claude-code').props.onPress, 'function')
-  assert.equal(row('codex').props.accessibilityLabel, 'Account: default')
-  assert.equal(row('codex').props.onPress, undefined)
-  configured = { 'claude-code': ['default'], codex: ['default'] }
-  assert.equal(row('claude-code'), null)
+  // Another provider's logins never put a row under a model with a single one.
+  assert.equal(row('codex'), null)
+})
+
+test('each place’s eye toggle starts from Show account names, and changing that setting resets every place', async () => {
+  const saved = {}
+  const providers = await import('../../../packages/shared/src/providers/providers.ts')
+  const names = load('runtime/accountNames.ts', 'ios', {
+    '@ramu/shared/providers/accountLabel': load('../../../packages/shared/src/providers/accountLabel.ts', 'ios', {
+      '@ramu/shared/providers/providers': providers,
+    }),
+    '../storage': {
+      readAccountNames: (place) => saved[place],
+      saveAccountNames: (place, shown) => {
+        saved[place] = shown
+      },
+    },
+    './store': { useStore: () => ({}) },
+    '../i18n': { useSay: () => (text) => text },
+  })
+  assert.equal(names.accountNamesShownIn('usage'), true, 'names show by default')
+  names.setAccountNamesShownIn('usage', false)
+  assert.equal(names.accountNamesShownIn('usage'), false)
+  assert.equal(names.accountNamesShownIn('picker'), true, 'one place’s toggle leaves the others alone')
+  assert.equal(saved.usage, false, 'remembered on the phone')
+  names.setShowAccountNames(false)
+  assert.equal(names.accountNamesShownIn('picker'), false)
+  assert.equal(names.accountNamesShownIn('mention'), false, 'inline mentions follow only the global setting')
+  names.setAccountNamesShownIn('accounts', true)
+  assert.equal(names.accountNamesShownIn('accounts'), true)
+  names.setShowAccountNames(true)
+  assert.deepEqual(
+    ['usage', 'picker', 'accounts'].map((place) => names.accountNamesShownIn(place)),
+    [true, true, true],
+    'showing names again shows them in every place',
+  )
+})
+
+test('the account list carries the picker’s eye toggle and names each login as the picker does', () => {
+  const { AccountRows } = load('components/AccountRows.tsx', 'ios', {
+    '../runtime/store': { useStore: () => ({ appPreferences: { a: { providerBinaries: {} } }, language: 'en' }) },
+    '../runtime/useAccountLogins': { useAccountLogins: () => ({}) },
+    '../runtime/useAccountUsage': { useAccountUsage: () => [] },
+    '../runtime/accountNames': {
+      useAccountLabel: () => (_provider, id) => (id === 'default' ? 'Main login' : 'Login 2'),
+    },
+    './AccountNamesToggle': { AccountNamesToggle: 'AccountNamesToggle' },
+    '../i18n': { useSay: () => (text, values) => text.replace('{0}', values?.['0'] ?? '') },
+    '@ramu/shared/providers/loginUsage': { loginUsage: () => null, loginUsageLine: () => '' },
+    '@ramu/shared/providers/providers': {
+      providerName: () => 'Claude',
+      providerAccountOrder: () => ['default', 'work'],
+      startingAccountId: () => 'default',
+    },
+  })
+  const group = AccountRows({ computerId: 'a', provider: 'claude-code', model: 'opus', onPick() {} })
+  assert.equal(group.props.right.type, 'AccountNamesToggle')
+  assert.equal(group.props.right.props.place, 'picker')
+  assert.deepEqual(
+    group.props.children.map((option) => option.props.title),
+    ['Main login', 'Login 2'],
+  )
 })
 
 test('/secret is offered where the phone can send, and choosing it opens the sheet in place of the typed command', async () => {
@@ -11119,9 +11184,12 @@ for (const os of ['ios', 'android']) {
   })
 }
 
-test('plan usage lists each login once with its windows and hides names until shown', async () => {
+test('plan usage lists each login once with its windows, and its eye toggle hides names to their places', async () => {
   const presentation = await import('../../../packages/shared/src/usage/presentation.ts')
   const providers = await import('../../../packages/shared/src/providers/providers.ts')
+  const { accountLabel } = load('../../../packages/shared/src/providers/accountLabel.ts', 'ios', {
+    '@ramu/shared/providers/providers': providers,
+  })
   const hooks = hookHarness()
   const account = 'ce55402d-b25f-41ee-98f0-6eb5c5b7462f'
   const readings = ['default', account].flatMap((accountId) =>
@@ -11137,12 +11205,14 @@ test('plan usage lists each login once with its windows and hides names until sh
   const store = {
     language: 'en',
     computers: [{ id: 'host', name: 'Laptop' }],
-    appPreferences: { host: { providerBinaries: { 'claude-code': { accountId: account } } } },
+    appPreferences: {
+      host: { providerBinaries: { 'claude-code': { accountId: account, accounts: [{ id: account }] } } },
+    },
     usage: { host: readings },
     isOnline: () => false,
     mayUse: () => true,
   }
-  let shown = false
+  let shown = true
   const { PlanUsageSheet } = load('components/PlanUsage.tsx', 'ios', {
     react: hooks.react,
     '@ramu/shared/usage/presentation': presentation,
@@ -11152,12 +11222,11 @@ test('plan usage lists each login once with its windows and hides names until sh
     '../runtime/useAccountLogins': {
       useAccountLogins: () => ({ host: { 'claude-code': { [account]: { email: 'me@work.com', apiKey: true } } } }),
     },
-    '../runtime/usageReveal': {
-      useUsageReveal: () => shown,
-      setUsageReveal: (next) => {
-        shown = next
-      },
+    '../runtime/accountNames': {
+      useAccountLabel: (_host, place) => (provider, accountId, login, config) =>
+        accountLabel({ config, provider, accountId, login, shown, place, say: english }),
     },
+    './AccountNamesToggle': { AccountNamesToggle: 'AccountNamesToggle' },
   })
   const render = () => hooks.render(() => withPlanLimits(PlanUsageSheet({ hosts: ['host'], open: true, onClose() {} })))
   let tree = render()
@@ -11168,17 +11237,21 @@ test('plan usage lists each login once with its windows and hides names until sh
   assert.deepEqual(
     cards.map((card) => [card.props.title, card.props.row.inUse]),
     [
-      ['m•••@w•••.com · API key', true],
+      ['me@work.com · API key', true],
       ['Main login', false],
     ],
-    'the login threads use comes first, and its email stays hidden while sharing a screen',
+    'the login threads use comes first, named by its email while names are shown',
   )
   assert.ok(!JSON.stringify(cards.map((card) => card.props.title)).includes(account), 'opaque IDs never show')
-  const toggle = nodes(tree).find((node) => node.type === 'Chip' && node.props.label === 'Show accounts')
-  toggle.props.onPress()
+  const toggle = nodes(tree).find((node) => node.type === 'AccountNamesToggle')
+  assert.equal(toggle.props.place, 'usage')
+  shown = false
   tree = render()
-  assert.equal(logins(tree)[0].props.title, 'me@work.com · API key')
-  assert.ok(nodes(tree).some((node) => node.type === 'Chip' && node.props.label === 'Hide accounts'))
+  assert.deepEqual(
+    logins(tree).map((card) => card.props.title),
+    ['API key 2', 'Main login'],
+    'hidden, each login keeps only its place, never its email',
+  )
   hooks.dispose()
 })
 

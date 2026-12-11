@@ -173,7 +173,7 @@ export class FallbackRouter {
     await this.applySettings(
       id,
       { ...s.settings, accountId: next },
-      `${providerName(s.provider)} login turned off — continuing on ${this.accountName(s.provider, next)}`,
+      `${providerName(s.provider)} login turned off — continuing on ${this.loginWord(s.provider, false)}`,
     )
     return true
   }
@@ -438,14 +438,13 @@ export class FallbackRouter {
     ])
   }
 
-  private accountName(provider: AgentProvider, accountId: string | undefined): string {
-    if (!accountId || accountId === 'default') return 'the default account'
-    return `account "${
-      this.host
-        .preferences()
-        ?.providerBinaries[provider]?.accounts?.find((entry) => entry.id === accountId)
-        ?.name?.trim() || accountId
-    }"`
+  /**
+   * A login as the host's own notices name it: never by label or email. The host cannot know whether the screen that
+   * shows a notice may show account names, so the transcript's settings change names the logins itself, as that
+   * device's "Show account names" setting allows.
+   */
+  private loginWord(provider: AgentProvider, current: boolean): string {
+    return current ? `this ${providerName(provider)} login` : `another ${providerName(provider)} login`
   }
 
   /** Fallback order and threshold for a session; a helper follows its thread's. */
@@ -503,7 +502,7 @@ export class FallbackRouter {
     this.host.record(id, {
       kind: 'settings',
       settings: to,
-      reason: `${reason} — continuing ${from.provider === to.provider && from.accountId !== to.accountId ? `on ${this.accountName(to.provider, to.accountId)}` : `with ${providerName(to.provider)}`}`,
+      reason: `${reason} — continuing ${from.provider === to.provider && from.accountId !== to.accountId ? `on ${this.loginWord(to.provider, false)}` : `with ${providerName(to.provider)}`}`,
       handoff: false,
       previous: from,
       limitMove: true,
@@ -567,7 +566,7 @@ export class FallbackRouter {
     await this.applySettings(
       id,
       this.withStep(s.settings, decision.step),
-      `${decision.reason} — continuing ${decision.step.provider === s.provider && decision.step.accountId !== s.settings.accountId ? `on ${this.accountName(s.provider, decision.step.accountId)}` : `with ${providerName(decision.step.provider)}`}`,
+      `${decision.reason} — continuing ${decision.step.provider === s.provider && decision.step.accountId !== s.settings.accountId ? `on ${this.loginWord(s.provider, false)}` : `with ${providerName(decision.step.provider)}`}`,
       true,
     )
     return true
@@ -626,7 +625,7 @@ export class FallbackRouter {
       target.provider !== s.provider
         ? providerName(target.provider)
         : account !== (s.settings.accountId || 'default')
-          ? this.accountName(target.provider, target.accountId)
+          ? `Your other ${providerName(target.provider)} login`
           : step.model
     return {
       settings: this.withStep(s.settings, { ...step, accountId: account }),
@@ -713,7 +712,7 @@ export class FallbackRouter {
           await this.host.draining.get(id)
           this.host.record(id, {
             kind: 'error',
-            message: `Continuing on ${this.accountName(s.provider, account)} would leave ${lost.join(', ')} without access that this thread was using. Choose another account from the model menu, or approve ${lost.length === 1 ? 'it' : 'them'} for that login in Settings → Providers, then send again.`,
+            message: `Continuing on ${this.loginWord(s.provider, false)} would leave ${lost.join(', ')} without access that this thread was using. Choose another account from the model menu, or approve ${lost.length === 1 ? 'it' : 'them'} for that login in Settings → Providers, then send again.`,
           })
           this.host.transitioning.delete(id)
           this.host.setState(id, 'failed')
@@ -731,7 +730,7 @@ export class FallbackRouter {
         this.host.record(id, {
           kind: 'settings',
           settings: accountSettings,
-          reason: `${providerName(s.provider)} usage limit reached on ${this.accountName(s.provider, s.settings.accountId)} — continuing on ${this.accountName(s.provider, account)}`,
+          reason: `${providerName(s.provider)} usage limit reached on ${this.loginWord(s.provider, true)} — continuing on ${this.loginWord(s.provider, false)}`,
           handoff: true,
           previous: s.settings,
           limitMove: true,

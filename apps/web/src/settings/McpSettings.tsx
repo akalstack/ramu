@@ -1,4 +1,5 @@
 import { ContentSkeleton } from '@/components/content-skeleton'
+import { useAccountLabel } from './accountNames'
 import { useContext, useEffect, useId, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { AgentProvider, Project } from '@ramu/shared/types'
@@ -9,13 +10,7 @@ import { namesPrivateHost, serverNameFromUrl } from '@ramu/shared/mcp'
 import { Globe, KeyRound, Plus, RefreshCw, SquareTerminal } from '@/icons'
 import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
 import { ExpandRow } from '@/components/expand-row'
-import {
-  AGENT_PROVIDERS,
-  accountDisplayName,
-  providerName,
-  providerAccountRows,
-  unnamedLogin,
-} from '@ramu/shared/providers/providers'
+import { AGENT_PROVIDERS, providerName, providerAccountRows } from '@ramu/shared/providers/providers'
 import { mcpLogins } from '@ramu/shared/toolSync'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { Button } from '@/components/desktop-button'
@@ -513,6 +508,7 @@ export function McpSettings() {
   const models = useModelSets()
   const chatApps = useChatApps(invoke)
   const preferences = useAppSettings().preferences
+  const loginLabel = useAccountLabel('picker')
   const defaultProvider =
     models.preferences.sets.flatMap((set) => set.steps).find((step) => step.id === models.preferences.defaultStepId)
       ?.provider ?? 'claude-code'
@@ -1047,10 +1043,10 @@ export function McpSettings() {
                 label={t('Provider account')}
                 value={review.selection.accountId}
                 options={providerAccountRows(preferences.providerBinaries, review.selection.provider).map(
-                  (accountId) => {
-                    const shown = accountDisplayName(preferences.providerBinaries, review.selection.provider, accountId)
-                    return { value: accountId, label: shown.name || unnamedLogin(shown, t) }
-                  },
+                  (accountId) => ({
+                    value: accountId,
+                    label: loginLabel(review.selection.provider, accountId) ?? providerName(review.selection.provider),
+                  }),
                 )}
                 onChange={(accountId) => {
                   if (!busy) check(review.connection, review.selection.provider, accountId)

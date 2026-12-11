@@ -1,10 +1,9 @@
 import { useState } from 'react'
+import { useAccountLabel } from '../runtime/accountNames'
 import { Alert, Linking, View } from 'react-native'
 import {
-  accountDisplayName,
   changeLogins,
   onlyLoginOn,
-  unnamedLogin,
   planName,
   providerAccountRows,
   type LoginChange,
@@ -102,6 +101,7 @@ export function ProviderLogins({
     },
   }
   const ids = providerAccountRows(config, provider)
+  const loginLabel = useAccountLabel(undefined, 'accounts')
   const on = (id: string) => (id === 'default' ? defaultOn : accounts.find((a) => a.id === id)?.enabled !== false)
   const inUse = changeLogins(config, provider, { kind: 'order', order: ids }).accountId
   const ready = settings.state.status === 'ready'
@@ -135,10 +135,9 @@ export function ProviderLogins({
     settings.setAll(edits)
     signIn(id, edits[0]![1] as ProviderAccount[])
   }
-  const nameOf = (id: string) => {
-    const shown = accountDisplayName(config, provider, id, status.signIn?.[id]?.email)
-    return shown.name || unnamedLogin(shown, say, status.signIn?.[id]?.apiKey)
-  }
+  // Settings always names each login; hidden, by its masked email or its place.
+  const nameOf = (id: string) =>
+    loginLabel(provider, id, { email: status.signIn?.[id]?.email, apiKey: status.signIn?.[id]?.apiKey }, config)!
   /** Runs once the menu has closed, so an alert or the next sheet is not drawn under it. */
   const after = (run: () => void) => {
     setActing(null)

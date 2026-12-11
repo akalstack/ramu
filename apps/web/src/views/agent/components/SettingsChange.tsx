@@ -1,5 +1,4 @@
-import { accountName } from '@ramu/shared/providers/providers'
-import { useAppSettings } from '../../../settings/AppSettings'
+import { useAccountLabel } from '../../../settings/accountNames'
 import { t as translate } from '../../../i18n'
 import { Fragment } from 'react'
 import { ArrowRight, RotateCcw } from '@/icons'
@@ -9,11 +8,10 @@ import type { AgentSettings } from '@ramu/shared/types'
 import { accessName } from '../../../chat/AgentControls'
 import { settingsNames, useModelSets } from '../../../models/ModelSets'
 
-/** A login by name, as the account picker shows it. */
+/** A login by name, as every inline mention names it; null when only the provider shows. */
 function useLoginName() {
-  const { preferences } = useAppSettings()
-  return (s: AgentSettings) =>
-    accountName(preferences.providerBinaries, s.provider, s.accountId ?? 'default', undefined, translate)
+  const label = useAccountLabel('mention')
+  return (s: AgentSettings) => label(s.provider, s.accountId)
 }
 
 const sameLogin = (a: AgentSettings, b: AgentSettings) =>
@@ -40,7 +38,7 @@ export function SwitchBackButton({
   const sameModel = next && settingsNames(next, catalogs).model === model && next.provider === previous.provider
   const label =
     next && sameModel && !sameLogin(previous, next)
-      ? translate('Switch back to {0}', { '0': loginName(previous) })
+      ? translate('Switch back to {0}', { '0': loginName(previous) ?? translate('the earlier login') })
       : translate('Switch back to {0}', { '0': effort ? `${model} ${effort}` : model })
   return (
     <Button

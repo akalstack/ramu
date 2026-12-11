@@ -11,7 +11,7 @@ const reading = (accountId: string | undefined, window: UsageReading['window'], 
   status: usedPercent >= 100 ? 'limited' : 'ok',
   updatedAt: Date.now(),
 })
-const state = vi.hoisted(() => ({ hosts: [] as unknown[], reveal: false }))
+const state = vi.hoisted(() => ({ hosts: [] as unknown[], reveal: true }))
 state.hosts = [
   {
     hostId: 'local',
@@ -33,11 +33,8 @@ state.hosts = [
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
   useSyncExternalStore: () => [reading(undefined, 'five_hour', 74)],
-  // The dialog is open, its hosts are read, and names stay hidden until revealed.
-  useState: (initial: unknown) => [
-    initial === false ? true : initial === null ? state.hosts : typeof initial === 'function' ? state.reveal : initial,
-    vi.fn(),
-  ],
+  // The dialog is open and its hosts are read.
+  useState: (initial: unknown) => [initial === false ? true : initial === null ? state.hosts : initial, vi.fn()],
   useEffect() {},
 }))
 vi.mock('../src/i18n', () => ({
@@ -60,6 +57,19 @@ vi.mock('../src/settings/AppSettings', () => ({
     },
   }),
 }))
+// The Usage panel's eye toggle, as the test sets it.
+vi.mock('../src/settings/accountNames', async () => {
+  const { accountLabel } = await import('@ramu/shared/providers/accountLabel')
+  const { t } = await import('../src/i18n')
+  const preferences = { 'claude-code': { binary: '', accounts: [{ id: 'second', name: 'Team' }] } }
+  return {
+    useAccountNamesShown: () => state.reveal,
+    useAccountLabel:
+      (place: 'usage') =>
+      (provider: 'claude-code', accountId: string, login: { email?: string }, config = preferences) =>
+        accountLabel({ config, provider, accountId, login, shown: state.reveal, place, say: t }),
+  }
+})
 vi.mock('../src/models/ProviderIcon', () => ({ ProviderIcon: () => null }))
 vi.mock('@/components/ui/dialog', () => {
   const box = ({ children }: { children?: ReactNode }) => createElement('div', null, children)
@@ -81,7 +91,17 @@ it('shows a login signed in on two hosts once, with where it is used, and every 
   expect(html).toContain('74% used')
   expect(html).toContain('66% used')
   expect(html).toContain('Limit reached')
-  // Names stay hidden until revealed: the second login is numbered, not called Team.
-  expect(html).not.toContain('team@x.io')
-  expect(html).not.toContain('me@x.io')
+  // Names show by default: the label given, else the email.
+  expect(html).toContain('>me@x.io<')
+  expect(html).toContain('>Team<')
+})
+
+it('keeps only each login’s place once its eye toggle hides names', () => {
+  state.reveal = false
+  const html = renderToStaticMarkup(createElement(PlanLimits))
+  expect(html).toContain('>Main login<')
+  expect(html).toContain('>Login 2<')
+  expect(html).not.toContain('Team')
+  expect(html).not.toContain('x.io')
+  state.reveal = true
 })

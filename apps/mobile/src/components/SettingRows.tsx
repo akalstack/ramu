@@ -8,17 +8,12 @@ import type { ChannelInfo } from '@ramu/shared/types'
 import { translate } from '@ramu/shared/i18n'
 import { ModelFlowRow } from './ModelFlowRow'
 import { useStore, type Language } from '../runtime/store'
-import {
-  AGENT_PROVIDERS,
-  accountName,
-  modelStepLabel,
-  providerAccountOrder,
-  providerName,
-} from '@ramu/shared/providers/providers'
+import { AGENT_PROVIDERS, modelStepLabel, providerAccountOrder, providerName } from '@ramu/shared/providers/providers'
 import { switchAllowedProvider } from '@ramu/shared/startedThreads'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import type { WorkModel, WorkModelChoice } from '@ramu/shared/providers/workModel'
 import { useAccountLogins } from '../runtime/useAccountLogins'
+import { useAccountLabel } from '../runtime/accountNames'
 import type { AgentProvider, ModelPreferences, ReasoningEffort } from '@ramu/shared/types'
 import { Alert, Pressable, View } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -456,6 +451,7 @@ function WorkModelRow({
   const chosen = explicit && models.find((model) => model.provider === explicit.provider && model.id === explicit.model)
   const order = explicit ? providerAccountOrder(preferences?.providerBinaries, explicit.provider) : []
   const logins = useAccountLogins([host.computerId], order.length > 1)[host.computerId]
+  const loginLabel = useAccountLabel(host.computerId, 'picker')
   return (
     <>
       <ChoiceRow
@@ -521,13 +517,8 @@ function WorkModelRow({
           value={explicit.accountId && order.includes(explicit.accountId) ? explicit.accountId : order[0]}
           options={order.map((id) => ({
             value: id,
-            label: accountName(
-              preferences?.providerBinaries,
-              explicit.provider,
-              id,
-              logins?.[explicit.provider]?.[id],
-              say,
-            ),
+            label:
+              loginLabel(explicit.provider, id, logins?.[explicit.provider]?.[id]) ?? providerName(explicit.provider),
           }))}
           disabled={disabled}
           onChange={(accountId) => host.set(row.path, { ...explicit, accountId })}

@@ -2,17 +2,11 @@ import { ListSkeleton } from './Skeleton'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ProviderIcon } from './Logos'
 import { Pressable, View } from 'react-native'
-import { ChartColumn, Eye, EyeOff, Gauge, RefreshCw, Settings } from '../icons'
+import { ChartColumn, Gauge, RefreshCw, Settings } from '../icons'
 import Svg, { Circle } from 'react-native-svg'
 import { useRouter } from 'expo-router'
 import type { AgentProvider, UsageReading } from '@ramu/shared/types'
-import {
-  AGENT_PROVIDERS,
-  accountName,
-  planName,
-  providerEnabled,
-  type AccountLogin,
-} from '@ramu/shared/providers/providers'
+import { AGENT_PROVIDERS, planName, providerEnabled, type AccountLogin } from '@ramu/shared/providers/providers'
 import { hostLine, loginRows, loginsWithRoom, providerLoginRows, type LoginRow } from '@ramu/shared/usageAcrossHosts'
 import {
   summaryUsage,
@@ -24,7 +18,8 @@ import {
 } from '@ramu/shared/usage/presentation'
 import { useStore } from '../runtime/store'
 import { useAccountLogins } from '../runtime/useAccountLogins'
-import { setUsageReveal, useUsageReveal } from '../runtime/usageReveal'
+import { useAccountLabel } from '../runtime/accountNames'
+import { AccountNamesToggle } from './AccountNamesToggle'
 import { useSay } from '../i18n'
 import { providerNames } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
@@ -192,7 +187,7 @@ export function PlanLimits({
   const [accounts, setAccounts] = useState<Record<string, UsageReading[]>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
-  const reveal = useUsageReveal()
+  const label = useAccountLabel(undefined, 'usage')
   const say = useSay()
   const hostKey = hostList.join('\n')
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the ids, so a caller's new array of the same hosts keeps it
@@ -312,13 +307,7 @@ export function PlanLimits({
             : say('Every login on this host. At a limit, fallback moves a thread only to a login with an API key.')}
         </T>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-          <Chip
-            small
-            icon={reveal ? EyeOff : Eye}
-            label={reveal ? say('Hide accounts') : say('Show accounts')}
-            accessibilityLabel={reveal ? say('Hide account names and emails') : say('Show account names and emails')}
-            onPress={() => setUsageReveal(!reveal)}
-          />
+          <AccountNamesToggle place="usage" />
           {canRefresh ? (
             <Chip
               small
@@ -360,15 +349,15 @@ export function PlanLimits({
               {section.rows.map((row, index) => {
                 const source = row.namedBy.hostId
                 const login = logins[source]?.[row.provider]?.[row.namedBy.accountId]
-                const title = accountName(
-                  config(source),
-                  row.provider,
-                  row.namedBy.accountId,
-                  // The host that names it may not know the email another host has for the same account.
-                  login?.email || !row.email ? login : { ...login, email: row.email },
-                  say,
-                  reveal,
-                )
+                // A host with a single login of the provider names it by the provider alone, as everywhere else.
+                const title =
+                  label(
+                    row.provider,
+                    row.namedBy.accountId,
+                    // The host that names it may not know the email another host has for the same account.
+                    login?.email || !row.email ? login : { ...login, email: row.email },
+                    config(source),
+                  ) ?? providerNames[row.provider]
                 return (
                   <View
                     key={`${row.email ?? ''}:${row.places.map((place) => `${place.hostId}/${place.accountId}`).join(',')}`}

@@ -16,6 +16,7 @@ import { REPO, SITE, bugReportUrl, releaseNotesUrl } from './aboutLinks'
 import { SETTINGS_FORM_CLASS, type DraftSetter } from './constants'
 import { useSettingsInvoke } from './SettingsScope'
 import { ToggleRow } from './ToggleRow'
+import { ShowAccountNamesRow } from './accountNames'
 import { USAGE_SHARING_HELP, USAGE_SHARING_TITLE, UsageSharingPreview, useUsageSharingAvailable } from './UsageSharing'
 
 const open = (url: string) => void ramu.invoke('app.openExternal', url).catch(() => {})
@@ -161,6 +162,9 @@ export function AboutSettings({
           url={REPO}
         />
       </div>
+
+      <SettingsGroupTitle className="mt-4">{t('Privacy')}</SettingsGroupTitle>
+      <ShowAccountNamesRow />
 
       <SettingsGroupTitle className="mt-4">{t('Diagnostics')}</SettingsGroupTitle>
       <ToggleRow

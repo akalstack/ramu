@@ -43,6 +43,7 @@ import { SheetGroup, SheetOption } from './SheetOptions'
 import { ThreadJourneySteps } from './ThreadJourney'
 import { Sheet, T, type Icon } from './ui'
 import { providerMarkIcon } from './Logos'
+import { useAccountLabel } from '../runtime/accountNames'
 
 /**
  * What the title of a thread opens: where it runs and works, on what, and since when, in one place. The bar under the
@@ -86,6 +87,7 @@ export function ThreadInfoSheet({
     ?.flatMap((catalog) => catalog.models)
     .find((entry) => entry.provider === chat.provider && entry.id === chat.model)
   const effort = chat.settings?.effort ?? chat.effort
+  const login = useAccountLabel(chat.computerId, 'mention')(chat.provider, chat.settings?.accountId)
   const when = (at: number) =>
     new Date(at).toLocaleString(store.language === 'id' ? 'id-ID' : undefined, {
       dateStyle: 'medium',
@@ -212,7 +214,8 @@ export function ThreadInfoSheet({
           : null}
         {row(
           providerMarkIcon(chat.provider),
-          [model?.name ?? (chat.model || providerNames[chat.provider]), effort].filter(Boolean).join(' · '),
+          // The login is named as every inline mention names it: only with several, while account names are shown.
+          [model?.name ?? (chat.model || providerNames[chat.provider]), effort, login].filter(Boolean).join(' · '),
           say('Model'),
         )}
       </SheetGroup>

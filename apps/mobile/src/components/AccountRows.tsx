@@ -1,15 +1,11 @@
 import { ChevronRight, UserRound } from '../icons'
-import {
-  AGENT_PROVIDERS,
-  accountName,
-  providerAccountOrder,
-  providerName,
-  startingAccountId,
-} from '@ramu/shared/providers/providers'
+import { providerAccountOrder, providerName, startingAccountId } from '@ramu/shared/providers/providers'
 import type { AgentProvider } from '@ramu/shared/types'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { useAccountLogins } from '../runtime/useAccountLogins'
+import { useAccountLabel } from '../runtime/accountNames'
+import { AccountNamesToggle } from './AccountNamesToggle'
 import { useAccountUsage } from '../runtime/useAccountUsage'
 import { loginUsage, loginUsageLine } from '@ramu/shared/providers/loginUsage'
 import { useTheme } from '../theme'
@@ -42,13 +38,16 @@ export function AccountRows({
   const several = order.length > 1
   const logins = useAccountLogins([computerId], several)[computerId]?.[provider] ?? {}
   const readings = useAccountUsage(computerId, several)
+  const label = useAccountLabel(computerId, 'picker')
   if (!several) return null
   const running = startingAccountId(config, provider, accountId)
   const selected = order.includes(running) ? running : order[0]
-  const name = (id: string) => accountName(config, provider, id, logins[id], say)
+  // Several logins are on, so each has a name here: the label, the email or its place.
+  const name = (id: string) => label(provider, id, logins[id]) ?? providerName(provider)
   return (
     <SheetGroup
       title={say('{0} account', { '0': providerName(provider) })}
+      right={<AccountNamesToggle place="picker" />}
       footer={say('At a usage limit, Ramu switches only to a login with an API key, never to another subscription.')}
     >
       {order.map((id) => (
@@ -68,8 +67,8 @@ export function AccountRows({
 }
 
 /**
- * The login the model runs on, as one row that opens the list of them. Shown once any provider has several, whichever
- * model is selected, so selecting another never moves the list under it; with only one there is nothing to open.
+ * The login the model runs on, as one row that opens the list of them. Shown only while the model's provider has
+ * several logins on: with one there is nothing to choose or tell apart, as on the desktop.
  */
 export function AccountRow({
   computerId,
@@ -88,19 +87,19 @@ export function AccountRow({
   const config = store.appPreferences[computerId]?.providerBinaries
   const order = providerAccountOrder(config, provider)
   const several = order.length > 1
-  const shown = AGENT_PROVIDERS.some((id) => providerAccountOrder(config, id).length > 1)
-  const logins = useAccountLogins([computerId], shown)[computerId]?.[provider] ?? {}
-  if (!shown) return null
+  const logins = useAccountLogins([computerId], several)[computerId]?.[provider] ?? {}
+  const label = useAccountLabel(computerId, 'picker')
+  if (!several) return null
   const running = startingAccountId(config, provider, accountId)
   const selected = order.includes(running) ? running : order[0]!
-  const name = accountName(config, provider, selected, logins[selected], say)
+  const name = label(provider, selected, logins[selected]) ?? providerName(provider)
   return (
-    <Row accessibilityLabel={`${say('Account')}: ${name}`} onPress={several ? onPress : undefined}>
+    <Row accessibilityLabel={`${say('Account')}: ${name}`} onPress={onPress}>
       <T>{say('Account')}</T>
       <T tone="text2" numberOfLines={1} style={{ flex: 1, textAlign: 'right' }}>
         {name}
       </T>
-      {several ? <ChevronRight size={15} color={c.text3} /> : null}
+      <ChevronRight size={15} color={c.text3} />
     </Row>
   )
 }

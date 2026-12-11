@@ -2,7 +2,7 @@ import { ListSkeleton } from './Skeleton'
 import { useEffect, useMemo, useState } from 'react'
 import { View } from 'react-native'
 import type { AgentProvider } from '@ramu/shared/types'
-import { maskEmail, planName, providerName } from '@ramu/shared/providers/providers'
+import { planName, providerName, unnamedLogin } from '@ramu/shared/providers/providers'
 import {
   ALL_COSTS,
   convertUsd,
@@ -18,14 +18,15 @@ import {
   type CostSummary,
   type ExchangeRates,
 } from '@ramu/shared/usageCost'
-import { ChevronRight, Eye, EyeOff } from '../icons'
-import { setUsageReveal, useUsageReveal } from '../runtime/usageReveal'
+import { ChevronRight } from '../icons'
+import { useAccountNamesShown } from '../runtime/accountNames'
+import { AccountNamesToggle } from './AccountNamesToggle'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
 import { font, space, useTheme } from '../theme'
 import { ProviderIcon } from './Logos'
-import { Card, Chip, Divider, Row, SectionLabel, Segmented, Sheet, T } from './ui'
+import { Card, Divider, Row, SectionLabel, Segmented, Sheet, T } from './ui'
 import { RowLabel } from './SettingRows'
 import { Hint } from './SettingRows'
 
@@ -120,8 +121,7 @@ export function CostDashboard() {
   const [host, setHost] = useState<string | null>(null)
   const [chosen, setChosen] = useState<CostFilter>(ALL_COSTS)
   const [choosing, setChoosing] = useState<'account' | 'host' | null>(null)
-  const reveal = useUsageReveal()
-  const nameOf = (name: string) => (reveal ? name : maskEmail(name))
+  const reveal = useAccountNamesShown('usage')
   const hostReports = useMemo(
     () => (read?.reports ?? []).filter((entry) => !host || entry.hostId === host).map((entry) => entry.report),
     [read, host],
@@ -140,13 +140,32 @@ export function CostDashboard() {
     () => (read ? costSummary(filterCostReports(hostReports, filter)) : null),
     [read, hostReports, filter],
   )
+  // Hidden, a login keeps only its place among its provider's, as the plan limits name it; never its raw id.
   const accountLabel = (account: (typeof accounts)[number]) =>
     [
-      account.name ? nameOf(account.name) : account.billed ? say('API key') : null,
+      account.name && reveal
+        ? account.name
+        : unnamedLogin(
+            account.accountId === 'default'
+              ? { fallback: 'default' }
+              : {
+                  fallback: 'numbered',
+                  number: accounts.filter((other) => other.provider === account.provider).indexOf(account) + 1,
+                },
+            say,
+            account.billed,
+          ),
       account.plan ? planName(account.plan) : null,
     ]
       .filter(Boolean)
-      .join(' · ') || account.accountId
+      .join(' · ')
+  // A plan's login is named only beside another of its provider's, and only while names are shown here.
+  const namedPlan = (plan: { provider: AgentProvider; name?: string }) =>
+    reveal &&
+    summary &&
+    [...summary.plans, ...summary.unpricedPlans].filter((other) => other.provider === plan.provider).length > 1
+      ? plan.name
+      : null
   const providers = [...new Set(accounts.map((account) => account.provider))]
   const filterLabel = !filter.provider
     ? say('All accounts')
@@ -179,13 +198,7 @@ export function CostDashboard() {
           options={RANGES.map((key) => ({ key, label: key === '1' ? say('Today') : say('{0} days', { 0: key }) }))}
         />
         <View style={{ flexDirection: 'row', marginTop: space.s }}>
-          <Chip
-            small
-            icon={reveal ? EyeOff : Eye}
-            label={reveal ? say('Hide accounts') : say('Show accounts')}
-            accessibilityLabel={reveal ? say('Hide account names and emails') : say('Show account names and emails')}
-            onPress={() => setUsageReveal(!reveal)}
-          />
+          <AccountNamesToggle place="usage" />
         </View>
       </View>
       {accounts.length > 1 || hostChoices.length > 1 ? (
@@ -309,7 +322,7 @@ export function CostDashboard() {
                             <T weight="500">{`${providerName(plan.provider)} ${planName(plan.plan)}`}</T>
                             <T size={font.caption} tone="text2" numberOfLines={2}>
                               {[
-                                plan.name ? nameOf(plan.name) : null,
+                                namedPlan(plan),
                                 dayRange(plan.from, plan.to, locale),
                                 say('{0} at API prices', {
                                   0: [money(plan.valueUsd), currency.local(plan.valueUsd)].filter(Boolean).join(' · '),
@@ -365,9 +378,7 @@ export function CostDashboard() {
                       <View style={{ flex: 1 }}>
                         <T weight="500">{`${providerName(plan.provider)} ${plan.plan ? planName(plan.plan) : say('Subscription')}`}</T>
                         <T size={font.caption} tone="text2" numberOfLines={2}>
-                          {[plan.name ? nameOf(plan.name) : null, say('No known plan price')]
-                            .filter(Boolean)
-                            .join(' · ')}
+                          {[namedPlan(plan), say('No known plan price')].filter(Boolean).join(' · ')}
                         </T>
                       </View>
                       <T style={{ fontVariant: ['tabular-nums'] }}>{money(plan.valueUsd)}</T>
