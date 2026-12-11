@@ -43,15 +43,11 @@ import {
   type ReportLive,
   type ReportTone,
 } from '@ramu/shared/chat/threadReport'
-import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
+import { lifecycleChip, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
+import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
+import type { TranslationValues } from '@ramu/shared/i18n'
 import { helperModelLabel } from '@ramu/shared/chat/helperPresentation'
-import type {
-  MessageOrigin,
-  StartedThread,
-  TaskStatus,
-  ThreadReportOrigin,
-  ThreadReportOutcome,
-} from '@ramu/shared/types'
+import type { MessageOrigin, StartedThread, Task, ThreadReportOrigin, ThreadReportOutcome } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { InlineAction } from '@/components/inline-action'
 import { MarkdownText } from '../../../chat/MarkdownText'
@@ -200,7 +196,7 @@ export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
       <ul className="m-0 flex list-none flex-col px-1.5 pt-0 pb-1">
         {threads.map((thread, index) => {
           const task = thread.taskId && !thread.host ? ws.tasks.find((each) => each.id === thread.taskId) : undefined
-          const status = task ? STATUS[task.status] : undefined
+          const status = task ? startedState(task) : null
           const routing = thread.routing
             ? [
                 thread.routing.model,
@@ -229,7 +225,7 @@ export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
             <span className="text-bad">{thread.error}</span>
           ) : (
             [
-              status ? t(status.label) : '',
+              status ? t(status.label, status.values) : '',
               thread.pending ? t('Waiting for {0}', { '0': thread.host ?? '' }) : '',
               task && !parentThreadId(task) ? t("Doesn't report back") : '',
             ]
@@ -353,13 +349,22 @@ export function StartedThreadsActions({
   )
 }
 
-/** How a started thread is doing now, so the starting thread shows progress without opening each one. */
-const STATUS: Partial<Record<TaskStatus, { label: string; glyph: StatusKind }>> = {
-  running: { label: 'Working', glyph: 'running' },
-  'needs-input': { label: 'Needs input', glyph: 'needs-you' },
-  'ready-for-review': { label: 'Ready for review', glyph: 'done' },
-  failed: { label: 'Failed', glyph: 'failed' },
-  archived: { label: 'Archived', glyph: 'idle' },
+/**
+ * How a started thread is doing now, so the starting thread shows progress without opening each one: the same state
+ * its sidebar row reads (`threadStatus`), so a thread waiting on another reads as waiting here too, never as working or
+ * finished; finished work that has not landed reads Ready to deliver rather than done.
+ */
+function startedState(task: Task): { label: string; values?: TranslationValues; glyph: StatusKind } | null {
+  if (task.status === 'archived') return { label: 'Archived', glyph: 'idle' }
+  const status = threadStatus(task, false, task.goalState)
+  if (status) return { label: status.short, values: status.values, glyph: statusKind(status) }
+  if (threadDeliverable(task)) return { label: 'Ready to deliver', glyph: 'idle' }
+  const lifecycle = threadLifecycle(task, task.goalState, task.lifecycle)
+  if (lifecycle.state === 'delivered' || lifecycle.state === 'verified' || lifecycle.outcome === 'finished') {
+    const chip = lifecycleChip(lifecycle)
+    return { label: chip.label, values: chip.values, glyph: 'done' }
+  }
+  return null
 }
 
 const REPORT_TITLES: Record<ThreadReportOutcome, string> = {

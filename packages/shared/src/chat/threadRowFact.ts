@@ -22,17 +22,3 @@ export function threadRowFact<PullRequest extends { number: number }>(thread: {
 export function showsStateWord<Status extends { kind: string }>(status: Status | null | undefined): status is Status {
   return !!status && status.kind !== 'finished'
 }
-
-/** How much of a branch's end always shows when the middle of a long one is cut. */
-const BRANCH_TAIL = 14
-
-/**
- * A branch split for cutting in the middle: the `head` gives way first and the `tail`, its distinctive end, stays
- * whole. `feat/login-redirect` keeps `login-redirect`; a long last part keeps its last characters.
- */
-export function splitBranch(branch: string): { head: string; tail: string } {
-  const slash = branch.lastIndexOf('/')
-  const cut = slash >= 0 && branch.length - slash - 1 <= BRANCH_TAIL ? slash + 1 : branch.length - BRANCH_TAIL
-  if (cut <= 0) return { head: '', tail: branch }
-  return { head: branch.slice(0, cut), tail: branch.slice(cut) }
-}

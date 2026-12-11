@@ -876,6 +876,14 @@ describe('threads that report to a chat', () => {
       expect(workspace.getTask(started.id).reportsTo).toBe(chat.id)
       expect(workspace.getTask(followed.id).reportsTo).toBe(chat.id)
       expect(workspace.getTask(alone.id).reportsTo).toBeUndefined()
+      // A thread the chat started that waits to start (for room, or after another thread) lists under it already.
+      const parked = await workspace.createTask({ projectId: NO_PROJECT, title: 'Parked', mode: 'current' })
+      db.prepare(
+        'INSERT INTO thread_links (id, group_id, source_task_id, source_session_id, target_task_id, target_session_id, depth, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      ).run('parked-link', 'group', chat.id, 'chat', parked.id, null, 1, 5)
+      expect(workspace.getTask(parked.id).reportsTo).toBeUndefined()
+      workspace.setAppState(`room-start:${parked.id}`, { args: [] })
+      expect(workspace.getTask(parked.id).reportsTo).toBe(chat.id)
       // After a restart only a chat app conversation's thread still takes reports.
       db.prepare("UPDATE agent_sessions SET state = 'restored' WHERE id = 'chat'").run()
       expect(workspace.getTask(started.id).reportsTo).toBeUndefined()

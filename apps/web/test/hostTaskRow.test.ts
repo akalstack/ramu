@@ -261,13 +261,87 @@ it('reads a row’s second line as project or chat app · host, then its branch,
   state.computers = { computers: [mine, { id: 'another', name: 'MacBook' }] }
   const branched = { ...task, branch: 'feat/x' }
   expect(renderToStaticMarkup(TaskRow({ task: branched, projectName: 'ramu', wide: true }))).toMatch(
-    /task-detail.*ramu · mac-mini.*task-branch[^>]*title="feat\/x".*feat\/.*>x</,
+    /task-detail.*ramu · mac-mini.*task-branch[^>]*title="feat\/x".*\[direction:rtl\][^>]*><bdi>feat\/x<\/bdi>/,
   )
   // A chat app conversation's thread has no project: the chat app takes the project's place.
   const conversation = { ...branched, projectId: NO_PROJECT, channel: { id: 'c1', name: 'Telegram' } }
   const html = renderToStaticMarkup(TaskRow({ task: conversation, projectName: 'No project', wide: true }))
   expect(html).toMatch(/Telegram · mac-mini.*task-branch/)
   expect(html).not.toContain('No project')
+})
+
+it('names what a waiting thread waits on in place of its branch, one clipped part beside the place', () => {
+  const html = renderToStaticMarkup(
+    TaskRow({
+      task: {
+        ...task,
+        executionState: undefined,
+        branch: 'ramu/split-sidebar-into-chats-and-threads-sec',
+        waitsOn: { threadId: 'other', title: 'Remove three-dot menu from Chats sidebar header' },
+      } as Task,
+      projectName: 'ramu',
+      wide: true,
+    }),
+  )
+  expect(html).toMatch(/task-detail[^"]*overflow-hidden.*ramu.*task-state-word[^>]*>Waiting on &quot;\{0\}&quot;</)
+  expect(html).not.toContain('task-branch')
+})
+
+it('gives the slot after the place to the status of every wait on work, with the branch out of it', () => {
+  const branch = 'ramu/remove-t3-code-look-rule-from-ui-md'
+  const cases: [string, Partial<Task>, RegExp][] = [
+    [
+      'waiting on a thread',
+      { executionState: undefined, waitsOn: { threadId: 'x', title: 'A long title' } },
+      /Waiting on &quot;\{0\}&quot;/,
+    ],
+    ['in line to deliver', { delivery: { state: 'queued', position: 2 } }, /In line to deliver · \{2\}/],
+    ['delivering', { delivery: { state: 'landing', position: 1, step: 'ci' } }, /Delivering · waiting for CI/],
+    ['waiting for room', { hold: { kind: 'room', host: 'mac', position: 2 } } as Partial<Task>, /Waiting for room/],
+    [
+      'checks running',
+      { helperSummary: { active: 1, commands: 1, commandNames: ['pnpm test'] } } as Partial<Task>,
+      /Checks running · \{0\}/,
+    ],
+    ['at a usage limit', { waitingUntil: Date.now() + 60_000 }, /Limit reached/],
+  ]
+  for (const [name, extra, word] of cases) {
+    const html = renderToStaticMarkup(
+      TaskRow({ task: { ...task, branch, ...extra } as Task, projectName: 'ramu', wide: true }),
+    )
+    expect(html, name).toMatch(new RegExp(`task-detail[^"]*overflow-hidden.*task-state-word[^>]*>[^<]*${word.source}`))
+    expect(html, name).not.toContain('task-branch')
+  }
+  // A short state word keeps the branch beside it, each part clipping in its own box.
+  const working = renderToStaticMarkup(
+    TaskRow({ task: { ...task, branch, status: 'running' }, projectName: 'ramu', wide: true }),
+  )
+  expect(working).toMatch(/task-branch[^"]*overflow-hidden.*task-state-word[^>]*>Working</)
+  // A pull request keeps its stage beside the status, clipped in its own box.
+  const pr = renderToStaticMarkup(
+    TaskRow({
+      task: {
+        ...task,
+        branch,
+        delivery: { state: 'queued', position: 2 },
+        pullRequest: { number: 119, stage: 'review', url: 'https://example.com/pr/119' },
+      } as unknown as Task,
+      projectName: 'ramu',
+      wide: true,
+    }),
+  )
+  expect(pr).toMatch(/task-fact[^"]*overflow-hidden.*#119.*task-state-word/)
+})
+
+it('reads finished work that has not landed as Ready to deliver, not as a done check', () => {
+  const ready = {
+    ...task,
+    branch: 'ramu/remove-t3-code-look-rule-from-ui-md',
+    executionState: 'idle',
+    lifecycle: { state: 'running', outcome: 'finished', undelivered: { commits: 1 } },
+  } as Task
+  const html = renderToStaticMarkup(TaskRow({ task: ready, projectName: 'ramu', wide: true }))
+  expect(html).toMatch(/task-state-word[^"]*text-foreground[^>]*>Ready to deliver</)
 })
 
 it('keeps every wide row two lines tall: no third line, whatever the thread carries', () => {
