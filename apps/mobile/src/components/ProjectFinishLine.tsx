@@ -12,11 +12,13 @@ import {
 } from '@ramu/shared/ship'
 import { fullSuiteChoices, type FullSuitePlace } from '@ramu/shared/landing'
 import { FLAKY_SHOWN, flakyTestRow } from '@ramu/shared/flakyTests'
+import { PRE_LAND_REVIEW_HELP, PRE_LAND_REVIEW_TITLE } from '@ramu/shared/landingReview'
 import type { ShipProjectStatus } from '@ramu/shared/types/ship'
 import { ago, useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { font, space } from '../theme'
+import { DeliveryInsightsView } from './DeliveryInsightsView'
 import { FinishLinePicker } from './FinishLinePicker'
 import { Button, Chip, Sheet, T, Toggle } from './ui'
 
@@ -89,6 +91,8 @@ export function ProjectFinishLine({
     setPicked({ fullSuite: place })
     change(() => runtime.current.invoke(hostId, 'ship.setFullSuite', projectId, value))
   }
+  const setReview = (on: boolean) =>
+    change(() => runtime.current.invoke(hostId, 'ship.setPreLandReview', projectId, on))
   const chooseRecommended = (keep: boolean) =>
     change(() =>
       runtime.current.invoke(
@@ -183,6 +187,23 @@ export function ProjectFinishLine({
                 <T size={font.caption} tone="text2">
                   {fullSuiteChoices(ship, say, picked.fullSuite).help}
                 </T>
+                {ship.preLandReview !== undefined ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.m }}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <T size={font.control}>{say(PRE_LAND_REVIEW_TITLE)}</T>
+                      <T size={font.caption} tone="text2">
+                        {say(PRE_LAND_REVIEW_HELP)}
+                      </T>
+                    </View>
+                    <Toggle
+                      accessibilityLabel={say(PRE_LAND_REVIEW_TITLE)}
+                      value={ship.preLandReview}
+                      disabled={!writable}
+                      onValueChange={setReview}
+                    />
+                  </View>
+                ) : null}
+                {open && online ? <DeliveryInsightsView hostId={hostId} projectId={projectId} /> : null}
                 {ship.flakyTests?.length ? (
                   <View style={{ gap: space.xs }} accessibilityLabel={say('Flaky tests')}>
                     <T size={font.caption} tone="text2">

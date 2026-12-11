@@ -35,6 +35,8 @@ export interface ShipProjectStatus {
    * recently seen first; older hosts omit it.
    */
   flakyTests?: (FlakyTest & { repo: string })[]
+  /** A model reviews the change about to land beside the checks, on this host; older hosts omit it. */
+  preLandReview?: boolean
 }
 
 /** Something Ship did without the person asking, listed in Needs you's Done with Open and Undo. */

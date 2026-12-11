@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import type { DeliveryMode } from '@ramu/shared/ship'
 import type { Task } from '@ramu/shared/types'
-import { Check, CircleX, GitMerge, GitPullRequest, X } from '@/icons'
+import { Check, CircleX, FileDiff, GitMerge, GitPullRequest, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { SplitButton } from '@/components/split-button'
 import { ipcQueryKeyOn } from '../../../dataQueries'
@@ -14,6 +15,7 @@ import {
   type PendingDelivery,
 } from '../../../workspace/deliverThread'
 import { DeliveryCardView } from './DeliveryCard'
+import { LandingPreviewDialog } from '../../../live/LandingPreviewDialog'
 
 /** What Deliver does in this thread's project by default, as its host reads the committed `deliver.mode`. */
 export function useDeliverMode(projectId: string | undefined): DeliveryMode | undefined {
@@ -61,6 +63,7 @@ export function DeliverFooter({
   useLanguage()
   const { invoke } = useHost()
   const mode = useDeliverMode(task.projectId)
+  const [previewing, setPreviewing] = useState(false)
   if (pending && !pending.error)
     return (
       <div data-delivery-pending>
@@ -117,6 +120,20 @@ export function DeliverFooter({
           </p>
         )}
       </div>
+      {mode && mode !== 'pr' && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setPreviewing(true)}
+          title={t('See exactly what would land on main')}
+        >
+          <FileDiff size={14} aria-hidden="true" />
+          {t('Preview landing')}
+        </Button>
+      )}
+      {previewing && (
+        <LandingPreviewDialog target={{ threadId: task.id }} onOpenChange={(open) => setPreviewing(open)} />
+      )}
       <SplitButton
         onClick={() => deliver()}
         title={t('Deliver this thread along the project’s delivery')}

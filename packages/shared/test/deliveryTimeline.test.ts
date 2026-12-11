@@ -321,3 +321,66 @@ describe('shownDone', () => {
     expect(shownDone({ doneAt: null })).toBe(false)
   })
 })
+
+describe('the pre-land review and kept translations on the card', () => {
+  const review = (state: 'running' | 'passed' | 'blocked' | 'failed', at: number, more = {}): DeliveryEntry => ({
+    step: 'review',
+    state,
+    at,
+    ...more,
+  })
+
+  it('keeps the review as one line where it started, live beside the checks, then how it ended with its cost', () => {
+    const running = deliveryLines([
+      { step: 'merging', at: 1 },
+      review('running', 2),
+      { step: 'checking', command: 'pnpm check', at: 3 },
+    ])
+    expect(running.map((line) => [line.step, line.state])).toEqual([
+      ['merging', 'done'],
+      ['review', 'live'],
+      ['checking', 'live'],
+    ])
+    const ended = deliveryLines([
+      { step: 'merging', at: 1 },
+      review('running', 2),
+      { step: 'checking', command: 'pnpm check', at: 3 },
+      { step: 'check', command: 'pnpm check', ok: true, at: 9 },
+      review('passed', 10, {
+        review: {
+          findings: [{ severity: 'note', kind: 'tests', file: 'a.ts', text: 'No test for the empty case' }],
+          costUsd: 0.031,
+        },
+      }),
+    ])
+    const line = ended.find((entry) => entry.step === 'review')!
+    expect(ended.indexOf(line)).toBe(1)
+    expect(line).toMatchObject({ label: 'Review passed with 1 note', state: 'done', cost: '$0.03', at: 2 })
+    expect(line.detail).toBe('a.ts: No test for the empty case')
+  })
+
+  it('reads a blocking review as failed, and its hand-back as the review’s', () => {
+    const lines = deliveryLines([
+      review('blocked', 1, {
+        review: {
+          findings: [
+            { severity: 'blocking', kind: 'security', text: 'Token logged' },
+            { severity: 'blocking', kind: 'regression', text: 'Export removed' },
+          ],
+        },
+      }),
+      { step: 'returned', reason: 'checks', command: 'Pre-land review', at: 2 },
+    ])
+    expect(lines.map((line) => [line.label, line.state])).toEqual([
+      ['Review found {0} blocking problems', 'failed'],
+      ['The review blocked it, handed back to the thread', 'failed'],
+    ])
+  })
+
+  it('says how many keys kept main’s translation after the landing', () => {
+    const lines = deliveryLines([
+      { step: 'landed', branch: 'main', commit: 'abcdef1', pushed: true, keptMain: 3, at: 1 },
+    ])
+    expect(lines.at(-1)).toMatchObject({ label: 'Kept main’s translation for {0} keys', values: { 0: 3 } })
+  })
+})

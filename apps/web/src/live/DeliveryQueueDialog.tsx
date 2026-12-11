@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { cn } from 'cn'
 import { DELIVERY_STEP_LABELS } from '@ramu/shared/chat/threadLifecycle'
 import type { DeliveryQueue } from '@ramu/shared/ship'
-import { ArrowDown, ArrowUp, GitMerge, ListOrdered, X } from '@/icons'
+import { ArrowDown, ArrowUp, FileDiff, GitMerge, ListOrdered, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { RowButton } from '@/components/row-button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -15,6 +15,7 @@ import { openThread } from '../navigation/openThread'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
 import { deliveryAction } from '../workspace/deliverThread'
+import { LandingPreviewDialog } from './LandingPreviewDialog'
 
 /**
  * The Deliver queue: every repository's line to land on main, in order. The person moves a thread up or down, or takes
@@ -42,6 +43,7 @@ export function DeliveryQueueDialog({
     refetchInterval: open ? 3_000 : false,
   })
   const [busy, setBusy] = useState<string | null>(null)
+  const [previewing, setPreviewing] = useState<string | null>(null)
   const act = (taskId: string, run: () => Promise<unknown>) => {
     setBusy(taskId)
     void run()
@@ -81,9 +83,13 @@ export function DeliveryQueueDialog({
                 act(taskId, () => deliveryAction(host.invoke, taskId, { action: 'move', position }))
               }
               onRemove={(taskId) => act(taskId, () => deliveryAction(host.invoke, taskId, { action: 'stop' }))}
+              onPreview={() => setPreviewing(line.repoId)}
             />
           ))}
         </div>
+        {previewing && (
+          <LandingPreviewDialog target={{ repoId: previewing }} onOpenChange={(next) => !next && setPreviewing(null)} />
+        )}
       </DialogContent>
     </Dialog>
   )
@@ -96,6 +102,7 @@ function QueueLine({
   onOpen,
   onMove,
   onRemove,
+  onPreview,
 }: {
   line: DeliveryQueue
   highlight?: string
@@ -103,6 +110,7 @@ function QueueLine({
   onOpen: (taskId: string) => void
   onMove: (taskId: string, position: number) => void
   onRemove: (taskId: string) => void
+  onPreview: () => void
 }) {
   const waiting = line.items.filter((item) => item.place.state === 'queued')
   const firstWaiting = waiting[0]?.place.position ?? 1
@@ -111,7 +119,16 @@ function QueueLine({
     <section className="mb-3" aria-label={line.repo}>
       <h3 className="m-0 flex items-center gap-1.5 px-1 pb-1 text-caption font-medium text-muted-foreground">
         <GitMerge size={12} aria-hidden="true" />
-        {line.repo}
+        <span className="flex-1">{line.repo}</span>
+        <Button
+          size="xs"
+          variant="ghost"
+          onClick={onPreview}
+          title={t('See exactly what this line would land on main')}
+        >
+          <FileDiff size={12} aria-hidden="true" />
+          {t('Preview landing')}
+        </Button>
       </h3>
       <ol className="m-0 flex list-none flex-col p-0">
         {line.items.map((item) => {

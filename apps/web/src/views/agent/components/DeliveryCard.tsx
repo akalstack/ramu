@@ -17,6 +17,7 @@ import {
   ChevronRight,
   CircleX,
   ExternalLink,
+  FileDiff,
   GitMerge,
   ListOrdered,
   LoaderCircle,
@@ -42,6 +43,8 @@ import { notifyError } from '../../../chat/Notifications'
 import { t, useLanguage } from '../../../i18n'
 import { errorText } from '../../../lib/errors'
 import { DeliveryQueueDialog } from '../../../live/DeliveryQueueDialog'
+import { LandingPreviewDialog } from '../../../live/LandingPreviewDialog'
+import { PreLandReviewSwitch } from '../../../live/PreLandReviewSwitch'
 import { useHost } from '../../../workspace/HostProvider'
 import { useHostTask, useWorkspace } from '../../../workspace/workspace'
 import { openThread } from '../../../navigation/openThread'
@@ -97,6 +100,7 @@ export function DeliveryCardView({
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState<'ci' | 'checks' | 'retry-checks' | 'revert' | null>(null)
   const [queueOpen, setQueueOpen] = useState(false)
+  const [previewing, setPreviewing] = useState(false)
   const place = task?.delivery ?? null
   const fixing = entries.at(-1)?.step === 'fixing'
   const others = entries.findLast((entry) => entry.step === 'merging')
@@ -193,6 +197,12 @@ export function DeliveryCardView({
                   {t('Deliver queue')}
                 </Button>
               )}
+              {place?.state === 'queued' && (
+                <Button size="xs" variant="ghost" onClick={() => setPreviewing(true)}>
+                  <FileDiff size={12} aria-hidden="true" />
+                  {t('Preview landing')}
+                </Button>
+              )}
             </>
           )}
           {(outcome === 'failed' || outcome === 'blocked') && (
@@ -224,6 +234,8 @@ export function DeliveryCardView({
               {t('Revert')}
             </Button>
           )}
+          {/* While it can still be reviewed: under way, or going back for another try. */}
+          {task && outcome !== 'landed' && outcome !== 'reverted' && <PreLandReviewSwitch projectId={task.projectId} />}
         </div>
       )}
       <SkipConfirm
@@ -241,6 +253,9 @@ export function DeliveryCardView({
         }}
       />
       {queueOpen && <DeliveryQueueDialog open onOpenChange={setQueueOpen} highlight={task?.id} />}
+      {previewing && task && (
+        <LandingPreviewDialog target={{ threadId: task.id }} onOpenChange={(open) => setPreviewing(open)} />
+      )}
     </section>
   )
 }
@@ -308,6 +323,11 @@ function StepLine({
           <span className="min-w-0 truncate">{label}</span>
         )}
         {time && <span className="flex-none text-caption text-muted-foreground tabular-nums">· {time}</span>}
+        {line.cost && (
+          <span className="flex-none text-caption text-muted-foreground tabular-nums" title={t('What the review cost')}>
+            · {line.cost}
+          </span>
+        )}
         <span className="flex-1" />
         {line.url && (
           <a

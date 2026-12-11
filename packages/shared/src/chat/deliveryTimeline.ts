@@ -1,4 +1,5 @@
 import type { ChecksProposal } from '../checkSetup'
+import { PRE_LAND_REVIEW, findingLine, reviewCost } from '@ramu/shared/landingReview'
 import type { DeliveryEntry, DeliveryRequester, DeliverySkip, DeliveryThread } from '../ship'
 import type { AgentEvent } from '../types/agent'
 
@@ -99,6 +100,8 @@ export interface DeliveryLine {
   step: DeliveryEntry['step']
   /** Other threads the line names, for the card to link: the batch it lands with, or the thread bisecting blamed. */
   links?: DeliveryThread[]
+  /** What the step cost, such as a pre-land review's model call: shown where the duration is. */
+  cost?: string
 }
 
 const REQUESTED: Record<DeliveryRequester, string> = {
@@ -201,7 +204,7 @@ type Draft = Omit<DeliveryLine, 'state' | 'at' | 'step'> & { state?: DeliveryLin
  * between the steps without ending the one under way.
  */
 export function deliveryLines(given: readonly DeliveryEntry[]): DeliveryLine[] {
-  const entries = joinMainCi(joinCi(given))
+  const entries = joinReview(joinMainCi(joinCi(given)))
   const lines: DeliveryLine[] = []
   const steps = entries.filter((entry) => !ASIDES.has(entry.step))
   const current = steps.at(-1)
@@ -216,7 +219,8 @@ export function deliveryLines(given: readonly DeliveryEntry[]): DeliveryLine[] {
       return
     if (entry.step === 'ci' && next?.step === 'check' && isCi(next.command)) return
     if (entry.step === 'landing' && next?.step === 'landed') return
-    const live = running && entry === current
+    // The review runs beside the checks, so it stays live in its place while the checks go on below it.
+    const live = (running && entry === current) || (running && entry.step === 'review' && entry.state === 'running')
     const started = entry.step === 'check' ? (startOf(entries, index) ?? entry.at) : entry.at
     let line = lineOf(entry, live)
     if (!line) return
@@ -235,6 +239,14 @@ export function deliveryLines(given: readonly DeliveryEntry[]): DeliveryLine[] {
       ...(ended !== undefined && ended > started && !live ? { ms: ended - started } : {}),
       step: entry.step,
     })
+    if (entry.step === 'landed' && entry.keptMain)
+      lines.push({
+        label: entry.keptMain === 1 ? 'Kept main’s translation for 1 key' : 'Kept main’s translation for {0} keys',
+        ...(entry.keptMain > 1 ? { values: { 0: entry.keptMain } } : {}),
+        state: 'done',
+        at: entry.at,
+        step: entry.step,
+      })
   })
   // Asked and not yet in line: the next step shows as pending, so the card never stops at what the person did.
   if (running && JOINING.has(current.step)) {
@@ -280,6 +292,27 @@ function joinCi(entries: readonly DeliveryEntry[]): DeliveryEntry[] {
     }
     if (!ASIDES.has(entry.step)) wait = null
     joined.push(entry)
+  }
+  return joined
+}
+
+/** The review reads as one line where it started, saying how it stands now, so it never jumps as it ends. */
+function joinReview(entries: readonly DeliveryEntry[]): DeliveryEntry[] {
+  const joined: DeliveryEntry[] = []
+  let line: Extract<DeliveryEntry, { step: 'review' }> | null = null
+  for (const entry of entries) {
+    if (entry.step !== 'review') {
+      // A new attempt (merging again) starts a new review line.
+      if (entry.step === 'merging') line = null
+      joined.push(entry)
+      continue
+    }
+    if (line) {
+      Object.assign(line, { ...entry, at: line.at })
+      continue
+    }
+    line = { ...entry }
+    joined.push(line)
   }
   return joined
 }
@@ -340,6 +373,54 @@ function flakyLine(flaky: readonly string[]): Draft {
     ...(flaky.length > 1 ? { values: { 0: flaky.length } } : {}),
     state: 'warning',
     detail: files(flaky),
+  }
+}
+
+const REVIEW_TRUNCATED = 'The change was large, so the review read only its first part.'
+
+function reviewLine(entry: Extract<DeliveryEntry, { step: 'review' }>, live: boolean): Draft {
+  const review = entry.review
+  const blocking = review?.findings.filter((finding) => finding.severity === 'blocking') ?? []
+  const notes = review?.findings.filter((finding) => finding.severity === 'note') ?? []
+  const cost = reviewCost(review?.costUsd)
+  const more = {
+    ...(cost ? { cost } : {}),
+    ...(review?.findings.length || review?.truncated
+      ? {
+          detail: [
+            ...[...blocking, ...notes].slice(0, FILES_SHOWN).map(findingLine),
+            ...(review.truncated ? [REVIEW_TRUNCATED] : []),
+          ].join('\n'),
+        }
+      : {}),
+    ...(review?.findings.length
+      ? {
+          output: review.findings
+            .map((finding) => `[${finding.severity} · ${finding.kind}] ${findingLine(finding)}`)
+            .join('\n'),
+        }
+      : {}),
+  }
+  switch (entry.state) {
+    case 'running':
+      return { label: live ? 'Reviewing the change about to land' : 'Review did not finish' }
+    case 'failed':
+      return { label: 'The review could not run, so the landing went on without it', state: 'warning', ...more }
+    case 'blocked':
+      return {
+        label: blocking.length === 1 ? 'Review found 1 blocking problem' : 'Review found {0} blocking problems',
+        ...(blocking.length === 1 ? {} : { values: { 0: blocking.length } }),
+        state: 'failed',
+        ...more,
+      }
+    case 'passed':
+      return notes.length
+        ? {
+            label: notes.length === 1 ? 'Review passed with 1 note' : 'Review passed with {0} notes',
+            ...(notes.length === 1 ? {} : { values: { 0: notes.length } }),
+            ...more,
+          }
+        : { label: 'Review found nothing to fix', ...more }
   }
 }
 
@@ -466,6 +547,8 @@ function lineOf(entry: DeliveryEntry, live: boolean): Draft | null {
           }
     case 'main-ci':
       return mainCiLine(entry, live)
+    case 'review':
+      return reviewLine(entry, live)
     case 'skipped':
       return { label: SKIPPED[entry.skip], state: 'warning' }
     case 'unskipped':
@@ -482,6 +565,10 @@ function lineOf(entry: DeliveryEntry, live: boolean): Draft | null {
         values: { 0: entry.branch, 1: entry.commit.slice(0, 7) },
       }
     case 'returned':
+      if (entry.command === PRE_LAND_REVIEW)
+        return entry.waiting
+          ? { label: 'The review blocked it', state: 'failed' }
+          : { label: 'The review blocked it, handed back to the thread', state: 'failed' }
       if (entry.waiting)
         return entry.reason === 'conflict'
           ? { label: 'Conflicts with main', state: 'failed', detail: files(entry.files) }

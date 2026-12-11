@@ -4548,6 +4548,11 @@ With continue (the default), a thread with no project moves into this project wh
   }
 
   /** The step the person chose, else a signed-in provider other than the thread's own, else the thread's own model. */
+  /** The model reviews run on: the person's review model, else one from a second provider, else `base`. */
+  reviewModel(base: AgentSettings): Promise<AgentSettings> {
+    return this.reviewSettings(base, this.reviewPreferences().step)
+  }
+
   private async reviewSettings(base: AgentSettings, step: FallbackStep | null): Promise<AgentSettings> {
     const { accountId: _accountId, ...rest } = base
     if (step) return { ...rest, provider: step.provider, model: step.model, effort: step.effort }

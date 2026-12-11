@@ -353,13 +353,17 @@ export type DeliveryNote =
    * those test files ran again: the files, or an empty list when the whole command ran again.
    */
   | { step: 'check'; command: string; ok: boolean; output?: string; flaky?: string[] }
-  /** `ciAfter` when only the quick check and related tests ran first, so CI runs the full suite on main now. */
+  /**
+   * `ciAfter` when only the quick check and related tests ran first, so CI runs the full suite on main now. `keptMain`
+   * counts keys in keyed files (translation catalogs) both sides gave different values, where main's was kept.
+   */
   | {
       step: 'landed'
       branch: string
       commit: string
       pushed: boolean
       settled?: string[]
+      keptMain?: number
       skipped?: DeliverySkip[]
       ciAfter?: boolean
     }
@@ -380,6 +384,15 @@ export type DeliveryNote =
       command?: string
       host?: string
       attempt?: number
+    }
+  /**
+   * The pre-land review of the change about to land, beside the checks: under way, passed (with any notes), blocked by
+   * a finding, or `failed` when it could not run, which does not stop the landing.
+   */
+  | {
+      step: 'review'
+      state: 'running' | 'passed' | 'blocked' | 'failed'
+      review?: import('./landingReview').LandingReview
     }
   /** The person let it go without CI or its checks; the risk is theirs, so the card and the landing say so. */
   | { step: 'skipped'; skip: DeliverySkip }

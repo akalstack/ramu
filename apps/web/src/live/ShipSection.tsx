@@ -18,6 +18,8 @@ import { errorText } from '../lib/errors'
 import { timeAgo } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
 import { ChoiceField, FinishLineField } from './FinishLineField'
+import { DeliveryInsightsPanel } from './DeliveryInsightsPanel'
+import { PRE_LAND_REVIEW_HELP, PRE_LAND_REVIEW_TITLE } from '@ramu/shared/landingReview'
 
 /**
  * A project's delivery, on its Live card and its project menu: where shipping stops, whether Ramu ships each finished
@@ -89,6 +91,17 @@ export function ShipSection({ projectId }: { projectId: string }) {
       setError(errorText(reason))
     } finally {
       setPicked({})
+      setBusy(false)
+    }
+  }
+  const setReview = async (on: boolean) => {
+    setBusy(true)
+    setError(null)
+    try {
+      setStatus(await host.invoke('ship.setPreLandReview', projectId, on))
+    } catch (reason) {
+      setError(errorText(reason))
+    } finally {
       setBusy(false)
     }
   }
@@ -177,6 +190,21 @@ export function ShipSection({ projectId }: { projectId: string }) {
               <p className="m-0">{suite.help}</p>
             </ChoiceField>
           )}
+          {status.finishLine === 'main' && status.preLandReview !== undefined && (
+            <label className="flex items-start gap-3">
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-control">{t(PRE_LAND_REVIEW_TITLE)}</span>
+                <span className="text-caption text-muted-foreground">{t(PRE_LAND_REVIEW_HELP)}</span>
+              </span>
+              <Switch
+                aria-label={t(PRE_LAND_REVIEW_TITLE)}
+                checked={status.preLandReview}
+                disabled={busy}
+                onCheckedChange={(on) => void setReview(on)}
+              />
+            </label>
+          )}
+          {status.finishLine === 'main' && <DeliveryInsightsPanel projectId={projectId} />}
           {status.finishLine === 'main' && !!status.flakyTests?.length && (
             <div className="flex flex-col gap-1" aria-label={t('Flaky tests')}>
               <span className="text-control">{t('Flaky tests')}</span>

@@ -4,13 +4,22 @@
 // host have both moved on, both hold landed work, so the lander joins them itself before the batch.
 import { isConnectionError } from '../providers/connectionError'
 import { existsSync, realpathSync } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { bisectBatch, checksAfterUpdate } from '@ramu/shared/landing'
+import { blamedBranches, PRE_LAND_REVIEW, reviewFailure, type LandingFinding } from '@ramu/shared/landingReview'
+import {
+  PREVIEW_DIFF_LIMIT,
+  type LandingPreview,
+  type LandingPreviewFile,
+  type LandingPreviewThread,
+} from '@ramu/shared/landingPreview'
 import type { DeliveryStep } from '@ramu/shared/ship'
 import { clipText } from '@ramu/shared/text'
+import { inScope } from '@ramu/shared/threadScope'
 import { commitBranchInfo, currentBranch, git, headOid, operation, publishRemote } from '../workspace/git'
 import {
+  dedupeKeyed,
   fastForward,
   regenerate,
   settleConflicts,
@@ -69,6 +78,12 @@ export interface BatchInput {
   suite(cwd: string, oid: string, checks: string[], base: string): Promise<SuiteRun>
   /** Told as each step starts, for every branch it concerns. */
   onStep?(ids: string[], step: DeliveryStep): void
+  /**
+   * The pre-land review of the candidate's change from `base` to `oid`, run beside the suite. Its findings, or null
+   * when the project does not review or the review could not run. A blocking finding sends the branches that changed
+   * its file back to their threads; the rest are checked again without them.
+   */
+  review?(base: string, oid: string): Promise<LandingFinding[] | null>
   /** The person stopped the batch: it ends before main moves, and the branches not landed yet come back as stopped. */
   signal?: AbortSignal
 }
@@ -83,6 +98,8 @@ interface Merged {
   /** The candidate after this branch's merge. */
   oid: string
   settled: string[]
+  /** Keys this branch and main both gave different values in keyed files, where main's value was kept. */
+  keptMain: number
 }
 
 interface Candidate {
@@ -173,6 +190,8 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
     if (!candidate.merged.length) break
 
     const ids = candidate.merged.map((item) => item.branch.id).join('\0')
+    // Started before the checks and read once they pass, so it adds no wait while they are slower.
+    const reviewing = candidate.failed ? undefined : input.review?.(base, candidate.oid).catch(() => null)
     let outcome: SuiteRun
     if (candidate.failed) outcome = candidate.failed
     else if (
@@ -201,6 +220,34 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
     if (input.signal?.aborted) {
       stopAll(candidate.merged)
       break
+    }
+    if (outcome.ok && reviewing) {
+      const findings = await reviewing
+      if (input.signal?.aborted) {
+        stopAll(candidate.merged)
+        break
+      }
+      if (findings?.some((finding) => finding.severity === 'blocking')) {
+        const owners = await Promise.all(
+          candidate.merged.map(async (item) => ({
+            id: item.branch.id,
+            files: await changedFiles(input.workdir, `${item.oid}^1`, item.oid),
+          })),
+        )
+        const blamed = new Set(blamedBranches(findings, owners))
+        for (const item of candidate.merged)
+          if (blamed.has(item.branch.id))
+            results.set(item.branch.id, {
+              kind: 'checks',
+              command: PRE_LAND_REVIEW,
+              output: tail(reviewFailure(findings)),
+            })
+        pending = candidate.merged
+          .filter((item) => !blamed.has(item.branch.id))
+          .map(({ branch, name }) => ({ branch, name }))
+        verified = null
+        continue
+      }
     }
     if (outcome.ok) {
       step(candidate.merged, 'landing')
@@ -336,7 +383,7 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
       if (!(await operation(cwd))) return attention(`merging them failed: ${clip(error)}`)
       const files = await unmerged(cwd)
       const done = await settleConflicts(cwd, { ...input, onStep: undefined }, files, 'ours')
-      if (done !== true) {
+      if (!done || 'kind' in done) {
         await git(cwd, ['merge', '--abort']).catch(() => {})
         return attention(
           done === false
@@ -345,6 +392,7 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
         )
       }
     }
+    await dedupeKeyed(cwd, input.settle?.keyed ?? [], local)
     return (await headOid(cwd)) ?? attention('the merge left no commit')
   }
 
@@ -360,6 +408,7 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
         continue
       }
       const settled: string[] = []
+      let keptMain = 0
       try {
         await git(cwd, [
           'merge',
@@ -377,7 +426,7 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
         const files = await unmerged(cwd)
         // The candidate is main, so main's side of each merge is "ours".
         const done = await settleConflicts(cwd, { ...input, onStep: undefined }, files, 'ours')
-        if (done !== true) {
+        if (!done || 'kind' in done) {
           await git(cwd, ['merge', '--abort']).catch(() => {})
           if (done === false) candidate.conflicts.push({ ...item, files })
           else candidate.failed = { ok: false, command: done.command, output: done.output }
@@ -386,8 +435,11 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
         }
         settled.push(...files)
         candidate.settledCount += files.length
+        keptMain += done.kept
       }
-      candidate.merged.push({ ...item, oid: (await headOid(cwd))!, settled })
+      // Main's value wins for a key it and the branch both gave; one two branches in the batch both added keeps the first.
+      keptMain += await dedupeKeyed(cwd, input.settle?.keyed ?? [], base)
+      candidate.merged.push({ ...item, oid: (await headOid(cwd))!, settled, keptMain })
     }
     // Generated files follow their sources across the whole batch, conflict or not.
     if (!candidate.failed && candidate.merged.length && input.settle?.generated.length) {
@@ -438,10 +490,120 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
         pushed,
         files,
         settled: [...new Set(item.settled)],
+        keptMain: item.keptMain,
         from: `${item.oid}^1`,
         to: item.oid,
       })
     }
+  }
+}
+
+export interface PreviewInput {
+  root: string
+  /** A folder for the temporary checkout; made and removed by the preview. */
+  workdir: string
+  branches: (BatchBranch & { taskId: string })[]
+  settle?: ConflictSettling
+}
+
+/**
+ * What landing `branches` would put on main now: they are merged in order onto main in a temporary checkout, as the
+ * lander merges them, and the combined change comes back. A branch that conflicts is named and left out, as the lander
+ * would hand it back; keyed files are settled as on landing, and generated files are left as merged, since the lander
+ * rebuilds them. Nothing changes: main, the threads' branches and their checkouts stay as they were, and the checkout
+ * is removed.
+ */
+export async function previewBatch(
+  input: PreviewInput,
+): Promise<Omit<LandingPreview, 'repoId' | 'repo' | 'at'> | null> {
+  const { root } = input
+  const defaultBranch = (await commitBranchInfo(root)).defaultBranch
+  if (!defaultBranch) return null
+  const local = (
+    await git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${defaultBranch}`]).catch(() => '')
+  ).trim()
+  const { remote } = await publishRemote(root, defaultBranch)
+  const upstream = remote
+    ? (
+        await git(root, ['rev-parse', '--verify', '--quiet', `refs/remotes/${remote}/${defaultBranch}`]).catch(() => '')
+      ).trim()
+    : ''
+  // Main as the lander would start from it: the Git host's copy when it is ahead of this host's.
+  const base = upstream && local && (await isAncestor(root, local, upstream)) ? upstream : local || upstream
+  if (!base) return null
+  const cwd = input.workdir
+  await mkdir(dirname(cwd), { recursive: true })
+  await git(root, ['worktree', 'add', '--quiet', '--detach', cwd, base])
+  try {
+    const threads: LandingPreviewThread[] = []
+    const generated = new Set<string>()
+    let keptMain = 0
+    // Generated files keep what the merge made of them; the lander rebuilds them as it lands.
+    const settle = input.settle
+    const merged = async () => {
+      const files = await unmerged(cwd)
+      const done = await settleConflicts(cwd, { settle, run: async () => ({ ok: true, output: '' }) }, files, 'ours')
+      if (!done || 'kind' in done) return null
+      for (const file of files) if (settle?.generated.some((entry) => inScope(file, entry.files))) generated.add(file)
+      return done.kept
+    }
+    for (const branch of input.branches) {
+      const thread: LandingPreviewThread = { taskId: branch.taskId, title: branch.message }
+      threads.push(thread)
+      if ((await git(branch.cwd, ['status', '--porcelain']).catch(() => '')).trim()) thread.uncommitted = true
+      const head = await headOid(branch.cwd)
+      if (!head || (await isAncestor(cwd, head, 'HEAD'))) {
+        thread.nothing = true
+        continue
+      }
+      try {
+        await git(cwd, ['merge', '--no-ff', '--no-edit', '-m', `Preview ${branch.message}`, head])
+      } catch {
+        if (!(await operation(cwd))) {
+          thread.conflict = []
+          continue
+        }
+        const files = await unmerged(cwd)
+        const kept = await merged()
+        if (kept === null) {
+          await git(cwd, ['merge', '--abort']).catch(() => {})
+          thread.conflict = files
+          continue
+        }
+        keptMain += kept
+      }
+      keptMain += await dedupeKeyed(cwd, settle?.keyed ?? [], base)
+    }
+    const numstat = await git(cwd, ['diff', '--numstat', '-z', base, 'HEAD']).catch(() => '')
+    const files: LandingPreviewFile[] = []
+    const fields = numstat.split('\0')
+    for (let index = 0; index < fields.length; index++) {
+      const field = fields[index]!
+      if (!field) continue
+      const [added = '', removed = '', path = ''] = field.split('\t')
+      // A rename lists its old and new paths as the next two fields.
+      const name = path || (fields[(index += 2)] ?? '')
+      files.push({
+        path: name,
+        added: Number(added) || 0,
+        removed: Number(removed) || 0,
+        ...(added === '-' ? { binary: true } : {}),
+      })
+    }
+    const diff = await git(cwd, ['diff', '--no-ext-diff', '--no-color', base, 'HEAD']).catch(() => '')
+    return {
+      defaultBranch,
+      base,
+      threads,
+      files,
+      diff: diff.length > PREVIEW_DIFF_LIMIT ? diff.slice(0, PREVIEW_DIFF_LIMIT) : diff,
+      truncated: diff.length > PREVIEW_DIFF_LIMIT,
+      generated: [...generated],
+      keptMain,
+    }
+  } finally {
+    await git(root, ['worktree', 'remove', '--force', '--', cwd]).catch(() => rm(cwd, { recursive: true, force: true }))
+    await git(root, ['worktree', 'prune']).catch(() => {})
   }
 }
 

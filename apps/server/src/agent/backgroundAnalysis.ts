@@ -205,7 +205,7 @@ export class BackgroundAnalysis {
     settings: AgentSettings,
     maxLength = 100000,
     { timeoutMs = 90_000, signal, defer, attachments, purpose = 'other' }: AnalyzeOptions = {},
-  ): Promise<{ message: string; provider: AgentProvider; model: string }> {
+  ): Promise<{ message: string; provider: AgentProvider; model: string; costUsd?: number }> {
     if (this.host.shutdown()) throw new Error('Background service is stopping')
     // A chosen login this host does not have (a setting copied from another host) runs on the provider's own instead.
     if (settings.accountId && !knownProviderAccount(settings.provider, settings.accountId)) {
@@ -372,7 +372,13 @@ export class BackgroundAnalysis {
             .trim()
           if (!message || message.length > maxLength)
             throw new Error('The provider returned an empty or oversized answer')
-          return { message, provider: chosen.provider, model: chosen.model }
+          const costUsd = spent.use?.costUsd
+          return {
+            message,
+            provider: chosen.provider,
+            model: chosen.model,
+            ...(typeof costUsd === 'number' ? { costUsd } : {}),
+          }
         } catch (e) {
           count(true)
           if (signal?.aborted) throw new Error('Background analysis stopped', { cause: e })

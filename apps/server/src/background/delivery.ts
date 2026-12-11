@@ -2,7 +2,8 @@
 // Ramu does every step itself, outside the thread's access, so an agent never merges or pushes main by hand.
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { mergeKeyedConflicts } from '@ramu/shared/conflicts'
+import { dedupeKeys, mergeKeyedConflicts } from '@ramu/shared/conflicts'
+import { PRE_LAND_REVIEW, reviewFailure, type LandingFinding } from '@ramu/shared/landingReview'
 import type { DeliveryStep } from '@ramu/shared/ship'
 import { clipText } from '@ramu/shared/text'
 import { inScope } from '@ramu/shared/threadScope'
@@ -34,6 +35,11 @@ export interface LandInput {
   settle?: ConflictSettling
   /** Told as each step starts, for the thread's row and the line's view. */
   onStep?(step: DeliveryStep): void
+  /**
+   * The pre-land review of the change from main at `base` to `oid`, run beside the checks. Its findings, or null when
+   * the project does not review or the review could not run; a blocking finding fails the landing like a check.
+   */
+  review?(base: string, oid: string): Promise<LandingFinding[] | null>
   /** The person stopped the delivery: it ends before main moves, with the thread's branch as it was. */
   signal?: AbortSignal
 }
@@ -41,7 +47,10 @@ export interface LandInput {
 export interface ConflictSettling {
   /** Generated files: the default branch's copy is taken, then `run` rebuilds them from the merged sources. */
   generated: { files: string[]; run: string }[]
-  /** One `key: value,` entry per line, such as translation catalogs: both sides' keys are kept. */
+  /**
+   * One `key: value,` entry per line, such as translation catalogs: both sides' keys are kept, and a key both sides
+   * gave is kept once, with the default branch's value.
+   */
   keyed: string[]
 }
 
@@ -56,6 +65,8 @@ export type LandResult =
       files: string[]
       /** Conflicted files Ramu settled itself: rebuilt, or merged by key. */
       settled: string[]
+      /** Keys both sides gave different values in keyed files, where Ramu kept the default branch's. */
+      keptMain: number
       /** The landing's own change on the default branch, from one commit to another, which Revert takes back. */
       from?: string
       to?: string
@@ -123,6 +134,7 @@ export async function landOnMain(input: LandInput): Promise<LandResult> {
   const { remote } = await publishRemote(root, defaultBranch)
   const pushing = input.push && remote !== null
   const settled: string[] = []
+  let keptMain = 0
   // Merging main in moves the thread's branch; a stop puts it back where the thread left it.
   const start = await headOid(cwd)
   const stopped = async (): Promise<LandResult> => {
@@ -152,14 +164,15 @@ export async function landOnMain(input: LandInput): Promise<LandResult> {
           if (!(await operation(cwd))) return { kind: 'blocked', reason: clip(error) }
           const files = await unmerged(cwd)
           const done = await settleConflicts(cwd, input, files, 'theirs')
-          if (done === true) {
-            settled.push(...files)
-            continue
+          if (!done || 'kind' in done) {
+            await git(cwd, ['merge', '--abort']).catch(() => {})
+            if (done) return done
+            return { kind: 'conflict', branch, defaultBranch, files }
           }
-          await git(cwd, ['merge', '--abort']).catch(() => {})
-          if (typeof done === 'object') return done
-          return { kind: 'conflict', branch, defaultBranch, files }
+          settled.push(...files)
+          keptMain += done.kept
         }
+        keptMain += await dedupeKeyed(cwd, input.settle?.keyed ?? [], base)
       }
       if (!(await ahead(cwd, `refs/heads/${defaultBranch}`))) return { kind: 'nothing' }
     } else if (pushing && bases.length > 1 && (await ahead(cwd, 'HEAD', remoteRef!))) {
@@ -173,6 +186,10 @@ export async function landOnMain(input: LandInput): Promise<LandResult> {
         return { kind: 'conflict', branch, defaultBranch, files }
       }
     }
+    const head = await headOid(cwd)
+    // Started before the checks and read after them, so it adds no wait while they are slower.
+    const reviewing =
+      branch !== defaultBranch && head ? input.review?.(bases.at(-1)!, head).catch(() => null) : undefined
     if (input.checks.length) input.onStep?.('checking')
     for (const command of input.checks) {
       if (input.signal?.aborted) return stopped()
@@ -180,6 +197,10 @@ export async function landOnMain(input: LandInput): Promise<LandResult> {
       if (input.signal?.aborted) return stopped()
       if (!result.ok) return { kind: 'checks', command, output: clipText(result.output.trim(), CHECK_OUTPUT) }
     }
+    const findings = await reviewing
+    if (input.signal?.aborted) return stopped()
+    if (findings?.some((finding) => finding.severity === 'blocking'))
+      return { kind: 'checks', command: PRE_LAND_REVIEW, output: clipText(reviewFailure(findings), CHECK_OUTPUT) }
     const oid = await headOid(cwd)
     if (!oid) return { kind: 'blocked', reason: 'The thread’s branch has no commits.' }
     // The last moment a stop applies: from here main moves.
@@ -203,6 +224,7 @@ export async function landOnMain(input: LandInput): Promise<LandResult> {
       oid,
       files,
       settled: [...new Set(settled)],
+      keptMain,
       ...(before ? { from: before, to: oid } : {}),
     }
     if (!pushing) return { ...landed, pushed: false }
@@ -232,15 +254,16 @@ export const unmerged = async (cwd: string) =>
 /**
  * Settles a merge that stopped on conflicts when every conflicted file is one Ramu can settle: a generated file takes
  * the default branch's copy (`main` names its side of the merge) and is rebuilt by its command once all are settled,
- * and a keyed file keeps both sides' keys. Then the merge is committed. False when any file needs a person or the
- * thread; a failing generator is a check.
+ * and a keyed file keeps both sides' keys, with the default branch's value for a key both gave. Then the merge is
+ * committed; `kept` counts the keys where main's value won. False when any file needs a person or the thread; a failing
+ * generator is a check.
  */
 export async function settleConflicts(
   cwd: string,
   input: Pick<LandInput, 'settle' | 'run' | 'onStep'>,
   files: string[],
   main: 'ours' | 'theirs',
-): Promise<true | false | Extract<LandResult, { kind: 'checks' }>> {
+): Promise<{ kept: number } | false | Extract<LandResult, { kind: 'checks' }>> {
   const settle = input.settle
   if (!settle || !files.length) return false
   const generators = settle.generated.filter((entry) => files.some((file) => inScope(file, entry.files)))
@@ -252,12 +275,14 @@ export async function settleConflicts(
         : null,
   )
   if (plan.some((kind) => kind === null)) return false
+  let kept = 0
   for (const [index, file] of files.entries()) {
     if (plan[index] === 'keyed') {
       const text = await readFile(join(cwd, file), 'utf8').catch(() => null)
-      const merged = text === null ? null : mergeKeyedConflicts(text)
+      const merged = text === null ? null : mergeKeyedConflicts(text, main === 'ours' ? 'current' : 'incoming')
       if (merged === null) return false
-      await writeFile(join(cwd, file), merged)
+      await writeFile(join(cwd, file), merged.text)
+      kept += merged.kept
     } else await git(cwd, ['checkout', `--${main}`, '--', file])
     await git(cwd, ['add', '--', file])
   }
@@ -271,7 +296,41 @@ export async function settleConflicts(
   } catch (error) {
     return { kind: 'checks', command: 'git commit', output: clip(error) }
   }
-  return true
+  return { kept }
+}
+
+/**
+ * After a merge, keeps each key of the keyed files once: Git merges two sides that added one key in different places
+ * cleanly, and the file then gives it twice, which fails the build. The default branch's value (its copy at `main`) is
+ * kept. The fix is folded into the merge commit just made. Answers how many keys had differing values.
+ */
+export async function dedupeKeyed(cwd: string, keyed: string[], main: string): Promise<number> {
+  if (!keyed.length) return 0
+  const files = (await git(cwd, ['diff', '--name-only', main, 'HEAD']).catch(() => ''))
+    .split('\n')
+    .filter((file) => file && inScope(file, keyed))
+  let kept = 0
+  const fixed: string[] = []
+  for (const file of files) {
+    const text = await readFile(join(cwd, file), 'utf8').catch(() => null)
+    if (text === null) continue
+    const before = await git(cwd, ['show', `${main}:${file}`]).catch(() => null)
+    const result = dedupeKeys(text, before)
+    if (!result.removed) continue
+    await writeFile(join(cwd, file), result.text)
+    await git(cwd, ['add', '--', file])
+    kept += result.kept
+    fixed.push(file)
+  }
+  if (!fixed.length) return 0
+  const parents = (await git(cwd, ['rev-list', '--parents', '-n', '1', 'HEAD'])).trim().split(' ').length - 1
+  await git(
+    cwd,
+    parents > 1
+      ? ['commit', '--amend', '--no-edit', '--quiet', '--no-verify']
+      : ['commit', '--quiet', '--no-verify', '-m', `Keep one entry per key in ${fixed.join(', ')}`],
+  )
+  return kept
 }
 
 /** Runs generators and stages what they wrote; the first one that fails is returned as a failing check. */

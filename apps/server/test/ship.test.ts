@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentSessionInfo, PullRequestInfo } from '@ramu/shared/types'
+import type { AgentEvent, AgentSessionInfo, PullRequestInfo } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
-import { registerShipTools, ShipService, workingDayAfter } from '../src/background/ship'
+import { registerShipTools, ShipService, workingDayAfter, type ShipHost } from '../src/background/ship'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { commitBranchInfo, currentBranch, git, headOid } from '../src/workspace/git'
 import {
@@ -55,6 +55,7 @@ const landedAs = (oid: string, more: Partial<Extract<LandResult, { kind: 'landed
   pushed: false,
   files: [],
   settled: [],
+  keptMain: 0,
   ...more,
 })
 
@@ -71,6 +72,8 @@ let archived: string[]
 let marked: [string, boolean][]
 let steps: ReturnType<typeof vi.fn>
 let handsOff: boolean
+let reviewLanding: ReturnType<typeof vi.fn<NonNullable<ShipHost['reviewLanding']>>>
+let deliveryEvents: AgentEvent[]
 
 const texts = () => enqueue.mock.calls.map((call) => call[1] as string)
 const checkout = { sessionId: 'session', cwd: '/repo', branch: 'fix', url: 'https://github.com/ana/shop/pull/7' }
@@ -78,6 +81,8 @@ const checkout = { sessionId: 'session', cwd: '/repo', branch: 'fix', url: 'http
 beforeEach(() => {
   vi.resetAllMocks()
   handsOff = false
+  reviewLanding = vi.fn()
+  deliveryEvents = []
   db = openDb(':memory:')
   ws = new Workspace(db, '/tmp/ramu-ship-test')
   session = { id: 'session', taskId: 'task', state: 'idle', covers: ['/repo'], parentId: null } as AgentSessionInfo
@@ -95,6 +100,7 @@ beforeEach(() => {
     list: () => [session],
     enqueueBackground: enqueue,
     deliveryStep: steps,
+    eventsOfKinds: () => deliveryEvents,
   } as unknown as AgentService
   watched = new Map()
   watch = vi.fn(async (_cwd: string, _repoId: string, url: string, sessionId: string | null) => {
@@ -129,6 +135,7 @@ beforeEach(() => {
       },
       handsOff: () => handsOff,
       runCheck: async () => ({ ok: true, output: '' }),
+      reviewLanding: (...args) => reviewLanding(...args),
     },
     () => {},
   )
@@ -655,6 +662,70 @@ describe('delivering every finished thread', () => {
       { step: 'checking', command: 'pnpm rpc-results' },
       { step: 'check', command: 'pnpm rpc-results', ok: true },
     ])
+  })
+
+  it('reviews the change about to land only when the project turned it on, noting it and its cost on the card', async () => {
+    vi.mocked(committedDeliverConfig).mockResolvedValue({
+      mode: 'merge',
+      checks: ['pnpm test'],
+      keyed: ['locales/*.ts'],
+    })
+    vi.mocked(git).mockImplementation(async (_cwd, args) =>
+      args[0] === 'diff' ? 'diff --git a/a.ts b/a.ts\n+token = "x"\n' : 'git@github.com:ana/shop.git\n',
+    )
+    reviewLanding.mockResolvedValue({
+      message: '[{"severity":"blocking","kind":"security","file":"a.ts","text":"Token in code"}]',
+      model: 'reviewer',
+      costUsd: 0.02,
+    })
+    let found: unknown
+    vi.mocked(landBatch).mockImplementation(async (input) => {
+      found = await input.review?.('base', 'candidate')
+      found = (await input.review?.('base', 'candidate')) ?? found
+      return batch({ session: landedAs('abc') })
+    })
+    await ship.deliver('task', undefined, 'person')
+    await settle()
+    expect(found).toBeUndefined()
+    expect(reviewLanding).not.toHaveBeenCalled()
+
+    expect((await ship.projectStatus('project')).preLandReview).toBe(false)
+    ship.setPreLandReview('project', true)
+    expect((await ship.projectStatus('project')).preLandReview).toBe(true)
+    await ship.deliver('task', undefined, 'person')
+    await settle()
+    expect(found).toEqual([{ severity: 'blocking', kind: 'security', file: 'a.ts', text: 'Token in code' }])
+    // The same change is reviewed once, however often the batch is checked.
+    expect(reviewLanding).toHaveBeenCalledTimes(1)
+    const diffArgs = vi.mocked(git).mock.calls.find((call) => call[1][0] === 'diff')![1]
+    expect(diffArgs).toEqual(
+      expect.arrayContaining([':(exclude,glob)locales/*.ts', ':(exclude,glob)**/pnpm-lock.yaml']),
+    )
+    expect(
+      noted()
+        .filter((entry) => entry.step === 'review')
+        .at(-1),
+    ).toMatchObject({
+      state: 'blocked',
+      review: { costUsd: 0.02, model: 'reviewer' },
+    })
+  })
+
+  it('computes insights from the repository’s delivery cards', () => {
+    vi.spyOn(ws, 'listTasks').mockReturnValue([
+      { id: 'task', projectId: 'project', lastActiveAt: Date.now() } as ReturnType<Workspace['listTasks']>[number],
+    ])
+    const at = Date.now() - 60_000
+    deliveryEvents = [
+      { kind: 'delivery', deliveryId: 'd', entries: [{ step: 'queued', position: 1, at }] },
+      { kind: 'delivery', deliveryId: 'd', entries: [{ step: 'merging', at: at + 5000 }] },
+      { kind: 'delivery', deliveryId: 'd', entries: [{ step: 'returned', reason: 'conflict', at: at + 6000 }] },
+    ]
+    expect(ship.deliveryInsights('repo', 7)).toMatchObject({
+      deliveries: 1,
+      inLine: { median: 5000 },
+      bounces: [{ reason: 'conflict', count: 1 }],
+    })
   })
 
   it('opens a thread marked done while in line again when its delivery goes back to it', async () => {

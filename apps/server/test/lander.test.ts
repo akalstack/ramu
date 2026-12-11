@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { landBatch, removeMovedLanders, revertLanding, type BatchInput } from '../src/background/lander'
+import { landBatch, previewBatch, removeMovedLanders, revertLanding, type BatchInput } from '../src/background/lander'
 import { git } from '../src/workspace/git'
 
 let dir: string, origin: string, root: string, workdir: string
@@ -332,6 +332,28 @@ describe('Ramu’s own translation catalogs', () => {
     expect(merged).toContain("'Done': 'Selesai'")
     expect(merged).not.toContain('<<<<<<<')
   })
+
+  it('keeps one entry when main and a branch both add a key, with main’s translation, and counts it', async () => {
+    writeFileSync(join(root, '.gitattributes'), 'packages/shared/src/locales/*.ts merge=union\n')
+    const file = 'packages/shared/src/locales/id.ts'
+    const catalog = (entries: string[]) => `export const indonesian = {\n  'Hello': 'Halo',\n${entries.join('')}}\n`
+    await commit(root, file, catalog([]))
+    await git(root, ['push', '-q', 'origin', 'main'])
+    const one = await thread('one', file, catalog(["  'Ready': 'Siap dari cabang',\n", "  'Same': 'Sama',\n"]))
+    const two = await thread('two', 'two.ts', 'two\n')
+    await commit(two.cwd, file, catalog(["  'Same': 'Sama',\n", "  'Later': 'Nanti',\n"]))
+    await commit(root, file, catalog(["  'Done': 'Selesai',\n", "  'Ready': 'Siap',\n"]))
+    await git(root, ['push', '-q', 'origin', 'main'])
+    const results = await land([one, two], { settle: { generated: [], keyed: ['packages/shared/src/locales/*.ts'] } })
+    expect(results.get('one')).toMatchObject({ kind: 'landed', keptMain: 1 })
+    expect(results.get('two')).toMatchObject({ kind: 'landed', keptMain: 0 })
+    const landed = readFileSync(join(root, file), 'utf8')
+    expect(landed.match(/'Ready'/g)).toHaveLength(1)
+    expect(landed).toContain("'Ready': 'Siap',")
+    expect(landed.match(/'Same'/g)).toHaveLength(1)
+    expect(landed).toContain("'Later': 'Nanti'")
+    expect(landed).toContain("'Done': 'Selesai'")
+  })
 })
 
 describe('moving the lander checkout', () => {
@@ -409,5 +431,78 @@ describe('the person stopping or reverting a landing', () => {
     const reverted = await revertLanding({ root, workdir, from, to, message: 'Revert', push: false })
     expect(reverted).toMatchObject({ kind: 'blocked' })
     expect(await rev(root, 'main')).toBe(before)
+  })
+})
+
+describe('the pre-land review', () => {
+  it('runs beside the suite, sends a blocking finding back to the branch that changed its file, and lands the rest', async () => {
+    const api = await thread('api', 'api.ts', 'api\n')
+    const web = await thread('web', 'web.ts', 'web\n')
+    const order: string[] = []
+    const reviewed: string[] = []
+    const results = await land([api, web], {
+      suite: async (_cwd, oid) => {
+        order.push('suite')
+        suites.push(oid)
+        return { ok: true, command: '', output: '' }
+      },
+      review: async (base, oid) => {
+        order.push('review')
+        const files = (await git(root, ['diff', '--name-only', base, oid])).trim().split('\n')
+        reviewed.push(files.join(','))
+        return files.includes('web.ts')
+          ? [{ severity: 'blocking', kind: 'security', file: 'web.ts', text: 'Secret in code' }]
+          : [{ severity: 'note', kind: 'tests', file: 'api.ts', text: 'No test' }]
+      },
+    })
+    // Started before the suite ran, so it adds no wait of its own.
+    expect(order.slice(0, 2)).toEqual(['review', 'suite'])
+    expect(reviewed).toEqual(['api.ts,web.ts', 'api.ts'])
+    expect(results.get('web')).toMatchObject({ kind: 'checks', command: 'Pre-land review' })
+    expect(results.get('web')?.kind === 'checks' && results.get('web')).toMatchObject({
+      output: expect.stringContaining('web.ts: Secret in code'),
+    })
+    expect(results.get('api')).toMatchObject({ kind: 'landed' })
+    expect(existsSync(join(root, 'api.ts'))).toBe(true)
+    expect(existsSync(join(root, 'web.ts'))).toBe(false)
+  })
+
+  it('lands as usual when the review could not run', async () => {
+    const api = await thread('api', 'api.ts', 'api\n')
+    const results = await land([api], { review: async () => null })
+    expect(results.get('api')).toMatchObject({ kind: 'landed' })
+  })
+})
+
+describe('previewing a landing', () => {
+  it('shows the combined change on current main, flags a conflict, and changes nothing', async () => {
+    const api = await thread('api', 'api.ts', 'api\n')
+    const clash = await thread('clash', 'readme.md', 'clash says\n')
+    const web = await thread('web', 'web.ts', 'web\n')
+    writeFileSync(join(web.cwd, 'draft.md'), 'not committed\n')
+    await commit(root, 'readme.md', 'main moved\n')
+    const before = {
+      main: await rev(root, 'main'),
+      heads: await Promise.all([api, clash, web].map((branch) => rev(branch.cwd, 'HEAD'))),
+      worktrees: await git(root, ['worktree', 'list', '--porcelain']),
+    }
+    const preview = await previewBatch({
+      root,
+      workdir: join(dir, 'previews', 'shop'),
+      branches: [api, clash, web].map((branch) => ({ ...branch, taskId: `task-${branch.id}` })),
+    })
+    expect(preview).toMatchObject({ defaultBranch: 'main', base: before.main, truncated: false })
+    expect(preview!.files.map((file) => file.path).sort()).toEqual(['api.ts', 'web.ts'])
+    expect(preview!.files.find((file) => file.path === 'api.ts')).toEqual({ path: 'api.ts', added: 1, removed: 0 })
+    expect(preview!.diff).toContain('+api')
+    expect(preview!.threads).toEqual([
+      { taskId: 'task-api', title: 'Add api' },
+      { taskId: 'task-clash', title: 'Add clash', conflict: ['readme.md'] },
+      { taskId: 'task-web', title: 'Add web', uncommitted: true },
+    ])
+    expect(await rev(root, 'main')).toBe(before.main)
+    expect(await Promise.all([api, clash, web].map((branch) => rev(branch.cwd, 'HEAD')))).toEqual(before.heads)
+    expect(await git(root, ['worktree', 'list', '--porcelain'])).toBe(before.worktrees)
+    expect(existsSync(join(dir, 'previews', 'shop'))).toBe(false)
   })
 })

@@ -121,29 +121,45 @@ export function ownLines(lines: readonly string[], other: readonly string[]): bo
 /** One `key: value,` entry of an object literal on a line of its own, with its key. */
 const KEYED_ENTRY = /^\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|([A-Za-z_$][\w$]*))\s*:\s*\S.*,\s*$/
 
+const keyOf = (line: string): string | null => {
+  const match = KEYED_ENTRY.exec(line)
+  return match ? (match[1] ?? match[2] ?? match[3]!) : null
+}
+
+/** Which side of a merge is the default branch, whose value wins when both sides give one key different values. */
+export type KeyedMain = 'current' | 'incoming'
+
 /**
  * A file of one-line `key: value,` entries (a translation catalog) with its conflicts merged by key: each hunk keeps
- * the current side's entries, then the incoming side's entries for keys the current side lacks. Null when a hunk holds
- * anything else, or when both sides give one key different values, which only a person or the thread can settle.
+ * the current side's entries, then the incoming side's entries for keys the current side lacks. When both sides give a
+ * key different values the default branch's (`main`) is kept, and `kept` counts those keys. Null when a hunk holds
+ * anything else, which only a person or the thread can settle.
  */
-export function mergeKeyedConflicts(text: string): string | null {
+export function mergeKeyedConflicts(text: string, main: KeyedMain): { text: string; kept: number } | null {
   const hunks = parseConflicts(text)
   if (!hunks.length) return null
   const merged = new Map<number, string[]>()
+  let kept = 0
   for (const hunk of hunks) {
-    const entries = new Map<string, string>()
+    const mainSide = new Map<string, string>()
+    for (const line of main === 'current' ? hunk.current : hunk.incoming) {
+      const key = line.trim() ? keyOf(line) : null
+      if (key !== null && !mainSide.has(key)) mainSide.set(key, line)
+    }
+    const values = new Map<string, Set<string>>()
     const out: string[] = []
     for (const line of [...hunk.current, ...hunk.incoming]) {
       if (!line.trim()) continue
-      const match = KEYED_ENTRY.exec(line)
-      if (!match) return null
-      const key = match[1] ?? match[2] ?? match[3]!
-      const known = entries.get(key)
-      if (known === undefined) {
-        entries.set(key, line.trim())
-        out.push(line)
-      } else if (known !== line.trim()) return null
+      const key = keyOf(line)
+      if (key === null) return null
+      const known = values.get(key)
+      if (known) known.add(line.trim())
+      else {
+        values.set(key, new Set([line.trim()]))
+        out.push(mainSide.get(key) ?? line)
+      }
     }
+    for (const known of values.values()) if (known.size > 1) kept += 1
     merged.set(hunk.index, out)
   }
   const all = lines(text)
@@ -155,5 +171,60 @@ export function mergeKeyedConflicts(text: string): string | null {
     at = hunk.line + length
   }
   result.push(...all.slice(at))
-  return result.join(eol(text))
+  return { text: result.join(eol(text)), kept }
+}
+
+/** A key given more than once in one object of a keyed file, with the zero-based lines that give it. */
+export interface DuplicateKey {
+  key: string
+  lines: number[]
+}
+
+/**
+ * Keys a keyed file gives more than once in the same object literal, which TypeScript refuses (TS1117). A merge that
+ * Git calls clean leaves one when both sides added the same key in different places. Objects are told apart by the
+ * lines that open (`{` at the end) and close (`}` at the start) them.
+ */
+export function duplicateKeys(text: string): DuplicateKey[] {
+  const seen = new Map<string, number[]>()
+  const scopes: number[] = [0]
+  let next = 1
+  for (const [index, line] of lines(text).entries()) {
+    const trimmed = line.trim()
+    if (trimmed.startsWith('}') && scopes.length > 1) scopes.pop()
+    const key = keyOf(line)
+    if (key !== null) {
+      const id = `${scopes.at(-1)}\0${key}`
+      seen.set(id, [...(seen.get(id) ?? []), index])
+    }
+    if (trimmed.endsWith('{')) scopes.push(next++)
+  }
+  return [...seen.entries()]
+    .filter(([, at]) => at.length > 1)
+    .map(([id, at]) => ({ key: id.slice(id.indexOf('\0') + 1), lines: at }))
+}
+
+/**
+ * A keyed file with every duplicate key given once: the default branch's entry when `main` (its copy of the file) has
+ * the key, else the first. `kept` counts the keys whose entries differed, where main's value was kept or, when main
+ * lacks the key, the first one.
+ */
+export function dedupeKeys(text: string, main: string | null): { text: string; removed: number; kept: number } {
+  const duplicates = duplicateKeys(text)
+  if (!duplicates.length) return { text, removed: 0, kept: 0 }
+  const mainLines = new Map<string, string>()
+  for (const line of main === null ? [] : lines(main)) {
+    const key = keyOf(line)
+    if (key !== null && !mainLines.has(key)) mainLines.set(key, line.trim())
+  }
+  const all = lines(text)
+  const drop = new Set<number>()
+  let kept = 0
+  for (const { key, lines: at } of duplicates) {
+    const want = mainLines.get(key)
+    const keep = at.find((index) => all[index]!.trim() === want) ?? at[0]!
+    if (new Set(at.map((index) => all[index]!.trim())).size > 1) kept += 1
+    for (const index of at) if (index !== keep) drop.add(index)
+  }
+  return { text: all.filter((_, index) => !drop.has(index)).join(eol(text)), removed: drop.size, kept }
 }

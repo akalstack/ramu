@@ -77,6 +77,26 @@ describe('landing a thread on main', () => {
     expect(await rev(root, 'main')).toBe(main)
   })
 
+  it('fails like a check when the pre-land review blocks, after running beside the checks', async () => {
+    const main = await rev(root, 'main')
+    await commit(tree, 'booking.html', 'x\n')
+    const order: string[] = []
+    const result = await land({
+      checks: ['npm test'],
+      run: async () => {
+        order.push('check')
+        return { ok: true, output: '' }
+      },
+      review: async () => {
+        order.push('review')
+        return [{ severity: 'blocking', kind: 'regression', file: 'booking.html', text: 'Breaks the page' }]
+      },
+    })
+    expect(order).toEqual(['review', 'check'])
+    expect(result).toMatchObject({ kind: 'checks', command: 'Pre-land review' })
+    expect(await rev(root, 'main')).toBe(main)
+  })
+
   it('takes in a push made to the Git host meanwhile before pushing', async () => {
     const other = join(dir, 'other')
     await git(dir, ['clone', '-q', origin, other])
@@ -148,6 +168,20 @@ describe('landing two threads that both change generated files', () => {
     expect(readFileSync(join(root, 'gen.ts'), 'utf8')).toBe('src/a.ts: a changed\nsrc/b.ts: b\n')
     expect(readFileSync(join(root, 'locales/id.ts'), 'utf8')).toContain("'One': 'Satu'")
     expect(readFileSync(join(root, 'locales/id.ts'), 'utf8')).toContain("'Two': 'Dua'")
+  })
+
+  it('keeps main’s translation once when main and the branch both added a key elsewhere in the catalog', async () => {
+    writeFileSync(join(root, 'locales/id.ts'), catalog(["  'Ready': 'Siap',\n", "  'Other': 'Lain',\n"]))
+    await commit(root, 'locales/id.ts', readFileSync(join(root, 'locales/id.ts'), 'utf8'))
+    // The branch adds the same key after another line, so Git merges both copies cleanly.
+    writeFileSync(join(tree, 'locales/id.ts'), catalog(["  'Mine': 'Punyaku',\n", "  'Ready': 'Siap cabang',\n"]))
+    const result = await land({ settle, run })
+    expect(result).toMatchObject({ kind: 'landed', keptMain: 1 })
+    const landed = readFileSync(join(root, 'locales/id.ts'), 'utf8')
+    expect(landed.match(/'Ready'/g)).toHaveLength(1)
+    expect(landed).toContain("'Ready': 'Siap',")
+    expect(landed).toContain("'Mine': 'Punyaku'")
+    expect((await git(root, ['log', '-1', '--format=%P', 'main'])).trim().split(' ')).toHaveLength(2)
   })
 
   it('hands back a conflict in a source line both changed, leaving the branch as it was', async () => {

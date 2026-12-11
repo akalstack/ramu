@@ -2118,6 +2118,16 @@ const ship = new ShipService(
       )
       return (await agents.analyze(prompt, settings, 4000, { timeoutMs: 120_000, signal, purpose: 'other' })).message
     },
+    // The pre-land review reads on the person's review model, as Review before pull requests does.
+    reviewLanding: async (taskId, prompt, { maxLength, timeoutMs, signal }) => {
+      const main = agents
+        .list(taskId)
+        .filter((session) => !session.parentId)
+        .at(-1)
+      const settings = await threads.reviewModel(main?.settings ?? DEFAULT_AGENT_SETTINGS)
+      const answer = await agents.analyze(prompt, settings, maxLength, { timeoutMs, signal, purpose: 'review' })
+      return { message: answer.message, model: answer.model, costUsd: answer.costUsd ?? null }
+    },
   },
   () => send('workspace:changed', {}),
 )
