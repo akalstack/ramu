@@ -1,3 +1,4 @@
+import { ContentSkeleton } from '@/components/content-skeleton'
 import { Fragment, useContext, useEffect, useId, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, X } from '@/icons'
@@ -24,7 +25,7 @@ import { errorText } from '../lib/errors'
 import { SettingsScopeContext, useSettingsEvents, useSettingsInvoke } from '../settings/SettingsScope'
 import { useQrImage } from '../settings/usePairingOffer'
 import { SETTINGS_CARD_LINE, SettingsCard, SettingsCardList, SettingsEmpty } from '../settings/cards'
-import { ExtensionGrid, ExtensionIcon, ExtensionItem, Quiet, SectionTitle } from './parts'
+import { ExtensionGrid, ExtensionIcon, ExtensionItem, SectionTitle } from './parts'
 import { GroupProfile, PeopleSection } from './ChannelPeople'
 import { ChannelTools } from './ChannelTools'
 import { ToggleRow, type DraftProps } from '../settings/ToggleRow'
@@ -216,7 +217,7 @@ export function ChannelsSection({ draft }: { draft?: DraftProps } = {}) {
         </p>
       )}
       {!summary ? (
-        !channels.error && <Quiet>{t('Loading chat apps…')}</Quiet>
+        !channels.error && <ContentSkeleton rows={3} label={t('Loading chat apps…')} />
       ) : (
         <>
           {summary.channels.length > 0 && (

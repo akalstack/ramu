@@ -1,3 +1,4 @@
+import { ContentSkeleton } from '@/components/content-skeleton'
 import { toolPageOf } from '../connectors/openToolSettings'
 import { SETTINGS_MENU, SETTINGS_MENU_GROUPS, type SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { cn } from 'cn'
@@ -221,7 +222,7 @@ export function SettingsPage({
     !scope || section === 'projects'
       ? null
       : scope.loading
-        ? t('Loading settings…')
+        ? null
         : scope.targets.some((entry) => entry.error)
           ? scope.targets
               .filter((entry) => entry.error)
@@ -411,11 +412,11 @@ export function SettingsPage({
                 >
                   {!scope || scope.ready ? (
                     <div key={scope?.loadKey}>{children}</div>
+                  ) : scope.loading ? (
+                    <ContentSkeleton variant="editor" rows={6} label={t('Loading settings…')} className="p-0" />
                   ) : (
                     <p className="text-muted-foreground">
-                      {scope.loading
-                        ? t('Loading settings…')
-                        : t('Settings are unavailable for the selected environment.')}
+                      {t('Settings are unavailable for the selected environment.')}
                     </p>
                   )}
                 </fieldset>

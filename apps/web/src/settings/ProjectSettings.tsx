@@ -1,3 +1,4 @@
+import { ContentSkeleton } from '@/components/content-skeleton'
 import { useState, type ReactNode } from 'react'
 import { ProjectIcon } from '../components/project-icon'
 import { moveProject } from '@ramu/shared/workspace/projectOrder'
@@ -64,7 +65,7 @@ export function ProjectSettings({
             fallback={
               <>
                 <HostHead host={host} />
-                <SettingsEmpty>{t('Loading projects…')}</SettingsEmpty>
+                <ContentSkeleton rows={3} label={t('Loading projects…')} />
               </>
             }
           >

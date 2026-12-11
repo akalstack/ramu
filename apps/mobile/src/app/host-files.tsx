@@ -1,4 +1,4 @@
-import { Spinner } from '../components/Spinner'
+import { ListSkeleton } from '../components/Skeleton'
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
@@ -82,7 +82,7 @@ export default function HostFiles() {
             ) : null}
             {!online ? <T tone="text2">{t.explorerOffline}</T> : null}
             {error ? <T tone="bad">{error}</T> : null}
-            {online && !shown && !error ? <Spinner /> : null}
+            {online && !shown && !error ? <ListSkeleton /> : null}
           </View>
         }
         ListFooterComponent={

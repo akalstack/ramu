@@ -1,20 +1,18 @@
 import { Skeleton } from '@/components/ui/skeleton'
-import { useEffect, useState } from 'react'
 import { cn } from 'cn'
 import { t, useLanguage } from '../i18n'
+import { useSkeletonDelay } from '../lib/useLoadState'
 
 /** Placeholder bars use the app's field fill and radius so they read as part of the surface they replace. */
 const Bar = ({ className, style }: { className?: string; style?: React.CSSProperties }) => (
   <Skeleton className={cn('bg-fill rounded-(--radius-s)', className)} style={style} />
 )
 
-/** A load this quick is not worth a placeholder: the content replaces it before it can be read. */
-const SHOW_AFTER_MS = 300
-
 /**
- * Placeholder geometry follows the content it replaces, without changing its surface. It waits a moment before it
- * shows: most loads finish first, and bars that appear and are at once replaced by content of another size made the
- * surface jump twice.
+ * A true first load's placeholder under the one loading rule (`useLoadState`): its geometry follows the content it
+ * replaces, without changing its surface, and it waits `SKELETON_DELAY_MS` before it shows: most loads finish first, and
+ * bars that appear and are at once replaced by content of another size made the surface jump twice. Never shown for a
+ * refresh, and never beside a spinner.
  */
 export function ContentSkeleton({
   variant = 'list',
@@ -28,11 +26,7 @@ export function ContentSkeleton({
   className?: string
 }) {
   useLanguage()
-  const [shown, setShown] = useState(false)
-  useEffect(() => {
-    const timer = setTimeout(() => setShown(true), SHOW_AFTER_MS)
-    return () => clearTimeout(timer)
-  }, [])
+  const shown = useSkeletonDelay(true)
   if (!shown) return <span role="status" className="sr-only" aria-label={label ?? t('Loading…')} />
   return (
     <div

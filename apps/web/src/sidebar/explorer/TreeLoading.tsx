@@ -1,8 +1,5 @@
-import { useEffect, useState } from 'react'
 import { t, useLanguage } from '../../i18n'
-
-/** A listing this quick is not worth a placeholder: the rows replace it before it can be read. */
-const SHOW_AFTER_MS = 300
+import { useSkeletonDelay } from '../../lib/useLoadState'
 
 /**
  * A folder whose contents are still being read. Nothing shows for a listing that arrives at once, so opening a folder
@@ -11,11 +8,8 @@ const SHOW_AFTER_MS = 300
  */
 export function TreeLoading({ depth }: { depth: number }) {
   useLanguage()
-  const [shown, setShown] = useState(false)
-  useEffect(() => {
-    const timer = setTimeout(() => setShown(true), SHOW_AFTER_MS)
-    return () => clearTimeout(timer)
-  }, [])
+  // The loading rule's own delay: a listing this quick is not worth a placeholder.
+  const shown = useSkeletonDelay(true)
   if (!shown) return null
   return (
     <div

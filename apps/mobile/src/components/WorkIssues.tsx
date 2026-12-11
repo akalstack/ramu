@@ -1,3 +1,5 @@
+import { useLoadState } from '../runtime/useLoadState'
+import { ListSkeleton } from './Skeleton'
 import { useMemo, useState } from 'react'
 import { Linking, RefreshControl, View } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -39,6 +41,7 @@ export function WorkIssues() {
   const [refreshing, setRefreshing] = useState(false)
   // Whether a host has a tracker connected; until one does, the page says how to connect one.
   const { lists, loaded, available, reload } = useHostIssues(state)
+  const load = useLoadState({ hasData: lists.length > 0, loading: !loaded })
   const actions = useTabActions()
   const multi = store.computers.length > 1
   const rows = mergedIssueRows(lists)
@@ -216,7 +219,9 @@ export function WorkIssues() {
             </View>
           ))}
         </View>
-        {!loaded ? null : !lists.length ? (
+        {load.state === 'first-load' ? (
+          <ListSkeleton rows={5} rowHeight={56} />
+        ) : !lists.length ? (
           // No host gave a list: none is in reach, or the ones that are run a Ramu too old to list issues.
           store.computers.some((pc) => pc.status === 'online') ? (
             <Nothing

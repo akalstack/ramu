@@ -3,25 +3,24 @@ import type { ConversationLoad } from '@ramu/shared/chat/conversationLoad'
 import { CircleAlert, CloudOff, RotateCcw } from '../icons'
 import { useSay } from '../i18n'
 import { font, space, useTheme } from '../theme'
-import { LoadingMark } from './AnimatedMark'
+import { ChatSkeleton } from './Skeleton'
 import { Button, T } from './ui'
 
-/** Centered Ramu loading mark shown while a conversation's first read is on the way. */
+/**
+ * A conversation's first read, with nothing of it kept on this phone: the shape of a conversation after the loading
+ * rule's delay, as the desktop shows it, so a quick read shows nothing before its messages.
+ */
 export function ConversationLoading() {
   const say = useSay()
-  const { c } = useTheme()
   return (
-    <View
-      testID="conversation-loading"
-      style={{ flex: 1, minHeight: 160, alignItems: 'center', justifyContent: 'center', padding: space.xl }}
-    >
-      <LoadingMark color={c.text2} label={say('Loading conversation')} />
+    <View testID="conversation-loading" style={{ flex: 1, minHeight: 160 }}>
+      <ChatSkeleton label={say('Loading conversation')} />
     </View>
   )
 }
 
 /**
- * What a conversation shows while it has no messages to draw: Ramu's loading mark while it loads, why it could not load
+ * What a conversation shows while it has no messages to draw: its skeleton while it first loads, why it could not load
  * with Retry, that its host is away, or that it has no messages, as the desktop says it.
  */
 export function ConversationState({

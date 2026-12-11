@@ -8778,6 +8778,13 @@ for (const os of ['ios', 'android']) {
         PageScrollView: 'PageScrollView',
         useScrolledUnderBar: () => ({ scrolled: false }),
       },
+      '../runtime/useLoadState': {
+        useLoadState: (input) => ({
+          state: load('../../../packages/shared/src/loadState.ts', 'ios', {}).loadState(input),
+          skeleton: false,
+          refreshing: false,
+        }),
+      },
       '../i18n': { useT: () => ({ routines: 'Routines', newRoutine: 'New routine' }), useSay: () => (text) => text },
       'react-native': { RefreshControl: 'RefreshControl' },
     })
@@ -8825,6 +8832,13 @@ test('the Issues tab says why it is empty: an older host, every host offline, or
         LargeTitle: 'LargeTitle',
         PageScrollView: 'PageScrollView',
         useScrolledUnderBar: () => ({ scrolled: false }),
+      },
+      '../runtime/useLoadState': {
+        useLoadState: (input) => ({
+          state: load('../../../packages/shared/src/loadState.ts', 'ios', {}).loadState(input),
+          skeleton: false,
+          refreshing: false,
+        }),
       },
       '../i18n': { useSay: () => (text) => text, ago: () => '' },
       'react-native': { RefreshControl: 'RefreshControl', Linking: { openURL: async () => {} }, View: 'View' },
@@ -11975,12 +11989,14 @@ test('Work → Threads uses native toolbar buttons, with New thread alone in the
   const pushed = []
   const render = () => hooks.render(() => WorkThreads())
   const tree = render()
-  // Until the host's threads are read the empty list says it is syncing, and "No threads yet" only afterwards.
+  // Until the host's threads are read the empty list holds thread-sized placeholder rows (shown after the loading
+  // rule's delay), and "No threads yet" only afterwards.
   const footer = (rendered) => nodes(find(rendered, screen.PageLegendList).props.ListFooterComponent)
-  assert.equal(footer(tree).find((node) => node.type === 'SyncLine').props.what, 'threads')
+  const skeleton = (node) => node.type === 'ListSkeleton' || node.type?.name === 'ListSkeleton'
+  assert.equal(footer(tree).find(skeleton).props.rowHeight, 60)
   assert.ok(!JSON.stringify(footer(tree)).includes('No threads yet'))
   threadReads = { a: 'read' }
-  assert.ok(!footer(render()).some((node) => node.type === 'SyncLine'))
+  assert.ok(!footer(render()).some(skeleton))
   assert.ok(JSON.stringify(footer(render())).includes('No threads yet'))
   const header = nodes(tree).find((node) => node.type === screen.Header)
   assert.equal(header.props.scrollEdge, true)
@@ -15530,4 +15546,29 @@ test('a split button rests as a primary Button while its menu half still opens t
   assert.equal(chevron.props.disabled, undefined)
   chevron.props.onPress()
   assert.equal(menu, 1)
+})
+
+test("a running command's Run in background tag sits beside the row's button, so pressing it never opens the row", () => {
+  const view = chatView()
+  const running = {
+    kind: 'tool',
+    id: 'dev',
+    tool: 'execute',
+    source: { name: 'Bash', kind: 'execute', summary: 'pnpm dev' },
+    verb: 'Bash',
+    subject: 'pnpm dev',
+    status: 'in_progress',
+    detail: 'listening',
+  }
+  const tree = view.block(running)
+  const presses = nodes(tree).filter((node) => node.type === 'Pressable' || node.type?.name === 'Pressable')
+  const row = presses.find((node) => node.props.accessibilityState?.expanded !== undefined)
+  const tag = presses.find((node) => node.props.accessibilityLabel === 'Run in background')
+  assert.ok(row && tag)
+  // Not nested: the tag is nowhere inside the row's own button.
+  assert.equal(
+    nodes(row).some((node) => node === tag),
+    false,
+  )
+  assert.equal(tag.props.style({ pressed: false }).flexShrink, 0)
 })

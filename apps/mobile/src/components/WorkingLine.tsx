@@ -1,4 +1,3 @@
-import { Spinner } from './Spinner'
 import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
@@ -7,10 +6,9 @@ import { holdsTurn } from '@ramu/shared/chat/helperPresentation'
 import { workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { useAppLanguage, useStoreValue } from '../runtime/store'
 import type { Chat } from '../runtime/types'
-import { control, font, radius, space, useTheme } from '../theme'
+import { font, radius, space, useTheme } from '../theme'
 import { T, tap } from './ui'
 import { Shimmer } from './Motion'
-import { Glass } from './Glass'
 import { mobileThreadActivity } from '../runtime/threadActivity'
 import { StatusGlyph } from './StatusGlyph'
 
@@ -166,57 +164,25 @@ export function WorkingLine({
 }
 
 /**
- * A pill saying the host is catching up what this phone holds of a list or a thread. Its screen floats it over the
+ * A line saying the host is catching up the thread this phone holds, under the header. Its screen floats it over the
  * content, so nothing moves when it comes and goes. Quieter than the turn's status: nothing is wrong and nothing needs
- * the person, so it neither shimmers nor takes the accent.
+ * the person, so it neither shimmers, spins nor takes the accent: the messages already shown are refreshed in place.
  */
-export function SyncLine({ what = 'messages', quiet = false }: { what?: 'messages' | 'threads'; quiet?: boolean }) {
+export function SyncLine() {
   const language = useAppLanguage()
-  const { c } = useTheme()
-  const label =
-    what === 'threads'
-      ? translate(language, 'Catching up on threads…')
-      : translate(language, 'Catching up on messages…')
-  // Under a header: the page's own background and caption text, a line rather than a control.
-  if (quiet)
-    return (
-      <View
-        pointerEvents="none"
-        accessible
-        accessibilityRole="text"
-        accessibilityLabel={label}
-        accessibilityLiveRegion="polite"
-        style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: space.xs }}
-      >
-        <Spinner size="small" color={c.text3} style={{ transform: [{ scale: 0.6 }] }} />
-        <T size={font.caption} tone="text3" numberOfLines={1}>
-          {label}
-        </T>
-      </View>
-    )
+  const label = translate(language, 'Catching up on messages…')
   return (
-    <View pointerEvents="none" style={{ alignItems: 'center', flexShrink: 1 }}>
-      {/* The composer's glass, so it reads as part of the controls floating over the conversation. */}
-      <Glass floating radius={radius.full}>
-        <View
-          accessible
-          accessibilityRole="text"
-          accessibilityLabel={label}
-          accessibilityLiveRegion="polite"
-          style={{
-            height: control.floating,
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: space.s,
-            paddingHorizontal: space.m,
-          }}
-        >
-          <Spinner size="small" color={c.text2} style={{ transform: [{ scale: 0.75 }] }} />
-          <T size={font.control} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-            {label}
-          </T>
-        </View>
-      </Glass>
+    <View
+      pointerEvents="none"
+      accessible
+      accessibilityRole="text"
+      accessibilityLabel={label}
+      accessibilityLiveRegion="polite"
+      style={{ alignSelf: 'center' }}
+    >
+      <T size={font.caption} tone="text3" numberOfLines={1}>
+        {label}
+      </T>
     </View>
   )
 }

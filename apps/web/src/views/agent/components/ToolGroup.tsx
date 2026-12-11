@@ -1,4 +1,5 @@
 import { memo, useContext, type ComponentProps, type Ref } from 'react'
+import { cn } from 'cn'
 import { toolInputText } from '@ramu/shared/chat/toolLog'
 import { toolActivity } from '@ramu/shared/chat/toolActivity'
 import { ActivityText } from '../../../chat/ActivityText'
@@ -36,13 +37,13 @@ import { RamuToolBody } from './RamuToolBody'
 import { ResolvedApprovalDetail } from './ResolvedApprovalDetail'
 import {
   CARET_CLASS,
-  GHOST_TEXT_BUTTON_CLASS,
   TOOL_CARD_CLASS,
   TOOL_DISCLOSURE_PANEL_CLASS,
   TOOL_FAILED_EDGE_CLASS,
   TOOL_ICON_CLASS,
   TOOL_SECTION_LABEL_CLASS,
   TOOL_SUMMARY_CLASS,
+  WORK_ROW_TAG_CLASS,
 } from '../styles'
 
 const shownHasDiff = (content: ToolUse['content']) => Boolean(content?.some((item) => item.type === 'diff'))
@@ -399,10 +400,10 @@ const ToolCall = memo(function ToolCall({
       memoryKey={`tool:${t.toolUseId}`}
       data-tool-use-id={t.toolUseId}
       data-failed={failed || undefined}
-      className={`${failed ? `${TOOL_FAILED_EDGE_CLASS} pl-2.5` : ''} tool [&[data-open]_>_.tool-failure]:hidden [&_[data-slot='collapsible-trigger']]:flex [&_[data-slot='collapsible-trigger']]:items-center [&_[data-slot='collapsible-trigger']]:cursor-pointer [&_[data-slot='collapsible-trigger']]:[list-style:none] [&_[data-slot='collapsible-trigger']]:min-w-0 [&_[data-slot='collapsible-trigger']]:m-0 [&_[data-slot='collapsible-trigger']]:p-[4px_6px] [&_[data-slot='collapsible-trigger']]:rounded-(--radius-s) [&_[data-slot='collapsible-trigger']]:gap-2 [&_[data-slot='collapsible-trigger']::-webkit-details-marker]:hidden [&_[data-slot='collapsible-trigger']:hover]:bg-hover [&_.caret]:text-muted-foreground [&_.caret]:flex-none [&_.caret]:[transition:transform_0.15s_var(--ease)] [&[data-open]_.caret]:[transform:rotate(90deg)] [&_>_[data-slot='collapsible-trigger']_.caret]:m-0 [&_>_[data-slot='collapsible-trigger']_.caret]:opacity-0 [&_>_[data-slot='collapsible-trigger']_.caret]:[transition:opacity_0.15s_var(--ease),_transform_0.15s_var(--ease)] [&_>_[data-slot='collapsible-trigger']]:m-0 [&_>_[data-slot='collapsible-trigger']]:p-[3px_0] [&_>_[data-slot='collapsible-trigger']]:[border-radius:0] [&_>_[data-slot='collapsible-trigger']]:gap-2 [&_>_[data-slot='collapsible-trigger']]:text-muted-foreground [&_>_[data-slot='collapsible-trigger']]:text-chat [&_>_[data-slot='collapsible-trigger']:hover]:bg-transparent [&_>_[data-slot='collapsible-trigger']:hover]:text-muted-foreground text-control text-muted-foreground rounded-(--radius-s)`}
+      className={`${failed ? `${TOOL_FAILED_EDGE_CLASS} pl-2.5` : ''} tool [&[data-open]_>_.tool-failure]:hidden [&_[data-slot='collapsible-trigger']]:flex [&_[data-slot='collapsible-trigger']]:items-center [&_[data-slot='collapsible-trigger']]:cursor-pointer [&_[data-slot='collapsible-trigger']]:[list-style:none] [&_[data-slot='collapsible-trigger']]:min-w-0 [&_[data-slot='collapsible-trigger']]:m-0 [&_[data-slot='collapsible-trigger']]:p-[4px_6px] [&_[data-slot='collapsible-trigger']]:rounded-(--radius-s) [&_[data-slot='collapsible-trigger']]:gap-2 [&_[data-slot='collapsible-trigger']::-webkit-details-marker]:hidden [&_[data-slot='collapsible-trigger']:hover]:bg-hover [&_.caret]:text-muted-foreground [&_.caret]:flex-none [&_.caret]:[transition:transform_0.15s_var(--ease)] [&[data-open]_.caret]:[transform:rotate(90deg)] [&_>_[data-slot='collapsible-trigger']_.caret]:m-0 [&_>_[data-slot='collapsible-trigger']_.caret]:opacity-0 [&_>_[data-slot='collapsible-trigger']_.caret]:[transition:opacity_0.15s_var(--ease),_transform_0.15s_var(--ease)] [&_>_[data-slot='collapsible-trigger']]:m-0 [&_>_[data-slot='collapsible-trigger']]:p-[3px_0] [&_>_[data-slot='collapsible-trigger']]:[border-radius:0] [&_>_[data-slot='collapsible-trigger']]:gap-2 [&_>_[data-slot='collapsible-trigger']]:text-muted-foreground [&_>_[data-slot='collapsible-trigger']]:text-chat [&_>_[data-slot='collapsible-trigger']:hover]:bg-transparent [&_>_[data-slot='collapsible-trigger']:hover]:text-muted-foreground flex flex-wrap items-center text-control text-muted-foreground rounded-(--radius-s)`}
     >
       {/* Normal weight, as the group's own line: a button's default medium made each tool read bolder. */}
-      <CollapsibleTrigger render={<Button variant="ghost" className="font-normal" />}>
+      <CollapsibleTrigger render={<Button variant="ghost" className="font-normal flex-1" />}>
         {/* A failed call wears the failed status glyph in place of its tool's icon, as a thread or a check does. */}
         {model.icon === 'failed' ? (
           <WorkRowIcon icon="failed" />
@@ -443,16 +444,26 @@ const ToolCall = memo(function ToolCall({
         )}
         <ChevronRight size={12} className={CARET_CLASS} aria-hidden="true" />
       </CollapsibleTrigger>
-      <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={[t, r]}>
+      {/* The phone's quiet tag, beside the row's line rather than inside it: pressing it must not open the row. */}
+      {model.tag?.action === 'background' && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={WORK_ROW_TAG_CLASS}
+          title={translate('Let the agent carry on while this keeps running')}
+          onClick={() => onBackground?.(t.toolUseId)}
+        >
+          {translate(model.tag.label)}
+        </Button>
+      )}
+      <FoldPanel className={cn(TOOL_DISCLOSURE_PANEL_CLASS, 'basis-full')} holds={[t, r]}>
         <ToolCallDetail
           tool={t}
           result={r}
           shown={shown}
           failed={failed}
-          movable={movable}
           approval={approval}
           taskId={taskId}
-          onBackground={onBackground}
           onForgetApproval={onForgetApproval}
         />
       </FoldPanel>
@@ -485,17 +496,14 @@ function ToolCallDetail({
   result: r,
   shown: { toolRunning, summary, row, sent, details, file, imageTitle, humanTitle },
   failed,
-  movable,
   approval,
   taskId,
-  onBackground,
   onForgetApproval,
-}: Pick<CallProps, 'taskId' | 'onBackground' | 'onForgetApproval'> & {
+}: Pick<CallProps, 'taskId' | 'onForgetApproval'> & {
   tool: ToolUse
   result: ToolResult | undefined
   shown: ReturnType<typeof toolRow>
   failed: boolean
-  movable: boolean
   approval: MatchedApproval | undefined
 }) {
   const bash = toolKind(t) === 'execute'
@@ -508,7 +516,6 @@ function ToolCallDetail({
     file?.verb === 'Read' && !builtDiffs.length && !details?.length && !images.length ? fileToolRead(t, r) : null
   const hasToolBody =
     !!row ||
-    (!row && movable) ||
     builtDiffs.length > 0 ||
     !!readView ||
     (!!inputText && !imageTitle && !builtDiffs.length && !readView) ||
@@ -526,19 +533,6 @@ function ToolCallDetail({
             embedded
             onForget={onForgetApproval ? (scope) => onForgetApproval(approval.event.requestId, scope) : undefined}
           />
-        </div>
-      )}
-      {!row && movable && (
-        <div className="flex justify-end px-3 pt-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            className={GHOST_TEXT_BUTTON_CLASS}
-            title={translate('Let the agent carry on while this keeps running')}
-            onClick={() => onBackground?.(t.toolUseId)}
-          >
-            {translate('Run in background')}
-          </Button>
         </div>
       )}
       {t.cleared !== undefined && (

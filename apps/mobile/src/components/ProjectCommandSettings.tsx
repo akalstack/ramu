@@ -1,4 +1,4 @@
-import { Spinner } from './Spinner'
+import { ListSkeleton } from './Skeleton'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { ArrowDown, ArrowUp, Eye, EyeOff } from '../icons'
@@ -140,7 +140,7 @@ export function ProjectCommandSettings({
             onPress={() => void read(lifecycle.version)}
           />
         ) : null}
-        {!viewOnly && online && !settings && !data.error ? <Spinner /> : null}
+        {!viewOnly && online && !settings && !data.error ? <ListSkeleton rows={2} /> : null}
         {settings && !settings.actions.length ? <T tone="text2">{t.noProjectActions}</T> : null}
         {settings?.actions.map((action) => {
           const isHidden = hidden.has(action.id)

@@ -1,4 +1,4 @@
-import { Spinner } from '../components/Spinner'
+import { ListSkeleton } from '../components/Skeleton'
 import { routeStale } from '@ramu/shared/chat/routeStale'
 import { ProjectIcon } from '../components/ProjectIcon'
 import { sameProjectOn } from '@ramu/shared/repositoryIdentity'
@@ -1121,7 +1121,7 @@ export default function NewChat() {
       <Sheet open={picker === 'issue'} onClose={() => setPicker(null)} title={say('Start from an issue')}>
         <SheetGroup>
           <SheetOption icon={X} title={say('No issue')} selected={!issue} onPress={() => void pickIssue(null)} />
-          {issues === null ? <Spinner style={{ padding: space.m }} /> : null}
+          {issues === null ? <ListSkeleton rows={3} /> : null}
           {issues?.length === 0 ? (
             <T tone="text2" style={{ padding: space.m }}>
               {say('No open issues')}

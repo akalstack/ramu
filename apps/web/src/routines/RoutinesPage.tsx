@@ -3,6 +3,7 @@ import { Input, Textarea } from '@/components/desktop-input'
 import { ListDetail } from '@/components/list-detail'
 import { showRoutine } from './routineLinks'
 import { ContentSkeleton } from '@/components/content-skeleton'
+import { useLoadState } from '../lib/useLoadState'
 import { errorText } from '../lib/errors'
 import { t, useLanguage, formatLocale } from '../i18n'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
@@ -205,8 +206,11 @@ export function RoutinesPage({
     routines: byNextRun(filterRoutines(data[host.id]?.routines ?? [], filter)),
     runs: data[host.id]?.runs ?? [],
   }))
-  const loading = hosts.some((host) => !data[host.id]?.known)
-  const none = !loading && hosts.every((host) => !data[host.id]?.routines.length)
+  const load = useLoadState({
+    hasData: hosts.some((host) => !!data[host.id]?.routines.length),
+    loading: hosts.some((host) => !data[host.id]?.known),
+  })
+  const none = load.state === 'empty'
   const copies = (showOwn && filter === 'all' && data[own]?.failover?.copies) || []
   // The list's order, which the arrow keys walk; with nothing chosen the first routine is the one shown.
   const order = listed.flatMap((host) => host.routines.map((routine) => ({ host: host.id, id: routine.id })))
@@ -311,7 +315,7 @@ export function RoutinesPage({
             aria-label={t('Routines')}
             className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pt-1 pb-3"
           >
-            {loading && none && <ContentSkeleton rows={3} />}
+            {load.state === 'first-load' && <ContentSkeleton rows={3} />}
             {listed
               .filter((host) => host.routines.length)
               .map((host) => (
@@ -342,7 +346,7 @@ export function RoutinesPage({
             {none && !editing && (
               <RoutineEmpty viewOnly={viewOnly} onCreate={() => setEditing({ host: newHost, target: 'new' })} />
             )}
-            {!loading && filter === 'reminders' && listed.every((host) => !host.routines.length) && (
+            {load.state !== 'first-load' && filter === 'reminders' && listed.every((host) => !host.routines.length) && (
               <p className="m-0 px-2 py-3 text-caption text-muted-foreground">
                 {t('No reminders. Say "remind me…" in a chat, or give a routine a message for you.')}
               </p>
@@ -1042,6 +1046,8 @@ function RoutineEditor({
   const [preview, setPreview] = useState<number[]>([]),
     [error, setError] = useState<string | null>(null),
     [busy, setBusy] = useState(false)
+  // A changed rule keeps the runs it last listed while the new ones are read; only the first read shows a placeholder.
+  const previewLoad = useLoadState({ hasData: preview.length > 0, loading: previewLoading })
   const [onceLocal, setOnceLocal] = useState(() => onceLocalValue(routine?.rule, input.timezone))
   useEffect(() => {
     let disposed = false
@@ -1383,8 +1389,8 @@ function RoutineEditor({
                 {formatRoutineTime(at, input.timezone)}
               </div>
             ))}
-            {previewLoading && <ContentSkeleton rows={3} />}
-            {!previewLoading && !preview.length && (
+            {previewLoad.state === 'first-load' && <ContentSkeleton rows={3} />}
+            {previewLoad.state === 'empty' && (
               <div className="muted text-muted-foreground small text-caption">{t('Choose a valid future time.')}</div>
             )}
           </div>

@@ -1,4 +1,4 @@
-import { Spinner } from './Spinner'
+import { ListSkeleton } from './Skeleton'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Alert, View } from 'react-native'
 import type { AgentModel, ManagedSkill, ReasoningEffort, SkillHelper } from '@ramu/shared/types'
@@ -232,7 +232,7 @@ export function ManagedSkills({ hostId, locked }: { hostId: string; locked: bool
         {say('Your skills')}
       </SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
-        {skills === null ? <Spinner style={{ padding: space.m }} /> : null}
+        {skills === null ? <ListSkeleton rows={3} /> : null}
         {skills && !own.length ? (
           <Row style={{ paddingVertical: space.m }}>
             <RowLabel title={say('None written yet')} help={say('Learning never changes the skills you write.')} />
@@ -259,7 +259,7 @@ export function ManagedSkills({ hostId, locked }: { hostId: string; locked: bool
         {say('Learned by Ramu')}
       </SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
-        {skills === null ? <Spinner style={{ padding: space.m }} /> : null}
+        {skills === null ? <ListSkeleton rows={3} /> : null}
         {skills && !shown.length ? (
           <Row style={{ paddingVertical: space.m }}>
             <RowLabel

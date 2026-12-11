@@ -1,3 +1,4 @@
+import { ContentSkeleton } from '@/components/content-skeleton'
 import { ListToolbar, useListView } from './ListView'
 import { Input, Textarea } from '@/components/desktop-input'
 import { SettingsScopeContext, useSettingsInvoke } from './SettingsScope'
@@ -335,7 +336,7 @@ export function MemoryBrowser() {
           onCancel={() => setEditing(null)}
         />
       )}
-      {!hosts && <SettingsEmpty>{t('Loading…')}</SettingsEmpty>}
+      {!hosts && <ContentSkeleton rows={3} />}
       {hosts && !shown.length && (
         <SettingsEmpty>
           {status === 'archived'

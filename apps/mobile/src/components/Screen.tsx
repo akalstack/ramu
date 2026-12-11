@@ -1,4 +1,4 @@
-import { pastScrollEdge } from '../runtime/scrollSurface'
+import { pastScrollEdge, returnHold, returnOffset } from '../runtime/scrollSurface'
 import { revealOffset } from '../runtime/revealOffset'
 import { LegendList, type LegendListProps, type LegendListRef } from '@legendapp/list/react-native'
 import { KeyboardAwareLegendList } from '@legendapp/list/keyboard'
@@ -861,14 +861,8 @@ export function useScrolledUnderBar<V extends TopScrollable = ScrollViewInstance
   // Where the page rests at its top: the offset its first report gives, as it opens there under the bar.
   const home = useRef<number | null>(null)
   const leftAt = useRef<number | null>(null)
-  const onScroll = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      offset.current = event.nativeEvent.contentOffset.y
-      if (home.current === null && offset.current <= 0) home.current = offset.current
-      setScrolled(pastScrollEdge(offset.current, event.nativeEvent.contentInset?.top ?? insets.top + BAR, past))
-    },
-    [past, insets.top],
-  )
+  // When the page was last shown again, or null while another screen covers it.
+  const returnedAt = useRef<number | null>(null)
   // Offsets are measured rather than worked out: with the inset UIKit adds for the bar the event's own inset is 0, and
   // going to 0 tucked the large title under the bar on every return to a tab.
   const go = useCallback((y: number | null) => {
@@ -878,19 +872,26 @@ export function useScrolledUnderBar<V extends TopScrollable = ScrollViewInstance
     const scroller = view && 'getNativeScrollRef' in view ? view.getNativeScrollRef() : view
     scroller?.scrollTo({ y, animated: false })
   }, [])
+  const onScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      offset.current = event.nativeEvent.contentOffset.y
+      if (home.current === null && offset.current <= 0) home.current = offset.current
+      // The move iOS makes on the way back is undone as it is reported, so the page never shows anywhere else.
+      if (returnedAt.current !== null) go(returnHold(leftAt.current, offset.current, Date.now() - returnedAt.current))
+      setScrolled(pastScrollEdge(offset.current, event.nativeEvent.contentInset?.top ?? insets.top + BAR, past))
+    },
+    [past, insets.top, go],
+  )
   /** Back to the top with the title in full. */
   const toTop = useCallback(() => go(home.current), [go])
   useFocusEffect(
     useCallback(() => {
-      // Where it was when it was left decides: the move iOS makes on the way back reports a scroll of its own.
-      const restore = () => go(leftAt.current)
-      restore()
-      // The way back ends after focus, and iOS may move the page then.
-      const settled = leftAt.current === null ? undefined : setTimeout(restore, 400)
+      // Where it was when it was left decides, put back before the pop shows it.
+      returnedAt.current = Date.now()
+      go(leftAt.current)
       return () => {
-        clearTimeout(settled)
-        // Only a page left at its top is put back; one read further down stays where iOS keeps it.
-        leftAt.current = offset.current !== null && offset.current <= 0 ? offset.current : null
+        returnedAt.current = null
+        leftAt.current = returnOffset(offset.current)
       }
     }, [go]),
   )

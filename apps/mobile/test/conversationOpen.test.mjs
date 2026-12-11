@@ -59,7 +59,7 @@ function conversationState() {
   const mocks = {
     'react-native': { View: 'View' },
     '../icons': named,
-    './AnimatedMark': { LoadingMark: 'LoadingMark' },
+    './Skeleton': { ChatSkeleton: 'ChatSkeleton' },
     '../i18n': {
       useSay:
         () =>

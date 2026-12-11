@@ -106,9 +106,11 @@ export function Shimmer({
   const covered = useScreenCovered()
   glow.useRunning(!reduced && !covered)
   // The clock keeps going for the screen on top, so a covered label does not follow it at all.
-  const lit = useAnimatedStyle(() => ({ opacity: covered ? 0 : glow.value.value }))
+  const clock = glow.value
+  // `covered` is named as a dependency: a label mounted under another screen must light up once it is uncovered.
+  const lit = useAnimatedStyle(() => ({ opacity: covered ? 0 : clock.value }), [covered])
   // The muted text fades out as the copy fades in: both at full opacity, their edges add up and the label looks bold.
-  const base = useAnimatedStyle(() => ({ opacity: covered ? 1 : 1 - glow.value.value }))
+  const base = useAnimatedStyle(() => ({ opacity: covered ? 1 : 1 - clock.value }), [covered])
   const textStyle = [{ fontVariant: ['tabular-nums' as const] }, style]
   return (
     <View style={{ minWidth: 0 }}>
@@ -347,8 +349,9 @@ export function animateLayout(duration = 220) {
 }
 
 /**
- * A disclosure chevron that turns from right to down, as in iOS lists and Android expandable rows. `flip`: a down
- * chevron that flips to point up while open, as the transcript's rows of work and Ramu's expandable sections use.
+ * A disclosure chevron that turns from right to down, as in iOS lists and Android expandable rows and as the desktop's
+ * rows of work and reasoning turn. `flip`: a down chevron that flips to point up while open, as the desktop's Show more
+ * under a long card turns.
  */
 export function Disclosure({
   open,

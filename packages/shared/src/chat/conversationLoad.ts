@@ -1,6 +1,7 @@
 /**
- * What a thread's conversation pane shows in place of its messages, the same on the desktop and the phone. Rows already
- * on screen always win: a kept or cached copy is shown at once and refreshed behind it.
+ * What a thread's conversation pane shows in place of its messages, the same on the desktop and the phone. It is the
+ * loading rule (`loadState`) for a conversation: rows already on screen always win, a kept or cached copy is shown at
+ * once and refreshed behind it, and only a first read shows the conversation's skeleton.
  */
 export type ConversationLoad = 'ready' | 'loading' | 'empty' | 'offline' | 'error'
 

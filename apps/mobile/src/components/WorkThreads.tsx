@@ -1,5 +1,5 @@
+import { ListSkeleton } from './Skeleton'
 import type { LegendListRef } from '@legendapp/list/react-native'
-import { Spinner } from './Spinner'
 import { translate } from '@ramu/shared/i18n'
 import { IDENTITY_VIEW_KEY, useHostsIdentities } from '../runtime/identities'
 import { recentThreads } from '../runtime/recentThreads'
@@ -9,16 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { staysInView, workGroup } from '@ramu/shared/workGroups'
 import { firstNested, nestUnderParents, parentThreadId } from '@ramu/shared/workThreads'
 import { chatAppsToOpen, type ConversationGroup } from '@ramu/shared/chat/conversations'
-import {
-  BackHandler,
-  Platform,
-  Pressable,
-  RefreshControl,
-  ScrollView as HScroll,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-} from 'react-native'
+import { BackHandler, Platform, Pressable, RefreshControl, ScrollView as HScroll, StyleSheet, View } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import {
   MessagesSquare,
@@ -58,7 +49,6 @@ import { useBulkThreadActions } from './BulkThreadActions'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
 import { threadsSync } from '../runtime/threadsSync'
 import { useDelayedStatus } from '../runtime/useDelayedStatus'
-import { SyncLine } from './WorkingLine'
 import {
   CHATS_FOLDED_KEY,
   ChatAppHead,
@@ -117,8 +107,6 @@ const ONE_HOST_KEY = 'pref-device:threadsOneHost'
 
 export function WorkThreads() {
   const { c } = useTheme()
-  // The first read's progress line sits about where the empty list's note will.
-  const emptyHeight = Math.round(useWindowDimensions().height * 0.6)
   const t = useT()
   const router = useRouter()
   const edge = useScrolledUnderBar<LegendListRef>(40)
@@ -484,7 +472,6 @@ export function WorkThreads() {
                 accessibilityLiveRegion="polite"
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
               >
-                <Spinner size="small" color={c.text2} style={{ transform: [{ scale: 0.7 }] }} />
                 <T size={font.caption} tone="text2">
                   {say('Syncing…')}
                 </T>
@@ -681,6 +668,9 @@ export function WorkThreads() {
         keyboardDismissMode="on-drag"
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
+        // Read further down, the rows on screen stay put when the threads change above them, as they do all at once
+        // when the person comes back from a thread. At the top a new thread shows at the top as it arrives.
+        maintainVisibleContentPosition={edge.scrolled ? { data: true } : undefined}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={pullToRefresh} tintColor={c.text2} />}
         ListHeaderComponent={
           <>
@@ -832,16 +822,8 @@ export function WorkThreads() {
               />
             ) : null}
             {filtering || shownProject !== null || mine.length ? null : sync === 'loading' ? (
-              <View
-                style={{
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: space.xl * 2,
-                  minHeight: emptyHeight,
-                }}
-              >
-                <SyncLine what="threads" />
-              </View>
+              // A first read with no threads known yet: rows the height of a thread's, after the loading rule's delay.
+              <ListSkeleton rows={6} rowHeight={60} label={say('Catching up on threads…')} />
             ) : (
               <Nothing
                 icon={sync === 'offline' ? WifiOff : MessagesSquare}

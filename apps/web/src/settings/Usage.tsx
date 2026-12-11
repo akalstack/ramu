@@ -28,6 +28,7 @@ import { useHostRuntime } from '../workspace/workspace'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { useAppSettings } from './AppSettings'
 import { workspaceVisible, onWorkspaceVisibility } from '../workspace/workspaceLifetime'
+import { ContentSkeleton } from '@/components/content-skeleton'
 
 // One shared usage subscription per host; provider logins and reset times belong to that host.
 const usageStores = new Map<string, ReturnType<typeof createUsageStore>>()
@@ -529,12 +530,8 @@ export function usePlanLimits(enabled: boolean) {
 /** The plan limits `usePlanLimits` read, or what stands in for them while reading or before any provider ran. */
 export function PlanLimitList({ limits }: { limits: ReturnType<typeof usePlanLimits> }) {
   useLanguage()
-  if (!limits.hosts)
-    return (
-      <p className="m-0 text-caption text-muted-foreground" role="status">
-        {t('Reading usage…')}
-      </p>
-    )
+  // A first reading only: once read, the limits stay on screen while they are read again.
+  if (!limits.hosts) return <ContentSkeleton variant="cards" rows={2} label={t('Reading usage…')} className="p-0" />
   if (!limits.sections.length)
     return (
       <p className="m-0 text-caption text-muted-foreground">

@@ -1,5 +1,5 @@
+import { ListSkeleton } from './Skeleton'
 import { ActionError } from './Screen'
-import { Spinner } from './Spinner'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Image, View } from 'react-native'
 import * as Device from 'expo-device'
@@ -133,7 +133,7 @@ export function AccountSettings({ onConnected }: { onConnected?: () => void } = 
     selectedTheme: theme.themes.some((entry) => entry.id === theme.theme.id) ? theme.theme.id : null,
     layout: Object.fromEntries(Object.entries(store.drafts ?? {}).filter(([key]) => key.startsWith('pref-device:'))),
   })
-  if (user === undefined) return <Spinner style={{ padding: space.l }} />
+  if (user === undefined) return <ListSkeleton rows={2} />
   return (
     <View>
       <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.m }}>

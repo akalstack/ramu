@@ -17,6 +17,7 @@ import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { BrandIcon } from '@/components/brand-icon'
 import { ContentSkeleton } from '@/components/content-skeleton'
+import { useLoadState } from '../lib/useLoadState'
 import { Row } from '@/components/list-row'
 import { PageTabs } from '@/components/page-tabs'
 import { PageHeader } from '@/components/page-header'
@@ -133,6 +134,7 @@ export function IssuesPage() {
   const open = rows.find((row) => row.issue.url === selected)
   const noTracker = !loading && !trackers.some((entry) => entry.kind === 'jira' || entry.kind === 'linear')
   const groups = issuesByOwner(shown)
+  const load = useLoadState({ hasData: shown.length > 0, loading })
 
   const row = (entry: IssueRow) => {
     const progress = issueProgress(entry.issue)
@@ -279,7 +281,7 @@ export function IssuesPage() {
                   <span className="min-w-0 flex-1">{error.text}</span>
                 </p>
               ))}
-              {loading && !shown.length && <ContentSkeleton />}
+              {load.state === 'first-load' && <ContentSkeleton />}
               {groups.map((group) => (
                 <section key={group.group} aria-label={ISSUE_GROUP_LABEL[group.group]()} className="flex flex-col">
                   <h2 className="m-0 flex h-8 items-center gap-1.5 px-2 pt-2 text-caption font-medium text-muted-foreground">
@@ -294,7 +296,7 @@ export function IssuesPage() {
                   {group.rows.map(row)}
                 </section>
               ))}
-              {!loading && !shown.length && (
+              {load.state === 'empty' && (
                 <p className="m-0 px-2 py-3 text-caption text-muted-foreground">
                   {state === 'open' ? t('No open issues') : state === 'closed' ? t('No closed issues') : t('No issues')}
                 </p>

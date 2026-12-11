@@ -2133,7 +2133,7 @@ function ChatView({
                     conversation does not move when it goes. */}
                 {syncShown ? (
                   <View pointerEvents="none" style={{ position: 'absolute', top: space.xs, left: 0, right: 0 }}>
-                    <SyncLine quiet />
+                    <SyncLine />
                   </View>
                 ) : null}
                 {/* Covers the transcript while it settles at its end, then fades away; the composer stays above it. */}

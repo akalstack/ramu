@@ -1,6 +1,6 @@
 import { SearchMatchPreview } from './SearchMatchPreview'
 import { Input } from '@/components/desktop-input'
-import { Spinner } from '@/components/ui/spinner'
+import { ContentSkeleton } from '@/components/content-skeleton'
 import { useQuery } from '@tanstack/react-query'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { FileIcon } from '../editor/FileIcon'
@@ -607,11 +607,7 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
           {replaceError}
         </p>
       )}
-      {busy && !result.matches.length && (
-        <div className="flex justify-center p-3">
-          <Spinner aria-label={t('Searching…')} />
-        </div>
-      )}
+      {busy && !result.matches.length && <ContentSkeleton rows={3} label={t('Searching…')} />}
       <VirtualList
         items={rows}
         rowHeight={rowHeight}
