@@ -3774,7 +3774,8 @@ const mcpHttp = createServer(async (req, res) => {
   learning.register(server, source.id, launched.crossThreadRecall)
   // With async questions off, Claude and Codex ask through their own blocking question tools instead.
   if (usesRamuQuestionTools(launched.asyncQuestions, source)) registerQuestionTools(server, agents, source.id)
-  if (!source.parentId) registerGoalTools(server, agents, source.id)
+  // A chat hands work to threads and their goals; it keeps its goal tools only while it still has a goal of its own.
+  if (agents.offersGoals(source.id)) registerGoalTools(server, agents, source.id)
   if (launched.memory) registerMemoryTools(server, memory, source, projectOf(source))
   const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
   const scope = workspace.getTask(source.taskId)

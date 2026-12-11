@@ -8,6 +8,8 @@ import { openDb, type Db } from '../src/db'
 import { NOT_STARTED, threadOutcome } from '../src/background/threadOutcome'
 import { turnActivity } from '../src/agent/goalEvidence'
 import { goalRowStatus } from '@ramu/shared/chat/goalHold'
+import { CHAT_GOAL_REFUSAL } from '../src/agent/goalManager'
+import { conversationThreadKey } from '../src/workspace/channelThreads'
 import { goalInstructions, goalPreferencesSchema, goalState, registerGoalTools } from '../src/agent/goals'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { VerifyResult, WorkspaceSnapshot } from '../src/agent/goalProbes'
@@ -138,6 +140,58 @@ describe('Ramu goals', () => {
     expect(prompt).toContain('only answered an unrelated side request leaves the goal as it was')
     expect(prompt).toContain('else blocked naming what you wait for')
     expect(goalInstructions({ ...prefs.goals, mode: 'manual' }, null)).toContain('explicitly requests')
+  })
+
+  it('offers a chat no goal: no policy, no set_goal, and /goal reaches its agent as a message', async () => {
+    db.exec(
+      "INSERT INTO tasks (id, project_id, title, mode, status, created_at) VALUES ('chat', 'p', 'Chat', 'current', 'idle', 0)",
+    )
+    db.prepare('INSERT INTO app_state (key, value) VALUES (?, ?)').run(
+      conversationThreadKey('chat'),
+      JSON.stringify({ channelId: 'in-app', conversationId: 'c' }),
+    )
+    const connection: { url: string; token: string; instructions?: string } = {
+      url: 'http://127.0.0.1:9/mcp',
+      token: 't',
+    }
+    service.toolConnection = () => connection
+    const chat = service.start('chat', { cwd: '/tmp', covers: [], additionalDirs: [] }, 'Hello', {
+      ...DEFAULT_AGENT_SETTINGS,
+      provider: 'codex',
+      autoFallback: false,
+    }).id
+    await tick(0)
+    expect(service.offersGoals(chat)).toBe(false)
+    expect(service.offersGoals(id)).toBe(true)
+    expect(connection.instructions).not.toContain('Ramu owns goals')
+    expect(() => service.setGoal(chat, 'Ship it')).toThrow(CHAT_GOAL_REFUSAL)
+    done()
+    await tick()
+    const before = prompts.length
+    await service.send(chat, '/goal Fix login everywhere')
+    await tick()
+    expect(service.getGoal(chat)).toBeNull()
+    expect(prompts.slice(before).join('\n')).toContain('/goal Fix login everywhere')
+  })
+
+  it('lets a chat keep the goal it already has until that is completed or cleared', async () => {
+    db.exec(
+      "INSERT INTO tasks (id, project_id, title, mode, status, created_at) VALUES ('chat', 'p', 'Chat', 'current', 'idle', 0)",
+    )
+    const chat = service.start('chat', { cwd: '/tmp', covers: [], additionalDirs: [] }, 'Hello', {
+      ...DEFAULT_AGENT_SETTINGS,
+      provider: 'codex',
+      autoFallback: false,
+    }).id
+    await tick(0)
+    service.setGoal(chat, 'Finish the migration', true)
+    db.prepare('INSERT INTO app_state (key, value) VALUES (?, ?)').run(
+      conversationThreadKey('chat'),
+      JSON.stringify({ channelId: 'in-app', conversationId: 'c' }),
+    )
+    expect(service.offersGoals(chat)).toBe(true)
+    service.controlGoal(chat, 'clear')
+    expect(service.offersGoals(chat)).toBe(false)
   })
 
   it('gives a manual-mode thread the goal policy once, when /goal starts a goal mid-thread', async () => {

@@ -56,7 +56,7 @@ import { accountEnvironment } from './projectSetup'
 import type { AdvisorService } from './advisorService'
 import type { ContextUsageTracker } from './contextUsage'
 import type { MessageDispatcher } from './messageDispatcher'
-import { takesGoals, type GoalManager } from './goalManager'
+import type { GoalManager } from './goalManager'
 import type { ProviderWaits } from './providerWait'
 import type { ClaudeStreamPump } from './claudeStreamPump'
 import type { SessionRecorder } from './sessionRecorder'
@@ -89,7 +89,14 @@ export interface SessionProcessHost
     Pick<MessageDispatcher, 'pauseQueue' | 'recordSent' | 'steering'>,
     Pick<
       GoalManager,
-      'controlGoal' | 'getGoal' | 'goalPreferences' | 'nativeReport' | 'processEnding' | 'saveGoal' | 'setGoal'
+      | 'controlGoal'
+      | 'getGoal'
+      | 'goalPreferences'
+      | 'nativeReport'
+      | 'offersGoals'
+      | 'processEnding'
+      | 'saveGoal'
+      | 'setGoal'
     >,
     Pick<ProviderWaits, 'clearProviderWait' | 'waitForGoalProvider'>,
     Pick<ClaudeStreamPump, 'pump'>,
@@ -227,7 +234,7 @@ export class SessionProcess {
     this.guidanceLost.delete(id)
     const goal = this.host.getGoal(id)
     const policy =
-      takesGoals(this.host.get(id)) && (this.launchSettings(id).goalMode !== 'manual' || goal)
+      this.host.offersGoals(id) && (this.launchSettings(id).goalMode !== 'manual' || goal)
         ? goalInstructions(
             { ...this.host.goalPreferences(), mode: this.launchSettings(id).goalMode },
             goal,
@@ -461,7 +468,9 @@ export class SessionProcess {
     forkAt?: string,
   ): void {
     const s = this.host.get(id)
-    const explicitGoal = takesGoals(s) && /^\/goal\s+(\S[\s\S]*)$/.exec(prompt.split('\n\n<ramu-context>')[0]!.trim())
+    // In a chat the words reach the agent as they are, and it starts a thread with that goal.
+    const explicitGoal =
+      this.host.offersGoals(id) && /^\/goal\s+(\S[\s\S]*)$/.exec(prompt.split('\n\n<ramu-context>')[0]!.trim())
     if (explicitGoal) this.host.setGoal(id, explicitGoal[1]!, true)
     const connection = this.connectionFor(s)
     // Enabled Always rules are required: a launch that cannot hand them over stops with the reason, never drops them.
@@ -497,7 +506,7 @@ export class SessionProcess {
     const pins = this.currentSettings(id)
     if (connection) this.launchPins.set(id, pins)
     const goalPolicy =
-      takesGoals(s) && (pins.goalMode !== 'manual' || this.host.getGoal(id))
+      this.host.offersGoals(id) && (pins.goalMode !== 'manual' || this.host.getGoal(id))
         ? goalInstructions(
             { ...this.host.goalPreferences(), mode: pins.goalMode },
             this.host.getGoal(id),

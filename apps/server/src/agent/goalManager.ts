@@ -14,7 +14,8 @@ import {
 import { isOver, peakFor } from '@ramu/shared/providers/routing'
 import { STALL_REASON } from '@ramu/shared/chat/goalHistory'
 import { goalChecksPassed, goalContinues, goalReason, isLimitHold } from '@ramu/shared/chat/goalHold'
-import { goalContinuation, nativeObjective } from './goals'
+import { goalContinuation, nativeObjective, openGoal } from './goals'
+import { isConversationThread } from '../workspace/channelThreads'
 import type { NativeGoalControl, NativeGoalReport } from './agentRunner'
 import { changedSince, evidenceProblem, fingerprintOf, turnActivity, unlistedChanges } from './goalEvidence'
 import type { GoalProbes, WorkspaceSnapshot } from './goalProbes'
@@ -36,6 +37,10 @@ import type { AgentService } from '../agent'
 export function takesGoals(session: { parentId?: string | null }): boolean {
   return !session.parentId
 }
+
+/** What a chat is told when it or the person asks it for a goal. */
+export const CHAT_GOAL_REFUSAL =
+  'A chat takes no goal: goals belong to threads. Start a thread for the work with thread_start and give it the goal there, then call follow_up to be woken when it reports.'
 
 /** A provider's own /goal loop in one running process, as GoalManager drives it. */
 export interface GoalDriver {
@@ -167,6 +172,17 @@ export class GoalManager {
       : 'The person sent no /goal in this thread. Quote their exact words only if they asked for a goal; otherwise do the task directly without one.'
   }
 
+  /**
+   * Whether the session is offered goals: main threads are, and a chat (in the app or a chat app's conversation) is
+   * not, since it hands work to threads and their goals. A chat keeps a goal it already has until that is completed or
+   * cleared.
+   */
+  offersGoals(id: string): boolean {
+    const session = this.host.get(id)
+    if (!takesGoals(session)) return false
+    return !isConversationThread(this.db, session.taskId) || !!openGoal(this.getGoal(id))
+  }
+
   getGoal(id: string): ChatGoal | null {
     if (!takesGoals(this.host.get(id))) return null
     const row = this.db
@@ -246,6 +262,7 @@ export class GoalManager {
       current = this.getGoal(id),
       prefs = this.goalPreferences()
     if (!takesGoals(session)) throw new Error('Goals belong to main threads.')
+    if (!this.offersGoals(id)) throw new Error(CHAT_GOAL_REFUSAL)
     if (!fromUser && prefs.mode === 'manual' && !current)
       throw new Error('Manual mode requires the user to start a goal with /goal.')
     if (!fromUser && current && ['paused', 'turn-limit'].includes(current.status))
