@@ -1,4 +1,5 @@
 import { replyPreview } from './replyPreview'
+import type { WorkRow } from './workRow'
 
 /**
  * A thought folded to one plain line, quoted under its row's title. A finished thought reads from its opening. While it
@@ -32,33 +33,30 @@ export function thoughtBlock(text: string): number {
   return text.split(/\n\s*\n/).filter((block) => replyPreview(block).length > 0).length
 }
 
-/** A thought shorter than this reads just "Thought"; a longer one says how long it took. */
-export const LONG_THOUGHT_MS = 1000
+const SENTENCE_CHARS = 120
 
-/** When a thought on screen started streaming, and how long it took once it ended. */
-export interface ThoughtClock {
-  startedAt: number | null
-  took: number | null
-}
-
-export const NEW_THOUGHT: ThoughtClock = { startedAt: null, took: null }
-
-/**
- * The clock of a thought seen streaming (`live`) or not at `now`. It starts the first time the thought is seen live and
- * stops when it ends, so a thought that had already finished when it came on screen has no duration to show.
- */
-export function tickThought(clock: ThoughtClock, live: boolean, now: number): ThoughtClock {
-  if (live) return clock.startedAt === null ? { startedAt: now, took: null } : clock
-  return clock.startedAt === null ? clock : { startedAt: null, took: now - clock.startedAt }
+/** The first sentence of a line of plain text, or its opening cut at a word when the sentence runs long. */
+function firstSentence(line: string): string {
+  const end = line.search(/[.!?…](\s|$)/)
+  const sentence = end >= 0 ? line.slice(0, end + 1) : line
+  if (sentence.length <= SENTENCE_CHARS) return sentence
+  const cut = sentence.slice(0, SENTENCE_CHARS)
+  const space = cut.lastIndexOf(' ')
+  return `${(space > SENTENCE_CHARS / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.-]+$/, '')}…`
 }
 
 /**
- * What a thought's row is titled: "Thinking" while it streams, then "Thought for 4s" when it took a while, or
- * "Thought".
+ * A thought's row: one line in the tool rows' style, "Thought · <its first sentence>". While it streams it reads
+ * "Thinking · <the newest paragraph the agent has finished>", and only "Thinking" until one is. `say` translates the
+ * label.
  */
-export type ThoughtTitle = { label: 'Thinking' | 'Thought' } | { label: 'Thought for {0}'; took: number }
-
-export function thoughtTitle(live: boolean, took: number | null): ThoughtTitle {
-  if (live) return { label: 'Thinking' }
-  return took !== null && took >= LONG_THOUGHT_MS ? { label: 'Thought for {0}', took } : { label: 'Thought' }
+export function thoughtWorkRow(text: string, live: boolean, say: (label: 'Thinking' | 'Thought') => string): WorkRow {
+  const label = say(live ? 'Thinking' : 'Thought')
+  const sentence = firstSentence(live ? thoughtLine(text, true) : replyPreview(text))
+  return {
+    icon: 'think',
+    title: sentence ? `${label} · ${sentence}` : label,
+    state: live ? 'running' : 'done',
+    shimmer: live,
+  }
 }

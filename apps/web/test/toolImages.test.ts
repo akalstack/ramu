@@ -27,7 +27,7 @@ vi.mock('../src/components/ui/collapsible', () => ({
     disclosure.open ? createElement('div', null, children) : null,
 }))
 vi.mock('../src/views/agent/hooks/useScrollFade', () => ({ useScrollFade: () => ({ current: null }) }))
-vi.mock('../src/views/agent/components/ToolIcon', () => ({ ToolIcon: () => null }))
+vi.mock('../src/views/agent/components/ToolIcon', () => ({ ToolIcon: () => null, WorkRowIcon: () => null }))
 vi.mock('../src/views/agent/components/ThinkingRow', () => ({ ThinkingRow: () => null }))
 vi.mock('../src/views/agent/components/RamuToolBody', () => ({ RamuToolBody: () => null }))
 import { ToolGroup } from '../src/views/agent/components/ToolGroup'

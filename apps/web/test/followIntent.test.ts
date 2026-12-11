@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest'
 import {
+  awayFromEnd,
+  closedAt,
   disclosed,
   gestured,
   heldPlace,
@@ -153,4 +155,47 @@ it('holds a pressed disclosure where it was as its row resizes, within what the 
   // Nor above the top.
   expect(heldPlace(intent, 100, 400, 100, 2000)).toBe(0)
   expect(heldPlace(intent, 0, 400, 100, 2000)).toBeUndefined()
+})
+
+it('stays let go when the view itself moves to show what opened, until the reader goes back to the end', () => {
+  const intent = newFollowIntent(1000)
+  disclosed(intent, true)
+  // More streams in below: the reader stays on what they opened, and the way back is offered.
+  expect(intent.released).toBe(true)
+  expect(awayFromEnd(intent, 400)).toBe(true)
+  // Scrolling down to the end follows again.
+  scrolled(intent, 1400, 0, 0)
+  expect(intent.released).toBe(false)
+})
+
+it('follows again on a wheel turned down at the end, where nothing is left to scroll', () => {
+  const intent = newFollowIntent(1000)
+  disclosed(intent, true)
+  gestured(intent, { kind: 'wheel', deltaY: 40 }, 300)
+  expect(intent.released).toBe(true)
+  gestured(intent, { kind: 'wheel', deltaY: 40 }, 0)
+  expect(intent.released).toBe(false)
+})
+
+it('follows again when the disclosure that stopped it is closed back at the end, unless the reader scrolled', () => {
+  const intent = newFollowIntent(1000)
+  disclosed(intent, true)
+  disclosed(intent, false)
+  closedAt(intent, 240)
+  expect(intent.released).toBe(true)
+  closedAt(intent, 0)
+  expect(intent.released).toBe(false)
+
+  // The reader scrolled up while it was open: closing it leaves them where they are.
+  disclosed(intent, true)
+  gestured(intent, { kind: 'wheel', deltaY: -40 })
+  closedAt(intent, 0)
+  expect(intent.released).toBe(true)
+
+  // They had already let go before opening it.
+  const away = newFollowIntent(1000)
+  gestured(away, { kind: 'wheel', deltaY: -40 })
+  disclosed(away, true)
+  closedAt(away, 0)
+  expect(away.released).toBe(true)
 })

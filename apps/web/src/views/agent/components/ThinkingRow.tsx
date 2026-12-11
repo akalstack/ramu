@@ -2,8 +2,9 @@ import { t as translate, useLanguage } from '../../../i18n'
 import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { FoldPanel } from '../../../chat/FoldPanel'
 import { Button } from '@/components/desktop-button'
-import { ChevronRight, Lightbulb } from '@/icons'
-import { NEW_THOUGHT, thoughtBlock, thoughtLine, thoughtTitle, tickThought } from '@ramu/shared/chat/thoughtLine'
+import { ChevronRight } from '@/icons'
+import { thoughtBlock, thoughtWorkRow } from '@ramu/shared/chat/thoughtLine'
+import { ActivityText } from '../../../chat/ActivityText'
 import { useChatFade } from '../../../chat/ChatMotion'
 import { useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import type { AgentEvent } from '@ramu/shared/types'
@@ -12,32 +13,30 @@ import { MarkdownText } from '../../../chat/MarkdownText'
 import { endFollow } from '../../../chat/endFollow'
 import { scrollMotion } from '../../../workspace/panelMotion'
 import { useScrollFade } from '../hooks/useScrollFade'
-import { formatDuration } from '../lib/format'
-import { WorkingText } from './WorkingText'
-import { CARET_CLASS, DISCLOSURE_ROW_CLASS, TOOL_DISCLOSURE_PANEL_CLASS, TOOL_ICON_CLASS } from '../styles'
+import { WorkRowIcon } from './ToolIcon'
+import {
+  CARET_CLASS,
+  DISCLOSURE_ROW_CLASS,
+  TOOL_DISCLOSURE_PANEL_CLASS,
+  TOOL_ICON_CLASS,
+  TOOL_SUMMARY_CLASS,
+} from '../styles'
 
 /**
- * Reasoning the provider shared, as a titled row ("Thinking" while it streams, then "Thought" or "Thought for 4s")
- * with the thought quoted beneath it while closed: the newest finished paragraph, shimmering, as it streams; its
- * opening, two lines at most, once it ends. Opened, the quote gives way to the whole thought as markdown, each new
- * block fading in while it streams.
+ * Reasoning the provider shared, as one quiet line in the tool rows' style: "Thought · <its first sentence>", cut at
+ * the end of the row. While it streams the line reads "Thinking · <the newest paragraph the agent has finished>" and
+ * shimmers as a running call's does. Opened, the line is only its label and the whole thought follows as markdown,
+ * each new block fading in while it streams.
  */
 export function ThinkingRow({ text, event, active = false }: { text: string; event?: AgentEvent; active?: boolean }) {
   useLanguage()
   // Named by its event, so it stays as the person left it when its turn folds or its row is drawn again.
   const sequences = useContext(EventSequences)
   const [open, setOpen] = useRememberedOpen(event && thinkingKey(event, sequences))
-  const [timing, setTiming] = useState(() => tickThought(NEW_THOUGHT, active, Date.now()))
   const body = useScrollFade<HTMLDivElement>()
-  const line = useMemo(() => thoughtLine(text, active), [text, active])
+  const row = useMemo(() => thoughtWorkRow(text, active, translate), [text, active])
   // The closed line moves on a paragraph at a time while it streams, each one fading in as a reply's blocks do.
-  const lineFade = useChatFade<HTMLParagraphElement>(active ? String(thoughtBlock(text)) : '')
-  useEffect(() => setTiming((current) => tickThought(current, active, Date.now())), [active])
-  const heading = thoughtTitle(active, timing.took)
-  const title =
-    heading.label === 'Thought for {0}'
-      ? translate(heading.label, { '0': formatDuration(heading.took) })
-      : translate(heading.label)
+  const lineFade = useChatFade<HTMLSpanElement>(active ? String(thoughtBlock(text)) : '')
   // Follow the newest line while thinking streams, until the reader scrolls up in it.
   const [follow] = useState(endFollow)
   useEffect(() => {
@@ -59,20 +58,15 @@ export function ThinkingRow({ text, event, active = false }: { text: string; eve
   return (
     <Collapsible open={open} onOpenChange={setOpen} className={`thinking ${DISCLOSURE_ROW_CLASS}`}>
       <CollapsibleTrigger render={<Button variant="ghost" className="w-full min-w-0" />}>
-        <Lightbulb size={14} className={TOOL_ICON_CLASS} />
-        {/* Not a tool-summary: a tool group shrinks those, and the title must always read in full. */}
-        <span className="flex-none whitespace-nowrap font-sans text-chat text-inherit">{title}</span>
+        <WorkRowIcon icon={row.icon} className={TOOL_ICON_CLASS} />
+        <span ref={lineFade} className="flex min-w-0">
+          {/* Opened, the thought itself is below, so the line keeps only its label. */}
+          <ActivityText active={row.shimmer} className={TOOL_SUMMARY_CLASS}>
+            {open ? translate(active ? 'Thinking' : 'Thought') : row.title}
+          </ActivityText>
+        </span>
         <ChevronRight size={12} className={CARET_CLASS} aria-hidden="true" />
       </CollapsibleTrigger>
-      {/* Quoted under the title rather than beside it, so the title never hides and a finished thought gets two lines. */}
-      {!open && line && (
-        <p
-          ref={lineFade}
-          className="thinking-line m-[0_0_4px_7px] min-w-0 border-l-2 border-border pl-3 font-sans text-chat text-muted-foreground [overflow-wrap:anywhere] line-clamp-2"
-        >
-          {active ? <WorkingText>{line}</WorkingText> : line}
-        </p>
-      )}
       <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={text}>
         <MarkdownText
           ref={body}

@@ -12,6 +12,8 @@ export type FollowIntent = {
   inputAt: number
   /** Where the reader was when the transcript was hidden, while it is. */
   hiddenTop: number | null
+  /** Following stopped only because the reader opened a disclosure; closing it back at the end follows again. */
+  byDisclosure: boolean
 }
 
 /** A press, click or key starts a scroll within a frame or two; anything later is not its doing. */
@@ -26,11 +28,23 @@ export const newFollowIntent = (top = 0): FollowIntent => ({
   pointerDown: false,
   inputAt: -Infinity,
   hiddenTop: null,
+  byDisclosure: false,
 })
 
-/** A wheel turned up or a finger moved over the transcript. `releaseFollow` sends the same wheel. */
-export function gestured(intent: FollowIntent, gesture: { kind: 'wheel'; deltaY: number } | { kind: 'touch' }) {
-  if (gesture.kind === 'touch' || gesture.deltaY < 0) intent.released = true
+/**
+ * A wheel turned or a finger moved over the transcript. `releaseFollow` sends the same wheel. Up lets go. Down at the
+ * end (`gap` is what is left below the view) follows again: nothing scrolls there, so no scroll would say it, and a
+ * reader who opened a disclosure at the end has no other way back to following until more arrives.
+ */
+export function gestured(
+  intent: FollowIntent,
+  gesture: { kind: 'wheel'; deltaY: number } | { kind: 'touch' },
+  gap?: number,
+) {
+  if (gesture.kind === 'touch' || gesture.deltaY < 0) {
+    intent.released = true
+    intent.byDisclosure = false
+  } else if (gesture.deltaY > 0 && gap !== undefined && gap <= END_PX) wentToEnd(intent)
 }
 
 /** A press, a release of one, or a key outside a text field. */
@@ -45,6 +59,7 @@ export function pressed(intent: FollowIntent, now: number, pointer?: 'down' | 'u
  */
 export function wentToEnd(intent: FollowIntent) {
   intent.released = false
+  intent.byDisclosure = false
   intent.pointerDown = false
   intent.inputAt = -Infinity
 }
@@ -57,8 +72,14 @@ export function scrolled(intent: FollowIntent, top: number, gap: number, now: nu
     // Dragging the scrollbar or a selection, or a click or key that brings something above into view. A move that still
     // ends at the end is not leaving it: Send's own click shrinks the message box, which shifts the view up.
     if (gap <= END_PX) return
-    if (intent.pointerDown || now - intent.inputAt < INPUT_SCROLL_MS) intent.released = true
-  } else if (gap <= END_PX) intent.released = false
+    if (intent.pointerDown || now - intent.inputAt < INPUT_SCROLL_MS) {
+      intent.released = true
+      intent.byDisclosure = false
+    }
+  } else if (gap <= END_PX) {
+    intent.released = false
+    intent.byDisclosure = false
+  }
 }
 
 /** The reader let go and is not at the end, so the way back to it is offered. `gap` is what is left below the view. */
@@ -79,10 +100,21 @@ export function resized(intent: FollowIntent, previous: number, height: number, 
 /**
  * The reader pressed a disclosure in a row: a tool group, a turn's summary, a card's details. What opens grows below
  * what they pressed, so they stop following: kept at the end, the list would push the row they clicked up by the
- * opened part's height, out from under the pointer. Closing one leaves following as it was.
+ * opened part's height, out from under the pointer, and the next streamed line would take the view off what they
+ * opened to read. Closing one leaves following as it was until the row has settled (see `closedAt`).
  */
 export function disclosed(intent: FollowIntent, opening: boolean) {
-  if (opening) intent.released = true
+  if (!opening) return
+  if (!intent.released) intent.byDisclosure = true
+  intent.released = true
+}
+
+/**
+ * A closed disclosure's row has settled, with `gap` left below the view. A reader who was following until they opened
+ * it, and did not scroll since, follows again if the view is back at the end: they are where they started.
+ */
+export function closedAt(intent: FollowIntent, gap: number) {
+  if (intent.byDisclosure && gap <= END_PX) wentToEnd(intent)
 }
 
 /**

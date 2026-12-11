@@ -1,7 +1,7 @@
 import type { AgentContent } from '@ramu/shared/types'
 import type { ToolUse } from '../types'
 
-export const isViewImageTool = (name: string) => /(?:^|[_.])view_image$/i.test(name)
+export { isViewImageTool } from '@ramu/shared/chat/workRow'
 
 /** Prefer the actual source filename, including its extension, over provider-generated prose. */
 export function toolImageName(tool: ToolUse): string | undefined {

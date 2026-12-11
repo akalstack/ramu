@@ -1,3 +1,5 @@
+import { REVEAL_PAD_PX, revealShift } from '@ramu/shared/chat/disclosureReveal'
+
 /** Native prompts and Control Center report inactive without suspending the app. */
 export function appForeground(previous: boolean, next: string): boolean {
   return next === 'inactive' ? previous : next === 'active'
@@ -23,3 +25,25 @@ const READING_GAP = 80
  * follows new output instead; holding there would keep a reply that streams on from coming into view.
  */
 export const holdsReadingRow = (gap: number) => gap > READING_GAP
+
+/** The height of the row a disclosure's panel opens under: the pressed row is that far above the panel's top. */
+const OPENED_UNDER = 32
+
+/**
+ * How far the transcript scrolls to show what a pressed row opened, by the rule the desktop uses (`revealShift`).
+ * `panel` and `list` are where the opened part and the list are on the screen; `covered` is how much of the list's end
+ * the message box and the keyboard cover. Zero when it all shows already. Negative, back up, when the list kept its
+ * end in view as the part opened and so took the pressed row above the top: that row comes back.
+ */
+export function openedShift(
+  panel: { top: number; height: number },
+  list: { top: number; height: number },
+  covered: number,
+): number {
+  if (!panel.height || !list.height) return 0
+  const top = panel.top - list.top
+  const header = top - OPENED_UNDER
+  const view = list.height - covered
+  if (header < REVEAL_PAD_PX) return header - REVEAL_PAD_PX
+  return revealShift(header, top + panel.height, view)
+}

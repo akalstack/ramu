@@ -77,7 +77,7 @@ import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
 import { RamuFollowUps } from '../../../components/RamuFollowUps'
 import { ThreadActivity } from '../../../components/ThreadActivity'
 import { SyncLine, WORKING_LINE_HEIGHT, WorkingLine } from '../../../components/WorkingLine'
-import { endLine, holdsReadingRow } from '../../../runtime/chatViewport'
+import { endLine, holdsReadingRow, openedShift } from '../../../runtime/chatViewport'
 import { LoadingDots } from '../../../components/LoadingDots'
 import { BackgroundTerminals } from '../../../components/BackgroundTerminals'
 import { ThreadServers } from '../../../components/ThreadServers'
@@ -136,7 +136,14 @@ import { confirmClearGoal } from '../../../components/confirmClearGoal'
 import { QueuedOpening } from '../../../components/QueuedOpening'
 import { PlanUsageSheet } from '../../../components/PlanUsage'
 import { ContextMeter } from '../../../components/ContextMeter'
-import { ENTER_EASING, Presence, PressGrow, SentArrive, useReducedMotion } from '../../../components/Motion'
+import {
+  ENTER_EASING,
+  Presence,
+  PressGrow,
+  RevealOpened,
+  SentArrive,
+  useReducedMotion,
+} from '../../../components/Motion'
 import { EXIT_MS, motionMs } from '../../../runtime/motionPhysics'
 import { ChatActionsSheet, confirmChatDeletion, offerThreadUndo } from '../../../components/ChatActions'
 import { runChatAction } from '../../../runtime/threadActions'
@@ -199,6 +206,9 @@ const shownApprovals = new Set<string>()
 
 /** How long a message the host took may wait for its turn to be reported before the end of the chat stops saying Working. */
 const STARTING_GRACE_MS = 15_000
+
+/** How long after a row opens the list has finished placing it. */
+const OPENED_SETTLE_MS = 250
 
 export default function ChatScreen() {
   const { id, from, started, approve, view, tab } = useLocalSearchParams<{
@@ -415,8 +425,41 @@ function ChatView({
     setAway(false)
     sendScroll.toEnd()
   }
-  // A row opened or closed by hand is what the reader is looking at: it keeps its place, and the list stops following
-  // the end until they tap Scroll to latest or scroll back down themselves, so the transcript never glides away from it.
+  // What a row opened by hand shows is what the reader wants to read: the list scrolls just far enough to show it, as
+  // the desktop does, or puts the row at the top when what opened is taller than the view. Moved off its end that way,
+  // the list stops following until they tap Scroll to latest or scroll back down themselves.
+  const revealing = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => void (revealing.current && clearTimeout(revealing.current)), [])
+  const revealOpened = useCallback(
+    (panel: ComponentRef<typeof View>) => {
+      const reveal = () => {
+        const list = scroll.current
+        const box = list?.getNativeScrollRef() as ComponentRef<typeof View> | null | undefined
+        if (!list || !box?.measureInWindow) return
+        panel.measureInWindow((_x, top, _width, height) =>
+          box.measureInWindow((_listX, listTop, _listWidth, listHeight) => {
+            const shift = openedShift(
+              { top, height },
+              { top: listTop, height: listHeight },
+              endInset.get() + keyboard.height,
+            )
+            // Back up to the pressed row undoes a move the list made, so it is not drawn as one.
+            if (shift)
+              void list.scrollToOffset({
+                offset: list.getState().scroll + shift,
+                animated: shift > 0 && !reducedMotion,
+              })
+          }),
+        )
+      }
+      // The list settles the taller row over the next frames (it keeps its end, or the rows below, where they were),
+      // and that can carry the pressed row off the top after the first look: a second look puts it back.
+      requestAnimationFrame(reveal)
+      if (revealing.current) clearTimeout(revealing.current)
+      revealing.current = setTimeout(reveal, OPENED_SETTLE_MS)
+    },
+    [endInset, keyboard.height, reducedMotion],
+  )
   const [restore, setRestore] = useState<{
     text: string
     files?: import('@ramu/shared/types').Attachment[]
@@ -1878,156 +1921,162 @@ function ChatView({
             <OpenThreadViewer.Provider value={openViewer}>
               <CancelPendingSettings.Provider value={() => setStaged(null)}>
                 <ImageGalleryProvider items={listRows.map((row) => row.id)}>
-                  <PageKeyboardLegendList
-                    key={chat.id}
-                    ref={scroll}
-                    // The list owns its insets: the thread's header keeps its own height above it, so the list starts
-                    // under it with none; the message box, the gap over it and the keyboard are its end, which it keeps
-                    // in view itself.
-                    contentInsetAdjustmentBehavior="never"
-                    automaticallyAdjustsScrollIndicatorInsets={false}
-                    scrollIndicatorInsets={{ top: 0, bottom: 0 }}
-                    contentInsetEndAdjustment={endInset}
-                    keyboardOffset={keyboardSlack}
-                    keyboardLiftBehavior="whenAtEnd"
-                    freeze={sendScroll.freeze}
-                    // RN 0.81+ drops touches in the inset area, which left the blank room after sending unscrollable.
-                    applyWorkaroundForContentInsetHitTestBug
-                    // A thread with no rows yet shows its brief while its agent waits to start, or how its conversation is loading.
-                    ListEmptyComponent={
-                      parked.data ? (
-                        <ParkedBrief
-                          parked={parked.data}
-                          computerId={chat.computerId}
-                          readOnly={viewer}
-                          onSave={(prompt) => parked.edit({ prompt })}
-                          onRemove={(index) => void parked.unqueue(index)}
-                        />
-                      ) : hostStart.data ? (
-                        <StartingBrief start={hostStart.data} computerId={chat.computerId} onRetry={hostStart.retry} />
-                      ) : pending.length ? null : (
-                        <ConversationState
-                          state={loadState}
-                          error={openError}
-                          hostName={hostName}
-                          onRetry={retryOpening}
-                        />
-                      )
-                    }
-                    ListHeaderComponent={
-                      <View style={{ gap: space.s, paddingBottom: space.m }}>
-                        {chat.branchNamingFallback ? (
-                          <T size={font.caption} tone="text2">
-                            {t.branchNamingFallback}
-                          </T>
-                        ) : null}
-                        {hiddenTurns > 0 ? (
-                          <Button
-                            kind="secondary"
-                            size="sm"
-                            title={tr('Show earlier turns')}
-                            onPress={() => {
-                              tap()
-                              setTurnsShown((n) => n + TURN_PAGE)
-                            }}
-                            style={{ alignSelf: 'center' }}
+                  <RevealOpened.Provider value={revealOpened}>
+                    <PageKeyboardLegendList
+                      key={chat.id}
+                      ref={scroll}
+                      // The list owns its insets: the thread's header keeps its own height above it, so the list starts
+                      // under it with none; the message box, the gap over it and the keyboard are its end, which it keeps
+                      // in view itself.
+                      contentInsetAdjustmentBehavior="never"
+                      automaticallyAdjustsScrollIndicatorInsets={false}
+                      scrollIndicatorInsets={{ top: 0, bottom: 0 }}
+                      contentInsetEndAdjustment={endInset}
+                      keyboardOffset={keyboardSlack}
+                      keyboardLiftBehavior="whenAtEnd"
+                      freeze={sendScroll.freeze}
+                      // RN 0.81+ drops touches in the inset area, which left the blank room after sending unscrollable.
+                      applyWorkaroundForContentInsetHitTestBug
+                      // A thread with no rows yet shows its brief while its agent waits to start, or how its conversation is loading.
+                      ListEmptyComponent={
+                        parked.data ? (
+                          <ParkedBrief
+                            parked={parked.data}
+                            computerId={chat.computerId}
+                            readOnly={viewer}
+                            onSave={(prompt) => parked.edit({ prompt })}
+                            onRemove={(index) => void parked.unqueue(index)}
                           />
-                        ) : null}
-                      </View>
-                    }
-                    data={listRows}
-                    // The rows on their way also read these from the screen.
-                    extraData={`${rowContext}|${viewOnly || offline}|${queuedEdit.edit?.id ?? ''}|${pendingDate?.id ?? ''}:${pendingDate?.date ?? ''}|${computer?.name ?? ''}`}
-                    viewabilityConfig={contentViewability}
-                    onViewableItemsChanged={contentViewabilityChanged}
-                    // Earlier turns arrive above what you are reading, and rows above grow as they are measured; neither moves it.
-                    maintainVisibleContentPosition
-                    keyExtractor={rowKey}
-                    renderItem={renderRow}
-                    // Each kind keeps its own measured size, so unmeasured rows above and below are estimated closely.
-                    // A message on its way is measured as the sent message it becomes.
-                    // A tool or thought that becomes a group keeps its key; one type for all three keeps it in its place instead of
-                    // moving it to another recycled container, which flashed the row as the group formed.
-                    getItemType={(item) =>
-                      item.kind === 'pending' || item.kind === 'steering'
-                        ? 'user'
-                        : item.kind === 'tool' || item.kind === 'tools' || item.kind === 'thinking'
-                          ? 'work'
-                          : item.kind
-                    }
-                    estimatedItemSize={260}
-                    drawDistance={400}
-                    // Lays out the newest rows first, and a chat shorter than the screen sits just above the message box.
-                    initialScrollAtEnd
-                    alignItemsAtEnd
-                    // Stuck to the end without motion while the reader is there: a new row, a row
-                    // growing (a reply streaming, a turn folding), the status line coming or going below them and a change of
-                    // the list's own size each land where they end. It lets go once the reader scrolls up and picks up again
-                    // only at the very end.
-                    maintainScrollAtEnd={{
-                      animated: false,
-                      on: { dataChange: true, itemLayout: true, footerLayout: true, layout: true },
-                    }}
-                    maintainScrollAtEndThreshold={0}
-                    onReady={() => setListReady(true)}
-                    ItemSeparatorComponent={RowSeparator}
-                    refreshControl={
-                      chat?.taskId ? (
-                        <RefreshControl refreshing={pulling} onRefresh={pullToRefresh} tintColor={c.text2} />
-                      ) : undefined
-                    }
-                    style={{ flex: 1 }}
-                    contentContainerStyle={{ padding: space.l }}
-                    onScroll={(event) => {
-                      const { contentOffset, contentSize, layoutMeasurement, contentInset } = event.nativeEvent
-                      settleReveal()
-                      // How far the end is: past the content, the list's own end inset (message box, gap and keyboard).
-                      const gap =
-                        contentSize.height + (contentInset?.bottom ?? 0) - contentOffset.y - layoutMeasurement.height
-                      setAway(gap > AWAY_GAP)
-                      endGap.current = gap
-                      setScrolled(contentOffset.y > 8)
-                    }}
-                    scrollEventThrottle={16}
-                    onScrollBeginDrag={() => scrollBusy.set(true)}
-                    onScrollEndDrag={(event) => {
-                      if (event.nativeEvent.velocity?.y) return
-                      scrollBusy.set(false)
-                      holdReading()
-                    }}
-                    onMomentumScrollEnd={() => {
-                      scrollBusy.set(false)
-                      holdReading()
-                    }}
-                    keyboardDismissMode="on-drag"
-                    keyboardShouldPersistTaps="handled"
-                    ListFooterComponent={
-                      // The running turn's status at its end, as on the desktop: a shimmering label, kept quiet while the
-                      // newest row (reasoning, or a tool group at work) already says what the agent is doing on a line of
-                      // its own. Quiet, it keeps its height, so the chat does not move as the agent turns from a step to
-                      // a reply and back.
-                      <View style={{ gap: space.m, paddingTop: space.m, zIndex: 2 }}>
-                        {turnStart ? (
-                          // Where the list's separator puts the turn's own top, which is 2 points taller than this gap.
-                          <View style={{ marginTop: 2 }}>
-                            <TurnStarting since={turnStart.since} computerId={chat.computerId} />
-                          </View>
-                        ) : null}
-                        {lastShowsWork ? (
-                          <View style={{ height: WORKING_LINE_HEIGHT }} />
-                        ) : (
-                          <WorkingLine
-                            inline
-                            timed={!turnCounts && !turnStart}
-                            chat={chat}
-                            // Only a message going out now: one in doubt or waiting for a host says so on its own row.
-                            sending={going.length > 0}
-                            starting={turnStarting}
+                        ) : hostStart.data ? (
+                          <StartingBrief
+                            start={hostStart.data}
+                            computerId={chat.computerId}
+                            onRetry={hostStart.retry}
                           />
-                        )}
-                      </View>
-                    }
-                  />
+                        ) : pending.length ? null : (
+                          <ConversationState
+                            state={loadState}
+                            error={openError}
+                            hostName={hostName}
+                            onRetry={retryOpening}
+                          />
+                        )
+                      }
+                      ListHeaderComponent={
+                        <View style={{ gap: space.s, paddingBottom: space.m }}>
+                          {chat.branchNamingFallback ? (
+                            <T size={font.caption} tone="text2">
+                              {t.branchNamingFallback}
+                            </T>
+                          ) : null}
+                          {hiddenTurns > 0 ? (
+                            <Button
+                              kind="secondary"
+                              size="sm"
+                              title={tr('Show earlier turns')}
+                              onPress={() => {
+                                tap()
+                                setTurnsShown((n) => n + TURN_PAGE)
+                              }}
+                              style={{ alignSelf: 'center' }}
+                            />
+                          ) : null}
+                        </View>
+                      }
+                      data={listRows}
+                      // The rows on their way also read these from the screen.
+                      extraData={`${rowContext}|${viewOnly || offline}|${queuedEdit.edit?.id ?? ''}|${pendingDate?.id ?? ''}:${pendingDate?.date ?? ''}|${computer?.name ?? ''}`}
+                      viewabilityConfig={contentViewability}
+                      onViewableItemsChanged={contentViewabilityChanged}
+                      // Earlier turns arrive above what you are reading, and rows above grow as they are measured; neither moves it.
+                      maintainVisibleContentPosition
+                      keyExtractor={rowKey}
+                      renderItem={renderRow}
+                      // Each kind keeps its own measured size, so unmeasured rows above and below are estimated closely.
+                      // A message on its way is measured as the sent message it becomes.
+                      // A tool or thought that becomes a group keeps its key; one type for all three keeps it in its place instead of
+                      // moving it to another recycled container, which flashed the row as the group formed.
+                      getItemType={(item) =>
+                        item.kind === 'pending' || item.kind === 'steering'
+                          ? 'user'
+                          : item.kind === 'tool' || item.kind === 'tools' || item.kind === 'thinking'
+                            ? 'work'
+                            : item.kind
+                      }
+                      estimatedItemSize={260}
+                      drawDistance={400}
+                      // Lays out the newest rows first, and a chat shorter than the screen sits just above the message box.
+                      initialScrollAtEnd
+                      alignItemsAtEnd
+                      // Stuck to the end without motion while the reader is there: a new row, a row
+                      // growing (a reply streaming, a turn folding), the status line coming or going below them and a change of
+                      // the list's own size each land where they end. It lets go once the reader scrolls up and picks up again
+                      // only at the very end.
+                      maintainScrollAtEnd={{
+                        animated: false,
+                        on: { dataChange: true, itemLayout: true, footerLayout: true, layout: true },
+                      }}
+                      maintainScrollAtEndThreshold={0}
+                      onReady={() => setListReady(true)}
+                      ItemSeparatorComponent={RowSeparator}
+                      refreshControl={
+                        chat?.taskId ? (
+                          <RefreshControl refreshing={pulling} onRefresh={pullToRefresh} tintColor={c.text2} />
+                        ) : undefined
+                      }
+                      style={{ flex: 1 }}
+                      contentContainerStyle={{ padding: space.l }}
+                      onScroll={(event) => {
+                        const { contentOffset, contentSize, layoutMeasurement, contentInset } = event.nativeEvent
+                        settleReveal()
+                        // How far the end is: past the content, the list's own end inset (message box, gap and keyboard).
+                        const gap =
+                          contentSize.height + (contentInset?.bottom ?? 0) - contentOffset.y - layoutMeasurement.height
+                        setAway(gap > AWAY_GAP)
+                        endGap.current = gap
+                        setScrolled(contentOffset.y > 8)
+                      }}
+                      scrollEventThrottle={16}
+                      onScrollBeginDrag={() => scrollBusy.set(true)}
+                      onScrollEndDrag={(event) => {
+                        if (event.nativeEvent.velocity?.y) return
+                        scrollBusy.set(false)
+                        holdReading()
+                      }}
+                      onMomentumScrollEnd={() => {
+                        scrollBusy.set(false)
+                        holdReading()
+                      }}
+                      keyboardDismissMode="on-drag"
+                      keyboardShouldPersistTaps="handled"
+                      ListFooterComponent={
+                        // The running turn's status at its end, as on the desktop: a shimmering label, kept quiet while the
+                        // newest row (reasoning, or a tool group at work) already says what the agent is doing on a line of
+                        // its own. Quiet, it keeps its height, so the chat does not move as the agent turns from a step to
+                        // a reply and back.
+                        <View style={{ gap: space.m, paddingTop: space.m, zIndex: 2 }}>
+                          {turnStart ? (
+                            // Where the list's separator puts the turn's own top, which is 2 points taller than this gap.
+                            <View style={{ marginTop: 2 }}>
+                              <TurnStarting since={turnStart.since} computerId={chat.computerId} />
+                            </View>
+                          ) : null}
+                          {lastShowsWork ? (
+                            <View style={{ height: WORKING_LINE_HEIGHT }} />
+                          ) : (
+                            <WorkingLine
+                              inline
+                              timed={!turnCounts && !turnStart}
+                              chat={chat}
+                              // Only a message going out now: one in doubt or waiting for a host says so on its own row.
+                              sending={going.length > 0}
+                              starting={turnStarting}
+                            />
+                          )}
+                        </View>
+                      }
+                    />
+                  </RevealOpened.Provider>
                 </ImageGalleryProvider>
                 {/* Covers the transcript while it settles at its end, then fades away; the composer stays above it. */}
                 <OpeningCover visible={!revealed} color={c.window} top={0} bottom={composerHeight} />

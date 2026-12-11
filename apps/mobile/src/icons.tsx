@@ -75,13 +75,13 @@ import {
   FileArchive as BaseFileArchive,
   FileAudio as BaseFileAudio,
   FileCode as BaseFileCode,
-  FileCode2 as BaseFileCode2,
   FileCog as BaseFileCog,
   FileDiff as BaseFileDiff,
   FileImage as BaseFileImage,
   FileKey as BaseFileKey,
   FileLock as BaseFileLock,
-  FilePen as BaseFilePen,
+  FileMinus2 as BaseFileMinus2,
+  FilePenLine as BaseFilePenLine,
   FileQuestion as BaseFileQuestion,
   FileSpreadsheet as BaseFileSpreadsheet,
   FileText as BaseFileText,
@@ -318,13 +318,13 @@ export const File = themed('File', BaseFile)
 export const FileArchive = themed('FileArchive', BaseFileArchive)
 export const FileAudio = themed('FileAudio', BaseFileAudio)
 export const FileCode = themed('FileCode', BaseFileCode)
-export const FileCode2 = themed('FileCode2', BaseFileCode2)
 export const FileCog = themed('FileCog', BaseFileCog)
 export const FileDiff = themed('FileDiff', BaseFileDiff)
 export const FileImage = themed('FileImage', BaseFileImage)
 export const FileKey = themed('FileKey', BaseFileKey)
 export const FileLock = themed('FileLock', BaseFileLock)
-export const FilePen = themed('FilePen', BaseFilePen)
+export const FileMinus2 = themed('FileMinus2', BaseFileMinus2)
+export const FilePenLine = themed('FilePenLine', BaseFilePenLine)
 export const FileQuestion = themed('FileQuestion', BaseFileQuestion)
 export const FileSpreadsheet = themed('FileSpreadsheet', BaseFileSpreadsheet)
 export const FileText = themed('FileText', BaseFileText)
