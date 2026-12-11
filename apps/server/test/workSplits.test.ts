@@ -600,8 +600,14 @@ describe('requests across projects', () => {
     await vi.waitFor(() => expect(starts).toBe(2))
     const brief = (events.get('started-2')![0] as { text: string }).text
     expect(brief).toContain('Add a footer below the header.')
-    expect(brief).toContain('Use the new spacing tokens too.')
-    expect(brief).toContain('not from the person')
+    // The message that waited follows as its sender's own, rather than folded into the first message.
+    await vi.waitFor(() =>
+      expect(submitted.find((entry) => entry.id === 'started-2')).toMatchObject({
+        text: expect.stringContaining('Use the new spacing tokens too.'),
+        from: { kind: 'thread-message', title: 'Ramu' },
+      }),
+    )
+    expect(submitted.find((entry) => entry.id === 'started-2')!.text).toContain('not from the person')
   })
 
   it('adds a message for a part of a pending card to that part’s brief', async () => {
@@ -1354,9 +1360,10 @@ describe('requests across projects', () => {
 
     await splits.act(splitId, { kind: 'rebase', parts: ['style', 'map'] })
     expect(splits.read(splitId).conflicts[0]!.choice).toBe('rebase')
-    expect(submitted.at(-1)).toEqual({
+    expect(submitted.at(-1)).toMatchObject({
       id: sessionOf(map!.taskId!),
       text: expect.stringContaining(`Rebase this branch on ${partOf(splitId, 'style').branch}`),
+      from: { kind: 'thread-message', host: 'laptop', title: 'Ramu' },
     })
   })
 

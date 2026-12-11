@@ -19,5 +19,13 @@
   "checkHeadroom": {
     "limit": 1.5,
     "note": "perf:check fails only above limit x headroom, so machine noise does not trip it."
+  },
+  "ci": {
+    "note": "Virtualized GitHub macos-15 runner (7 GB, 3 vCPU), calibrated from CI run 48801307053. Catches large regressions only; the limits above remain the real target on a physical Mac.",
+    "idleCpuPercent": 8,
+    "rssMbFiveThreads": 1536,
+    "threadOpenP95Ms": 600,
+    "typingInputToPaintP95Ms": 100,
+    "typingLongTaskMaxMs": 300
   }
 }

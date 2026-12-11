@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import test from 'node:test'
+import { evaluateBudgets, formatBudgetLines, selectPerfRunner } from './lib.mjs'
+
+const budgets = JSON.parse(readFileSync(join(import.meta.dirname, 'budgets.json'), 'utf8'))
+
+test('selectPerfRunner uses CI=true by default and respects PERF_RUNNER overrides', () => {
+  assert.equal(selectPerfRunner({}), 'local')
+  assert.equal(selectPerfRunner({ CI: 'true' }), 'ci')
+  assert.equal(selectPerfRunner({ CI: '1' }), 'ci')
+  assert.equal(selectPerfRunner({ PERF_RUNNER: 'ci' }), 'ci')
+  assert.equal(selectPerfRunner({ CI: 'true', PERF_RUNNER: 'local' }), 'local')
+})
+
+test('evaluateBudgets keeps physical-Mac limits for local runs and CI limits for virtualized runners', () => {
+  // Attempt 2 readings from GitHub macos-15 run 48801307053.
+  const ciMeasured = {
+    idleCpuPercent: 4.7,
+    rssMbFiveThreads: 1093,
+    threadOpenP95Ms: 654.7,
+    typingInputToPaintP95Ms: 21.6,
+    typingLongTaskMaxMs: 0,
+  }
+  const onLocal = evaluateBudgets(ciMeasured, budgets, { runner: 'local' })
+  assert.equal(onLocal.results.idleCpuPercent.pass, false)
+  assert.equal(onLocal.results.threadOpenP95Ms.pass, false)
+  assert.equal(onLocal.results.idleCpuPercent.limit, 2)
+  assert.equal(onLocal.results.idleCpuPercent.ciLimit, 8)
+
+  const onCi = evaluateBudgets(ciMeasured, budgets, { runner: 'ci' })
+  assert.equal(
+    Object.values(onCi.results).every((entry) => entry.pass),
+    true,
+  )
+
+  // Real regressions still fail on CI.
+  const regressed = evaluateBudgets({ ...ciMeasured, idleCpuPercent: 15, threadOpenP95Ms: 1200 }, budgets, {
+    runner: 'ci',
+  })
+  assert.equal(regressed.results.idleCpuPercent.pass, false)
+  assert.equal(regressed.results.threadOpenP95Ms.pass, false)
+})
+
+test('formatBudgetLines prints each reading next to both local and CI limits', () => {
+  const { headroom, results } = evaluateBudgets(
+    {
+      idleCpuPercent: 1.5,
+      rssMbFiveThreads: 1000,
+      threadOpenP95Ms: 80,
+      typingInputToPaintP95Ms: 12,
+      typingLongTaskMaxMs: 0,
+    },
+    budgets,
+    { runner: 'local' },
+  )
+  const lines = formatBudgetLines(results, { runner: 'local', headroom })
+  assert.match(lines[0], /runner=local/)
+  assert.match(lines[1], /idleCpuPercent: 1\.5 \(local 2, ci 8, max 3\) PASS/)
+  assert.match(lines[3], /threadOpenP95Ms: 80 \(local 100, ci 600, max 150\) PASS/)
+})

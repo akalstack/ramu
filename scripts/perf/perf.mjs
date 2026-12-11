@@ -17,7 +17,17 @@ import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { _electron as electron } from 'playwright-core'
 import { hostSubscription } from '../../apps/mobile/src/runtime/hostSubscription.ts'
-import { connect, inspectProcess, percentile, reading, round, usageBetween } from './lib.mjs'
+import {
+  connect,
+  evaluateBudgets,
+  formatBudgetLines,
+  inspectProcess,
+  percentile,
+  reading,
+  round,
+  selectPerfRunner,
+  usageBetween,
+} from './lib.mjs'
 
 const root = resolve(import.meta.dirname, '../..')
 const argv = process.argv.slice(2)
@@ -69,9 +79,11 @@ delete env.ELECTRON_RUN_AS_NODE
 
 const log = (line) => console.error(`[perf ${((performance.now() - started) / 1000).toFixed(0)}s] ${line}`)
 const started = performance.now()
+const runner = selectPerfRunner()
 const result = {
   label,
   mode: baseline ? 'baseline' : 'check',
+  runner,
   host: {
     memoryGb: round(totalmem() / 1024 ** 3),
     load1AtStart: round(loadavg()[0]),
@@ -436,25 +448,21 @@ const measured = {
   typingInputToPaintP95Ms: p.stream3Typing?.typing?.inputToPaintP95Ms,
   typingLongTaskMaxMs: p.stream3Typing?.typing?.longTaskMaxMs,
 }
-const headroom = baseline ? 1 : budgets.checkHeadroom.limit
-result.budgets = Object.fromEntries(
-  Object.entries(measured).map(([name, actual]) => [
-    name,
-    {
-      actual,
-      limit: budgets[name].limit,
-      pass: typeof actual === 'number' && actual <= budgets[name].limit * headroom,
-    },
-  ]),
-)
+const { headroom, results: evaluated } = evaluateBudgets(measured, budgets, { baseline, runner })
+result.budgets = evaluated
 result.rendererErrors = errors
 result.seconds = round((performance.now() - started) / 1000)
 mkdirSync(out, { recursive: true })
 writeFileSync(join(out, `${label}.json`), JSON.stringify(result, null, 2))
 console.log(JSON.stringify(result, null, 2))
+for (const line of formatBudgetLines(result.budgets, { runner, headroom })) console.error(line)
 const failed = Object.entries(result.budgets).filter(([, budget]) => !budget.pass)
-for (const [name, budget] of failed)
-  console.error(`Over budget: ${name} ${budget.actual} > ${budget.limit}${headroom > 1 ? ` x ${headroom}` : ''}`)
+for (const [name, budget] of failed) {
+  const activeLimit = runner === 'ci' ? budget.ciLimit : budget.limit
+  console.error(
+    `Over budget (${runner}): ${name} ${budget.actual} > ${activeLimit}${headroom > 1 ? ` x ${headroom}` : ''} (local ${budget.limit}, ci ${budget.ciLimit})`,
+  )
+}
 // A shared runner can stall for a few seconds; a budget fails the check only when a second full run is over it too.
 const attempt = Number(value('attempt', 1))
 if (!result.error && failed.length && !baseline && attempt < Number(value('attempts', 1))) {

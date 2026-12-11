@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { MessageOrigin, Task } from '@ramu/shared/types'
 import { ThreadMessageCard } from '../src/views/agent/components/StartedThreads'
+import { RamuEventRow } from '../src/views/agent/components/RamuEventRow'
 
 /** The card's own open state: false renders it folded, true as after Show more. */
 const ui = vi.hoisted(() => ({ open: false, tasks: [] as unknown[] }))
@@ -224,7 +225,7 @@ it('shows a report from before its facts were recorded with only its title and s
   expect(html).not.toContain('Open diff')
 })
 
-it('shows a brief from Ramu’s chat as a quieter block, not a bubble the person wrote, folding long text', () => {
+it('shows a message from Ramu’s chat as an incoming message, not a bubble the person wrote, folding long text', () => {
   const short = render({
     kind: 'thread-message',
     taskId: 'chat',
@@ -253,4 +254,42 @@ it('names the sending thread as a link to it', () => {
   expect(html).toContain('From')
   expect(html).toContain('title="Open thread"')
   expect(html).toContain('Group the sidebar')
+})
+
+it('draws every sender the person is not as the same incoming message, with its own sender line', () => {
+  const thread = render({ kind: 'thread-message', taskId: 'sidebar', title: 'Group the sidebar', detail: 'Rebased.' })
+  expect(thread).toContain('data-incoming=""')
+  expect(thread).toContain('data-incoming-kind="thread"')
+
+  const channel = render({
+    kind: 'channel-message',
+    channel: 'Telegram',
+    sender: 'Budi',
+    detail: 'Is the build green?',
+  })
+  expect(channel).toContain('data-incoming-kind="channel"')
+  expect(channel).toContain('Budi')
+  expect(channel).toContain('Is the build green?')
+
+  const ramu = (from: Extract<MessageOrigin, { kind: 'ramu' }>) =>
+    renderToStaticMarkup(createElement(RamuEventRow, { from, at: 1 }))
+  const notice = ramu({ kind: 'ramu', title: 'Checks failed on {0}', values: { '0': 'main' }, detail: 'Log…' })
+  expect(notice).toContain('data-incoming-kind="ramu"')
+  expect(notice).toContain('>Ramu<')
+  expect(notice).toContain('Checks failed on main')
+  // What the agent read stays one Show more away.
+  expect(notice).not.toContain('Log…')
+  expect(notice).toContain('Show more')
+
+  const routine = ramu({
+    kind: 'ramu',
+    title: 'Routine: {0}',
+    values: { '0': 'Daily' },
+    routine: { id: 'r1', name: 'Daily' },
+    detail: 'Summarise yesterday.',
+  })
+  expect(routine).toContain('data-incoming-kind="routine"')
+  expect(routine).toContain('Routine · Daily')
+  expect(routine).toContain('Summarise yesterday.')
+  expect(routine).not.toContain('Show more')
 })

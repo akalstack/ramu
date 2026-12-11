@@ -41,18 +41,40 @@ function assertOpen(workspace: { getTask(id: string): { status: string } }, task
 }
 
 /**
- * Who a new thread's opening brief comes from when another thread started it, so the thread shows the brief as that
- * thread's message rather than as the person's. A message so marked never sets a goal.
+ * Who a new thread's first message comes from when another thread or someone in a chat app started it, so the thread
+ * shows it as their message rather than as the person's. A message so marked never sets a goal.
  */
 const startedBy = z
-  .object({
-    kind: z.literal('thread-message'),
-    taskId: z.string().min(1).max(100).optional(),
-    title: z.string().max(300),
-    host: z.string().max(100).optional(),
-    detail: z.string().max(20_000).optional(),
-  })
-  .strict()
+  .discriminatedUnion('kind', [
+    z
+      .object({
+        kind: z.literal('thread-message'),
+        taskId: z.string().min(1).max(100).optional(),
+        title: z.string().max(300),
+        host: z.string().max(100).optional(),
+        detail: z.string().max(20_000).optional(),
+      })
+      .strict(),
+    z
+      .object({
+        kind: z.literal('channel-message'),
+        channel: z.string().max(100),
+        sender: z.string().max(300),
+        conversation: z.string().max(300).optional(),
+        detail: z.string().max(20_000),
+        personId: z.string().max(100).optional(),
+        owner: z.literal(true).optional(),
+      })
+      .strict(),
+    z
+      .object({
+        kind: z.literal('ramu'),
+        title: z.string().max(300),
+        values: z.record(z.string(), z.string().max(300)).optional(),
+        detail: z.string().max(20_000).optional(),
+      })
+      .strict(),
+  ])
   .optional()
 
 const toolReference = z.object({

@@ -411,11 +411,13 @@ function runCard(
   s: Routine,
   queued: RunPrompt | null,
   title: string,
-): { title: string; values: Record<string, string> } {
-  if (!queued?.wait) return { title, values: { 0: s.name } }
+): { title: string; values: Record<string, string>; routine: { id: string; name: string } } {
+  // Named with its routine, so the transcript shows the routine as the message's sender.
+  const routine = { id: s.id, name: s.name }
+  if (!queued?.wait) return { title, values: { 0: s.name }, routine }
   return queued.wait.day
-    ? { title: 'Not by {1}: {0}', values: { 0: s.name, 1: queued.wait.day } }
-    : { title: 'It happened: {0}', values: { 0: s.name } }
+    ? { title: 'Not by {1}: {0}', values: { 0: s.name, 1: queued.wait.day }, routine }
+    : { title: 'It happened: {0}', values: { 0: s.name }, routine }
 }
 interface StoredDelivery extends WebhookDelivery {
   replayKey: string | null
@@ -1013,7 +1015,7 @@ export class RoutineService {
     run: RoutineRun,
     taskId: string,
     prompt: string,
-    card: { title: string; values: Record<string, string> },
+    card: ReturnType<typeof runCard>,
   ): Promise<void> {
     if (!this.threadExists(taskId)) throw new Error('The thread this routine sends to was deleted.')
     const session = this.agents.list(taskId).findLast((entry) => !entry.parentId)
