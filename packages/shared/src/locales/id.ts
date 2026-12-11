@@ -11200,7 +11200,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Chat with Ramu inside the app to get work done across your projects: it picks projects, starts threads and tells you how they went. Your chats are listed first under Chats. Turning it off archives them.':
     'Mengobrol dengan Ramu di dalam aplikasi untuk menyelesaikan pekerjaan di semua proyekmu: Ramu memilih proyek, memulai thread, dan memberi tahu hasilnya. Obrolanmu tampil paling atas di bawah Obrolan. Mematikannya mengarsipkan obrolan itu.',
   'Chats actions': 'Tindakan obrolan',
-  'Chat on {0}': 'Obrolan di {0}',
   'A chat needs you': 'Ada obrolan yang membutuhkanmu',
   'A chat is working': 'Ada obrolan yang sedang berjalan',
   'Could not start a chat': 'Tidak bisa memulai obrolan',

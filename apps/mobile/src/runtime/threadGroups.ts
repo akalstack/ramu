@@ -4,8 +4,10 @@ import type { Identity, IdentitySnapshot } from '@ramu/shared/identities'
 import {
   chatsAttention,
   chatsLayout,
+  chatsParts,
   chatsSection,
   groupRows,
+  needingIn,
   type ConversationGroup,
 } from '@ramu/shared/chat/conversations'
 import type { Task } from '@ramu/shared/types/workspace'
@@ -58,21 +60,44 @@ export function identityOfProject(
 export type ChatsRow<T> =
   /** The "Chats" heading: folds, starts a chat on `host` and turns chats off there. Folded, it carries `attention`. */
   | { kind: 'chats-head'; host: string; folded: boolean; attention: 'needs-you' | 'running' | null }
-  /** A group's quiet name: the host's chats in the app, or one chat app's conversations. */
-  | { kind: 'chats-group'; group: ConversationGroup<T> }
-  /** A chat at depth 0, or a thread reporting to the chat above it at depth 1. */
+  /**
+   * One linked chat app's heading: its name, mark and `count`, which folds its conversations away. Folded, it carries
+   * `attention`; `namesHost` when another host links an app of the same name.
+   */
+  | {
+      kind: 'chats-group'
+      group: ConversationGroup<T>
+      count: number
+      folded: boolean
+      attention: 'needs-you' | 'running' | null
+      namesHost: boolean
+    }
+  /**
+   * A chat at depth 0, or a thread reporting to the chat above it at depth 1; `first` leads its list, the chats in
+   * the app or one chat app's group.
+   */
   | { kind: 'conversation'; chat: T; first: boolean; depth: number }
   /** Chats are on and there is none yet: one quiet row that starts the first. */
   | { kind: 'chats-start'; host: string }
 
+/** A chat app's group as the list keeps watch on it, to open it when a chat inside starts needing the person. */
+export interface WatchedChatApp {
+  key: string
+  folded: boolean
+  needing: string[]
+}
+
 /**
  * The Chats section that leads the Threads tab, as the desktop's sidebar draws it, and the threads left for the
- * sections below. Every conversation stays here whatever it is doing, pinned or done, and each thread reporting to a
- * chat on its host sits under that chat, so neither is listed twice. The heading shows while a shown host keeps chats in the app; with chats off, linked chat apps' conversations still lead
- * the list without it. `quiet` (a status or project filter) leaves out Start a chat, and an empty section altogether.
- * `needOf` is `workGroup`, passed in because its imports do not load outside the app.
+ * sections below: the chats in the app as one list by recency with no heading, then each linked chat app's
+ * conversations under a heading that folds (`appFolded`, by the group's key). Every conversation stays here whatever it
+ * is doing, pinned or done, and each thread reporting to a chat on its host sits under that chat, so neither is listed
+ * twice. The "Chats" heading shows while a shown host keeps chats in the app; with chats off, linked chat apps'
+ * conversations still lead the list without it. `quiet` (a status or project filter) leaves out Start a chat and an
+ * empty section altogether, and shows a folded group's matches. `needOf` is `workGroup`, passed in because its imports
+ * do not load outside the app.
  */
-export function chatsRows<T extends Pick<Task, 'id' | 'projectId' | 'channel' | 'reportsTo'>>(
+export function chatsRows<T extends Pick<Task, 'id' | 'projectId' | 'channel' | 'reportsTo' | 'lastActiveAt'>>(
   threads: readonly T[],
   options: {
     hostOf: (thread: T) => string
@@ -81,10 +106,12 @@ export function chatsRows<T extends Pick<Task, 'id' | 'projectId' | 'channel' | 
     inAppOn: (host: string) => boolean | undefined
     preferred: string | null
     folded: boolean
+    /** Whether the person folded a chat app's group on this phone. */
+    appFolded: (key: string) => boolean
     quiet: boolean
     needOf: (thread: T) => WorkGroupKey
   },
-): { rows: ChatsRow<T>[]; rest: T[] } {
+): { rows: ChatsRow<T>[]; rest: T[]; apps: WatchedChatApp[] } {
   const section = chatsSection(threads, options.hostOf)
   const layout = chatsLayout(section.groups, options.hosts, options.inAppOn, options.preferred)
   // A chat hidden with chats turned off takes no thread with it: the threads reporting to it list below again.
@@ -95,8 +122,14 @@ export function chatsRows<T extends Pick<Task, 'id' | 'projectId' | 'channel' | 
   )
   const below = new Set(section.rest)
   const rest = orphaned.size ? threads.filter((thread) => below.has(thread) || orphaned.has(thread)) : section.rest
+  const parts = chatsParts(layout.groups)
+  const apps = parts.apps.map((part) => ({
+    key: part.group.key,
+    folded: options.appFolded(part.group.key),
+    needing: needingIn(part.rows, options.needOf),
+  }))
   const rows: ChatsRow<T>[] = []
-  if (!layout.shown || (options.quiet && !layout.groups.length)) return { rows, rest }
+  if (!layout.shown || (options.quiet && !layout.groups.length)) return { rows, rest, apps }
   const folded = layout.heading && options.folded
   if (layout.chatHost)
     rows.push({
@@ -110,13 +143,30 @@ export function chatsRows<T extends Pick<Task, 'id' | 'projectId' | 'channel' | 
           )
         : null,
     })
-  if (folded) return { rows, rest }
-  for (const group of layout.groups) {
-    rows.push({ kind: 'chats-group', group })
-    groupRows(group).forEach(({ task, depth }, index) =>
+  if (folded) return { rows, rest, apps }
+  const list = (items: readonly { task: T; depth: number }[]) =>
+    items.forEach(({ task, depth }, index) =>
       rows.push({ kind: 'conversation', chat: task, first: index === 0, depth }),
     )
-  }
+  list(parts.own)
+  // Where the chats in the app list, above the chat apps' groups.
   if (layout.startRow && layout.chatHost && !options.quiet) rows.push({ kind: 'chats-start', host: layout.chatHost })
-  return { rows, rest }
+  for (const part of parts.apps) {
+    const closed = options.appFolded(part.group.key) && !options.quiet
+    rows.push({
+      kind: 'chats-group',
+      group: part.group,
+      count: part.count,
+      folded: closed,
+      attention: closed
+        ? chatsAttention(
+            part.rows.map((row) => row.task),
+            options.needOf,
+          )
+        : null,
+      namesHost: part.namesHost,
+    })
+    if (!closed) list(part.rows)
+  }
+  return { rows, rest, apps }
 }

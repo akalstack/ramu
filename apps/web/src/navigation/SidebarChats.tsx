@@ -1,20 +1,31 @@
-import { useEffect, useId, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ChannelKind } from '@ramu/shared/types/channels'
 import type { Task } from '@ramu/shared/types'
-import { chatsAttention, chatsLayout, groupRows, type ConversationGroup } from '@ramu/shared/chat/conversations'
+import {
+  chatsAttention,
+  chatsLayout,
+  chatAppFoldKey,
+  chatsParts,
+  groupRows,
+  needingIn,
+  newlyNeeding,
+  type ChatAppPart,
+  type ConversationGroup,
+} from '@ramu/shared/chat/conversations'
 import { workGroup } from '@ramu/shared/workGroups'
 import { BrandIcon } from '@/components/brand-icon'
 import { Button } from '@/components/desktop-button'
 import { Row } from '@/components/list-row'
 import { StatusGlyph } from '@/components/status-glyph'
-import { MessagesSquare, Plus } from '@/icons'
-import { RamuGlyph } from '../Brand'
+import { SidebarDisclosureButton } from '@/components/sidebar-disclosure-button'
+import { ChevronDown, MessagesSquare, Plus } from '@/icons'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
-import { t, useLanguage } from '../i18n'
+import { formatCount, t, useLanguage } from '../i18n'
 import { ICON_BUTTON_CLASS } from '../sidebar/projects/constants'
 import { SectionHead } from '../sidebar/projects/SectionHead'
+import { shortHostName } from '@ramu/shared/hostLabel'
 import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
 import { NEW_CHAT } from '../workspace/workspaceModel'
@@ -59,15 +70,16 @@ export function useInAppChatHosts(hosts: readonly string[]): (host: string) => b
 }
 
 /**
- * The Chats section that leads the sidebar, above Threads: the person's chats inside the app, then each linked chat
- * app's conversations under the app's name and mark, each with the threads it started under it. A conversation stays here whatever it is doing; the folded heading
- * carries its status mark when one needs the person or runs. It takes at most about 40% of the list and scrolls inside.
+ * The Chats section that leads the sidebar, above Threads: the person's chats inside the app in one list with no
+ * heading, then each linked chat app's conversations as a group that folds under the app's name, mark and count; the
+ * most recently active first, each chat with the threads it started under it. A conversation stays here whatever it is
+ * doing; the folded heading carries its status mark when one needs the person or runs. It takes at most about 40% of
+ * the list and scrolls inside.
  */
 export function SidebarChats({
   groups,
   hosts,
   preferred,
-  many,
   quiet,
   rows,
 }: {
@@ -75,10 +87,9 @@ export function SidebarChats({
   hosts: readonly string[]
   /** The host on screen, where "+" starts a chat when it keeps them. */
   preferred: string
-  many: boolean
   /** Filtering or listing archived threads: no Start a chat row, and a line saying so when no chat matches. */
   quiet: boolean
-  /** Draws a group's rows: each chat, then the threads reporting to it one level in. */
+  /** Draws a list of rows: each chat, then the threads reporting to it one level in. */
   rows: (rows: { task: Task; depth: number }[]) => ReactNode
 }) {
   useLanguage()
@@ -99,6 +110,7 @@ export function SidebarChats({
     (task) => workGroup(task, task.goalState),
   )
   const closed = layout.heading && folded
+  const parts = chatsParts(layout.groups)
   return (
     <div className="flex flex-col pb-1" aria-label={t('Chats')} role="group">
       {layout.heading && (
@@ -123,14 +135,8 @@ export function SidebarChats({
       )}
       {!closed && (
         <div id={body} className="flex max-h-[40vh] flex-col gap-0.5 overflow-y-auto">
-          {layout.groups.map((group) => (
-            <ConversationHeading key={group.key} group={group} many={many}>
-              {rows(groupRows(group))}
-            </ConversationHeading>
-          ))}
-          {quiet && layout.heading && layout.groups.length === 0 && (
-            <p className="m-0 px-2 py-1 text-caption text-muted-foreground">{t('No chats match these filters')}</p>
-          )}
+          {rows(parts.own)}
+          {/* Where the chats in the app list, above the chat apps' groups. */}
           {layout.startRow && !quiet && (
             <Row
               height="nav"
@@ -140,39 +146,82 @@ export function SidebarChats({
               onClick={start}
             />
           )}
+          {parts.apps.map((part) => (
+            <AppGroup key={part.group.key} part={part} quiet={quiet}>
+              {rows(part.rows)}
+            </AppGroup>
+          ))}
+          {quiet && layout.heading && layout.groups.length === 0 && (
+            <p className="m-0 px-2 py-1 text-caption text-muted-foreground">{t('No chats match these filters')}</p>
+          )}
         </div>
       )}
     </div>
   )
 }
 
-/** A group's quiet heading: Ramu's mark for its own chats, or a chat app's name and mark. */
-function ConversationHeading({
-  group,
-  many,
-  children,
-}: {
-  group: ConversationGroup<Task>
-  many: boolean
-  children: ReactNode
-}) {
+/**
+ * One linked chat app's conversations under its name, mark and count ("Telegram · 4"), which fold away, remembered per
+ * group on this device across windows and restarts. Folded, the heading carries a status mark while a chat inside
+ * needs the person or runs, and the group opens by itself when one starts needing the person. A filter shows its
+ * matches whatever the fold says. Two hosts linking the same app each name their host.
+ */
+function AppGroup({ part, quiet, children }: { part: ChatAppPart<Task>; quiet: boolean; children: ReactNode }) {
+  useLanguage()
+  const { group, rows } = part
   const computers = useComputers()?.computers ?? []
   const host = computers.find((entry) => entry.id === group.host)
-  const kind = useChannelKind(group.host, group.channelId, group.kind === 'chat-app' && host?.status !== 'offline')
-  const name = group.kind === 'in-app' ? (many && host ? t('Chat on {0}', { 0: host.name }) : t('Chat')) : group.name
+  const kind = useChannelKind(group.host, group.channelId, host?.status !== 'offline')
+  const [folded, setFolded] = useSectionFolded(`ramu.${chatAppFoldKey(group)}`)
+  const body = useId()
+  const need = (task: Task) => workGroup(task, task.goalState)
+  const attention = chatsAttention(
+    rows.map((row) => row.task),
+    need,
+  )
+  const needing = needingIn(rows, need).join('\n')
+  const seen = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    const ids = needing ? needing.split('\n') : []
+    const before = seen.current
+    seen.current = new Set(ids)
+    if (folded && newlyNeeding(before, ids)) setFolded(false)
+  }, [needing, folded, setFolded])
+  const open = !folded || quiet
+  const name = part.namesHost && host ? `${group.name} · ${shortHostName(host.name)}` : group.name
   return (
-    <div>
-      <div className="flex h-7 items-end gap-1.5 px-2 pb-1 text-[length:var(--font-caption)] text-muted-foreground">
-        {group.kind === 'in-app' ? (
-          <RamuGlyph size={12} />
-        ) : kind ? (
-          <BrandIcon brand={kind} size={12} />
-        ) : (
-          <MessagesSquare size={12} aria-hidden />
+    <div role="group" aria-label={name}>
+      <div className="flex h-7 items-center gap-1.5 px-2 text-caption text-muted-foreground">
+        <SidebarDisclosureButton
+          className="-ml-1 h-6 w-auto min-w-0 shrink gap-1.5 overflow-hidden px-1 py-0 text-[length:var(--font-caption)] font-normal"
+          aria-expanded={open}
+          aria-controls={body}
+          onClick={() => setFolded(!folded)}
+        >
+          {kind ? <BrandIcon brand={kind} size={12} /> : <MessagesSquare size={12} aria-hidden />}
+          <span className="truncate" title={name}>
+            {name}
+          </span>
+          <span className="flex-none tabular-nums">· {formatCount(part.count)}</span>
+          <ChevronDown
+            size={12}
+            aria-hidden="true"
+            className={`flex-none transition-transform ${open ? '' : '-rotate-90'}`}
+          />
+        </SidebarDisclosureButton>
+        {!open && attention && (
+          <StatusGlyph
+            status={attention}
+            size={12}
+            label={attention === 'needs-you' ? t('A chat needs you') : t('A chat is working')}
+          />
         )}
-        <span className="truncate">{name}</span>
       </div>
-      {children}
+      {open && (
+        <div id={body} className="flex flex-col gap-0.5">
+          {children}
+        </div>
+      )}
     </div>
   )
 }

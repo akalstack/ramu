@@ -492,7 +492,8 @@ function load(file, os, given = {}, globals = {}) {
         return {
           CHATS_FOLDED_KEY: 'pref-device:chatsFolded',
           ChatsHead: 'ChatsHead',
-          ChatsGroupLabel: 'ChatsGroupLabel',
+          ChatAppHead: 'ChatAppHead',
+          chatAppFoldedKey: (group) => `pref-device:chat-app-folded:${group.key}`,
           StartChatRow: 'StartChatRow',
           useInAppChat: () => () => undefined,
           useChannelKinds: () => () => undefined,
@@ -7542,6 +7543,37 @@ for (const os of ['ios', 'android']) {
     assert.ok(says('ramu · mac-mini · Offline'))
     assert.match(find(tree, 'Row').props.accessibilityLabel, /ramu · mac-mini · Offline, main/)
     host = 'online'
+    hosts = []
+    // Under Chats a conversation leaves its chat app's name out, since its group names it, and with nothing else to say
+    // it is one line tall; listed among threads the same conversation names its app on a second line.
+    const telegram = {
+      ...chat,
+      inputSummary: undefined,
+      projectId: 'no-project',
+      channel: { id: 'tg', name: 'Telegram' },
+    }
+    const ownChat = { ...telegram, channel: { id: 'ramu-chat', name: 'Chat', inApp: true } }
+    const detailShown = () => !nodes(tree).some((node) => node.props?.style?.display === 'none')
+    for (const conversation of [telegram, ownChat]) {
+      tree = ChatRow({ chat: conversation, inChats: true })
+      assert.equal(height(), 44)
+      assert.ok(!detailShown() && !says('Telegram') && !says('Chat'))
+      assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Build')
+    }
+    tree = ChatRow({ chat: telegram })
+    assert.equal(height(), 60)
+    assert.ok(detailShown() && says('Telegram'))
+    // What is left keeps the second line: what the chat needs, or its branch.
+    tree = ChatRow({ chat: { ...telegram, status: 'needs-input' }, inChats: true })
+    assert.equal(height(), 60)
+    assert.ok(detailShown() && says('Needs input') && !says('Telegram'))
+    tree = ChatRow({ chat: { ...ownChat, branch: 'main' }, inChats: true })
+    assert.ok(height() === 60 && says('main'))
+    // With two hosts or more the chat's second line is its host, as a thread's row names it; one host says nothing.
+    hosts = [{ id: 'b', name: 'MacBook', status: 'online' }]
+    tree = ChatRow({ chat: ownChat, inChats: true })
+    assert.equal(height(), 60)
+    assert.ok(detailShown() && says('mac-mini') && !says('Chat · mac-mini'))
     hosts = []
     // Nothing leads a title: it starts at the list's edge, also under a project, and the time has the mark's colour.
     const inset = () => [find(tree, 'Row').props.style].flat(Infinity).find((style) => style?.paddingLeft)?.paddingLeft
