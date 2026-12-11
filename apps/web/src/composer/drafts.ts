@@ -35,6 +35,35 @@ export const draftStore = (host: string): Store | null => {
   }
 }
 
+const SENT_EVENT = 'ramu:draft-sent'
+
+/** Tells every other box on this draft that its text was sent, so none still showing it puts it back. */
+export function announceDraftSent(host: string, key: string, text: string): void {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(new CustomEvent(SENT_EVENT, { detail: { host, key, text } }))
+}
+
+/** What a box should show once its draft was sent elsewhere: the saved draft if it still shows the sent text. */
+export const afterSentElsewhere = (current: string, sent: string, saved: string): string =>
+  current === sent ? saved : current
+
+/**
+ * Runs `onSent` with the sent text when another box on the same draft sends it. A screen kept mounted while hidden
+ * (a project's pane) would otherwise show the message again, and save it again, when the person came back to it.
+ */
+export function useDraftSentElsewhere(host: string, key: string, onSent: (text: string) => void): void {
+  const handler = useRef(onSent)
+  handler.current = onSent
+  useEffect(() => {
+    const listener = (event: Event) => {
+      const sent = (event as CustomEvent<{ host: string; key: string; text: string }>).detail
+      if (sent?.host === host && sent.key === key) handler.current(sent.text)
+    }
+    window.addEventListener(SENT_EVENT, listener)
+    return () => window.removeEventListener(SENT_EVENT, listener)
+  }, [host, key])
+}
+
 export function loadDraft(key: string, store: Store | null = defaultStore(), now = Date.now()): string {
   try {
     const raw = store?.getItem(PREFIX + key)

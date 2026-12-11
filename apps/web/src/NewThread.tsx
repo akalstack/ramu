@@ -72,6 +72,8 @@ import { hostStorageFor } from './hostStorage'
 import {
   draftKey,
   draftStore,
+  afterSentElsewhere,
+  announceDraftSent,
   loadDraft,
   loadJsonDraft,
   loadSentPrompts,
@@ -79,6 +81,7 @@ import {
   saveSentPrompt,
   saveJsonDraft,
   useDraftPersistence,
+  useDraftSentElsewhere,
 } from './composer/drafts'
 import { useJsonDraft } from './composer/useJsonDraft'
 import { isAttachmentList } from './composer/pendingAttachments'
@@ -457,6 +460,12 @@ export function NewThread({
   )
   const [prompt, setPrompt] = useState(() => loadDraft(draftKey.newChat(projectId), draftStore(host.id)))
   const consumeDraft = useDraftPersistence(draftKey.newChat(projectId), prompt, host.id)
+  // Another New thread screen on this project sent the message: this one, kept mounted while hidden, lets it go too.
+  useDraftSentElsewhere(host.id, draftKey.newChat(projectId), (sent) =>
+    setPrompt((current) =>
+      afterSentElsewhere(current, sent, loadDraft(draftKey.newChat(projectId), draftStore(host.id))),
+    ),
+  )
   // Switching hosts mounts this screen again, so the list read here is always this host's.
   const [sentPrompts, setSentPrompts] = useState(() => loadSentPrompts(draftStore(host.id)))
   // A sent message takes its files with it; the saved ones would otherwise come back with the next new thread.
@@ -467,7 +476,9 @@ export function NewThread({
     const sent = prompt
     setSentPrompts(saveSentPrompt(draftStore(host.id), sent))
     setPrompt((current) => (current === sent ? '' : current))
-    return consumeDraft()
+    const consumed = consumeDraft()
+    announceDraftSent(host.id, draftKey.newChat(projectId), sent)
+    return consumed
   }
   const [busy, setBusy] = useState(false)
   // The message being started, shown as the thread it starts (its header, transcript and message box where the thread

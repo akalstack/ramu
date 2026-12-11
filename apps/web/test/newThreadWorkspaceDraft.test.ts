@@ -39,6 +39,7 @@ const state = vi.hoisted(() => ({
   composer: undefined as { onSubmit: (context: FileContext[]) => Promise<void> } | undefined,
   calls: [] as { method: string; args: unknown[] }[],
   elsewhere: [] as { host: string; method: string; args: unknown[] }[],
+  announced: [] as { host: string; key: string; text: string }[],
   opened: [] as { host: string; taskId: string }[],
   workspaces: [] as { id: string; projectId: string; name: string }[],
   tasks: [] as { projectId: string; mode: 'current' | 'worktree'; status: string }[],
@@ -149,6 +150,9 @@ vi.mock('../src/composer/drafts', () => ({
     state.consumed++
     return { unchanged: state.draftUnchanged, persisted: state.draftPersisted }
   },
+  afterSentElsewhere: (current: string) => current,
+  announceDraftSent: (host: string, key: string, text: string) => state.announced.push({ host, key, text }),
+  useDraftSentElsewhere() {},
 }))
 vi.mock('../src/hostStorage', () => ({ hostStorageFor: () => ({ getItem: () => null, setItem() {} }) }))
 vi.mock('../src/ipc', () => ({
@@ -222,6 +226,7 @@ beforeEach(() => {
   state.route = { kind: 'unknown' }
   state.setupFailed = false
   state.consumed = 0
+  state.announced = []
   state.draftUnchanged = true
   state.draftPersisted = true
   state.model = null
@@ -308,6 +313,8 @@ it('opens a worktree thread at once and leaves its setup to the host, which keep
   await state.composer!.onSubmit([])
   expect(state.consumed).toBe(1)
   expect(state.openedTasks).toContain('created')
+  // Other New thread screens on this draft (a project pane kept mounted while hidden) let the sent message go.
+  expect(state.announced).toEqual([expect.objectContaining({ key: expect.any(String), text: state.prompt })])
   // Setting up and starting happen on the host; nothing here deletes the thread or sets it up again.
   expect(state.calls.some((call) => call.method === 'tasks.delete' || call.method === 'tasks.setup')).toBe(false)
 })
