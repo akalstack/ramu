@@ -226,3 +226,47 @@ it('lists what threads left running, closes a thread’s apps and browsers when 
   expect([gone!.signalCode, job!.signalCode, others!.signalCode]).toEqual(['SIGTERM', 'SIGTERM', null])
   others!.kill()
 })
+
+it('lists a thread’s containers with their memory and each leftover’s, stops one, and stops them all when it is done', async () => {
+  const stopped: string[] = []
+  const running = new Set(['a'.repeat(64), 'c'.repeat(64)])
+  const servers = new ServerService(() => [], {
+    listening: async () => [],
+    processes: async () => [
+      { pid: 500, ppid: 1, rssBytes: 100, cpu: 0 },
+      { pid: 501, ppid: 500, rssBytes: 50, cpu: 0 },
+    ],
+    detached: async () => ({ owners: new Map(), daemons: new Map() }),
+    answersHttp: async () => false,
+    daemons: async () => [],
+    cpuTimes: async () => new Map(),
+    leftovers: async () => [{ pid: 500, owner: 's9', command: '/sdk/emulator/qemu/qemu-system-aarch64 -avd P' }],
+    containers: async () =>
+      [
+        {
+          Id: 'a'.repeat(64),
+          Name: '/db',
+          Mounts: [{ Type: 'bind', Source: '/wt/t1/data' }],
+        },
+        { Id: 'c'.repeat(64), Name: '/mine', Mounts: [{ Type: 'bind', Source: '/Users/me' }] },
+      ].filter((container) => running.has(container.Id)),
+    containerMemory: async (ids) => new Map(ids.map((id) => [id, 2048])),
+    stopContainer: async (id) => {
+      stopped.push(id)
+      running.delete(id)
+    },
+    sampleMs: 0,
+  })
+  servers.worktrees = () => [{ taskId: 't1', path: '/wt/t1' }]
+  servers.taskOf = () => 't9'
+  const listed = await servers.leftovers()
+  expect(listed).toEqual([
+    { pid: 500, taskId: 't9', name: 'Android emulator', app: false, rssBytes: 150 },
+    { pid: 0, taskId: 't1', name: 'Container', detail: 'db', app: false, container: 'a'.repeat(64), rssBytes: 2048 },
+  ])
+  // The person's own container is never offered, nor stopped.
+  await expect(servers.stopLeftover(0, 'c'.repeat(64))).rejects.toThrow()
+  await expect(servers.stopLeftover(0)).rejects.toThrow()
+  await servers.release('t1')
+  expect(stopped).toEqual(['a'.repeat(64)])
+})

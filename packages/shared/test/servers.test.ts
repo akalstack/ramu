@@ -2,6 +2,9 @@ import { expect, it } from 'vitest'
 import {
   buildDaemon,
   cpuSeconds,
+  leftoverKind,
+  parseDockerMemory,
+  threadContainers,
   attributeServers,
   ownerFromEnvironment,
   parseListening,
@@ -113,4 +116,52 @@ it('reads CPU time as macOS and Linux print it', () => {
   expect(cpuSeconds('01:02:03')).toBe(3723)
   expect(cpuSeconds('2-00:00:01')).toBe(172_801)
   expect(cpuSeconds('soon')).toBeNull()
+})
+
+it('gives a container to the thread whose worktree it was started from, and never one from elsewhere', () => {
+  const worktrees = [
+    { taskId: 't1', path: '/w/.ramu/worktrees/app/fix-login' },
+    { taskId: 't2', path: '/w/.ramu/worktrees/app/fix' },
+  ]
+  const found = threadContainers(
+    [
+      {
+        Id: 'a'.repeat(64),
+        Name: '/fix-login-db-1',
+        Config: {
+          Labels: {
+            'com.docker.compose.project.working_dir': '/w/.ramu/worktrees/app/fix-login/docker',
+            'com.docker.compose.service': 'db',
+          },
+        },
+      },
+      { Id: 'b'.repeat(64), Name: '/web', Mounts: [{ Type: 'bind', Source: '/w/.ramu/worktrees/app/fix/src' }] },
+      // The person's own containers: their checkout, a named volume, a folder that only starts like a worktree.
+      { Id: 'c'.repeat(64), Name: '/homeassistant', Mounts: [{ Type: 'bind', Source: '/Users/me/ha' }] },
+      { Id: 'd'.repeat(64), Name: '/cache', Mounts: [{ Type: 'volume', Source: '/w/.ramu/worktrees/app/fix' }] },
+      { Id: 'e'.repeat(64), Name: '/other', Mounts: [{ Type: 'bind', Source: '/w/.ramu/worktrees/app/fixtures' }] },
+    ],
+    worktrees,
+  )
+  expect(found).toEqual([
+    { id: 'a'.repeat(64), name: 'db', taskId: 't1' },
+    { id: 'b'.repeat(64), name: 'web', taskId: 't2' },
+  ])
+})
+
+it('reads each container’s memory from docker stats', () => {
+  const memory = parseDockerMemory('3f2a9c1b2d4e 512MiB / 7.6GiB\n9a8b7c6d5e4f 1.5GiB / 7.6GiB\nbad line')
+  expect(memory.get('3f2a9c1b2d4e')).toBe(512 * 1024 ** 2)
+  expect(memory.get('9a8b7c6d5e4f')).toBe(1.5 * 1024 ** 3)
+  expect(memory.size).toBe(2)
+})
+
+it('names an emulator and Watchman left running, which close only when their thread is done', () => {
+  expect(
+    leftoverKind('/Users/x/Library/Android/sdk/emulator/qemu/darwin-aarch64/qemu-system-aarch64 -avd Pixel'),
+  ).toEqual({
+    name: 'Android emulator',
+    app: false,
+  })
+  expect(leftoverKind('/opt/homebrew/bin/watchman --foreground')).toEqual({ name: 'Watchman', app: false })
 })

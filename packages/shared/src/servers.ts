@@ -94,12 +94,74 @@ export function parseListening(text: string): ListeningSocket[] {
  * which Ramu closes when the thread's turn ends; anything else stays until the thread is done, or the person stops it.
  */
 export interface ThreadLeftover {
+  /** 0 for a container, which has no process on the host; `container` names it then. */
   pid: number
   taskId: string | null
   /** What it is, never its command line. */
   name: string
   app: boolean
+  /** The memory it holds with everything it started, as measured; absent when it could not be read. */
+  rssBytes?: number
+  /** A Docker container started from the thread's worktree: its id. */
+  container?: string
+  /** What the container itself is called (its compose service or its name), shown after `name`; never translated. */
+  detail?: string
 }
+
+/** A container as `docker inspect` describes it: only the parts that say where it was started from. */
+export interface InspectedContainer {
+  Id: string
+  Name?: string
+  Config?: { Labels?: Record<string, string> | null } | null
+  Mounts?: { Type?: string; Source?: string }[] | null
+}
+
+const inside = (path: string, root: string) => {
+  const base = root.endsWith('/') ? root : `${root}/`
+  return path === root || path.startsWith(base)
+}
+
+/**
+ * The containers a thread started, from `docker inspect`: a compose project whose folder is inside the thread's own
+ * worktree, or a container with a folder of that worktree mounted into it. Only worktrees count, never a project's own
+ * checkout, which the person may run containers from themselves; a container matching none stays unattributed and is
+ * never touched.
+ */
+export function threadContainers(
+  containers: readonly InspectedContainer[],
+  worktrees: readonly { taskId: string; path: string }[],
+): { id: string; name: string; taskId: string }[] {
+  const found: { id: string; name: string; taskId: string }[] = []
+  for (const container of containers) {
+    const folder = container.Config?.Labels?.['com.docker.compose.project.working_dir']
+    const mounts = (container.Mounts ?? []).filter((mount) => mount.Type === 'bind' && mount.Source)
+    const owner = worktrees.find(
+      (tree) => (folder && inside(folder, tree.path)) || mounts.some((mount) => inside(mount.Source!, tree.path)),
+    )
+    if (!owner) continue
+    const service = container.Config?.Labels?.['com.docker.compose.service']
+    const name = (service ?? container.Name ?? '').replace(/^\//, '').slice(0, 60)
+    found.push({ id: container.Id.slice(0, 64), name, taskId: owner.taskId })
+  }
+  return found
+}
+
+/** `docker stats --no-stream --format '{{.ID}} {{.MemUsage}}'`: each container's memory in bytes. */
+export function parseDockerMemory(text: string): Map<string, number> {
+  const units: Record<string, number> = { B: 1, KiB: 1024, MiB: 1024 ** 2, GiB: 1024 ** 3, kB: 1e3, MB: 1e6, GB: 1e9 }
+  const memory = new Map<string, number>()
+  for (const line of text.split('\n')) {
+    const match = /^(\w+)\s+([\d.]+)\s*(B|KiB|MiB|GiB|kB|MB|GB)\b/.exec(line.trim())
+    if (match) memory.set(match[1]!, Number(match[2]) * units[match[3]!]!)
+  }
+  return memory
+}
+
+/** Leftovers that are not apps but are worth naming: each holds gigabytes, or watches every file of a worktree. */
+const LEFTOVER_NAMED: readonly [RegExp, string][] = [
+  [/qemu-system-|\/emulator\/emulator(?=[\s\0]|$)|(^|\/)emulator\s+-avd/, 'Android emulator'],
+  [/(^|\/)watchman(?=[\s\0]|$)/, 'Watchman'],
+]
 
 const LEFTOVER_APPS: readonly [RegExp, string][] = [
   [/\/out\/main\/daemon\.js(?=[\s\0]|$)/, 'Ramu app service'],
@@ -118,6 +180,7 @@ const LEFTOVER_APPS: readonly [RegExp, string][] = [
 export function leftoverKind(command: string): Pick<ThreadLeftover, 'name' | 'app'> {
   // The environment follows the command; a variable naming a browser's path must not make a shell a browser.
   const line = command.split(/\s[A-Za-z_][A-Za-z0-9_]*=/)[0] ?? command
+  for (const [pattern, name] of LEFTOVER_NAMED) if (pattern.test(line)) return { name, app: false }
   for (const [pattern, name] of LEFTOVER_APPS) if (pattern.test(line)) return { name, app: true }
   const program = (line.trim().split(/[\s\0]/)[0] ?? '').split('/').at(-1) ?? ''
   return { name: /^[\w.+-]{1,40}$/.test(program) ? program : 'process', app: false }

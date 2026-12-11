@@ -39,10 +39,14 @@ export const registerBackgroundHandlers: RegisterHandlers = ({
   },
   'servers.leftovers': { args: z.tuple([]), run: () => servers?.leftovers() ?? [] },
   'servers.stopLeftover': {
-    args: z.tuple([z.number().int().positive()]),
-    run: (pid: number) => {
+    // A container has no process here: its pid is 0 and its id follows. Older clients send only a pid.
+    args: z.union([
+      z.tuple([z.number().int().positive()]),
+      z.tuple([z.literal(0), z.string().regex(/^[0-9a-f]{12,64}$/)]),
+    ]),
+    run: (pid: number, container?: string) => {
       if (!servers) throw new Error('Servers are not available on this host.')
-      return servers.stopLeftover(pid)
+      return servers.stopLeftover(pid, container)
     },
   },
   'resources.host': { args: z.tuple([]), run: () => resources?.host() ?? { memory: null, low: null } },

@@ -8,10 +8,13 @@ import {
   cpuSeconds,
   leftoverKind,
   ownerFromEnvironment,
+  parseDockerMemory,
   parseListening,
   parseSs,
   processOwners,
   serverUrl,
+  threadContainers,
+  type InspectedContainer,
   type ListeningSocket,
   type ThreadLeftover,
   type ThreadServer,
@@ -155,6 +158,45 @@ async function readLeftovers(): Promise<LeftoverProcess[]> {
   return found
 }
 
+/**
+ * Every running container as `docker inspect` describes it, or none where Docker is not installed or not running.
+ * Only read while a thread has a worktree, and bounded in time, since a Docker that is starting can take long to answer.
+ */
+async function readContainers(): Promise<InspectedContainer[]> {
+  const ids = await run('docker', ['ps', '-q', '--no-trunc'], { timeout: 3000 })
+    .then(({ stdout }) => stdout.split('\n').filter((id) => /^[0-9a-f]{12,64}$/.test(id)))
+    .catch(() => [] as string[])
+  if (!ids.length) return []
+  const { stdout } = await run('docker', ['inspect', ...ids.slice(0, 100)], {
+    timeout: 5000,
+    maxBuffer: 32_000_000,
+  }).catch(() => ({ stdout: '[]' }))
+  try {
+    return JSON.parse(stdout) as InspectedContainer[]
+  } catch {
+    return []
+  }
+}
+
+/** The memory each of these containers holds, in bytes; a container that cannot be read is left out. */
+async function readContainerMemory(ids: string[]): Promise<Map<string, number>> {
+  if (!ids.length) return new Map()
+  const { stdout } = await run('docker', ['stats', '--no-stream', '--format', '{{.ID}} {{.MemUsage}}', ...ids], {
+    timeout: 5000,
+  }).catch(() => ({ stdout: '' }))
+  const short = parseDockerMemory(stdout)
+  return new Map(
+    ids.flatMap((id) => {
+      const bytes = [...short].find(([key]) => id.startsWith(key))?.[1]
+      return bytes === undefined ? [] : [[id, bytes] as const]
+    }),
+  )
+}
+
+async function stopContainer(id: string): Promise<void> {
+  await run('docker', ['stop', '--time', '10', id], { timeout: 20_000 })
+}
+
 /** CPU seconds each of these processes has used; one that has exited is left out. */
 async function readCpuTimes(pids: number[]): Promise<Map<number, number>> {
   const times = new Map<number, number>()
@@ -194,6 +236,20 @@ export async function answersHttp(server: Pick<ThreadServer, 'port' | 'host'>): 
   }
 }
 
+export interface ServerSources {
+  listening: typeof readListening
+  processes: typeof readProcesses
+  detached: typeof readDetached
+  answersHttp: typeof answersHttp
+  daemons: typeof readDaemons
+  cpuTimes: typeof readCpuTimes
+  leftovers: typeof readLeftovers
+  containers?: typeof readContainers
+  containerMemory?: typeof readContainerMemory
+  stopContainer?: typeof stopContainer
+  sampleMs: number
+}
+
 /**
  * The servers threads started, read on demand: `lsof` runs only while someone is looking. Owners that ended are kept
  * for the session, so a server that outlived its terminal still shows under the thread that started it.
@@ -206,7 +262,7 @@ export class ServerService {
 
   constructor(
     private readonly roots: () => ProcessRoot[],
-    private readonly sources = {
+    private readonly sources: ServerSources = {
       listening: readListening,
       processes: readProcesses,
       detached: readDetached,
@@ -214,8 +270,11 @@ export class ServerService {
       daemons: readDaemons,
       cpuTimes: readCpuTimes,
       leftovers: readLeftovers,
+      containers: readContainers,
+      containerMemory: readContainerMemory,
+      stopContainer,
       sampleMs: SAMPLE_MS,
-    },
+    } as ServerSources,
   ) {}
 
   /**
@@ -240,14 +299,68 @@ export class ServerService {
         .map((root) => root.pid),
     )
     const listening = new Set((await this.list()).map((server) => server.pid))
-    return (await this.sources.leftovers())
-      .filter((entry) => entry.pid !== process.pid && !agents.has(entry.pid) && !listening.has(entry.pid))
-      .map((entry) => ({ pid: entry.pid, taskId: this.threadOf(entry.owner), ...leftoverKind(entry.command ?? '') }))
+    const found = (await this.sources.leftovers()).filter(
+      (entry) => entry.pid !== process.pid && !agents.has(entry.pid) && !listening.has(entry.pid),
+    )
+    // Each leftover with everything it started: an emulator or a browser is many processes.
+    const rows = found.length ? await this.sources.processes().catch(() => []) : []
+    const owners = processOwners(
+      rows,
+      found.map((entry) => ({
+        pid: entry.pid,
+        taskId: '',
+        item: { kind: 'command', id: String(entry.pid), name: '' },
+      })),
+    )
+    const bytes = new Map<number, number>()
+    for (const row of rows) {
+      const owner = owners.get(row.pid)
+      if (owner) bytes.set(owner.pid, (bytes.get(owner.pid) ?? 0) + row.rssBytes)
+    }
+    const processes: ThreadLeftover[] = found.map((entry) => ({
+      pid: entry.pid,
+      taskId: this.threadOf(entry.owner),
+      ...leftoverKind(entry.command ?? ''),
+      ...(bytes.has(entry.pid) ? { rssBytes: bytes.get(entry.pid)! } : {}),
+    }))
+    return [...processes, ...(await this.containers())]
+  }
+
+  /** The worktrees of the host's threads, for telling which containers a thread started. */
+  worktrees?: () => { taskId: string; path: string }[]
+
+  /** Containers started from a thread's worktree, with the memory each holds. */
+  private async containers(): Promise<ThreadLeftover[]> {
+    const worktrees = this.worktrees?.() ?? []
+    if (!worktrees.length || !this.sources.containers) return []
+    const found = threadContainers(await this.sources.containers().catch(() => []), worktrees)
+    if (!found.length) return []
+    const memory = (await this.sources.containerMemory?.(found.map((entry) => entry.id)).catch(() => null)) ?? new Map()
+    return found.map((entry) => ({
+      pid: 0,
+      taskId: entry.taskId,
+      name: 'Container',
+      ...(entry.name ? { detail: entry.name } : {}),
+      app: false,
+      container: entry.id,
+      ...(memory.has(entry.id) ? { rssBytes: memory.get(entry.id)! } : {}),
+    }))
+  }
+
+  /** Stops a container a thread started; refused for one that is not attributed to a thread right now. */
+  async stopContainer(id: string, taskId?: string): Promise<void> {
+    const found = (await this.containers()).find(
+      (entry) => entry.container === id && (taskId === undefined || entry.taskId === taskId),
+    )
+    if (!found || !this.sources.stopContainer)
+      throw new Error('That container has already stopped, or it is not one a thread started.')
+    await this.sources.stopContainer(id)
   }
 
   /** Stops one leftover the panel listed; never a process that is not one right now. */
-  async stopLeftover(pid: number): Promise<void> {
-    if (!(await this.leftovers()).some((entry) => entry.pid === pid))
+  async stopLeftover(pid: number, container?: string): Promise<void> {
+    if (container) return this.stopContainer(container)
+    if (pid <= 0 || !(await this.leftovers()).some((entry) => entry.pid === pid))
       throw new Error('That process has already stopped, or it is not one a thread left running.')
     await terminate(pid)
     this.cached = null
@@ -371,8 +484,14 @@ export class ServerService {
         !pids.includes(entry.pid),
     )
     for (const entry of leftovers) await terminate(entry.pid)
+    // The thread is done, so the containers it started from its worktree go with it.
+    const containers = (await this.containers().catch(() => [])).filter((entry) => entry.taskId === taskId)
+    for (const entry of containers)
+      await this.sources
+        .stopContainer?.(entry.container!)
+        .catch((error: unknown) => console.error('Stopping a container a finished thread started:', error))
     this.cached = null
-    return pids.length + stopped + leftovers.length
+    return pids.length + stopped + leftovers.length + containers.length
   }
 
   private async read(): Promise<ThreadServer[]> {

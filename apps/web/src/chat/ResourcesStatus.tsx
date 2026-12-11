@@ -491,16 +491,25 @@ function Leftovers({ hostId, tasks }: { hostId: string; tasks: readonly Task[] }
         {leftovers.map((entry) => {
           const title = tasks.find((task) => task.id === entry.taskId)?.title
           return (
-            <li key={entry.pid} className="flex h-9 items-center gap-2 pr-1.5 pl-2">
+            <li key={entry.container ?? entry.pid} className="flex h-9 items-center gap-2 pr-1.5 pl-2">
               <span className="w-4 flex-none" />
               <span className="min-w-0 flex-1 truncate text-control text-foreground">
-                {t(entry.name)}
+                {entry.detail ? `${t(entry.name)} ${entry.detail}` : t(entry.name)}
                 <span className="ml-1.5 text-caption text-(--text-3)">{title ?? t('Its thread is gone')}</span>
               </span>
+              {entry.rssBytes ? (
+                <span className="flex-none text-caption text-(--text-3) tabular-nums">
+                  {memorySize(entry.rssBytes)}
+                </span>
+              ) : null}
               <StopButton
                 label={t('Stop {0}', { 0: t(entry.name) })}
                 onClick={() =>
-                  void anyHost(hostId, 'servers.stopLeftover', entry.pid).then(
+                  void (
+                    entry.container
+                      ? anyHost(hostId, 'servers.stopLeftover', 0, entry.container)
+                      : anyHost(hostId, 'servers.stopLeftover', entry.pid)
+                  ).then(
                     () => void query.refetch(),
                     (error) => notifyError(errorText(error)),
                   )

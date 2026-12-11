@@ -748,10 +748,10 @@ function Leftovers({ hostId, canAct }: { hostId: string; canAct: boolean }) {
   }, [hostId, round, store.invoke]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is the only part of the store read here
   return leftovers.map((entry) => {
     const title = store.chats.find((chat) => chat.computerId === hostId && chat.taskId === entry.taskId)?.title
-    const name = say(entry.name)
+    const name = entry.detail ? `${say(entry.name)} ${entry.detail}` : say(entry.name)
     return (
       <View
-        key={entry.pid}
+        key={entry.container ?? entry.pid}
         style={{
           flexDirection: 'row',
           alignItems: 'center',
@@ -767,7 +767,13 @@ function Leftovers({ hostId, canAct }: { hostId: string; canAct: boolean }) {
             {name}
           </T>
           <T size={font.caption} tone="text2" numberOfLines={1}>
-            {`${say('Left running')} · ${title ?? say('Its thread is gone')}`}
+            {[
+              say('Left running'),
+              title ?? say('Its thread is gone'),
+              entry.rssBytes ? memorySize(entry.rssBytes) : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </T>
         </View>
         {canAct ? (
@@ -778,9 +784,11 @@ function Leftovers({ hostId, canAct }: { hostId: string; canAct: boolean }) {
             label={say('Stop {0}', { 0: name })}
             onPress={() => {
               tap()
-              void store
-                .invoke(hostId, 'servers.stopLeftover', entry.pid)
-                .then(() => setRound((value) => value + 1), failed)
+              void (
+                entry.container
+                  ? store.invoke(hostId, 'servers.stopLeftover', 0, entry.container)
+                  : store.invoke(hostId, 'servers.stopLeftover', entry.pid)
+              ).then(() => setRound((value) => value + 1), failed)
             }}
           />
         ) : null}

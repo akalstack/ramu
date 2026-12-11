@@ -1435,6 +1435,16 @@ export class Workspace {
     return rows.map((row) => ({ ...toBinding(row), taskId: ctx }))
   }
 
+  /** Every thread's worktree folders, in one read, for telling what a thread's work started from them. */
+  threadWorktrees(): { taskId: string; path: string }[] {
+    return this.db
+      .prepare(
+        `SELECT t.id AS taskId, b.cwd AS path FROM tasks t JOIN bindings b ON b.task_id = t.workspace_id
+         WHERE b.mode = 'worktree'`,
+      )
+      .all() as unknown as { taskId: string; path: string }[]
+  }
+
   /** Folders Ramu manages for every thread: worktrees and project-free chat folders. */
   managedFolders(): string[] {
     return [...this.worktreeRoots(), join(this.worktreesRoot, '..', 'chats')]

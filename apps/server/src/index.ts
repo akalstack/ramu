@@ -1242,6 +1242,8 @@ const threadRoots = (): ProcessRoot[] => {
   ]
 }
 const servers = new ServerService(threadRoots)
+// Containers are told apart by the worktree they were started from; a project's own checkout is the person's.
+servers.worktrees = () => workspace.threadWorktrees()
 // A leftover names the session that started it; the session's thread is read from the host's records, which outlive
 // this service's memory of what it started.
 servers.taskOf = (owner) =>
