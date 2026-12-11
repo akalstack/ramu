@@ -42,6 +42,7 @@ import {
   ChevronsUpDown as BaseChevronsUpDown,
   CircleAlert as BaseCircleAlert,
   CircleArrowUp as BaseCircleArrowUp,
+  Circle as BaseCircle,
   CircleCheck as BaseCircleCheck,
   CircleDot as BaseCircleDot,
   CircleHelp as BaseCircleHelp,
@@ -285,6 +286,7 @@ export const ChevronsUp = themed('ChevronsUp', BaseChevronsUp)
 export const ChevronsUpDown = themed('ChevronsUpDown', BaseChevronsUpDown)
 export const CircleAlert = themed('CircleAlert', BaseCircleAlert)
 export const CircleArrowUp = themed('CircleArrowUp', BaseCircleArrowUp)
+export const Circle = themed('Circle', BaseCircle)
 export const CircleCheck = themed('CircleCheck', BaseCircleCheck)
 export const CircleDot = themed('CircleDot', BaseCircleDot)
 export const CircleHelp = themed('CircleHelp', BaseCircleHelp)

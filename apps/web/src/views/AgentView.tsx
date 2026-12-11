@@ -400,6 +400,7 @@ export const AgentView = memo(function AgentView({
   // A thread that waits on threads it started shows its follow-ups beside its goal.
   const liveGoal = goal && goal.status !== 'completed' && !threadDoneAt ? goal : null
   const followUps = thread?.followUps ?? []
+  const followUpsDone = thread?.followUpsDone ?? []
   // The inspector (Goal, Checks, Changes) starts closed and then stays as the person left it, on this device.
   const [inspectorOpen, setInspectorOpen] = useState(() => localStorage.getItem(INSPECTOR_KEY) === 'open')
   const toggleInspector = useCallback((open?: boolean) => {
@@ -1524,6 +1525,7 @@ export const AgentView = memo(function AgentView({
                   providerWait ||
                   liveGoal ||
                   followUps.length > 0 ||
+                  followUpsDone.length > 0 ||
                   trayQueued.length > 0 ||
                   trayPending.length > 0 ||
                   (!!session && trayAgents.length > 0) ||
@@ -1562,7 +1564,9 @@ export const AgentView = memo(function AgentView({
                       {/* Live work and the queue are chips in one row; what needs the person stays a full row above. The goal
                         leads: it lasts the whole thread, so it keeps its place while servers and terminals come and go. */}
                       <TrayStack>
-                        {followUps.length > 0 && <FollowUpsSection followUps={followUps} readOnly={viewOnly} />}
+                        {(followUps.length > 0 || followUpsDone.length > 0) && (
+                          <FollowUpsSection followUps={followUps} done={followUpsDone} readOnly={viewOnly} />
+                        )}
                         {session && trayAgents.length > 0 && (
                           <AgentsSection
                             agents={tasks}

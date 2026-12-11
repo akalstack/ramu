@@ -102,6 +102,7 @@ import type { DeviceInfo } from '../remote/devices'
 import { roomNeeded, type HostResources } from '@ramu/shared/resources'
 import { checkCallCommand, observedChecks } from '@ramu/shared/workCards'
 import type { RunningMatch, SplitPartRequest, ThreadWaiting, WorkSplits } from './workSplits'
+import { FOLLOW_UP_LABEL_MAX } from '@ramu/shared/chat/followUps'
 import { FOLLOW_UP_NOTE_MAX, FOLLOW_UP_THREADS_MAX, FollowUps } from './followUps'
 import { agentSettings } from '../ipc/schemas'
 import {
@@ -1360,9 +1361,16 @@ export class ThreadService {
         'follow_up',
         {
           description:
-            'Wake yourself with a note once each of these threads has sent its final report (finished, failed or stopped; a thread waiting for the person has not). The report that completes the set carries the note, so you wake once, with every outcome in, and then act on it: check their commits are on main, merge or push, summarise for the person. Use this instead of sleeping, polling or calling thread_status in a loop: nothing runs on a timer, and you need not wait or check in meanwhile, so end your turn. The threads must report to you: ones you started, or ones you follow after messaging them with thread_message. thread_start takes the same note as followUp for the threads it starts. The person sees pending follow-ups and can cancel them.',
+            'Wake yourself with a note once each of these threads has sent its final report (finished, failed or stopped; a thread waiting for the person has not). The report that completes the set carries the note, so you wake once, with every outcome in, and then act on it: check their commits are on main, merge or push, summarise for the person. Use this instead of sleeping, polling or calling thread_status in a loop: nothing runs on a timer, and you need not wait or check in meanwhile, so end your turn. The threads must report to you: ones you started, or ones you follow after messaging them with thread_message. thread_start takes the same note as followUp for the threads it starts. The person sees pending follow-ups as a checklist under the chat, each by its label, and can cancel them; follow-ups on the same threads are one list in the order you left them.',
           inputSchema: {
             threadIds: z.array(z.string().min(1).max(100)).min(1).max(FOLLOW_UP_THREADS_MAX),
+            label: z
+              .string()
+              .trim()
+              .min(1)
+              .max(FOLLOW_UP_LABEL_MAX)
+              .optional()
+              .describe('A few words for the person, such as "Verify on main, then push". The note stays yours.'),
             note: z
               .string()
               .min(1)
@@ -1370,7 +1378,7 @@ export class ThreadService {
               .describe('What to do once they have all reported, such as "verify each commit is on main, then push".'),
           },
         },
-        ({ threadIds, note }) => this.result(() => this.addFollowUp(sessionId, note, threadIds), true),
+        ({ threadIds, note, label }) => this.result(() => this.addFollowUp(sessionId, note, threadIds, label), true),
       )
       server.registerTool(
         'follow_up_cancel',
@@ -6126,7 +6134,7 @@ With continue (the default), a thread with no project moves into this project wh
    * started or follows. A thread that already sent its final report and has not started working again counts as
    * reported.
    */
-  private addFollowUp(sessionId: string, note: string, named: string[]) {
+  private addFollowUp(sessionId: string, note: string, named: string[], label?: string) {
     const chatTaskId = this.agents.get(sessionId).taskId
     const threadIds = named.map((id) => this.resolveThread(chatTaskId, id))
     const reported: string[] = []
@@ -6147,7 +6155,7 @@ With continue (the default), a thread with no project moves into this project wh
       const settled = !!target && threadOutcome(this.db, this.agents, target.id).status !== 'running'
       if (status && FINAL.has(status) && settled) reported.push(threadId)
     }
-    const followUp = this.followUps.add(chatTaskId, note, threadIds, reported)
+    const followUp = this.followUps.add(chatTaskId, note, threadIds, reported, label)
     return {
       id: followUp.id,
       waitingFor: followUp.threadIds.filter((id) => !followUp.reported.includes(id)),

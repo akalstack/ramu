@@ -48,8 +48,14 @@ ALTER TABLE ramu_topics ADD COLUMN folder_id TEXT REFERENCES ramu_topic_folders(
  * Follow-ups a thread waits on: a note it gets back once each named thread has sent its final report.
  * `reported` lists the threads that already have.
  */
-const CHAT_FOLLOW_UPS = `CREATE TABLE IF NOT EXISTS chat_follow_ups (id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, note TEXT NOT NULL, thread_ids TEXT NOT NULL, reported TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL);
+const CHAT_FOLLOW_UPS_DONE = `CREATE TABLE IF NOT EXISTS chat_follow_ups_done (id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, label TEXT NOT NULL, thread_ids TEXT NOT NULL, created_at INTEGER NOT NULL, fired_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS chat_follow_ups_done_task ON chat_follow_ups_done(task_id);`
+/** As first released; the label column and the fired follow-ups came with a later entry. */
+const CHAT_FOLLOW_UPS_FIRST = `CREATE TABLE IF NOT EXISTS chat_follow_ups (id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, note TEXT NOT NULL, thread_ids TEXT NOT NULL, reported TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS chat_follow_ups_task ON chat_follow_ups(task_id);`
+const CHAT_FOLLOW_UPS = `CREATE TABLE IF NOT EXISTS chat_follow_ups (id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, note TEXT NOT NULL, thread_ids TEXT NOT NULL, reported TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL, label TEXT);
+CREATE INDEX IF NOT EXISTS chat_follow_ups_task ON chat_follow_ups(task_id);
+${CHAT_FOLLOW_UPS_DONE}`
 
 /**
  * Turns that were running when the service stopped and have not been resumed since. A session reads as restored after
@@ -135,7 +141,7 @@ const MIGRATIONS: Migration[] = [
       if (statement && !(statement.startsWith('ALTER') && has.has(statement.split(' ')[5]!))) db.exec(statement)
   },
   // Follow-ups in Ramu's chat and its topics.
-  (db) => db.exec(CHAT_FOLLOW_UPS),
+  (db) => db.exec(CHAT_FOLLOW_UPS_FIRST),
   // Turns a restart interrupted, so a thread that had finished before it is not reported as interrupted.
   (db) => db.exec(INTERRUPTED_TURNS),
   // When a topic's first message was started, so it is made once and never again on reopen, sync or restore.
@@ -166,6 +172,12 @@ const MIGRATIONS: Migration[] = [
   // A thread's sessions and routine runs looked up by thread: the thread list asks for them once per thread, and without
   // these each ask read every session and every run.
   (db) => db.exec(THREAD_LOOKUPS),
+  // A follow-up's short label for the person, and the ones that fired, kept while their checklist is still on screen.
+  (db) => {
+    const columns = db.prepare('PRAGMA table_info(chat_follow_ups)').all() as { name: string }[]
+    if (!columns.some((column) => column.name === 'label')) db.exec('ALTER TABLE chat_follow_ups ADD COLUMN label TEXT')
+    db.exec(CHAT_FOLLOW_UPS_DONE)
+  },
 ]
 
 /**

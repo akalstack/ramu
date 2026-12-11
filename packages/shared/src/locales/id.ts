@@ -11181,4 +11181,5 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Lets its commands go on now, even though this host is busy.': 'Melanjutkan perintahnya sekarang, meskipun host ini sibuk.',
   'Paused · low on memory': 'Dijeda · memori hampir habis',
   'Paused · processor busy': 'Dijeda · prosesor sibuk',
+  'Every thread reported': 'Semua thread sudah melapor',
 }

@@ -81,9 +81,13 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
       AND (l.source_task_id IS NOT NULL OR l.source_title IS NOT NULL OR l.source_host IS NOT NULL OR l.depth > 0)) AS startedFrom,
   (SELECT json_group_array(json_object('taskId', f.follower_task_id, 'title', ft.title))
     FROM thread_followers f JOIN tasks ft ON ft.id = f.follower_task_id WHERE f.target_task_id = t.id) AS followedBy,
-  (SELECT json_group_array(json_object('id', u.id, 'note', u.note, 'threadIds', json(u.thread_ids),
+  (SELECT json_group_array(json_object('id', u.id, 'note', u.note, 'label', u.label, 'threadIds', json(u.thread_ids),
       'reported', json(u.reported), 'createdAt', u.created_at))
     FROM (SELECT * FROM chat_follow_ups WHERE task_id = t.id ORDER BY created_at, rowid) u) AS followUps,
+  (SELECT json_group_array(json_object('id', d.id, 'label', d.label, 'threadIds', json(d.thread_ids),
+      'createdAt', d.created_at, 'firedAt', d.fired_at))
+    FROM (SELECT * FROM chat_follow_ups_done WHERE task_id = t.id AND fired_at > (unixepoch() - 3600) * 1000
+      ORDER BY created_at, rowid) d) AS followUpsDone,
   COALESCE(
     (SELECT l.source_task_id FROM thread_links l JOIN agent_sessions ls ON ls.id = l.source_session_id
       WHERE l.target_task_id = t.id AND l.target_session_id IS NOT NULL
@@ -107,10 +111,11 @@ function taskOf(
     kept?: unknown
     followedBy?: unknown
     followUps?: unknown
+    followUpsDone?: unknown
     reportsTo?: unknown
   },
 ): Task {
-  const { startedFrom, channel, kept, followedBy, followUps, reportsTo, ...rest } = row
+  const { startedFrom, channel, kept, followedBy, followUps, followUpsDone, reportsTo, ...rest } = row
   const followers = typeof followedBy === 'string' ? (JSON.parse(followedBy) as Task['followedBy']) : undefined
   const waiting = typeof followUps === 'string' ? (JSON.parse(followUps) as Task['followUps']) : undefined
   const task: Task = {
@@ -119,6 +124,7 @@ function taskOf(
     // Always sent, empty too: a client that merges a newer read over the one it has would otherwise keep a follow-up that
     // was cancelled or fired.
     followUps: waiting ?? [],
+    followUpsDone: typeof followUpsDone === 'string' ? (JSON.parse(followUpsDone) as Task['followUpsDone']) : [],
     ...(typeof reportsTo === 'string' ? { reportsTo } : {}),
     ...(typeof channel === 'string'
       ? { channel: { ...(JSON.parse(channel) as TaskChannel), ...(kept ? { kept: true as const } : {}) } }
