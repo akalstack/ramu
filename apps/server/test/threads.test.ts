@@ -373,6 +373,22 @@ const callerIn = async (project: Project, access: AgentSettings['access'] = 'ful
   return { task, session: session('caller', task.id, { access }) }
 }
 
+describe('a chat', () => {
+  it('gets no tool that works on a thread’s own branch, and marks done or delivers only threads it names', async () => {
+    const { task } = await callerIn(api)
+    const asThread = tools('caller')
+    expect(asThread.registered).toHaveProperty('thread_continue_in_worktree')
+    inConversation(task.id)
+    const asChat = tools('caller')
+    expect(asChat.registered).not.toHaveProperty('thread_continue_in_worktree')
+    expect(asChat.registered).not.toHaveProperty('review_before_pull_request')
+    for (const kept of ['thread_start', 'thread_message', 'thread_status', 'thread_list', 'thread_board', 'follow_up'])
+      expect(asChat.registered, kept).toHaveProperty(kept)
+    await expect(asChat.call('thread_done', {})).rejects.toThrow('This is a chat, not a thread')
+    await expect(asChat.call('thread_deliver', {})).rejects.toThrow(/This is a chat, not a thread|cannot deliver/)
+  })
+})
+
 describe('waiting for room', () => {
   it('holds threads Ramu starts while the host is under pressure, in order, with Start now and after a restart', async () => {
     let pressure: { memory: boolean; cpu: boolean } | null = { memory: true, cpu: false }

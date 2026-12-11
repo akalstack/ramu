@@ -51,6 +51,8 @@ export interface MessageDispatcherHost
     Pick<SessionStarter, 'send'>,
     Pick<SessionStore, 'get' | 'queuePaused' | 'queued' | 'threadDone'> {
   shutdown(): AgentService['shutdown']
+  /** The session rests after a turn the person stopped. */
+  stoppedByPerson(id: string): boolean
   /** A person's command handled by the host instead of the agent, such as `/clear`; true when `text` was one. */
   threadCommand?(id: string, text: string): boolean
 }
@@ -394,6 +396,18 @@ export class MessageDispatcher {
     })
     // A done thread takes no turn the person did not start; other agents' messages wait in a paused queue.
     if (!fromUser && !reviewId && this.host.threadDone(id)) {
+      this.updateQueue(id, [...this.host.queued(id), entry('queue')], true)
+      return 'queued'
+    }
+    // Nor does a thread the person stopped or paused take a turn another thread's agent starts: its message waits in
+    // the paused queue, and the person's next message there sends it along.
+    if (
+      !fromUser &&
+      !reviewId &&
+      from?.kind === 'thread-message' &&
+      !WRITING_STATES.includes(session.state) &&
+      (this.host.queuePaused(id) || this.host.stoppedByPerson(id))
+    ) {
       this.updateQueue(id, [...this.host.queued(id), entry('queue')], true)
       return 'queued'
     }

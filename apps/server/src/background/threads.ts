@@ -566,6 +566,10 @@ const DONE_ACTION: ThreadAction = {
   person: 'the person marks it done there',
 }
 
+/** What a chat is told when it asks to deliver or mark done itself. */
+const CHAT_HAS_NO_WORK = (verb: string) =>
+  `This is a chat, not a thread: it has no work of its own to ${verb}. Pass the threadId of the thread you mean.`
+
 const DONE_DESCRIPTION = `Mark a thread done, as the sidebar's Mark done does: it moves to Done, its queue pauses, its goal closes (completed only if its last checks passed; reopening brings it back paused), and what it still runs stops (background commands and their servers, helpers, browser tabs, computer use). Its checkout and transcript stay, the person can still review it in Done, and they see a card here with Undo. This is how finished work ends: call it as this thread's last step (leave threadId out) once its work is merged, pushed or otherwise delivered and nothing waits on the person; never just because a turn ended. In a project that lands work on main through Deliver, delivered means landed on main: pushing the thread's own branch is not delivering it, and Ramu moves a thread to Done itself once it lands, so a thread there in line or with work main lacks is not marked done. For this thread it happens once this turn ends, so end your turn with a short final message: it still reaches whoever follows this thread. Archiving is left to the person and Ramu's cleanup, which archives done threads later. A thread may mark any thread here done when the person asks, and the threads it started once their work is delivered. Another thread that is running, or waits for the person, is marked done once its current turn ends (force stops a running one now instead; what the person was asked stays theirs to answer). One that still runs background commands, servers, helpers, browser tabs or computer use is refused unless force is true; pass force only when the person asked.`
 
 const MESSAGE_DESCRIPTION = `Send a message to a related thread (one this thread started or the one that started it) or to any thread of this project, for instance when a shared contract changes; it reads as from this thread. after names a thread of the same project whose work the message waits for: it reaches the thread once that one is delivered (landed, pushed or in a pull request) or marked done, and Ramu first moves the receiving branch up to that work. When the person asks about work elsewhere, message any thread here by threadId (from thread_list); this thread then follows it, its reports come back here, and the person can stop that from the thread. The thread sees the message as from an agent, not from the person. threadId takes the thread's id, a unique start of it, or its exact title.
@@ -1300,8 +1304,11 @@ export class ThreadService {
     const result = (work: () => unknown) => this.result(work)
     // A helper gets no tool that starts an agent (see refuseInHelper).
     const helper = isHelperThread(this.db, session.taskId)
+    // A chat has no project, branch or worktree of its own: what reviews, moves or ships a thread's own work is left
+    // out there, and it marks done or delivers only the threads it names.
+    const chat = isConversationThread(this.db, session.taskId)
     // The person turned reviews and the advisor on themselves, so they run even where agents may not start threads.
-    if (this.reviewPreferences().enabled && !helper)
+    if (this.reviewPreferences().enabled && !helper && !chat)
       server.registerTool(
         'review_before_pull_request',
         {
@@ -1517,7 +1524,11 @@ export class ThreadService {
             ),
         },
       },
-      ({ threadId, force }) => this.result(() => this.doneThread(sessionId, threadId, force === true), true),
+      ({ threadId, force }) =>
+        this.result(() => {
+          if (chat && !threadId) throw new Error(CHAT_HAS_NO_WORK('mark done'))
+          return this.doneThread(sessionId, threadId, force === true)
+        }, true),
     )
     server.registerTool(
       'thread_reopen',
@@ -1857,31 +1868,33 @@ With continue (the default), a thread with no project moves into this project wh
           return { cardId, withdrawn: true }
         }),
     )
-    server.registerTool(
-      'thread_continue_in_worktree',
-      {
-        description:
-          "When the person asks to move this work into its own worktree or off their checkout: starts a linked thread on a new branch that opens with this conversation and this checkout's uncommitted changes, new files included. This thread and its checkout are left as they are. Call it last, then tell the person the work continues there and stop.",
-        inputSchema: {},
-      },
-      (_input, extra) =>
-        result(async () => {
-          const caller = this.agents.get(sessionId)
-          const task = this.workspace.getTask(caller.taskId)
-          if (caller.settings.access !== 'full') {
-            const allowed = await this.agents.requestPermission(
-              sessionId,
-              'continuing in a new worktree',
-              `Start a thread on a new branch of this project with this conversation and a copy of the uncommitted changes in "${task.title}".`,
-              extra.signal,
-            )
-            if (!allowed) return { started: false, message: 'The person chose to stay in this checkout. Do not retry.' }
-          }
-          const started = await this.continueInWorktree(sessionId)
-          this.agents.threadsStarted(sessionId, [started])
-          return { started: true, threadId: started.taskId, title: started.title }
-        }),
-    )
+    if (!chat)
+      server.registerTool(
+        'thread_continue_in_worktree',
+        {
+          description:
+            "When the person asks to move this work into its own worktree or off their checkout: starts a linked thread on a new branch that opens with this conversation and this checkout's uncommitted changes, new files included. This thread and its checkout are left as they are. Call it last, then tell the person the work continues there and stop.",
+          inputSchema: {},
+        },
+        (_input, extra) =>
+          result(async () => {
+            const caller = this.agents.get(sessionId)
+            const task = this.workspace.getTask(caller.taskId)
+            if (caller.settings.access !== 'full') {
+              const allowed = await this.agents.requestPermission(
+                sessionId,
+                'continuing in a new worktree',
+                `Start a thread on a new branch of this project with this conversation and a copy of the uncommitted changes in "${task.title}".`,
+                extra.signal,
+              )
+              if (!allowed)
+                return { started: false, message: 'The person chose to stay in this checkout. Do not retry.' }
+            }
+            const started = await this.continueInWorktree(sessionId)
+            this.agents.threadsStarted(sessionId, [started])
+            return { started: true, threadId: started.taskId, title: started.title }
+          }),
+      )
     server.registerTool(
       'thread_status',
       {
@@ -1985,6 +1998,7 @@ With continue (the default), a thread with no project moves into this project wh
       ({ threadId, mode }) =>
         result(async () => {
           if (!this.ship) throw new Error('This host cannot deliver threads.')
+          if (chat && !threadId) throw new Error(CHAT_HAS_NO_WORK('deliver'))
           const { caller, task, own } = this.archivable(sessionId, threadId, DELIVER_ACTION)
           const by: DeliveryRequester = own
             ? 'thread'

@@ -6,13 +6,15 @@ import { TurnEnded } from '../src/agent/agentRunner'
 vi.mock('../src/workspace/git', () => ({ currentBranch: vi.fn() }))
 
 describe('what becomes of a message sent to a thread', () => {
-  let state: string, messages: QueuedMessage[], recorded: AgentEvent[]
+  let state: string, paused: boolean, stopped: boolean, messages: QueuedMessage[], recorded: AgentEvent[]
   let steer: ReturnType<typeof vi.fn>, send: ReturnType<typeof vi.fn>
   let activeTools: Map<string, Set<string>>
   let dispatcher: MessageDispatcher
 
   beforeEach(() => {
     state = 'idle'
+    paused = false
+    stopped = false
     messages = []
     recorded = []
     activeTools = new Map()
@@ -22,7 +24,8 @@ describe('what becomes of a message sent to a thread', () => {
       shutdown: () => false,
       get: () => ({ id: 'session', state, provider: 'codex', covers: ['/repo'] }),
       queued: () => messages,
-      queuePaused: () => false,
+      queuePaused: () => paused,
+      stoppedByPerson: () => stopped,
       threadDone: () => false,
       providerWait: () => null,
       transitioning: new Set(),
@@ -41,6 +44,27 @@ describe('what becomes of a message sent to a thread', () => {
     expect(await dispatcher.submit('session', 'Use cents', 'steer')).toBe('started')
     expect(send).toHaveBeenCalledOnce()
     expect(steer).not.toHaveBeenCalled()
+  })
+
+  it('keeps another thread’s message waiting on a thread the person stopped or paused, and starts no turn', async () => {
+    const from = { kind: 'thread-message' as const, taskId: 'peer', title: 'Peer' }
+    stopped = true
+    expect(await dispatcher.submit('session', 'FYI from a peer', 'steer', [], undefined, false, from)).toBe('queued')
+    stopped = false
+    paused = true
+    expect(await dispatcher.submit('session', 'Another', 'queue', [], undefined, false, from)).toBe('queued')
+    expect(send).not.toHaveBeenCalled()
+    expect(messages.map((message) => message.text)).toEqual(['FYI from a peer', 'Another'])
+    // The person's own message still starts a turn there.
+    paused = false
+    stopped = true
+    messages = []
+    expect(await dispatcher.submit('session', 'Carry on', 'queue', [], undefined, true)).toBe('started')
+  })
+
+  it('lets another thread’s message start a turn on a thread that simply finished', async () => {
+    const from = { kind: 'thread-message' as const, taskId: 'peer', title: 'Peer' }
+    expect(await dispatcher.submit('session', 'New work', 'queue', [], undefined, false, from)).toBe('started')
   })
 
   it('steers into the running turn, or queues behind it, as asked', async () => {

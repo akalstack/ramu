@@ -534,7 +534,8 @@ export class SessionProcess {
         advisor: pins.advisor,
         secrets: !s.parentId,
         pullRequests: !s.parentId,
-        done: !s.parentId,
+        // A chat has no work of its own to mark done.
+        done: !s.parentId && !isConversationThread(this.db, s.taskId),
         goal,
         memory: this.host.memoryInstructions()?.(s),
         toolSearch: usesRamuToolSearch(this.host.preferences()?.intelligence?.toolSearch !== false, s),

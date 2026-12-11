@@ -3698,7 +3698,8 @@ const mcpHttp = createServer(async (req, res) => {
   )
   externalSkills.register(server, agents, source.id)
   pullRequestWatches.register(server, source.id)
-  if (!source.parentId) registerShipTools(server, ship, source.id)
+  // A chat has no branch of its own to ship; the threads it starts ship theirs.
+  if (!source.parentId && !isConversationThread(db, source.taskId)) registerShipTools(server, ship, source.id)
   registerPullRequestTools(
     server,
     source.id,
