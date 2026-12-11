@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
   IN_APP_CHAT_ID,
+  chatAppFoldKey,
+  chatAppsToOpen,
   chatsAttention,
   chatsLayout,
+  chatsParts,
   chatsSection,
   groupRows,
   isConversation,
   isInAppChat,
+  needingIn,
+  newlyNeeding,
   withTheirChats,
 } from '../src/chat/conversations'
 import { isQuietReply } from '../src/chat/quietReply'
@@ -134,5 +139,125 @@ describe('isQuietReply', () => {
     expect(isQuietReply('(Quiet)')).toBe(true)
     expect(isQuietReply('(quiet) but here is news')).toBe(false)
     expect(isQuietReply('')).toBe(false)
+  })
+})
+
+describe('chatsParts', () => {
+  type Timed = Listed & Pick<Task, 'lastActiveAt'>
+  const at = (task: Listed, lastActiveAt: number): Timed => ({ ...task, lastActiveAt })
+  const parts = (tasks: Timed[]) => chatsParts(chatsSection(tasks, (task) => task.host).groups)
+  const shape = (rows: { task: { id: string }; depth: number }[]) =>
+    rows.map((row) => `${'  '.repeat(row.depth)}${row.task.id}`)
+
+  it('lists every host’s chats in the app as one list by recency, with no group between hosts', () => {
+    const { own, apps } = parts([
+      at(chat('old-a'), 1),
+      at(chat('new-b', { host: 'b' }), 9),
+      at(chat('mid-a'), 5),
+      at(thread('helper', { reportsTo: 'mid-a' }), 99),
+    ])
+    expect(shape(own)).toEqual(['new-b', 'mid-a', '  helper', 'old-a'])
+    expect(apps).toEqual([])
+  })
+
+  it('gives each linked chat app a group of its own, counted, the most recently active first inside', () => {
+    const slack = (id: string) => thread(id, { projectId: NO_PROJECT, channel: { id: 'sl', name: 'Slack' } })
+    const { own, apps } = parts([
+      at(telegram('tg-old'), 1),
+      at(chat('mine'), 3),
+      at(slack('sl-1'), 2),
+      at(telegram('tg-new'), 8),
+      at(thread('tg-helper', { reportsTo: 'tg-old' }), 50),
+    ])
+    expect(shape(own)).toEqual(['mine'])
+    expect(apps.map((part) => [part.group.name, part.count, shape(part.rows)])).toEqual([
+      ['Telegram', 2, ['tg-new', 'tg-old', '  tg-helper']],
+      ['Slack', 1, ['sl-1']],
+    ])
+    // The count is of conversations: a thread one started is not another.
+    expect(apps.every((part) => !part.namesHost)).toBe(true)
+  })
+
+  it('names the host on a group only when another host links an app of the same name', () => {
+    const { apps } = parts([
+      at(telegram('a-tg'), 1),
+      at(telegram('b-tg', { host: 'b' }), 2),
+      at(thread('b-sl', { host: 'b', projectId: NO_PROJECT, channel: { id: 'sl', name: 'Slack' } }), 3),
+    ])
+    expect(apps.map((part) => [part.group.key, part.namesHost])).toEqual([
+      ['a:tg', true],
+      ['b:tg', true],
+      ['b:sl', false],
+    ])
+    expect(chatAppFoldKey(apps[0]!.group)).not.toBe(chatAppFoldKey(apps[1]!.group))
+  })
+})
+
+describe('a folded chat app group opening by itself', () => {
+  const need = (task: { id: string; need?: 'needs-you' | 'running' }) => task.need ?? 'idle'
+  const row = (id: string, state?: 'needs-you' | 'running', depth = 0) => ({ task: { id, need: state }, depth })
+
+  it('reads the threads inside that need the person, a chat’s own threads included', () => {
+    expect(needingIn([row('a', 'needs-you'), row('b', 'running'), row('c'), row('d', 'needs-you', 1)], need)).toEqual([
+      'a',
+      'd',
+    ])
+  })
+
+  it('opens when a chat starts needing the person, not on the first read and not for one already needing them', () => {
+    expect(newlyNeeding(null, ['a'])).toBe(false)
+    expect(newlyNeeding(new Set(), ['a'])).toBe(true)
+    expect(newlyNeeding(new Set(['a']), ['a'])).toBe(false)
+    expect(newlyNeeding(new Set(['a']), ['a', 'b'])).toBe(true)
+    expect(newlyNeeding(new Set(['a']), [])).toBe(false)
+  })
+
+  it('opens only the folded groups with a new need, across reads of the whole list', () => {
+    const seen = new Map<string, ReadonlySet<string>>()
+    const read = (groups: [key: string, folded: boolean, needing: string[]][]) =>
+      chatAppsToOpen(
+        seen,
+        groups.map(([key, folded, needing]) => ({ key, folded, needing })),
+      )
+    // The first read opens nothing: the person folded it knowing what was inside.
+    expect(
+      read([
+        ['tg', true, ['x']],
+        ['sl', true, []],
+      ]),
+    ).toEqual([])
+    expect(
+      read([
+        ['tg', true, ['x']],
+        ['sl', true, ['y']],
+      ]),
+    ).toEqual(['sl'])
+    // Folded again while it still needs them, it stays folded; an open group has nothing to open.
+    expect(
+      read([
+        ['tg', true, ['x']],
+        ['sl', true, ['y']],
+      ]),
+    ).toEqual([])
+    expect(
+      read([
+        ['tg', false, ['x', 'z']],
+        ['sl', true, ['y']],
+      ]),
+    ).toEqual([])
+    // A group that left the list is read afresh when it returns.
+    expect(read([['sl', true, ['y']]])).toEqual([])
+    expect(
+      read([
+        ['tg', true, ['x', 'z', 'new']],
+        ['sl', true, ['y']],
+      ]),
+    ).toEqual([])
+    expect(
+      read([
+        ['tg', true, ['x', 'z', 'new', 'newer']],
+        ['sl', true, ['y']],
+      ]),
+    ).toEqual(['tg'])
   })
 })
