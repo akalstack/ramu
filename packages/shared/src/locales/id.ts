@@ -10639,7 +10639,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Ramu adds a commit on {0} that takes this thread’s change back and pushes it. Work that landed after it stays. The thread opens again.': 'Ramu menambahkan commit di {0} yang membatalkan perubahan thread ini lalu mem-push-nya. Pekerjaan yang masuk sesudahnya tetap ada. Thread dibuka lagi.',
   'Ramu adds a commit on {0} that takes this thread’s change back. Work that landed after it stays. The thread opens again.': 'Ramu menambahkan commit di {0} yang membatalkan perubahan thread ini. Pekerjaan yang masuk sesudahnya tetap ada. Thread dibuka lagi.',
   'Ramu lands one batch at a time per repository, in this order. Threads landing now keep their place.': 'Ramu memasukkan satu batch sekaligus per repositori, dengan urutan ini. Thread yang sedang masuk tetap di tempatnya.',
-  'Ready to deliver': 'Siap dikirim',
   'Remove from the line': 'Keluarkan dari antrean',
   'Revert this landing?': 'Batalkan yang sudah masuk ini?',
   'Show the delivery': 'Tampilkan pengiriman',
