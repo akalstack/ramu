@@ -1,4 +1,4 @@
-import { FORGE_SERVICE_NAME, scopeFor } from '@ramu/shared/forgeScopes'
+import { FORGE_SCOPES, FORGE_SERVICE_NAME, missingScopes, scopeFor } from '@ramu/shared/forgeScopes'
 import type { ForgeFeature, ForgeProblem, ForgeService, PullRequestPerson } from '@ramu/shared/types'
 import { GithubApiError } from './githubApi'
 import { ForgeError } from './github'
@@ -30,7 +30,12 @@ export function forgeProblem(
   const status = statusOf(error)
   const refused = status === 401 || status === 403 || (status !== 404 && REFUSED.test(message))
   if (!refused || RATE_LIMITED.test(message)) return { kind: 'unavailable', host, what }
-  const named = host === 'github' ? NAMED_SCOPE.exec(message)?.[1] : undefined
+  const named =
+    host === 'github'
+      ? NAMED_SCOPE.exec(message)?.[1]
+      : error instanceof ForgeError
+        ? error.scopes?.required[0]
+        : undefined
   return {
     kind: 'missing-permission',
     host,
@@ -115,21 +120,31 @@ export function asCandidates(people: readonly RecentPerson[], author?: string | 
 
 /**
  * The scopes a token lacks, found by one small read per scope that needs it. Only a refusal counts: a read that failed
- * for another reason says nothing about the token, so a check on a bad network never reports scopes as missing.
+ * for another reason says nothing about the token, so a check on a bad network never reports scopes as missing. Where
+ * the service names the scopes a refusal needed and the token holds, those are taken as said.
  */
 export async function missingByProbe(
   host: ForgeService,
   probes: readonly { scope: string; read: () => Promise<unknown> }[],
 ): Promise<string[]> {
-  const refused = await Promise.all(
+  const failures = await Promise.all(
     probes.map(({ read }) =>
       read().then(
-        () => false,
-        (error: unknown) => forgeProblem(host, 'account', error).kind === 'missing-permission',
+        () => null,
+        (error: unknown) => error,
       ),
     ),
   )
-  return probes.filter((_, index) => refused[index]).map((probe) => probe.scope)
+  const missing = new Set<string>()
+  failures.forEach((error, index) => {
+    if (error === null || forgeProblem(host, 'account', error).kind !== 'missing-permission') return
+    const said = error instanceof ForgeError ? error.scopes : null
+    for (const scope of said?.required ?? [probes[index]!.scope]) missing.add(scope)
+    for (const scope of said?.granted ? missingScopes(host, said.granted) : []) missing.add(scope)
+  })
+  const order = FORGE_SCOPES[host].map((entry) => entry.scope)
+  const rank = (scope: string) => (order.includes(scope) ? order.indexOf(scope) : order.length)
+  return [...missing].sort((a, b) => rank(a) - rank(b))
 }
 
 /** A failed read said in a sentence an agent reads in its prompt, naming the missing permission when there is one. */

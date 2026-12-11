@@ -59,6 +59,8 @@ export class ForgeError extends Error {
     readonly availability: ForgeAvailability | null,
     /** The HTTP status the service answered with; null when it was not reached or did not answer over HTTP. */
     readonly status: number | null = null,
+    /** The scopes a refused request needed and the token holds, where the service says (Bitbucket's 403 body). */
+    readonly scopes: { required: string[]; granted: string[] | null } | null = null,
   ) {
     super(message)
   }

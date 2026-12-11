@@ -127,7 +127,12 @@ export async function bitbucketApi<T>(
       401,
     )
   if (response.status === 403)
-    throw new ForgeError('This Bitbucket credential does not have permission for that. Check its scopes.', null, 403)
+    throw new ForgeError(
+      'This Bitbucket credential does not have permission for that. Check its scopes.',
+      null,
+      403,
+      refusedScopes(await response.text().catch(() => '')),
+    )
   if (response.status === 404)
     throw new ForgeError('Bitbucket could not find that, or this account cannot see it.', null, 404)
   if (!response.ok)
@@ -135,6 +140,24 @@ export async function bitbucketApi<T>(
   const text = await response.text()
   if (text.length > 8 * 1024 * 1024) throw new ForgeError('Bitbucket sent more than Ramu reads at once.', null)
   return (init.text ? text : text ? JSON.parse(text) : null) as T
+}
+
+const scopeList = (value: unknown): string[] | null =>
+  Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : null
+
+/**
+ * The scopes a refused request needed and the token holds, from the body Bitbucket sends with a 403 for a token that
+ * lacks a scope: `{"error": {"detail": {"required": [...], "granted": [...]}}}`. Null for any other refusal.
+ */
+function refusedScopes(body: string): { required: string[]; granted: string[] | null } | null {
+  try {
+    const detail = (JSON.parse(body) as { error?: { detail?: { required?: unknown; granted?: unknown } } })?.error
+      ?.detail
+    const required = scopeList(detail?.required)
+    return required?.length ? { required, granted: scopeList(detail?.granted) } : null
+  } catch {
+    return null
+  }
 }
 
 interface Access {
@@ -584,21 +607,35 @@ async function checked(
 }
 
 /**
- * The scopes a Bitbucket API token lacks among those one small read can show: workspaces, repositories and pull
- * requests. Pipelines can only be read in a repository, so a missing pipeline scope shows where checks are read.
+ * The scopes a Bitbucket API token lacks among those one small read can show: workspaces, then repositories and pull
+ * requests in the first workspace it can see. A refusal names what it needed and what the token holds, so a refused
+ * workspace read tells every missing scope. Pipelines can only be read in a repository, so a missing pipeline scope
+ * shows where checks are read.
  */
-function bitbucketMissingScopes(credential: Target, uuid: string | undefined): Promise<string[]> {
+async function bitbucketMissingScopes(credential: Target, uuid: string | undefined): Promise<string[]> {
+  const workspaces = await bitbucketApi<{ values?: { workspace?: { slug?: string } }[] }>(
+    credential,
+    '/user/workspaces?pagelen=1',
+  ).then(
+    (page) => ({ page }),
+    (error: unknown) => ({ error }),
+  )
+  if ('error' in workspaces)
+    return missingByProbe('bitbucket', [
+      { scope: 'read:workspace:bitbucket', read: () => Promise.reject(workspaces.error) },
+    ])
+  const workspace = workspaces.page.values?.[0]?.workspace?.slug
+  if (!workspace) return []
   return missingByProbe('bitbucket', [
     {
-      scope: 'read:workspace:bitbucket',
-      read: () => bitbucketApi(credential, '/user/permissions/workspaces?pagelen=1'),
+      scope: 'read:repository:bitbucket',
+      read: () => bitbucketApi(credential, `/repositories/${q(workspace)}?pagelen=1`),
     },
-    { scope: 'read:repository:bitbucket', read: () => bitbucketApi(credential, '/repositories?role=member&pagelen=1') },
     ...(uuid
       ? [
           {
             scope: 'read:pullrequest:bitbucket',
-            read: () => bitbucketApi(credential, `/pullrequests/${q(uuid)}?pagelen=1`),
+            read: () => bitbucketApi(credential, `/workspaces/${q(workspace)}/pullrequests/${q(uuid)}?pagelen=1`),
           },
         ]
       : []),
