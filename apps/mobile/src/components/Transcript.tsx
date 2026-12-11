@@ -1027,7 +1027,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
     case 'work-split':
       return <SplitCard splitId={item.splitId} computerId={chat.computerId} />
     case 'delivery':
-      return <DeliveryCard entries={item.entries} />
+      return <DeliveryCard entries={item.entries} computerId={chat.computerId} taskId={chat.taskId} />
     case 'review-draft':
       return <ReviewDraftCard item={item} chat={chat} />
     case 'recording':

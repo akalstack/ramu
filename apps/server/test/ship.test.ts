@@ -9,7 +9,7 @@ import { commitBranchInfo, currentBranch, git, headOid } from '../src/workspace/
 import { pullRequestStatus } from '../src/workspace/forge'
 import { committedDeliverConfig, committedShipConfig, committedStackCommand } from '../src/workspace/projectConfig'
 import { hasWork } from '../src/background/delivery'
-import { landBatch } from '../src/background/lander'
+import { landBatch, revertLanding } from '../src/background/lander'
 import type { LandResult } from '../src/background/delivery'
 import type { DeliveryEntry } from '@ramu/shared/ship'
 
@@ -27,7 +27,7 @@ vi.mock('../src/workspace/projectConfig', () => ({
   committedDeliverConfig: vi.fn(),
 }))
 vi.mock('../src/background/delivery', () => ({ hasWork: vi.fn(), landOnMain: vi.fn() }))
-vi.mock('../src/background/lander', () => ({ landBatch: vi.fn() }))
+vi.mock('../src/background/lander', () => ({ landBatch: vi.fn(), revertLanding: vi.fn() }))
 
 /** The lander's answer for each thread's agent in a batch. */
 const batch = (results: Record<string, LandResult>) => new Map(Object.entries(results))
@@ -578,7 +578,7 @@ describe('delivering every finished thread', () => {
     expect(ship.deliveryInstructions('task')).toContain('Ramu delivers the work itself')
     vi.mocked(landBatch).mockResolvedValue(batch({ session: landedAs('abcdef1234', { pushed: true }) }))
     await ship.goalCompleted('session')
-    expect(ship.deliveryPlace('task')).toEqual({ position: 1, state: 'queued' })
+    expect(ship.deliveryPlace('task')).toEqual({ position: 1, state: 'queued', length: 1 })
     await settle()
     expect(vi.mocked(landBatch).mock.calls[0]![0]).toMatchObject({
       root: '/repo',
@@ -692,7 +692,7 @@ describe('delivering every finished thread', () => {
     vi.mocked(landBatch).mockResolvedValueOnce(batch({ session: landedAs('b') }))
     ship.observeState('session', 'running')
     ship.observeState('session', 'idle')
-    expect(ship.deliveryPlace('task')).toEqual({ position: 1, state: 'queued' })
+    expect(ship.deliveryPlace('task')).toEqual({ position: 1, state: 'queued', length: 1 })
     expect(ship.deliveryReturn('task')).toBeNull()
     await settle()
     expect(landBatch).toHaveBeenCalledTimes(2)
@@ -710,7 +710,7 @@ describe('delivering every finished thread', () => {
       expect(enqueue).not.toHaveBeenCalled()
       expect(marked).toEqual([])
       expect(ship.deliveryReturn('task')).toBeNull()
-      expect(ship.deliveryPlace('task')).toEqual({ position: 1, state: 'queued' })
+      expect(ship.deliveryPlace('task')).toEqual({ position: 1, state: 'queued', length: 1 })
       expect(noted().slice(-2)).toMatchObject([{ step: 'blocked', reason }, { step: 'queued' }])
       // Not before its time comes round.
       await settle()
@@ -782,8 +782,8 @@ describe('delivering every finished thread', () => {
     await settle()
     await ship.goalCompleted('second')
     await settle()
-    expect(ship.deliveryPlace('task')).toEqual({ position: 1, state: 'landing', step: 'merging' })
-    expect(ship.deliveryPlace('task2')).toEqual({ position: 2, state: 'queued' })
+    expect(ship.deliveryPlace('task')).toEqual({ position: 1, state: 'landing', step: 'merging', length: 2 })
+    expect(ship.deliveryPlace('task2')).toEqual({ position: 2, state: 'queued', length: 2 })
     expect(landBatch).toHaveBeenCalledTimes(1)
     vi.mocked(landBatch).mockResolvedValueOnce(batch({ second: landedAs('b') }))
     release()
@@ -880,5 +880,241 @@ describe('delivering every finished thread', () => {
     await ship.goalCompleted('session')
     expect(ship.deliveryPlace('task')).toBeNull()
     expect(enqueue).not.toHaveBeenCalled()
+  })
+
+  describe('the person managing a delivery', () => {
+    type Input = Parameters<typeof landBatch>[0]
+    /** A landing that waits until the person stops it, then reports what the lander would. */
+    const untilStopped = (before?: (input: Input) => void) =>
+      vi.mocked(landBatch).mockImplementationOnce(async (input) => {
+        before?.(input)
+        await new Promise<void>((resolve) => input.signal!.addEventListener('abort', () => resolve()))
+        return batch({ session: { kind: 'stopped' } })
+      })
+    const host = () => (ship as unknown as { host: { runCheck: unknown } }).host
+
+    beforeEach(() => {
+      vi.mocked(git).mockResolvedValue('')
+      vi.mocked(headOid).mockResolvedValue('h1')
+      vi.mocked(committedDeliverConfig).mockResolvedValue({ mode: 'merge' })
+    })
+
+    it('stops a thread waiting in line, again harmlessly, and delivers it again in the same card', async () => {
+      session.state = 'running'
+      ship.setDelivery('project', { finishLine: 'main', options: { autoShip: true } })
+      await ship.goalCompleted('session')
+      expect(ship.deliveryPlace('task')).toMatchObject({ state: 'queued' })
+      expect(await ship.deliveryAction('task', { action: 'stop' })).toBeNull()
+      expect(await ship.deliveryAction('task', { action: 'stop' })).toBeNull()
+      expect(noted().filter((entry) => entry.step === 'stopped')).toHaveLength(1)
+      expect(ship.shipping('session')).toBeNull()
+      session.state = 'idle'
+      vi.mocked(landBatch).mockResolvedValueOnce(batch({ session: landedAs('abc') }))
+      await ship.deliveryAction('task', { action: 'retry' })
+      await settle()
+      expect(noted().map((entry) => entry.step)).toEqual([
+        'requested',
+        'queued',
+        'stopped',
+        'retried',
+        'queued',
+        'merging',
+        'landed',
+      ])
+      expect(new Set(noted().map((entry) => entry.deliveryId)).size).toBe(1)
+    })
+
+    it('stops a landing before main moves and leaves the thread out of line, without handing it anything', async () => {
+      untilStopped()
+      await ship.deliver('task')
+      await settle()
+      expect(ship.deliveryPlace('task')).toMatchObject({ state: 'landing' })
+      await ship.deliveryAction('task', { action: 'stop' })
+      await settle()
+      expect(ship.deliveryPlace('task')).toBeNull()
+      expect(noted().at(-1)).toMatchObject({ step: 'stopped' })
+      expect(enqueue).not.toHaveBeenCalled()
+      expect(ship.landedWork('task')).toBeNull()
+    })
+
+    it('refuses to stop once main is moving', async () => {
+      let release!: () => void
+      vi.mocked(landBatch).mockImplementationOnce(async (input) => {
+        input.onStep?.(['session'], 'landing')
+        await new Promise<void>((resolve) => (release = resolve))
+        return batch({ session: landedAs('abc') })
+      })
+      await ship.deliver('task')
+      await settle()
+      await expect(ship.deliveryAction('task', { action: 'stop' })).rejects.toThrow('can no longer be stopped')
+      release()
+      await settle()
+      expect(noted().at(-1)).toMatchObject({ step: 'landed' })
+    })
+
+    it('lets a running check be skipped at the person’s risk, and says so in the card and the landing', async () => {
+      host().runCheck = (_cwd: string, _command: string, _timeout: number, signal: AbortSignal) =>
+        new Promise((resolve) =>
+          signal.addEventListener('abort', () => resolve({ ok: false, output: 'killed' }), { once: true }),
+        )
+      let suite!: Promise<unknown>
+      vi.mocked(landBatch).mockImplementationOnce(async (input) => {
+        input.onStep?.(['session'], 'checking')
+        suite = input.suite('/lander', 'abc', ['pnpm test'])
+        const result = (await suite) as { ok: boolean }
+        return batch({ session: result.ok ? landedAs('abc') : { kind: 'checks', command: 'pnpm test', output: '' } })
+      })
+      await ship.deliver('task')
+      await settle()
+      await expect(ship.deliveryAction('task', { action: 'skip', skip: 'ci' })).rejects.toThrow('not waiting for CI')
+      await ship.deliveryAction('task', { action: 'skip', skip: 'checks' })
+      await ship.deliveryAction('task', { action: 'skip', skip: 'checks' })
+      await settle()
+      expect(noted().filter((entry) => entry.step === 'skipped')).toEqual([expect.objectContaining({ skip: 'checks' })])
+      // The cut run is not reported as a failure.
+      expect(noted().some((entry) => entry.step === 'check' && !entry.ok)).toBe(false)
+      expect(noted().at(-1)).toMatchObject({ step: 'landed', skipped: ['checks'] })
+      expect(texts().at(-1)).toContain('without its checks')
+    })
+
+    it('lands a thread skipped in line without its checks, noting it in the merge', async () => {
+      session.state = 'running'
+      ship.setDelivery('project', { finishLine: 'main', options: { autoShip: true } })
+      await ship.goalCompleted('session')
+      await ship.deliveryAction('task', { action: 'skip', skip: 'checks' })
+      session.state = 'idle'
+      vi.mocked(landBatch).mockResolvedValueOnce(batch({ session: landedAs('abc') }))
+      ship.observeState('session', 'idle')
+      await settle()
+      expect(vi.mocked(landBatch).mock.calls[0]![0].branches[0]!.note).toContain('without its checks')
+      expect(noted().at(-1)).toMatchObject({ step: 'landed', skipped: ['checks'] })
+    })
+
+    it('runs the checks again when the thread commits after the person skipped them', async () => {
+      session.state = 'running'
+      ship.setDelivery('project', { finishLine: 'main', options: { autoShip: true } })
+      await ship.goalCompleted('session')
+      await ship.deliveryAction('task', { action: 'skip', skip: 'checks' })
+      vi.mocked(headOid).mockResolvedValue('h2')
+      session.state = 'idle'
+      vi.mocked(landBatch).mockResolvedValueOnce(batch({ session: landedAs('abc') }))
+      ship.observeState('session', 'idle')
+      await settle()
+      expect(vi.mocked(landBatch).mock.calls[0]![0].branches[0]!.note).toBeUndefined()
+      expect(noted().map((entry) => entry.step)).toContain('unskipped')
+      expect(noted().at(-1)).not.toHaveProperty('skipped')
+    })
+
+    it('moves a waiting thread to the front of its line', async () => {
+      ship.setDelivery('project', { finishLine: 'main', options: { autoShip: true } })
+      const second = { ...session, id: 'second', taskId: 'task2' }
+      const agents = (ship as unknown as { agents: { get: (id: string) => AgentSessionInfo } }).agents
+      agents.get = (id: string) => (id === 'second' ? second : session)
+      session.state = 'running'
+      second.state = 'running'
+      await ship.goalCompleted('session')
+      await ship.goalCompleted('second')
+      expect(ship.deliveryPlace('task2')).toMatchObject({ position: 2, length: 2 })
+      await ship.deliveryAction('task2', { action: 'move', position: 1 })
+      expect(ship.deliveryPlace('task2')).toMatchObject({ position: 1 })
+      expect(ship.deliveryPlace('task')).toMatchObject({ position: 2 })
+      expect(noted().at(-1)).toMatchObject({ step: 'moved', position: 1, sessionId: 'second' })
+      expect(ship.deliveryQueues()).toEqual([
+        expect.objectContaining({
+          repoId: 'repo',
+          repo: 'shop',
+          items: [expect.objectContaining({ taskId: 'task2' }), expect.objectContaining({ taskId: 'task' })],
+        }),
+      ])
+      // Already there: nothing more is noted.
+      const count = noted().length
+      await ship.deliveryAction('task2', { action: 'move', position: 1 })
+      expect(noted()).toHaveLength(count)
+    })
+
+    it('reverts a landing once, with a revert commit pushed like the landing, and opens the thread again', async () => {
+      vi.mocked(landBatch).mockResolvedValueOnce(
+        batch({ session: landedAs('abc1234', { pushed: true, from: 'abc1234^1', to: 'abc1234' }) }),
+      )
+      await ship.deliver('task')
+      await settle()
+      vi.mocked(revertLanding).mockResolvedValue({ kind: 'reverted', branch: 'main', oid: 'feed5678', pushed: true })
+      await ship.deliveryAction('task', { action: 'revert' })
+      await ship.deliveryAction('task', { action: 'revert' })
+      expect(revertLanding).toHaveBeenCalledTimes(1)
+      expect(vi.mocked(revertLanding).mock.calls[0]![0]).toMatchObject({
+        root: '/repo',
+        from: 'abc1234^1',
+        to: 'abc1234',
+        push: true,
+      })
+      expect(ship.landedWork('task')).toMatchObject({ reverted: { commit: 'feed5678' } })
+      expect(noted().slice(-2)).toMatchObject([{ step: 'reverting' }, { step: 'reverted', commit: 'feed5678' }])
+      expect(new Set(noted().map((entry) => entry.deliveryId)).size).toBe(1)
+      expect(texts().at(-1)).toContain('reverted this thread’s landing')
+    })
+
+    it('waits for Fix with agent when a delivery the person started fails, then fixes it in the same card', async () => {
+      vi.mocked(landBatch).mockResolvedValueOnce(
+        batch({ session: { kind: 'checks', command: 'pnpm test', output: 'FAIL cart.test.ts' } }),
+      )
+      await ship.deliver('task')
+      await settle()
+      expect(enqueue).not.toHaveBeenCalled()
+      expect(noted().at(-1)).toMatchObject({ step: 'returned', reason: 'checks', waiting: true })
+      expect(ship.deliveryPlace('task')).toBeNull()
+      expect(ship.deliveryReturn('task')).toMatchObject({ reason: 'checks', command: 'pnpm test' })
+
+      await ship.deliveryAction('task', { action: 'fix' })
+      await ship.deliveryAction('task', { action: 'fix' })
+      expect(enqueue).toHaveBeenCalledTimes(1)
+      expect(texts()[0]).toContain('The person chose Fix with agent')
+      expect(texts()[0]).toContain('FAIL cart.test.ts')
+      expect(noted().at(-1)).toMatchObject({ step: 'fixing' })
+
+      // The fixing turn ends: back in line in the same card, and it lands.
+      vi.mocked(landBatch).mockResolvedValueOnce(batch({ session: landedAs('fixed1') }))
+      ship.observeState('session', 'running')
+      ship.observeState('session', 'idle')
+      await settle()
+      expect(noted().at(-1)).toMatchObject({ step: 'landed', commit: 'fixed1' })
+      expect(new Set(noted().map((entry) => entry.deliveryId)).size).toBe(1)
+      await expect(ship.deliveryAction('task', { action: 'fix' })).rejects.toThrow('nothing to fix')
+    })
+
+    it('hands a failure to the agent by itself once when the repository asks for it, then waits for the person', async () => {
+      vi.mocked(committedDeliverConfig).mockResolvedValue({ mode: 'merge', autoFix: true })
+      const conflict: LandResult = { kind: 'conflict', branch: 'fix', defaultBranch: 'main', files: ['a.ts'] }
+      vi.mocked(landBatch).mockResolvedValueOnce(batch({ session: conflict }))
+      await ship.deliver('task')
+      await settle()
+      expect(texts().at(-1)).toContain('conflicts in shop: a.ts')
+      expect(noted().at(-1)).not.toHaveProperty('waiting')
+      vi.mocked(landBatch).mockResolvedValueOnce(batch({ session: conflict }))
+      ship.observeState('session', 'running')
+      ship.observeState('session', 'idle')
+      await settle()
+      expect(enqueue).toHaveBeenCalledTimes(1)
+      expect(noted().at(-1)).toMatchObject({ step: 'returned', waiting: true })
+    })
+
+    it('offers Fix with agent for a landing that could not finish', async () => {
+      vi.mocked(landBatch).mockResolvedValueOnce(batch({ session: { kind: 'blocked', reason: 'push rejected: auth' } }))
+      await ship.deliver('task')
+      await settle()
+      await ship.deliveryAction('task', { action: 'fix' })
+      expect(texts().at(-1)).toContain('push rejected: auth')
+      expect(texts().at(-1)).toContain('outside them')
+    })
+
+    it('says why a revert could not be made, and leaves the landing as it was', async () => {
+      vi.mocked(landBatch).mockResolvedValueOnce(batch({ session: landedAs('abc', { from: 'abc^1', to: 'abc' }) }))
+      await ship.deliver('task')
+      await settle()
+      vi.mocked(revertLanding).mockResolvedValue({ kind: 'blocked', reason: 'Later work changed the same lines' })
+      await expect(ship.deliveryAction('task', { action: 'revert' })).rejects.toThrow('Later work')
+      expect(ship.landedWork('task')?.reverted).toBeUndefined()
+      expect(noted().at(-1)).toMatchObject({ step: 'blocked' })
+    })
   })
 })

@@ -84,7 +84,7 @@ function lineNote(
   const batch = entries?.findLast((entry) => entry.step === 'merging')
   const others = batch?.step === 'merging' ? (batch.with?.length ?? 0) : 0
   // The merge line already names the batch; the steps after it keep it in view.
-  return others && live?.label !== 'Merging main, with {0} other threads'
+  return others && !live?.label.startsWith('Merging main, with')
     ? { note, detail: { label: 'Landing with {0} other threads', values: { 0: others } } }
     : { note }
 }

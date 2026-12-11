@@ -1766,8 +1766,8 @@ const ship = new ShipService(
     },
     recordLive: (projectId, url) => uptime.deployed(projectId, url),
     protectedBranch: (root, branch) => branchProtected(root, branch),
-    runCheck: async (cwd, command, timeoutMs) => {
-      const result = await agents.goalProbes.verify(cwd, command, new AbortController().signal, timeoutMs)
+    runCheck: async (cwd, command, timeoutMs, signal) => {
+      const result = await agents.goalProbes.verify(cwd, command, signal ?? new AbortController().signal, timeoutMs)
       return { ok: result.ok, output: result.output }
     },
     landerDir: (repoId, repoRoot) => workspace.landerDir(repoId, repoRoot),

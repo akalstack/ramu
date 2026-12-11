@@ -6,6 +6,7 @@ import { FinishThreadDialog } from './chat/FinishThreadDialog'
 import { PendingThreadDelivery } from './composer/WaitingThreads'
 import { ToolSyncDelivery } from './connectors/toolSync'
 import { PersonalMemorySync } from './workspace/PersonalMemorySync'
+import { DeliveryNotifier } from './workspace/DeliveryNotifier'
 import { useHostWriteAccess } from './composer/useHostWriteAccess'
 import { openBrowser, presentBrowser } from './views/browserPane'
 import { Onboarding } from './onboarding/Onboarding'
@@ -1053,6 +1054,7 @@ function Shell() {
           <PendingThreadDelivery />
           <ToolSyncDelivery />
           <PersonalMemorySync />
+          <DeliveryNotifier />
           <PairingRequestDialog />
           {connectingPhone && <PairDialog onClose={() => setConnectingPhone(false)} />}
           <PermissionRequestDialog />
