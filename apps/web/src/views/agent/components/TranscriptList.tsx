@@ -12,10 +12,12 @@ import {
 import { LegendList, type LegendListRef, type MaintainScrollAtEndOptions } from '@legendapp/list/react'
 import { attachNestedWheelLatch } from '../../../chat/wheelLatch'
 import { t as translate, useLanguage } from '../../../i18n'
-import { scrollMotion } from '../../../workspace/panelMotion'
+import { reducedMotion, scrollMotion } from '../../../workspace/panelMotion'
 import { NEAR_BOTTOM_PX } from '../constants'
+import { glideStep, heightsAround, openedBottom, revealShift } from '../lib/disclosureReveal'
 import {
   awayFromEnd,
+  closedAt,
   disclosed,
   gestured,
   heldPlace,
@@ -44,6 +46,8 @@ const FOLLOW_END = {
 const KEEP_IN_VIEW = { data: true, size: true }
 /** How long a pressed disclosure is held under the pointer while its row is measured and drawn again. */
 const HOLD_MS = 400
+/** How long the view keeps moving to show what a disclosure opened: a part that loads its lines arrives late. */
+const REVEAL_MS = 1000
 /** A disclosure: a menu's or picker's trigger also says whether it is expanded, but opens over the list. */
 const DISCLOSURE = '[aria-expanded]:not([aria-haspopup])'
 /** Rows start at about this height until drawn; a turn is often taller. */
@@ -187,18 +191,57 @@ export function TranscriptList({
     const onClick = (event: MouseEvent) => {
       const trigger = event.target instanceof Element ? event.target.closest(DISCLOSURE) : null
       if (!trigger || !viewport.contains(trigger)) return
-      disclosed(state, trigger.getAttribute('aria-expanded') === 'false')
+      const opening = trigger.getAttribute('aria-expanded') === 'false'
+      disclosed(state, opening)
       sync()
       read(trigger)
       release()
-      const was = trigger.getBoundingClientRect().top
-      const until = performance.now() + HOLD_MS
+      // Where the pressed disclosure belongs: where it was, then higher as the view moves down to show what it opened.
+      let was = trigger.getBoundingClientRect().top
+      const row = trigger.closest('[data-transcript-row]')
+      const before = opening && row ? heightsAround(trigger, row) : null
+      const started = performance.now()
+      let last = started
+      const reduced = reducedMotion()
+      // The bottom of what opened: the part the disclosure names, or what grew beside it.
+      const opened = () => {
+        const id = trigger.getAttribute('aria-controls')
+        const part = id ? document.getElementById(id) : null
+        if (part) return part.getBoundingClientRect().bottom
+        return before ? openedBottom(trigger, before) : undefined
+      }
       const step = () => {
         if (!hold) return
-        if (!trigger.isConnected || performance.now() > until) return release()
+        const time = performance.now()
+        const waited = time - started
+        if (!trigger.isConnected || waited > (opening ? REVEAL_MS : HOLD_MS)) {
+          if (!opening) {
+            closedAt(state, gap())
+            sync()
+          }
+          return release()
+        }
+        const view = viewport.getBoundingClientRect()
         const now = trigger.getBoundingClientRect().top
-        const place = heldPlace(state, viewport.scrollTop, was, now, viewport.scrollHeight - viewport.clientHeight)
-        if (place !== undefined) viewport.scrollTop = place
+        // How far its row's new height moved it, undone; then the way left to what it opened, a frame's share of it.
+        const drift = now - was
+        const bottom = opening ? opened() : undefined
+        const left =
+          bottom === undefined ? 0 : revealShift(was - view.top, bottom - drift - view.top, viewport.clientHeight)
+        const glide = glideStep(left, time - last, reduced)
+        last = time
+        const from = viewport.scrollTop
+        const place = heldPlace(state, from, was, now + glide, viewport.scrollHeight - viewport.clientHeight)
+        if (place !== undefined) {
+          viewport.scrollTop = place
+          // The view's own move: not the reader coming back to the end, and what they read is now where it was put.
+          ownTop = viewport.scrollTop
+          state.lastTop = ownTop
+          was = now - (ownTop - from)
+          read(trigger)
+        }
+        // Shown, and its row had the time to settle.
+        if (opening && waited > HOLD_MS && left === 0) return release()
         hold.frame = requestAnimationFrame(step)
       }
       hold = { frame: requestAnimationFrame(step) }
@@ -206,7 +249,7 @@ export function TranscriptList({
     const onWheel = (event: WheelEvent) => {
       if (!inside(event) || event.ctrlKey) return
       release()
-      gestured(state, { kind: 'wheel', deltaY: event.deltaY })
+      gestured(state, { kind: 'wheel', deltaY: event.deltaY }, gap())
       sync()
       if (!reading) read()
     }
@@ -233,10 +276,16 @@ export function TranscriptList({
       if (anchor && reading) anchor.current = reading
       sync()
     }
-    const onDown = () => pressed(state, performance.now(), 'down')
+    // A press or a key during a hold is the reader taking the view: a scrollbar dragged, a page key.
+    const onDown = () => {
+      release()
+      pressed(state, performance.now(), 'down')
+    }
     const onUp = () => pressed(state, performance.now(), 'up')
     const onKey = (event: KeyboardEvent) => {
-      if (!editable(event.target)) pressed(state, performance.now())
+      if (editable(event.target)) return
+      release()
+      pressed(state, performance.now())
     }
     // Heard after that scroll, before the frame is painted, so the view never shows where the browser put it. It is the
     // one thing that moves the view as it resizes, so the message box growing a line moves the transcript once.
