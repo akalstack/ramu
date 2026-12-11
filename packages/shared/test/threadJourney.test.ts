@@ -52,7 +52,7 @@ describe('threadJourney', () => {
     )
     expect(landing?.steps[2]).toMatchObject({
       state: 'current',
-      note: { label: 'Running {0}', values: { 0: 'pnpm test' } },
+      note: { label: 'Running the tests' },
       detail: { label: 'Landing with {0} other threads', values: { 0: 3 } },
     })
     // Delivered without checks Ramu saw pass: verified was passed by, not reached.

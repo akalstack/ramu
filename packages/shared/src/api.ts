@@ -1878,7 +1878,22 @@ export interface RamuMethods extends ArtifactMethods {
   'threads.deliver'(
     threadId: string,
     mode?: 'pr' | 'merge' | 'push',
-  ): { mode: 'pr' | 'merge' | 'push'; place: import('./ship').DeliveryPlace | null }
+  ): {
+    mode: 'pr' | 'merge' | 'push'
+    place: import('./ship').DeliveryPlace | null
+    /** The card the delivery's steps go to, so a client can swap its own pending card for it. */
+    deliveryId?: string
+  }
+  /**
+   * The person's controls on a thread's delivery: Stop before it lands, Retry (optionally without its checks), Skip
+   * the wait for CI or the checks, Move in its line, or Revert once landed. Each is safe to repeat.
+   */
+  'threads.deliveryAction'(
+    threadId: string,
+    action: import('./ship').DeliveryAction,
+  ): { place: import('./ship').DeliveryPlace | null }
+  /** Every repository's line to land on main, in order, for the Deliver queue view. */
+  'threads.deliveryQueues'(): import('./ship').DeliveryQueue[]
   /** **Take over** from the board: stops the thread's running turn so the person writes next; false when none ran. */
   'threads.takeOver'(threadId: string): { stopped: boolean }
   /** Stop on an automatic start's card ends what those threads are doing; Undo also marks them done. */
