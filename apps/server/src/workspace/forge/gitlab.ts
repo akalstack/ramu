@@ -1,5 +1,6 @@
 // GitLab merge requests, pipelines and issues through the REST API (v4), with a token saved in Settings, the user's
 // own `glab` sign-in or a `GITLAB_TOKEN`. Like github.ts, Git runs with argument arrays only; the token is sent only to the project's origin.
+import type { CiJob } from '@ramu/shared/ciOutage'
 import { mapBounded } from '@ramu/shared/mapBounded'
 import type { ForgeTrackerIssue, ForgeTrackerRead } from './trackerIssues'
 import { execFile } from 'node:child_process'
@@ -539,6 +540,38 @@ interface RawJob {
   status: string
   allow_failure?: boolean
   web_url?: string
+  created_at?: string
+  started_at?: string | null
+  /** Why a failed job failed, such as `runner_system_failure` or `stuck_or_timeout_failure`. */
+  failure_reason?: string
+}
+
+/** A pipeline job in the shape every host's jobs are read in. */
+export function gitlabCiJob(job: RawJob): CiJob {
+  const status =
+    job.status === 'running'
+      ? 'running'
+      : ['success', 'failed', 'canceled', 'skipped', 'manual'].includes(job.status)
+        ? 'completed'
+        : 'queued'
+  const conclusion =
+    status !== 'completed'
+      ? null
+      : job.status === 'failed'
+        ? 'failure'
+        : job.status === 'canceled'
+          ? 'cancelled'
+          : job.status === 'manual'
+            ? 'skipped'
+            : job.status
+  return {
+    name: job.name,
+    status,
+    conclusion,
+    started: !!job.started_at,
+    queuedAt: job.created_at ? Date.parse(job.created_at) : null,
+    ...(job.failure_reason ? { message: job.failure_reason } : {}),
+  }
 }
 
 /** Pipeline job states as check states. A failure the pipeline allows does not fail the merge request. */
@@ -754,6 +787,28 @@ export async function productionAddress(cwd: string): Promise<string | null> {
   )) as { external_url?: string | null }[]
   const url = environments[0]?.external_url
   return url && /^https?:\/\//.test(url) ? url : null
+}
+
+const latestPipeline = async (a: Access, sha: string) =>
+  ((await projectApi(a, `/pipelines?sha=${encode(sha)}&per_page=1`)) as { id: number; status?: string }[])[0] ?? null
+
+/** The latest pipeline's jobs on one commit, with why a failed job failed. */
+export async function ciJobs(cwd: string, sha: string): Promise<{ host: string; jobs: CiJob[] }> {
+  const a = await access(cwd)
+  const pipeline = await latestPipeline(a, sha)
+  if (!pipeline) return { host: 'GitLab', jobs: [] }
+  const jobs = (await projectApi(a, `/pipelines/${pipeline.id}/jobs?per_page=100`)) as RawJob[]
+  return { host: 'GitLab', jobs: jobs.map(gitlabCiJob) }
+}
+
+/** Retries the latest pipeline on a commit; one still waiting for a runner is cancelled first, as GitLab requires. */
+export async function retryCi(cwd: string, sha: string): Promise<void> {
+  const a = await access(cwd)
+  const pipeline = await latestPipeline(a, sha)
+  if (!pipeline) return
+  if (['created', 'pending', 'waiting_for_resource', 'preparing', 'running'].includes(pipeline.status ?? ''))
+    await projectApi(a, `/pipelines/${pipeline.id}/cancel`, { method: 'POST' }).catch(() => null)
+  await projectApi(a, `/pipelines/${pipeline.id}/retry`, { method: 'POST' })
 }
 
 export async function commitChecksFeedback(cwd: string, sha: string, branch: string): Promise<string> {
@@ -2160,6 +2215,8 @@ registerForgeAdapter({
   checksFeedback,
   commitChecks,
   commitChecksFeedback,
+  ciJobs,
+  retryCi,
   productionAddress,
   listPullRequests,
   mergeOptions,

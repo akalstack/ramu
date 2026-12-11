@@ -12,6 +12,11 @@ import { commitBranchInfo, currentBranch, git, headOid, operation, publishRemote
 export interface CheckRun {
   ok: boolean
   output: string
+  /**
+   * It failed only in its tests and passed when they ran again: the test files rerun, relative to the checkout, or an
+   * empty list when the whole command ran again.
+   */
+  flaky?: string[]
 }
 
 export interface LandInput {

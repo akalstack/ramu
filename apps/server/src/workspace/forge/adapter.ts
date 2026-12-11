@@ -66,6 +66,13 @@ export interface ForgeAdapter {
   commitChecks?(cwd: string, sha: string): Promise<ForgeCheck[]>
   /** The prompt for a default branch that a push broke, with the end of each failed job's log. */
   commitChecksFeedback?(cwd: string, sha: string, branch: string): Promise<string>
+  /**
+   * The CI jobs on one commit with whether each got a runner, so a run the host never ran is told from one that
+   * failed; `host` names the service on the card. Absent where the service does not say.
+   */
+  ciJobs?(cwd: string, sha: string): Promise<{ host: string; jobs: import('@ramu/shared/ciOutage').CiJob[] }>
+  /** Runs a commit's CI again after the host failed to run it. */
+  retryCi?(cwd: string, sha: string): Promise<void>
   /** The live address of the newest successful production deployment the service recorded; null when it has none. */
   productionAddress?(cwd: string): Promise<string | null>
   /** The repository's open pull requests, and the latest closed and merged ones when asked. */

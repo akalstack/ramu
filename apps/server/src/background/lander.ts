@@ -34,6 +34,18 @@ export interface BatchBranch {
 /** A suite run on one candidate commit; `command` names what failed. */
 export interface SuiteRun extends CheckRun {
   command: string
+  /**
+   * The suite could not be run for a reason outside the batch, such as the Git host running none of its CI jobs: the
+   * batch stays in line with this reason instead of a branch being blamed.
+   */
+  wait?: string
+}
+
+/** Bisecting stops when a run in it could not be run at all, so no branch is blamed for the host. */
+class SuiteWait extends Error {
+  constructor(readonly reason: string) {
+    super(reason)
+  }
 }
 
 export interface BatchInput {
@@ -49,8 +61,11 @@ export interface BatchInput {
   settle?: ConflictSettling
   /** Runs one command in a checkout: generators and the quick check. */
   run(cwd: string, command: string): Promise<CheckRun>
-  /** Runs the full suite on the candidate checked out in `cwd` at `oid`: here, or on the repository's CI. */
-  suite(cwd: string, oid: string, checks: string[]): Promise<SuiteRun>
+  /**
+   * Runs the full suite on the candidate checked out in `cwd` at `oid`, which merges the batch onto main at `base`:
+   * here, or on the repository's CI.
+   */
+  suite(cwd: string, oid: string, checks: string[], base: string): Promise<SuiteRun>
   /** Told as each step starts, for every branch it concerns. */
   onStep?(ids: string[], step: DeliveryStep): void
   /** The person stopped the batch: it ends before main moves, and the branches not landed yet come back as stopped. */
@@ -174,7 +189,11 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
         : { ok: true, output: '', command: '' }
     } else {
       step(candidate.merged, 'checking')
-      outcome = await input.suite(input.workdir, candidate.oid, input.checks)
+      outcome = await input.suite(input.workdir, candidate.oid, input.checks, base)
+    }
+    if (outcome.wait) {
+      for (const item of candidate.merged) results.set(item.branch.id, { kind: 'wait', reason: outcome.wait })
+      break
     }
 
     // The last moment a stop applies: from here main moves.
@@ -215,15 +234,24 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
     const runs = new Map<number, { oid: string; outcome: SuiteRun }>([
       [candidate.merged.length, { oid: candidate.oid, outcome }],
     ])
-    const { culprit, passing } = await bisectBatch(candidate.merged.length, async (prefix) => {
-      const part = await build(
-        base,
-        candidate.merged.slice(0, prefix).map(({ branch, name }) => ({ branch, name })),
-      )
-      const result = part.failed ?? (await input.suite(input.workdir, part.oid, input.checks))
-      runs.set(prefix, { oid: part.oid, outcome: result })
-      return result.ok
-    })
+    let bisected: { culprit: number; passing: number }
+    try {
+      bisected = await bisectBatch(candidate.merged.length, async (prefix) => {
+        const part = await build(
+          base,
+          candidate.merged.slice(0, prefix).map(({ branch, name }) => ({ branch, name })),
+        )
+        const result = part.failed ?? (await input.suite(input.workdir, part.oid, input.checks, base))
+        if (result.wait) throw new SuiteWait(result.wait)
+        runs.set(prefix, { oid: part.oid, outcome: result })
+        return result.ok
+      })
+    } catch (error) {
+      if (!(error instanceof SuiteWait)) throw error
+      for (const item of candidate.merged) results.set(item.branch.id, { kind: 'wait', reason: error.reason })
+      break
+    }
+    const { culprit, passing } = bisected
     const fault = candidate.merged[culprit]!
     const failure = runs.get(culprit + 1)?.outcome ?? outcome
     results.set(fault.branch.id, { kind: 'checks', command: failure.command, output: tail(failure.output) })

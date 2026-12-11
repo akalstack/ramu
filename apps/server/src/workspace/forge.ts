@@ -145,6 +145,22 @@ export async function productionAddress(cwd: string): Promise<string | null> {
   const adapter = await adapterFor(cwd)
   return adapter.productionAddress ? adapter.productionAddress(cwd).catch(() => null) : null
 }
+/** Whether Ramu reads the checks on a commit pushed to this repository, so it can follow CI on main. */
+export async function followsCommitChecks(cwd: string): Promise<boolean> {
+  return !!(await adapterFor(cwd).catch(() => null))?.commitChecks
+}
+/** The CI jobs on one commit, or null where the service does not say whether they got a runner. */
+export async function ciJobs(cwd: string, sha: string) {
+  const adapter = await adapterFor(cwd)
+  return adapter.ciJobs ? adapter.ciJobs(cwd, sha) : null
+}
+/** Runs a commit's CI again; false where the service cannot be asked to. */
+export async function retryCi(cwd: string, sha: string): Promise<boolean> {
+  const adapter = await adapterFor(cwd)
+  if (!adapter.retryCi) return false
+  await adapter.retryCi(cwd, sha)
+  return true
+}
 export async function commitChecksFeedback(cwd: string, sha: string, branch: string): Promise<string> {
   const adapter = await adapterFor(cwd)
   if (!adapter.commitChecksFeedback) throw new Error('Ramu does not follow this repository’s checks.')
