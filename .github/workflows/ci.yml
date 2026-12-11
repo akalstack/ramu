@@ -34,6 +34,9 @@ jobs:
       # One desktop startup smoke test uses an isolated profile and simulated providers.
       - if: runner.os == 'macOS'
         run: pnpm test:desktop-smoke
+      # The performance budgets (scripts/perf/budgets.json), read on the same build under a streaming test agent.
+      - if: runner.os == 'macOS'
+        run: pnpm perf:check
       # On Linux the same smoke runs against the packaged app, installed from its .deb; only the release builds rpm and AppImage.
       - if: runner.os == 'Linux'
         run: sudo apt-get install -y fakeroot dpkg && pnpm make --arch=x64 --targets=@electron-forge/maker-deb
@@ -43,7 +46,9 @@ jobs:
         if: failure()
         with:
           name: failure-${{ matrix.os }}
-          path: output/desktop-smoke/
+          path: |
+            output/desktop-smoke/
+            output/perf/
           if-no-files-found: ignore
           retention-days: 7
   # Windows builds its installer and runs the checks that are about Windows itself: the local service over a named
