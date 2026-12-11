@@ -61,6 +61,16 @@ export interface SplitPartRequest {
   remote?: RemotePlace
   /** The paths or globs it expects to change, compared with running threads' scopes and changed files. */
   scope?: string[]
+  /** The finish line its thread keeps working toward once started, and how Ramu checks it. */
+  goal?: string
+  checkWith?: 'test' | 'build'
+  quickCheck?: boolean
+  /** Its own access, model handle and effort, where the agent named them instead of the card's. */
+  access?: AgentSettings['access']
+  model?: string
+  effort?: NonNullable<AgentSettings['effort']>
+  /** A part on this host: the card's settings on that model and access, resolved before the card is shown. */
+  settings?: AgentSettings
 }
 
 interface StoredPart {
@@ -87,6 +97,17 @@ interface StoredPart {
   error?: string
   /** The finish line its thread keeps working toward once started. */
   goal?: string
+  /** Checks the goal with the project's own committed test or build command. */
+  checkWith?: 'test' | 'build'
+  /** `false` turns off the project's quick check after each turn for this goal. */
+  quickCheck?: boolean
+  /** Its own access, model handle and effort, where the agent named them instead of the card's. */
+  access?: AgentSettings['access']
+  model?: string
+  effort?: NonNullable<AgentSettings['effort']>
+  /** On this host: what its thread starts with instead of the card's settings. A model is a host's own, so a part
+   * moved off its host loses it. */
+  settings?: AgentSettings
 }
 
 /** Where a part's thread stands, as the host it runs on reads it. */
@@ -171,7 +192,7 @@ interface StoredSplit {
 export interface WorkSplitHost {
   workspace: Pick<Workspace, 'getTask' | 'listTasks' | 'listProjects' | 'listBindings' | 'getAppState' | 'setAppState'>
   agents: Pick<AgentService, 'list' | 'checkTrail' | 'eventsOfKinds' | 'submit' | 'interrupt' | 'workSplitShown'>
-  threads: Pick<ThreadService, 'plan' | 'start' | 'movedTo' | 'checkoutFiles'>
+  threads: Pick<ThreadService, 'plan' | 'start' | 'movedTo' | 'checkoutFiles' | 'checkAllowed'>
   /** Threads on other linked hosts, through the host pairing; absent where none can be linked. */
   remote?: Pick<RemoteThreads, 'start' | 'whereIs'> & {
     invoke: (hostId: string, method: string, args: unknown[]) => Promise<unknown>
@@ -234,6 +255,12 @@ export interface RunningMatch {
   files: string[]
   /** Overlapping files beyond `files`. */
   more: number
+}
+
+/** A part leaving another host for this one drops the model picked from that host's own; its access stays. */
+function forgetHostModel(part: StoredPart): void {
+  delete part.model
+  delete part.effort
 }
 
 const titleOf = (prompt: string) => clipText(prompt.trim().split('\n')[0]!.trim() || 'New thread', 60)
@@ -319,6 +346,12 @@ export class WorkSplits {
         shares: part.shares ?? [],
         taskId: null,
         ...(part.scope?.length ? { scope: normalizeScope(part.scope) } : {}),
+        ...(part.goal?.trim() ? { goal: part.goal.trim() } : {}),
+        ...(part.checkWith ? { checkWith: part.checkWith } : {}),
+        ...(part.quickCheck !== undefined ? { quickCheck: part.quickCheck } : {}),
+        ...(part.access ? { access: part.access } : {}),
+        ...(part.model ? { model: part.model } : {}),
+        ...(part.effort ? { effort: part.effort } : {}),
       }
       if (part.remote) {
         parts.push({
@@ -338,12 +371,15 @@ export class WorkSplits {
       )
       if (!planned || planned.projectId === NO_PROJECT)
         throw new Error(`Name a project for the part "${part.id}"; work with no project starts with thread_start.`)
+      // A model the agent named for the part obeys the person's rules for started threads in that project.
+      if (part.model && part.settings) this.host.threads.checkAllowed(planned.projectId, part.settings)
       const match = await this.matching(planned.projectId, part.scope ?? [])
       parts.push({
         ...base,
         projectId: planned.projectId,
         match: match?.taskId ?? null,
         ...(match ? { overlap: match.files } : {}),
+        ...(part.settings ? { settings: part.settings } : {}),
       })
     }
     return this.save(chat, input.request, parts, settings)
@@ -541,6 +577,7 @@ export class WorkSplits {
       if (!planned || planned.projectId === NO_PROJECT) throw new Error(`Choose a project for "${asked.id}".`)
       if (planned.projectId !== next.projectId) {
         next.projectId = planned.projectId
+        if (next.host) forgetHostModel(next)
         delete next.host
         delete next.projectName
       }
@@ -684,6 +721,10 @@ export class WorkSplits {
             : null,
         match: matched ? { taskId: matched.id, job: matched.title, files: part.overlap ?? [] } : null,
         error: part.error ?? null,
+        goal: part.goal ?? null,
+        access: part.access ?? null,
+        model: part.model ?? null,
+        effort: part.effort ?? null,
       }
     })
     const remaining = parts.filter((part) => part.state !== 'replied')
@@ -769,6 +810,7 @@ export class WorkSplits {
           else delete entry.overlap
           // A project picked here runs here.
           if (moved) {
+            if (entry.host) forgetHostModel(entry)
             delete entry.host
             delete entry.projectName
           }
@@ -953,6 +995,11 @@ export class WorkSplits {
     ]
       .filter(Boolean)
       .join('\n\n')
+    const goal = {
+      ...(part.goal ? { goal: part.goal } : {}),
+      ...(part.goal && part.checkWith ? { checkWith: part.checkWith } : {}),
+      ...(part.goal && part.quickCheck !== undefined ? { quickCheck: part.quickCheck } : {}),
+    }
     if (part.host) {
       // The other host starts it under its own limits and access ceiling; the chat is not woken by its outcome.
       const [started] = await this.remote().start(
@@ -961,14 +1008,20 @@ export class WorkSplits {
         [
           {
             thread: {
-              prompt: `${part.prompt}\n\n${context}`,
+              // A host on an earlier release does not know goals, so the finish line is in the brief as well.
+              prompt: [part.prompt, context, part.goal ? `The finish line for this part: ${part.goal}` : '']
+                .filter(Boolean)
+                .join('\n\n'),
               title: part.job,
               project: part.projectName ?? part.projectId,
               checkout: 'worktree',
+              ...goal,
             },
             depth: 1,
-            access: split.settings.access,
+            access: part.access ?? split.settings.access,
             settings: split.settings,
+            ...(part.model ? { model: part.model } : {}),
+            ...(part.effort ? { effort: part.effort } : {}),
           },
         ],
         { thread: 'Ramu', request: split.request },
@@ -980,17 +1033,20 @@ export class WorkSplits {
       prompt: part.prompt,
       title: part.job,
       project: part.projectId,
-      ...(part.goal ? { goal: part.goal } : {}),
+      ...goal,
       ...(part.scope?.length ? { scope: part.scope } : {}),
       ...(part.after ? { after: part.after } : {}),
     }
     // Each part gets its own branch, so parallel parts in one project never share a checkout.
+    const settings = part.settings ?? { ...split.settings, ...(part.access ? { access: part.access } : {}) }
+    // Its project may have changed on the card since the model was checked.
+    if (part.model && part.settings) this.host.threads.checkAllowed(part.projectId, part.settings)
     const planned = await this.host.threads
-      .plan([{ ...request, checkout: 'worktree' }], null, split.settings)
-      .catch(() => this.host.threads.plan([request], null, split.settings))
+      .plan([{ ...request, checkout: 'worktree' }], null, settings)
+      .catch(() => this.host.threads.plan([request], null, settings))
     const [started] = await this.host.threads.start(planned, {
       source: { taskId: split.chatTaskId, sessionId: null },
-      settings: split.settings,
+      settings,
       context,
       depth: 0,
       groupId: `${split.id}:${part.id}`,

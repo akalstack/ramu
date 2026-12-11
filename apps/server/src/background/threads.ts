@@ -637,6 +637,9 @@ export const hostThreadRequest = z.object({
     project: z.string().min(1).max(200),
     checkout: z.enum(['default', 'current', 'worktree']).optional(),
     branch: z.string().min(1).max(120).optional(),
+    goal: z.string().min(1).max(8000).optional(),
+    checkWith: z.enum(['test', 'build']).optional(),
+    quickCheck: z.boolean().optional(),
   }),
   depth: z.number().int(),
   access: z.enum(['edits', 'auto', 'full']),
@@ -719,6 +722,23 @@ const thread = z.object({
     .describe(
       'For a part: the linked host whose project it changes, when it is not on this host. Otherwise use host for the whole call.',
     ),
+  access: z
+    .enum(['edits', 'auto', 'full'])
+    .optional()
+    .describe(
+      "For a part: its own access, never more than this thread's. Without it the part gets the call's access, or this thread's. Otherwise use access for the whole call.",
+    ),
+  model: z
+    .string()
+    .min(1)
+    .max(80)
+    .optional()
+    .describe(
+      "For a part: its own model, a handle from agent_models (with the part's host, from that host's own). Without it the part runs the call's model, or this thread's. Otherwise use model for the whole call.",
+    ),
+  effort: EFFORT.optional().describe(
+    'For a part: the reasoning effort for its model. Otherwise use effort for the whole call.',
+  ),
   checkout: z.enum(['default', 'current', 'worktree']).optional(),
   branch: z.string().min(1).max(120).optional(),
   bringChanges: z.boolean().optional(),
@@ -742,7 +762,7 @@ const thread = z.object({
     .max(8000)
     .optional()
     .describe(
-      'The finish line when the request has one that can be checked, such as "the billing tests pass" or "the fix is deployed to staging": the thread keeps working on its own until it is reached and reports back once. Leave it out for a question, a review or a one-step change.',
+      'The finish line when the request has one that can be checked, such as "the billing tests pass" or "the fix is deployed to staging": the thread keeps working on its own until it is reached and reports back once. Leave it out for a question, a review or a one-step change. A part takes one too, shown on its row of the card.',
     ),
   checkWith: z
     .enum(['test', 'build'])
@@ -2975,7 +2995,13 @@ With continue (the default), a thread with no project moves into this project wh
   private async proposeParts(
     sessionId: string,
     threads: z.infer<typeof thread>[],
-    call: { request?: string; access?: string; host?: string; model?: string; effort?: string },
+    call: {
+      request?: string
+      access?: AgentSettings['access']
+      host?: string
+      model?: string
+      effort?: z.infer<typeof EFFORT>
+    },
     signal: AbortSignal,
   ) {
     const caller = this.agents.get(sessionId)
@@ -2984,40 +3010,49 @@ With continue (the default), a thread with no project moves into this project wh
         'Parts with ids do not work on this host. Leave id and needs out to start the threads at once, or start the first one now and the next once it has landed.',
       )
     if (threads.length < 2) throw new Error('Parts come two or more to a call; with one thread leave id and needs out.')
-    const set = (['access', 'host', 'model', 'effort'] as const).filter((key) => call[key] !== undefined)
-    if (set.length)
+    if (call.host !== undefined)
       throw new Error(
-        `Parts run on this thread's model and access, each on its own project's host; leave out ${set.join(', ')} and give a part its host instead.`,
+        "Parts each run on their own project's host; leave out host for the whole call and give a part its host instead.",
       )
-    const unsupported = [
-      'checkout',
-      'branch',
-      'bringChanges',
-      'readOnly',
-      'subject',
-      'goal',
-      'checkWith',
-      'quickCheck',
-    ] as const
-    const parts = threads.map(({ id, project, prompt, title, host, needs, shares, scope, ...rest }) => {
-      if (!id || !project) throw new Error('Give every part an id and a project.')
-      const extra = unsupported.filter((key) => rest[key] !== undefined)
-      if (extra.length)
-        throw new Error(`Parts each get a new worktree and are shipped from the card; leave out ${extra.join(', ')}.`)
-      return {
-        id,
-        project,
-        prompt,
-        ...(title ? { title } : {}),
-        ...(host ? { host } : {}),
-        ...(needs ? { needs } : {}),
-        ...(shares ? { shares } : {}),
-        ...(scope?.length ? { scope } : {}),
-      }
-    })
+    // What the card ships from: a part's own new worktree and branch, which these keys would replace.
+    const conflicting = ['checkout', 'branch', 'bringChanges', 'readOnly', 'subject'] as const
+    const parts = threads.map(
+      ({ id, project, prompt, title, host, needs, shares, scope, goal, checkWith, quickCheck, ...rest }) => {
+        if (!id || !project) throw new Error('Give every part an id and a project.')
+        const extra = conflicting.filter((key) => rest[key] !== undefined)
+        if (extra.length)
+          throw new Error(
+            `Each part gets a new worktree and branch of its own, which the card follows and ships; leave out ${extra.join(', ')} for the part "${id}".`,
+          )
+        if (!goal && (checkWith || quickCheck !== undefined))
+          throw new Error(`checkWith and quickCheck are about a goal; give the part "${id}" a goal or leave them out.`)
+        // A part's own choice comes before the call's, which comes before this thread's.
+        const access = rest.access ?? call.access
+        if (access && ACCESS_RANK[access] > ACCESS_RANK[caller.settings.access])
+          throw new Error(`The part "${id}" cannot have more access than this thread.`)
+        const model = rest.model ?? call.model
+        const effort = rest.effort ?? call.effort
+        return {
+          id,
+          project,
+          prompt,
+          ...(title ? { title } : {}),
+          ...(host ? { host } : {}),
+          ...(needs ? { needs } : {}),
+          ...(shares ? { shares } : {}),
+          ...(scope?.length ? { scope } : {}),
+          ...(goal ? { goal } : {}),
+          ...(checkWith ? { checkWith } : {}),
+          ...(quickCheck !== undefined ? { quickCheck } : {}),
+          ...(access ? { access } : {}),
+          ...(model ? { model } : {}),
+          ...(effort ? { effort } : {}),
+        }
+      },
+    )
     const request = call.request?.trim()
     if (!request) throw new Error("With parts, pass request: the person's request in one line, shown on the card.")
-    const placed = await this.placeParts(parts, { sessionId, signal })
+    const placed = await this.partModels(await this.placeParts(parts, { sessionId, signal }), caller.settings)
     const split = await this.splits.propose(
       { taskId: caller.taskId, sessionId },
       { request, parts: placed },
@@ -3031,11 +3066,53 @@ With continue (the default), a thread with no project moves into this project wh
         project: part.project.name,
         ...(part.host ? { host: part.host } : {}),
         needs: part.needs,
+        ...(part.goal ? { goal: part.goal } : {}),
+        ...(part.access ? { access: part.access } : {}),
+        ...(part.model ? { model: part.model } : {}),
+        ...(part.effort ? { effort: part.effort } : {}),
         ...(part.match ? { runningThread: part.match.job } : {}),
       })),
       note: 'The person sees one card with Start all and Edit. Parts with needs start by themselves; the card ends with the pull requests and their merge order.',
       next: 'End your turn and do not poll.',
     }
+  }
+
+  /**
+   * Checks each part's model and effort before the card is shown, so a part never starts on another model than its row
+   * names: a part here against this host's models, a part elsewhere against that host's own when it lists them.
+   */
+  private async partModels<
+    T extends { id: string; access?: AgentSettings['access']; model?: string; effort?: z.infer<typeof EFFORT> } & Pick<
+      SplitPartRequest,
+      'remote'
+    >,
+  >(parts: T[], base: AgentSettings): Promise<(T & Pick<SplitPartRequest, 'settings'>)[]> {
+    return Promise.all(
+      parts.map(async (part) => {
+        if (!part.access && !part.model && !part.effort) return part
+        if (!part.remote) {
+          const asked = { ...base, ...(part.access ? { access: part.access } : {}) }
+          return { ...part, settings: await this.localModel(asked, part.model, part.effort) }
+        }
+        if (!part.model) return part
+        const wanted = part.model.trim().replace(/^@/, '').toLowerCase()
+        const host = part.remote.host
+        // A host that cannot list its models resolves the handle itself when the part starts.
+        const listed = await this.remote!.hosts.invoke(host.id, 'hostThreads.models', [wanted]).then(
+          (answer) => HOST_MODELS.safeParse(answer).data ?? null,
+          () => null,
+        )
+        if (!listed) return part
+        const found = listed.providers.flatMap((entry) => entry.models).find((entry) => entry.handle === wanted)
+        if (!found)
+          throw new Error(
+            `"${clipText(part.model, 80)}" is not a model on ${host.name} for the part "${part.id}"; see agent_models with host.`,
+          )
+        if (part.effort && !found.efforts.includes(part.effort))
+          throw new Error(`Effort ${part.effort} is not available for that model on ${host.name} (part "${part.id}").`)
+        return part
+      }),
+    )
   }
 
   private async placeParts<T extends { id: string; project: string; host?: string }>(
@@ -4470,6 +4547,11 @@ With continue (the default), a thread with no project moves into this project wh
     if (threads.some((entry) => entry.host))
       throw new Error(
         'A host on one thread is only for parts with ids. To start threads on another host, pass host for the whole call.',
+      )
+    const own = (['access', 'model', 'effort'] as const).filter((key) => threads.some((entry) => entry[key]))
+    if (own.length)
+      throw new Error(
+        `${own.join(', ')} on one thread ${own.length === 1 ? 'is' : 'are'} only for parts with ids. Pass ${own.join(', ')} for the whole call, or start threads that differ in separate calls.`,
       )
     const caller = this.agents.get(sessionId)
     refuseInHelper(this.db, caller.taskId)

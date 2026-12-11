@@ -996,6 +996,12 @@ export interface WorkSplitPart {
    */
   match: { taskId: string; job: string; files: string[] } | null
   error: string | null
+  /** The finish line its thread keeps working toward until it is reached and checked; null without one. */
+  goal: string | null
+  /** Its own access, model handle and effort where they differ from the starting thread's; null where it uses that thread's. */
+  access: AgentSettings['access'] | null
+  model: string | null
+  effort: string | null
 }
 
 /** Two parallel parts in one project whose branches Git could not merge. */
