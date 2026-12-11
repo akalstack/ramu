@@ -16,6 +16,8 @@ import {
 import { sentInteractiveAttachments } from '@ramu/shared/interactive'
 import { sentTerminalAttachments } from '@ramu/shared/chat/terminalContext'
 import { TerminalAttachmentChip } from '../../../chat/TerminalAttachmentChip'
+import { ElementAttachmentChip } from '../../../chat/ElementAttachmentChip'
+import { sentElementAttachments } from '@ramu/shared/chat/elementContext'
 import type { AgentEvent, AgentQuestion, AgentTask, Attachment } from '@ramu/shared/types'
 import { parseTaskMessage, parseTaskReport, parseTaskStop } from '@ramu/shared/chat/agentTasks'
 import { sentComments } from '../../../git/ReviewChip'
@@ -161,7 +163,9 @@ export function UserMessage({
   const comments = sentComments(e.text)
   const content = sentInteractiveAttachments(e.text)
   const terminal = sentTerminalAttachments(e.text)
-  if (!text && !e.attachments?.length && !comments.length && !content.length && !terminal.length) return null
+  const elements = sentElementAttachments(e.text)
+  if (!text && !e.attachments?.length && !comments.length && !content.length && !terminal.length && !elements.length)
+    return null
   // A sub-agent's report comes back as a message, shown as a report and not as something you typed.
   const report = parseTaskReport(e.text)
   if (report) return <TaskReport report={report} onOpenAgent={onOpenAgent} />
@@ -310,6 +314,13 @@ export function UserMessage({
         <div className="mt-1 flex flex-wrap justify-end gap-1 self-end">
           {terminal.map((item, index) => (
             <TerminalAttachmentChip key={index} attachment={item} sent />
+          ))}
+        </div>
+      )}
+      {elements.length > 0 && (
+        <div className="mt-1 flex flex-wrap justify-end gap-1 self-end">
+          {elements.map((item, index) => (
+            <ElementAttachmentChip key={index} element={item} sent />
           ))}
         </div>
       )}

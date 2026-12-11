@@ -1,4 +1,5 @@
 import type { AgentSettings } from './agent'
+import type { ForgeProblem, ForgeService } from './forge'
 import type { WebhookTrigger } from '../webhooks'
 import type { TimingRule } from './timing'
 
@@ -12,6 +13,7 @@ export type RoutineRule =
   | WebhookTrigger
   | ForgeTrigger
   | ConnectorTrigger
+  | CheckTrigger
 /** What a `forge` rule starts on: an issue or a pull request opened on the project's GitHub repositories. */
 export type ForgeEvent = 'issue-opened' | 'pull-request-opened'
 /**
@@ -48,6 +50,39 @@ export interface ConnectorTrigger {
    * `gitlab`); absent takes every tracker connected on the host.
    */
   tracker?: string
+}
+/** One branch a `checks` rule watches, in a repository of the routine's project named by its remote's `owner/repo`. */
+export interface CheckTarget {
+  repo: string
+  /** Null for the repository's default branch, whatever it is called. */
+  branch: string | null
+}
+/**
+ * The `checks` routine rule ("Check failed"): no webhook. The host reads the CI runs on the chosen branches of the
+ * project's repositories (GitHub Actions, GitLab pipelines, Bitbucket Pipelines, Azure Pipelines) and starts one run for
+ * each run that failed after the routine was saved. A run the CI host never ran (no runner) is not a failure.
+ */
+export interface CheckTrigger {
+  kind: 'checks'
+  /** Empty watches the default branch of every repository in the project. */
+  targets: CheckTarget[]
+  /** Also the branches of the person's own open pull requests in those repositories. */
+  myPullRequests: boolean
+}
+/** How a `checks` routine's look at its CI went last, for its page and editor. */
+export interface CheckTriggerStatus {
+  /**
+   * `watching` read every branch; `missing-permission` was refused (it asks again after an hour, or once the routine is
+   * saved); `rate-limited` and `unavailable` back off and try again; `host-busy` waits while the host is under pressure;
+   * `no-repository` found no repository on a supported Git host in the project.
+   */
+  state: 'watching' | 'missing-permission' | 'rate-limited' | 'unavailable' | 'host-busy' | 'no-repository'
+  /** When this was found. */
+  at: number
+  /** The branches read, by repository; a default branch is named as it is now. */
+  watching: { repo: string; branch: string; host: ForgeService }[]
+  /** The refused or failed read, for the token note. */
+  problem?: ForgeProblem
 }
 /**
  * What a run does after its prompt, in the same thread, each once the one before has finished: `ask` sends another
@@ -163,6 +198,8 @@ export interface Routine extends RoutineInput {
   term?: number
   /** This host took the routine over while the host it ran on was offline; cleared by Move back or Dismiss. */
   movedFrom?: { hostId: string; hostName: string; at: number }
+  /** Set on a `checks` routine once it has looked at its CI; cleared when it is saved. */
+  checkStatus?: CheckTriggerStatus
 }
 /**
  * A routine another host runs, kept here because this host is its standby. It does not run here unless this host takes

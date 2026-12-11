@@ -65,6 +65,12 @@ export async function executeBrowserBridge(
       return runtime.actForAgent(command.tabId, runId, owner, command)
     case 'screenshot':
       return runtime.screenshotForAgent(command.tabId, runId, owner)
+    case 'pick':
+      if (typeof command.prompt !== 'string' || !Number.isFinite(command.waitMs))
+        throw new Error('Invalid pick request.')
+      return runtime.pickForAgent(command.tabId, runId, owner, command.prompt, command.waitMs)
+    case 'pick-cancel':
+      return runtime.cancelPickForAgent(command.tabId, runId, owner)
     case 'diagnostics':
       return runtime.diagnosticsForAgent(command.tabId, owner)
     case 'dialog':

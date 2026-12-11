@@ -28,6 +28,7 @@ import type {
 } from '@ramu/shared/browserBridge'
 import { BROWSER_INPUT_BUSY, BROWSER_INPUT_REFUSED } from '@ramu/shared/browserLiveViewer'
 import type { BrowserTabInfo, BrowserViewport } from '@ramu/shared/types/browser'
+import type { BrowserPickAnswer, BrowserPickResult, PickPoll, PickedElement } from '@ramu/shared/browserPick'
 import { BrowserUploads } from './browserUploads'
 import { BrowserDownloads, type GuestDownload } from './browserDownloads'
 import { TEMPORARY_PROFILE_ID, resolveProfile, validProfileId } from '@ramu/shared/browser'
@@ -78,6 +79,12 @@ export interface GuestPage {
   input?(input: BrowserHumanInput): Promise<void>
   nextFrame?(after: number): Promise<BrowserLiveFrame | null>
   screenshot?(): Promise<BrowserScreenshot>
+  /** The element picker in the page: `start` shows it, `poll` reports a pick, `stop` removes it. */
+  pick?(operation: 'start' | 'poll' | 'stop'): Promise<PickPoll>
+  /** The component that rendered the element a pick marked, read in the page's own world. */
+  component?(marker: string): Promise<PickedElement['component'] | undefined>
+  /** A picture of this part of the viewport (CSS pixels), with a little room around it. */
+  crop?(box: PickedElement['box']): Promise<BrowserScreenshot>
   diagnostics?(): BrowserDiagnostics
   dialog?(): BrowserDialog | null
   handleDialog?(id: string, accept: boolean, text?: string): Promise<void>
@@ -211,7 +218,23 @@ interface Tab {
   resting?: { url: string; title: string }
   /** The page coming back after it was set aside; agent and viewer calls wait for it. */
   waking?: Promise<void>
+  /** A person is picking an element in the page. */
+  picking?: { deviceId: string; cancelled: boolean }
+  /** An agent run waits for the person to pick an element; the answer stays here until that run reads it. */
+  pickRequest?: PickRequest
 }
+
+interface PickRequest {
+  runId: string
+  prompt: string
+  answer?: BrowserPickAnswer
+  wake: Set<() => void>
+}
+
+/** A person who started picking and walked away stops picking after this long. */
+const PICK_TIMEOUT_MS = 5 * 60_000
+/** The longest one agent call waits for a pick before it asks again; the broker's own timeout is longer. */
+const PICK_WAIT_MS = 20_000
 
 /** What stands in for a page set aside to save memory: it answers with the kept address and does nothing else. */
 function restingPage(url: string, title: string): GuestPage {
@@ -291,6 +314,8 @@ export class BrowserRuntime {
       ...(tab.viewport ? { viewport: tab.viewport } : {}),
       ...(tab.zoom && tab.zoom !== 1 ? { zoom: tab.zoom } : {}),
       ...(tab.colorScheme ? { colorScheme: tab.colorScheme } : {}),
+      ...(tab.picking ? { picking: true } : {}),
+      ...(tab.pickRequest && !tab.pickRequest.answer ? { pickRequest: tab.pickRequest.prompt } : {}),
       ...(viewer !== undefined
         ? {
             controlledHere: controller.kind === 'human' && controller.deviceId === viewer && !tab.lease.paused,
@@ -791,6 +816,8 @@ export class BrowserRuntime {
   }
 
   private destroy(tab: Tab) {
+    if (tab.picking) tab.picking.cancelled = true
+    this.endPickRequest(tab, { status: 'cancelled' })
     this.downloads?.revoke(tab.id)
     this.uploads.closeTab(tab.id)
     try {
@@ -1228,6 +1255,150 @@ export class BrowserRuntime {
     return { frame, generation }
   }
 
+  /**
+   * The person picks an element in the page. Picking is using the page, so a tab the agent drives is taken over as Take
+   * control would. Resolves with the element, or null when they cancelled, control moved, the tab closed or they left
+   * it. A pick an agent asked for goes to that agent (`forAgent`), which gets the tab back.
+   */
+  async pickAsHuman(
+    id: string,
+    deviceId: string,
+    owner: Pick<BrowserOwner, 'hostId' | 'threadId'>,
+  ): Promise<(BrowserPickResult & { forAgent?: true }) | null> {
+    const tab = this.tab(id)
+    this.assertOwner(tab, owner)
+    if (!tab.page.pick)
+      throw new BrowserError('unavailable', "Picking an element needs the browser in Ramu's desktop app.")
+    if (tab.crashed) throw new BrowserError('crashed', 'This page stopped working. Reload it.')
+    if (tab.picking) tab.picking.cancelled = true
+    const fromAgent = tab.lease.controller.kind === 'agent'
+    if (fromAgent) this.takeControl(id, deviceId)
+    else this.claimForHuman(id, deviceId, owner)
+    this.requireHumanDevice(id, deviceId, owner)
+    const picking = { deviceId, cancelled: false }
+    tab.picking = picking
+    this.changed()
+    const { generation } = tab.lease
+    const deadline = this.now() + PICK_TIMEOUT_MS
+    const ended = () =>
+      this.tabs.get(id) !== tab ||
+      picking.cancelled ||
+      tab.picking !== picking ||
+      tab.lease.generation !== generation ||
+      this.now() > deadline
+    try {
+      await tab.page.pick('start')
+      for (;;) {
+        await new Promise((resolve) => setTimeout(resolve, 150))
+        if (ended()) return null
+        const poll = await tab.page.pick('poll').catch((): PickPoll => ({ status: 'idle' }))
+        if (ended() || poll.status === 'cancelled') return null
+        // The page navigated away and took the picker with it: keep picking on the new page.
+        if (poll.status === 'idle') await tab.page.pick('start').catch(() => {})
+        if (poll.status !== 'picked') continue
+        const component = await tab.page.component?.(poll.marker).catch(() => undefined)
+        const element: PickedElement = { ...poll.element, ...(component ? { component } : {}) }
+        const image = await tab.page.crop?.(element.box).catch(() => undefined)
+        const result: BrowserPickResult = { element, ...(image ? { image } : {}) }
+        tab.humanAt = this.now()
+        const request = tab.pickRequest
+        if (!request || request.answer) return result
+        request.answer = { status: 'picked', ...result }
+        for (const wake of [...request.wake]) wake()
+        // The agent that asked carries on with the page it handed over.
+        if (fromAgent) {
+          try {
+            this.giveToAgent(id, deviceId, request.runId)
+          } catch {
+            // Another device took the tab meanwhile; the agent asks for it again as usual.
+          }
+        }
+        return { ...result, forAgent: true }
+      }
+    } finally {
+      if (tab.picking === picking) tab.picking = undefined
+      if (this.tabs.get(id) === tab) await tab.page.pick('stop').catch(() => {})
+      this.changed()
+    }
+  }
+
+  /** Stops the person's picking without picking anything. */
+  cancelPick(id: string, owner: Pick<BrowserOwner, 'hostId' | 'threadId'>): void {
+    const tab = this.tab(id)
+    this.assertOwner(tab, owner)
+    if (tab.picking) tab.picking.cancelled = true
+  }
+
+  /**
+   * An agent run asks the person to pick an element and waits up to `waitMs` for it. `waiting` means ask again: the
+   * request stays on the tab, shown in its pane, until the person picks or declines, or the run cancels or ends.
+   */
+  async pickForAgent(
+    id: string,
+    runId: string,
+    owner: Pick<BrowserOwner, 'hostId' | 'threadId'>,
+    prompt: string,
+    waitMs: number,
+  ): Promise<BrowserPickAnswer> {
+    const tab = this.tab(id)
+    this.assertOwner(tab, owner)
+    if (!tab.page.pick)
+      throw new BrowserError('unavailable', "Picking an element needs the browser in Ramu's desktop app.")
+    let request = tab.pickRequest
+    if (!request || request.runId !== runId) {
+      if (request) this.endPickRequest(tab, { status: 'cancelled' })
+      request = { runId, prompt: prompt.slice(0, 500), wake: new Set() }
+      tab.pickRequest = request
+      this.changed()
+    }
+    const asked = request
+    if (!asked.answer)
+      await new Promise<void>((resolve) => {
+        const done = () => {
+          clearTimeout(timer)
+          asked.wake.delete(done)
+          resolve()
+        }
+        const timer = setTimeout(done, Math.max(0, Math.min(PICK_WAIT_MS, waitMs)))
+        asked.wake.add(done)
+      })
+    if (this.tabs.get(id) !== tab || tab.pickRequest !== asked) return asked.answer ?? { status: 'cancelled' }
+    if (!asked.answer) return { status: 'waiting' }
+    tab.pickRequest = undefined
+    this.changed()
+    return asked.answer
+  }
+
+  /** The run that asked stops waiting (its call was cancelled). */
+  cancelPickForAgent(id: string, runId: string, owner: Pick<BrowserOwner, 'hostId' | 'threadId'>): void {
+    const tab = this.tab(id)
+    this.assertOwner(tab, owner)
+    if (tab.pickRequest?.runId !== runId) return
+    this.endPickRequest(tab, { status: 'cancelled' })
+    if (tab.picking) tab.picking.cancelled = true
+  }
+
+  /** The person says no to an agent's request to pick an element. */
+  declinePick(id: string, owner: Pick<BrowserOwner, 'hostId' | 'threadId'>): void {
+    const tab = this.tab(id)
+    this.assertOwner(tab, owner)
+    const request = tab.pickRequest
+    if (!request || request.answer) return
+    request.answer = { status: 'declined' }
+    for (const wake of [...request.wake]) wake()
+    if (tab.picking) tab.picking.cancelled = true
+    this.changed()
+  }
+
+  private endPickRequest(tab: Tab, answer: BrowserPickAnswer) {
+    const request = tab.pickRequest
+    if (!request) return
+    tab.pickRequest = undefined
+    request.answer ??= answer
+    for (const wake of [...request.wake]) wake()
+    this.changed()
+  }
+
   dialogForAgent(id: string, owner: Pick<BrowserOwner, 'hostId' | 'threadId'>): BrowserDialog | null {
     const tab = this.tab(id)
     this.assertOwner(tab, owner)
@@ -1549,6 +1720,7 @@ export class BrowserRuntime {
     let changed = false
     for (const tab of [...this.tabs.values()]) {
       if (tab.owner.hostId !== owner.hostId || tab.owner.threadId !== owner.threadId) continue
+      if (tab.pickRequest?.runId === owner.runId) this.endPickRequest(tab, { status: 'cancelled' })
       if (tab.owner.runId === owner.runId && tab.profileId === TEMPORARY_PROFILE_ID) {
         this.destroy(tab)
         changed = true

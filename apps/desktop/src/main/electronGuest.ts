@@ -18,6 +18,7 @@ import type {
   BrowserTabAdjust,
 } from '@ramu/shared/browserBridge'
 import { browserGuestScript } from './browserGuestScript'
+import { browserPickComponentScript, browserPickScript, pickedComponent, type PickPoll } from '@ramu/shared/browserPick'
 import { browserFaviconFrom } from '@ramu/shared/browserLinks'
 import { copyLinkItems } from './editMenu'
 import { t } from './localization'
@@ -282,6 +283,41 @@ export class ElectronGuestFactory implements GuestFactory {
             ...(action.kind === 'click' ? { button: action.button, clickCount: action.clickCount } : {}),
           })
         return { ok: true, ...(result.scroll ? { scroll: result.scroll } : {}) }
+      },
+      pick: (operation) =>
+        contents.executeJavaScriptInIsolatedWorld(999, [{ code: browserPickScript(operation) }]) as Promise<PickPoll>,
+      // The page's own world is where React and Vue keep components; the script only reads the marked element.
+      component: async (marker) =>
+        pickedComponent(await contents.executeJavaScript(browserPickComponentScript(marker))),
+      crop: async (box): Promise<BrowserScreenshot> => {
+        // A layout the agent chose is drawn scaled, so the page's pixels no longer match the view's.
+        if (debuggerForPage().emulatedSize) throw new Error('No picture while the page is laid out at another size.')
+        const zoom = contents.getZoomFactor()
+        const { width, height } = view.getBounds()
+        const room = 12
+        const x = Math.max(0, Math.floor((box.x - room) * zoom))
+        const y = Math.max(0, Math.floor((box.y - room) * zoom))
+        const rect = {
+          x,
+          y,
+          width: Math.max(1, Math.min(width - x, Math.ceil((box.width + room * 2) * zoom))),
+          height: Math.max(1, Math.min(height - y, Math.ceil((box.height + room * 2) * zoom))),
+        }
+        if (rect.width < 2 || rect.height < 2) throw new Error('The element is out of view.')
+        const capture = await contents.capturePage(rect, { stayHidden: true, stayAwake: false })
+        if (capture.isEmpty()) throw new Error('The page has no rendered image yet.')
+        const original = capture.getSize()
+        for (const maximum of [900, 640, 400]) {
+          const scale = Math.min(1, maximum / original.width, maximum / original.height)
+          const image = capture.resize({
+            width: Math.max(1, Math.round(original.width * scale)),
+            height: Math.max(1, Math.round(original.height * scale)),
+          })
+          const bytes = image.toJPEG(70)
+          if (bytes.length <= 128000)
+            return { mimeType: 'image/jpeg', data: bytes.toString('base64'), ...image.getSize() }
+        }
+        throw new Error('The element picture is too large.')
       },
       nextFrame: (after) => debuggerForPage().nextFrame(after),
       emulate: (viewport) => debuggerForPage().emulatedViewport(viewport),

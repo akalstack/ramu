@@ -56,6 +56,7 @@ import {
   boundedPatch,
   opening,
   registerForgeAdapter,
+  type CiRun,
   type InvolvedPullRequest,
 } from './adapter'
 import { enrichOpen } from './enrich'
@@ -76,7 +77,7 @@ import {
 } from './problems'
 import { savedGitlabCredential, savedGitlabCredentials } from './gitlabCredentials'
 import { unpickedText } from './savedAccounts'
-import { brokenBranchPrompt } from './buildLogs'
+import { brokenBranchPrompt, FAILED_STEPS } from './buildLogs'
 
 /** Where `glab` keeps its sign-ins: its own config directory, then the platform defaults. */
 function glabConfigPaths(env: NodeJS.ProcessEnv = process.env): string[] {
@@ -802,6 +803,64 @@ export async function ciJobs(cwd: string, sha: string): Promise<{ host: string; 
   if (!pipeline) return { host: 'GitLab', jobs: [] }
   const jobs = (await projectApi(a, `/pipelines/${pipeline.id}/jobs?per_page=100`)) as RawJob[]
   return { host: 'GitLab', jobs: jobs.map(gitlabCiJob) }
+}
+
+interface RawPipeline {
+  id: number
+  status?: string
+  sha?: string
+  web_url?: string
+  source?: string
+  created_at?: string
+  updated_at?: string
+}
+
+/** A pipeline in the shape every host's runs are read in; `jobs` are read only for one that failed. */
+export function gitlabCiRun(pipeline: RawPipeline, jobs: CiJob[] = []): CiRun {
+  const done: Record<string, string> = {
+    success: 'success',
+    failed: 'failure',
+    canceled: 'cancelled',
+    skipped: 'skipped',
+    manual: 'neutral',
+  }
+  const conclusion = done[pipeline.status ?? ''] ?? null
+  const status = conclusion ? 'completed' : pipeline.status === 'running' ? 'running' : 'queued'
+  return {
+    id: String(pipeline.id),
+    name: `Pipeline #${pipeline.id}`,
+    sha: pipeline.sha ?? '',
+    url: pipeline.web_url ?? null,
+    status,
+    conclusion,
+    at: Date.parse((conclusion ? pipeline.updated_at : pipeline.created_at) ?? pipeline.created_at ?? '') || 0,
+    jobs,
+  }
+}
+
+/** The newest pipelines on a branch, with the jobs of each one that failed. */
+export async function branchCiRuns(cwd: string, branch: string): Promise<CiRun[]> {
+  const a = await access(cwd)
+  const pipelines = (await projectApi(a, `/pipelines?ref=${encode(branch)}&per_page=10`)) as RawPipeline[]
+  const runs: CiRun[] = []
+  for (const pipeline of pipelines.slice(0, 10)) {
+    const jobs =
+      pipeline.status === 'failed'
+        ? ((await projectApi(a, `/pipelines/${pipeline.id}/jobs?per_page=100`)) as RawJob[]).map(gitlabCiJob)
+        : []
+    runs.push(gitlabCiRun(pipeline, jobs))
+  }
+  return runs
+}
+
+/** The end of each failed job's trace in one pipeline, through the same reader a failing merge request uses. */
+export async function ciRunLogs(cwd: string, run: CiRun): Promise<string[]> {
+  if (!/^\d+$/.test(run.id)) return []
+  const a = await access(cwd)
+  const failed = parseJobs((await projectApi(a, `/pipelines/${run.id}/jobs?per_page=100`)) as RawJob[])
+    .filter((check) => check.state === 'failure')
+    .slice(0, FAILED_STEPS)
+  return failedJobSections(a, failed)
 }
 
 /** Retries the latest pipeline on a commit; one still waiting for a runner is cancelled first, as GitLab requires. */
@@ -2251,6 +2310,8 @@ registerForgeAdapter({
   commitChecks,
   commitChecksFeedback,
   ciJobs,
+  branchCiRuns,
+  ciRunLogs,
   retryCi,
   productionAddress,
   listPullRequests,

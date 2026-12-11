@@ -2,6 +2,7 @@
 // the credential is the one saved in Settings or given in the environment (see bitbucketCredentials.ts). Like the
 // other adapters, Git runs with argument arrays only, and the credential is sent only to api.bitbucket.org.
 import { mapBounded } from '@ramu/shared/mapBounded'
+import type { CiJob } from '@ramu/shared/ciOutage'
 import type {
   ForgeFeature,
   ForgeProblem,
@@ -47,6 +48,7 @@ import {
   boundedPatch,
   opening,
   registerForgeAdapter,
+  type CiRun,
   type InvolvedPullRequest,
 } from './adapter'
 import { enrichOpen } from './enrich'
@@ -396,12 +398,108 @@ async function stepLog(target: Target, path: string): Promise<string> {
 interface RawPipeline {
   uuid: string
   build_number?: number
+  state?: { name?: string; result?: { name?: string } }
+  target?: { ref_name?: string; commit?: { hash?: string } }
+  created_on?: string
+  completed_on?: string | null
 }
 
 interface RawStep {
   uuid: string
   name?: string
-  state?: { result?: { name?: string } }
+  state?: { name?: string; result?: { name?: string } }
+  started_on?: string | null
+}
+
+/**
+ * Bitbucket's results in GitHub's words. `ERROR` is a pipeline Bitbucket could not run (its own trouble or a broken
+ * configuration), read like GitHub's startup failure; `NOT_RUN` is a step left out.
+ */
+const BITBUCKET_RESULTS: Record<string, string> = {
+  SUCCESSFUL: 'success',
+  FAILED: 'failure',
+  ERROR: 'startup_failure',
+  STOPPED: 'cancelled',
+  EXPIRED: 'timed_out',
+  NOT_RUN: 'skipped',
+}
+const bitbucketStatus = (state: RawStep['state']): CiJob['status'] =>
+  state?.name === 'COMPLETED'
+    ? 'completed'
+    : state?.name === 'IN_PROGRESS' || state?.name === 'RUNNING'
+      ? 'running'
+      : 'queued'
+const bitbucketConclusion = (state: RawStep['state']) =>
+  bitbucketStatus(state) === 'completed'
+    ? (BITBUCKET_RESULTS[state?.result?.name ?? ''] ?? state?.result?.name?.toLowerCase() ?? null)
+    : null
+
+/** A pipeline step in the shape every host's jobs are read in; a step no runner started has no start time. */
+export function bitbucketCiJob(step: RawStep, queuedAt: number | null): CiJob {
+  return {
+    name: step.name ?? 'Step',
+    status: bitbucketStatus(step.state),
+    conclusion: bitbucketConclusion(step.state),
+    started: !!step.started_on,
+    queuedAt,
+  }
+}
+
+/** A pipeline in the shape every host's runs are read in; `jobs` are read only for one that did not pass. */
+export function bitbucketCiRun(
+  repo: { workspace: string; slug: string },
+  pipeline: RawPipeline,
+  jobs: CiJob[] = [],
+): CiRun {
+  const status = bitbucketStatus(pipeline.state)
+  const number = pipeline.build_number
+  return {
+    // The build number names the run in links and in the log reader.
+    id: number !== undefined ? String(number) : pipeline.uuid,
+    name: number !== undefined ? `Pipeline #${number}` : 'Pipeline',
+    sha: pipeline.target?.commit?.hash ?? '',
+    url:
+      number !== undefined ? `https://bitbucket.org/${repo.workspace}/${repo.slug}/pipelines/results/${number}` : null,
+    status,
+    conclusion: bitbucketConclusion(pipeline.state),
+    at:
+      Date.parse((status === 'completed' ? pipeline.completed_on : pipeline.created_on) ?? pipeline.created_on ?? '') ||
+      0,
+    jobs,
+  }
+}
+
+/** The newest pipelines on a branch, with the steps of each one that did not pass. */
+export async function branchCiRuns(cwd: string, branch: string): Promise<CiRun[]> {
+  const a = await access(cwd)
+  const page = await repoApi<{ values?: RawPipeline[] }>(
+    a,
+    `/pipelines/?sort=-created_on&pagelen=10&target.ref_name=${q(branch)}`,
+  )
+  const runs: CiRun[] = []
+  // The filter is the service's; a pipeline on another branch is still left out here.
+  for (const pipeline of (page.values ?? []).filter((entry) => entry.target?.ref_name === branch).slice(0, 10)) {
+    const conclusion = bitbucketConclusion(pipeline.state)
+    const failed = conclusion !== null && conclusion !== 'success' && conclusion !== 'skipped'
+    const queuedAt = Date.parse(pipeline.created_on ?? '') || null
+    const steps = failed
+      ? ((await repoApi<{ values?: RawStep[] }>(a, `/pipelines/${q(pipeline.uuid)}/steps/?pagelen=100`)).values ?? [])
+      : []
+    runs.push(
+      bitbucketCiRun(
+        a.repo,
+        pipeline,
+        steps.map((step) => bitbucketCiJob(step, queuedAt)),
+      ),
+    )
+  }
+  return runs
+}
+
+/** The end of each failed step's log in one pipeline, through the same reader a failing pull request uses. */
+export async function ciRunLogs(cwd: string, run: CiRun): Promise<string[]> {
+  if (!/^\d+$/.test(run.id)) return []
+  return pipelineLogs(await access(cwd), Number(run.id))
 }
 
 /** The end of each failed step's log for one pipeline run, so the thread starts from the error. */
@@ -1979,6 +2077,8 @@ registerForgeAdapter({
   pullRequestDraft,
   createPullRequest,
   checksFeedback,
+  branchCiRuns,
+  ciRunLogs,
   listPullRequests,
   mergeOptions,
   pullRequestAction,

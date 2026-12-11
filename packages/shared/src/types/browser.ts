@@ -49,6 +49,10 @@ export interface BrowserTabInfo {
   /** A forced light or dark appearance; absent follows the system. */
   colorScheme?: 'light' | 'dark'
   crashed: boolean
+  /** A person is picking an element in the page. */
+  picking?: boolean
+  /** An agent waits for the person to pick an element; what it asked them to pick. */
+  pickRequest?: string
   /** Whether the device that asked is the one in control. Absent when the answer was not for a particular device. */
   controlledHere?: boolean
   /** The device that asked controls the tab, but its input is paused since it lost its connection for a moment. */

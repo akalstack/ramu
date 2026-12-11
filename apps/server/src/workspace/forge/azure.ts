@@ -3,6 +3,7 @@
 // (see azureCredentials.ts). Git runs with argument arrays only, and the token is sent only to dev.azure.com:
 // legacy `*.visualstudio.com` organizations answer there too.
 import { mapBounded } from '@ramu/shared/mapBounded'
+import type { CiJob } from '@ramu/shared/ciOutage'
 import type {
   ForgeProblem,
   AzureSummary,
@@ -47,6 +48,7 @@ import {
   boundedPatch,
   opening,
   registerForgeAdapter,
+  type CiRun,
   type InvolvedPullRequest,
 } from './adapter'
 import { textPatch } from './textPatch'
@@ -445,6 +447,103 @@ export async function checksFeedback(cwd: string, url?: string): Promise<string>
       ...(logs.length ? ['', 'End of the failed steps’ logs:', '', ...logs] : []),
     ].join('\n'),
   )
+}
+
+interface RawBuild {
+  id: number
+  buildNumber?: string
+  status?: string
+  result?: string | null
+  sourceVersion?: string
+  sourceBranch?: string
+  queueTime?: string
+  finishTime?: string | null
+  definition?: { name?: string }
+  repository?: { name?: string }
+  _links?: { web?: { href?: string } }
+}
+
+interface RawJobRecord {
+  type?: string
+  name?: string
+  state?: string
+  result?: string | null
+  startTime?: string | null
+  workerName?: string | null
+  issues?: { type?: string; message?: string }[] | null
+}
+
+/** Azure's results in GitHub's words; a job that ended with warnings passed, and a build whose failures were allowed is neutral. */
+const AZURE_RESULTS: Record<string, string> = {
+  succeeded: 'success',
+  succeededWithIssues: 'success',
+  partiallySucceeded: 'neutral',
+  failed: 'failure',
+  canceled: 'cancelled',
+  abandoned: 'cancelled',
+  skipped: 'skipped',
+}
+
+/** A pipeline job in the shape every host's jobs are read in; `message` is its first error, which names a missing agent. */
+export function azureCiJob(record: RawJobRecord, queuedAt: number | null): CiJob {
+  const status = record.state === 'completed' ? 'completed' : record.state === 'inProgress' ? 'running' : 'queued'
+  const message = record.issues?.find((issue) => issue.type === 'error' && issue.message)?.message
+  return {
+    name: record.name ?? 'Job',
+    status,
+    conclusion: status === 'completed' ? (AZURE_RESULTS[record.result ?? ''] ?? record.result ?? null) : null,
+    started: !!record.startTime || !!record.workerName,
+    queuedAt,
+    ...(message ? { message } : {}),
+  }
+}
+
+/** A build in the shape every host's runs are read in; `jobs` are read only for one that did not pass. */
+export function azureCiRun(build: RawBuild, jobs: CiJob[] = []): CiRun {
+  const status = build.status === 'completed' ? 'completed' : build.status === 'inProgress' ? 'running' : 'queued'
+  return {
+    id: String(build.id),
+    name: build.definition?.name ?? `Build ${build.buildNumber ?? build.id}`,
+    sha: build.sourceVersion ?? '',
+    url: build._links?.web?.href ?? null,
+    status,
+    conclusion: status === 'completed' ? (AZURE_RESULTS[build.result ?? ''] ?? build.result ?? null) : null,
+    at: Date.parse((status === 'completed' ? build.finishTime : build.queueTime) ?? build.queueTime ?? '') || 0,
+    jobs,
+  }
+}
+
+/** The newest builds of this repository's branch, with the jobs of each one that did not pass. */
+export async function branchCiRuns(cwd: string, branch: string): Promise<CiRun[]> {
+  const a = await access(cwd)
+  const page = await projectApi<{ value?: RawBuild[] }>(
+    a,
+    `/build/builds?branchName=${q(`refs/heads/${branch}`)}&queryOrder=queueTimeDescending&$top=30`,
+  )
+  // Builds are the project's; only those of this repository count.
+  const mine = (page.value ?? [])
+    .filter((build) => !build.repository?.name || build.repository.name.toLowerCase() === a.repo.repo.toLowerCase())
+    .slice(0, 10)
+  const runs: CiRun[] = []
+  for (const build of mine) {
+    const run = azureCiRun(build)
+    const failed = run.conclusion !== null && run.conclusion !== 'success' && run.conclusion !== 'skipped'
+    if (!failed) {
+      runs.push(run)
+      continue
+    }
+    const timeline = await projectApi<{ records?: RawJobRecord[] }>(a, `/build/builds/${build.id}/timeline`)
+    const queuedAt = Date.parse(build.queueTime ?? '') || null
+    const jobs = (timeline.records ?? []).filter((record) => record.type === 'Job')
+    runs.push({ ...run, jobs: jobs.map((record) => azureCiJob(record, queuedAt)) })
+  }
+  return runs
+}
+
+/** The end of each failed task's log in one build, through the same reader a failing pull request uses. */
+export async function ciRunLogs(cwd: string, run: CiRun): Promise<string[]> {
+  if (!/^\d+$/.test(run.id)) return []
+  return failedBuildLogs(await access(cwd), Number(run.id))
 }
 
 interface RawWorkItem {
@@ -1920,6 +2019,8 @@ registerForgeAdapter({
   pullRequestDraft,
   createPullRequest,
   checksFeedback,
+  branchCiRuns,
+  ciRunLogs,
   listPullRequests,
   mergeOptions,
   pullRequestAction,

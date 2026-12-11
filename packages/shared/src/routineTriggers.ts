@@ -11,6 +11,7 @@ import type {
 } from './types'
 import { english, type Say } from '@ramu/shared/timingWords'
 import { WEBHOOK_PRESETS, webhookRule } from '@ramu/shared/webhooks'
+import { CHECK_STARTER, checkRule } from '@ramu/shared/checkTriggers'
 
 /**
  * What a trigger needs connected on the host before it can start anything. `issues` is any tracker Work → Issues reads;
@@ -74,6 +75,14 @@ export const TRIGGER_PRESETS: TriggerPreset[] = [
     name: 'Review pull requests I am asked to review',
     prompt:
       'My review was requested on this pull request. Read the change, run the relevant tests, and draft a review with what needs fixing before it can merge. Do not submit the review, push or merge.',
+  },
+  {
+    id: 'check-failed',
+    label: 'Check failed',
+    needs: null,
+    rule: checkRule(),
+    name: CHECK_STARTER.name,
+    prompt: CHECK_STARTER.prompt,
   },
   {
     id: 'nightly-dependency-check',
@@ -182,7 +191,7 @@ export function connectorRule(event: ConnectorEvent, options: Omit<ConnectorTrig
 
 /** Started by an event rather than a clock, so there are no times to preview. */
 export const untimedRule = (rule: RoutineRule) =>
-  rule.kind === 'webhook' || rule.kind === 'forge' || rule.kind === 'connector'
+  rule.kind === 'webhook' || rule.kind === 'forge' || rule.kind === 'connector' || rule.kind === 'checks'
 
 /** A reminder is a routine with a message for the person; the Reminders filter lists those. */
 export const isReminder = (routine: Pick<Routine, 'message'>) => !!routine.message?.trim()

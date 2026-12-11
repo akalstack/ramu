@@ -6,6 +6,7 @@ import { DateTime } from 'luxon'
 import { nextTiming, nextTimingEvent, timingRuleSchema, upcomingTimings, type HolidayCheck } from './timing'
 import { describeTiming, english } from '@ramu/shared/timingWords'
 import { asTiming, untimedRule } from '@ramu/shared/routineTriggers'
+import { CHECK_HOST_NAMES, MAX_CHECK_TARGETS } from '@ramu/shared/checkTriggers'
 import { waitDay, waitDeadline, waitDeadlineProblem, waitLabel } from '@ramu/shared/routineWaits'
 import { markReadOnly } from '../agent/readOnlyThreads'
 import { chooseThread } from '@ramu/shared/threadReuse'
@@ -24,7 +25,9 @@ import { pageOf, readCursor } from '../paging'
 import {
   MAX_ROUTINE_STEPS,
   NO_PROJECT,
+  type CheckTriggerStatus,
   type ConnectorEvent,
+  type ForgeService,
   type ForgeEvent,
   type Routine,
   type RoutineInput,
@@ -126,6 +129,22 @@ const connectorRuleSchema = z.object({
     .regex(/^(jira|linear|github|gitlab|connector:[a-z][a-z0-9-]{0,39})$/, 'Use jira, linear, github or gitlab')
     .optional(),
 })
+/** A branch name as Git allows one: no spaces, control characters or the characters Git reserves. */
+const branchName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(250)
+  // eslint-disable-next-line no-control-regex -- control characters are what this refuses
+  .refine((name) => !/[\s\x00-\x1f~^:?*[\\]|\.\.|@\{/.test(name), 'Use a branch name as Git writes it')
+const checksRuleSchema = z.object({
+  kind: z.literal('checks'),
+  targets: z
+    .array(z.object({ repo: z.string().trim().min(1).max(200), branch: branchName.nullable() }))
+    .max(MAX_CHECK_TARGETS)
+    .default([]),
+  myPullRequests: z.boolean().default(true),
+})
 export const ruleSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('once'), at: instant }),
   z.object({ kind: z.literal('daily'), time }),
@@ -136,6 +155,7 @@ export const ruleSchema = z.discriminatedUnion('kind', [
   webhookRuleSchema,
   forgeRuleSchema,
   connectorRuleSchema,
+  checksRuleSchema,
 ])
 /** A check's command is the person's own shell text, run the way a goal's `verify:` command runs. */
 const stepSchema = z.discriminatedUnion('kind', [
@@ -198,6 +218,10 @@ const forgeSeenSchema = z
     repos: z.record(z.string().max(200), z.number().int()),
   })
   .refine((seen) => Object.keys(seen.repos).length <= 200, 'Too many repositories')
+const checksSeenSchema = z.object({
+  since: z.number().int(),
+  runs: z.array(z.string().max(300)).max(500),
+})
 export const routineTransferSchema = z.object({
   id: z.string().min(1).max(100),
   term: z.number().int().min(0).max(1_000_000_000),
@@ -211,6 +235,8 @@ export const routineTransferSchema = z.object({
   forgeSeen: forgeSeenSchema.optional(),
   /** What each extra trigger already saw, so a routine on several events neither repeats nor skips one. */
   forgeSeenAlso: z.partialRecord(z.enum(['issue-opened', 'pull-request-opened']), forgeSeenSchema).optional(),
+  /** The CI runs a "Check failed" routine already handled, so the host taking over does not start them again. */
+  checksSeen: checksSeenSchema.optional(),
 })
 export type RoutineTransfer = z.infer<typeof routineTransferSchema>
 
@@ -337,7 +363,35 @@ interface StoredWebhook {
   forgeSeenAlso?: Partial<Record<ForgeEvent, ForgeSeen>>
   /** A connector routine's place; see `ConnectorSeen`. */
   connectorSeen?: ConnectorSeen
+  /** A "Check failed" routine's place; see `ChecksSeen`. */
+  checksSeen?: ChecksSeen
+  /** How its last look at CI went, shown on its page. */
+  checkStatus?: CheckTriggerStatus
 }
+/**
+ * The CI runs a "Check failed" routine has handled, as `owner/repo#run`. Runs that finished before `since` (when the
+ * rule was saved or the routine resumed) never start a run; each failed run after it starts one, also across restarts.
+ * A run the CI host never ran is not kept, so a rerun that then fails for real still starts one.
+ */
+export interface ChecksSeen {
+  since: number
+  runs: string[]
+}
+/** One failed CI run, as the host's look at a branch hands it over. */
+export interface CheckFailure {
+  repo: string
+  host: ForgeService
+  branch: string
+  run: { id: string; name: string; sha: string; url: string | null }
+  /** The jobs that failed on their own work; empty when the host named none. */
+  failedJobs: string[]
+  /** The end of each failed job's log, already bounded by the host's reader. */
+  logs: string[]
+}
+/** Handled runs a "Check failed" routine remembers; the oldest drop off first. */
+const MAX_SEEN_RUNS = 500
+/** How much of the failed jobs' logs a run's prompt carries. */
+const CHECK_LOG_CHARS = 8000
 /**
  * What a connector routine has already seen, by each item's key. The first look after saving or resuming only takes
  * note of what is there, so only items that appear after it start runs.
@@ -386,6 +440,7 @@ const mapRoutine = (r: RoutineRow): Routine => {
     forgeSeen: _forgeSeen,
     forgeSeenAlso: _forgeSeenAlso,
     connectorSeen: _connectorSeen,
+    checksSeen: _checksSeen,
     ...data
   } = JSON.parse(r.data) as RoutineInput & StoredWebhook
   return {
@@ -912,6 +967,10 @@ export class RoutineService {
       throw new Error('The thread belongs to another project')
     if (value.rule.kind === 'forge' && value.projectId === NO_PROJECT)
       throw new Error('New issue and pull request triggers need a project whose repository is on GitHub.')
+    if (value.rule.kind === 'checks' && value.projectId === NO_PROJECT)
+      throw new Error(
+        'A "Check failed" trigger needs a project whose repository is on GitHub, GitLab, Bitbucket or Azure DevOps.',
+      )
     return value
   }
   save(input: RoutineInput, id?: string, now = Date.now()): Routine {
@@ -955,7 +1014,10 @@ export class RoutineService {
                   ? stored.connectorSeen
                   : { event: value.rule.event, primed: false, keys: [] },
             }
-          : {}
+          : value.rule.kind === 'checks'
+            ? // An edit keeps what was already handled; a new "Check failed" routine starts from now.
+              { checksSeen: stored.checksSeen ?? { since: now, runs: [] } }
+            : {}
     const keys: StoredWebhook = value.alsoOn?.length ? { ...keysMain, forgeSeenAlso: also } : keysMain
     // An edit may be the fix for what failed, so earlier failures stop counting; a pause and its reason stay until resumed.
     const extras = {
@@ -1094,6 +1156,9 @@ export class RoutineService {
       this.patchData(id, { forgeSeen: { event: s.rule.event, since: Date.now(), repos: {} } })
     if (!paused && s.rule.kind === 'connector')
       this.patchData(id, { connectorSeen: { event: s.rule.event, primed: false, keys: [] } })
+    // Runs that failed while paused stay unread; the ones already handled stay handled.
+    if (!paused && s.rule.kind === 'checks')
+      this.patchData(id, { checksSeen: { since: Date.now(), runs: this.stored(id).checksSeen?.runs ?? [] } })
     if (!paused && s.alsoOn?.length)
       this.patchData(id, {
         forgeSeenAlso: Object.fromEntries(
@@ -1165,7 +1230,7 @@ export class RoutineService {
     const started = this.db
       .prepare("SELECT MAX(due_at) AS due FROM routine_runs WHERE routine_id=? AND status NOT IN ('queued','missed')")
       .get(id) as { due: number | null }
-    const { forgeSeen, forgeSeenAlso } = this.stored(id)
+    const { forgeSeen, forgeSeenAlso, checksSeen } = this.stored(id)
     return {
       id,
       term: routine.term ?? 0,
@@ -1178,6 +1243,7 @@ export class RoutineService {
       lastStartedDueAt: started.due,
       ...(forgeSeen ? { forgeSeen } : {}),
       ...(forgeSeenAlso ? { forgeSeenAlso } : {}),
+      ...(checksSeen ? { checksSeen } : {}),
     }
   }
 
@@ -1224,6 +1290,7 @@ export class RoutineService {
       ...(options.movedFrom ? { movedFrom: options.movedFrom } : {}),
       ...(transfer.forgeSeen ? { forgeSeen: transfer.forgeSeen } : {}),
       ...(transfer.forgeSeenAlso ? { forgeSeenAlso: transfer.forgeSeenAlso } : {}),
+      ...(transfer.checksSeen ? { checksSeen: transfer.checksSeen } : {}),
     }
     this.db
       .prepare('INSERT INTO routines VALUES (?, ?, ?, ?, ?)')
@@ -1364,7 +1431,9 @@ export class RoutineService {
           : 'pull-request'
         : rule.kind === 'connector'
           ? 'connector'
-          : 'webhook'
+          : rule.kind === 'checks'
+            ? 'check-failed'
+            : 'webhook'
     const prompt: RunPrompt = {
       prompt: webhookPrompt(
         routine.once ? waitPrompt(routine, null) : routine.prompt,
@@ -1414,7 +1483,11 @@ export class RoutineService {
     this.workspace.setAppState(promptKey(runId), prompt)
     this.workspace.setAppState(
       triggerKey(runId),
-      rule.kind === 'forge' || rule.kind === 'connector' ? rule.event : rule.kind,
+      rule.kind === 'forge' || rule.kind === 'connector'
+        ? rule.event
+        : rule.kind === 'checks'
+          ? 'check-failed'
+          : rule.kind,
     )
     // The event came first: the wait takes no more events and its deadline no longer applies.
     if (routine.once)
@@ -1546,6 +1619,79 @@ export class RoutineService {
       return record('duplicate', 'This item already started a run.')
     if (routine.state !== 'active') return record('paused', 'The routine is paused.')
     return this.queueFromDelivery(routine, request, base, 'started', now, base.excerpt)
+  }
+
+  // Failed CI runs. The host's look at each branch (`CheckTriggers`) finds them; what each one does is decided and
+  // logged here, the same way as a webhook request.
+
+  /** What a "Check failed" routine has handled; null when it has another rule. */
+  checksSeen(id: string): ChecksSeen | null {
+    return this.find(id)?.rule.kind === 'checks' ? (this.stored(id).checksSeen ?? null) : null
+  }
+  /** Records a run as handled, before it starts anything: a crash in between loses it rather than starting it twice. */
+  markChecksSeen(id: string, key: string): void {
+    const seen = this.checksSeen(id)
+    if (!seen || seen.runs.includes(key)) return
+    this.patchData(id, { checksSeen: { ...seen, runs: [...seen.runs, key].slice(-MAX_SEEN_RUNS) } })
+  }
+  /** How the routine's last look at CI went; written only when it changed, so a quiet look costs nothing. */
+  setCheckStatus(id: string, status: CheckTriggerStatus): void {
+    const current = this.stored(id).checkStatus
+    const { at: _was, ...before } = current ?? { at: 0 }
+    const { at: _now, ...after } = status
+    if (current && JSON.stringify(before) === JSON.stringify(after)) return
+    this.patchData(id, { checkStatus: status })
+    this.changed()
+  }
+  /** One failed run: logged like a webhook delivery and run, with its failing jobs and the end of their logs. */
+  checkFailed(routine: Routine, failure: CheckFailure, now = Date.now()): WebhookDelivery {
+    const { run } = failure
+    const key = `${failure.repo}#${run.id}`
+    const fields = {
+      repository: failure.repo,
+      host: CHECK_HOST_NAMES[failure.host],
+      branch: failure.branch,
+      run: run.name,
+      url: run.url,
+      commit: run.sha.slice(0, 12),
+      failedJobs: failure.failedJobs,
+    }
+    const logs = clipText(redactSecrets(failure.logs.join('\n\n')), CHECK_LOG_CHARS)
+    const text = [
+      JSON.stringify(fields, null, 2),
+      logs ? `\nEnd of the failed jobs’ logs:\n\n${logs}` : '\nNo log of the failed jobs could be read.',
+    ].join('\n')
+    const base = {
+      id: randomUUID(),
+      routineId: routine.id,
+      receivedAt: now,
+      summary: clipText(
+        `${failure.repo}@${failure.branch} · ${run.name}${failure.failedJobs.length ? ` · ${failure.failedJobs.join(', ')}` : ''}`,
+        200,
+      ),
+      runId: null,
+      excerpt: text,
+      replayKey: key,
+    }
+    const record = (outcome: WebhookDelivery['outcome'], detail: string) => this.record({ ...base, outcome, detail })
+    if (this.log(routine.id).some((entry) => entry.replayKey === key && entry.outcome !== 'filtered'))
+      return record('duplicate', 'This run already started a run.')
+    if (routine.state !== 'active') return record('paused', 'The routine is paused.')
+    return this.queueFromDelivery(routine, { headers: {}, body: fields }, base, 'started', now, text)
+  }
+  /** A run the CI host never ran: logged so the person sees why nothing started, and never run. */
+  checkSkipped(routine: Routine, repo: string, branch: string, runName: string, detail: string, now = Date.now()) {
+    return this.record({
+      id: randomUUID(),
+      routineId: routine.id,
+      receivedAt: now,
+      summary: clipText(`${repo}@${branch} · ${runName}`, 200),
+      runId: null,
+      excerpt: '',
+      replayKey: null,
+      outcome: 'filtered',
+      detail,
+    })
   }
 
   sendTest(id: string, now = Date.now()): WebhookDelivery {

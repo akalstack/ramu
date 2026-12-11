@@ -187,6 +187,7 @@ import { Markdown, MarkdownThumbnail, ReferenceBadge, ReferenceContext } from '.
 import { draftChip } from '@ramu/shared/chat/referenceChip'
 import { hasSentContext, sentContext, type SentReviewComment } from '@ramu/shared/chat/sentContext'
 import { terminalAttachmentLabel } from '@ramu/shared/chat/terminalContext'
+import { elementAttachmentLabel } from '@ramu/shared/chat/elementContext'
 import { composerDraft, type DraftChip } from '@ramu/shared/chat/composerDraft'
 import { fileLinkChecksFor, useOpenFile } from '../runtime/openFile'
 import {
@@ -2290,13 +2291,14 @@ export function UserBubble({
   )
 }
 
-/** Terminal output, artifacts and review comments a sent message carried, under its bubble as on the desktop. */
+/** Terminal output, picked elements, artifacts and review comments a sent message carried, under its bubble as on the desktop. */
 function SentContextChips({ raw, computer }: { raw: string; computer: string }) {
   const { c } = useTheme()
   const say = useSay()
   const router = useRouter()
   const context = useMemo(() => sentContext(raw), [raw])
   const [open, setOpen] = useState<number | null>(null)
+  const [openElement, setOpenElement] = useState<number | null>(null)
   if (!hasSentContext(context)) return null
   const where = (comment: SentReviewComment) => {
     if (comment.scope === 'file') return say('File')
@@ -2306,6 +2308,7 @@ function SentContextChips({ raw, computer }: { raw: string; computer: string }) 
     return say(many ? 'Lines {0}' : 'Line {0}', { 0: lines })
   }
   const shown = open === null ? null : context.terminal[open]
+  const shownElement = openElement === null ? null : context.elements[openElement]
   return (
     <View
       style={{ alignSelf: 'flex-end', maxWidth: '86%', gap: space.xs, alignItems: 'flex-end', marginTop: space.xs }}
@@ -2321,7 +2324,7 @@ function SentContextChips({ raw, computer }: { raw: string; computer: string }) 
           <T size={font.control}>{comment.text}</T>
         </View>
       ))}
-      {context.artifacts.length || context.terminal.length ? (
+      {context.artifacts.length || context.terminal.length || context.elements.length ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, justifyContent: 'flex-end' }}>
           {context.artifacts.map((item) => (
             <Chip
@@ -2350,12 +2353,43 @@ function SentContextChips({ raw, computer }: { raw: string; computer: string }) 
               }}
             />
           ))}
+          {context.elements.map((item, index) => (
+            <Chip
+              key={`element-${index}`}
+              small
+              icon={MousePointerClick}
+              label={elementAttachmentLabel(item)}
+              selected={openElement === index}
+              maxLabelWidth={220}
+              accessibilityHint={say('Shows the page element sent with this message')}
+              onPress={() => {
+                setOpenElement((current) => (current === index ? null : index))
+              }}
+            />
+          ))}
         </View>
       ) : null}
       {shown ? (
         <View style={{ backgroundColor: c.fill, borderRadius: radius.m, padding: space.s, alignSelf: 'stretch' }}>
           <T size={font.caption} style={{ fontFamily: font.mono }} numberOfLines={30} selectable>
             {shown.text}
+          </T>
+        </View>
+      ) : null}
+      {shownElement ? (
+        <View
+          style={{ backgroundColor: c.fill, borderRadius: radius.m, padding: space.s, gap: 2, alignSelf: 'stretch' }}
+        >
+          <T size={font.caption} tone="text2" numberOfLines={2} selectable>
+            {shownElement.component
+              ? `${shownElement.component.name}${shownElement.component.source ? ` · ${shownElement.component.source}` : ''}`
+              : shownElement.title || shownElement.url}
+          </T>
+          <T size={font.caption} style={{ fontFamily: font.mono }} numberOfLines={3} selectable>
+            {shownElement.selector}
+          </T>
+          <T size={font.caption} style={{ fontFamily: font.mono }} tone="text2" numberOfLines={20} selectable>
+            {shownElement.html}
           </T>
         </View>
       ) : null}

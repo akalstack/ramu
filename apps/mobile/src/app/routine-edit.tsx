@@ -43,6 +43,7 @@ import {
 import { applyPreset, asksWhichTimes, untimedRule } from '@ramu/shared/routineTriggers'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
 import { WebhookSetup } from '../components/RoutineTriggerSetup'
+import { CheckRuleFields } from '../components/CheckRuleFields'
 
 const UNITS = [
   { key: 'minutes', label: 'min', factor: 1 },
@@ -372,7 +373,7 @@ export default function RoutineEdit() {
               <WebhookSetup computer={ownerId} routine={existing} />
             </View>
           ) : null
-        ) : rule.kind === 'connector' || rule.kind === 'timing' ? (
+        ) : rule.kind === 'connector' || rule.kind === 'timing' || rule.kind === 'checks' ? (
           <Field label={t.repeat}>
             <T tone="text2">{describeRule(rule, lang, input.timezone, say)}</T>
             <Button
@@ -396,6 +397,16 @@ export default function RoutineEdit() {
           <TriggerPresetsField
             states={triggerStates}
             onUse={(preset) => setInput((current) => applyPreset(current, preset))}
+          />
+        ) : null}
+        {rule.kind === 'checks' && input.projectId !== NO_PROJECT ? (
+          <CheckRuleFields
+            computerId={computerId}
+            online={online && !viewOnly}
+            projectId={input.projectId}
+            rule={rule}
+            onRule={(next) => patch({ rule: next })}
+            status={existing?.rule.kind === 'checks' && computerId === ownerId ? existing.checkStatus : undefined}
           />
         ) : null}
         {rule.kind === 'connector' ? (

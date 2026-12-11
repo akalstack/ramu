@@ -17,9 +17,9 @@ export interface CiJob {
 
 export type StallReason = 'no-runner' | 'queued' | 'system'
 
-/** The host's own words for a job no runner ran: GitHub's annotations and GitLab's failure reasons. */
+/** The host's own words for a job no runner ran: GitHub's annotations, GitLab's failure reasons and Azure's issues. */
 const HOST_TROUBLE =
-  /not acquired by runner|lost communication with the server|runner has received a shutdown signal|no runner|could not find any runner|runner_system_failure|runner_unsupported|scheduler_failure|stuck_or_timeout_failure|data_integrity_failure|api_failure|internal server error|service unavailable/i
+  /not acquired by runner|no agent found in pool|could not find any agent|lost communication with the agent|lost communication with the server|runner has received a shutdown signal|no runner|could not find any runner|runner_system_failure|runner_unsupported|scheduler_failure|stuck_or_timeout_failure|data_integrity_failure|api_failure|internal server error|service unavailable/i
 
 /** How long a job may wait in the host's queue before Deliver calls it an outage rather than a busy queue. */
 export const CI_QUEUE_LIMIT = 15 * 60_000

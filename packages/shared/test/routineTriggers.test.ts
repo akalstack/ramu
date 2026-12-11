@@ -38,6 +38,7 @@ describe('trigger presets', () => {
     expect(TRIGGER_PRESETS.map((entry) => [entry.id, entry.needs])).toEqual([
       ['issue-assigned', 'issues'],
       ['review-requested', 'github'],
+      ['check-failed', null],
       ['nightly-dependency-check', null],
       ['new-mail', 'mail'],
       ['before-meeting', 'calendar'],
@@ -46,6 +47,7 @@ describe('trigger presets', () => {
       ['pagerduty-incident', null],
     ])
     expect(preset('sentry-error').rule).toMatchObject({ kind: 'webhook', source: 'sentry' })
+    expect(preset('check-failed').rule).toEqual({ kind: 'checks', targets: [], myPullRequests: true })
     expect(preset('pagerduty-incident').rule).toMatchObject({
       kind: 'webhook',
       signature: { header: 'x-pagerduty-signature', prefix: 'v1=' },
