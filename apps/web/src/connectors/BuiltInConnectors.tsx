@@ -1,12 +1,7 @@
 import { ContentSkeleton } from '@/components/content-skeleton'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, RefreshCw, Server } from '@/icons'
-import {
-  connectorWaitsForKey,
-  type BuiltInConnector,
-  type ConnectorListing,
-  type InstalledConnector,
-} from '@ramu/shared/builtInConnectors'
+import { connectorWaitsForKey, type ConnectorListing, type InstalledConnector } from '@ramu/shared/builtInConnectors'
 import { Button } from '@/components/desktop-button'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
@@ -28,6 +23,7 @@ import {
 } from './parts'
 import { openToolSettings } from './openToolSettings'
 import { mcpLogins } from './toolSync'
+import { TrustBadge } from '../plugins/TrustBadge'
 
 const words = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean)
 const matches = (text: string, query: string) => words(query).every((word) => text.toLowerCase().includes(word))
@@ -50,7 +46,7 @@ export function BuiltInConnectors({
    * A connector asked for from elsewhere, such as Work → Issues, added if it is not yet and opened on its sign-in. A new
    * object each time, so asking for the same one again opens it again.
    */
-  add?: { name: BuiltInConnector } | null
+  add?: { name: string } | null
 }) {
   useLanguage()
   const { invoke } = useHost()
@@ -142,7 +138,7 @@ export function BuiltInConnectors({
     nextStep(connector)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the list each save reloads
   }, [installed, following])
-  const signIn = (name: BuiltInConnector) =>
+  const signIn = (name: string) =>
     void act(`listing:${name}`, async () => {
       const connector = await invoke('connectors.add', name)
       load()
@@ -186,7 +182,13 @@ export function BuiltInConnectors({
       title={connector.label}
       subtitle={connector.description}
       muted={!connector.enabled}
-      badge={!connector.enabled ? <Badge variant="outline">{t('Off')}</Badge> : undefined}
+      badge={
+        !connector.enabled ? (
+          <Badge variant="outline">{t('Off')}</Badge>
+        ) : connector.plugin ? (
+          <TrustBadge trust={connector.plugin.trust} />
+        ) : undefined
+      }
       onOpen={() => setOpenId(connector.id)}
       action={
         finish ? (
@@ -230,36 +232,43 @@ export function BuiltInConnectors({
           ) : !query && available.length ? null : (
             <Quiet>{query ? t('No service matches.') : t('None signed in yet. Pick one below.')}</Quiet>
           )}
-          {available.length > 0 && (
-            <>
-              <SectionTitle title={t('Built into Ramu')} help={t('Sign in; there is nothing to install.')} />
-              <ExtensionGrid label={t('Built into Ramu')}>
-                {available.map((listing) => (
-                  <ExtensionItem
-                    key={listing.name}
-                    name={listing.name}
-                    title={listing.label}
-                    subtitle={listing.description}
-                    onOpen={() => setLooking(listing)}
-                    action={
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        aria-label={t('Sign in to {name}', { name: listing.label })}
-                        disabled={busy !== null}
-                        onClick={() => signIn(listing.name)}
-                      >
-                        {busy === `listing:${listing.name}` && (
-                          <RefreshCw size={13} className="animate-spin" aria-hidden />
-                        )}
-                        {t('Sign in')}
-                      </Button>
-                    }
-                  />
-                ))}
-              </ExtensionGrid>
-            </>
-          )}
+          {[
+            { id: 'ramu', title: t('Built into Ramu'), help: t('Sign in; there is nothing to install.') },
+            { id: 'plugins', title: t('From plugins'), help: t('Added by plugins you installed in Browse.') },
+          ].map((group) => {
+            const listed = available.filter((listing) => (group.id === 'plugins') === !!listing.plugin)
+            return listed.length ? (
+              <div key={group.id} className="contents">
+                <SectionTitle title={group.title} help={group.help} />
+                <ExtensionGrid label={group.title}>
+                  {listed.map((listing) => (
+                    <ExtensionItem
+                      key={listing.name}
+                      name={listing.name}
+                      title={listing.label}
+                      subtitle={listing.description}
+                      badge={listing.plugin ? <TrustBadge trust={listing.plugin.trust} /> : undefined}
+                      onOpen={() => setLooking(listing)}
+                      action={
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          aria-label={t('Sign in to {name}', { name: listing.label })}
+                          disabled={busy !== null}
+                          onClick={() => signIn(listing.name)}
+                        >
+                          {busy === `listing:${listing.name}` && (
+                            <RefreshCw size={13} className="animate-spin" aria-hidden />
+                          )}
+                          {t('Sign in')}
+                        </Button>
+                      }
+                    />
+                  ))}
+                </ExtensionGrid>
+              </div>
+            ) : null
+          })}
         </>
       )}
       {looking && (
@@ -267,7 +276,8 @@ export function BuiltInConnectors({
           name={looking.name}
           title={looking.label}
           description={looking.description}
-          facts={[]}
+          badges={looking.plugin ? <TrustBadge trust={looking.plugin.trust} /> : undefined}
+          facts={looking.plugin ? [{ label: t('Plugin'), value: looking.plugin.name }] : []}
           actionLabel={t('Sign in')}
           onAction={() => {
             setLooking(null)
@@ -366,8 +376,17 @@ function ConnectorDetail({
           <ExtensionIcon name={connector.name} size={44} />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <p className="m-0 text-control text-muted-foreground">{connector.description}</p>
-            <div>
-              <Badge variant="outline">{t('Built into Ramu')}</Badge>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {connector.plugin ? (
+                <>
+                  <TrustBadge trust={connector.plugin.trust} />
+                  <span className="text-caption text-muted-foreground">
+                    {t('From plugin {name}', { name: connector.plugin.name })}
+                  </span>
+                </>
+              ) : (
+                <Badge variant="outline">{t('Built into Ramu')}</Badge>
+              )}
             </div>
           </div>
         </div>

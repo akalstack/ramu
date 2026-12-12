@@ -345,15 +345,20 @@ export class LearningService {
   /** The projects sharing a project's identity, for past-conversation search across projects. */
   sameIdentity: (projectId: string) => string[] | null = () => null
 
+  /** Whether a skill reaches a project: one from a plugin turned off there does not. */
+  skillReaches: (skillId: string, projectId: string | null) => boolean = () => true
+
   /** A skill kept to chosen chat apps reaches only their threads; any other follows its project as before. */
   private scoped(projectId: string | null, channelId: string | null = null) {
     const identity = this.identityOf(projectId)
     return this.skills().filter((skill) =>
-      skill.channels
-        ? channelId !== null && skill.channels.includes(channelId)
-        : skill.projectId === null ||
-          skill.projectId === projectId ||
-          (identity !== null && skill.projectId === `identity:${identity}`),
+      !this.skillReaches(skill.id, projectId)
+        ? false
+        : skill.channels
+          ? channelId !== null && skill.channels.includes(channelId)
+          : skill.projectId === null ||
+            skill.projectId === projectId ||
+            (identity !== null && skill.projectId === `identity:${identity}`),
     )
   }
   private usable(skill: ManagedSkill) {

@@ -1,6 +1,6 @@
 import type { ChecksProposal } from '../checkSetup'
 import { PRE_LAND_REVIEW, findingLine, reviewCost } from '@ramu/shared/landingReview'
-import type { DeliveryEntry, DeliveryRequester, DeliverySkip, DeliveryThread } from '../ship'
+import type { DeliveryEntry, DeliveryRequester, DeliverySkip, DeliveryThread, DeployState } from '../ship'
 import type { AgentEvent } from '../types/agent'
 
 export type DeliveryEvent = Extract<AgentEvent, { kind: 'delivery' }>
@@ -104,6 +104,8 @@ export interface DeliveryLine {
   links?: DeliveryThread[]
   /** What the step cost, such as a pre-land review's model call: shown where the duration is. */
   cost?: string
+  /** A deploy stage's place in `deliver.after` and where it stands, so its card offers that stage's controls. */
+  deploy?: { stage: number; state: DeployState; logs?: string }
 }
 
 const REQUESTED: Record<DeliveryRequester, string> = {
@@ -206,9 +208,9 @@ type Draft = Omit<DeliveryLine, 'state' | 'at' | 'step'> & { state?: DeliveryLin
  * between the steps without ending the one under way.
  */
 export function deliveryLines(given: readonly DeliveryEntry[]): DeliveryLine[] {
-  const entries = joinReview(joinLatest(joinLatest(joinCi(given), 'main-ci'), 'merge-queue'))
+  const entries = joinDeploys(joinReview(joinLatest(joinLatest(joinCi(given), 'main-ci'), 'merge-queue')))
   const lines: DeliveryLine[] = []
-  const steps = entries.filter((entry) => !ASIDES.has(entry.step))
+  const steps = entries.filter((entry) => !ASIDES.has(entry.step) && entry.step !== 'deploy')
   const current = steps.at(-1)
   const running =
     !!current &&
@@ -222,6 +224,18 @@ export function deliveryLines(given: readonly DeliveryEntry[]): DeliveryLine[] {
       return
     if (entry.step === 'ci' && next?.step === 'check' && isCi(next.command)) return
     if (entry.step === 'landing' && next?.step === 'landed') return
+    // A deploy stage is live by its own state, after the landing ended the rest of the delivery.
+    if (entry.step === 'deploy') {
+      const draft = deployLine(entry)
+      lines.push({
+        ...draft,
+        state: draft.state ?? (DEPLOY_LIVE.has(entry.state) ? 'live' : 'done'),
+        at: entry.at,
+        step: entry.step,
+        deploy: { stage: entry.stage, state: entry.state, ...(entry.logs ? { logs: entry.logs } : {}) },
+      })
+      return
+    }
     // The review runs beside the checks, so it stays live in its place while the checks go on below it.
     const live = (running && entry === current) || (running && entry.step === 'review' && entry.state === 'running')
     const started = entry.step === 'check' ? (startOf(entries, index) ?? entry.at) : entry.at
@@ -278,6 +292,100 @@ const TIMED = new Set<DeliveryEntry['step']>([
   'reverting',
   'merge-queue',
 ])
+
+/** States of a deploy stage that are under way, or wait on the person. */
+const DEPLOY_LIVE = new Set<DeployState>(['approval', 'deploying', 'checking', 'rolling-back'])
+
+/** Each deploy stage reads as one line at its first notice, saying its newest state. */
+function joinDeploys(entries: readonly DeliveryEntry[]): DeliveryEntry[] {
+  const joined: DeliveryEntry[] = []
+  const stages = new Map<number, Extract<DeliveryEntry, { step: 'deploy' }>>()
+  for (const entry of entries) {
+    if (entry.step !== 'deploy') {
+      joined.push(entry)
+      continue
+    }
+    const line = stages.get(entry.stage)
+    if (!line) {
+      const first = { ...entry }
+      stages.set(entry.stage, first)
+      joined.push(first)
+      continue
+    }
+    // A new attempt starts its clock again; a notice without an address keeps the one already known.
+    const restarted = entry.state === 'deploying' && line.state !== 'deploying'
+    Object.assign(line, {
+      ...entry,
+      at: restarted ? entry.at : line.at,
+      url: entry.url ?? (entry.state === 'deploying' ? undefined : line.url),
+      logs: entry.logs ?? line.logs,
+      output: entry.output ?? (entry.state === 'deploying' ? undefined : line.output),
+      error: entry.error,
+    })
+  }
+  return joined
+}
+
+const deployWhere = (entry: Extract<DeliveryEntry, { step: 'deploy' }>) => ({
+  0: entry.env,
+  1: entry.label ?? entry.target,
+})
+
+function deployLine(entry: Extract<DeliveryEntry, { step: 'deploy' }>): Draft {
+  const values = deployWhere(entry)
+  const url = entry.url ? { url: entry.url, urlLabel: 'Open' } : {}
+  const output = entry.output ? { output: entry.output } : {}
+  switch (entry.state) {
+    case 'waiting':
+      return { label: 'Deploys to {0} on {1} next', values, state: 'done' }
+    case 'approval':
+      return { label: 'Ready to deploy to {0} on {1}', values }
+    case 'deploying':
+      return { label: 'Deploying to {0} on {1}', values, ...output }
+    case 'checking':
+      return { label: 'Checking {0} answers', values, ...url, ...output }
+    case 'live':
+      return { label: 'Live on {0}', values, ...url, ...output }
+    case 'failed':
+      return {
+        label: 'Deploying to {0} on {1} failed',
+        values,
+        state: 'failed',
+        ...(entry.error ? { detail: entry.error } : {}),
+        ...url,
+        ...output,
+      }
+    case 'rolling-back':
+      return { label: 'Rolling back {0}', values, ...output }
+    case 'rolled-back':
+      return { label: 'Rolled back {0}', values, state: 'warning', ...output }
+    case 'skipped':
+      return { label: 'Skipped deploying to {0}', values, state: 'warning' }
+  }
+}
+
+/**
+ * Where a delivery's deploy stages stand, for the card's title: one under way or waiting on the person, the last one
+ * live, one failed, or null before any stage (or without `deliver.after`).
+ */
+export function deployPhase(entries: readonly DeliveryEntry[]): 'deploying' | 'approval' | 'live' | 'failed' | null {
+  const stages = joinDeploys(entries).filter(
+    (entry): entry is Extract<DeliveryEntry, { step: 'deploy' }> => entry.step === 'deploy',
+  )
+  if (!stages.length) return null
+  if (stages.some((stage) => stage.state === 'failed')) return 'failed'
+  if (stages.some((stage) => stage.state === 'approval')) return 'approval'
+  if (stages.some((stage) => DEPLOY_LIVE.has(stage.state) || stage.state === 'waiting')) return 'deploying'
+  return stages.some((stage) => stage.state === 'live') ? 'live' : null
+}
+
+/** English titles for a delivery whose deploy stages are what it does now. */
+export const DEPLOY_TITLES: Record<NonNullable<ReturnType<typeof deployPhase>>, string> = {
+  deploying: 'Deploying',
+  approval: 'Ready to deploy',
+  live: 'Live',
+  failed: 'Deploy failed',
+}
 
 /** A later notice of the same wait for CI, such as its run's address, joins the first one. */
 function joinCi(entries: readonly DeliveryEntry[]): DeliveryEntry[] {
@@ -634,6 +742,8 @@ function lineOf(entry: DeliveryEntry, live: boolean): Draft | null {
       return { label: 'Could not land', state: 'failed', detail: entry.reason }
     case 'done':
       return { label: 'Moved to Done' }
+    case 'deploy':
+      return deployLine(entry)
     case 'checks-missing':
       return {
         label: 'This project has no checks to run before landing',

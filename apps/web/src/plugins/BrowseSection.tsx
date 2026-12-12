@@ -1,0 +1,392 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { RefreshCw, X } from '@/icons'
+import { serverAddress, RECOMMENDED_MCP_SERVERS } from '@ramu/shared/mcpCatalog'
+import {
+  CATEGORY_LABEL,
+  PLUGIN_CATEGORIES,
+  type InstalledPlugin,
+  type PluginCategory,
+  type PluginListing,
+  type PluginReview,
+} from '@ramu/shared/plugins'
+import type { ConnectorListing, InstalledConnector } from '@ramu/shared/builtInConnectors'
+import type { DirectorySkill, ManagedSkill, Project } from '@ramu/shared/types'
+import { ContentSkeleton } from '@/components/content-skeleton'
+import { Button } from '@/components/desktop-button'
+import { Badge } from '@/components/ui/badge'
+import { ChipMenu } from '@/components/chip-menu'
+import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
+import { useHost } from '../workspace/HostProvider'
+import { useHostRuntime } from '../workspace/workspace'
+import { errorText } from '../lib/errors'
+import { t, useLanguage } from '../i18n'
+import { ExtensionGrid, ExtensionItem, Quiet, SectionTitle, ToolSettingsHeader } from '../connectors/parts'
+import {
+  addConnector,
+  addRecommendedServer,
+  openToolSettings,
+  reviewSkillInstall,
+  type ToolSettingsSection,
+} from '../connectors/openToolSettings'
+import {
+  BROWSE_KIND_LABEL,
+  BROWSE_KINDS,
+  browseCounts,
+  browseItems,
+  filterBrowse,
+  type BrowseItem,
+  type BrowseKind,
+} from './browseCatalog'
+import { PluginDetail } from './PluginDetail'
+import { PluginReviewDialog } from './PluginReviewDialog'
+import { TrustBadge } from './TrustBadge'
+
+type Suggestion = PluginListing & { file: string; projectId: string; projectName: string }
+
+/**
+ * Customize → Browse: one catalogue of what agents can be given (plugins, connectors, MCP servers and skills) with one
+ * search, kinds and categories. Plugins install here through their permission screen; the rest open their own section's
+ * add flow, so each thing is added the one way it always is.
+ */
+export function BrowseSection({
+  plugin: asked,
+  onOpen,
+}: {
+  /** A plugin a link asked for: its details when installed, else its permission screen. */
+  plugin: string | null
+  onOpen: (section: ToolSettingsSection) => void
+}) {
+  useLanguage()
+  const { invoke } = useHost()
+  const { on } = useHostRuntime()
+  const [query, setQuery] = useState('')
+  const [kind, setKind] = useState<BrowseKind>('all')
+  const [category, setCategory] = useState<PluginCategory | 'all'>('all')
+  const [listings, setListings] = useState<PluginListing[] | null>(null)
+  const [installed, setInstalled] = useState<InstalledPlugin[]>([])
+  const [connectors, setConnectors] = useState<ConnectorListing[]>([])
+  const [addedConnectors, setAddedConnectors] = useState<InstalledConnector[]>([])
+  const [servers, setServers] = useState<Map<string, string>>(new Map())
+  const [skills, setSkills] = useState<DirectorySkill[]>([])
+  const [ownSkills, setOwnSkills] = useState<ManagedSkill[]>([])
+  const [projects, setProjects] = useState<Project[]>([])
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [review, setReview] = useState<PluginReview | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
+  const fail = (reason: unknown) => setError(errorText(reason))
+  const load = useCallback(
+    (fresh = false) => {
+      void invoke('plugins.listings', fresh).then(setListings, (reason) => {
+        setListings([])
+        setError(errorText(reason))
+      })
+      void invoke('plugins.installed').then(setInstalled, () => {})
+      void invoke('connectors.available').then(setConnectors, () => {})
+      void invoke('connectors.list').then(setAddedConnectors, () => {})
+      void invoke('mcpConnectors.status').then(
+        (status) =>
+          setServers(
+            new Map(
+              status.connections.flatMap((entry) =>
+                entry.connection.transport.type === 'http'
+                  ? [[serverAddress(entry.connection.transport.url), entry.connection.id] as const]
+                  : [],
+              ),
+            ),
+          ),
+        () => {},
+      )
+      void invoke('learning.get').then(
+        (snapshot) => setOwnSkills(snapshot.skills),
+        () => {},
+      )
+    },
+    [invoke],
+  )
+  useEffect(() => {
+    load()
+    void invoke('skills.popular').then(setSkills, () => {})
+    void invoke('projects.list').then(
+      async (list) => {
+        setProjects(list)
+        // Offered once per project and plugin: the host remembers each dismissal and each offer it made.
+        const found = await Promise.all(
+          list.slice(0, 12).map((project) =>
+            invoke('plugins.suggestions', project.id).then(
+              (entries) => entries.map((entry) => ({ ...entry, projectId: project.id, projectName: project.name })),
+              () => [] as Suggestion[],
+            ),
+          ),
+        )
+        setSuggestions(found.flat())
+      },
+      () => {},
+    )
+    return on('connectors:changed', () => load())
+  }, [invoke, load, on])
+  const items = useMemo(
+    () =>
+      browseItems({
+        plugins: listings ?? [],
+        connectors,
+        installedConnectors: addedConnectors,
+        servers: RECOMMENDED_MCP_SERVERS,
+        serverAddresses: new Map(
+          RECOMMENDED_MCP_SERVERS.flatMap((server) => {
+            const id = servers.get(serverAddress(server.url))
+            return id ? [[server.url, id] as const] : []
+          }),
+        ),
+        skills,
+        installedSkills: new Map(ownSkills.map((skill) => [skill.name, skill.id])),
+      }),
+    [listings, connectors, addedConnectors, servers, skills, ownSkills],
+  )
+  const shown = filterBrowse(items, { query, kind, category })
+  const counts = browseCounts(items, { query, category })
+  const startInstall = (name: string) => {
+    setBusy(`install:${name}`)
+    setError(null)
+    invoke('plugins.review', name).then(
+      (next) => {
+        setBusy(null)
+        setReview(next)
+      },
+      (reason) => {
+        setBusy(null)
+        fail(reason)
+      },
+    )
+  }
+  const answered = useRef<string | null>(null)
+  useEffect(() => {
+    if (!asked || listings === null || answered.current === asked) return
+    answered.current = asked
+    const have = installed.find((entry) => entry.name === asked)
+    if (have) setOpenId(have.id)
+    else startInstall(asked)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- answers each link once, after the lists are read
+  }, [asked, listings, installed])
+  const openItem = (item: BrowseItem) => {
+    if (item.kind === 'plugin') {
+      const have = installed.find((entry) => entry.name === item.name)
+      if (have) setOpenId(have.id)
+      else if (!item.refusal) startInstall(item.name)
+      return
+    }
+    if (item.kind === 'connector') {
+      if (item.openId) openToolSettings('connectors', item.openId)
+      else addConnector(item.name)
+    } else if (item.kind === 'mcp') {
+      if (item.openId) openToolSettings('mcp', item.openId)
+      else addRecommendedServer(item.name)
+    } else if (item.openId) openToolSettings('skills', item.openId)
+    else if (item.source) reviewSkillInstall(item.source.repo, item.source.skill)
+    onOpen(item.kind === 'skill' ? 'skills' : item.kind === 'mcp' ? 'mcp' : 'connectors')
+  }
+  const dismiss = (entry: Suggestion) => {
+    setSuggestions((list) => list.filter((other) => other !== entry))
+    void invoke('plugins.dismissSuggestion', entry.projectId, entry.name).catch(() => {})
+  }
+  const openPlugin = installed.find((entry) => entry.id === openId) ?? null
+  const kindLabel = (item: BrowseItem) =>
+    item.kind === 'plugin'
+      ? t('Plugin')
+      : item.kind === 'connector'
+        ? t('Connector')
+        : item.kind === 'mcp'
+          ? t('MCP server')
+          : t('Skill')
+  return (
+    <div className="flex flex-col">
+      <ToolSettingsHeader
+        title={t('Browse')}
+        description={t(
+          'Plugins, connectors, MCP servers and skills in one place. Install once and choose where each applies.',
+        )}
+        query={query}
+        onQuery={setQuery}
+        placeholder={t('Search plugins, connectors, servers and skills')}
+        actions={
+          <>
+            <ChipMenu
+              label={t('Category')}
+              value={category}
+              options={[
+                { value: 'all', label: t('Every category') },
+                ...PLUGIN_CATEGORIES.map((value) => ({ value, label: t(CATEGORY_LABEL[value]) })),
+              ]}
+              onChange={(value) => setCategory(value as PluginCategory | 'all')}
+            />
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={t('Check for updates')}
+              title={t('Check for updates')}
+              disabled={busy !== null}
+              onClick={() => {
+                setBusy('refresh')
+                load(true)
+                invoke('plugins.checkUpdates').then(
+                  (list) => {
+                    setInstalled(list)
+                    setBusy(null)
+                  },
+                  (reason) => {
+                    setBusy(null)
+                    fail(reason)
+                  },
+                )
+              }}
+            >
+              <RefreshCw size={13} className={busy === 'refresh' ? 'animate-spin' : undefined} aria-hidden />
+            </Button>
+          </>
+        }
+      />
+      <ChoiceChips
+        size="sm"
+        aria-label={t('Kind')}
+        value={[kind]}
+        onValueChange={(values) => values[0] && setKind(values[0] as BrowseKind)}
+      >
+        {BROWSE_KINDS.map((value) => (
+          <ChoiceChip key={value} value={value}>
+            {t(BROWSE_KIND_LABEL[value])}
+            <span className="ml-1 text-muted-foreground tabular-nums">{counts[value]}</span>
+          </ChoiceChip>
+        ))}
+      </ChoiceChips>
+      {error && <Quiet alert>{error}</Quiet>}
+      {suggestions.length > 0 && !query && (
+        <>
+          <SectionTitle title={t('Suggested for your projects')} />
+          <ExtensionGrid label={t('Suggested for your projects')}>
+            {suggestions.map((entry) => (
+              <ExtensionItem
+                key={`${entry.projectId}:${entry.name}`}
+                name={entry.name}
+                subtitle={t('{project} has {file}', { project: entry.projectName, file: entry.file })}
+                badge={<TrustBadge trust={entry.trust} />}
+                onOpen={() => startInstall(entry.name)}
+                action={
+                  <>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy !== null}
+                      onClick={() => startInstall(entry.name)}
+                    >
+                      {t('Review')}
+                    </Button>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={t('Dismiss {name}', { name: entry.name })}
+                      title={t('Dismiss')}
+                      onClick={() => dismiss(entry)}
+                    >
+                      <X size={13} aria-hidden />
+                    </Button>
+                  </>
+                }
+              />
+            ))}
+          </ExtensionGrid>
+        </>
+      )}
+      {installed.length > 0 && !query && kind !== 'connector' && kind !== 'mcp' && kind !== 'skill' && (
+        <>
+          <SectionTitle title={t('Installed plugins')} count={installed.length} />
+          <ExtensionGrid label={t('Installed plugins')}>
+            {installed.map((entry) => (
+              <ExtensionItem
+                key={entry.id}
+                name={entry.name}
+                subtitle={entry.description}
+                muted={!entry.enabled}
+                selected={entry.id === openId}
+                badge={
+                  <span className="flex items-center gap-1.5">
+                    {entry.update && <Badge variant="secondary">{t('Update')}</Badge>}
+                    {!entry.enabled && <Badge variant="outline">{t('Off')}</Badge>}
+                    <TrustBadge trust={entry.trust} />
+                  </span>
+                }
+                onOpen={() => setOpenId(entry.id)}
+              />
+            ))}
+          </ExtensionGrid>
+        </>
+      )}
+      <SectionTitle title={query ? t('Results') : t('Catalogue')} count={shown.length} />
+      {listings === null ? (
+        <ContentSkeleton rows={4} label={t('Loading the catalogue…')} />
+      ) : shown.length === 0 ? (
+        <Quiet>{query ? t('Nothing matches.') : t('Nothing in this category yet.')}</Quiet>
+      ) : (
+        <ExtensionGrid label={t('Catalogue')}>
+          {shown.map((item) => (
+            <ExtensionItem
+              key={item.key}
+              name={item.name}
+              // A plugin's name reads as words, as its suggestion and details show it.
+              title={item.kind === 'plugin' ? undefined : item.title}
+              subtitle={item.refusal ?? item.description}
+              muted={!!item.refusal}
+              badge={
+                <span className="flex items-center gap-1.5">
+                  <span className="text-caption text-muted-foreground">{kindLabel(item)}</span>
+                  {item.trust && <TrustBadge trust={item.trust} />}
+                </span>
+              }
+              onOpen={() => openItem(item)}
+              action={
+                item.installed ? (
+                  <Badge variant="outline">{t('Installed')}</Badge>
+                ) : item.refusal ? undefined : (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy !== null}
+                    aria-label={t('Install {name}', { name: item.title })}
+                    onClick={() => openItem(item)}
+                  >
+                    {busy === `install:${item.name}` && <RefreshCw size={13} className="animate-spin" aria-hidden />}
+                    {item.kind === 'connector' ? t('Sign in') : item.kind === 'mcp' ? t('Add') : t('Install')}
+                  </Button>
+                )
+              }
+            />
+          ))}
+        </ExtensionGrid>
+      )}
+      {review && (
+        <PluginReviewDialog
+          review={review}
+          onCancel={() => setReview(null)}
+          onDone={(plugin) => {
+            setReview(null)
+            setSuggestions((list) => list.filter((entry) => entry.name !== plugin.name))
+            load()
+            setOpenId(plugin.id)
+          }}
+        />
+      )}
+      {openPlugin && !review && (
+        <PluginDetail
+          plugin={openPlugin}
+          projects={projects}
+          onReview={setReview}
+          onClose={() => setOpenId(null)}
+          onChanged={(next) => {
+            if (!next) setOpenId(null)
+            load()
+          }}
+        />
+      )}
+    </div>
+  )
+}

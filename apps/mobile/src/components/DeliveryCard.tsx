@@ -1,11 +1,31 @@
 import { useEffect, useRef, useState } from 'react'
-import { Linking, View } from 'react-native'
+import { Alert, Linking, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { DELIVERY_TITLES, checksStage, deliveryLines, deliveryOutcome } from '@ramu/shared/chat/deliveryTimeline'
+import {
+  DELIVERY_TITLES,
+  DEPLOY_TITLES,
+  checksStage,
+  deliveryLines,
+  deliveryOutcome,
+  deployPhase,
+  type DeliveryLine,
+} from '@ramu/shared/chat/deliveryTimeline'
 import type { DeliveryEntry } from '@ramu/shared/ship'
-import type { DeliveryAction } from '@ramu/shared/ship'
+import type { DeliveryAction, DeployControl } from '@ramu/shared/ship'
 import { PRE_LAND_REVIEW_TITLE } from '@ramu/shared/landingReview'
-import { Check, CircleX, ExternalLink, FileDiff, GitMerge, RotateCcw, Square, TriangleAlert, Wrench } from '../icons'
+import {
+  Check,
+  CirclePause,
+  CircleX,
+  ExternalLink,
+  FileDiff,
+  GitMerge,
+  RotateCcw,
+  Square,
+  TriangleAlert,
+  Undo2,
+  Wrench,
+} from '../icons'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { useSay } from '../i18n'
@@ -41,6 +61,12 @@ export function DeliveryCard({
   const outcome = deliveryOutcome(entries)
   const failed = outcome === 'returned' || outcome === 'failed' || outcome === 'blocked'
   const checks = checksStage(entries)
+  // Once landed, its deploy stages are what the card is doing, as on the desktop.
+  const deploying = outcome === 'landed' ? deployPhase(entries) : null
+  const title = deploying ? DEPLOY_TITLES[deploying] : DELIVERY_TITLES[outcome]
+  const lines = deliveryLines(entries)
+  // Only the newest live stage can be rolled back, as on the desktop.
+  const lastLive = lines.findLastIndex((line) => line.deploy?.state === 'live')
   const act = (action: DeliveryAction) => {
     if (!computerId || !taskId) return
     setBusy(true)
@@ -62,15 +88,17 @@ export function DeliveryCard({
       }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <GitMerge size={14} color={failed ? c.bad : c.text2} />
-        <T size={font.caption} weight="600" tone={failed ? 'bad' : 'text2'}>
-          {say(DELIVERY_TITLES[outcome])}
+        <GitMerge size={14} color={failed || deploying === 'failed' ? c.bad : c.text2} />
+        <T size={font.caption} weight="600" tone={failed || deploying === 'failed' ? 'bad' : 'text2'}>
+          {say(title)}
         </T>
       </View>
-      {deliveryLines(entries).map((line, index) => (
+      {lines.map((line, index) => (
         <View key={index} style={{ gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-            {line.state === 'live' ? (
+            {line.deploy?.state === 'approval' ? (
+              <CirclePause size={13} color={c.text} />
+            ) : line.state === 'live' ? (
               <Spinner size={13} color={c.text} />
             ) : line.state === 'failed' ? (
               <CircleX size={13} color={c.bad} />
@@ -113,6 +141,14 @@ export function DeliveryCard({
               </T>
             ) : null}
           </View>
+          {line.deploy && computerId && taskId ? (
+            <DeployButtons
+              line={line}
+              busy={busy}
+              canRollBack={index === lastLive}
+              onDeploy={(control) => act({ action: 'deploy', stage: line.deploy!.stage, do: control })}
+            />
+          ) : null}
           {line.links?.length && computerId ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, marginLeft: 13 + space.s }}>
               {line.links.map((link) => (
@@ -253,4 +289,79 @@ function ReviewSwitch({ hostId, projectId }: { hostId: string; projectId: string
       />
     </View>
   )
+}
+
+/** A deploy stage's controls on the phone: approve production, fix or retry a failure, roll back a live one. */
+function DeployButtons({
+  line,
+  busy,
+  canRollBack,
+  onDeploy,
+}: {
+  line: DeliveryLine
+  busy: boolean
+  canRollBack: boolean
+  onDeploy: (control: DeployControl) => void
+}) {
+  const say = useSay()
+  const state = line.deploy?.state
+  const row = { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: space.s, marginLeft: 13 + space.s }
+  const logs = line.deploy?.logs
+  const log = logs ? (
+    <Button
+      size="sm"
+      kind="ghost"
+      icon={ExternalLink}
+      title={say('Provider log')}
+      onPress={() => void Linking.openURL(logs).catch(() => showError(say('Could not open {0}', { 0: logs })))}
+    />
+  ) : null
+  if (state === 'approval')
+    return (
+      <View style={row}>
+        <Button size="sm" title={say('Deploy')} busy={busy} onPress={() => onDeploy('approve')} />
+        <Button size="sm" kind="ghost" title={say('Skip')} disabled={busy} onPress={() => onDeploy('skip')} />
+      </View>
+    )
+  if (state === 'failed')
+    return (
+      <View style={row}>
+        <Button size="sm" icon={Wrench} title={say('Fix with agent')} busy={busy} onPress={() => onDeploy('fix')} />
+        <Button
+          size="sm"
+          kind="secondary"
+          icon={RotateCcw}
+          title={say('Retry')}
+          disabled={busy}
+          onPress={() => onDeploy('retry')}
+        />
+        {log}
+      </View>
+    )
+  if (state === 'live' && canRollBack)
+    return (
+      <View style={row}>
+        <Button
+          size="sm"
+          kind="ghost"
+          icon={Undo2}
+          title={say('Roll back')}
+          disabled={busy}
+          onPress={() =>
+            Alert.alert(
+              say('Roll back this deploy?'),
+              say(
+                'The provider goes back to the deployment that was live before this one. Main keeps the landed commits.',
+              ),
+              [
+                { text: say('Cancel'), style: 'cancel' },
+                { text: say('Roll back'), style: 'destructive', onPress: () => onDeploy('rollback') },
+              ],
+            )
+          }
+        />
+        {log}
+      </View>
+    )
+  return log ? <View style={row}>{log}</View> : null
 }

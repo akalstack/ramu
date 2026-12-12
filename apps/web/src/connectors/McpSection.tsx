@@ -66,7 +66,14 @@ const iconOf = (connection: McpConnectorConnection) =>
  * MCP servers: each one is turned on for every agent in one step (checked once, every login given its tools), with
  * each tool asking on every call unless the person lets it run. Recommended servers add in one click.
  */
-export function McpSection({ open: requested }: { open?: { id: string } | null }) {
+export function McpSection({
+  open: requested,
+  add: addAsked,
+}: {
+  open?: { id: string } | null
+  /** A recommended server asked for from Browse, opened on its add screen. A new object each time. */
+  add?: { name: string } | null
+}) {
   useLanguage()
   const { invoke } = useHost()
   const { on } = useHostRuntime()
@@ -88,6 +95,10 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
   useEffect(() => {
     if (requested) setOpenId(requested.id)
   }, [requested])
+  useEffect(() => {
+    const server = addAsked && RECOMMENDED_MCP_SERVERS.find((entry) => entry.name === addAsked.name)
+    if (server) setAdding(server)
+  }, [addAsked])
   const load = useCallback(() => {
     void invoke('mcpConnectors.status').then(setStatus, (reason) => setError({ id: 'page', text: errorText(reason) }))
   }, [invoke])

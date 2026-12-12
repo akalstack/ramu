@@ -38,6 +38,7 @@ import { CHIP_CLASS } from '@/components/button-classes'
 import { runGlyph, runTone } from '@ramu/shared/routineRuns'
 import { runStepText } from '@ramu/shared/routineSteps'
 import { RoutineStepsEditor } from './RoutineSteps'
+import { RoutineTemplates } from './RoutineTemplates'
 import { WebhookFields, WebhookPanel } from './WebhookTrigger'
 import { WEBHOOK_PRESETS } from '@ramu/shared/webhooks'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
@@ -182,6 +183,7 @@ export function RoutinesPage({
   const [editing, setEditing] = useState<RoutineEditing | null>(null)
   const [filter, setFilter] = useState<'all' | 'reminders'>('all')
   const [busy, setBusy] = useState(false)
+  const [templates, setTemplates] = useState(false)
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!createRequested) return
@@ -295,20 +297,36 @@ export function RoutinesPage({
           />
         }
         actions={
-          !none && (
-            <Button
-              size="sm"
-              title={viewOnly ? t(VIEW_ONLY_WRITE_NOTICE) : undefined}
-              disabled={viewOnly}
-              onClick={() => setEditing({ host: newHost, target: 'new' })}
-            >
-              <Plus size={13} />
-              {t('New routine')}
-              <kbd>{formatKeys('mod+n')}</kbd>
+          <>
+            <Button size="sm" variant="ghost" disabled={viewOnly} onClick={() => setTemplates(true)}>
+              {t('Templates')}
             </Button>
-          )
+            {!none && (
+              <Button
+                size="sm"
+                title={viewOnly ? t(VIEW_ONLY_WRITE_NOTICE) : undefined}
+                disabled={viewOnly}
+                onClick={() => setEditing({ host: newHost, target: 'new' })}
+              >
+                <Plus size={13} />
+                {t('New routine')}
+                <kbd>{formatKeys('mod+n')}</kbd>
+              </Button>
+            )}
+          </>
         }
       />
+      {templates && (
+        <RoutineTemplates
+          host={newHost}
+          onClose={() => setTemplates(false)}
+          onAdded={(routine) => {
+            setTemplates(false)
+            void data[newHost]?.reload()
+            setPicked({ host: newHost, id: routine.id })
+          }}
+        />
+      )}
       <ListDetail
         onClose={editing ? () => setEditing(null) : undefined}
         list={

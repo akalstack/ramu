@@ -896,14 +896,12 @@ export interface RamuMethods extends ArtifactMethods {
   'identities.mismatch'(projectId: string | null): import('./identities').IdentityMismatch | null
   'identities.continueAs'(projectId: string | null): import('./identities').IdentityMismatch
   'identities.useIdentity'(taskId: string, repoId: string): { identity: string }
-  /** Ramu's built-in connectors added on this host (Jira, Linear, Google, Microsoft). */
+  /** Connectors added on this host: Ramu's own (Jira, Linear, Google, Microsoft) and those installed plugins add. */
   'connectors.list'(): import('./builtInConnectors').InstalledConnector[]
-  /** The built-in connectors this version of Ramu offers, and whether each is added. */
+  /** The connectors this version of Ramu offers and installed plugins add, and whether each is added. */
   'connectors.available'(): import('./builtInConnectors').ConnectorListing[]
-  /** Adds a built-in connector, ready for its key or sign-in; adding it again returns the same one. */
-  'connectors.add'(
-    name: import('./builtInConnectors').BuiltInConnector,
-  ): import('./builtInConnectors').InstalledConnector
+  /** Adds a connector by name, ready for its key or sign-in; adding it again returns the same one. */
+  'connectors.add'(name: string): import('./builtInConnectors').InstalledConnector
   /** Takes out the connector's MCP servers, skills and saved key together. */
   'connectors.remove'(id: string): void
   'connectors.setEnabled'(id: string, enabled: boolean): import('./builtInConnectors').InstalledConnector
@@ -931,6 +929,32 @@ export interface RamuMethods extends ArtifactMethods {
   'plugins.languages'(): unknown[]
   /** Released phones turn connectors on and off here, by the same id `connectors.setEnabled` takes. */
   'plugins.setEnabled'(id: string, enabled: boolean): import('./builtInConnectors').InstalledConnector
+  /** Plugins installed on this host, with what each added and any update waiting. */
+  'plugins.installed'(): import('./plugins').InstalledPlugin[]
+  /** Every plugin Ramu's index lists, read from the network at most hourly unless `fresh`. */
+  'plugins.listings'(fresh?: boolean): import('./plugins').PluginListing[]
+  /** Fetches and checks a listed plugin and returns its permission screen; nothing is installed yet. */
+  'plugins.review'(name: string): import('./plugins').PluginReview
+  /** The permission screen for an installed plugin's waiting update: what it changes and its changelog. */
+  'plugins.reviewUpdate'(id: string): import('./plugins').PluginReview
+  'plugins.cancel'(reviewId: string): void
+  /** Installs what a review showed; a community plugin needs `community`, set by its second confirmation. */
+  'plugins.confirm'(reviewId: string, options?: { community?: boolean }): import('./plugins').InstalledPlugin
+  /** Takes out every connector, skill, server and key the plugin added. */
+  'plugins.uninstall'(id: string): void
+  /** Off keeps the plugin, but its connectors, skills and servers stop until it is on again. */
+  'plugins.turnOn'(id: string, enabled: boolean): import('./plugins').InstalledPlugin
+  /** Turns a plugin off or on again in one project. */
+  'plugins.setProjectEnabled'(id: string, projectId: string, enabled: boolean): import('./plugins').InstalledPlugin
+  /** Lets a Ramu official plugin update by itself when an update adds no permission. */
+  'plugins.setAutoUpdate'(id: string, on: boolean): import('./plugins').InstalledPlugin
+  'plugins.checkUpdates'(): import('./plugins').InstalledPlugin[]
+  /** `ramu plugin dev`: links a folder on the host as a Development plugin that reloads when it changes. */
+  'plugins.dev'(folder: string): import('./plugins').InstalledPlugin
+  /** Plugins a project's files point to that were not offered or dismissed there yet. */
+  'plugins.suggestions'(projectId: string): (import('./plugins').PluginListing & { file: string })[]
+  /** Hides a project's suggested plugin for good. */
+  'plugins.dismissSuggestion'(projectId: string, name: string): void
   /**
    * A safety read by the host's maintenance model of a staged or installed skill, or an MCP server with the
    * tools it listed: what it would do that the person should know before agents use it.
@@ -1262,6 +1286,8 @@ export interface RamuMethods extends ArtifactMethods {
   /** About how often a routine would start in a month and what a run has cost lately, for its limit. */
   'routines.estimate'(input: RoutineInput, id?: string): import('./types').RoutineEstimate
   /** Where each connector trigger stands on this host; null on a host without connector triggers. */
+  /** Routine templates from Ramu and installed plugins, each added in one click. */
+  'routines.templates'(): import('./routineTemplates').RoutineTemplate[]
   'routines.triggers'(): Record<
     import('./routineTriggers').TriggerNeed,
     import('./routineTriggers').TriggerState
@@ -1989,6 +2015,8 @@ export interface RamuMethods extends ArtifactMethods {
   ): { place: import('./ship').DeliveryPlace | null }
   /** Every repository's line to land on main, in order, for the Deliver queue view. */
   'threads.deliveryQueues'(): import('./ship').DeliveryQueue[]
+  /** Deploy stages under way after landing, and those that finished within the hour. */
+  'threads.deployStages'(): import('./ship').DeployPipelineView[]
   /** **Take over** from the board: stops the thread's running turn so the person writes next; false when none ran. */
   'threads.takeOver'(threadId: string): { stopped: boolean }
   /** Stop on an automatic start's card ends what those threads are doing; Undo also marks them done. */
@@ -2756,8 +2784,16 @@ export type PushEvents = {
   'rules:changed': Record<string, never>
   /** A linked chat app connected, failed, or changed who may talk there. */
   'channels:changed': null
-  /** A built-in connector was added, removed, signed in or changed. */
+  /** A connector or plugin was added, removed, signed in or changed. */
   'connectors:changed': null
+  /** A deploy stage after landing went live, failed or waits for approval: the desktop shows a notification. */
+  'delivery:deploy': {
+    taskId: string
+    state: 'live' | 'failed' | 'approval'
+    title: string
+    body: string
+    url?: string
+  }
   /** Tools another host sent for review here, or which hosts a tool is kept on, changed. */
   'toolSync:changed': null
   /** The activity list of what agents did by themselves changed. */

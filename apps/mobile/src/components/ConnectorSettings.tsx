@@ -2,12 +2,7 @@ import { ListSkeleton } from './Skeleton'
 import { ActionError } from './Screen'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Linking, View } from 'react-native'
-import {
-  connectorWaitsForKey,
-  type BuiltInConnector,
-  type ConnectorListing,
-  type InstalledConnector,
-} from '@ramu/shared/builtInConnectors'
+import { connectorWaitsForKey, type ConnectorListing, type InstalledConnector } from '@ramu/shared/builtInConnectors'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import { mcpLogins, type WaitingTool } from '@ramu/shared/toolSync'
 import { useSay } from '../i18n'
@@ -103,7 +98,7 @@ export function ConnectorSettings({ hostId }: { hostId: string }) {
       if (logins.length) await store.invoke(hostId, 'mcpConnectors.turnOn', part.connectionId, logins)
     }
   }
-  const signIn = (name: BuiltInConnector) =>
+  const signIn = (name: string) =>
     void act(`listing:${name}`, async () => {
       const connector = await store.invoke(hostId, 'connectors.add', name)
       setTrial(connector.id)

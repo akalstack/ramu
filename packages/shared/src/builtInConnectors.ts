@@ -44,10 +44,13 @@ export interface ConnectorSlot {
 
 export type ConnectorCredentialState = 'missing' | 'saved' | 'failed'
 
-/** A built-in connector added on a host. */
+/** A connector added on a host: built into Ramu, or added by an installed plugin. */
 export interface InstalledConnector {
   id: string
-  name: BuiltInConnector
+  /** A built-in connector's name, or a plugin connector's. */
+  name: BuiltInConnector | (string & {})
+  /** The plugin that added it; absent for Ramu's own. */
+  plugin?: import('./plugins').PluginOwner
   /** The service's name, such as Google. */
   label: string
   description: string
@@ -78,9 +81,10 @@ export interface InstalledConnector {
 export const connectorWaitsForKey = (connector: Pick<InstalledConnector, 'enabled' | 'credentials'>) =>
   connector.enabled && connector.credentials.some((slot) => slot.state !== 'saved')
 
-/** A built-in connector this version of Ramu offers, and whether it is added on the host. */
+/** A connector this version of Ramu offers or an installed plugin adds, and whether it is added on the host. */
 export interface ConnectorListing {
-  name: BuiltInConnector
+  name: BuiltInConnector | (string & {})
+  plugin?: import('./plugins').PluginOwner
   label: string
   description: string
   keywords: string[]

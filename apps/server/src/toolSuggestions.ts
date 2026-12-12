@@ -21,6 +21,8 @@ import {
   type ToolSuggestionView,
 } from '@ramu/shared/toolSuggestions'
 
+/** Reasons this Ramu gives for a card; a card kept with another one came from an older Ramu. */
+const KEPT_REASONS = new Set<string>(['link', 'project', 'agent'])
 const CARDS = 'tool-suggestion-cards'
 /** Tool keys put off with **Not now**, by project. */
 const DISMISSED = 'tool-suggestion-dismissed'
@@ -42,6 +44,12 @@ export interface ToolSuggestionsHost {
   skills(): { name: string; source: string | null; skill: string | null }[]
   /** The skill in the skills.sh directory, when `source` lists one by that name. */
   findSkill(source: string, name: string): Promise<boolean>
+  /** A plugin Ramu's index lists, as its card describes it, and whether it is installed here. */
+  plugin?(name: string): (Described & { installed: boolean }) | null
+  /** Plugins the project's files point to that were not offered there yet; reading one marks it offered. */
+  projectSignals?(projectId: string): Promise<{ name: string; file: string }[]>
+  /** The project's plugin suggestion was shown, so it is not offered there again. */
+  markOffered?(projectId: string, name: string): void
   /** Records the card's event in the thread. */
   show(sessionId: string, cardId: string): void
   changed(): void
@@ -60,6 +68,7 @@ export const agentSuggestion = z.discriminatedUnion('kind', [
       .max(200),
     name: z.string().trim().min(1).max(200),
   }),
+  z.object({ kind: z.literal('plugin'), name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/) }),
 ])
 export type AgentSuggestion = z.infer<typeof agentSuggestion>
 
@@ -78,6 +87,7 @@ export class ToolSuggestions {
       this.turns.set(sessionId, { offered: false })
       if (this.turns.size > MAX_TURNS) this.turns.delete(this.turns.keys().next().value!)
       this.fromLinks(sessionId, event.text)
+      void this.fromProject(sessionId)
       return
     }
     // An edit's input is file contents, whose links say what the file holds rather than what the thread works with.
@@ -139,6 +149,12 @@ export class ToolSuggestions {
       const tool: SuggestedTool = { kind: 'mcp', name: input.name }
       return { tool, described: this.describe(tool)! }
     }
+    if (input.kind === 'plugin') {
+      const tool: SuggestedTool = { kind: 'plugin', name: input.name }
+      const described = this.describe(tool)
+      if (!described) throw new Error(`Ramu's plugin index lists no plugin named ${input.name}. Use plugin_search.`)
+      return { tool, described }
+    }
     if (!(await this.host.findSkill(input.source, input.name)))
       throw new Error(`skills.sh lists no skill ${input.name} in ${input.source}. Use one skill_find returned.`)
     return {
@@ -163,6 +179,18 @@ export class ToolSuggestions {
       this.offer(sessionId, tool, { kind: 'link', host: url.hostname })
       return
     }
+  }
+
+  /** A file in the project that points to a plugin offers it, once per project, never again after that. */
+  private async fromProject(sessionId: string) {
+    if (!this.host.projectSignals || !this.host.enabled()) return
+    const session = this.host.session(sessionId)
+    if (!session) return
+    const signals = await this.host.projectSignals(session.projectId).catch(() => [])
+    const first = signals.find((signal) => this.mayOffer(sessionId, { kind: 'plugin', name: signal.name }))
+    if (!first) return
+    this.offer(sessionId, { kind: 'plugin', name: first.name }, { kind: 'project', file: first.file })
+    this.host.markOffered?.(session.projectId, first.name)
   }
 
   private offer(sessionId: string, tool: SuggestedTool, reason: SuggestionReason) {
@@ -214,6 +242,10 @@ export class ToolSuggestions {
   /** The service's name, what it does and whether it signs in, from the catalog. */
   private describe(tool: SuggestedTool): Described | null {
     if (tool.kind === 'skill') return { title: tool.name, description: '', signIn: false }
+    if (tool.kind === 'plugin') {
+      const plugin = this.host.plugin?.(tool.name)
+      return plugin ? { title: plugin.title, description: plugin.description, signIn: plugin.signIn } : null
+    }
     const server = RECOMMENDED_MCP_SERVERS.find((entry) => entry.name === tool.name)
     return server ? { title: server.title, description: server.description, signIn: server.signIn } : null
   }
@@ -236,6 +268,7 @@ export class ToolSuggestions {
         .some((skill) => skill.name === tool.name || (skill.source === tool.source && skill.skill === tool.name))
       return here ? { state: 'on' } : { state: 'open' }
     }
+    if (tool.kind === 'plugin') return this.host.plugin?.(tool.name)?.installed ? { state: 'on' } : { state: 'open' }
     const server = RECOMMENDED_MCP_SERVERS.find((entry) => entry.name === tool.name)
     if (!server) return { state: 'open' }
     const address = serverAddress(server.url)
@@ -249,11 +282,18 @@ export class ToolSuggestions {
     return { state: 'added', connectionId: connection.id }
   }
 
-  /** Kept cards, without the plugins an older Ramu suggested, which this version cannot turn on. */
+  /**
+   * Kept cards. A plugin card the earlier plugin system kept (named with its index, for a reason this Ramu no longer
+   * gives) is left out, so it neither shows nor holds back a new card.
+   */
   private cards(): ToolSuggestionCard[] {
     return this.host
       .getAppState<ToolSuggestionCard[]>(CARDS, [])
-      .filter((card) => card.tool.kind === 'mcp' || card.tool.kind === 'skill')
+      .filter(
+        (card) =>
+          KEPT_REASONS.has(card.reason.kind) &&
+          (card.tool.kind !== 'plugin' || (typeof card.tool.name === 'string' && !('index' in card.tool))),
+      )
   }
 
   private save(card: ToolSuggestionCard) {
@@ -275,7 +315,7 @@ export function registerSuggestTool(server: McpServer, suggestions: ToolSuggesti
     'tool_suggest',
     {
       description:
-        'Suggest a skill or MCP server that would clearly help this thread, when the person has not asked for one. Name a skill as skill_find returned it, or a recommended MCP server by name (figma, linear, notion, sentry, atlassian, vercel, stripe, supabase, context7, deepwiki). A card in the thread shows it with your reason; the person turns it on for the project or everywhere, or chooses Not now. Returns at once and installs nothing, so carry on without it. Prefer this to skill_install unless the person asked for the tool. One suggestion waits at a time, and a refusal is final.',
+        'Suggest a skill, MCP server or plugin that would clearly help this thread, when the person has not asked for one. Name a skill as skill_find returned it, a plugin as plugin_search returned it, or a recommended MCP server by name (figma, linear, notion, sentry, atlassian, vercel, stripe, supabase, context7, deepwiki). A card in the thread shows it with your reason; the person turns it on for the project or everywhere, or chooses Not now. Returns at once and installs nothing, so carry on without it. Prefer this to skill_install unless the person asked for the tool. One suggestion waits at a time, and a refusal is final.',
       inputSchema: {
         tool: agentSuggestion,
         reason: z

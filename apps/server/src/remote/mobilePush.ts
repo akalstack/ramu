@@ -318,6 +318,31 @@ export class MobilePush {
       present: this.present(),
     })
   }
+  /**
+   * A deploy stage after landing went live, failed, or waits for the person's approval. Generic text, one notice per
+   * stage outcome; the tap opens the thread whose Delivering card shows it.
+   */
+  async deliverDeploy(deploy: {
+    id: string
+    taskId: string
+    sessionId: string
+    state: 'live' | 'failed' | 'approval'
+  }) {
+    const body = {
+      live: 'A deploy is live.',
+      failed: 'A deploy failed.',
+      approval: 'A deploy is ready and waits for your approval.',
+    }[deploy.state]
+    await this.route({
+      id: `deploy:${deploy.id}`,
+      kind: deploy.state === 'failed' ? 'failed' : deploy.state === 'approval' ? 'input' : 'done',
+      key: `deploy:${deploy.taskId}`,
+      taskId: deploy.taskId,
+      body,
+      data: { taskId: deploy.taskId, sessionId: deploy.sessionId, kind: deploy.state === 'failed' ? 'failed' : 'done' },
+      present: this.present(),
+    })
+  }
   /** A routine run gave up before any thread existed, so there is nothing to open but the routines. Generic text only. */
   /** A routine's message for the person, as written when it was set; it keeps its time through quiet hours. */
   async deliverReminder(reminder: { id: string; title: string; body: string; at?: number }) {

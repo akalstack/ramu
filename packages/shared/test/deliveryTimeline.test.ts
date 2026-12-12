@@ -3,6 +3,7 @@ import {
   checkLabel,
   deliveryLines,
   deliveryOutcome,
+  deployPhase,
   foldDeliveries,
   stepDuration,
   type DeliveryLine,
@@ -434,5 +435,44 @@ describe('a delivery through the merge queue', () => {
       state: 'failed',
       detail: 'The required checks failed.',
     })
+  })
+})
+
+describe('deploy stages after landing', () => {
+  const landed: DeliveryEntry[] = [
+    { step: 'requested', by: 'person', at: 1 },
+    { step: 'landed', branch: 'main', commit: 'abc1234', pushed: true, at: 2 },
+  ]
+  const deploy = (stage: number, env: string, state: string, at: number, extra: object = {}): DeliveryEntry =>
+    ({ step: 'deploy', stage, target: 'vercel', label: 'Vercel', env, state, at, ...extra }) as DeliveryEntry
+
+  it('reads each stage as one line with its newest state, and the card keeps its landed outcome', () => {
+    const entries = [
+      ...landed,
+      deploy(0, 'preview', 'waiting', 3),
+      deploy(1, 'production', 'waiting', 3),
+      deploy(0, 'preview', 'deploying', 4),
+      deploy(0, 'preview', 'live', 9, { url: 'https://preview.example.com' }),
+      deploy(1, 'production', 'approval', 10),
+    ]
+    expect(deliveryOutcome(entries)).toBe('landed')
+    const lines = deliveryLines(entries).filter((line) => line.deploy)
+    expect(lines.map((line) => [line.label, line.deploy!.state])).toEqual([
+      ['Live on {0}', 'live'],
+      ['Ready to deploy to {0} on {1}', 'approval'],
+    ])
+    expect(lines[0]!.url).toBe('https://preview.example.com')
+    expect(deployPhase(entries)).toBe('approval')
+  })
+
+  it('names the card by where its stages stand: deploying, live, or failed', () => {
+    expect(deployPhase(landed)).toBeNull()
+    expect(deployPhase([...landed, deploy(0, 'production', 'deploying', 3)])).toBe('deploying')
+    expect(deployPhase([...landed, deploy(0, 'production', 'deploying', 3), deploy(0, 'production', 'live', 4)])).toBe(
+      'live',
+    )
+    const failed = [...landed, deploy(0, 'production', 'failed', 4, { error: 'Build failed' })]
+    expect(deployPhase(failed)).toBe('failed')
+    expect(deliveryLines(failed).find((line) => line.deploy)?.state).toBe('failed')
   })
 })

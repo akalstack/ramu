@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { BUILT_IN_CONNECTORS, type BuiltInConnector } from '@ramu/shared/builtInConnectors'
+import { PLUGIN_NAME } from '@ramu/shared/plugins'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import { listenForCallback } from '../../connectors/callback'
 import type { ConnectorService } from '../../connectors/service'
@@ -31,8 +31,8 @@ export const registerConnectorHandlers: RegisterHandlers = (ctx) => {
     'connectors.list': { args: z.tuple([]), run: () => service().list() },
     'connectors.available': { args: z.tuple([]), run: () => service().available() },
     'connectors.add': {
-      args: z.tuple([z.enum(BUILT_IN_CONNECTORS)]),
-      run: async (name: BuiltInConnector) => {
+      args: z.tuple([z.string().regex(PLUGIN_NAME)]),
+      run: async (name: string) => {
         const connector = await admin().add(name)
         changed()
         return connector
