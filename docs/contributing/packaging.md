@@ -53,6 +53,27 @@ Squirrel.Windows orders pre-release versions as text (`1.1.0-beta.21` becomes `1
 
 **Auto-update Ramu**, on by default, downloads an update but doesn't restart by itself. **Restart app** leaves threads running. When the app opens after an update and nothing is running (no agent, terminal, background command or test device), it restarts an older service itself so the two match; with anything running, the service is left alone, and **Restart app & service** switches to the bundled service, stops agents and recovers unfinished threads by the saved recovery setting.
 
+### Check an update end to end
+
+Each published release must carry, for every platform and architecture it builds, the file that platform updates from and its checksum list. The app reads the release list from `https://api.github.com/repos/akalstack/ramu/releases`, not `/releases/latest`, which never returns a pre-release, so there is no `latest-mac.yml` or other feed file:
+
+| Platform | Update file | Checksums |
+| --- | --- | --- |
+| macOS arm64, x64 | `darwin-<arch>-Ramu-darwin-<arch>-<version>.zip` | `SHA256SUMS-darwin-<arch>.txt` |
+| Windows x64 | `win32-x64-ramu-<version>-full.nupkg` (`Ramu-Setup.exe` and `RELEASES` are for new installs) | `SHA256SUMS-win32-x64.txt` |
+| Linux x64, arm64 | `linux-<arch>-Ramu-<version>-<arch>.AppImage` | `SHA256SUMS-linux-<arch>.txt` |
+
+To check an update from the previous release to a new one, once the new one is published (not a draft):
+
+1. List the release's assets (`gh release view v<new> -R akalstack/ramu --json assets --jq '.assets[].name'`) and check each row above is there, and that each `SHA256SUMS` file names its update file exactly once.
+2. Check that `curl -s 'https://api.github.com/repos/akalstack/ramu/releases?per_page=5' | jq '.[0].tag_name'` names the new release, and that `https://getramu.dev/download/<id>` redirects to its files for each download on the site.
+3. On a computer with the previous release installed, open **Settings → About** and choose **Check for updates**. A release less than a day old is named but waits; **Update now** skips the wait.
+4. Let it download, then choose **Restart to update**. After the restart, **Settings → About** shows the new version and threads that were running are still there. With nothing running, the service restarts to the new version by itself; otherwise **Restart service** is offered until it does.
+5. Do this on a signed macOS app (Apple silicon and Intel if you can), a Windows install from `Ramu-Setup.exe`, and an AppImage in a writable folder. On a `.deb` or `.rpm` install, Settings names the new release and `apt` or `dnf` brings it once the package repositories are updated.
+6. A failed update shows its reason in **Settings → About**. **Help → Report a problem…** saves it with the end of `background.log` ([Diagnostics](../guide/diagnostics.md)).
+
+Squirrel.Windows compares the package's version as text (`1.1.0-rc.2` is `1.1.0-rc2`), so moving from a one-digit to a two-digit pre-release number in the same series (`rc.9` to `rc.10`) needs the setup program instead.
+
 ## Package managers
 
 Publishing a GitHub release starts one workflow per channel; each skips with a notice when its secret is missing.

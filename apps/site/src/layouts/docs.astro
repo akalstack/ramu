@@ -1,0 +1,66 @@
+---
+import Brand from '@/components/brand.astro'
+import Footer from '@/components/footer.astro'
+import '@/styles/global.css'
+import { DOC_PAGES } from '@/lib/docs'
+import { REPO } from '@/lib/site'
+
+interface Props {
+  frontmatter: { title: string; description: string }
+}
+
+const { title, description } = Astro.props.frontmatter
+const path = Astro.url.pathname.replace(/\/$/, '') || '/'
+const canonical = new URL(path, Astro.site)
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#131315" />
+    <title>{`${title} · Ramu docs`}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Ramu" />
+    <meta property="og:title" content={`${title} · Ramu docs`} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={new URL('/og.png', Astro.site).href} />
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header class="nav">
+      <div class="nav-inner">
+        <a class="nav-brand" href="/" aria-label="Ramu home">
+          <Brand size={20} />
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="/#today">What it does</a>
+          <a href="/docs">Docs</a>
+          <a href={REPO}>GitHub</a>
+          <a class="nav-cta" href="/#download">Download</a>
+        </nav>
+      </div>
+    </header>
+    <main class="docs">
+      <nav class="docs-nav" aria-label="Docs">
+        {
+          DOC_PAGES.map((page) => (
+            <a href={page.href} aria-current={page.href === path ? 'page' : undefined}>
+              {page.title}
+            </a>
+          ))
+        }
+        <a href={`${REPO}/blob/main/docs/README.md#guide`}>All guides ↗</a>
+      </nav>
+      <article class="prose" id="content">
+        <slot />
+      </article>
+    </main>
+    <Footer />
+  </body>
+</html>

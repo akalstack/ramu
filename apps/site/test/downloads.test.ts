@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DOWNLOADS, downloadUrl, suggestDownload, type Release } from '../src/lib/downloads.ts'
+import { DOWNLOADS, downloadUrl, latestRelease, suggestDownload, type Release } from '../src/lib/downloads.ts'
 
 // The asset names v0.1.0-alpha.1 was published with.
 const ALPHA = [
@@ -17,8 +17,13 @@ const ALPHA = [
   'linux-x64-Ramu-linux-x64-0.1.0-alpha.1.zip',
   'linux-x64-ramu_0.1.0.alpha.1_amd64.deb',
   'SHA256SUMS-darwin-arm64.txt',
+  'win32-x64-ramu-0.1.0-alpha1-full.nupkg',
+  'win32-x64-Ramu-Setup.exe',
+  'win32-x64-RELEASES',
 ]
 const release = (tag: string, names: string[], draft = false): Release => ({
+  tag_name: tag,
+  html_url: `https://github.test/releases/tag/${tag}`,
   draft,
   assets: names.map((name) => ({ name, browser_download_url: `https://github.test/${tag}/${name}` })),
 })
@@ -27,7 +32,7 @@ test('every download matches exactly one installer of the published release, nev
   for (const download of DOWNLOADS) {
     const matches = ALPHA.filter((name) => download.asset.test(name))
     assert.equal(matches.length, 1, download.id)
-    assert.doesNotMatch(matches[0]!, /\.zip$|SHA256/)
+    assert.doesNotMatch(matches[0]!, /\.zip$|\.nupkg$|RELEASES|SHA256/)
   }
 })
 
@@ -46,7 +51,8 @@ test('a download comes from the newest published release that has it, skipping d
     downloadUrl('linux-x64-deb', releases),
     'https://github.test/v0.1.0-alpha.1/linux-x64-ramu_0.1.0.alpha.1_amd64.deb',
   )
-  assert.equal(downloadUrl('windows-x64', releases), null)
+  assert.equal(downloadUrl('windows-x64', releases), 'https://github.test/v0.1.0-alpha.1/win32-x64-Ramu-Setup.exe')
+  assert.equal(downloadUrl('windows-arm64', releases), null)
   assert.equal(downloadUrl('mac-x64', []), null)
 })
 
@@ -70,7 +76,10 @@ test('the first download offered follows the visitor’s computer', () => {
     kind: 'download',
     id: 'linux-x64-appimage',
   })
-  assert.deepEqual(suggestDownload({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }), { kind: 'windows' })
+  assert.deepEqual(suggestDownload({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }), {
+    kind: 'download',
+    id: 'windows-x64',
+  })
   assert.deepEqual(suggestDownload({ userAgent: 'Mozilla/5.0 (Linux; Android 16; Pixel 10) Mobile' }), {
     kind: 'phone',
   })
@@ -78,4 +87,13 @@ test('the first download offered follows the visitor’s computer', () => {
     kind: 'phone',
   })
   assert.equal(suggestDownload({ userAgent: 'curl/8.0' }), null)
+})
+
+test('the version the page names is the newest published release, skipping drafts', () => {
+  const releases = [release('v0.3.0', [], true), release('v0.2.0-rc.1', []), release('v0.1.0', [])]
+  assert.deepEqual(latestRelease(releases), {
+    version: '0.2.0-rc.1',
+    notesUrl: 'https://github.test/releases/tag/v0.2.0-rc.1',
+  })
+  assert.equal(latestRelease([]), null)
 })

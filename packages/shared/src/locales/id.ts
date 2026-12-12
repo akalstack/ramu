@@ -11561,6 +11561,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Help': 'Bantuan',
   'Category': 'Kategori',
   'Report a problem…': 'Laporkan masalah…',
+  'Questions and feedback': 'Pertanyaan dan masukan',
   'What went wrong?': 'Apa yang salah?',
   'Attach a picture of the window': 'Lampirkan gambar jendela',
   'Attach “{0}” and its last turn': 'Lampirkan “{0}” dan giliran terakhirnya',

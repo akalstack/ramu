@@ -608,7 +608,13 @@ async function main() {
       {
         label: t('Help'),
         role: 'help',
-        submenu: [{ label: t('Report a problem…'), click: () => openSettings('report-problem') }],
+        submenu: [
+          { label: t('Report a problem…'), click: () => openSettings('report-problem') },
+          {
+            label: t('Questions and feedback'),
+            click: () => void shell.openExternal('https://github.com/akalstack/ramu/discussions'),
+          },
+        ],
       },
     ])
     // Translate Electron's generated items too, preserving platform editing actions and shortcuts.

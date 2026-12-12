@@ -1,14 +1,15 @@
 ---
 import Brand from '@/components/brand.astro'
-import { AKALSTACK, MOBILE_SETUP, REPO } from '@/lib/site'
+import { AKALSTACK, DOCS, FEEDBACK, MOBILE_SETUP, REPO } from '@/lib/site'
 
 const COLUMNS = [
   {
     title: 'Product',
     links: [
       { label: 'Download', href: '/#download' },
+      { label: 'Docs', href: DOCS },
       { label: 'Mobile', href: MOBILE_SETUP },
-      { label: 'Docs', href: `${REPO}/blob/main/docs/README.md#guide` },
+      { label: 'Questions and feedback', href: FEEDBACK },
     ],
   },
   {

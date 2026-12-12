@@ -133,6 +133,7 @@ header.nav {
 }
 .nav-brand {
   display: inline-flex;
+  text-decoration: none;
 }
 .nav-brand img {
   height: 18px;
@@ -1535,4 +1536,138 @@ main > .services {
 }
 .download-logo {
   filter: drop-shadow(0 10px 30px color-mix(in srgb, var(--primary) 60%, transparent));
+}
+
+/* What it does today ---------------------------------------------- */
+.shot {
+  margin: 40px auto 28px;
+  max-width: var(--max);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-l);
+  overflow: hidden;
+  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.7);
+}
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.tile-more {
+  display: inline-block;
+  margin-top: 10px;
+  color: var(--accent);
+  font-size: 14px;
+  text-decoration: none;
+}
+.tile-more:hover {
+  text-decoration: underline;
+}
+
+/* Docs ------------------------------------------------------------ */
+.docs {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 48px;
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: 120px var(--pad) 80px;
+}
+.docs-nav {
+  position: sticky;
+  top: 96px;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.docs-nav a {
+  padding: 6px 10px;
+  border-radius: var(--radius-s);
+  color: var(--muted);
+  font-size: 14.5px;
+  text-decoration: none;
+}
+.docs-nav a:hover {
+  color: var(--text);
+  background: var(--fill);
+}
+.docs-nav a[aria-current='page'] {
+  color: var(--text);
+  background: var(--fill-hover);
+}
+.prose {
+  max-width: 680px;
+  color: var(--text-body);
+  font-size: 16px;
+  line-height: 1.65;
+}
+.prose h1 {
+  font-family: var(--display);
+  font-size: clamp(30px, 4vw, 40px);
+  font-weight: 680;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--text);
+}
+.prose h2 {
+  margin-top: 36px;
+  font-size: 21px;
+  font-weight: 640;
+  color: var(--text);
+}
+.prose p,
+.prose ul,
+.prose ol,
+.prose pre {
+  margin-top: 14px;
+}
+.prose ul,
+.prose ol {
+  padding-left: 22px;
+}
+.prose ul {
+  list-style: disc;
+}
+.prose ol {
+  list-style: decimal;
+}
+.prose li + li {
+  margin-top: 6px;
+}
+.prose a {
+  color: var(--accent);
+}
+.prose strong {
+  color: var(--text);
+  font-weight: 620;
+}
+.prose code {
+  font-family: var(--mono);
+  font-size: 0.88em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--fill-hover);
+}
+.prose pre {
+  padding: 14px 16px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--code-bg) !important;
+}
+.prose pre code {
+  padding: 0;
+  background: none;
+}
+@media (max-width: 760px) {
+  .docs {
+    grid-template-columns: 1fr;
+    gap: 24px;
+    padding-top: 96px;
+  }
+  .docs-nav {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
 }
