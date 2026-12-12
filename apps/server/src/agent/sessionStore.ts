@@ -1,5 +1,6 @@
 import { TURN_OUTPUT_KINDS, currentStep, type AgentStep } from '@ramu/shared/chat/agentActivity'
 import { CONTEXT_MARKER, splitHiddenContext } from '@ramu/shared/chat/visibleMessage'
+import { PREVIEW_EVENT_KINDS, newestPreview, type LastMessagePreview } from '@ramu/shared/chat/lastMessagePreview'
 import { CONTINUE_GAP_MS } from '@ramu/shared/chat/turnResult'
 import { coversPath } from './covers'
 import { providerAccountId } from '../providers/providerBinaries'
@@ -382,6 +383,20 @@ export class SessionStore {
       state,
       rows.reverse().map((row) => JSON.parse(row.event) as AgentEvent),
     )
+  }
+
+  /**
+   * The newest message of the conversation, as a chat's row previews it, from only its last few messages by the kind
+   * index, so a thread list can show it without loading the transcript.
+   */
+  lastMessagePreview(id: string): LastMessagePreview | null {
+    const rows = this.db
+      .prepare(
+        `SELECT event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.agentId') IS NULL
+         AND json_extract(event, '$.kind') IN (${PREVIEW_EVENT_KINDS.map(() => '?').join(',')}) ORDER BY seq DESC LIMIT 12`,
+      )
+      .all(id, ...PREVIEW_EVENT_KINDS) as { event: string }[]
+    return newestPreview(rows.map((row) => JSON.parse(row.event) as AgentEvent))
   }
 
   /** The newest event of these kinds, read without parsing the transcript. */

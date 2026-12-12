@@ -5,7 +5,6 @@ import {
   showsHost,
   showsStateWord,
   threadRowFact,
-  threadRowOneLine,
   threadRowPlace,
   threadRowStatus,
 } from '../src/chat/threadRowFact'
@@ -74,14 +73,4 @@ it('names a row’s project, or its chat app outside any project, and neither on
   expect(threadRowPlace({ channel: 'Telegram', inChats: true })).toBeUndefined()
   expect(threadRowPlace({ channel: 'Chat', inChats: true })).toBeUndefined()
   expect(threadRowPlace({})).toBeUndefined()
-})
-
-it('reads a conversation under Chats in one line only when its second line would hold nothing', () => {
-  expect(threadRowOneLine({ inChats: true, detail: [undefined, '', null, 0] })).toBe(true)
-  // With two hosts or more the host's tag is on the second line, so the row keeps it.
-  expect(threadRowOneLine({ inChats: true, detail: [undefined, showsHost(2) ? 'mini' : ''] })).toBe(false)
-  expect(threadRowOneLine({ inChats: true, detail: [undefined, showsHost(1) ? 'mini' : ''] })).toBe(true)
-  expect(threadRowOneLine({ inChats: true, detail: ['', '', null, 'Needs input'] })).toBe(false)
-  // A thread's row keeps two lines whatever it carries, so its list keeps one rhythm.
-  expect(threadRowOneLine({ detail: [] })).toBe(false)
 })

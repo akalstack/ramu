@@ -1059,6 +1059,10 @@ export class AgentService {
     return this.parts.store.currentStep(...args)
   }
 
+  lastMessagePreview(...args: Parameters<SessionStore['lastMessagePreview']>) {
+    return this.parts.store.lastMessagePreview(...args)
+  }
+
   tail(...args: Parameters<SessionStore['tail']>) {
     return this.parts.store.tail(...args)
   }

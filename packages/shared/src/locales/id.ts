@@ -11766,4 +11766,5 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Comments on the changes': 'Komentar pada perubahan',
   'The agent reads these with your next message, with the lines they point at.': 'Agen membaca komentar ini bersama pesan Anda berikutnya, beserta baris yang dirujuknya.',
   'Review comments need the host. Reconnect it to send them.': 'Komentar review memerlukan host. Sambungkan lagi untuk mengirimnya.',
+  'You: {0}': 'Kamu: {0}',
 }

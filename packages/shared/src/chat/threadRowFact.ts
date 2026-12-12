@@ -90,7 +90,7 @@ export const showsHost = (hostCount: number): boolean => hostCount > 1
 /**
  * The place a thread row names before its fact, the same on the desktop and the phone: its project, or for a
  * conversation outside any project its chat app's name. A conversation listed under Chats names none: the section
- * says it is a chat and a chat app's group names the app, so its second line keeps only what adds something.
+ * says it is a chat and a chat app's group names the app, so its second line previews the latest message instead.
  */
 export function threadRowPlace(row: {
   /** The project's name; none for a thread outside any project. */
@@ -102,13 +102,3 @@ export function threadRowPlace(row: {
 }): string | undefined {
   return row.project ?? (row.inChats ? undefined : row.channel)
 }
-
-/**
- * Whether a row reads in one line, the same on the desktop and the phone: only a conversation under Chats whose second
- * line would hold nothing. Every other row keeps two lines, so its list keeps one rhythm.
- */
-export const threadRowOneLine = (row: {
-  inChats?: boolean
-  /** What the second line would hold: its place, host, fact, status word and marks, each empty when absent. */
-  detail: readonly unknown[]
-}): boolean => !!row.inChats && !row.detail.some(Boolean)

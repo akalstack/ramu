@@ -9,6 +9,8 @@ import {
   threadRowFact,
   threadRowStatus,
 } from '@ramu/shared/chat/threadRowFact'
+import { chatRowLine, previewText } from '@ramu/shared/chat/lastMessagePreview'
+import { shortHostName } from '@ramu/shared/hostLabel'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { animateThreadListChange } from '../../workspace/threadListMotion'
 import { listedThreadIds } from './ThreadList'
@@ -130,7 +132,7 @@ export function TaskRow({
   chat?: { selected: boolean; open: () => void }
   /**
    * A conversation's row in the Chats section, which already says what it is: the row leaves its chat app's name out,
-   * and reads in one line when its second line would be empty.
+   * and its second line previews the latest message, as a messaging app's list does.
    */
   inChats?: boolean
 }) {
@@ -544,6 +546,20 @@ export function TaskRow({
     title: task.title,
   })
   const placeText = [chip, hostName, summary].filter(Boolean).join(' · ')
+  // A chat's second line, kept on every Chats row so the list never jumps when a message comes: the status word in
+  // its tone, then what it asks, the step it is on or else its latest message, with its host at the end.
+  const chatLine = inChats
+    ? chatRowLine({
+        state: reason?.word,
+        request: request ? rowRequestText(request) : null,
+        step:
+          status && statusKind(status) === 'running' && task.step
+            ? [t(task.step.label), task.step.detail].filter(Boolean).join(' · ')
+            : null,
+        preview: previewText(task.lastMessagePreview, t),
+        host: hostName ? shortHostName(hostName) : null,
+      })
+    : null
   const wideContent = (
     <TaskEnd task={task} unread={unread} done={done} ready={ready} timeOnly>
       {/* Two lines on every row, as the phone's list reads, so the list keeps one rhythm. The first: the title, then the
@@ -573,57 +589,27 @@ export function TaskRow({
               {actionButtons}
             </span>
           </span>
-          {/* Every part clips inside its own box, so a long project, branch or state word truncates with one ellipsis
-              and never draws over the part beside it; the line keeps its height. */}
-          <span
-            className={cn(
-              'task-detail flex h-4 min-w-0 items-center gap-1.5 overflow-hidden text-caption leading-4 text-muted-foreground',
-              inChats && DETAIL_WHEN_FILLED,
-            )}
-          >
-            {placeText && (
-              <span className="task-place flex min-w-0 flex-[0_1_auto] items-center gap-1 overflow-hidden">
-                {chip && projectMark}
-                <span className="truncate">{placeText}</span>
-              </span>
-            )}
-            {placeText && fact && (
-              <span className="flex-none" aria-hidden="true">
-                ·
-              </span>
-            )}
-            {fact?.kind === 'pull-request' ? (
-              <span
-                className="task-fact flex min-w-0 flex-[1_1_0] items-center gap-1 overflow-hidden"
-                role="img"
-                aria-label={t('Pull request #{0}: {1}', {
-                  '0': String(fact.pullRequest.number),
-                  '1': pullRequestStageDetail(fact.pullRequest, t),
-                })}
-              >
-                <PullRequestIcon pr={fact.pullRequest} stage={fact.pullRequest.stage} size={12} />
-                <span className="flex-none tabular-nums" aria-hidden="true">
-                  #{fact.pullRequest.number}
-                </span>
-              </span>
-            ) : fact?.kind === 'branch' ? (
-              <BranchFact branch={fact.branch} worktree={task.mode === 'worktree'} />
-            ) : null}
-            {/* The status word keeps its whole width: the project and the branch give way first, and only a word longer
-                than the line itself is cut. */}
-            <span className="ml-auto flex max-w-full flex-none items-center justify-end gap-1.5 overflow-hidden">
-              {reason?.word && (
+          {chatLine ? (
+            <span className="task-detail flex h-4 min-w-0 items-center gap-1.5 overflow-hidden text-caption leading-4 text-muted-foreground">
+              {chatLine.lead && (
                 <span
-                  className={cn(
-                    'task-state-word min-w-0 truncate font-medium text-muted-foreground',
-                    reason.tone === 'need' && 'text-need',
-                    reason.tone === 'bad' && 'text-bad',
-                    reason.tone === 'run' && 'text-(--run)',
-                    reason.tone === 'ready' && 'text-foreground',
-                  )}
-                  title={reason.title}
+                  className={cn('task-state-word max-w-[60%] flex-none truncate font-medium', wordTone(reason?.tone))}
+                  title={reason?.title}
                 >
-                  {reason.word}
+                  {chatLine.lead}
+                </span>
+              )}
+              {chatLine.lead && chatLine.body && (
+                <span className="flex-none" aria-hidden="true">
+                  ·
+                </span>
+              )}
+              <span className="task-preview min-w-0 flex-1 truncate" title={chatLine.body || undefined}>
+                {chatLine.body}
+              </span>
+              {(chatLine.host || summary) && (
+                <span className="task-place max-w-[40%] flex-none truncate">
+                  {[chatLine.host, summary].filter(Boolean).join(' · ')}
                 </span>
               )}
               <span className="task-marks flex flex-none items-center gap-1 empty:hidden">
@@ -632,7 +618,57 @@ export function TaskRow({
                 {agents}
               </span>
             </span>
-          </span>
+          ) : (
+            /* Every part clips inside its own box, so a long project, branch or state word truncates with one ellipsis
+              and never draws over the part beside it; the line keeps its height. */
+            <span className="task-detail flex h-4 min-w-0 items-center gap-1.5 overflow-hidden text-caption leading-4 text-muted-foreground">
+              {placeText && (
+                <span className="task-place flex min-w-0 flex-[0_1_auto] items-center gap-1 overflow-hidden">
+                  {chip && projectMark}
+                  <span className="truncate">{placeText}</span>
+                </span>
+              )}
+              {placeText && fact && (
+                <span className="flex-none" aria-hidden="true">
+                  ·
+                </span>
+              )}
+              {fact?.kind === 'pull-request' ? (
+                <span
+                  className="task-fact flex min-w-0 flex-[1_1_0] items-center gap-1 overflow-hidden"
+                  role="img"
+                  aria-label={t('Pull request #{0}: {1}', {
+                    '0': String(fact.pullRequest.number),
+                    '1': pullRequestStageDetail(fact.pullRequest, t),
+                  })}
+                >
+                  <PullRequestIcon pr={fact.pullRequest} stage={fact.pullRequest.stage} size={12} />
+                  <span className="flex-none tabular-nums" aria-hidden="true">
+                    #{fact.pullRequest.number}
+                  </span>
+                </span>
+              ) : fact?.kind === 'branch' ? (
+                <BranchFact branch={fact.branch} worktree={task.mode === 'worktree'} />
+              ) : null}
+              {/* The status word keeps its whole width: the project and the branch give way first, and only a word longer
+                than the line itself is cut. */}
+              <span className="ml-auto flex max-w-full flex-none items-center justify-end gap-1.5 overflow-hidden">
+                {reason?.word && (
+                  <span
+                    className={cn('task-state-word min-w-0 truncate font-medium', wordTone(reason.tone))}
+                    title={reason.title}
+                  >
+                    {reason.word}
+                  </span>
+                )}
+                <span className="task-marks flex flex-none items-center gap-1 empty:hidden">
+                  {subthreads && <SubthreadsToggle {...subthreads} />}
+                  {markers}
+                  {agents}
+                </span>
+              </span>
+            </span>
+          )}
         </span>
       )}
     </TaskEnd>
@@ -657,7 +693,7 @@ export function TaskRow({
                   contextMenu.onContextMenu(e)
                 }
           }
-          className={`task-row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] ${wide ? `${WIDE_ROW_CLASS}${inChats ? ` ${ONE_LINE_WHEN_BARE}` : ''}` : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : ''}`}
+          className={`task-row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] ${wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : ''}`}
           style={depth ? { paddingLeft: `${8 + Math.min(depth, MAX_INDENT) * INDENT_PX}px` } : undefined}
           role="button"
           tabIndex={0}
@@ -780,14 +816,17 @@ export function TaskRow({
 const WIDE_ROW_CLASS =
   'h-12 min-h-12 items-start! py-1.5! [&_.task-mark]:h-5 [&_.task-mark]:self-center text-control leading-5 [&_.task-trailing]:h-5 [&_.task-trailing]:self-center [&_.task-actions]:h-5'
 
-// Both are whole class names, written out so the stylesheet's scan finds them. A second line holds its place, its fact,
-// its state word and its small marks.
-/** A conversation's second line leaves the row when it holds none of its parts. */
-const DETAIL_WHEN_FILLED = '[&:not(:has(.task-place,.task-fact,.task-branch,.task-state-word,.task-marks>*))]:hidden'
-
-/** A conversation's row with nothing on its second line is one line tall, its title centred. */
-const ONE_LINE_WHEN_BARE =
-  '[&:not(:has(.task-place,.task-fact,.task-branch,.task-state-word,.task-marks>*))]:h-8! [&:not(:has(.task-place,.task-fact,.task-branch,.task-state-word,.task-marks>*))]:min-h-8! [&:not(:has(.task-place,.task-fact,.task-branch,.task-state-word,.task-marks>*))]:items-center!'
+/** A status word's colour: amber when it needs the person, red when it failed, the run colour while it works. */
+const wordTone = (tone: 'need' | 'bad' | 'run' | 'ready' | undefined) =>
+  tone === 'need'
+    ? 'text-need'
+    : tone === 'bad'
+      ? 'text-bad'
+      : tone === 'run'
+        ? 'text-(--run)'
+        : tone === 'ready'
+          ? 'text-foreground'
+          : 'text-muted-foreground'
 
 /** Each level a thread sits under the one that started it indents its row, up to a few levels. */
 const INDENT_PX = 14
