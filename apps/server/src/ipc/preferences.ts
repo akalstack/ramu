@@ -38,6 +38,9 @@ const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 /** Only the person may change it: it widens what agents may do or who can reach the host (see `PERSON_ONLY`). */
 const personOnly = { [PERSON_ONLY]: true }
 
+/** A name the person gave a login. Longer than the apps let in, so a name saved by an earlier release still loads. */
+const accountNameSchema = z.string().trim().max(80).optional()
+
 export const providerBinaries = z
   .object(
     Object.fromEntries(
@@ -58,7 +61,7 @@ export const providerBinaries = z
                     .string()
                     .regex(/^[a-zA-Z0-9_-]{1,80}$/)
                     .refine((id) => id !== 'default'),
-                  name: z.string().trim().max(80).optional(),
+                  name: accountNameSchema,
                   enabled: z.boolean().optional(),
                 }),
               )
@@ -79,6 +82,7 @@ export const providerBinaries = z
             enabled: z.boolean().optional().meta(personOnly),
             defaultAccountEnabled: z.boolean().optional().meta(personOnly),
             defaultAccountRemoved: z.boolean().optional().meta(personOnly),
+            defaultAccountName: accountNameSchema.meta(personOnly),
           })
           .optional(),
       ]),

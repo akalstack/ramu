@@ -6105,8 +6105,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Manage logins…': 'Kelola login…',
   'Show account names': 'Tampilkan nama akun',
   'Hide account names': 'Sembunyikan nama akun',
-  'Names provider logins by their label or email wherever a provider has more than one. Turn off before sharing your screen. Usage, Accounts and the model picker each have an eye button to change just that place.':
-    'Menamai login penyedia dengan label atau emailnya di mana pun satu penyedia punya lebih dari satu login. Matikan sebelum berbagi layar. Pemakaian, Akun, dan pemilih model masing-masing punya tombol mata untuk mengubah tempat itu saja.',
+  'Names provider logins by their email wherever a provider has more than one. Turn off before sharing your screen: emails are hidden, and a name you gave a login still shows. Usage, Accounts and the model picker each have an eye button to change just that place.':
+    'Menamai login penyedia dengan emailnya di mana pun satu penyedia punya lebih dari satu login. Matikan sebelum berbagi layar: email disembunyikan, dan nama yang Anda berikan ke login tetap tampil. Pemakaian, Akun, dan pemilih model masing-masing punya tombol mata untuk mengubah tempat itu saja.',
   'the earlier login': 'login sebelumnya',
   'At a usage limit, Ramu switches only to a login with an API key, never to another subscription.':
     'Saat batas pemakaian tercapai, Ramu hanya pindah ke login dengan API key, tidak pernah ke langganan lain.',
@@ -10409,7 +10409,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Thread baru memakai login pertama yang aktif; saat mencapai batasnya, login berikutnya.',
   'This is the only login turned on. Turn on another first.': 'Ini satu-satunya login yang aktif. Aktifkan yang lain dulu.',
   'Rename account': 'Ganti nama akun',
-  'Leave it empty to name it by its sign-in email.': 'Kosongkan untuk menamainya dengan email login-nya.',
+  'Only how Ramu shows this account; its sign-in stays the same. Leave it empty to use the default name.':
+    'Hanya cara Ramu menampilkan akun ini; login-nya tetap sama. Kosongkan untuk memakai nama bawaan.',
   'It is removed from the list and no longer used. Threads on it need another account. The CLI stays signed in on the computer, and you can add it back here.':
     'Akun ini dihapus dari daftar dan tidak dipakai lagi. Thread yang memakainya perlu akun lain. CLI tetap login di komputer, dan kamu bisa menambahkannya lagi di sini.',
   'It is removed from the list and no longer used. Threads on it need another account. Its sign-in stays on the computer.':

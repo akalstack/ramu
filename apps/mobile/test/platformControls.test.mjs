@@ -2414,7 +2414,7 @@ test('usage refresh explains a failure, preserves data and opens the selected ho
     .props.onPress()
   assert.equal(selected, 'a')
   assert.equal(closed, 1)
-  assert.deepEqual(destinations, ['/settings/providers'])
+  assert.deepEqual(destinations, ['/settings/account'])
   assert.deepEqual(calls, [
     ['a', 'usage.accounts'],
     ['a', 'usage.refresh'],

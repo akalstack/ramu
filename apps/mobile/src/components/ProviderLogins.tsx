@@ -1,8 +1,11 @@
 import { useState } from 'react'
-import { useAccountLabel } from '../runtime/accountNames'
-import { Alert, Linking, View } from 'react-native'
+import { useAccountLabel, useAccountNamesShown } from '../runtime/accountNames'
+import { Alert, Linking, Pressable, View } from 'react-native'
 import {
+  ACCOUNT_NAME_MAX,
+  accountCustomName,
   changeLogins,
+  maskEmail,
   onlyLoginOn,
   planName,
   providerAccountRows,
@@ -43,12 +46,15 @@ export function loginEdits(
 ): [path: string, value: unknown][] {
   const base = `providerBinaries.${provider}`
   const next = changeLogins(config, provider, change)
+  // The default login's name is written only when it changes, so a host from before it had one is not sent it.
+  const named = next.defaultAccountName !== accountCustomName(config, provider, 'default')
   return [
     [`${base}.accounts`, next.accounts],
     [`${base}.accountOrder`, next.accountOrder],
     [`${base}.defaultAccountEnabled`, next.defaultAccountEnabled],
     [`${base}.defaultAccountRemoved`, next.defaultAccountRemoved],
     [`${base}.accountId`, next.accountId],
+    ...(named ? [[`${base}.defaultAccountName`, next.defaultAccountName ?? ''] as [string, unknown]] : []),
   ]
 }
 
@@ -98,10 +104,25 @@ export function ProviderLogins({
       accountOrder: settings.read(`${base}.accountOrder`) as string[] | undefined,
       defaultAccountEnabled: defaultOn,
       defaultAccountRemoved: settings.read(`${base}.defaultAccountRemoved`) === true,
+      defaultAccountName: (settings.read(`${base}.defaultAccountName`) as string | undefined) || undefined,
+    },
+  }
+  // A host from before the default login could be named has nowhere to keep its name.
+  const canName = (id: string) =>
+    id !== 'default' ||
+    (settings.state.status === 'ready' &&
+      settings.state.settings.some((setting) => setting.path === `${base}.defaultAccountName`))
+  /** What a login is called without a name of the person's own, shown as the rename field's placeholder. */
+  const unnamed: ProviderConfiguration = {
+    [provider]: {
+      ...config[provider]!,
+      defaultAccountName: undefined,
+      accounts: accounts.map(({ name: _name, ...account }) => account),
     },
   }
   const ids = providerAccountRows(config, provider)
   const loginLabel = useAccountLabel(undefined, 'accounts')
+  const namesShown = useAccountNamesShown('accounts')
   const on = (id: string) => (id === 'default' ? defaultOn : accounts.find((a) => a.id === id)?.enabled !== false)
   const inUse = changeLogins(config, provider, { kind: 'order', order: ids }).accountId
   const ready = settings.state.status === 'ready'
@@ -182,14 +203,29 @@ export function ProviderLogins({
               ? say('Not signed in')
               : login.apiKey
                 ? `${say('Signed in')} · ${say('API key')}`
-                : `${say('Signed in')}${login.plan ? ` · ${planName(login.plan)}` : ''}`
+                : // Under a name the person gave, the email still says which sign-in it is; masked while names are hidden.
+                  `${say('Signed in')}${
+                    login.email && accountCustomName(config, provider, id)
+                      ? ` · ${namesShown ? login.email : maskEmail(login.email)}`
+                      : ''
+                  }${login.plan ? ` · ${planName(login.plan)}` : ''}`
         return (
           <View key={id}>
             {index ? <Divider end={space.m} /> : null}
             <View
               style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 56, paddingRight: space.m }}
             >
-              <View style={{ flex: 1, gap: 3, paddingVertical: space.s, opacity: off ? 0.55 : 1 }}>
+              <Pressable
+                // The row's menu, as the dots open it.
+                accessibilityHint={say('Long press for more actions')}
+                disabled={!ready}
+                onLongPress={() => {
+                  tap()
+                  setActing(id)
+                }}
+                delayLongPress={350}
+                style={{ flex: 1, gap: 3, paddingVertical: space.s, opacity: off ? 0.55 : 1 }}
+              >
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
                   <T size={font.control} numberOfLines={1} style={{ flexShrink: 1 }}>
                     {label}
@@ -202,7 +238,7 @@ export function ProviderLogins({
                     {state}
                   </T>
                 ) : null}
-              </View>
+              </Pressable>
               {way && !off && login && !login.signedIn ? (
                 <Button kind="secondary" size="sm" title={say('Sign in')} onPress={() => signIn(id)} />
               ) : null}
@@ -286,15 +322,15 @@ export function ProviderLogins({
                   }}
                 />
               ) : null}
-              {acting !== 'default' ? (
+              {canName(acting) ? (
                 <SheetOption
                   icon={Pencil}
-                  title={say('Rename')}
+                  title={say('Rename…')}
                   disabled={!editable}
                   onPress={() => {
                     const id = acting
                     after(() => {
-                      setName(accounts.find((account) => account.id === id)?.name ?? '')
+                      setName(accountCustomName(config, provider, id) ?? '')
                       setRenaming(id)
                     })
                   }}
@@ -382,8 +418,17 @@ export function ProviderLogins({
             value={name}
             onChangeText={setName}
             autoFocus
-            maxLength={80}
-            placeholder={renaming ? nameOf(renaming) : undefined}
+            maxLength={ACCOUNT_NAME_MAX}
+            placeholder={
+              renaming
+                ? (loginLabel(
+                    provider,
+                    renaming,
+                    { email: status.signIn?.[renaming]?.email, apiKey: status.signIn?.[renaming]?.apiKey },
+                    unnamed,
+                  ) ?? undefined)
+                : undefined
+            }
             accessibilityLabel={say('Account name')}
             returnKeyType="done"
             onSubmitEditing={() => {
@@ -392,7 +437,9 @@ export function ProviderLogins({
             }}
           />
           <T size={font.caption} tone="text2">
-            {say('Leave it empty to name it by its sign-in email.')}
+            {say(
+              'Only how Ramu shows this account; its sign-in stays the same. Leave it empty to use the default name.',
+            )}
           </T>
           <Button
             title={say('Rename')}

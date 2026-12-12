@@ -21,11 +21,12 @@ it('marks a login that runs on an API key', () => {
   )
 })
 
-it('leaves labels out and masks emails when they are hidden, so logins still tell apart', () => {
-  expect(accountName(config, 'claude-code', 'a1', { email: 'me@work.com' }, say, false)).toBe('m•••@w•••.com')
+it('keeps a custom name and masks emails when they are hidden, so logins still tell apart', () => {
+  expect(accountName(config, 'claude-code', 'a1', { email: 'me@work.com' }, say, false)).toBe('Work')
+  expect(accountName(config, 'claude-code', 'b2', { email: 'me@home.com' }, say, false)).toBe('m•••@h•••.com')
   expect(accountName(config, 'claude-code', 'default', { email: 'me@x.com', apiKey: true }, say, false)).toBe(
     'm•••@x•••.com · API key',
   )
-  expect(accountName(config, 'claude-code', 'a1', undefined, say, false)).toBe('Login 2')
+  expect(accountName(config, 'claude-code', 'b2', undefined, say, false)).toBe('Login 3')
   expect(maskEmail('someone@mail.example.co')).toBe('s•••@m•••.co')
 })

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { changeLogins, onlyLoginOn, type ProviderConfiguration } from '../src/providers/providers'
+import {
+  ACCOUNT_NAME_MAX,
+  accountCustomName,
+  changeLogins,
+  cleanAccountName,
+  onlyLoginOn,
+  type ProviderConfiguration,
+} from '../src/providers/providers'
 
 const config = (entry: NonNullable<ProviderConfiguration['claude-code']>): ProviderConfiguration => ({
   'claude-code': entry,
@@ -58,6 +65,24 @@ describe('changing a provider’s logins', () => {
       defaultAccountEnabled: true,
       defaultAccountRemoved: false,
     })
+  })
+
+  it('names the default login, keeps the name through other changes, and clears it with an empty name', () => {
+    const named = changeLogins(two, 'claude-code', { kind: 'rename', id: 'default', name: '  Team   Max ' })
+    expect(named.defaultAccountName).toBe('Team Max')
+    expect(named.accounts).toEqual([{ id: 'work' }])
+    const kept = config({ binary: '', ...named })
+    expect(changeLogins(kept, 'claude-code', { kind: 'move', id: 'work', by: -1 }).defaultAccountName).toBe('Team Max')
+    expect(
+      changeLogins(kept, 'claude-code', { kind: 'rename', id: 'default', name: '   ' }).defaultAccountName,
+    ).toBeUndefined()
+  })
+
+  it('cuts a name to its limit', () => {
+    expect(cleanAccountName('x'.repeat(ACCOUNT_NAME_MAX + 5))).toHaveLength(ACCOUNT_NAME_MAX)
+    expect(cleanAccountName(' Work\n laptop ')).toBe('Work laptop')
+    expect(accountCustomName(two, 'claude-code', 'default')).toBeUndefined()
+    expect(accountCustomName(config({ binary: '', defaultAccountName: ' ' }), 'claude-code', 'default')).toBeUndefined()
   })
 
   it('renames a login, and an empty name goes back to its sign-in email', () => {

@@ -45,6 +45,8 @@ export type ProviderConfiguration = Partial<
       defaultAccountEnabled?: boolean
       /** The default login was taken off the list; it is off as well, and is listed again when the person adds it back. */
       defaultAccountRemoved?: boolean
+      /** The name the person gave the default login. Added logins keep theirs in `accounts[].name`. */
+      defaultAccountName?: string
       autoUpdate?: boolean
       /** Off hides the provider everywhere and stops Ramu from starting it. Absent means on. */ enabled?: boolean
     }
@@ -182,6 +184,7 @@ export function changeLogins(config: ProviderConfiguration | undefined, provider
   let accounts = entry?.accounts ?? []
   let defaultOn = entry?.defaultAccountEnabled !== false
   let defaultRemoved = !defaultOn && !!entry?.defaultAccountRemoved
+  let defaultName = accountCustomName(config, provider, 'default')
   if (change.kind === 'add') {
     // A new login goes last, so the one in use now stays first.
     if (!accounts.some((account) => account.id === change.id)) {
@@ -211,7 +214,8 @@ export function changeLogins(config: ProviderConfiguration | undefined, provider
     const given = [...new Set(change.order)].filter((id) => known.has(id))
     order = [...given, ...order.filter((id) => !given.includes(id))]
   } else if (change.kind === 'rename') {
-    const name = change.name.trim()
+    const name = cleanAccountName(change.name)
+    if (change.id === 'default') defaultName = name || undefined
     accounts = accounts.map((account) => {
       if (account.id !== change.id) return account
       const { name: _old, ...rest } = account
@@ -226,6 +230,7 @@ export function changeLogins(config: ProviderConfiguration | undefined, provider
     accountOrder: order,
     defaultAccountEnabled: defaultOn,
     defaultAccountRemoved: defaultRemoved,
+    defaultAccountName: defaultName,
     accountId:
       order.find((id) => (id === 'default' ? defaultOn : accounts.some((a) => a.id === id && a.enabled !== false))) ??
       'default',
@@ -243,6 +248,24 @@ export function onlyLoginOn(config: ProviderConfiguration | undefined, provider:
   return on(id) && rows.filter(on).length <= 1
 }
 
+/** The longest name a login can be given. */
+export const ACCOUNT_NAME_MAX = 40
+
+/** A name as typed, ready to store: one line, trimmed, no longer than the limit. Empty clears the name. */
+export const cleanAccountName = (name: string) =>
+  [...name.replace(/\s+/g, ' ').trim()].slice(0, ACCOUNT_NAME_MAX).join('').trim()
+
+/** The name the person gave a login, if any. It is only how Ramu shows the login; the sign-in is unchanged. */
+export function accountCustomName(
+  config: ProviderConfiguration | undefined,
+  provider: AgentProvider,
+  id: string,
+): string | undefined {
+  const entry = config?.[provider]
+  const name = id === 'default' ? entry?.defaultAccountName : entry?.accounts?.find((a) => a.id === id)?.name
+  return name?.trim() || undefined
+}
+
 /** The label if one was given, else the login's email, else a position-based name. */
 export function accountDisplayName(
   config: ProviderConfiguration | undefined,
@@ -250,10 +273,10 @@ export function accountDisplayName(
   id: string,
   email?: string,
 ): { name: string; fallback?: 'default' | 'numbered'; number?: number } {
+  const label = accountCustomName(config, provider, id)
+  if (label) return { name: label }
   if (id === 'default') return { name: email ?? '', ...(email ? {} : { fallback: 'default' as const }) }
   const accounts = config?.[provider]?.accounts ?? []
-  const label = accounts.find((account) => account.id === id)?.name?.trim()
-  if (label) return { name: label }
   if (email) return { name: email }
   return { name: '', fallback: 'numbered', number: accounts.findIndex((account) => account.id === id) + 2 }
 }
@@ -295,8 +318,8 @@ export function unnamedLogin(
 
 /**
  * A login as people read it: the label given to it, else its sign-in email, else "Main login" or "Login N", with
- * "API key" added for a login that runs on one. `reveal` false leaves labels out and masks emails, for views that may
- * be on a shared screen. `say` is the app's translator.
+ * "API key" added for a login that runs on one. `reveal` false masks emails, for views that may be on a shared screen;
+ * a name the person gave still shows, since they chose it to tell logins apart there. `say` is the app's translator.
  */
 export function accountName(
   config: ProviderConfiguration | undefined,
@@ -307,13 +330,14 @@ export function accountName(
   reveal = true,
 ): string {
   const number = (config?.[provider]?.accounts ?? []).findIndex((account) => account.id === id) + 2
-  const shown = reveal
-    ? accountDisplayName(config, provider, id, login?.email)
-    : login?.email
-      ? { name: maskEmail(login.email) }
-      : id === 'default'
-        ? { name: '', fallback: 'default' as const }
-        : { name: '', fallback: 'numbered' as const, number }
+  const shown =
+    reveal || accountCustomName(config, provider, id)
+      ? accountDisplayName(config, provider, id, login?.email)
+      : login?.email
+        ? { name: maskEmail(login.email) }
+        : id === 'default'
+          ? { name: '', fallback: 'default' as const }
+          : { name: '', fallback: 'numbered' as const, number }
   if (!shown.name) return unnamedLogin(shown, say, login?.apiKey)
   return login?.apiKey ? `${shown.name} · ${say('API key')}` : shown.name
 }

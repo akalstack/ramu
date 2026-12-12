@@ -96,12 +96,12 @@ it('shows a login signed in on two hosts once, with where it is used, and every 
   expect(html).toContain('>Team<')
 })
 
-it('keeps only each login’s place once its eye toggle hides names', () => {
+it('keeps each login’s place or the name the person gave it once its eye toggle hides names, never an email', () => {
   state.reveal = false
   const html = renderToStaticMarkup(createElement(PlanLimits))
   expect(html).toContain('>Main login<')
-  expect(html).toContain('>Login 2<')
-  expect(html).not.toContain('Team')
+  expect(html).toContain('>Team<')
+  expect(html).not.toContain('Login 2')
   expect(html).not.toContain('x.io')
   state.reveal = true
 })

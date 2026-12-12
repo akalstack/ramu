@@ -153,8 +153,19 @@ test('a change made after the page turned to another host is not saved against t
 })
 
 test('links follow sections folded into others and rows that moved pages', () => {
-  assert.deepEqual(settingsRouteFor('providers'), { kind: 'section', section: 'account' })
+  // Providers has a page of its own on the phone; Accounts keeps the logins.
+  assert.deepEqual(settingsRouteFor('providers'), { kind: 'section', section: 'providers' })
   assert.deepEqual(settingsRouteFor('account'), { kind: 'section', section: 'account' })
+  assert.deepEqual(settingsRouteFor('accounts', 'Provider logins'), { kind: 'section', section: 'account' })
+  // An Accounts link that names a provider row opens the page the row is on now.
+  for (const target of ['Providers', 'Provider binaries', 'Check provider updates', 'Provider update notifications'])
+    assert.deepEqual(settingsRouteFor('accounts', target), { kind: 'section', section: 'providers' })
+  const menu = SETTINGS_SECTIONS.map((entry) => entry.id)
+  assert.equal(menu.indexOf('providers'), menu.indexOf('account') + 1)
+  assert.deepEqual(
+    SETTINGS_SECTIONS.find((entry) => entry.id === 'providers'),
+    { id: 'providers', group: 'You', scope: 'host', label: 'Providers' },
+  )
   // A goal row a link still files under What Ramu can do opens Goals and advisor.
   assert.deepEqual(settingsRouteFor('workflows', 'Automatic goals'), { kind: 'section', section: 'goals' })
   assert.deepEqual(settingsRouteFor('workflows'), { kind: 'section', section: 'workflows' })
