@@ -338,7 +338,7 @@ export function InteractiveDocumentCard({
           onPress={expand}
           style={({ pressed }) => ({ flex: 1, minWidth: 0, opacity: pressed ? 0.6 : 1 })}
         >
-          <T weight="600" numberOfLines={1}>
+          <T size={font.cardTitle} weight="600" numberOfLines={1}>
             {reference.title}
           </T>
           <T size={font.caption} tone="text2" numberOfLines={1}>

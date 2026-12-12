@@ -1190,7 +1190,7 @@ function RoutineEditor({
   }
   return (
     <section className="routine-editor p-5 [border:1px_solid_var(--line)] rounded-(--radius-m) mb-4 bg-fill">
-      <div className="routine-card-title [&_h2]:text-heading [&_h2]:font-semibold [&_h2]:m-0 flex items-center gap-2">
+      <div className="routine-card-title [&_h2]:text-large [&_h2]:font-semibold [&_h2]:m-0 flex items-center gap-2">
         <h2>{routine ? t('Edit routine') : t('New routine')}</h2>
         <span className="grow flex-1 min-w-0 text-left" />
         <Button

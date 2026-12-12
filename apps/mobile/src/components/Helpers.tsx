@@ -154,7 +154,7 @@ function HelperRow({
         <View style={{ width: 16, alignItems: 'center' }}>
           <StatusGlyph status={helperGlyph(helper, helper.status, !online)} size={12} label={null} />
         </View>
-        <T weight="500" numberOfLines={1} style={{ flex: 1 }}>
+        <T size={font.cardTitle} weight="500" numberOfLines={1} style={{ flex: 1 }}>
           {helper.name}
         </T>
         {time ? (
@@ -261,7 +261,7 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
       >
         <Bot size={16} color={c.text2} />
         <View style={{ flex: 1 }}>
-          <T weight="600">
+          <T size={font.cardTitle} weight="600">
             {/* One sub-agent is named, as its card is on the desktop; a count is only for a group. */}
             {agents.length === 1 ? agents[0]!.name : say('{0} agents', { 0: counts.total })}
             {item.earlier ? ` · ${say('Earlier activity')}` : ''}
@@ -406,7 +406,7 @@ export function ReportCard({ item, chat }: { item: Extract<TranscriptItem, { kin
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
           <ProviderIcon provider={agent?.provider ?? chat.provider} size={16} />
-          <T weight="600" numberOfLines={1} style={{ flex: 1 }}>
+          <T size={font.cardTitle} weight="600" numberOfLines={1} style={{ flex: 1 }}>
             {item.name}
           </T>
           {Icon ? <Icon size={13} color={tint} /> : null}

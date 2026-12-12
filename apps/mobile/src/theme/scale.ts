@@ -36,6 +36,12 @@ export const typeScale = {
   control: TYPE_SCALE.control,
   /** Reading text, button and field words on the phone sit a step above the desktop's 14. */
   body: 15,
+  /**
+   * A card's title in the transcript and in activity lists (an agent, a pull request, a notice): the desktop's row
+   * title, semibold over a `caption` line. A title is never more than one step above the line under it, so a card
+   * with a `caption` second line takes this and a list row pairs `rowTitle` with `rowSecondary`.
+   */
+  cardTitle: TYPE_SCALE.control,
   rowTitle: PHONE_TYPE.title,
   rowSecondary: PHONE_TYPE.secondary,
   heading: 17,

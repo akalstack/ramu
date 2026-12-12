@@ -82,7 +82,7 @@ export function LearnedRules({
               <Row disabled style={{ paddingVertical: 11 }}>
                 <Sparkles size={16} color={c.text2} />
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <T weight="500" numberOfLines={3}>
+                  <T size={font.cardTitle} weight="500" numberOfLines={3}>
                     {say(line.text, line.values)}
                   </T>
                   <T size={font.caption} tone="text2" numberOfLines={1}>

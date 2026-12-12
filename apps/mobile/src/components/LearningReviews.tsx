@@ -51,7 +51,7 @@ function useLearningActions(computerId: string) {
 function LearnedItem({ label, name, text, reason }: { label: string; name: string; text?: string; reason?: string }) {
   return (
     <View style={{ gap: space.xs, paddingHorizontal: space.l, paddingBottom: space.m }}>
-      <T weight="600">{`${label}: ${name}`}</T>
+      <T size={font.cardTitle} weight="600">{`${label}: ${name}`}</T>
       {text ? <Markdown text={text} density="compact" /> : null}
       {reason ? (
         <T size={font.caption} tone="text2">
@@ -200,7 +200,7 @@ export function WaitingReviewRow({
       >
         <Sparkles size={16} color={c.accent} />
         <View style={{ flex: 1 }}>
-          <T weight="500" numberOfLines={1}>
+          <T size={font.cardTitle} weight="500" numberOfLines={1}>
             {job.sessionTitle ?? chat?.title ?? say('Thread')}
           </T>
           <T size={font.caption} tone="text2" numberOfLines={2}>

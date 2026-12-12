@@ -107,7 +107,7 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}
       >
         <GitPullRequest size={16} color={c.text} />
-        <T weight="600" numberOfLines={1} style={{ flex: 1 }}>
+        <T size={font.cardTitle} weight="600" numberOfLines={1} style={{ flex: 1 }}>
           #{card.number} {card.title}
         </T>
       </Pressable>
@@ -187,7 +187,9 @@ function WriteRow({
     <View style={{ gap: space.s }}>
       <Divider />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, flexWrap: 'wrap' }}>
-        <T weight="600">{say(title.text, title.values)}</T>
+        <T size={font.cardTitle} weight="600">
+          {say(title.text, title.values)}
+        </T>
         {detail ? (
           <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
             {detail}

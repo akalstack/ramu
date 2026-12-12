@@ -91,7 +91,7 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
   const changes = card.rows.map((row) => (
     <View key={row.path} style={{ gap: 2 }}>
       <Divider />
-      <T weight="500">
+      <T size={font.cardTitle} weight="500">
         {say(row.title)}
         <T size={font.caption} tone="text2">
           {' · '}
@@ -140,7 +140,7 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
     <Surface style={{ marginVertical: space.s, padding: space.m, gap: space.s }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
         <Settings2 size={16} color={c.text} />
-        <T weight="600" numberOfLines={1} style={{ flex: 1 }}>
+        <T size={font.cardTitle} weight="600" numberOfLines={1} style={{ flex: 1 }}>
           {heading}
         </T>
         <T size={font.caption} tone={card.state === 'applied' ? 'ok' : 'text2'}>

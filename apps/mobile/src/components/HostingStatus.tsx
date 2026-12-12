@@ -123,7 +123,7 @@ export function HostingStatus({ hostId }: { hostId: string }) {
           <View key={`${account.host}:${account.login}`}>
             <Divider inset={space.m} />
             <View style={{ padding: space.m, gap: space.xs }}>
-              <T weight="600">{`${account.login} · ${account.host}`}</T>
+              <T size={font.cardTitle} weight="600">{`${account.login} · ${account.host}`}</T>
               <T size={font.caption} tone="text2">
                 {words.accountDetail(account)}
               </T>

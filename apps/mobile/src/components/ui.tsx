@@ -971,7 +971,7 @@ export function Notice({
       <Glyph size={15} color={toneColor(c, tone)} style={{ marginTop: 2 }} />
       <View style={{ flex: 1, gap: 2 }}>
         {title ? (
-          <T size={font.body} weight="600">
+          <T size={font.cardTitle} weight="600">
             {title}
           </T>
         ) : null}

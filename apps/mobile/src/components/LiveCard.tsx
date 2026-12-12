@@ -78,9 +78,9 @@ export function LiveCardView({ host, card, onChanged }: { host: string; card: Li
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
         <Rocket size={16} color={tone} />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <T weight="600" numberOfLines={1}>
+          <T size={font.cardTitle} weight="600" numberOfLines={1}>
             {`${card.projectName} · `}
-            <T weight="600" style={{ color: tone }}>
+            <T size={font.cardTitle} weight="600" style={{ color: tone }}>
               {say(LIVE_HEALTH_LABEL[health])}
             </T>
           </T>

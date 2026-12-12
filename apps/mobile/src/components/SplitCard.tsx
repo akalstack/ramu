@@ -102,7 +102,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
   return (
     <Card style={{ padding: space.m, gap: space.s, marginVertical: space.s }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <T weight="600" numberOfLines={3} style={{ flex: 1 }}>
+        <T size={font.cardTitle} weight="600" numberOfLines={3} style={{ flex: 1 }}>
           {split.request}
         </T>
         <T size={font.caption} tone="text2">

@@ -19,6 +19,7 @@ The UI is calm, dense and fast. At a glance a person sees what is running, what 
 - **Chips** are 28px capsules with caption text; a chip's filters, pickers and fields change only their fill on hover.
 - **Toasts:** at most two at once; newer ones wait.
 - **Icons:** emoji for things the person names, line icons for Ramu's own places and actions.
+- **Type has roles.** A page title is the heading size (the phone's large title on its tab pages), a section title the large size, and a title inside a card or row is never bigger than reading text: 13 over a 12 second line and meta on the desktop and in the phone's cards (`font.cardTitle`), 15 over 13 in the phone's list rows. Weight sets a card title apart, not size, and a title is one step above the line under it.
 - **Tokens** (type scale, spacing, radii and colour roles for light and dark) live in `packages/shared/src/tokens.ts`; `ui.css` and `styles.css` map them for the desktop.
 
 ## Components

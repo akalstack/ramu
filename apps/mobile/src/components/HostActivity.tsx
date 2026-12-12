@@ -50,7 +50,7 @@ export function HostActivity({ host }: { host: string | null }) {
               <Row disabled style={{ paddingVertical: 11 }}>
                 <Activity size={16} color={c.text2} />
                 <View style={{ flex: 1 }}>
-                  <T weight="500" numberOfLines={1}>
+                  <T size={font.cardTitle} weight="500" numberOfLines={1}>
                     {say(item.label)}
                   </T>
                   <T size={font.caption} tone="text2" numberOfLines={1}>

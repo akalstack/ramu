@@ -82,7 +82,7 @@ export function ThemeProposal({
   const extras = [parsed.theme.backgrounds?.phone && t('Background'), parsed.theme.icons && t('Icons')].filter(Boolean)
   return (
     <Card style={{ padding: space.m, gap: space.s }}>
-      <T weight="600" numberOfLines={1}>
+      <T size={font.cardTitle} weight="600" numberOfLines={1}>
         {parsed.theme.name}
       </T>
       <View style={{ flexDirection: 'row', gap: 4 }} accessibilityElementsHidden importantForAccessibility="no">

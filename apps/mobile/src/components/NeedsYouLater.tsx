@@ -129,7 +129,7 @@ export function LaterList({
               <Row disabled style={{ paddingVertical: 11 }}>
                 <Clock size={16} color={c.text2} />
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <T weight="500" numberOfLines={1}>
+                  <T size={font.cardTitle} weight="500" numberOfLines={1}>
                     {entry.title || say('(no subject)')}
                   </T>
                   <T size={font.caption} tone="text2" numberOfLines={1}>

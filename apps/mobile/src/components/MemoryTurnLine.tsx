@@ -153,7 +153,7 @@ function NoteRow({
   const say = useSay()
   return (
     <View style={{ paddingHorizontal: space.l, paddingVertical: space.s, gap: space.xs }}>
-      <T weight="500" numberOfLines={2}>
+      <T size={font.cardTitle} weight="500" numberOfLines={2}>
         {title}
       </T>
       {memory ? (
