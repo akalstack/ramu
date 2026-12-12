@@ -81,6 +81,7 @@ import {
 import { redactKnownSecrets } from '../agent/secretGuard'
 import { hasWork, landOnMain, type CheckRun, type LandResult } from './delivery'
 import { landBatch, previewBatch, revertLanding, type SuiteRun } from './lander'
+import { ownCheckoutCommits, resolveCheckoutWork } from './checkoutWork'
 import { findChecks, saveChecks, type FoundChecks } from './checkSetup'
 import { CI_FILES, ciFirstRuns, ciOnMain, hostOutage } from './ciFirst'
 import { retryFlaky } from './flakyRetry'
@@ -1730,6 +1731,46 @@ export class ShipService implements ShipRounds {
   }
 
   /**
+   * What landing a thread's binding means. A worktree's branch is the thread's own, so it lands from its checkout; a
+   * thread in the project's own checkout lands the commits it made, wherever the checkout's branch is now: its checkout,
+   * another branch (`ref`), or a result already settled, such as nothing to land or Ramu unable to tell.
+   */
+  private async checkoutWork(
+    entry: QueueEntry,
+    binding: ReturnType<ShipService['checkouts']>[number],
+    push: boolean,
+  ): Promise<{ kind: 'land'; ref?: string } | { kind: 'result'; result: LandResult }> {
+    if (binding.mode !== 'current') return { kind: 'land' }
+    const root = this.workspace.getRepository(binding.repoId).root
+    const defaultBranch = (await commitBranchInfo(root).catch(() => ({ defaultBranch: null }))).defaultBranch
+    if (!defaultBranch) return { kind: 'land' }
+    const work = await resolveCheckoutWork({
+      cwd: binding.cwd,
+      root,
+      defaultBranch,
+      own: await ownCheckoutCommits(this.workspace, entry.taskId, binding),
+      push,
+    })
+    if (work.kind === 'checkout') return { kind: 'land' }
+    if (work.kind === 'branch') return { kind: 'land', ref: work.branch }
+    if (work.kind === 'nothing') return { kind: 'result', result: { kind: 'nothing' } }
+    if (work.kind === 'unknown') return { kind: 'result', result: { kind: 'blocked', reason: work.reason } }
+    return {
+      kind: 'result',
+      result: {
+        kind: 'landed',
+        branch: defaultBranch,
+        defaultBranch,
+        oid: work.oid,
+        pushed: work.pushed,
+        files: [],
+        settled: [],
+        keptMain: 0,
+      },
+    }
+  }
+
+  /**
    * A thread's turn started or ended. A thread handed a fix joins the line again once the turn that fixes it ends, and
    * a delivered thread is archived once the turn that reports it ends.
    */
@@ -2178,7 +2219,7 @@ export class ShipService implements ShipRounds {
     const checks = await this.fullSuite(root, deliver, approved)
     const quickCheck = await committedStackCommand(root, 'quickCheck').catch(() => null)
     const defaultBranch = (await commitBranchInfo(root).catch(() => ({ defaultBranch: null }))).defaultBranch
-    const members: { entry: QueueEntry; run: ShipRun; title: string; cwd: string; repo: string }[] = []
+    const members: { entry: QueueEntry; run: ShipRun; title: string; cwd: string; repo: string; ref?: string }[] = []
     for (const entry of batch) {
       const run = this.runOf(entry.sessionId)
       if (!run || !this.alive(run)) {
@@ -2191,7 +2232,18 @@ export class ShipService implements ShipRounds {
         await this.land(entry, control)
         continue
       }
-      if (defaultBranch && (await currentBranch(binding.cwd)) === defaultBranch) {
+      const work = await this.checkoutWork(entry, binding, entry.push ?? optionsOf(run).push)
+      if (work.kind === 'result') {
+        if (work.result.kind === 'landed')
+          this.recordLanding(entry, repoId, this.workspace.getTask(entry.taskId).title, work.result, true)
+        const branch = (await currentBranch(binding.cwd).catch(() => null)) ?? ''
+        this.report(entry, run, [{ repoId, repo: binding.repoName, cwd: binding.cwd, branch, result: work.result }], {
+          skipped: [...control.skipped],
+          autoFix: deliver.autoFix === true,
+        })
+        continue
+      }
+      if (!work.ref && defaultBranch && (await currentBranch(binding.cwd)) === defaultBranch) {
         await this.land(entry, control)
         continue
       }
@@ -2201,6 +2253,7 @@ export class ShipService implements ShipRounds {
         title: this.workspace.getTask(entry.taskId).title,
         cwd: binding.cwd,
         repo: binding.repoName,
+        ...(work.ref ? { ref: work.ref } : {}),
       })
     }
     if (!members.length) return
@@ -2223,6 +2276,7 @@ export class ShipService implements ShipRounds {
         id: member.entry.sessionId,
         cwd: member.cwd,
         message: member.title,
+        ...(member.ref ? { ref: member.ref } : {}),
         ...(unchecked ? { note: SKIPPED_NOTE.checks } : {}),
       })),
       push,
@@ -2309,7 +2363,7 @@ export class ShipService implements ShipRounds {
         continue
       }
       if (result.kind === 'landed') this.recordLanding(member.entry, repoId, member.title, result, true)
-      const branch = (await currentBranch(member.cwd).catch(() => null)) ?? ''
+      const branch = member.ref ?? (await currentBranch(member.cwd).catch(() => null)) ?? ''
       this.report(member.entry, member.run, [{ repoId, repo: member.repo, cwd: member.cwd, branch, result }], {
         batch: bisected,
         skipped: [...control.skipped],
@@ -2649,25 +2703,34 @@ export class ShipService implements ShipRounds {
       const root = this.workspace.getRepository(binding.repoId).root
       const deliver = await committedDeliverConfig(root)
       autoFix ||= deliver.autoFix === true
-      const result = await landOnMain({
-        cwd: binding.cwd,
-        root,
-        message: task.title,
-        push: entry.push ?? options.push,
-        checks: await this.fullSuite(root, deliver, entry.checks?.[binding.repoId]),
-        run: (cwd, command) => this.check([entry.taskId], control, cwd, command, SUITE_TIMEOUT, binding.repoId),
-        settle: { generated: deliver.generated ?? [], keyed: deliver.keyed ?? [] },
-        onStep: (step) => this.step(entry.taskId, step),
-        signal: control.stop.signal,
-        review: this.reviewer({
-          projectId: entry.projectId,
-          root,
-          taskIds: [entry.taskId],
-          titles: [task.title],
-          control,
-          deliver,
-        }),
-      })
+      const work = await this.checkoutWork(entry, binding, entry.push ?? options.push)
+      const result: LandResult =
+        work.kind === 'result'
+          ? work.result
+          : work.ref
+            ? {
+                kind: 'blocked',
+                reason: `This thread’s commits are on ${work.ref}, not on the branch the project’s checkout has out, and Ramu lands such a branch only for a thread in one repository. Merge ${work.ref} by hand, or check it out and deliver again.`,
+              }
+            : await landOnMain({
+                cwd: binding.cwd,
+                root,
+                message: task.title,
+                push: entry.push ?? options.push,
+                checks: await this.fullSuite(root, deliver, entry.checks?.[binding.repoId]),
+                run: (cwd, command) => this.check([entry.taskId], control, cwd, command, SUITE_TIMEOUT, binding.repoId),
+                settle: { generated: deliver.generated ?? [], keyed: deliver.keyed ?? [] },
+                onStep: (step) => this.step(entry.taskId, step),
+                signal: control.stop.signal,
+                review: this.reviewer({
+                  projectId: entry.projectId,
+                  root,
+                  taskIds: [entry.taskId],
+                  titles: [task.title],
+                  control,
+                  deliver,
+                }),
+              })
       if (result.kind === 'stopped') {
         this.stopped(entry)
         return

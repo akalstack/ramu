@@ -37,6 +37,7 @@ import { AdmissionQueue } from '../src/background/admission'
 import { markConversationThread } from '../src/workspace/channelThreads'
 import { transcriptOf } from '../src/agent/handoff'
 import type { ReadJob } from '../src/agent/readQueries'
+import { checkoutTurnEnded, checkoutTurnStarted } from '../src/background/checkoutWork'
 
 type Handler = (
   input: Record<string, unknown>,
@@ -1831,6 +1832,15 @@ describe('related threads', () => {
     const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
     await service.tick()
     expect(submitted).toEqual([])
+    // The thread commits in the project's checkout during its turn, as the host follows it.
+    await checkoutTurnStarted(ws, out.started[0].threadId)
+    writeFileSync(join(apiRoot, 'migration.ts'), 'export const up = 1\n')
+    execFileSync('git', ['add', '-A'], { cwd: apiRoot })
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'migration'], {
+      cwd: apiRoot,
+    })
+    const own = execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], { cwd: apiRoot, encoding: 'utf8' }).trim()
+    await checkoutTurnEnded(ws, out.started[0].threadId)
     const child = sessions.get('started-1')!
     child.state = 'idle'
     // The report reads the thread's record, as the host keeps it.
@@ -1853,8 +1863,8 @@ describe('related threads', () => {
       title: 'Write the migration',
       outcome: 'completed',
       detail: 'Migration written and tested.',
-      // Where its work stands: the checkout's head commit, not yet on the remote.
-      commit: expect.stringMatching(/^[0-9a-f]{12}$/),
+      // Where its work stands: its own commit in the project's checkout, not yet on the remote.
+      commit: own,
       pushed: false,
       delivery: 'local',
     })

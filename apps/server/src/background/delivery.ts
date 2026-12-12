@@ -186,6 +186,9 @@ export async function landOnMain(input: LandInput): Promise<LandResult> {
         return { kind: 'conflict', branch, defaultBranch, files }
       }
     }
+    // On main itself, a head the Git host already has is nothing to land, never a landing as main's own tip.
+    if (branch === defaultBranch && pushing && bases.length > 1 && !(await ahead(cwd, remoteRef!)))
+      return { kind: 'nothing' }
     const head = await headOid(cwd)
     // Started before the checks and read after them, so it adds no wait while they are slower.
     const reviewing =
