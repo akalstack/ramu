@@ -1,0 +1,57 @@
+---
+import Brand from '@/components/brand.astro'
+import Footer from '@/components/footer.astro'
+import '@/styles/global.css'
+import { DOCS, REPO } from '@/lib/site'
+
+interface Props {
+  title: string
+  description: string
+}
+
+const { title, description } = Astro.props
+const path = Astro.url.pathname.replace(/\/$/, '') || '/'
+const canonical = new URL(path, Astro.site)
+const fullTitle = `${title} · Ramu`
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#131315" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Ramu" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={new URL('/og.png', Astro.site).href} />
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header class="nav">
+      <div class="nav-inner">
+        <a class="nav-brand" href="/" aria-label="Ramu home">
+          <Brand size={20} />
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="/#today">What it does</a>
+          <a href="/plugins" aria-current={path.startsWith('/plugins') ? 'page' : undefined}>Plugins</a>
+          <a href={DOCS}>Docs</a>
+          <a href={REPO}>GitHub</a>
+          <a class="nav-cta" href="/#download">Download</a>
+        </nav>
+      </div>
+    </header>
+    <main class="plugins-page" id="content">
+      <slot />
+    </main>
+    <Footer />
+  </body>
+</html>

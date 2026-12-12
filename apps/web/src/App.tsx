@@ -140,7 +140,7 @@ import { useHost } from './workspace/HostProvider'
 import { useProjectIdentity } from './workspace/identities'
 import { IdentityChip } from './settings/IdentityChip'
 import { TaskPane } from './workspace/TaskPane'
-import { openToolSettings, toolPageOf } from './connectors/openToolSettings'
+import { openPlugin, openToolSettings, toolPageOf } from './connectors/openToolSettings'
 import { CustomizePage } from './connectors/CustomizePage'
 import {
   isWorkspaceCtx,
@@ -431,6 +431,8 @@ function Shell() {
     select(shownHost, projectId ? { kind: 'new', projectId } : { kind: 'new' })
   }
   const projectsKnown = ws.projects.length > 0
+  // A `ramu://plugin/<name>` link, such as getramu.dev's Open in Ramu, opens Customize → Browse on that plugin.
+  useEffect(() => ramu.on('plugin:link', ({ name }) => openPlugin(name)), [])
   useEffect(() => {
     if (!promptLink) return
     const open = () => {

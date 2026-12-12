@@ -1,0 +1,15 @@
+---
+import { brandMark } from '@/lib/brands'
+
+/** A plugin's square tile: its brand's mark when Ramu has one, else its first letter, as Ramu's Browse shows it. */
+interface Props {
+  name: string
+  size?: number
+}
+const { name, size = 40 } = Astro.props
+const mark = brandMark(name)
+---
+
+<span class="plugin-tile" style={`--tile: ${size}px`} aria-hidden="true">
+  {mark ? <img src={mark} alt="" /> : <span>{name.replace(/[^a-z0-9]/gi, '').slice(0, 1) || '?'}</span>}
+</span>

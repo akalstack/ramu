@@ -15,6 +15,8 @@ Ramu installs plugins only from Ramu's plugin index, [akalstack/ramu-plugins](ht
 
 The refresh button reads the index again and checks for updates.
 
+[getramu.dev/plugins](https://getramu.dev/plugins) lists the same index with each plugin's permissions. Its **Open in Ramu** button is a `ramu://plugin/<name>` link, which opens Browse on that plugin on the desktop: its details when it is installed, else its permission screen. The link never installs anything by itself.
+
 Agents can search and install plugins too. `plugin_search` searches the index. `plugin_install`, used only when you asked for the tool, shows the same permissions in an approval card in the thread, asks a second time for a community plugin, and installs only once you approve. Keys are always added by you on the plugin's connector, never through the agent. `tool_suggest` can suggest a plugin that would help a thread.
 
 ## Trust levels
@@ -66,7 +68,7 @@ ramu plugin dev ./my-plugin   # link the folder to this host; changes reload as 
 ramu plugin check ./my-plugin # problems, the permissions it would ask for, and whether HEAD is signed
 ```
 
-A linked folder shows as **Development** and applies everywhere until you uninstall it. To get a plugin listed, open a pull request on the index with its entry. Ramu reviews entries from other repositories before it lists them as verified.
+A linked folder shows as **Development** and applies everywhere until you uninstall it. To get a plugin listed, open a pull request on the index with its entry; [Build a plugin](https://getramu.dev/plugins/build) walks through it. Ramu reviews entries from other repositories before it lists them as verified.
 
 ### The plugin folder
 
