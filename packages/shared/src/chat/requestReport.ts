@@ -85,7 +85,7 @@ export function requestDigest(request: string, entries: readonly RequestEntry[],
       ({ section, reports }) =>
         `${REQUEST_SECTION_LABELS[section]}:\n${reports.map((report) => `- ${byOrigin.get(report)}`).join('\n')}`,
     ),
-    'Answer a waiting thread with thread_answer or thread_message, or tell the person what it asks. Call thread_status with a threadId for its last message and details. Work marked ready to deliver is handed to you, not delivered: deliver it with thread_deliver, combine it with branches_combine, or tell the person it waits for them.',
+    'Tell the person what a waiting thread asks; it waits for their answer. Call thread_status with a threadId for its last message and details. Work marked ready to deliver is handed to you, not delivered: deliver it with thread_deliver, combine it with branches_combine, or tell the person it waits for them.',
     ...followUps.map(
       (note) =>
         `Your follow-up is due: every thread it waited for has sent its final report. Check their state with thread_list, then act on your note: ${note}`,

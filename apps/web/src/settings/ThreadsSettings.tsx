@@ -107,12 +107,6 @@ export function ThreadsSettings({ draft, onChange, busy }: DraftProps) {
             onChange={(value) => onChange({ ...draft, threadsPerRequest: Number(value) })}
           />
         </SettingsRow>
-        <ToggleRow
-          {...toggleProps}
-          setting="threadsAnswerQuestions"
-          title="Let parent threads answer their helpers"
-          description="A thread's question goes first to the thread that started it, which answers what it can decide and leaves the rest for you. Approvals and what always asks still come to you."
-        />
         <EfficiencySettings value={draft.intelligence} onChange={setIntelligence} />
         <ToggleRow
           {...toggleProps}

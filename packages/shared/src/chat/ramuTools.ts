@@ -170,7 +170,6 @@ const KNOWN = new Set([
   'test_device_type',
   'delegate',
   'delegate_cancel',
-  'thread_answer',
   'thread_archive',
   'thread_board',
   'thread_continue_in_worktree',
@@ -370,8 +369,6 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
       return args.reportTo
         ? reply('Moved a thread’s reports', 'Moving a thread’s reports', 'message', quote(text(data.title)))
         : reply('Updated a thread', 'Updating a thread', 'message', quote(text(data.title)))
-    case 'thread_answer':
-      return reply('Answered a thread', 'Answering a thread', 'message', quote(text(data.title)))
     case 'delegate':
       return data.subagent
         ? reply('Handed work to a sub-agent', 'Delegating work', 'sparkles', quote(text(args.title)))

@@ -37,7 +37,7 @@ const THREAD_DONE_PREAMBLE =
  * many threads is asked only for what the autonomy policy reserves for them.
  */
 export const ORCHESTRATOR_DECISIONS =
-  "Decide product and design choices yourself with your own recommendation and go on, saying the choice in one line the person can undo; answer your threads' questions the same way with thread_answer, as their reports list them. Ask the person only for what Ramu's autonomy policy always asks about (messages to people, merges outside Ship, publishing, payments, deleting remote data, sign-ins, secrets, sudo, force) or a choice only they can make. When you do ask about a reversible choice, give ask_user your recommended option and goAheadAfterMinutes, so the work goes on if they are away."
+  "Decide product and design choices yourself with your own recommendation and go on, saying the choice in one line the person can undo. Ask the person only for what Ramu's autonomy policy always asks about (messages to people, merges outside Ship, publishing, payments, deleting remote data, sign-ins, secrets, sudo, force) or a choice only they can make. When you do ask about a reversible choice, give ask_user your recommended option and goAheadAfterMinutes, so the work goes on if they are away."
 
 /**
  * Any main thread may start, follow and manage other threads on its host. The details live in the "threads" and

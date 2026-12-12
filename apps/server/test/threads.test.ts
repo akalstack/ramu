@@ -971,13 +971,10 @@ describe('thread_start', () => {
     expect(out.started[0].routing).toMatchObject({ why: 'allowed' })
   })
 
-  it('lets the starting thread answer a question its thread asked, said to be from it, unless the person turned that off', async () => {
+  it("leaves a started thread's question to the person: no thread can answer it", async () => {
     await callerIn(api)
     const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'API part' }] })
     const threadId = out.started[0].threadId as string
-    await expect(
-      tools('caller').call('thread_answer', { threadId, requestId: 'q1', answers: { layout: 'List' } }),
-    ).rejects.toThrow('no open question')
     openQuestions.set('started-1', [
       {
         kind: 'question',
@@ -986,19 +983,11 @@ describe('thread_start', () => {
         questions: [{ id: 'layout', question: 'Which layout?', header: 'Layout', multiSelect: false, options: [] }],
       },
     ])
-    expect(
-      await tools('caller').call('thread_answer', { threadId, requestId: 'q1', answers: { layout: 'List' } }),
-    ).toMatchObject({ answered: true, threadId })
-    expect(answered).toEqual([
-      {
-        id: 'started-1',
-        requestId: 'q1',
-        answers: { layout: 'List' },
-        note: expect.stringContaining('not by the person'),
-      },
-    ])
-    ws.setAppState('app-preferences', { threadsAnswerQuestions: false })
-    expect(Object.keys(tools('caller').registered)).not.toContain('thread_answer')
+    const { registered, call } = tools('caller')
+    expect(Object.keys(registered)).not.toContain('thread_answer')
+    expect(Object.keys(registered).filter((name) => /answer/.test(name))).toEqual([])
+    await call('thread_message', { threadId, text: 'Use the list layout.' }).catch(() => undefined)
+    expect(answered).toEqual([])
   })
 
   it('asks before starting more threads for one request than the person allows, and counts each request apart', async () => {

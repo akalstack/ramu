@@ -91,7 +91,6 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
       'delegate_cancel',
       'thread_message',
       'thread_update',
-      'thread_answer',
       'thread_done',
       'thread_reopen',
       'thread_unarchive',

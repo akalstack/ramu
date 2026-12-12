@@ -75,7 +75,6 @@ export const SETTING_SCOPES = {
   cleanupArchivedDays: 'everywhere',
   autoTitles: 'everywhere',
   threadsStartThreads: 'everywhere',
-  threadsAnswerQuestions: 'everywhere',
   threadsPerRequest: 'everywhere',
   liveViewDesktop: 'everywhere',
   holidayCountry: 'everywhere',

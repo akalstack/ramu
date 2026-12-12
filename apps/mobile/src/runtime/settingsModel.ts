@@ -444,13 +444,6 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           words: 'budget request limit threads start ask many',
           options: [...choice([4, 8, 12, 20], (n) => count(Number(n))), { value: 0, label: 'No limit' }],
         },
-        {
-          kind: 'toggle',
-          path: 'threadsAnswerQuestions',
-          title: "Let agents answer their threads' questions",
-          help: "A thread's question goes first to the thread that started it, which answers what it can decide and leaves the rest for you. Approvals and what always asks still come to you.",
-          words: 'answer question orchestrator chat starter thread decide',
-        },
       ],
     },
     {

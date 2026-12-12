@@ -962,14 +962,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'threads',
-    title: 'Let parent threads answer their helpers',
-    words: 'answer question orchestrator chat starter thread decide agents',
-    path: 'threadsAnswerQuestions',
-    help: "A thread's question goes first to the thread that started it, which answers what it can decide and leaves the rest for you. Approvals and what always asks still come to you.",
-    advanced: true,
-  },
-  {
-    section: 'threads',
     title: 'Threads per request without asking',
     words: 'budget request limit threads start ask many',
     path: 'threadsPerRequest',

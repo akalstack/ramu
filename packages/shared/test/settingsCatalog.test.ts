@@ -60,7 +60,6 @@ it('finds renamed rows by their new titles and their old words', () => {
   expect(findSettingsEntries('default bar mode', label)[0]).toMatchObject({ title: 'Model picker style' })
   expect(findSettingsEntries('continuation turns', label)[0]).toMatchObject({ path: 'goals.maxTurns' })
   expect(findSettingsEntries('built-in goal', label)[0]).toMatchObject({ path: 'goals.native' })
-  expect(findSettingsEntries('parent threads', label)[0]).toMatchObject({ path: 'threadsAnswerQuestions' })
   // Quiet hours are one row, and searching for the morning no longer turns them up.
   expect(findSettingsEntries('quiet hours', label)[0]).toMatchObject({ path: 'notifications.quietHours.enabled' })
   expect(findSettingsEntries('morning', label)).toEqual([])
