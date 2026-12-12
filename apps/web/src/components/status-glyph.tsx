@@ -10,6 +10,8 @@ import { t, useLanguage } from '../i18n'
  * - running: a violet dot with a slow breathing halo, the only looping animation; Reduce Motion stills the halo. Goal
  *   work rings the dot, the goal's target.
  * - needs-you: an amber dot with a halo. failed: a red dot. done: a green check. idle: a hollow grey circle.
+ * - `waiting` on idle: three small grey dots, for a thread whose agent waits on threads at work, which is normal and
+ *   asks nothing of the person.
  *
  * Colour always comes with shape. Every state draws in the same square box, so a row that changes state swaps the glyph
  * in place and nothing shifts. `label` replaces the state's own accessible name (a thread's fuller status, say); pass
@@ -21,8 +23,11 @@ export function StatusGlyph({
   label,
   className,
   goal,
+  waiting,
 }: {
   status: StatusKind
+  /** An idle thread whose agent waits on other threads at work: three small grey dots rather than the hollow circle. */
+  waiting?: boolean
   /** A running thread that works toward a goal: a ring around the breathing dot, so goal work reads apart at a glance. */
   goal?: boolean
   size?: number
@@ -75,6 +80,12 @@ export function StatusGlyph({
             strokeLinecap="round"
             strokeLinejoin="round"
           />
+        ) : waiting ? (
+          <>
+            <circle cx="3" cy="7" r="1.4" fill="var(--text-3)" />
+            <circle cx="7" cy="7" r="1.4" fill="var(--text-3)" />
+            <circle cx="11" cy="7" r="1.4" fill="var(--text-3)" />
+          </>
         ) : (
           <circle cx="7" cy="7" r="3.6" fill="none" stroke="var(--text-3)" strokeWidth="1.5" />
         )}

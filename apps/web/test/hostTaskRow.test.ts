@@ -30,13 +30,15 @@ vi.mock('../src/sidebar/projects/threadSelection', () => ({
   threadSelection: { toggle: vi.fn(), range: vi.fn(), clear: vi.fn() },
   useThreadSelection: () => new Set<string>(),
 }))
-// The rows' other phrases are matched as written; a preview's prefixes are filled, so a row's line reads as shown.
+// The rows' other phrases are matched as written; a preview's prefixes and a wait's names are filled, so a row's line
+// reads as shown.
+const FILLED = vi.hoisted(
+  () => new Set(['You: {0}', '{0}: {1}', 'Waiting on {0}', '{0} threads working', '{0} needs you', '{0} failed']),
+)
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
   t: (text: string, values?: Record<string, string>) =>
-    values && (text === 'You: {0}' || text === '{0}: {1}')
-      ? text.replace(/\{(\d)\}/g, (_, key: string) => values[key] ?? '')
-      : text,
+    values && FILLED.has(text) ? text.replace(/\{(\d)\}/g, (_, key: string) => values[key] ?? '') : text,
 }))
 vi.mock('../src/ipc', () => ({ invoke: state.ownInvoke, copyText: vi.fn() }))
 vi.mock('../src/workspace/computers', () => ({ useComputers: () => state.computers }))
@@ -543,4 +545,47 @@ it('puts the host on a chat’s second line with two hosts or more, and leaves a
   state.computers = { computers: [mine, { id: 'another', name: 'MacBook' }] }
   expect(draw()).toMatch(/[" ]task-place[" ].*>mac-mini</)
   expect(draw()).not.toMatch(/Chat · mac-mini/)
+})
+
+it('names the threads a row waits on, muted, sharing its line with the latest message', () => {
+  const waiting: Task = {
+    ...task,
+    executionState: 'idle',
+    followUps: [{ id: 'f', note: 'Check them', threadIds: ['a', 'b'], reported: [], createdAt: 1 }],
+    lastMessagePreview: { by: 'agent', text: 'Started two threads.' },
+  }
+  const draw = (own: Task, inChats = true) => renderToStaticMarkup(TaskRow({ task: own, wide: true, inChats }))
+  const one = draw({ ...waiting, waitingOn: [{ threadId: 'a', title: 'Plugins index', state: 'working' }] })
+  expect(one).toMatch(
+    /task-waits[^"]*text-muted-foreground[^>]*>.*Waiting on Plugins index<.*task-preview[^>]*>Started two threads\.</,
+  )
+  expect(one).not.toContain('Waiting on another thread')
+  const many = draw({
+    ...waiting,
+    waitingOn: [
+      { threadId: 'a', title: 'Plugins index', state: 'working' },
+      { threadId: 'b', title: 'Docs', state: 'waiting' },
+    ],
+  })
+  expect(many).toMatch(
+    /task-waits[^"]*text-muted-foreground[^>]*>.*2 threads working<.*task-preview[^>]*>Started two threads\.</,
+  )
+  // One needing the person or failing takes the row's words in its tone.
+  const needs = draw({
+    ...waiting,
+    waitingOn: [
+      { threadId: 'a', title: 'Docs', state: 'working' },
+      { threadId: 'b', title: 'Plugins index', state: 'needs-you' },
+    ],
+  })
+  expect(needs).toMatch(/task-waits[^"]*text-need[^>]*>.*Plugins index needs you</)
+  const failed = draw({ ...waiting, waitingOn: [{ threadId: 'a', title: 'Tests', state: 'failed' }] })
+  expect(failed).toMatch(/task-waits[^"]*text-bad[^>]*>.*Tests failed</)
+  // Listed among threads, the words end the second line in place of the plain wait.
+  expect(draw({ ...waiting, waitingOn: [{ threadId: 'a', title: 'Plugins index', state: 'working' }] }, false)).toMatch(
+    /task-waits[^>]*>.*Waiting on Plugins index</,
+  )
+  // A host that sends no list keeps the plain words.
+  expect(draw(waiting)).toContain('Waiting on another thread')
+  expect(draw(waiting)).not.toContain('task-waits')
 })

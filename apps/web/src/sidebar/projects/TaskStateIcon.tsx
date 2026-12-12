@@ -7,6 +7,8 @@ import { StatusGlyph } from '@/components/status-glyph'
 import { timeAgo } from '../../Menu'
 import { statusKind, threadStatus, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
 import { useHeld } from '../../lib/steadyActivity'
+import type { WaitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
+import { rowWaits } from './WaitedThreads'
 
 type Tone = 'run' | 'need' | 'bad' | 'quiet'
 const TEXT: Record<Tone, string> = {
@@ -28,6 +30,8 @@ const toneOf = (status: ThreadStatus): Tone => {
   const kind = statusKind(status)
   return kind === 'running' ? 'run' : kind === 'needs-you' ? 'need' : kind === 'failed' ? 'bad' : 'quiet'
 }
+
+const WAIT_TONE: Record<WaitedThreadsLine['tone'], Tone> = { quiet: 'quiet', need: 'need', bad: 'bad' }
 
 /** The glyph for a thread's status, shared by every list that shows threads; null when there is none to show. */
 export function StatusMark({ task, status }: { task: Task; status: ThreadStatus | null }) {
@@ -79,18 +83,29 @@ export function TaskEnd({
   const status = threadStatus(task, unread, task.goalState)
   // Anything that needs the person shows at once; only a plain stop waits to see whether the turn carries on.
   const held = useHeld(isWorking(status)) && (!status || status.kind === 'finished')
+  // Waiting on threads at work is normal and reads muted; one of them needing the person or failing takes its colour.
+  const waits = held || ready ? null : rowWaits(task)
   const mark = held ? (
     <WorkingDot label={t('Agent working')} />
-  ) : ready ? null : status ? (
+  ) : ready ? null : waits ? (
+    <StatusGlyph
+      status={waits.tone === 'need' ? 'needs-you' : waits.tone === 'bad' ? 'failed' : 'idle'}
+      waiting={waits.tone === 'quiet'}
+      label={t(waits.text, waits.values)}
+      className="task-state"
+    />
+  ) : status ? (
     <StatusMark task={task} status={status} />
   ) : done ? (
     <StatusGlyph status="done" label={t('Done')} className="task-state" />
   ) : null
-  const tone = held ? 'run' : status ? toneOf(status) : 'quiet'
+  const tone = held ? 'run' : waits ? WAIT_TONE[waits.tone] : status ? toneOf(status) : 'quiet'
   const time = (
     <span className="task-trailing inline-flex min-w-5 flex-none items-center justify-center">
       {/* A working thread says how long its turn has run, as the phone does, instead of a "now" that never moves. */}
-      {!timeOnly && (status?.kind === 'waiting' || status?.kind === 'checks') ? (
+      {!timeOnly && waits ? (
+        <span className={`task-time text-caption whitespace-nowrap ${TEXT[tone]}`}>{t(waits.text, waits.values)}</span>
+      ) : !timeOnly && (status?.kind === 'waiting' || status?.kind === 'checks') ? (
         // What it waits for says more than its age; the place in line or the commands are on the mark and hover card.
         <span
           className={`task-time text-caption whitespace-nowrap ${status.kind === 'checks' ? TEXT.run : 'text-muted-foreground'}`}

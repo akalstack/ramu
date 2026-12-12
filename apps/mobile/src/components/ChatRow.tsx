@@ -48,6 +48,9 @@ import { chatRowLine, previewText } from '@ramu/shared/chat/lastMessagePreview'
 import { PullRequestGlyph } from './PullRequestParts'
 import { ProjectIcon } from './ProjectIcon'
 import { useOpenThread, useThreadPicker } from './paneContext'
+import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
+import { waitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
+import { WaitedThreadsSheet } from './WaitedThreadsSheet'
 
 /** Statuses where the thread waits on the person. */
 const WAITING = new Set(['approval', 'input', 'blocked', 'turn-limit'])
@@ -139,6 +142,7 @@ export const ChatRow = memo(function ChatRow({
   const indent = Math.min(depth, MAX_DEPTH) * INDENT
   const openThread = useOpenThread()
   const [menu, setMenu] = useState(false)
+  const [waitList, setWaitList] = useState(false)
   const commands = useChatCommands(chat)
   const strings = useT()
   useMinute()
@@ -162,18 +166,30 @@ export const ChatRow = memo(function ChatRow({
   const open = picker?.openId === chat.id
   const selecting = !!selectable && selection.on && !chat.pending
   const picked = selecting && selection.ids.has(chat.id)
+  // While its agent waits on threads it names them or counts them, muted unless one needs the person or failed.
+  const waits = status ? waitedThreadsLine(threadLifecycle(chat, rowGoal(chat)).waiting, chat.waitingOn) : null
   // A wait for the host names what it waits for and its place in line, so it is worded from its values.
   const [shortText, fullText] = !status
     ? []
-    : status.kind === 'waiting' || status.kind === 'checks'
-      ? [say(status.short, status.values), say(status.full, status.values)]
-      : [strings[SHORT[status.kind][0]], strings[SHORT[status.kind][1]]]
+    : waits
+      ? [say(waits.text, waits.values), say(waits.text, waits.values)]
+      : status.kind === 'waiting' || status.kind === 'checks'
+        ? [say(status.short, status.values), say(status.full, status.values)]
+        : [strings[SHORT[status.kind][0]], strings[SHORT[status.kind][1]]]
   const working = status?.kind === 'working' || status?.kind === 'goal' || status?.kind === 'verifying'
   // Agents and the commands the agent waits on (a test run, a build) both hold the thread, but are different things:
   // the commands are counted with the terminals.
   const waitedCommands = chat.helperSummary?.commands ?? 0
   const helpers = Math.max(0, (chat.helperSummary?.active ?? 0) - waitedCommands)
-  const tone = status ? toneOf(status.kind) : 'text2'
+  const tone = waits
+    ? waits.tone === 'need'
+      ? 'need'
+      : waits.tone === 'bad'
+        ? 'bad'
+        : 'text2'
+    : status
+      ? toneOf(status.kind)
+      : 'text2'
   // Where it stands, as a coloured word at the end of the row's last line; a thread that finished and was
   // seen has nothing to report, and unread shows in its title's weight.
   // A new thread whose host is reachable is being started there, not waiting.
@@ -273,12 +289,32 @@ export const ChatRow = memo(function ChatRow({
         host: hostPart,
       })
     : null
+  // The words of a wait on threads open the list of them; the rest of the row still opens the thread.
+  const waitListProps =
+    waits && pick === 'state' && !selecting
+      ? {
+          onPress: () => {
+            tap()
+            setWaitList(true)
+          },
+          accessibilityRole: 'button' as const,
+          accessibilityHint: say('Shows the threads it waits on'),
+        }
+      : {}
   const height = 60
   // Where it stands goes at the end of the last line, so the title keeps the width of its line.
   const badges = (
     <>
       {word && !chatLine ? (
-        <T size={font.caption} weight="500" tone={wordTone} numberOfLines={1} style={{ flexShrink: 0 }}>
+        <T
+          size={font.caption}
+          weight="500"
+          tone={wordTone}
+          numberOfLines={1}
+          // A waited thread's title gives way before the marks after it; other words keep their width.
+          style={waits ? { flexShrink: 1, minWidth: 0 } : { flexShrink: 0 }}
+          {...waitListProps}
+        >
           {word}
         </T>
       ) : null}
@@ -429,7 +465,16 @@ export const ChatRow = memo(function ChatRow({
                 <Clock size={13} color={c.text2} />
               ) : status ? (
                 <StatusGlyph
-                  status={statusKind(status)}
+                  status={
+                    waits
+                      ? waits.tone === 'need'
+                        ? 'needs-you'
+                        : waits.tone === 'bad'
+                          ? 'failed'
+                          : 'idle'
+                      : statusKind(status)
+                  }
+                  waiting={waits?.tone === 'quiet'}
                   goal={status.kind === 'goal' || status.kind === 'verifying'}
                   label={fullText!}
                 />
@@ -457,6 +502,7 @@ export const ChatRow = memo(function ChatRow({
                       tone={wordTone}
                       numberOfLines={1}
                       style={{ flexShrink: 0, maxWidth: '60%' }}
+                      {...waitListProps}
                     >
                       {chatLine.lead}
                     </T>
@@ -548,6 +594,14 @@ export const ChatRow = memo(function ChatRow({
           </View>
         </Row>
       </SwipeRow>
+      {waits ? (
+        <WaitedThreadsSheet
+          waits={waits}
+          computerId={chat.computerId}
+          open={waitList}
+          onClose={() => setWaitList(false)}
+        />
+      ) : null}
       {chat.pending ? null : (
         <ChatActionsSheet
           chat={chat}

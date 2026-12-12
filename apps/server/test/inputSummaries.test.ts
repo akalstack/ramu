@@ -269,3 +269,49 @@ it("sends a chat's latest message with the list, read from its newest messages a
     dispatcher.close()
   }
 })
+
+it('sends the threads a thread waits on with their titles and where they stand, and none for a thread waiting on none', async () => {
+  const listed = [
+    {
+      id: 'lead',
+      title: 'Lead',
+      projectId: 'p',
+      status: 'idle',
+      followUps: [
+        { id: 'f', note: 'Check', threadIds: ['asks', 'works', 'done', 'gone'], reported: ['done'], createdAt: 1 },
+      ],
+    },
+    { id: 'asks', title: 'Plugins index', projectId: 'p', status: 'needs-input' },
+    { id: 'works', title: 'Docs', projectId: 'p', status: 'running' },
+    { id: 'done', title: 'Reported', projectId: 'p', status: 'idle' },
+  ]
+  const dispatcher = createDispatcher({ userData: '/tmp/ramu-waited-threads', native: async () => null, send() {} }, {
+    workspace: {
+      getAppState: (_key: string, fallback: unknown) => fallback,
+      listTasks: () => listed,
+      threadBranches: async () => new Map(),
+    },
+    agents: {
+      helperSummaries: () => new Map(),
+      list: () => [],
+      listByTask: () => new Map(),
+      providerUses: () => new Map(),
+      turnStartedAt: () => null,
+      currentStep: () => null,
+      lastMessagePreview: () => null,
+      goalOf: () => null,
+      stoppedByPerson: () => false,
+    },
+  } as unknown as Services)
+  try {
+    const tasks = (await dispatcher.invoke('tasks.list', [])) as Task[]
+    // A reported thread no longer holds it, and one that is gone is left out.
+    expect(tasks.find((task) => task.id === 'lead')?.waitingOn).toEqual([
+      { threadId: 'asks', title: 'Plugins index', state: 'needs-you' },
+      { threadId: 'works', title: 'Docs', state: 'working' },
+    ])
+    expect(tasks.find((task) => task.id === 'works')).not.toHaveProperty('waitingOn')
+  } finally {
+    dispatcher.close()
+  }
+})

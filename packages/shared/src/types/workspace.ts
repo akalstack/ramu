@@ -280,6 +280,12 @@ export interface Task {
    * on chats; absent from older hosts and null before the first message.
    */
   lastMessagePreview?: import('../chat/lastMessagePreview').LastMessagePreview | null
+  /**
+   * The threads this one waits on (the ones a follow-up still waits to hear from, and the one whose delivery it waits
+   * for), with their titles and where they stand, so its row names them. Only the task list sets it; absent from older
+   * hosts and when it waits on none.
+   */
+  waitingOn?: import('../chat/waitedThreads').WaitedThread[]
 }
 
 /**
