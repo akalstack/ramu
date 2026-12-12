@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import type { BuiltInConnector } from '@ramu/shared/builtInConnectors'
-
-export type ToolSettingsSection = 'connectors' | 'skills' | 'mcp'
+export type ToolSettingsSection = 'browse' | 'connectors' | 'skills' | 'mcp'
 
 /** Asks the Customize place, when it is mounted, to open on a target. */
 const IN_CUSTOMIZE_EVENT = 'ramu:tool-settings-target'
@@ -14,8 +12,12 @@ export interface ToolSettingsTarget {
   section: ToolSettingsSection
   /** A built-in connector's id in Connectors, an MCP connection's in MCP servers or a skill's in Skills. */
   item?: string
-  /** A built-in connector to add, in Connectors, opened on its sign-in. */
-  addConnector?: BuiltInConnector
+  /** A connector to add, in Connectors, opened on its sign-in: one built into Ramu or one a plugin added. */
+  addConnector?: string
+  /** A recommended MCP server to add, in MCP servers, opened on its add screen. */
+  addServer?: string
+  /** A plugin to open, in Browse: its details when installed, else its permission screen. */
+  plugin?: string
   /** A skills.sh skill to open the install review of, in Skills, for one project when `projectId` is set. */
   installSkill?: { source: string; skill: string; projectId?: string }
 }
@@ -30,7 +32,7 @@ let pending: ToolSettingsTarget | null = null
  */
 export function toolPageOf(section: string | undefined, target?: string): ToolSettingsSection | null {
   if (section === 'connectors') return target === 'MCP servers' ? 'mcp' : 'connectors'
-  return section === 'skills' || section === 'mcp' ? section : null
+  return section === 'skills' || section === 'mcp' || section === 'browse' ? section : null
 }
 
 /**
@@ -69,12 +71,20 @@ export function useToolSettingsTarget(sections: readonly ToolSettingsSection[]):
 }
 
 /** Opens Connectors on a built-in connector's sign-in, adding it first when it is not added yet. */
-export function addConnector(name: BuiltInConnector) {
+export function addConnector(name: string) {
   show({ section: 'connectors', addConnector: name })
 }
 /** Opens Skills on the install review of one skill in the skills.sh directory, for one project or every project. */
 export function reviewSkillInstall(source: string, skill: string, projectId?: string) {
   show({ section: 'skills', installSkill: { source, skill, ...(projectId ? { projectId } : {}) } })
+}
+/** Opens MCP servers on adding one of the recommended servers. */
+export function addRecommendedServer(name: string) {
+  show({ section: 'mcp', addServer: name })
+}
+/** Opens Browse on one plugin, such as one a thread or a project's files suggested. */
+export function openPlugin(name: string) {
+  show({ section: 'browse', plugin: name })
 }
 /** Opens a section from anywhere, such as a thread's "Set up a 3D service" or a link in Memory and learning. */
 export function openToolSettings(section: ToolSettingsSection, item?: string) {

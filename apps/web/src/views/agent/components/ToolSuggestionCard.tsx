@@ -9,7 +9,7 @@ import { reasonCopy, type ToolSuggestionView } from '@ramu/shared/toolSuggestion
 import { Button } from '@/components/desktop-button'
 import { BrandIcon } from '@/components/brand-icon'
 import { brandOf } from '@ramu/shared/brands'
-import { reviewSkillInstall } from '../../../connectors/openToolSettings'
+import { openPlugin, reviewSkillInstall } from '../../../connectors/openToolSettings'
 import { ipcQueryKeyOn } from '../../../dataQueries'
 import { queryInvokerFor } from '../../../git/hostQuery'
 import { t, useLanguage } from '../../../i18n'
@@ -192,7 +192,12 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
               {t('Not now')}
             </Button>
           )}
-          {canTurnOn && status.state === 'open' && (
+          {canTurnOn && status.state === 'open' && card.tool.kind === 'plugin' && (
+            <Button variant="default" size="sm" disabled={busy} onClick={() => openPlugin(card.tool.name)}>
+              {t('Review plugin')}
+            </Button>
+          )}
+          {canTurnOn && status.state === 'open' && card.tool.kind !== 'plugin' && (
             <>
               <Button
                 variant={everywhereFirst ? 'default' : 'secondary'}

@@ -1,0 +1,881 @@
+// Plugins on this host: install, update and remove signed bundles from Ramu's index, or link a folder while building
+// one. Installing writes each part where its kind already lives (connectors through ConnectorService, skills in
+// Installed skills, MCP servers in MCP connectors), each tagged with the plugin so removing it takes them out together.
+// Nothing is written before the person saw the permission screen, and an update that lets a plugin do more shows it
+// again.
+import { randomUUID } from 'node:crypto'
+import { existsSync, watch, type FSWatcher } from 'node:fs'
+import { cp, mkdir, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { McpConnectorConnection } from '@ramu/shared/mcp'
+import {
+  categoryOf,
+  entryFields,
+  entryLocation,
+  entryRefusal,
+  entryTrust,
+  latestChanges,
+  mayAutoUpdate,
+  needsExtraConfirm,
+  permissionDiff,
+  pluginAppliesIn,
+  pluginSignals,
+  RAMU_INDEX_KEY,
+  RAMU_PLUGIN_INDEX,
+  widensPermissions,
+  type IndexEntry,
+  type InstalledPlugin,
+  type PluginDeliverTarget,
+  type PluginCli,
+  type PluginListing,
+  type PluginOwner,
+  type PluginPermissions,
+  type PluginReview,
+  type PluginTrust,
+  type RamuExtension,
+} from '@ramu/shared/plugins'
+import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
+import type { ManagedSkill } from '@ramu/shared/types'
+import type { PluginConnectorDefinition } from '../connectors/service'
+import type { ConnectorDefinition } from '../connectors/definition'
+import { skillMetadata } from '../memory/skillFiles'
+import { git } from '../workspace/git'
+import { PluginIndex, type IndexSnapshot } from './catalog'
+import { contentsPermissions, readPluginFolder, type PluginContents } from './folder'
+import { fetchGitSource, signerName, signingKey, verifyCommit } from './source'
+
+export const PLUGINS_STATE = 'plugins:v2'
+/** The MCP account a plugin's own servers are saved under, by the plugin's id. */
+export const PLUGIN_ACCOUNT_PREFIX = 'ramu-plugin-'
+/** Where a plugin's skills say they came from. */
+export const pluginSkillSource = (name: string) => `ramu-plugin:${name}`
+
+const DAY = 24 * 60 * 60_000
+const REVIEW_TTL = 30 * 60_000
+
+interface PluginRecord {
+  id: string
+  name: string
+  description: string
+  version: string
+  author: string | null
+  trust: PluginTrust
+  enabled: boolean
+  disabledProjects: string[]
+  autoUpdate: boolean
+  source: {
+    kind: 'index' | 'repository' | 'development'
+    location: string
+    path?: string
+    commit: string | null
+    tree?: string
+    signedBy: string | null
+    signingKey: string | null
+  }
+  /** The installed copy, or the linked folder of a development plugin. */
+  folder: string
+  installedAt: number
+  updatedAt: number
+  permissions: PluginPermissions
+  extension: RamuExtension
+  /** Each connector's skills' SKILL.md, by skill name, so its definition is whole without reading the folder. */
+  connectorSkills: Record<string, string>
+  parts: { connectors: string[]; skills: string[]; mcp: Record<string, string> }
+  update: InstalledPlugin['update']
+}
+
+interface PluginState {
+  plugins: PluginRecord[]
+  /** Plugins a project's files suggested, by project: offered once, never again. */
+  offered?: Record<string, string[]>
+}
+
+interface Staged {
+  id: string
+  entry: IndexEntry | null
+  trust: PluginTrust
+  contents: PluginContents
+  source: PluginRecord['source']
+  cleanup: () => Promise<void>
+  expires: number
+}
+
+export interface PluginHost {
+  /** Ramu's plugin folder: installed copies, index clones and staged downloads. */
+  dir: string
+  getState<T>(key: string, fallback: T): T
+  setState(key: string, value: unknown): void
+  connectors: {
+    add(name: string): Promise<{ id: string }>
+    remove(id: string): Promise<void>
+    setEnabled(id: string, enabled: boolean): unknown
+    refreshDefinitions(): Promise<void>
+    list(): { id: string; name: string; label: string; skills: { id: string }[]; mcpConnections: { id: string }[] }[]
+  }
+  skills: { list(): ManagedSkill[]; write(skill: ManagedSkill): void; remove(id: string): void }
+  mcp: {
+    connections(): McpConnectorConnection[]
+    save(input: Omit<McpConnectorConnection, 'id' | 'hostId' | 'revision'>, id?: string): McpConnectorConnection
+    remove(id: string): Promise<void> | void
+    setSecret(id: string, kind: 'header' | 'env', name: string, value: string): Promise<void>
+  }
+  changed(): void
+  index?: { url: string; key: string }
+  run?: typeof git
+}
+
+/** An installed deliver target, with the plugin CLI that runs it and the connector that signs it in. */
+export interface InstalledDeliverTarget {
+  plugin: string
+  target: PluginDeliverTarget
+  cli: PluginCli
+  folder: string
+}
+
+export class PluginService {
+  private readonly index: PluginIndex
+  private readonly staged = new Map<string, Staged>()
+  private readonly watchers = new Map<string, FSWatcher>()
+  private timer: NodeJS.Timeout | null = null
+  private reachCache: Map<string, PluginRecord> | null = null
+
+  constructor(private readonly host: PluginHost) {
+    this.index = new PluginIndex({
+      url: host.index?.url ?? RAMU_PLUGIN_INDEX,
+      key: host.index?.key ?? RAMU_INDEX_KEY,
+      dir: join(host.dir, 'index'),
+      ...(host.run ? { run: host.run } : {}),
+    })
+  }
+
+  // ---- State ----
+
+  private state(): PluginState {
+    return this.host.getState<PluginState | null>(PLUGINS_STATE, null) ?? { plugins: [] }
+  }
+
+  private records(): PluginRecord[] {
+    return this.state().plugins
+  }
+
+  private save(plugins: PluginRecord[], extra: Partial<PluginState> = {}) {
+    this.host.setState(PLUGINS_STATE, { ...this.state(), ...extra, plugins })
+    this.reachCache = null
+    this.host.changed()
+  }
+
+  private put(record: PluginRecord) {
+    const others = this.records().filter((entry) => entry.id !== record.id)
+    this.save([...others, record])
+  }
+
+  private record(id: string): PluginRecord {
+    const found = this.records().find((entry) => entry.id === id)
+    if (!found) throw new Error('That plugin is not installed on this host.')
+    return found
+  }
+
+  private byName(name: string) {
+    return this.records().find((entry) => entry.name === name)
+  }
+
+  list(): InstalledPlugin[] {
+    const connectors = this.host.connectors.list()
+    return this.records().map((record) => ({
+      id: record.id,
+      name: record.name,
+      description: record.description,
+      version: record.version,
+      author: record.author,
+      trust: record.trust,
+      enabled: record.enabled,
+      disabledProjects: record.disabledProjects,
+      autoUpdate: record.autoUpdate,
+      source: { location: record.source.location, commit: record.source.commit, signedBy: record.source.signedBy },
+      installedAt: record.installedAt,
+      updatedAt: record.updatedAt,
+      permissions: record.permissions,
+      parts: {
+        connectors: connectors
+          .filter((connector) => record.parts.connectors.includes(connector.id))
+          .map((connector) => ({ id: connector.id, name: connector.name, label: connector.label })),
+        skills: this.host.skills
+          .list()
+          .filter((skill) => record.parts.skills.includes(skill.id))
+          .map((skill) => ({ id: skill.id, name: skill.name })),
+        mcp: Object.entries(record.parts.mcp).map(([name, id]) => ({ id, name })),
+        routines: record.extension.routines.map((routine) => ({
+          id: `${record.name}/${routine.id}`,
+          name: routine.name,
+          description: routine.description,
+        })),
+        deliverTargets: record.extension.deliverTargets.map((target) => ({
+          id: target.id,
+          label: target.label,
+          envs: target.envs,
+        })),
+        cli: record.extension.cli?.binaries[0] ?? null,
+      },
+      update: record.update,
+    }))
+  }
+
+  // ---- What other services read ----
+
+  /** Connectors installed and enabled plugins add, for ConnectorService. */
+  connectorDefinitions(): PluginConnectorDefinition[] {
+    return this.records().flatMap((record) =>
+      record.extension.connectors.map((connector) => ({
+        name: connector.name,
+        plugin: { name: record.name, trust: record.trust } satisfies PluginOwner,
+        definition: {
+          label: connector.label,
+          description: connector.description,
+          keywords: connector.keywords,
+          key: { ...connector.key, scope: connector.key.scope },
+          servers: connector.servers,
+          ...(connector.accounts ? { accounts: connector.accounts } : {}),
+          skills: Object.fromEntries(
+            connector.skills.flatMap((name) =>
+              record.connectorSkills[name] ? [[name, record.connectorSkills[name]!]] : [],
+            ),
+          ),
+        } satisfies ConnectorDefinition,
+      })),
+    )
+  }
+
+  /** The plugin that owns an MCP connection, a connector or a skill, by id; null for the person's own. */
+  private owner(id: string): PluginRecord | null {
+    if (!this.reachCache) {
+      const map = new Map<string, PluginRecord>()
+      const connectors = this.host.connectors.list()
+      for (const record of this.records()) {
+        for (const part of [...Object.values(record.parts.mcp), ...record.parts.skills, ...record.parts.connectors])
+          map.set(part, record)
+        for (const connector of connectors.filter((entry) => record.parts.connectors.includes(entry.id)))
+          for (const part of [...connector.skills.map((s) => s.id), ...connector.mcpConnections.map((c) => c.id)])
+            map.set(part, record)
+      }
+      this.reachCache = map
+    }
+    return this.reachCache.get(id) ?? null
+  }
+
+  /**
+   * Whether a part reaches a project: anything not from a plugin does, and a plugin's parts follow the plugin's
+   * per-project switch. MCP connections, connectors and skills are all looked up by their id.
+   */
+  reaches(partId: string, projectId: string | null): boolean {
+    const record = this.owner(partId)
+    return !record || pluginAppliesIn(record, projectId)
+  }
+
+  /** The CLIs of plugins that apply in a project. */
+  clis(projectId: string | null): { plugin: string; cli: PluginCli; connector: string | null }[] {
+    return this.records().flatMap((record) =>
+      record.extension.cli && pluginAppliesIn(record, projectId)
+        ? [{ plugin: record.name, cli: record.extension.cli, connector: record.extension.cli.connector ?? null }]
+        : [],
+    )
+  }
+
+  /** Deliver targets of enabled plugins, by their id. */
+  deliverTargets(): InstalledDeliverTarget[] {
+    return this.records().flatMap((record) =>
+      record.enabled && record.extension.cli
+        ? record.extension.deliverTargets.map((target) => ({
+            plugin: record.name,
+            target,
+            cli: record.extension.cli!,
+            folder: record.folder,
+          }))
+        : [],
+    )
+  }
+
+  /** Routine templates of enabled plugins. */
+  routineTemplates(): { plugin: string; trust: PluginTrust; template: RamuExtension['routines'][number] }[] {
+    return this.records().flatMap((record) =>
+      record.enabled
+        ? record.extension.routines.map((template) => ({ plugin: record.name, trust: record.trust, template }))
+        : [],
+    )
+  }
+
+  // ---- The index ----
+
+  /** Every plugin the index lists, as Browse shows it; read from the network at most hourly. */
+  async listings(fresh = false): Promise<PluginListing[]> {
+    const snapshot = await this.index.read({ fresh })
+    return snapshot.entries.map((entry) => this.listing(entry))
+  }
+
+  private listing(entry: IndexEntry): PluginListing {
+    const fields = entryFields(entry)
+    const author = entry.author?.name ?? null
+    return {
+      name: entry.name,
+      description: entry.description,
+      version: entry.version ?? null,
+      author,
+      homepage: entry.homepage ?? null,
+      category: categoryOf(entry.category),
+      keywords: entry.keywords,
+      trust: entryTrust(entry),
+      adds: fields.adds,
+      refusal: entryRefusal(entry),
+      installed: !!this.byName(entry.name),
+    }
+  }
+
+  /** A listed plugin from the last index read, without fetching, for suggestion cards. */
+  cachedListing(name: string): PluginListing | null {
+    const entry = this.index.cached()?.entries.find((candidate) => candidate.name === name)
+    return entry ? this.listing(entry) : null
+  }
+
+  /** Plugins whose index entry matches the words, best first, for the agent's plugin_search. */
+  async search(query: string): Promise<PluginListing[]> {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+    const scored = (await this.listings()).map((listing) => {
+      const name = listing.name.toLowerCase()
+      const text = [listing.description, ...listing.keywords, listing.category].join(' ').toLowerCase()
+      const score = words.reduce(
+        (sum, word) => sum + (name === word ? 5 : name.includes(word) ? 3 : text.includes(word) ? 1 : 0),
+        0,
+      )
+      return { listing, score }
+    })
+    return scored
+      .filter((entry) => entry.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .map((entry) => entry.listing)
+  }
+
+  /**
+   * The plugins a project's root files suggest that were not offered or dismissed there yet. Each is offered once per
+   * project: `mark` (or markOffered once a card shows it) keeps it from being offered there again.
+   */
+  async suggestFor(
+    projectId: string,
+    files: readonly string[],
+    mark = false,
+  ): Promise<{ listing: PluginListing; file: string }[]> {
+    const snapshot = await this.index.read().catch(() => this.index.cached())
+    if (!snapshot) return []
+    const offered = new Set(this.state().offered?.[projectId] ?? [])
+    const listings = snapshot.entries.map((entry) => ({
+      ...this.listing(entry),
+      signals: entryFields(entry).signals,
+    }))
+    const found = pluginSignals(files, listings).filter(
+      (signal) => !offered.has(signal.name) && !listings.find((listing) => listing.name === signal.name)?.refusal,
+    )
+    if (mark) for (const signal of found) this.markOffered(projectId, signal.name)
+    return found.map((signal) => ({
+      listing: listings.find((listing) => listing.name === signal.name)!,
+      file: signal.file,
+    }))
+  }
+
+  /** A project's suggestion was shown or dismissed, so it is never offered there again. */
+  markOffered(projectId: string, name: string) {
+    const state = this.state()
+    const offered = new Set(state.offered?.[projectId] ?? [])
+    if (offered.has(name)) return
+    this.host.setState(PLUGINS_STATE, { ...state, offered: { ...state.offered, [projectId]: [...offered, name] } })
+    this.host.changed()
+  }
+
+  // ---- Reviewing and installing ----
+
+  private async fetchEntry(entry: IndexEntry, snapshot: IndexSnapshot): Promise<Omit<Staged, 'id' | 'expires'>> {
+    const refusal = entryRefusal(entry)
+    if (refusal) throw new Error(refusal)
+    const location = entryLocation(entry.source)
+    const trust = entryTrust(entry)
+    if (location.kind === 'index') {
+      const folder = this.index.folder
+      if (!folder) throw new Error('The plugin index is not read yet. Try again.')
+      const contents = await readPluginFolder(join(folder, location.path))
+      return {
+        entry,
+        trust,
+        contents,
+        source: {
+          kind: 'index',
+          location: snapshot.url,
+          path: location.path,
+          commit: snapshot.commit,
+          ...(snapshot.trees[entry.name] ? { tree: snapshot.trees[entry.name] } : {}),
+          signedBy: 'Akalstack',
+          signingKey: null,
+        },
+        cleanup: async () => {},
+      }
+    }
+    const key = signingKey(entryFields(entry).signingKey!)
+    const fetched = await fetchGitSource(join(this.host.dir, 'staging'), location.url, location.commit!, this.host.run)
+    try {
+      if (!(await verifyCommit(fetched.dir, fetched.commit, key, this.host.run)))
+        throw new Error(`${entry.name}'s commit ${fetched.commit.slice(0, 7)} is not signed by its author's key.`)
+      const contents = await readPluginFolder(fetched.dir)
+      return {
+        entry,
+        trust,
+        contents,
+        source: {
+          kind: 'repository',
+          location: location.url,
+          commit: fetched.commit,
+          signedBy: signerName(key, entry.author?.name ?? entry.name),
+          signingKey: key.key,
+        },
+        cleanup: fetched.cleanup,
+      }
+    } catch (error) {
+      await fetched.cleanup()
+      throw error
+    }
+  }
+
+  private toReview(staged: Staged): PluginReview {
+    const { contents } = staged
+    const installed = this.byName(contents.manifest.name)
+    const permissions = contentsPermissions(contents)
+    const diff = installed ? permissionDiff(installed.permissions, permissions) : null
+    return {
+      id: staged.id,
+      name: contents.manifest.name,
+      description: contents.manifest.description,
+      version: contents.manifest.version,
+      author: contents.manifest.author?.name ?? null,
+      license: contents.manifest.license ?? null,
+      trust: staged.trust,
+      source: {
+        location: staged.source.location + (staged.source.path ? ` (${staged.source.path})` : ''),
+        commit: staged.source.commit,
+        signedBy: staged.source.signedBy,
+      },
+      permissions,
+      update:
+        installed && diff
+          ? {
+              fromVersion: installed.version,
+              fromCommit: installed.source.commit,
+              diff,
+              widens: widensPermissions(diff),
+              changelog: contents.changelog ? latestChanges(contents.changelog) : null,
+            }
+          : null,
+      extraConfirm: needsExtraConfirm(staged.trust) && (!installed || installed.trust !== staged.trust),
+      unused: contents.unused,
+    }
+  }
+
+  private stage(staged: Omit<Staged, 'id' | 'expires'>): PluginReview {
+    for (const [id, old] of this.staged)
+      if (old.expires < Date.now()) {
+        void old.cleanup()
+        this.staged.delete(id)
+      }
+    if (staged.contents.problems.length)
+      throw new Error(
+        `${staged.contents.manifest.name} has problems: ${staged.contents.problems.slice(0, 3).join(' ')}`,
+      )
+    const id = randomUUID()
+    const full = { ...staged, id, expires: Date.now() + REVIEW_TTL }
+    this.staged.set(id, full)
+    return this.toReview(full)
+  }
+
+  /** Fetches and checks a listed plugin and returns its permission screen; nothing is installed yet. */
+  async review(name: string): Promise<PluginReview> {
+    const snapshot = await this.index.read()
+    const entry = snapshot.entries.find((candidate) => candidate.name === name)
+    if (!entry) throw new Error(`The plugin index lists no plugin named ${name}.`)
+    const staged = await this.fetchEntry(entry, snapshot)
+    if (staged.contents.manifest.name !== entry.name) {
+      await staged.cleanup()
+      throw new Error(`The folder ${entry.name} points to is the ${staged.contents.manifest.name} plugin.`)
+    }
+    return this.stage(staged)
+  }
+
+  /** Drops a review the person closed. */
+  async cancel(reviewId: string) {
+    const staged = this.staged.get(reviewId)
+    this.staged.delete(reviewId)
+    await staged?.cleanup()
+  }
+
+  /**
+   * Installs (or updates to) what a review showed. A community plugin needs `community` set, which the second
+   * confirmation sets; nothing else installs it.
+   */
+  async confirm(reviewId: string, options: { community?: boolean } = {}): Promise<InstalledPlugin> {
+    const staged = this.staged.get(reviewId)
+    if (!staged || staged.expires < Date.now()) throw new Error('This review expired. Open it again.')
+    const review = this.toReview(staged)
+    if (review.extraConfirm && !options.community)
+      throw new Error('This is a community plugin nobody reviewed. Confirm that you want it before installing.')
+    this.staged.delete(reviewId)
+    try {
+      const old = this.byName(review.name)
+      const folder = join(
+        this.host.dir,
+        'installed',
+        review.name,
+        (staged.source.tree ?? staged.source.commit ?? randomUUID()).slice(0, 12),
+      )
+      if (old?.folder !== folder) {
+        await rm(folder, { recursive: true, force: true })
+        await mkdir(join(folder, '..'), { recursive: true, mode: 0o700 })
+        await cp(staged.contents.dir, folder, {
+          recursive: true,
+          filter: (path) => !/[/\\]\.git([/\\]|$)/.test(path),
+        })
+      }
+      const record = await this.write(old, staged.contents, folder, staged.trust, staged.source)
+      if (old && old.folder !== folder && old.source.kind !== 'development')
+        await rm(old.folder, { recursive: true, force: true }).catch(() => {})
+      return this.list().find((entry) => entry.id === record.id)!
+    } finally {
+      await staged.cleanup()
+    }
+  }
+
+  /** Writes a plugin's parts from its contents, in place for an update so ids and tool choices carry over. */
+  private async write(
+    old: PluginRecord | undefined,
+    contents: PluginContents,
+    folder: string,
+    trust: PluginTrust,
+    source: PluginRecord['source'],
+  ): Promise<PluginRecord> {
+    const { manifest, extension } = contents
+    const connectorSkillNames = new Set(extension.connectors.flatMap((connector) => connector.skills))
+    for (const connector of extension.connectors) {
+      const other = this.records().find(
+        (record) => record.name !== manifest.name && record.extension.connectors.some((c) => c.name === connector.name),
+      )
+      if (other) throw new Error(`The ${other.name} plugin already adds a connector named ${connector.name}.`)
+    }
+    const now = Date.now()
+    const record: PluginRecord = {
+      id: old?.id ?? randomUUID(),
+      name: manifest.name,
+      description: manifest.description,
+      version: manifest.version,
+      author: manifest.author?.name ?? null,
+      trust,
+      enabled: old?.enabled ?? true,
+      disabledProjects: old?.disabledProjects ?? [],
+      autoUpdate: old?.autoUpdate ?? false,
+      source,
+      folder,
+      installedAt: old?.installedAt ?? now,
+      updatedAt: now,
+      permissions: contentsPermissions(contents),
+      extension,
+      connectorSkills: Object.fromEntries(
+        contents.skills.filter((skill) => connectorSkillNames.has(skill.name)).map((s) => [s.name, s.markdown]),
+      ),
+      parts: old?.parts ?? { connectors: [], skills: [], mcp: {} },
+      update: null,
+    }
+    // The record goes first, so ConnectorService finds the plugin's connector definitions when they are added.
+    this.put(record)
+    try {
+      await this.writeConnectors(record, old)
+      this.writeSkills(record, contents, connectorSkillNames)
+      await this.writeServers(record, contents)
+    } catch (error) {
+      if (!old) await this.removeParts(record).catch(() => {})
+      if (old) this.put(old)
+      else this.save(this.records().filter((entry) => entry.id !== record.id))
+      throw error
+    }
+    this.put(record)
+    return record
+  }
+
+  private async writeConnectors(record: PluginRecord, old: PluginRecord | undefined) {
+    await this.host.connectors.refreshDefinitions()
+    const ids: string[] = []
+    for (const connector of record.extension.connectors) {
+      const added = await this.host.connectors.add(connector.name)
+      if (!record.enabled) this.host.connectors.setEnabled(added.id, false)
+      ids.push(added.id)
+    }
+    for (const id of old?.parts.connectors ?? []) if (!ids.includes(id)) await this.host.connectors.remove(id)
+    record.parts.connectors = ids
+  }
+
+  private writeSkills(record: PluginRecord, contents: PluginContents, connectorSkills: Set<string>) {
+    const previous = new Map(
+      this.host.skills
+        .list()
+        .filter((skill) => record.parts.skills.includes(skill.id))
+        .map((skill) => [skill.name, skill]),
+    )
+    const ids: string[] = []
+    for (const plugin of contents.skills) {
+      if (connectorSkills.has(plugin.name)) continue
+      const old = previous.get(plugin.name)
+      if (!old && this.host.skills.list().some((entry) => entry.name === plugin.name && entry.projectId === null))
+        throw new Error(`A skill named ${plugin.name} already exists. Remove or rename it first.`)
+      const metadata = skillMetadata(plugin.markdown)
+      const now = Date.now()
+      const skill: ManagedSkill = {
+        id: old?.id ?? randomUUID(),
+        projectId: null,
+        name: plugin.name,
+        description: metadata.description,
+        content: metadata.content,
+        pinned: true,
+        status: record.enabled ? 'active' : 'disabled',
+        revision: (old?.revision ?? 0) + 1,
+        createdAt: old?.createdAt ?? now,
+        updatedAt: now,
+        lastUsedAt: old?.lastUsedAt ?? null,
+        useCount: old?.useCount ?? 0,
+        sourceSessionId: '',
+        sourceSeq: 0,
+        changedBy: 'user',
+        installation: {
+          source: pluginSkillSource(record.name),
+          skill: plugin.name,
+          cliVersion: record.version,
+          markdown: plugin.markdown,
+          files: plugin.files,
+        },
+      }
+      this.host.skills.write(skill)
+      ids.push(skill.id)
+    }
+    for (const stale of previous.values()) if (!ids.includes(stale.id)) this.host.skills.remove(stale.id)
+    record.parts.skills = ids
+  }
+
+  private async writeServers(record: PluginRecord, contents: PluginContents) {
+    const own = new Set(Object.values(record.parts.mcp))
+    const taken = new Set(
+      this.host.mcp
+        .connections()
+        .filter((connection) => !own.has(connection.id))
+        .map((connection) => connection.name),
+    )
+    const root = (value: string) => value.replaceAll('${CLAUDE_PLUGIN_ROOT}', record.folder)
+    const literal = (value: string) => !/\$\{[A-Za-z_]/.test(value)
+    const mcp: Record<string, string> = {}
+    for (const server of contents.mcpServers) {
+      const shown = taken.has(server.name) ? `${record.name}-${server.name}` : server.name
+      if (taken.has(shown)) throw new Error(`An MCP server named ${shown} already exists.`)
+      const connection = this.host.mcp.save(
+        {
+          name: shown,
+          serviceAccountId: `${PLUGIN_ACCOUNT_PREFIX}${record.id}`,
+          enabled: record.enabled,
+          scope: { hostWide: true, projectIds: [] },
+          providers: [...AGENT_PROVIDERS],
+          transport:
+            server.type === 'stdio'
+              ? {
+                  type: 'stdio',
+                  command: root(server.command),
+                  args: server.args.map(root),
+                  cwd: record.folder,
+                  envSecretRefs: {},
+                }
+              : { type: 'http', url: server.url, headerSecretRefs: {} },
+        },
+        record.parts.mcp[server.name],
+      )
+      const values = server.type === 'stdio' ? server.env : server.headers
+      for (const [name, value] of Object.entries(values))
+        if (literal(value))
+          await this.host.mcp.setSecret(connection.id, server.type === 'stdio' ? 'env' : 'header', name, root(value))
+      mcp[server.name] = connection.id
+    }
+    for (const [name, id] of Object.entries(record.parts.mcp))
+      if (!mcp[name]) await Promise.resolve(this.host.mcp.remove(id)).catch(() => {})
+    record.parts.mcp = mcp
+  }
+
+  private async removeParts(record: PluginRecord) {
+    for (const id of record.parts.connectors) await this.host.connectors.remove(id).catch(() => {})
+    for (const id of record.parts.skills) this.host.skills.remove(id)
+    for (const id of Object.values(record.parts.mcp)) await Promise.resolve(this.host.mcp.remove(id)).catch(() => {})
+  }
+
+  /** Takes out every connector, skill, server and saved key the plugin added, and its files. */
+  async uninstall(id: string) {
+    const record = this.record(id)
+    this.watchers.get(id)?.close()
+    this.watchers.delete(id)
+    await this.removeParts(record)
+    this.save(this.records().filter((entry) => entry.id !== id))
+    await this.host.connectors.refreshDefinitions().catch(() => {})
+    if (record.source.kind !== 'development') await rm(record.folder, { recursive: true, force: true }).catch(() => {})
+  }
+
+  /** Off keeps everything, but its connectors, skills and servers stop until it is on again. */
+  setEnabled(id: string, enabled: boolean): InstalledPlugin {
+    const record = this.record(id)
+    for (const connectorId of record.parts.connectors) this.host.connectors.setEnabled(connectorId, enabled)
+    for (const skill of this.host.skills.list().filter((entry) => record.parts.skills.includes(entry.id)))
+      this.host.skills.write({ ...skill, status: enabled ? 'active' : 'disabled', updatedAt: Date.now() })
+    for (const connectionId of Object.values(record.parts.mcp)) {
+      const connection = this.host.mcp.connections().find((entry) => entry.id === connectionId)
+      if (!connection) continue
+      const { id: _id, hostId: _hostId, revision: _revision, ...definition } = connection
+      this.host.mcp.save({ ...definition, enabled }, connectionId)
+    }
+    this.put({ ...record, enabled })
+    return this.list().find((entry) => entry.id === id)!
+  }
+
+  /** Turns a plugin off or on again in one project; its parts stop reaching that project's threads. */
+  setProjectEnabled(id: string, projectId: string, enabled: boolean): InstalledPlugin {
+    const record = this.record(id)
+    const disabledProjects = enabled
+      ? record.disabledProjects.filter((project) => project !== projectId)
+      : [...new Set([...record.disabledProjects, projectId])]
+    this.put({ ...record, disabledProjects })
+    return this.list().find((entry) => entry.id === id)!
+  }
+
+  /** Lets an official plugin update by itself when an update adds no permission. */
+  setAutoUpdate(id: string, on: boolean): InstalledPlugin {
+    const record = this.record(id)
+    if (on && !mayAutoUpdate(record.trust)) throw new Error('Only Ramu official plugins update by themselves.')
+    this.put({ ...record, autoUpdate: on })
+    return this.list().find((entry) => entry.id === id)!
+  }
+
+  // ---- Updates ----
+
+  /**
+   * Looks for a newer pinned version of each installed plugin. An official plugin set to update by itself does so when
+   * the update adds no permission; every other update waits on its card for a click.
+   */
+  async checkUpdates(): Promise<InstalledPlugin[]> {
+    const snapshot = await this.index.read({ fresh: true })
+    for (const record of this.records()) {
+      if (record.source.kind === 'development') continue
+      const entry = snapshot.entries.find((candidate) => candidate.name === record.name)
+      if (!entry || entryRefusal(entry)) continue
+      const location = entryLocation(entry.source)
+      const same =
+        location.kind === 'index'
+          ? !!record.source.tree && record.source.tree === snapshot.trees[record.name]
+          : location.commit === record.source.commit
+      if (same) {
+        if (record.update) this.put({ ...record, update: null })
+        continue
+      }
+      let staged: Omit<Staged, 'id' | 'expires'>
+      try {
+        staged = await this.fetchEntry(entry, snapshot)
+      } catch (error) {
+        console.error(`Checking ${record.name} for an update:`, error)
+        continue
+      }
+      const diff = permissionDiff(record.permissions, contentsPermissions(staged.contents))
+      const widens = widensPermissions(diff)
+      if (record.autoUpdate && mayAutoUpdate(record.trust) && !widens && !staged.contents.problems.length) {
+        const review = this.stage(staged)
+        await this.confirm(review.id).catch((error: unknown) => console.error(`Updating ${record.name}:`, error))
+        continue
+      }
+      await staged.cleanup()
+      this.put({
+        ...this.record(record.id),
+        update: {
+          version: staged.contents.manifest.version,
+          commit: staged.source.tree ?? staged.source.commit ?? '',
+          widens,
+        },
+      })
+    }
+    return this.list()
+  }
+
+  /** The permission screen for a waiting update: what changed in its permissions and its changelog. */
+  async reviewUpdate(id: string): Promise<PluginReview> {
+    const record = this.record(id)
+    if (record.source.kind === 'development') throw new Error('A development plugin reloads from its folder.')
+    return this.review(record.name)
+  }
+
+  // ---- Development ----
+
+  /**
+   * Links a folder as a development plugin: installed from the folder itself, unsigned, and written again whenever a
+   * file in it changes, so the next thread uses the edits.
+   */
+  async dev(folder: string): Promise<InstalledPlugin> {
+    if (!existsSync(folder)) throw new Error(`${folder} does not exist on this host.`)
+    const contents = await readPluginFolder(folder)
+    if (contents.problems.length)
+      throw new Error(`${contents.manifest.name} has problems: ${contents.problems.slice(0, 5).join(' ')}`)
+    const old = this.byName(contents.manifest.name)
+    if (old && old.source.kind !== 'development')
+      throw new Error(`${old.name} is installed from the index. Remove it first to link your folder.`)
+    const record = await this.write(old, contents, folder, 'development', {
+      kind: 'development',
+      location: folder,
+      commit: null,
+      signedBy: null,
+      signingKey: null,
+    })
+    this.watch(record)
+    return this.list().find((entry) => entry.id === record.id)!
+  }
+
+  private watch(record: PluginRecord) {
+    if (this.watchers.has(record.id)) return
+    let timer: NodeJS.Timeout | null = null
+    try {
+      const watcher = watch(record.folder, { recursive: true }, () => {
+        if (timer) clearTimeout(timer)
+        timer = setTimeout(() => void this.reload(record.id), 500)
+        timer.unref?.()
+      })
+      watcher.on('error', () => this.watchers.delete(record.id))
+      this.watchers.set(record.id, watcher)
+    } catch (error) {
+      console.error(`Watching ${record.folder}:`, error)
+    }
+  }
+
+  private async reload(id: string) {
+    const record = this.records().find((entry) => entry.id === id)
+    if (!record || record.source.kind !== 'development') return
+    try {
+      const contents = await readPluginFolder(record.folder)
+      if (contents.problems.length) return console.error(`${record.name}: ${contents.problems.join(' ')}`)
+      await this.write(record, contents, record.folder, 'development', record.source)
+    } catch (error) {
+      console.error(`Reloading ${record.name}:`, error)
+    }
+  }
+
+  /** Watches linked folders again, and looks for updates once a day. */
+  start() {
+    for (const record of this.records()) if (record.source.kind === 'development') this.watch(record)
+    const check = () => void this.checkUpdates().catch((error: unknown) => console.error('Plugin updates:', error))
+    const first = setTimeout(check, 2 * 60_000)
+    first.unref?.()
+    this.timer = setInterval(check, DAY)
+    this.timer.unref?.()
+  }
+
+  stop() {
+    if (this.timer) clearInterval(this.timer)
+    for (const watcher of this.watchers.values()) watcher.close()
+    this.watchers.clear()
+  }
+}

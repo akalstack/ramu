@@ -56,6 +56,33 @@ export const deliverConfigSchema = z.object({
   keyed: z.array(z.string().trim().min(1).max(300)).max(20).optional(),
   fullSuite: z.enum(FULL_SUITE_PLACES).optional(),
   autoFix: z.boolean().optional(),
+  /**
+   * Deploy stages after landing, in order: a plugin's deliver target and an environment. Production waits for the
+   * person's approval unless `approve` is false; other environments go by themselves unless it is true. Keys come
+   * from the plugin's connector, never from here.
+   */
+  after: z
+    .array(
+      z
+        .object({
+          target: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
+          env: z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/),
+          approve: z.boolean().optional(),
+          build: z.string().trim().min(1).max(1000).optional(),
+          dir: z
+            .string()
+            .trim()
+            .min(1)
+            .max(300)
+            .refine((dir) => !dir.split(/[\\/]/).includes('..') && !/^([\\/]|[A-Za-z]:)/.test(dir), {
+              message: 'A folder inside the repository',
+            })
+            .optional(),
+        })
+        .strict(),
+    )
+    .max(6)
+    .optional(),
 })
 export type DeliverConfig = z.infer<typeof deliverConfigSchema>
 

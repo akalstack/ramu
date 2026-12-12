@@ -17,6 +17,7 @@ import { registerShipHandlers } from './handlers/ship'
 import { registerGitHandlers } from './handlers/git'
 import { registerMemoryHandlers } from './handlers/memory'
 import { registerConnectorHandlers } from './handlers/connectors'
+import { registerPluginHandlers } from './handlers/plugins'
 import { registerIdentityHandlers } from './handlers/identities'
 import { registerSettingsTransferHandlers } from './handlers/settingsTransfer'
 import { registerToolSyncHandlers } from './handlers/toolSync'
@@ -116,6 +117,7 @@ export const registerHandlers = (ctx: HandlerContext): MethodTable => {
     registerTerminalHandlers(ctx),
     registerMemoryHandlers(ctx),
     registerConnectorHandlers(ctx),
+    registerPluginHandlers(ctx),
     registerIdentityHandlers(ctx),
     registerSettingsTransferHandlers(ctx),
     registerToolSyncHandlers(ctx),

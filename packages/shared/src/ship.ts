@@ -316,12 +316,52 @@ export type DeliveryAction =
   /** **Fix with agent**: the thread's agent gets the failed step's output, fixes it, commits, and the delivery goes on. */
   | { action: 'fix' }
   /**
+   * A deploy stage after landing, by its place in `deliver.after`: approve one waiting for the person, try a failed one
+   * again, roll back one that is live, go on without it, or hand its failure to the thread's agent.
+   */
+  | { action: 'deploy'; stage: number; do: DeployControl }
+  /**
    * The card a first Deliver shows when the project has no checks: deliver without them (and, with `always`, stop
    * asking in this project), set them up, use what Set up checks found (or the person's edit of it), or cancel that.
    */
   | { action: 'checks'; choice: 'skip'; always?: boolean }
   | { action: 'checks'; choice: 'setup' | 'cancel' }
   | { action: 'checks'; choice: 'use'; edited?: { repoId: string; checks: string[] }[] }
+
+export type DeployControl = 'approve' | 'retry' | 'rollback' | 'skip' | 'fix'
+
+/**
+ * Where a deploy stage stands: `waiting` for an earlier stage, `approval` from the person, `deploying`, `checking` that
+ * the deployed address answers, `live`, `failed`, or rolled back or skipped by the person.
+ */
+export type DeployState =
+  'waiting' | 'approval' | 'deploying' | 'checking' | 'live' | 'failed' | 'rolling-back' | 'rolled-back' | 'skipped'
+
+/** A stage of `deliver.after` in ramu.json: deploy the landed commit with a plugin's target to one environment. */
+export interface DeployStageConfig {
+  target: string
+  env: string
+  /** Wait for the person's approval first. Unset waits for production and not for any other environment. */
+  approve?: boolean
+  /** A command to run in the landed checkout before the target starts, such as building the site. */
+  build?: string
+  /** The folder in the repository the target runs in, such as `apps/site`. */
+  dir?: string
+}
+
+/** Whether a stage waits for the person: production does unless the project set `approve: false`; others only if set. */
+export const stageNeedsApproval = (stage: Pick<DeployStageConfig, 'env' | 'approve'>) =>
+  stage.approve ?? stage.env === 'production'
+
+/** A deploy under way or finished recently, for the line's view. */
+export interface DeployPipelineView {
+  id: string
+  projectId: string
+  repo: string
+  commit: string
+  threads: DeliveryThread[]
+  stages: { target: string; label: string; env: string; state: DeployState; url?: string; logs?: string; at: number }[]
+}
 
 /** Who asked to deliver; `ramu-chat` stays for deliveries an earlier host's main chat asked for. */
 export type DeliveryRequester = 'person' | 'thread' | 'ramu-chat' | 'other' | 'parent' | 'auto'
@@ -437,6 +477,23 @@ export type DeliveryNote =
   | { step: 'blocked'; reason: string }
   /** Landed, so Ramu moved the thread to Done. */
   | { step: 'done' }
+  /**
+   * A deploy stage after landing, by its place in `deliver.after`: each notice says its whole state, with the deployed
+   * address, the provider's log page, the end of the target's output and why it failed.
+   */
+  | {
+      step: 'deploy'
+      stage: number
+      target: string
+      /** The target's own name, such as Vercel. */
+      label?: string
+      env: string
+      state: DeployState
+      url?: string
+      logs?: string
+      output?: string
+      error?: string
+    }
   /** The project has no checks in these repositories, so the person is asked before it lands. */
   | { step: 'checks-missing'; repos: string[] }
   /** Set up checks is reading the build files and CI and trying the commands it found. */

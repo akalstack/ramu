@@ -112,6 +112,9 @@ const KNOWN = new Set([
   'files_undo',
   'storage_free',
   'storage_status',
+  'platform_cli',
+  'plugin_install',
+  'plugin_search',
   'tool_suggest',
   'project_add',
   'project_create',
@@ -120,6 +123,7 @@ const KNOWN = new Set([
   'pull_request_comment',
   'pull_request_edit_comment',
   'pull_request_list',
+  'pull_request_activity',
   'pull_request_link',
   'pull_request_open',
   'pull_request_unlink',
@@ -315,6 +319,19 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
     }
     case 'pull_request_list':
       return reply('Listed pull requests', 'Listing pull requests', 'review')
+    case 'pull_request_activity':
+      return reply('Read pull request activity', 'Reading pull request activity', 'review', text(args.day))
+    case 'plugin_search':
+      return reply('Searched plugins', 'Searching plugins', 'search', quote(text(args.query)))
+    case 'plugin_install':
+      return reply('Asked to install a plugin', 'Asking to install a plugin', 'sparkles', quote(text(args.name)))
+    case 'platform_cli':
+      return reply(
+        'Ran a platform command',
+        'Running a platform command',
+        'terminal',
+        Array.isArray(args.args) ? `${text(args.platform) ?? ''} ${args.args.map(String).join(' ')}`.trim() : undefined,
+      )
     case 'pull_request_open':
       return reply('Opened pull request', 'Opening pull request', 'review', quote(text(args.title)))
     case 'thread_list':

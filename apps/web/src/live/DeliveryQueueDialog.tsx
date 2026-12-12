@@ -2,8 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { cn } from 'cn'
 import { DELIVERY_STEP_LABELS } from '@ramu/shared/chat/threadLifecycle'
-import type { DeliveryQueue } from '@ramu/shared/ship'
-import { ArrowDown, ArrowUp, FileDiff, GitMerge, ListOrdered, X } from '@/icons'
+import type { DeliveryQueue, DeployPipelineView, DeployState } from '@ramu/shared/ship'
+import { ArrowDown, ArrowUp, ExternalLink, FileDiff, GitMerge, ListOrdered, Rocket, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { RowButton } from '@/components/row-button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -42,6 +42,13 @@ export function DeliveryQueueDialog({
     enabled: open,
     refetchInterval: open ? 3_000 : false,
   })
+  const deploys = useQuery({
+    queryKey: ipcQueryKeyOn(host.id, 'threads.deployStages'),
+    // An older host has no deploy stages: the queue reads as it always did.
+    queryFn: () => host.invoke('threads.deployStages').catch(() => [] as DeployPipelineView[]),
+    enabled: open,
+    refetchInterval: open ? 3_000 : false,
+  })
   const [busy, setBusy] = useState<string | null>(null)
   const [previewing, setPreviewing] = useState<string | null>(null)
   const act = (taskId: string, run: () => Promise<unknown>) => {
@@ -64,7 +71,7 @@ export function DeliveryQueueDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-auto" data-delivery-queue>
-          {!lines.length && (
+          {!lines.length && !deploys.data?.length && (
             <p className="m-0 py-6 text-center text-control text-muted-foreground">
               {queues.isLoading ? t('Loading…') : t('Nothing is waiting to land.')}
             </p>
@@ -87,11 +94,79 @@ export function DeliveryQueueDialog({
             />
           ))}
         </div>
+        {(deploys.data ?? []).map((pipeline) => (
+          <DeployLine
+            key={pipeline.id}
+            pipeline={pipeline}
+            onOpen={(taskId) => {
+              onOpenChange(false)
+              openThread(ws, taskId)
+            }}
+          />
+        ))}
         {previewing && (
           <LandingPreviewDialog target={{ repoId: previewing }} onOpenChange={(next) => !next && setPreviewing(null)} />
         )}
       </DialogContent>
     </Dialog>
+  )
+}
+
+const STAGE_STATE: Record<DeployState, string> = {
+  waiting: 'Next',
+  approval: 'Waiting for approval',
+  deploying: 'Deploying',
+  checking: 'Checking',
+  live: 'Live',
+  failed: 'Failed',
+  'rolling-back': 'Rolling back',
+  'rolled-back': 'Rolled back',
+  skipped: 'Skipped',
+}
+
+/** What landed and its deploy stages after it, in order; the thread's card holds their controls. */
+function DeployLine({ pipeline, onOpen }: { pipeline: DeployPipelineView; onOpen: (taskId: string) => void }) {
+  const first = pipeline.threads[0]
+  return (
+    <section className="mb-3" aria-label={t('Deploys of {0}', { 0: pipeline.repo })} data-deploy-pipeline={pipeline.id}>
+      <h3 className="m-0 flex items-center gap-1.5 px-1 pb-1 text-caption font-medium text-muted-foreground">
+        <Rocket size={12} aria-hidden="true" />
+        <span className="flex-1 truncate">
+          {t('Deploys of {0}', { 0: pipeline.repo })} · <span className="font-mono">{pipeline.commit.slice(0, 7)}</span>
+        </span>
+        {first && (
+          <Button size="xs" variant="ghost" onClick={() => onOpen(first.taskId)} title={first.title}>
+            {t('Open thread')}
+          </Button>
+        )}
+      </h3>
+      <ol className="m-0 flex list-none flex-col p-0">
+        {pipeline.stages.map((stage, index) => (
+          <li key={index} className="flex h-8 items-center gap-2 px-2 text-control" data-deploy-stage={stage.state}>
+            <span className="min-w-0 flex-1 truncate">{t('{0} on {1}', { 0: stage.env, 1: stage.label })}</span>
+            <span
+              className={cn(
+                'flex-none text-caption',
+                stage.state === 'failed' ? 'text-bad' : stage.state === 'live' ? 'text-ok' : 'text-muted-foreground',
+              )}
+            >
+              {t(STAGE_STATE[stage.state])}
+            </span>
+            {(stage.url ?? stage.logs) && (
+              <a
+                className="inline-flex flex-none items-center gap-1 text-caption text-muted-foreground hover:text-foreground"
+                href={stage.url ?? stage.logs}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {stage.url ? t('Open') : t('Provider log')}
+                <ExternalLink size={11} aria-hidden="true" />
+              </a>
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
   )
 }
 

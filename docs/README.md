@@ -18,7 +18,8 @@ For people using Ramu.
 - [Connectors](guide/connectors.md): sign in to Jira, Linear, Google and Microsoft, add MCP servers, get tools suggested while a thread runs, and send skills and servers to your other hosts.
 - [Channels](guide/channels.md): reach Ramu from Telegram, Discord, Slack or WhatsApp, a thread per conversation, with an allowlist, groups and status reactions.
 - [Shipping an app](guide/shipping.md): from one sentence to a live app with CI, previews and uptime.
-- [Deploying an app](guide/deploy.md): agents deploy to your own hosting account; production asks first, and the live app is watched.
+- [Plugins](guide/plugins.md): install signed plugins from Customize → Browse, with trust levels, a permission screen and updates you approve; make your own.
+- [Deploying an app](guide/deploy.md): agents deploy to your own hosting account; production asks first, Deliver can deploy after it lands, and the live app is watched.
 - [GitHub, GitLab, Bitbucket and Azure DevOps](guide/git-hosting.md): sign-ins, pull requests and reviews.
 - [Editor](guide/editor.md): the file editor, Markdown and Mermaid, and moving files between hosts.
 - [Artifacts](guide/artifacts.md): interactive documents agents publish, and what they may use.

@@ -109,6 +109,11 @@ export function ToolSuggestionCard({ computerId, cardId }: { computerId: string;
         {say(reason.text, reason.values)}
       </T>
       {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
+      {card.tool.kind === 'plugin' && !settled ? (
+        <T size={font.caption} tone="text2">
+          {say('Review its permissions in Customize → Browse on the desktop.')}
+        </T>
+      ) : null}
       {canAnswer && !settled && !canTurnOn ? (
         <T size={font.caption} tone="text2">
           {say(ADMINISTER_REFUSAL)}

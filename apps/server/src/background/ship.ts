@@ -49,6 +49,8 @@ import {
   type DeliveryReturn,
   type DeliveryStep,
   type DeliveryThread,
+  type DeployControl,
+  type DeployStageConfig,
   type FinishLine,
   type ShipLimits,
   type ShipOptions,
@@ -372,6 +374,19 @@ const LABEL: Record<FinishLine, string> = {
 const ROUND_NAME: Record<PullRequestFeedbackKind, string> = { checks: 'check-fixing', reviews: 'review' }
 
 export interface ShipHost {
+  /** Runs `deliver.after`'s deploy stages once a thread landed, and their controls on the card. */
+  deploys?: {
+    landed(input: {
+      repoId: string
+      repo: string
+      root: string
+      projectId: string
+      commit: string
+      stages: readonly DeployStageConfig[]
+      thread: { taskId: string; sessionId: string; deliveryId?: string; title: string }
+    }): void
+    control(taskId: string, stage: number, control: DeployControl): Promise<void>
+  }
   /** The live address the uptime watch follows for a project, if any. */
   liveAddress(projectId: string): string | null
   /** The account a repository's pull requests were last read as. */
@@ -1350,7 +1365,10 @@ export class ShipService implements ShipRounds {
     else if (action.action === 'move') this.moveInLine(taskId, action.position)
     else if (action.action === 'fix') await this.fix(taskId)
     else if (action.action === 'checks') await this.checksChoice(taskId, action)
-    else await this.revert(taskId)
+    else if (action.action === 'deploy') {
+      if (!this.host.deploys) throw new Error('This host cannot deploy after landing.')
+      await this.host.deploys.control(taskId, action.stage, action.do)
+    } else await this.revert(taskId)
     return this.deliveryPlace(taskId)
   }
 
@@ -2164,6 +2182,32 @@ export class ShipService implements ShipRounds {
         ...(result.from && result.to ? { from: result.from, to: result.to } : {}),
         ...(entry.deliveryId ? { deliveryId: entry.deliveryId } : {}),
       } satisfies LandedWork)
+    if (this.host.deploys) void this.deployAfter(entry, repoId, title, result.oid)
+  }
+
+  /** Hands a landed commit to its repository's `deliver.after` stages, as committed on main. */
+  private async deployAfter(entry: QueueEntry, repoId: string, title: string, commit: string): Promise<void> {
+    try {
+      const repository = this.workspace.getRepository(repoId)
+      const stages = (await committedDeliverConfig(repository.root)).after ?? []
+      if (!stages.length) return
+      this.host.deploys?.landed({
+        repoId,
+        repo: repository.name,
+        root: repository.root,
+        projectId: entry.projectId,
+        commit,
+        stages,
+        thread: {
+          taskId: entry.taskId,
+          sessionId: entry.sessionId,
+          ...(entry.deliveryId ? { deliveryId: entry.deliveryId } : {}),
+          title,
+        },
+      })
+    } catch (error) {
+      console.error('Starting the deploy stages:', error)
+    }
   }
 
   /**

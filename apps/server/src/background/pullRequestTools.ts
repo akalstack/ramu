@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { firstParagraph } from '@ramu/shared/approvalCard'
 import { coversPath } from '../agent/covers'
 import { pullRequestStage } from '@ramu/shared/pullRequests'
+import { pullRequestDay } from '@ramu/shared/pullRequestActivity'
 import { stackMergeable, stackNeedsRebase } from '@ramu/shared/pullRequestStacks'
 import {
   PULL_REQUEST_REACTIONS,
@@ -210,6 +211,51 @@ export function registerPullRequestTools(
                 stage: pullRequestStage(pr),
                 base: pr.baseBranch,
                 head: pr.headBranch,
+              })),
+            }
+          }),
+        )
+      }),
+  )
+  server.registerTool(
+    'pull_request_activity',
+    {
+      description:
+        'What the person did on pull requests in one day, read from the Git host (GitHub, GitLab, Bitbucket, Azure DevOps) for this thread’s repositories: each pull request they authored (pushed to), reviewed, approved or commented on, with the first and last time and the issue keys its title or branch names. Use it to draft a worklog or a daily summary. day is YYYY-MM-DD in the host’s timezone, today when left out.',
+      inputSchema: {
+        day: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional(),
+      },
+    },
+    ({ day }) =>
+      result(async () => {
+        const session = agents.get(sessionId)
+        const start = day ? new Date(`${day}T00:00:00`) : new Date(new Date().setHours(0, 0, 0, 0))
+        const from = start.getTime()
+        const to = from + 24 * 60 * 60_000
+        const bindings = workspace
+          .listBindings(session.taskId)
+          .filter((binding) => !binding.folderOnly && !binding.notGit && coversPath(session.covers, binding.cwd))
+        return Promise.all(
+          bindings.map(async (binding) => {
+            const list = await forge.listPullRequests(binding.cwd, { includeClosed: true })
+            const touched = list.pullRequests.filter((pr) => pr.updatedAt >= from).slice(0, 40)
+            const withTimelines = await Promise.all(
+              touched.map(async (pr) => ({
+                ...pr,
+                timeline: await forge.pullRequestTimeline(binding.cwd, pr.url).catch(() => []),
+              })),
+            )
+            return {
+              repository: binding.repoName,
+              account: list.viewer,
+              day: start.toISOString().slice(0, 10),
+              pullRequests: pullRequestDay(withTimelines, list.viewer, from, to).map((entry) => ({
+                ...entry,
+                firstAt: new Date(entry.firstAt).toISOString(),
+                lastAt: new Date(entry.lastAt).toISOString(),
               })),
             }
           }),

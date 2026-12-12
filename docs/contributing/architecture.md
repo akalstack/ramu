@@ -113,6 +113,17 @@ Host preferences and model sets live in `userData/settings.json` through `settin
 
 `credentials/store.ts` uses [`@napi-rs/keyring`](https://github.com/Brooooooklyn/keyring-node) without Electron imports. Linux requires Secret Service; locked or unavailable storage fails with a sanitized error. Removing a connection deletes only Ramu-owned credentials and never logs out a CLI.
 
+### Plugins
+
+Plugins are data, never code inside Ramu (`apps/server/src/plugins/`, model in `packages/shared/src/plugins.ts`). These decisions shape them:
+
+- **One index, signed.** Ramu installs only from Ramu's index (`RAMU_PLUGIN_INDEX`), in Claude Code's marketplace format, so a Claude Code plugin installs as it is and Ramu's fields live under `extensions["dev.getramu"]`. `catalog.ts` clones it shallowly with a safe Git configuration (`source.ts`) and refuses a HEAD not signed by Akalstack's key (`RAMU_INDEX_KEY`, shipped in Ramu). A plugin in another repository must be pinned to a commit signed by the key in its entry. Trust (official, verified, community, development) comes from where the entry points and whether it was reviewed, never from the plugin itself.
+- **Parts go where they always live.** `PluginService` writes connectors through `ConnectorService` (the same definition shape as Ramu's built-in ones, so one sign-in UI and one credential path), skills into Skills, and MCP servers into MCP servers, each tagged with its plugin. `reaches(partId, projectId)` keeps a plugin's parts out of projects it is turned off in, so per-project use never copies or removes anything. Existing `connectors:v1` records keep working, because a built-in connector's record is unchanged.
+- **Permissions are computed, not declared.** `permissionsOf` derives what the screen shows from the contents (domains, read-only commands, secrets, servers), and `permissionDiff` compares two versions. An update that widens them always waits for the person. Only official plugins may update by themselves, and only when nothing widens.
+- **CLIs run, but not as shell strings.** `platform_cli` (`cli.ts`) runs a plugin's declared binaries with an argument array; only the declared read prefixes run without asking. A connector's key reaches that process's environment only, with a private `HOME`.
+- **Deploying after landing is a plugin target, landing is not.** `background/deployStages.ts` runs `deliver.after` stages once `ShipService` records **Landed**: preview stages automatically, production only after `deliveryAction` `deploy`/`approve`. A target implements `DeliverTarget` (`plugins/deliverTargets.ts`: start, optional health, optional rollback), and `cliDeliverTarget` builds one from a manifest's `deliverTargets` entry run through the plugin's CLI. Push, pull requests and merge queues stay in the forge layer, and Git hosts are never plugins. Secrets come from the plugin's connector, never `ramu.json`.
+- **Media abilities stay out.** Plugins can't add image, video or 3D model generation tools; those were removed from Ramu and are not coming back through plugins.
+
 ## Web layout (`apps/web/src`)
 
 | Folder | Contents |

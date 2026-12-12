@@ -106,6 +106,13 @@ export const registerThreadCardHandlers: RegisterHandlers = (ctx) => {
           z.object({ action: z.literal('fix') }).strict(),
           z
             .object({
+              action: z.literal('deploy'),
+              stage: z.number().int().min(0).max(5),
+              do: z.enum(['approve', 'retry', 'rollback', 'skip', 'fix']),
+            })
+            .strict(),
+          z
+            .object({
               action: z.literal('checks'),
               choice: z.enum(['skip', 'setup', 'cancel', 'use']),
               always: z.boolean().optional(),
@@ -142,6 +149,11 @@ export const registerThreadCardHandlers: RegisterHandlers = (ctx) => {
     'threads.deliveryQueues': {
       args: z.tuple([]),
       run: () => ctx.ship?.deliveryQueues() ?? [],
+    },
+    // Deploy stages under way after landing, and those that finished within the hour, for the line's view.
+    'threads.deployStages': {
+      args: z.tuple([]),
+      run: () => ctx.deploys?.views() ?? [],
     },
     // Take over from the board: the thread's own turn stops, so the person writes the next message.
     'threads.takeOver': {

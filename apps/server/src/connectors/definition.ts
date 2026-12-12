@@ -16,6 +16,8 @@ export interface ConnectorKey {
   pattern?: string
   /** Values asked beside the token, each with the variable a header names it by. */
   fields?: { id: string; label: string; env: string; kind?: 'text' | 'url' }[]
+  /** For a plugin's token: an address read with it and the answer's field naming whose it is. */
+  account?: { url: string; field: string }
   signIn?: {
     authorizeUrl: string
     tokenUrl: string

@@ -1,0 +1,413 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { McpConnectorConnection } from '@ramu/shared/mcp'
+import type { ManagedSkill } from '@ramu/shared/types'
+import { ConnectorService } from '../src/connectors/service'
+import { HostCredentialStore } from '../src/credentials/store'
+import { PluginService } from '../src/plugins/service'
+import { readPluginFolder } from '../src/plugins/folder'
+
+const root = mkdtempSync(join(tmpdir(), 'ramu-plugins-'))
+const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }
+const run = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, env }).toString().trim()
+
+let haveKeys = true
+const key = (name: string) => {
+  const path = join(root, name)
+  execFileSync('ssh-keygen', ['-t', 'ed25519', '-N', '', '-q', '-C', name, '-f', path])
+  return { path, pub: readFileSync(`${path}.pub`, 'utf8').trim() }
+}
+
+/** A repository whose commits are signed with `signer`. */
+function repo(name: string, signer: { path: string }) {
+  const dir = join(root, name)
+  mkdirSync(dir, { recursive: true })
+  run(dir, 'init', '--quiet', '-b', 'main')
+  run(dir, 'config', 'user.name', 'Test')
+  run(dir, 'config', 'user.email', 'test@example.com')
+  run(dir, 'config', 'gpg.format', 'ssh')
+  run(dir, 'config', 'user.signingkey', signer.path)
+  return dir
+}
+const commit = (dir: string, message: string, sign = true) => {
+  run(dir, 'add', '-A')
+  run(dir, 'commit', '--quiet', ...(sign ? ['-S'] : []), '-m', message)
+  return run(dir, 'rev-parse', 'HEAD')
+}
+const write = (path: string, value: unknown) => {
+  mkdirSync(join(path, '..'), { recursive: true })
+  writeFileSync(path, typeof value === 'string' ? value : JSON.stringify(value, null, 2))
+}
+
+const vercelManifest = (network: string[]) => ({
+  name: 'vercel',
+  version: '1.0.0',
+  description: 'Deploy to Vercel.',
+  author: { name: 'Akalstack' },
+  extensions: {
+    'dev.getramu': {
+      category: 'deploy',
+      connectors: [
+        {
+          name: 'vercel',
+          label: 'Vercel',
+          description: 'Your Vercel projects.',
+          key: { id: 'token', label: 'Vercel token', env: 'VERCEL_TOKEN', kind: 'token', scope: 'Full account' },
+          servers: { vercel: { url: 'https://mcp.vercel.com', headers: { Authorization: 'Bearer ${VERCEL_TOKEN}' } } },
+          skills: ['vercel-deploy'],
+        },
+      ],
+      cli: { binaries: ['vercel'], npx: 'vercel', connector: 'vercel', reads: [['whoami'], ['ls']] },
+      network,
+      deliverTargets: [
+        {
+          id: 'vercel',
+          label: 'Vercel',
+          envs: ['preview', 'production'],
+          start: { preview: ['deploy', '--yes'], production: ['deploy', '--prod', '--yes'] },
+          url: '(https://\\S+\\.vercel\\.app)',
+          rollback: { '*': ['rollback', '{deployment}', '--yes'] },
+        },
+      ],
+      routines: [
+        {
+          id: 'weekly-usage',
+          name: 'Weekly Vercel usage',
+          prompt: 'Summarise usage.',
+          schedule: { kind: 'weekly', time: '09:00', weekdays: [1] },
+        },
+      ],
+    },
+  },
+})
+const skill = (name: string) => `---\nname: ${name}\ndescription: ${name} for tests\n---\nDo the thing.\n`
+
+let indexKey: ReturnType<typeof key>
+let author: ReturnType<typeof key>
+let rogue: ReturnType<typeof key>
+let index: string
+let flyCommit: string
+let forgedCommit: string
+let communityCommit: string
+
+beforeAll(() => {
+  try {
+    indexKey = key('index')
+    author = key('author')
+    rogue = key('rogue')
+  } catch {
+    haveKeys = false
+    return
+  }
+  const fly = repo('fly-cli', author)
+  write(join(fly, '.claude-plugin/plugin.json'), {
+    name: 'fly-cli',
+    version: '1.0.0',
+    extensions: { 'dev.getramu': { cli: { binaries: ['fly'], reads: [['status']] } } },
+  })
+  write(join(fly, 'skills/fly-deploy/SKILL.md'), skill('fly-deploy'))
+  flyCommit = commit(fly, 'fly')
+  const forged = repo('forged', rogue)
+  write(join(forged, '.claude-plugin/plugin.json'), { name: 'forged', version: '1.0.0' })
+  write(join(forged, 'skills/forged-skill/SKILL.md'), skill('forged-skill'))
+  forgedCommit = commit(forged, 'forged')
+  const community = repo('community', author)
+  write(join(community, '.claude-plugin/plugin.json'), { name: 'unreviewed', version: '0.1.0' })
+  write(join(community, 'skills/unreviewed-skill/SKILL.md'), skill('unreviewed-skill'))
+  communityCommit = commit(community, 'community')
+
+  index = repo('index-repo', indexKey)
+  write(join(index, 'plugins/vercel/.claude-plugin/plugin.json'), vercelManifest(['api.vercel.com']))
+  write(join(index, 'plugins/vercel/skills/vercel-deploy/SKILL.md'), skill('vercel-deploy'))
+  write(join(index, 'plugins/vercel/skills/vercel-logs/SKILL.md'), skill('vercel-logs'))
+  write(join(index, 'plugins/vercel/CHANGELOG.md'), '## 1.0.0\n\nFirst.\n')
+  writeMarketplace()
+  commit(index, 'index')
+})
+afterAll(() => rmSync(root, { recursive: true, force: true }))
+
+function writeMarketplace() {
+  write(join(index, '.claude-plugin/marketplace.json'), {
+    name: 'ramu-plugins',
+    plugins: [
+      {
+        name: 'vercel',
+        source: './plugins/vercel',
+        category: 'deploy',
+        extensions: { 'dev.getramu': { signals: ['vercel.json'] } },
+      },
+      {
+        name: 'fly-cli',
+        source: { source: 'url', url: join(root, 'fly-cli'), sha: flyCommit },
+        extensions: { 'dev.getramu': { signingKey: author.pub } },
+      },
+      {
+        name: 'forged',
+        source: { source: 'url', url: join(root, 'forged'), sha: forgedCommit },
+        extensions: { 'dev.getramu': { signingKey: author.pub } },
+      },
+      {
+        name: 'unreviewed',
+        source: { source: 'url', url: join(root, 'community'), sha: communityCommit },
+        extensions: { 'dev.getramu': { signingKey: author.pub, trust: 'community' } },
+      },
+      { name: 'unpinned', source: { source: 'github', repo: 'someone/unpinned' } },
+    ],
+  })
+}
+
+function setup(indexPub?: string) {
+  const dir = mkdtempSync(join(root, 'host-'))
+  const state = new Map<string, unknown>()
+  const vault = new Map<string, string>()
+  const skills: ManagedSkill[] = []
+  const connections: McpConnectorConnection[] = []
+  const getState = <T>(k: string, fallback: T) => (state.has(k) ? (structuredClone(state.get(k)) as T) : fallback)
+  const setState = (k: string, value: unknown) => void state.set(k, structuredClone(value))
+  const skillStore = {
+    list: () => skills,
+    write: (entry: ManagedSkill) => {
+      const at = skills.findIndex((s) => s.id === entry.id)
+      if (at >= 0) skills[at] = entry
+      else skills.push(entry)
+    },
+    remove: (id: string) => {
+      const at = skills.findIndex((s) => s.id === id)
+      if (at >= 0) skills.splice(at, 1)
+    },
+  }
+  const mcp = {
+    connections: () => connections,
+    save: (input: Omit<McpConnectorConnection, 'id' | 'hostId' | 'revision'>, id?: string) => {
+      const saved = { ...input, id: id ?? `c${connections.length + 1}-${Math.random()}`, hostId: 'h', revision: 'r' }
+      const at = connections.findIndex((entry) => entry.id === saved.id)
+      if (at >= 0) connections[at] = saved
+      else connections.push(saved)
+      return saved
+    },
+    remove: (id: string) => {
+      const at = connections.findIndex((entry) => entry.id === id)
+      if (at >= 0) connections.splice(at, 1)
+    },
+    setSecret: async () => {},
+  }
+  let plugins: PluginService | null = null
+  const connectors = new ConnectorService({
+    getState,
+    setState,
+    skills: skillStore,
+    mcp,
+    changed: () => {},
+    credentials: new HostCredentialStore(async (_service, k) => ({
+      setPassword: async (value) => void vault.set(k, value),
+      getPassword: async () => vault.get(k) ?? null,
+      deletePassword: async () => vault.delete(k),
+    })),
+    pluginConnectors: () => plugins?.connectorDefinitions() ?? [],
+  })
+  plugins = new PluginService({
+    dir,
+    getState,
+    setState,
+    connectors,
+    skills: skillStore,
+    mcp,
+    changed: () => {},
+    index: { url: index, key: indexPub ?? indexKey.pub },
+  })
+  return { plugins, connectors, skills, connections, state }
+}
+
+describe('plugin index and trust', () => {
+  it('lists each entry with its trust level and what blocks installing it', async () => {
+    if (!haveKeys) return
+    const { plugins } = setup()
+    const listings = await plugins.listings()
+    const trust = Object.fromEntries(listings.map((listing) => [listing.name, listing.trust]))
+    expect(trust).toEqual({
+      vercel: 'official',
+      'fly-cli': 'verified',
+      forged: 'verified',
+      unreviewed: 'community',
+      unpinned: 'community',
+    })
+    expect(listings.find((listing) => listing.name === 'unpinned')?.refusal).toMatch(/not pinned/)
+    expect(listings.find((listing) => listing.name === 'vercel')?.category).toBe('deploy')
+  })
+
+  it('refuses an index whose commit is not signed by the pinned key', async () => {
+    if (!haveKeys) return
+    const { plugins } = setup(rogue.pub)
+    await expect(plugins.listings()).rejects.toThrow(/not signed by Akalstack/)
+  })
+
+  it('refuses a plugin whose commit is not signed by the author key its entry names', async () => {
+    if (!haveKeys) return
+    const { plugins } = setup()
+    await expect(plugins.review('forged')).rejects.toThrow(/not signed by its author's key/)
+  })
+})
+
+describe('installing', () => {
+  it('shows the permissions and installs an official plugin’s connector, skills, CLI and targets', async () => {
+    if (!haveKeys) return
+    const { plugins, connectors, skills, connections } = setup()
+    const review = await plugins.review('vercel')
+    expect(review.trust).toBe('official')
+    expect(review.extraConfirm).toBe(false)
+    expect(review.source.signedBy).toBe('Akalstack')
+    expect(review.permissions.network).toEqual(['api.vercel.com', 'mcp.vercel.com'])
+    expect(review.permissions.commands).toEqual(['vercel whoami', 'vercel ls'])
+    expect(review.permissions.secrets).toEqual(['Vercel token'])
+    expect(review.permissions.deliverTargets).toEqual(['Vercel (preview, production)'])
+    expect(review.permissions.mcpServers).toEqual(['vercel: https://mcp.vercel.com'])
+    const installed = await plugins.confirm(review.id)
+    expect(installed.parts.connectors.map((connector) => connector.name)).toEqual(['vercel'])
+    expect(installed.parts.cli).toBe('vercel')
+    const connector = connectors.list().find((entry) => entry.name === 'vercel')!
+    expect(connector.plugin).toEqual({ name: 'vercel', trust: 'official' })
+    expect(connector.skills.map((entry) => entry.name)).toEqual(['vercel-deploy'])
+    expect(skills.map((entry) => entry.name).sort()).toEqual(['vercel-deploy', 'vercel-logs'])
+    expect(connections.map((entry) => entry.name)).toEqual(['vercel'])
+    expect(plugins.deliverTargets().map((target) => target.target.id)).toEqual(['vercel'])
+    expect(plugins.routineTemplates().map((entry) => entry.template.id)).toEqual(['weekly-usage'])
+    expect(connectors.available().find((entry) => entry.name === 'vercel')?.added).toBe(true)
+  })
+
+  it('asks a second time before installing a community plugin', async () => {
+    if (!haveKeys) return
+    const { plugins } = setup()
+    const review = await plugins.review('unreviewed')
+    expect(review.trust).toBe('community')
+    expect(review.extraConfirm).toBe(true)
+    await expect(plugins.confirm(review.id)).rejects.toThrow(/community plugin/)
+    const again = await plugins.review('unreviewed')
+    const installed = await plugins.confirm(again.id, { community: true })
+    expect(installed.trust).toBe('community')
+  })
+
+  it('installs a verified plugin pinned to its author-signed commit', async () => {
+    if (!haveKeys) return
+    const { plugins } = setup()
+    const review = await plugins.review('fly-cli')
+    expect(review.trust).toBe('verified')
+    expect(review.source.commit).toBe(flyCommit)
+    expect(review.source.signedBy).toBe('author')
+    await plugins.confirm(review.id)
+    expect(plugins.clis('any').map((entry) => entry.plugin)).toEqual(['fly-cli'])
+  })
+
+  it('turns a plugin off in one project only, and removes everything it added', async () => {
+    if (!haveKeys) return
+    const { plugins, connectors, skills, connections } = setup()
+    const installed = await plugins.confirm((await plugins.review('vercel')).id)
+    const server = connections.find((entry) => entry.name === 'vercel')!
+    const logs = skills.find((entry) => entry.name === 'vercel-logs')!
+    plugins.setProjectEnabled(installed.id, 'client', false)
+    expect(plugins.reaches(server.id, 'client')).toBe(false)
+    expect(plugins.reaches(logs.id, 'client')).toBe(false)
+    expect(plugins.reaches(server.id, 'mine')).toBe(true)
+    expect(plugins.clis('client')).toEqual([])
+    expect(plugins.reaches('someone-elses-server', 'client')).toBe(true)
+    plugins.setProjectEnabled(installed.id, 'client', true)
+    expect(plugins.reaches(server.id, 'client')).toBe(true)
+    await plugins.uninstall(installed.id)
+    expect(connectors.list()).toEqual([])
+    expect(skills).toEqual([])
+    expect(connections).toEqual([])
+  })
+})
+
+describe('updates', () => {
+  it('shows what an update changes, and updates an official plugin by itself only when it adds no permission', async () => {
+    if (!haveKeys) return
+    const { plugins } = setup()
+    const installed = await plugins.confirm((await plugins.review('vercel')).id)
+    plugins.setAutoUpdate(installed.id, true)
+
+    // A change elsewhere in the index is not an update.
+    write(join(index, 'README.md'), 'Index readme')
+    commit(index, 'readme')
+    expect((await plugins.checkUpdates())[0]!.update).toBeNull()
+
+    // A new skill and a changelog only: applied by itself.
+    write(join(index, 'plugins/vercel/skills/vercel-env/SKILL.md'), skill('vercel-env'))
+    write(join(index, 'plugins/vercel/CHANGELOG.md'), '## 1.0.1\n\nAdds vercel-env.\n\n## 1.0.0\n\nFirst.\n')
+    commit(index, 'vercel-env')
+    const [auto] = await plugins.checkUpdates()
+    expect(auto!.update).toBeNull()
+    expect(auto!.parts.skills.map((entry) => entry.name).sort()).toEqual(['vercel-env', 'vercel-logs'])
+
+    // A new network domain widens what it may do, so it waits for a click.
+    write(join(index, 'plugins/vercel/.claude-plugin/plugin.json'), {
+      ...vercelManifest(['api.vercel.com', 'vercel.com']),
+      version: '1.1.0',
+    })
+    write(join(index, 'plugins/vercel/CHANGELOG.md'), '## 1.1.0\n\nReads vercel.com.\n\n## 1.0.1\n\nOlder.\n')
+    commit(index, 'vercel 1.1.0')
+    const [waiting] = await plugins.checkUpdates()
+    expect(waiting!.update).toMatchObject({ version: '1.1.0', widens: true })
+    const review = await plugins.reviewUpdate(installed.id)
+    expect(review.update?.diff.network).toEqual({ added: ['vercel.com'], removed: [] })
+    expect(review.update?.widens).toBe(true)
+    expect(review.update?.changelog).toBe('## 1.1.0\n\nReads vercel.com.')
+    const updated = await plugins.confirm(review.id)
+    expect(updated.version).toBe('1.1.0')
+    expect(updated.update).toBeNull()
+  })
+
+  it('never updates a verified plugin by itself', async () => {
+    if (!haveKeys) return
+    const { plugins } = setup()
+    const installed = await plugins.confirm((await plugins.review('fly-cli')).id)
+    expect(() => plugins.setAutoUpdate(installed.id, true)).toThrow(/official/)
+  })
+})
+
+describe('existing connectors', () => {
+  it('keeps built-in connectors saved before plugins came back', async () => {
+    if (!haveKeys) return
+    const { connectors, state } = setup()
+    state.set('connectors:v1', {
+      connectors: [
+        {
+          id: '11111111-1111-4111-8111-111111111111',
+          name: 'linear',
+          enabled: true,
+          installedAt: 1,
+          written: '',
+          parts: { skills: [], mcp: {} },
+          credentials: { token: { account: 'me@example.com', failed: null } },
+        },
+      ],
+    })
+    const [linear] = connectors.list()
+    expect(linear).toMatchObject({ name: 'linear', label: 'Linear', enabled: true })
+    expect(linear!.plugin).toBeUndefined()
+    expect(linear!.credentials[0]!.state).toBe('saved')
+  })
+})
+
+describe('plugin folders', () => {
+  it('names the problems ramu plugin check reports', async () => {
+    const dir = mkdtempSync(join(root, 'bad-'))
+    write(join(dir, '.claude-plugin/plugin.json'), {
+      name: 'bad',
+      extensions: {
+        'dev.getramu': {
+          cli: { binaries: ['bad'], connector: 'missing' },
+          deliverTargets: [{ id: 'bad', label: 'Bad', envs: ['production'], start: { preview: ['x'] }, url: '(' }],
+        },
+      },
+    })
+    const contents = await readPluginFolder(dir)
+    expect(contents.problems).toEqual([
+      "The CLI's connector missing is not one of the plugin's connectors.",
+      'Deliver target bad cannot start production.',
+      "Deliver target bad's url is not a valid pattern.",
+    ])
+  })
+})

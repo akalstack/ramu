@@ -1,20 +1,23 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import {
   DELIVERY_TITLES,
+  DEPLOY_TITLES,
   checksStage,
   deliveryLines,
   deliveryOutcome,
+  deployPhase,
   stepDuration,
   type DeliveryLine,
 } from '@ramu/shared/chat/deliveryTimeline'
 import { ordinal } from '@ramu/shared/i18n'
-import type { DeliveryAction, DeliveryEntry, DeliverySkip } from '@ramu/shared/ship'
+import type { DeliveryAction, DeliveryEntry, DeliverySkip, DeployControl } from '@ramu/shared/ship'
 import type { AgentEvent, Task } from '@ramu/shared/types'
 import { cn } from 'cn'
 import {
   Check,
   ChevronDown,
   ChevronRight,
+  CirclePause,
   CircleX,
   ExternalLink,
   FileDiff,
@@ -117,12 +120,23 @@ export function DeliveryCardView({
       .finally(() => setBusy(false))
   }
   // A failed card's own actions carry Retry; a step offers it only on a delivery handed back to its agent.
-  const lastFailed = lines.findLastIndex((line) => line.state === 'failed')
+  const lastFailed = lines.findLastIndex((line) => line.state === 'failed' && !line.deploy)
+  // Only what is live now can be rolled back: the newest live stage, not a preview a later stage built on.
+  const lastLive = lines.findLastIndex((line) => line.deploy?.state === 'live')
   const failed = outcome === 'returned' || outcome === 'failed' || outcome === 'blocked'
+  // Once it has landed, the deploy stages after it are what the card is doing, so they name it.
+  const deploying = outcome === 'landed' ? deployPhase(entries) : null
+  const title = deploying ? DEPLOY_TITLES[deploying] : DELIVERY_TITLES[outcome]
+  const [rollingBack, setRollingBack] = useState<number | null>(null)
+  const deploy = (stage: number, control: DeployControl) => {
+    if (control === 'rollback' && rollingBack === null) return setRollingBack(stage)
+    setRollingBack(null)
+    act({ action: 'deploy', stage, do: control })
+  }
   return (
     <section
       className="my-2 rounded-(--radius-s) border border-line px-3 py-2 text-control"
-      aria-label={t(DELIVERY_TITLES[outcome])}
+      aria-label={t(title)}
       data-delivery-card={deliveryId}
       data-delivery-outcome={outcome}
     >
@@ -130,11 +144,17 @@ export function DeliveryCardView({
         <span
           className={cn(
             'flex min-w-0 flex-1 items-center gap-2 font-medium',
-            failed ? 'text-bad' : outcome === 'landed' ? 'text-ok' : 'text-muted-foreground',
+            failed || deploying === 'failed'
+              ? 'text-bad'
+              : deploying === 'deploying' || deploying === 'approval'
+                ? 'text-muted-foreground'
+                : outcome === 'landed'
+                  ? 'text-ok'
+                  : 'text-muted-foreground',
           )}
         >
           <GitMerge size={14} className="flex-none" aria-hidden="true" />
-          <span className="truncate">{t(DELIVERY_TITLES[outcome])}</span>
+          <span className="truncate">{t(title)}</span>
         </span>
         {controls && outcome === 'running' && place && place.state === 'queued' && (
           <span className="flex-none text-caption text-muted-foreground">
@@ -150,6 +170,8 @@ export function DeliveryCardView({
             now={now}
             controls={controls && !busy}
             onSkip={(skip) => setConfirm(skip)}
+            onDeploy={controls && !busy && line.deploy ? (control) => deploy(line.deploy!.stage, control) : undefined}
+            canRollBack={index === lastLive}
             onRetry={
               line.state === 'failed' && controls && !fixing && outcome === 'returned' && index === lastFailed
                 ? () => act({ action: 'retry' })
@@ -252,12 +274,87 @@ export function DeliveryCardView({
           else if (what === 'revert') act({ action: 'revert' })
         }}
       />
+      <AlertDialog open={rollingBack !== null} onOpenChange={(open) => !open && setRollingBack(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('Roll back this deploy?')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t(
+                'The provider goes back to the deployment that was live before this one. Main keeps the landed commits.',
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => rollingBack !== null && deploy(rollingBack, 'rollback')}>
+              {t('Roll back')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {queueOpen && <DeliveryQueueDialog open onOpenChange={setQueueOpen} highlight={task?.id} />}
       {previewing && task && (
         <LandingPreviewDialog target={{ threadId: task.id }} onOpenChange={(open) => setPreviewing(open)} />
       )}
     </section>
   )
+}
+
+/** What a deploy stage lets the person do where it stands: production waits for a click, a failure offers a fix. */
+function DeployControls({
+  state,
+  canRollBack,
+  onDeploy,
+}: {
+  state: NonNullable<DeliveryLine['deploy']>['state']
+  canRollBack: boolean
+  onDeploy: (control: DeployControl) => void
+}) {
+  if (state === 'approval')
+    return (
+      <span className="flex flex-none items-center gap-1">
+        <Button size="xs" onClick={() => onDeploy('approve')}>
+          {t('Deploy')}
+        </Button>
+        <Button size="xs" variant="ghost" onClick={() => onDeploy('skip')}>
+          {t('Skip')}
+        </Button>
+      </span>
+    )
+  if (state === 'failed')
+    return (
+      <span className="flex flex-none items-center gap-1">
+        <Button size="xs" variant="secondary" onClick={() => onDeploy('fix')}>
+          <Wrench size={12} aria-hidden="true" />
+          {t('Fix with agent')}
+        </Button>
+        <Button size="xs" variant="ghost" onClick={() => onDeploy('retry')}>
+          <RotateCcw size={12} aria-hidden="true" />
+          {t('Retry')}
+        </Button>
+      </span>
+    )
+  if (state === 'live' && canRollBack)
+    return (
+      <Button size="xs" variant="ghost" className="flex-none" onClick={() => onDeploy('rollback')}>
+        <Undo2 size={12} aria-hidden="true" />
+        {t('Roll back')}
+      </Button>
+    )
+  if (state === 'rolled-back')
+    return (
+      <Button size="xs" variant="ghost" className="flex-none" onClick={() => onDeploy('retry')}>
+        <RotateCcw size={12} aria-hidden="true" />
+        {t('Deploy again')}
+      </Button>
+    )
+  if (state === 'waiting')
+    return (
+      <Button size="xs" variant="ghost" className="flex-none" onClick={() => onDeploy('skip')}>
+        {t('Skip')}
+      </Button>
+    )
+  return null
 }
 
 /** One step: its words, how long it took or has run, what the person may do there, and its full output on demand. */
@@ -267,12 +364,17 @@ function StepLine({
   controls,
   onSkip,
   onRetry,
+  onDeploy,
+  canRollBack = false,
 }: {
   line: DeliveryLine
   now: number
   controls: boolean
   onSkip: (skip: DeliverySkip) => void
   onRetry?: () => void
+  /** A deploy stage's controls: approve, retry, fix, roll back or skip, as its state allows. */
+  onDeploy?: (control: DeployControl) => void
+  canRollBack?: boolean
 }) {
   const ws = useWorkspace()
   const [open, setOpen] = useState(line.state === 'failed' && !!line.output)
@@ -293,7 +395,9 @@ function StepLine({
                 : 'text-muted-foreground',
         )}
       >
-        {line.state === 'live' ? (
+        {line.deploy?.state === 'approval' ? (
+          <CirclePause size={13} className="flex-none" aria-hidden="true" />
+        ) : line.state === 'live' ? (
           <LoaderCircle size={13} className="flex-none motion-safe:animate-spin" aria-hidden="true" />
         ) : line.state === 'failed' ? (
           <CircleX size={13} className="flex-none" aria-hidden="true" />
@@ -345,6 +449,20 @@ function StepLine({
             <SkipForward size={12} aria-hidden="true" />
             {line.skip === 'ci' ? t('Land without waiting for CI') : t('Land without checks')}
           </Button>
+        )}
+        {line.deploy?.logs && (
+          <a
+            className="inline-flex flex-none items-center gap-1 text-caption text-muted-foreground hover:text-foreground"
+            href={line.deploy.logs}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t('Provider log')}
+            <ExternalLink size={11} aria-hidden="true" />
+          </a>
+        )}
+        {onDeploy && line.deploy && (
+          <DeployControls state={line.deploy.state} canRollBack={canRollBack} onDeploy={onDeploy} />
         )}
         {onRetry && (
           <Button size="xs" variant="ghost" className="flex-none" onClick={onRetry}>

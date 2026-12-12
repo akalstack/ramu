@@ -349,6 +349,11 @@ import { RuleStore } from './rules/rules'
 import { RuleFiles } from './rules/ruleFiles'
 import { CONNECTOR_ACCOUNT_PREFIX, ConnectorService } from './connectors/service'
 import { ToolSuggestions, registerSuggestTool } from './toolSuggestions'
+import { PluginService } from './plugins/service'
+import { registerPluginTools } from './plugins/tools'
+import { registerPluginCliTools } from './plugins/cli'
+import { cliDeliverTarget } from './plugins/deliverTargets'
+import { DeployStages } from './background/deployStages'
 import { SkillDirectory } from './memory/skillDirectory'
 import { committedStackCommand, projectHeavyCommands, projectOwnCommands } from './workspace/projectConfig'
 import { AccountService } from './account/service'
@@ -781,6 +786,8 @@ setConnectionIdentityScope((connectionId, projectId) => {
   )
     return false
   if (!identities.allowed(projectId, accountKey('mcp', connectionId))) return false
+  // A plugin turned off in this project keeps its servers from it.
+  if (!plugins.reaches(connection?.split?.base ?? connectionId, projectId)) return false
   // A connector's servers follow the identity the connector was put in.
   const account = connection?.serviceAccountId
   return (
@@ -2067,11 +2074,16 @@ const followReview = (sessionId: string, cwd: string, repoId: string, url: strin
 }
 pullRequestWrites.reviewed = followReview
 pullRequestDrafts.reviewed = followReview
+// Made once plugins and connectors are, below; a landing before then deploys nothing.
+const later: { deployStages?: DeployStages } = {}
 const ship = new ShipService(
   workspace,
   agents,
   pullRequestWatches,
   {
+    get deploys() {
+      return later.deployStages
+    },
     liveAddress: (projectId) => uptime.status(projectId).address,
     viewer: (repoId) => pullRequestIndex.viewer(repoId),
     sendFixedReplies: (sessionId) => pullRequestDrafts.sendFixed(sessionId),
@@ -2528,8 +2540,82 @@ const connectors: ConnectorService = new ConnectorService({
     send('memory:changed', {})
     send('connectors:changed', null)
   },
+  pluginConnectors: () => plugins.connectorDefinitions(),
 })
+const plugins: PluginService = new PluginService({
+  // Apart from the removed plugin system's folder, whose copies the person's own servers may still run from.
+  dir: join(userData, 'plugin-bundles'),
+  getState: (key, fallback) => workspace.getAppState(key, fallback),
+  setState: (key, value) => workspace.setAppState(key, value),
+  connectors,
+  skills: {
+    list: () => learning.skills(),
+    write: (skill) => learning.write(skill),
+    remove: (id) => learning.remove(id),
+  },
+  mcp: {
+    connections: () => getMcpConnector().policy.snapshot().connections,
+    save: (input, id) => getMcpConnector().save(input, id),
+    remove: (id) => getMcpConnector().remove(id),
+    setSecret: (id, kind, name, value) => getMcpConnector().setSecret(id, kind, name, value),
+  },
+  changed: () => {
+    send('memory:changed', {})
+    send('connectors:changed', null)
+  },
+})
+learning.skillReaches = (skillId, projectId) => plugins.reaches(skillId, projectId)
 connectors.start()
+plugins.start()
+/** The file names at the root of a project's repositories, for the plugins they point to. */
+const projectRootFiles = async (projectId: string) => {
+  const { readdir } = await import('node:fs/promises')
+  const roots = workspace.listRepositories(projectId).map((repo) => repo.root)
+  return [...new Set((await Promise.all(roots.map((root) => readdir(root).catch(() => [] as string[])))).flat())]
+}
+const deployStages = new DeployStages({
+  getState: (key, fallback) => workspace.getAppState(key, fallback),
+  setState: (key, value) => workspace.setAppState(key, value),
+  note: (thread, note) => {
+    if (!thread.deliveryId) return
+    try {
+      agents.deliveryStep(thread.sessionId, thread.deliveryId, { ...note, at: Date.now() })
+    } catch (error) {
+      console.error('Recording a deploy step:', error)
+    }
+  },
+  changed: () => send('workspace:changed', null),
+  target: (id) => {
+    const installed = plugins.deliverTargets().find((entry) => entry.target.id === id)
+    return installed ? cliDeliverTarget(installed, (name, projectId) => connectors.environment(name, projectId)) : null
+  },
+  build: async (cwd, command, signal) => {
+    const result = await agents.goalProbes.verify(cwd, command, signal ?? new AbortController().signal, 20 * 60_000)
+    return { ok: result.ok, output: result.output }
+  },
+  notify: (thread, title, body, url) => {
+    const state = title === 'Live' ? 'live' : title === 'Deploy failed' ? 'failed' : 'approval'
+    send('delivery:deploy', { taskId: thread.taskId, state, title, body, ...(url ? { url } : {}) })
+    void mobilePush
+      .deliverDeploy({
+        id: `${thread.taskId}:${Date.now()}`,
+        taskId: thread.taskId,
+        sessionId: thread.sessionId,
+        state,
+      })
+      .catch(() => {})
+  },
+  handBack: (thread, text) => {
+    try {
+      const cwd = agents.get(thread.sessionId).cwd
+      agents.enqueueBackground(thread.sessionId, text, { cwd, branch: '' }, ramuMessage('A deploy failed'), false)
+    } catch (error) {
+      console.error('Handing a failed deploy back:', error)
+    }
+  },
+})
+later.deployStages = deployStages
+deployStages.start()
 const issues = new IssueIndex(workspace, hostIssueSources(connectors), pullRequestIndex)
 const issueWriteBack = new IssueWriteBack({
   issueOf: (taskId) => trackerIssueOf(workspace, taskId),
@@ -2593,6 +2679,25 @@ suggestions.service = new ToolSuggestions({
       })),
   findSkill: async (source, name) =>
     (await suggestedSkills.search(name)).some((skill) => skill.source === source && skill.skill === name),
+  plugin: (name) => {
+    const listing = plugins.cachedListing(name)
+    return listing
+      ? {
+          title: listing.name,
+          description: listing.description,
+          signIn: !!listing.adds.connectors?.length,
+          installed: listing.installed,
+        }
+      : null
+  },
+  projectSignals: async (projectId) =>
+    projectId === NO_PROJECT
+      ? []
+      : (await plugins.suggestFor(projectId, await projectRootFiles(projectId), false)).map((entry) => ({
+          name: entry.listing.name,
+          file: entry.file,
+        })),
+  markOffered: (projectId, name) => plugins.markOffered(projectId, name),
   // After the event that matched has been handled, so the card follows it in the thread.
   show: (sessionId, cardId) =>
     queueMicrotask(() => {
@@ -3192,6 +3297,8 @@ const dispatcher = createDispatcher(
     getMcpConnector,
     threadChatApp: (taskId) => threadChatApp(db, taskId),
     connectors,
+    plugins,
+    deploys: deployStages,
     identities,
     account,
     browser: browserBroker,
@@ -4005,6 +4112,25 @@ const mcpHttp = createServer(async (req, res) => {
     })
   // Cards belong to the thread the person reads, not to a helper's own transcript.
   if (!source.parentId && suggestions.service) registerSuggestTool(server, suggestions.service, source.id)
+  {
+    const projectId = workspace.getTask(source.taskId).projectId
+    const pluginProject = projectId && projectId !== NO_PROJECT ? projectId : null
+    registerPluginCliTools(
+      server,
+      {
+        clis: () => plugins.clis(pluginProject),
+        environment: (connector) => connectors.environment(connector, pluginProject),
+      },
+      source,
+      () => agents.get(source.id),
+      (detail, signal) => agents.requestPermission(source.id, 'Platform CLI', detail, signal),
+      (detail, signal) => agents.approveProductionDeploy(source.id, 'Platform CLI', detail, signal),
+    )
+    if (!source.parentId)
+      registerPluginTools(server, plugins, (detail, signal) =>
+        agents.requestPermission(source.id, 'Plugin', detail, signal),
+      )
+  }
   registerCiTools(server, source, () => agents.get(source.id))
   // Cards belong to the thread the person reads, not to a helper's own transcript.
   if (!source.parentId)

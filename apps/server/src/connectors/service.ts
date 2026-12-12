@@ -7,6 +7,7 @@ import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import {
   BUILT_IN_CONNECTORS,
   BUILT_IN_TRACKERS,
+  isBuiltInConnector,
   isBuiltInSuite,
   isBuiltInTracker,
   type BuiltInConnector,
@@ -23,6 +24,7 @@ import { HostCredentialStore } from '../credentials/store'
 import { skillMetadata } from '../memory/skillFiles'
 import { SavedCredential } from '../workspace/forge/savedCredential'
 import { readBounded } from './bounded'
+import type { PluginOwner } from '@ramu/shared/plugins'
 import type { ConnectorDefinition, ConnectorKey } from './definition'
 import { OAUTH_REFERENCE_NAME } from './mcp/oauth'
 import { SUITES } from './suites/catalog'
@@ -54,7 +56,8 @@ interface ConnectorSecret {
 
 interface ConnectorRecord {
   id: string
-  name: BuiltInConnector
+  /** A built-in connector's name, or a plugin connector's. */
+  name: string
   enabled: boolean
   installedAt: number
   /** The definition its parts were last written from, so a changed definition is written again at start. */
@@ -90,6 +93,15 @@ export interface ConnectorHost {
   changed(): void
   credentials?: HostCredentialStore
   fetch?: typeof fetch
+  /** Connectors installed plugins add, with the same definition shape as the built-in ones. */
+  pluginConnectors?(): PluginConnectorDefinition[]
+}
+
+/** A connector a plugin adds, by its name, and the plugin it came from. */
+export interface PluginConnectorDefinition {
+  name: string
+  plugin: PluginOwner
+  definition: ConnectorDefinition
 }
 
 /** One issue a built-in tracker listed. */
@@ -111,8 +123,8 @@ export interface ConnectorIssueRow {
   assignedToMe: boolean
 }
 
-/** A connector's definition with its servers, a suite's coming from its parts. */
-function definitionOf(name: BuiltInConnector): ConnectorDefinition {
+/** A built-in connector's definition with its servers, a suite's coming from its parts. */
+function builtInDefinition(name: BuiltInConnector): ConnectorDefinition {
   if (isBuiltInTracker(name)) return TRACKERS[name]
   const suite = SUITES[name]
   return { ...suite, servers: Object.fromEntries(suite.parts.map((part) => [part.server, { url: part.address }])) }
@@ -164,6 +176,26 @@ export class ConnectorService {
     this.fetcher = host.fetch ?? fetch
   }
 
+  private fromPlugins(): PluginConnectorDefinition[] {
+    return this.host.pluginConnectors?.() ?? []
+  }
+
+  /** A connector's definition, built in or from an installed plugin; null once its plugin is gone. */
+  private definitionOrNull(name: string): ConnectorDefinition | null {
+    if (isBuiltInConnector(name)) return builtInDefinition(name)
+    return this.fromPlugins().find((entry) => entry.name === name)?.definition ?? null
+  }
+
+  private definitionOf(name: string): ConnectorDefinition {
+    const definition = this.definitionOrNull(name)
+    if (!definition) throw new Error(`The plugin that added ${name} is not installed.`)
+    return definition
+  }
+
+  private ownerOfName(name: string): PluginOwner | null {
+    return this.fromPlugins().find((entry) => entry.name === name)?.plugin ?? null
+  }
+
   private records(): ConnectorRecord[] {
     return this.host.getState<{ connectors?: ConnectorRecord[] } | null>(CONNECTORS_STATE, null)?.connectors ?? []
   }
@@ -183,7 +215,7 @@ export class ConnectorService {
     return found
   }
 
-  private byName(name: BuiltInConnector): ConnectorRecord | undefined {
+  private byName(name: string): ConnectorRecord | undefined {
     return this.records().find((record) => record.name === name)
   }
 
@@ -192,10 +224,10 @@ export class ConnectorService {
     return this.records().map((record) => this.view(record, skills))
   }
 
-  /** Every connector this version of Ramu offers, and whether each is added here. */
+  /** Every connector this version of Ramu offers and the installed plugins add, and whether each is added here. */
   available(): ConnectorListing[] {
-    return BUILT_IN_CONNECTORS.map((name) => {
-      const definition = definitionOf(name)
+    const builtIn = BUILT_IN_CONNECTORS.map((name) => {
+      const definition = builtInDefinition(name)
       return {
         name,
         label: definition.label,
@@ -204,16 +236,40 @@ export class ConnectorService {
         added: !!this.byName(name),
       }
     })
+    return [
+      ...builtIn,
+      ...this.fromPlugins().map(({ name, plugin, definition }) => ({
+        name,
+        label: definition.label,
+        description: definition.description,
+        keywords: definition.keywords,
+        added: !!this.byName(name),
+        plugin,
+      })),
+    ]
+  }
+
+  /** The connector added by name, if it is. */
+  idOf(name: string): string | null {
+    return this.byName(name)?.id ?? null
   }
 
   /** The connector that added a connection, by its base connection's id. */
-  ownerOf(connectionId: string): { id: string; name: BuiltInConnector } | null {
+  ownerOf(connectionId: string): { id: string; name: string } | null {
     const record = this.records().find((entry) => Object.values(entry.parts.mcp).includes(connectionId))
     return record ? { id: record.id, name: record.name } : null
   }
 
   private view(record: ConnectorRecord, skills = this.host.skills.list()): InstalledConnector {
-    const definition = definitionOf(record.name)
+    const definition = this.definitionOrNull(record.name) ?? {
+      label: record.name,
+      description: '',
+      keywords: [],
+      key: { id: 'token', label: record.name, env: 'TOKEN', kind: 'token' as const, scope: '' },
+      servers: {},
+      skills: {},
+    }
+    const plugin = this.ownerOfName(record.name)
     const saved = record.credentials[definition.key.id]
     return {
       id: record.id,
@@ -247,6 +303,7 @@ export class ConnectorService {
             connection?.transport.type === 'http' && !!connection.transport.headerSecretRefs[OAUTH_REFERENCE_NAME],
         }
       }),
+      ...(plugin ? { plugin } : {}),
       ...(isBuiltInSuite(record.name)
         ? {
             parts: SUITES[record.name].parts.map((part) => ({
@@ -266,10 +323,10 @@ export class ConnectorService {
    * Adds a connector for every project and agent, waiting for its key or sign-in. Adding it again returns the same
    * one. A server the person added by hand at the same address becomes the connector's, instead of a second copy.
    */
-  async add(name: BuiltInConnector): Promise<InstalledConnector> {
+  async add(name: string): Promise<InstalledConnector> {
     const existing = this.byName(name)
     if (existing) return this.view(existing)
-    const definition = definitionOf(name)
+    const definition = this.definitionOf(name)
     const owned = new Set(this.records().flatMap((record) => Object.values(record.parts.mcp)))
     const addresses = new Set(Object.values(definition.servers).map((server) => serverAddress(server.url)))
     for (const connection of this.host.mcp.connections())
@@ -377,10 +434,10 @@ export class ConnectorService {
    * Writes each connector again whose definition this version of Ramu changed, in place, so a changed server address
    * reaches it while its key, sign-in and tool choices stay.
    */
-  private async refresh() {
+  async refreshDefinitions() {
     for (const old of this.records()) {
-      const definition = definitionOf(old.name)
-      if (old.written === fingerprint(definition)) continue
+      const definition = this.definitionOrNull(old.name)
+      if (!definition || old.written === fingerprint(definition)) continue
       const record: ConnectorRecord = structuredClone(old)
       await this.write(record, definition)
       this.update(old.id, () => record)
@@ -397,11 +454,11 @@ export class ConnectorService {
   async remove(id: string) {
     const record = this.record(id)
     await this.removeParts(record)
-    const key = definitionOf(record.name).key
-    for (const identity of [null, ...Object.keys(record.credentials[key.id]?.identities ?? {})])
-      await this.saved(id, key.id, identity)
-        .remove()
-        .catch(() => {})
+    for (const [slotId, saved] of Object.entries(record.credentials))
+      for (const identity of [null, ...Object.keys(saved.identities ?? {})])
+        await this.saved(id, slotId, identity)
+          .remove()
+          .catch(() => {})
     this.save(this.records().filter((entry) => entry.id !== id))
   }
 
@@ -443,7 +500,7 @@ export class ConnectorService {
 
   /** Writes again any connector whose definition changed since it was added. */
   start() {
-    void this.refresh().catch(() => {})
+    void this.refreshDefinitions().catch(() => {})
   }
 
   // ---- Keys ----
@@ -464,7 +521,7 @@ export class ConnectorService {
   }
 
   private key(record: ConnectorRecord, slotId: string): ConnectorKey {
-    const key = definitionOf(record.name).key
+    const key = this.definitionOf(record.name).key
     if (key.id !== slotId) throw new Error('That connector has no such key.')
     return key
   }
@@ -474,7 +531,7 @@ export class ConnectorService {
    * An identity is never given another identity's value.
    */
   private async secret(record: ConnectorRecord, projectId?: string | null): Promise<ConnectorSecret | null> {
-    const key = definitionOf(record.name).key
+    const key = this.definitionOf(record.name).key
     const identity = projectId === undefined ? null : (this.host.identityOf?.(projectId) ?? null)
     const own = identity && record.credentials[key.id]?.identities?.[identity] ? identity : null
     return this.secretFor(record, key, own)
@@ -499,7 +556,8 @@ export class ConnectorService {
 
   /** Puts the key's values in the headers of the connector's servers that name them; a server missing one waits. */
   private async refillSecrets(record: ConnectorRecord, identity: string | null = null) {
-    const definition = definitionOf(record.name)
+    const definition = this.definitionOrNull(record.name)
+    if (!definition) return
     const key = definition.key
     const secret = await this.secretFor(record, key, identity).catch(() => null)
     const values: Record<string, string> = {}
@@ -559,12 +617,17 @@ export class ConnectorService {
   ): Promise<InstalledConnector> {
     const record = this.record(id)
     const key = this.key(record, slotId)
-    if (key.kind !== 'token' || !isBuiltInTracker(record.name)) throw new Error('This key is a sign-in. Use Sign in.')
+    if (key.kind !== 'token') throw new Error('This key is a sign-in. Use Sign in.')
+    if (isBuiltInConnector(record.name) && !isBuiltInTracker(record.name))
+      throw new Error('This key is a sign-in. Use Sign in.')
     const token = input.token.trim()
     if (!token || token.length > 16_000) throw new Error('Paste the token.')
     if (key.pattern && !new RegExp(key.pattern).test(token)) throw new Error(`That does not look like a ${key.label}.`)
     const fields = this.checkFields(key, input.fields)
-    const account = await TRACKERS[record.name].check({ token, fields }, this.fetcher).catch((error: unknown) => {
+    const check = isBuiltInTracker(record.name)
+      ? TRACKERS[record.name].check({ token, fields }, this.fetcher)
+      : this.tokenAccount(key, token)
+    const account = await check.catch((error: unknown) => {
       throw error instanceof KeyRefused
         ? new Error(`${error.service} did not accept this key. Check it, or make a new one, and paste it again.`)
         : error
@@ -648,7 +711,7 @@ export class ConnectorService {
     this.signIns.delete(state)
     if (!pending || pending.expires < Date.now()) throw new Error('This sign-in expired. Start it again.')
     const record = this.record(pending.connectorId)
-    const key = definitionOf(record.name).key
+    const key = this.definitionOf(record.name).key
     const tokens = await this.tokenCall(key.signIn!.tokenUrl, {
       grant_type: 'authorization_code',
       code,
@@ -663,6 +726,45 @@ export class ConnectorService {
     this.mark(record.id, key.id, { account: value.account, failed: null })
     await this.refillSecrets(this.record(record.id))
     return this.view(this.record(record.id))
+  }
+
+  /**
+   * Whose a plugin connector's pasted token is: the address its key names, read with the token; a refusal keeps
+   * nothing. A key that names no address is kept as it is, named by its label.
+   */
+  private async tokenAccount(key: ConnectorKey, token: string): Promise<string> {
+    if (!key.account) return key.label
+    const response = await this.fetcher(key.account.url, {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+      redirect: 'error',
+      signal: AbortSignal.timeout(20_000),
+    })
+    if (response.status === 401 || response.status === 403) throw new KeyRefused(key.label)
+    if (!response.ok) throw new Error(`${key.label} could not be checked (${response.status}). Try again.`)
+    const answer = JSON.parse(await readBounded(response, 256 * 1024)) as unknown
+    const account = key.account.field
+      .split('.')
+      .reduce<unknown>(
+        (value, part) => (value && typeof value === 'object' ? (value as Record<string, unknown>)[part] : undefined),
+        answer,
+      )
+    return typeof account === 'string' && account ? account.slice(0, 200) : key.label
+  }
+
+  /**
+   * The variables a connector's key sets, for a plugin's CLI or deliver target: the token under its own name and each
+   * field under its own. Null when the connector isn't added, is off, or has no key saved for the project's identity.
+   */
+  async environment(name: string, projectId: string | null): Promise<Record<string, string> | null> {
+    const record = this.byName(name)
+    const definition = record ? this.definitionOrNull(record.name) : null
+    if (!record || !definition || !record.enabled) return null
+    const secret = await this.secret(record, projectId)
+    if (!secret) return null
+    const env: Record<string, string> = { [definition.key.env]: secret.token }
+    for (const field of definition.key.fields ?? [])
+      if (secret.fields[field.id]) env[field.env] = secret.fields[field.id]!
+    return env
   }
 
   /** Who a sign-in belongs to, read from the service with its new token. */

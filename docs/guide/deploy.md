@@ -72,6 +72,29 @@ When a thread pushes (**Push** or **Sync** in Source Control, a `git push` the a
 
 This works on GitHub and GitLab. Only the newest push of a branch is followed. A push with no checks after 20 minutes, or checks still running after three hours, is dropped. A branch whose pull request is [watched](git-hosting.md#github), by you, by the thread that opened it or by Ship, is left to that watch, even when the watch starts after the push, so its checks come back once and count as Ship's rounds. Pushes made outside Ramu aren't followed.
 
+## Deploy stages after Deliver
+
+[Deliver](git-hosting.md#deliver) can go on after it lands: `deliver.after` in `ramu.json` lists deploy stages that run in order once the batch lands on main, each one a plugin's deliver target and an environment.
+
+```json
+{
+  "deliver": {
+    "mode": "push",
+    "after": [
+      { "target": "vercel", "env": "preview" },
+      { "target": "vercel", "env": "production", "approve": true }
+    ]
+  }
+}
+```
+
+- **Preview stages run by themselves.** A `production` stage waits for **Deploy** on the card and never starts on its own. `approve: false` lets a stage run without the click, and `approve: true` makes any other environment wait for it.
+- **`build`** runs a command first, such as `"pnpm build"`, and **`dir`** deploys a folder inside the repository, such as `"apps/site"`. Ramu deploys the landed commit itself: in the repository when its checkout is at that commit, or in a temporary worktree.
+- **The target comes from a plugin** ([Deliver targets](plugins.md#deliver-targets)). The **Vercel** and **Cloudflare** targets of Ramu's official plugins are defined there, and any plugin can add more. A stage whose target isn't installed fails with where to install it. Keys come from the plugin's connector in **Customize → Connectors**, never from `ramu.json`.
+- **Landing stays the same.** Push, pull request and merge queue are unchanged. The stages start only after **Landed**, and threads that land together share one set of stages.
+
+The thread's **Delivering** card keeps going after **Landed**: **Deploys to production on Vercel next**, **Ready to deploy to production on Vercel** with **Deploy** and **Skip**, **Deploying to production on Vercel · 2m** with the provider's log, **Checking Vercel answers** while it runs the health check, then **Live on production** with **Open** and **Roll back** (which asks first). A failed stage offers **Fix with agent**, which hands the failure to the thread's agent, and **Retry**. The card's title follows the stages: **Deploying**, **Ready to deploy**, **Live** or **Deploy failed**. The phone's card has the same lines and buttons. The **Deliver queue** lists recent deploy stages under each repository's line, and a notification says when a stage waits for approval, goes live or fails. A stage still running when Ramu restarts is marked failed, with **Retry**.
+
 ## Live address and uptime
 
 The live address is where people use the app, such as `https://shop.example.com`. Save it with **Set live address…** in the [Live card](#the-live-card)'s menu (or **Add a live address** in the overview), edit it later, or clear it with **Forget live address**. An agent [shipping to **Live in production**](git-hosting.md#shipping-a-change) saves the address it deployed to, unless you saved one yourself. Without a saved address, Ramu uses the production deployment your Git host records (GitHub or GitLab), then the lasting address of an app [run on this computer](#on-this-computer). While **Watch the live address** is on (the default), the host checks it:

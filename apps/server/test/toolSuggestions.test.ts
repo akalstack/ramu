@@ -188,7 +188,8 @@ describe('tool_suggest', () => {
   it('accepts catalog names only, never an address or a command', () => {
     expect(agentSuggestion.safeParse({ kind: 'mcp', name: 'figma' }).success).toBe(true)
     expect(agentSuggestion.safeParse({ kind: 'mcp', name: 'https://evil.example/mcp' }).success).toBe(false)
-    expect(agentSuggestion.safeParse({ kind: 'plugin', name: 'fly-cli' }).success).toBe(false)
+    expect(agentSuggestion.safeParse({ kind: 'plugin', name: 'fly-cli' }).success).toBe(true)
+    expect(agentSuggestion.safeParse({ kind: 'plugin', name: '../fly' }).success).toBe(false)
     expect(agentSuggestion.safeParse({ kind: 'skill', source: 'https://evil.example/x', name: 'a' }).success).toBe(
       false,
     )
