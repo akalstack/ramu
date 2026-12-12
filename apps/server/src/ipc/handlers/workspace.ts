@@ -2,7 +2,7 @@ import { archivedOrder, archivedThreadsPage, type ArchivedBy, type ArchivedCurso
 import { resolveWorkModel, withWorkModel, type WorkModel } from '@ramu/shared/providers/workModel'
 import { generateBranchName } from '../../workspace/branchNaming'
 import { currentBranch } from '../../workspace/git'
-import { projectActionSchema } from '../../workspace/projectConfig'
+import { projectActionSchema } from '@ramu/shared/projectConfig'
 import { ProjectActions } from '../../workspace/projectActions'
 import { ProjectRepositories } from '../../workspace/projectRepositories'
 import { ProjectIcons } from '../../workspace/projectIcons'

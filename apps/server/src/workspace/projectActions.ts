@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { ProjectAction, ProjectActionSettings } from '@ramu/shared/types'
-import { projectActionSchema, type ProjectConfigResult } from './projectConfig'
+import { projectActionSchema } from '@ramu/shared/projectConfig'
+import type { ProjectConfigResult } from './projectConfig'
 import type { Workspace } from './workspace'
 
 const uniqueActions = z

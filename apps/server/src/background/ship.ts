@@ -73,13 +73,8 @@ import {
   requiresMergeQueue,
   retryCi,
 } from '../workspace/forge'
-import {
-  committedDeliverConfig,
-  committedShipConfig,
-  committedStackCommand,
-  type DeliverConfig,
-  type ShipConfig,
-} from '../workspace/projectConfig'
+import { committedDeliverConfig, committedShipConfig, committedStackCommand } from '../workspace/projectConfig'
+import type { DeliverConfig, ShipConfig } from '@ramu/shared/projectConfig'
 import { redactKnownSecrets } from '../agent/secretGuard'
 import { hasWork, landOnMain, type CheckRun, type LandResult } from './delivery'
 import { landBatch, previewBatch, revertLanding, type SuiteRun } from './lander'

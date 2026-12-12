@@ -2,7 +2,14 @@ import { z } from 'zod'
 import { cleanOverrides } from '@ramu/shared/autonomy'
 import { DEFAULT_REPORTS_TOGETHER_SECONDS } from '@ramu/shared/reportGathering'
 import { DEFAULT_STARTED_THREAD_RULES } from '@ramu/shared/startedThreads'
-import { validBranchPrefix } from '@ramu/shared/workspaceDefaults'
+import {
+  branchInstructionsSchema,
+  branchNamingSchema,
+  branchPrefixSchema,
+  checkoutModeSchema,
+  commitInstructionsSchema,
+  commitStyleSchema,
+} from '@ramu/shared/projectConfig'
 import { intelligenceSchema } from '../intelligence'
 import { goalPreferencesSchema } from '../agent/goals'
 import {
@@ -118,10 +125,10 @@ const pullRequestReviewPreferences = z.object({
   step: fallbackStep.nullable().default(null),
 })
 export const appPreferences = z.object({
-  defaultCheckoutMode: z.enum(['current', 'worktree']).default('worktree'),
-  worktreeBranchNaming: z.enum(['fixed', 'semantic', 'custom']).default('fixed'),
-  worktreeBranchPrefix: z.string().max(120).refine(validBranchPrefix, 'Invalid Git branch prefix').default('ramu/'),
-  worktreeBranchInstructions: z.string().max(2000).default(''),
+  defaultCheckoutMode: checkoutModeSchema.default('worktree'),
+  worktreeBranchNaming: branchNamingSchema.default('fixed'),
+  worktreeBranchPrefix: branchPrefixSchema.default('ramu/'),
+  worktreeBranchInstructions: branchInstructionsSchema.default(''),
   intelligence: intelligenceSchema.default(() => intelligenceSchema.parse({})),
   language: z.enum(['system', 'en', 'id']).default('system'),
   accent: z.enum(['blue', 'violet', 'teal']).default(DEFAULT_APP_PREFERENCES.accent),
@@ -138,8 +145,8 @@ export const appPreferences = z.object({
   removeAgentCredits: z.boolean().default(true),
   localCrashReports: z.boolean().default(false),
   shareUsage: z.boolean().default(false).meta(personOnly),
-  commitStyle: z.enum(['conventional', 'repository', 'custom']).default('conventional'),
-  commitInstructions: z.string().max(2000).default(''),
+  commitStyle: commitStyleSchema.default('conventional'),
+  commitInstructions: commitInstructionsSchema.default(''),
   defaultCommitAction: z.enum(['commit', 'push', 'sync']).default('commit'),
   defaultCommitBranch: z.enum(['new-branch', 'current']).default('new-branch'),
   commitModel: workModelChoice.default(null),

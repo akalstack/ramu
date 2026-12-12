@@ -7,6 +7,7 @@ import {
   parseProposedCommands,
   type RepositoryFiles,
 } from '../src/checkSetup'
+import { PROJECT_CONFIG_SCHEMA_URL, PROJECT_CONFIG_SCHEMA_V1_URL } from '../src/projectConfig'
 import { checksStage, deliveryLines, deliveryOutcome } from '../src/chat/deliveryTimeline'
 import type { DeliveryEntry } from '../src/ship'
 
@@ -161,9 +162,13 @@ describe('the ramu.json change', () => {
     expect(after.stack).toEqual({ test: 'make test', build: 'pnpm run build', quickCheck: 'pnpm run typecheck' })
     expect(after.deliver!.mode).toBe('push')
     expect(after.deliver!.checks).toHaveLength(4)
+    expect(after.$schema).toBe(PROJECT_CONFIG_SCHEMA_URL)
     expect(JSON.parse(applyChecksChange(null, { checks: ['go test ./...'] }))).toEqual({
+      $schema: PROJECT_CONFIG_SCHEMA_URL,
       deliver: { checks: ['go test ./...'] },
     })
+    const pinned = JSON.stringify({ $schema: PROJECT_CONFIG_SCHEMA_V1_URL, name: 'app' })
+    expect(JSON.parse(applyChecksChange(pinned, { checks: ['x'] })).$schema).toBe(PROJECT_CONFIG_SCHEMA_V1_URL)
     expect(() => applyChecksChange('[]', { checks: ['x'] })).toThrow()
   })
 
