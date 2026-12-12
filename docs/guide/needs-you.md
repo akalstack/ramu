@@ -165,6 +165,7 @@ Each host decides where every notice goes, with no model call:
 - **Plans near their limit.** You hear once per usage window when a plan passes 80%, with the next step ([Usage](providers.md#usage)).
 - **Fix it** on a notice about failing checks or a down app starts a thread to fix it. After you choose it three times in a row for the same repository or project, Ramu starts the fix by itself; dismissing such a notice turns that off again.
 - **Don't tell me about this** mutes a kind of notice, with **Undo**.
+- **On the phone, More → Notifications** lists what your hosts are keeping for you, newest first, with how many on its row in **More**. A tap opens what a notice is about and takes it off every device, a swipe dismisses it, a long press offers its other steps (**Fix it**, a reminder's **Done** and **Snooze 1 hour**, **Don't tell me about this**), and **Clear all** empties the list.
 
 **Settings → Notifications**, on the desktop and the phone, holds **Reach me on**, **Quiet hours**, **Quiet until needed** with **Look for what went quiet** and **Gone quiet after**, **Second try for approvals and questions** and **Notify me about**, a switch per kind. Each host keeps its own settings.
 

@@ -27,8 +27,7 @@ import { ImagePreview } from './ImagePreview'
 import { GalleryItem } from './ImageGallery'
 import { QuoteSheet } from './QuoteSheet'
 import { pullRequestChipLink, quoteLink, shortQuote } from '../runtime/nativeMarkdownSource'
-import { pullRequestCopy } from '../runtime/pullRequestCopy'
-import { pullRequestLinkKey } from '@ramu/shared/browserLinks'
+import { openPullRequestLink } from '../runtime/openPullRequest'
 import { ToolLogPreview, ToolLogSheet, type LogTab } from './ToolLog'
 import { CommandSheet } from './CommandSheet'
 import { MessageSelectionMenuContext, TextMarkContext, nativeMarkdown } from './NativeMarkdown'
@@ -71,7 +70,7 @@ import {
 } from 'react'
 import { ActionSheetIOS, Alert, Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
-import type { AgentQuestion, Attachment, RepositoryPullRequests } from '@ramu/shared/types'
+import type { AgentQuestion, Attachment } from '@ramu/shared/types'
 import { useFocusEffect, useRouter } from 'expo-router'
 import {
   Check,
@@ -360,30 +359,7 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
       openThread: (threadId: string) =>
         router.push({ pathname: '/chat/[id]', params: { id: latestStore().resolveChat(computerId, threadId) } }),
       // Ramu's own view when the host lists the pull request, as the Pull requests page opens it; the service otherwise.
-      openPullRequest: (url: string) => {
-        const store = latestStore()
-        const key = pullRequestLinkKey(url)
-        const listed = (repositories: readonly RepositoryPullRequests[] | null | undefined) => {
-          for (const repo of repositories ?? []) {
-            const found = repo.pullRequests.find((pr) => pullRequestLinkKey(pr.url) === key)
-            if (found) return { computer: computerId, project: repo.projectId, repoId: repo.repoId, url: found.url }
-          }
-          return null
-        }
-        const kept = [false, true]
-          .map((closed) => listed(pullRequestCopy.read(computerId, 'forge.allPullRequests', closed, false)))
-          .find(Boolean)
-        if (kept) return router.push({ pathname: '/pull-request', params: kept })
-        if (!key || !store.isOnline(computerId)) return void openLink(url)
-        void store.invoke(computerId, 'forge.allPullRequests', true, false).then(
-          (repositories) => {
-            const found = listed(repositories)
-            if (found) router.push({ pathname: '/pull-request', params: found })
-            else void openLink(url)
-          },
-          () => void openLink(url),
-        )
-      },
+      openPullRequest: (url: string) => openPullRequestLink(latestStore(), router, computerId, url),
       openSkill: (name: string) => {
         if (!taskId) return
         const store = latestStore()

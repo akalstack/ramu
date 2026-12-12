@@ -1,5 +1,5 @@
 // The phone's places: Threads (with the host switcher in its title), Needs you, Pull requests, Issues and More, which
-// holds Routines, Artifacts, Usage and limits, and Settings. No React Native in here, so it is unit tested.
+// holds Notifications, Routines, Artifacts, Usage and limits, and Settings. No React Native in here, so it is unit tested.
 import { isWorkTab, type WorkTab } from '@ramu/shared/types/ui'
 
 export type { WorkTab }
@@ -12,6 +12,7 @@ export const workTabOf = (value: unknown): WorkTab => (typeof value === 'string'
  * Resources, Customize and Settings open over the tabs, as they do from a link.
  */
 export const MORE_PAGES = [
+  { key: 'notifications', label: 'Notifications', pathname: '/more/notifications' },
   { key: 'routines', label: 'Routines', pathname: '/more/routines' },
   { key: 'docs', label: 'Artifacts', pathname: '/more/docs' },
   { key: 'usage', label: 'Usage and limits', pathname: '/usage' },
