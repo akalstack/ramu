@@ -413,6 +413,14 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'models',
+    title: 'Models Ramu may pick',
+    path: 'startedThreads.excludedModels',
+    help: 'The models Ramu may not pick by itself for threads agents start, as "provider:model" entries; every other model listed in Providers stays allowed, including new ones. A model an agent or the person names is still used. Send the whole new list.',
+    words:
+      'models for started threads orchestration list allowed models exclude cheaper costly expensive opus manual only thread_start',
+  },
+  {
+    section: 'models',
     title: 'Switch providers',
     path: 'startedThreads.switchProviders',
     help: 'Whether a started thread may move to another allowed provider: when another has more room left before its reset, only when one is at its limit, or never.',

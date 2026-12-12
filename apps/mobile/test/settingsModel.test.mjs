@@ -577,6 +577,7 @@ test('Models for started threads sits on the Models page, its size rows only whi
       'startedThreads.strong',
       'startedThreads.mid',
       'startedThreads.small',
+      'startedThreads.excludedModels',
       'startedThreads.switchProviders',
       'neverPaidOverage',
     ],
@@ -584,13 +585,18 @@ test('Models for started threads sits on the Models page, its size rows only whi
   const sizes = group.rows.filter((row) => row.path.startsWith('startedThreads.') && row.kind === 'work-model')
   assert.ok(sizes.every((row) => row.emptyLabel === 'Automatic'))
   const settings = group.rows.map((row) =>
-    setting(row.path, row.path === 'modelPerTask' ? false : row.kind === 'providers' ? [] : null),
+    setting(
+      row.path,
+      row.path === 'modelPerTask' ? false : row.kind === 'providers' || row.kind === 'orchestration-models' ? [] : null,
+    ),
   )
   const shown = visibleGroups('models', settings)
     .find((entry) => entry.title === 'Models for started threads')
     .rows.map((row) => row.path)
   assert.ok(!shown.includes('startedThreads.mid'))
   assert.ok(shown.includes('startedThreads.switchProviders'))
+  // Only Automatic picks from Models Ramu may pick, so it hides with the size rows.
+  assert.ok(!shown.includes('startedThreads.excludedModels'))
   for (const query of ['started threads', 'allowed providers', 'switch providers'])
     assert.ok(
       searchSettings(query, settings).some((hit) => hit.section === 'models'),

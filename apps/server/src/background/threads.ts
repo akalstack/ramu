@@ -37,6 +37,7 @@ import { providerName } from '@ramu/shared/providers/providers'
 import {
   DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES,
   NO_PROJECT,
+  type AgentModel,
   type AppPreferences,
   type FallbackStep,
   type PullRequestReviewPreferences,
@@ -75,6 +76,7 @@ import {
   PROVIDER_SWITCH_LABELS,
   TASK_SIZE_LABELS,
   allowedProviders,
+  orchestrationAllows,
   providerAllowed,
   startedThreadRules,
 } from '@ramu/shared/startedThreads'
@@ -527,9 +529,17 @@ function routingRule(
   switchProviders: ProviderSwitch,
   allowed: ReadonlySet<AgentProvider> | null,
   starter: AgentProvider,
+  fromList?: { model: string },
 ): string {
   const setting = 'Models for started threads'
   if (why === 'rule') return `${setting} › ${TASK_SIZE_LABELS[size]}: the person's model for this size`
+  if (fromList) {
+    const picked = `Picked ${fromList.model} from Models Ramu may pick (${TASK_SIZE_LABELS[size]})`
+    if (why === 'allowed')
+      return `${picked}, on an allowed provider: ${[...(allowed ?? [])].map(providerName).join(', ')} (not ${providerName(starter)})`
+    if (why === 'room') return `${picked}, on the provider with the most room`
+    return picked
+  }
   if (why === 'allowed')
     return `${setting} › Providers: ${[...(allowed ?? [])].map(providerName).join(', ')} (not ${providerName(starter)})`
   if (why === 'room') return `${setting} › Switch providers: ${PROVIDER_SWITCH_LABELS[switchProviders].toLowerCase()}`
@@ -4539,6 +4549,9 @@ With continue (the default), a thread with no project moves into this project wh
             !readings.some((reading) => reading.provider === provider),
         ),
     )
+    // Models Ramu may pick: models listed in Providers, less the ones Ramu may not pick by itself.
+    const mayPick = (model: AgentModel) => orchestrationAllows(prefs, model)
+    const narrowed = catalogs.some((catalog) => catalog.models.some((model) => !model.isLegacy && !mayPick(model)))
     return planned.map((entry) => {
       const allowed = allowedProviders(prefs, entry.projectId)
       if (entry.settings && providerAllowed(allowed, entry.settings.provider)) return entry
@@ -4550,15 +4563,46 @@ With continue (the default), a thread with no project moves into this project wh
         paid,
         allowed,
         pick: prefs.modelPerTask === false ? null : rules[size],
+        mayPick,
       })
       if (!routed) {
         this.mustAllow(prefs, entry.projectId, base, 'routing')
         const { settings: _skillModel, ...rest } = entry
-        return rest
+        if (!narrowed) return rest
+        // An empty model is the provider's default.
+        const own = catalogs
+          .find((catalog) => catalog.provider === base.provider)
+          ?.models.find((model) => (base.model ? model.id === base.model : model.isDefault))
+        const name = own?.name ?? (base.model || `${providerName(base.provider)}'s default model`)
+        return {
+          ...rest,
+          routing: {
+            model: name,
+            size,
+            why: 'fallback' as const,
+            fromList: true as const,
+            rule: `Models for started threads › Models Ramu may pick: none of the allowed models fits on an allowed, signed-in provider, so it stays on the starting thread's model, ${name}`,
+          },
+        }
       }
       const { settings: _skillModel, ...rest } = entry
+      const listed = narrowed && routed.why !== 'rule'
+      const routing = {
+        model: routed.model.name,
+        size: routed.size,
+        why: routed.why,
+        ...(listed ? { fromList: true as const } : {}),
+        rule: routingRule(
+          routed.why,
+          routed.size,
+          rules.switchProviders,
+          allowed,
+          base.provider,
+          listed ? { model: routed.model.name } : undefined,
+        ),
+      }
       if (routed.model.provider === base.provider && routed.model.id === base.model && routed.why !== 'rule')
-        return rest
+        return listed ? { ...rest, routing } : rest
       // Another provider signs in with its own login, which the project's identity picks when the thread starts.
       const { accountId: _accountId, ...other } = base
       return {
@@ -4570,12 +4614,7 @@ With continue (the default), a thread with no project moves into this project wh
           effort: routed.effort,
           ...(routed.accountId ? { accountId: routed.accountId } : {}),
         },
-        routing: {
-          model: routed.model.name,
-          size: routed.size,
-          why: routed.why,
-          rule: routingRule(routed.why, routed.size, rules.switchProviders, allowed, base.provider),
-        },
+        routing,
       }
     })
   }

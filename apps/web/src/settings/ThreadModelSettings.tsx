@@ -14,6 +14,7 @@ import { Dropdown } from '../Menu'
 import { useWorkspace } from '../workspace/workspace'
 import { type DraftSetter } from './constants'
 import { ModelChoice } from './ModelChoice'
+import { OrchestrationModels } from './OrchestrationModels'
 import { ToggleRow } from './ToggleRow'
 
 const SIZES: TaskSize[] = ['strong', 'mid', 'small']
@@ -76,6 +77,7 @@ export function ThreadModelSettings({ draft, onChange }: { draft: AppPreferences
             />
           </SettingsRow>
         ))}
+      {draft.modelPerTask && <OrchestrationModels draft={draft} rules={rules} set={set} />}
       <SettingsRow setting="startedThreads.switchProviders">
         <SettingsLabel
           title={t('Switch providers')}

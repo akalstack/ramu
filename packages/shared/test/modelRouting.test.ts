@@ -1,6 +1,13 @@
 import { expect, it } from 'vitest'
-import { modelSize, providerSpare, routeModel, taskSize } from '../src/modelRouting'
-import { allowedProviders, startedThreadRules, switchAllowedProvider } from '../src/startedThreads'
+import { providerSpare, routeModel, taskSize } from '../src/modelRouting'
+import {
+  allowedProviders,
+  cheaperModelsOnly,
+  modelSize,
+  orchestrationAllows,
+  startedThreadRules,
+  switchAllowedProvider,
+} from '../src/startedThreads'
 import type { AgentModel, ProviderCatalog, UsageReading } from '../src/types'
 
 const model = (provider: AgentModel['provider'], id: string, name = id): AgentModel => ({
@@ -247,4 +254,63 @@ it('switches providers on and off in the allowed list, never leaving none', () =
   expect(switchAllowedProvider(['claude-code', 'opencode'], all, 'codex', true)).toEqual([])
   expect(switchAllowedProvider(['codex'], all, 'codex', false)).toEqual(['codex'])
   expect(switchAllowedProvider(['codex'], all, 'claude-code', true)).toEqual(['claude-code', 'codex'])
+})
+
+it('picks only from Models Ramu may pick, taking the nearest size left', () => {
+  const prefs = { startedThreads: { ...startedThreadRules({}), excludedModels: ['claude-code:opus'] } }
+  const mayPick = (entry: AgentModel) => orchestrationAllows(prefs, entry)
+  // The strongest is off the list: the nearest allowed size takes the large task.
+  expect(routeModel(catalogs, [], 'strong', 'claude-code', { switchProviders: 'room', now, mayPick })).toMatchObject({
+    model: { id: 'sonnet' },
+    why: 'size',
+  })
+  // A model hidden in Providers is off the list too.
+  const hidden = { ...prefs, visibleModels: { 'claude-code': ['haiku'] } }
+  expect(
+    routeModel(catalogs, [], 'strong', 'claude-code', {
+      switchProviders: 'never',
+      now,
+      mayPick: (entry) => orchestrationAllows(hidden, entry),
+    })?.model.id,
+  ).toBe('haiku')
+  // A provider with nothing left on the list is skipped, as if it offered no models.
+  const noClaude = {
+    startedThreads: {
+      ...startedThreadRules({}),
+      excludedModels: ['claude-code:opus', 'claude-code:sonnet', 'claude-code:haiku'],
+    },
+  }
+  expect(
+    routeModel(catalogs, [], 'mid', 'claude-code', {
+      switchProviders: 'never',
+      now,
+      mayPick: (entry) => orchestrationAllows(noClaude, entry),
+    }),
+  ).toMatchObject({ model: { id: 'gpt-6-luna' } })
+  // Nothing on the list fits: no pick, so the thread stays on its starter's model.
+  expect(
+    routeModel(catalogs, [], 'mid', 'claude-code', {
+      switchProviders: 'room',
+      now,
+      allowed: new Set(['claude-code']),
+      mayPick: (entry) => orchestrationAllows(noClaude, entry),
+    }),
+  ).toBeNull()
+})
+
+it('never filters the person’s own model for a size by Models Ramu may pick', () => {
+  expect(
+    routeModel(catalogs, [], 'strong', 'claude-code', {
+      switchProviders: 'room',
+      now,
+      pick: { provider: 'claude-code', model: 'opus', effort: 'high' },
+      mayPick: () => false,
+    }),
+  ).toMatchObject({ model: { id: 'opus' }, why: 'rule' })
+})
+
+it('keeps every model but the strongest for Only cheaper models', () => {
+  expect(cheaperModelsOnly(catalogs.flatMap((catalog) => catalog.models))).toEqual(['claude-code:opus'])
+  // A list of only strong models keeps them all rather than leaving nothing.
+  expect(cheaperModelsOnly([model('claude-code', 'opus', 'Opus 5.5')])).toEqual([])
 })
