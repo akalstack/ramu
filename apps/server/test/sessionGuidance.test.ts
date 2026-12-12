@@ -107,7 +107,7 @@ it('moves the thread, resource and storage details behind tool_guide and keeps t
   ])
     expect(managing).toContain(text)
   expect(managing).not.toContain('reportBack false')
-  for (const text of ['reportBack false', 'follow_up', 'thread_message', 'race', 'askPerson', 'thread_answer'])
+  for (const text of ['reportBack false', 'follow_up', 'thread_message', 'race', 'askPerson'])
     expect(THREADS_GUIDE).toContain(text)
   expect(RESOURCES_TOOL_GUIDE).toContain('storage_free')
   expect(RESOURCES_TOOL_GUIDE).toContain('resources_free')

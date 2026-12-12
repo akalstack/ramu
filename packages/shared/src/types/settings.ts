@@ -131,8 +131,6 @@ export interface AppPreferences extends WorkspaceDefaults {
   chatHistoryDays: number
   /** Days a thread's tool calls, tool output and thinking are kept before they are deleted; 0 keeps them. */
   toolDetailsDays: number
-  /** The thread or chat that started a thread may answer its questions; approvals still go to the person. */
-  threadsAnswerQuestions: boolean
   /** How many threads agents start for one message of the person's before asking; 0 never asks. */
   threadsPerRequest: number
   /**
@@ -301,7 +299,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   inAppChat: true,
   chatHistoryDays: 30,
   toolDetailsDays: 7,
-  threadsAnswerQuestions: true,
   threadsPerRequest: 12,
   warmHelpers: true,
   modelPerTask: true,

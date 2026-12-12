@@ -57,7 +57,6 @@ export const TRANSFER_GROUPS = [
       'busyMessageAction',
       'includeTabContext',
       'threadsStartThreads',
-      'threadsAnswerQuestions',
       'threadsPerRequest',
       'warmHelpers',
       'modelPerTask',

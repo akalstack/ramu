@@ -164,7 +164,6 @@ export const appPreferences = z.object({
   inAppChat: z.boolean().default(true),
   chatHistoryDays: z.number().int().min(0).max(3650).default(DEFAULT_APP_PREFERENCES.chatHistoryDays),
   toolDetailsDays: z.number().int().min(0).max(3650).default(DEFAULT_APP_PREFERENCES.toolDetailsDays),
-  threadsAnswerQuestions: z.boolean().default(true).meta(personOnly),
   threadsPerRequest: z.number().int().min(0).max(100).default(12).meta(personOnly),
   warmHelpers: z.boolean().default(true),
   modelPerTask: z.boolean().default(true),

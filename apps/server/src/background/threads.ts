@@ -604,10 +604,6 @@ const UPDATE_ACTION: ThreadAction = {
   verb: 'change',
   person: 'the person changes it there',
 }
-const ANSWER_ACTION: ThreadAction = {
-  verb: 'answer',
-  person: 'the person answers it there',
-}
 const DONE_ACTION: ThreadAction = {
   verb: 'mark done',
   person: 'the person marks it done there',
@@ -1925,20 +1921,6 @@ export class ThreadService {
       (input) => this.result(() => this.updateThread(sessionId, input), true),
     )
     if (!this.enabled()) return
-    if (this.answersQuestions())
-      server.registerTool(
-        'thread_answer',
-        {
-          description:
-            "Answer a question a thread you started or follow asked with ask_user, when you can decide it from what you know: its report lists each open question with its requestId and options. answers maps each question's id to its answer, the option's label or your own words. The thread is told the answer came from you, not the person. Leave questions only the person can answer (their preferences, money, people, sign-ins, secrets) for them; approvals are never answered here.",
-          inputSchema: {
-            threadId: z.string().min(1).max(100),
-            requestId: z.string().min(1).max(300),
-            answers: z.record(z.string().min(1).max(100), z.string().min(1).max(10_000)),
-          },
-        },
-        (input) => this.result(() => this.answerThread(sessionId, input), true),
-      )
     server.registerTool(
       'project_add',
       {
@@ -2756,7 +2738,7 @@ With continue (the default), a thread with no project moves into this project wh
         next: waiting.some((request) => request.kind === 'approval')
           ? 'Only the person can answer its approval: tell them which thread asks and what, then end your turn.'
           : waiting.length
-            ? 'Answer its questions with thread_answer when you can decide them; otherwise tell the person, then end your turn.'
+            ? 'Only the person can answer its questions: tell them which thread asks and what, then end your turn.'
             : 'Tell the person it waits for them, then end your turn.',
       }
     }
@@ -2777,50 +2759,18 @@ With continue (the default), a thread with no project moves into this project wh
   }
 
   /** thread_update: each requested change in turn, through the same checks as the tool it replaces. */
-  /** Whether the person lets agents answer the questions of threads they started (Settings → Threads). */
-  private answersQuestions(): boolean {
-    return this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).threadsAnswerQuestions !== false
-  }
-
-  private answerThread(
-    sessionId: string,
-    input: { threadId: string; requestId: string; answers: Record<string, string> },
-  ) {
-    if (!this.answersQuestions())
-      throw new Error("The person answers threads' questions themselves on this host; leave it for them.")
-    const caller = this.agents.get(sessionId)
-    const { task } = this.archivable(sessionId, input.threadId, ANSWER_ACTION)
-    if (task.id === caller.taskId) throw new Error('Answer your own questions in your turn, not with thread_answer.')
-    const target = this.latestSession(task.id)
-    if (!target || !this.agents.openQuestions(target.id).some((question) => question.requestId === input.requestId))
-      throw new Error('That thread has no open question with this requestId. Its latest report lists them.')
-    if (ACCESS_RANK[target.settings.access] > ACCESS_RANK[caller.settings.access])
-      throw new Error('That thread has more access than this one, so only the person can answer it.')
-    const who = `the thread "${this.workspace.getTask(caller.taskId).title}"`
-    this.agents.replyQuestion(
-      target.id,
-      input.requestId,
-      input.answers,
-      `Answered by ${who}, which started or manages this thread, not by the person. If the person later says otherwise, follow them.`,
-    )
-    return { answered: true, threadId: task.id, title: task.title }
-  }
-
-  /** The questions a thread waits on, listed in its report for the one that may answer them. */
+  /** The questions a thread waits on, in its report, so the one it reports to can tell the person what is asked. */
   private questionsLine(taskId: string): string {
-    if (!this.answersQuestions()) return ''
     const session = this.latestSession(taskId)
     const open = session ? this.agents.openQuestions(session.id) : []
     if (!open.length) return ''
     const lines = open.flatMap((request) =>
       request.questions.map((question) => {
         const options = question.options.map((option) => option.label)
-        return `- requestId ${request.requestId}, id ${question.id ?? question.question}: ${question.question}${
-          options.length ? ` Options: ${options.join(' | ')}.` : ''
-        }${question.recommended ? ` It recommends ${question.recommended}.` : ''}`
+        return `- ${question.question}${options.length ? ` Options: ${options.join(' | ')}.` : ''}`
       }),
     )
-    return `Its open questions, which you may answer with thread_answer when you can decide them (leave the person's own choices to them):\n${lines.join('\n')}`
+    return `It waits for the person to answer, which only they can do in that thread (tell them which thread asks and what):\n${lines.join('\n')}`
   }
 
   /** The approvals a thread waits on, in its report, so the one it reports to can tell the person what to answer. */
@@ -5872,7 +5822,7 @@ With continue (the default), a thread with no project moves into this project wh
 
   /**
    * What a thread waits on the person for: each open approval with what it asks to do, and each open question. An
-   * orchestrator reads them to tell the person what to answer, or answers the questions with thread_answer.
+   * orchestrator reads them to tell the person what to answer; only the person answers them.
    */
   private openRequests(taskId: string): OpenRequest[] {
     const live = this.agents
@@ -5920,9 +5870,7 @@ With continue (the default), a thread with no project moves into this project wh
                 kind: 'question',
                 requestId: row.requestId,
                 asks: clipText(row.question ?? '', 300),
-                answeredBy: this.answersQuestions()
-                  ? 'you with thread_answer when you can decide it, otherwise the person'
-                  : 'the person',
+                answeredBy: 'the person, in that thread',
               },
             ]
           : [],
@@ -6395,7 +6343,7 @@ With continue (the default), a thread with no project moves into this project wh
         : status === 'needs-input'
           ? waitingOn.some((request) => request.kind === 'approval')
             ? 'It waits for the person’s approval, which only they can give: tell them which thread asks and what (waitingOn), or message the thread to do it another way.'
-            : 'It waits on a question: answer it with thread_answer when you can decide it, otherwise tell the person.'
+            : 'It waits on a question only the person answers: tell them which thread asks and what.'
           : status === 'completed'
             ? 'It finished: check its work, then thread_deliver it (or thread_done once delivered).'
             : 'It stopped before finishing: read its report, then message it to go on or start it again.'

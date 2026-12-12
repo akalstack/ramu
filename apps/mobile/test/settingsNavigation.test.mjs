@@ -73,10 +73,7 @@ test('search finds a page by its name first, then its settings, in English or th
 test('the desktop’s thread and goal settings the phone gained show only when the host has them', () => {
   const paths = (section, settings) =>
     visibleGroups(section, settings).flatMap((group) => group.rows.map((row) => row.path))
-  assert.deepEqual(paths('threads', [setting('threadsPerRequest', 8), setting('threadsAnswerQuestions', true)]), [
-    'threadsPerRequest',
-    'threadsAnswerQuestions',
-  ])
+  assert.deepEqual(paths('threads', [setting('threadsPerRequest', 8)]), ['threadsPerRequest'])
   assert.deepEqual(paths('threads', []), [])
   const goals = paths('goals', [setting('goals.native', true), setting('goals.providerOverrides.cursor', 'default')])
   assert.deepEqual(goals, ['goals.native', 'goals.providerOverrides.cursor'])

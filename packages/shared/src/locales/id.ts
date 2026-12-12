@@ -3103,8 +3103,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Started {0} threads': 'Memulai {0} thread',
   'Let threads start threads': 'Izinkan thread memulai thread',
   'Keep a helper ready': 'Siapkan satu helper',
-  "Let agents answer their threads' questions": 'Izinkan agen menjawab pertanyaan thread-nya',
-  "A thread's question goes first to the thread that started it, which answers what it can decide and leaves the rest for you. Approvals and what always asks still come to you.": 'Pertanyaan sebuah thread lebih dulu sampai ke thread yang memulainya, yang menjawab apa yang bisa ia putuskan dan menyisakan sisanya untuk kamu. Persetujuan dan hal yang selalu ditanyakan tetap sampai ke kamu.',
   "Threads can start threads in any project, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: a thread then asks you to start that work yourself.": 'Thread bisa memulai thread di proyek mana pun, di sini atau di host yang ditautkan, dan thread dari host yang ditautkan bisa memulainya di sini. Matikan agar hanya kamu yang memulai thread: thread lalu memintamu memulai pekerjaan itu sendiri.',
   'Most access for its threads': 'Akses maksimal untuk thread-nya',
   'Threads this host’s agents start here never get more access, whatever they ask for.':
@@ -10467,7 +10465,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} (default)': '{0} (bawaan)',
   'Done by agents lately': 'Dikerjakan agent baru-baru ini',
   'Updated a thread': 'Thread diperbarui',
-  'Answered a thread': 'Menjawab thread',
   'Threads agents start': 'Thread yang dimulai agen',
   "Provider for a project's threads": 'Penyedia untuk thread proyek',
   'When an agent starts a thread in this project, it runs only on this provider, even when others have more room. Any provider lets Ramu pick by task size and room.':
@@ -10493,7 +10490,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Mid-tier model for this task': 'Model menengah untuk tugas ini',
   'Small model for this task': 'Model kecil untuk tugas ini',
   'its provider has the most room': 'penyedianya paling lega',
-  'Answering a thread': 'Menjawab thread',
   'Handed work to a sub-agent': 'Menyerahkan pekerjaan ke sub-agen',
   'Delegated work to a helper': 'Mendelegasikan pekerjaan ke helper',
   'Delegating work': 'Mendelegasikan pekerjaan',
@@ -11255,7 +11251,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Kept when Ramu converted this computer’s threads and settings from an earlier beta. Delete it once everything looks right.': 'Disimpan saat Ramu mengonversi thread dan pengaturan komputer ini dari beta sebelumnya. Hapus setelah semuanya terlihat benar.',
   'Leave it empty for no limit.': 'Kosongkan untuk tanpa batas.',
   'Let agents search earlier threads across providers. Turning this off keeps your history and same-thread recall.': 'Izinkan agent mencari thread sebelumnya lintas provider. Jika dimatikan, riwayat dan ingatan dalam thread yang sama tetap ada.',
-  'Let parent threads answer their helpers': 'Biarkan thread induk menjawab helper-nya',
   'Let the agent set a goal for longer tasks. When off, start one with /goal.': 'Biarkan agent membuat goal untuk tugas panjang. Jika mati, mulai dengan /goal.',
   'Limits how many agents run in the background. Threads you start always start. Automatic fits this computer’s memory.': 'Membatasi berapa agent yang berjalan di latar belakang. Thread yang kamu mulai selalu dimulai. Otomatis menyesuaikan memori komputer ini.',
   'Model picker style on phones and tablets': 'Gaya pemilih model di ponsel dan tablet',

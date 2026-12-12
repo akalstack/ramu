@@ -13,7 +13,6 @@ export type ToggleKey =
   | 'autoTitles'
   | 'threadsStartThreads'
   | 'inAppChat'
-  | 'threadsAnswerQuestions'
   | 'modelPerTask'
   | 'neverPaidOverage'
   | 'newModelNotices'
