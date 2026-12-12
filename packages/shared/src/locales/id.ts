@@ -2546,6 +2546,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} notifications': '{0} notifikasi',
   '1 notification': '1 notifikasi',
   'Notifications and background tasks will appear here.': 'Notifikasi dan tugas latar belakang akan muncul di sini.',
+  'Notifications from your hosts will appear here.': 'Notifikasi dari host kamu akan muncul di sini.',
   'The agent reported a failure.': 'Agent melaporkan kegagalan.',
   'Update available': 'Pembaruan tersedia',
   'View update': 'Lihat pembaruan',

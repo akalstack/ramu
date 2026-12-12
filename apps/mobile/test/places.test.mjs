@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { MORE_PAGES, MORE_SETTINGS, workHref, workTabOf } from '../src/runtime/places.ts'
 import { pushHref, pushTarget } from '../src/runtime/pushTarget.ts'
 
-test('More keeps Routines, Artifacts, Usage and limits, Resources, Customize, then Settings', () => {
+test('More keeps Notifications, Routines, Artifacts, Usage and limits, Resources, Customize, then Settings', () => {
   assert.deepEqual(
     MORE_PAGES.map((page) => [page.label, page.pathname]),
     [
+      ['Notifications', '/more/notifications'],
       ['Routines', '/more/routines'],
       ['Artifacts', '/more/docs'],
       ['Usage and limits', '/usage'],
