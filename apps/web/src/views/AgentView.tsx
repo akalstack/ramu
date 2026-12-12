@@ -69,7 +69,8 @@ import type { AgentTask } from '@ramu/shared/types'
 import { ProviderRouteChip } from '../models/ProviderRoute'
 import { limitPlaceholder, limitResume } from '../models/limitCopy'
 import { ContextMeter, useContextUsage } from '../settings/Usage'
-import { CommentsChip, pendingComments } from '../git/ReviewChip'
+import { CommentsChip } from '../git/ReviewChip'
+import { commentSends, pendingComments } from '@ramu/shared/review/pendingComments'
 import { errorText } from '../workspace/TaskPane'
 import { useWorkspaceActions, useWorkspaceTask } from '../workspace/workspace'
 import { QuestionDock } from '../chat/QuestionCard'
@@ -1109,16 +1110,16 @@ export const AgentView = memo(function AgentView({
         // first result instead of taking it again.
         if (payload.reviews.length) {
           // Review comments go out with this message, as one request to the agent.
-          for (const [at, group] of payload.reviews.entries())
+          for (const [at, send] of commentSends(payload.reviews, payload.outgoing, files, payload.context).entries())
             await bridge.invokeOnce(
               `${key}-review-${at}`,
               host.id,
               'reviews.sendComments',
-              group.reviewId,
-              group.ids,
-              at === 0 ? payload.outgoing : '',
-              at === 0 ? files : [],
-              at === 0 ? payload.context : [],
+              send.reviewId,
+              send.ids,
+              send.note,
+              send.attachments,
+              send.context,
             )
         } else
           await bridge.invokeOnce(

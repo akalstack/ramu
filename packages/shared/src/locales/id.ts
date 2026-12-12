@@ -8331,7 +8331,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This run has no recorded files.': 'Run ini tidak punya file yang terekam.',
   'Could not find the saved comment.': 'Komentar yang disimpan tidak ditemukan.',
   'Tap a diff line to add a comment first.': 'Ketuk baris diff untuk menambahkan komentar dulu.',
-  '{0} · line {1}': '{0} · baris {1}',
   Aborted: 'Dibatalkan',
   'Commit completed': 'Commit selesai',
   Continued: 'Dilanjutkan',
@@ -11718,4 +11717,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Started merging pull request stack': 'Mulai merge stack pull request',
   'Starting to merge pull request stack': 'Memulai merge stack pull request',
   'Finish rebasing #{0}': 'Selesaikan rebase #{0}',
+  '{count} comments': '{count} komentar',
+  'Shows the comments and lets you remove them from this message': 'Menampilkan komentar dan memungkinkan Anda menghapusnya dari pesan ini',
+  'Comments on the changes': 'Komentar pada perubahan',
+  'The agent reads these with your next message, with the lines they point at.': 'Agen membaca komentar ini bersama pesan Anda berikutnya, beserta baris yang dirujuknya.',
+  'Review comments need the host. Reconnect it to send them.': 'Komentar review memerlukan host. Sambungkan lagi untuk mengirimnya.',
 }
