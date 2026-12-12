@@ -17,7 +17,7 @@ import {
 } from '../icons'
 import { briefRowHost, briefRowLook, isHostRow, type BriefMark, type BriefRow } from '@ramu/shared/needsYou'
 import { retryThread, stopIdleThreads } from '@ramu/shared/chat/threadActions'
-import { lowMemoryDetail, stopThreadResources } from '@ramu/shared/resources'
+import { cpuCauseDetail, lowMemoryDetail, stopThreadResources, type CpuCause } from '@ramu/shared/resources'
 import { lowDiskDetail } from '@ramu/shared/storage'
 import { useSay } from '../i18n'
 import { confirmDone } from './confirmDone'
@@ -116,10 +116,15 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
       ? row.chat.inputSummary?.requests[0]
       : undefined
   const off = busy || !online
-  const busyTitle =
-    row.kind === 'overloaded'
-      ? (store.chats.find((c) => c.computerId === hostId && c.taskId === row.busy.overload.taskId)?.title ?? '')
-      : ''
+  // Set only when one thread keeps the host busy: other apps are not Ramu's to stop.
+  const busyThread = row.kind === 'overloaded' ? row.busy.overload.thread : undefined
+  const busyTitle = busyThread
+    ? (store.chats.find((c) => c.computerId === hostId && c.taskId === busyThread.taskId)?.title ?? '')
+    : ''
+  const busyDetail = (cause: CpuCause) => {
+    const line = cpuCauseDetail(cause, busyTitle || say('A thread'))
+    return say(line.text, line.values)
+  }
   const title =
     row.kind === 'low-memory'
       ? say('{0} is low on memory', { 0: shortHostName(computer?.name ?? '') })
@@ -138,7 +143,7 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
             .map((line) => say(line.text, line.values))
             .join(' · ')
         : row.kind === 'overloaded'
-          ? say('{0} is using the most CPU', { 0: busyTitle || say('A thread') })
+          ? busyDetail(row.busy.overload)
           : row.kind === 'failure'
             ? say('Failed')
             : row.kind === 'pull-request'
@@ -204,14 +209,14 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
   ) : goalKind === 'turn-limit' ? (
     turnLimitActions
   ) : row.kind === 'overloaded' ? (
-    <Button
-      title={say('Stop')}
-      kind="secondary"
-      disabled={off}
-      onPress={() =>
-        confirmStop(say, busyTitle, () => run(() => stopThreadResources(invoke, hostId, row.busy.overload)))
-      }
-    />
+    busyThread ? (
+      <Button
+        title={say('Stop')}
+        kind="secondary"
+        disabled={off}
+        onPress={() => confirmStop(say, busyTitle, () => run(() => stopThreadResources(invoke, hostId, busyThread)))}
+      />
+    ) : null
   ) : row.kind === 'low-memory' ? (
     row.memory.low.idleThreads.length ? (
       <Button

@@ -271,11 +271,42 @@ it('stops the dev servers of threads idle half an hour that keep a saturated pro
   await service.check()
   expect(stopServers).toHaveBeenCalledExactlyOnceWith(['old'])
   // The thread using the most of the busy processor is named, with what it runs, so it can be stopped from Needs you.
-  expect(service.host().overloaded).toMatchObject({
-    taskId: 'recent',
-    cpu: 400,
-    items: [{ kind: 'command', id: 'c-recent' }],
-  })
+  const busiest = { taskId: 'recent', cpu: 400, items: [{ kind: 'command', id: 'c-recent' }] }
+  expect(service.host().cpuCause).toMatchObject({ kind: 'thread', ramu: 100, thread: busiest })
+  expect(service.host().overloaded).toMatchObject(busiest)
+})
+
+it('names the other apps, and no thread, when they are what keeps the processor busy', async () => {
+  const programs = new Map([
+    [10, '/usr/local/bin/node'],
+    [20, '/Applications/VMware Fusion.app/Contents/Library/vmware-vmx'],
+    [21, '/Applications/OrbStack.app/Contents/Frameworks/OrbStack Helper.app/Contents/MacOS/OrbStack Helper'],
+    [22, '/Applications/OrbStack.app/Contents/MacOS/OrbStack'],
+  ])
+  const service = new ResourceService(
+    {
+      roots: () => [{ pid: 10, taskId: 'a', item: { kind: 'agent' as const, id: 's-a', name: 'a' } }],
+      idleThreads: () => new Set(),
+    },
+    async () => ({ totalBytes: 16 * gb, availableBytes: 8 * gb }),
+    async () => [
+      { pid: 10, ppid: process.pid, rssBytes: gb, cpu: 60 },
+      { pid: 20, ppid: 1, rssBytes: gb, cpu: 400 },
+      { pid: 21, ppid: 1, rssBytes: gb, cpu: 200 },
+      { pid: 22, ppid: 1, rssBytes: gb, cpu: 100 },
+    ],
+    () => 3,
+    () => 8,
+    cores(0.97),
+    Date.now,
+    async () => programs,
+  )
+  service.sampleCpu()
+  await service.check()
+  await service.check()
+  expect(service.host().cpuCause).toEqual({ kind: 'apps', ramu: 8, apps: ['VMware Fusion', 'OrbStack'] })
+  // Nothing for a device that only knows the thread form to blame.
+  expect(service.host().overloaded).toBeUndefined()
 })
 
 it('names no busiest thread while the processor has room', async () => {
@@ -294,6 +325,7 @@ it('names no busiest thread while the processor has room', async () => {
   await service.check()
   await service.check()
   expect(service.host().overloaded).toBeUndefined()
+  expect(service.host().cpuCause).toBeUndefined()
 })
 
 it('reports the room for agents and the line waiting for it with each reading', async () => {

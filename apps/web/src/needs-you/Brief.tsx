@@ -11,7 +11,7 @@ import {
   type NeedsYouBlocker,
 } from '@ramu/shared/needsYou'
 import { retryThread, stopIdleThreads } from '@ramu/shared/chat/threadActions'
-import { lowMemoryDetail, stopThreadResources } from '@ramu/shared/resources'
+import { cpuCauseDetail, lowMemoryDetail, stopThreadResources } from '@ramu/shared/resources'
 import { lowDiskDetail } from '@ramu/shared/storage'
 import { openResources } from '../chat/ResourcesStatus'
 import { Button } from '@/components/desktop-button'
@@ -122,6 +122,7 @@ function BriefRowView({
       ? row.chat.inputSummary?.requests[0]
       : undefined
   const disabled = busy || !online
+  const busyThread = row.kind === 'overloaded' ? row.busy.overload.thread : undefined
   // In the detail pane the open question or form is the whole step: it shows the request once, with its own options,
   // Send and Dismiss, so nothing beside it repeats them.
   const answering = detail && !!request
@@ -169,20 +170,23 @@ function BriefRowView({
       </Button>
     ) : row.kind === 'overloaded' ? (
       <>
-        <Button
-          size="xs"
-          variant={confirmStop ? 'destructive' : 'default'}
-          disabled={disabled}
-          title={t('Stop everything {0} left running', { 0: content.title })}
-          onBlur={() => setConfirmStop(false)}
-          onClick={() =>
-            confirmStop
-              ? run(() => stopThreadResources(invokeOn as unknown as Invoke, hostId, row.busy.overload))
-              : setConfirmStop(true)
-          }
-        >
-          {confirmStop ? t('Stop?') : t('Stop')}
-        </Button>
+        {/* Stop is offered only for a thread that keeps the host busy; other apps are not Ramu's to stop. */}
+        {busyThread && (
+          <Button
+            size="xs"
+            variant={confirmStop ? 'destructive' : 'default'}
+            disabled={disabled}
+            title={t('Stop everything {0} left running', { 0: content.title })}
+            onBlur={() => setConfirmStop(false)}
+            onClick={() =>
+              confirmStop
+                ? run(() => stopThreadResources(invokeOn as unknown as Invoke, hostId, busyThread))
+                : setConfirmStop(true)
+            }
+          >
+            {confirmStop ? t('Stop?') : t('Stop')}
+          </Button>
+        )}
         <Button variant="ghost" size="xs" disabled={!online} onClick={() => openResources(hostId)}>
           {t('Resources')}
         </Button>
@@ -376,10 +380,11 @@ export function useBriefRows() {
     }
     if (row.kind === 'overloaded') {
       const { computerId, overload, title } = row.busy
+      const detail = cpuCauseDetail(overload, title || t('A thread'))
       return {
-        taskId: overload.taskId,
+        ...(overload.thread ? { taskId: overload.thread.taskId } : {}),
         title: t('{0} is overloaded', { 0: pc(computerId)?.name ?? '' }),
-        detail: t('{0} is using the most CPU', { 0: title || t('A thread') }),
+        detail: t(detail.text, detail.values),
       }
     }
     const thread = task(row.chat.computerId, row.chat.taskId)

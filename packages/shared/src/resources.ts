@@ -381,16 +381,133 @@ export interface HostResources {
   /** Set while the host's disk is low, for Needs you. */
   lowDisk?: import('./storage').LowDisk | null
   responsiveness?: ServiceResponsiveness
-  /** Set while the processor stays busy: the thread using the most of it, for saying what slows the host. */
+  /**
+   * Set while the processor stays busy and one of Ramu's threads is what keeps it busy. Devices that know
+   * {@link HostResources.cpuCause} read that; this stays for those that do not, which would blame the thread whatever
+   * else ran.
+   */
   overloaded?: HostOverload | null
+  /** Set while the processor stays busy: what uses it, Ramu's work or other apps. */
+  cpuCause?: CpuCause | null
 }
 
-/** A host whose processor stays busy, and the thread using the most of it (`cpu` in `ps` percent, 100 per core). */
+/** A thread that keeps a host's processor busy (`cpu` in `ps` percent, 100 per core). */
 export interface HostOverload {
   taskId: string
   cpu: number
   /** What it runs, so **Stop** ends each as the Resources page does. */
   items: ThreadResources['items']
+}
+
+/**
+ * What keeps a busy processor busy, from every process on the host: one of Ramu's threads, other apps, or both. Ramu
+ * can only stop its own work, so a thread is named, and **Stop** offered, only when stopping it would relieve the host.
+ */
+export interface CpuCause {
+  kind: 'thread' | 'apps' | 'mixed'
+  /** Ramu's part of the CPU in use, in percent: every thread, agent and child process, and the service itself. */
+  ramu: number
+  /** The other apps using the most, at most {@link CPU_CAUSE_APPS}, busiest first; helper processes count as their app. */
+  apps: string[]
+  /** The thread to name, set only when `kind` is `thread`. */
+  thread?: HostOverload
+}
+
+/** A thread is the cause when it uses at least this share of the CPU in use and more than any other app. */
+export const CPU_CAUSE_THREAD = 0.5
+/** Below this share of the CPU in use, Ramu's work is not what overloads the host: other apps are. */
+export const CPU_CAUSE_RAMU = 0.25
+/** An app is named only with at least this share of the CPU in use, so a line never lists bystanders. */
+export const CPU_CAUSE_APP = 0.05
+export const CPU_CAUSE_APPS = 2
+
+/**
+ * The app a process belongs to, from its executable as `ps` prints it: the outermost `.app` bundle on macOS, so
+ * `OrbStack Helper` and `vmware-vmx` read as OrbStack and VMware Fusion, and otherwise the executable's own name.
+ */
+export function appName(program: string): string {
+  const bundle = /([^/]+)\.app(?:\/|$)/.exec(program)
+  return bundle ? bundle[1]! : program.slice(program.lastIndexOf('/') + 1)
+}
+
+/**
+ * Splits the CPU in use between Ramu and everything else and applies the rule above. `others` are the processes Ramu
+ * did not start, by executable. Null when nothing measurable is in use, as on Windows, where `ps` reports no CPU.
+ */
+export function cpuCause(
+  threads: readonly Pick<ThreadResources, 'taskId' | 'cpu' | 'items'>[],
+  ramuCpu: number,
+  others: readonly { program: string; cpu: number }[],
+): CpuCause | null {
+  const byApp = new Map<string, number>()
+  let own = ramuCpu
+  for (const { program, cpu } of others) {
+    const name = appName(program)
+    // Ramu's windows run outside the service, yet they are Ramu and must not be listed as another app.
+    if (name === 'Ramu') own += cpu
+    else byApp.set(name, (byApp.get(name) ?? 0) + cpu)
+  }
+  const threadCpu = threads.reduce((sum, thread) => sum + thread.cpu, 0)
+  const otherCpu = [...byApp.values()].reduce((sum, cpu) => sum + cpu, 0)
+  const total = threadCpu + own + otherCpu
+  if (total <= 0) return null
+  const ranked = [...byApp].sort((a, b) => b[1] - a[1])
+  const apps = ranked
+    .filter(([name, cpu]) => name && cpu >= total * CPU_CAUSE_APP)
+    .slice(0, CPU_CAUSE_APPS)
+    .map(([name]) => name)
+  const ramu = Math.round(((threadCpu + own) / total) * 100)
+  const heaviest = threads.reduce<(typeof threads)[number] | undefined>(
+    (top, thread) => (thread.cpu > (top?.cpu ?? 0) ? thread : top),
+    undefined,
+  )
+  if (heaviest && heaviest.cpu >= total * CPU_CAUSE_THREAD && heaviest.cpu > (ranked[0]?.[1] ?? 0))
+    return {
+      kind: 'thread',
+      ramu,
+      apps,
+      thread: { taskId: heaviest.taskId, cpu: Math.round(heaviest.cpu), items: heaviest.items },
+    }
+  return { kind: threadCpu + own < total * CPU_CAUSE_RAMU ? 'apps' : 'mixed', ramu, apps }
+}
+
+/**
+ * What a host reports about its busy processor, whichever form it speaks: a host that only names a thread is read as
+ * blaming that thread, as it always did.
+ */
+export const hostCpuCause = (
+  resources: Pick<HostResources, 'cpuCause' | 'overloaded'> | null | undefined,
+): CpuCause | null =>
+  resources?.cpuCause ??
+  (resources?.overloaded ? { kind: 'thread', ramu: 100, apps: [], thread: resources.overloaded } : null)
+
+/**
+ * The line under "is overloaded", as copy to translate where it is shown: the thread by name when it is the cause,
+ * the other apps when Ramu's part is small, and both parts in percent when neither alone explains it.
+ */
+export function cpuCauseDetail(
+  cause: CpuCause,
+  threadTitle: string,
+): { text: string; values: Record<string, string | number> } {
+  const names = cause.apps.join(', ')
+  if (cause.kind === 'thread') return { text: '{0} is using the most CPU', values: { 0: threadTitle } }
+  if (cause.kind === 'apps')
+    return names
+      ? { text: 'Other apps are using most of the CPU ({0})', values: { 0: names } }
+      : { text: 'Other apps are using most of the CPU', values: {} }
+  const values = { 0: cause.ramu, 1: 100 - cause.ramu, 2: names }
+  return names
+    ? { text: 'Ramu uses {0}% of the CPU in use, other apps {1}% ({2})', values }
+    : { text: 'Ramu uses {0}% of the CPU in use, other apps {1}%', values }
+}
+
+/** The processes neither a thread nor the service owns: everything else running on the host. */
+export function otherProcesses(rows: ProcessRow[], servicePid: number, roots: ProcessRoot[]): ProcessRow[] {
+  const owners = processOwners(rows, [
+    ...roots,
+    { pid: servicePid, taskId: '', item: { kind: 'agent', id: '', name: '' } },
+  ])
+  return rows.filter((row) => !owners.has(row.pid))
 }
 
 export interface ProcessRow {

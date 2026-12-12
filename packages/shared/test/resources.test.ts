@@ -9,6 +9,11 @@ import {
   roomSummary,
   ROOM_WAIT_REASONS,
   heaviestThreads,
+  appName,
+  cpuCause,
+  cpuCauseDetail,
+  hostCpuCause,
+  otherProcesses,
   nextCpuLoad,
   cpuTimes,
   cpuUsedBetween,
@@ -371,6 +376,108 @@ it('lists the heaviest threads by CPU or memory, leaving out ones that use none'
   ]
   expect(heaviestThreads(threads, 'cpu', 2).map((thread) => thread.taskId)).toEqual(['b', 'd'])
   expect(heaviestThreads(threads, 'memory').map((thread) => thread.taskId)).toEqual(['a', 'd', 'b'])
+})
+
+describe('what keeps a busy processor busy', () => {
+  const thread = (taskId: string, cpu: number) => ({
+    taskId,
+    cpu,
+    items: [{ kind: 'agent' as const, id: `s-${taskId}`, name: taskId, rssBytes: 1 }],
+  })
+  const vmware = '/Applications/VMware Fusion.app/Contents/Library/vmware-vmx'
+  const orbHelper = '/Applications/OrbStack.app/Contents/Frameworks/OrbStack Helper.app/Contents/MacOS/OrbStack Helper'
+  const text = (cause: ReturnType<typeof cpuCause>, title = 'Build the site') => {
+    const line = cpuCauseDetail(cause!, title)
+    return translate('en', line.text, line.values)
+  }
+
+  it('groups helper processes under their app and names anything else by its executable', () => {
+    expect(appName(vmware)).toBe('VMware Fusion')
+    expect(appName(orbHelper)).toBe('OrbStack')
+    expect(appName('/usr/libexec/opendirectoryd')).toBe('opendirectoryd')
+    expect(appName('node')).toBe('node')
+  })
+
+  it('blames other apps, by name and with no thread to stop, when Ramu uses little of the CPU', () => {
+    const cause = cpuCause([thread('a', 40)], 10, [
+      { program: orbHelper, cpu: 150 },
+      { program: vmware, cpu: 400 },
+      { program: '/Applications/OrbStack.app/Contents/MacOS/OrbStack', cpu: 100 },
+      { program: '/usr/sbin/notifyd', cpu: 5 },
+    ])
+    expect(cause).toEqual({ kind: 'apps', ramu: 7, apps: ['VMware Fusion', 'OrbStack'] })
+    expect(text(cause)).toBe('Other apps are using most of the CPU (VMware Fusion, OrbStack)')
+    // Many small processes and none worth naming.
+    const spread = cpuCause(
+      [thread('a', 10)],
+      0,
+      Array.from({ length: 40 }, (_, index) => ({ program: `/usr/libexec/d${index}`, cpu: 4 })),
+    )
+    expect(spread).toMatchObject({ kind: 'apps', apps: [] })
+    expect(text(spread)).toBe('Other apps are using most of the CPU')
+  })
+
+  it('names a thread, to stop, only when it uses half the CPU in use and more than any other app', () => {
+    const cause = cpuCause([thread('a', 500), thread('b', 30)], 10, [{ program: vmware, cpu: 200 }])
+    expect(cause).toMatchObject({ kind: 'thread', ramu: 73, thread: { taskId: 'a', cpu: 500 } })
+    expect(text(cause)).toBe('Build the site is using the most CPU')
+    // The biggest of Ramu's threads, yet under half of what is in use.
+    expect(
+      cpuCause([thread('a', 300)], 0, [
+        { program: vmware, cpu: 250 },
+        { program: orbHelper, cpu: 200 },
+      ]),
+    ).toEqual({
+      kind: 'mixed',
+      ramu: 40,
+      apps: ['VMware Fusion', 'OrbStack'],
+    })
+  })
+
+  it('says both parts when a thread is one contributor among several', () => {
+    // The reading from a report of a thread blamed for a load of 19 on 10 cores.
+    const cause = cpuCause([thread('a', 60)], 0, [
+      { program: '/Users/me/.local/bin/claude', cpu: 25 },
+      { program: '/usr/libexec/opendirectoryd', cpu: 23 },
+      { program: '/usr/libexec/logd', cpu: 8 },
+      { program: '/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer', cpu: 5 },
+      { program: vmware, cpu: 4 },
+      { program: orbHelper, cpu: 3 },
+    ])
+    expect(cause).toEqual({ kind: 'mixed', ramu: 47, apps: ['claude', 'opendirectoryd'] })
+    expect(text(cause)).toBe('Ramu uses 47% of the CPU in use, other apps 53% (claude, opendirectoryd)')
+    // Ramu's threads together hold the processor and no one of them does.
+    const shared = cpuCause([thread('a', 300), thread('b', 300), thread('c', 300)], 0, [{ program: 'node', cpu: 20 }])
+    expect(shared).toEqual({ kind: 'mixed', ramu: 98, apps: [] })
+    expect(text(shared)).toBe('Ramu uses 98% of the CPU in use, other apps 2%')
+  })
+
+  it("counts Ramu's own windows as Ramu and reads nothing where no CPU is measured", () => {
+    expect(
+      cpuCause([thread('a', 10)], 0, [{ program: '/Applications/Ramu.app/Contents/MacOS/Ramu', cpu: 90 }]),
+    ).toEqual({ kind: 'mixed', ramu: 100, apps: [] })
+    expect(cpuCause([thread('a', 0)], 0, [{ program: 'node', cpu: 0 }])).toBeNull()
+  })
+
+  it('leaves out of the other processes whatever a thread or the service started', () => {
+    const rows = [
+      { pid: 1, ppid: 0, rssBytes: 1, cpu: 1 },
+      { pid: 5, ppid: 1, rssBytes: 1, cpu: 1 },
+      { pid: 6, ppid: 5, rssBytes: 1, cpu: 1 },
+      { pid: 7, ppid: 6, rssBytes: 1, cpu: 1 },
+      { pid: 9, ppid: 1, rssBytes: 1, cpu: 1 },
+    ]
+    const roots = [{ pid: 6, taskId: 'a', item: { kind: 'agent' as const, id: 's', name: 'a' } }]
+    expect(otherProcesses(rows, 5, roots).map((row) => row.pid)).toEqual([1, 9])
+  })
+
+  it('reads a host that only names a thread as blaming that thread', () => {
+    const overloaded = { taskId: 'a', cpu: 400, items: [] }
+    expect(hostCpuCause({ overloaded })).toEqual({ kind: 'thread', ramu: 100, apps: [], thread: overloaded })
+    const cpuCause = { kind: 'apps' as const, ramu: 5, apps: ['OrbStack'] }
+    expect(hostCpuCause({ cpuCause })).toBe(cpuCause)
+    expect(hostCpuCause({})).toBeNull()
+  })
 })
 
 it('names processes for agents without environment assignments or credentials', () => {

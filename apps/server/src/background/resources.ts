@@ -8,17 +8,18 @@ import { memoryPressureLevel, parsePmset, type HostPower } from '@ramu/shared/ro
 import {
   attributeProcesses,
   automaticAgentLimit,
+  cpuCause,
   cpuTimes,
   cpuUsedBetween,
-  heaviestThreads,
   idleAgents,
   isLowMemory,
   nextCpuLoad,
+  otherProcesses,
   parseMeminfo,
   parseVmStat,
   parseProcessTable,
+  type CpuCause,
   type HostMemory,
-  type HostOverload,
   type HostPressure,
   type CpuLoadState,
   type CpuReading,
@@ -190,6 +191,8 @@ export class ResourceService {
     /** Every core's busy and total time so far; use between two readings is real CPU use, unlike the load. */
     private readonly readCpu: () => CpuTimes = () => cpuTimes(cpus()),
     private readonly now: () => number = Date.now,
+    /** Each process's executable, for naming the other apps that keep the processor busy. */
+    private readonly readNames: () => Promise<Map<number, string>> = () => readPrograms(),
   ) {}
 
   /** Called after each check, so waiting starts and the browser's tabs follow the host's pressure. */
@@ -328,12 +331,7 @@ export class ResourceService {
     // Without two readings of the cores yet there is nothing to judge by; the state stays as it was.
     this.cpuReading = used === null ? null : { used, loadPerCore: perCore > 0 ? perCore : null }
     if (this.cpuReading) this.cpu = nextCpuLoad(this.cpu, this.cpuReading)
-    let overloaded: HostOverload | null = null
-    if (this.cpu.busy) {
-      const { threads } = await this.snapshot().catch(() => ({ threads: [] as ResourceSnapshot['threads'] }))
-      const [heaviest] = heaviestThreads(threads, 'cpu', 1)
-      if (heaviest) overloaded = { taskId: heaviest.taskId, cpu: Math.round(heaviest.cpu), items: heaviest.items }
-    }
+    const cause = this.cpu.busy ? await this.cpuCause().catch(() => null) : null
     if (this.cpu.busy && this.sources.stopServers) {
       const { threads } = await this.snapshot().catch(() => ({ threads: [] as ResourceSnapshot['threads'] }))
       const idle = this.sources.idleThreads()
@@ -375,8 +373,30 @@ export class ResourceService {
         ...(stopped ? { stopped } : {}),
       }
     }
-    this.latest = { memory, low, platform: process.platform, arch: process.arch, ...(overloaded ? { overloaded } : {}) }
+    this.latest = {
+      memory,
+      low,
+      platform: process.platform,
+      arch: process.arch,
+      ...(cause ? { cpuCause: cause } : {}),
+      ...(cause?.thread ? { overloaded: cause.thread } : {}),
+    }
     this.checked()
+  }
+
+  /**
+   * What uses the busy processor, measured over every process on the host in one reading, so Ramu's part and the other
+   * apps' are shares of the same total.
+   */
+  private async cpuCause(): Promise<CpuCause | null> {
+    const [rows, programs] = await Promise.all([this.readTable(), this.readNames()])
+    const roots = this.sources.roots()
+    const { threads, ramuCpu } = attributeProcesses(rows, process.pid, roots)
+    const others = otherProcesses(rows, process.pid, roots).map((row) => ({
+      program: programs.get(row.pid) ?? '',
+      cpu: row.cpu,
+    }))
+    return cpuCause(threads, ramuCpu, others)
   }
 
   /**
