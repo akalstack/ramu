@@ -74,6 +74,6 @@ test('the details sheet says where reports go and offers Stop reporting back; th
   assert.match(info, /'threads\.stopReporting'/)
   assert.match(info, /say\('Reports to'\)/)
   assert.doesNotMatch(actions, /threads\.stopReporting/)
-  // Rename and Copy thread live in the actions menu only, so the two sheets never offer the same thing.
-  assert.doesNotMatch(info, /title=\{say\('Rename'\)\}|title=\{say\('Copy thread'\)\}/)
+  // Rename and Copy link live in the actions menu only, so the two sheets never offer the same thing.
+  assert.doesNotMatch(info, /title=\{say\('Rename'\)\}|title=\{say\('Copy link'\)\}/)
 })

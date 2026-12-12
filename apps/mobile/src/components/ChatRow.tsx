@@ -9,12 +9,12 @@ import {
   CloudOff,
   GitBranch,
   GitFork,
-  ListChecks,
   Pin,
   RotateCcw,
   Sparkles,
   SquareTerminal,
 } from '../icons'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { shortHostName } from '@ramu/shared/hostLabel'
@@ -239,13 +239,18 @@ export const ChatRow = memo(function ChatRow({
     chat.pending || commands.viewOnly || selecting || kept
       ? []
       : [
-          {
-            icon: commands.done ? RotateCcw : Check,
-            label: say(commands.done ? 'Reopen' : 'Mark done'),
-            color: c.primary,
-            onPress: () => void commands.toggleDone(),
-            removes: true,
-          },
+          // A chat is talked to, never finished, so it swipes to Archive only, as its menu offers.
+          ...(isConversation(chat)
+            ? []
+            : [
+                {
+                  icon: commands.done ? RotateCcw : Check,
+                  label: say(commands.done ? 'Reopen' : 'Mark done'),
+                  color: c.primary,
+                  onPress: () => void commands.toggleDone(),
+                  removes: true,
+                },
+              ]),
           {
             icon: commands.archived ? ArchiveRestore : Archive,
             label: commands.archived ? say('Unarchive') : say('Archive'),
@@ -553,11 +558,7 @@ export const ChatRow = memo(function ChatRow({
           chat={chat}
           open={menu}
           onClose={() => setMenu(false)}
-          extras={
-            selectable
-              ? [{ icon: ListChecks, label: say('Select'), onPress: () => threadSelection.start(chat.id) }]
-              : []
-          }
+          {...(selectable ? { onSelect: () => threadSelection.start(chat.id) } : {})}
         />
       )}
     </>

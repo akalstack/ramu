@@ -543,7 +543,7 @@ it('discovers cross-thread recall and skill selection through real deferred MCP 
     const byThread = await call('session_recall', { threadId: 't' })
     expect(byThread).toMatchObject({ sessionId: 'other', threadSessions: ['s', 'other'] })
     expect(byThread.events[0].event.text).toContain('refresh rotation')
-    // So does the link Copy thread gives and a thread chip in a message sends.
+    // So does the link Copy link gives and a thread chip in a message sends.
     expect(await call('session_recall', { threadId: threadLink('t') })).toMatchObject({
       sessionId: 'other',
       threadSessions: ['s', 'other'],

@@ -1,3 +1,4 @@
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { useState, type ReactNode } from 'react'
 import type { Task } from '@ramu/shared/types'
 import { followTargets, reportsBackTo } from '@ramu/shared/workspace/followTargets'
@@ -69,7 +70,8 @@ export function useFollowMenu(
   const [picked, setPicked] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  if (!task || !ws || viewOnly) return { entries: [], dialog: null }
+  // A chat is the one reported to, so it has no reports of its own to send elsewhere.
+  if (!task || !ws || viewOnly || isConversation(task)) return { entries: [], dialog: null }
   const targets = followTargets(task, ws.tasks)
   const follow = (followerId: string) => invoke('threads.follow', task.id, followerId)
   const entries: MenuEntry[] = [

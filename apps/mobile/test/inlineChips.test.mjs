@@ -206,7 +206,7 @@ test('a thread or pull request shows as its title, stands for its whole link and
   })
 })
 
-test('Copy thread pasted into the message box becomes the thread chip, with the caret after its title', () => {
+test('Copy link pasted into the message box becomes the thread chip, with the caret after its title', () => {
   const shown = shownDraft('Look at ')
   const pasted = '[Fix login](ramu-thread:task-1)'
   const next = editShown(shown, `Look at ${pasted}`)

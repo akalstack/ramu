@@ -3970,7 +3970,7 @@ describe('orchestrating threads', () => {
     expect(await tools('caller').call('thread_status', { threadId: 'started-1', brief: true })).toMatchObject([
       { threadId: child },
     ])
-    // The link Copy thread gives, bare or with its title, as a thread chip in a message sends it.
+    // The link Copy link gives, bare or with its title, as a thread chip in a message sends it.
     for (const threadId of [threadLink(child), threadChipSource('Write the migration', child)])
       expect(await tools('caller').call('thread_status', { threadId, brief: true })).toMatchObject([
         { threadId: child },

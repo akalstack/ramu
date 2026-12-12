@@ -5798,7 +5798,7 @@ With continue (the default), a thread with no project moves into this project wh
    */
   resolveThread(callerTaskId: string, named: string): string {
     const written = named.trim().replace(/^["'“]|["'”]$/g, '')
-    // A link to the thread (what Copy thread and a thread chip in a message hold, or a session_search source) names it.
+    // A link to the thread (what Copy link and a thread chip in a message hold, or a session_search source) names it.
     const linked = linkChips(written).find((chip) => chip.kind === 'thread' && chip.source === written)
     const id = threadLinkTaskId(written) ?? linked?.target ?? written
     if (!id || CARD_PART.test(id)) return named

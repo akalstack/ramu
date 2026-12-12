@@ -10,7 +10,7 @@ export function threadReference(taskId: string, sessionId: string, seq: number):
 }
 
 /**
- * A link to a whole thread, as **Copy thread** and the composer's thread chip write it. Agents pass it to thread_status
+ * A link to a whole thread, as **Copy link** and the composer's thread chip write it. Agents pass it to thread_status
  * or session_recall as the thread, and a click opens the thread.
  */
 export function threadLink(taskId: string): string {

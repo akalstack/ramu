@@ -218,9 +218,6 @@ const en = {
   savedAttachmentMissing:
     'An attachment is missing or changed on this host. Attach it again or remove it before sending.',
 
-  namingThread: 'Naming thread',
-  retryTitleGeneration: 'Retry title generation',
-  renameWithAI: 'Rename with AI',
   newChat: 'New thread',
   branchNamingFallback: 'Used default branch name',
   workspaceSettingsFailed: 'Could not load workspace settings. Choose Current checkout, or reconnect and try again.',
@@ -746,9 +743,6 @@ const id: typeof en = {
   savedAttachmentMissing: 'Lampiran hilang atau berubah di host ini. Lampirkan kembali atau hapus sebelum mengirim.',
 
   branchNamingFallback: 'Memakai nama branch bawaan',
-  namingThread: 'Menyiapkan judul thread',
-  retryTitleGeneration: 'Coba buat judul lagi',
-  renameWithAI: 'Ganti nama dengan AI',
   newChat: 'Thread baru',
   workspaceSettingsFailed:
     'Tidak bisa memuat pengaturan workspace. Pilih Checkout saat ini, atau hubungkan lagi dan coba lagi.',

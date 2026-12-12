@@ -1,8 +1,7 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { threadChipSource } from '@ramu/shared/chat/linkChips'
-import { isConversation } from '@ramu/shared/chat/conversations'
 import { shownDone } from '@ramu/shared/chat/threadDone'
-import { threadMenuActions, type ThreadMenuAction } from '@ramu/shared/chat/threadMenu'
+import { threadMenu, threadMenuFacts, type ThreadMenuAction, type ThreadMenuIcon } from '@ramu/shared/chat/threadMenu'
 import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import type { Task } from '@ramu/shared/types'
 import {
@@ -11,35 +10,61 @@ import {
   Bug,
   CalendarClock,
   Check,
-  Copy,
+  FolderGit2,
   GitPullRequest,
+  Link2,
+  ListChecks,
+  MessageCircleDashed,
+  MessageSquareShare,
   Pencil,
   Pin,
   PinOff,
   RotateCcw,
-  Sparkles,
   Trash2,
   X,
 } from '@/icons'
 import { t } from '../i18n'
 import { copyText } from '../ipc'
-import type { MenuEntry } from '../Menu'
+import { afterMenuCloses, Dialog, type MenuEntry } from '../Menu'
 import { notifyError } from '../chat/Notifications'
-import { clearChatItems } from '../chat/clearChat'
+import { clearAfterUndo } from '../chat/clearChat'
 import { DeleteThreadDialog } from '../chat/DeleteThreadDialog'
 import { finishThreads } from '../chat/FinishThreadDialog'
+import { RenameThreadDialog } from '../chat/RenameThreadDialog'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { ThreadPullRequestsDialog } from '../git/ThreadPullRequestsDialog'
 import { useModelSets } from '../models/ModelSets'
 import type { RoutineThread } from '../routines/RoutinesPage'
 import { offerThreadUndo } from '../sidebar/projects/threadUndo'
 import { errorText } from '../lib/errors'
+import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import type { HostApi } from './HostProvider'
 import { useFollowMenu } from './stopReporting'
 import { runThreadAction } from './threadActions'
 import { openReportProblem } from '../problems/reportProblem'
 import { animateThreadListChange } from './threadListMotion'
 import type { WorkspaceApi } from './workspace'
+
+/** The desktop's drawing of each icon the shared menu names. */
+const MENU_ICONS: Record<ThreadMenuIcon, typeof Pin> = {
+  select: ListChecks,
+  rename: Pencil,
+  workspace: FolderGit2,
+  pin: Pin,
+  unpin: PinOff,
+  link: Link2,
+  'pull-request': GitPullRequest,
+  schedule: CalendarClock,
+  follow: MessageSquareShare,
+  clear: MessageCircleDashed,
+  done: Check,
+  reopen: RotateCcw,
+  archive: Archive,
+  unarchive: ArchiveRestore,
+  close: X,
+  problem: Bug,
+  delete: Trash2,
+}
 
 export interface ThreadMenuInput {
   task: Task
@@ -50,8 +75,8 @@ export interface ThreadMenuInput {
   onScreen: boolean
   /** Its host can't take actions now (not loaded, or another host that is offline). */
   unavailable: boolean
-  /** Starts renaming in place. */
-  onRename: () => void
+  /** Selects the row, where the menu opens from a list that can select several. */
+  onSelectRow?: () => void
   /** Opens the thread, before one of its pull requests opens in it. */
   onOpen: () => void
   tabOpen?: boolean
@@ -63,8 +88,8 @@ export interface ThreadMenuInput {
 }
 
 /**
- * The desktop's thread menu, the same in the thread list and in the thread's header (see `threadMenuActions` for which
- * actions show and in what order; the phone's sheet follows it too), with the dialogs its actions open.
+ * The desktop's chat and thread menu, the same in the thread list and in the thread's header (the shared `threadMenu`
+ * decides which actions show, in what groups and order; the phone draws from it too), with the dialogs its actions open.
  */
 export function useThreadMenu(input: ThreadMenuInput): {
   entries: MenuEntry[]
@@ -85,13 +110,13 @@ export function useThreadMenu(input: ThreadMenuInput): {
   const [managingPullRequests, setManagingPullRequests] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [naming, setNaming] = useState(false)
-  const titleRequest = useRef(false)
+  const [renaming, setRenaming] = useState(false)
+  const [clearing, setClearing] = useState(false)
   const ws = store()
   const follow = useFollowMenu(onScreen ? task : undefined, ws, host.invoke)
   const refresh = () => store()?.refresh() ?? Promise.resolve()
   const archived = task.status === 'archived'
   const done = shownDone(task)
-  const kept = !!task.channel?.kept && !archived && !done
   const offline = unavailable || host.status !== 'connected'
 
   /** A quick action: the list changes at once and the host confirms after; a refusal puts it back with a toast. */
@@ -131,212 +156,126 @@ export function useThreadMenu(input: ThreadMenuInput): {
     if (changed) offerThreadUndo('archived', 1, unarchive)
   }
 
-  const entries: Record<ThreadMenuAction, MenuEntry[]> = {
-    copy: [
-      {
-        key: 'copy-thread',
-        label: (
-          <>
-            <Copy size={14} /> {t('Copy thread')}
-          </>
-        ),
-        onSelect: () =>
-          void copyText(threadChipSource(task.title, task.id)).catch((reason) =>
-            notifyError(errorText(reason), t('Copy thread')),
-          ),
-      },
-    ],
-    rename: [
-      {
-        key: 'rename',
-        label: (
-          <>
-            <Pencil size={14} /> {t('Rename')}
-          </>
-        ),
-        onSelect: () => {
-          if (canWrite()) input.onRename()
-        },
-      },
-    ],
-    'rename-workspace': input.onRenameWorkspace
-      ? [
-          {
-            key: 'rename-workspace',
-            label: t('Rename workspace…'),
-            disabled: offline,
-            onSelect: () => {
-              if (canWrite()) input.onRenameWorkspace?.()
-            },
-          },
-        ]
-      : [],
-    'rename-ai': [
-      {
-        key: 'rename-ai',
-        label: (
-          <>
-            <Sparkles size={14} />{' '}
-            {t(
-              naming || task.titleGenerationState === 'pending'
-                ? 'Naming thread'
-                : task.titleGenerationState === 'failed'
-                  ? 'Retry title generation'
-                  : 'Rename with AI',
-            )}
-          </>
-        ),
-        // The model settings are this window's own host's, so naming stays with the host on screen.
-        disabled: naming || task.titleGenerationState === 'pending' || !onScreen,
-        onSelect: () => {
-          if (!canWrite() || !onScreen || titleRequest.current) return
-          titleRequest.current = true
-          setNaming(true)
-          // A failed name is a notice, not a line that stays under the thread: the thread itself is fine.
-          void host
-            .invoke('tasks.generateTitle', task.id, initialSettings, true)
-            .then(refresh)
-            .catch((reason: unknown) => notifyError(errorText(reason), t('Rename with AI')))
-            .finally(() => {
-              titleRequest.current = false
-              setNaming(false)
-            })
-        },
-      },
-    ],
-    pin: [
-      {
-        key: 'pin',
-        label: (
-          <>
-            {task.pinnedAt ? <PinOff size={14} /> : <Pin size={14} />} {task.pinnedAt ? t('Unpin') : t('Pin')}
-          </>
-        ),
-        onSelect: () => void togglePin(),
-      },
-    ],
-    'pull-requests': [
-      {
-        key: 'pull-requests',
-        label: (
-          <>
-            <GitPullRequest size={14} /> {t('Pull requests…')}
-          </>
-        ),
-        disabled: offline,
-        onSelect: () => setManagingPullRequests(true),
-      },
-    ],
-    schedule: [
-      {
-        key: 'routine',
-        label: (
-          <>
-            <CalendarClock size={14} /> {t('Schedule a message…')}
-          </>
-        ),
-        // Routines open in this window's own host's page.
-        disabled: !onScreen,
-        onSelect: () => {
-          const current = store()
-          if (!canWrite() || !current) return
-          const thread: RoutineThread = {
-            id: task.id,
-            title: task.title,
-            projectId: task.projectId,
-            workspaceId: task.workspaceId,
-          }
-          current.setSidebar('routines')
-          // The page mounts first; it then opens its editor for this thread.
-          setTimeout(() => window.dispatchEvent(new CustomEvent('ramu:routine', { detail: { thread } })), 100)
-        },
-      },
-    ],
-    follow: onScreen ? follow.entries : [],
-    'clear-chat': clearChatItems(task, () => host.invoke('chats.clear', task.id)),
-    done: [
-      {
-        key: 'done',
-        label: (
-          <>
-            {done ? <RotateCcw size={14} /> : <Check size={14} />} {done ? t('Reopen') : t('Mark done')}
-          </>
-        ),
-        onSelect: () => void (done ? reopen() : markDone()),
-      },
-    ],
-    archive: [
-      archived
-        ? {
-            key: 'unarchive',
-            label: (
-              <>
-                <ArchiveRestore size={14} /> {t('Unarchive')}
-              </>
-            ),
-            onSelect: () => void unarchive(),
-          }
-        : {
-            key: 'archive',
-            label: (
-              <>
-                <Archive size={14} /> {t('Archive')}
-              </>
-            ),
-            onSelect: () => void archive(),
-          },
-    ],
-    close: [
-      {
-        key: 'close',
-        label: (
-          <>
-            <X size={14} /> {t('Close workspace')}
-          </>
-        ),
-        title: t('Closes the tab. Threads keep running and nothing is deleted.'),
-        onSelect: () => store()?.closeTask(task.id),
-      },
-    ],
-    'report-problem': [
-      { key: 'report-sep', separator: true },
-      {
-        key: 'report-problem',
-        label: (
-          <>
-            <Bug size={14} /> {t('Report a problem…')}
-          </>
-        ),
-        onSelect: () => openReportProblem({ hostId: host.id, taskId: task.id, title: task.title }),
-      },
-    ],
-    delete: [
-      {
-        key: 'delete',
-        label: (
-          <>
-            <Trash2 size={14} /> {t('Delete…')}
-          </>
-        ),
-        danger: true,
-        onSelect: () => {
-          if (canWrite()) setDeleting(true)
-        },
-      },
-    ],
+  const suggestName = async () => {
+    // A failed name is a notice in the dialog, not a line that stays under the thread: the thread itself is fine.
+    if (!canWrite()) throw new Error(t(VIEW_ONLY_WRITE_NOTICE))
+    setNaming(true)
+    try {
+      const named = await host.invoke('tasks.generateTitle', task.id, initialSettings, true)
+      await refresh()
+      return named.title
+    } finally {
+      setNaming(false)
+    }
   }
-  const shown = threadMenuActions({
-    archived,
-    done,
-    kept,
-    conversation: isConversation(task),
-    viewOnly,
-    workspace: !!input.onRenameWorkspace,
-    tabOpen: input.tabOpen,
-  }).flatMap((action) => entries[action])
+  const later = (open: () => void) => () => afterMenuCloses(open)
+  /** What each action does here; the shared model decides which show, in what groups, with which label and icon. */
+  const actions: Record<ThreadMenuAction, () => void> = {
+    select: () => input.onSelectRow?.(),
+    rename: later(() => {
+      if (canWrite()) setRenaming(true)
+    }),
+    'rename-workspace': () => {
+      if (canWrite()) input.onRenameWorkspace?.()
+    },
+    pin: () => void togglePin(),
+    copy: () =>
+      void copyText(threadChipSource(task.title, task.id)).catch((reason) =>
+        notifyError(errorText(reason), t('Copy link')),
+      ),
+    'pull-requests': () => setManagingPullRequests(true),
+    schedule: () => {
+      const current = store()
+      if (!canWrite() || !current) return
+      const thread: RoutineThread = {
+        id: task.id,
+        title: task.title,
+        projectId: task.projectId,
+        workspaceId: task.workspaceId,
+      }
+      current.setSidebar('routines')
+      // The page mounts first; it then opens its editor for this thread.
+      setTimeout(() => window.dispatchEvent(new CustomEvent('ramu:routine', { detail: { thread } })), 100)
+    },
+    follow: () => {},
+    'clear-chat': later(() => {
+      if (canWrite()) setClearing(true)
+    }),
+    done: () => void (done ? reopen() : markDone()),
+    archive: () => void (archived ? unarchive() : archive()),
+    close: () => store()?.closeTask(task.id),
+    'report-problem': () => openReportProblem({ hostId: host.id, taskId: task.id, title: task.title }),
+    delete: () => {
+      if (canWrite()) setDeleting(true)
+    },
+  }
+  const disabled: Partial<Record<ThreadMenuAction, boolean>> = {
+    'rename-workspace': offline,
+    'pull-requests': offline,
+    // Routines open in this window's own host's page.
+    schedule: !onScreen,
+  }
+  const titles: Partial<Record<ThreadMenuAction, string>> = {
+    select: t('Select several threads to act on at once. Cmd/Ctrl-click or Shift-click also works.'),
+    close: t('Closes the tab. Threads keep running and nothing is deleted.'),
+  }
+  const groups = threadMenu(
+    threadMenuFacts(task, {
+      viewOnly,
+      list: !!input.onSelectRow,
+      workspace: !!input.onRenameWorkspace,
+      tabOpen: input.tabOpen,
+    }),
+  )
+  const shown: MenuEntry[] = groups.flatMap((group, index) => [
+    ...(index ? [{ key: `sep-${group[0]!.action}`, separator: true as const }] : []),
+    ...group.flatMap((item): MenuEntry[] => {
+      // Following lists the chats to report to, and stopping reports, as its own entries; they need this window's host.
+      if (item.action === 'follow') return onScreen ? follow.entries.filter((entry) => !entry.separator) : []
+      const Icon = MENU_ICONS[item.icon]
+      return [
+        {
+          key: item.action,
+          label: (
+            <>
+              <Icon size={14} /> {t(item.label)}
+            </>
+          ),
+          ...(titles[item.action] ? { title: titles[item.action] } : {}),
+          ...(item.danger ? { danger: true } : {}),
+          ...(item.action in disabled ? { disabled: disabled[item.action] } : {}),
+          onSelect: actions[item.action],
+        },
+      ]
+    }),
+  ])
 
   const dialogs = (
     <>
+      {renaming && (
+        <RenameThreadDialog
+          task={task}
+          online={!viewOnly && !offline}
+          onSave={(title) => change({ title }, () => host.invoke('tasks.rename', task.id, title), 'rename')}
+          // The model settings are this window's own host's, so naming stays with the host on screen.
+          {...(onScreen ? { onSuggest: suggestName } : {})}
+          onClose={() => setRenaming(false)}
+        />
+      )}
+      {clearing && (
+        <Dialog
+          title={t('Clear this chat?')}
+          confirmLabel={t('Clear chat')}
+          danger
+          onConfirm={() => {
+            setClearing(false)
+            clearAfterUndo(() => host.invoke('chats.clear', task.id))
+          }}
+          onCancel={() => setClearing(false)}
+        >
+          <p>{t('Its messages so far are deleted. The chat stays where it is and starts fresh.')}</p>
+        </Dialog>
+      )}
       {follow.dialog}
       {managingPullRequests && (
         <ThreadPullRequestsDialog

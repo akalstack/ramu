@@ -201,6 +201,8 @@ A thread marked done leaves the open threads and moves to **Done**, newest first
 
 A thread you stopped, or whose queue you paused, is treated the same way until you send it a message or resume it: what other threads send it, reports from threads it started, and what Ramu notices by itself (failing checks, review comments, a site that answers again, a command that ended) wait in its paused queue instead of starting a turn. What you asked of it still reaches it, such as **Deliver** and the fixes Deliver hands back. An archived thread keeps messages and reports from other threads the same way, and nothing Ramu noticed by itself. A failed call's row says a refusal by Ramu's own tools in plain words, such as **Goal is paused; only you can resume it**; open the row for what the tool returned.
 
+A chat's or thread's menu (right-click on the desktop, long-press on the phone, or **⋯** in its header) lists the same actions in the same order on both. A chat has **Rename…**, **Pin**, **Schedule a message…**, **Copy link**, **Clear chat…**, **Archive** and **Delete…**. A thread has no **Clear chat…**, and adds **Pull requests…** (when it works in a repository), **Follow in chat…**, **Mark done** (**Reopen** once done) and **Report a problem…**; on the desktop a thread in a workspace tab also has **Rename workspace…** and **Close workspace**. An archived chat or thread offers **Unarchive** and **Delete…**. A chat app's conversation stays while the app is linked, so it can be cleared but not archived or deleted.
+
 On the phone, long-press a thread and choose **Select**, then tap more threads. The header marks them done, archives or deletes them, and **×** cancels. Deleting several at once keeps any thread with a background command for its own review.
 
 In a thread on the phone, long-press a word to select it and drag the handles to select more, as on the desktop. The menu over the selection copies it, quotes it, starts a thread with it or asks aside about it, and **More** has the whole message's actions.
@@ -209,7 +211,7 @@ A quote, a tagged file or another reference in the message box opens when you pr
 
 To point the agent at another thread, type `@` and its title: after the matching files, the message box lists this host's other threads, most recently active first. To point it at a pull request, type `#`: the list shows the project's pull requests, open ones first, by number and title. Typing `#12` and a space does the same when the project has pull request 12. Either becomes a chip showing the thread's title or `#12 Title`, which Backspace removes whole. The agent receives a link it can pass to `thread_status` or `session_recall` for a thread, and the pull request's web address. In a sent message both stay chips on the desktop and the phone; a thread chip opens the thread, and a pull request chip opens it in Ramu's pull request view when this host lists it, otherwise on its service.
 
-**Copy thread** in a thread's menu copies its title and link. Pasted into any Ramu message box it becomes the same thread chip; pasted anywhere else it reads as a Markdown link, `[Title](ramu-thread:…)`. On the phone, **Thread details** still shows the thread ID, and tapping it copies the ID alone.
+**Copy link** in a chat's or thread's menu copies its title and link. Pasted into any Ramu message box it becomes the same thread chip; pasted anywhere else it reads as a Markdown link, `[Title](ramu-thread:…)`. On the phone, **Thread details** still shows the thread ID, and tapping it copies the ID alone.
 
 ## Archived chats and threads
 
@@ -414,7 +416,7 @@ Only confident matches stop a message: tokens with a known vendor prefix (GitHub
 
 ## Thread titles
 
-A thread is named from its first message, then once more after the first reply. **Rename** always wins, and **Rename with AI** regenerates. A thread's hover card (and the phone's rename sheet) says where its title came from (your first message, Ramu, the provider, or you) and whether Ramu may still change it.
+A thread is named from its first message, then once more after the first reply. **Rename…** always wins, and **Suggest a name** in its dialog asks Ramu for a new title, which you can keep or edit. A thread's hover card (and the rename dialog) says where its title came from (your first message, Ramu, the provider, or you) and whether Ramu may still change it.
 
 ## Asides and advice
 

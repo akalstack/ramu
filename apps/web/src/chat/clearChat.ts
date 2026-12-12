@@ -1,9 +1,5 @@
-import type { Task } from '@ramu/shared/types'
-import { isConversation } from '@ramu/shared/chat/conversations'
 import { notify } from '@/components/app-toaster'
-import { MessageCircleDashed } from '@/icons'
 import { t } from '../i18n'
-import type { MenuEntry } from '../Menu'
 import { notifyError } from './Notifications'
 import { errorText } from '../workspace/TaskPane'
 
@@ -30,21 +26,4 @@ export function clearAfterUndo(clear: () => Promise<unknown>, wait = CLEAR_UNDO_
       },
     },
   })
-}
-
-/** Clear chat, in a chat's header menu: in the app or a chat app's conversation, never in other threads. */
-export function clearChatItems(task: Task, clear: () => Promise<unknown>): MenuEntry[] {
-  if (!isConversation(task)) return []
-  return [
-    {
-      key: 'clear-chat',
-      label: (
-        <>
-          <MessageCircleDashed size={14} />
-          {t('Clear chat')}
-        </>
-      ),
-      onSelect: () => clearAfterUndo(clear),
-    },
-  ]
 }

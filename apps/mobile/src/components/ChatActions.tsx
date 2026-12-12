@@ -1,7 +1,6 @@
 import { copyText, failed } from '../runtime/feedback'
 import { shownDone } from '@ramu/shared/chat/threadDone'
-import { isConversation } from '@ramu/shared/chat/conversations'
-import { threadMenuActions, type ThreadMenuAction } from '@ramu/shared/chat/threadMenu'
+import { threadMenu, threadMenuFacts, type ThreadMenuAction, type ThreadMenuIcon } from '@ramu/shared/chat/threadMenu'
 import { threadChipSource } from '@ramu/shared/chat/linkChips'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { projectIdentity, useHostIdentities } from '../runtime/identities'
@@ -39,6 +38,10 @@ import {
   MessageSquareShare,
   Check,
   RotateCcw,
+  FolderGit2,
+  Link2,
+  MessageCircleDashed,
+  X,
 } from '../icons'
 import { useRouter } from 'expo-router'
 import { moveProject } from '@ramu/shared/workspace/projectOrder'
@@ -58,7 +61,8 @@ import { ProjectRoutingSettings } from './ProjectRoutingSettings'
 import { ProjectFinishLine } from './ProjectFinishLine'
 import { ProjectIconSheet } from './ProjectIconSheet'
 import { useBulkThreadActions } from './BulkThreadActions'
-import { clearChatItems } from './clearChatAction'
+import { confirmClearChat } from './clearChatAction'
+import type { HeaderMenuAction } from './Screen'
 import { FollowThreadSheet } from './FollowThreadSheet'
 
 /**
@@ -199,6 +203,23 @@ export function offerThreadUndo(store: ReturnType<typeof useStore>, chat: Chat, 
   })
 }
 
+/** Marks a thread done, or reopens it; the caller has checked its host can take the change. */
+async function toggleChatDone(latest: () => ReturnType<typeof useStore>, say: ReturnType<typeof useSay>, chat: Chat) {
+  const change = (patch: ThreadPatch, call: () => Promise<unknown>) =>
+    runChatAction(latest, chat.id, patch, call, `${chat.id}:done`)
+  if (shownDone(chat)) {
+    await change({ doneAt: null }, () => latest().invoke(chat.computerId, 'tasks.done', chat.taskId, false))
+    return
+  }
+  // The row moves to Done at once; when that would stop running work, the person is asked while it shows there.
+  const finished = await change({ doneAt: Date.now() }, async () => {
+    const finish = await confirmDone(latest().invoke, say, [chat])
+    if (!finish) throw new ActionCancelled()
+    await latest().invoke(chat.computerId, 'tasks.done', ...finish(chat.taskId))
+  })
+  if (finished) offerThreadUndo(latest(), chat, 'done')
+}
+
 /** One-shot pin/done/archive commands shared by the row's swipe actions. */
 export function useChatCommands(chat: Chat) {
   const latest = useLatestStore()
@@ -236,21 +257,8 @@ export function useChatCommands(chat: Chat) {
         'pin',
       ),
     toggleDone: async () => {
-      if (shownDone(chat)) {
-        await change({ doneAt: null }, () => latest().invoke(chat.computerId, 'tasks.done', chat.taskId, false), 'done')
-        return
-      }
-      // The row moves to Done at once; when that would stop running work, the person is asked while it shows there.
-      const finished = await change(
-        { doneAt: Date.now() },
-        async () => {
-          const finish = await confirmDone(latest().invoke, say, [chat])
-          if (!finish) throw new ActionCancelled()
-          await latest().invoke(chat.computerId, 'tasks.done', ...finish(chat.taskId))
-        },
-        'done',
-      )
-      if (finished) offerThreadUndo(latest(), chat, 'done')
+      if (hostAway(latest(), chat) || !writable()) return
+      await toggleChatDone(latest, say, chat)
     },
     toggleArchive: async () => {
       const archiving = chat.status !== 'archived'
@@ -275,23 +283,202 @@ export function useChatCommands(chat: Chat) {
   }
 }
 
-type Item = { icon: Icon; label: string; danger?: boolean; onPress?: () => void; group?: string; heading?: string }
+/** The phone's drawing of each icon the shared menu names, in the sheet and (as SF Symbols) in the iOS header menu. */
+const MENU_ICONS: Record<ThreadMenuIcon, Icon> = {
+  select: ListChecks,
+  rename: Pencil,
+  workspace: FolderGit2,
+  pin: Pin,
+  unpin: PinOff,
+  link: Link2,
+  'pull-request': GitPullRequest,
+  schedule: CalendarClock,
+  follow: MessageSquareShare,
+  clear: MessageCircleDashed,
+  done: Check,
+  reopen: RotateCcw,
+  archive: Archive,
+  unarchive: ArchiveRestore,
+  close: X,
+  problem: CircleAlert,
+  delete: Trash2,
+}
+const MENU_SYMBOLS: Record<ThreadMenuIcon, HeaderMenuAction['icon']> = {
+  select: 'checklist',
+  rename: 'pencil',
+  workspace: 'folder',
+  pin: 'pin',
+  unpin: 'pin.slash',
+  link: 'link',
+  'pull-request': 'arrow.triangle.pull',
+  schedule: 'calendar.badge.clock',
+  follow: 'bubble.left.and.bubble.right',
+  clear: 'eraser',
+  done: 'checkmark.circle',
+  reopen: 'arrow.uturn.backward',
+  archive: 'archivebox',
+  unarchive: 'tray.and.arrow.up',
+  close: 'xmark',
+  problem: 'exclamationmark.bubble',
+  delete: 'trash',
+}
 
-/** Long-press actions for a chat, as on the desktop's task context menu: pin, rename, archive, delete. */
+export interface ChatMenuItem {
+  action: ThreadMenuAction
+  icon: Icon
+  symbol: HeaderMenuAction['icon']
+  label: string
+  danger?: boolean
+  onPress: () => void
+}
+
+/**
+ * The shared chat and thread menu (`threadMenu`) as the phone draws it, in groups, with what each action does here. The
+ * long-press sheet and the chat screen's header menu both use it, so they list the same actions as each other and as
+ * the desktop.
+ */
+export function useChatMenu(
+  chat: Chat | undefined,
+  {
+    close,
+    onSelect,
+    onRename,
+    onFollow,
+    onGone,
+  }: {
+    /** Closes the surface the menu opened from, before an action runs. */
+    close: () => void
+    /** Selects the row, where the menu opens from a list. */
+    onSelect?: () => void
+    onRename: () => void
+    onFollow: () => void
+    /** Runs once the thread is deleted or archived, so a thread screen can leave itself. */
+    onGone?: () => void
+  },
+): ChatMenuItem[][] {
+  const latest = useLatestStore()
+  const router = useRouter()
+  const say = useSay()
+  const viewOnly = useStoreValue(
+    (store) => store.computers?.find((host) => host.id === chat?.computerId)?.access === 'viewer',
+  )
+  const deleting = useRef(false)
+  // Called before a thread screen knows its thread, so its hooks run in the same order either way.
+  if (!chat) return []
+  const reachable = () =>
+    latest().isOnline(chat.computerId) &&
+    latest().computers?.find((host) => host.id === chat.computerId)?.access !== 'viewer'
+  /** Whether its host can take a change now, saying so when it is offline. */
+  const writable = () => !hostAway(latest(), chat) && reachable()
+  /** A quick action: the row changes at once, the host confirms after, and a refusal puts it back with Try again. */
+  const change = (patch: ThreadPatch, call: () => Promise<unknown>, kind: string) => {
+    if (!writable()) return Promise.resolve(false)
+    close()
+    return runChatAction(() => latest(), chat.id, patch, call, `${chat.id}:${kind}`)
+  }
+  const archived = chat.status === 'archived'
+  const actions: Record<ThreadMenuAction, () => void> = {
+    select: () => {
+      close()
+      onSelect?.()
+    },
+    rename: () => {
+      if (writable()) onRename()
+    },
+    // The phone has no worktree names or tabs; the model offers these on the desktop only.
+    'rename-workspace': () => {},
+    close: () => {},
+    pin: () =>
+      void change(
+        { pinnedAt: chat.pinnedAt === null ? Date.now() : null },
+        () => latest().invoke(chat.computerId, 'tasks.pin', chat.taskId, chat.pinnedAt === null),
+        'pin',
+      ),
+    copy: () => {
+      close()
+      // Pasted into a message box it is the thread's chip; anywhere else it reads as a Markdown link.
+      void copyText(threadChipSource(chat.title, chat.taskId))
+    },
+    'pull-requests': () => {
+      if (hostAway(latest(), chat)) return
+      close()
+      router.push({ pathname: '/chat/[id]/pull-requests', params: { id: chat.id } })
+    },
+    schedule: () => {
+      if (!writable()) return
+      close()
+      router.push({ pathname: '/routine-edit', params: { computer: chat.computerId, thread: chat.id } })
+    },
+    follow: () => {
+      if (writable()) onFollow()
+    },
+    'clear-chat': () => {
+      close()
+      confirmClearChat(chat, () => latest(), writable)
+    },
+    done: () => {
+      if (!writable()) return
+      close()
+      void toggleChatDone(latest, say, chat)
+    },
+    archive: () =>
+      void change(
+        { status: archived ? 'idle' : 'archived' },
+        () => latest().invoke(chat.computerId, 'tasks.archive', chat.taskId, !archived),
+        'archive',
+      ).then((changed) => {
+        if (changed && !archived) {
+          offerThreadUndo(latest(), chat, 'archived')
+          onGone?.()
+        }
+      }),
+    'report-problem': () => {
+      close()
+      router.push({ pathname: '/report', params: { host: chat.computerId, thread: chat.taskId, title: chat.title } })
+    },
+    delete: () => {
+      if (!writable() || deleting.current) return
+      deleting.current = true
+      void confirmChatDeletion(latest(), chat, onGone, reachable, close).finally(() => {
+        deleting.current = false
+      })
+    },
+  }
+  return threadMenu(threadMenuFacts(chat, { viewOnly, list: !!onSelect })).map((group) =>
+    group.map((item) => ({
+      action: item.action,
+      icon: MENU_ICONS[item.icon],
+      symbol: MENU_SYMBOLS[item.icon],
+      label: say(item.label),
+      ...(item.danger ? { danger: true } : {}),
+      onPress: actions[item.action],
+    })),
+  )
+}
+
+type Extra = { icon: Icon; label: string; onPress?: () => void; group?: string; heading?: string }
+
+/** Long-press actions for a chat or thread, the same as the desktop's menu for it, with the screen's own above. */
 export function ChatActionsSheet({
   chat,
   open,
   onClose,
   rename = false,
+  follow = false,
   extras = [],
+  onSelect,
   onGone,
 }: {
   chat: Chat
   open: boolean
   onClose: () => void
   rename?: boolean
+  /** Shows only the choice of a chat to report to, as the header menu's Follow in chat… does; `onClose` ends it. */
+  follow?: boolean
   /** Screen-specific actions listed above the shared ones; each runs once the sheet has closed. Each `group` is set apart by a divider. */
-  extras?: { icon: Icon; label: string; onPress?: () => void; group?: string; heading?: string }[]
+  extras?: Extra[]
+  /** Selects the row, where the sheet opens from a list: Select leads the menu. */
+  onSelect?: () => void
   /** Runs once the thread is deleted or archived, so a thread screen can leave itself. */
   onGone?: () => void
 }) {
@@ -299,7 +486,6 @@ export function ChatActionsSheet({
   const latest = useLatestStore()
   const language = useStoreValue((store) => store.language)
   const online = useStoreValue((store) => store.isOnline(chat.computerId))
-  const t = useT()
   const [naming, setNaming] = useState(false)
   const titleRequest = useRef(false)
   const [renaming, setRenaming] = useState(false)
@@ -319,13 +505,7 @@ export function ChatActionsSheet({
   const writable = () =>
     latest().isOnline(chat.computerId) &&
     latest().computers?.find((host) => host.id === chat.computerId)?.access !== 'viewer'
-  const commands = useChatCommands(chat)
-  const router = useRouter()
   const say = (text: string, values?: TranslationValues) => translate(language, text, values)
-  const archived = chat.status === 'archived'
-  const kept = !!chat.channel?.kept && !archived && !shownDone(chat)
-  const pinned = chat.pinnedAt !== null
-  const chatDone = shownDone(chat)
   const run = async (fn: () => Promise<unknown>) => {
     if (hostAway(latest(), chat) || !writable()) return
     onClose()
@@ -337,164 +517,51 @@ export function ChatActionsSheet({
       Alert.alert(say('Could not update thread'), error instanceof Error ? error.message : String(error))
     }
   }
-  /** A quick action: the row changes at once, the host confirms after, and a refusal puts it back with Try again. */
-  const change = (patch: ThreadPatch, call: () => Promise<unknown>, kind: string) => {
-    if (hostAway(latest(), chat) || !writable()) return Promise.resolve(false)
+  const saveTitle = () => {
+    const next = title.trim()
+    if (!next || hostAway(latest(), chat) || !writable()) return
     onClose()
-    return runChatAction(() => latest(), chat.id, patch, call, `${chat.id}:${kind}`)
-  }
-  const confirmDelete = () => commands.confirmDelete(onGone, onClose)
-  const [following, setFollowing] = useState(false)
-  // The thread's own actions, the same and in the same order as on the desktop (`threadMenuActions`).
-  const shared: Partial<Record<ThreadMenuAction, Item[]>> = {
-    copy: [
-      {
-        icon: Copy,
-        label: say('Copy thread'),
-        onPress: () => {
-          onClose()
-          // Pasted into a message box it is the thread's chip; anywhere else it reads as a Markdown link.
-          void copyText(threadChipSource(chat.title, chat.taskId))
-        },
-      },
-    ],
-    rename: [
-      {
-        icon: Pencil,
-        label: say('Rename'),
-        onPress: () => {
-          if (!hostAway(latest(), chat) && writable()) setRenaming(true)
-        },
-      },
-    ],
-    'rename-ai': [
-      ...(chat.settings
-        ? [
-            {
-              icon: Sparkles,
-              label:
-                naming || chat.titleGenerationState === 'pending'
-                  ? t.namingThread
-                  : chat.titleGenerationState === 'failed'
-                    ? t.retryTitleGeneration
-                    : t.renameWithAI,
-              onPress:
-                naming || chat.titleGenerationState === 'pending' || !online
-                  ? undefined
-                  : () => {
-                      if (!writable() || titleRequest.current) return
-                      titleRequest.current = true
-                      setNaming(true)
-                      void run(() =>
-                        latest().invoke(chat.computerId, 'tasks.generateTitle', chat.taskId, chat.settings!, true),
-                      ).finally(() => {
-                        titleRequest.current = false
-                        setNaming(false)
-                      })
-                    },
-            },
-          ]
-        : []),
-    ],
-    pin: [
-      {
-        icon: pinned ? PinOff : Pin,
-        label: say(pinned ? 'Unpin' : 'Pin to top'),
-        onPress: () =>
-          void change(
-            { pinnedAt: pinned ? null : Date.now() },
-            () => latest().invoke(chat.computerId, 'tasks.pin', chat.taskId, !pinned),
-            'pin',
-          ),
-      },
-    ],
-    'pull-requests': [
-      {
-        icon: GitPullRequest,
-        label: say('Pull requests…'),
-        onPress: () => {
-          if (hostAway(latest(), chat)) return
-          onClose()
-          router.push({ pathname: '/chat/[id]/pull-requests', params: { id: chat.id } })
-        },
-      },
-    ],
-    schedule: [
-      {
-        icon: CalendarClock,
-        label: say('Schedule a message…'),
-        onPress: () => {
-          if (hostAway(latest(), chat) || !writable()) return
-          onClose()
-          router.push({ pathname: '/routine-edit', params: { computer: chat.computerId, thread: chat.id } })
-        },
-      },
-    ],
-    follow: [
-      {
-        icon: MessageSquareShare,
-        label: say('Follow in chat…'),
-        group: 'reports',
-        onPress: () => {
-          if (hostAway(latest(), chat) || !writable()) return
-          onClose()
-          setTimeout(() => setFollowing(true), 300)
-        },
-      },
-    ],
-    'clear-chat': [
-      ...clearChatItems(
-        chat,
+    if (next !== chat.title)
+      void runChatAction(
         () => latest(),
-        () => !hostAway(latest(), chat) && writable(),
-        onClose,
-      ),
-    ],
-    done: [
-      {
-        icon: chatDone ? RotateCcw : Check,
-        label: say(chatDone ? 'Reopen' : 'Mark done'),
-        onPress: () => {
-          if (hostAway(latest(), chat) || !writable()) return
-          onClose()
-          void commands.toggleDone()
-        },
-      },
-    ],
-    archive: [
-      {
-        icon: archived ? ArchiveRestore : Archive,
-        label: say(archived ? 'Unarchive' : 'Archive'),
-        onPress: () =>
-          void change(
-            { status: archived ? 'idle' : 'archived' },
-            () => latest().invoke(chat.computerId, 'tasks.archive', chat.taskId, !archived),
-            'archive',
-          ).then((changed) => {
-            if (changed && !archived) {
-              offerThreadUndo(latest(), chat, 'archived')
-              onGone?.()
-            }
-          }),
-      },
-    ],
-    'report-problem': [
-      {
-        icon: CircleAlert,
-        label: say('Report a problem…'),
-        group: 'problem',
-        onPress: () => {
-          onClose()
-          router.push({
-            pathname: '/report',
-            params: { host: chat.computerId, thread: chat.taskId, title: chat.title },
-          })
-        },
-      },
-    ],
-    delete: [{ icon: Trash2, label: say('Delete…'), danger: true, onPress: confirmDelete, group: 'danger' }],
+        chat.id,
+        { title: next },
+        () => latest().invoke(chat.computerId, 'tasks.rename', chat.taskId, next),
+        `${chat.id}:rename`,
+      )
   }
-  const items: Item[] = [
+  /** Asks the host for a title from the conversation: it names the thread at once and fills the field to keep or edit. */
+  const suggestName = () => {
+    if (!chat.settings || hostAway(latest(), chat) || !writable() || titleRequest.current) return
+    titleRequest.current = true
+    setNaming(true)
+    void latest()
+      .invoke(chat.computerId, 'tasks.generateTitle', chat.taskId, chat.settings, true)
+      .then((named) => {
+        setTitle(named.title)
+        return latest().refresh(chat.computerId, new Set([chat.taskId]))
+      })
+      .catch((error: unknown) =>
+        Alert.alert(say('Could not update thread'), error instanceof Error ? error.message : String(error)),
+      )
+      .finally(() => {
+        titleRequest.current = false
+        setNaming(false)
+      })
+  }
+  const [following, setFollowing] = useState(false)
+  const menu = useChatMenu(chat, {
+    close: onClose,
+    ...(onSelect ? { onSelect } : {}),
+    onRename: () => setRenaming(true),
+    onFollow: () => {
+      onClose()
+      setTimeout(() => setFollowing(true), 300)
+    },
+    ...(onGone ? { onGone } : {}),
+  })
+  type Row = { icon: Icon; label: string; danger?: boolean; onPress?: () => void; group: string; heading?: string }
+  const rows: Row[] = [
     ...extras.map((extra) => ({
       group: 'screen',
       ...extra,
@@ -506,11 +573,12 @@ export function ChatActionsSheet({
         : undefined,
     })),
     // A start, a next turn or heavy commands waiting for room on its host go ahead at once, whatever its pressure.
-    ...(chat.hold?.kind === 'room' || chat.hold?.kind === 'command'
+    ...(!viewOnly && (chat.hold?.kind === 'room' || chat.hold?.kind === 'command')
       ? [
           {
             icon: Play,
             label: say(roomActionLabel(roomAction(chat) ?? 'start')),
+            group: 'hold',
             onPress: () => void run(() => latest().invoke(chat.computerId, 'threads.startNow', chat.taskId)),
           },
           // As on the desktop: a thread's own start or next turn moves up the line, and a start can be cancelled
@@ -520,12 +588,14 @@ export function ChatActionsSheet({
                 {
                   icon: ArrowUp,
                   label: say('Move up'),
+                  group: 'hold',
                   onPress: () =>
                     void run(() => latest().invoke(chat.computerId, 'threads.moveParked', chat.taskId, 'up')),
                 },
                 {
                   icon: ChevronsUp,
                   label: say('Move to front'),
+                  group: 'hold',
                   onPress: () =>
                     void run(() => latest().invoke(chat.computerId, 'threads.moveParked', chat.taskId, 'front')),
                 },
@@ -537,6 +607,7 @@ export function ChatActionsSheet({
                 {
                   icon: CircleSlash,
                   label: say('Cancel start'),
+                  group: 'hold',
                   onPress: () =>
                     void run(async () => {
                       await latest().invoke(chat.computerId, 'tasks.done', chat.taskId, true)
@@ -546,17 +617,16 @@ export function ChatActionsSheet({
               ]),
         ]
       : []),
-    ...threadMenuActions({
-      archived,
-      done: shownDone(chat),
-      kept,
-      conversation: isConversation(chat),
-      viewOnly,
-    }).flatMap((action) => shared[action] ?? []),
+    ...menu.flatMap((group, index) =>
+      group.map((item) => ({
+        icon: item.icon,
+        label: item.label,
+        ...(item.danger ? { danger: true } : {}),
+        onPress: item.onPress,
+        group: `menu-${index}`,
+      })),
+    ),
   ]
-  const visible = items.filter(
-    (item) => !viewOnly || item.icon === Copy || extras.some((extra) => extra.label === item.label),
-  )
   const status = threadStatus(chat, false, chat.goal && { ...chat.goal, verifying: !!chat.goal.claim })
   const about = [
     status && status.full !== status.short ? say(status.full, status.values) : null,
@@ -565,45 +635,43 @@ export function ChatActionsSheet({
   ]
     .filter(Boolean)
     .join(' · ')
+  const pendingName = naming || chat.titleGenerationState === 'pending'
   return (
     <>
-      <Sheet open={open} onClose={onClose} title={renaming ? say('Rename thread') : chat.title}>
+      <Sheet open={open} onClose={onClose} title={renaming ? say('Rename') : chat.title}>
         {viewOnly ? <T tone="text2">{VIEW_ONLY_WRITE_NOTICE[language]}</T> : null}
         {renaming ? (
           <View style={{ padding: space.l, gap: space.m }}>
             <TextField
               autoFocus
-              editable={!viewOnly}
+              editable={!viewOnly && !pendingName}
               value={title}
               onChangeText={setTitle}
               placeholder={say('Thread title')}
               returnKeyType="done"
-              onSubmitEditing={() =>
-                title.trim() &&
-                void change(
-                  { title: title.trim() },
-                  () => latest().invoke(chat.computerId, 'tasks.rename', chat.taskId, title.trim()),
-                  'rename',
-                )
-              }
+              onSubmitEditing={saveTitle}
             />
             {titleSourceNote(chat.titleSource) ? (
               <T size={font.caption} tone="text2">
                 {say(titleSourceNote(chat.titleSource)!)}
               </T>
             ) : null}
-            <View style={{ flexDirection: 'row', gap: space.s, justifyContent: 'flex-end' }}>
+            <View style={{ flexDirection: 'row', gap: space.s, alignItems: 'center' }}>
+              {chat.settings ? (
+                <Button
+                  kind="ghost"
+                  icon={Sparkles}
+                  title={say(pendingName ? 'Naming thread' : 'Suggest a name')}
+                  disabled={viewOnly || pendingName || !online}
+                  onPress={suggestName}
+                />
+              ) : null}
+              <View style={{ flex: 1 }} />
               <Button kind="ghost" title={say('Cancel')} onPress={() => setRenaming(false)} />
               <Button
                 title={say('Save')}
-                disabled={viewOnly || !title.trim() || title.trim() === chat.title}
-                onPress={() =>
-                  void change(
-                    { title: title.trim() },
-                    () => latest().invoke(chat.computerId, 'tasks.rename', chat.taskId, title.trim()),
-                    'rename',
-                  )
-                }
+                disabled={viewOnly || pendingName || !title.trim() || title.trim() === chat.title}
+                onPress={saveTitle}
               />
             </View>
           </View>
@@ -615,18 +683,16 @@ export function ChatActionsSheet({
                 {about}
               </T>
             ) : null}
-            {runsBy(visible, (item) => item.group ?? 'thread').map((run) => (
+            {runsBy(rows, (row) => row.group).map((run) => (
               <SheetGroup key={run[0]!.label} title={run[0]!.heading}>
-                {run.map((item) => (
+                {run.map((row) => (
                   <SheetOption
-                    key={item.label}
-                    icon={item.icon}
-                    title={item.label}
-                    danger={item.danger}
-                    disabled={
-                      !item.onPress || (item.icon === Sparkles && (naming || chat.titleGenerationState === 'pending'))
-                    }
-                    onPress={item.onPress}
+                    key={row.label}
+                    icon={row.icon}
+                    title={row.label}
+                    danger={row.danger}
+                    disabled={!row.onPress}
+                    onPress={row.onPress}
                   />
                 ))}
               </SheetGroup>
@@ -634,7 +700,14 @@ export function ChatActionsSheet({
           </>
         )}
       </Sheet>
-      <FollowThreadSheet chat={chat} open={following} onClose={() => setFollowing(false)} />
+      <FollowThreadSheet
+        chat={chat}
+        open={following || follow}
+        onClose={() => {
+          setFollowing(false)
+          if (follow) onClose()
+        }}
+      />
     </>
   )
 }

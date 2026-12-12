@@ -25,7 +25,7 @@ Skills and MCP servers kept to chat apps (**Where it works**) can include **Chat
 
 What the agent already knows is untouched, and the cost of every turn stays in **Usage**. Threads clear their tool details the same way ([Cleanup without asking](working-with-agents.md#cleanup-without-asking)).
 
-**Clear chat** (the chat's menu on the desktop, its actions on the phone) or `/clear` deletes the conversation so far and starts the chat fresh in the same thread; **Undo** is offered for a few seconds before anything is deleted.
+**Clear chat…** in the chat's menu (on the desktop and the phone) asks first, then deletes the conversation so far and starts the chat fresh in the same thread; `/clear` does the same without asking. **Undo** is offered for a few seconds before anything is deleted.
 
 ## Linking Telegram
 

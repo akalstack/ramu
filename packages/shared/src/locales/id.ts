@@ -2020,7 +2020,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   Threads: 'Thread',
   'Thread title': 'Judul thread',
   'Thread actions': 'Aksi thread',
-  'Retry title generation': 'Coba buat judul lagi',
   'Naming thread': 'Menamai thread',
   'New tab': 'Tab baru',
   Project: 'Proyek',
@@ -3465,7 +3464,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Only if they have no uncommitted changes. Branches are kept.':
     'Hanya jika tidak ada perubahan yang belum di-commit. Branch tetap disimpan.',
   'Delete…': 'Hapus…',
-  'Rename with AI': 'Ganti nama dengan AI',
   changed: 'berubah',
   from: 'dari',
   items: 'item',
@@ -3990,7 +3988,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Press a shortcut, e.g. {0}': 'Tekan pintasan, mis. {0}',
   'Dev server': 'Dev server',
   'Search thread titles and messages…': 'Cari judul dan isi thread…',
-  'Copy thread': 'Salin thread',
   'Link this thread': 'Tautkan thread ini',
   'This thread is no longer available.': 'Thread ini sudah tidak tersedia.',
   Created: 'Dibuat',
@@ -5914,7 +5911,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{count} threads': '{count} thread',
   'Ramu picks one or more projects, or makes a new one, from your first message':
     'Ramu memilih satu proyek atau lebih, atau membuat yang baru, dari pesan pertamamu',
-  'Rename thread': 'Ganti nama thread',
   'New side question': 'Pertanyaan sampingan baru',
   'Delete side question': 'Hapus pertanyaan sampingan',
   '+{count} more': '+{count} lainnya',
@@ -9493,8 +9489,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'First available ({0})': 'Yang pertama tersedia ({0})',
   'Title model': 'Model judul',
   'Name threads automatically': 'Namai thread otomatis',
-  'Gives each new thread a short title from its first exchange. Off keeps the first message as the title; Rename with AI still works.':
-    'Memberi judul pendek untuk tiap thread baru dari percakapan pertamanya. Jika mati, pesan pertama tetap menjadi judul; Ganti nama dengan AI tetap bisa dipakai.',
+  'Gives each new thread a short title from its first exchange. Off keeps the first message as the title; Suggest a name in Rename still works.':
+    'Memberi judul pendek untuk tiap thread baru dari percakapan pertamanya. Jika mati, pesan pertama tetap menjadi judul; Sarankan nama di Ganti nama tetap bisa dipakai.',
   'Search folders': 'Cari folder',
   'Search folders, or type a path like ~/code': 'Cari folder, atau ketik path seperti ~/code',
   'Searching the host…': 'Mencari di host…',
@@ -11349,6 +11345,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Link Telegram, Discord, Slack or WhatsApp in Settings on the host.':
     'Tautkan Telegram, Discord, Slack, atau WhatsApp di Pengaturan pada host.',
   'Clear chat': 'Bersihkan obrolan',
+  'Clear chat…': 'Bersihkan obrolan…',
+  'Clear this chat?': 'Bersihkan obrolan ini?',
+  'Its messages so far are deleted. The chat stays where it is and starts fresh.':
+    'Pesan-pesannya sejauh ini dihapus. Obrolan tetap di tempatnya dan mulai dari awal.',
+  'Suggest a name': 'Sarankan nama',
+  'Connect to this host to rename the thread.': 'Hubungkan ke host ini untuk mengganti nama thread.',
   'Chat cleared': 'Obrolan dibersihkan',
   'Could not clear the chat': 'Tidak bisa membersihkan obrolan',
   'Keep chat history for': 'Simpan riwayat obrolan selama',

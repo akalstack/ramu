@@ -38,7 +38,7 @@ const linkWords = (words: string) =>
     .trim()
     .replace(/[\\[\]]/g, '\\$&')
 
-/** The thread as a titled Markdown link: what **Copy thread** copies and the composer's thread chip sends. */
+/** The thread as a titled Markdown link: what **Copy link** copies and the composer's thread chip sends. */
 export function threadChipSource(title: string, taskId: string): string {
   return `[${linkWords(title) || taskId}](${threadLink(taskId)})`
 }
