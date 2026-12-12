@@ -14,7 +14,11 @@ it('opens the page that owns each moved setting in one step', () => {
 })
 
 it('finds archived threads as the sidebar view, not a settings page', () => {
-  expect(first('archived')).toMatchObject({ kind: 'view', view: 'archived', title: 'Archived threads' })
+  expect(first('archived')).toMatchObject({ kind: 'view', view: 'archived', title: 'Archived chats and threads' })
+  for (const query of ['chat', 'archived thread', 'archived threads'])
+    expect(searchSettings(query, (text) => text, label).map((result) => result.title)).toContain(
+      'Archived chats and threads',
+    )
 })
 
 it('matches translated titles and names the page each result is on', () => {

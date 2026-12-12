@@ -6,7 +6,7 @@ import { deviceStorage } from '../deviceStorage'
 
 /**
  * Which threads the list shows: every open one, or only those that need the person or run. Archived threads are never
- * listed; the Archived threads page holds them.
+ * listed; the Archived page holds them.
  */
 export type ThreadShow = 'all' | 'needs-you' | 'running'
 

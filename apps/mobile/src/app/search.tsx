@@ -255,7 +255,7 @@ export default function SearchScreen() {
       : []),
     ...(archivedHits.length
       ? [
-          { kind: 'head' as const, key: 'head:archived', title: say('Archived threads'), count: archivedHits.length },
+          { kind: 'head' as const, key: 'head:archived', title: say('Archived'), count: archivedHits.length },
           ...archivedHits.map((row, i) => ({
             kind: 'archived' as const,
             key: `archived:${row.key}`,

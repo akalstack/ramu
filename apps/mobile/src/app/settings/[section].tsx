@@ -148,7 +148,7 @@ function AppearancePage() {
   )
 }
 
-/** Settings › Threads › Archived threads: the one place archived threads are listed. */
+/** Settings › Threads › Archived: the one place archived chats and threads are listed. */
 function ArchivedThreadsLink() {
   const say = useSay()
   const router = useRouter()
@@ -156,8 +156,8 @@ function ArchivedThreadsLink() {
     <InsetGroup style={{ marginBottom: space.l }}>
       <GroupRow
         icon={Archive}
-        title={say('Archived threads')}
-        detail={say('Open, unarchive or delete them')}
+        title={say('Archived')}
+        detail={say('Chats and threads you archived')}
         onPress={() => router.push('/archived')}
       />
     </InsetGroup>

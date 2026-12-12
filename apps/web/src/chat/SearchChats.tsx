@@ -255,7 +255,7 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
                 showArchivedThreads()
               }}
             >
-              {t('Archived threads')}
+              {t('Archived chats and threads')}
             </InlineAction>
           </div>
         </div>

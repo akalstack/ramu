@@ -211,9 +211,9 @@ To point the agent at another thread, type `@` and its title: after the matching
 
 **Copy thread** in a thread's menu copies its title and link. Pasted into any Ramu message box it becomes the same thread chip; pasted anywhere else it reads as a Markdown link, `[Title](ramu-thread:…)`. On the phone, **Thread details** still shows the thread ID, and tapping it copies the ID alone.
 
-## Archived threads
+## Archived chats and threads
 
-Archived threads leave every list: no sidebar, thread list, Home section, chat group or filter shows them, on the desktop or the phone. One **Archived threads** page holds them, the same on both: open it from **Settings → Threads → Archived threads**, from **Archived threads** in the command menu (desktop) or search (phone), or turn on **Include archived** in search to find one by its title. It lists them newest first, 25 a page, each with its project, host and who archived it, and **Unarchive** and **Delete**, both with **Undo** for a few seconds.
+Archived chats and threads leave every list: no sidebar, thread list, Home section, chat group or filter shows them, on the desktop or the phone. One **Archived** page holds them, the same on both: open it from **Settings → Threads → Archived**, from **Archived chats and threads** in the command menu (desktop) or search (phone), or turn on **Include archived** in search to find one by its title. It lists them newest first, 25 a page, each with its project, host and who archived it, and **Unarchive** and **Delete**, both with **Undo** for a few seconds.
 
 An archived thread still opens from anywhere that names it: a link, a report or card in another thread, a notification, a thread chip, a tab left open on the phone or **Recent**. It opens read-only under a bar such as **Archived by Revamp the sidebar · Unarchive** (or **Archived by you**, or **Archived by Ramu** for cleanup and delivered work), and the phone reads it from its host when it doesn't hold it. Only a thread that no longer exists reads **This thread was deleted**.
 

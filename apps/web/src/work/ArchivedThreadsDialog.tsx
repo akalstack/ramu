@@ -39,8 +39,8 @@ import {
 const pendingDeletes = new Map<string, ReturnType<typeof setTimeout>>()
 
 /**
- * Every paired host's archived threads in one list, newest first, read a page at a time: each with its project, host
- * and who archived it, and Unarchive and Delete, both with Undo. Opening a row opens the thread, read-only.
+ * Every paired host's archived chats and threads in one list, newest first, read a page at a time: each with its
+ * project, host and who archived it, and Unarchive and Delete, both with Undo. Opening a row opens it read-only.
  */
 export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
   useLanguage()
@@ -192,15 +192,12 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
       >
         <div className="flex h-11 flex-none items-center gap-2 border-b border-(--line) px-5">
           <Archive size={16} className="text-muted-foreground" />
-          <DialogTitle className="text-control font-semibold">{t('Archived threads')}</DialogTitle>
+          <DialogTitle className="text-control font-semibold">{t('Archived')}</DialogTitle>
+          <span className="truncate text-caption text-muted-foreground">{t('Chats and threads you archived')}</span>
         </div>
-        <div
-          className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2"
-          role="list"
-          aria-label={t('Archived threads')}
-        >
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2" role="list" aria-label={t('Archived')}>
           {load.state === 'first-load' ? (
-            <ContentSkeleton rows={6} label={t('Loading archived threads')} />
+            <ContentSkeleton rows={6} label={t('Loading archived chats and threads')} />
           ) : load.state === 'ready' ? (
             <>
               {rows.map((row) => (
@@ -256,10 +253,10 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
           ) : (
             <p role="status" className="m-auto p-6 text-center text-control text-muted-foreground">
               {load.state === 'offline'
-                ? t('Archived threads show once a host is connected.')
+                ? t('Archived chats and threads show once a host is connected.')
                 : load.state === 'error'
-                  ? t('Archived threads could not be read.')
-                  : t('No archived threads. Archiving a thread takes it out of every list; it waits here.')}
+                  ? t('Archived chats and threads could not be read.')
+                  : t('Nothing archived. Archiving a chat or thread takes it out of every list; it waits here.')}
             </p>
           )}
         </div>

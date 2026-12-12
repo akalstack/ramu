@@ -271,7 +271,7 @@ function ThreadList({
   const listed: Task[] = []
   for (const source of sources) {
     const kept = withTheirChats(
-      // Archived threads list nowhere here; the Archived threads page holds them.
+      // Archived threads list nowhere here; the Archived page holds them.
       source.tasks.filter((task) => !isArchivedThread(task)),
       (task) =>
         matches(task, source.projects, query) &&

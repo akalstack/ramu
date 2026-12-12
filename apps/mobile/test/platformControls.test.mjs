@@ -432,7 +432,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/chat/earlierWork')
         return load('../../../packages/shared/src/chat/earlierWork.ts', os, {}, globals)
       if (id === '@ramu/shared/doneThreads') return load('../../../packages/shared/src/doneThreads.ts', os, {}, globals)
-      // Which archived threads a list leaves out, and the Archived threads page's paging, are plain rules, used as they are.
+      // Which archived threads a list leaves out, and the Archived page's paging, are plain rules, used as they are.
       if (id === '@ramu/shared/archivedThreads')
         return load('../../../packages/shared/src/archivedThreads.ts', os, {}, globals)
       if (id === './archivedThreads' || id.endsWith('/runtime/archivedThreads'))

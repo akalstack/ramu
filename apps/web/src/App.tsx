@@ -501,7 +501,7 @@ function Shell() {
       // ⌘K is left to the editor's own chords while a file has focus.
       {
         id: 'chat.archived',
-        title: t('Archived threads'),
+        title: t('Archived chats and threads'),
         category: t('Thread'),
         run: showArchivedThreads,
       },
