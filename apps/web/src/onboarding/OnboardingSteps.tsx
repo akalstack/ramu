@@ -1,23 +1,20 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Bell, Check, ExternalLink, GitPullRequest, Laptop, QrCode, RefreshCw, Smartphone } from '@/icons'
+import { useEffect, useRef, useState } from 'react'
+import { cn } from 'cn'
+import { Check, ExternalLink, FolderGit2, FolderPlus, Laptop, RefreshCw, Smartphone } from '@/icons'
 import { providerName, type ProviderStatus } from '@ramu/shared/providers/providers'
-import type { AgentProvider, AgentSettings, NetworkStatus } from '@ramu/shared/types'
+import type { RecentRepository } from '@ramu/shared/workspace/hostFolders'
+import { clockText, FIRST_RUN_TARGET_MS, type FirstRunStep, type FirstRunView } from '@ramu/shared/firstRun'
+import type { AgentProvider, Project } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { accessModes } from '../chat/AgentControls'
+import { Textarea } from '@/components/desktop-input'
+import { BrandIcon } from '@/components/brand-icon'
 import { invoke, ramu } from '../ipc'
 import { t } from '../i18n'
 import { errorText } from '../lib/errors'
+import { timeAgo } from '../Menu'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { runProviderCommand, useSignInWatch } from '../models/ProviderSetupTerminal'
 import { Choice, Group, Row, SetupSwitch } from './parts'
-import { FEWEST_TOKENS, sameChoices, TOKEN_FEATURES, type TokenChoices } from './tokenChoices'
-import { AccountSignIn } from './SignInRows'
-import { LoadingDots } from '@/components/loading-dots'
-import { PairingCode } from '../settings/PairingCode'
-import { defaultPairUrl, pairingNetwork } from '@ramu/shared/pairingOffer'
-import { usePairingOffer } from '../settings/usePairingOffer'
-import { StayReachable } from '../settings/StayReachable'
-import { ListenError } from '../settings/access/ListenError'
 import { AntigravitySignIn } from '../settings/AntigravitySignIn'
 import { antigravityKeyName } from '@ramu/shared/providers/environment'
 
@@ -193,319 +190,332 @@ export function AgentsStep({
   )
 }
 
+/** A path under the home folder as `~/…`, shorter to read in a list. */
+const tilde = (path: string, home: string | null) =>
+  home && (path === home || path.startsWith(`${home}/`)) ? `~${path.slice(home.length)}` : path
+
 /**
- * A second look before pull requests: one switch, marked for the tokens another model's review spends. With a second
- * provider signed in the review runs there, which is why it is on by default then.
+ * Repositories this computer worked in lately, newest first, each added with one click, and the folder picker or a
+ * clone for the rest. Projects already added are listed first.
  */
-export function ReviewStep({ on, onChange, second }: { on: boolean; onChange(on: boolean): void; second: boolean }) {
+export function ProjectsStep({
+  projects,
+  onAddFolder,
+  onClone,
+  onAdded,
+  onError,
+}: {
+  projects: Project[]
+  onAddFolder(): void
+  onClone(): void
+  onAdded(): Promise<void>
+  onError(message: string): void
+}) {
+  const [recent, setRecent] = useState<RecentRepository[] | null>(null)
+  const [home, setHome] = useState<string | null>(null)
+  const [adding, setAdding] = useState<string | null>(null)
+  const [added, setAdded] = useState<Set<string>>(new Set())
+  useEffect(() => {
+    let live = true
+    void invoke('folders.recentRepositories').then(
+      (found) => live && setRecent(found),
+      () => live && setRecent([]),
+    )
+    void invoke('folders.places').then(
+      (places) => live && setHome(places.find((place) => place.kind === 'home')?.path ?? null),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [])
+  const add = async (repo: RecentRepository) => {
+    setAdding(repo.path)
+    onError('')
+    try {
+      await invoke('folders.addProject', repo.path)
+      setAdded((current) => new Set(current).add(repo.path))
+      await onAdded()
+    } catch (e) {
+      onError(errorText(e))
+    } finally {
+      setAdding(null)
+    }
+  }
+  const roots = new Set(projects.flatMap((project) => (project.root ? [project.root] : [])))
+  const offered = recent?.filter((repo) => !roots.has(repo.path) || added.has(repo.path)) ?? null
   return (
     <div className="flex flex-col gap-3">
-      <Group>
-        <Row
-          title={
-            <>
-              <GitPullRequest size={14} className="flex-none text-(--text-3)" />
-              {t('Review my changes before pull requests')}
-              <TokenTag saves={false} />
-            </>
-          }
-          help={
-            second
-              ? t(
-                  'Before a pull request opens, a read-only thread checks the branch on your other provider and reports problems back.',
-                )
-              : t(
-                  'Before a pull request opens, a read-only thread checks the branch and reports problems back. Sign in to a second provider for a look from a different model.',
-                )
-          }
-        >
-          <SetupSwitch
-            aria-label={t('Review my changes before pull requests')}
-            checked={on}
-            onCheckedChange={onChange}
-          />
-        </Row>
-      </Group>
-    </div>
-  )
-}
-
-/** The tag beside a feature that changes token use. */
-function TokenTag({ saves }: { saves: boolean }) {
-  return (
-    <span className="h-[18px] flex-none rounded-(--radius-chip) px-1.5 text-micro leading-[18px] font-medium text-(--text-3) shadow-[inset_0_0_0_1px_var(--line-2)]">
-      {saves ? t('Saves tokens') : t('Uses more tokens')}
-    </span>
-  )
-}
-
-/** The features that help agents but spend model tokens, one switch each, and one click to spend the fewest. */
-export function TokensStep({ choices, onChoices }: { choices: TokenChoices; onChoices(choices: TokenChoices): void }) {
-  const fewest = sameChoices(choices, FEWEST_TOKENS)
-  return (
-    <div className="flex flex-col gap-3">
-      <Group>
-        {TOKEN_FEATURES.map((feature) => (
-          <Row
-            key={feature.key}
-            title={
-              <>
-                {t(feature.title)}
-                <TokenTag saves={feature.cost === 'saves'} />
-              </>
-            }
-            help={t(feature.help)}
-          >
-            <SetupSwitch
-              aria-label={t(feature.title)}
-              checked={choices[feature.key]}
-              onCheckedChange={(checked) => onChoices({ ...choices, [feature.key]: checked })}
-            />
-          </Row>
-        ))}
-      </Group>
-      <div>
-        <Button variant="ghost" disabled={fewest} onClick={() => onChoices(FEWEST_TOKENS)}>
-          {fewest ? t('Using the fewest tokens') : t('Use the fewest tokens')}
+      {projects.length > 0 && (
+        <>
+          <h3 className="m-0 mt-1 text-caption font-medium text-(--text-3)">{t('Your projects')}</h3>
+          <Group>
+            {projects.slice(0, 5).map((project) => (
+              <Row
+                key={project.id}
+                title={
+                  <>
+                    <FolderGit2 size={14} className="flex-none text-(--text-3)" />
+                    {project.name}
+                  </>
+                }
+              >
+                <Check size={16} className="text-ok" aria-label={t('Added')} />
+              </Row>
+            ))}
+          </Group>
+        </>
+      )}
+      <h3 className="m-0 mt-1 text-caption font-medium text-(--text-3)">{t('Recent repositories on this computer')}</h3>
+      {offered === null ? (
+        <p className="m-0 text-caption text-(--text-3)" role="status">
+          {t('Looking for repositories…')}
+        </p>
+      ) : offered.length === 0 ? (
+        <p className="m-0 text-caption text-(--text-3)">
+          {t('No repositories found in your home folder or code folders. Add a folder or clone one.')}
+        </p>
+      ) : (
+        <Group className="max-h-[248px] overflow-y-auto">
+          {offered.map((repo) => {
+            const done = added.has(repo.path)
+            return (
+              <Row
+                key={repo.path}
+                title={
+                  <>
+                    <FolderGit2 size={14} className="flex-none text-(--text-3)" />
+                    <span className="truncate">{repo.name}</span>
+                  </>
+                }
+                reason={timeAgo(repo.modifiedAt)}
+                help={<span className="block truncate">{tilde(repo.path, home)}</span>}
+              >
+                {done ? (
+                  <Check size={16} className="text-ok" aria-label={t('Added')} />
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={adding !== null}
+                    aria-label={t('Add {0}', { 0: repo.name })}
+                    onClick={() => void add(repo)}
+                  >
+                    {adding === repo.path ? t('Adding…') : t('Add')}
+                  </Button>
+                )}
+              </Row>
+            )
+          })}
+        </Group>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="ghost" onClick={onAddFolder}>
+          <FolderPlus size={14} />
+          {t('Add folder…')}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onClone}>
+          <BrandIcon brand="github" />
+          {t('Clone…')}
         </Button>
       </div>
     </div>
   )
 }
 
-/**
- * What happens while the person is away: the host keeps working (it starts at login and stays awake), tells them when
- * something needs them, and reaches their phone once it is paired.
- */
-export function AwayStep({
-  keepWorking,
-  onKeepWorking,
-  notify,
-  onNotify,
-  onError,
+/** The first thread: a project to work in and a prefilled task that reads it, both changeable. */
+export function ThreadStep({
+  projects,
+  projectId,
+  onProject,
+  prompt,
+  onPrompt,
 }: {
-  keepWorking: boolean
-  onKeepWorking(on: boolean): void
-  notify: boolean
-  onNotify(on: boolean): void
-  onError(message: string): void
+  projects: Project[]
+  projectId: string | null
+  onProject(projectId: string): void
+  prompt: string
+  onPrompt(prompt: string): void
 }) {
-  return (
-    <ReachStep
-      onError={onError}
-      settings={
-        <>
-          <Row
-            title={
-              <>
-                <Laptop size={14} className="flex-none text-(--text-3)" />
-                {t('Keep working while I’m away')}
-              </>
-            }
-            reason={t('starts at login, stays awake on power')}
-            tooltip={t(
-              'Ramu starts at login and keeps this computer awake while it is plugged in, so threads and routines go on when the app is closed.',
-            )}
-          >
-            <SetupSwitch
-              aria-label={t('Keep working while I’m away')}
-              checked={keepWorking}
-              onCheckedChange={onKeepWorking}
-            />
-          </Row>
-          <Row
-            title={
-              <>
-                <Bell size={14} className="flex-none text-(--text-3)" />
-                {t('Notifications')}
-              </>
-            }
-            reason={t('finishes, needs input or fails')}
-            tooltip={t('Tell me when an agent finishes, needs input or fails.')}
-          >
-            <SetupSwitch aria-label={t('Notifications')} checked={notify} onCheckedChange={onNotify} />
-          </Row>
-        </>
-      }
-    />
-  )
-}
-
-type Access = AgentSettings['access']
-
-/** The access new threads start with; each thread can still change its own from the composer. */
-export function AccessStep({ access, onAccess }: { access: Access; onAccess(access: Access): void }) {
+  if (!projects.length)
+    return (
+      <p className="m-0 text-caption text-(--text-3)">
+        {t('Add a project first, or skip this step and start a thread without one.')}
+      </p>
+    )
   return (
     <div className="flex flex-col gap-3">
-      <Group>
-        <div
-          role="radiogroup"
-          aria-label={t('Default access')}
-          className="flex flex-col [&>*+*]:border-t [&>*+*]:border-(--line)"
-        >
-          {accessModes.map(({ key, label, description, Icon }) => (
+      <h3 id="first-run-project" className="m-0 mt-1 text-caption font-medium text-(--text-3)">
+        {t('Project')}
+      </h3>
+      <div role="radiogroup" aria-labelledby="first-run-project">
+        <Group className="max-h-[184px] overflow-y-auto">
+          {projects.slice(0, 8).map((project) => (
             <Choice
-              key={key}
-              selected={access === key}
+              key={project.id}
+              selected={project.id === projectId}
               title={
                 <>
-                  <Icon size={14} className="flex-none text-(--text-3)" />
-                  {t(label)}
+                  <FolderGit2 size={14} className="flex-none text-(--text-3)" />
+                  {project.name}
                 </>
               }
-              note={t(description)}
-              onSelect={() => onAccess(key)}
+              onSelect={() => onProject(project.id)}
             />
           ))}
-        </div>
-      </Group>
+        </Group>
+      </div>
+      <h3 className="m-0 mt-1 text-caption font-medium text-(--text-3)">{t('First message')}</h3>
+      <Textarea
+        aria-label={t('First message')}
+        value={prompt}
+        rows={3}
+        onChange={(event) => onPrompt(event.target.value)}
+      />
     </div>
   )
 }
 
-/**
- * Connecting a phone during setup: one action allows devices on this network, makes the host visible to nearby ones
- * and shows a QR code the phone's camera opens, then says which device paired. The Ramu account stays the way to
- * connect from anywhere.
- */
-function ReachStep({
-  onError,
-  settings,
+const STEP_NAMES: Record<FirstRunStep, string> = {
+  provider: 'Connect a provider',
+  projects: 'Add projects',
+  thread: 'Start your first thread',
+}
+
+export const stepName = (step: FirstRunStep) => t(STEP_NAMES[step])
+
+/** The three steps, each done, skipped, on screen or still to come, with the time a finished one took. */
+export function StepList({
+  view,
+  shown,
+  disabled,
+  onShow,
 }: {
-  onError(message: string): void
-  /** The step's other rows; the phone's row joins their group until its code shows. */
-  settings: ReactNode
+  view: FirstRunView
+  shown: FirstRunStep | 'done'
+  disabled: boolean
+  onShow(step: FirstRunStep): void
 }) {
-  const [status, setStatus] = useState<NetworkStatus | null>(null)
-  const [showing, setShowing] = useState(false),
-    [busy, setBusy] = useState(false)
-  useEffect(() => {
-    let live = true
-    const load = () =>
-      void invoke('network.status').then(
-        (next) => live && setStatus(next),
-        () => {},
-      )
-    load()
-    // While the code is wanted, the listener may still be starting; once it listens the code appears.
-    const id = showing ? window.setInterval(load, 2000) : undefined
-    return () => {
-      live = false
-      window.clearInterval(id)
-    }
-  }, [showing])
-  const ready = showing && !!status?.reachable
-  const pairing = usePairingOffer(invoke, 'owner', ready)
-  const show = async () => {
-    if (!status) return
-    setBusy(true)
-    onError('')
-    try {
-      const change = pairingNetwork(status)
-      if (change) setStatus(await invoke('network.configure', change))
-      setShowing(true)
-    } catch (e) {
-      onError(errorText(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-  if (!status)
-    return (
-      <div className="flex flex-col gap-3">
-        <Group>{settings}</Group>
-        <p className="m-0 text-caption text-(--text-3)" role="status">
-          {t('Checking this host…')}
-        </p>
-      </div>
-    )
-  const offer = pairing.offer
-  const url = offer ? defaultPairUrl(offer.urls) : undefined
+  return (
+    <nav aria-label={t('Setup steps')}>
+      <ol className="m-0 flex list-none items-stretch gap-1.5 p-0">
+        {view.steps.map(({ step, state, ms }, at) => (
+          <li key={step} className="min-w-0 flex-1">
+            <Button
+              variant="ghost"
+              disabled={disabled}
+              aria-current={step === shown ? 'step' : undefined}
+              onClick={() => onShow(step)}
+              className={cn(
+                'h-auto w-full min-w-0 flex-col items-start gap-0.5 rounded-(--radius-m) px-2.5 py-2 text-left',
+                step === shown && 'bg-hover',
+              )}
+            >
+              <span className="flex w-full min-w-0 items-center gap-1.5">
+                <span
+                  aria-hidden
+                  className={cn(
+                    'flex size-4.5 flex-none items-center justify-center rounded-full text-micro font-semibold',
+                    state === 'done'
+                      ? 'bg-ok/15 text-ok'
+                      : state === 'current' || step === shown
+                        ? 'bg-primary text-primary-foreground'
+                        : 'text-(--text-3) shadow-[inset_0_0_0_1.5px_var(--line-2)]',
+                  )}
+                >
+                  {state === 'done' ? <Check size={11} /> : at + 1}
+                </span>
+                <span className="truncate text-control font-medium">{stepName(step)}</span>
+              </span>
+              <span className="pl-6 text-caption font-normal text-(--text-3)">
+                {state === 'done'
+                  ? ms === null
+                    ? t('Done')
+                    : t('Done in {0}', { 0: clockText(ms) })
+                  : state === 'skipped'
+                    ? t('Skipped')
+                    : state === 'current'
+                      ? t('Next')
+                      : t('Later')}
+              </span>
+            </Button>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  )
+}
+
+/**
+ * The end of setup: how long it took, and the two things worth doing before leaving the computer: keep threads going
+ * while away, and pair a phone.
+ */
+export function FinishStep({
+  view,
+  keepWorking,
+  onKeepWorking,
+  onPair,
+}: {
+  view: FirstRunView
+  keepWorking: boolean
+  onKeepWorking(on: boolean): void
+  onPair(): void
+}) {
+  const total = view.totalMs
   return (
     <div className="flex flex-col gap-3">
-      {!showing ? (
-        <Group>
-          {settings}
-          <Row
-            title={
-              <>
-                <Smartphone size={14} className="flex-none text-(--text-3)" />
-                {t('Your phone')}
-              </>
-            }
-            reason={t('follow threads and answer approvals')}
-            tooltip={t('Pair it once to follow threads, review changes and answer approvals from your phone.')}
-            help={
-              pairingNetwork(status)
-                ? t(
-                    'Devices on your network or VPN can reach this host. Ramu does not encrypt that connection, so use a network you trust.',
-                  )
-                : undefined
-            }
-          >
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void show()}>
-              <QrCode size={14} />
-              {t('Show pairing code')}
-            </Button>
-          </Row>
-        </Group>
-      ) : (
-        <Group>{settings}</Group>
-      )}
-      {!showing ? null : !ready ? (
-        <p className="m-0 text-caption text-(--text-3)" role="status">
-          {status.error ? (
-            <ListenError
-              status={status}
-              stop={(pid) => invoke('network.stopPortHolder', pid)}
-              onStatus={setStatus}
-              onError={(error) => onError(errorText(error))}
-            />
-          ) : (
-            t('Getting this host ready for your phone…')
-          )}
+      {total !== null && (
+        <p className="m-0 text-control" role="status">
+          {total <= FIRST_RUN_TARGET_MS
+            ? t('Set up in {0}, under five minutes.', { 0: clockText(total) })
+            : t('Set up in {0}.', { 0: clockText(total) })}
         </p>
-      ) : pairing.joined ? (
-        <>
-          <Group>
-            <Row
-              title={
-                <>
-                  <Check size={14} className="flex-none text-ok" />
-                  {t('{0} is paired', { 0: pairing.joined.name })}
-                </>
-              }
-              help={t('It can use this host now. Manage it in Settings › Hosts and phones.')}
-            >
-              <Button size="sm" variant="secondary" onClick={pairing.renew}>
-                {t('Pair another')}
-              </Button>
-            </Row>
-          </Group>
-          {/* Paired, the phone needs this host after a restart too. */}
-          <StayReachable />
-        </>
-      ) : offer ? (
-        <>
-          <PairingCode offer={offer} now={pairing.now} url={url} name={status.discovery?.name}>
-            <span className="mt-1 text-caption leading-[18px] text-muted-foreground">
-              {t('Scan with your phone’s camera. It opens Ramu, or the App Store or Google Play first.')}
+      )}
+      <Group>
+        {view.steps.map(({ step, state, ms }) => (
+          <Row key={step} title={stepName(step)}>
+            <span className="text-caption text-(--text-3)">
+              {state === 'skipped' ? t('Skipped') : state === 'done' && ms !== null ? clockText(ms) : '–'}
             </span>
-          </PairingCode>
-          <p className="m-0 flex items-center gap-2 text-caption text-muted-foreground" role="status">
-            <LoadingDots />
-            {t('Waiting for your phone…')}
-          </p>
-        </>
-      ) : (
-        <p className="m-0 text-caption text-(--text-3)" role={pairing.error ? 'alert' : 'status'}>
-          {pairing.error ?? t('Making the code…')}
-        </p>
-      )}
-      <p className="m-0 mt-1 text-caption text-muted-foreground">
-        {t('Or sign in to your Ramu account on both devices to connect from anywhere.')}
+          </Row>
+        ))}
+      </Group>
+      <Group>
+        <Row
+          title={
+            <>
+              <Laptop size={14} className="flex-none text-(--text-3)" />
+              {t('Keep working while I’m away')}
+            </>
+          }
+          reason={t('starts at login, stays awake on power')}
+          tooltip={t(
+            'Ramu starts at login and keeps this computer awake while it is plugged in, so threads and routines go on when the app is closed.',
+          )}
+        >
+          <SetupSwitch
+            aria-label={t('Keep working while I’m away')}
+            checked={keepWorking}
+            onCheckedChange={onKeepWorking}
+          />
+        </Row>
+        <Row
+          title={
+            <>
+              <Smartphone size={14} className="flex-none text-(--text-3)" />
+              {t('Your phone')}
+            </>
+          }
+          reason={t('follow threads and answer approvals')}
+        >
+          <Button size="sm" variant="secondary" onClick={onPair}>
+            {t('Pair your phone')}
+          </Button>
+        </Row>
+      </Group>
+      <p className="m-0 text-caption text-(--text-3)">
+        {t('Step times stay on this computer. Open these steps again from Help › Getting started.')}
       </p>
-      <AccountSignIn onError={onError} />
     </div>
   )
 }

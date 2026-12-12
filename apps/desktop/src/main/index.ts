@@ -608,7 +608,10 @@ async function main() {
       {
         label: t('Help'),
         role: 'help',
-        submenu: [{ label: t('Report a problem…'), click: () => openSettings('report-problem') }],
+        submenu: [
+          { label: t('Getting started'), click: () => openSettings('first-run') },
+          { label: t('Report a problem…'), click: () => openSettings('report-problem') },
+        ],
       },
     ])
     // Translate Electron's generated items too, preserving platform editing actions and shortcuts.
@@ -651,7 +654,7 @@ async function main() {
     Menu.setApplicationMenu(menu)
   }
 
-  const openSettings = (action: 'settings' | 'check-updates' | 'report-problem') => {
+  const openSettings = (action: 'settings' | 'check-updates' | 'report-problem' | 'first-run') => {
     if (win.isDestroyed()) return
     if (win.isMinimized()) win.restore()
     win.show()

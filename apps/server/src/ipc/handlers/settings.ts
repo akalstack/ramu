@@ -17,18 +17,29 @@ import { retiredSetting } from '@ramu/shared/settingsCatalog'
 import { appPreferences, appPreferencesSchema, modelPreferences } from '../preferences'
 import { UI_TELEMETRY_FEATURES, type TelemetryDevice, type UiTelemetryFeature } from '@ramu/shared/telemetry'
 import type { RegisterHandlers } from '../types'
+import { FirstRun } from '../../firstRun'
+import { FIRST_RUN_STEPS, type FirstRunStep } from '@ramu/shared/firstRun'
 
 /** App preferences (including the portable settings snapshot and patching) and model sets. */
 export const registerSettingsHandlers: RegisterHandlers = ({
   host,
   workspace,
   agents,
+  providers,
   loadPreferences,
   savePreferences,
   diagnostics,
   telemetry,
   settingsChanges,
 }) => {
+  const firstRun = new FirstRun({
+    getAppState: (key, fallback) => workspace.getAppState(key, fallback),
+    setAppState: (key, value) => workspace.setAppState(key, value),
+    providerStatus: () => providers.status(),
+    projectCount: () => workspace.listProjects().length,
+    threadCount: () => workspace.listTaskBasics().length,
+    allowed: process.env.RAMU_FAKE_AGENT !== '1' || process.env.RAMU_E2E_ONBOARDING === '1',
+  })
   const modelSettingsSchema = z.toJSONSchema(modelPreferences.nullable(), { unrepresentable: 'any' }) as SettingSchema
   const selectionMode = z.enum(['model', 'effort'])
   const selectionModeSchema = z.toJSONSchema(selectionMode) as SettingSchema
@@ -120,19 +131,15 @@ export const registerSettingsHandlers: RegisterHandlers = ({
       args: z.tuple([z.string().max(2000)]),
       run: (id) => agents.removePermissionApproval(id),
     },
-    'onboarding.get': {
-      args: z.tuple([]),
-      run: () => ({
-        needed:
-          !workspace.getAppState('onboarding-completed', false) &&
-          workspace.listProjects().length === 0 &&
-          (process.env.RAMU_FAKE_AGENT !== '1' || process.env.RAMU_E2E_ONBOARDING === '1'),
-      }),
+    // Kept for released apps; the first-run record answers them.
+    'onboarding.get': { args: z.tuple([]), run: async () => ({ needed: (await firstRun.view()).needed }) },
+    'onboarding.complete': { args: z.tuple([]), run: async () => void (await firstRun.finish()) },
+    'firstRun.get': { args: z.tuple([]), run: () => firstRun.view() },
+    'firstRun.mark': {
+      args: z.tuple([z.enum(FIRST_RUN_STEPS), z.boolean().optional()]),
+      run: (step: FirstRunStep, skipped?: boolean) => firstRun.mark(step, skipped),
     },
-    'onboarding.complete': {
-      args: z.tuple([]),
-      run: () => workspace.setAppState('onboarding-completed', true),
-    },
+    'firstRun.finish': { args: z.tuple([]), run: () => firstRun.finish() },
     'diagnostics.export': { args: z.tuple([]), run: () => diagnostics?.export() ?? '{}' },
     'diagnostics.clear': { args: z.tuple([]), run: () => diagnostics?.clear() },
     'diagnostics.nativeEvent': {

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { recommendedSets, isGeneratedModelSet } from '@ramu/shared/providers/modelDefaults'
 import type { AgentModel, ModelPreferences } from '@ramu/shared/types'
 import { activeProviders, providerChoice, withDefaultModel, withModelStep } from '../src/onboarding/defaultModel'
-import { STEP_KINDS, stepIndex } from '../src/onboarding/flow'
 
 const model = (id: string, efforts: AgentModel['efforts'], extra: Partial<AgentModel> = {}): AgentModel => ({
   provider: 'claude-code',
@@ -103,22 +102,5 @@ describe('onboarding default model', () => {
   it('saves nothing before a model is known', () => {
     const before = preferences()
     expect(withDefaultModel(before, { provider: 'codex', model: '', effort: null }, '')).toBe(before)
-  })
-})
-
-describe('onboarding steps', () => {
-  it('asks five things, choosing token use after the review and ending on what happens while the person is away', () => {
-    expect(STEP_KINDS).toEqual(['agents', 'tokens', 'review', 'access', 'away'])
-  })
-
-  it('resumes progress saved on a step of the longer setup at the step that took it over', () => {
-    expect(stepIndex('tokens')).toBe(1)
-    expect(stepIndex('review')).toBe(2)
-    expect(stepIndex('access')).toBe(3)
-    // The longer setup's model steps came right after signing in, and its last steps were about reach while away.
-    for (const old of ['mode', 'model:claude-code', 'effort:codex', 'limits']) expect(stepIndex(old)).toBe(1)
-    for (const old of ['identities', 'reach', 'usage', 'project']) expect(stepIndex(old)).toBe(4)
-    // A step this setup never had, or nothing usable, starts over rather than failing.
-    for (const old of ['unknown', 'brief', 'abilities', 'plugins', '', ':']) expect(stepIndex(old)).toBe(0)
   })
 })

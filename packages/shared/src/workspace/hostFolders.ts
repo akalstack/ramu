@@ -7,6 +7,13 @@ export interface HostFolder {
   repo?: boolean
 }
 
+/** A Git repository on the host and when it was last worked in, offered for adding during setup. */
+export interface RecentRepository {
+  name: string
+  path: string
+  modifiedAt: number
+}
+
 /** A clone of a wanted repository already on the host. `project` names the project it is in, or would join. */
 export interface FoundCheckout {
   path: string

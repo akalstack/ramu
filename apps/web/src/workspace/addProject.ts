@@ -135,5 +135,11 @@ export function useAddProject(host?: string, { stay = false }: { stay?: boolean 
       const dir = await pickHostFolder(target, { clone: repository, ...(cloneUrl ? { cloneUrl } : {}) })
       if (dir) await open([dir])
     })
-  return { add, addDropped, cloneProject, busy }
+  /** The host's own folder browser, which also clones from GitHub or a pasted address, for any host. */
+  const clone = () =>
+    guarded(async () => {
+      const dir = await pickHostFolder(target)
+      if (dir) await open([dir])
+    })
+  return { add, addDropped, cloneProject, clone, busy }
 }

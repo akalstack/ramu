@@ -176,6 +176,7 @@ function Navigator() {
           <Stack.Screen name="routine-edit" options={{ presentation: 'modal' }} />
           <Stack.Screen name="devices" options={{ presentation: 'modal' }} />
           <Stack.Screen name="folders" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="first-run" options={{ presentation: 'modal' }} />
           <Stack.Screen name="pair" options={{ presentation: 'modal' }} />
           <Stack.Screen name="welcome" options={{ presentation: 'fullScreenModal', headerShown: false }} />
           <Stack.Screen name="settings/index" />
