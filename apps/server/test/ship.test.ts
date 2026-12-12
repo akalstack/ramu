@@ -23,6 +23,7 @@ import { committedDeliverConfig, committedShipConfig, committedStackCommand } fr
 import { hasWork } from '../src/background/delivery'
 import { landBatch, revertLanding } from '../src/background/lander'
 import { findChecks, saveChecks } from '../src/background/checkSetup'
+import { resolveCheckoutWork } from '../src/background/checkoutWork'
 import type { LandResult } from '../src/background/delivery'
 import type { DeliveryEntry } from '@ramu/shared/ship'
 
@@ -56,6 +57,7 @@ vi.mock('../src/workspace/projectConfig', () => ({
 vi.mock('../src/background/delivery', () => ({ hasWork: vi.fn(), landOnMain: vi.fn() }))
 vi.mock('../src/background/lander', () => ({ landBatch: vi.fn(), revertLanding: vi.fn() }))
 vi.mock('../src/background/checkSetup', () => ({ findChecks: vi.fn(), saveChecks: vi.fn() }))
+vi.mock('../src/background/checkoutWork', () => ({ ownCheckoutCommits: vi.fn(), resolveCheckoutWork: vi.fn() }))
 
 /** The lander's answer for each thread's agent in a batch. */
 const batch = (results: Record<string, LandResult>) => new Map(Object.entries(results))
@@ -630,6 +632,45 @@ describe('delivering every finished thread', () => {
     ship.observeState('session', 'idle')
     await settle()
     expect(archived).toEqual(['task'])
+  })
+
+  describe('a thread in the project’s own checkout', () => {
+    beforeEach(() => {
+      vi.mocked(ws.listBindings).mockReturnValue([
+        { cwd: '/repo', repoId: 'repo', repoName: 'shop', mode: 'current' },
+      ] as ReturnType<Workspace['listBindings']>)
+      ship.setDelivery('project', { finishLine: 'main', options: { autoShip: true, push: true } })
+    })
+
+    it('lands the branch holding its commits after it switched the checkout back to main', async () => {
+      vi.mocked(currentBranch).mockResolvedValue('main')
+      vi.mocked(resolveCheckoutWork).mockResolvedValue({ kind: 'branch', branch: 'ramu/label' })
+      vi.mocked(landBatch).mockResolvedValue(batch({ session: landedAs('abcdef1234', { branch: 'ramu/label' }) }))
+      await ship.goalCompleted('session')
+      await settle()
+      expect(vi.mocked(landBatch).mock.calls[0]![0].branches).toEqual([
+        expect.objectContaining({ id: 'session', cwd: '/repo', ref: 'ramu/label' }),
+      ])
+      expect(texts().at(-1)).toContain('landed on main as abcdef1 (ramu/label merged in)')
+    })
+
+    it('says there is nothing to land when it made no commits, without claiming main’s tip', async () => {
+      vi.mocked(resolveCheckoutWork).mockResolvedValue({ kind: 'nothing' })
+      await ship.goalCompleted('session')
+      await settle()
+      expect(landBatch).not.toHaveBeenCalled()
+      expect(ship.landedWork('task')).toBeNull()
+      expect(texts().join('\n')).not.toContain('landed on main')
+    })
+
+    it('stops for a person when Ramu cannot tell which commits are its', async () => {
+      vi.mocked(resolveCheckoutWork).mockResolvedValue({ kind: 'unknown', reason: 'Ramu cannot tell.' })
+      await ship.goalCompleted('session')
+      await settle()
+      expect(landBatch).not.toHaveBeenCalled()
+      expect(ship.landedWork('task')).toBeNull()
+      expect(texts().at(-1)).toContain('Ramu could not land this thread’s work on main in shop: Ramu cannot tell.')
+    })
   })
 
   /** The delivery steps noted in the thread's transcript, by delivery. */

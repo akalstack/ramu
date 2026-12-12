@@ -246,7 +246,7 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           help: 'A new worktree gives each thread its own branch and files, so threads working at the same time never mix changes. Each draft can override this default.',
           words: 'checkout workspace worktree isolation default branch naming',
           options: [
-            { value: 'current', label: 'Project folder' },
+            { value: 'current', label: 'Current checkout' },
             { value: 'worktree', label: 'Separate worktree' },
           ],
         },

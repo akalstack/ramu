@@ -39,6 +39,11 @@ export interface BatchBranch {
   message: string
   /** Added to its merge commit's message, such as that the person let it land without its checks. */
   note?: string
+  /**
+   * The branch to land when it is not the one checked out at `cwd`, as for a thread in the project's own checkout
+   * that committed on a branch and switched back. The checkout and what it holds uncommitted are left alone.
+   */
+  ref?: string
 }
 
 /** A suite run on one candidate commit; `command` names what failed. */
@@ -327,6 +332,12 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
 
   /** Commits what a thread left, and names the branch it lands; a result when it cannot join the batch. */
   async function prepare(branch: BatchBranch, main: string | null): Promise<string | LandResult> {
+    if (branch.ref) {
+      if (!main) return { kind: 'blocked', reason: 'The repository has no main branch to land on.' }
+      if (!(await git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch.ref}`]).catch(() => '')).trim())
+        return { kind: 'blocked', reason: `The thread’s branch ${branch.ref} is gone.` }
+      return branch.ref
+    }
     const name = await currentBranch(branch.cwd)
     if (!name) return { kind: 'blocked', reason: 'The thread’s checkout is not on a branch.' }
     if (await operation(branch.cwd))
@@ -402,7 +413,11 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
     const candidate: Candidate = { oid: base, merged: [], conflicts: [], nothing: [], settledCount: 0 }
     const cwd = input.workdir
     for (const item of items) {
-      const head = await headOid(item.branch.cwd)
+      const head = item.branch.ref
+        ? (
+            await git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${item.branch.ref}`]).catch(() => '')
+          ).trim()
+        : await headOid(item.branch.cwd)
       if (!head || (await isAncestor(cwd, head, 'HEAD'))) {
         candidate.nothing.push(item.branch)
         continue

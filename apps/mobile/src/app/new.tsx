@@ -1377,7 +1377,7 @@ export default function NewChat() {
         <SheetGroup>
           {(
             [
-              ['current', 'Project folder', 'Work directly in the folders on disk.', HardDrive],
+              ['current', 'Current checkout', 'Work directly in the folders on disk.', HardDrive],
               ['worktree', 'Isolated worktrees', 'A new branch and worktree per repository.', GitBranch],
             ] as const
           ).map(([value, label, hint, icon]) => {
@@ -1416,7 +1416,7 @@ export default function NewChat() {
                 : (workspaceOptions?.defaultCheckoutMode ?? store.appPreferences[selected]?.defaultCheckoutMode) ===
                     'worktree'
                   ? say('Separate worktree')
-                  : say('Project folder')
+                  : say('Current checkout')
             }
             selected={!workspaceId && manualMode === null}
             onPress={() => {

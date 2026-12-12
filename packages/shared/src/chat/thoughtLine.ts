@@ -13,7 +13,7 @@ export function thoughtLine(text: string, live: boolean): string {
   return (
     blocks
       .slice(0, -1)
-      .map(replyPreview)
+      .map((block) => replyPreview(block))
       .findLast((line) => line.length > 0) ?? ''
   )
 }
@@ -23,7 +23,7 @@ export function thoughtEnding(text: string): string {
   return (
     text
       .split(/\n\s*\n/)
-      .map(replyPreview)
+      .map((block) => replyPreview(block))
       .findLast((line) => line.length > 0) ?? ''
   )
 }

@@ -8530,7 +8530,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'On the key rail. Long press to remove it.': 'Ada di rel tombol. Tekan lama untuk menghapusnya.',
   'Long press to add it to the key rail.': 'Tekan lama untuk menambahkannya ke rel tombol.',
   'Workspace · {0} repos': 'Workspace · {0} repo',
-  'Project folder': 'Folder proyek',
+  'Current checkout': 'Checkout saat ini',
   'Thread without a project': 'Thread tanpa proyek',
   'Hold, then drag to move the cursor, or lift to select text. Drag farther to repeat faster. Pinch to change the text size.':
     'Tahan, lalu seret untuk memindahkan kursor, atau angkat untuk memilih teks. Seret lebih jauh untuk mengulang lebih cepat. Cubit untuk mengubah ukuran teks.',
@@ -11870,4 +11870,5 @@ export const indonesian: Readonly<Record<string, string>> = {
   'its author': 'pembuatnya',
   'signed by {0}': 'ditandatangani oleh {0}',
   'A deploy failed': 'Sebuah deploy gagal',
+  'You: {0}': 'Kamu: {0}',
 }

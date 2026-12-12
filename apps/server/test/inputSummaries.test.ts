@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import type { AgentEvent, ChatGoal, Task } from '@ramu/shared/types'
+import { NO_PROJECT, type AgentEvent, type ChatGoal, type Task } from '@ramu/shared/types'
 import { inputSummary } from '@ramu/shared/chat/inputSummary'
 import { openDb, type Db } from '../src/db'
 import { SessionStore } from '../src/agent/sessionStore'
@@ -227,4 +227,45 @@ it("reads a working thread's current step from its main agent's newest tool call
   expect(store.currentStep('main', 'running')).toMatchObject({ detail: 'pnpm test' })
   expect(store.currentStep('main', 'starting')).toEqual({ label: 'Starting…' })
   expect(store.currentStep('elsewhere', 'running')).toEqual({ label: 'Working' })
+})
+
+it("sends a chat's latest message with the list, read from its newest messages alone, and none for a thread", async () => {
+  add('second', { kind: 'user', text: 'What changed?' } as AgentEvent)
+  add('second', { kind: 'text', text: 'I **fixed** the build [memory:abc123def].' } as AgentEvent)
+  add('second', { kind: 'text', text: 'helper notes', agentId: 'h' } as AgentEvent)
+  add('second', { kind: 'tool-use', toolUseId: 'a', name: 'Bash', summary: 'ls' } as AgentEvent)
+  expect(store.lastMessagePreview('second')).toEqual({ by: 'agent', text: 'I fixed the build.' })
+  expect(store.lastMessagePreview('elsewhere')).toBeNull()
+  const listed = [
+    { id: 't', title: 'Chat', projectId: NO_PROJECT, channel: { id: 'in-app', name: 'Chat', inApp: true } },
+    { id: 'other', title: 'Thread', projectId: 'p' },
+  ]
+  const dispatcher = createDispatcher({ userData: '/tmp/ramu-chat-preview', native: async () => null, send() {} }, {
+    workspace: {
+      getAppState: (_key: string, fallback: unknown) => fallback,
+      listTasks: () => listed,
+      threadBranches: async () => new Map(),
+    },
+    agents: {
+      helperSummaries: () => new Map(),
+      list: (task: string) => store.list(task),
+      listByTask: () => store.listByTask(),
+      providerUses: () => new Map(),
+      turnStartedAt: () => null,
+      currentStep: () => null,
+      lastMessagePreview: (id: string) => store.lastMessagePreview(id),
+      goalOf: () => null,
+      stoppedByPerson: () => false,
+    },
+  } as unknown as Services)
+  try {
+    const tasks = (await dispatcher.invoke('tasks.list', [])) as Task[]
+    expect(tasks.find((task) => task.id === 't')?.lastMessagePreview).toEqual({
+      by: 'agent',
+      text: 'I fixed the build.',
+    })
+    expect(tasks.find((task) => task.id === 'other')).not.toHaveProperty('lastMessagePreview')
+  } finally {
+    dispatcher.close()
+  }
 })

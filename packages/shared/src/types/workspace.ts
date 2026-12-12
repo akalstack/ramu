@@ -275,6 +275,11 @@ export interface Task {
    * list sets it; null when there is none (no project, a plain folder, detached).
    */
   branch?: string | null
+  /**
+   * A chat's latest message as one short line, for its row in the Chats section. Only the task list sets it, and only
+   * on chats; absent from older hosts and null before the first message.
+   */
+  lastMessagePreview?: import('../chat/lastMessagePreview').LastMessagePreview | null
 }
 
 /**

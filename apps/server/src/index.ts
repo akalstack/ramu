@@ -303,6 +303,7 @@ import { githubCheckouts } from './background/webhookSetup'
 import { WEBHOOK_PATH, WebhookReceiver, readWebhookBody } from './background/webhookReceiver'
 import { PullRequestWatchService } from './background/pullRequestWatches'
 import { ShipService, registerShipTools } from './background/ship'
+import { checkoutTurnEnded, checkoutTurnStarted } from './background/checkoutWork'
 import { removeDelivered } from './background/delivery'
 import { WorkSplits } from './background/workSplits'
 import { ChannelService } from './connectors/channels/service'
@@ -1001,6 +1002,16 @@ const agents = new AgentService(
       void externalTools.closeSession(sessionId)
     // Commands the turn said it waits on are held at its end (see CommandWakes); a stopped turn holds none.
     if (event.kind === 'state' && ['starting', 'running'].includes(event.state)) commandWakes.turnStarted(sessionId)
+    // The commits a thread makes in the project's own checkout, so Deliver lands them after the checkout moves on.
+    if (event.kind === 'state' && ['starting', 'running', 'idle', 'failed', 'stopped'].includes(event.state))
+      try {
+        const session = agents.get(sessionId)
+        if (!session.parentId)
+          void (['starting', 'running'].includes(event.state) ? checkoutTurnStarted : checkoutTurnEnded)(
+            workspace,
+            session.taskId,
+          )
+      } catch {}
     if (event.kind === 'state' && ['failed', 'stopped'].includes(event.state)) commandWakes.release(sessionId)
     // A turn that ended gives back the room its heavy calls held, except for background commands still running.
     if (event.kind === 'state' && event.state === 'idle')
