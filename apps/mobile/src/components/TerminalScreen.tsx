@@ -664,7 +664,7 @@ export function terminalTargets(store: ReturnType<typeof useStore>, computerId: 
       ctx: `project:${p.id.slice(p.id.indexOf(':') + 1)}`,
       kind: 'project',
       title: p.name,
-      subtitle: p.kind === 'workspace' ? say('Workspace · {0} repos', { 0: p.repos.length }) : say('Project folder'),
+      subtitle: p.kind === 'workspace' ? say('Workspace · {0} repos', { 0: p.repos.length }) : say('Current checkout'),
       project: true,
     }))
   const seen = new Set(targets.map((t) => t.ctx))

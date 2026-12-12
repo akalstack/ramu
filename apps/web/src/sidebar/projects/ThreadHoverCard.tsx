@@ -114,7 +114,7 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
   const worktree = task.mode === 'worktree'
   const list = places.data ?? []
   const place = [
-    worktree ? t('Worktree') : t('Project folder'),
+    worktree ? t('Worktree') : t('Current checkout'),
     // A worktree is usually named after its thread, whose title heads the card already.
     worktree && workspaceName !== task.title ? workspaceName : '',
     worktree && sharedWorkspace ? t('Shared workspace') : '',

@@ -2443,7 +2443,7 @@ for (const os of ['ios', 'android']) {
       '@ramu/shared/workspace/explorer': explorerScopes,
       '../runtime/useWorkspaces': { useWorkspaces: () => ({ rows: [{ id: 'w', projectId: 'p', name: 'Login' }] }) },
       '../runtime/store': { useStore: () => store },
-      '../i18n': { useT: () => ({ currentCheckout: 'Project folder', existingWorkspace: 'Existing workspace' }) },
+      '../i18n': { useT: () => ({ currentCheckout: 'Current checkout', existingWorkspace: 'Existing workspace' }) },
     })
     const render = () => hooks.render(() => Explorer())
     const list = find(render(), 'PageLegendList')

@@ -66,7 +66,7 @@ export function CheckoutSwitcher({ taskId, isolated, path }: { taskId: string; i
   const hostStorage = hostStorageFor(useHost().id)
   const ws = useWorkspace()
   const project = ws.projectOf(taskId)
-  const label = isolated ? t('Isolated worktree') : t('Project folder')
+  const label = isolated ? t('Isolated worktree') : t('Current checkout')
   const [query, setQuery] = useState('')
   // The project it was opened for, so deleting the open thread or the last worktree keeps the dialog and its list.
   const [managing, setManaging] = useState<Project | null>(null)
@@ -123,7 +123,7 @@ export function CheckoutSwitcher({ taskId, isolated, path }: { taskId: string; i
     ...(wanted
       ? []
       : ([
-          choice(projectCtx(project.id), t('Project folder')),
+          choice(projectCtx(project.id), t('Current checkout')),
           { key: 'separator', separator: true },
           { key: 'heading', heading: t('Worktrees · {0}', { 0: worktrees.length }) },
         ] satisfies MenuEntry[])),

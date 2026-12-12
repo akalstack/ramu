@@ -29,7 +29,7 @@ export function GitSettings({ draft, onChange, busy, onOpenModels }: DraftProps 
           label={t('Default workspace for new threads')}
           value={draft.defaultCheckoutMode}
           options={[
-            { value: 'current', label: t('Project folder') },
+            { value: 'current', label: t('Current checkout') },
             { value: 'worktree', label: t('Separate worktree') },
           ]}
           onChange={(value) =>

@@ -162,7 +162,7 @@ it('lists what the row leaves out as named facts, each label beside its value', 
   )
   expect(markup).toContain('<dt class="text-muted-foreground">Host</dt>')
   expect(markup).toMatch(/<dt[^>]*>Host<\/dt><dd[^>]*>Studio<\/dd>/)
-  expect(markup).toMatch(/<dt[^>]*>Where<\/dt><dd[^>]*>Project folder<\/dd>/)
+  expect(markup).toMatch(/<dt[^>]*>Where<\/dt><dd[^>]*>Current checkout<\/dd>/)
   expect(markup).toMatch(/<dt[^>]*>Branch<\/dt><dd[^>]*>Branch unavailable while offline<\/dd>/)
   expect(markup).toMatch(/<dt[^>]*>Agents<\/dt>/)
 })
