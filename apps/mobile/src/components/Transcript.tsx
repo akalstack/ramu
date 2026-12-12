@@ -2438,7 +2438,11 @@ type ToolItem = Extract<TranscriptItem, { kind: 'tool' }>
  * What a tool says: Ramu's own tools what they did (Saved memory “…”), file tools verb and file name, the rest as sent.
  * A failed file or untitled call says what it could not do ("Couldn’t run pnpm test").
  */
-function toolWords(item: ToolItem, language: Language, running: boolean): { verb: string; subject: string } {
+function toolWords(
+  item: ToolItem,
+  language: Language,
+  running: boolean,
+): { verb: string; subject: string; code?: string } {
   const failed = item.status === 'failed'
   if (item.ramu)
     return { verb: translate(language, running ? item.ramu.running : item.ramu.done), subject: item.ramu.subject ?? '' }
@@ -2448,8 +2452,10 @@ function toolWords(item: ToolItem, language: Language, running: boolean): { verb
     return {
       verb: say(toolVerb(item.verb, running, failed)),
       subject: `${item.file.name}${item.file.others ? ` ${say('+{count} more', { count: item.file.others })}` : ''}`,
+      code: item.file.name,
     }
-  return toolRowWords(item.source, item.source.kind, running, say, failed)
+  const words = toolRowWords(item.source, item.source.kind, running, say, failed)
+  return { verb: words.verb, subject: words.subject, ...(words.code ? { code: words.subject } : {}) }
 }
 
 /** `live`: the newest group of a running turn, so its headline names the latest call, as the desktop's does. */
@@ -2729,6 +2735,7 @@ function ToolRow({
     running,
     ended: !running,
     movable,
+    code: words.code,
   })
   return (
     // A failed call carries the failed tone down its leading edge, so it stands out in a column of quiet rows.
@@ -2756,10 +2763,12 @@ function ToolRow({
           {/* The call's own mark, running or done, as on the desktop: only its words shimmer while it runs. A failed one
             wears the failed glyph, as a thread or a check does. */}
           <WorkRowIcon icon={model.icon} color={c.text2} failedLabel={say('Failed')} />
-          {/* One line in the chat's own sans and one quiet colour, as the desktop's tool rows read: the verb, then what it
-            ran or touched, cut at the end. Only code and output blocks are monospace. */}
+          {/* One line in one quiet colour, as the desktop's tool rows read: the verb in the chat's sans, then what it ran
+            or touched in the code face, cut at the end. */}
           <View accessible accessibilityLabel={title} style={{ flex: 1, minWidth: 0 }}>
-            <ActivityText active={model.shimmer}>{model.title}</ActivityText>
+            <ActivityText active={model.shimmer} code={model.code}>
+              {model.title}
+            </ActivityText>
           </View>
           {item.file?.added || item.file?.removed ? (
             <T size={font.caption} mono>

@@ -2,6 +2,7 @@ import type { AgentToolKind } from '../types'
 import { KIND_LABEL, KIND_VERB, toolKind } from './agentTools'
 import { mcpToolWords } from './mcpToolWords'
 import { toolVerb } from './toolStatus'
+import { rowSubjectIsCode } from './workRow'
 
 /** One call in a group, as the summary needs it; each app fills this from its own rows. */
 export interface SummaryTool {
@@ -319,6 +320,7 @@ function fallbackWords(
  * One tool call's row, the same on the desktop and the phone, for a call that is neither a file tool nor one of Ramu's
  * own: the provider's title alone when it gave one, otherwise a verb (in the present while it runs, as what it could
  * not do once it failed) and what it acted on, as "Searched renew(", "Running pnpm test" or "Couldn’t run pnpm test".
+ * `code` marks a subject that is what the machine was given, which the row sets in monospace.
  */
 export function toolRowWords(
   tool: { name: string; title?: string; summary: string },
@@ -326,13 +328,14 @@ export function toolRowWords(
   running: boolean,
   say: Say,
   failed = false,
-): { verb: string; subject: string } {
+): { verb: string; subject: string; code?: boolean } {
   const title = tool.title?.trim()
   if (title) return { verb: '', subject: title }
   return (
     fallbackWords(tool, running, say) ?? {
       verb: say(toolVerb(toolRowVerb(tool.name, kind), running, failed)),
       subject: tool.summary,
+      ...(rowSubjectIsCode(tool.name, kind) ? { code: true } : {}),
     }
   )
 }

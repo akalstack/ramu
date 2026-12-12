@@ -3,7 +3,8 @@ import { Pressable, ScrollView, Text, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import { Check, Copy, Play } from '../icons'
 import { codeBlockLabel, dedentCode } from '@ramu/shared/workspace/codeLanguage'
-import { font, radius, space, useTheme } from '../theme'
+import { PROSE } from '@ramu/shared/prose'
+import { TEXT_SCALE, font, radius, space, useTheme } from '../theme'
 import { grammarFor, highlightLines, type Token } from '../runtime/highlight'
 import { Button, tap } from './ui'
 import { FileIcon } from './FileIcon'
@@ -129,8 +130,21 @@ const COLLAPSED_LINES = 14
  * A fenced code block in chat output: a header naming the file, a lone path or the language with its file icon, a copy
  * button that says what it did, and the code without the indentation it inherited from a list.
  */
-export function CodeBlock({ source: raw, hint }: { source: string; hint?: string }) {
-  const { c } = useTheme()
+export function CodeBlock({
+  source: raw,
+  hint,
+  size,
+  lineHeight,
+}: {
+  source: string
+  hint?: string
+  /** The reply's code size and line height (`proseMetrics`), so the block follows the in-app text size with the text. */
+  size?: number
+  lineHeight?: number
+}) {
+  const { c, textSize } = useTheme()
+  const codeSize = size ?? Math.round(font.control * TEXT_SCALE[textSize])
+  const codeLineHeight = lineHeight ?? Math.round(codeSize * PROSE.reply.codeLeading)
   const say = useSay()
   const [copied, setCopied] = useState(false)
   useEffect(() => {
@@ -157,7 +171,7 @@ export function CodeBlock({ source: raw, hint }: { source: string; hint?: string
     void Clipboard.setStringAsync(source).then(() => setCopied(true))
   }
   const code = (
-    <Text selectable style={{ fontFamily: font.mono, fontSize: font.control, lineHeight: 20, color: c.text }}>
+    <Text selectable style={{ fontFamily: font.mono, fontSize: codeSize, lineHeight: codeLineHeight, color: c.text }}>
       {lines
         ? lines.map((line, index) => (
             <Text key={index}>

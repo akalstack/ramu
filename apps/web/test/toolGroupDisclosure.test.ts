@@ -265,7 +265,8 @@ it('marks a failed call with the failed glyph, a failed edge and words that say 
       active: false,
     }),
   )
-  expect(html).toContain('Couldn’t run pnpm test')
+  // The verb reads in the row's sans and the command in the code face.
+  expect(html).toMatch(/Couldn’t run <span class="tool-code [^"]*font-mono[^"]*">pnpm test<\/span>/)
   expect(html).not.toContain('Ran pnpm test')
   expect(html).toContain('data-failed="true"')
   expect(html).toContain('before:bg-bad')

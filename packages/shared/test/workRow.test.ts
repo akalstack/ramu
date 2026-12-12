@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { thoughtWorkRow } from '../src/chat/thoughtLine'
-import { mergeThoughts, toolWorkRow, workRowIcon } from '../src/chat/workRow'
+import { mergeThoughts, toolWorkRow, workRowIcon, workRowParts } from '../src/chat/workRow'
 
 const say = (label: string) => label
 
@@ -69,4 +69,12 @@ it('merges thoughts back to back into the first, and leaves everything else in p
   expect(merged).toEqual([{ id: 'a', thought: 'One.\n\nTwo.' }, { id: 'tool' }, { id: 'c', thought: 'Three.' }])
   // A thought alone keeps its identity.
   expect(merged[2]).toBe(items[3])
+})
+
+it('cuts a row around its code so only the command or path is monospace', () => {
+  expect(workRowParts('Ran pnpm test', 'pnpm test')).toEqual({ before: 'Ran ', code: 'pnpm test', after: '' })
+  expect(workRowParts('Read a.ts +2 more', 'a.ts')).toEqual({ before: 'Read ', code: 'a.ts', after: ' +2 more' })
+  expect(workRowParts('Run the tests', undefined)).toBeNull()
+  expect(workRowParts('Run the tests', 'pnpm test')).toBeNull()
+  expect(toolWorkRow({ name: 'Bash', kind: 'execute', title: 'Ran ls', code: 'ls' }).code).toBe('ls')
 })

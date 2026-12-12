@@ -174,6 +174,7 @@ describe('toolRowWords', () => {
     expect(toolRowWords({ name: 'fs_remove', summary: 'old.log' }, 'delete', false, say)).toEqual({
       verb: 'Deleted',
       subject: 'old.log',
+      code: true,
     })
   })
 
@@ -181,10 +182,21 @@ describe('toolRowWords', () => {
     expect(toolRowWords({ name: 'Bash', summary: 'pnpm test' }, 'execute', false, say, true)).toEqual({
       verb: 'Couldn’t run',
       subject: 'pnpm test',
+      code: true,
     })
     expect(
       toolRowWords({ name: 'Bash', title: 'Run checks', summary: 'pnpm test' }, 'execute', false, say, true),
     ).toEqual({ verb: '', subject: 'Run checks' })
+  })
+
+  it('marks a command, path or pattern as code, but not a web search’s words or a provider title', () => {
+    expect(toolRowWords({ name: 'Bash', summary: 'pnpm test' }, 'execute', false, say).code).toBe(true)
+    expect(toolRowWords({ name: 'Grep', summary: 'renew(' }, 'search', false, say).code).toBe(true)
+    expect(toolRowWords({ name: 'WebSearch', summary: 'expo fonts' }, 'search', false, say).code).toBeUndefined()
+    expect(toolRowWords({ name: 'Bash', title: 'Run checks', summary: 'pnpm test' }, 'execute', false, say).code).toBe(
+      undefined,
+    )
+    expect(toolRowWords({ name: 'mcp__jira__addWorklog', summary: 'A-1' }, 'other', false, say).code).toBeUndefined()
   })
 
   it('says what a tool search looked for, and names a tool whose summary is only its input', () => {

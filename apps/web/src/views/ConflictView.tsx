@@ -68,7 +68,7 @@ function Side({
       <pre
         className={cn(
           // A long side scrolls in place, so the other side and the buttons stay in reach.
-          'm-0 max-h-[420px] min-h-6 overflow-auto px-2 py-1 font-mono text-[length:var(--font-code,12px)] leading-[1.5] whitespace-pre',
+          'm-0 max-h-[420px] min-h-6 overflow-auto px-2 py-1 font-mono text-[length:var(--font-code)] leading-[1.5] whitespace-pre',
           tone === 'current' ? 'bg-ok/10' : tone === 'incoming' ? 'bg-brand/10' : 'bg-fill',
         )}
       >
@@ -261,7 +261,7 @@ export function ConflictView({ taskId, view, binding }: { taskId: string; view: 
                 </Button>
               </div>
               {context.length > 0 && (
-                <pre className="m-0 overflow-x-auto px-2 py-1 font-mono text-[length:var(--font-code,12px)] leading-[1.5] whitespace-pre text-muted-foreground">
+                <pre className="m-0 overflow-x-auto px-2 py-1 font-mono text-[length:var(--font-code)] leading-[1.5] whitespace-pre text-muted-foreground">
                   {context.join('\n')}
                 </pre>
               )}
