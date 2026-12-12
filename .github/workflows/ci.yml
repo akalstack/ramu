@@ -25,7 +25,15 @@ jobs:
           node-version-file: .node-version
       - uses: pnpm/action-setup@v6
       - name: Install ripgrep
-        run: if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update && sudo apt-get install -y ripgrep; else brew install ripgrep; fi
+        # Homebrew on the Intel macOS runner can hang for the whole job, so macOS takes ripgrep's own checked release.
+        timeout-minutes: 10
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update && sudo apt-get install -y ripgrep; exit 0; fi
+          if [ "$(uname -m)" = arm64 ]; then arch=aarch64 sum=24ad76777745fbff131c8fbc466742b011f925bfa4fffa2ded6def23b5b937be; else arch=x86_64 sum=fc87e78f7cb3fea12d69072e7ef3b21509754717b746368fd40d88963630e2b3; fi
+          name="ripgrep-14.1.1-$arch-apple-darwin"
+          cd "$RUNNER_TEMP" && curl -fsSL --retry 3 -O "https://github.com/BurntSushi/ripgrep/releases/download/14.1.1/$name.tar.gz"
+          echo "$sum  $name.tar.gz" | shasum -a 256 -c - && tar xzf "$name.tar.gz"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
       # The npm package (npx @akalstack/ramu) stages from that build; a dependency the bundle imports but no package
