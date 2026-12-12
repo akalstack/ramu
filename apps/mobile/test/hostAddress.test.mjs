@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import ts from 'typescript'
 import { learnedRoutes } from '@ramu/shared/hostProof'
 import { hostOfUrl, networkName, routeSpeed } from '@ramu/shared/networkLabel'
+import { routeRefused } from '../src/runtime/hostRoutes.ts'
 const require = createRequire(import.meta.url)
 const computer = {
   id: 'mac',
@@ -19,6 +20,7 @@ const copy = {
   nearbyChecking: 'Checking…',
   nearbyUseAddress: 'Use this address for {0}',
   nearbyUnreachable: 'Could not reach this host.',
+  nearbyRefused: 'Plain http outside your network.',
   nearbyMismatch: 'That is not {0}.',
   nearbyUnsupported: 'Pair {0} again.',
 }
@@ -67,6 +69,7 @@ function harness(os, reviewAddress, host = computer) {
     '@ramu/shared/hostProof': { learnedRoutes },
     '@ramu/shared/networkLabel': { hostOfUrl, networkName, routeSpeed },
     '../icons': { Check: 'Check' },
+    '../runtime/hostRoutes': { routeRefused },
     '../runtime/store': {
       useStore: () => ({
         reviewAddress,
@@ -230,5 +233,30 @@ test('a typed local address for a host on Ramu Link switches without asking or p
   assert.equal(h.alerts.length, 0)
   assert.deepEqual(calls[0].slice(0, 2), [linked.id, 'http://192.168.1.3:7788'])
   assert.equal(calls[0].length, 3)
+  h.dispose()
+})
+
+test('a host on Ramu Link offers its local network and VPN, not a plain http address over the internet', () => {
+  const linked = {
+    ...computer,
+    address: 'https://ramu-abc.akalstack.com',
+    routes: ['http://192.168.1.3:7788', 'http://203.0.113.9:7788', 'http://100.99.224.30:7788'],
+  }
+  const h = harness('ios', async () => 'moved', linked)
+  const offered = nodes(h.render())
+    .filter((node) => node.type === 'T' && node.props.mono)
+    .map((node) => node.props.children)
+  assert.deepEqual(offered, ['192.168.1.3', '100.99.224.30', 'ramu-abc.akalstack.com'])
+  h.dispose()
+})
+
+test('a typed address the phone refuses says why instead of calling it unreachable', async () => {
+  const linked = { ...computer, address: 'https://ramu-abc.akalstack.com', routes: [] }
+  const h = harness('ios', async () => 'refused', linked)
+  find(h.render(), 'TextField').props.onChangeText('http://203.0.113.9:7788')
+  find(h.render(), 'Button').props.onPress()
+  await settle()
+  assert.equal(find(h.render(), 'ActionError').props.children, copy.nearbyRefused)
+  assert.equal(h.closed, 0)
   h.dispose()
 })

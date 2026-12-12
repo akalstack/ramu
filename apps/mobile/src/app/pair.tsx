@@ -28,7 +28,7 @@ import { animateLayout } from '../components/Motion'
 import { fill, useSay, useT } from '../i18n'
 import { reviewSelection } from '@ramu/shared/discovery/tracker'
 import { useNearbyHosts } from '../runtime/nearby'
-import type { ReviewAddressResult } from '@ramu/shared/api'
+import type { ReviewRouteResult } from '../runtime/hostRoutes'
 import {
   availableMethods,
   browsingActive,
@@ -70,7 +70,7 @@ export default function Pair() {
   const [asking, setAsking] = useState<{ host: string; code: string | null } | null>(null)
   const askAbort = useRef<AbortController | null>(null)
   useEffect(() => () => askAbort.current?.abort(), [])
-  const [moved, setMoved] = useState<ReviewAddressResult | 'checking' | null>(null)
+  const [moved, setMoved] = useState<ReviewRouteResult | 'checking' | null>(null)
   const params = useLocalSearchParams<{
     url?: string
     code?: string
@@ -443,9 +443,11 @@ export default function Pair() {
                             ? fill(t.nearbyUnsupported, savedHost.name)
                             : moved === 'unreachable'
                               ? t.nearbyUnreachable
-                              : newAddress
-                                ? fill(t.nearbyNewAddress, savedHost.name)
-                                : fill(t.nearbyAlready, savedHost.name)}
+                              : moved === 'refused'
+                                ? t.nearbyRefused
+                                : newAddress
+                                  ? fill(t.nearbyNewAddress, savedHost.name)
+                                  : fill(t.nearbyAlready, savedHost.name)}
                     </T>
                   ) : null}
                   <GlassButton

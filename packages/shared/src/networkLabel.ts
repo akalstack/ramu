@@ -3,7 +3,9 @@ export const VIRTUAL_INTERFACE = /^(bridge|docker|br-|veth|vmnet|vboxnet|virbr|a
 const VPN_INTERFACE = /^(utun|tun|tap|wg|wt|tailscale|zt|nordlynx|netbird)/i
 const MESH_ADDRESS = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|^fd7a:115c:a1e0:/i
 const LOOPBACK_ADDRESS = /^(localhost|127(\.\d+){3}|::1)$/
-const PRIVATE_ADDRESS = /^10\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^f[cd]/i
+const PRIVATE_ADDRESS = /^10\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^169\.254\.|^f[cd]/i
+// A name such as `10.example.com` or `fd.example.com` begins like a private address without being one.
+const ADDRESS_LITERAL = /^\d+(\.\d+){3}$|:/
 
 export const hostOfUrl = (url: string): string => {
   try {
@@ -61,8 +63,9 @@ export function routeName(url: string | null, ssh?: string): 'LAN' | 'VPN' | 'SS
   if (!url) return null
   const host = hostOfUrl(url).toLowerCase()
   if (LOOPBACK_ADDRESS.test(host)) return null
-  if (MESH_ADDRESS.test(host) || host.endsWith('.ts.net')) return 'VPN'
-  if (PRIVATE_ADDRESS.test(host) || host.endsWith('.local') || /^fe80:/i.test(host)) return 'LAN'
+  const literal = ADDRESS_LITERAL.test(host)
+  if ((literal && MESH_ADDRESS.test(host)) || host.endsWith('.ts.net')) return 'VPN'
+  if ((literal && PRIVATE_ADDRESS.test(host)) || host.endsWith('.local') || /^fe80:/i.test(host)) return 'LAN'
   return 'Internet'
 }
 
@@ -101,28 +104,28 @@ export function sendsTokenInClear(url: string): boolean {
 }
 
 /**
- * Whether a host's token may travel over plain http: only when it was paired that way, so a token paired over https,
- * this device or a VPN keeps to encrypted routes. `pairedPlain` is what pairing recorded; a host saved before that was
- * recorded counts as paired over the address it uses.
+ * Whether a device token sent to `url` would cross the internet in clear: plain http to anything but this device, the
+ * host's local network or a VPN. No device moves to such a route on its own.
  */
-export function plainAllowed(url: string, pairedPlain: boolean | undefined): boolean {
-  return pairedPlain ?? sendsTokenInClear(url)
+export function plainOverInternet(url: string): boolean {
+  return sendsTokenInClear(url) && routeName(url) !== 'LAN'
 }
 
 /**
- * The faster routes a device may move to on its own, fastest first, with plain http only when `plain` (`plainAllowed`).
- * Without it, a plain route the person picked by hand gives way to the fastest encrypted one.
+ * The routes a device may move to on its own, fastest first: the faster ones, the host's plain local network included,
+ * since the host proves its identity on a route before a device uses it. From plain http over the internet, any other
+ * route that is not.
  */
-export function upgradeRoutes(current: string, routes: string[], plain: boolean): string[] {
-  if (!plain && sendsTokenInClear(current))
-    return bySpeed(routes.filter((route) => route !== current && !sendsTokenInClear(route)))
-  return fasterRoutes(current, routes).filter((route) => plain || !sendsTokenInClear(route))
+export function upgradeRoutes(current: string, routes: string[]): string[] {
+  if (plainOverInternet(current))
+    return bySpeed(routes.filter((route) => route !== current && !plainOverInternet(route)))
+  return fasterRoutes(current, routes)
 }
 
 /**
- * The routes a device falls back to on its own when the one it uses stops answering, in the order given: encrypted
- * ones, and the plain local network only when `plain` (`plainAllowed`).
+ * The routes a device falls back to on its own when the one it uses stops answering, in the order given: all but
+ * plain http over the internet.
  */
-export function fallbackRoutes(routes: string[], plain: boolean): string[] {
-  return routes.filter((route) => routeEncrypted(route) || (plain && routeName(route) === 'LAN'))
+export function fallbackRoutes(routes: string[]): string[] {
+  return routes.filter((route) => !plainOverInternet(route))
 }

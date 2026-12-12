@@ -4,8 +4,8 @@ import { Pressable, View } from 'react-native'
 import { Check } from '../icons'
 import { learnedRoutes } from '@ramu/shared/hostProof'
 import { hostOfUrl, networkName, routeSpeed } from '@ramu/shared/networkLabel'
-import type { ReviewAddressResult } from '@ramu/shared/api'
 import type { Computer } from '../runtime/types'
+import { routeRefused, type ReviewRouteResult } from '../runtime/hostRoutes'
 import { useStore } from '../runtime/store'
 import { useSay, useT, fill } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
@@ -29,8 +29,9 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
       pending.current?.abort()
     }
   }, [])
-  const messages: Partial<Record<ReviewAddressResult, string>> = {
+  const messages: Partial<Record<ReviewRouteResult, string>> = {
     unreachable: t.nearbyUnreachable,
+    refused: t.nearbyRefused,
     mismatch: fill(t.nearbyMismatch, computer.name),
     unsupported: fill(t.nearbyUnsupported, computer.name),
   }
@@ -56,9 +57,10 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
     }
   }
   const automatic = computer.routeMode !== 'manual'
-  const routes = learnedRoutes([computer.address, ...(computer.routes ?? [])]).sort(
-    (a, b) => routeSpeed(a) - routeSpeed(b),
-  )
+  // An address the switch would refuse is not offered.
+  const routes = learnedRoutes([computer.address, ...(computer.routes ?? [])])
+    .filter((route) => !routeRefused(computer.address, route))
+    .sort((a, b) => routeSpeed(a) - routeSpeed(b))
   return (
     <Sheet
       open

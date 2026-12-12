@@ -1,5 +1,6 @@
 import { verifyHost, learnedRoutes, type HostVerification } from '@ramu/shared/hostProof'
-import { fallbackRoutes, routeSpeed } from '@ramu/shared/networkLabel'
+import type { ReviewAddressResult } from '@ramu/shared/api'
+import { fallbackRoutes, plainOverInternet, routeSpeed } from '@ramu/shared/networkLabel'
 
 /** Expo keeps the same Wi-Fi state when moving between access points; include the assigned IP in the change key. */
 export function networkIdentityKey(
@@ -36,14 +37,23 @@ export function developmentHostRoute(address: string, bundleUrl?: string): strin
   }
 }
 
+/**
+ * A host saved at an https address is not moved to plain http over the internet, by hand or on its own: its token
+ * would cross the internet in clear. Its plain local-network and VPN addresses are fine once the host proves itself.
+ */
+export function routeRefused(saved: string, candidate: string): boolean {
+  return saved.startsWith('https:') && plainOverInternet(candidate)
+}
+
+/** What reviewing a new address for a saved host found; `refused` is an address `routeRefused` rules out. */
+export type ReviewRouteResult = ReviewAddressResult | 'refused'
+
 /** No credential goes to a candidate until its challenge response proves the paired host's identity. */
 export async function findHostRoute(input: {
   address: string
   routes: string[]
   /** Direct discovery also checks the saved address itself. */
   includeCurrent?: boolean
-  /** Candidates were already filtered by Automatic's encrypted/local-route preference. */
-  allowDowngrade?: boolean
   /** Wait briefly for a preferred route instead of letting a faster LAN reply hide it. */
   prefer?: (address: string) => boolean
   /**
@@ -64,7 +74,7 @@ export async function findHostRoute(input: {
         !url.username &&
         !url.password &&
         (input.includeCurrent || address !== input.address) &&
-        (input.allowDowngrade || !(input.address.startsWith('https:') && url.protocol === 'http:'))
+        !routeRefused(input.address, address)
       )
     } catch {
       return false
@@ -119,12 +129,11 @@ export { verifyHost }
 
 /**
  * Keep a working saved/manual choice. When it fails, try the others by the Automatic order: the fastest route that
- * answers, the local network, then a VPN, then Ramu Link, with plain HTTP limited to local-network routes of a host
- * paired that way (`plain`, from `plainAllowed`). `forgotten` means no route proved itself and the saved address, the
- * last one that did, says it no longer has this device paired.
+ * answers, the local network, then a VPN, then Ramu Link, never plain HTTP over the internet. `forgotten` means no
+ * route proved itself and the saved address, the last one that did, says it no longer has this device paired.
  */
 export async function chooseHostRoute(
-  input: Parameters<typeof findHostRoute>[0] & { plain: boolean },
+  input: Parameters<typeof findHostRoute>[0],
 ): Promise<Awaited<ReturnType<typeof findHostRoute>> | 'forgotten'> {
   let learned: string[] = []
   let expectedHost: string | undefined
@@ -144,9 +153,8 @@ export async function chooseHostRoute(
   if (current || input.signal.aborted) return current
   const other = await findHostRoute({
     ...input,
-    routes: fallbackRoutes(learnedRoutes([...input.routes, ...learned]), input.plain),
+    routes: fallbackRoutes(learnedRoutes([...input.routes, ...learned])),
     includeCurrent: false,
-    allowDowngrade: true,
     rank: routeSpeed,
     verify,
   })

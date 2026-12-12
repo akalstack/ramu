@@ -584,21 +584,12 @@ it('moves a host paired over https to the plain local network when the person pi
     deviceId: 'dev2',
     hostId: HOST,
   })
-  expect(servers.get(secure.id)?.plainLan).toBe(false)
   answeringAs(HOST, 'tok', ['http://10.0.0.5:7788', 'http://100.99.1.2:7788'])
   expect(await registry.reviewAddress(secure.id, 'http://100.99.1.2:7788')).toBe('moved')
   expect(servers.get(secure.id)?.routeMode).toBeUndefined()
   expect(await registry.reviewAddress(secure.id, 'http://10.0.0.5:7788', true)).toBe('moved')
-  // The pick is kept; it does not make the token one that may travel over plain http on its own.
-  expect(servers.get(secure.id)).toMatchObject({ url: 'http://10.0.0.5:7788', routeMode: 'manual', plainLan: false })
+  expect(servers.get(secure.id)).toMatchObject({ url: 'http://10.0.0.5:7788', routeMode: 'manual' })
   vi.unstubAllGlobals()
-})
-
-it('records at pairing whether the token was issued over plain http', async () => {
-  const { servers } = setup()
-  expect((await servers.add('http://192.168.1.9:7788', 'Lan', 'tok')).plainLan).toBe(true)
-  expect((await servers.add('https://studio.example', 'Secure', 'tok')).plainLan).toBe(false)
-  expect((await servers.add('http://100.99.1.2:7788', 'Vpn', 'tok')).plainLan).toBe(false)
 })
 
 it('moves a host paired over plain http to its local network on its own', async () => {
@@ -617,23 +608,24 @@ it('moves a host paired over plain http to its local network on its own', async 
   vi.unstubAllGlobals()
 })
 
-it('never moves a host paired over https to the plain local network on its own', async () => {
+it('moves a host paired over https to its plain local network on its own, never to plain http over the internet', async () => {
   const { servers, streams, registry } = setup()
   const lan = 'http://192.168.1.9:7788'
+  const internet = 'http://203.0.113.9:7788'
   const link = 'https://studio.link.ramu.app'
   const saved = await servers.add(link, 'Studio', 'tok', Date.now(), undefined, { deviceId: 'dev1', hostId: HOST })
-  servers.setRoutes(saved.id, [lan])
-  const seen = answeringAs(HOST, 'tok', [lan])
+  servers.setRoutes(saved.id, [internet, lan])
+  const seen = answeringAs(HOST, 'tok', [internet, lan])
   registry.start()
   streams.get(link)!('background:connection', { connected: true })
   await vi.advanceTimersByTimeAsync(0)
-  expect(servers.get(saved.id)?.url).toBe(link)
-  expect(seen.some((url) => url.startsWith(lan))).toBe(false)
+  expect(servers.get(saved.id)?.url).toBe(lan)
+  expect(seen.some((url) => url.startsWith(internet))).toBe(false)
   registry.stop()
   vi.unstubAllGlobals()
 })
 
-it('takes a host paired over https off a plain route picked by hand once it routes on its own again', async () => {
+it('keeps a host on the plain local network picked by hand once it routes on its own again', async () => {
   const { servers, streams, registry } = setup()
   const lan = 'http://192.168.1.9:7788'
   const vpn = 'http://100.99.1.2:7788'
@@ -647,7 +639,7 @@ it('takes a host paired over https off a plain route picked by hand once it rout
   streams.get(lan)!('background:connection', { connected: true })
   registry.update(saved.id, { routeMode: 'auto' })
   await vi.advanceTimersByTimeAsync(0)
-  expect(servers.get(saved.id)?.url).toBe(vpn)
+  expect(servers.get(saved.id)?.url).toBe(lan)
   registry.stop()
   vi.unstubAllGlobals()
 })
