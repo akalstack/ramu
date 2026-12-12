@@ -550,11 +550,12 @@ it('offers Later for everything except what an agent is stopped on until the per
 })
 
 it('says which thread keeps an overloaded host busy, and a Later holds only while that thread stays the busiest', () => {
-  const overload = {
+  const thread = {
     taskId: 't9',
     cpu: 640,
     items: [{ kind: 'command' as const, id: 'c', name: 'vite', pid: 1, rssBytes: 1, cpu: 640 }],
   }
+  const overload = { kind: 'thread' as const, ramu: 90, apps: [], thread }
   const overloaded = [{ computerId: 'a', overload, title: 'Build the site' }]
   const model = buildNeedsYou({ chats: [], overloaded, now: 0 })
   expect(model.needsYou).toBe(1)
@@ -567,8 +568,12 @@ it('says which thread keeps an overloaded host busy, and a Later holds only whil
   // Put away for this thread, it stays away; another thread slowing the host asks again.
   const later = (_host: string, key: string, fingerprint: string) => key === 'processor' && fingerprint === 't9'
   expect(buildNeedsYou({ chats: [], overloaded, later, now: 0 }).overloaded).toEqual([])
-  const other = [{ computerId: 'a', overload: { ...overload, taskId: 't2' }, title: '' }]
+  const other = [{ computerId: 'a', overload: { ...overload, thread: { ...thread, taskId: 't2' } }, title: '' }]
   expect(buildNeedsYou({ chats: [], overloaded: other, later, now: 0 }).overloaded).toHaveLength(1)
+  // Other apps keeping the host busy is a different cause from a thread doing it, and has its own Later.
+  const apps = [{ computerId: 'a', overload: { kind: 'apps' as const, ramu: 10, apps: ['VMware Fusion'] }, title: '' }]
+  const [appsRow] = briefRows(buildNeedsYou({ chats: [], overloaded: apps, later, now: 0 }))
+  expect(briefRowLater(appsRow!)).toEqual({ key: 'processor', fingerprint: 'apps' })
   // An unreachable host's reading is not current.
   expect(buildNeedsYou({ chats: [], overloaded, online: () => false, now: 0 }).overloaded).toEqual([])
 })

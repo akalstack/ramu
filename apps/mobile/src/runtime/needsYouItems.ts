@@ -11,7 +11,7 @@ import {
   type QuietSnapshot,
 } from '@ramu/shared/goneQuiet'
 import type { LearningSnapshot } from '@ramu/shared/types'
-import type { HostResources } from '@ramu/shared/resources'
+import { hostCpuCause, type HostResources } from '@ramu/shared/resources'
 import {
   briefRowHost,
   buildNeedsYou,
@@ -85,7 +85,7 @@ export function needsYouModel(input: {
       return low ? [{ computerId: c.id, low }] : []
     }),
     overloaded: computers.flatMap((c) => {
-      const overload = input.work(c.id)?.resources?.overloaded
+      const overload = hostCpuCause(input.work(c.id)?.resources)
       // The phone names the thread from its own list where it shows the row.
       return overload ? [{ computerId: c.id, overload, title: '' }] : []
     }),

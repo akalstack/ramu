@@ -446,6 +446,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} is low on memory': 'Memori {0} hampir habis',
   '{0} is overloaded': '{0} kelebihan beban',
   '{0} is using the most CPU': '{0} memakai CPU paling banyak',
+  'Other apps are using most of the CPU ({0})': 'Aplikasi lain memakai sebagian besar CPU ({0})',
+  'Other apps are using most of the CPU': 'Aplikasi lain memakai sebagian besar CPU',
+  'Ramu uses {0}% of the CPU in use, other apps {1}% ({2})':
+    'Ramu memakai {0}% dari CPU yang terpakai, aplikasi lain {1}% ({2})',
+  'Ramu uses {0}% of the CPU in use, other apps {1}%': 'Ramu memakai {0}% dari CPU yang terpakai, aplikasi lain {1}%',
   'A thread': 'Sebuah thread',
   '{0} idle threads use {1} GB': '{0} thread idle memakai {1} GB',
   '{0} need you': '{0} perlu tindakanmu',

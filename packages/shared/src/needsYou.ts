@@ -2,7 +2,7 @@ import type { ChatGoal, LearningJob, TaskPullRequest, TaskStatus, ThreadInputSum
 import { waitingReviews } from '@ramu/shared/learningReviews'
 import { pullRequestNeedsReviewer, stageNeedsYou } from '@ramu/shared/pullRequests'
 import { goalClosed, goalContinues } from '@ramu/shared/chat/goalHold'
-import type { HostOverload, LowMemory } from './resources'
+import type { CpuCause, LowMemory } from './resources'
 import type { LowDisk } from './storage'
 import type { GoneQuietItem, NotUrgentClass, NotUrgentTarget } from './goneQuiet'
 import { laterKey } from '@ramu/shared/needsYouLater'
@@ -301,7 +301,7 @@ export function buildNeedsYou(input: {
     (entry) =>
       inScope(entry.computerId) &&
       online(entry.computerId) &&
-      !input.later?.(entry.computerId, laterKey.processor(), entry.overload.taskId),
+      !input.later?.(entry.computerId, laterKey.processor(), overloadFingerprint(entry.overload)),
   )
   const scopedReviews = (input.reviews ?? []).filter((review) => inScope(review.computerId))
   const waitingJobs = waitingReviews(scopedReviews.map((review) => review.job))
@@ -414,11 +414,16 @@ export interface NeedsYouLowDisk {
   low: LowDisk
 }
 
-/** A host whose processor stays busy; `title` names the thread using the most of it, as the device knows it. */
+/** A host whose processor stays busy; `title` names the thread that keeps it busy, when one does, as the device knows it. */
 export interface NeedsYouOverload {
   computerId: string
-  overload: HostOverload
+  overload: CpuCause
   title: string
+}
+
+/** What a Later on a busy processor holds for: the thread that keeps it busy, or the kind of cause when none does. */
+function overloadFingerprint(cause: CpuCause) {
+  return cause.thread?.taskId ?? cause.kind
 }
 
 /** `more` counts the thread's other reasons, shown behind its most urgent one. */
@@ -545,8 +550,9 @@ export function briefRowLater(row: BriefRow): { key: string; fingerprint: string
     return { key: laterKey.memory(), fingerprint: '', target: { class: 'memory', scope: {}, since: 0 } }
   if (row.kind === 'low-disk')
     return { key: laterKey.disk(), fingerprint: '', target: { class: 'disk', scope: {}, since: 0 } }
-  // Later holds while the same thread is the busiest; another one slowing the host asks again.
-  if (row.kind === 'overloaded') return { key: laterKey.processor(), fingerprint: row.busy.overload.taskId }
+  // Later holds while the cause stays the same; another thread, or other apps, slowing the host asks again.
+  if (row.kind === 'overloaded')
+    return { key: laterKey.processor(), fingerprint: overloadFingerprint(row.busy.overload) }
   const target = chatTarget(row.chat, row.kind)
   return {
     key: laterKey.thread(row.chat.taskId, row.kind),

@@ -140,6 +140,7 @@ A row goes as soon as its state changes on any device.
 | Pull request | The thread's pull request has replies to send, is ready to merge, has conflicts or has no reviewer | Its next step isn't yours, it's merged or closed, or the thread is archived, done or deleted |
 | Goal | The goal is blocked, at its turn limit or failing its check (not when you paused it) | You reply, continue or finish it, or the goal ends |
 | Host low on memory or disk | The host reports too little | It has room again |
+| Host overloaded | The processor stays busy. The row says what uses it, measured over every process on the host: a thread by name, with **Stop**, when it uses at least half of the CPU in use and more than any other app; the other apps by name when Ramu's part is under a quarter; otherwise both parts in percent. Helper processes count as their app | The processor has room again |
 | **Learned** | A thread's lessons wait for **Apply** | You apply or dismiss them |
 | **Held by cleanup** | Cleanup finds a thread past its time with unpushed work | The work is pushed, or the thread is kept, archived, reopened, done or deleted |
 | **Stuck on an offline host** | A working thread's host went offline | The host is back, or you continue elsewhere |

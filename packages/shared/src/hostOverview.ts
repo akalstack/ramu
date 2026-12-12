@@ -1,3 +1,4 @@
+import { hostCpuCause } from './resources'
 import type { AgentSessionInfo, Project, Task } from './types'
 
 /** Every row is addressed by host and resource ID together. */
@@ -116,9 +117,9 @@ export function needsYouInput(hosts: { id: string; data?: HostOverview }[]) {
       return low ? [{ computerId: id, low }] : []
     }),
     overloaded: hosts.flatMap(({ id, data }) => {
-      const overload = data?.resources?.overloaded
+      const overload = hostCpuCause(data?.resources)
       if (!overload) return []
-      const title = data?.tasks.find((task) => task.id === overload.taskId)?.title ?? ''
+      const title = data?.tasks.find((task) => task.id === overload.thread?.taskId)?.title ?? ''
       return [{ computerId: id, overload, title }]
     }),
   }
