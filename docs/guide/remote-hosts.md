@@ -33,6 +33,22 @@ Choosing **This network** or **Anywhere** also turns on **Stay reachable after a
 
 When a device asks for a permission it lacks, the request shows at the top of **Devices** and opens in Ramu on this host (or as a system notification when Ramu is in the background) with **Allow** (until you switch it off), **Allow once** (until that device disconnects) and **Deny**. After **Deny**, that device can't ask for the same permission again for 30 minutes. A permission allowed once says so under its switch; switching it on makes it last. Closing the request leaves it waiting here until it lapses, and the asking device, desktop or phone, shows the answer as soon as you give it. **Advanced** under the list sets how long devices stay paired without use.
 
+### Run a thread on an SSH host or a VM
+
+For a heavy project, or when this computer is busy, a thread can run on another machine you reach over SSH: a build server, a workstation or a cloud VM. Its worktree, agent, terminals and commands are all there, and the thread reads like any other: transcript, terminals, changes and files.
+
+In **New thread**, **Run on** (the host chip beside the project) lists this computer, your other hosts and, on the desktop, the hosts in `~/.ssh/config` not added yet, each marked **SSH**. Picking one:
+
+1. **Connects it**, for an SSH host not added yet, the same way **Add a host** does: system `ssh` with your keys, agent and `~/.ssh/config`, so Ramu never stores a private key. Ramu starts its server there and reaches it through an SSH tunnel; no port opens to the network. Before that it checks the machine for Git and Ramu (and Node.js, which installing Ramu needs) and names whatever is missing with the commands to run there, such as `sudo apt-get install -y git` and `npm install --global --allow-scripts=node-pty,esbuild @akalstack/ramu`.
+2. **Checks the agent** the thread will run. When its CLI is missing there, Ramu says so with that host's install command.
+3. **Gets the project there**: the host's checkout of the same repository, or a clone of it into the host's projects folder, made with that host's own Git credentials. A project without a remote can't run elsewhere; push it first.
+
+The message you were writing follows to that host, and the thread starts there in its own worktree, as on this computer.
+
+The agent runs on the other machine, so closing the lid or losing the network here doesn't stop it. When the tunnel drops, Ramu reopens it on the same address, the thread reads **Reconnecting to ‹host›…** meanwhile, and catches up once the host answers. **Deliver** pushes the branch from that host and lands it through that host's lander as for any thread there ([Deliver](git-hosting.md#deliver)). Its worktree is cleaned up there as on this computer: it goes when the work lands or the archived thread is deleted, and that host's **Free up space** offers worktrees of done and archived threads ([Storage](working-with-agents.md#cleanup-without-asking)).
+
+Any VM you can reach over SSH works. Creating VMs at a cloud provider from Ramu is not part of this; make the VM there, then add it by its SSH name.
+
 ### Set up another host from your device
 
 A phone or computer with **full access** and the host's **settings changes** permission sets up that host's providers and connections without walking to it: API keys and environment variables, MCP connectors and their sign-ins, Git hosting accounts, the host's browser and its profiles, and computer use. These carry sign-ins and keys, so the connection must also be encrypted: HTTPS, Ramu Link or another tunnel, or Tailscale. A host reached over plain HTTP, even on a network you trust, refuses them and says why. A key sent is stored on the host and never shown again.

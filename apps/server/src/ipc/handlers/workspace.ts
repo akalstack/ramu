@@ -283,6 +283,10 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id]),
       run: (taskId: string) => continuations().continuationPackage(taskId),
     },
+    'projects.cloneSource': {
+      args: z.tuple([id]),
+      run: (projectId: string) => continuations().cloneSource(projectId),
+    },
     'threads.prepareContinuation': {
       args: z.tuple([z.object({ remoteUrl: z.string().min(1).max(2000), repoName: z.string().min(1).max(200) })]),
       run: (repo: Pick<ContinuationRepo, 'remoteUrl' | 'repoName'>) => continuations().prepareContinuation(repo),

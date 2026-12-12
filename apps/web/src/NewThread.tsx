@@ -69,6 +69,8 @@ import { startMark } from '@ramu/shared/startMark'
 import { errorText } from './workspace/TaskPane'
 import { useHostRuntime, useWorkspace, useWorkspacesOf } from './workspace/workspace'
 import { sameProjectOn } from '@ramu/shared/repositoryIdentity'
+import type { Computer } from '@ramu/shared/types'
+import { bringProjectTo, connectSshHost, useSshAliases } from './workspace/runOnHost'
 import { hostStorageFor } from './hostStorage'
 import {
   draftKey,
@@ -381,6 +383,8 @@ export function NewThread({
   // A project made for a send that then failed is reused by the retry instead of colliding with its own folder.
   const madeProject = useRef<{ name: string; projectId: string } | null>(null)
   const [routeNote, setRouteNote] = useState<string | null>(null)
+  /** The host New thread is getting the project ready on (connecting, checking, cloning); one at a time. */
+  const [preparingHost, setPreparingHost] = useState<string | null>(null)
   const routeRevision = useRef(0)
   // Auto also weighs projects on the other connected hosts; a request that belongs to one of them starts there.
   const otherHosts = useOtherHostTargets(host.id, auto)
@@ -1099,19 +1103,51 @@ export function NewThread({
         <span className="truncate">{c.name}</span>
       </span>
     ),
-    onSelect: () => {
-      if (c.id === activeHost) return
-      // The same work on the other host: Auto and No project mean the same everywhere, and a project is the one there
-      // with the same repository or name. Without one, that host opens on its own last choice.
-      const there = general
-        ? projectId
-        : sameProjectOn(
-            ws.projects.find((entry) => entry.id === projectId),
-            hostStores[hostIds.indexOf(c.id)]?.projects ?? [],
-          )?.id
-      carryMessage()
-      select(c.id, { kind: 'new', ...(there ? { projectId: there } : {}) })
-    },
+    onSelect: () => void runOn(c),
+  }))
+  /**
+   * The same work on the other host: Auto and No project mean the same everywhere, and a project is the one there with
+   * the same repository or name. A connected host without it gets a clone of it first, so the thread runs there.
+   */
+  const runOn = async (c: Pick<Computer, 'id' | 'name' | 'status'>) => {
+    if (c.id === activeHost || preparingHost) return
+    const current = general ? undefined : ws.projects.find((entry) => entry.id === projectId)
+    let there = general ? projectId : sameProjectOn(current, hostStores[hostIds.indexOf(c.id)]?.projects ?? [])?.id
+    if (!there && current?.repository && c.status === 'connected') {
+      setPreparingHost(c.id)
+      try {
+        const brought = await bringProjectTo({
+          from: host.id,
+          project: current,
+          target: c,
+          provider: settings.provider,
+        })
+        if (!brought) return
+        there = brought
+      } finally {
+        setPreparingHost(null)
+      }
+    }
+    carryMessage()
+    select(c.id, { kind: 'new', ...(there ? { projectId: there } : {}) })
+  }
+  const sshAliases = useSshAliases(computers?.computers)
+  const sshItems = sshAliases.map((alias) => ({
+    key: `ssh:${alias}`,
+    disabled: !!preparingHost,
+    label: (
+      <span className="flex min-w-0 grow items-center gap-2">
+        <Network size={13} />
+        <span className="truncate">{alias}</span>
+        <span className="muted text-muted-foreground shrink-0">{t('SSH')}</span>
+      </span>
+    ),
+    onSelect: () =>
+      void (async () => {
+        setPreparingHost(alias)
+        const id = await connectSshHost(alias).finally(() => setPreparingHost(null))
+        if (id) await runOn({ id, name: alias, status: 'connected' })
+      })(),
   }))
   const current = existingWorkspace
     ? { label: existingWorkspace.name, Icon: GitBranch }
@@ -1374,9 +1410,9 @@ export function NewThread({
               </div>
               <div className="start-chips-row flex min-w-0 items-start gap-0.5">
                 <div className="start-context flex min-w-0 flex-1 flex-wrap items-center gap-0.5">
-                  {computerItems.length > 1 && (
+                  {computerItems.length + sshItems.length > 1 && (
                     <Menu
-                      label={t('Host')}
+                      label={t('Run on')}
                       className={CHIP}
                       icon={
                         <>
@@ -1384,7 +1420,7 @@ export function NewThread({
                           <span className="chip-label">{currentComputer?.name}</span>
                         </>
                       }
-                      items={computerItems}
+                      items={[...computerItems, ...sshItems]}
                     />
                   )}
                   <Combobox

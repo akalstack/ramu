@@ -89,7 +89,13 @@ export const wslHolderArgs = (distro: string): string[] => ['--distribution', di
 /** Runs on the other computer through `sh -l -s -- <mode> <port> [url]` with no installs: it only finds, starts and asks ramu. */
 export const REMOTE_SCRIPT = `
 mode="$1"; port="$2"
-command -v ramu >/dev/null 2>&1 || { echo '{"state":"missing"}'; exit 0; }
+missing=""
+for tool in git ramu; do command -v "$tool" >/dev/null 2>&1 || missing="$missing,\\"$tool\\""; done
+if [ -n "$missing" ]; then
+  command -v ramu >/dev/null 2>&1 || command -v node >/dev/null 2>&1 || missing="$missing,\\"node\\""
+  pm=""; for p in apt-get dnf yum pacman apk zypper brew; do command -v "$p" >/dev/null 2>&1 && { pm="$p"; break; }; done
+  printf '{"state":"missing","missing":[%s],"packages":"%s"}\\n' "\${missing#,}" "$pm"; exit 0
+fi
 if ! ramu status >/dev/null 2>&1; then
   nohup ramu serve --listen "127.0.0.1:$port" >/dev/null 2>&1 </dev/null &
   i=0; while [ "$i" -lt 40 ]; do ramu status >/dev/null 2>&1 && break; i=$((i+1)); sleep 0.5; done
@@ -104,6 +110,10 @@ ramu pair --json --url "http://$addr" 2>/dev/null || echo '{"state":"failed"}'
 
 export interface RemoteReport {
   state: 'ready' | 'missing' | 'failed' | 'not-listening'
+  /** What the other computer lacks to run threads: `git`, `ramu`, and `node` when Ramu would need it to install. */
+  missing?: string[]
+  /** Its package manager, to name the command that installs Git there. */
+  packages?: string
   listening?: string
   code?: string
   urls?: string[]
@@ -148,6 +158,45 @@ export function tunnelArgs(target: string, localPort: number, remote: string): s
     '--',
     target,
   ]
+}
+
+const GIT_INSTALL: Record<string, string> = {
+  'apt-get': 'sudo apt-get install -y git',
+  dnf: 'sudo dnf install -y git',
+  yum: 'sudo yum install -y git',
+  pacman: 'sudo pacman -S --noconfirm git',
+  apk: 'sudo apk add git',
+  zypper: 'sudo zypper install -y git',
+  brew: 'brew install git',
+}
+const BUILD_TOOLS: Record<string, string> = {
+  'apt-get': 'sudo apt-get install -y python3 make g++',
+  dnf: 'sudo dnf install -y python3 make gcc-c++',
+  yum: 'sudo yum install -y python3 make gcc-c++',
+  pacman: 'sudo pacman -S --noconfirm python make gcc',
+  apk: 'sudo apk add python3 make g++',
+  zypper: 'sudo zypper install -y python3 make gcc-c++',
+}
+export const RAMU_INSTALL = 'npm install --global --allow-scripts=node-pty,esbuild @akalstack/ramu'
+
+/** Names each tool the other computer lacks and the commands that add it there, in the order to run them. */
+export function missingToolsMessage(target: string, report: Pick<RemoteReport, 'missing' | 'packages'>): string {
+  const missing = new Set(report.missing ?? ['ramu'])
+  const names = [
+    ...(missing.has('git') ? ['Git'] : []),
+    ...(missing.has('node') ? ['Node.js 26'] : []),
+    ...(missing.has('ramu') ? ['Ramu'] : []),
+  ]
+  const packages = report.packages ?? ''
+  const steps = [
+    ...(missing.has('git') ? [GIT_INSTALL[packages] ?? 'Install Git with its package manager'] : []),
+    ...(missing.has('node') ? ['Install Node.js 26 from https://nodejs.org/en/download'] : []),
+    ...(missing.has('ramu') && BUILD_TOOLS[packages] ? [BUILD_TOOLS[packages]!] : []),
+    ...(missing.has('ramu') ? [RAMU_INSTALL] : []),
+  ]
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
+  const path = missing.has('ramu') ? ' If Ramu is installed, put it on the PATH of a non-interactive SSH login.' : ''
+  return `${target} is missing ${list}. Run there:\n${steps.map((step) => `  ${step}`).join('\n')}\nthen try again.${path}`
 }
 
 /** Turns ssh's complaints into something a person can act on. */
@@ -234,7 +283,7 @@ export class SshComputers {
       throw new Error(
         wslDistro(safe)
           ? `Ramu is not installed in ${safe}. Open that distribution, install Ramu for Linux there, and try again.`
-          : `Ramu is not installed on ${safe}, or "ramu" is not on the PATH of a non-interactive SSH login. Install it there and try again.`,
+          : missingToolsMessage(safe, report),
       )
     if (report.state === 'failed')
       throw new Error(

@@ -11749,4 +11749,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Started merging pull request stack': 'Mulai merge stack pull request',
   'Starting to merge pull request stack': 'Memulai merge stack pull request',
   'Finish rebasing #{0}': 'Selesaikan rebase #{0}',
+  'Run on': 'Jalankan di',
+  'Connecting to {host}…': 'Menghubungkan ke {host}…',
+  'Reconnecting to {host}…': 'Menghubungkan ulang ke {host}…',
+  'Getting {project} ready on {host}…': 'Menyiapkan {project} di {host}…',
+  'Getting {project} ready there…': 'Menyiapkan {project} di sana…',
+  'Cloning {project} on {host}… {percent}%': 'Meng-clone {project} di {host}… {percent}%',
+  '{agent} is not installed on {host}. Install it there with: {command}':
+    '{agent} belum terpasang di {host}. Pasang di sana dengan: {command}',
+  '{agent} is not installed on {host}. Install it there, then try again.':
+    '{agent} belum terpasang di {host}. Pasang di sana, lalu coba lagi.',
+  '{project} has no remote to clone it from, so it can’t run on {host}. Push it to a Git server first.':
+    '{project} tidak punya remote untuk di-clone, jadi tidak bisa berjalan di {host}. Push dulu ke server Git.',
 }

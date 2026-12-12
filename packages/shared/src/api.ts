@@ -1340,6 +1340,8 @@ export interface RamuMethods extends ArtifactMethods {
     parent: string
   }
   'threads.continueHere'(start: import('./continuation').ContinuationStart): StartedThread
+  /** Where another host clones a project from: its one repository's remote. Null without one or with several. */
+  'projects.cloneSource'(projectId: string): { remoteUrl: string; repoName: string } | null
   /** Continue in a new worktree: a linked thread on a new branch with this conversation and the uncommitted changes. */
   'threads.continueInWorktree'(sessionId: string, settings?: AgentSettings): StartedThread
   /**

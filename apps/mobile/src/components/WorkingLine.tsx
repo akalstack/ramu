@@ -164,13 +164,16 @@ export function WorkingLine({
 }
 
 /**
- * A line saying the host is catching up the thread this phone holds, under the header. Its screen floats it over the
+ * A line saying the host is catching up the thread this phone holds, or that its connection is being reopened, under the header. Its screen floats it over the
  * content, so nothing moves when it comes and goes. Quieter than the turn's status: nothing is wrong and nothing needs
  * the person, so it neither shimmers, spins nor takes the accent: the messages already shown are refreshed in place.
  */
-export function SyncLine() {
+export function SyncLine({ reconnecting }: { reconnecting?: string }) {
   const language = useAppLanguage()
-  const label = translate(language, 'Catching up on messages…')
+  const label =
+    reconnecting === undefined
+      ? translate(language, 'Catching up on messages…')
+      : translate(language, 'Reconnecting to {host}…', { host: reconnecting })
   return (
     <View
       pointerEvents="none"

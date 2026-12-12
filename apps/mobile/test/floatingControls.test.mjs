@@ -20,7 +20,7 @@ test('the controls above the message box float in one centered row, never stacke
 })
 
 test('catching up is a quiet line under the header, over the list, so nothing moves when it goes', () => {
-  assert.match(screen, /position: 'absolute', top: space\.xs[^}]*\}\}>\s*<SyncLine \/>/)
+  assert.match(screen, /position: 'absolute', top: space\.xs[^}]*\}\}>\s*<SyncLine[^>]*\/>/)
 })
 
 test('the header never shows a status mark without its word', () => {

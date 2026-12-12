@@ -696,6 +696,10 @@ export const AgentView = memo(function AgentView({
   const syncShown =
     useDelayedStatus(view.sessionId, syncing && !hydrating && !hostOffline && turns.length > 0 ? 'syncing' : null) !==
     null
+  // A dropped host, such as an SSH host whose tunnel is being reopened, is named over a transcript that stays readable;
+  // its agent keeps working there, and the thread catches up once the host answers again.
+  const reconnectShown =
+    useDelayedStatus(view.sessionId, hostConnecting && turns.length > 0 ? 'reconnecting' : null) !== null
   const pending = useOutbox(view.sessionId, host.id)
   // A message queued behind a running turn goes straight to the queue it will sit in, instead of showing as the next
   // turn and jumping into the tray when the host's copy arrives.
@@ -1686,6 +1690,9 @@ export const AgentView = memo(function AgentView({
                           />
                         )}
                         {syncShown && <ChatSyncStatus label={translate('Catching up on messages…')} />}
+                        {reconnectShown && (
+                          <ChatSyncStatus label={translate('Reconnecting to {host}…', { host: hostName })} />
+                        )}
                       </div>
                       <SelectionActions
                         scroller={scroller}
