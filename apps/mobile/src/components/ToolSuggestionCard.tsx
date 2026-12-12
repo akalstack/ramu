@@ -92,7 +92,7 @@ export function ToolSuggestionCard({ computerId, cardId }: { computerId: string;
     <Card style={{ marginVertical: space.s, padding: space.m, gap: space.s }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
         <Lightbulb size={16} color={c.text} />
-        <T weight="600" numberOfLines={1} style={{ flex: 1 }}>
+        <T size={font.cardTitle} weight="600" numberOfLines={1} style={{ flex: 1 }}>
           {card.title}
         </T>
         {status.state === 'on' ? <Check size={13} color={c.ok} /> : null}

@@ -19,6 +19,12 @@ test('the phone type ladder keeps the desktop hierarchy within readable platform
   assert.ok(typeScale.caption >= 12)
   assert.ok(typeScale.body >= 15 && typeScale.body <= 16, 'reading text sits at 15–16pt')
   assert.ok(typeScale.rowTitle >= typeScale.body && typeScale.rowSecondary >= typeScale.control)
+  // A title sits one step above the line under it: a card's over a caption, a list row's over its secondary line.
+  const steps = [...new Set(Object.values(typeScale))].sort((a, b) => a - b)
+  const above = (size) => steps[steps.indexOf(size) + 1]
+  assert.equal(typeScale.cardTitle, above(typeScale.caption), 'a card title is one step above its caption line')
+  assert.equal(typeScale.rowTitle, above(typeScale.rowSecondary), 'a row title is one step above its secondary line')
+  assert.ok(typeScale.cardTitle <= typeScale.body, 'a card title never outgrows reading text')
   // Chrome text matches the desktop point for point; only reading text and titles grow for the phone.
   assert.equal(typeScale.micro, TYPE_SCALE.micro)
   assert.equal(typeScale.caption, TYPE_SCALE.caption)

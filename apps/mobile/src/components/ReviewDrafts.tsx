@@ -148,7 +148,9 @@ function Replies({
   return (
     <Card style={{ padding: space.l, gap: space.m }}>
       <View style={{ gap: 2 }}>
-        <T weight="600">{say('Review replies')}</T>
+        <T size={font.cardTitle} weight="600">
+          {say('Review replies')}
+        </T>
         <T size={font.caption} tone="text2">
           {waiting
             ? say('{0} drafted · the agent is still on {1}', { 0: drafts.length, 1: waiting })
@@ -378,7 +380,9 @@ function Review({
   return (
     <Card style={{ padding: space.l, gap: space.m }}>
       <View style={{ gap: 2 }}>
-        <T weight="600">{say('Drafted review')}</T>
+        <T size={font.cardTitle} weight="600">
+          {say('Drafted review')}
+        </T>
         {empty ? (
           <T size={font.caption} tone="text2">
             {say('The agent is reviewing…')}

@@ -88,7 +88,7 @@ export function ReviewGuideCard({
   if (!guide)
     return (
       <Card style={{ padding: space.l, gap: space.m }}>
-        <T size={font.body} weight="600">
+        <T size={font.cardTitle} weight="600">
           {say('Review guide')}
         </T>
         <T size={font.caption} tone="text2">

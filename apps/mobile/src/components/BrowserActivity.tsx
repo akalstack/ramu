@@ -131,7 +131,9 @@ export function BrowserActivity({
                 ) : null}
                 {tabs.map((tab) => (
                   <View key={tab.id} style={{ gap: space.s }}>
-                    <T weight="600">{tab.title || tab.url}</T>
+                    <T size={font.cardTitle} weight="600">
+                      {tab.title || tab.url}
+                    </T>
                     <T size={font.caption} tone="text2">
                       {tab.url}
                     </T>

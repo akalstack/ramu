@@ -495,7 +495,7 @@ function Node({ id, scope, context, depth }: { id: string; scope: InlineUiScope;
           ) : null}
           <View style={{ flex: 1, gap: 2 }}>
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
-              <T size={font.body} weight="500" numberOfLines={1} style={{ flex: 1 }}>
+              <T size={font.cardTitle} weight="500" numberOfLines={1} style={{ flex: 1 }}>
                 {context.busy === component.id ? say('Sending…') : title}
               </T>
               {meta ? (

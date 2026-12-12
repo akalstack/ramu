@@ -152,7 +152,7 @@ function DoneRow({ item, host, onUndo }: { item: DoneForYouItem; host: string | 
       >
         <Mark size={18} color={done ? c.text3 : c.text2} />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <T weight="500" numberOfLines={2} tone={done ? 'text2' : 'text'}>
+          <T size={font.cardTitle} weight="500" numberOfLines={2} tone={done ? 'text2' : 'text'}>
             {title}
           </T>
           <T size={font.caption} tone="text2" numberOfLines={2}>

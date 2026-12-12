@@ -50,7 +50,9 @@ export function ActivityRow({
         <I size={16} color={color} />
       </View>
       <View style={{ flex: 1, gap: 2, paddingVertical: space.s }}>
-        <T weight="500">{title}</T>
+        <T size={font.cardTitle} weight="500">
+          {title}
+        </T>
         {detail ? (
           <T size={font.caption} tone="text2" numberOfLines={2}>
             {detail}
@@ -97,7 +99,7 @@ export function ActivityItem({
     >
       <View style={{ width: 18, alignItems: 'center' }}>{lead}</View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <T weight="500" numberOfLines={titleLines}>
+        <T size={font.cardTitle} weight="500" numberOfLines={titleLines}>
           {title}
         </T>
         {detail ? (
@@ -187,7 +189,7 @@ export function WorkingSheet({ chat, onDone }: { chat: Chat; onDone(): void }) {
       <Card style={{ marginHorizontal: space.l, padding: space.l, gap: space.s }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
           <StatusGlyph status={running ? 'running' : working ? 'idle' : 'done'} label={null} />
-          <T weight="600" style={{ flex: 1 }}>
+          <T size={font.cardTitle} weight="600" style={{ flex: 1 }}>
             {running ? t(step.label) : working ? `${t('Last known')} · ${t(step.label)}` : t('Finished')}
           </T>
           {since ? (

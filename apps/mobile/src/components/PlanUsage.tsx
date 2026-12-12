@@ -81,7 +81,7 @@ export function PlanUsageReading({
         </View>
       ) : null}
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
-        <T weight="500" style={{ flex: 1 }} numberOfLines={1}>
+        <T size={font.cardTitle} weight="500" style={{ flex: 1 }} numberOfLines={1}>
           {usageWindow(r, false, language)}
         </T>
         {percent === null ? (
@@ -498,7 +498,7 @@ function LoginCard({
       <View style={{ paddingHorizontal: space.m, paddingTop: space.xs, gap: space.xs }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
           <ProviderIcon provider={row.provider} size={16} />
-          <T weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>
+          <T size={font.cardTitle} weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>
             {title}
           </T>
           {row.inUse ? (

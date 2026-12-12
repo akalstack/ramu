@@ -1,8 +1,11 @@
 /**
  * Ramu's design tokens, shared by the desktop (styles.css reads the same numbers) and the phone.
  *
- * - Type: 11 / 12 / 13 chrome / 14 reading / 16 / 20 / 28; on the phone 15.5 titles and 13.5 secondary text. Weights
+ * - Type: 11 / 12 / 13 chrome / 14 reading / 16 / 20 / 28; on the phone 15 row titles and 13 secondary text. Weights
  *   400, 500 and 600 only; times use tabular numbers.
+ * - Type roles, the same on both: a page title is 20 (34 for the phone's large titles), a section title 16 (17), reading
+ *   text 14 (15), a card or row title 13 over a 12 second line and meta (the phone's list rows 15 over 13). A title
+ *   inside a card is at most reading size and one step above the line under it; weight, not size, sets it apart.
  * - Spacing: a 4pt grid. Radii: 4 kbd, 6 chip, 8 row and button, 12 pane, strip and approval, 16 composer, 22 sheet.
  * - Rows have fixed heights (`ROW_HEIGHT`) and never grow; a state change swaps the status glyph in place.
  * - Colour: `colorRoles` names what each colour is for. Violet is kept for running and the primary action; amber

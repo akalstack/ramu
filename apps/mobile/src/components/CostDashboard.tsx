@@ -320,7 +320,10 @@ export function CostDashboard() {
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
                           <ProviderIcon provider={plan.provider} size={16} />
                           <View style={{ flex: 1 }}>
-                            <T weight="500">{`${providerName(plan.provider)} ${planName(plan.plan)}`}</T>
+                            <T
+                              size={font.cardTitle}
+                              weight="500"
+                            >{`${providerName(plan.provider)} ${planName(plan.plan)}`}</T>
                             <T size={font.caption} tone="text2" numberOfLines={2}>
                               {[
                                 namedPlan(plan),
@@ -378,7 +381,10 @@ export function CostDashboard() {
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m }}>
                       <ProviderIcon provider={plan.provider} size={16} />
                       <View style={{ flex: 1 }}>
-                        <T weight="500">{`${providerName(plan.provider)} ${plan.plan ? planName(plan.plan) : say('Subscription')}`}</T>
+                        <T
+                          size={font.cardTitle}
+                          weight="500"
+                        >{`${providerName(plan.provider)} ${plan.plan ? planName(plan.plan) : say('Subscription')}`}</T>
                         <T size={font.caption} tone="text2" numberOfLines={2}>
                           {[namedPlan(plan), say('No known plan price')].filter(Boolean).join(' · ')}
                         </T>
