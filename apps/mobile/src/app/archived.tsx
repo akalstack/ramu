@@ -25,9 +25,9 @@ import { Button, IconButton, InsetGroup, T } from '../components/ui'
 import { Archive, ArchiveRestore, Trash2 } from '../icons'
 
 /**
- * Settings › Threads › Archived threads: every archived thread on the hosts that answer now, newest archived first, read a
- * page at a time. Archived threads are listed nowhere else. A row opens the thread read-only; Unarchive and Delete each
- * offer Undo, and a deletion is only sent once its Undo has gone.
+ * Settings › Threads › Archived: every archived chat and thread on the hosts that answer now, newest archived first, read
+ * a page at a time. They are listed nowhere else. A row opens one read-only; Unarchive and Delete each offer Undo, and a
+ * deletion is only sent once its Undo has gone.
  */
 export default function ArchivedThreadsScreen() {
   const say = useSay()
@@ -176,7 +176,7 @@ export default function ArchivedThreadsScreen() {
 
   return (
     <Screen>
-      <Header large scrollEdge collapsed={edge.scrolled} title={say('Archived threads')} />
+      <Header large scrollEdge collapsed={edge.scrolled} title={say('Archived')} />
       <PageScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingBottom: Platform.OS === 'android' ? 96 : space.xl * 2, gap: space.m }}
@@ -184,23 +184,26 @@ export default function ArchivedThreadsScreen() {
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
       >
-        <LargeTitle>{say('Archived threads')}</LargeTitle>
+        <LargeTitle>{say('Archived')}</LargeTitle>
+        <T tone="text2" style={{ paddingHorizontal: space.l }}>
+          {say('Chats and threads you archived')}
+        </T>
         {state === 'first-load' ? (
           skeleton ? (
-            <ListSkeleton rows={5} rowHeight={56} label={say('Loading archived threads…')} />
+            <ListSkeleton rows={5} rowHeight={56} label={say('Loading archived chats and threads…')} />
           ) : null
         ) : state === 'offline' ? (
           <T tone="text2" style={{ paddingHorizontal: space.l }}>
-            {say('Connect to a host to see its archived threads.')}
+            {say('Connect to a host to see what is archived on it.')}
           </T>
         ) : state === 'error' ? (
           <View style={{ paddingHorizontal: space.l, gap: space.m, alignItems: 'flex-start' }}>
-            <T tone="text2">{say('Couldn’t read archived threads. This host may need an update.')}</T>
+            <T tone="text2">{say('Couldn’t read archived chats and threads. This host may need an update.')}</T>
             <Button kind="secondary" size="sm" title={say('Retry')} onPress={read} />
           </View>
         ) : !rows.length && !moreArchived(pages) ? (
           <T tone="text2" style={{ paddingHorizontal: space.l }}>
-            {say('No archived threads')}
+            {say('Nothing archived')}
           </T>
         ) : (
           <>

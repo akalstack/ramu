@@ -1,5 +1,5 @@
 /**
- * Archived threads stay out of every thread list, sidebar and filter. They are reached on one Archived threads page,
+ * Archived threads stay out of every thread list, sidebar and filter. They are reached on one Archived page,
  * read a page at a time newest first, and open read-only from any link.
  */
 type Listed = { id: string; status: string; title?: string; archivedAt?: number | null; createdAt?: number }

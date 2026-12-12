@@ -185,7 +185,7 @@ export function WorkThreads() {
   // A project by name, as on the desktop, so the same project on several hosts is one choice.
   const [project, setProject] = useState<string | null>(null)
   const [pickingProject, setPickingProject] = useState(false)
-  // Archived threads are never listed here: the Archived threads page has them.
+  // Archived threads are never listed here: the Archived page has them.
   const onHosts = useMemo(
     () => chats.filter((x) => !isArchivedThread(x) && (merged || x.computerId === selected)),
     [chats, selected, merged],

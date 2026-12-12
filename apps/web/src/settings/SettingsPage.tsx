@@ -150,7 +150,7 @@ export function SettingsPage({
     setQuery('')
     showArchivedThreads()
   }
-  // The Archived threads page opens in place of Settings, from its search or the Threads page's row alike. Unsaved
+  // The Archived page opens in place of Settings, from its search or the Threads page's row alike. Unsaved
   // changes keep Settings open beneath it rather than discarding them.
   const latest = useRef({ changes, onClose })
   latest.current = { changes, onClose }
