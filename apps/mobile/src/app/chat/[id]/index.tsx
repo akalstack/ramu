@@ -1078,6 +1078,12 @@ function ChatView({
       chat?.id ?? '',
       chat?.sessionId && chat.items?.length && store.isOnline(chat.computerId) && shown.syncing ? 'syncing' : null,
     ) !== null
+  // A dropped host, such as an SSH host whose tunnel is reopening, is named over the thread; its agent keeps working.
+  const reconnectShown =
+    useDelayedStatus(
+      chat?.id ?? '',
+      chat?.items?.length && computer?.status === 'connecting' ? 'reconnecting' : null,
+    ) !== null
   if (!chat) {
     const missing = missingThread(listedOn.status, listedOn.read, lookup)
     return (
@@ -2165,9 +2171,9 @@ function ChatView({
                 </ImageGalleryProvider>
                 {/* A quiet line under the header while the thread catches up, over the list rather than in it, so the
                     conversation does not move when it goes. */}
-                {syncShown ? (
+                {syncShown || reconnectShown ? (
                   <View pointerEvents="none" style={{ position: 'absolute', top: space.xs, left: 0, right: 0 }}>
-                    <SyncLine />
+                    <SyncLine reconnecting={reconnectShown ? (computer?.name ?? '') : undefined} />
                   </View>
                 ) : null}
                 {/* Covers the transcript while it settles at its end, then fades away; the composer stays above it. */}
