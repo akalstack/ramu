@@ -1,3 +1,4 @@
+import { waitedThreadState } from '@ramu/shared/chat/waitedThreads'
 import type { ArchivedBy } from '@ramu/shared/archivedThreads'
 import { z } from 'zod'
 import { isConversation } from '@ramu/shared/chat/conversations'
@@ -188,7 +189,7 @@ export function threadOps({
     const sessionsOf = (taskId: string) => sessionsByTask.get(taskId) ?? []
     const holdOf = threadHoldsWith({ computer, admission, commandQueue, pauser }, sessionsOf)
     lifecycleFacts?.refresh(tasks, sessionsOf)
-    return tasks.map((task) => {
+    const summarize = (task: HostTask) => {
       const sessions = sessionsByTask.get(task.id) ?? []
       const main = sessions.at(-1)
       const inputSummary = mergeInputSummaries(sessions.map((session) => session.inputSummary))
@@ -252,6 +253,34 @@ export function threadOps({
           ...(goal.reason ? { reason: goal.reason.slice(0, 300) } : {}),
         },
       }
+    }
+    const summaries = tasks.map(summarize)
+    // A row waiting on threads names them with where they stand, read here so no row fetches them; a waited thread the
+    // list leaves out is read on its own.
+    const byId = new Map(summaries.map((summary) => [summary.id, summary]))
+    const summaryOf = (threadId: string) => {
+      let summary = byId.get(threadId)
+      if (!summary) {
+        const task = workspace.listTasks().find((entry) => entry.id === threadId)
+        if (!task) return null
+        summary = summarize(task)
+        byId.set(threadId, summary)
+      }
+      return summary
+    }
+    return summaries.map((summary) => {
+      if (summary.lifecycle.waiting?.on !== 'thread') return summary
+      const ids = new Set([
+        ...(summary.waitsOn ? [summary.waitsOn.threadId] : []),
+        ...(summary.followUps ?? []).flatMap((followUp) =>
+          followUp.threadIds.filter((threadId) => !followUp.reported.includes(threadId)),
+        ),
+      ])
+      const waitingOn = [...ids].flatMap((threadId) => {
+        const waited = summaryOf(threadId)
+        return waited ? [{ threadId, title: waited.title, state: waitedThreadState(waited.lifecycle) }] : []
+      })
+      return waitingOn.length ? { ...summary, waitingOn } : summary
     })
   }
   /**

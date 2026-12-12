@@ -51,6 +51,9 @@ import { WorkspaceNameDialog } from '../../workspace/WorkspaceNameDialog'
 import { ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS, ROW_ERROR_CLASS } from './constants'
 import { InlineEdit } from './InlineEdit'
 import { TaskEnd } from './TaskStateIcon'
+import { WaitedThreadsWord, rowWaits } from './WaitedThreads'
+import { openThread } from '../../navigation/openThread'
+import type { WaitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
 import { AgentStack } from './AgentStack'
 import { PullRequestIcon } from '../../git/PullRequestIcon'
 import { runThreadAction } from '../../workspace/threadActions'
@@ -487,7 +490,16 @@ export function TaskRow({
       )}
     </>
   )
-  const state = wide ? wideState(task, status, request, line, ready) : null
+  // While its agent waits on threads it says which or how many, and opens them from there.
+  const waits = wide && !line && !ready ? rowWaits(task) : null
+  const openWaited = (threadId: string) => {
+    const ws = store()
+    if (onScreen && ws) openThread(ws, threadId)
+    else if (openable) select(host.id, { kind: 'task', taskId: threadId })
+    else return
+    onOpen?.()
+  }
+  const state = wide ? wideState(task, status, request, line, ready, waits) : null
   // One status word: one that asks the person, then a delivery under way or in line (it says more than the Working
   // beside it), then the state, and with none of those the pull request's stage, which its fact then shows.
   const pick = threadRowStatus({
@@ -572,13 +584,17 @@ export function TaskRow({
           </span>
           {chatLine ? (
             <span className="task-detail flex h-4 min-w-0 items-center gap-1.5 overflow-hidden text-caption leading-4 text-muted-foreground">
-              {chatLine.lead && (
-                <span
-                  className={cn('task-state-word max-w-[60%] flex-none truncate font-medium', wordTone(reason?.tone))}
-                  title={reason?.title}
-                >
-                  {chatLine.lead}
-                </span>
+              {chatLine.lead && pick === 'state' && waits ? (
+                <WaitedThreadsWord waits={waits} onOpen={openWaited} className="max-w-[60%] flex-none" />
+              ) : (
+                chatLine.lead && (
+                  <span
+                    className={cn('task-state-word max-w-[60%] flex-none truncate font-medium', wordTone(reason?.tone))}
+                    title={reason?.title}
+                  >
+                    {chatLine.lead}
+                  </span>
+                )
               )}
               {chatLine.lead && chatLine.body && (
                 <span className="flex-none" aria-hidden="true">
@@ -634,13 +650,17 @@ export function TaskRow({
               {/* The status word keeps its whole width: the project and the branch give way first, and only a word longer
                 than the line itself is cut. */}
               <span className="ml-auto flex max-w-full flex-none items-center justify-end gap-1.5 overflow-hidden">
-                {reason?.word && (
-                  <span
-                    className={cn('task-state-word min-w-0 truncate font-medium', wordTone(reason.tone))}
-                    title={reason.title}
-                  >
-                    {reason.word}
-                  </span>
+                {reason?.word && pick === 'state' && waits ? (
+                  <WaitedThreadsWord waits={waits} onOpen={openWaited} />
+                ) : (
+                  reason?.word && (
+                    <span
+                      className={cn('task-state-word min-w-0 truncate font-medium', wordTone(reason.tone))}
+                      title={reason.title}
+                    >
+                      {reason.word}
+                    </span>
+                  )
                 )}
                 <span className="task-marks flex flex-none items-center gap-1 empty:hidden">
                   {subthreads && <SubthreadsToggle {...subthreads} />}
@@ -865,6 +885,7 @@ function wideState(
   request: ThreadInputRequest | null,
   line: { text: string; tone?: 'bad' } | null | undefined,
   ready: boolean,
+  waits: WaitedThreadsLine | null,
 ): { word?: string; tone?: 'need' | 'bad' | 'run' | 'ready'; title?: string } {
   if (line) return { word: line.text, tone: line.tone, title: line.text }
   if (ready)
@@ -873,6 +894,10 @@ function wideState(
       tone: 'ready',
       title: t('Finished with committed work that has not landed yet. Deliver it to land it.'),
     }
+  if (waits) {
+    const word = t(waits.text, waits.values)
+    return { word, tone: waits.tone === 'quiet' ? undefined : waits.tone, title: word }
+  }
   const kind = status ? statusKind(status) : null
   const tone = kind === 'needs-you' ? 'need' : kind === 'failed' ? 'bad' : kind === 'running' ? 'run' : undefined
   if (status?.kind === 'waiting') return { word: t(status.short, status.values), title: t(status.full, status.values) }

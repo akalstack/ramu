@@ -7537,6 +7537,15 @@ for (const os of ['ios', 'android']) {
       './SwipeRow': { SwipeRow: 'SwipeRow' },
       './ui': { Row: 'Row', T: 'T', Divider: 'Divider', Pill: 'Pill', ROW_INSET: 44, paletteTone: (tone) => tone },
       './StatusGlyph': { StatusGlyph: 'StatusGlyph' },
+      './WaitedThreadsSheet': { WaitedThreadsSheet: 'WaitedThreadsSheet' },
+      '@ramu/shared/chat/threadLifecycle': load('../../../packages/shared/src/chat/threadLifecycle.ts', os, {
+        './goalHold': goalHold,
+      }),
+      '@ramu/shared/chat/waitedThreads': load('../../../packages/shared/src/chat/waitedThreads.ts', os, {
+        './threadLifecycle': load('../../../packages/shared/src/chat/threadLifecycle.ts', os, {
+          './goalHold': goalHold,
+        }),
+      }),
     })
     const chat = {
       id: 'a:t',
@@ -7728,6 +7737,55 @@ for (const os of ['ios', 'android']) {
     // Messages waiting to reach the host are counted on the row, marked when one may not have arrived.
     tree = ChatRow({ chat: placed, queued: { count: 2, attention: true } })
     assert.ok(nodes(tree).some((node) => node.props?.tone === 'need' && node.props.children === '2'))
+    // Waiting on threads it started, the row names them or counts them, muted with the waiting mark, before the latest
+    // message; a tap on the words lists them. One that needs the person or failed takes the row in that tone.
+    const waiting = {
+      ...placed,
+      inputSummary: undefined,
+      followUps: [{ id: 'f', note: 'Check them', threadIds: ['x', 'y'], reported: [], createdAt: 1 }],
+      lastMessagePreview: { by: 'agent', text: 'Started two threads.' },
+    }
+    const waitWords = (text) => nodes(tree).find((node) => node.type === 'T' && node.props.children === text)
+    const glyph = () => nodes(tree).find((node) => node.type === 'StatusGlyph')?.props
+    tree = ChatRow({
+      chat: { ...waiting, waitingOn: [{ threadId: 'x', title: 'Plugins index', state: 'working' }] },
+      inChats: true,
+    })
+    assert.equal(waitWords('Waiting on Plugins index')?.props.tone, 'text2')
+    assert.equal(typeof waitWords('Waiting on Plugins index')?.props.onPress, 'function')
+    assert.ok(says('Started two threads.') && !says('Waiting on another thread'))
+    assert.deepEqual([glyph().status, glyph().waiting], ['idle', true])
+    assert.ok(nodes(tree).some((node) => node.type === 'WaitedThreadsSheet'))
+    tree = ChatRow({
+      chat: {
+        ...waiting,
+        waitingOn: [
+          { threadId: 'x', title: 'Plugins index', state: 'working' },
+          { threadId: 'y', title: 'Docs', state: 'waiting' },
+        ],
+      },
+      inChats: true,
+    })
+    assert.equal(waitWords('2 threads working')?.props.tone, 'text2')
+    tree = ChatRow({
+      chat: {
+        ...waiting,
+        waitingOn: [
+          { threadId: 'x', title: 'Docs', state: 'working' },
+          { threadId: 'y', title: 'Plugins index', state: 'needs-you' },
+        ],
+      },
+      inChats: true,
+    })
+    assert.equal(waitWords('Plugins index needs you')?.props.tone, 'need')
+    assert.equal(glyph().status, 'needs-you')
+    tree = ChatRow({ chat: { ...waiting, waitingOn: [{ threadId: 'x', title: 'Tests', state: 'failed' }] } })
+    assert.equal(waitWords('Tests failed')?.props.tone, 'bad')
+    assert.equal(glyph().status, 'failed')
+    // A host that sends no list keeps the plain words, with nothing to tap.
+    tree = ChatRow({ chat: waiting, inChats: true })
+    assert.ok(says('Waiting on another thread'))
+    assert.ok(!nodes(tree).some((node) => node.type === 'WaitedThreadsSheet'))
   })
 }
 

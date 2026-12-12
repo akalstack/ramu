@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest'
+import { waitedThreadState, waitedThreadsLine, type WaitedThread } from '../src/chat/waitedThreads'
+import type { LifecycleWait } from '../src/chat/threadLifecycle'
+
+const onThread: LifecycleWait = { on: 'thread', threadId: 'a' }
+const thread = (threadId: string, title: string, state: WaitedThread['state'] = 'working'): WaitedThread => ({
+  threadId,
+  title,
+  state,
+})
+
+describe('waitedThreadsLine', () => {
+  it('says nothing when the thread waits on no thread, or its host sent no list', () => {
+    expect(waitedThreadsLine(null, [thread('a', 'Plugins index')])).toBeNull()
+    expect(waitedThreadsLine({ on: 'person', why: 'input' }, [thread('a', 'Plugins index')])).toBeNull()
+    expect(waitedThreadsLine(onThread, undefined)).toBeNull()
+    expect(waitedThreadsLine(onThread, [])).toBeNull()
+  })
+
+  it('names the one thread it waits on, muted, cutting a long title', () => {
+    expect(waitedThreadsLine(onThread, [thread('a', 'Plugins index')])).toEqual({
+      text: 'Waiting on {0}',
+      values: { 0: 'Plugins index' },
+      tone: 'quiet',
+      threads: [thread('a', 'Plugins index')],
+    })
+    const long = waitedThreadsLine(onThread, [thread('a', 'Move every plugin to the new connector manifest format')])
+    expect(long?.values[0]).toBe('Move every plugin to the new co…')
+  })
+
+  it('counts several threads at work, muted', () => {
+    const line = waitedThreadsLine(onThread, [thread('a', 'One'), thread('b', 'Two', 'waiting')])
+    expect(line).toMatchObject({ text: '{0} threads working', values: { 0: 2 }, tone: 'quiet' })
+    expect(line?.threads.map((entry) => entry.threadId)).toEqual(['a', 'b'])
+  })
+
+  it('says which waited thread needs the person, in the needs-you tone, listing it first', () => {
+    const line = waitedThreadsLine(onThread, [
+      thread('a', 'Docs'),
+      thread('b', 'Tests', 'failed'),
+      thread('c', 'Plugins index', 'needs-you'),
+    ])
+    expect(line).toMatchObject({ text: '{0} needs you', values: { 0: 'Plugins index' }, tone: 'need' })
+    expect(line?.threads.map((entry) => entry.threadId)).toEqual(['c', 'b', 'a'])
+    expect(
+      waitedThreadsLine(onThread, [thread('a', 'One', 'needs-you'), thread('b', 'Two', 'needs-you')]),
+    ).toMatchObject({ text: '{0} threads need you', values: { 0: 2 }, tone: 'need' })
+  })
+
+  it('says which waited thread failed, in the failed tone', () => {
+    expect(waitedThreadsLine(onThread, [thread('a', 'Docs'), thread('b', 'Tests', 'failed')])).toMatchObject({
+      text: '{0} failed',
+      values: { 0: 'Tests' },
+      tone: 'bad',
+    })
+    expect(waitedThreadsLine(onThread, [thread('a', 'One', 'failed'), thread('b', 'Two', 'failed')])).toMatchObject({
+      text: '{0} threads failed',
+      values: { 0: 2 },
+      tone: 'bad',
+    })
+  })
+})
+
+describe('waitedThreadState', () => {
+  it('reads a waited thread’s lifecycle as where it stands', () => {
+    expect(waitedThreadState({ state: 'running' })).toBe('working')
+    expect(waitedThreadState({ state: 'waiting', waiting: { on: 'checks', commands: 1 } })).toBe('working')
+    expect(waitedThreadState({ state: 'waiting', waiting: { on: 'person', why: 'approval' } })).toBe('needs-you')
+    // A goal the person paused is their own choice, not something asked of them.
+    expect(waitedThreadState({ state: 'waiting', waiting: { on: 'person', why: 'goal-paused' } })).toBe('waiting')
+    expect(waitedThreadState({ state: 'running', outcome: 'failed' })).toBe('failed')
+    expect(waitedThreadState({ state: 'running', outcome: 'stopped' })).toBe('stopped')
+    expect(waitedThreadState({ state: 'running', outcome: 'finished' })).toBe('finished')
+    expect(waitedThreadState({ state: 'queued' })).toBe('waiting')
+    expect(waitedThreadState({ state: 'delivered' })).toBe('finished')
+  })
+})

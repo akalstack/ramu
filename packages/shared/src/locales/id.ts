@@ -11867,4 +11867,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'signed by {0}': 'ditandatangani oleh {0}',
   'A deploy failed': 'Sebuah deploy gagal',
   'You: {0}': 'Kamu: {0}',
+  '{0} threads working': '{0} thread sedang bekerja',
+  '{0} needs you': '{0} membutuhkanmu',
+  '{0} threads need you': '{0} thread membutuhkanmu',
+  '{0} threads failed': '{0} thread gagal',
+  'Threads it waits on': 'Thread yang ditunggunya',
+  '{0}. Show the threads it waits on': '{0}. Tampilkan thread yang ditunggunya',
+  'Shows the threads it waits on': 'Menampilkan thread yang ditunggunya',
 }
