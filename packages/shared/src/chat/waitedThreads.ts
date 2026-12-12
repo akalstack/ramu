@@ -68,7 +68,8 @@ const RANK: Record<WaitedThreadState, number> = {
  * The row's words while its agent waits on threads, the same on the desktop and the phone: which one ("Waiting on
  * Plugins index") or how many ("2 threads working"), muted, since waiting on threads it started is normal. When one of
  * them needs the person or failed, the row says that instead in that tone ("Plugins index needs you"). Null when the
- * thread waits on no thread, or its host sent no list of them (an older host), so the row keeps its plain status.
+ * thread waits on no thread, none of the listed threads still works, or its host sent no list of them (an older
+ * host), so the row keeps its plain status.
  */
 export function waitedThreadsLine(
   wait: LifecycleWait | null | undefined,
@@ -89,7 +90,24 @@ export function waitedThreadsLine(
     return failed.length === 1
       ? { text: '{0} failed', values: { 0: shortTitle(failed[0]!.title) }, tone: 'bad', threads }
       : { text: '{0} threads failed', values: { 0: failed.length }, tone: 'bad', threads }
-  return threads.length === 1
-    ? { text: 'Waiting on {0}', values: { 0: shortTitle(threads[0]!.title) }, tone: 'quiet', threads }
-    : { text: '{0} threads working', values: { 0: threads.length }, tone: 'quiet', threads }
+  // Only threads still at work are waited on: one that finished or stopped no longer holds the row.
+  const live = threads.filter(isLive)
+  if (!live.length) return null
+  return live.length === 1
+    ? { text: 'Waiting on {0}', values: { 0: shortTitle(live[0]!.title) }, tone: 'quiet', threads }
+    : { text: '{0} threads working', values: { 0: live.length }, tone: 'quiet', threads }
+}
+
+const isLive = (thread: WaitedThread) => thread.state === 'working' || thread.state === 'waiting'
+
+/**
+ * Whether a wait on threads is over although no report has come yet: the host listed the waited threads and none of
+ * them still works, needs the person or failed. A row and a header then say what the thread itself is doing rather
+ * than a wait that nothing will end. Unknown (no list, as an older host sends) is not over.
+ */
+export function threadWaitOver(waitingOn: readonly WaitedThread[] | null | undefined): boolean {
+  return (
+    !!waitingOn?.length &&
+    !waitingOn.some((thread) => isLive(thread) || thread.state === 'needs-you' || thread.state === 'failed')
+  )
 }

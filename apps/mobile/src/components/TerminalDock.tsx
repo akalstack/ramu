@@ -131,9 +131,9 @@ export function TerminalDock({
             flex: 1,
             minWidth: 0,
             minHeight: 48,
-            paddingHorizontal: 12,
+            paddingHorizontal: 16,
             paddingVertical: 6,
-            borderRadius: radius.m,
+            borderRadius: radius.control,
             backgroundColor: pressed ? c.pressed : c.accentWash,
             flexDirection: 'row',
             alignItems: 'center',
@@ -194,9 +194,9 @@ export function TerminalDock({
         {onAddToChat ? button(MessageSquarePlus, say('Add screen to chat'), onAddToChat, !hasShell) : null}
       </View>
     )
-  // One row, keyboard up or down, so the terminal above never changes height when the keyboard comes and goes.
+  // A capsule holding capsule keys and round buttons. One row, keyboard up or down, so the terminal above never changes height when the keyboard comes and goes.
   return (
-    <Glass radius={18} style={{ paddingHorizontal: 4, borderWidth: 0.5, borderColor: c.line2 }}>
+    <Glass radius={TOUCH_TARGET / 2 + 1} style={{ paddingHorizontal: 4, borderWidth: 0.5, borderColor: c.line2 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <ScrollView
           style={{ flex: 1 }}
@@ -237,7 +237,7 @@ export function TerminalDock({
                   paddingHorizontal: 10,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  borderRadius: 12,
+                  borderRadius: radius.control,
                   backgroundColor: latch === label ? c.primary : pressed ? c.pressed : 'transparent',
                 })}
               >

@@ -72,7 +72,9 @@ vi.mock('../src/sidebar/projects/TaskStateIcon', () => ({
 }))
 vi.mock('@/components/desktop-button', () => ({ Button: 'button' }))
 vi.mock('../src/sidebar/projects/AgentStack', () => ({ AgentStack: () => createElement('span', {}, 'agent-icon') }))
-vi.mock('../src/FadeText', () => ({ FadeText: ({ text }: { text: string }) => createElement('span', {}, text) }))
+vi.mock('../src/FadeText', () => ({
+  FadeText: ({ text, className }: { text: string; className?: string }) => createElement('span', { className }, text),
+}))
 
 const task: Task = {
   id: 'same-id',
@@ -323,7 +325,7 @@ it('gives the slot after the place to the status of every wait on work, with the
     ],
     ['in line to deliver', { delivery: { state: 'queued', position: 2 } }, /In line to deliver · \{2\}/],
     ['delivering', { delivery: { state: 'landing', position: 1, step: 'ci' } }, /Delivering</],
-    ['waiting for room', { hold: { kind: 'room', host: 'mac', position: 2 } } as Partial<Task>, /Waiting for room/],
+    ['waiting for room', { hold: { kind: 'room', host: 'mac', position: 2 } } as Partial<Task>, /Waiting</],
     [
       'checks running',
       { helperSummary: { active: 1, commands: 1, commandNames: ['pnpm test'] } } as Partial<Task>,
@@ -487,9 +489,10 @@ it('marks an unread wide row with a dot, and leaves a read one without it', () =
 /** A part of a row's second line as an element's class, apart from the selectors that name it. */
 const part = (names: string) => new RegExp(`[" ]task-(${names})[" ]`)
 
-it('reads a conversation under Chats in two lines, its second previewing the latest message without its app’s name', () => {
+it('reads a conversation under Chats in two lines: its host, then where it stands, with no message preview', () => {
   const telegram = { ...task, projectId: NO_PROJECT, channel: { id: 'c1', name: 'Telegram' } }
   const inApp: Task = { ...task, projectId: NO_PROJECT, channel: { id: 'ramu-chat', name: 'Chat', inApp: true } }
+  state.computers = { computers: [{ id: state.host.id, name: 'mac-mini' }] }
   const draw = (own: Task, inChats = true) => renderToStaticMarkup(TaskRow({ task: own, wide: true, inChats }))
   const rowClass = (own: Task) =>
     String(
@@ -497,57 +500,43 @@ it('reads a conversation under Chats in two lines, its second previewing the lat
         .className,
     )
   for (const conversation of [telegram, inApp]) {
-    // Two lines always, before the first message too, so a preview arriving never moves the list.
+    // Two lines always, with one host too: a chat has no project, so its host is its place.
     const bare = draw(conversation)
     expect(rowClass(conversation)).toContain('h-12')
     expect(rowClass(conversation)).not.toContain('h-8')
-    expect(bare).toMatch(part('preview'))
+    expect(bare).toMatch(/[" ]task-place[" ].*<svg.*>mac-mini</)
     expect(bare).not.toMatch(/task-detail[^"]*:hidden/)
     expect(bare).not.toMatch(/>Telegram<|>Chat</)
   }
+  // The latest message is read in the chat, never on its row.
   const replied = draw({ ...inApp, lastMessagePreview: { by: 'agent', text: 'The build is green.' } })
-  expect(replied).toMatch(/[" ]task-preview[" ][^>]*>The build is green\.</)
-  expect(draw({ ...inApp, lastMessagePreview: { by: 'person', text: 'Is it green?' } })).toMatch(/>You: Is it green\?</)
-  expect(draw({ ...inApp, lastMessagePreview: { by: 'person', text: '', attachment: 'image' } })).toMatch(
-    />You: Image</,
-  )
-  expect(draw({ ...telegram, lastMessagePreview: { by: 'sender', sender: 'Dina', text: 'Lunch?' } })).toMatch(
-    />Dina: Lunch\?</,
-  )
-  // Waiting on the person or at work, the state leads in its colour, then what it asks or the step it is on.
-  const asking = draw({
-    ...inApp,
-    status: 'needs-input',
-    lastMessagePreview: { by: 'agent', text: 'Which branch?' },
-  })
-  expect(asking).toMatch(
-    /task-detail.*task-state-word[^"]*text-need[^>]*>Needs input<.*task-preview[^>]*>Which branch\?</,
-  )
-  const working = draw({
-    ...inApp,
-    status: 'running',
-    step: { label: 'Running tests', detail: 'vitest' },
-    lastMessagePreview: { by: 'person', text: 'Run the tests' },
-  } as Task)
-  expect(working).toMatch(/task-state-word[^"]*text-\(--run\)[^>]*>Working<.*task-preview[^>]*>Running tests · vitest</)
-  expect(working).not.toContain('Run the tests')
-  // Listed among threads, the same conversation names its app and says no preview.
+  expect(replied).not.toContain('The build is green.')
+  expect(replied).not.toMatch(part('preview'))
+  // Waiting on the person or at work, the state ends the line in its colour.
+  const asking = draw({ ...inApp, status: 'needs-input' })
+  expect(asking).toMatch(/task-place.*mac-mini.*task-state-word[^"]*text-need[^>]*>Needs input</)
+  const working = draw({ ...inApp, status: 'running' })
+  expect(working).toMatch(/task-place.*mac-mini.*task-state-word[^"]*text-\(--run\)[^>]*>Working</)
+  // Listed among threads, the same conversation names its app.
   expect(draw(telegram, false)).toMatch(/[" ]task-place[" ].*>Telegram</)
-  expect(draw({ ...telegram, lastMessagePreview: { by: 'agent', text: 'Hidden' } }, false)).not.toContain('Hidden')
 })
 
-it('puts the host on a chat’s second line with two hosts or more, and leaves a single host out', () => {
-  const inApp: Task = { ...task, projectId: NO_PROJECT, channel: { id: 'ramu-chat', name: 'Chat', inApp: true } }
-  const draw = () => renderToStaticMarkup(TaskRow({ task: inApp, wide: true, inChats: true }))
-  const mine = { id: state.host.id, name: 'mac-mini' }
-  state.computers = { computers: [mine] }
-  expect(draw()).not.toMatch(part('place'))
-  state.computers = { computers: [mine, { id: 'another', name: 'MacBook' }] }
-  expect(draw()).toMatch(/[" ]task-place[" ].*>mac-mini</)
-  expect(draw()).not.toMatch(/Chat · mac-mini/)
+it('titles a row bright while it is not done and dim once it ended, whatever is unread', () => {
+  const titleClass = (own: Task) =>
+    /class="(task-title [^"]*)"/.exec(renderToStaticMarkup(TaskRow({ task: own, wide: true })))![1]
+  for (const extra of [
+    { status: 'running' },
+    { status: 'needs-input' },
+    { status: 'failed' },
+    { hold: { kind: 'room', host: 'mac', position: 2 } },
+  ] as Partial<Task>[])
+    expect(titleClass({ ...task, ...extra } as Task)).toMatch(/ text-foreground( |$)/)
+  // The store marks this thread unread: finished, it still reads dim, with its dot.
+  expect(titleClass({ ...task, executionState: 'idle' } as Task)).toContain('text-(--text-2)')
+  expect(titleClass({ ...task, executionState: 'stopped' } as Task)).toContain('text-(--text-2)')
 })
 
-it('names the threads a row waits on, muted, sharing its line with the latest message', () => {
+it('names the threads a row waits on, as work under way, and stops once they ended', () => {
   const waiting: Task = {
     ...task,
     executionState: 'idle',
@@ -556,9 +545,8 @@ it('names the threads a row waits on, muted, sharing its line with the latest me
   }
   const draw = (own: Task, inChats = true) => renderToStaticMarkup(TaskRow({ task: own, wide: true, inChats }))
   const one = draw({ ...waiting, waitingOn: [{ threadId: 'a', title: 'Plugins index', state: 'working' }] })
-  expect(one).toMatch(
-    /task-waits[^"]*text-muted-foreground[^>]*>.*Waiting on Plugins index<.*task-preview[^>]*>Started two threads\.</,
-  )
+  expect(one).toMatch(/task-waits[^"]*text-\(--run\)[^>]*>.*Waiting on Plugins index</)
+  expect(one).not.toContain('Started two threads.')
   expect(one).not.toContain('Waiting on another thread')
   const many = draw({
     ...waiting,
@@ -567,9 +555,16 @@ it('names the threads a row waits on, muted, sharing its line with the latest me
       { threadId: 'b', title: 'Docs', state: 'waiting' },
     ],
   })
-  expect(many).toMatch(
-    /task-waits[^"]*text-muted-foreground[^>]*>.*2 threads working<.*task-preview[^>]*>Started two threads\.</,
-  )
+  expect(many).toMatch(/task-waits[^"]*text-\(--run\)[^>]*>.*2 threads working</)
+  // Every waited thread ended without reporting yet: the row no longer says it waits.
+  const over = draw({
+    ...waiting,
+    waitingOn: [
+      { threadId: 'a', title: 'Plugins index', state: 'finished' },
+      { threadId: 'b', title: 'Docs', state: 'stopped' },
+    ],
+  })
+  expect(over).not.toMatch(/threads working|Waiting on/)
   // One needing the person or failing takes the row's words in its tone.
   const needs = draw({
     ...waiting,

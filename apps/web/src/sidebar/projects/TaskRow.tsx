@@ -3,6 +3,9 @@ import { PULL_REQUEST_STAGE_TONE, pullRequestStageDetail, type PullRequestTone }
 import {
   deliveryRowWord,
   derivedBranch,
+  rowEmphasis,
+  rowStateWord,
+  rowTitleBright,
   showsHost,
   threadRowPlace,
   showsStateWord,
@@ -10,7 +13,7 @@ import {
   threadRowStatus,
 } from '@ramu/shared/chat/threadRowFact'
 import { isConversation } from '@ramu/shared/chat/conversations'
-import { chatRowLine, previewText } from '@ramu/shared/chat/lastMessagePreview'
+import { hostShape } from '@ramu/shared/deviceOs'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { animateThreadListChange } from '../../workspace/threadListMotion'
@@ -28,10 +31,13 @@ import {
   GitBranch,
   GitFork,
   GitMerge,
+  Laptop,
+  Monitor,
   Pin,
   PinOff,
   Play,
   RotateCcw,
+  Server,
   Sparkles,
   Trash2,
   X,
@@ -153,9 +159,10 @@ export function TaskRow({
   // An unreachable host still opens from this device's copy, so its thread can be read and answered through the outbox.
   const openable = !unavailable || (!onScreen && canOpenOffline(host.status) && hasOfflineCopy(host.id))
   const computers = useComputers()
-  // With one host its name would be the same on every row.
+  // With one host its name would be the same on every row. A chat has no project, so its host is its place and its
+  // row always names it.
   const hostName =
-    !hideHost && computers && showsHost(computers.computers.length)
+    computers && (inChats || (!hideHost && showsHost(computers.computers.length)))
       ? computers.computers.find((c) => c.id === host.id)?.name
       : undefined
   // A chat app conversation's thread has no project; the chat app it lives in takes the project's place.
@@ -511,7 +518,7 @@ export function TaskRow({
   const reason = delivered
     ? {
         word: t(delivered.text, delivered.values),
-        tone: task.delivery?.state === 'landing' ? ('run' as const) : undefined,
+        tone: task.delivery?.state === 'landing' ? ('run' as const) : ('held' as const),
         title: t(delivered.full, delivered.fullValues),
       }
     : pick === 'state'
@@ -538,35 +545,28 @@ export function TaskRow({
     branch: statusOwnsLine ? null : branch,
     title: task.title,
   })
-  const placeText = [chip, hostName, summary].filter(Boolean).join(' · ')
-  // A chat's second line, kept on every Chats row so the list never jumps when a message comes: the status word in
-  // its tone, then what it asks, the step it is on or else its latest message, with its host at the end.
-  const chatLine = inChats
-    ? chatRowLine({
-        state: reason?.word,
-        request: request ? rowRequestText(request) : null,
-        step:
-          status && statusKind(status) === 'running' && task.step
-            ? [t(task.step.label), task.step.detail].filter(Boolean).join(' · ')
-            : null,
-        preview: previewText(task.lastMessagePreview, t),
-        host: hostName ? shortHostName(hostName) : null,
-      })
-    : null
+  const placeText = [chip, hostName && inChats ? shortHostName(hostName) : hostName, summary]
+    .filter(Boolean)
+    .join(' · ')
+  // A chat's place is its host: its mark sits where a thread's project icon does.
+  const HostIcon = HOST_SHAPES[hostShape(undefined, hostName ?? '')]
+  const emphasis = ready ? 'quiet' : rowEmphasis(status, waits)
   const wideContent = (
     <TaskEnd task={task} unread={unread} done={done} ready={ready} timeOnly>
       {/* Two lines on every row, as the phone's list reads, so the list keeps one rhythm. The first: the title, then the
           glyph and time (TaskEnd's), whose time the actions replace on hover and focus. The second: its project, then
-          one fact (its pull request, else its branch), with its state word and small marks at the end. Nothing leads
-          the row, so the title has its whole width. */}
+          one fact (its pull request, else its branch), with its state word and small marks at the end; a chat, which
+          has no project, names its host there. Nothing leads the row, so the title has its whole width. */}
       {(end) => (
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex h-5 min-w-0 items-baseline gap-1.5">
-            {/* Unread reads bright with a small dot; read, the title dims, except on the row that is open. */}
+            {/* Bright while it is not done (at work, waiting its turn, asking or failed) and dim once it ended, except on
+                the row that is open; unread is the small dot, never brightness. */}
             {title(
               cn(
                 'task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap',
-                unread ? 'text-foreground' : 'text-(--text-2) [.task-row.active_&]:text-foreground',
+                rowTitleBright(emphasis) ? 'text-foreground' : 'text-(--text-2) [.task-row.active_&]:text-foreground',
+                unread && 'font-medium',
               ),
             )}
             {unread && (
@@ -582,46 +582,14 @@ export function TaskRow({
               {actionButtons}
             </span>
           </span>
-          {chatLine ? (
-            <span className="task-detail flex h-4 min-w-0 items-center gap-1.5 overflow-hidden text-caption leading-4 text-muted-foreground">
-              {chatLine.lead && pick === 'state' && waits ? (
-                <WaitedThreadsWord waits={waits} onOpen={openWaited} className="max-w-[60%] flex-none" />
-              ) : (
-                chatLine.lead && (
-                  <span
-                    className={cn('task-state-word max-w-[60%] flex-none truncate font-medium', wordTone(reason?.tone))}
-                    title={reason?.title}
-                  >
-                    {chatLine.lead}
-                  </span>
-                )
-              )}
-              {chatLine.lead && chatLine.body && (
-                <span className="flex-none" aria-hidden="true">
-                  ·
-                </span>
-              )}
-              <span className="task-preview min-w-0 flex-1 truncate" title={chatLine.body || undefined}>
-                {chatLine.body}
-              </span>
-              {(chatLine.host || summary) && (
-                <span className="task-place max-w-[40%] flex-none truncate">
-                  {[chatLine.host, summary].filter(Boolean).join(' · ')}
-                </span>
-              )}
-              <span className="task-marks flex flex-none items-center gap-1 empty:hidden">
-                {subthreads && <SubthreadsToggle {...subthreads} />}
-                {markers}
-                {agents}
-              </span>
-            </span>
-          ) : (
+          {
             /* Every part clips inside its own box, so a long project, branch or state word truncates with one ellipsis
               and never draws over the part beside it; the line keeps its height. */
             <span className="task-detail flex h-4 min-w-0 items-center gap-1.5 overflow-hidden text-caption leading-4 text-muted-foreground">
               {placeText && (
                 <span className="task-place flex min-w-0 flex-[0_1_auto] items-center gap-1 overflow-hidden">
                   {chip && projectMark}
+                  {inChats && hostName && <HostIcon size={12} className="flex-none" aria-hidden="true" />}
                   <span className="truncate">{placeText}</span>
                 </span>
               )}
@@ -669,7 +637,7 @@ export function TaskRow({
                 </span>
               </span>
             </span>
-          )}
+          }
         </span>
       )}
     </TaskEnd>
@@ -818,18 +786,22 @@ const WIDE_ROW_CLASS =
   'h-12 min-h-12 items-start! py-1.5! [&_.task-mark]:h-5 [&_.task-mark]:self-center text-control leading-5 [&_.task-trailing]:h-5 [&_.task-trailing]:self-center [&_.task-actions]:h-5'
 
 /** A status word's colour: amber when it needs the person, red when it failed, the run colour while it works. */
-const wordTone = (tone: 'need' | 'bad' | 'run' | 'ready' | undefined) =>
+const wordTone = (tone: 'need' | 'bad' | 'run' | 'held' | 'ready' | undefined) =>
   tone === 'need'
     ? 'text-need'
     : tone === 'bad'
       ? 'text-bad'
       : tone === 'run'
         ? 'text-(--run)'
-        : tone === 'ready'
-          ? 'text-foreground'
-          : 'text-muted-foreground'
+        : tone === 'held'
+          ? // Waiting its turn is not done: the running colour, softened.
+            'text-(--run) opacity-70'
+          : tone === 'ready'
+            ? 'text-foreground'
+            : 'text-muted-foreground'
 
 /** Each level a thread sits under the one that started it indents its row, up to a few levels. */
+const HOST_SHAPES = { computer: Monitor, laptop: Laptop, server: Server }
 const INDENT_PX = 14
 const MAX_INDENT = 3
 
@@ -876,8 +848,8 @@ function SubthreadsToggle({
 
 /**
  * The state word at the end of a thread row's second line, coloured when the thread needs the person, failed or works,
- * with what it is about (the request, the step, what it waits for) in its tooltip. A finished thread's check says it
- * all, and an idle one says nothing, as on the phone.
+ * with what it is about (the request, the step, what it waits for) in its tooltip. A finished thread's unread dot says
+ * it all, and an idle one says nothing, as on the phone.
  */
 function wideState(
   task: Task,
@@ -886,7 +858,7 @@ function wideState(
   line: { text: string; tone?: 'bad' } | null | undefined,
   ready: boolean,
   waits: WaitedThreadsLine | null,
-): { word?: string; tone?: 'need' | 'bad' | 'run' | 'ready'; title?: string } {
+): { word?: string; tone?: 'need' | 'bad' | 'run' | 'held' | 'ready'; title?: string } {
   if (line) return { word: line.text, tone: line.tone, title: line.text }
   if (ready)
     return {
@@ -896,11 +868,12 @@ function wideState(
     }
   if (waits) {
     const word = t(waits.text, waits.values)
-    return { word, tone: waits.tone === 'quiet' ? undefined : waits.tone, title: word }
+    return { word, tone: waits.tone === 'quiet' ? 'run' : waits.tone, title: word }
   }
   const kind = status ? statusKind(status) : null
   const tone = kind === 'needs-you' ? 'need' : kind === 'failed' ? 'bad' : kind === 'running' ? 'run' : undefined
-  if (status?.kind === 'waiting') return { word: t(status.short, status.values), title: t(status.full, status.values) }
+  if (status?.kind === 'waiting')
+    return { word: t(rowStateWord(status), status.values), tone: 'held', title: t(status.full, status.values) }
   const step = kind === 'running' && status?.kind !== 'checks' ? task.step : null
   // The row says the same word as the phone's ("Working"); the live step it is on is in the tooltip.
   const word = showsStateWord(status) ? t(status.short, status.values) : undefined

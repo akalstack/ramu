@@ -3,7 +3,12 @@ import {
   deliveryRowWord,
   derivedBranch,
   showsHost,
+  rowEmphasis,
+  rowStateWord,
+  rowTitleBright,
+  showsDoneCheck,
   showsStateWord,
+  showsStatusMark,
   threadRowFact,
   threadRowPlace,
   threadRowStatus,
@@ -73,4 +78,54 @@ it('names a row’s project, or its chat app outside any project, and neither on
   expect(threadRowPlace({ channel: 'Telegram', inChats: true })).toBeUndefined()
   expect(threadRowPlace({ channel: 'Chat', inChats: true })).toBeUndefined()
   expect(threadRowPlace({})).toBeUndefined()
+})
+
+it('a row never draws a check beside its unread dot', () => {
+  // Finished and not viewed: the unread dot says it, so no glyph.
+  expect(showsStatusMark({ kind: 'finished' })).toBe(false)
+  expect(showsStatusMark(null)).toBe(false)
+  for (const kind of [
+    'working',
+    'goal',
+    'verifying',
+    'approval',
+    'input',
+    'limit',
+    'failed',
+    'stopped',
+    'waiting',
+    'checks',
+  ])
+    expect(showsStatusMark({ kind })).toBe(true)
+  // Marked done: the check shows only with nothing unread and no live status.
+  expect(showsDoneCheck(null, true, false)).toBe(true)
+  expect(showsDoneCheck(null, true, true)).toBe(false)
+  expect(showsDoneCheck({ kind: 'finished' }, true, true)).toBe(false)
+  expect(showsDoneCheck({ kind: 'working' }, true, false)).toBe(false)
+  expect(showsDoneCheck(null, false, false)).toBe(false)
+})
+
+it('rows tell work under way from work that ended', () => {
+  for (const kind of ['working', 'goal', 'verifying', 'checks']) expect(rowEmphasis({ kind })).toBe('ongoing')
+  // Waiting its turn is not done: the softer running colour, never the grey of a finished row.
+  expect(rowEmphasis({ kind: 'waiting' })).toBe('held')
+  for (const kind of ['approval', 'input', 'blocked', 'turn-limit', 'limit'])
+    expect(rowEmphasis({ kind })).toBe('needs-you')
+  expect(rowEmphasis({ kind: 'failed' })).toBe('failed')
+  for (const kind of ['finished', 'stopped', 'paused']) expect(rowEmphasis({ kind })).toBe('quiet')
+  expect(rowEmphasis(null)).toBe('quiet')
+  // A chat whose threads work is ongoing; one of them needing the person or failing takes that colour.
+  expect(rowEmphasis({ kind: 'waiting' }, { tone: 'quiet' })).toBe('ongoing')
+  expect(rowEmphasis({ kind: 'waiting' }, { tone: 'need' })).toBe('needs-you')
+  expect(rowEmphasis({ kind: 'waiting' }, { tone: 'bad' })).toBe('failed')
+  expect(rowTitleBright('ongoing')).toBe(true)
+  expect(rowTitleBright('held')).toBe(true)
+  expect(rowTitleBright('quiet')).toBe(false)
+})
+
+it('a wait for room is said in short on a row', () => {
+  expect(rowStateWord({ short: 'Waiting for room · {2}' })).toBe('Waiting · {2}')
+  expect(rowStateWord({ short: 'Waiting for room' })).toBe('Waiting')
+  expect(rowStateWord({ short: 'Paused · host busy' })).toBe('Paused · host busy')
+  expect(rowStateWord({ short: 'Stopped' })).toBe('Stopped')
 })

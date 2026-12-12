@@ -7491,7 +7491,14 @@ for (const os of ['ios', 'android']) {
     let destination
     let host = 'online'
     const goalHold = load('../../../packages/shared/src/chat/goalHold.ts', os)
-    const status = load('../../../packages/shared/src/chat/threadStatus.ts', os, { './goalHold': goalHold })
+    const lifecycle = load('../../../packages/shared/src/chat/threadLifecycle.ts', os, { './goalHold': goalHold })
+    const waitedThreads = load('../../../packages/shared/src/chat/waitedThreads.ts', os, {
+      './threadLifecycle': lifecycle,
+    })
+    const status = load('../../../packages/shared/src/chat/threadStatus.ts', os, {
+      './goalHold': goalHold,
+      './waitedThreads': waitedThreads,
+    })
     const providers = load('../../../packages/shared/src/chat/threadProviders.ts', os)
     const strings = {
       threadApproval: 'Approval',
@@ -7512,6 +7519,7 @@ for (const os of ['ios', 'android']) {
         }),
       },
       '@ramu/shared/hostLabel': { shortHostName: (name) => name },
+      '@ramu/shared/deviceOs': load('../../../packages/shared/src/deviceOs.ts', os),
       '@ramu/shared/chat/threadStatus': status,
       '@ramu/shared/chat/threadProviders': providers,
       '@ramu/shared/chat/threadRowFact': load('../../../packages/shared/src/chat/threadRowFact.ts', os, {
@@ -7663,7 +7671,7 @@ for (const os of ['ios', 'android']) {
     host = 'online'
     hosts = []
     // Under Chats a conversation leaves its chat app's name out, since its group names it, and is two lines tall
-    // whatever it carries, its second previewing the latest message; listed among threads it names its app.
+    // whatever it carries, its second naming its host, with one host too; listed among threads it names its app.
     const telegram = {
       ...chat,
       inputSummary: undefined,
@@ -7675,48 +7683,46 @@ for (const os of ['ios', 'android']) {
       tree = ChatRow({ chat: conversation, inChats: true })
       assert.equal(height(), 60)
       assert.ok(!says('Telegram') && !says('Chat'))
-      assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Build')
+      assert.ok(says('mac-mini'))
+      assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Build, mac-mini')
     }
     tree = ChatRow({ chat: telegram })
     assert.equal(height(), 60)
     assert.ok(says('Telegram'))
+    // The latest message is read in the chat, never on its row, whoever wrote it.
     tree = ChatRow({
-      chat: { ...ownChat, lastMessagePreview: { by: 'agent', text: 'The build is green.' } },
+      chat: { ...ownChat, lastMessagePreview: { by: 'agent', text: 'The build is green.' }, lastReply: 'Fixed it.' },
       inChats: true,
     })
-    assert.ok(says('The build is green.'))
-    assert.match(find(tree, 'Row').props.accessibilityLabel, /The build is green\./)
-    tree = ChatRow({ chat: { ...ownChat, lastMessagePreview: { by: 'person', text: 'Is it green?' } }, inChats: true })
-    assert.ok(says('You: Is it green?'))
-    tree = ChatRow({
-      chat: { ...ownChat, lastMessagePreview: { by: 'person', text: '', attachment: 'image' } },
-      inChats: true,
-    })
-    assert.ok(says('You: Image'))
-    tree = ChatRow({
-      chat: { ...telegram, lastMessagePreview: { by: 'sender', sender: 'Dina', text: 'Lunch?' } },
-      inChats: true,
-    })
-    assert.ok(says('Dina: Lunch?'))
-    // A host too old to send the preview: the reply the phone read itself stands in.
-    tree = ChatRow({ chat: { ...ownChat, lastReply: 'Fixed it.' }, inChats: true })
-    assert.ok(says('Fixed it.'))
-    // Waiting on the person, the state leads in its colour, then the latest message.
+    assert.ok(!says('The build is green.') && !says('Fixed it.'))
+    assert.doesNotMatch(find(tree, 'Row').props.accessibilityLabel, /The build is green\./)
+    // Waiting on the person, the host is on the left and the state ends the line in its colour.
     tree = ChatRow({
       chat: { ...telegram, status: 'needs-input', lastMessagePreview: { by: 'agent', text: 'Which branch?' } },
       inChats: true,
     })
     assert.equal(height(), 60)
     const drawn = nodes(tree)
-    const lead = drawn.findIndex((node) => node.props?.tone === 'need' && node.props.children === 'Needs input')
-    assert.ok(lead >= 0 && lead < drawn.findIndex((node) => node.props?.children === 'Which branch?'))
-    assert.ok(!says('Telegram'))
-    // With two hosts or more the chat's host ends its second line, as a thread's row names it; one host says nothing.
+    const stateWord = drawn.findIndex((node) => node.props?.tone === 'need' && node.props.children === 'Needs input')
+    assert.ok(stateWord > drawn.findIndex((node) => node.props?.children === 'mac-mini'))
+    assert.ok(!says('Telegram') && !says('Which branch?'))
+    // With two hosts or more the chat still names only its own host.
     hosts = [{ id: 'b', name: 'MacBook', status: 'online' }]
     tree = ChatRow({ chat: ownChat, inChats: true })
     assert.equal(height(), 60)
     assert.ok(says('mac-mini') && !says('Chat · mac-mini'))
     hosts = []
+    // A title is bright while its thread is not done and dim once it ended; unread only makes it heavier.
+    const titleOf = (extra) =>
+      nodes(ChatRow({ chat: { ...placed, ...extra } })).find(
+        (node) => node.type === 'T' && node.props.children === 'Build',
+      ).props
+    assert.equal(titleOf({ status: 'running' }).tone, undefined)
+    assert.equal(titleOf({ status: 'failed' }).tone, undefined)
+    assert.equal(titleOf({ hold: { kind: 'room', host: 'mac', position: 2 } }).tone, undefined)
+    assert.deepEqual([titleOf({}).tone, titleOf({}).weight], ['text2', '600'])
+    // Finished and not viewed: the unread dot says it, with no check beside it.
+    assert.ok(!nodes(ChatRow({ chat: placed })).some((node) => node.type === 'StatusGlyph'))
     // Nothing leads a title: it starts at the list's edge, also under a project, and the time has the mark's colour.
     const inset = () => [find(tree, 'Row').props.style].flat(Infinity).find((style) => style?.paddingLeft)?.paddingLeft
     tree = ChatRow({ chat: { ...placed, status: 'failed' } })
@@ -7740,8 +7746,8 @@ for (const os of ['ios', 'android']) {
     // Messages waiting to reach the host are counted on the row, marked when one may not have arrived.
     tree = ChatRow({ chat: placed, queued: { count: 2, attention: true } })
     assert.ok(nodes(tree).some((node) => node.props?.tone === 'need' && node.props.children === '2'))
-    // Waiting on threads it started, the row names them or counts them, muted with the waiting mark, before the latest
-    // message; a tap on the words lists them. One that needs the person or failed takes the row in that tone.
+    // Waiting on threads it started, the row names them or counts them as work under way, with the waiting mark; a tap
+    // on the words lists them. One that needs the person or failed takes the row in that tone.
     const waiting = {
       ...placed,
       inputSummary: undefined,
@@ -7754,10 +7760,10 @@ for (const os of ['ios', 'android']) {
       chat: { ...waiting, waitingOn: [{ threadId: 'x', title: 'Plugins index', state: 'working' }] },
       inChats: true,
     })
-    assert.equal(waitWords('Waiting on Plugins index')?.props.tone, 'text2')
+    assert.equal(waitWords('Waiting on Plugins index')?.props.tone, 'accent')
     assert.equal(typeof waitWords('Waiting on Plugins index')?.props.onPress, 'function')
-    assert.ok(says('Started two threads.') && !says('Waiting on another thread'))
-    assert.deepEqual([glyph().status, glyph().waiting], ['idle', true])
+    assert.ok(!says('Started two threads.') && !says('Waiting on another thread'))
+    assert.deepEqual([glyph().status, glyph().waiting, glyph().held], ['idle', true, true])
     assert.ok(nodes(tree).some((node) => node.type === 'WaitedThreadsSheet'))
     tree = ChatRow({
       chat: {
@@ -7769,7 +7775,20 @@ for (const os of ['ios', 'android']) {
       },
       inChats: true,
     })
-    assert.equal(waitWords('2 threads working')?.props.tone, 'text2')
+    assert.equal(waitWords('2 threads working')?.props.tone, 'accent')
+    // Every thread it waited on ended without reporting yet: the row no longer says it waits.
+    tree = ChatRow({
+      chat: {
+        ...waiting,
+        waitingOn: [
+          { threadId: 'x', title: 'Plugins index', state: 'finished' },
+          { threadId: 'y', title: 'Docs', state: 'stopped' },
+        ],
+      },
+      inChats: true,
+    })
+    assert.ok(!says('2 threads working') && !says('Waiting on another thread'))
+    assert.ok(!nodes(tree).some((node) => node.type === 'WaitedThreadsSheet'))
     tree = ChatRow({
       chat: {
         ...waiting,

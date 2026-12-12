@@ -29,7 +29,8 @@ const GLYPH: Record<WaitedThreadState, StatusKind> = {
 }
 
 const TONE: Record<WaitedThreadsLine['tone'], string> = {
-  quiet: 'text-muted-foreground',
+  // Threads at work are work under way, in the running colour.
+  quiet: 'text-(--run)',
   need: 'text-need',
   bad: 'text-bad',
 }

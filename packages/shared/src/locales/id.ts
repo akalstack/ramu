@@ -10002,6 +10002,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Next turn waits · {2} in line · low on memory': 'Giliran berikutnya menunggu · urutan ke-{2} · memori hampir habis',
   'Next turn waits · {2} in line · processor busy': 'Giliran berikutnya menunggu · urutan ke-{2} · prosesor sibuk',
   'Waiting for room': 'Menunggu tempat',
+  'Waiting · {2}': 'Menunggu · ke-{2}',
   'Waiting for room on this Mac': 'Menunggu tempat di Mac ini',
   'Waiting for room on this computer': 'Menunggu tempat di komputer ini',
   'It starts by itself when there is room, or choose Start now.':

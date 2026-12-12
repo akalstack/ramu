@@ -72,3 +72,12 @@ export function guessForm(name: string): DeviceOs['form'] {
   if (/\b(iphone|android|pixel|galaxy|phone)\b/i.test(name)) return 'phone'
   return 'computer'
 }
+
+/**
+ * The shape a host's name is marked with on a row: a server, a laptop when its model or name says so (MacBook, a
+ * laptop), and otherwise a plain computer, since most hosts do not say which they are.
+ */
+export function hostShape(os: DeviceOs | undefined, name = ''): 'computer' | 'laptop' | 'server' {
+  if (os?.form === 'server') return 'server'
+  return /book|laptop/i.test(`${os?.model ?? ''} ${name}`) ? 'laptop' : 'computer'
+}

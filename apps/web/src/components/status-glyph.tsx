@@ -10,8 +10,9 @@ import { t, useLanguage } from '../i18n'
  * - running: a violet dot with a slow breathing halo, the only looping animation; Reduce Motion stills the halo. Goal
  *   work rings the dot, the goal's target.
  * - needs-you: an amber dot with a halo. failed: a red dot. done: a green check. idle: a hollow grey circle.
- * - `waiting` on idle: three small grey dots, for a thread whose agent waits on threads at work, which is normal and
+ * - `waiting` on idle: three small dots, for a thread whose agent waits on threads at work, which is normal and
  *   asks nothing of the person.
+ * - `held` on idle: the idle shapes in the running colour, for a thread that is not done but waits its turn.
  *
  * Colour always comes with shape. Every state draws in the same square box, so a row that changes state swaps the glyph
  * in place and nothing shifts. `label` replaces the state's own accessible name (a thread's fuller status, say); pass
@@ -24,8 +25,11 @@ export function StatusGlyph({
   className,
   goal,
   waiting,
+  held,
 }: {
   status: StatusKind
+  /** An idle mark for a thread that is not done (it waits its turn, or its threads work): the running colour, softened. */
+  held?: boolean
   /** An idle thread whose agent waits on other threads at work: three small grey dots rather than the hollow circle. */
   waiting?: boolean
   /** A running thread that works toward a goal: a ring around the breathing dot, so goal work reads apart at a glance. */
@@ -36,6 +40,7 @@ export function StatusGlyph({
 }) {
   useLanguage()
   const name = label === undefined ? t(STATUS_LABELS[status]) : label
+  const idleColor = held ? 'var(--run)' : 'var(--text-3)'
   return (
     <span
       className={cn('status-glyph inline-grid flex-none place-items-center leading-none [&>svg]:block', className)}
@@ -82,12 +87,12 @@ export function StatusGlyph({
           />
         ) : waiting ? (
           <>
-            <circle cx="3" cy="7" r="1.4" fill="var(--text-3)" />
-            <circle cx="7" cy="7" r="1.4" fill="var(--text-3)" />
-            <circle cx="11" cy="7" r="1.4" fill="var(--text-3)" />
+            <circle cx="3" cy="7" r="1.4" fill={idleColor} />
+            <circle cx="7" cy="7" r="1.4" fill={idleColor} />
+            <circle cx="11" cy="7" r="1.4" fill={idleColor} />
           </>
         ) : (
-          <circle cx="7" cy="7" r="3.6" fill="none" stroke="var(--text-3)" strokeWidth="1.5" />
+          <circle cx="7" cy="7" r="3.6" fill="none" stroke={idleColor} strokeWidth="1.5" />
         )}
       </svg>
     </span>

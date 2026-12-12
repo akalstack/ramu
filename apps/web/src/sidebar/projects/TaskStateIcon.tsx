@@ -7,14 +7,21 @@ import { StatusGlyph } from '@/components/status-glyph'
 import { timeAgo } from '../../Menu'
 import { statusKind, threadStatus, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
 import { useHeld } from '../../lib/steadyActivity'
-import type { WaitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
 import { rowWaits } from './WaitedThreads'
+import {
+  rowEmphasis,
+  rowStateWord,
+  showsDoneCheck,
+  showsStatusMark,
+  type RowEmphasis,
+} from '@ramu/shared/chat/threadRowFact'
 
-type Tone = 'run' | 'need' | 'bad' | 'quiet'
-const TEXT: Record<Tone, string> = {
-  run: 'text-(--run)',
-  need: 'text-need',
-  bad: 'text-bad',
+/** A row's colour by how it reads (`rowEmphasis`); waiting its turn keeps the running colour, drawn softer. */
+const TEXT: Record<RowEmphasis, string> = {
+  ongoing: 'text-(--run)',
+  held: 'text-(--run) opacity-70',
+  'needs-you': 'text-need',
+  failed: 'text-bad',
   quiet: 'text-muted-foreground',
 }
 
@@ -25,16 +32,8 @@ export function WorkingDot({ label }: { label?: string }) {
 
 const isWorking = (status: ThreadStatus | null) => !!status && statusKind(status) === 'running'
 
-/** A status's colour, the same on its glyph and on the time beside it. */
-const toneOf = (status: ThreadStatus): Tone => {
-  const kind = statusKind(status)
-  return kind === 'running' ? 'run' : kind === 'needs-you' ? 'need' : kind === 'failed' ? 'bad' : 'quiet'
-}
-
-const WAIT_TONE: Record<WaitedThreadsLine['tone'], Tone> = { quiet: 'quiet', need: 'need', bad: 'bad' }
-
 /** The glyph for a thread's status, shared by every list that shows threads; null when there is none to show. */
-export function StatusMark({ task, status }: { task: Task; status: ThreadStatus | null }) {
+export function StatusMark({ task, status, held }: { task: Task; status: ThreadStatus | null; held?: boolean }) {
   useLanguage()
   if (!status) return null
   const label =
@@ -45,6 +44,7 @@ export function StatusMark({ task, status }: { task: Task; status: ThreadStatus 
     <StatusGlyph
       status={statusKind(status)}
       goal={status.kind === 'goal' || status.kind === 'verifying'}
+      held={held}
       label={label}
       className="task-state"
     />
@@ -53,7 +53,8 @@ export function StatusMark({ task, status }: { task: Task; status: ThreadStatus 
 
 /**
  * The end of a row's first line, the same in every list and on the phone: the thread's mark beside its age, in one
- * colour, or a check once it is done. On hover the row's actions (`children`) take the age's place and the mark stays.
+ * colour, or a check once it is marked done. A finished result not yet viewed draws no mark: the row's unread dot says
+ * it. On hover the row's actions (`children`) take the age's place and the mark stays.
  */
 export function TaskEnd({
   task,
@@ -83,23 +84,24 @@ export function TaskEnd({
   const status = threadStatus(task, unread, task.goalState)
   // Anything that needs the person shows at once; only a plain stop waits to see whether the turn carries on.
   const held = useHeld(isWorking(status)) && (!status || status.kind === 'finished')
-  // Waiting on threads at work is normal and reads muted; one of them needing the person or failing takes its colour.
+  // Waiting on threads at work reads as work under way; one of them needing the person or failing takes its colour.
   const waits = held || ready ? null : rowWaits(task)
+  const tone: RowEmphasis = held ? 'ongoing' : ready ? 'quiet' : rowEmphasis(status, waits)
   const mark = held ? (
     <WorkingDot label={t('Agent working')} />
   ) : ready ? null : waits ? (
     <StatusGlyph
       status={waits.tone === 'need' ? 'needs-you' : waits.tone === 'bad' ? 'failed' : 'idle'}
       waiting={waits.tone === 'quiet'}
+      held={waits.tone === 'quiet'}
       label={t(waits.text, waits.values)}
       className="task-state"
     />
-  ) : status ? (
-    <StatusMark task={task} status={status} />
-  ) : done ? (
+  ) : showsStatusMark(status) ? (
+    <StatusMark task={task} status={status} held={tone === 'held'} />
+  ) : showsDoneCheck(status, done, unread) ? (
     <StatusGlyph status="done" label={t('Done')} className="task-state" />
   ) : null
-  const tone = held ? 'run' : waits ? WAIT_TONE[waits.tone] : status ? toneOf(status) : 'quiet'
   const time = (
     <span className="task-trailing inline-flex min-w-5 flex-none items-center justify-center">
       {/* A working thread says how long its turn has run, as the phone does, instead of a "now" that never moves. */}
@@ -107,10 +109,8 @@ export function TaskEnd({
         <span className={`task-time text-caption whitespace-nowrap ${TEXT[tone]}`}>{t(waits.text, waits.values)}</span>
       ) : !timeOnly && (status?.kind === 'waiting' || status?.kind === 'checks') ? (
         // What it waits for says more than its age; the place in line or the commands are on the mark and hover card.
-        <span
-          className={`task-time text-caption whitespace-nowrap ${status.kind === 'checks' ? TEXT.run : 'text-muted-foreground'}`}
-        >
-          {t(status.short, status.values)}
+        <span className={`task-time text-caption whitespace-nowrap ${TEXT[tone]}`}>
+          {t(rowStateWord(status), status.values)}
         </span>
       ) : (held || isWorking(status)) && task.turnStartedAt ? (
         <RunTime

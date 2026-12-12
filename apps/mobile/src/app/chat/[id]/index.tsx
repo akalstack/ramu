@@ -130,6 +130,9 @@ import { pendingApproval } from '../../../runtime/approvals'
 import { ThreadGoal } from '../../../components/ThreadGoal'
 import { StatusGlyph } from '../../../components/StatusGlyph'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
+import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
+import { waitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
+import { rowEmphasis, rowStateWord } from '@ramu/shared/chat/threadRowFact'
 import { ImageGalleryProvider } from '../../../components/ImageGallery'
 import { RunCommandProvider } from '../../../runtime/runCommand'
 import { Button, ConnectionDot, SHEET_SETTLE_MS, Sheet, T, tap } from '../../../components/ui'
@@ -1129,22 +1132,44 @@ function ChatView({
   }
   const live = git?.chatId === chat.id ? git : undefined
   const branch = live?.branch ?? chat.branch
-  // The thread's state in the one status language, first in the header's line, as on the desktop.
-  const headerStatus = chat.pending
-    ? null
-    : threadStatus(chat, false, chat.goal && { ...chat.goal, verifying: !!chat.goal.claim })
+  // The thread's state in the one status language, first in the header's line, read from the same live rule as its
+  // row: a wait on threads says how many still work and clears once they ended, or when the chat itself works.
+  const headerGoal = chat.goal && { ...chat.goal, verifying: !!chat.goal.claim }
+  const headerStatus = chat.pending ? null : threadStatus(chat, false, headerGoal)
+  const headerWaits = headerStatus ? waitedThreadsLine(threadLifecycle(chat, headerGoal).waiting, chat.waitingOn) : null
   // A running thread already shows it works at the end of the chat, so the header marks only what needs a look.
   const headerKind = headerStatus ? statusKind(headerStatus) : null
+  const headerEmphasis = rowEmphasis(headerStatus, headerWaits)
+  const headerTone = (
+    { ongoing: 'accent', held: 'accent', 'needs-you': 'need', failed: 'bad', quiet: 'text2' } as const
+  )[headerEmphasis]
   // The mark always comes with its word: a glyph alone under the title read as a stray red dot.
-  const headerGlyph =
-    headerStatus && headerKind && headerKind !== 'running' ? (
-      <>
-        <StatusGlyph status={headerKind} size={11} />
-        <T size={font.caption} tone="text2" numberOfLines={1}>
-          {`${tr(headerStatus.short, headerStatus.values)} ·`}
-        </T>
-      </>
-    ) : null
+  const headerGlyph = headerWaits ? (
+    <>
+      <StatusGlyph
+        status={headerWaits.tone === 'need' ? 'needs-you' : headerWaits.tone === 'bad' ? 'failed' : 'idle'}
+        waiting={headerWaits.tone === 'quiet'}
+        held={headerWaits.tone === 'quiet'}
+        size={11}
+        label={null}
+      />
+      <T size={font.caption} tone={headerTone} numberOfLines={1}>
+        {`${tr(headerWaits.text, headerWaits.values)} ·`}
+      </T>
+    </>
+  ) : headerStatus && headerKind && headerKind !== 'running' ? (
+    <>
+      <StatusGlyph status={headerKind} held={headerEmphasis === 'held'} size={11} />
+      <T
+        size={font.caption}
+        tone={headerTone}
+        numberOfLines={1}
+        style={headerEmphasis === 'held' ? { opacity: 0.7 } : undefined}
+      >
+        {`${tr(rowStateWord(headerStatus), headerStatus.values)} ·`}
+      </T>
+    </>
+  ) : null
   const identity = projectIdentity(hostIdentities, chat?.projectId)
   const projectEntry = chat.projectId === STANDALONE ? undefined : shown.projects.find((p) => p.id === chat.projectId)
   const project = chat.projectId === STANDALONE ? tr('Standalone') : projectEntry?.name

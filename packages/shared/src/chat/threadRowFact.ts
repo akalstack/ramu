@@ -42,10 +42,67 @@ export function derivedBranch(branch: string, title?: string): boolean {
 
 /**
  * Whether a thread row ends its second line in its state word (Working, Approval, Needs input, Failed), the same on the
- * desktop and the phone. An idle thread says nothing, and a finished one's check and coloured time already say it.
+ * desktop and the phone. An idle thread says nothing, and a finished one's unread dot already says it.
  */
 export function showsStateWord<Status extends { kind: string }>(status: Status | null | undefined): status is Status {
   return !!status && status.kind !== 'finished'
+}
+
+/**
+ * Whether a thread row draws its status glyph before its time, the same on the desktop and the phone. A thread that
+ * finished with a result not yet viewed draws none: its row already carries the unread dot, and a check beside the dot
+ * would say the same thing twice. The check is left for a row marked done with nothing new to read.
+ */
+export function showsStatusMark<Status extends { kind: string }>(status: Status | null | undefined): status is Status {
+  return !!status && status.kind !== 'finished'
+}
+
+/** Whether a row marked done draws its check: only with nothing unread on it, so the dot and the check never meet. */
+export function showsDoneCheck(status: { kind: string } | null | undefined, done: boolean, unread: boolean): boolean {
+  return done && !status && !unread
+}
+
+/**
+ * How a thread row reads at a glance, the same on the desktop and the phone, so work still under way never looks like
+ * work that ended:
+ * - `ongoing`: its agent works, runs its checks or follows a goal, or the threads it started work. Bright title, the
+ *   running colour on its mark, time and word.
+ * - `held`: not done, waiting its turn (room on the host, a paused host, a line, another thread, remote work). Bright
+ *   title, the running colour softened.
+ * - `needs-you` and `failed` keep their own colours.
+ * - `quiet`: finished, stopped, paused by the person or idle. Dim title, grey words; unread shows as its dot alone.
+ */
+export type RowEmphasis = 'ongoing' | 'held' | 'needs-you' | 'failed' | 'quiet'
+
+const ASKS = new Set(['approval', 'input', 'blocked', 'turn-limit', 'limit'])
+const WORKS = new Set(['working', 'goal', 'verifying', 'checks'])
+
+export function rowEmphasis(
+  status: { kind: string } | null | undefined,
+  waits?: { tone: 'quiet' | 'need' | 'bad' } | null,
+): RowEmphasis {
+  if (waits) return waits.tone === 'need' ? 'needs-you' : waits.tone === 'bad' ? 'failed' : 'ongoing'
+  if (!status) return 'quiet'
+  if (status.kind === 'failed') return 'failed'
+  if (ASKS.has(status.kind)) return 'needs-you'
+  if (WORKS.has(status.kind)) return 'ongoing'
+  return status.kind === 'waiting' ? 'held' : 'quiet'
+}
+
+/** Whether the row's title is drawn bright: everything not done yet, and what asks the person or failed. */
+export const rowTitleBright = (emphasis: RowEmphasis): boolean => emphasis !== 'quiet'
+
+const SHORT_WORDS: Record<string, string> = {
+  'Waiting for room · {2}': 'Waiting · {2}',
+  'Waiting for room': 'Waiting',
+}
+
+/**
+ * A status's word at the end of a row, kept short so rows line up: "Waiting · 1st" for a wait for room, whose full
+ * words stay in the tooltip and for VoiceOver. A catalog key with the status's own values.
+ */
+export function rowStateWord<Status extends { short: string }>(status: Status): string {
+  return SHORT_WORDS[status.short] ?? status.short
 }
 
 /** Which of a row's states takes its one status word. */
