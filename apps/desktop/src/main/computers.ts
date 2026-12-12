@@ -6,7 +6,7 @@ import type { Computer, ComputerStatus, Computers, DeviceOs } from '@ramu/shared
 import type { PushArgs } from '@ramu/shared/pushChannels'
 import type { ComputerUpdate, RemoteServers, SavedServer } from './remoteServers'
 import type { SshComputers } from './sshComputers'
-import { fallbackRoutes, plainAllowed, routeSpeed, upgradeRoutes } from '@ramu/shared/networkLabel'
+import { fallbackRoutes, routeSpeed, upgradeRoutes } from '@ramu/shared/networkLabel'
 import { networkInterfaces } from 'node:os'
 
 export const LOCAL = 'local'
@@ -686,7 +686,7 @@ export class ComputerRegistry {
   }
 
   /**
-   * Moves a connected host to the fastest route that proves its identity, plain http only for a host paired that way.
+   * Moves a connected host to the fastest route that proves its identity, its plain local network included.
    * Not while the person keeps a route they chose. Short checks keep an absent LAN from delaying other routes.
    */
   private async upgradeRoute(id: string) {
@@ -695,7 +695,7 @@ export class ComputerRegistry {
     const deviceId = this.deps.servers.deviceIdOf(id)
     if (!saved?.hostId || !endpoint || !deviceId || saved.ssh || saved.routeMode === 'manual') return
     if (this.live.get(id)?.status !== 'connected') return
-    const routes = upgradeRoutes(saved.url, this.deps.servers.routesOf(id), plainAllowed(saved.url, saved.plainLan))
+    const routes = upgradeRoutes(saved.url, this.deps.servers.routesOf(id))
     if (routes.length) this.upgradeMisses.set(id, (this.upgradeMisses.get(id) ?? 0) + 1)
     for (const route of routes) {
       if (this.stopped || this.deps.servers.get(id)?.url !== saved.url) return
@@ -723,9 +723,7 @@ export class ComputerRegistry {
   private async tryRoutes(id: string) {
     const saved = this.deps.servers.get(id)
     if (!saved) return
-    const routes = fallbackRoutes(this.deps.servers.routesOf(id), plainAllowed(saved.url, saved.plainLan)).sort(
-      (a, b) => routeSpeed(a) - routeSpeed(b),
-    )
+    const routes = fallbackRoutes(this.deps.servers.routesOf(id)).sort((a, b) => routeSpeed(a) - routeSpeed(b))
     for (const route of routes) {
       if (this.stopped || !this.deps.servers.get(id)) return
       if ((await this.reviewAddress(id, route).catch(() => 'unreachable')) === 'moved') return

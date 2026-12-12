@@ -44,11 +44,6 @@ export interface Computer {
    * internet); `manual` keeps the one the person chose, falling back only when it stops answering.
    */
   routeMode?: 'auto' | 'manual'
-  /**
-   * The phone's token was issued over plain http beyond the phone and a VPN, so it may travel that way again
-   * (`plainAllowed`). Set at pairing, and when an older save loads (`savedHost`).
-   */
-  plainLan?: boolean
 }
 
 export type ToolKind = 'read' | 'edit' | 'search' | 'execute' | 'think' | 'fetch' | 'other'

@@ -5,7 +5,6 @@ import { dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { parseRemoteUrl, type RuntimeEndpoint } from '@ramu/contracts'
 import { followHostName } from '@ramu/shared/hostLabel'
-import { sendsTokenInClear } from '@ramu/shared/networkLabel'
 
 /** A computer reached through an SSH tunnel: `target` is what ssh is given, `remote` the address the tunnel forwards to on that computer. */
 export interface SshRoute {
@@ -42,11 +41,6 @@ interface StoredServer {
    * internet); `manual` keeps the one the person chose, falling back only when it stops answering.
    */
   routeMode?: 'auto' | 'manual'
-  /**
-   * Whether this device's token was issued over plain http beyond this device and a VPN, so it may travel that way again
-   * (`plainAllowed`). Set at pairing; a host saved before that is decided by its address, recorded when that changes.
-   */
-  plainLan?: boolean
 }
 interface StoredFile {
   servers: StoredServer[]
@@ -62,7 +56,6 @@ export interface SavedServer {
   /** The host's durable id, bound at pairing. */
   hostId?: string
   routeMode?: 'auto' | 'manual'
-  plainLan?: boolean
 }
 export interface PairedIdentity {
   deviceId?: string
@@ -157,20 +150,17 @@ export class RemoteServers {
   }
 
   list(): SavedServer[] {
-    return this.read().servers.map(
-      ({ id, name, url, pairedAt, enabled, retryMode, ssh, hostId, routeMode, plainLan }) => ({
-        id,
-        name,
-        url,
-        pairedAt,
-        enabled: enabled !== false,
-        retryMode: retryMode === 'periodic' ? 'periodic' : 'events',
-        ...(ssh ? { ssh } : {}),
-        ...(hostId ? { hostId } : {}),
-        ...(routeMode === 'manual' ? { routeMode } : {}),
-        ...(plainLan !== undefined ? { plainLan } : {}),
-      }),
-    )
+    return this.read().servers.map(({ id, name, url, pairedAt, enabled, retryMode, ssh, hostId, routeMode }) => ({
+      id,
+      name,
+      url,
+      pairedAt,
+      enabled: enabled !== false,
+      retryMode: retryMode === 'periodic' ? 'periodic' : 'events',
+      ...(ssh ? { ssh } : {}),
+      ...(hostId ? { hostId } : {}),
+      ...(routeMode === 'manual' ? { routeMode } : {}),
+    }))
   }
   get(id: string): SavedServer | undefined {
     this.load()
@@ -186,7 +176,6 @@ export class RemoteServers {
           ...(server.ssh ? { ssh: server.ssh } : {}),
           ...(server.hostId ? { hostId: server.hostId } : {}),
           ...(server.routeMode === 'manual' ? { routeMode: server.routeMode } : {}),
-          ...(server.plainLan !== undefined ? { plainLan: server.plainLan } : {}),
         }
       : undefined
   }
@@ -298,7 +287,6 @@ export class RemoteServers {
       ...(ssh ? { ssh } : {}),
       ...(identity.deviceId ? { deviceId: identity.deviceId } : {}),
       ...(identity.hostId ? { hostId: identity.hostId } : {}),
-      plainLan: sendsTokenInClear(url),
     }
     // The same tunnel target replaces its entry even when the local tunnel port changed.
     this.write({
@@ -318,7 +306,6 @@ export class RemoteServers {
       retryMode: server.retryMode ?? 'events',
       ...(ssh ? { ssh } : {}),
       ...(identity.hostId ? { hostId: identity.hostId } : {}),
-      plainLan: server.plainLan,
     }
   }
 
@@ -400,8 +387,6 @@ export class RemoteServers {
     const file = this.read(),
       server = file.servers.find((entry) => entry.id === id)
     if (!server) return
-    // A host saved before pairing recorded how its token travels keeps what its address said, wherever it moves.
-    server.plainLan ??= sendsTokenInClear(server.url)
     server.url = parseRemoteUrl(address)
     this.write(file)
   }

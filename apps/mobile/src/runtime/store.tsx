@@ -68,7 +68,7 @@ import * as Device from 'expo-device'
 import * as Network from 'expo-network'
 import { thisDeviceOs } from './deviceOs'
 import Constants from 'expo-constants'
-import type { PushEvents, RamuMethods, ReviewAddressResult } from '@ramu/shared/api'
+import type { PushEvents, RamuMethods } from '@ramu/shared/api'
 import type { PushArgs } from '@ramu/shared/pushChannels'
 import type { BackgroundActivity } from '@ramu/shared/chat/activity'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
@@ -127,11 +127,13 @@ import {
   verifyHost,
   findHostRoute,
   chooseHostRoute,
+  routeRefused,
+  type ReviewRouteResult,
   rememberRoutes,
   developmentHostRoute,
   networkIdentityKey,
 } from './hostRoutes'
-import { plainAllowed, routeSpeed, sendsTokenInClear, upgradeRoutes } from '@ramu/shared/networkLabel'
+import { routeSpeed, upgradeRoutes } from '@ramu/shared/networkLabel'
 import { newerTaskSnapshot } from '@ramu/shared/chat/threadStatus'
 import {
   ACCEPTED_HOLD_MS,
@@ -261,7 +263,7 @@ export interface Store extends State {
    * Moves a saved host to a new address the person picked, plain http included, only after that address proves it is
    * the host this phone paired with. The phone then keeps that route (`routeMode: manual`).
    */
-  reviewAddress(id: string, address: string, signal?: AbortSignal): Promise<ReviewAddressResult>
+  reviewAddress(id: string, address: string, signal?: AbortSignal): Promise<ReviewRouteResult>
   /** Back to picking the fastest route on its own, checking now. */
   automaticRoute(id: string): void
   probeHosts: ReachableHostProbe
@@ -1629,17 +1631,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   /**
-   * Moves a connected host to the fastest verified route, plain http only for a host paired that way. Kept off while the
-   * person chose a route by hand.
+   * Moves a connected host to the fastest verified route, its plain local network included. Kept off while the person
+   * chose a route by hand.
    */
   async function upgradeRoute(id: string) {
     const computer = ref.current.computers.find((c) => c.id === id)
     if (!computer?.deviceId || computer.routeMode === 'manual' || computer.status !== 'online') return
-    const candidates = upgradeRoutes(
-      computer.address,
-      computer.routes ?? [],
-      plainAllowed(computer.address, computer.plainLan),
-    )
+    const candidates = upgradeRoutes(computer.address, computer.routes ?? [])
     if (!candidates.length) return
     if (!due(`upgrade:${id}`, 60_000)) return
     const token = await readToken(id)
@@ -1648,8 +1646,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const found = await findHostRoute({
       address: computer.address,
       routes: candidates,
-      // `upgradeRoutes` already kept plain http to a host paired that way.
-      allowDowngrade: true,
       prefer: (address) => routeSpeed(address) === best,
       signal: AbortSignal.timeout(6000),
       verify: (address, signal) =>
@@ -1756,7 +1752,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       lastSeen: 0,
       deviceId: result.deviceId,
       ...(typeof result.hostId === 'string' ? { hostId: result.hostId } : {}),
-      plainLan: sendsTokenInClear(url),
     }
     // Another host joins the lists where it is; the one being looked at stays, so pairing does not swap the screen for
     // a host whose threads are still loading.
@@ -1768,16 +1763,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     void connect(computer).catch(report)
     return id
   }
-  async function reviewAddressFor(id: string, address: string, signal?: AbortSignal): Promise<ReviewAddressResult> {
+  async function reviewAddressFor(id: string, address: string, signal?: AbortSignal): Promise<ReviewRouteResult> {
     const computer = ref.current.computers.find((c) => c.id === id)
     if (!computer) throw new Error('That host is no longer saved')
     if (signal?.aborted) return 'unreachable'
     const url = normalizeAddress(address)
     if (url === computer.address) return 'unchanged'
+    if (routeRefused(computer.address, url)) return 'refused'
     if (!computer.deviceId) return 'unsupported'
     const token = await readToken(id)
     if (!token) return 'unsupported'
-    let failure: ReviewAddressResult = 'unreachable'
+    let failure: ReviewRouteResult = 'unreachable'
     const result = await findHostRoute({
       address: computer.address,
       routes: [url],
@@ -1860,7 +1856,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const route = await chooseHostRoute({
           address: computer.address,
           routes: [...(hint ? [hint] : []), ...(computer.routes ?? [])],
-          plain: plainAllowed(computer.address, computer.plainLan),
           signal: connection.controller.signal,
           verify: (address, signal) =>
             verifyHost({

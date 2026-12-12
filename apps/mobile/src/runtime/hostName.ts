@@ -1,5 +1,4 @@
 import { followHostName } from '@ramu/shared/hostLabel'
-import { sendsTokenInClear } from '@ramu/shared/networkLabel'
 import type { Computer } from './types'
 
 /**
@@ -26,16 +25,12 @@ export function followedName(
 
 /**
  * A saved host as the phone keeps it. A 1.x save marked a host still carrying its placeholder name with `auto`; that
- * becomes not renamed here, once, when the profile loads. A save from before pairing recorded whether the token was
- * issued over plain http records it from the address the host uses, so it holds wherever the host moves next.
+ * becomes not renamed here, once, when the profile loads.
  */
 export function savedHost<T extends Computer>(saved: T & { auto?: boolean }): T {
   const { auto, ...host } = saved
   return {
     ...host,
     ...(auto && host.named === undefined ? { named: false } : {}),
-    ...(host.plainLan === undefined && typeof host.address === 'string'
-      ? { plainLan: sendsTokenInClear(host.address) }
-      : {}),
   } as T
 }
