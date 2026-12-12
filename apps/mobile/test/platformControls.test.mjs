@@ -337,6 +337,18 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/runtime/places')) return places
       if (id === '@ramu/shared/workThreads') return workThreads
       if (id === '@ramu/shared/workGroups') return load('../../../packages/shared/src/workGroups.ts', os, {}, globals)
+      // A chat row's preview line as the app builds it; the text it previews is taken as already plain.
+      if (id === '@ramu/shared/chat/lastMessagePreview')
+        return load(
+          '../../../packages/shared/src/chat/lastMessagePreview.ts',
+          os,
+          {
+            '../secrets': { redactSecrets: (text) => text },
+            './replyPreview': { replyPreview: (text) => text },
+            './visibleMessage': { visibleMessage: (text) => text },
+          },
+          globals,
+        )
       if (id === './chat/threadLifecycle')
         return load('../../../packages/shared/src/chat/threadLifecycle.ts', os, {}, globals)
       if (id === '@ramu/shared/startMark') return startMark
@@ -7622,8 +7634,8 @@ for (const os of ['ios', 'android']) {
     assert.match(find(tree, 'Row').props.accessibilityLabel, /ramu · mac-mini · Offline, main/)
     host = 'online'
     hosts = []
-    // Under Chats a conversation leaves its chat app's name out, since its group names it, and with nothing else to say
-    // it is one line tall; listed among threads the same conversation names its app on a second line.
+    // Under Chats a conversation leaves its chat app's name out, since its group names it, and is two lines tall
+    // whatever it carries, its second previewing the latest message; listed among threads it names its app.
     const telegram = {
       ...chat,
       inputSummary: undefined,
@@ -7631,27 +7643,51 @@ for (const os of ['ios', 'android']) {
       channel: { id: 'tg', name: 'Telegram' },
     }
     const ownChat = { ...telegram, channel: { id: 'ramu-chat', name: 'Chat', inApp: true } }
-    const detailShown = () => !nodes(tree).some((node) => node.props?.style?.display === 'none')
     for (const conversation of [telegram, ownChat]) {
       tree = ChatRow({ chat: conversation, inChats: true })
-      assert.equal(height(), 44)
-      assert.ok(!detailShown() && !says('Telegram') && !says('Chat'))
+      assert.equal(height(), 60)
+      assert.ok(!says('Telegram') && !says('Chat'))
       assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Build')
     }
     tree = ChatRow({ chat: telegram })
     assert.equal(height(), 60)
-    assert.ok(detailShown() && says('Telegram'))
-    // What is left keeps the second line: what the chat needs, or its branch.
-    tree = ChatRow({ chat: { ...telegram, status: 'needs-input' }, inChats: true })
+    assert.ok(says('Telegram'))
+    tree = ChatRow({
+      chat: { ...ownChat, lastMessagePreview: { by: 'agent', text: 'The build is green.' } },
+      inChats: true,
+    })
+    assert.ok(says('The build is green.'))
+    assert.match(find(tree, 'Row').props.accessibilityLabel, /The build is green\./)
+    tree = ChatRow({ chat: { ...ownChat, lastMessagePreview: { by: 'person', text: 'Is it green?' } }, inChats: true })
+    assert.ok(says('You: Is it green?'))
+    tree = ChatRow({
+      chat: { ...ownChat, lastMessagePreview: { by: 'person', text: '', attachment: 'image' } },
+      inChats: true,
+    })
+    assert.ok(says('You: Image'))
+    tree = ChatRow({
+      chat: { ...telegram, lastMessagePreview: { by: 'sender', sender: 'Dina', text: 'Lunch?' } },
+      inChats: true,
+    })
+    assert.ok(says('Dina: Lunch?'))
+    // A host too old to send the preview: the reply the phone read itself stands in.
+    tree = ChatRow({ chat: { ...ownChat, lastReply: 'Fixed it.' }, inChats: true })
+    assert.ok(says('Fixed it.'))
+    // Waiting on the person, the state leads in its colour, then the latest message.
+    tree = ChatRow({
+      chat: { ...telegram, status: 'needs-input', lastMessagePreview: { by: 'agent', text: 'Which branch?' } },
+      inChats: true,
+    })
     assert.equal(height(), 60)
-    assert.ok(detailShown() && says('Needs input') && !says('Telegram'))
-    tree = ChatRow({ chat: { ...ownChat, branch: 'main' }, inChats: true })
-    assert.ok(height() === 60 && says('main'))
-    // With two hosts or more the chat's second line is its host, as a thread's row names it; one host says nothing.
+    const drawn = nodes(tree)
+    const lead = drawn.findIndex((node) => node.props?.tone === 'need' && node.props.children === 'Needs input')
+    assert.ok(lead >= 0 && lead < drawn.findIndex((node) => node.props?.children === 'Which branch?'))
+    assert.ok(!says('Telegram'))
+    // With two hosts or more the chat's host ends its second line, as a thread's row names it; one host says nothing.
     hosts = [{ id: 'b', name: 'MacBook', status: 'online' }]
     tree = ChatRow({ chat: ownChat, inChats: true })
     assert.equal(height(), 60)
-    assert.ok(detailShown() && says('mac-mini') && !says('Chat · mac-mini'))
+    assert.ok(says('mac-mini') && !says('Chat · mac-mini'))
     hosts = []
     // Nothing leads a title: it starts at the list's edge, also under a project, and the time has the mark's colour.
     const inset = () => [find(tree, 'Row').props.style].flat(Infinity).find((style) => style?.paddingLeft)?.paddingLeft

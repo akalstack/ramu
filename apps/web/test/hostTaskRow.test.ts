@@ -30,7 +30,14 @@ vi.mock('../src/sidebar/projects/threadSelection', () => ({
   threadSelection: { toggle: vi.fn(), range: vi.fn(), clear: vi.fn() },
   useThreadSelection: () => new Set<string>(),
 }))
-vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
+// The rows' other phrases are matched as written; a preview's prefixes are filled, so a row's line reads as shown.
+vi.mock('../src/i18n', () => ({
+  useLanguage() {},
+  t: (text: string, values?: Record<string, string>) =>
+    values && (text === 'You: {0}' || text === '{0}: {1}')
+      ? text.replace(/\{(\d)\}/g, (_, key: string) => values[key] ?? '')
+      : text,
+}))
 vi.mock('../src/ipc', () => ({ invoke: state.ownInvoke, copyText: vi.fn() }))
 vi.mock('../src/workspace/computers', () => ({ useComputers: () => state.computers }))
 vi.mock('../src/workspace/HostProvider', () => ({
@@ -478,31 +485,53 @@ it('marks an unread wide row with a dot, and leaves a read one without it', () =
 /** A part of a row's second line as an element's class, apart from the selectors that name it. */
 const part = (names: string) => new RegExp(`[" ]task-(${names})[" ]`)
 
-it('reads a conversation under Chats without its chat app’s name, in one line when nothing else is left', () => {
+it('reads a conversation under Chats in two lines, its second previewing the latest message without its app’s name', () => {
   const telegram = { ...task, projectId: NO_PROJECT, channel: { id: 'c1', name: 'Telegram' } }
   const inApp: Task = { ...task, projectId: NO_PROJECT, channel: { id: 'ramu-chat', name: 'Chat', inApp: true } }
   const draw = (own: Task, inChats = true) => renderToStaticMarkup(TaskRow({ task: own, wide: true, inChats }))
-  const rowClass = (own: Task, inChats = true) =>
+  const rowClass = (own: Task) =>
     String(
-      elements(TaskRow({ task: own, wide: true, inChats })).find((node) => node.props.role === 'button')!.props
+      elements(TaskRow({ task: own, wide: true, inChats: true })).find((node) => node.props.role === 'button')!.props
         .className,
     )
-  const oneLine = '[&:not(:has(.task-place,.task-fact,.task-branch,.task-state-word,.task-marks>*))]:h-8!'
   for (const conversation of [telegram, inApp]) {
+    // Two lines always, before the first message too, so a preview arriving never moves the list.
     const bare = draw(conversation)
-    expect(bare).not.toMatch(part('place|fact|branch|state-word'))
+    expect(rowClass(conversation)).toContain('h-12')
+    expect(rowClass(conversation)).not.toContain('h-8')
+    expect(bare).toMatch(part('preview'))
+    expect(bare).not.toMatch(/task-detail[^"]*:hidden/)
     expect(bare).not.toMatch(/>Telegram<|>Chat</)
-    // The row folds to one line, and its empty second line leaves it, whenever that line holds none of its parts.
-    expect(rowClass(conversation)).toContain(oneLine)
-    expect(bare).toMatch(/[" ]task-detail [^"]*:hidden"/)
   }
-  // What is left keeps the second line: a state word, a branch.
-  expect(draw({ ...telegram, status: 'needs-input' })).toMatch(part('state-word'))
-  expect(draw({ ...inApp, branch: 'main' })).toMatch(part('branch'))
-  // Listed among threads, the same conversation names its app and keeps two lines.
+  const replied = draw({ ...inApp, lastMessagePreview: { by: 'agent', text: 'The build is green.' } })
+  expect(replied).toMatch(/[" ]task-preview[" ][^>]*>The build is green\.</)
+  expect(draw({ ...inApp, lastMessagePreview: { by: 'person', text: 'Is it green?' } })).toMatch(/>You: Is it green\?</)
+  expect(draw({ ...inApp, lastMessagePreview: { by: 'person', text: '', attachment: 'image' } })).toMatch(
+    />You: Image</,
+  )
+  expect(draw({ ...telegram, lastMessagePreview: { by: 'sender', sender: 'Dina', text: 'Lunch?' } })).toMatch(
+    />Dina: Lunch\?</,
+  )
+  // Waiting on the person or at work, the state leads in its colour, then what it asks or the step it is on.
+  const asking = draw({
+    ...inApp,
+    status: 'needs-input',
+    lastMessagePreview: { by: 'agent', text: 'Which branch?' },
+  })
+  expect(asking).toMatch(
+    /task-detail.*task-state-word[^"]*text-need[^>]*>Needs input<.*task-preview[^>]*>Which branch\?</,
+  )
+  const working = draw({
+    ...inApp,
+    status: 'running',
+    step: { label: 'Running tests', detail: 'vitest' },
+    lastMessagePreview: { by: 'person', text: 'Run the tests' },
+  } as Task)
+  expect(working).toMatch(/task-state-word[^"]*text-\(--run\)[^>]*>Working<.*task-preview[^>]*>Running tests · vitest</)
+  expect(working).not.toContain('Run the tests')
+  // Listed among threads, the same conversation names its app and says no preview.
   expect(draw(telegram, false)).toMatch(/[" ]task-place[" ].*>Telegram</)
-  expect(rowClass(telegram, false)).not.toContain(oneLine)
-  expect(rowClass({ ...task, projectId: NO_PROJECT }, false)).not.toContain(oneLine)
+  expect(draw({ ...telegram, lastMessagePreview: { by: 'agent', text: 'Hidden' } }, false)).not.toContain('Hidden')
 })
 
 it('puts the host on a chat’s second line with two hosts or more, and leaves a single host out', () => {

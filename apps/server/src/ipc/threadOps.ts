@@ -204,6 +204,8 @@ export function threadOps({
         ]),
         main?.settings.provider ?? null,
       )
+      // A chat's row shows its latest message; a thread's row says where its work lands instead.
+      const chat = isConversation(task)
       const base = {
         ...task,
         providers,
@@ -219,10 +221,10 @@ export function threadOps({
         ...(main && WORKING_STATES.has(main.state) ? withTurnStart(agents.turnStartedAt(main.id)) : {}),
         pullRequest: pullRequestIndex?.forTask(task) ?? null,
         branch: branches.get(task.id) ?? null,
+        ...(chat ? { lastMessagePreview: main ? agents.lastMessagePreview(main.id) : null } : {}),
         snapshotAt,
       }
       // A chat has no work of its own to verify or deliver, so it never reads as verified or delivered.
-      const chat = isConversation(task)
       const read = chat ? undefined : lifecycleFacts?.read(task.id)
       // Landing is known the moment it happens; Git facts catch up on the next refresh.
       const landed = chat ? null : landedDelivery(ship?.landedWork(task.id))

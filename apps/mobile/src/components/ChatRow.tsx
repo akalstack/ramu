@@ -40,11 +40,11 @@ import {
   showsHost,
   showsStateWord,
   threadRowFact,
-  threadRowOneLine,
   threadRowPlace,
   threadRowStatus,
 } from '@ramu/shared/chat/threadRowFact'
 import { NO_PROJECT } from '@ramu/shared/types'
+import { chatRowLine, previewText } from '@ramu/shared/chat/lastMessagePreview'
 import { PullRequestGlyph } from './PullRequestParts'
 import { ProjectIcon } from './ProjectIcon'
 import { useOpenThread, useThreadPicker } from './paneContext'
@@ -97,7 +97,7 @@ type ChatRowProps = {
   oneHost?: boolean
   /**
    * A conversation's row in the Chats section, which already says what it is: the row leaves its chat app's name out,
-   * and reads in one line when its second line would be empty.
+   * and its second line previews the latest message, as a messaging app's list does.
    */
   inChats?: boolean
 }
@@ -254,16 +254,30 @@ export const ChatRow = memo(function ChatRow({
             removes: true,
           },
         ]
-  // A chat with nothing to say under its title is one line tall.
-  const oneLine = threadRowOneLine({
-    inChats,
-    detail: [projectName, hostPart, fact, word, helpers, waitedCommands, queued],
-  })
-  const height = oneLine ? 44 : 60
+  // A chat's second line, as on the desktop: its status word, then what it asks, the step it is on or else its latest
+  // message, with its host at the end. A host too old to send the preview gives the reply the phone read itself.
+  const request = chat.inputSummary?.requests[0]
+  const chatLine = inChats
+    ? chatRowLine({
+        state: word,
+        request: request ? request.title || say(request.kind === 'approval' ? 'Approval' : 'Question') : null,
+        step: working && chat.step ? [say(chat.step.label), chat.step.detail].filter(Boolean).join(' · ') : null,
+        preview: previewText(
+          chat.lastMessagePreview !== undefined
+            ? chat.lastMessagePreview
+            : chat.lastReply
+              ? { by: 'agent', text: chat.lastReply }
+              : null,
+          say,
+        ),
+        host: hostPart,
+      })
+    : null
+  const height = 60
   // Where it stands goes at the end of the last line, so the title keeps the width of its line.
   const badges = (
     <>
-      {word ? (
+      {word && !chatLine ? (
         <T size={font.caption} weight="500" tone={wordTone} numberOfLines={1} style={{ flexShrink: 0 }}>
           {word}
         </T>
@@ -332,6 +346,7 @@ export const ChatRow = memo(function ChatRow({
             fullText ?? (chat.pending ? word : null),
             !online ? strings.threadOffline : null,
             where,
+            chatLine?.body && chatLine.body !== chatLine.lead ? chatLine.body : null,
             fact?.kind === 'branch' ? fact.branch : null,
             prLabel,
             delivery,
@@ -432,70 +447,104 @@ export const ChatRow = memo(function ChatRow({
             </View>
             {/* One line under the title on every thread's row, so the list keeps one rhythm: its project and host, then
                 one fact (its pull request, else its branch). A thread outside any project leaves the project out. */}
-            <View
-              style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, display: oneLine ? 'none' : 'flex' }}
-            >
-              <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                {[
-                  projectName || hostPart ? (
-                    <Fact
-                      key="project"
+            {chatLine ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+                <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  {chatLine.lead ? (
+                    <T
                       size={font.control}
-                      icon={
-                        projectName && chat.projectId !== NO_PROJECT ? (
-                          <ProjectIcon
-                            project={{ id: chat.projectId, name: projectName, computerId: chat.computerId }}
-                            size={13}
-                          />
-                        ) : !online ? (
-                          <CloudOff size={11} color={c.text2} />
-                        ) : undefined
-                      }
-                      // The project is read first, so it keeps its name and the fact after it is shortened instead;
-                      // alone it takes the line up to the status word.
-                      max={fact ? '45%' : undefined}
-                      grow={!fact}
+                      weight="500"
+                      tone={wordTone}
+                      numberOfLines={1}
+                      style={{ flexShrink: 0, maxWidth: '60%' }}
                     >
-                      {[projectName, hostPart].filter(Boolean).join(' · ')}
-                    </Fact>
-                  ) : null,
-                  fact?.kind === 'pull-request' ? (
-                    <View
-                      key="fact"
-                      accessible
-                      accessibilityLabel={prLabel ?? undefined}
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 1, minWidth: 0 }}
+                      {chatLine.lead}
+                    </T>
+                  ) : null}
+                  {chatLine.lead && chatLine.body ? (
+                    <T size={font.control} tone="text2">
+                      ·
+                    </T>
+                  ) : null}
+                  <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
+                    {chatLine.body}
+                  </T>
+                  {chatLine.host ? (
+                    <Fact
+                      size={font.control}
+                      icon={online ? undefined : <CloudOff size={11} color={c.text2} />}
+                      max="40%"
                     >
-                      <PullRequestGlyph pr={fact.pullRequest} stage={fact.pullRequest.stage} size={11} />
-                      <T
-                        size={font.control}
-                        tone={paletteTone(PULL_REQUEST_STAGE_TONE[fact.pullRequest.stage])}
-                        numberOfLines={1}
-                        style={{ flexShrink: 1, fontVariant: ['tabular-nums'] }}
-                      >
-                        {`#${fact.pullRequest.number}`}
-                      </T>
-                    </View>
-                  ) : fact?.kind === 'branch' ? (
-                    <Fact key="fact" size={font.control} icon={<GitBranch size={11} color={c.text2} />} grow middle>
-                      {fact.branch}
+                      {chatLine.host}
                     </Fact>
-                  ) : null,
-                ]
-                  .filter(Boolean)
-                  .flatMap((part, index) =>
-                    index
-                      ? [
-                          <T key={`dot${index}`} size={font.control} tone="text2">
-                            ·
-                          </T>,
-                          part,
-                        ]
-                      : [part],
-                  )}
+                  ) : null}
+                </View>
+                {badges}
               </View>
-              {badges}
-            </View>
+            ) : (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+                <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  {[
+                    projectName || hostPart ? (
+                      <Fact
+                        key="project"
+                        size={font.control}
+                        icon={
+                          projectName && chat.projectId !== NO_PROJECT ? (
+                            <ProjectIcon
+                              project={{ id: chat.projectId, name: projectName, computerId: chat.computerId }}
+                              size={13}
+                            />
+                          ) : !online ? (
+                            <CloudOff size={11} color={c.text2} />
+                          ) : undefined
+                        }
+                        // The project is read first, so it keeps its name and the fact after it is shortened instead;
+                        // alone it takes the line up to the status word.
+                        max={fact ? '45%' : undefined}
+                        grow={!fact}
+                      >
+                        {[projectName, hostPart].filter(Boolean).join(' · ')}
+                      </Fact>
+                    ) : null,
+                    fact?.kind === 'pull-request' ? (
+                      <View
+                        key="fact"
+                        accessible
+                        accessibilityLabel={prLabel ?? undefined}
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 1, minWidth: 0 }}
+                      >
+                        <PullRequestGlyph pr={fact.pullRequest} stage={fact.pullRequest.stage} size={11} />
+                        <T
+                          size={font.control}
+                          tone={paletteTone(PULL_REQUEST_STAGE_TONE[fact.pullRequest.stage])}
+                          numberOfLines={1}
+                          style={{ flexShrink: 1, fontVariant: ['tabular-nums'] }}
+                        >
+                          {`#${fact.pullRequest.number}`}
+                        </T>
+                      </View>
+                    ) : fact?.kind === 'branch' ? (
+                      <Fact key="fact" size={font.control} icon={<GitBranch size={11} color={c.text2} />} grow middle>
+                        {fact.branch}
+                      </Fact>
+                    ) : null,
+                  ]
+                    .filter(Boolean)
+                    .flatMap((part, index) =>
+                      index
+                        ? [
+                            <T key={`dot${index}`} size={font.control} tone="text2">
+                              ·
+                            </T>,
+                            part,
+                          ]
+                        : [part],
+                    )}
+                </View>
+                {badges}
+              </View>
+            )}
           </View>
         </Row>
       </SwipeRow>
