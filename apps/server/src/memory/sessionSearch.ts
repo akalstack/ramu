@@ -101,7 +101,7 @@ export class SessionSearch {
   }
 
   /**
-   * The top-level sessions of the thread a person or agent named, oldest first. A thread ID and **Copy thread**'s link
+   * The top-level sessions of the thread a person or agent named, oldest first. A thread ID and **Copy link**'s link
    * name the thread, not one of its sessions, and a thread that changed provider holds several.
    */
   private threadSessions(reference: string): string[] {

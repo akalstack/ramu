@@ -153,7 +153,7 @@ import {
   useReducedMotion,
 } from '../../../components/Motion'
 import { EXIT_MS, motionMs } from '../../../runtime/motionPhysics'
-import { ChatActionsSheet, confirmChatDeletion, offerThreadUndo } from '../../../components/ChatActions'
+import { ChatActionsSheet, useChatMenu } from '../../../components/ChatActions'
 import { runChatAction } from '../../../runtime/threadActions'
 import { TerminalExcerpts } from '../../../components/TerminalExcerpts'
 import { moveQueued } from '../../../runtime/queueOrder'
@@ -542,7 +542,14 @@ function ChatView({
   const [serversFor, setServersFor] = useState<string | null>(null)
   const browserTabs = useThreadBrowserTabs(chat)
   const [backgroundFor, setBackgroundFor] = useState<string | null>(null)
-  const [actions, setActions] = useState<'closed' | 'menu' | 'rename'>('closed')
+  const [actions, setActions] = useState<'closed' | 'menu' | 'rename' | 'follow'>('closed')
+  // The header's menu lists the same chat or thread actions as the long-press sheet and the desktop, from one model.
+  const threadMenu = useChatMenu(chat, {
+    close: () => {},
+    onRename: () => setActions('rename'),
+    onFollow: () => setActions('follow'),
+    onGone: () => goBackOrHome(router),
+  })
   const [busy, setBusy] = useState(false)
   useFocusEffect(
     useCallback(() => {
@@ -1753,115 +1760,15 @@ function ChatView({
                           section: extra.group === 'continue' || extra.group === 'more' ? 'submenus' : extra.group,
                           submenu: submenus[extra.group],
                         })),
-                      ...(!viewOnly
-                        ? [
-                            {
-                              label: say_(chat.pinnedAt !== null ? 'Unpin' : 'Pin to top'),
-                              icon: (chat.pinnedAt !== null ? 'pin.slash' : 'pin') as 'pin',
-                              section: 'thread',
-                              onPress: () => {
-                                if (viewerNow()) return
-                                void runChatAction(
-                                  () => latestStore.current,
-                                  chat.id,
-                                  { pinnedAt: chat.pinnedAt === null ? Date.now() : null },
-                                  () =>
-                                    latestStore.current.invoke(
-                                      chat.computerId,
-                                      'tasks.pin',
-                                      chat.taskId,
-                                      chat.pinnedAt === null,
-                                    ),
-                                  `${chat.id}:pin`,
-                                )
-                              },
-                            },
-                            {
-                              label: say_('Rename'),
-                              icon: 'pencil' as const,
-                              section: 'thread',
-                              onPress: () => {
-                                if (!viewerNow()) setActions('rename')
-                              },
-                            },
-                            {
-                              label: say_('Schedule a message…'),
-                              icon: 'calendar.badge.clock' as const,
-                              section: 'thread',
-                              onPress: () => {
-                                if (viewerNow()) return
-                                router.push({
-                                  pathname: '/routine-edit',
-                                  params: { computer: chat.computerId, thread: chat.id },
-                                })
-                              },
-                            },
-                            ...(chat.settings && chat.titleGenerationState !== 'pending' && !offline
-                              ? [
-                                  {
-                                    label:
-                                      chat.titleGenerationState === 'failed' ? t.retryTitleGeneration : t.renameWithAI,
-                                    icon: 'sparkles' as const,
-                                    section: 'thread',
-                                    onPress: () => {
-                                      if (viewerNow()) return
-                                      void latestStore.current
-                                        .invoke(
-                                          chat.computerId,
-                                          'tasks.generateTitle',
-                                          chat.taskId,
-                                          chat.settings!,
-                                          true,
-                                        )
-                                        .then(() => store.refresh(chat.computerId))
-                                        .catch((error) => showError(String(error)))
-                                    },
-                                  },
-                                ]
-                              : []),
-                            {
-                              label: say_(chat.status === 'archived' ? 'Unarchive' : 'Archive'),
-                              icon: 'archivebox' as const,
-                              section: 'thread',
-                              onPress: () => {
-                                if (viewerNow()) return
-                                const archiving = chat.status !== 'archived'
-                                void runChatAction(
-                                  () => latestStore.current,
-                                  chat.id,
-                                  { status: archiving ? 'archived' : 'idle' },
-                                  () =>
-                                    latestStore.current.invoke(
-                                      chat.computerId,
-                                      'tasks.archive',
-                                      chat.taskId,
-                                      archiving,
-                                    ),
-                                  `${chat.id}:archive`,
-                                ).then((changed) => {
-                                  // Archiving leaves the thread, as the sheet's Archive does.
-                                  if (!changed || !archiving) return
-                                  offerThreadUndo(latestStore.current, chat, 'archived')
-                                  goBackOrHome(router)
-                                })
-                              },
-                            },
-                          ]
-                        : []),
-                      ...(!viewOnly
-                        ? [
-                            {
-                              label: say_('Delete…'),
-                              icon: 'trash' as const,
-                              destructive: true,
-                              section: 'danger',
-                              onPress: () => {
-                                if (!viewerNow())
-                                  void confirmChatDeletion(latestStore.current, chat, () => goBackOrHome(router))
-                              },
-                            },
-                          ]
-                        : []),
+                      ...threadMenu.flatMap((group, index) =>
+                        group.map((item) => ({
+                          label: item.label,
+                          icon: item.symbol,
+                          section: `thread-${index}`,
+                          ...(item.danger ? { destructive: true } : {}),
+                          onPress: item.onPress,
+                        })),
+                      ),
                     ]}
                   />
                 </>
@@ -2607,8 +2514,9 @@ function ChatView({
               chat={chat}
               extras={chatExtras.map((extra) => ({ ...extra, heading: submenus[extra.group]?.title }))}
               onGone={() => goBackOrHome(router)}
-              open={actions !== 'closed'}
+              open={actions === 'menu' || actions === 'rename'}
               rename={actions === 'rename'}
+              follow={actions === 'follow'}
               onClose={() => setActions('closed')}
             />
           ) : null}

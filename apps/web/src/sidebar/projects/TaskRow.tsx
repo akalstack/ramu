@@ -9,6 +9,7 @@ import {
   threadRowFact,
   threadRowStatus,
 } from '@ramu/shared/chat/threadRowFact'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { chatRowLine, previewText } from '@ramu/shared/chat/lastMessagePreview'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
@@ -320,7 +321,7 @@ export function TaskRow({
     store,
     onScreen,
     unavailable,
-    onRename: () => setRenaming(true),
+    ...(selectable ? { onSelectRow: () => threadSelection.toggle(task.id) } : {}),
     onOpen: open,
     tabOpen,
     ...(workspaceName !== undefined
@@ -393,28 +394,7 @@ export function TaskRow({
         },
       ]
     : []
-  const items: MenuEntry[] = [
-    ...(selectable && !group
-      ? [
-          {
-            key: 'select',
-            label: (
-              <>
-                <Check size={14} /> {t('Select')}
-              </>
-            ),
-            title: t('Select several threads to act on at once. Cmd/Ctrl-click or Shift-click also works.'),
-            onSelect: () => threadSelection.toggle(task.id),
-          },
-          { key: 'select-sep', separator: true as const },
-        ]
-      : []),
-    ...menu.entries,
-  ]
-
-  // A view-only device may copy a thread's link; everything else here changes the host and would be refused.
-  const shownItems = viewOnly ? menu.entries : items
-  const contextMenu = useContextMenu(`${task.title} actions`, group && !viewOnly ? groupItems : shownItems)
+  const contextMenu = useContextMenu(`${task.title} actions`, group && !viewOnly ? groupItems : menu.entries)
 
   const status = threadStatus(task, unread, task.goalState)
   // Finished with committed work its base branch does not hold yet: it reads as waiting on Deliver, not as all done.
@@ -453,7 +433,8 @@ export function TaskRow({
           {task.pinnedAt ? <PinOff size={14} /> : <Pin size={14} />}
         </Button>
       )}
-      {!kept && (
+      {/* A chat is talked to, never finished: its row offers no Mark done, as its menu does not. */}
+      {!kept && (archived || !isConversation(task)) && (
         <Button
           variant="ghost"
           size="icon-xs"

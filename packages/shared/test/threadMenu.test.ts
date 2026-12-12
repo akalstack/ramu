@@ -1,53 +1,89 @@
 import { describe, expect, it } from 'vitest'
-import { threadMenuActions } from '../src/chat/threadMenu'
+import { IN_APP_CHAT_ID } from '../src/chat/conversations'
+import { threadMenu, threadMenuFacts, type ThreadMenuFacts } from '../src/chat/threadMenu'
+import { indonesian } from '../src/locales/id'
+import { NO_PROJECT, type Task } from '../src/types/workspace'
 
-const facts = { archived: false, done: false, kept: false, conversation: false, viewOnly: false }
+const labels = (facts: ThreadMenuFacts) => threadMenu(facts).map((group) => group.map((item) => item.label))
 
-describe('the one thread menu', () => {
-  it('lists a thread’s actions in one order on every surface', () => {
-    expect(threadMenuActions(facts)).toEqual([
-      'copy',
-      'rename',
-      'rename-ai',
-      'pin',
-      'pull-requests',
-      'schedule',
-      'follow',
-      'done',
-      'archive',
-      'report-problem',
-      'delete',
+const task = (own: Partial<Task>) =>
+  ({ projectId: 'project', status: 'idle', pinnedAt: null, doneAt: null, ...own }) as Task
+const chat = task({ projectId: NO_PROJECT, channel: { id: IN_APP_CHAT_ID, name: 'Chat', inApp: true } })
+const telegram = task({ projectId: NO_PROJECT, channel: { id: 'tg', name: 'Telegram', kept: true } })
+const owner = { viewOnly: false }
+
+describe('the one chat and thread menu', () => {
+  it('gives a chat what a conversation needs, with Clear chat… and Delete… set apart', () => {
+    expect(labels(threadMenuFacts(chat, owner))).toEqual([
+      ['Rename…', 'Pin', 'Schedule a message…', 'Copy link'],
+      ['Clear chat…', 'Archive'],
+      ['Delete…'],
     ])
-    expect(threadMenuActions({ ...facts, workspace: true, tabOpen: true, conversation: true })).toEqual([
-      'copy',
-      'rename',
-      'rename-workspace',
-      'rename-ai',
-      'pin',
-      'pull-requests',
-      'schedule',
-      'follow',
-      'clear-chat',
-      'done',
-      'archive',
-      'close',
-      'report-problem',
-      'delete',
+    const destructive = threadMenu(threadMenuFacts(chat, owner))
+      .flat()
+      .filter((item) => item.danger)
+      .map((item) => item.action)
+    expect(destructive).toEqual(['clear-chat', 'delete'])
+  })
+
+  it('gives a thread its work actions, Pull requests… only with a repository', () => {
+    expect(labels(threadMenuFacts(task({}), owner))).toEqual([
+      ['Rename…', 'Pin', 'Copy link', 'Pull requests…', 'Schedule a message…', 'Follow in chat…'],
+      ['Mark done', 'Archive', 'Report a problem…'],
+      ['Delete…'],
+    ])
+    expect(labels(threadMenuFacts(task({ projectId: NO_PROJECT }), owner)).flat()).not.toContain('Pull requests…')
+    expect(
+      labels(
+        threadMenuFacts(task({ projectId: NO_PROJECT, pullRequest: { number: 1 } as Task['pullRequest'] }), owner),
+      ).flat(),
+    ).toContain('Pull requests…')
+  })
+
+  it('names the state it changes: Unpin, Reopen', () => {
+    const flat = labels(threadMenuFacts(task({ pinnedAt: 1, doneAt: 2 }), owner)).flat()
+    expect(flat).toContain('Unpin')
+    expect(flat).toContain('Reopen')
+    expect(flat).not.toContain('Mark done')
+  })
+
+  it('adds the desktop’s workspace actions and the list’s Select where they apply', () => {
+    expect(labels(threadMenuFacts(task({}), { viewOnly: false, list: true, workspace: true, tabOpen: true }))).toEqual([
+      ['Select'],
+      ['Rename…', 'Rename workspace…', 'Pin', 'Copy link', 'Pull requests…', 'Schedule a message…', 'Follow in chat…'],
+      ['Mark done', 'Archive', 'Close workspace', 'Report a problem…'],
+      ['Delete…'],
     ])
   })
 
-  it('offers Unarchive but not Mark done once archived, and keeps a chat app’s kept thread from going away', () => {
-    expect(threadMenuActions({ ...facts, archived: true })).not.toContain('done')
-    expect(threadMenuActions({ ...facts, archived: true })).toContain('archive')
-    const kept = threadMenuActions({ ...facts, kept: true, conversation: true })
-    expect(kept).toContain('clear-chat')
-    expect(kept).not.toContain('archive')
-    expect(kept).not.toContain('delete')
-    expect(kept).not.toContain('done')
+  it('offers only Unarchive and Delete… once archived, for a chat or a thread', () => {
+    for (const archived of [task({ status: 'archived' }), { ...chat, status: 'archived' as const }])
+      expect(labels(threadMenuFacts(archived, { viewOnly: false, list: true }))).toEqual([['Unarchive'], ['Delete…']])
+  })
+
+  it('keeps a chat app’s linked conversation: cleared, never archived or deleted', () => {
+    expect(labels(threadMenuFacts(telegram, owner))).toEqual([
+      ['Rename…', 'Pin', 'Schedule a message…', 'Copy link'],
+      ['Clear chat…'],
+    ])
+    // Once its app is unlinked it is an ordinary conversation that can go.
+    const unlinked = { ...telegram, channel: { id: 'tg', name: 'Telegram' } }
+    expect(labels(threadMenuFacts(unlinked, owner)).flat()).toEqual(expect.arrayContaining(['Archive', 'Delete…']))
+    expect(threadMenuFacts(unlinked, owner).kind).toBe('chat-app')
   })
 
   it('gives a view-only device only what it can do: copy, and close the tab', () => {
-    expect(threadMenuActions({ ...facts, viewOnly: true })).toEqual(['copy'])
-    expect(threadMenuActions({ ...facts, viewOnly: true, tabOpen: true })).toEqual(['copy', 'close'])
+    expect(labels(threadMenuFacts(task({}), { viewOnly: true, list: true }))).toEqual([['Copy link']])
+    expect(labels(threadMenuFacts(chat, { viewOnly: true, tabOpen: true }))).toEqual([['Copy link', 'Close workspace']])
+  })
+
+  it('has an Indonesian label for every action in every state', () => {
+    const every = [
+      { ...threadMenuFacts(task({}), { viewOnly: false, list: true, workspace: true, tabOpen: true }) },
+      threadMenuFacts(task({ pinnedAt: 1, doneAt: 1 }), owner),
+      threadMenuFacts(task({ status: 'archived' }), owner),
+      threadMenuFacts(chat, owner),
+    ].flatMap((facts) => threadMenu(facts).flat())
+    expect(every.filter((item) => !Object.hasOwn(indonesian, item.label)).map((item) => item.label)).toEqual([])
   })
 })

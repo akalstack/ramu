@@ -76,30 +76,38 @@ beforeEach(() => {
   state.calls = []
   state.activeHost = 'remote'
 })
-const action = () => state.actions.find((item) => item.key === 'rename-ai')!
+const keys = () => state.actions.flatMap((item) => (item.key ? [item.key] : []))
 
-it('shows synchronized pending title work with an accessible label and an available manual rename', () => {
+it('shows pending title work with an accessible label, and keeps Rename… available while it runs', () => {
   const markup = renderToStaticMarkup(createElement(TaskRow, { task: { ...task, titleGenerationState: 'pending' } }))
   expect(markup).toContain('aria-label="Naming thread"')
-  expect(action().disabled).toBe(true)
-  expect(renderToStaticMarkup(createElement('span', null, action().label))).toContain('Naming thread')
-  expect(state.actions.find((item) => item.key === 'rename')?.disabled).not.toBe(true)
+  const rename = state.actions.find((item) => item.key === 'rename')
+  expect(renderToStaticMarkup(createElement('span', null, rename?.label))).toContain('Rename…')
+  expect(rename?.disabled).not.toBe(true)
 })
 
-it('offers retry after failure and dispatches one explicit generation on the correct host', async () => {
+it('names a thread with AI from the Rename dialog only, not from its own menu item', () => {
   renderToStaticMarkup(createElement(TaskRow, { task: { ...task, titleGenerationState: 'failed' } }))
-  expect(renderToStaticMarkup(createElement('span', null, action().label))).toContain('Retry title generation')
-  expect(action().disabled).toBe(false)
-  action().onSelect!()
-  action().onSelect!()
-  await Promise.resolve()
-  expect(state.calls).toEqual([['tasks.generateTitle', 'task', { provider: 'codex', model: 'chosen' }, true]])
+  expect(keys()).toContain('rename')
+  expect(keys()).not.toContain('rename-ai')
 })
 
-it('does not route title generation from another host through this window’s model selection', () => {
-  state.activeHost = 'another'
-  renderToStaticMarkup(createElement(TaskRow, { task }))
-  expect(action().disabled).toBe(true)
-  action().onSelect!()
-  expect(state.calls).toEqual([])
+it('draws exactly the shared menu, for a chat and for a thread, as the phone does', async () => {
+  const { threadMenu, threadMenuFacts } = await import('@ramu/shared/chat/threadMenu')
+  const { IN_APP_CHAT_ID } = await import('@ramu/shared/chat/conversations')
+  const chat: Task = { ...task, projectId: 'no-project', channel: { id: IN_APP_CHAT_ID, name: 'Chat', inApp: true } }
+  for (const shown of [chat, task]) {
+    renderToStaticMarkup(createElement(TaskRow, { task: shown }))
+    const drawn = state.actions
+      .filter((item) => item.label !== undefined)
+      .map((item) =>
+        renderToStaticMarkup(createElement('span', null, item.label))
+          .replace(/<[^>]+>/g, '')
+          .trim(),
+      )
+    const model = threadMenu(threadMenuFacts(shown, { viewOnly: false }))
+      .flat()
+      .map((item) => item.label)
+    expect(drawn).toEqual(model)
+  }
 })

@@ -1135,24 +1135,20 @@ function PlaceItem({ icon, label, keys }: { icon: ReactNode; label: string; keys
  */
 function ThreadMenuArea({
   task,
-  onRename,
   children,
 }: {
   task: Task | undefined
-  onRename: () => void
   children: (onContextMenu?: (event: MouseEvent<HTMLElement>) => void) => ReactNode
 }) {
   if (!task) return children()
-  return <OpenThreadMenu task={task} onRename={onRename} render={children} />
+  return <OpenThreadMenu task={task} render={children} />
 }
 
 function OpenThreadMenu({
   task,
-  onRename,
   render,
 }: {
   task: Task
-  onRename: () => void
   render: (onContextMenu: (event: MouseEvent<HTMLElement>) => void) => ReactNode
 }) {
   const ws = useWorkspace()
@@ -1164,7 +1160,6 @@ function OpenThreadMenu({
     store: () => ws,
     onScreen: true,
     unavailable: false,
-    onRename,
     onOpen: () => {},
     tabOpen: ws.ui.openTaskIds.includes(task.id),
     sharedWorktree:
@@ -1216,7 +1211,7 @@ function TaskHeader({ starting, tools }: { starting: boolean | 'chat'; tools?: R
   }
 
   return (
-    <ThreadMenuArea task={task} onRename={() => setRenaming(true)}>
+    <ThreadMenuArea task={task}>
       {(onContextMenu) => (
         <header
           className="task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-muted-foreground [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1 [&_.header-title]:relative [&_.header-title]:top-[-1px] [&_.header-title]:leading-[20px] [&_.header-secondary]:relative [&_.header-secondary]:top-[-1px] [&_.header-secondary]:leading-[20px] [&_.header-meta]:relative [&_.header-meta]:top-[-1px] [&_.header-meta]:leading-[20px] [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 h-[46px] [border-bottom-color:var(--line)] [border-bottom:0]"

@@ -414,7 +414,7 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           kind: 'toggle',
           path: 'autoTitles',
           title: 'Name threads automatically',
-          help: 'Gives each new thread a short title from its first exchange. Off keeps the first message as the title; Rename with AI still works.',
+          help: 'Gives each new thread a short title from its first exchange. Off keeps the first message as the title; Suggest a name in Rename still works.',
           words: 'thread title name rename automatic ai',
         },
       ],

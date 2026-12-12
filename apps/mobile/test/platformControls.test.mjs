@@ -2670,12 +2670,14 @@ test('workspace catalogs discard late hosts, explain failures and clear disconne
 })
 
 for (const os of ['ios', 'android']) {
-  test(`${os} title actions expose host pending/failure state and send an explicit retry once`, async () => {
+  test(`${os} Rename offers Suggest a name, shows the host's naming, and asks for a name once`, async () => {
     const hooks = hookHarness()
     const calls = []
     const request = deferred()
     let online = true
     const store = {
+      language: 'en',
+      computers: [{ id: 'remote', status: 'online', access: 'owner' }],
       isOnline: () => online,
       mayUse: () => true,
       invoke: (...args) => {
@@ -2684,16 +2686,10 @@ for (const os of ['ios', 'android']) {
       },
       refresh: async () => {},
     }
-    const labels = {
-      namingThread: 'Naming thread',
-      retryTitleGeneration: 'Retry title generation',
-      renameWithAI: 'Rename with AI',
-    }
     const { ChatActionsSheet } = load('components/ChatActions.tsx', os, {
       react: hooks.react,
       '../runtime/identities': { useHostIdentities: () => null, projectIdentity: () => null },
       '../runtime/store': { useStore: () => store },
-      '../i18n': { useT: () => labels },
       './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
       '../runtime/groupRuns': { runsBy },
     })
@@ -2701,6 +2697,7 @@ for (const os of ['ios', 'android']) {
       id: 'remote:task',
       computerId: 'remote',
       taskId: 'task',
+      projectId: 'project',
       title: 'My chosen title',
       pinnedAt: null,
       status: 'idle',
@@ -2708,41 +2705,46 @@ for (const os of ['ios', 'android']) {
       settings: { provider: 'codex', model: 'chosen' },
       titleGenerationState: 'pending',
     }
-    const render = () => hooks.render(() => ChatActionsSheet({ chat, open: true, onClose() {} }))
-    const action = (tree, label) =>
-      nodes(tree).find((node) => node.type === 'SheetOption' && node.props.title === label)
-    let row = action(render(), labels.namingThread)
-    assert.equal(row.props.onPress, undefined)
-    assert.equal(row.props.disabled, true)
+    let rename = true
+    const render = () => hooks.render(() => ChatActionsSheet({ chat, open: true, rename, onClose() {} }))
+    const button = (tree, label) => nodes(tree).find((node) => node.type === 'Button' && node.props.title === label)
+    // The form opens with the sheet, once its effect has run.
+    render()
+    assert.equal(button(render(), 'Naming thread').props.disabled, true)
     chat = { ...chat, titleGenerationState: 'failed' }
-    row = action(render(), labels.retryTitleGeneration)
-    assert.equal(row.props.disabled, false)
-    row.props.onPress()
-    row.props.onPress()
+    const suggest = button(render(), 'Suggest a name')
+    assert.equal(suggest.props.disabled, false)
+    suggest.props.onPress()
+    suggest.props.onPress()
     assert.equal(calls.length, 1)
-    assert.equal(calls[0][0], 'remote')
-    assert.equal(calls[0][1], 'tasks.generateTitle')
-    assert.equal(calls[0][2], 'task')
+    assert.deepEqual(calls[0].slice(0, 3), ['remote', 'tasks.generateTitle', 'task'])
     assert.equal(calls[0][4], true)
     request.resolve({ title: 'New title' })
     await settle()
+    assert.equal(nodes(render()).find((node) => node.props?.placeholder === 'Thread title').props.value, 'New title')
     online = false
-    row = action(render(), labels.retryTitleGeneration)
-    assert.equal(row.props.onPress, undefined)
-    assert.equal(row.props.disabled, true)
-    assert.equal(find(render(), 'Sheet').props.title, 'My chosen title')
-    // The sheet lists the thread's actions in the desktop menu's order, Mark done included.
+    assert.equal(button(render(), 'Suggest a name').props.disabled, true)
+    // The sheet lists the thread's actions in the shared menu's order, as the desktop does; naming is in Rename only.
     online = true
+    rename = false
     chat = { ...chat, titleGenerationState: 'done' }
+    hooks.dispose()
+    const again = hookHarness()
+    const { ChatActionsSheet: Sheet2 } = load('components/ChatActions.tsx', os, {
+      react: again.react,
+      '../runtime/identities': { useHostIdentities: () => null, projectIdentity: () => null },
+      '../runtime/store': { useStore: () => store },
+      './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+      '../runtime/groupRuns': { runsBy },
+    })
     assert.deepEqual(
-      nodes(render())
+      nodes(again.render(() => Sheet2({ chat, open: true, onClose() {} })))
         .filter((node) => node.type === 'SheetOption')
         .map((node) => node.props.title),
       [
-        'Copy thread',
-        'Rename',
-        'Rename with AI',
-        'Pin to top',
+        'Rename…',
+        'Pin',
+        'Copy link',
         'Pull requests…',
         'Schedule a message…',
         'Follow in chat…',
@@ -2752,7 +2754,21 @@ for (const os of ['ios', 'android']) {
         'Delete…',
       ],
     )
-    hooks.dispose()
+    // A chat draws the same list as the desktop, from the shared model: no Mark done, pull requests or reports.
+    const inApp = { ...chat, projectId: 'no-project', channel: { id: 'ramu-chat', name: 'Chat', inApp: true } }
+    const { threadMenu, threadMenuFacts } = sharedModule('chat/threadMenu')
+    assert.deepEqual(
+      nodes(again.render(() => Sheet2({ chat: inApp, open: true, onClose() {} })))
+        .filter((node) => node.type === 'SheetOption')
+        .map((node) => node.props.title),
+      // Spread into this test's realm: the shared module loads in its own.
+      [
+        ...threadMenu(threadMenuFacts(inApp, { viewOnly: false }))
+          .flat()
+          .map((item) => item.label),
+      ],
+    )
+    again.dispose()
   })
 }
 
@@ -9343,7 +9359,6 @@ for (const os of ['ios', 'android']) {
       react: hooks.react,
       '../runtime/identities': { useHostIdentities: () => null, projectIdentity: () => null },
       '../runtime/store': { useStore: () => store },
-      '../i18n': { useT: () => ({ renameWithAI: 'Rename with AI' }) },
       './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
       '../runtime/groupRuns': { runsBy },
       '@ramu/shared/chat/taskRemoval': taskRemoval,
@@ -9360,8 +9375,8 @@ for (const os of ['ios', 'android']) {
     const render = () => hooks.render(() => ChatActionsSheet({ chat, open: true, onClose() {} }))
     const row = (tree, label) => nodes(tree).find((node) => node.type === 'SheetOption' && node.props.title === label)
     let tree = render()
-    const pin = row(tree, 'Pin to top'),
-      rename = row(tree, 'Rename'),
+    const pin = row(tree, 'Pin'),
+      rename = row(tree, 'Rename…'),
       archive = row(tree, 'Archive')
     row(tree, 'Delete…').props.onPress()
     await settle()
@@ -9369,8 +9384,8 @@ for (const os of ['ios', 'android']) {
     calls.length = 0
     store = { ...store, computers: [{ id: 'host', status: 'online', access: 'viewer' }] }
     tree = render()
-    assert.ok(row(tree, 'Copy thread'))
-    for (const label of ['Pin to top', 'Rename', 'Archive', 'Delete…']) assert.equal(row(tree, label), undefined)
+    assert.ok(row(tree, 'Copy link'))
+    for (const label of ['Pin', 'Rename…', 'Archive', 'Delete…']) assert.equal(row(tree, label), undefined)
     pin.props.onPress()
     rename.props.onPress()
     archive.props.onPress()
