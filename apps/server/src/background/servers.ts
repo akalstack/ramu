@@ -6,8 +6,12 @@ import {
   attributeServers,
   buildDaemon,
   cpuSeconds,
+  commandName,
   leftoverKind,
   ownerFromEnvironment,
+  packageScript,
+  pageTitle,
+  programName,
   parseDockerMemory,
   parseListening,
   parseSs,
@@ -83,6 +87,51 @@ async function readDetached(pids: number[]): Promise<{ owners: Map<number, strin
     learn(pid, stdout)
   }
   return { owners, daemons }
+}
+
+/** What a listening process runs: its arguments, and its environment for the package script that started it. */
+export interface ProcessCommand {
+  argv: string[]
+  environment: string
+}
+
+/** The command line and environment of each of these processes; one that cannot be read is left out. */
+async function readCommands(pids: number[]): Promise<Map<number, ProcessCommand>> {
+  const commands = new Map<number, ProcessCommand>()
+  if (!pids.length) return commands
+  if (process.platform === 'linux') {
+    await Promise.all(
+      pids.map(async (pid) => {
+        const [argv, environment] = await Promise.all([
+          readFile(`/proc/${pid}/cmdline`, 'utf8').catch(() => ''),
+          readFile(`/proc/${pid}/environ`, 'utf8').catch(() => ''),
+        ])
+        if (argv) commands.set(pid, { argv: argv.split('\0').filter(Boolean), environment })
+      }),
+    )
+    return commands
+  }
+  if (process.platform !== 'darwin') return commands
+  const list = pids.join(',')
+  // `ps` joins the arguments with spaces, so a path with a space in it splits; the name is only read, never run.
+  const [plain, withEnvironment] = await Promise.all(
+    [['-ww'], ['-Eww']].map((flags) =>
+      run('/bin/ps', [...flags, '-o', 'pid=,command=', '-p', list], { timeout: 2000, maxBuffer: 8_000_000 })
+        .then(({ stdout }) => stdout)
+        .catch((error: { stdout?: string }) => error.stdout ?? ''),
+    ),
+  )
+  const lines = (text: string) =>
+    new Map(
+      text.split('\n').flatMap((line) => {
+        const match = /^\s*(\d+)\s+(.*)$/.exec(line)
+        return match ? [[Number(match[1]), match[2]!] as const] : []
+      }),
+    )
+  const environments = lines(withEnvironment!)
+  for (const [pid, line] of lines(plain!))
+    commands.set(pid, { argv: line.trim().split(/\s+/), environment: environments.get(pid)?.slice(line.length) ?? '' })
+  return commands
 }
 
 /** A build daemon running anywhere on the host: who started it, and the CPU it has used so far. */
@@ -236,11 +285,40 @@ export async function answersHttp(server: Pick<ThreadServer, 'port' | 'host'>): 
   }
 }
 
+/** The `<title>` of the page a server answers with, read once from at most its first 64 KB; null for anything else. */
+export async function readPageTitle(server: Pick<ThreadServer, 'port' | 'host'>): Promise<string | null> {
+  try {
+    const response = await fetch(`${serverUrl(server).replace('localhost', '127.0.0.1')}/`, {
+      headers: { accept: 'text/html' },
+      signal: AbortSignal.timeout(1000),
+    })
+    if (!response.ok || !/html/i.test(response.headers.get('content-type') ?? '') || !response.body) {
+      await response.body?.cancel()
+      return null
+    }
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let html = ''
+    while (html.length < 65_536 && !/<\/title>/i.test(html)) {
+      const { done, value } = await reader.read()
+      if (done) break
+      html += decoder.decode(value, { stream: true })
+    }
+    await reader.cancel()
+    return pageTitle(html)
+  } catch {
+    return null
+  }
+}
+
 export interface ServerSources {
   listening: typeof readListening
   processes: typeof readProcesses
   detached: typeof readDetached
   answersHttp: typeof answersHttp
+  /** Absent in tests that do not name servers: a row is then named from its owner and process. */
+  commands?: typeof readCommands
+  pageTitle?: typeof readPageTitle
   daemons: typeof readDaemons
   cpuTimes: typeof readCpuTimes
   leftovers: typeof readLeftovers
@@ -258,6 +336,10 @@ export class ServerService {
   private cached: { at: number; value: ThreadServer[] } | null = null
   private reading: Promise<ThreadServer[]> | null = null
   private readonly web = new Map<string, { at: number; web: boolean }>()
+  /** Each server's name by process and port: a program's arguments never change, so it is worked out once. */
+  private readonly names = new Map<string, string>()
+  /** Page titles, kept once found; a server still starting is asked again later. */
+  private readonly titles = new Map<string, { at: number; title: string | null }>()
   private readonly ended = new Map<string, ProcessRoot>()
 
   constructor(
@@ -267,6 +349,8 @@ export class ServerService {
       processes: readProcesses,
       detached: readDetached,
       answersHttp,
+      commands: readCommands,
+      pageTitle: readPageTitle,
       daemons: readDaemons,
       cpuTimes: readCpuTimes,
       leftovers: readLeftovers,
@@ -503,9 +587,26 @@ export class ServerService {
     const { owners: environment, daemons } = await this.sources.detached(detached)
     const found = attributeServers(sockets, owners, roots, environment, this.ended, daemons)
     const now = Date.now()
+    const keyOf = (server: { pid: number; port: number }) => `${server.pid}:${server.port}`
+    const present = new Set(found.map(keyOf))
+    for (const cache of [this.names, this.titles, this.web])
+      for (const key of cache.keys()) if (!present.has(key)) cache.delete(key)
+    const unnamed = found.filter((server) => !server.daemon && !this.names.has(keyOf(server)))
+    const read = unnamed.length && this.sources.commands
+    const commands = read
+      ? await read([...new Set(unnamed.map((server) => server.pid))]).catch(() => new Map<number, ProcessCommand>())
+      : new Map<number, ProcessCommand>()
+    for (const server of unnamed) {
+      const command = commands.get(server.pid)
+      const name =
+        (command && (packageScript(command.environment, process.env) ?? programName(command.argv))) ||
+        (server.owner.kind === 'command' ? commandName(server.owner.name) : null) ||
+        server.process
+      this.names.set(keyOf(server), name)
+    }
     const value = await Promise.all(
-      found.map(async (server) => {
-        const key = `${server.pid}:${server.port}`
+      found.map(async (server): Promise<ThreadServer> => {
+        const key = keyOf(server)
         // A build daemon is never a page; it is not asked.
         if (server.daemon) return { ...server, web: false }
         let known = this.web.get(key)
@@ -513,7 +614,17 @@ export class ServerService {
           known = { at: now, web: await this.sources.answersHttp(server) }
           this.web.set(key, known)
         }
-        return { ...server, web: known.web }
+        let title = this.titles.get(key)
+        if (
+          known.web &&
+          this.sources.pageTitle &&
+          (!title || (title.title === null && now - title.at > WEB_CACHE_MS))
+        ) {
+          title = { at: now, title: await this.sources.pageTitle(server) }
+          this.titles.set(key, title)
+        }
+        const name = title?.title ?? this.names.get(key)
+        return { ...server, web: known.web, ...(name ? { name } : {}) }
       }),
     )
     this.cached = { at: Date.now(), value }

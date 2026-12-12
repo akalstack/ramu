@@ -36,9 +36,59 @@ it('lists a thread’s servers with whether they serve pages, and ignores server
       owner: command.item,
       orphaned: false,
       web: true,
+      name: 'npm run dev',
     },
   ])
   expect(await service(() => [command]).list('other')).toEqual([])
+})
+
+it('names a server by its page title, else the package script that started it, else its program', async () => {
+  const root: ProcessRoot = { pid: 20, taskId: 't1', item: { kind: 'command', id: 'c1', name: 'cd web && pnpm dev' } }
+  const sockets = [
+    { pid: 21, port: 5173, process: 'node', host: '127.0.0.1' as const },
+    { pid: 22, port: 6006, process: 'node', host: '127.0.0.1' as const },
+    { pid: 23, port: 8213, process: 'node', host: '127.0.0.1' as const },
+  ]
+  let titles = 0
+  let reads = 0
+  const servers = new ServerService(() => [root], {
+    listening: async () => sockets,
+    processes: async () => [
+      { pid: 20, ppid: 1, rssBytes: 0, cpu: 0 },
+      ...sockets.map(({ pid }) => ({ pid, ppid: 20, rssBytes: 0, cpu: 0 })),
+    ],
+    detached: async () => ({ owners: new Map(), daemons: new Map() }),
+    answersHttp: async ({ port }) => port !== 8213,
+    commands: async (pids) => {
+      reads += pids.length
+      return new Map([
+        [21, { argv: ['node', '/w/node_modules/vite/bin/vite.js'], environment: '' }],
+        [
+          22,
+          {
+            argv: ['node', '/w/node_modules/.bin/storybook', 'dev'],
+            environment: 'npm_package_name=@acme/ui npm_lifecycle_event=storybook',
+          },
+        ],
+        [23, { argv: ['/usr/bin/node', 'shot.mjs'], environment: '' }],
+      ])
+    },
+    pageTitle: async ({ port }) => {
+      titles++
+      return port === 5173 ? 'Acme dashboard' : null
+    },
+    daemons: async () => [],
+    cpuTimes: async () => new Map(),
+    leftovers: async () => [],
+    sampleMs: 0,
+  })
+  const names = (await servers.list('t1')).map((server) => server.name)
+  expect(names).toEqual(['Acme dashboard', 'ui · storybook', 'node shot.mjs'])
+  // A second look reads neither command lines nor a title it already has.
+  await new Promise((resolve) => setTimeout(resolve, 1600))
+  await servers.list('t1')
+  expect(reads).toBe(3)
+  expect(titles).toBe(2)
 })
 
 it('refuses to stop a process that is not one of the thread’s servers', async () => {

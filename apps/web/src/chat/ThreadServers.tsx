@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Server, Unplug } from '@/icons'
-import { serverUrl, type ThreadServer } from '@ramu/shared/servers'
+import { serverName, serverUrl, type ThreadServer } from '@ramu/shared/servers'
 import { Button } from '@/components/desktop-button'
 import { ComposerTraySection, TRAY_LIST_CLASS, TrayNote, TrayRow } from '../composer/ComposerTraySection'
 import { ramu } from '../ipc'
@@ -49,10 +49,6 @@ export function useOpenServer(hostId: string) {
   }
 }
 
-/** What started it and what it runs, such as "npm run dev · node". */
-export const serverOrigin = (server: ThreadServer) =>
-  [server.owner.kind === 'agent' ? t('Agent') : server.owner.name, server.process].filter(Boolean).join(' · ')
-
 function ServerRow({
   server,
   local,
@@ -69,8 +65,9 @@ function ServerRow({
   return (
     <TrayRow
       lead={<Lead size={14} />}
-      // What is running names the row and its address sits under it, so two dev servers read apart at a glance.
-      title={serverOrigin(server) || address}
+      // What it is names the row (its page's title, script or program) and its address sits under it, so two dev
+      // servers read apart at a glance.
+      title={serverName(server) || address}
       tooltip={
         server.web
           ? `${address}\n${local ? t('Open in the browser pane. ⌘-click for your browser.') : t('Open in the browser pane.')}`
@@ -103,12 +100,12 @@ export function ThreadServersSection({ state }: { state: ReturnType<typeof useTh
   const { local, open } = useOpenServer(state.hostId)
   return (
     <ComposerTraySection
-      aria-label={t('Running apps')}
-      title={t('Running apps')}
+      aria-label={state.servers.length === 1 ? t('Server') : t('Servers')}
+      title={state.servers.length === 1 ? t('Server') : t('Servers')}
       count={state.servers.length}
       icon={<Server />}
     >
-      {!state.servers.length && <TrayNote>{t('Nothing in this thread is listening now.')}</TrayNote>}
+      {!state.servers.length && <TrayNote>{t('No servers running in this thread.')}</TrayNote>}
       <ul className={TRAY_LIST_CLASS}>
         {state.servers.map((server) => (
           <ServerRow

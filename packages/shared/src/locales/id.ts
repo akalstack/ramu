@@ -4752,9 +4752,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Close background activity': 'Tutup aktivitas latar belakang',
   'Stop {0}': 'Hentikan {0}',
   '{0} servers': '{0} server',
-  'What this thread’s agent, terminals and commands are listening on. Open one in the thread’s browser.':
-    'Yang didengarkan agen, terminal, dan perintah thread ini. Buka salah satunya di browser thread.',
-  'Nothing in this thread is listening now.': 'Tidak ada yang mendengarkan di thread ini sekarang.',
+  'Local servers this thread started. Open one in the thread’s browser.':
+    'Server lokal yang dijalankan thread ini. Buka salah satunya di browser thread.',
+  'No servers running in this thread.': 'Tidak ada server yang berjalan di thread ini.',
   'Stopping…': 'Menghentikan…',
   'Background tasks will appear here.': 'Tugas latar belakang akan muncul di sini.',
   'Activity will appear when this host reconnects.': 'Aktivitas akan muncul saat host ini tersambung kembali.',
@@ -11418,7 +11418,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Edits files on its own. Asks before every command.': 'Mengedit file sendiri. Bertanya sebelum setiap perintah.',
   'Handles routine steps on its own where the provider can tell them apart. Asks before anything else.': 'Menangani langkah rutin sendiri jika provider bisa membedakannya. Bertanya sebelum hal lainnya.',
   'Edits and runs commands without stopping to ask.': 'Mengedit dan menjalankan perintah tanpa berhenti untuk bertanya.',
-  'Running apps': 'Aplikasi yang berjalan',
+  Servers: 'Server',
   'Reaches the agent once its turn ends': 'Sampai ke agen setelah gilirannya selesai',
   'Reaches the agent as soon as its current step is done': 'Sampai ke agen begitu langkahnya saat ini selesai',
   'The agent is working. When should this reach it?': 'Agen sedang bekerja. Kapan pesan ini sampai kepadanya?',

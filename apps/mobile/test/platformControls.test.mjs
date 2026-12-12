@@ -14916,6 +14916,7 @@ test('a thread’s servers show as a pill, open in its browser on the host and s
       host: '127.0.0.1',
       process: 'node',
       web: true,
+      name: 'Acme dashboard',
       owner: { kind: 'terminal', id: 't1', name: 'npm run dev' },
       orphaned: false,
     },
@@ -14976,7 +14977,7 @@ test('a thread’s servers show as a pill, open in its browser on the host and s
   render()
   await settle()
   const pill = find(render(), 'ActivityPill')
-  assert.equal(pill.props.label, 'Running apps')
+  assert.equal(pill.props.label, 'Servers')
   assert.equal(pill.props.count, 2)
   pill.props.onPress()
   const rows = nodes(render()).filter((node) => node.type === 'ActivityItem')
@@ -14985,7 +14986,9 @@ test('a thread’s servers show as a pill, open in its browser on the host and s
   assert.deepEqual(opened, ['http://localhost:3000'])
   // What runs names the row; its address sits under it.
   assert.ok(String(rows[0].props.detail).startsWith('localhost:3000'))
-  assert.notEqual(rows[0].props.title, 'localhost:3000')
+  assert.equal(rows[0].props.title, 'Acme dashboard')
+  // A host that sent no name: the process names the row.
+  assert.equal(rows[1].props.title, 'postgres')
   assert.equal(rows[1].props.onPress, undefined)
   assert.ok(rows.some((row) => String(row.props.detail).includes('Outlived what started it')))
   open = true
