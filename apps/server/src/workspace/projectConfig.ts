@@ -1,155 +1,16 @@
 import { closeSync, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs'
 import { isAbsolute, join, relative } from 'node:path'
-import { z } from 'zod'
-import { appPreferences } from '../ipc/preferences'
-import { STACK_IDS } from '@ramu/shared/stacks'
-import { FINISH_LINES, MAX_SHIP_ROUNDS } from '@ramu/shared/ship'
-import { FULL_SUITE_PLACES } from '@ramu/shared/landing'
+import {
+  deliverConfigSchema,
+  projectConfigSchema,
+  shipConfigSchema,
+  unknownProjectConfigKeys,
+  type DeliverConfig,
+  type ProjectConfig,
+  type ShipConfig,
+} from '@ramu/shared/projectConfig'
 import { commitBranchInfo, git } from './git'
 
-export const projectActionSchema = z.object({
-  id: z.string().min(1).max(64),
-  name: z.string().trim().min(1).max(60),
-  command: z.string().trim().min(1).max(4000),
-  keys: z.string().max(40).optional(),
-  /** Agents running this command wait for room on the host, as they do for installs, test suites and builds. */
-  heavy: z.boolean().optional(),
-})
-
-const shipRounds = z.number().int().min(0).max(MAX_SHIP_ROUNDS)
-
-/** How far Ship may carry a change in this repository: it can only stop the loop earlier than the host would. */
-export const shipConfigSchema = z.object({
-  finishLine: z.enum(FINISH_LINES).optional(),
-  maxCiFixes: shipRounds.optional(),
-  maxReviewRounds: shipRounds.optional(),
-  /** `false` keeps a step with a person here whatever the host is set to; `true` grants nothing. */
-  sendReplies: z.boolean().optional(),
-  autoMerge: z.boolean().optional(),
-  autoDeploy: z.boolean().optional(),
-  autoShip: z.boolean().optional(),
-  push: z.boolean().optional(),
-  archive: z.boolean().optional(),
-})
-export type ShipConfig = z.infer<typeof shipConfigSchema>
-
-/**
- * How **Deliver** carries a thread's work: `pr` opens a pull request, `merge` lands it on the default branch here, `push`
- * lands it and pushes. `checks` are the full suite the repository's lander runs once per batch before main moves (the
- * stack's test and build when absent); `fullSuite` says where. `generated` files are rebuilt by `run` after every batch
- * and take the default branch's copy on a conflict; a conflict in `keyed` files (translation catalogs, one `key: value,`
- * per line) merges by key. `autoFix` hands a failed delivery (a conflict, a failing check, a landing that could not
- * finish) to the thread's agent once by itself; without it the person chooses **Fix with agent**.
- */
-export const deliverConfigSchema = z.object({
-  mode: z.enum(['pr', 'merge', 'push']).optional(),
-  checks: z.array(z.string().trim().min(1).max(1000)).max(10).optional(),
-  generated: z
-    .array(
-      z.object({
-        files: z.array(z.string().trim().min(1).max(300)).min(1).max(20),
-        run: z.string().trim().min(1).max(1000),
-      }),
-    )
-    .max(20)
-    .optional(),
-  keyed: z.array(z.string().trim().min(1).max(300)).max(20).optional(),
-  fullSuite: z.enum(FULL_SUITE_PLACES).optional(),
-  autoFix: z.boolean().optional(),
-  /**
-   * Deploy stages after landing, in order: a plugin's deliver target and an environment. Production waits for the
-   * person's approval unless `approve` is false; other environments go by themselves unless it is true. Keys come
-   * from the plugin's connector, never from here.
-   */
-  after: z
-    .array(
-      z
-        .object({
-          target: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
-          env: z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/),
-          approve: z.boolean().optional(),
-          build: z.string().trim().min(1).max(1000).optional(),
-          dir: z
-            .string()
-            .trim()
-            .min(1)
-            .max(300)
-            .refine((dir) => !dir.split(/[\\/]/).includes('..') && !/^([\\/]|[A-Za-z]:)/.test(dir), {
-              message: 'A folder inside the repository',
-            })
-            .optional(),
-        })
-        .strict(),
-    )
-    .max(6)
-    .optional(),
-})
-export type DeliverConfig = z.infer<typeof deliverConfigSchema>
-
-/** Repository configuration deliberately excludes credentials, binaries and permission escalation. */
-export const projectConfigSchema = z.object({
-  name: z.string().min(1).max(200).optional(),
-  agent: z
-    .object({
-      preferredProvider: z.string().trim().min(1).max(80).optional(),
-      preferredModel: z.string().trim().min(1).max(200).optional(),
-    })
-    .optional(),
-  actions: z
-    .array(projectActionSchema)
-    .max(30)
-    .refine(
-      (actions) => new Set(actions.map((action) => action.id)).size === actions.length,
-      'Action IDs must be unique',
-    )
-    .optional(),
-  workspace: z
-    .object({
-      defaultCheckoutMode: appPreferences.shape.defaultCheckoutMode.removeDefault().optional(),
-      branchPrefix: appPreferences.shape.worktreeBranchPrefix.removeDefault().optional(),
-      branchNaming: z
-        .preprocess((value) => (value === 'summary-slug' ? 'fixed' : value), z.enum(['fixed', 'semantic', 'custom']))
-        .optional(),
-      branchInstructions: appPreferences.shape.worktreeBranchInstructions.removeDefault().optional(),
-    })
-    .optional(),
-  /** What a new project was started with, so later threads know how to run, build, test and deploy it. */
-  stack: z
-    .object({
-      id: z.enum(STACK_IDS).optional(),
-      /** A framework an agent looked up rather than one of Ramu's stacks, such as Tauri. */
-      name: z.string().trim().min(1).max(60).optional(),
-      dev: z.string().trim().min(1).max(1000).optional(),
-      build: z.string().trim().min(1).max(1000).optional(),
-      test: z.string().trim().min(1).max(1000).optional(),
-      /**
-       * A cheap check, such as a type check, Ramu runs after each goal turn that changed files. Read only from the default
-       * branch, like `test` and `build` for goals.
-       */
-      quickCheck: z.string().trim().min(1).max(1000).optional(),
-      /** Stores data in a Postgres database. */
-      database: z.boolean().optional(),
-      /** An argument list, run before each production deploy from Ramu. */
-      migrate: z.array(z.string().min(1).max(1000)).min(1).max(50).optional(),
-      /** The path the uptime watch checks on the live address, such as `/api/health`. */
-      healthPath: z
-        .string()
-        .max(200)
-        .regex(/^\/(?!\/)[^\s\\#]*$/, 'A path on the live address, starting with one /')
-        .optional(),
-    })
-    .optional(),
-  ship: shipConfigSchema.optional(),
-  deliver: deliverConfigSchema.optional(),
-  commit: z
-    .object({
-      commitStyle: appPreferences.shape.commitStyle.removeDefault().optional(),
-      commitInstructions: appPreferences.shape.commitInstructions.removeDefault().optional(),
-    })
-    .optional(),
-})
-
-export type ProjectConfig = z.infer<typeof projectConfigSchema>
 export interface ProjectConfigResult {
   source?: 'ramu.json' | '.ramu/config.json'
   config: ProjectConfig
@@ -174,6 +35,16 @@ export function projectOwnCommands(root: string | null): string[] {
   return [config.stack?.dev, config.stack?.build, config.stack?.test].filter((command): command is string => !!command)
 }
 
+const warnedKeys = new Set<string>()
+
+/** A file written for a newer Ramu still loads: keys this release doesn't know are ignored, said once per file. */
+function warnUnknownKeys(path: string, raw: unknown): void {
+  const fresh = unknownProjectConfigKeys(raw).filter((key) => !warnedKeys.has(`${path}\0${key}`))
+  if (!fresh.length) return
+  for (const key of fresh) warnedKeys.add(`${path}\0${key}`)
+  console.warn(`Ignoring keys this version of Ramu does not know in ${path}: ${fresh.join(', ')}`)
+}
+
 /** A read never runs commands, creates folders or allocates a workspace. Primary file wins, even if invalid. */
 export function loadProjectConfig(root: string | null): ProjectConfigResult {
   if (!root) return { config: {} }
@@ -188,7 +59,10 @@ export function loadProjectConfig(root: string | null): ProjectConfigResult {
       fd = openSync(path, 'r')
       const stat = fstatSync(fd)
       if (!stat.isFile() || stat.size > 256 * 1024) throw new Error('Invalid configuration file')
-      return { source, config: projectConfigSchema.parse(JSON.parse(readFileSync(fd, 'utf8'))) }
+      const raw: unknown = JSON.parse(readFileSync(fd, 'utf8'))
+      const config = projectConfigSchema.parse(raw)
+      warnUnknownKeys(path, raw)
+      return { source, config }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
       return { source, config: {}, error: 'Project configuration is invalid or unavailable.' }

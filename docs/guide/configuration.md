@@ -70,6 +70,7 @@ An optional `ramu.json` at a project's root (or `.ramu/config.json`) shares team
 
 ```json
 {
+  "$schema": "https://getramu.dev/schema/ramu.json",
   "actions": [{ "id": "test", "name": "Test", "command": "pnpm test", "keys": "mod+shift+t" }],
   "agent": { "preferredProvider": "codex" },
   "workspace": { "defaultCheckoutMode": "worktree", "branchPrefix": "feat/" },
@@ -91,6 +92,12 @@ An optional `ramu.json` at a project's root (or `.ramu/config.json`) shares team
   }
 }
 ```
+
+`"$schema"` lets your editor complete and check the file against [getramu.dev/schema/ramu.json](https://getramu.dev/schema/ramu.json), generated from the schema Ramu reads it with. Files Ramu writes, such as **Set up checks** and a new project's scaffolding, include it, and keep a `$schema` you already set.
+
+- **No version field.** Ramu keeps reading older files: a renamed key keeps working until a later release removes it, and your editor marks it as deprecated with the name to use.
+- **Two addresses.** `https://getramu.dev/schema/ramu.json` always follows the latest format; `https://getramu.dev/schema/v1/ramu.json` stays on format v1, the current one. A v2 comes only with a breaking change, and Ramu then migrates older files itself.
+- **Unknown keys.** Your editor flags keys the schema doesn't know, so typos show. Ramu ignores them, so a file written for a newer release still loads, and says once in its log which keys it ignored. Deploy stages in `deliver.after` are the exception: an unknown key there makes the file invalid, so a misspelt `approve` never deploys without the approval you meant.
 
 - **Actions** appear in the project menu and run only when you choose them. **Manage actions** reorders and hides them for this host.
 - **Default model** applies to new threads until you pick another. If it isn't available, Ramu asks you to choose.

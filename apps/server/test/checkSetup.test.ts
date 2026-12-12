@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { findChecks, saveChecks, type CheckSetupHost } from '../src/background/checkSetup'
 import { git } from '../src/workspace/git'
+import { PROJECT_CONFIG_SCHEMA_URL } from '@ramu/shared/projectConfig'
 
 let dir: string, root: string
 
@@ -101,6 +102,7 @@ describe('saveChecks', () => {
     await git(root, ['add', 'notes.md'])
     await saveChecks(root, 'ramu.json', { checks: ['npm ci', 'npm test'], test: 'npm test' })
     expect(JSON.parse(await git(root, ['show', 'HEAD:ramu.json']))).toEqual({
+      $schema: PROJECT_CONFIG_SCHEMA_URL,
       name: 'shop',
       stack: { test: 'npm test' },
       deliver: { checks: ['npm ci', 'npm test'] },
@@ -114,6 +116,7 @@ describe('saveChecks', () => {
     await git(root, ['commit', '-q', '-m', 'no config'])
     await saveChecks(root, 'ramu.json', { checks: ['go test ./...'] })
     expect(JSON.parse(await git(root, ['show', 'HEAD:ramu.json']))).toEqual({
+      $schema: PROJECT_CONFIG_SCHEMA_URL,
       deliver: { checks: ['go test ./...'] },
     })
   })

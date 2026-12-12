@@ -1,4 +1,5 @@
 {
+  "$schema": "https://getramu.dev/schema/ramu.json",
   "stack": {
     "quickCheck": "node scripts/check-keyed.mjs && pnpm --filter \"{apps/**}[origin/main]\" --filter \"{packages/**}[origin/main]\" --workspace-concurrency=1 typecheck"
   },

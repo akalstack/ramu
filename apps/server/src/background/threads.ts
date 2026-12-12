@@ -1,4 +1,5 @@
 import type { ArchivedBy } from '@ramu/shared/archivedThreads'
+import { PROJECT_CONFIG_SCHEMA_URL } from '@ramu/shared/projectConfig'
 import { translate } from '@ramu/shared/i18n'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { reportKind } from '@ramu/shared/chat/threadReports'
@@ -1992,7 +1993,7 @@ export class ThreadService {
         'project_create',
         {
           description: `Create and register a new project folder when the person asks to build something that needs its own project. It creates an empty folder and Git repository; you scaffold and configure the project from the person's brief in the thread that continues there. Ask only questions you cannot infer. Outside Full access the person approves the folder and location on a card: the call returns pending at once and their answer arrives as a message with the result; if they decline, do not retry.
-Choose a language and framework that fit the brief and are actively maintained. If the person gives no preference, look up current popularity and maintenance before choosing. Before scaffolding, look up the framework's official setup instructions and current latest stable version; use no beta, release candidate, or nightly. Run its official generator, then write ramu.json with working dev, build, test, and quickCheck commands, initialize/finish Git as needed, and verify the commands you record. Do not rely on the old stack catalog or assumed version numbers.
+Choose a language and framework that fit the brief and are actively maintained. If the person gives no preference, look up current popularity and maintenance before choosing. Before scaffolding, look up the framework's official setup instructions and current latest stable version; use no beta, release candidate, or nightly. Run its official generator, then write ramu.json (with "$schema": "${PROJECT_CONFIG_SCHEMA_URL}") with working dev, build, test, and quickCheck commands, initialize/finish Git as needed, and verify the commands you record. Do not rely on the old stack catalog or assumed version numbers.
 With continue (the default), a thread with no project moves into this project when the turn ends; from another project, a linked thread starts there with the brief. In either case, tell the person and end your turn. If they asked to put it live, include that in the brief and call ship with finishLine "live" once the app builds.`,
           inputSchema: {
             name: z.string().regex(PROJECT_NAME).describe('Folder and project name, such as barbershop-booking.'),
@@ -4236,7 +4237,7 @@ With continue (the default), a thread with no project moves into this project wh
       return { ...created, next: `Start work there with thread_start and project "${project.name}".` }
     const brief = [
       input.brief.trim(),
-      `This is a new, empty project folder created for this brief. Choose a fitting, actively maintained stack; when none is named, look up current popularity and maintenance. Look up the official setup instructions and latest stable release before scaffolding (no beta, release candidate, or nightly). Scaffold the project, write ramu.json with working dev, build, test, and quickCheck commands, verify those commands, and commit the result.`,
+      `This is a new, empty project folder created for this brief. Choose a fitting, actively maintained stack; when none is named, look up current popularity and maintenance. Look up the official setup instructions and latest stable release before scaffolding (no beta, release candidate, or nightly). Scaffold the project, write ramu.json (with "$schema": "${PROJECT_CONFIG_SCHEMA_URL}") with working dev, build, test, and quickCheck commands, verify those commands, and commit the result.`,
     ]
       .filter(Boolean)
       .join('\n\n')

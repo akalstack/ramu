@@ -3,6 +3,7 @@
 // before the person sees it.
 
 import { checkKinds } from './chat/deliveryTimeline'
+import { PROJECT_CONFIG_SCHEMA_URL } from './projectConfig'
 
 /** The files detection reads, relative to the repository root. Workflow and script folders are listed separately. */
 export const CHECK_SOURCE_FILES = [
@@ -424,7 +425,8 @@ export function applyChecksChange(current: string | null, change: ChecksChange):
   }
   const deliver = section('deliver')
   if (change.checks.length) deliver.checks = change.checks
-  const next = { ...config }
+  // A file Ramu writes names its schema for editors; one the team already pointed elsewhere keeps theirs.
+  const next: Record<string, unknown> = { $schema: PROJECT_CONFIG_SCHEMA_URL, ...config }
   if (Object.keys(stack).length) next.stack = stack
   if (Object.keys(deliver).length) next.deliver = deliver
   return `${JSON.stringify(next, null, 2)}\n`
