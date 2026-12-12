@@ -10,7 +10,15 @@ import {
   type ComponentRef,
   type ReactNode,
 } from 'react'
-import { AccessibilityInfo, LayoutAnimation, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import {
+  AccessibilityInfo,
+  LayoutAnimation,
+  Text,
+  View,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native'
 import Reanimated, {
   cancelAnimation,
   Easing as ReEasing,
@@ -25,7 +33,9 @@ import Reanimated, {
   withTiming,
 } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
-import { font } from '../theme'
+import { workRowParts } from '@ramu/shared/chat/workRow'
+import { PROSE } from '@ramu/shared/prose'
+import { TEXT_SCALE, font, useTheme } from '../theme'
 import { EXIT_MS, motionMs } from '../runtime/motionPhysics'
 import { ChevronDown, ChevronRight } from '../icons'
 import { useScreenCovered } from './screenCovered'
@@ -98,7 +108,7 @@ export function Shimmer({
   size = font.control,
   style,
 }: {
-  children: string
+  children: ReactNode
   size?: number
   style?: StyleProp<TextStyle>
 }) {
@@ -144,12 +154,29 @@ export function ActivityText({
   active,
   children,
   size = font.control,
+  code,
 }: {
   active: boolean
   children: string
   size?: number
+  /** The part of the words the machine was given (a command, a path), set in the code face at inline code's size. */
+  code?: string
 }) {
   const reduced = useReducedMotion()
+  const { textSize } = useTheme()
+  const parts = workRowParts(children, code)
+  // A nested Text keeps the row's tone and line; only its face and size change, as inline code in a reply does.
+  const words = parts ? (
+    <>
+      {parts.before}
+      <Text style={{ fontFamily: font.mono, fontSize: size * PROSE.reply.code * TEXT_SCALE[textSize] }}>
+        {parts.code}
+      </Text>
+      {parts.after}
+    </>
+  ) : (
+    children
+  )
   const [settled, setSettled] = useState(false)
   useEffect(() => {
     if (!active) return
@@ -161,10 +188,10 @@ export function ActivityText({
   }, [active])
   // The shimmer draws the same muted label under its highlight, so the row does not move when it starts or stops.
   return active && settled && !reduced ? (
-    <Shimmer size={size}>{children}</Shimmer>
+    <Shimmer size={size}>{words}</Shimmer>
   ) : (
     <T size={size} tone="text2" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>
-      {children}
+      {words}
     </T>
   )
 }

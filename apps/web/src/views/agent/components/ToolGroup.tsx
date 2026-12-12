@@ -31,13 +31,14 @@ import { useScrollFade } from '../hooks/useScrollFade'
 import { ShadowPre } from './ShadowPre'
 import { ToolIcon, WorkRowIcon } from './ToolIcon'
 import { ThinkingRow } from './ThinkingRow'
-import { mergeThoughts, toolWorkRow } from '@ramu/shared/chat/workRow'
+import { mergeThoughts, rowSubjectIsCode, toolWorkRow, workRowParts } from '@ramu/shared/chat/workRow'
 import type { ToolEntry } from '../lib/toolThinking'
 import { RamuToolBody } from './RamuToolBody'
 import { ResolvedApprovalDetail } from './ResolvedApprovalDetail'
 import {
   CARET_CLASS,
   TOOL_CARD_CLASS,
+  TOOL_CODE_CLASS,
   TOOL_DISCLOSURE_PANEL_CLASS,
   TOOL_FAILED_EDGE_CLASS,
   TOOL_ICON_CLASS,
@@ -90,7 +91,26 @@ function toolRow(t: ToolUse, r: ToolResult | undefined, cwd: string, active: boo
       : ((t.title?.trim() || toolFallbackTitle(t, toolRunning)) ?? undefined))
   const line =
     humanTitle ?? `${translate(toolVerb(TOOL_VERB[t.name] ?? KIND_VERB[toolKind(t)], toolRunning, failed))} ${summary}`
-  return { toolRunning, summary, row, sent, details, file, imageTitle, humanTitle, line }
+  // What the machine was given reads in monospace: the file a file tool touched, or an untitled call's command,
+  // path or pattern. A provider's title and Ramu's own words stay in the row's sans.
+  const code = file ? file.name : !humanTitle && rowSubjectIsCode(t.name, toolKind(t)) ? summary : undefined
+  return { toolRunning, summary, row, sent, details, file, imageTitle, humanTitle, line, code }
+}
+
+/**
+ * A row's words with its command or path in the code face, sized as inline code in a reply so the two read alike. The
+ * row stays one line, so a long command is cut at its end like any other row and opening the row shows all of it.
+ */
+function RowWords({ title, code }: { title: string; code: string | undefined }) {
+  const parts = workRowParts(title, code)
+  if (!parts) return title
+  return (
+    <>
+      {parts.before}
+      <span className={TOOL_CODE_CLASS}>{parts.code}</span>
+      {parts.after}
+    </>
+  )
 }
 
 /** The live group's headline while its newest call waits for room: what it will run and how many are ahead. */
@@ -382,7 +402,7 @@ const ToolCall = memo(function ToolCall({
 }: CallProps & { tool: ToolUse }) {
   const r = results.get(t.toolUseId)
   const shown = toolRow(t, r, cwd, active)
-  const { toolRunning, summary, row, file, line } = shown
+  const { toolRunning, summary, row, file, line, code } = shown
   const failed = failedResult(t, r)
   const queued = toolRunning ? queuedCall(hold, t.toolUseId) : null
   const movable = !!onBackground && t.name === 'Bash' && toolRunning && !queued
@@ -399,6 +419,7 @@ const ToolCall = memo(function ToolCall({
     pending: t.status === 'pending' && active,
     ended: !!r && !r.running,
     movable,
+    code,
   })
   const approval = approvals?.get(t.toolUseId)
   const approvalInfo = approval ? approvalOutcome(approval.outcome, approval.pattern) : null
@@ -419,7 +440,7 @@ const ToolCall = memo(function ToolCall({
           <ToolIcon tool={t} content={r?.content ?? t.content} className={TOOL_ICON_CLASS} />
         )}
         <ActivityText active={model.shimmer} className={TOOL_SUMMARY_CLASS}>
-          {model.title}
+          <RowWords title={model.title} code={model.code} />
         </ActivityText>
         {file && <FileToolCounts added={file.added} removed={file.removed} />}
         {approvalInfo && (

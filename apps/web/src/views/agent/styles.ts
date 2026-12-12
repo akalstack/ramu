@@ -34,6 +34,9 @@ export const TOOL_ICON_CLASS = 'tool-icon flex-none text-muted-foreground'
 export const TOOL_SUMMARY_CLASS =
   'tool-summary overflow-hidden text-ellipsis whitespace-nowrap min-w-0 font-sans text-chat text-inherit flex-initial'
 
+/** A command, path or pattern inside a tool row's words: the code face at inline code's size, in the row's colour. */
+export const TOOL_CODE_CLASS = 'tool-code font-mono text-[length:var(--prose-reply-code)] tracking-normal'
+
 /**
  * Collapsible panel in the transcript, the same for one call, a group and a command's note. It opens at its full height
  * and fades in, and closes at once: the transcript is a virtualized list, so a growing height would make it measure

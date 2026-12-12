@@ -22,6 +22,31 @@ export interface WorkRow {
   /** The words shimmer while the call runs; the mark stays still. */
   shimmer: boolean
   tag?: WorkRowTag
+  /** The part of `title` the machine was given (a command, a path, a pattern), which reads in monospace. */
+  code?: string
+}
+
+/** Kinds whose subject is what the machine was given rather than words a person wrote. */
+const CODE_KINDS: ReadonlySet<AgentToolKind> = new Set(['execute', 'read', 'edit', 'delete', 'move', 'search', 'fetch'])
+
+/**
+ * Whether an untitled call's subject (its command, path, pattern or address) is code. A web search names what it
+ * looked for in words, so it stays in the row's own sans.
+ */
+export const rowSubjectIsCode = (name: string, kind: AgentToolKind) =>
+  CODE_KINDS.has(kind) && !/web_?search|search_?web/i.test(name)
+
+/**
+ * A row's line cut around its code, so each app sets only that part in monospace: "Ran " + "pnpm test". Null when the
+ * line has no code or no longer contains it.
+ */
+export function workRowParts(
+  title: string,
+  code: string | undefined,
+): { before: string; code: string; after: string } | null {
+  const at = code ? title.indexOf(code) : -1
+  if (!code || at < 0) return null
+  return { before: title.slice(0, at), code, after: title.slice(at + code.length) }
 }
 
 const VIEW_IMAGE = /(?:^|[_.])view_image$/i
@@ -88,6 +113,7 @@ export function toolWorkRow(tool: {
   pending?: boolean
   ended?: boolean
   movable?: boolean
+  code?: string
 }): WorkRow {
   const state: WorkRowState = tool.failed
     ? 'failed'
@@ -114,6 +140,7 @@ export function toolWorkRow(tool: {
     state,
     shimmer: state === 'running',
     ...(tag ? { tag } : {}),
+    ...(tool.code ? { code: tool.code } : {}),
   }
 }
 

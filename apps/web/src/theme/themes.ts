@@ -101,8 +101,7 @@ export function selectedTheme(): RamuTheme {
 }
 
 /** The code font for editors and terminals: the theme's, then the fonts Ramu has always used for code. */
-export const codeFontFamily = (theme: RamuTheme) =>
-  fontStack(theme.style?.codeFont, "'SF Mono', Menlo, 'Geist Mono Variable', monospace")
+export const codeFontFamily = (theme: RamuTheme) => fontStack(theme.style?.codeFont, MONO_STACK)
 
 /** What this window shows: the theme being tried, otherwise the selected one. */
 export const effectiveTheme = () => trial ?? selectedTheme()

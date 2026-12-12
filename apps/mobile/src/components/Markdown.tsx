@@ -312,7 +312,7 @@ function BlockView({ block }: { block: Block }) {
   const prose = useProse()
   switch (block.kind) {
     case 'code':
-      return <CodeBlock source={block.source} hint={block.lang} />
+      return <CodeBlock source={block.source} hint={block.lang} size={prose.code} lineHeight={prose.codeLineHeight} />
     case 'heading':
       return (
         <Inline
@@ -524,7 +524,13 @@ function NativeParts({
     <View style={{ gap: prose.blockGap }}>
       {parts.map((part, index) =>
         part.kind === 'code' ? (
-          <CodeBlock key={index} source={part.source} hint={part.lang} />
+          <CodeBlock
+            key={index}
+            source={part.source}
+            hint={part.lang}
+            size={prose.code}
+            lineHeight={prose.codeLineHeight}
+          />
         ) : part.kind === 'image' ? (
           <MarkdownImage key={index} src={part.src} alt={part.alt} />
         ) : (

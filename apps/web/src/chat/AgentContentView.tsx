@@ -16,6 +16,9 @@ import { monaco } from '../editor/monaco'
 import { wheelLatch } from './wheelLatch'
 import { t, useLanguage } from '../i18n'
 import { editorThemeName } from '../editor/editorTheme'
+import { useAppSettings } from '../settings/AppSettings'
+import { codeFontFamily, useEffectiveTheme } from '../theme/themes'
+import { PROSE } from '@ramu/shared/prose'
 
 function ContentLink({ uri, label, taskId }: { uri: string; label: string; taskId?: string }) {
   if (/^https?:\/\//i.test(uri))
@@ -60,7 +63,18 @@ function AgentImage({ content, taskId }: { content: Extract<AgentContent, { type
   )
 }
 
-const diffHeight = (lines: number) => Math.min(320, Math.max(100, (lines + 2) * 20))
+const diffHeight = (lines: number, lineHeight: number) => Math.min(320, Math.max(100, (lines + 2) * lineHeight))
+
+/**
+ * A diff or file preview in the transcript reads as the command output beside it: the theme's code font, a caption step
+ * below the text size setting (as `text-caption` is), and a code block's line height.
+ */
+function useTranscriptCode() {
+  const { preferences } = useAppSettings()
+  const fontFamily = codeFontFamily(useEffectiveTheme())
+  const fontSize = preferences.fontSize - 2
+  return { fontFamily, fontSize, lineHeight: Math.round(fontSize * PROSE.reply.codeLeading) }
+}
 
 function attachMonacoWheelLatch(node: HTMLElement, view: monaco.editor.ICodeEditor) {
   const latch = wheelLatch()
@@ -80,6 +94,7 @@ function attachMonacoWheelLatch(node: HTMLElement, view: monaco.editor.ICodeEdit
 
 function AgentDiff({ content, taskId }: { content: Extract<AgentContent, { type: 'diff' }>; taskId?: string }) {
   const host = useRef<HTMLDivElement>(null)
+  const { fontFamily, fontSize, lineHeight } = useTranscriptCode()
   useEffect(() => {
     const original = monaco.editor.createModel(
       content.oldText ?? '',
@@ -94,7 +109,9 @@ function AgentDiff({ content, taskId }: { content: Extract<AgentContent, { type:
       renderSideBySide: false,
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
-      fontSize: 12,
+      fontFamily,
+      fontSize,
+      lineHeight,
       lineNumbersMinChars: 3,
       // Monaco would hand the wheel on the moment it reaches an end, mid-gesture; the latch below decides instead.
       scrollbar: { alwaysConsumeMouseWheel: true },
@@ -107,12 +124,16 @@ function AgentDiff({ content, taskId }: { content: Extract<AgentContent, { type:
       original.dispose()
       modified.dispose()
     }
-  }, [content.path, content.oldText, content.newText])
+  }, [content.path, content.oldText, content.newText, fontFamily, fontSize, lineHeight])
   const lines = Math.max(content.newText.split('\n').length, (content.oldText ?? '').split('\n').length)
   return (
     <div className="agent-content-diff space-y-2">
       <ContentLink uri={content.path} label={content.path} taskId={taskId} />
-      <div ref={host} style={{ height: diffHeight(lines) }} className="overflow-hidden rounded-(--radius-s)" />
+      <div
+        ref={host}
+        style={{ height: diffHeight(lines, lineHeight) }}
+        className="overflow-hidden rounded-(--radius-s)"
+      />
     </div>
   )
 }
@@ -132,6 +153,7 @@ export function AgentRead({
   taskId?: string
 }) {
   const host = useRef<HTMLDivElement>(null)
+  const { fontFamily, fontSize, lineHeight } = useTranscriptCode()
   useEffect(() => {
     const model = monaco.editor.createModel(
       text,
@@ -145,7 +167,9 @@ export function AgentRead({
       automaticLayout: true,
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
-      fontSize: 12,
+      fontFamily,
+      fontSize,
+      lineHeight,
       lineNumbersMinChars: Math.max(3, String(startLine + text.split('\n').length).length),
       lineNumbers: (n) => String(startLine + n - 1),
       scrollbar: { alwaysConsumeMouseWheel: true },
@@ -156,7 +180,7 @@ export function AgentRead({
       editor.dispose()
       model.dispose()
     }
-  }, [path, text, startLine])
+  }, [path, text, startLine, fontFamily, fontSize, lineHeight])
   const lines = text.split('\n').length
   return (
     <div className="agent-content-diff space-y-2">
@@ -164,7 +188,11 @@ export function AgentRead({
         <ContentLink uri={path} label={path} taskId={taskId} />
         {range && <span className="flex-none text-caption text-muted-foreground tabular-nums">{range}</span>}
       </div>
-      <div ref={host} style={{ height: diffHeight(lines) }} className="overflow-hidden rounded-(--radius-s)" />
+      <div
+        ref={host}
+        style={{ height: diffHeight(lines, lineHeight) }}
+        className="overflow-hidden rounded-(--radius-s)"
+      />
     </div>
   )
 }
@@ -249,7 +277,7 @@ export function AgentContentView({
                 <SquareTerminal size={14} />
                 {t('Terminal')} {item.terminalId}
               </span>
-              <pre className="m-0 whitespace-pre-wrap break-words font-mono">
+              <pre className="m-0 whitespace-pre-wrap break-words font-mono text-caption">
                 {item.output ?? t('The provider sent a terminal reference with no output.')}
               </pre>
             </div>
