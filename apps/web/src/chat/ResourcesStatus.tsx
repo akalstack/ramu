@@ -42,7 +42,7 @@ import {
   type ThreadResources,
 } from '@ramu/shared/resources'
 import { roomAction } from '@ramu/shared/chat/threadStatus'
-import { serverUrl, type ThreadServer } from '@ramu/shared/servers'
+import { serverName, serverUrl, type ThreadServer } from '@ramu/shared/servers'
 import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { HostPicker } from '@/components/host-picker'
@@ -62,7 +62,7 @@ import { useHostOverviews } from '../workspace/hostOverview'
 import { HostProvider, useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
 import { StartNowButton } from './HostNotes'
-import { serverOrigin, useOpenServer } from './ThreadServers'
+import { useOpenServer } from './ThreadServers'
 import { StorageSection } from './StorageSection'
 import { cn } from 'cn'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
@@ -703,7 +703,7 @@ function ThreadRow({
               >
                 <span className="font-mono">{address}</span>{' '}
                 <span className="text-(--text-3)">
-                  {serverOrigin(server)}
+                  {serverName(server)}
                   {server.orphaned && <span className="text-need"> · {t('Outlived what started it')}</span>}
                 </span>
               </SubRow>

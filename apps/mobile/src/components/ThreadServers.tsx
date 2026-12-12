@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { Server, Unplug } from '../icons'
-import { serverUrl, type ThreadServer } from '@ramu/shared/servers'
+import { serverName, serverUrl, type ThreadServer } from '@ramu/shared/servers'
 import type { Chat } from '../runtime/types'
 import { useLatestStore, useStoreValue } from '../runtime/store'
 import { useSay } from '../i18n'
@@ -119,6 +119,7 @@ export function ThreadServers({
       })
   }
   const first = servers[0]
+  const title = servers.length === 1 ? say('Server') : say('Servers')
   return (
     <>
       {first ? (
@@ -126,35 +127,30 @@ export function ThreadServers({
           // The browser's own pill wears the globe; a server is a server, as on the desktop.
           icon={Server}
           // A fixed name and a count, as the desktop's chip: a label that changed with each server moved the row.
-          label={say('Running apps')}
+          label={title}
           count={servers.length}
-          accessibilityLabel={`${say('Running apps')}, ${servers.map(serverAddress).join(', ')}`}
+          accessibilityLabel={`${title}, ${servers.map(serverAddress).join(', ')}`}
           onPress={onOpen}
         />
       ) : null}
-      <Sheet open={open} onClose={onClose} title={say('Running apps')}>
+      <Sheet open={open} onClose={onClose} title={title}>
         <View style={{ padding: space.l, gap: space.s }}>
           <T size={font.caption} tone="text2">
-            {say(
-              'What this thread’s agent, terminals and commands are listening on. Open one in the thread’s browser.',
-            )}
+            {say('Local servers this thread started. Open one in the thread’s browser.')}
           </T>
           {error ? <T tone="bad">{error}</T> : null}
           {servers.length ? (
             <Card>
               {servers.map((server, index) => {
                 const address = serverAddress(server)
-                const origin = [server.owner.kind === 'agent' ? say('Agent') : server.owner.name, server.process]
-                  .filter(Boolean)
-                  .join(' · ')
                 const Icon = server.web ? Server : Unplug
                 return (
                   <View key={key(server)}>
                     {index ? <Divider {...ACTIVITY_ITEM_DIVIDER} /> : null}
                     <ActivityItem
                       lead={<Icon size={16} color={c.text2} />}
-                      // What is running names the row and its address sits under it, as on the desktop.
-                      title={origin || address}
+                      // What it is names the row and its address sits under it, as on the desktop.
+                      title={serverName(server) || address}
                       detail={server.orphaned ? `${address} · ${say('Outlived what started it')}` : address}
                       detailTone={server.orphaned ? 'need' : 'text2'}
                       accessibilityLabel={
@@ -184,7 +180,7 @@ export function ThreadServers({
               })}
             </Card>
           ) : (
-            <T tone="text2">{say('Nothing in this thread is listening now.')}</T>
+            <T tone="text2">{say('No servers running in this thread.')}</T>
           )}
         </View>
       </Sheet>

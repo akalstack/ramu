@@ -22,6 +22,11 @@ export interface ThreadServer {
   process: string
   /** Whether it answered HTTP, so it can be opened as a page. */
   web: boolean
+  /**
+   * What it is, for its row: its page's title, the package script that started it ("web · dev"), or its program
+   * ("node shot.mjs"). Absent from hosts before names were sent; `serverName` falls back then.
+   */
+  name?: string
   /** The agent, terminal or command that started it. */
   owner: Omit<ResourceItem, 'rssBytes'>
   /** Its owner has ended; the server outlived it and is easy to forget. */
@@ -275,5 +280,227 @@ export function cpuSeconds(text: string): number | null {
   const [, days, hours, minutes, seconds] = match
   return (
     Number(days ?? 0) * 86_400 + Number(hours ?? 0) * 3600 + Number(minutes) * 60 + Number(seconds!.replace(',', '.'))
+  )
+}
+
+/** Words that only set up the command after them: a shell builtin, a wrapper, or a package runner. */
+const WRAPPERS = new Set([
+  'env',
+  'nohup',
+  'exec',
+  'command',
+  'time',
+  'nice',
+  'caffeinate',
+  'sudo',
+  'npx',
+  'bunx',
+  'pnpx',
+])
+/** A wrapper's options that take the next word as their value. */
+const WRAPPER_VALUES: Record<string, string[]> = {
+  env: ['-u', '-C', '-P'],
+  nice: ['-n'],
+  sudo: ['-u', '-g'],
+  npx: ['-p'],
+}
+const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'fish'])
+/** Commands that never serve: a chain's step before the one that does. */
+const SETUP = new Set([
+  'cd',
+  'export',
+  'source',
+  '.',
+  'set',
+  'unset',
+  'sleep',
+  'echo',
+  'true',
+  'mkdir',
+  'rm',
+  'cp',
+  'mv',
+])
+const INTERPRETERS = new Set(['node', 'bun', 'deno', 'python', 'ruby', 'php', 'tsx', 'ts-node', 'perl'])
+const PACKAGE_MANAGERS = new Set(['npm', 'pnpm', 'yarn', 'bun'])
+/** Interpreter options that take the next word as their value, so it is not taken for the script. */
+const VALUE_OPTIONS = new Set(['-r', '--require', '--import', '--loader', '-e', '--eval', '-c', '-W', '-X'])
+/** A package's bin file named for what it is rather than for the package, such as `dist/cli.js`. */
+const GENERIC_BINS = new Set(['cli', 'index', 'bin', 'main', 'start', 'run'])
+
+const basename = (path: string) => path.split('/').at(-1) ?? path
+const plainWord = (word: string | undefined): word is string =>
+  !!word && /^[a-z][\w:.-]*$/i.test(word) && !word.includes('/')
+
+/**
+ * Shell words split into the commands a line chains with `&&`, `||` and `;`, each the first command of its pipe. Quotes
+ * group words; nothing is expanded, since this only reads what a command line names.
+ */
+function shellCommands(line: string): string[][] {
+  const commands: string[][] = [[]]
+  let word = ''
+  let quote = ''
+  let piped = false
+  let started = false
+  // The word after `>` or `<` is where output goes, not an argument.
+  let redirected = false
+  const end = () => {
+    if (started && !piped && !redirected) commands.at(-1)!.push(word)
+    if (started) redirected = false
+    word = ''
+    started = false
+  }
+  for (let index = 0; index < line.length; index++) {
+    const char = line[index]!
+    if (quote) {
+      if (char === quote) quote = ''
+      else word += char
+    } else if (char === '"' || char === "'") {
+      quote = char
+      started = true
+    } else if (/\s/.test(char)) end()
+    else if (char === '>' || char === '<') {
+      // `2>&1`: the descriptor before it and the one after are not words.
+      if (/^\d*$/.test(word)) started = false
+      end()
+      while (line[index + 1] === '>' || line[index + 1] === '&') index++
+      const descriptor = /^[\d-]+/.exec(line.slice(index + 1))?.[0]
+      if (descriptor && line[index] === '&') index += descriptor.length
+      else redirected = true
+    } else if (char === ';' || char === '&' || char === '|') {
+      end()
+      const pair = line[index + 1] === char
+      if (pair) index++
+      // A single `|` pipes into a command that only reads the output; `&&`, `||`, `;` and `&` start another.
+      if (char === '|' && !pair) piped = true
+      else {
+        piped = false
+        commands.push([])
+      }
+    } else {
+      word += char
+      started = true
+    }
+  }
+  end()
+  return commands.filter((words) => words.length)
+}
+
+/**
+ * What a program's command line runs, as a person would say it: the program and its main argument, past wrappers such
+ * as `env`, `VAR=…`, `timeout`, `nohup`, `sh -c` and `npx`. "node shot.mjs", "vite", "next dev",
+ * "python -m http.server". Null when nothing is left to name.
+ */
+export function programName(argv: readonly string[]): string | null {
+  const words = [...argv]
+  for (let guard = 0; words.length && guard < 16; guard++) {
+    const program = basename(words[0]!)
+    if (/^[A-Za-z_]\w*=/.test(words[0]!)) words.shift()
+    else if (WRAPPERS.has(program)) {
+      words.shift()
+      while (words[0]?.startsWith('-') || /^[A-Za-z_]\w*=/.test(words[0] ?? '')) {
+        const option = words.shift()!
+        if (WRAPPER_VALUES[program]?.includes(option)) words.shift()
+      }
+    } else if (program === 'timeout') {
+      words.shift()
+      while (words[0]?.startsWith('-')) words.shift()
+      words.shift()
+    } else if (SHELLS.has(program) && words.slice(1).some((word) => /^-\w*c\w*$/.test(word))) {
+      const at = words.findIndex((word, index) => index > 0 && /^-\w*c\w*$/.test(word))
+      return commandName(words[at + 1] ?? '')
+    } else if (PACKAGE_MANAGERS.has(program) && ['exec', 'dlx', 'x'].includes(words[1] ?? '')) {
+      words.splice(0, 2)
+      while (words[0]?.startsWith('-')) words.shift()
+    } else break
+  }
+  if (!words.length) return null
+  // python3.12 is python, node22 is node.
+  const program = basename(words[0]!).replace(/^(python|node|ruby|php|perl)[\d.]+$/, '$1')
+  if (!/^[\w.+-]{1,40}$/.test(program)) return null
+  if (INTERPRETERS.has(program)) {
+    let index = 1
+    if (['deno', 'bun'].includes(program) && words[index] === 'run') index++
+    while (index < words.length && words[index]!.startsWith('-')) {
+      const option = words[index]!
+      if (program === 'python' && option === '-m' && words[index + 1]) return `python -m ${words[index + 1]}`
+      index += VALUE_OPTIONS.has(option) ? 2 : 1
+    }
+    const script = words[index]
+    if (!script) return program
+    const bin = packageBin(script)
+    if (bin) return plainWord(words[index + 1]) ? `${bin} ${words[index + 1]}` : bin
+    // A package manager's own entry point runs a script by name.
+    const name = basename(script)
+    return /^\w[\w.-]*$/.test(name) ? `${program} ${name}` : program
+  }
+  const bin = packageBin(words[0]!) ?? program
+  if (PACKAGE_MANAGERS.has(bin) && words[1] === 'run' && plainWord(words[2])) return `${bin} run ${words[2]}`
+  return plainWord(words[1]) ? `${bin} ${words[1]}` : bin
+}
+
+/** The command a package's bin file is, such as `vite` for `node_modules/vite/bin/vite.js`; null for any other file. */
+function packageBin(path: string): string | null {
+  const at = path.lastIndexOf('node_modules/')
+  if (at < 0) return null
+  const parts = path.slice(at + 'node_modules/'.length).split('/')
+  if (parts[0] === '.bin') return parts[1] || null
+  const pkg = parts[0]?.startsWith('@') ? parts[1] : parts[0]
+  const file = (parts.at(-1) ?? '').replace(/\.[cm]?[jt]s$/, '')
+  if (pkg === 'npm' || pkg === 'pnpm' || pkg === 'yarn') return null
+  return file && !GENERIC_BINS.has(file) && /^[\w.-]+$/.test(file) ? file : (pkg ?? null)
+}
+
+/** What a shell line runs, past the setup before it: `cd app && PORT=3000 npx vite` is "vite". */
+export function commandName(line: string): string | null {
+  const commands = shellCommands(line)
+  const serving = commands.filter((words) => !SETUP.has(basename(words[0]!))).at(-1)
+  return serving ? programName(serving) : null
+}
+
+/**
+ * The package script that started a process, such as "web · dev", from the `npm_package_name` and
+ * `npm_lifecycle_event` npm, pnpm and yarn set for it; its environment as `ps -E` or `/proc/<pid>/environ` give it.
+ * `own` is Ramu's own environment: a Ramu started from a package script passes that script's variables to everything.
+ */
+export function packageScript(environment: string, own: Record<string, string | undefined> = {}): string | null {
+  const read = (key: string) => new RegExp(`(?:^|[\\s\\0])${key}=([^\\s\\0]+)`).exec(environment)?.[1]
+  const name = read('npm_package_name')
+  const script = read('npm_lifecycle_event')
+  if (!name || !script) return null
+  if (
+    name === own.npm_package_name &&
+    script === own.npm_lifecycle_event &&
+    read('npm_package_json') === own.npm_package_json
+  )
+    return null
+  return `${name.replace(/^@[^/]+\//, '')} · ${script}`
+}
+
+/** A page's `<title>`, as a short line; null when it has none. */
+export function pageTitle(html: string): string | null {
+  const match = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)
+  if (!match) return null
+  const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" }
+  const text = match[1]!
+    .replace(/&(#\d+|#x[\da-f]+|\w+);/gi, (whole, code: string) =>
+      code.startsWith('#x')
+        ? String.fromCodePoint(parseInt(code.slice(2), 16))
+        : code.startsWith('#') && code !== '#39'
+          ? String.fromCodePoint(Number(code.slice(1)))
+          : (entities[code.toLowerCase()] ?? whole),
+    )
+    .replace(/\s+/g, ' ')
+    .trim()
+  return text ? text.slice(0, 80) : null
+}
+
+/**
+ * The row's name: what the host named it (its page title, its package script or its program), else what its owner's
+ * command line runs, else the process. A host from before names were sent still gets a readable row.
+ */
+export function serverName(server: Pick<ThreadServer, 'name' | 'owner' | 'process'>): string {
+  return (
+    server.name || (server.owner.kind === 'command' ? commandName(server.owner.name) : null) || server.process || ''
   )
 }
