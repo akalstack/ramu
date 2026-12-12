@@ -4,6 +4,7 @@ import { View } from 'react-native'
 import type { AgentProvider } from '@ramu/shared/types'
 import { planName, providerName, unnamedLogin } from '@ramu/shared/providers/providers'
 import {
+  assumesStandardSeat,
   ALL_COSTS,
   convertUsd,
   costAccounts,
@@ -328,6 +329,7 @@ export function CostDashboard() {
                                   0: [money(plan.valueUsd), currency.local(plan.valueUsd)].filter(Boolean).join(' · '),
                                 }),
                                 say('{0}/mo', { 0: money(plan.monthlyUsd) }),
+                                assumesStandardSeat(plan.provider, plan.plan) ? say('Standard seat assumed') : null,
                               ]
                                 .filter(Boolean)
                                 .join(' · ')}

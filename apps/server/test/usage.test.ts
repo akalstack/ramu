@@ -133,6 +133,15 @@ describe('Claude on-demand usage', () => {
     expect(claudeUsageReadings({ ...response, subscription_type: 'pro' }, 1, 'max_20x')[0]!.plan).toBe('pro')
   })
 
+  it('names a Team login by its seat type, and leaves it Team when the seat type is unknown', () => {
+    const response = { subscription_type: 'team', rate_limits: { five_hour: { utilization: 10 } } as never }
+    expect(claudeUsageReadings(response, 1, 'team_premium')[0]!.plan).toBe('team_premium')
+    expect(claudeUsageReadings(response, 1, 'team_standard')[0]!.plan).toBe('team_standard')
+    expect(claudeUsageReadings(response, 1)[0]!.plan).toBe('team')
+    // A tier left from another plan does not rename the login.
+    expect(claudeUsageReadings(response, 1, 'max_20x')[0]!.plan).toBe('team')
+  })
+
   it('reads model-scoped weekly allowances as windows of their own model', () => {
     const readings = claudeUsageReadings(
       {

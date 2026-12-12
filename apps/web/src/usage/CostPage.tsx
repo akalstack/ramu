@@ -4,6 +4,7 @@ import type { AgentProvider, ProviderCatalog } from '@ramu/shared/types'
 import { planName, providerName } from '@ramu/shared/providers/providers'
 import { modelLabel } from '@ramu/shared/providers/modelLabel'
 import {
+  assumesStandardSeat,
   ALL_COSTS,
   convertUsd,
   costAccounts,
@@ -623,6 +624,7 @@ function Plans({ summary, currency, reveal }: { summary: CostSummary; currency: 
                       named(plan),
                       dayRange(plan.from, plan.to, formatLocale()),
                       t('{0}/mo', { 0: money(plan.monthlyUsd) }),
+                      assumesStandardSeat(plan.provider, plan.plan) ? t('Standard seat assumed') : null,
                     ]
                       .filter(Boolean)
                       .join(' · ')}

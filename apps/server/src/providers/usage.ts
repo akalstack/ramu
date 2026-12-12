@@ -175,11 +175,12 @@ interface ClaudeUsageWindow {
 }
 
 /**
- * Claude's plan as Ramu names it. The CLI and the usage read say only `max` for both Max plans; the login's rate limit
- * tier (`max_5x`, `max_20x`) tells Max from Ultra.
+ * Claude's plan as Ramu names it. The CLI and the usage read say only `max` for both Max plans and `team` for both Team
+ * seats; the login's tier (`max_5x`, `max_20x`, `team_standard`, `team_premium`) tells them apart. A tier of another
+ * plan is ignored, so a login that moved from Max to Team is not named by its old tier.
  */
 export const claudePlan = (subscription: string, tier?: string): string =>
-  subscription === 'max' && tier ? tier : subscription
+  tier?.startsWith(`${subscription}_`) ? tier : subscription
 
 export function claudeUsageReadings(response: ClaudeUsageResponse, now = Date.now(), tier?: string): UsageReading[] {
   const limits = response.rate_limits ?? {}

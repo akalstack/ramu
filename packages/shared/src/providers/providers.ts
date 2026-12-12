@@ -342,8 +342,18 @@ export function accountName(
   return login?.apiKey ? `${shown.name} · ${say('API key')}` : shown.name
 }
 
-/** Claude's plans by the names Anthropic sells them under: Max 5x is Max, and Max 20x is now called Ultra. */
-const PLAN_NAMES: Record<string, string> = { max_5x: 'Max', max_20x: 'Ultra' }
+/**
+ * Claude's plans by the names Anthropic sells them under: Max 5x is Max, Max 20x is now called Ultra, and a Team or
+ * Enterprise login is named by its seat type. A bare `team` stays Team: Codex reports it for ChatGPT Business too.
+ */
+const PLAN_NAMES: Record<string, string> = {
+  max_5x: 'Max',
+  max_20x: 'Ultra',
+  team_standard: 'Team Standard',
+  team_premium: 'Team Premium',
+  enterprise_standard: 'Enterprise Standard',
+  enterprise_premium: 'Enterprise Premium',
+}
 
 /** A plan as people read it: the CLIs report `pro` or `max_20x`; tier names such as Antigravity's come titled already. */
 export const planName = (plan: string) =>

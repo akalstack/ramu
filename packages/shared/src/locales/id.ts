@@ -9469,6 +9469,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     '{0} giliran berjalan di model tanpa harga terbit dan hanya dihitung dalam token.',
   '{0} turns reported no tokens.': '{0} giliran tidak melaporkan token.',
   '{0}/mo': '{0}/bln',
+  'Standard seat assumed': 'Dianggap kursi Standard',
   'Cost & tokens': 'Biaya & token',
   '{0} at API prices': '{0} dengan harga API',
   '{0} short of paying for itself': 'Kurang {0} untuk balik modal',
