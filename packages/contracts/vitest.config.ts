@@ -1,3 +1,6 @@
 import { defineConfig } from 'vitest/config'
 
-export default defineConfig({ test: { include: ['test/**/*.test.ts'] } })
+// Several agents often run tests at once on one machine; half the cores each keeps it responsive. CI keeps Vitest's default.
+export default defineConfig({
+  test: { maxWorkers: process.env.CI ? undefined : '50%', include: ['test/**/*.test.ts'] },
+})

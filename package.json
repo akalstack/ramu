@@ -24,7 +24,7 @@
     "build": "pnpm --filter @ramu/desktop build && pnpm --filter @ramu/server build",
     "start": "pnpm --filter @ramu/desktop start",
     "typecheck": "pnpm -r --workspace-concurrency=1 typecheck",
-    "test": "pnpm -r test",
+    "test": "pnpm -r --workspace-concurrency=2 test",
     "postinstall": "node scripts/postinstall.mjs",
     "package": "node scripts/release/desktop-package.mjs package",
     "make": "node scripts/release/desktop-package.mjs make",
