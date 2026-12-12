@@ -28,6 +28,7 @@ function load() {
     'react/jsx-runtime': require('react/jsx-runtime'),
     'react-native': names,
     '../icons': names,
+    './ui': new Proxy({ iconRowDivider: () => ({}) }, { get: (ui, key) => ui[key] ?? String(key) }),
     '@ramu/shared/pullRequestPickers': pickers,
     '../theme': { font: names, radius: names, space: names, useTheme: () => ({ c: names }) },
     '../i18n': {

@@ -17,9 +17,6 @@ import { PullRequestGlyph } from './PullRequestParts'
 import { StatusGlyph } from './StatusGlyph'
 import { checksAside, diffCount, pullRequestRepoLabel, pullRequestRowStage } from '../runtime/pullRequestList'
 
-/** Where the row's text starts after its 36pt glyph tile, so dividers start at the text as the other lists do. */
-export const PULL_REQUEST_ROW_TEXT_INSET = 16 + 36 + 12
-
 /**
  * One pull request in the list, matching the desktop row grammar: its state shape in its state colour at the lead,
  * the title on the first line ending with the coloured stage word (and failing/running checks when separate) right

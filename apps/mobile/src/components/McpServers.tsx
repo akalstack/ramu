@@ -13,7 +13,7 @@ import { optimistic, type HostCall, messageOf } from '../runtime/customize'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { font, space } from '../theme'
-import { EXTENSION_ROW_INSET, ExtensionIcon } from './ExtensionIcon'
+import { ExtensionIcon, EXTENSION_ROW_DIVIDER } from './ExtensionIcon'
 import { McpServerForm } from './McpServerForm'
 import { McpSignIn } from './McpSignIn'
 import { useChatApps, WhereItWorks } from './WhereItWorks'
@@ -174,7 +174,7 @@ export function McpServers({ hostId }: { hostId: string }) {
           const enabled = flips[connection.id] ?? connection.enabled
           return (
             <View key={connection.id}>
-              {index ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
+              {index ? <Divider {...EXTENSION_ROW_DIVIDER} /> : null}
               <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: space.l }}>
                 <Row
                   accessibilityLabel={`${connection.name}, ${describe(entry)}`}
@@ -208,7 +208,7 @@ export function McpServers({ hostId }: { hostId: string }) {
           <Card style={{ marginHorizontal: space.l }}>
             {recommended.map((server, index) => (
               <View key={server.url}>
-                {index ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
+                {index ? <Divider {...EXTENSION_ROW_DIVIDER} /> : null}
                 <Row style={{ paddingVertical: space.m }}>
                   <ExtensionIcon name={server.name} />
                   <RowLabel title={server.title} help={say(server.description)} />

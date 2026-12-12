@@ -95,6 +95,7 @@ import {
   TextField,
   tap,
   type Icon,
+  iconRowDivider,
 } from '../../../components/ui'
 
 // Mirrors the desktop Source Control panel (apps/web/src/sidebar/ScmPanel.tsx) per repository:
@@ -148,6 +149,9 @@ function StatusLetter({ status }: { status: ChangedFile['status'] }) {
   const [letter, tone] = map[status]
   return <Pill tone={tone}>{letter}</Pill>
 }
+
+/** Past the 24pt status column of a changed or conflicted file; its buttons sit closer to the end. */
+const FILE_ROW_DIVIDER = { ...iconRowDivider(24, space.l, space.s), end: space.s }
 
 function FileRow({
   file,
@@ -1077,7 +1081,7 @@ export default function SourceControl() {
     if (row.kind === 'conflict')
       return (
         <View>
-          {row.divider ? <Divider inset={space.l} /> : null}
+          {row.divider ? <Divider {...FILE_ROW_DIVIDER} /> : null}
           <ConflictRow
             path={row.path}
             resolved={resolvedConflicts.includes(row.path)}
@@ -1097,7 +1101,7 @@ export default function SourceControl() {
     const { file, mode } = row
     return (
       <View>
-        {row.divider ? <Divider inset={space.l} /> : null}
+        {row.divider ? <Divider {...FILE_ROW_DIVIDER} /> : null}
         <FileRow
           file={file}
           onOpen={() => openFile.open(binding!.repoId, file.path, { mode })}
@@ -1393,7 +1397,7 @@ export default function SourceControl() {
                   commits.length ? (
                     commits.map((x, i) => (
                       <View key={x.oid}>
-                        {i ? <Divider inset={space.l + 20} /> : null}
+                        {i ? <Divider {...iconRowDivider(8)} /> : null}
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel={tr('Open commit {hash}', { hash: x.oid.slice(0, 7) })}
@@ -1447,7 +1451,7 @@ export default function SourceControl() {
                 ) : stashes.length ? (
                   stashes.map((s, i) => (
                     <View key={s.oid + i}>
-                      {i ? <Divider inset={space.l + 20} /> : null}
+                      {i ? <Divider {...iconRowDivider(16)} /> : null}
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={tr('Open {ref}', { ref: s.ref })}

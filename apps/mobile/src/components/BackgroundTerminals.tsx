@@ -21,7 +21,7 @@ import { CommandSheet } from './CommandSheet'
 import { HelperTime } from './Helpers'
 import { font, space } from '../theme'
 import { Button, Card, Divider, Sheet, T } from './ui'
-import { ActivityItem } from './ActivitySheets'
+import { ActivityItem, ACTIVITY_ITEM_DIVIDER } from './ActivitySheets'
 import { helperActions } from '@ramu/shared/chat/helperPresentation'
 import { canWriteHost } from '../runtime/viewerAccess'
 import { LogAction, LogBody, type LogTab } from './ToolLog'
@@ -404,7 +404,7 @@ export function BackgroundTerminals({
             <Card>
               {all.map((entry, index) => (
                 <View key={`${entry.kind}:${entry.id}`}>
-                  {index ? <Divider inset={space.l + 18 + space.m} /> : null}
+                  {index ? <Divider {...ACTIVITY_ITEM_DIVIDER} /> : null}
                   <ActivityItem
                     lead={<StatusGlyph status={commandStatus(entry, !online)} size={12} label={null} />}
                     title={entry.name}

@@ -1,12 +1,12 @@
 import { View } from 'react-native'
 import { brandOf } from '@ramu/shared/brands'
-import { radius, space, useTheme } from '../theme'
+import { radius, useTheme } from '../theme'
 import { BrandIcon } from './Logos'
-import { T } from './ui'
+import { T, iconRowDivider } from './ui'
 
 const EXTENSION_ICON = 32
-/** Where a divider between rows with this tile starts: at the row's name, past the tile. */
-export const EXTENSION_ROW_INSET = space.l + EXTENSION_ICON + space.m
+/** The divider between rows with this tile: from the row's name, past the tile. */
+export const EXTENSION_ROW_DIVIDER = iconRowDivider(EXTENSION_ICON)
 
 /**
  * The square tile beside a service or server, as on the desktop: the brand's mark when Ramu has one, else its first

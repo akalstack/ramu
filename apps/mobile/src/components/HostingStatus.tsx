@@ -121,7 +121,7 @@ export function HostingStatus({ hostId }: { hostId: string }) {
         )}
         {summary?.accounts.map((account) => (
           <View key={`${account.host}:${account.login}`}>
-            <Divider inset={space.l} />
+            <Divider inset={space.m} />
             <View style={{ padding: space.m, gap: space.xs }}>
               <T weight="600">{`${account.login} · ${account.host}`}</T>
               <T size={font.caption} tone="text2">
@@ -132,7 +132,7 @@ export function HostingStatus({ hostId }: { hostId: string }) {
         ))}
         {canSignIn && summary && summary.cli !== 'no-cli' ? (
           <>
-            <Divider inset={space.l} />
+            <Divider inset={space.m} />
             <View style={{ padding: space.m, flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
               <Button
                 kind={summary.cli === 'signed-in' ? 'ghost' : 'secondary'}
@@ -147,7 +147,7 @@ export function HostingStatus({ hostId }: { hostId: string }) {
         ) : null}
         {guidance ? (
           <>
-            <Divider inset={space.l} />
+            <Divider inset={space.m} />
             <View style={{ padding: space.m }}>
               <T size={font.caption} tone="text2">
                 {guidance}

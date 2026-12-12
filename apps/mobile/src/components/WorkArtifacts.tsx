@@ -12,14 +12,14 @@ import { ago, useSay } from '../i18n'
 import { Header, LargeTitle, PageLegendList, Screen, useScrolledUnderBar } from './Screen'
 import { Nothing } from './NeedsYouParts'
 import { HostChip } from './HostChip'
-import { Chip, Divider, Row, Sheet, T } from './ui'
+import { Chip, Divider, Row, Sheet, T, iconRowDivider } from './ui'
 import { ListSearch } from './ListSearch'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { ArtifactKindMark, kindIcon, kindLabel } from './ArtifactKindMark'
 
 /** The column an artifact's emoji sits in, and where the row's text and divider start after it. */
 const ARTIFACT_ICON = 28
-const ARTIFACT_TEXT_INSET = space.l + ARTIFACT_ICON + space.m
+const ARTIFACT_DIVIDER = iconRowDivider(ARTIFACT_ICON)
 /** Artifacts each host sends at a time. */
 const ARTIFACT_PAGE = 50
 
@@ -156,7 +156,7 @@ export function WorkArtifacts() {
         keyExtractor={({ page, host }) => `${host.id}:${page.id}`}
         renderItem={({ item: { page, host }, index }) => (
           <View>
-            {index ? <Divider inset={ARTIFACT_TEXT_INSET} /> : null}
+            {index ? <Divider {...ARTIFACT_DIVIDER} /> : null}
             <Row
               accessibilityLabel={page.title}
               onPress={() =>

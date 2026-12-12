@@ -34,7 +34,7 @@ function loadHeadline(chats) {
           useTheme: () => ({ c: { line: 'line', line2: 'line2' } }),
         },
         '../i18n': { ago: () => '2h', useSay: () => say },
-        './ui': { T: 'T' },
+        './ui': { T: 'T', iconRowDivider: () => ({}) },
         './PullRequestParts': { ChecksLine: 'ChecksLine', StageText: 'StageText' },
         './StatusGlyph': { StatusGlyph: 'StatusGlyph' },
         'react/jsx-runtime': require('react/jsx-runtime'),

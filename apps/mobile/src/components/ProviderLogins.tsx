@@ -185,7 +185,7 @@ export function ProviderLogins({
                 : `${say('Signed in')}${login.plan ? ` · ${planName(login.plan)}` : ''}`
         return (
           <View key={id}>
-            {index ? <Divider /> : null}
+            {index ? <Divider end={space.m} /> : null}
             <View
               style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 56, paddingRight: space.m }}
             >
@@ -218,7 +218,7 @@ export function ProviderLogins({
           </View>
         )
       })}
-      {way || (editable && defaultGone) ? <Divider /> : null}
+      {way || (editable && defaultGone) ? <Divider end={space.m} /> : null}
       {way ? (
         <Button
           kind="link"

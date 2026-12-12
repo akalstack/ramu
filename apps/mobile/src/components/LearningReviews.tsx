@@ -12,7 +12,7 @@ import { ago, useSay } from '../i18n'
 import { showError, showToast } from '../runtime/toast'
 import { useOpenThread } from './paneContext'
 import { Markdown } from './Markdown'
-import { Button, Divider, ROW_INSET, Row, SectionLabel, Sheet, T, tap } from './ui'
+import { Button, Divider, Row, SectionLabel, Sheet, T, tap, ROW_DIVIDER } from './ui'
 
 type Action = 'apply' | 'dismiss' | 'undo'
 
@@ -184,7 +184,7 @@ export function WaitingReviewRow({
   const chat = store.chats.find((entry) => entry.computerId === computerId && entry.sessionId === job.sessionId)
   return (
     <View>
-      {divider ? <Divider inset={ROW_INSET} /> : null}
+      {divider ? <Divider {...ROW_DIVIDER} /> : null}
       <Row
         accessibilityLabel={chat ? say('Open thread') : undefined}
         disabled={!chat}
@@ -208,7 +208,7 @@ export function WaitingReviewRow({
           </T>
         </View>
       </Row>
-      <View style={{ flexDirection: 'row', gap: space.l, paddingLeft: ROW_INSET, paddingBottom: 11 }}>
+      <View style={{ flexDirection: 'row', gap: space.l, paddingLeft: ROW_DIVIDER.inset, paddingBottom: 11 }}>
         {button('apply', job.id)}
         {button('dismiss', job.id)}
         <LearningDetails computerId={computerId} jobId={job.id} />

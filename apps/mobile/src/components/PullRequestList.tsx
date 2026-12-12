@@ -68,7 +68,7 @@ import {
   pullRequestRepoLabel as repoLabel,
 } from '../runtime/pullRequestList'
 import { ChecksLine, StageText } from './PullRequestParts'
-import { PULL_REQUEST_ROW_TEXT_INSET, PullRequestListRow } from './PullRequestListRow'
+import { PullRequestListRow } from './PullRequestListRow'
 import { stackPlaces } from '@ramu/shared/pullRequestStacks'
 import { pullRequestCopy } from '../runtime/pullRequestCopy'
 import { useIdentityView } from '../runtime/identities'
@@ -81,6 +81,7 @@ import {
   type PullRequestSavedView,
   type PullRequestViewState,
 } from '@ramu/shared/pullRequestViews'
+import { LIST_ROW_DIVIDER } from './ListRow'
 
 /** The repository picker's choice: everything, one hosting service whole, or one repository on every host. */
 type Scope = { kind: 'all' } | { kind: 'service'; service: ForgeService } | { kind: 'repo'; key: string }
@@ -504,7 +505,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
       const { row } = item
       return (
         <View>
-          {item.first ? null : <Divider inset={PULL_REQUEST_ROW_TEXT_INSET} />}
+          {item.first ? null : <Divider {...LIST_ROW_DIVIDER} />}
           <PullRequestListRow
             row={row}
             hostName={multi ? name(row.host) : undefined}

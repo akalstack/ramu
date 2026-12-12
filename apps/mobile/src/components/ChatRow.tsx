@@ -356,7 +356,8 @@ export const ChatRow = memo(function ChatRow({
   )
   return (
     <>
-      {divider ? <Divider inset={space.l} /> : null}
+      {/* From the title, past an indent or the selection circle, to the row's end padding. */}
+      {divider ? <Divider inset={space.l + indent + (selecting ? 16 + space.m : 0)} end={space.l} /> : null}
       <SwipeRow actions={actions} background={c.window} fullSwipe>
         <Row
           onLongPress={

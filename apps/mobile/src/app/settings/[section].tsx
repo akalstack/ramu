@@ -35,7 +35,7 @@ import { SettingScroll } from '../../components/SettingHighlight'
 import { PlanUsageReading, PlanUsageSummary } from '../../components/PlanUsage'
 import { useAccountLabel } from '../../runtime/accountNames'
 import { ShowAccountNamesRow } from '../../components/AccountNamesToggle'
-import { Card, ConnectionDot, Divider, InsetGroup, Row, SectionLabel, T } from '../../components/ui'
+import { Card, ConnectionDot, Divider, InsetGroup, Row, SectionLabel, T, iconRowDivider } from '../../components/ui'
 import { GroupRow } from '../../components/ListRow'
 import { SettingsHeader } from '../../components/SettingsChrome'
 import { RulesSettings } from '../../components/RulesSettings'
@@ -281,7 +281,7 @@ function Computers() {
       <Card style={{ marginHorizontal: space.l }}>
         {computers.map((computer, index) => (
           <View key={computer.id}>
-            {index ? <Divider inset={space.m + 24 + space.m} /> : null}
+            {index ? <Divider {...iconRowDivider(24)} /> : null}
             <Row
               accessibilityRole="radio"
               accessibilityState={{ selected: computer.id === selected }}
@@ -309,7 +309,7 @@ function Computers() {
             </Row>
           </View>
         ))}
-        {computers.length ? <Divider inset={space.m + 24 + space.m} /> : null}
+        {computers.length ? <Divider {...iconRowDivider(24)} /> : null}
         <Row onPress={() => router.push('/pair')}>
           <View style={{ width: 24, alignItems: 'center' }}>
             <Plus size={17} color={c.primary} />

@@ -15,7 +15,7 @@ import { showError } from '../runtime/toast'
 import { font, space } from '../theme'
 import { BottomSearch } from './BottomSearch'
 import { Button, Card, Chip, Divider, Row, SectionLabel, T, Toggle } from './ui'
-import { EXTENSION_ROW_INSET, ExtensionIcon } from './ExtensionIcon'
+import { ExtensionIcon, EXTENSION_ROW_DIVIDER } from './ExtensionIcon'
 import { RowLabel } from './SettingRows'
 
 /** The host project id behind a phone project id (`<host>:<project>`). */
@@ -160,7 +160,7 @@ export function AgentSetupSettings({ hostId, kind }: { hostId: string; kind: 'mc
           ) : null}
           {setup?.mcp.map((server, index) => (
             <View key={`${server.key}:${index}`}>
-              {index ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
+              {index ? <Divider {...EXTENSION_ROW_DIVIDER} /> : null}
               <Row style={{ paddingVertical: space.m }}>
                 <ExtensionIcon name={server.name} />
                 <RowLabel
@@ -183,7 +183,7 @@ export function AgentSetupSettings({ hostId, kind }: { hostId: string; kind: 'mc
           ))}
           {mcp?.providerManaged?.map((server, index) => (
             <View key={`${server.provider}:${server.name}:${index}`}>
-              {index || setup?.mcp.length ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
+              {index || setup?.mcp.length ? <Divider {...EXTENSION_ROW_DIVIDER} /> : null}
               <Row style={{ paddingVertical: space.m }}>
                 <ExtensionIcon name={server.name} />
                 <RowLabel

@@ -26,7 +26,7 @@ import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
 import { font, space, useTheme } from '../theme'
 import { ProviderIcon } from './Logos'
-import { Card, Divider, Row, SectionLabel, Segmented, Sheet, T } from './ui'
+import { Card, Divider, Row, SectionLabel, Segmented, Sheet, T, iconRowDivider } from './ui'
 import { RowLabel } from './SettingRows'
 import { Hint } from './SettingRows'
 
@@ -372,7 +372,7 @@ export function CostDashboard() {
                 {/* In the value at API prices but in no saving, since the plan's price is not known. */}
                 {summary.unpricedPlans.map((plan, index) => (
                   <View key={`${plan.provider}:${plan.accountId}`}>
-                    {index || summary.plans.length ? <Divider inset={space.m} /> : null}
+                    {index || summary.plans.length ? <Divider {...iconRowDivider(16, space.m, space.s)} /> : null}
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m }}>
                       <ProviderIcon provider={plan.provider} size={16} />
                       <View style={{ flex: 1 }}>
@@ -394,7 +394,7 @@ export function CostDashboard() {
           <Card style={{ marginHorizontal: space.l }}>
             {summary.models.slice(0, 8).map((entry, index) => (
               <View key={`${entry.provider}:${entry.model}`}>
-                {index ? <Divider inset={space.m} /> : null}
+                {index ? <Divider {...iconRowDivider(15, space.m, space.s)} /> : null}
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m }}>
                   <ProviderIcon provider={entry.provider} size={15} />
                   <View style={{ flex: 1 }}>

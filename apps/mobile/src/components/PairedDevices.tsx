@@ -10,7 +10,7 @@ import { useStore } from '../runtime/store'
 import { font, space, useTheme } from '../theme'
 import { DeviceIcon } from './DeviceIcon'
 import { RowLabel } from './SettingRows'
-import { Card, Divider, Row, SectionLabel, T } from './ui'
+import { Card, Divider, Row, SectionLabel, T, iconRowDivider } from './ui'
 
 /**
  * The phones and computers paired with the chosen host, listed on the host's own page so the person sees them without
@@ -48,7 +48,7 @@ export function PairedDevices({ computerId, name }: { computerId: string; name: 
       <Card style={{ marginHorizontal: space.l }}>
         {rows.map((row, index) => (
           <View key={row.device.id}>
-            {index ? <Divider inset={space.l + 24 + space.m} /> : null}
+            {index ? <Divider {...iconRowDivider(24)} /> : null}
             <Row onPress={open}>
               <View style={{ width: 24, alignItems: 'center' }}>
                 <DeviceIcon os={row.device.os} name={row.device.name} />

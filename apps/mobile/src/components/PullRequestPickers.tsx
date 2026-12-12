@@ -25,7 +25,7 @@ import { useStore } from '../runtime/store'
 import { CommentAvatar } from './CommentAvatar'
 import { ForgeProblemNote } from './ForgeProblemNote'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Card, Divider, Sheet, T, tap } from './ui'
+import { Card, Divider, Sheet, T, tap, iconRowDivider } from './ui'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -233,6 +233,9 @@ export function PickerOptions({
 }
 
 /** One field as a row: its name, its choices as chips (or that there are none), and a chevron when it can change. */
+/** Past `PickerRow`'s 17pt icon. */
+export const PICKER_ROW_DIVIDER = iconRowDivider(17)
+
 export function PickerRow({
   computerId,
   kind,
@@ -402,7 +405,7 @@ export function PullRequestPeopleCard({
       <Card>
         {kinds.map((kind, index) => (
           <View key={kind}>
-            {index ? <Divider inset={space.l + 29} /> : null}
+            {index ? <Divider {...PICKER_ROW_DIVIDER} /> : null}
             <PickerRow
               computerId={computerId}
               kind={kind}

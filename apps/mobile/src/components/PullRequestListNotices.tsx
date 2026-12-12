@@ -18,7 +18,7 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { BrandIcon } from './Logos'
 import { HIDDEN_ACCESS_KEY, hiddenAccess, pullRequestRepoLabel } from '../runtime/pullRequestList'
-import { Button, Card, Divider, GROUP_ROW_INSET, RowAction, Sheet, T } from './ui'
+import { Button, Card, Divider, RowAction, Sheet, T, GROUP_ROW_DIVIDER } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 
 type Tone = 'text2' | 'need' | 'text'
@@ -27,6 +27,9 @@ type Tone = 'text2' | 'need' | 'text'
  * One notice: what is wrong in plain words, what it means, the service's own message underneath, and the one thing to
  * do about it. The action is a sibling of the row, which opens the details.
  */
+/** As an inset group's, but these rows end 12pt from the card's edge. */
+const NOTICE_DIVIDER = { ...GROUP_ROW_DIVIDER, end: space.m }
+
 function NoticeLine({
   icon,
   tone,
@@ -235,7 +238,7 @@ export function PullRequestListNotices({
         <Card>
           {lines.map((line, index) => (
             <View key={line.key}>
-              {index ? <Divider inset={GROUP_ROW_INSET} /> : null}
+              {index ? <Divider {...NOTICE_DIVIDER} /> : null}
               {line}
             </View>
           ))}

@@ -8,7 +8,7 @@ import { showError } from '../runtime/toast'
 import { font, space, useTheme } from '../theme'
 import { ActivityPill } from './ActivityPill'
 import { Card, Divider, IconButton, Sheet, T, tap } from './ui'
-import { ActivityItem } from './ActivitySheets'
+import { ActivityItem, ACTIVITY_ITEM_DIVIDER } from './ActivitySheets'
 
 /**
  * What a thread that started threads waits on: notes it gets back once the threads
@@ -58,7 +58,7 @@ export function RamuFollowUps({ computerId, taskId }: { computerId: string; task
               <Card>
                 {list.steps.map((step, index) => (
                   <View key={step.id}>
-                    {index ? <Divider inset={space.l + 18 + space.m} /> : null}
+                    {index ? <Divider {...ACTIVITY_ITEM_DIVIDER} /> : null}
                     <ActivityItem
                       lead={step.done ? <CircleCheck size={16} color={c.ok} /> : <Circle size={16} color={c.text2} />}
                       title={step.label}
