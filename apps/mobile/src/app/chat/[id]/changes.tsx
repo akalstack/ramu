@@ -11,6 +11,7 @@ import { type ChangedFile } from '../../../runtime/types'
 import type { ChangeFile, ChangeReview, ReviewComment } from '@ramu/shared/types'
 import { formatSize } from '@ramu/shared/formatSize'
 import { reviewRichKind } from '@ramu/shared/review/reviewRich'
+import { commentPlace, commentRange, type LinePick } from '@ramu/shared/review/pendingComments'
 import { ReviewRichDiff } from '../../../components/ReviewRichDiff'
 import { changedFile } from '../../../runtime/diff'
 import { GlassButton, Header, Screen, PageLegendList } from '../../../components/Screen'
@@ -32,6 +33,9 @@ function FileDiff({
   onOpenFile,
   comments = [],
   onLine,
+  onLongLine,
+  anchor,
+  onCancelAnchor,
   onRemove,
 }: {
   file: ChangedFile
@@ -43,6 +47,11 @@ function FileDiff({
   onOpenFile?: () => void
   comments?: ReviewComment[]
   onLine?: (line: import('../../../runtime/types').DiffLine) => void
+  /** Long-pressing a line starts a block of lines; the next tap ends it. */
+  onLongLine?: (line: import('../../../runtime/types').DiffLine) => void
+  /** The first line of a block being picked in this file. */
+  anchor?: LinePick | null
+  onCancelAnchor?: () => void
   onRemove?: (id: string) => void
 }) {
   const say = useSay()
@@ -139,11 +148,42 @@ function FileDiff({
               {sizes ? `  ${sizes}` : ''}
             </T>
           ) : (
-            <DiffLines
-              file={file}
-              onLine={onLine}
-              marked={new Set(comments.filter((x) => x.scope !== 'file').map((x) => `${x.side}:${x.line}`))}
-            />
+            <>
+              {anchor ? (
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: space.s,
+                    marginHorizontal: space.m,
+                    marginTop: space.s,
+                    paddingLeft: space.m,
+                    borderRadius: radius.s,
+                    backgroundColor: c.accentSoft,
+                  }}
+                >
+                  <T size={font.caption} tone="accent" style={{ flex: 1 }}>
+                    {say('From line {0}: tap the last line to comment on', { 0: anchor.line })}
+                  </T>
+                  <Button kind="ghost" title={say('Cancel')} onPress={onCancelAnchor} />
+                </View>
+              ) : null}
+              <DiffLines
+                file={file}
+                onLine={onLine}
+                onLongLine={onLongLine}
+                selected={anchor?.side === 'new' ? anchor.line : null}
+                marked={
+                  new Set(
+                    comments
+                      .filter((x) => x.scope !== 'file')
+                      .flatMap((x) =>
+                        Array.from({ length: x.endLine - x.line + 1 }, (_, i) => `${x.side}:${x.line + i}`),
+                      ),
+                  )
+                }
+              />
+            </>
           )}
           {comments.map((x) => (
             <View
@@ -160,8 +200,11 @@ function FileDiff({
               <MessageSquarePlus size={14} color={x.state === 'draft' ? c.need : c.text2} style={{ marginTop: 2 }} />
               <View style={{ flex: 1, gap: 2 }}>
                 <T size={font.caption} tone="text2">
-                  {x.scope === 'file' ? say('File') : say('Line {0}', { 0: x.line })} ·{' '}
-                  {x.state === 'sent' ? say('sent') : x.state === 'resolved' ? say('resolved') : say('draft')}
+                  {say(
+                    commentPlace(x.side, x.line, x.endLine, x.scope).source,
+                    commentPlace(x.side, x.line, x.endLine, x.scope).values,
+                  )}{' '}
+                  · {x.state === 'sent' ? say('sent') : x.state === 'resolved' ? say('resolved') : say('draft')}
                 </T>
                 <T size={font.control}>{x.text}</T>
               </View>
@@ -210,8 +253,19 @@ export default function Changes() {
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [commenting, setCommenting] = useState<{
     file: ChangedFile
-    line: import('../../../runtime/types').DiffLine
+    side: 'old' | 'new'
+    line: number
+    endLine: number
+    text: string
   } | null>(null)
+  // A long-pressed line waiting for the tap that ends its block, in one file.
+  const [anchor, setAnchor] = useState<{ path: string; pick: LinePick } | null>(null)
+  const pickOf = (row: import('../../../runtime/types').DiffLine): LinePick | null => {
+    if (row.type === 'hunk') return null
+    const side = row.type === 'del' ? ('old' as const) : ('new' as const)
+    const line = side === 'old' ? row.old : row.new
+    return line === undefined ? null : { side, line }
+  }
   const [draft, setDraft] = useState('')
   const load = async () => {
     if (!chat?.sessionId) return
@@ -318,14 +372,12 @@ export default function Changes() {
   const saveComment = () =>
     void action(async () => {
       if (!chat || !review || !commenting || !draft.trim()) return
-      const { file, line } = commenting
-      const side = line.type === 'del' ? ('old' as const) : ('new' as const)
-      const n = (side === 'old' ? line.old : line.new) ?? 1
+      const { file, side, line, endLine } = commenting
       await store.invoke(chat.computerId, 'reviews.comment', review.id, {
         fileId: file.fileId!,
         side,
-        line: n,
-        endLine: n,
+        line,
+        endLine,
         text: draft.trim(),
         scope: 'line',
       })
@@ -360,8 +412,28 @@ export default function Changes() {
         review={detail && chat ? { id: detail.id, computerId: chat.computerId } : undefined}
         comments={review?.comments.filter((x) => x.fileId === f.fileId && x.author === 'human') ?? []}
         onRemove={(id) => void action(() => store.invoke(chat!.computerId, 'reviews.removeComment', review!.id, id))}
-        onLine={(line) => {
-          setCommenting({ file: f, line })
+        anchor={anchor?.path === f.path ? anchor.pick : null}
+        onCancelAnchor={() => setAnchor(null)}
+        onLongLine={(row) => {
+          const pick = pickOf(row)
+          if (!pick) return
+          tap()
+          setAnchor({ path: f.path, pick })
+        }}
+        onLine={(row) => {
+          const pick = pickOf(row)
+          if (!pick) return
+          const range = commentRange(anchor?.path === f.path ? anchor.pick : null, pick)
+          const text = f.lines
+            .filter((l) => {
+              const n =
+                range.side === 'old' ? (l.type === 'add' ? undefined : l.old) : l.type === 'del' ? undefined : l.new
+              return l.type !== 'hunk' && n !== undefined && n >= range.line && n <= range.endLine
+            })
+            .map((l) => l.text)
+            .join('\n')
+          setAnchor(null)
+          setCommenting({ file: f, ...range, text })
           setDraft('')
         }}
         onOpenFile={f.repoId && f.status !== 'deleted' ? () => openFile.open(f.repoId!, f.path) : undefined}
@@ -393,7 +465,7 @@ export default function Changes() {
         renderItem={({ item }) => renderFile(item)}
         estimatedItemSize={68}
         // A row's open state, comments and review live beside the files, so every change to them redraws the rows.
-        extraData={{ open, review, detail, chat }}
+        extraData={{ open, review, detail, chat, anchor }}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{
           paddingTop: space.l,
@@ -566,17 +638,17 @@ export default function Changes() {
         onClose={() => setCommenting(null)}
         title={
           commenting
-            ? say('{0} · line {1}', {
-                0: commenting.file.path.split('/').at(-1) ?? '',
-                1: commenting.line.new ?? commenting.line.old ?? '',
-              })
+            ? `${commenting.file.path.split('/').at(-1) ?? ''} · ${say(
+                commentPlace(commenting.side, commenting.line, commenting.endLine).source,
+                commentPlace(commenting.side, commenting.line, commenting.endLine).values,
+              )}`
             : say('Comment')
         }
       >
         <View style={{ padding: space.l, gap: space.m }}>
           {commenting ? (
-            <T size={font.caption} mono tone="text2" numberOfLines={2}>
-              {commenting.line.text}
+            <T size={font.caption} mono tone="text2" numberOfLines={4}>
+              {commenting.text}
             </T>
           ) : null}
           <TextField

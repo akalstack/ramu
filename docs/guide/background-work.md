@@ -173,7 +173,7 @@ An agent can set these up with `routine_create`, using the rule `{ kind: 'connec
 
 ## Reviews and undo
 
-A changed-files summary opens the recorded diff. Checking **Viewed** on a file folds it and goes to the next one you haven't viewed. Add comments in **Changes** and send them with your next message. **Undo** (or **Edit → Preview restore** on a message) shows the reverse change before applying it. Conflicting files are skipped.
+A changed-files summary opens the recorded diff. Checking **Viewed** on a file folds it and goes to the next one you haven't viewed. Add comments in **Changes**: choose a line or select several on the desktop; on the phone tap a line, or long-press the first line of a block and tap its last. Comments wait above the message box as **N comments** (hover on the desktop, tap on the phone to read them or remove them from the message; they stay on the diff) and go with your next message, even an empty one. The agent gets each comment with its file, lines and the code around them, and the sent message shows them under it. **Undo** (or **Edit → Preview restore** on a message) shows the reverse change before applying it. Conflicting files are skipped.
 
 ## Agents see and free resources
 
