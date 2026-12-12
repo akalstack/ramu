@@ -949,6 +949,39 @@ describe('thread_start', () => {
     })
   })
 
+  it('picks only from Models Ramu may pick, says so, and falls back to the starter’s model when nothing fits', async () => {
+    await callerIn(api)
+    const resetsAt = Date.now() + 2 * 3_600_000
+    usageReadings = [
+      { provider: 'claude-code', window: 'five_hour', usedPercent: 90, resetsAt, status: 'warning', updatedAt: 1 },
+      { provider: 'codex', window: 'five_hour', usedPercent: 5, resetsAt, status: 'ok', updatedAt: 1 },
+    ]
+    const rules = { providers: [], strong: null, mid: null, small: null, switchProviders: 'room' }
+    // Codex has more room, but its only model is off the list.
+    ws.setAppState('app-preferences', { startedThreads: { ...rules, excludedModels: ['codex:gpt-5.5'] } })
+    const listed = await tools('caller').call('thread_start', { threads: [{ prompt: 'Add the dueDate column' }] })
+    expect(sessions.get('started-1')!.settings).toMatchObject({ provider: 'claude-code', model: 'opus' })
+    expect(listed.started[0].routing).toMatchObject({
+      fromList: true,
+      rule: expect.stringContaining('Picked Opus 5.5 from Models Ramu may pick (Routine changes)'),
+    })
+    // Nothing on the list: the thread stays on the starter's model, and the result says why.
+    ws.setAppState('app-preferences', {
+      startedThreads: { ...rules, excludedModels: ['codex:gpt-5.5', 'claude-code:opus'] },
+    })
+    const fallback = await tools('caller').call('thread_start', { threads: [{ prompt: 'Add the dueDate index' }] })
+    expect(sessions.get('started-2')!.settings.provider).toBe('claude-code')
+    expect(fallback.started[0].routing).toMatchObject({
+      model: 'Opus 5.5',
+      why: 'fallback',
+      rule: expect.stringContaining("stays on the starting thread's model, Opus 5.5"),
+    })
+    // A model the agent names is not filtered by the list.
+    const codex = modelHandle(catalogs[0]!.models[0]!)
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Add the dueDate filter' }], model: codex })
+    expect(sessions.get('started-3')!.settings.model).toBe('gpt-5.5')
+  })
+
   it('refuses a model, or an @ handle in a brief, from a provider the person does not allow for started threads', async () => {
     await callerIn(api)
     ws.setAppState('app-preferences', {

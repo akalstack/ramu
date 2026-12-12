@@ -1005,12 +1005,15 @@ export interface StartedThread {
 
 /**
  * Why a thread runs on the model Ramu picked: sized to the task, on the provider with the most room, the person's model
- * for that size, or moved because its starter's provider is not allowed (Models for started threads).
+ * for that size, moved because its starter's provider is not allowed, or left on its starter's model because no model
+ * in the person's Models Ramu may pick fits (`fallback`) (Models for started threads).
  */
 export interface StartRouting {
   model: string
   size: 'strong' | 'mid' | 'small'
-  why: 'size' | 'room' | 'rule' | 'allowed'
+  why: 'size' | 'room' | 'rule' | 'allowed' | 'fallback'
+  /** Picked from the person's Models Ramu may pick, which leaves out some models. */
+  fromList?: true
   /** The rule of the person's that decided it, in words, for the agent reading the result. */
   rule?: string
 }

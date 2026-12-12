@@ -236,7 +236,10 @@ export function ThreadsStartedCard({ threads, request }: { threads: StartedThrea
                     ? t('your model for this size')
                     : thread.routing.why === 'allowed'
                       ? t('on a provider you allow')
-                      : '',
+                      : thread.routing.why === 'fallback'
+                        ? t('nothing in Models Ramu may pick fits, so it stays on this thread’s model')
+                        : '',
+                thread.routing.fromList && thread.routing.why !== 'fallback' ? t('from Models Ramu may pick') : '',
               ]
                 .filter(Boolean)
                 .join(' · ')

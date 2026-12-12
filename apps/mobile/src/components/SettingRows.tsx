@@ -9,7 +9,13 @@ import { translate } from '@ramu/shared/i18n'
 import { ModelFlowRow } from './ModelFlowRow'
 import { useStore, type Language } from '../runtime/store'
 import { AGENT_PROVIDERS, modelStepLabel, providerAccountOrder, providerName } from '@ramu/shared/providers/providers'
-import { switchAllowedProvider } from '@ramu/shared/startedThreads'
+import {
+  MODEL_TIER_NOTES,
+  cheaperModelsOnly,
+  modelSize,
+  orchestrationKey,
+  switchAllowedProvider,
+} from '@ramu/shared/startedThreads'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import type { WorkModel, WorkModelChoice } from '@ramu/shared/providers/workModel'
 import { useAccountLogins } from '../runtime/useAccountLogins'
@@ -599,6 +605,90 @@ function ProvidersRow({
   )
 }
 
+/**
+ * Models Ramu may pick, as on the desktop: which of the models listed in Providers Ramu may pick by itself for the
+ * threads agents start. Folded to a count until opened, since a provider can list many models.
+ */
+function OrchestrationModelsRow({
+  row,
+  host,
+  value,
+  disabled,
+}: {
+  row: Extract<SettingRow, { kind: 'orchestration-models' }>
+  host: Host
+  value: unknown
+  disabled?: boolean
+}) {
+  const say = useSay()
+  const store = useStore()
+  const [open, setOpen] = useState(false)
+  const preferences = store.appPreferences[host.computerId]
+  const excluded = (Array.isArray(value) ? value : []) as string[]
+  const models = (store.catalogs[host.computerId] ?? [])
+    .filter((catalog) => !catalog.error)
+    .flatMap((catalog) =>
+      catalog.models
+        .filter(
+          (model) =>
+            !model.isLegacy && isModelListed(preferences?.visibleModels, { provider: catalog.provider, id: model.id }),
+        )
+        .map((model) => ({ ...model, provider: catalog.provider })),
+    )
+  if (!models.length) return null
+  const count = models.filter((model) => !excluded.includes(orchestrationKey(model))).length
+  const summary = say('{0} of {1} models Ramu may pick', { 0: count, 1: models.length })
+  return (
+    <SettingHighlight title={row.title}>
+      <View style={{ paddingHorizontal: space.l, paddingTop: space.m, gap: space.s }}>
+        <RowLabel title={say(row.title)} help={`${summary}. ${row.help ? say(row.help) : ''}`.trim()} />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, paddingBottom: space.m }}>
+          <Button
+            title={open ? say('Hide models') : say('Choose models')}
+            kind="secondary"
+            size="sm"
+            onPress={() => setOpen(!open)}
+          />
+          <Button
+            title={say('All')}
+            kind="ghost"
+            size="sm"
+            disabled={disabled || !excluded.length}
+            onPress={() => host.set(row.path, [])}
+          />
+          <Button
+            title={say('Only cheaper models')}
+            kind="ghost"
+            size="sm"
+            disabled={disabled}
+            onPress={() => host.set(row.path, cheaperModelsOnly(models))}
+          />
+        </View>
+      </View>
+      {open
+        ? models.map((model, index) => {
+            const key = orchestrationKey(model)
+            const first = index === 0 || models[index - 1]!.provider !== model.provider
+            return (
+              <View key={key}>
+                {first ? <SectionLabel>{providerName(model.provider)}</SectionLabel> : null}
+                <ToggleRow
+                  title={model.name}
+                  help={say(MODEL_TIER_NOTES[modelSize(model)])}
+                  value={!excluded.includes(key)}
+                  disabled={disabled}
+                  onChange={(on) =>
+                    host.set(row.path, on ? excluded.filter((entry) => entry !== key) : [...excluded, key])
+                  }
+                />
+              </View>
+            )
+          })
+        : null}
+    </SettingHighlight>
+  )
+}
+
 /** One computer-side row, drawn from its definition and the live value. */
 function HostRow({ row: source, host, disabled }: { row: SettingRow; host: Host; disabled?: boolean }) {
   const say = useSay()
@@ -664,6 +754,8 @@ function HostRow({ row: source, host, disabled }: { row: SettingRow; host: Host;
   }
   if (row.kind === 'muted') return <MutedRow row={row} host={host} value={value} disabled={disabled} />
   if (row.kind === 'providers') return <ProvidersRow row={row} host={host} value={value} disabled={disabled} />
+  if (row.kind === 'orchestration-models')
+    return <OrchestrationModelsRow row={row} host={host} value={value} disabled={disabled} />
   if (row.kind === 'model') return <ModelStepRow row={row} host={host} value={value} disabled={disabled} />
   if (row.kind === 'work-model') return <WorkModelRow row={row} host={host} value={value} disabled={disabled} />
   if (row.kind === 'text')

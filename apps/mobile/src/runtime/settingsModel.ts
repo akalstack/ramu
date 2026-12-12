@@ -179,6 +179,11 @@ export type SettingRow =
   | (RowBase & { kind: 'muted'; options: Option[] })
   /** The providers allowed, drawn as one switch per provider; an empty list allows them all. */
   | (RowBase & { kind: 'providers' })
+  /**
+   * Models Ramu may pick: one switch per model listed in Providers, grouped by provider, on while the model is not in
+   * the stored list of exclusions.
+   */
+  | (RowBase & { kind: 'orchestration-models' })
 export interface RowGroup {
   title?: string
   rows: SettingRow[]
@@ -582,6 +587,14 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           emptyLabel: 'Automatic',
           when: { path: 'modelPerTask', equals: true },
         })),
+        {
+          kind: 'orchestration-models',
+          path: 'startedThreads.excludedModels',
+          title: 'Models Ramu may pick',
+          help: 'Ramu picks only from these when an agent starts a thread without naming a model. Models you turn off in Providers never appear here. A model an agent or you name is still used.',
+          words: 'models for started threads orchestration list allowed models exclude cheaper costly expensive',
+          when: { path: 'modelPerTask', equals: true },
+        },
         {
           kind: 'choice',
           path: 'startedThreads.switchProviders',

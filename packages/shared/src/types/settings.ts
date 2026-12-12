@@ -46,6 +46,11 @@ export interface StartedThreadRules {
   mid: StartedThreadModel | null
   small: StartedThreadModel | null
   switchProviders: ProviderSwitch
+  /**
+   * Models Ramu may not pick by itself, as `provider:model-id`; every other model listed in Providers stays in Models
+   * Ramu may pick, including ones added later. A model an agent or the person names is never filtered.
+   */
+  excludedModels: string[]
 }
 
 export interface ModelStep {

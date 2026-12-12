@@ -55,7 +55,7 @@ function allowedValues(schema: SettingSchema): SettingSchema {
 /** Refuses a model this host does not list, so a typo never empties or fills a list; ones already there may stay. */
 function checkListedModels(path: string, before: unknown, value: unknown, catalogs: ProviderCatalog[]): void {
   const keys = (entry: unknown): unknown[] =>
-    path === 'favoriteModels' && Array.isArray(entry)
+    (path === 'favoriteModels' || path === 'startedThreads.excludedModels') && Array.isArray(entry)
       ? entry
       : path === 'visibleModels' && entry && typeof entry === 'object'
         ? Object.entries(entry).flatMap(([provider, ids]) =>

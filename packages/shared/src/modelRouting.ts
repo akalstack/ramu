@@ -12,7 +12,7 @@ import type {
   UsageReading,
 } from './types'
 import { usageAppliesTo } from './providers/usageScope'
-import { providerAllowed } from './startedThreads'
+import { modelSize, providerAllowed } from './startedThreads'
 import { usageHit } from './usage/limits'
 
 const STRONG_WORK =
@@ -28,14 +28,6 @@ const SHORT_BRIEF = 800
 export function taskSize(prompt: string): TaskSize {
   if (STRONG_WORK.test(prompt) || prompt.length > LONG_BRIEF) return 'strong'
   if (SMALL_WORK.test(prompt) && prompt.length <= SHORT_BRIEF) return 'small'
-  return 'mid'
-}
-
-/** A model's tier from its family name; a name Ramu does not know counts as mid-tier. */
-export function modelSize(model: Pick<AgentModel, 'id' | 'name'>): TaskSize {
-  const name = `${model.id} ${model.name}`.toLowerCase()
-  if (/haiku|mini\b|-mini|nano|lite\b|-lite|small/.test(name)) return 'small'
-  if (/opus|ultra|\bpro\b|-pro\b|\bmax\b/.test(name)) return 'strong'
   return 'mid'
 }
 
@@ -116,6 +108,11 @@ interface RouteOptions {
   allowed?: ReadonlySet<AgentProvider> | null
   /** The person's model for this task size, used while its provider is allowed, signed in and has room. */
   pick?: StartedThreadModel | null
+  /**
+   * The models Ramu may pick by itself (the person's Models Ramu may pick); absent allows every model. The person's own
+   * `pick` is never filtered by it.
+   */
+  mayPick?: (model: AgentModel) => boolean
 }
 
 /**
@@ -129,7 +126,7 @@ export function routeModel(
   readings: readonly UsageReading[],
   size: TaskSize,
   current: AgentProvider,
-  { now, switchProviders, paid, allowed = null, pick }: RouteOptions,
+  { now, switchProviders, paid, allowed = null, pick, mayPick }: RouteOptions,
 ): RoutedModel | null {
   const effortFor = (model: AgentModel, wanted: ReasoningEffort | null) =>
     wanted && model.efforts.includes(wanted) ? wanted : model.defaultEffort
@@ -148,18 +145,20 @@ export function routeModel(
       }
   }
   const currentAllowed = providerAllowed(allowed, current)
+  // Left out of Models Ramu may pick, a model is as if the provider did not offer it, so sizing takes the nearest one left.
+  const pickable = (catalog: ProviderCatalog) => (mayPick ? catalog.models.filter(mayPick) : catalog.models)
   const usable = catalogs.filter(
     // A login that pays per token is used only where the thread already runs, or as the one provider allowed: moving
     // there otherwise would spend money.
     (catalog) =>
       providerAllowed(allowed, catalog.provider) &&
-      catalog.models.length > 0 &&
+      pickable(catalog).length > 0 &&
       (!catalog.error || catalog.provider === current) &&
       (catalog.provider === current || allowed?.size === 1 || !paid?.has(catalog.provider)),
   )
   const options = usable.flatMap((catalog) => {
     // The closest model whose own windows are not at their limit, as when only one model group is limited.
-    const ranked = closest(catalog.models, size).map((model) => ({
+    const ranked = closest(pickable(catalog), size).map((model) => ({
       model,
       spare: providerSpare(readings, catalog.provider, now, model.id) ?? UNKNOWN_SPARE,
     }))

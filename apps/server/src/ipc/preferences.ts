@@ -179,6 +179,7 @@ export const appPreferences = z.object({
       mid: startedThreadModel,
       small: startedThreadModel,
       switchProviders: z.enum(['room', 'limit', 'never']).default('room'),
+      excludedModels: z.array(z.string().max(250)).max(2000).default([]),
     })
     .default(() => ({ ...DEFAULT_STARTED_THREAD_RULES })),
   neverPaidOverage: z.boolean().default(true).meta(personOnly),
