@@ -18,6 +18,9 @@ import opencodeLogo from '../../../web/src/assets/providers/opencode-dark.svg?ur
 export const REPO = 'https://github.com/akalstack/ramu'
 export const AKALSTACK = 'https://akalstack.com'
 export const RELEASES = `${REPO}/releases`
+export const DOCS = '/docs'
+/** The one place for questions, ideas and feedback; the app's Help menu opens it too. */
+export const FEEDBACK = `${REPO}/discussions`
 export const MOBILE_SETUP = `${REPO}/blob/main/apps/mobile/README.md`
 
 /* The phone app's store pages. Each badge is the store's own artwork, unchanged. The App Store's address comes from the

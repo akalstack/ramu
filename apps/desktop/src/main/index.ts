@@ -611,6 +611,10 @@ async function main() {
         submenu: [
           { label: t('Getting started'), click: () => openSettings('first-run') },
           { label: t('Report a problem…'), click: () => openSettings('report-problem') },
+          {
+            label: t('Questions and feedback'),
+            click: () => void shell.openExternal('https://github.com/akalstack/ramu/discussions'),
+          },
         ],
       },
     ])

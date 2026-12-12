@@ -3,6 +3,7 @@
 
 export type DownloadId =
   | 'mac-arm64'
+  | 'windows-x64'
   | 'mac-x64'
   | 'linux-x64-deb'
   | 'linux-x64-rpm'
@@ -13,7 +14,7 @@ export type DownloadId =
 
 export interface Download {
   id: DownloadId
-  os: 'mac' | 'linux'
+  os: 'mac' | 'windows' | 'linux'
   /** The computer it is for, as the page names it. */
   label: string
   /** The kind of file, as the page names it. */
@@ -31,6 +32,8 @@ export const DOWNLOADS: Download[] = [
     asset: /^darwin-arm64-Ramu-.+-arm64\.dmg$/,
   },
   { id: 'mac-x64', os: 'mac', label: 'macOS · Intel', kind: 'DMG', asset: /^darwin-x64-Ramu-.+-x64\.dmg$/ },
+  // The setup program's name carries no version; it installs Squirrel's package, which then updates itself.
+  { id: 'windows-x64', os: 'windows', label: 'Windows · x64', kind: 'Setup', asset: /^win32-x64-Ramu-Setup\.exe$/ },
   { id: 'linux-x64-deb', os: 'linux', label: 'Linux · x64', kind: '.deb', asset: /^linux-x64-ramu_.+_amd64\.deb$/ },
   { id: 'linux-x64-rpm', os: 'linux', label: 'Linux · x64', kind: '.rpm', asset: /^linux-x64-ramu-.+\.x86_64\.rpm$/ },
   {
@@ -66,13 +69,15 @@ export const DOWNLOADS: Download[] = [
 export const downloadPath = (id: DownloadId) => `/download/${id}`
 
 export interface Release {
+  tag_name: string
+  html_url: string
   draft: boolean
   assets: { name: string; browser_download_url: string }[]
 }
 
 /**
  * The file to send for `/download/<id>`: from the newest published release that has it, pre-releases included, since
- * every desktop release so far is an alpha. Null for an unknown id or when no release has the file.
+ * every desktop release so far is a pre-release. Null for an unknown id or when no release has the file.
  */
 export function downloadUrl(id: string, releases: Release[]): string | null {
   const download = DOWNLOADS.find((entry) => entry.id === id)
@@ -85,6 +90,12 @@ export function downloadUrl(id: string, releases: Release[]): string | null {
   return null
 }
 
+/** The newest published release (pre-releases included), which `/download/<id>` serves; null when there is none. */
+export function latestRelease(releases: Release[]): { version: string; notesUrl: string } | null {
+  const release = releases.find((entry) => !entry.draft)
+  return release ? { version: release.tag_name.replace(/^v/, ''), notesUrl: release.html_url } : null
+}
+
 export interface Visitor {
   userAgent: string
   /** `navigator.userAgentData.platform`, where the browser offers it. */
@@ -95,7 +106,7 @@ export interface Visitor {
   mobile?: boolean
 }
 
-export type Suggestion = { kind: 'download'; id: DownloadId } | { kind: 'windows' } | { kind: 'phone' } | null
+export type Suggestion = { kind: 'download'; id: DownloadId } | { kind: 'phone' } | null
 
 /**
  * The download to offer first. Safari reports every Mac as Intel, so a Mac without an architecture hint gets Apple
@@ -106,7 +117,8 @@ export function suggestDownload(visitor: Visitor): Suggestion {
   const agent = visitor.userAgent
   if (visitor.mobile || /iPhone|iPad|iPod|Android/i.test(agent)) return { kind: 'phone' }
   const platform = visitor.platform ?? ''
-  if (/Windows/i.test(platform) || /Windows NT/i.test(agent)) return { kind: 'windows' }
+  // Windows on Arm runs the x64 build under emulation, so every Windows computer gets it.
+  if (/Windows/i.test(platform) || /Windows NT/i.test(agent)) return { kind: 'download', id: 'windows-x64' }
   if (/mac/i.test(platform) || /Macintosh|Mac OS X/i.test(agent))
     return { kind: 'download', id: visitor.architecture === 'x86' ? 'mac-x64' : 'mac-arm64' }
   if (/Linux/i.test(platform) || /Linux|X11/i.test(agent)) {

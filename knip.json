@@ -37,7 +37,7 @@
       "entry": ["plugins/*.cjs", "src/runtime/isomorphicWebcrypto.ts", "src/components/ListRow.tsx"]
     },
     "apps/site": {
-      "entry": ["worker/index.ts"]
+      "entry": ["worker/index.ts", "src/layouts/*.astro"]
     },
     "apps/link": {
       "entry": ["src/worker.ts"]

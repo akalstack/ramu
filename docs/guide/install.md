@@ -67,7 +67,7 @@ The Flatpak sandbox changes a few things; the `.deb`, `.rpm` and AppImage have n
 
 ## Windows
 
-Download the setup program for Windows x64 from [GitHub Releases](https://github.com/akalstack/ramu/releases). It installs for your account without administrator rights and updates itself. It isn't code-signed yet, so Windows asks before running it.
+Download the [setup program for Windows x64](https://getramu.dev/download/windows-x64) (every release is also on [GitHub Releases](https://github.com/akalstack/ramu/releases)). It installs for your account without administrator rights and updates itself. It isn't code-signed yet, so Windows asks before running it.
 
 Once Microsoft approves it, winget works too: `winget install Akalstack.Ramu`.
 

@@ -6,8 +6,17 @@ import { ProviderLogo } from '@/components/provider-logo'
 import Footer from '@/components/footer.astro'
 import { LinkButton } from '@/components/site-button'
 import StoreBadges from '@/components/store-badges.astro'
-import { DOWNLOADS, downloadPath } from '@/lib/downloads'
-import { AKALSTACK, MOBILE_SETUP, PROVIDERS, RELEASES, REPO, SERVICES } from '@/lib/site'
+import { DOWNLOADS, downloadPath, latestRelease, type Release } from '@/lib/downloads'
+import { AKALSTACK, DOCS, FEEDBACK, MOBILE_SETUP, PROVIDERS, RELEASES, REPO, SERVICES } from '@/lib/site'
+import screenshot from '../../../../packaging/flatpak/screenshots/main.png?url'
+
+// The release the page names when it was built; the script below refreshes it, and /download/* always serves the newest.
+const latest = await fetch('https://api.github.com/repos/akalstack/ramu/releases?per_page=10', {
+  headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'getramu.dev' },
+})
+  .then((response) => (response.ok ? (response.json() as Promise<Release[]>) : []))
+  .then(latestRelease)
+  .catch(() => null)
 
 const title = 'Ramu — Tell Ramu. Your agents ship it.'
 const description =
@@ -28,7 +37,7 @@ const structuredData = {
   url: canonical.href,
   image: ogImage,
   applicationCategory: 'DeveloperApplication',
-  operatingSystem: 'macOS, Linux, iOS, Android',
+  operatingSystem: 'macOS, Windows, Linux, iOS, Android',
   license: 'https://opensource.org/licenses/MIT',
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
   downloadUrl: RELEASES,
@@ -52,6 +61,46 @@ const SAFELY = [
   'Uptime is watched, and an outage opens an incident thread',
 ]
 
+/** What a person gets from Ramu today, each with the guide that explains it. */
+const TODAY = [
+  {
+    icon: 'code',
+    title: 'Threads',
+    body: 'Each task is a thread with its own agent, branch and worktree. Run many at once, on any provider, and review what each changed.',
+    href: '/docs/threads',
+  },
+  {
+    icon: 'branch',
+    title: 'Deliver',
+    body: 'One button takes finished work to a pull request, or lands it on main after the checks pass, a batch at a time.',
+    href: '/docs/deliver',
+  },
+  {
+    icon: 'users',
+    title: 'Chats',
+    body: 'Ask Ramu in the app, Telegram, Discord, Slack or WhatsApp. It answers, starts threads for the work and reports back.',
+    href: `${REPO}/blob/main/docs/guide/channels.md`,
+  },
+  {
+    icon: 'phone',
+    title: 'Phone app',
+    body: 'Pair your iPhone or Android phone to follow threads, answer questions, approve and review from anywhere.',
+    href: '/docs/phone',
+  },
+  {
+    icon: 'brain',
+    title: 'Memory',
+    body: 'Preferences, decisions and lessons are kept once and shared by every provider, so you don’t repeat yourself.',
+    href: `${REPO}/blob/main/docs/guide/memory-and-learning.md`,
+  },
+  {
+    icon: 'moon',
+    title: 'Routines',
+    body: 'Jobs that repeat or start on an event, such as a webhook, a new issue or a failing check, run on your computer while you’re away.',
+    href: `${REPO}/blob/main/docs/guide/background-work.md#routines`,
+  },
+] as const
+
 const WHY = [
   {
     icon: 'shuffle',
@@ -71,9 +120,8 @@ const WHY = [
 ] as const
 
 const WORK = [
-  { icon: 'moon', title: 'Leave it running', body: 'Threads, terminals and routines keep going after you close the window, and a morning brief says what happened.' },
+  { icon: 'moon', title: 'Leave it running', body: 'Threads, terminals and routines keep going after you close the window, and Needs you shows what waits on you when you’re back.' },
   { icon: 'users', title: 'A second model reviews', body: 'Before a pull request opens, a read-only review on another provider’s model checks the branch. Threads can start threads on any provider.' },
-  { icon: 'brain', title: 'Memory that carries over', body: 'Notes, preferences, skills and lessons are shared by every provider.' },
   { icon: 'layers', title: 'Artifacts you keep', body: 'Pages and Docs: apps, charts, reports and diagrams, made in any chat. Export to Word, PDF or HTML.' },
   { icon: 'inbox', title: 'Ramu, Work and Needs you', body: 'Tell Ramu what you want. Work lists every thread, routine, issue, pull request and artifact. Needs you holds what waits on you.' },
   {
@@ -121,7 +169,7 @@ const WORK = [
     <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
   </head>
   <body>
-    <a class="skip" href="#why">Skip to content</a>
+    <a class="skip" href="#today">Skip to content</a>
 
     <header class="nav">
       <div class="nav-inner">
@@ -129,11 +177,11 @@ const WORK = [
           <Brand size={20} />
         </a>
         <nav class="nav-links" aria-label="Primary">
-          <a href="#why">Why Ramu</a>
+          <a href="#today">What it does</a>
           <a href="#path">How it works</a>
           <a href="#work">Features</a>
           <a href="#mobile">Mobile</a>
-          <a href={`${REPO}/blob/main/docs/README.md#guide`}>Docs</a>
+          <a href={DOCS}>Docs</a>
           <a class="nav-cta" href="#download">Download</a>
         </nav>
       </div>
@@ -148,9 +196,9 @@ const WORK = [
           <i class="sky-orb"></i>
           <div class="sky-grain"></div>
         </div>
-        <a class="pill" href={RELEASES}>
+        <a class="pill" href={latest?.notesUrl ?? RELEASES}>
           <span class="pill-dot" aria-hidden="true"></span>
-          Free and open source · Alpha
+          Free and open source · {latest ? `v${latest.version}` : 'Pre-release'}
           <span aria-hidden="true">→</span>
         </a>
         <h1>Tell Ramu. <span class="grad">Your agents ship it.</span></h1>
@@ -176,6 +224,39 @@ const WORK = [
             }
           </ul>
         </div>
+      </section>
+
+      <section class="section" id="today">
+        <div class="section-head center reveal">
+          <span class="eyebrow">What it does today</span>
+          <h2>Your agents’ work, in one place.</h2>
+        </div>
+        <figure class="shot reveal">
+          <img
+            src={screenshot}
+            width="1600"
+            height="1000"
+            loading="lazy"
+            decoding="async"
+            alt="Ramu's window: projects and their threads in the sidebar, an agent's finished reply with its test results, and the project's files"
+          />
+        </figure>
+        <ul class="grid">
+          {
+            TODAY.map((item, i) => (
+              <li class="card tile reveal" style={`--d:${(i % 3) * 80}ms`}>
+                <span class="card-icon">
+                  <Icon name={item.icon} />
+                </span>
+                <h3>{item.title}</h3>
+                <p>{item.body}</p>
+                <a class="tile-more" href={item.href}>
+                  Learn more<span class="sr-only"> about {item.title}</span>
+                </a>
+              </li>
+            ))
+          }
+        </ul>
       </section>
 
       <section class="services" aria-labelledby="services-title">
@@ -409,7 +490,11 @@ const WORK = [
         <div class="download-inner reveal">
           <img class="download-logo" src="/favicon.svg" alt="" width="64" height="64" />
           <h2>Bring your next idea to Ramu.</h2>
-          <p>Download the desktop alpha, connect a provider and say what you want.</p>
+          <p>
+            Download the desktop app, connect a provider and say what you want. <a href="/docs/getting-started"
+              >Getting started</a
+            > takes five minutes.
+          </p>
           {/* The script below points this at the visitor's computer; without it, the list underneath has every file. */}
           <div class="hero-actions" id="download-primary-actions">
             <LinkButton tone="primary" id="download-primary" href={downloadPath('mac-arm64')}>
@@ -433,14 +518,17 @@ const WORK = [
                 ))
               }
             </ul>
-            <a class="download-notes" href={RELEASES}>Release notes and checksums</a>
+            <a class="download-notes" id="download-notes" href={latest?.notesUrl ?? RELEASES}>
+              {latest ? `Ramu ${latest.version}: release notes and checksums` : 'Release notes and checksums'}
+            </a>
           </details>
           <StoreBadges />
           <p class="download-fine">
             Or install with <code>brew install --cask akalstack/tap/ramu</code>, or from Ramu's{' '}
             <a href={`${REPO}#get-started`}>APT and DNF repositories</a> or the AUR (<code>ramu-bin</code>), which bring
-            each new release.
-            Windows is coming. See <a href={`${REPO}/blob/main/docs/guide/providers.md`}>provider setup</a>.
+            each new release. The desktop app updates itself. See <a href={`${REPO}/blob/main/docs/guide/providers.md`}
+              >provider setup</a
+            >, and ask questions or share feedback in <a href={FEEDBACK}>GitHub Discussions</a>.
           </p>
           <p class="download-fine">
             Free code signing provided by <a href="https://about.signpath.io">SignPath.io</a>, certificate by{' '}
@@ -453,7 +541,15 @@ const WORK = [
 
     <Footer />
     <script>
-      import { DOWNLOADS, downloadPath, suggestDownload, type Suggestion, type Visitor } from '@/lib/downloads'
+      import {
+        DOWNLOADS,
+        downloadPath,
+        latestRelease,
+        suggestDownload,
+        type Release,
+        type Suggestion,
+        type Visitor,
+      } from '@/lib/downloads'
 
       type Hints = {
         platform?: string
@@ -476,31 +572,43 @@ const WORK = [
         if (!primary || !actions || !line || !all) return
         line.replaceChildren()
         if (!suggestion) return
-        if (suggestion.kind !== 'download') {
-          // Nothing here installs on this device, so drop the button that cannot help. A phone gets the store badges
-          // below; the computer downloads stay folded under All downloads instead of filling the screen.
+        if (suggestion.kind === 'phone') {
+          // Nothing here installs on a phone, so drop the button that cannot help. The store badges are below; the
+          // computer downloads stay folded under All downloads instead of filling the screen.
           actions.hidden = true
-          all.open = suggestion.kind === 'windows'
           line.textContent =
-            suggestion.kind === 'windows'
-              ? 'Ramu for Windows is coming. For a Mac or Linux computer, choose a download below.'
-              : 'Ramu runs on your computer. Get the phone app from your store below; the computer downloads are under All downloads.'
+            'Ramu runs on your computer. Get the phone app from your store below; the computer downloads are under All downloads.'
           return
         }
         const download = DOWNLOADS.find((entry) => entry.id === suggestion.id)!
         actions.hidden = false
         primary.href = downloadPath(download.id)
-        primary.textContent = download.os === 'mac' ? 'Download for macOS' : 'Download for Linux'
+        primary.textContent = `Download for ${{ mac: 'macOS', windows: 'Windows', linux: 'Linux' }[download.os]}`
         const detail = download.label.split(' · ')[1]
         line.append(`${detail} · ${download.kind}. `)
         if (download.id === 'mac-arm64') line.append('On an Intel Mac? ', link('mac-x64', 'Download for Intel'), '.')
         else if (download.id === 'mac-x64')
           line.append('On Apple silicon? ', link('mac-arm64', 'Download for Apple silicon'), '.')
+        else if (download.id === 'windows-x64') line.append('Installs for your account and updates itself.')
         else line.append('Other formats are under All downloads.')
       }
 
       const visitor: Visitor = { userAgent: navigator.userAgent, platform: hints?.platform, mobile: hints?.mobile }
       show(suggestDownload(visitor))
+      // The page was built with the release current then; name the newest one now. GitHub limits anonymous calls, so
+      // a refused or failed request keeps the built text.
+      fetch('https://api.github.com/repos/akalstack/ramu/releases?per_page=10', {
+        headers: { Accept: 'application/vnd.github+json' },
+      })
+        .then((response) => (response.ok ? (response.json() as Promise<Release[]>) : []))
+        .then((releases) => {
+          const latest = latestRelease(releases)
+          const notes = document.getElementById('download-notes') as HTMLAnchorElement | null
+          if (!latest || !notes) return
+          notes.href = latest.notesUrl
+          notes.textContent = `Ramu ${latest.version}: release notes and checksums`
+        })
+        .catch(() => {})
       // Chromium browsers can say which chip the computer has; Safari and Firefox keep the default.
       void hints
         ?.getHighEntropyValues?.(['architecture'])
