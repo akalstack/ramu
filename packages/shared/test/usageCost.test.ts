@@ -48,6 +48,12 @@ it("knows Claude's plans by both names, and nothing for a plan it has no price f
   expect(planMonthlyPrice('claude-code', 'max_5x')).toBe(100)
   expect(planMonthlyPrice('antigravity', 'Google AI Pro')).toBe(19.99)
   expect(planMonthlyPrice('codex', 'enterprise')).toBeNull()
+  // Team is priced per seat type at monthly billing; a seat of unknown type is priced as Standard.
+  expect(planMonthlyPrice('claude-code', 'team_standard')).toBe(25)
+  expect(planMonthlyPrice('claude-code', 'team_premium')).toBe(125)
+  expect(planMonthlyPrice('claude-code', 'team')).toBe(25)
+  expect(planMonthlyPrice('claude-code', 'enterprise_standard')).toBeNull()
+  expect(planMonthlyPrice('codex', 'team')).toBeNull()
   expect(planMonthlyPrice('codex', null)).toBeNull()
 })
 
@@ -127,7 +133,7 @@ it('lists subscription work no priced plan covers, so the value adds up to plans
       days: 1,
       logins: [
         { provider: 'claude-code', accountId: 'ultra', billed: false, plan: 'ultra' },
-        { provider: 'claude-code', accountId: 'default', billed: false, plan: 'team', name: 'me@example.com' },
+        { provider: 'claude-code', accountId: 'default', billed: false, plan: 'free', name: 'me@example.com' },
         { provider: 'codex', accountId: 'default', billed: false, plan: null },
         { provider: 'claude-code', accountId: 'key', billed: true, plan: null },
       ],
@@ -142,7 +148,7 @@ it('lists subscription work no priced plan covers, so the value adds up to plans
   ])
   expect(summary.plans.map((plan) => plan.accountId)).toEqual(['ultra'])
   expect(summary.unpricedPlans).toEqual([
-    { provider: 'claude-code', accountId: '@me@example.com', plan: 'team', name: 'me@example.com', valueUsd: 400 },
+    { provider: 'claude-code', accountId: '@me@example.com', plan: 'free', name: 'me@example.com', valueUsd: 400 },
     { provider: 'codex', accountId: 'default', plan: null, valueUsd: 2 },
   ])
   const unpriced = summary.unpricedPlans.reduce((sum, plan) => sum + plan.valueUsd, 0)

@@ -46,8 +46,11 @@ export function claudeAccount(env: NodeJS.ProcessEnv): { accountKey?: string; em
   try {
     const file = env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, '.claude.json') : join(homedir(), '.claude.json')
     const account = JSON.parse(readFileSync(file, 'utf8'))?.oauthAccount
-    // `auth status` says only `max`; the account's rate limit tier (`default_claude_max_20x`) tells Max from Ultra.
-    const tier = /max_(5x|20x)/.exec(String(account?.organizationRateLimitTier ?? ''))?.[0]
+    // `auth status` says only `max` or `team`; the account's rate limit tier (`default_claude_max_20x`) tells Max from
+    // Ultra, and its seat tier (`team_standard`, `team_premium`) tells a Team or Enterprise seat's type.
+    const tier =
+      /max_(5x|20x)/.exec(String(account?.organizationRateLimitTier ?? ''))?.[0] ??
+      /^(team|enterprise)_(standard|premium)$/.exec(String(account?.seatTier ?? '').toLowerCase())?.[0]
     return {
       ...(typeof account?.accountUuid === 'string' && account.accountUuid
         ? {

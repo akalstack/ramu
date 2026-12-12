@@ -23,6 +23,26 @@ it('names a Max 20x login Ultra and a Max 5x login Max, from the account file', 
   }
 })
 
+it('reads a Team or Enterprise seat type from the account file', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ramu-claude-plan-'))
+  try {
+    const login = (oauthAccount: object) => {
+      writeFileSync(join(dir, '.claude.json'), JSON.stringify({ oauthAccount }))
+      return claudeAccount({ CLAUDE_CONFIG_DIR: dir }).tier
+    }
+    // A real Team login: its rate limit tier names no plan, its seat tier does.
+    const standard = login({ seatTier: 'team_standard', organizationRateLimitTier: 'default_raven' })
+    expect(standard).toBe('team_standard')
+    expect(planName(standard!)).toBe('Team Standard')
+    expect(planName(login({ seatTier: 'team_premium' })!)).toBe('Team Premium')
+    expect(login({ seatTier: 'enterprise_premium' })).toBe('enterprise_premium')
+    expect(login({ seatTier: 'something_else' })).toBeUndefined()
+    expect(planName('team')).toBe('Team')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 it('keys a login by its account and organization, so one person on two plans is two logins', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ramu-claude-plan-'))
   try {

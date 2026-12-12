@@ -195,11 +195,29 @@ const planKey = (plan: string) =>
     .replace(/[\s-]+/g, '_')
 
 /**
- * Monthly list prices in US dollars of the plans providers report, by provider and plan. Claude's Max 20x is now
- * called Ultra; both spellings are listed. A plan not here has no price, so no saving is shown for it.
+ * Monthly list prices in US dollars of the plans providers report, by provider and plan, at monthly billing (annual
+ * billing is cheaper). Claude's Max 20x is now called Ultra; both spellings are listed. A plan not here has no price,
+ * so no saving is shown for it.
+ *
+ * Claude Team is priced per seat, and each seat type has its own price and usage limit. Checked 2026-12-13 on
+ * https://claude.com/pricing/team and https://support.claude.com/en/articles/9266767-what-is-the-team-plan:
+ * - Standard: $25/seat/month monthly, $20 annual. Includes Claude Code, at 1.25x Pro's per-session usage.
+ * - Premium: $125/seat/month monthly, $100 annual. Includes Claude Code, at 6.25x Pro's per-session usage.
+ * - 2 to 150 seats. Both seat types have a 5-hour session limit and a weekly limit.
+ * A Team login whose seat type is not known (`team`) is priced as Standard, the cheaper and more common seat.
+ * Enterprise has no price here: self-serve seats are $20/month and all usage is billed at API rates on top.
  */
 const PLAN_PRICES: Partial<Record<AgentProvider, Record<string, number>>> = {
-  'claude-code': { pro: 20, max: 100, max_5x: 100, max_20x: 200, ultra: 200 },
+  'claude-code': {
+    pro: 20,
+    max: 100,
+    max_5x: 100,
+    max_20x: 200,
+    ultra: 200,
+    team: 25,
+    team_standard: 25,
+    team_premium: 125,
+  },
   codex: { plus: 20, pro: 200 },
   cursor: { pro: 20, pro_plus: 60, ultra: 200 },
   antigravity: { google_ai_pro: 19.99, google_ai_ultra: 249.99 },
@@ -210,6 +228,13 @@ export function planMonthlyPrice(provider: AgentProvider, plan: string | null | 
   if (!plan) return null
   return PLAN_PRICES[provider]?.[planKey(plan)] ?? null
 }
+
+/**
+ * A Claude Team login whose seat type the account did not tell is priced as a Standard seat, so the plan's line says
+ * so: a Premium seat would cost five times as much.
+ */
+export const assumesStandardSeat = (provider: AgentProvider, plan: string | null | undefined): boolean =>
+  provider === 'claude-code' && !!plan && planKey(plan) === 'team'
 
 export interface CostDay {
   day: string
