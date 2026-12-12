@@ -26,5 +26,7 @@ test('catching up is a quiet line under the header, over the list, so nothing mo
 test('the header never shows a status mark without its word', () => {
   const glyph = screen.slice(screen.indexOf('const headerGlyph'), screen.indexOf('const identity'))
   assert.match(glyph, /<StatusGlyph/)
-  assert.match(glyph, /headerStatus\.short/)
+  // Each mark is followed by its words: the threads it waits on, or its own state.
+  assert.match(glyph, /tr\(headerWaits\.text/)
+  assert.match(glyph, /tr\(rowStateWord\(headerStatus\)/)
 })
