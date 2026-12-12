@@ -31,10 +31,19 @@ it('draws each state with its own glyph', () => {
   expect(glyph({ status: 'running' })).toBe('running')
 })
 
-it('says a done thread has something new instead of only checking it', () => {
-  const html = end(task(), { unread: true, done: true })
-  expect(html).toContain('data-status="done"')
-  expect(html).toContain('aria-label="Finished, not viewed yet"')
+it('leaves the check off a thread with something new, whose row carries the unread dot', () => {
+  expect(end(task(), { unread: true, done: true })).not.toContain('data-status')
+  expect(end(task(), { unread: true })).not.toContain('data-status')
+  // Marked done with nothing unread: the check.
+  expect(end(task(), { done: true })).toContain('data-status="done"')
+})
+
+it('draws a thread waiting its turn in the running colour, softened, and one that ended in grey', () => {
+  const held = end(task({ hold: { kind: 'room', host: 'mac', why: 'agents', position: 1, running: 2, limit: 2 } }))
+  expect(held).toMatch(/task-time[^"]*text-\(--run\) opacity-70[^>]*>Waiting · \{2\}</)
+  const stopped = end(task({ executionState: 'stopped' }))
+  expect(stopped).toMatch(/task-time[^"]*text-muted-foreground/)
+  expect(stopped).not.toContain('--run')
 })
 
 it('gives a thread working toward a goal the same glyph and colour as other work', () => {
@@ -93,7 +102,7 @@ it('ends each state’s first line with its own glyph before the age, and an idl
   expect(glyph(task({ status: 'failed' }))).toBe('failed')
   expect(glyph(task({ status: 'running' }))).toBe('running')
   expect(glyph(task(), { done: true })).toBe('done')
-  expect(glyph(task(), { unread: true })).toBe('done')
+  expect(glyph(task(), { unread: true })).toBeUndefined()
   const idle = firstLine(task())
   expect(idle).not.toContain('task-mark')
   expect(idle).not.toContain('data-status')

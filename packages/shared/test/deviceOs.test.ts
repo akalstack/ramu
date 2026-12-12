@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { guessForm, osLine, osMark } from '../src/deviceOs'
+import { guessForm, hostShape, osLine, osMark } from '../src/deviceOs'
 
 it('marks each device by its OS, Linux by its distribution, and nothing it does not know', () => {
   expect(osMark({ os: 'ios', form: 'phone' })).toBe('apple')
@@ -28,4 +28,12 @@ it('guesses the shape of a device that has not described itself from its name', 
   expect(guessForm('Galaxy Tab S9')).toBe('tablet')
   expect(guessForm('iPad Pro')).toBe('tablet')
   expect(guessForm('Studio')).toBe('computer')
+})
+
+it('marks a host as a server, a laptop when it says so, and otherwise a computer', () => {
+  expect(hostShape({ os: 'linux', form: 'server' }, 'build-box')).toBe('server')
+  expect(hostShape({ os: 'macos', form: 'computer', model: 'MacBook Pro' }, 'Work')).toBe('laptop')
+  expect(hostShape(undefined, 'Ahmads-MacBook-Air')).toBe('laptop')
+  expect(hostShape({ os: 'macos', form: 'computer' }, 'Ahmads-mini-m4')).toBe('computer')
+  expect(hostShape(undefined)).toBe('computer')
 })

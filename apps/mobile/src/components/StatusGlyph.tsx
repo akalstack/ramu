@@ -8,7 +8,8 @@
  *   halo still. No spinner: a thread at work is not loading.
  * - needs-you: an amber dot with a still halo.
  * - failed: a red dot. done: a green check. idle: a hollow grey circle.
- * - `waiting` on idle: three small grey dots, for a thread whose agent waits on threads at work, as on the desktop.
+ * - `waiting` on idle: three small dots, for a thread whose agent waits on threads at work, as on the desktop.
+ * - `held` on idle: the idle shapes in the running colour, for a thread that is not done but waits its turn.
  * Every state draws in the same `size` box, so swapping a row's state never moves anything. Colour always comes with
  * a shape, so the states read without colour too. `label` replaces the state's spoken name; pass `label={null}` when
  * the words beside the glyph already say it.
@@ -76,8 +77,11 @@ export function StatusGlyph({
   label,
   goal,
   waiting,
+  held,
 }: {
   status: StatusKind
+  /** An idle mark for a thread that is not done (it waits its turn, or its threads work): the running colour, softened. */
+  held?: boolean
   /** An idle thread whose agent waits on other threads at work: three small grey dots rather than the hollow circle. */
   waiting?: boolean
   /** A running thread that works toward a goal: a ring around the breathing dot, its goal's target, as on the desktop. */
@@ -87,7 +91,7 @@ export function StatusGlyph({
 }) {
   const { c } = useTheme()
   const say = useSay()
-  const color = statusColor(c, status)
+  const color = held && status === 'idle' ? statusColor(c, 'running') : statusColor(c, status)
   const spoken = label === null ? undefined : (label ?? say(NAMES[status]))
   return (
     <View

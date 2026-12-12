@@ -22,6 +22,27 @@ const task = (patch: Partial<Parameters<typeof threadStatus>[0]> = {}) => ({
 })
 
 describe('threadStatus', () => {
+  it('stops saying it waits on a thread once every thread it waited on has ended', () => {
+    const waiting = task({
+      status: 'ready-for-review',
+      executionState: 'idle',
+      followUps: [{ id: 'f', note: 'report', threadIds: ['a', 'b'], reported: [], createdAt: 1 }],
+    })
+    // No list from the host: it still waits, as an older host reads.
+    expect(threadStatus(waiting, false)).toMatchObject({ kind: 'waiting', short: 'Waiting on another thread' })
+    const live = { ...waiting, waitingOn: [{ threadId: 'a', title: 'One', state: 'working' as const }] }
+    expect(threadStatus(live, false)).toMatchObject({ kind: 'waiting' })
+    const over = {
+      ...waiting,
+      waitingOn: [
+        { threadId: 'a', title: 'One', state: 'finished' as const },
+        { threadId: 'b', title: 'Two', state: 'stopped' as const },
+      ],
+    }
+    expect(threadStatus(over, false)).toBeNull()
+    expect(threadStatus(over, true)).toMatchObject({ kind: 'finished' })
+  })
+
   it('reads a turn that ended while the checks it waits on still run as running its checks, by name', () => {
     const checks = threadStatus(
       task({

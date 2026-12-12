@@ -62,6 +62,49 @@ export function showsDoneCheck(status: { kind: string } | null | undefined, done
   return done && !status && !unread
 }
 
+/**
+ * How a thread row reads at a glance, the same on the desktop and the phone, so work still under way never looks like
+ * work that ended:
+ * - `ongoing`: its agent works, runs its checks or follows a goal, or the threads it started work. Bright title, the
+ *   running colour on its mark, time and word.
+ * - `held`: not done, waiting its turn (room on the host, a paused host, a line, another thread, remote work). Bright
+ *   title, the running colour softened.
+ * - `needs-you` and `failed` keep their own colours.
+ * - `quiet`: finished, stopped, paused by the person or idle. Dim title, grey words; unread shows as its dot alone.
+ */
+export type RowEmphasis = 'ongoing' | 'held' | 'needs-you' | 'failed' | 'quiet'
+
+const ASKS = new Set(['approval', 'input', 'blocked', 'turn-limit', 'limit'])
+const WORKS = new Set(['working', 'goal', 'verifying', 'checks'])
+
+export function rowEmphasis(
+  status: { kind: string } | null | undefined,
+  waits?: { tone: 'quiet' | 'need' | 'bad' } | null,
+): RowEmphasis {
+  if (waits) return waits.tone === 'need' ? 'needs-you' : waits.tone === 'bad' ? 'failed' : 'ongoing'
+  if (!status) return 'quiet'
+  if (status.kind === 'failed') return 'failed'
+  if (ASKS.has(status.kind)) return 'needs-you'
+  if (WORKS.has(status.kind)) return 'ongoing'
+  return status.kind === 'waiting' ? 'held' : 'quiet'
+}
+
+/** Whether the row's title is drawn bright: everything not done yet, and what asks the person or failed. */
+export const rowTitleBright = (emphasis: RowEmphasis): boolean => emphasis !== 'quiet'
+
+const SHORT_WORDS: Record<string, string> = {
+  'Waiting for room · {2}': 'Waiting · {2}',
+  'Waiting for room': 'Waiting',
+}
+
+/**
+ * A status's word at the end of a row, kept short so rows line up: "Waiting · 1st" for a wait for room, whose full
+ * words stay in the tooltip and for VoiceOver. A catalog key with the status's own values.
+ */
+export function rowStateWord<Status extends { short: string }>(status: Status): string {
+  return SHORT_WORDS[status.short] ?? status.short
+}
+
 /** Which of a row's states takes its one status word. */
 export type ThreadRowStatus = 'state' | 'delivery' | 'pull-request'
 

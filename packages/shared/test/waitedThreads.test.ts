@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { waitedThreadState, waitedThreadsLine, type WaitedThread } from '../src/chat/waitedThreads'
+import { threadWaitOver, waitedThreadState, waitedThreadsLine, type WaitedThread } from '../src/chat/waitedThreads'
 import type { LifecycleWait } from '../src/chat/threadLifecycle'
 
 const onThread: LifecycleWait = { on: 'thread', threadId: 'a' }
@@ -32,6 +32,32 @@ describe('waitedThreadsLine', () => {
     const line = waitedThreadsLine(onThread, [thread('a', 'One'), thread('b', 'Two', 'waiting')])
     expect(line).toMatchObject({ text: '{0} threads working', values: { 0: 2 }, tone: 'quiet' })
     expect(line?.threads.map((entry) => entry.threadId)).toEqual(['a', 'b'])
+  })
+
+  it('counts only the threads still at work, and says nothing once all of them ended', () => {
+    const line = waitedThreadsLine(onThread, [
+      thread('a', 'One'),
+      thread('b', 'Two', 'finished'),
+      thread('c', 'Three', 'waiting'),
+      thread('d', 'Four', 'stopped'),
+    ])
+    expect(line).toMatchObject({ text: '{0} threads working', values: { 0: 2 } })
+    // The ended ones stay in the list the row opens.
+    expect(line?.threads).toHaveLength(4)
+    expect(waitedThreadsLine(onThread, [thread('a', 'One', 'finished'), thread('b', 'Two')])).toMatchObject({
+      text: 'Waiting on {0}',
+      values: { 0: 'Two' },
+    })
+    expect(waitedThreadsLine(onThread, [thread('a', 'One', 'finished'), thread('b', 'Two', 'stopped')])).toBeNull()
+  })
+
+  it('a wait is over once every listed thread ended, and unknown without a list', () => {
+    expect(threadWaitOver([thread('a', 'One', 'finished'), thread('b', 'Two', 'stopped')])).toBe(true)
+    expect(threadWaitOver([thread('a', 'One', 'finished'), thread('b', 'Two')])).toBe(false)
+    expect(threadWaitOver([thread('a', 'One', 'needs-you')])).toBe(false)
+    expect(threadWaitOver([thread('a', 'One', 'failed')])).toBe(false)
+    expect(threadWaitOver(undefined)).toBe(false)
+    expect(threadWaitOver([])).toBe(false)
   })
 
   it('says which waited thread needs the person, in the needs-you tone, listing it first', () => {

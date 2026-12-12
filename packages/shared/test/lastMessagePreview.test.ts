@@ -1,15 +1,6 @@
 import { expect, it } from 'vitest'
 import type { AgentEvent } from '../src/types'
-import {
-  LAST_MESSAGE_PREVIEW_CHARS,
-  chatRowLine,
-  lastMessagePreview,
-  newestPreview,
-  previewText,
-} from '../src/chat/lastMessagePreview'
-
-const say = (text: string, values?: Record<string, string>) =>
-  text.replace(/\{(\d)\}/g, (_, key: string) => values?.[key] ?? '')
+import { LAST_MESSAGE_PREVIEW_CHARS, lastMessagePreview, newestPreview } from '../src/chat/lastMessagePreview'
 
 it('reads the agent’s reply as one plain line without Markdown or memory citations', () => {
   expect(
@@ -35,13 +26,12 @@ it('cuts a long message at a word within the limit', () => {
   expect(preview!.text.length).toBeLessThanOrEqual(LAST_MESSAGE_PREVIEW_CHARS + 1)
 })
 
-it('says the person’s message after You:, without the context Ramu appends', () => {
+it('keeps the person’s message without the context Ramu appends', () => {
   const preview = lastMessagePreview({
     kind: 'user',
     text: 'Can you check the build?\n\n<ramu-context>\nsecret plan\n</ramu-context>',
   })
   expect(preview).toEqual({ by: 'person', text: 'Can you check the build?' })
-  expect(previewText(preview, say)).toBe('You: Can you check the build?')
 })
 
 it('names a picture or a file sent without words', () => {
@@ -50,21 +40,21 @@ it('names a picture or a file sent without words', () => {
     text: '',
     attachments: [{ id: '1', name: 'shot.png', size: 1, mimeType: 'image/png', path: '/a' }],
   })
-  expect(previewText(image, say)).toBe('You: Image')
+  expect(image).toEqual({ by: 'person', text: '', attachment: 'image' })
   const file = lastMessagePreview({
     kind: 'content',
     content: [{ type: 'resource', uri: 'file:///a.pdf', name: 'a.pdf', mimeType: 'application/pdf' }],
   })
-  expect(previewText(file, say)).toBe('File')
+  expect(file).toEqual({ by: 'agent', text: '', attachment: 'file' })
 })
 
 it('puts a group member’s name before what they wrote in a chat app, and not in a direct message', () => {
   const from = { kind: 'channel-message' as const, channel: 'Telegram', sender: 'Dina', detail: 'Lunch at 12?' }
   const group = lastMessagePreview({ kind: 'user', text: 'framing', from: { ...from, conversation: 'Team' } })
-  expect(previewText(group, say)).toBe('Dina: Lunch at 12?')
-  expect(previewText(lastMessagePreview({ kind: 'user', text: 'framing', from }), say)).toBe('Lunch at 12?')
+  expect(group).toEqual({ by: 'sender', text: 'Lunch at 12?', sender: 'Dina' })
+  expect(lastMessagePreview({ kind: 'user', text: 'framing', from })).toEqual({ by: 'sender', text: 'Lunch at 12?' })
   const own = lastMessagePreview({ kind: 'user', text: 'framing', from: { ...from, owner: true } })
-  expect(previewText(own, say)).toBe('You: Lunch at 12?')
+  expect(own).toEqual({ by: 'person', text: 'Lunch at 12?' })
 })
 
 it('skips helpers, reports and replies with nothing readable for the newest message of the conversation', () => {
@@ -80,21 +70,4 @@ it('skips helpers, reports and replies with nothing readable for the newest mess
   ]
   expect(newestPreview(events)).toEqual({ by: 'agent', text: 'All set.' })
   expect(newestPreview([])).toBeNull()
-  expect(previewText(null, say)).toBe('')
-})
-
-it('leads a chat row’s second line with its state, then what it asks, its step or else its latest message', () => {
-  expect(chatRowLine({ preview: 'You: hi' })).toEqual({ lead: null, body: 'You: hi', host: null })
-  expect(chatRowLine({ state: 'Working', step: 'Running · pnpm test', preview: 'Done' })).toEqual({
-    lead: 'Working',
-    body: 'Running · pnpm test',
-    host: null,
-  })
-  expect(chatRowLine({ state: 'Needs input', request: 'Which branch?', preview: 'Done', host: 'mini' })).toEqual({
-    lead: 'Needs input',
-    body: 'Which branch?',
-    host: 'mini',
-  })
-  // Before the first message the line is still there, empty, so the row keeps its height.
-  expect(chatRowLine({})).toEqual({ lead: null, body: '', host: null })
 })

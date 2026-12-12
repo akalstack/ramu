@@ -13,6 +13,7 @@ import {
   type LifecycleTask,
   type LifecycleWait,
 } from './threadLifecycle'
+import { threadWaitOver } from './waitedThreads'
 
 /** What a thread list shows for one thread. `short` and `full` are catalog keys, translated where they are shown. */
 export interface ThreadStatus {
@@ -302,7 +303,7 @@ export function remoteWaitStatus(remote: NonNullable<AgentStep['remote']>, now =
  * qualify it rather than hiding it.
  */
 export function threadStatus(
-  task: LifecycleTask & Pick<Task, 'step'>,
+  task: LifecycleTask & Pick<Task, 'step'> & Partial<Pick<Task, 'waitingOn'>>,
   unread: boolean,
   goal?: GoalLike | null,
   now = Date.now(),
@@ -314,6 +315,8 @@ export function threadStatus(
   switch (lifecycle.state) {
     case 'waiting':
     case 'queued':
+      // Every thread it waited on has ended without reporting yet: it no longer waits, whatever the follow-up says.
+      if (lifecycle.waiting?.on === 'thread' && threadWaitOver(task.waitingOn)) return finished
       return lifecycle.waiting ? waitStatus(lifecycle.waiting) : finished
     case 'running':
       if (lifecycle.outcome === 'failed')

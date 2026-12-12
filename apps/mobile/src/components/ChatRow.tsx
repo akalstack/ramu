@@ -29,7 +29,7 @@ import { Divider, Row, T, paletteTone, tap } from './ui'
 import { ChatActionsSheet, useChatCommands } from './ChatActions'
 import { SwipeRow } from './SwipeRow'
 import { useComputerUse } from '../runtime/computerUse'
-import { Monitor, Smartphone } from '../icons'
+import { Laptop, Monitor, Server, Smartphone } from '../icons'
 import { useStoreValue } from '../runtime/store'
 import { sameThread } from '../runtime/shareRows'
 import { useMinute } from '../runtime/useMinute'
@@ -37,6 +37,9 @@ import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
 import { PULL_REQUEST_STAGE_TONE, pullRequestStageDetail } from '@ramu/shared/pullRequests'
 import {
   deliveryRowWord,
+  rowEmphasis,
+  rowStateWord,
+  rowTitleBright,
   showsHost,
   showsStateWord,
   showsStatusMark,
@@ -45,7 +48,7 @@ import {
   threadRowStatus,
 } from '@ramu/shared/chat/threadRowFact'
 import { NO_PROJECT } from '@ramu/shared/types'
-import { chatRowLine, previewText } from '@ramu/shared/chat/lastMessagePreview'
+import { hostShape } from '@ramu/shared/deviceOs'
 import { PullRequestGlyph } from './PullRequestParts'
 import { ProjectIcon } from './ProjectIcon'
 import { useOpenThread, useThreadPicker } from './paneContext'
@@ -53,18 +56,11 @@ import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { waitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
 import { WaitedThreadsSheet } from './WaitedThreadsSheet'
 
-/** Statuses where the thread waits on the person. */
-const WAITING = new Set(['approval', 'input', 'blocked', 'turn-limit'])
-
-/** A status's colour, the same on its mark and on the time beside it. */
-const toneOf = (kind: NonNullable<ReturnType<typeof threadStatus>>['kind']): 'accent' | 'need' | 'bad' | 'text2' =>
-  WAITING.has(kind) || kind === 'limit'
-    ? 'need'
-    : kind === 'failed'
-      ? 'bad'
-      : kind === 'paused' || kind === 'stopped' || kind === 'waiting' || kind === 'finished'
-        ? 'text2'
-        : 'accent'
+/** A row's colour by how it reads (`rowEmphasis`), the same on its mark, its time and its word. */
+const EMPHASIS_TONE = { ongoing: 'accent', held: 'accent', 'needs-you': 'need', failed: 'bad', quiet: 'text2' } as const
+/** Waiting its turn is not done, so it keeps the running colour, drawn softer than work under way. */
+const HELD_OPACITY = 0.7
+const HOST_SHAPES = { computer: Monitor, laptop: Laptop, server: Server }
 
 /** Each status's word on the detail line, and the full phrase VoiceOver reads. */
 const SHORT = {
@@ -167,7 +163,7 @@ export const ChatRow = memo(function ChatRow({
   const open = picker?.openId === chat.id
   const selecting = !!selectable && selection.on && !chat.pending
   const picked = selecting && selection.ids.has(chat.id)
-  // While its agent waits on threads it names them or counts them, muted unless one needs the person or failed.
+  // While its agent waits on threads still at work it names them or counts them, in the colour of what they ask.
   const waits = status ? waitedThreadsLine(threadLifecycle(chat, rowGoal(chat)).waiting, chat.waitingOn) : null
   // A wait for the host names what it waits for and its place in line, so it is worded from its values.
   const [shortText, fullText] = !status
@@ -175,22 +171,16 @@ export const ChatRow = memo(function ChatRow({
     : waits
       ? [say(waits.text, waits.values), say(waits.text, waits.values)]
       : status.kind === 'waiting' || status.kind === 'checks'
-        ? [say(status.short, status.values), say(status.full, status.values)]
+        ? [say(rowStateWord(status), status.values), say(status.full, status.values)]
         : [strings[SHORT[status.kind][0]], strings[SHORT[status.kind][1]]]
   const working = status?.kind === 'working' || status?.kind === 'goal' || status?.kind === 'verifying'
   // Agents and the commands the agent waits on (a test run, a build) both hold the thread, but are different things:
   // the commands are counted with the terminals.
   const waitedCommands = chat.helperSummary?.commands ?? 0
   const helpers = Math.max(0, (chat.helperSummary?.active ?? 0) - waitedCommands)
-  const tone = waits
-    ? waits.tone === 'need'
-      ? 'need'
-      : waits.tone === 'bad'
-        ? 'bad'
-        : 'text2'
-    : status
-      ? toneOf(status.kind)
-      : 'text2'
+  const emphasis = chat.pending ? 'quiet' : rowEmphasis(status, waits)
+  const tone = EMPHASIS_TONE[emphasis]
+  const soft = emphasis === 'held' ? { opacity: HELD_OPACITY } : null
   // Where it stands, as a coloured word at the end of the row's last line; a thread that finished and was
   // seen has nothing to report, and unread shows in its title's weight.
   // A new thread whose host is reachable is being started there, not waiting.
@@ -221,22 +211,31 @@ export const ChatRow = memo(function ChatRow({
     : delivered
       ? chat.delivery?.state === 'landing'
         ? 'run'
-        : 'text2'
+        : 'accent'
       : pick === 'pull-request' && chat.pullRequest
         ? paletteTone(PULL_REQUEST_STAGE_TONE[chat.pullRequest.stage])
         : working
           ? 'run'
           : tone
+  // In line to deliver or waiting its turn: the running colour, softened.
+  const wordSoft =
+    !chat.pending && (delivered ? chat.delivery?.state !== 'landing' : pick === 'state' && emphasis === 'held')
+      ? { opacity: HELD_OPACITY }
+      : null
   // The one fact after the project, the same rule as the desktop's rows: its pull request, else a branch whose name
   // says more than the title.
   const fact = threadRowFact({ pullRequest: chat.pullRequest, branch: chat.branch, title: chat.title })
   const pr = chat.pullRequest ?? null
   const prLabel = pr ? say('Pull request #{0}: {1}', { 0: pr.number, 1: pullRequestStageDetail(pr, say) }) : null
-  // Where it runs: the project, then the host when the list mixes several. A host that cannot be reached says so
-  // beside its name.
+  // Where it runs: the project, then the host when the list mixes several. A chat has no project, so its host is its
+  // place and it always names it. A host that cannot be reached says so beside its name.
   const hostName = useStoreValue(({ computers }) =>
-    showsHost(computers.length) && !oneHost ? computers.find((pc) => pc.id === chat.computerId)?.name : undefined,
+    inChats || (showsHost(computers.length) && !oneHost)
+      ? computers.find((pc) => pc.id === chat.computerId)?.name
+      : undefined,
   )
+  const hostSystem = useStoreValue(({ computers }) => computers.find((pc) => pc.id === chat.computerId)?.system)
+  const HostIcon = HOST_SHAPES[hostShape(hostSystem, hostName ?? '')]
   // A chat app's conversation thread, outside any project, is named by its app; under Chats its group names it.
   const projectName = threadRowPlace({
     project: useStoreValue(
@@ -278,23 +277,6 @@ export const ChatRow = memo(function ChatRow({
         ]
   // A chat's second line, as on the desktop: its status word, then what it asks, the step it is on or else its latest
   // message, with its host at the end. A host too old to send the preview gives the reply the phone read itself.
-  const request = chat.inputSummary?.requests[0]
-  const chatLine = inChats
-    ? chatRowLine({
-        state: word,
-        request: request ? request.title || say(request.kind === 'approval' ? 'Approval' : 'Question') : null,
-        step: working && chat.step ? [say(chat.step.label), chat.step.detail].filter(Boolean).join(' · ') : null,
-        preview: previewText(
-          chat.lastMessagePreview !== undefined
-            ? chat.lastMessagePreview
-            : chat.lastReply
-              ? { by: 'agent', text: chat.lastReply }
-              : null,
-          say,
-        ),
-        host: hostPart,
-      })
-    : null
   // The words of a wait on threads open the list of them; the rest of the row still opens the thread.
   const waitListProps =
     waits && pick === 'state' && !selecting
@@ -311,14 +293,14 @@ export const ChatRow = memo(function ChatRow({
   // Where it stands goes at the end of the last line, so the title keeps the width of its line.
   const badges = (
     <>
-      {word && !chatLine ? (
+      {word ? (
         <T
           size={font.caption}
           weight="500"
           tone={wordTone}
           numberOfLines={1}
           // A waited thread's title gives way before the marks after it; other words keep their width.
-          style={waits ? { flexShrink: 1, minWidth: 0 } : { flexShrink: 0 }}
+          style={[waits ? { flexShrink: 1, minWidth: 0 } : { flexShrink: 0 }, wordSoft]}
           {...waitListProps}
         >
           {word}
@@ -389,7 +371,6 @@ export const ChatRow = memo(function ChatRow({
             fullText ?? (chat.pending ? word : null),
             !online ? strings.threadOffline : null,
             where,
-            chatLine?.body && chatLine.body !== chatLine.lead ? chatLine.body : null,
             fact?.kind === 'branch' ? fact.branch : null,
             prLabel,
             delivery,
@@ -419,11 +400,12 @@ export const ChatRow = memo(function ChatRow({
           ) : null}
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              {/* Unread reads bright with a small dot; once opened on any device its title dims, as on the desktop. */}
+              {/* Bright while it is not done (at work, waiting its turn, asking or failed) and dim once it ended, as on
+                  the desktop; unread is the small dot and a heavier title, never brightness. */}
               <T
                 size={font.body}
                 weight={unread ? '600' : '500'}
-                tone={unread ? undefined : 'text2'}
+                tone={rowTitleBright(emphasis) ? undefined : 'text2'}
                 numberOfLines={stacked ? 2 : 1}
                 style={{ flex: 1 }}
               >
@@ -483,6 +465,7 @@ export const ChatRow = memo(function ChatRow({
                       : statusKind(status)
                   }
                   waiting={waits?.tone === 'quiet'}
+                  held={emphasis === 'held' || waits?.tone === 'quiet'}
                   goal={status.kind === 'goal' || status.kind === 'verifying'}
                   label={fullText!}
                 />
@@ -493,49 +476,15 @@ export const ChatRow = memo(function ChatRow({
                   <RunTime since={chat.turnStartedAt} tone={tone} goal={status?.kind === 'goal'} />
                 ) : null
               ) : (
-                <T size={font.caption} tone={tone} style={{ fontVariant: ['tabular-nums'] }}>
+                <T size={font.caption} tone={tone} style={[{ fontVariant: ['tabular-nums'] }, soft]}>
                   {ago(chat.lastActiveAt)}
                 </T>
               )}
             </View>
-            {/* One line under the title on every thread's row, so the list keeps one rhythm: its project and host, then
-                one fact (its pull request, else its branch). A thread outside any project leaves the project out. */}
-            {chatLine ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-                <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  {chatLine.lead ? (
-                    <T
-                      size={font.control}
-                      weight="500"
-                      tone={wordTone}
-                      numberOfLines={1}
-                      style={{ flexShrink: 0, maxWidth: '60%' }}
-                      {...waitListProps}
-                    >
-                      {chatLine.lead}
-                    </T>
-                  ) : null}
-                  {chatLine.lead && chatLine.body ? (
-                    <T size={font.control} tone="text2">
-                      ·
-                    </T>
-                  ) : null}
-                  <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
-                    {chatLine.body}
-                  </T>
-                  {chatLine.host ? (
-                    <Fact
-                      size={font.control}
-                      icon={online ? undefined : <CloudOff size={11} color={c.text2} />}
-                      max="40%"
-                    >
-                      {chatLine.host}
-                    </Fact>
-                  ) : null}
-                </View>
-                {badges}
-              </View>
-            ) : (
+            {/* One line under the title on every row, so the list keeps one rhythm: its project and host, then one fact
+                (its pull request, else its branch), and where it stands at the end. A chat has no project: its host,
+                with its mark, takes that place. A thread outside any project leaves the project out. */}
+            {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
                 <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                   {[
@@ -551,6 +500,9 @@ export const ChatRow = memo(function ChatRow({
                             />
                           ) : !online ? (
                             <CloudOff size={11} color={c.text2} />
+                          ) : inChats && hostName ? (
+                            // A chat's place is its host: its mark sits where a thread's project icon does.
+                            <HostIcon size={13} color={c.text2} strokeWidth={1.8} />
                           ) : undefined
                         }
                         // The project is read first, so it keeps its name and the fact after it is shortened instead;
@@ -598,7 +550,7 @@ export const ChatRow = memo(function ChatRow({
                 </View>
                 {badges}
               </View>
-            )}
+            }
           </View>
         </Row>
       </SwipeRow>
