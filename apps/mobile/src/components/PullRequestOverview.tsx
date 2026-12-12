@@ -30,7 +30,7 @@ import { useStoreValue } from '../runtime/store'
 import { diffCount } from '../runtime/pullRequestList'
 import { font, radius, space, useTheme } from '../theme'
 import { ago, useSay } from '../i18n'
-import { Card, Divider, T, paletteTone } from './ui'
+import { Card, Divider, T, paletteTone, iconRowDivider } from './ui'
 import { ChecksLine, StageText } from './PullRequestParts'
 import { StatusGlyph } from './StatusGlyph'
 import { Glass } from './Glass'
@@ -268,7 +268,7 @@ export function PullRequestReadinessCard({
         const extra = rowAction?.(row.key)
         return (
           <View key={row.key}>
-            {index ? <Divider inset={space.l + 26} /> : null}
+            {index ? <Divider {...iconRowDivider(16)} /> : null}
             <Pressable
               accessibilityRole={press ? 'button' : undefined}
               disabled={!press}
@@ -304,6 +304,9 @@ export function PullRequestReadinessCard({
     </Card>
   )
 }
+
+/** Past `PullRequestWorkRow`'s 17pt icon. */
+export const PULL_REQUEST_WORK_DIVIDER = iconRowDivider(17)
 
 /** One way to work on the pull request (open its thread, have an agent review it, clone it), as a list row. */
 export function PullRequestWorkRow({

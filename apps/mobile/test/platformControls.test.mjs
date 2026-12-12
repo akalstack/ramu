@@ -7535,7 +7535,7 @@ for (const os of ['ios', 'android']) {
       },
       './ChatActions': { useChatCommands: () => ({}), ChatActionsSheet: 'ChatActionsSheet' },
       './SwipeRow': { SwipeRow: 'SwipeRow' },
-      './ui': { Row: 'Row', T: 'T', Divider: 'Divider', Pill: 'Pill', ROW_INSET: 44, paletteTone: (tone) => tone },
+      './ui': { Row: 'Row', T: 'T', Divider: 'Divider', Pill: 'Pill', paletteTone: (tone) => tone },
       './StatusGlyph': { StatusGlyph: 'StatusGlyph' },
       './WaitedThreadsSheet': { WaitedThreadsSheet: 'WaitedThreadsSheet' },
       '@ramu/shared/chat/threadLifecycle': load('../../../packages/shared/src/chat/threadLifecycle.ts', os, {
@@ -7598,6 +7598,9 @@ for (const os of ['ios', 'android']) {
     // Like the desktop's thread list, a row draws no agent marks, even for a thread handed from Claude to Codex.
     tree = ChatRow({ chat: { ...chat, providers: ['claude-code', 'codex'] } })
     assert.ok(!nodes(tree).some((node) => node.props?.agents))
+    // Its divider spans its content: from the title, further in under the thread that started it, to its end padding.
+    const divider = (depth) => find(ChatRow({ chat, divider: true, depth }), 'Divider').props
+    assert.deepEqual([divider(0).inset, divider(0).end, divider(1).inset, divider(1).end], [16, 16, 32, 16])
     tree = ChatRow({ chat: { ...chat, status: 'needs-input', inputSummary: undefined } })
     assert.match(find(tree, 'Row').props.accessibilityLabel, /Waiting for your input/)
     assert.ok(!nodes(tree).some((node) => node.props?.tone === 'need' && node.props.children === 'Approval'))
@@ -8224,7 +8227,7 @@ test('the agents pill counts agents at work and its card lists a long history as
   const card = hookHarness()
   const { HelperRoster } = load('components/Helpers.tsx', 'ios', {
     react: { ...card.react, createContext: require('react').createContext, useContext: () => null },
-    './ui': { Card: 'Card', Divider: 'Divider', T: 'T', tap() {} },
+    './ui': { Card: 'Card', Divider: 'Divider', T: 'T', tap() {}, iconRowDivider: () => ({}) },
     '../runtime/store': { useStore: () => store },
     'react-native': { Alert: { alert: (...args) => alerts.push(args) } },
   })
@@ -8254,7 +8257,7 @@ test('several agents in the transcript start as one closed line, and a finished 
   const store = { language: 'en', isOnline: () => true, computers: [{ id: 'a', status: 'online', access: 'owner' }] }
   const { Helpers } = load('components/Helpers.tsx', 'ios', {
     react: { ...card.react, createContext: require('react').createContext, useContext: () => null },
-    './ui': { Card: 'Card', Divider: 'Divider', T: 'T', tap() {} },
+    './ui': { Card: 'Card', Divider: 'Divider', T: 'T', tap() {}, iconRowDivider: () => ({}) },
     '../runtime/store': { useStore: () => store },
   })
   const agents = [
@@ -15351,6 +15354,7 @@ test('Artifacts asks each host for its next page as the list nears its end, and 
     '@ramu/shared/hostLabel': await import('../../../packages/shared/src/hostLabel.ts'),
     '../runtime/store': { useStore: () => store },
     './Overlays': { useTabActions: () => null },
+    './ui': { Divider: 'Divider', Row: 'Row', T: 'T', Button: 'Button', iconRowDivider: () => ({}) },
     './ArtifactKindMark': {
       ArtifactKindMark: 'ArtifactKindMark',
       kindIcon: () => 'KindIcon',
@@ -15792,4 +15796,19 @@ test("a running command's Run in background tag sits beside the row's button, so
     false,
   )
   assert.equal(tag.props.style({ pressed: false }).flexShrink, 0)
+})
+
+test('a list divider ends as far in as it starts, unless its row says where its content ends', () => {
+  const ui = load('components/ui.tsx', 'ios')
+  const margins = (props) => {
+    const { marginStart, marginEnd } = ui.Divider(props).props.style
+    return [marginStart, marginEnd]
+  }
+  assert.deepEqual(margins({}), [0, 0])
+  assert.deepEqual(margins({ inset: 16 }), [16, 16])
+  assert.deepEqual(margins({ inset: 0, end: 12 }), [0, 12])
+  // Past a leading icon the divider starts at the text and still ends at the row's own padding.
+  assert.deepEqual(margins(ui.iconRowDivider(16)), [16 + 16 + 12, 16])
+  assert.deepEqual(margins(ui.iconRowDivider(18, 12, 8)), [12 + 18 + 8, 12])
+  assert.deepEqual(margins(ui.GROUP_ROW_DIVIDER), [14 + 32 + 12, 14])
 })

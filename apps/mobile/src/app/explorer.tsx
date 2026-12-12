@@ -61,7 +61,7 @@ import {
 import { control, font, space, useTheme } from '../theme'
 import { ActionError, Header, HeaderButton, PageLegendList, Screen } from '../components/Screen'
 import type { LegendListRef } from '@legendapp/list/react-native'
-import { Button, Divider, IconButton, ROW_INSET, Row, Segmented, Sheet, T, TextField } from '../components/ui'
+import { Button, Divider, IconButton, Row, Segmented, Sheet, T, TextField, ROW_DIVIDER } from '../components/ui'
 import { worktreeRemoval } from '../runtime/worktreeRemoval'
 import { showError } from '../runtime/toast'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
@@ -947,7 +947,7 @@ export default function Explorer() {
               ) : undefined
             }
             renderItem={({ item: row, index }) => {
-              const divider = index ? <Divider inset={ROW_INSET} /> : null
+              const divider = index ? <Divider {...ROW_DIVIDER} /> : null
               if (row.kind === 'parent')
                 return (
                   <Row

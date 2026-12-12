@@ -12,7 +12,7 @@ import { showError } from '../runtime/toast'
 import { canUndo, doneForYouItems, markUndone, undoIsDestructive, type DoneForYouItem } from '../runtime/doneForYou'
 import { Section } from './NeedsYouParts'
 import { useOpenThread } from './paneContext'
-import { Button, Divider, ROW_INSET, T, tap } from './ui'
+import { Button, Divider, T, tap, iconRowDivider } from './ui'
 
 type HostActivity = { host: string; ship: ShipActivity[]; autonomy: AutonomyActivityEntry[] }
 
@@ -99,7 +99,7 @@ export function DoneForYou({ host }: { host: string | null }) {
       <View>
         {items.map((item, index) => (
           <View key={item.key}>
-            {index ? <Divider inset={ROW_INSET + space.l} /> : null}
+            {index ? <Divider {...DONE_ROW_DIVIDER} /> : null}
             <DoneRow item={item} host={hostName(item.host)} onUndo={() => undo(item)} />
           </View>
         ))}
@@ -112,6 +112,9 @@ const autonomyTitle = (entry: AutonomyActivityEntry, say: ReturnType<typeof useS
   const label = say(AUTONOMY_POLICY.find((group) => group.id === entry.group)?.label ?? entry.tool)
   return entry.summary ? `${label}: ${entry.summary}` : label
 }
+
+/** Past the row's 18pt mark. */
+const DONE_ROW_DIVIDER = iconRowDivider(18)
 
 function DoneRow({ item, host, onUndo }: { item: DoneForYouItem; host: string | undefined; onUndo: () => void }) {
   const say = useSay()

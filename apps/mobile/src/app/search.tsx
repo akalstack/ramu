@@ -20,7 +20,7 @@ import { useSay, useT } from '../i18n'
 import { Header, PageLegendList, Screen } from '../components/Screen'
 import { ChatRow } from '../components/ChatRow'
 import { Nothing, Section } from '../components/NeedsYouParts'
-import { Button, Divider, Row, T, Toggle } from '../components/ui'
+import { Button, Divider, Row, T, Toggle, iconRowDivider } from '../components/ui'
 
 const RECENT = 10
 /** Message hits each host sends at a time. */
@@ -494,7 +494,7 @@ function FoundRow({
 }) {
   return (
     <View>
-      {divider ? <Divider inset={space.l} /> : null}
+      {divider ? <Divider {...iconRowDivider(18)} /> : null}
       <Row onPress={onPress} style={{ paddingVertical: 11, gap: space.m }}>
         {icon}
         <View style={{ flex: 1, gap: 2 }}>

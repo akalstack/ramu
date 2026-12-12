@@ -26,6 +26,8 @@ import { StatusGlyph } from './StatusGlyph'
 import { T, type Tone } from './ui'
 
 const AVATAR = 36
+/** The divider between these rows: from the title, past the avatar, to the row's end padding. */
+export const LIST_ROW_DIVIDER = { inset: space.l + AVATAR + space.m, end: space.l }
 
 export function ListRow({
   lead,

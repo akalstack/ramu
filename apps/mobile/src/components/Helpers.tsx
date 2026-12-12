@@ -28,7 +28,7 @@ import { formatDuration } from '../runtime/turns'
 import { ProviderIcon } from './Logos'
 import { StatusGlyph } from './StatusGlyph'
 import { Markdown } from './Markdown'
-import { Button, Card, Divider, T, tap } from './ui'
+import { Button, Card, Divider, T, iconRowDivider, tap } from './ui'
 import { ActivityText, Collapse, Disclosure } from './Motion'
 
 type Helper = Extract<TranscriptItem, { kind: 'agents' }>['agents'][number]
@@ -91,6 +91,9 @@ export function HelperTime({ task, online }: { task: AgentTask; online: boolean 
     </T>
   )
 }
+
+/** Past `HelperRow`'s 16pt status mark. */
+const HELPER_ROW_DIVIDER = iconRowDivider(16, space.m, space.s)
 
 /**
  * One helper as a two-line row, laid out as the desktop's agents panel: its status glyph, its name and how long it has
@@ -273,7 +276,7 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
       <Collapse open={open}>
         {sortHelpers(agents).map((helper) => (
           <View key={helper.agentId}>
-            <Divider inset={space.m} />
+            <Divider {...HELPER_ROW_DIVIDER} />
             <HelperRow
               threadProvider={chat.provider}
               helper={helper}
@@ -316,7 +319,7 @@ export function HelperRoster({ agents, chat }: { agents: Helper[]; chat: Chat })
     ])
   const row = (task: AgentTask, index: number) => (
     <View key={task.agentId}>
-      {index ? <Divider inset={space.m} /> : null}
+      {index ? <Divider {...HELPER_ROW_DIVIDER} /> : null}
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <View style={{ flex: 1 }}>
           <HelperRow
@@ -348,7 +351,7 @@ export function HelperRoster({ agents, chat }: { agents: Helper[]; chat: Chat })
       {shown.map(row)}
       {roster.earlier.length ? (
         <>
-          {shown.length ? <Divider inset={space.m} /> : null}
+          {shown.length ? <Divider {...HELPER_ROW_DIVIDER} /> : null}
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ expanded: showEarlier }}

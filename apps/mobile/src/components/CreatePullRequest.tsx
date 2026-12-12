@@ -6,7 +6,14 @@ import { font, space } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { Button, Card, Divider, Sheet, T, TextField, Toggle } from './ui'
-import { PICKER_KINDS, PickerOptions, PickerRow, pickerText, usePullRequestCandidates } from './PullRequestPickers'
+import {
+  PICKER_KINDS,
+  PickerOptions,
+  PickerRow,
+  pickerText,
+  usePullRequestCandidates,
+  PICKER_ROW_DIVIDER,
+} from './PullRequestPickers'
 import { currentPick, offersPick, type PullRequestPickerKind } from '@ramu/shared/pullRequestPickers'
 
 /**
@@ -174,7 +181,7 @@ export function CreatePullRequest({
               <Card>
                 {PICKER_KINDS.filter((kind) => offersPick(kind, offered)).map((kind, index) => (
                   <View key={kind}>
-                    {index ? <Divider inset={space.l + 29} /> : null}
+                    {index ? <Divider {...PICKER_ROW_DIVIDER} /> : null}
                     <PickerRow
                       computerId={computerId}
                       kind={kind}

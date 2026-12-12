@@ -16,7 +16,7 @@ import {
   stashTitle,
 } from '../../../runtime/gitRevision'
 import { Header, HeaderButton, Screen, PageScrollView as ScrollView, Revealed } from '../../../components/Screen'
-import { Button, Card, Divider, IconButton, Pill, SectionLabel, T, tap } from '../../../components/ui'
+import { Button, Card, Divider, IconButton, Pill, SectionLabel, T, tap, iconRowDivider } from '../../../components/ui'
 import { FileJumpSheet } from '../../../components/LargeDiff'
 import { ListSkeleton } from '../../../components/Skeleton'
 
@@ -207,7 +207,7 @@ export default function Revision() {
                 const { letter, tone } = revisionLetter(file.status)
                 return (
                   <View key={file.path}>
-                    {index ? <Divider inset={space.l} /> : null}
+                    {index ? <Divider {...iconRowDivider(17)} /> : null}
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={say('Open changes in {path}', { path: file.path })}

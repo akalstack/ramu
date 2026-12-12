@@ -9,7 +9,7 @@ import { showError } from '../runtime/toast'
 import { font, useTheme } from '../theme'
 import { Section } from './NeedsYouParts'
 import { useOpenThread } from './paneContext'
-import { Button, Divider, ROW_INSET, Row, T, tap } from './ui'
+import { Button, Divider, Row, T, tap, ROW_DIVIDER } from './ui'
 
 type Say = ReturnType<typeof useSay>
 
@@ -78,7 +78,7 @@ export function LearnedRules({
           const viewer = store.computers.find((pc) => pc.id === computerId)?.access === 'viewer'
           return (
             <View key={`${computerId}:${rule.id}`}>
-              {index ? <Divider inset={ROW_INSET} /> : null}
+              {index ? <Divider {...ROW_DIVIDER} /> : null}
               <Row disabled style={{ paddingVertical: 11 }}>
                 <Sparkles size={16} color={c.text2} />
                 <View style={{ flex: 1, minWidth: 0 }}>

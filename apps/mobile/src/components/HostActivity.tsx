@@ -6,7 +6,7 @@ import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { font, useTheme } from '../theme'
 import { Section } from './NeedsYouParts'
-import { Button, Divider, ROW_INSET, Row, T, tap } from './ui'
+import { Button, Divider, Row, T, tap, ROW_DIVIDER } from './ui'
 
 /**
  * What each host runs for itself (learning, memory cleanup), beside Resources in Work, as on the desktop: work whose
@@ -46,7 +46,7 @@ export function HostActivity({ host }: { host: string | null }) {
           const key = `${computerId}:${item.id}`
           return (
             <View key={key}>
-              {index ? <Divider inset={ROW_INSET} /> : null}
+              {index ? <Divider {...ROW_DIVIDER} /> : null}
               <Row disabled style={{ paddingVertical: 11 }}>
                 <Activity size={16} color={c.text2} />
                 <View style={{ flex: 1 }}>

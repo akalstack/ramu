@@ -8,7 +8,7 @@ import { useSay } from '../i18n'
 import { font, space, useTheme } from '../theme'
 import { ActivityPill } from './ActivityPill'
 import { Button, Card, Divider, Sheet, T } from './ui'
-import { ActivityItem } from './ActivitySheets'
+import { ActivityItem, ACTIVITY_ITEM_DIVIDER } from './ActivitySheets'
 
 /**
  * How often the thread's servers are read. Every few seconds only while the person has the list open: a request that
@@ -150,7 +150,7 @@ export function ThreadServers({
                 const Icon = server.web ? Server : Unplug
                 return (
                   <View key={key(server)}>
-                    {index ? <Divider inset={space.l + 18 + space.m} /> : null}
+                    {index ? <Divider {...ACTIVITY_ITEM_DIVIDER} /> : null}
                     <ActivityItem
                       lead={<Icon size={16} color={c.text2} />}
                       // What is running names the row and its address sits under it, as on the desktop.

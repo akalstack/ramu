@@ -11,7 +11,7 @@ import { showError, showToast } from '../runtime/toast'
 import { font, useTheme } from '../theme'
 import { Section } from './NeedsYouParts'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Button, Divider, ROW_INSET, Row, T, tap } from './ui'
+import { Button, Divider, Row, T, tap, ROW_DIVIDER } from './ui'
 
 const DAY = 86_400_000
 /** How many days Pick a date offers, from the day after tomorrow. */
@@ -125,7 +125,7 @@ export function LaterList({
           const viewer = store.computers.find((pc) => pc.id === computerId)?.access === 'viewer'
           return (
             <View key={`${computerId}:${entry.id}`}>
-              {index ? <Divider inset={ROW_INSET} /> : null}
+              {index ? <Divider {...ROW_DIVIDER} /> : null}
               <Row disabled style={{ paddingVertical: 11 }}>
                 <Clock size={16} color={c.text2} />
                 <View style={{ flex: 1, minWidth: 0 }}>

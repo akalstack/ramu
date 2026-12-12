@@ -9,7 +9,7 @@ import { font, space } from '../../../theme'
 import { ActionError, Header, PageScrollView, Screen } from '../../../components/Screen'
 import { ReadableColumn } from '../../../components/ReadableColumn'
 import { PullRequestGlyph, StageText } from '../../../components/PullRequestParts'
-import { Button, Card, Divider, IconButton, Row, T, TextField } from '../../../components/ui'
+import { Button, Card, Divider, IconButton, Row, T, TextField, iconRowDivider } from '../../../components/ui'
 import { X } from '../../../icons'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -77,7 +77,7 @@ export default function ThreadPullRequests() {
             <Card>
               {[...linked].reverse().map((pr, index) => (
                 <View key={pr.url}>
-                  {index ? <Divider inset={space.l} /> : null}
+                  {index ? <Divider {...iconRowDivider(16, space.l, space.s)} /> : null}
                   <Row
                     accessibilityLabel={`#${pr.number} ${pr.title}`}
                     onPress={() =>

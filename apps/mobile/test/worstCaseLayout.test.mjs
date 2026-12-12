@@ -57,6 +57,10 @@ function load(file, extra = {}) {
     '../i18n': { useSay: () => say, ago: () => '2h', useT: () => ({}) },
     '@ramu/shared/countBadges': countBadges,
     '@ramu/shared/chat/trayChip': trayChip,
+    './ui': new Proxy(
+      { iconRowDivider: () => ({}) },
+      { get: (ui, key) => (key === '__esModule' ? false : (ui[key] ?? String(key))) },
+    ),
     ...extra,
   }
   runInNewContext(code, {

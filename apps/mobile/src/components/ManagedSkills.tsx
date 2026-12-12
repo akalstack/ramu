@@ -480,7 +480,7 @@ export function ManagedSkills({ hostId, locked }: { hostId: string; locked: bool
                 <Card style={{ marginHorizontal: space.l }}>
                   {revisions.map((revision, index) => (
                     <View key={revision.revision}>
-                      {index ? <Divider inset={space.l} /> : null}
+                      {index ? <Divider inset={space.m} /> : null}
                       <View style={{ padding: space.m, gap: space.xs }}>
                         <T weight="500">
                           {say('Revision {0}', { 0: revision.revision })}

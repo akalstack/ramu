@@ -806,8 +806,8 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
   )
 }
 
-/** Where an inset group's row text starts after its 32pt icon tile; the hairlines between its rows begin there. */
-export const GROUP_ROW_INSET = 14 + 32 + space.m
+/** The hairline between an inset group's rows: from their text, past the 32pt icon tile, to their end padding. */
+export const GROUP_ROW_DIVIDER = { inset: 14 + 32 + space.m, end: 14 }
 
 /**
  * The inset grouped list of the phone's list pages (More, Settings, Pull requests' notices): one card 16pt from the
@@ -832,7 +832,7 @@ export function InsetGroup({ children, style }: { children: ReactNode; style?: S
     >
       {rows.map((row, index) => (
         <View key={isValidElement(row) && row.key !== null ? row.key : index}>
-          {index ? <Divider inset={GROUP_ROW_INSET} /> : null}
+          {index ? <Divider {...GROUP_ROW_DIVIDER} /> : null}
           {row}
         </View>
       ))}
@@ -868,12 +868,23 @@ export function RowAction({ label, onPress }: { label: string; onPress: () => vo
   )
 }
 
-/** Where a full-width list row's text starts after a 16pt leading icon; its divider begins there, as in iOS lists. */
-export const ROW_INSET = space.l + 16 + space.m
+/**
+ * The divider of rows whose text starts past a leading mark, as in iOS lists: from the text to the rows' end padding.
+ * The defaults are `Row`'s own padding and gap.
+ */
+export const iconRowDivider = (mark: number, padding: number = space.l, gap: number = space.m) => ({
+  inset: padding + mark + gap,
+  end: padding,
+})
+/** Rows with a 16pt leading icon. */
+export const ROW_DIVIDER = iconRowDivider(16)
 
-export function Divider({ inset = 0 }: { inset?: number }) {
+/** A hairline between rows, spanning their content: `inset` from the start and, unless `end` differs, from the end. */
+export function Divider({ inset = 0, end = inset }: { inset?: number; end?: number }) {
   const { c } = useTheme()
-  return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: c.line2, marginLeft: inset }} />
+  return (
+    <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: c.line2, marginStart: inset, marginEnd: end }} />
+  )
 }
 
 type Palette = ReturnType<typeof useTheme>['c']

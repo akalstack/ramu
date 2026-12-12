@@ -42,9 +42,9 @@ import { HostChip } from './HostChip'
 import { DoneForYou } from './DoneForYou'
 import { LearnedRules, QuietActions, quietWhy } from './GoneQuiet'
 import { LaterChoices, LaterList } from './NeedsYouLater'
-import { ListRow } from './ListRow'
+import { ListRow, LIST_ROW_DIVIDER } from './ListRow'
 import { useTabActions } from './Overlays'
-import { Divider, ROW_INSET, Segmented, Sheet, T, type Tone } from './ui'
+import { Divider, Segmented, Sheet, T, type Tone } from './ui'
 import { ListPane } from './ListPane'
 import { ThreadOrigin } from './paneContext'
 
@@ -145,7 +145,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
           <View>
             {rows.map((item, index) => (
               <View key={item.id}>
-                {index ? <Divider inset={ROW_INSET + space.l} /> : null}
+                {index ? <Divider {...LIST_ROW_DIVIDER} /> : null}
                 <TriageRow item={item} hostName={hostName} place={place} onPress={() => setSelected(item.id)} />
               </View>
             ))}
@@ -159,7 +159,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
           <View>
             {lastSeen.map((row, index) => (
               <View key={`${row.kind}:${isHostRow(row) ? briefRowHost(row) : row.chat.id}`}>
-                {index ? <Divider inset={ROW_INSET + space.l} /> : null}
+                {index ? <Divider {...LIST_ROW_DIVIDER} /> : null}
                 <OfflineRow row={row} />
               </View>
             ))}

@@ -10,7 +10,7 @@ import { optimistic, messageOf } from '../runtime/customize'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { font, space } from '../theme'
-import { EXTENSION_ROW_INSET, ExtensionIcon } from './ExtensionIcon'
+import { ExtensionIcon, EXTENSION_ROW_DIVIDER } from './ExtensionIcon'
 import { McpSignIn } from './McpSignIn'
 import { Hint, RowLabel } from './SettingRows'
 import { SheetGroup, SheetOption } from './SheetOptions'
@@ -207,7 +207,7 @@ export function ConnectorSettings({ hostId }: { hostId: string }) {
             .join(' · ')
           return (
             <View key={connector.id}>
-              {index ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
+              {index ? <Divider {...EXTENSION_ROW_DIVIDER} /> : null}
               <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: space.l }}>
                 <Row
                   accessibilityLabel={[connector.label, help].filter(Boolean).join(', ')}
@@ -236,7 +236,7 @@ export function ConnectorSettings({ hostId }: { hostId: string }) {
           <Card style={{ marginHorizontal: space.l }}>
             {available.map((listing, index) => (
               <View key={listing.name}>
-                {index ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
+                {index ? <Divider {...EXTENSION_ROW_DIVIDER} /> : null}
                 <Row style={{ paddingVertical: space.m }}>
                   <ExtensionIcon name={listing.name} />
                   <RowLabel title={listing.label} description={listing.description} />

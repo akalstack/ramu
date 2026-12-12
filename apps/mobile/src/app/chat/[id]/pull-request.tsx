@@ -126,6 +126,7 @@ import {
   PullRequestNote,
   PullRequestReadinessCard,
   PullRequestWorkRow,
+  PULL_REQUEST_WORK_DIVIDER,
 } from '../../../components/PullRequestOverview'
 import { readReviewDraft, reviewDraftKey, writeReviewDraft } from '../../../runtime/pullRequestReviewDraft'
 import { FinishReviewSheet, LineCommentSheet, type PendingComment } from '../../../components/PullRequestReview'
@@ -1380,7 +1381,7 @@ export default function PullRequestScreen() {
                       <Card>
                         {rows.map((row, index) => (
                           <View key={row.key}>
-                            {index ? <Divider inset={space.l + 29} /> : null}
+                            {index ? <Divider {...PULL_REQUEST_WORK_DIVIDER} /> : null}
                             <PullRequestWorkRow
                               icon={row.icon}
                               title={row.title}

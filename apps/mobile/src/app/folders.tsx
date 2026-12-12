@@ -45,7 +45,7 @@ import {
 } from '../components/Screen'
 import { ReadableColumn } from '../components/ReadableColumn'
 import { KeyboardPadding } from '../components/Keyboard'
-import { Button, Divider, IconButton, ROW_INSET, Row, SectionLabel, T, TextField, tap } from '../components/ui'
+import { Button, Divider, IconButton, Row, SectionLabel, T, TextField, tap, ROW_DIVIDER } from '../components/ui'
 import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
 import { ListSearch } from '../components/ListSearch'
@@ -330,7 +330,7 @@ export default function HostFolders() {
         keyExtractor={(folder) => folder.path}
         renderItem={({ item: folder, index }) => (
           <View>
-            {index ? <Divider inset={ROW_INSET} /> : null}
+            {index ? <Divider {...ROW_DIVIDER} /> : null}
             <Row
               onPress={() => open(folder.path)}
               disabled={cloning}
@@ -400,7 +400,7 @@ export default function HostFolders() {
                         {firstProject ? (
                           <SectionLabel>{say('Projects')}</SectionLabel>
                         ) : index ? (
-                          <Divider inset={ROW_INSET} />
+                          <Divider {...ROW_DIVIDER} />
                         ) : null}
                         <Row onPress={() => open(place.path)} accessibilityState={{ busy: opening === place.path }}>
                           <Icon size={16} color={c.text2} />
@@ -470,7 +470,7 @@ export default function HostFolders() {
                 {/* A repository asked for by name clones with the button below, with no search for it. */}
                 {choosing || wanted ? null : (
                   <>
-                    <Divider inset={ROW_INSET} />
+                    <Divider {...ROW_DIVIDER} />
                     <Row onPress={() => setSearching(true)} disabled={working}>
                       <Download size={16} color={c.accent} />
                       <T tone="accent" weight="500" style={{ flex: 1 }}>
@@ -479,7 +479,7 @@ export default function HostFolders() {
                     </Row>
                   </>
                 )}
-                <Divider inset={ROW_INSET} />
+                <Divider {...ROW_DIVIDER} />
                 {pathRow}
                 <SectionLabel>{here}</SectionLabel>
               </>

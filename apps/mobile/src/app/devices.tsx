@@ -13,7 +13,7 @@ import { DeviceIcon } from '../components/DeviceIcon'
 import { PermissionNeeded } from '../components/DevicePermissions'
 import { Header, PageScrollView as ScrollView, Screen } from '../components/Screen'
 import { Hint, RowLabel, TextRow } from '../components/SettingRows'
-import { Button, Card, Divider, Row, SectionLabel, Segmented, T } from '../components/ui'
+import { Button, Card, Divider, Row, SectionLabel, Segmented, T, iconRowDivider } from '../components/ui'
 import { ago, useSay } from '../i18n'
 import { deviceRows, devicesAccess, othersCount, type DeviceRow } from '../runtime/hostDevices'
 import { goBackOrHome } from '../runtime/navigation'
@@ -172,7 +172,7 @@ export default function Devices() {
             <Card style={{ marginHorizontal: space.l }}>
               {rows.map((row, index) => (
                 <View key={row.device.id}>
-                  {index ? <Divider inset={space.l} /> : null}
+                  {index ? <Divider {...iconRowDivider(34)} /> : null}
                   <DeviceLine
                     row={row}
                     open={open === row.device.id}

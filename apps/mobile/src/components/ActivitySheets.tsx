@@ -7,8 +7,15 @@ import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { font, radius, space, useTheme } from '../theme'
-import { Button, Card, Divider, Row, SectionLabel, T, type Icon } from './ui'
+import { Button, Card, Divider, Row, SectionLabel, T, type Icon, iconRowDivider } from './ui'
 import { StatusGlyph } from './StatusGlyph'
+
+/** Past `ActivityRow`'s 34pt icon tile. */
+const ACTIVITY_ROW_DIVIDER = iconRowDivider(34)
+/** Past `ActivityItem`'s 18pt lead; its actions sit closer to the end than other rows'. */
+export const ACTIVITY_ITEM_DIVIDER = { ...iconRowDivider(18), end: space.s }
+/** Past a checklist step's 18pt mark. */
+const STEP_DIVIDER = iconRowDivider(18, space.m)
 
 /** A row in an activity sheet: the pill's icon in a tinted circle, what it is, one line of detail, and where it leads. */
 export function ActivityRow({
@@ -113,7 +120,7 @@ export function ActivityList({ children }: { children: React.ReactNode[] }) {
     <Card style={{ marginHorizontal: space.l }}>
       {rows.map((row, index) => (
         <View key={index}>
-          {index ? <Divider inset={62} /> : null}
+          {index ? <Divider {...ACTIVITY_ROW_DIVIDER} /> : null}
           {row}
         </View>
       ))}
@@ -201,7 +208,7 @@ export function WorkingSheet({ chat, onDone }: { chat: Chat; onDone(): void }) {
           <Card style={{ marginHorizontal: space.l }}>
             {steps.map((entry, index) => (
               <View key={index}>
-                {index ? <Divider inset={46} /> : null}
+                {index ? <Divider {...STEP_DIVIDER} /> : null}
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.m }}>
                   <View style={{ width: 18, alignItems: 'center' }}>
                     {entry.done ? (

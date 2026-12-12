@@ -11,7 +11,7 @@ import { useStore } from '../runtime/store'
 import { providerEnabledEdits, providerSwitches } from '../runtime/settingsModel'
 import { canWriteHost } from '../runtime/viewerAccess'
 import { font, space } from '../theme'
-import { Button, Card, Divider, SectionLabel, T, Toggle } from './ui'
+import { Button, Card, Divider, SectionLabel, T, Toggle, iconRowDivider } from './ui'
 import { Hint } from './SettingRows'
 import { ProviderLogins } from './ProviderLogins'
 import { ProviderIcon } from './Logos'
@@ -166,7 +166,7 @@ export function ProviderCompatibility({ hostId, locked }: { hostId: string; lock
                       ''
             return (
               <View key={provider}>
-                {index ? <Divider inset={space.m + 22 + space.m} /> : null}
+                {index ? <Divider {...iconRowDivider(22, space.m)} /> : null}
                 <View
                   style={{
                     paddingHorizontal: space.m,
@@ -201,7 +201,7 @@ export function ProviderCompatibility({ hostId, locked }: { hostId: string; lock
                   </View>
                   {status && installed && enabled ? (
                     // Each login with how it signs in now (plan or API key), and a switch to stop using it.
-                    // Its dividers run to the card's edge, as the ones between providers do.
+                    // Its dividers end where the ones between providers do.
                     <View style={{ paddingLeft: 22 + space.m, marginRight: -space.m }}>
                       <ProviderLogins
                         status={status}
