@@ -876,8 +876,8 @@ function SubthreadsToggle({
 
 /**
  * The state word at the end of a thread row's second line, coloured when the thread needs the person, failed or works,
- * with what it is about (the request, the step, what it waits for) in its tooltip. A finished thread's check says it
- * all, and an idle one says nothing, as on the phone.
+ * with what it is about (the request, the step, what it waits for) in its tooltip. A finished thread's unread dot says
+ * it all, and an idle one says nothing, as on the phone.
  */
 function wideState(
   task: Task,

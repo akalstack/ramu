@@ -9,6 +9,7 @@ import { statusKind, threadStatus, type ThreadStatus } from '@ramu/shared/chat/t
 import { useHeld } from '../../lib/steadyActivity'
 import type { WaitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
 import { rowWaits } from './WaitedThreads'
+import { showsDoneCheck, showsStatusMark } from '@ramu/shared/chat/threadRowFact'
 
 type Tone = 'run' | 'need' | 'bad' | 'quiet'
 const TEXT: Record<Tone, string> = {
@@ -53,7 +54,8 @@ export function StatusMark({ task, status }: { task: Task; status: ThreadStatus 
 
 /**
  * The end of a row's first line, the same in every list and on the phone: the thread's mark beside its age, in one
- * colour, or a check once it is done. On hover the row's actions (`children`) take the age's place and the mark stays.
+ * colour, or a check once it is marked done. A finished result not yet viewed draws no mark: the row's unread dot says
+ * it. On hover the row's actions (`children`) take the age's place and the mark stays.
  */
 export function TaskEnd({
   task,
@@ -94,9 +96,9 @@ export function TaskEnd({
       label={t(waits.text, waits.values)}
       className="task-state"
     />
-  ) : status ? (
+  ) : showsStatusMark(status) ? (
     <StatusMark task={task} status={status} />
-  ) : done ? (
+  ) : showsDoneCheck(status, done, unread) ? (
     <StatusGlyph status="done" label={t('Done')} className="task-state" />
   ) : null
   const tone = held ? 'run' : waits ? WAIT_TONE[waits.tone] : status ? toneOf(status) : 'quiet'

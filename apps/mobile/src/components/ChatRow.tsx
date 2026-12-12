@@ -39,6 +39,7 @@ import {
   deliveryRowWord,
   showsHost,
   showsStateWord,
+  showsStatusMark,
   threadRowFact,
   threadRowPlace,
   threadRowStatus,
@@ -61,7 +62,7 @@ const toneOf = (kind: NonNullable<ReturnType<typeof threadStatus>>['kind']): 'ac
     ? 'need'
     : kind === 'failed'
       ? 'bad'
-      : kind === 'paused' || kind === 'stopped' || kind === 'waiting'
+      : kind === 'paused' || kind === 'stopped' || kind === 'waiting' || kind === 'finished'
         ? 'text2'
         : 'accent'
 
@@ -466,10 +467,11 @@ export const ChatRow = memo(function ChatRow({
                 <Sparkles size={12} color={c.text2} accessibilityLabel={say('Naming thread')} />
               ) : null}
               {chat.pinnedAt !== null ? <Pin size={11} color={c.text2} /> : null}
-              {/* The thread's mark, as in the desktop sidebar, just before its time. */}
+              {/* The thread's mark, as in the desktop sidebar, just before its time. Finished and not viewed draws
+                  none: the unread dot beside the title says it. */}
               {chat.pending ? (
                 <Clock size={13} color={c.text2} />
-              ) : status ? (
+              ) : showsStatusMark(status) ? (
                 <StatusGlyph
                   status={
                     waits

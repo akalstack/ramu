@@ -42,10 +42,24 @@ export function derivedBranch(branch: string, title?: string): boolean {
 
 /**
  * Whether a thread row ends its second line in its state word (Working, Approval, Needs input, Failed), the same on the
- * desktop and the phone. An idle thread says nothing, and a finished one's check and coloured time already say it.
+ * desktop and the phone. An idle thread says nothing, and a finished one's unread dot already says it.
  */
 export function showsStateWord<Status extends { kind: string }>(status: Status | null | undefined): status is Status {
   return !!status && status.kind !== 'finished'
+}
+
+/**
+ * Whether a thread row draws its status glyph before its time, the same on the desktop and the phone. A thread that
+ * finished with a result not yet viewed draws none: its row already carries the unread dot, and a check beside the dot
+ * would say the same thing twice. The check is left for a row marked done with nothing new to read.
+ */
+export function showsStatusMark<Status extends { kind: string }>(status: Status | null | undefined): status is Status {
+  return !!status && status.kind !== 'finished'
+}
+
+/** Whether a row marked done draws its check: only with nothing unread on it, so the dot and the check never meet. */
+export function showsDoneCheck(status: { kind: string } | null | undefined, done: boolean, unread: boolean): boolean {
+  return done && !status && !unread
 }
 
 /** Which of a row's states takes its one status word. */
