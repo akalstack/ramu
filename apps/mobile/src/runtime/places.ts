@@ -47,6 +47,6 @@ export const SEARCH_PLACES = [
   ...MORE_PAGES,
   { key: 'memory', label: 'Memory', pathname: '/memory' },
   { key: 'devices', label: 'Devices', pathname: '/devices' },
-  { key: 'archived', label: 'Archived threads', pathname: '/archived' },
+  { key: 'archived', label: 'Archived chats and threads', pathname: '/archived' },
   MORE_SETTINGS,
 ] as const

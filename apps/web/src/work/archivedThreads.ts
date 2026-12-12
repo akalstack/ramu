@@ -1,4 +1,4 @@
-// The Archived threads page's rows: each host's archived threads read a page at a time, shown as one list newest first.
+// The Archived page's rows: each host's archived threads read a page at a time, shown as one list newest first.
 import {
   archivedByName,
   archivedCursor,

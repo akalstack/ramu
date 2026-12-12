@@ -22,6 +22,11 @@ test('Search finds places by name in the person’s language or in English, once
   assert.equal(findPlaces('pemakaian', indonesian)[0].pathname, '/usage')
   assert.equal(findPlaces('usage', indonesian)[0].pathname, '/usage')
   assert.equal(findPlaces('new thread', english)[0].pathname, '/new')
+  for (const query of ['chat', 'archived threads'])
+    assert.ok(
+      findPlaces(query, english).some((place) => place.pathname === '/archived'),
+      query,
+    )
 })
 
 test('Search finds a setting and opens its page with the row lit up', () => {

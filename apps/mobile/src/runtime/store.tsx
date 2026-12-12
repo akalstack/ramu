@@ -546,7 +546,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [doneRemaining, setDoneRemaining] = useState<Record<string, number>>({})
   // Older finished threads read by page, per host, so later reads of the list keep them.
   const pagedDone = useRef(new Map<string, Set<string>>())
-  // Threads opened by a link, a notification or the Archived threads page, per host: later reads of the list keep them,
+  // Threads opened by a link, a notification or the Archived page, per host: later reads of the list keep them,
   // archived or long finished, while the app runs.
   const openedThreads = useRef(new Map<string, Set<string>>())
   // The oldest finished thread each host's count was read below, so the count is asked again only when it moves.

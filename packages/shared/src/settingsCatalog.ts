@@ -1021,8 +1021,8 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
 export const SETTINGS_VIEWS: { view: 'archived'; title: string; words: string; label: string }[] = [
   {
     view: 'archived',
-    title: 'Archived threads',
-    words: 'archived archive history restore unarchive delete sidebar',
+    title: 'Archived chats and threads',
+    words: 'archived archive history restore unarchive delete sidebar archived threads',
     label: 'Sidebar',
   },
 ]

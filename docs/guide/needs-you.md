@@ -14,7 +14,7 @@ Beside the places, **Threads** counts running threads on every host, **Needs you
 
 **Threads** is one list of every host's threads, with or without a project:
 
-- Chips filter by state (**Active**, **Done** or **All threads**), project, identity and host. Archived threads are never listed here; see [Archived threads](working-with-agents.md#archived-threads).
+- Chips filter by state (**Active**, **Done** or **All threads**), project, identity and host. Archived threads are never listed here; see [Archived chats and threads](working-with-agents.md#archived-chats-and-threads).
 - Active threads group as **Pinned**, **Needs you**, **Working**, **Ready for review** and **Idle**, newest first, with **Done** folded at the bottom.
 - A thread started by another thread sits under it.
 - Hover a row to see who started it and which agents worked in it.

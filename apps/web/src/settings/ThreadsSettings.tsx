@@ -79,8 +79,8 @@ export function ThreadsSettings({ draft, onChange, busy }: DraftProps) {
       />
       <SettingsRow>
         <SettingsLabel
-          title={t('Archived threads')}
-          help={t('Archived threads are in no list. Open, unarchive or delete them here.')}
+          title={t('Archived')}
+          help={t('Chats and threads you archived. Open, unarchive or delete them here.')}
         />
         <Button size="sm" variant="secondary" onClick={showArchivedThreads}>
           {t('Open')}

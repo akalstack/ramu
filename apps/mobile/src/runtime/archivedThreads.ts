@@ -1,4 +1,4 @@
-// Archived threads on the phone: kept out of every list, read a page at a time on the Archived threads screen, and held
+// Archived threads on the phone: kept out of every list, read a page at a time on the Archived screen, and held
 // only while one is open. No React Native in here.
 import {
   archivedByName,
@@ -13,7 +13,7 @@ import type { Task } from '@ramu/shared/types'
 
 /**
  * The host's listed threads the phone holds: every one that is not archived, and the archived ones it was asked to keep
- * (open on screen, opened by a link or from the Archived threads screen). An archived thread is never listed, but one
+ * (open on screen, opened by a link or from the Archived screen). An archived thread is never listed, but one
  * that is open stays, so it does not turn into "not found" when an agent archives it.
  */
 export function heldThreads<T extends { id: string; status: string }>(tasks: readonly T[], keep: Iterable<string>) {
