@@ -702,6 +702,12 @@ export interface RamuMethods extends ArtifactMethods {
   'interactive.restore'(sessionId: string, id: string, version: number): import('./interactive').InteractiveReference
   'onboarding.get'(): { needed: boolean }
   'onboarding.complete'(): void
+  /** The host's first-run steps (provider, projects, first thread), each done, skipped or still to do, with its time. */
+  'firstRun.get'(): import('./firstRun').FirstRunView
+  /** Marks a first-run step done, or skipped, now; a step already marked keeps its first time. */
+  'firstRun.mark'(step: import('./firstRun').FirstRunStep, skipped?: boolean): import('./firstRun').FirstRunView
+  /** Ends first run, finished or skipped: it no longer opens on its own, and Help still shows it. */
+  'firstRun.finish'(): import('./firstRun').FirstRunView
   'diagnostics.export'(): string
   'diagnostics.clear'(): void
   'diagnostics.nativeEvent'(kind: 'renderer-crash' | 'desktop-crash'): void
@@ -1334,6 +1340,8 @@ export interface RamuMethods extends ArtifactMethods {
     parent: string
   }
   'threads.continueHere'(start: import('./continuation').ContinuationStart): StartedThread
+  /** Where another host clones a project from: its one repository's remote. Null without one or with several. */
+  'projects.cloneSource'(projectId: string): { remoteUrl: string; repoName: string } | null
   /** Continue in a new worktree: a linked thread on a new branch with this conversation and the uncommitted changes. */
   'threads.continueInWorktree'(sessionId: string, settings?: AgentSettings): StartedThread
   /**
@@ -1386,6 +1394,8 @@ export interface RamuMethods extends ArtifactMethods {
   /** Stops a running clone and removes the folder it was filling. */
   'folders.cancelClone'(cloneId: string): boolean
   'folders.addProject'(path: string): { project: Project; repositories: Repository[] }
+  /** Git repositories on the host worked in lately and not yet added, newest first, for adding in one click. */
+  'folders.recentRepositories'(): import('./workspace/hostFolders').RecentRepository[]
   /** Clones of `repository` (`owner/repo`) on `origin` (such as `github.com`) already on the host. */
   'folders.findCheckouts'(repository: string, origin: string): import('./workspace/hostFolders').FoundCheckout[]
   /** Connects a clone of that repository to its project, or makes it one. Refused for any other repository. */
@@ -2717,7 +2727,7 @@ export type PushEvents = {
   'settings:changed': AppPreferences
   'settings:models': ModelPreferences
   'activity:changed': BackgroundActivity[]
-  'menu:action': { action: 'settings' | 'check-updates' | 'report-problem' }
+  'menu:action': { action: 'settings' | 'check-updates' | 'report-problem' | 'first-run' }
   /** A swipe asked to go back or forward through what was opened in this window. */
   'navigate:history': { direction: 'back' | 'forward' }
   /** A `ramu://pair` link was opened; the text is validated by the screen that uses it. */

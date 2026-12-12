@@ -7,6 +7,8 @@ import { ProjectActions } from '../../workspace/projectActions'
 import { ProjectRepositories } from '../../workspace/projectRepositories'
 import { ProjectIcons } from '../../workspace/projectIcons'
 import { join } from 'node:path'
+import { homedir } from 'node:os'
+import { recentRepositories } from '../../remote/recentRepos'
 import { PROJECT_ICON_MAX_BYTES, PROJECT_ICON_MIMES, type ProjectIconChoice } from '@ramu/shared/projectIcon'
 import { projectAgentDefaults } from '../../workspace/projectAgentDefaults'
 import { createProjectFolder } from '../../workspace/projectCreate'
@@ -281,6 +283,10 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id]),
       run: (taskId: string) => continuations().continuationPackage(taskId),
     },
+    'projects.cloneSource': {
+      args: z.tuple([id]),
+      run: (projectId: string) => continuations().cloneSource(projectId),
+    },
     'threads.prepareContinuation': {
       args: z.tuple([z.object({ remoteUrl: z.string().min(1).max(2000), repoName: z.string().min(1).max(200) })]),
       run: (repo: Pick<ContinuationRepo, 'remoteUrl' | 'repoName'>) => continuations().prepareContinuation(repo),
@@ -366,6 +372,19 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
     'folders.addProject': {
       args: z.tuple([z.string().max(4096)]),
       run: async (path: string) => workspace.addProjectFromFolder(await hostFolders.inspect(path)),
+    },
+    'folders.recentRepositories': {
+      args: z.tuple([]),
+      run: () =>
+        recentRepositories(
+          homedir(),
+          workspace
+            .listProjects()
+            .flatMap((project) => [
+              ...(project.root ? [project.root] : []),
+              ...workspace.listRepositories(project.id).map((repo) => repo.root),
+            ]),
+        ),
     },
     'folders.findCheckouts': {
       args: z.tuple([z.string().min(3).max(200), z.string().min(1).max(260)]),

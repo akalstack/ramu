@@ -1,9 +1,14 @@
-import { afterEach, expect, it } from 'vitest'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { afterEach, expect, it, vi } from 'vitest'
+import { EventEmitter } from 'node:events'
+import { execFileSync, type spawn } from 'node:child_process'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   explainSshFailure,
+  missingToolsMessage,
+  REMOTE_SCRIPT,
   listSshHosts,
   parseRemoteReport,
   parseSshConfigHosts,
@@ -86,7 +91,7 @@ it('asks the other host to start ramu and reports why it cannot', async () => {
   expect((await ok.tunnels.provision('build', 'pair')).code).toBe('K7QM2-X9RTD')
   expect(ok.calls[0]).toEqual(expect.arrayContaining(['--', 'build', 'sh', '-l', '-s', 'pair']))
   await expect(ssh({ stdout: '{"state":"missing"}' }).tunnels.provision('build', 'pair')).rejects.toThrow(
-    /not installed on build/,
+    /build is missing Ramu/,
   )
   await expect(ssh({ stdout: '{"state":"not-listening"}' }).tunnels.provision('build', 'ensure')).rejects.toThrow(
     /without network access/,
@@ -126,4 +131,88 @@ it('says what to do when Ramu is missing inside a WSL distribution', async () =>
   const wsl = ssh({ stdout: '{"state":"missing"}' })
   await expect(wsl.tunnels.provision('wsl:Ubuntu', 'pair')).rejects.toThrow(/not installed in wsl:Ubuntu/)
   expect(wsl.calls[0]).toEqual(expect.arrayContaining(['--distribution', 'Ubuntu']))
+})
+
+/** Runs the provisioning script as the other computer would, with only `tools` on its PATH. */
+function runScript(tools: string[]) {
+  const dir = mkdtempSync(join(tmpdir(), 'ramu-remote-'))
+  dirs.push(dir)
+  for (const tool of tools) {
+    writeFileSync(join(dir, tool), '#!/bin/sh\nexit 1\n')
+    chmodSync(join(dir, tool), 0o755)
+  }
+  return parseRemoteReport(
+    execFileSync('/bin/sh', ['-s', '--', 'pair', '7788'], { input: REMOTE_SCRIPT, env: { PATH: dir } }).toString(),
+  )
+}
+
+it('checks the other computer for Git, Ramu and Node.js before starting anything there', () => {
+  expect(runScript([])).toEqual({ state: 'missing', missing: ['git', 'ramu', 'node'], packages: '' })
+  expect(runScript(['git', 'node', 'apt-get'])).toEqual({ state: 'missing', missing: ['ramu'], packages: 'apt-get' })
+  // Ramu is there and only Git is missing: Node.js does not matter then.
+  expect(runScript(['ramu', 'dnf'])).toEqual({ state: 'missing', missing: ['git'], packages: 'dnf' })
+})
+
+it('names every missing tool with the command that installs it there', async () => {
+  const message = missingToolsMessage('build', { missing: ['git', 'ramu', 'node'], packages: 'apt-get' })
+  expect(message).toContain('build is missing Git, Node.js 26 and Ramu')
+  expect(message).toContain('sudo apt-get install -y git')
+  expect(message).toContain('https://nodejs.org')
+  expect(message).toContain('npm install --global --allow-scripts=node-pty,esbuild @akalstack/ramu')
+  expect(missingToolsMessage('mac', { missing: ['git'], packages: 'brew' })).toBe(
+    'mac is missing Git. Run there:\n  brew install git\nthen try again.',
+  )
+  await expect(
+    ssh({ stdout: '{"state":"missing","missing":["git"],"packages":"pacman"}' }).tunnels.provision('vm', 'ensure'),
+  ).rejects.toThrow('sudo pacman -S --noconfirm git')
+})
+
+/** An `ssh -L` stand-in: listens on the forwarded local port until it is killed or the test drops it. */
+function fakeSsh() {
+  const children: (EventEmitter & { port: number; exitCode: number | null; kill: () => void; drop: () => void })[] = []
+  const launch = ((_file: string, args: string[]) => {
+    const port = Number(/^127\.0\.0\.1:(\d+):/.exec(args[args.indexOf('-L') + 1]!)![1])
+    const child = Object.assign(new EventEmitter(), {
+      port,
+      exitCode: null as number | null,
+      stderr: new EventEmitter(),
+      server: createServer((socket) => socket.end()).listen(port, '127.0.0.1') as Server,
+      kill: () => child.drop(),
+      drop: () => {
+        if (child.exitCode !== null) return
+        child.exitCode = 255
+        child.server.close(() => child.emit('exit', 255))
+      },
+    })
+    children.push(child)
+    return child
+  }) as unknown as typeof spawn
+  return { launch, children }
+}
+
+it('reopens a dropped SSH tunnel on the same local port, so the host reconnects at the same address', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ramu-ssh '))
+  dirs.push(dir)
+  const servers = new RemoteServers(join(dir, 's.json'), {
+    available: async () => false,
+    seal: async (t) => t,
+    open: async (t) => t,
+  })
+  const fake = fakeSsh()
+  const tunnels = new SshComputers(servers, async () => ({ stdout: '', stderr: '', code: 0 }), fake.launch)
+  const port = await tunnels.open('vm', 'me@vm', '127.0.0.1:7788')
+  expect(fake.children).toHaveLength(1)
+  vi.useFakeTimers({ toFake: ['setTimeout'] })
+  try {
+    fake.children[0]!.drop()
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1))
+    vi.advanceTimersByTime(2000)
+  } finally {
+    vi.useRealTimers()
+  }
+  await vi.waitFor(() => expect(fake.children).toHaveLength(2))
+  expect(fake.children[1]!.port).toBe(port)
+  expect(fake.children[1]!.exitCode).toBeNull()
+  tunnels.closeAll()
+  await vi.waitFor(() => expect(fake.children[1]!.exitCode).toBe(255))
 })

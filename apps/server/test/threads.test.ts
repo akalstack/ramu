@@ -1294,6 +1294,15 @@ describe('thread_start', () => {
     expect(brief).toContain('uncommitted changes in api are already applied here')
   })
 
+  it('names the remote another host clones a project from, and nothing for a project without one', async () => {
+    expect(await service.cloneSource(api.id)).toBeNull()
+    execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:acme/api-service.git'], { cwd: apiRoot })
+    expect(await service.cloneSource(api.id)).toEqual({
+      remoteUrl: 'git@github.com:acme/api-service.git',
+      repoName: 'api-service',
+    })
+  })
+
   it('proposes this host’s own default model and access for a thread continued from another host', async () => {
     const plan = await service.prepareContinuation({ remoteUrl: 'https://example.com/none.git', repoName: 'none' })
     expect(plan.settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5', effort: 'high', access: 'auto' })

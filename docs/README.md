@@ -5,6 +5,7 @@
 For people using Ramu.
 
 - [Install and update](guide/install.md): Homebrew, the install script, Linux repositories, Windows, phone and server, and checking a download.
+- [Getting started](guide/getting-started.md): connect a provider, add projects and start your first thread in about five minutes.
 - [Providers](guide/providers.md): set up Claude Code, Codex, OpenCode, Cursor or Antigravity.
 - [Agents](guide/working-with-agents.md): models, fallback, sub-agents, review before pull requests and work across threads and hosts.
 - [Threads and Needs you](guide/needs-you.md): the sidebar and its places, search, every thread and what needs you.

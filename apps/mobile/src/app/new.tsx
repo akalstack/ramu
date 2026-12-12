@@ -43,7 +43,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Alert, Keyboard, Platform, Pressable, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
+import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
+import { prepareRunOn } from '@ramu/shared/runOnHost'
 import {
   Check,
   ChevronDown,
@@ -499,6 +500,57 @@ export default function NewChat() {
       context: drafts[`${composerKey}:context`] ?? '[]',
       mentions: drafts[`${composerKey}:mentions`] ?? '[]',
     })
+  }
+  /** The host the project is being made ready on (checked, then cloned when missing); one at a time. */
+  const [preparingHost, setPreparingHost] = useState<string | null>(null)
+  /** The project's id on `computer`, cloned there first when needed; null with the reason shown. */
+  const bringProjectHere = async (computer: { id: string; name: string }, current: MobileProject) => {
+    setPreparingHost(computer.id)
+    try {
+      const outcome = await prepareRunOn(
+        (host, method, ...args) =>
+          (storeRef.current.invoke as (host: string, method: string, ...args: unknown[]) => Promise<unknown>)(
+            host,
+            method,
+            ...args,
+          ),
+        {
+          from: current.computerId,
+          project: { id: rawId(current.id), repository: current.repository ?? null },
+          target: computer.id,
+          provider: agentDraft.settings.provider,
+          cloneId: `runon-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+        },
+      )
+      if (outcome.kind === 'ready') {
+        await storeRef.current.refresh(computer.id, true)
+        return `${computer.id}:${outcome.projectId}`
+      }
+      Alert.alert(
+        computer.name,
+        outcome.kind === 'missing-provider'
+          ? outcome.installCommand
+            ? say('{agent} is not installed on {host}. Install it there with: {command}', {
+                agent: providerName(outcome.provider),
+                host: computer.name,
+                command: outcome.installCommand,
+              })
+            : say('{agent} is not installed on {host}. Install it there, then try again.', {
+                agent: providerName(outcome.provider),
+                host: computer.name,
+              })
+          : say('{project} has no remote to clone it from, so it can’t run on {host}. Push it to a Git server first.', {
+              project: current.name,
+              host: computer.name,
+            }),
+      )
+      return null
+    } catch (error) {
+      Alert.alert(computer.name, error instanceof Error ? error.message : String(error))
+      return null
+    } finally {
+      setPreparingHost(null)
+    }
   }
   /** A start from the sheet that failed says why before the sheet comes back, instead of only reopening. */
   const choiceFailed = (error: unknown) => {
@@ -1165,10 +1217,15 @@ export default function NewChat() {
               key={computer.id}
               icon={Monitor}
               title={computer.name}
-              help={t[computer.status]}
+              help={
+                preparingHost === computer.id
+                  ? say('Getting {project} ready there…', { project: project?.name ?? '' })
+                  : t[computer.status]
+              }
               selected={computer.id === selected}
-              disabled={computer.status === 'revoked'}
-              onPress={() => {
+              disabled={computer.status === 'revoked' || (!!preparingHost && preparingHost !== computer.id)}
+              onPress={async () => {
+                if (preparingHost) return
                 if (computer.id !== selected) {
                   const choice = readRoutingSelection(
                     store.drafts,
@@ -1184,15 +1241,22 @@ export default function NewChat() {
                           projects.find((project) => project.computerId === selected && project.id === projectId),
                           projects.filter((project) => project.computerId === computer.id),
                         )
+                  // A connected host without the project gets a clone of it, so the thread runs there; one with no remote can't.
+                  const current = auto || startingNew || same ? undefined : project
+                  let brought: string | null = null
+                  if (current?.repository && computer.status === 'online') {
+                    brought = await bringProjectHere(computer, current)
+                    if (!brought) return
+                  }
                   setHost(computer.id)
                   if (auto || startingNew) {
                     setProjectId(null)
                     setAuto(auto)
                     setStartingNew(startingNew)
                   } else {
-                    setProjectId(same?.id ?? choice.projectId)
-                    setAuto(same ? false : choice.auto)
-                    setStartingNew(same ? false : choice.startsNew)
+                    setProjectId(same?.id ?? brought ?? choice.projectId)
+                    setAuto(same || brought ? false : choice.auto)
+                    setStartingNew(same || brought ? false : choice.startsNew)
                   }
                 }
                 setPicker('project')

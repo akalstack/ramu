@@ -609,6 +609,7 @@ async function main() {
         label: t('Help'),
         role: 'help',
         submenu: [
+          { label: t('Getting started'), click: () => openSettings('first-run') },
           { label: t('Report a problem…'), click: () => openSettings('report-problem') },
           {
             label: t('Questions and feedback'),
@@ -657,7 +658,7 @@ async function main() {
     Menu.setApplicationMenu(menu)
   }
 
-  const openSettings = (action: 'settings' | 'check-updates' | 'report-problem') => {
+  const openSettings = (action: 'settings' | 'check-updates' | 'report-problem' | 'first-run') => {
     if (win.isDestroyed()) return
     if (win.isMinimized()) win.restore()
     win.show()

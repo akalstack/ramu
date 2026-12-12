@@ -17,7 +17,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { existsSync, readdirSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { clipText } from '@ramu/shared/text'
 import { englishOrdinal } from '@ramu/shared/i18n'
@@ -4388,6 +4388,22 @@ With continue (the default), a thread with no project moves into this project wh
     )
     if (!started) throw new Error('That host could not start the thread.')
     return started
+  }
+
+  /** Where another host clones this project from: its one repository's publish remote. Null without one. */
+  async cloneSource(projectId: string): Promise<{ remoteUrl: string; repoName: string } | null> {
+    const repositories = this.workspace.listRepositories(projectId)
+    if (repositories.length !== 1) return null
+    const root = repositories[0]!.root
+    const remoteUrl = (await continuationFacts(root).catch(() => null))?.remoteUrl
+    if (!remoteUrl) return null
+    let repoName = basename(root)
+    try {
+      repoName = repoNameOf(remoteUrl)
+    } catch {
+      // A remote whose last segment is no folder name keeps the checkout's own.
+    }
+    return { remoteUrl, repoName }
   }
 
   /** The project here whose repository has this remote, for a checkpoint another host pushed. */

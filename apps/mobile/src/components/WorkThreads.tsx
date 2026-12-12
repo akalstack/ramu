@@ -39,6 +39,7 @@ import { FloatingActionButton } from './FloatingActionButton'
 import { ChatRow } from './ChatRow'
 import { Disclosure } from './Motion'
 import { Button, Chip, Row, SectionLabel, Sheet, T } from './ui'
+import { FirstRunCard } from './FirstRunCard'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { inProject, projectChoices } from '../runtime/threadProjects'
 import { rowGoal } from '../runtime/rowGoal'
@@ -660,6 +661,7 @@ export function WorkThreads() {
           <>
             <LargeTitle>{say('Threads')}</LargeTitle>
             <WorkPinned />
+            {!merged && pc?.status === 'online' ? <FirstRunCard computerId={pc.id} /> : null}
             {!merged && pc?.status === 'online' && pc.busy ? (
               <View
                 accessibilityRole="text"

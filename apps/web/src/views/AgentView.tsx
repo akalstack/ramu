@@ -69,7 +69,8 @@ import type { AgentTask } from '@ramu/shared/types'
 import { ProviderRouteChip } from '../models/ProviderRoute'
 import { limitPlaceholder, limitResume } from '../models/limitCopy'
 import { ContextMeter, useContextUsage } from '../settings/Usage'
-import { CommentsChip, pendingComments } from '../git/ReviewChip'
+import { CommentsChip } from '../git/ReviewChip'
+import { commentSends, pendingComments } from '@ramu/shared/review/pendingComments'
 import { errorText } from '../workspace/TaskPane'
 import { useWorkspaceActions, useWorkspaceTask } from '../workspace/workspace'
 import { QuestionDock } from '../chat/QuestionCard'
@@ -696,6 +697,10 @@ export const AgentView = memo(function AgentView({
   const syncShown =
     useDelayedStatus(view.sessionId, syncing && !hydrating && !hostOffline && turns.length > 0 ? 'syncing' : null) !==
     null
+  // A dropped host, such as an SSH host whose tunnel is being reopened, is named over a transcript that stays readable;
+  // its agent keeps working there, and the thread catches up once the host answers again.
+  const reconnectShown =
+    useDelayedStatus(view.sessionId, hostConnecting && turns.length > 0 ? 'reconnecting' : null) !== null
   const pending = useOutbox(view.sessionId, host.id)
   // A message queued behind a running turn goes straight to the queue it will sit in, instead of showing as the next
   // turn and jumping into the tray when the host's copy arrives.
@@ -1109,16 +1114,16 @@ export const AgentView = memo(function AgentView({
         // first result instead of taking it again.
         if (payload.reviews.length) {
           // Review comments go out with this message, as one request to the agent.
-          for (const [at, group] of payload.reviews.entries())
+          for (const [at, send] of commentSends(payload.reviews, payload.outgoing, files, payload.context).entries())
             await bridge.invokeOnce(
               `${key}-review-${at}`,
               host.id,
               'reviews.sendComments',
-              group.reviewId,
-              group.ids,
-              at === 0 ? payload.outgoing : '',
-              at === 0 ? files : [],
-              at === 0 ? payload.context : [],
+              send.reviewId,
+              send.ids,
+              send.note,
+              send.attachments,
+              send.context,
             )
         } else
           await bridge.invokeOnce(
@@ -1686,6 +1691,9 @@ export const AgentView = memo(function AgentView({
                           />
                         )}
                         {syncShown && <ChatSyncStatus label={translate('Catching up on messages…')} />}
+                        {reconnectShown && (
+                          <ChatSyncStatus label={translate('Reconnecting to {host}…', { host: hostName })} />
+                        )}
                       </div>
                       <SelectionActions
                         scroller={scroller}

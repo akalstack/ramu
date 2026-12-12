@@ -9,7 +9,7 @@ Akalstack runs the account at `account.akalstack.com`.
 
 ## Signing in
 
-Choose **Sign in** in **Settings → Accounts** (desktop), **Settings → Ramu account** (phone), the **While you're away** setup step, or run `ramu account login` on a host over SSH. Ramu shows a short code and opens the sign-in page. Sign in with GitHub, Google or a passkey, check the code matches, and choose **Approve**. No password is stored, and the identity provider's token is not kept.
+Choose **Sign in** in **Settings → Accounts** (desktop), **Settings → Ramu account** (phone), or run `ramu account login` on a host over SSH. Ramu shows a short code and opens the sign-in page. Sign in with GitHub, Google or a passkey, check the code matches, and choose **Approve**. No password is stored, and the identity provider's token is not kept.
 
 **Settings → Accounts** shows the account, **Sign out** (this device only) and, under **Advanced**, **Delete account…**, which removes every backup, listed host and sign-in at once.
 

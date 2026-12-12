@@ -2,32 +2,13 @@ import { t, useLanguage } from '../i18n'
 import { Button } from '@/components/desktop-button'
 import { MessageSquareText, X } from '@/icons'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
-import type { ChangeReview } from '@ramu/shared/types'
+import { commentPlace, type PendingComments } from '@ramu/shared/review/pendingComments'
 import { sentReviewComments } from '@ramu/shared/chat/sentContext'
-
-export interface PendingComments {
-  review: ChangeReview
-  ids: string[]
-}
-
-/** Unsent review comments for a chat, newest revision first. */
-export function pendingComments(reviews: ChangeReview[], sessionId: string): PendingComments[] {
-  return reviews
-    .filter((review) => review.sessionId === sessionId)
-    .sort((a, b) => b.createdAt - a.createdAt)
-    .map((review) => ({
-      review,
-      ids: review.comments.filter((c) => c.state === 'draft' && c.readyToSend !== false).map((c) => c.id),
-    }))
-    .filter((group) => group.ids.length > 0)
-}
 
 /** Where a comment sits, as people read it: "Line 301", "Lines 12–18", or "Old line 7" for a removed line. */
 export const commentLabel = (side: 'old' | 'new', line: number, endLine: number, scope?: string) => {
-  if (scope === 'file') return t('File')
-  const lines = endLine !== line ? `${line}–${endLine}` : String(line)
-  if (side === 'old') return endLine !== line ? t('Old lines {0}', { 0: lines }) : t('Old line {0}', { 0: lines })
-  return endLine !== line ? t('Lines {0}', { 0: lines }) : t('Line {0}', { 0: lines })
+  const place = commentPlace(side, line, endLine, scope === 'file' ? 'file' : undefined)
+  return t(place.source, place.values)
 }
 
 /** "2 comments" above the message box; hover for the list, × to take them off this message (they stay on the diff). */

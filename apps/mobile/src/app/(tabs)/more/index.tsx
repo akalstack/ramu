@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router'
-import { AppWindow, CalendarClock, Cpu, Gauge, Plug, Settings } from '../../../icons'
+import { AppWindow, CalendarClock, Cpu, Gauge, ListChecks, Plug, Settings } from '../../../icons'
 import { useSay } from '../../../i18n'
 import { MORE_PAGES, MORE_SETTINGS } from '../../../runtime/places'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from '../../../components/Screen'
@@ -46,6 +46,12 @@ export default function MoreScreen() {
             title={say(MORE_SETTINGS.label)}
             accessibilityLabel={say(MORE_SETTINGS.label)}
             onPress={() => router.push(MORE_SETTINGS.pathname)}
+          />
+          <GroupRow
+            icon={ListChecks}
+            title={say('Getting started')}
+            accessibilityLabel={say('Getting started')}
+            onPress={() => router.push('/first-run')}
           />
         </InsetGroup>
       </PageScrollView>

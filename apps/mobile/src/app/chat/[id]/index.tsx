@@ -92,6 +92,8 @@ import { threadViewerParam, type ThreadViewer } from '../../../runtime/actionPla
 import { RecordingNotice } from '../../../components/Recording'
 import { ComputerUseNotice } from '../../../components/ComputerUseNotice'
 import { translate } from '@ramu/shared/i18n'
+import { commentSends, pendingComments } from '@ramu/shared/review/pendingComments'
+import { PendingReviewComments } from '../../../components/PendingReviewComments'
 import { turnPageStart } from '@ramu/shared/chat/turnPage'
 import { showToast } from '../../../runtime/toast'
 import { Composer, type QueuedEdit } from '../../../components/Composer'
@@ -739,6 +741,21 @@ function ChatView({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [chat?.computerId, chat?.sessionId, chat?.status] by design; the values it reads beyond these are current as of that run
   }, [chat?.computerId, chat?.sessionId, chat?.status])
+  // Comments added on the Changes screen wait above the message box, so they are read again on coming back to the thread.
+  const rereadReviews = () => {
+    if (!chat?.sessionId || !store.isOnline(chat.computerId)) return
+    void store
+      .invoke(chat.computerId, 'reviews.list', chat.sessionId)
+      .then(setReviews)
+      .catch(() => {})
+  }
+  useFocusEffect(
+    useCallback(() => {
+      rereadReviews()
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [chat?.computerId, chat?.sessionId] by design; the values it reads beyond these are current as of that run
+    }, [chat?.computerId, chat?.sessionId]),
+  )
+  const attachedComments = chat?.sessionId ? pendingComments(reviews, chat.sessionId) : []
   // Why the opening read failed, shown in place of the thread with Retry while the phone holds none of it.
   const [openError, setOpenError] = useState<string | null>(null)
   const openRead = useRef(0)
@@ -1077,6 +1094,12 @@ function ChatView({
     useDelayedStatus(
       chat?.id ?? '',
       chat?.sessionId && chat.items?.length && store.isOnline(chat.computerId) && shown.syncing ? 'syncing' : null,
+    ) !== null
+  // A dropped host, such as an SSH host whose tunnel is reopening, is named over the thread; its agent keeps working.
+  const reconnectShown =
+    useDelayedStatus(
+      chat?.id ?? '',
+      chat?.items?.length && computer?.status === 'connecting' ? 'reconnecting' : null,
     ) !== null
   if (!chat) {
     const missing = missingThread(listedOn.status, listedOn.read, lookup)
@@ -2165,9 +2188,9 @@ function ChatView({
                 </ImageGalleryProvider>
                 {/* A quiet line under the header while the thread catches up, over the list rather than in it, so the
                     conversation does not move when it goes. */}
-                {syncShown ? (
+                {syncShown || reconnectShown ? (
                   <View pointerEvents="none" style={{ position: 'absolute', top: space.xs, left: 0, right: 0 }}>
-                    <SyncLine />
+                    <SyncLine reconnecting={reconnectShown ? (computer?.name ?? '') : undefined} />
                   </View>
                 ) : null}
                 {/* Covers the transcript while it settles at its end, then fades away; the composer stays above it. */}
@@ -2328,8 +2351,35 @@ function ChatView({
                               pathname: '/chat/[id]/aside',
                               params: { id: chat.id, ask: side[1]!.trim() },
                             })
-                          followSend()
                           const excerpts = readTerminalDraft(latest().drafts, terminalKey)
+                          // Comments on the diff go out with this message, as one request to the agent, as on the desktop.
+                          if (attachedComments.length) {
+                            if (!store.isOnline(chat.computerId)) {
+                              showError(tr('Review comments need the host. Reconnect it to send them.'))
+                              return false
+                            }
+                            followSend()
+                            const sends = commentSends(
+                              attachedComments.map((group) => ({ reviewId: group.review.id, ids: group.ids })),
+                              messageWithTerminal(text, excerpts),
+                              attachments ?? [],
+                              context ?? [],
+                            )
+                            for (const send of sends)
+                              await store.invoke(
+                                chat.computerId,
+                                'reviews.sendComments',
+                                send.reviewId,
+                                send.ids,
+                                send.note,
+                                send.attachments,
+                                send.context,
+                              )
+                            if (excerpts.length) store.setDraft(terminalKey, '[]')
+                            rereadReviews()
+                            return
+                          }
+                          followSend()
                           const sent = await store.send(
                             chat.id,
                             messageWithTerminal(text, excerpts),
@@ -2342,13 +2392,38 @@ function ChatView({
                           return sent
                         }}
                         extraContent={
-                          readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length > 0
+                          readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length > 0 ||
+                          (attachedComments.length > 0 && !editing && !queuedEdit.edit)
                         }
                         header={
                           chat.hold ||
+                          attachedComments.length ||
                           readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length ? (
                             <>
                               <WaitingChip chat={chat} parked={parked.data} readOnly={viewer} />
+                              {!editing && !queuedEdit.edit ? (
+                                <PendingReviewComments
+                                  groups={attachedComments}
+                                  onOpenChanges={openChanges}
+                                  onRemove={() =>
+                                    void Promise.all(
+                                      attachedComments.map((group) =>
+                                        store.invoke(
+                                          chat.computerId,
+                                          'reviews.select',
+                                          group.review.id,
+                                          group.ids,
+                                          false,
+                                        ),
+                                      ),
+                                    )
+                                      .then(rereadReviews)
+                                      .catch((error) =>
+                                        showError(error instanceof Error ? error.message : String(error)),
+                                      )
+                                  }
+                                />
+                              ) : null}
                               {readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length ? (
                                 <TerminalExcerpts draftKey={terminalKey} />
                               ) : null}
