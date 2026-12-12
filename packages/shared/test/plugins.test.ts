@@ -8,6 +8,8 @@ import {
   needsExtraConfirm,
   permissionDiff,
   pluginAppliesIn,
+  pluginJsonSchema,
+  PLUGIN_SCHEMA_URL,
   pluginSignals,
   widensPermissions,
   type PluginPermissions,
@@ -98,5 +100,19 @@ describe('project suggestions and per-project use', () => {
     expect(pluginAppliesIn(plugin, 'p2')).toBe(false)
     expect(pluginAppliesIn(plugin, null)).toBe(true)
     expect(pluginAppliesIn({ ...plugin, enabled: false }, 'p1')).toBe(false)
+  })
+})
+
+describe('manifest JSON Schema', () => {
+  it('spells out Ramu fields under their extension key, at the address manifests name', () => {
+    const schema = pluginJsonSchema() as {
+      $id: string
+      properties: { extensions: { properties: Record<string, { properties: Record<string, unknown> }> } }
+    }
+    expect(schema.$id).toBe(PLUGIN_SCHEMA_URL)
+    const ramu = schema.properties.extensions.properties['dev.getramu']
+    expect(Object.keys(ramu?.properties ?? {})).toEqual(
+      expect.arrayContaining(['category', 'connectors', 'cli', 'network', 'deliverTargets']),
+    )
   })
 })

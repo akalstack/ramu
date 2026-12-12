@@ -3,13 +3,13 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { PLUGIN_NAME, PLUGIN_TEMPLATE, type PluginPermissions } from '@ramu/shared/plugins'
+import { PLUGIN_NAME, PLUGIN_SCHEMA_URL, PLUGIN_TEMPLATE, type PluginPermissions } from '@ramu/shared/plugins'
 import { git } from '../workspace/git'
 import { contentsPermissions, MANIFEST_PATHS, readPluginFolder } from './folder'
 
 const skeleton = (name: string) => ({
   manifest: {
-    $schema: 'https://getramu.dev/schema/plugin.json',
+    $schema: PLUGIN_SCHEMA_URL,
     name,
     version: '0.1.0',
     description: `What ${name} lets agents do.`,

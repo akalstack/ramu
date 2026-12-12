@@ -238,6 +238,24 @@ export const pluginManifest = z.object({
 })
 export type PluginManifest = z.infer<typeof pluginManifest>
 
+/** Where getramu.dev serves the manifest's JSON Schema, which manifests name in `$schema`. */
+export const PLUGIN_SCHEMA_URL = 'https://getramu.dev/schema/plugin.json'
+
+/** The manifest's JSON Schema, with Ramu's fields spelled out, so an editor checks a manifest as Ramu reads it. */
+export function pluginJsonSchema(): Record<string, unknown> {
+  const schema = pluginManifest.extend({
+    extensions: z
+      .object({ [RAMU_EXTENSION]: ramuExtension.optional() })
+      .catchall(z.unknown())
+      .optional(),
+  })
+  return {
+    ...z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }),
+    $id: PLUGIN_SCHEMA_URL,
+    title: 'Ramu plugin manifest',
+  }
+}
+
 /** The manifest's Ramu fields, or their defaults when it has none. Unknown fields, such as removed ones, are ignored. */
 export function ramuFields(manifest: Pick<PluginManifest, 'extensions'>): RamuExtension {
   return ramuExtension.parse(manifest.extensions?.[RAMU_EXTENSION] ?? {})

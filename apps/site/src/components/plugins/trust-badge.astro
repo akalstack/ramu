@@ -1,0 +1,17 @@
+---
+import Icon from '@/components/icon.astro'
+import { TRUST_LABEL, type PluginTrust } from '../../../../../packages/shared/src/plugins.ts'
+
+/** How far to trust a plugin, in the same words and colour as Ramu's Browse and permission screen. */
+interface Props {
+  trust: PluginTrust
+}
+const { trust } = Astro.props
+const ICON = { official: 'sparkle', verified: 'shield', community: 'alert', development: 'code' } as const
+const label = TRUST_LABEL[trust]
+---
+
+<span class={`trust trust-${trust}`} title={label.help}>
+  <Icon name={ICON[trust]} size={11} />
+  {label.title}
+</span>

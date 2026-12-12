@@ -34,6 +34,7 @@ import { LiveWindow, liveWindowFile } from './liveWindow'
 import { ArtifactApps } from './artifactApps'
 import { ArtifactWindows, artifactWindowMethodAllowed } from './artifactWindows'
 import { artifactLink, parseArtifactLink } from '@ramu/shared/artifacts'
+import { parsePluginLink } from '@ramu/shared/pluginLink'
 import { parsePromptLink, type PromptLink } from '@ramu/shared/promptLink'
 import {
   isHostInvokeAllowed,
@@ -207,12 +208,15 @@ const CSP = [
   "connect-src 'self'",
 ].join('; ')
 
-// `ramu://pair?...` and `ramu://new?...` links can arrive before the window exists, so they queue until it can show them.
+// `ramu://pair?...`, `ramu://new?...` and `ramu://plugin/<name>` links can arrive before the window exists, so they queue
+// until it can show them.
 const APP_LINK = /^ramu:\/\/pair(?:[/?#]|$)/i
 const queuedPairLinks: string[] = []
 let showPairLink: ((link: string) => void) | null = null
 const queuedPromptLinks: PromptLink[] = []
 let showPromptLink: ((link: PromptLink) => void) | null = null
+const queuedPluginLinks: string[] = []
+let showPluginLink: ((name: string) => void) | null = null
 // `ramu://artifact/<host>/<id>` from an installed artifact's launcher opens that artifact in its own window.
 const queuedArtifacts: { hostId: string; artifactId: string }[] = []
 let openArtifactWindow: ((hostId: string, artifactId: string) => void) | null = null
@@ -226,6 +230,12 @@ const receiveAppLink = (link: string) => {
     return
   }
   if (link.length > 4096) return
+  const plugin = parsePluginLink(link)
+  if (plugin) {
+    if (showPluginLink) showPluginLink(plugin)
+    else queuedPluginLinks.push(plugin)
+    return
+  }
   const artifact = parseArtifactLink(link)
   if (artifact && !artifact.share) {
     if (openArtifactWindow) openArtifactWindow(artifact.computerId, artifact.artifactId)
@@ -683,6 +693,14 @@ async function main() {
     sendTo(LOCAL, 'prompt:link', link)
   }
   for (const link of queuedPromptLinks.splice(0)) setTimeout(() => showPromptLink?.(link), 1500)
+  showPluginLink = (name) => {
+    if (win.isDestroyed()) return
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+    sendTo(LOCAL, 'plugin:link', { name })
+  }
+  for (const name of queuedPluginLinks.splice(0)) setTimeout(() => showPluginLink?.(name), 1500)
   showMainWindow = () => {
     if (win.isDestroyed()) return
     if (win.isMinimized()) win.restore()

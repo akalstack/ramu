@@ -130,7 +130,7 @@ const WORK = [
     body: 'Pick how much agents may do. Even Full access asks before a force-push. Passwords go in masked cards, not the chat.',
   },
   { icon: 'gauge', title: 'Plan usage at a glance', body: 'Every login’s limits and reset times, across providers and computers, in one view.' },
-  { icon: 'puzzle', title: 'Connectors, skills and channels', body: 'Jira, Linear, Google and Microsoft built in, plus MCP servers and skills for every agent. Reach Ramu’s chat from Telegram, Discord, Slack or WhatsApp.' },
+  { icon: 'puzzle', title: 'Plugins, connectors and channels', body: 'Jira, Linear, Google and Microsoft built in, and signed plugins for Vercel, Sentry, Figma and more. Reach Ramu’s chat from Telegram, Discord, Slack or WhatsApp.', href: '/plugins', more: 'Browse plugins' },
   { icon: 'id', title: 'Identities', body: 'Work and personal Git authors and logins, picked per project, so nothing is switched by hand.' },
   { icon: 'globe', title: 'Browser and devices', body: 'Agents drive a browser, your screen, or their own iOS Simulator or Android emulator. Watch or take over.' },
   { icon: 'branch', title: 'Git, done for you', body: 'Branches, worktrees, pull requests and reviews on GitHub, GitLab, Bitbucket and Azure DevOps.' },
@@ -181,6 +181,7 @@ const WORK = [
           <a href="#path">How it works</a>
           <a href="#work">Features</a>
           <a href="#mobile">Mobile</a>
+          <a href="/plugins">Plugins</a>
           <a href={DOCS}>Docs</a>
           <a class="nav-cta" href="#download">Download</a>
         </nav>
@@ -424,6 +425,11 @@ const WORK = [
                 </span>
                 <h3>{w.title}</h3>
                 <p>{w.body}</p>
+                {'href' in w && (
+                  <a class="tile-more" href={w.href}>
+                    {w.more} →
+                  </a>
+                )}
               </li>
             ))
           }

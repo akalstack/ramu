@@ -1,0 +1,212 @@
+---
+import Icon from '@/components/icon.astro'
+import PluginTile from '@/components/plugins/plugin-tile.astro'
+import TrustBadge from '@/components/plugins/trust-badge.astro'
+import { LinkButton } from '@/components/site-button'
+import Layout from '@/layouts/plugins.astro'
+import { CATEGORY_LABEL, INDEX_URL, TRUST_ORDER, addsSummary, loadPlugins } from '@/lib/plugins'
+import { PLUGIN_CATEGORIES, TRUST_LABEL } from '../../../../../packages/shared/src/plugins.ts'
+
+const plugins = await loadPlugins()
+const categories = PLUGIN_CATEGORIES.map((id) => ({
+  id,
+  label: CATEGORY_LABEL[id],
+  count: plugins.filter((plugin) => plugin.category === id).length,
+})).filter((category) => category.count > 0)
+const trustCounts = Object.fromEntries(
+  TRUST_ORDER.map((trust) => [trust, plugins.filter((plugin) => plugin.trust === trust).length]),
+)
+---
+
+<Layout
+  title="Plugins"
+  description="Plugins give Ramu's agents more to work with: connectors, skills, MCP servers, safe CLI commands, routine templates and deploy targets, signed and shown with their permissions before anything installs."
+>
+  <section class="plugins-hero">
+    <p class="eyebrow">Plugins</p>
+    <h1>Give your agents more to work with.</h1>
+    <p class="plugins-lede">
+      One install adds a service's connector, skills, MCP servers, safe commands, routine templates and deploy targets,
+      for every agent. Every plugin is signed, and Ramu shows what it may do before anything installs.
+    </p>
+    <div class="hero-actions">
+      <LinkButton tone="primary" href="/#download">Download Ramu</LinkButton>
+      <LinkButton href="/plugins/build">Build a plugin</LinkButton>
+    </div>
+  </section>
+
+  <section class="plugins-browse" aria-label="Plugins">
+    <div class="plugins-toolbar">
+      <label class="plugins-search">
+        <Icon name="search" size={16} />
+        <span class="sr-only">Search plugins</span>
+        <input
+          type="search"
+          id="plugin-search"
+          placeholder="Search, such as deploy, errors or 3d"
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </label>
+      <div class="segmented" role="group" aria-label="Trust level">
+        <button type="button" aria-pressed="true" data-trust="">All <b>{plugins.length}</b></button>
+        {
+          TRUST_ORDER.map((trust) => (
+            <button
+              type="button"
+             
+              aria-pressed="false"
+              data-trust={trust}
+              title={TRUST_LABEL[trust].help}
+              data-empty={trustCounts[trust] === 0 ? '' : undefined}
+              data-label={TRUST_LABEL[trust].title}
+            >
+              {TRUST_LABEL[trust].title} <b>{trustCounts[trust]}</b>
+            </button>
+          ))
+        }
+      </div>
+    </div>
+    <div class="chips" role="group" aria-label="Category">
+      <button type="button" aria-pressed="true" data-category="">All categories</button>
+      {
+        categories.map((category) => (
+          <button type="button" aria-pressed="false" data-category={category.id}>
+            {category.label} <b>{category.count}</b>
+          </button>
+        ))
+      }
+    </div>
+
+    <p class="plugins-count" id="plugin-count" aria-live="polite">
+      {plugins.length === 1 ? '1 plugin' : `${plugins.length} plugins`}
+    </p>
+    <ul class="plugin-grid">
+      {
+        plugins.map((plugin) => (
+          <li
+            class="plugin-card"
+            data-trust={plugin.trust}
+            data-category={plugin.category}
+            data-search={[plugin.name, plugin.title, plugin.description, CATEGORY_LABEL[plugin.category], ...plugin.keywords]
+              .join(' ')
+              .toLowerCase()}
+          >
+            <a href={`/plugins/${plugin.name}`} class="plugin-card-link">
+              <span class="plugin-card-head">
+                <PluginTile name={plugin.name} />
+                <span class="plugin-card-name">
+                  <span class="plugin-card-title">{plugin.title}</span>
+                  <TrustBadge trust={plugin.trust} />
+                </span>
+              </span>
+              <span class="plugin-card-desc">{plugin.description}</span>
+              <span class="plugin-adds">
+                {addsSummary(plugin).map((part) => (
+                  <span>{part}</span>
+                ))}
+              </span>
+              <span class="plugin-card-foot">
+                <span>{CATEGORY_LABEL[plugin.category]}</span>
+                {plugin.version && <span>v{plugin.version}</span>}
+              </span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+    <div class="plugins-none" id="plugin-none" hidden>
+      <p id="plugin-none-title">No plugin matches.</p>
+      <p>
+        Try another word, or <a href="/plugins/build">build the plugin you're looking for</a>.
+      </p>
+    </div>
+  </section>
+
+  <section class="plugins-trust" aria-labelledby="trust-title">
+    <div class="section-head">
+      <h2 id="trust-title">Know who vouches for each plugin.</h2>
+      <p>
+        Ramu installs only from its own index, <a href={INDEX_URL}>akalstack/ramu-plugins</a>, and checks signatures
+        before it reads a file. Plugins are data, not code inside Ramu: each part lands where it always lives, and its
+        tools still ask before they run.
+      </p>
+    </div>
+    <ul class="trust-grid">
+      <li>
+        <TrustBadge trust="official" />
+        <p>Made by Akalstack, kept in the index and signed with its key. Only these may update by themselves.</p>
+      </li>
+      <li>
+        <TrustBadge trust="verified" />
+        <p>In its author's repository, pinned to a commit signed by the author's key, and reviewed before listing.</p>
+      </li>
+      <li>
+        <TrustBadge trust="community" />
+        <p>Signed by its author but not reviewed yet. Ramu asks a second time before installing it.</p>
+      </li>
+    </ul>
+  </section>
+</Layout>
+
+<script>
+  const input = document.getElementById('plugin-search') as HTMLInputElement
+  const cards = [...document.querySelectorAll<HTMLElement>('.plugin-card')]
+  const none = document.getElementById('plugin-none')!
+  const count = document.getElementById('plugin-count')!
+  const noneTitle = document.getElementById('plugin-none-title')!
+  const trustButtons = [...document.querySelectorAll<HTMLButtonElement>('button[data-trust]')]
+  const categoryButtons = [...document.querySelectorAll<HTMLButtonElement>('button[data-category]')]
+  const params = new URLSearchParams(location.search)
+  const state = { q: params.get('q') ?? '', trust: params.get('trust') ?? '', category: params.get('category') ?? '' }
+  // A link may name a filter this build has no plugins for; it then shows everything rather than nothing.
+  if (!trustButtons.some((button) => button.dataset.trust === state.trust)) state.trust = ''
+  if (!categoryButtons.some((button) => button.dataset.category === state.category)) state.category = ''
+  input.value = state.q
+
+  function apply() {
+    const words = state.q.toLowerCase().split(/\s+/).filter(Boolean)
+    let shown = 0
+    for (const card of cards) {
+      const match =
+        (!state.trust || card.dataset.trust === state.trust) &&
+        (!state.category || card.dataset.category === state.category) &&
+        words.every((word) => card.dataset.search?.includes(word))
+      card.hidden = !match
+      if (match) shown++
+    }
+    none.hidden = shown > 0
+    // A level with nothing listed yet says so, rather than suggesting the search was wrong.
+    const level = trustButtons.find((button) => button.dataset.trust === state.trust)
+    noneTitle.textContent =
+      state.trust && level?.dataset.empty !== undefined
+        ? `No ${level.dataset.label} plugins yet.`
+        : 'No plugin matches.'
+    count.textContent = shown === 1 ? '1 plugin' : `${shown} plugins`
+    for (const button of trustButtons) button.setAttribute('aria-pressed', String(button.dataset.trust === state.trust))
+    for (const button of categoryButtons)
+      button.setAttribute('aria-pressed', String(button.dataset.category === state.category))
+    const next = new URLSearchParams()
+    if (state.q) next.set('q', state.q)
+    if (state.trust) next.set('trust', state.trust)
+    if (state.category) next.set('category', state.category)
+    const query = next.toString()
+    history.replaceState(null, '', query ? `?${query}` : location.pathname)
+  }
+
+  input.addEventListener('input', () => {
+    state.q = input.value
+    apply()
+  })
+  for (const button of trustButtons)
+    button.addEventListener('click', () => {
+      state.trust = button.dataset.trust ?? ''
+      apply()
+    })
+  for (const button of categoryButtons)
+    button.addEventListener('click', () => {
+      state.category = button.dataset.category ?? ''
+      apply()
+    })
+  apply()
+</script>

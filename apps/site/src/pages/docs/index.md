@@ -13,6 +13,7 @@ Ramu runs Claude Code, Codex and your other coding agents on your own computers,
 - [Deliver](/docs/deliver): take finished work to a pull request or onto main.
 - [Phone](/docs/phone): pair the iPhone or Android app and follow work from anywhere.
 - [Hosts](/docs/hosts): run agents on another computer or a server.
+- [Plugins](/plugins): add a service's connector, skills, MCP servers and deploy targets in one install, or [build your own](/plugins/build).
 
 Everything else (chats, routines, memory, artifacts, connectors, deploying) is in the [full guides](https://github.com/akalstack/ramu/blob/main/docs/README.md#guide).
 

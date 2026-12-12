@@ -1,0 +1,129 @@
+---
+import TrustBadge from '@/components/plugins/trust-badge.astro'
+import { LinkButton } from '@/components/site-button'
+import Layout from '@/layouts/plugins.astro'
+import { INDEX_URL } from '@/lib/plugins'
+import { REPO } from '@/lib/site'
+import { PLUGIN_TEMPLATE } from '../../../../../packages/shared/src/plugins.ts'
+
+const GUIDE = `${REPO}/blob/main/docs/guide/plugins.md`
+const CONTRIBUTING = `${INDEX_URL}/blob/main/CONTRIBUTING.md`
+---
+
+<Layout
+  title="Build a plugin"
+  description="Build a Ramu plugin from the template with ramu plugin new, try it with ramu plugin dev, check it with ramu plugin check, and get it listed and verified in Ramu's plugin index."
+>
+  <section class="plugins-hero">
+    <p class="eyebrow"><a href="/plugins">Plugins</a> / Build</p>
+    <h1>Build a plugin.</h1>
+    <p class="plugins-lede">
+      A plugin is a folder in Claude Code's plugin layout: a manifest, skills and an <code>.mcp.json</code>, with Ramu's
+      own fields under <code>extensions["dev.getramu"]</code>, which other tools ignore. The same repository works as a
+      Claude Code plugin.
+    </p>
+    <div class="hero-actions">
+      <LinkButton tone="primary" href={PLUGIN_TEMPLATE}>Use the template</LinkButton>
+      <LinkButton href={GUIDE}>Read the plugin guide</LinkButton>
+    </div>
+  </section>
+
+  <section class="section section-split build-steps">
+    <div class="section-head split-sticky">
+      <h2>From a folder to a listed plugin.</h2>
+      <p>
+        Three commands from Ramu's CLI take a plugin from nothing to checked. The template,{' '}
+        <a href={PLUGIN_TEMPLATE}>akalstack/ramu-plugin-template</a>, has a working manifest, a skill and CI that runs
+        the same check.
+      </p>
+    </div>
+    <ol class="rows steps">
+      <li>
+        <h3><code>ramu plugin new my-plugin</code></h3>
+        <p>Starts a plugin from the template, or a minimal skeleton when you're offline.</p>
+      </li>
+      <li>
+        <h3><code>ramu plugin dev ./my-plugin</code></h3>
+        <p>
+          Links the folder to this host as a <strong>Development</strong> plugin. Threads use it right away, and it
+          reloads as you save.
+        </p>
+      </li>
+      <li>
+        <h3><code>ramu plugin check ./my-plugin</code></h3>
+        <p>
+          Names every problem, prints the permissions Ramu will ask the person for, and says whether your newest commit
+          is signed. Read those permissions as a stranger would.
+        </p>
+      </li>
+      <li>
+        <h3>Sign a commit and open a pull request</h3>
+        <p>
+          Add one entry to the index's <code>.claude-plugin/marketplace.json</code>, pinned to your signed commit and
+          naming your public key. Once CI passes, it is listed as <strong>Community</strong>.
+        </p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="section section-split">
+    <div class="section-head split-sticky">
+      <h2>Getting Verified.</h2>
+      <p>
+        A maintainer reviews the exact commit your entry pins, never a branch, and removes the community mark in a signed
+        commit. Ask for a review in the pull request that lists your plugin, or in a later one.
+      </p>
+      <div class="hero-actions">
+        <LinkButton href={CONTRIBUTING}>Read the checklist</LinkButton>
+      </div>
+    </div>
+    <ul class="rows">
+      <li>
+        <h3>Identity and signature</h3>
+        <p>The pinned commit verifies against your key, the key is yours, and the name isn't confusingly close to another.</p>
+      </li>
+      <li>
+        <h3>Permissions</h3>
+        <p>
+          Read-only commands only read, MCP servers are the service's own or pinned to an exact version, deploy targets do
+          what their label says, and skills never ask for secrets in the chat.
+        </p>
+      </li>
+      <li>
+        <h3>Network and secrets</h3>
+        <p>
+          Every domain is declared and belongs to the service or to you, and each key asks for the narrowest token the
+          service offers.
+        </p>
+      </li>
+      <li>
+        <h3>Updates</h3>
+        <p>
+          Each update moves the pin to a newer commit signed by the same key and is reviewed against the same list. A new
+          key goes back to Community until it is reviewed again.
+        </p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="plugins-trust" aria-labelledby="levels-title">
+    <div class="section-head">
+      <h2 id="levels-title">Three levels, shown everywhere.</h2>
+      <p>Ramu shows a plugin's level in Browse, on its permission screen, in Connectors and on routine templates.</p>
+    </div>
+    <ul class="trust-grid">
+      <li>
+        <TrustBadge trust="official" />
+        <p>Akalstack's own, kept in the index's <code>plugins/</code> folder. Outside plugins never go there.</p>
+      </li>
+      <li>
+        <TrustBadge trust="verified" />
+        <p>Your repository, your signature, and a maintainer's review of the pinned commit.</p>
+      </li>
+      <li>
+        <TrustBadge trust="community" />
+        <p>Listed with your signature before it is reviewed. Ramu asks a second time before installing.</p>
+      </li>
+    </ul>
+  </section>
+</Layout>

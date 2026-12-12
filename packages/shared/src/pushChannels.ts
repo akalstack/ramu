@@ -60,7 +60,7 @@ export type HostPushChannel = (typeof HOST_PUSH_CHANNELS)[number]
 export const STREAMING_KINDS: readonly string[] = ['text', 'thinking', 'tool-use', 'tool-result', 'turn-diff']
 
 /**
- * Push channels about this window or this machine: visibility and checkpoints, menus, pairing and prompt links, app updates (one
+ * Push channels about this window or this machine: visibility and checkpoints, menus, pairing, prompt and plugin links, app updates (one
  * per machine), notifications the main process raises for a window, the host list, and device-wide UI state.
  */
 export const WINDOW_PUSH_CHANNELS = [
@@ -68,6 +68,7 @@ export const WINDOW_PUSH_CHANNELS = [
   'navigate:history',
   'pair:link',
   'prompt:link',
+  'plugin:link',
   'updates:changed',
   'notify:inapp',
   'notify:open',

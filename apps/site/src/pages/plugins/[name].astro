@@ -1,0 +1,383 @@
+---
+import Icon from '@/components/icon.astro'
+import PluginTile from '@/components/plugins/plugin-tile.astro'
+import TrustBadge from '@/components/plugins/trust-badge.astro'
+import { LinkButton } from '@/components/site-button'
+import Layout from '@/layouts/plugins.astro'
+import { CATEGORY_LABEL, displayName, loadPlugins, type SitePlugin } from '@/lib/plugins'
+import { pluginLink } from '../../../../../packages/shared/src/pluginLink.ts'
+import { TRUST_LABEL } from '../../../../../packages/shared/src/plugins.ts'
+
+export async function getStaticPaths() {
+  return (await loadPlugins()).map((plugin) => ({ params: { name: plugin.name }, props: { plugin } }))
+}
+
+const { plugin } = Astro.props as { plugin: SitePlugin }
+const updated = plugin.updated
+  ? new Date(plugin.updated).toLocaleDateString('en', { year: 'numeric', month: 'long', day: 'numeric' })
+  : null
+const host = (url: string) => {
+  try {
+    return new URL(url).host.replace(/^www\./, '')
+  } catch {
+    return url
+  }
+}
+/** A version range as words: ">=1.1.0" reads "Ramu 1.1.0 or newer". */
+const needs = (range: string) => {
+  const atLeast = /^>=\s*([\w.-]+)$/.exec(range.trim())
+  return atLeast ? `Ramu ${atLeast[1]} or newer` : `Ramu ${range}`
+}
+// The newest CHANGELOG.md section: its heading names the version, and the rest reads as lines and bullets.
+const changeLines = plugin.changes.split('\n').slice(1).map((line) => line.trim()).filter(Boolean)
+const changeVersion = /^#+\s*(.+)$/.exec(plugin.changes.split('\n')[0] ?? '')?.[1] ?? null
+const permissionCount = plugin.network.length + plugin.commands.length + plugin.secrets.length
+const nothingAdded =
+  !plugin.connectors.length &&
+  !plugin.skillCount &&
+  !plugin.mcpServers.length &&
+  !plugin.cli &&
+  !plugin.deliverTargets.length &&
+  !plugin.routines.length
+---
+
+<Layout title={`${plugin.title} plugin`} description={plugin.description}>
+  <section class="plugin-page">
+    <a class="plugin-back" href="/plugins"><Icon name="back" size={15} /> All plugins</a>
+
+    <header class="plugin-head">
+      <PluginTile name={plugin.name} size={64} />
+      <div class="plugin-head-text">
+        <div class="plugin-head-title">
+          <h1>{plugin.title}</h1>
+          <TrustBadge trust={plugin.trust} />
+        </div>
+        <p class="plugin-head-desc">{plugin.description}</p>
+        <p class="plugin-head-meta">
+          <code>{plugin.name}</code>
+          {plugin.author && <span>by {plugin.author}</span>}
+          <span>{CATEGORY_LABEL[plugin.category]}</span>
+        </p>
+      </div>
+    </header>
+
+    <div class="plugin-open">
+      {
+        plugin.refusal ? (
+          <p class="plugin-refusal">
+            <Icon name="alert" size={16} /> Ramu won't install this yet: {plugin.refusal}
+          </p>
+        ) : (
+          <>
+            <div class="hero-actions">
+              <LinkButton tone="primary" href={pluginLink(plugin.name)}>
+                Open in Ramu
+              </LinkButton>
+              <LinkButton href="/#download">Get Ramu</LinkButton>
+            </div>
+            <p class="plugin-open-note">
+              Opens <strong>Customize → Browse</strong> in Ramu on this plugin. Ramu shows everything below and asks
+              before anything installs.
+            </p>
+          </>
+        )
+      }
+    </div>
+
+    <div class="plugin-body">
+      <div class="plugin-main">
+        <h2>What it adds</h2>
+        {nothingAdded && <p class="plugin-quiet">The index doesn't say what this plugin adds yet.</p>}
+        {
+          !plugin.detailed && !nothingAdded && (
+            <p class="plugin-quiet">From the index's summary; Ramu reads the plugin's own files when you open it.</p>
+          )
+        }
+        <div class="plugin-parts">
+          {
+            plugin.connectors.length > 0 && (
+              <div class="plugin-part">
+                <h3>
+                  <Icon name="plug" size={16} /> {plugin.connectors.length === 1 ? 'Connector' : 'Connectors'}
+                </h3>
+                <ul>
+                  {plugin.connectors.map((connector) => (
+                    <li>
+                      <span class="part-name">{connector.label}</span>
+                      {connector.description && <span class="part-desc">{connector.description}</span>}
+                      {connector.key && (
+                        <span class="part-desc">
+                          Signs in with {connector.keyPage ? <a href={connector.keyPage}>{connector.key}</a> : connector.key}
+                          , kept on your host.
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )
+          }
+          {
+            plugin.skillCount > 0 && (
+              <div class="plugin-part">
+                <h3>
+                  <Icon name="book" size={16} /> {plugin.skillCount === 1 ? 'Skill' : `${plugin.skillCount} skills`}
+                </h3>
+                {plugin.skills.length > 0 && (
+                  <ul>
+                    {plugin.skills.map((skill) => (
+                      <li>
+                        <span class="part-name">{displayName(skill.name)}</span>
+                        {skill.description && <span class="part-desc">{skill.description}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )
+          }
+          {
+            plugin.mcpServers.length > 0 && (
+              <div class="plugin-part">
+                <h3>
+                  <Icon name="server" size={16} /> MCP servers it starts or calls
+                </h3>
+                <ul>
+                  {plugin.mcpServers.map((server) => (
+                    <li>
+                      <span class="part-name">{server.name}</span>
+                      {server.detail && <code class="part-code">{server.detail}</code>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )
+          }
+          {
+            plugin.cli && (
+              <div class="plugin-part">
+                <h3>
+                  <Icon name="terminal" size={16} /> Command-line tool
+                </h3>
+                <ul>
+                  <li>
+                    <span class="part-name">
+                      {plugin.cli.binaries.map((binary, index) => (
+                        <>
+                          {index > 0 && ' or '}
+                          <code>{binary}</code>
+                        </>
+                      ))}
+                    </span>
+                    <span class="part-desc">
+                      Agents run it through Ramu{plugin.cli.npx && <>, with <code>npx {plugin.cli.npx}</code> when it isn't installed</>}.
+                      {plugin.detailed && ' Anything not listed under permissions asks first.'}
+                    </span>
+                  </li>
+                </ul>
+              </div>
+            )
+          }
+          {
+            plugin.deliverTargets.length > 0 && (
+              <div class="plugin-part">
+                <h3>
+                  <Icon name="rocket" size={16} /> {plugin.deliverTargets.length === 1 ? 'Deploy target' : 'Deploy targets'}
+                </h3>
+                <ul>
+                  {plugin.deliverTargets.map((target) => (
+                    <li>
+                      <span class="part-name">{target.label}</span>
+                      {target.envs.length > 0 && (
+                        <span class="part-tags">
+                          {target.envs.map((env) => (
+                            <span>{env}</span>
+                          ))}
+                        </span>
+                      )}
+                      <span class="part-desc">
+                        Takes a landed commit live after Deliver, with a health check and rollback.
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )
+          }
+          {
+            plugin.routines.length > 0 && (
+              <div class="plugin-part">
+                <h3>
+                  <Icon name="clock" size={16} /> {plugin.routines.length === 1 ? 'Routine template' : 'Routine templates'}
+                </h3>
+                <ul>
+                  {plugin.routines.map((routine) => (
+                    <li>
+                      <span class="part-name">{routine.name}</span>
+                      {(routine.schedule || routine.readOnly) && (
+                        <span class="part-tags">
+                          {routine.schedule && <span>{routine.schedule}</span>}
+                          {routine.readOnly && <span>Read-only</span>}
+                        </span>
+                      )}
+                      {routine.description && <span class="part-desc">{routine.description}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )
+          }
+        </div>
+
+        {
+          plugin.detailed && (
+            <>
+              <h2>Permissions</h2>
+              <p class="plugin-quiet">
+                What Ramu's permission screen lists before you install, and again before any update that asks for more.
+                The tools it adds still ask before they run until you let them.
+              </p>
+              {permissionCount === 0 ? (
+                <p class="plugin-quiet">It reaches no network domain, runs no command without asking and stores no secret.</p>
+              ) : (
+                <div class="plugin-parts">
+                  {plugin.network.length > 0 && (
+                    <div class="plugin-part">
+                      <h3>
+                        <Icon name="globe" size={16} /> Network domains
+                      </h3>
+                      <p class="part-chips">
+                        {plugin.network.map((domain) => (
+                          <code>{domain}</code>
+                        ))}
+                      </p>
+                    </div>
+                  )}
+                  {plugin.commands.length > 0 && (
+                    <div class="plugin-part">
+                      <h3>
+                        <Icon name="terminal" size={16} /> Commands it runs without asking
+                      </h3>
+                      <p class="part-chips">
+                        {plugin.commands.map((command) => (
+                          <code>{command}</code>
+                        ))}
+                      </p>
+                    </div>
+                  )}
+                  {plugin.secrets.length > 0 && (
+                    <div class="plugin-part">
+                      <h3>
+                        <Icon name="key" size={16} /> Secrets it stores
+                      </h3>
+                      <ul>
+                        {plugin.secrets.map((secret) => (
+                          <li>
+                            <span class="part-name">{secret}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <p class="part-desc">
+                        Kept in your host's credential store. You add keys on the connector yourself, never through an
+                        agent.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
+          )
+        }
+
+        {
+          changeLines.length > 0 && (
+            <>
+              <h2>{changeVersion ? `What's new in ${changeVersion}` : "What's new"}</h2>
+              <div class="plugin-changes">
+                {changeLines.map((line) =>
+                  /^[-*]\s/.test(line) ? <p class="change-item">{line.replace(/^[-*]\s+/, '')}</p> : <p>{line}</p>,
+                )}
+              </div>
+            </>
+          )
+        }
+      </div>
+
+      <aside class="plugin-side" aria-label="About this plugin">
+        <dl>
+          <div>
+            <dt>Trust</dt>
+            <dd>
+              <TrustBadge trust={plugin.trust} />
+              <span class="side-help">{TRUST_LABEL[plugin.trust].help}</span>
+            </dd>
+          </div>
+          {
+            plugin.version && (
+              <div>
+                <dt>Version</dt>
+                <dd>{plugin.version}</dd>
+              </div>
+            )
+          }
+          {
+            updated && (
+              <div>
+                <dt>Updated</dt>
+                <dd>
+                  <time datetime={plugin.updated}>{updated}</time>
+                </dd>
+              </div>
+            )
+          }
+          <div>
+            <dt>Category</dt>
+            <dd>
+              <a href={`/plugins?category=${plugin.category}`}>{CATEGORY_LABEL[plugin.category]}</a>
+            </dd>
+          </div>
+          {
+            plugin.license && (
+              <div>
+                <dt>License</dt>
+                <dd>{plugin.license}</dd>
+              </div>
+            )
+          }
+          {
+            plugin.requires && (
+              <div>
+                <dt>Needs</dt>
+                <dd>{needs(plugin.requires)}</dd>
+              </div>
+            )
+          }
+          {
+            plugin.signals.length > 0 && (
+              <div>
+                <dt>Suggested when a project has</dt>
+                <dd class="part-chips">
+                  {plugin.signals.map((signal) => (
+                    <code>{signal}</code>
+                  ))}
+                </dd>
+              </div>
+            )
+          }
+        </dl>
+        <div class="side-links">
+          {
+            plugin.homepage && (
+              <a href={plugin.homepage}>
+                <Icon name="external" size={14} /> {host(plugin.homepage)}
+              </a>
+            )
+          }
+          <a href={plugin.source}>
+            <Icon name="code" size={14} /> Source
+          </a>
+        </div>
+      </aside>
+    </div>
+  </section>
+</Layout>

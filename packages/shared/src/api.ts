@@ -2762,6 +2762,8 @@ export type PushEvents = {
   'pair:link': { link: string }
   /** A `ramu://new` link was opened, already bounded and cleaned; it fills New thread and never sends. */
   'prompt:link': import('./promptLink').PromptLink
+  /** A `ramu://plugin/<name>` link was opened; the name is already checked. It opens Browse and never installs. */
+  'plugin:link': { name: string }
   /** The live view window closed. */
   'live:closed': Record<string, never>
   /** The live view window asked to open its thread here. */

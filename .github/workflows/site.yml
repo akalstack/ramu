@@ -37,6 +37,8 @@ jobs:
       - name: Deploy getramu.dev
         if: env.DEPLOY_SITE == 'true'
         env:
+          # /plugins reads the plugin index from GitHub at build time; the token lifts the API's rate limit.
+          GITHUB_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm --filter @ramu/site run deploy
