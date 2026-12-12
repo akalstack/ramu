@@ -233,7 +233,7 @@ export const registerSettingsHandlers: RegisterHandlers = ({
         )
         for (const edit of edits) {
           const match =
-            /^providerBinaries\.([^.]+)\.(accountId|accounts|accountOrder|defaultAccountEnabled|defaultAccountRemoved)$/.exec(
+            /^providerBinaries\.([^.]+)\.(accountId|accounts|accountOrder|defaultAccountEnabled|defaultAccountRemoved|defaultAccountName)$/.exec(
               edit.path,
             )
           if (!match) continue

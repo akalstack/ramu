@@ -19,7 +19,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { KeyRound, LogIn, Pencil, Trash2 } from '@/icons'
 import { useState } from 'react'
-import { planName, type ProviderStatus } from '@ramu/shared/providers/providers'
+import { ACCOUNT_NAME_MAX, planName, type ProviderStatus } from '@ramu/shared/providers/providers'
 import type { AgentProvider } from '@ramu/shared/types'
 import { accountKey } from '@ramu/shared/identities'
 import type { McpConnectorAccountReadiness } from '@ramu/shared/mcp'
@@ -31,8 +31,11 @@ import { timeAgo } from '../Menu'
 import { readinessLine, readinessTone } from './mcpReadinessView'
 import { AccountIdentityPicker } from './AccountIdentity'
 
-/** `name` is what is shown (a label, the sign-in email, or a generic name); `label` is only a label the person gave. */
-export type LoginRow = { id: string; name: string; label?: string; enabled?: boolean }
+/**
+ * `name` is what is shown (a label, the sign-in email, or a generic name); `label` is only a label the person gave, and
+ * `unnamed` what the login is called without one.
+ */
+export type LoginRow = { id: string; name: string; label?: string; unnamed?: string; enabled?: boolean }
 
 export function ProviderLoginRow({
   provider,
@@ -131,9 +134,12 @@ export function ProviderLoginRow({
           <Input
             autoFocus
             aria-label={t('Account name')}
-            placeholder={row.name}
+            placeholder={row.unnamed ?? row.name}
+            title={t(
+              'Only how Ramu shows this account; its sign-in stays the same. Leave it empty to use the default name.',
+            )}
             defaultValue={row.label ?? ''}
-            maxLength={80}
+            maxLength={ACCOUNT_NAME_MAX}
             onBlur={(event) => finishRename(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter') event.currentTarget.blur()
@@ -146,18 +152,16 @@ export function ProviderLoginRow({
         ) : (
           <span className="flex items-center gap-1 min-w-0">
             <span className="truncate">{row.name}</span>
-            {row.id !== 'default' && (
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                className="size-5 flex-none"
-                aria-label={t('Rename {0}', { '0': row.name })}
-                title={t('Rename')}
-                onClick={() => setRenaming(true)}
-              >
-                <Pencil size={12} />
-              </Button>
-            )}
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="size-5 flex-none"
+              aria-label={t('Rename {0}', { '0': row.name })}
+              title={t('Rename…')}
+              onClick={() => setRenaming(true)}
+            >
+              <Pencil size={12} />
+            </Button>
           </span>
         )}
         {/* One status line: sign-in, then MCP readiness, with their actions trailing instead of on lines of their own. */}

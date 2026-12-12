@@ -502,7 +502,7 @@ function Usage({ computer }: { computer: string }) {
 /** What the desktop edits that the phone leaves to it, so a missing row is explained rather than puzzling. */
 const desktopOnly: Partial<Record<SettingsSection, string>> = {
   browser: 'Creating, importing and clearing browser profiles, and downloads, are managed in Ramu on the host.',
-  account: 'Executable paths are set in Ramu on the host.',
+  providers: 'Executable paths are set in Ramu on the host.',
   memory: 'Installing and editing skills, and their model choices, are managed in Ramu on the host.',
   'chat-apps': 'Link Telegram, Discord, Slack or WhatsApp in Settings on the host.',
 }
@@ -510,6 +510,7 @@ const desktopOnly: Partial<Record<SettingsSection, string>> = {
 /** Sections that draw panels of their own beside the host's plain settings (skills and rules, memories, connectors…). */
 const SECTION_PANELS = new Set<string>([
   'account',
+  'providers',
   'threads',
   'git',
   'agent-setup',
@@ -568,7 +569,10 @@ export default function SettingsSectionPage() {
           />
         ) : null}
         {id === 'account' ? (
-          <ProviderCompatibility key={`ProviderCompatibility:${selected}`} hostId={selected} locked={locked} />
+          <ProviderCompatibility key={`ProviderLogins:${selected}`} hostId={selected} locked={locked} view="accounts" />
+        ) : null}
+        {id === 'providers' ? (
+          <ProviderCompatibility key={`Providers:${selected}`} hostId={selected} locked={locked} view="providers" />
         ) : null}
         {id === 'account' ? <Usage computer={selected} /> : null}
         {id === 'threads' ? <BusyBehavior key={`BusyBehavior:${selected}`} host={host} locked={locked} /> : null}

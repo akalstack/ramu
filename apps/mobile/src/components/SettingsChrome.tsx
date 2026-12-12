@@ -18,6 +18,7 @@ import {
   Palette,
   UsersRound,
   CircleUserRound,
+  Cpu,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -54,6 +55,7 @@ const icons: Record<SettingsSection, LucideIcon> = {
   routines: CalendarClock,
   identities: UsersRound,
   account: CircleUserRound,
+  providers: Cpu,
   accounts: CircleUserRound,
   workflows: Sparkles,
   memory: Brain,
@@ -119,7 +121,8 @@ function PageScope({ section, onChoose }: { section?: SettingsSection; onChoose:
   const { c } = useTheme()
   const { computers, selected } = useStore()
   const scope = section
-    ? (SECTION_SCOPES[(section === 'account' ? 'accounts' : section) as SettingsMenuId] ?? 'everywhere')
+    ? (SECTION_SCOPES[(section === 'account' || section === 'providers' ? 'accounts' : section) as SettingsMenuId] ??
+      'everywhere')
     : 'host'
   const name = computers.find((computer) => computer.id === selected)?.name ?? say('This host')
   const label = scope === 'device' ? say('This phone') : scopeLabel(scope, name, say)

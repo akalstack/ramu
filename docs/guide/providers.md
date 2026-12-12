@@ -34,6 +34,8 @@ Release and retirement dates come from the public [models.dev](https://models.de
 
 Each provider can hold several logins. The first enabled one in **Settings → Accounts** is used for new threads.
 
+A login shows by its sign-in email, or as Main login or Login 2 where there is none. **Rename…** on its row gives it a name of your own, such as Work or Personal; clearing the name brings the default back. The name is only how Ramu shows the login, and its sign-in stays the same. With account names hidden (the eye button, or **Show account names** off), emails are masked and the names you gave still show. On the phone, logins are under **Settings → Accounts** and the providers themselves, with their switches and updates, under **Settings → Providers**.
+
 When a thread hits a limit, Ramu moves it on its own only to a login that uses an API key, then to the next model in your fallback list. It never switches to another subscription login by itself: plan limits are for one person's use, and stacking subscriptions to get around them can break the provider's terms. You can still pick any login yourself. When the original login has room again, the thread switches back. A provider or login turned off is never used.
 
 At 80% of a limit, a chip above the message box says so. To switch login, open the model menu under the message box: the **Account** row shows each login's label and how much room it has, and the thread moves over with its conversation.

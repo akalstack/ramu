@@ -1,5 +1,6 @@
 import type { AgentProvider } from '../types'
 import {
+  accountCustomName,
   accountName,
   maskEmail,
   providerAccountRows,
@@ -13,6 +14,7 @@ import {
  *
  * - `mention`: a small inline mention (a transcript notice, the thread's details, a notification). It follows only the
  *   global "Show account names" setting and has no toggle of its own; hidden, it says nothing beyond the provider.
+ *   A name the person gave a login is the exception everywhere: they chose it, so it shows hidden or not.
  * - `usage`, `picker`: the Usage panel and the model & account picker, where the logins are the content. Each has its
  *   own eye toggle; hidden, a login keeps only its place ("Main login", "Login 2") so the rows still tell apart.
  * - `accounts`: Settings › Accounts, where logins are managed. Always named; hidden, emails are masked.
@@ -21,7 +23,7 @@ export type AccountPlace = 'mention' | 'usage' | 'picker' | 'accounts'
 
 /** The global setting's help, an English copy key, the same in both apps' Settings and in search. */
 export const SHOW_ACCOUNT_NAMES_HELP =
-  'Names provider logins by their label or email wherever a provider has more than one. Turn off before sharing your screen. Usage, Accounts and the model picker each have an eye button to change just that place.'
+  'Names provider logins by their email wherever a provider has more than one. Turn off before sharing your screen: emails are hidden, and a name you gave a login still shows. Usage, Accounts and the model picker each have an eye button to change just that place.'
 
 /** The places with an eye toggle of their own, remembered per place on each device. */
 export const ACCOUNT_TOGGLE_PLACES = ['usage', 'picker', 'accounts'] as const satisfies readonly AccountPlace[]
@@ -60,9 +62,9 @@ export function accountLabel({
   const id = accountId || 'default'
   if (place === 'accounts') return accountName(config, provider, id, login, say, shown)
   if (!severalLogins(config, provider)) return null
-  if (shown) return accountName(config, provider, id, login, say)
+  if (shown || accountCustomName(config, provider, id)) return accountName(config, provider, id, login, say, shown)
   if (place === 'mention') return null
-  // Only the login's place in the list: neither the label nor the email says whose it is.
+  // Only the login's place in the list: the email would say whose it is.
   const number = (config?.[provider]?.accounts ?? []).findIndex((account) => account.id === id) + 2
   return unnamedLogin(id === 'default' ? { fallback: 'default' } : { fallback: 'numbered', number }, say, login?.apiKey)
 }
