@@ -79,7 +79,8 @@ import {
 } from '@ramu/shared/startedThreads'
 import { threadLifecycle, type LifecycleState, type ThreadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { routeProject } from '../workspace/projectRouter'
-import { continuationFacts, git, status as gitStatus } from '../workspace/git'
+import { commitBranchInfo, continuationFacts, git, status as gitStatus } from '../workspace/git'
+import { ownCheckoutFacts } from './checkoutWork'
 import { unpackCheckpoint } from '../workspace/checkpointRefs'
 import { redactSecrets } from '@ramu/shared/secrets'
 import { MID_WORK, NOT_STARTED, soundsMidWork, threadOutcome, type ThreadOutcome } from './threadOutcome'
@@ -6890,6 +6891,26 @@ With continue (the default), a thread with no project moves into this project wh
    */
   private async delivery(taskId: string): Promise<Delivery> {
     const place = this.threadPlace(taskId)
+    const shared = this.ownCheckout(taskId)
+    if (shared?.mode === 'current') {
+      // The checkout's head is whatever the person or another thread has out now; the thread's own commits say more.
+      const defaultBranch = await commitBranchInfo(shared.cwd)
+        .then((info) => info.defaultBranch)
+        .catch(() => null)
+      const own = await ownCheckoutFacts(this.workspace, taskId, shared, defaultBranch).catch(() => null)
+      const ramuLanded = own?.count ? this.deliveries?.landedOn(taskId) : null
+      const branch = 'branch' in place && place.branch ? { branch: place.branch } : {}
+      if (!own) return branch
+      if (!own.count) return { ...branch, delivery: 'none' }
+      const landed = own.landed ?? (ramuLanded ? `origin/${ramuLanded.branch}` : undefined)
+      return {
+        ...branch,
+        ...(own.commit ? { commit: own.commit } : {}),
+        ...(own.pushed !== undefined ? { pushed: own.pushed } : {}),
+        ...(landed ? { landed } : {}),
+        delivery: landed ? 'landed' : own.pushed ? 'pushed' : 'local',
+      }
+    }
     const facts = await this.checkoutFacts(taskId)
     const own = facts.head ? await this.ownCommits(taskId) : null
     const landed = facts.head && own !== 0 ? await this.landedOn(taskId) : null
