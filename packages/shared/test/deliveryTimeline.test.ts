@@ -140,7 +140,7 @@ describe('deliveryLines', () => {
       at: 1,
     }
     const running = deliveryLines([landed, { step: 'main-ci', state: 'running', url: 'https://ci/1', at: 2 }])
-    expect(running[0]!.detail).toContain('CI runs the full suite on main now')
+    expect(running[0]!.note).toContain('CI runs the full suite on main now')
     expect(read(running.at(-1)!)).toEqual(['CI is running the full suite on main', undefined, 'live'])
     const failed = deliveryLines([
       landed,

@@ -81,13 +81,14 @@ function savedWrap(): boolean {
  * The files a pull request changes, as its service fetches them; shared by the tab and its count. Read once and kept:
  * the diff being reviewed is never swapped behind the person, and newer commits are offered by `useNewCommits`.
  */
-export function usePullRequestFiles(taskId: string, repoId: string, url: string) {
+export function usePullRequestFiles(taskId: string, repoId: string, url: string, enabled = true) {
   const host = useHost()
   const call = queryInvokerFor(host.id)
   return useQuery({
     queryKey: ipcQueryKeyOn(host.id, 'forge.pullRequestFiles', taskId, repoId, url),
     queryFn: () => call('forge.pullRequestFiles', taskId, repoId, url),
     staleTime: Infinity,
+    enabled,
   })
 }
 
@@ -502,11 +503,20 @@ export function PullRequestFiles({
   writeThread,
   commits,
   focus,
+  given,
+  foldedAtFirst,
 }: {
   taskId: string
   repoId: string
   url: string
   service: ForgeService
+  /**
+   * Files to show instead of the pull request's, such as what would land on main: the same list, search, tree, viewed
+   * ticks and lazy diffs, with `url` keeping their ticks apart.
+   */
+  given?: { files: PullRequestFile[]; more: boolean }
+  /** Files that start folded however few there are, such as generated files and lockfiles. */
+  foldedAtFirst?: (file: PullRequestFile) => boolean
   /** Newer commits than the diff shows, offered in the toolbar. */
   commits: NewCommits
   /** A file (and line on its new side) to open and scroll to, such as a review guide's stop; each `key` once. */
@@ -519,7 +529,7 @@ export function PullRequestFiles({
   pending: PendingComment[]
   setPending: React.Dispatch<React.SetStateAction<PendingComment[]>>
 }) {
-  const files = usePullRequestFiles(taskId, repoId, url)
+  const files = usePullRequestFiles(taskId, repoId, url, !given)
   const [closed, setClosed] = useState<Set<string> | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [wrap, setWrap] = useState(savedWrap)
@@ -532,7 +542,7 @@ export function PullRequestFiles({
   const [query, setQuery] = useState('')
   // Files ticked as read, kept on this device as the Changes tab keeps its own; a file that changed is unticked.
   const { viewedFiles, markViewed } = useViewedFiles(`pull-request:${url}`)
-  const data = files.data
+  const data = given ?? files.data
   const focusKey = focus?.key
   useEffect(() => {
     if (!focus || !data?.files.some((file) => file.path === focus.path)) return
@@ -587,8 +597,8 @@ export function PullRequestFiles({
       setError(errorText(e))
     })
   }
-  if (files.isPending) return <p className="m-0 text-caption text-muted-foreground">{t('Loading files…')}</p>
-  if (files.isError) return <p className="m-0 text-caption text-bad">{errorText(files.error)}</p>
+  if (!given && files.isPending) return <p className="m-0 text-caption text-muted-foreground">{t('Loading files…')}</p>
+  if (!given && files.isError) return <p className="m-0 text-caption text-bad">{errorText(files.error)}</p>
   if (!data?.files.length)
     return <p className="m-0 text-caption text-muted-foreground">{t('No changed files to show.')}</p>
   const added = data.files.reduce((sum, file) => sum + file.additions, 0)
@@ -603,7 +613,8 @@ export function PullRequestFiles({
   )
   const activeFile = list[activeIndex]
   // While searching, matching files open so the marked lines show without another click.
-  const startsClosed = (index: number) => !oneAtATime && !query.trim() && index >= OPEN_AT_FIRST
+  const startsClosed = (index: number) =>
+    !oneAtATime && !query.trim() && (index >= OPEN_AT_FIRST || !!foldedAtFirst?.(list[index]!))
   const isClosed = (path: string, index: number) => (closed ? closed.has(path) : startsClosed(index))
   const toggle = (path: string, index: number) =>
     setClosed((current) => {

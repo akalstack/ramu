@@ -195,8 +195,11 @@ export function PullRequestFilesList({
   onReveal,
   isViewed,
   onViewed,
+  foldedAtFirst,
 }: {
   files: PullRequestFile[]
+  /** Files that start folded however few there are, such as generated files and lockfiles. */
+  foldedAtFirst?: (file: PullRequestFile) => boolean
   /** With both, each file has a Viewed tick: the account's own on the service (GitHub). */
   isViewed?: (file: PullRequestFile) => boolean
   onViewed?: (file: PullRequestFile, viewed: boolean) => void
@@ -227,7 +230,15 @@ export function PullRequestFilesList({
   const [jumping, setJumping] = useState(false)
   // Diffs draw only for open files; a large change starts with every file folded.
   const [open, setOpen] = useState<Set<string>>(
-    () => new Set(large ? [] : files.slice(0, OPEN_AT_FIRST).map((file) => file.path)),
+    () =>
+      new Set(
+        large
+          ? []
+          : files
+              .slice(0, OPEN_AT_FIRST)
+              .filter((file) => !foldedAtFirst?.(file))
+              .map((file) => file.path),
+      ),
   )
   const allOpen = files.every((file) => open.has(file.path))
   const [target, setTarget] = useState<{ path: string; key: number } | null>(null)

@@ -4,7 +4,7 @@ import type { Chat } from '../runtime/types'
 import { Pill } from './ui'
 
 /** The phone's tone for each chip tone, so a step drawn beside the chip reads in its colour. */
-export const LIFECYCLE_TONE: Record<LifecycleTone, 'accent' | 'need' | 'text2' | 'ok' | 'bad'> = {
+const LIFECYCLE_TONE: Record<LifecycleTone, 'accent' | 'need' | 'text2' | 'ok' | 'bad'> = {
   running: 'accent',
   person: 'need',
   quiet: 'text2',

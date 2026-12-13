@@ -153,14 +153,14 @@ export function AgentHeader({
       disabled: readOnly || continuing,
       label: (
         <>
-          <GitFork size={13} /> {translate('Continue in new thread')}
+          <GitFork size={13} /> {chat ? translate('Continue in new chat') : translate('Continue in new thread')}
         </>
       ),
       onSelect: onContinue,
     },
     // One entry however many hosts there are: the best match for the latest request, with the others to pick from in
-    // the dialog it opens.
-    ...otherHosts.slice(0, 1).map(({ host: computer, suggested, low }) => ({
+    // the dialog it opens. A chat stays on its host: there it would arrive as a thread, not a chat.
+    ...otherHosts.slice(0, chat ? 0 : 1).map(({ host: computer, suggested, low }) => ({
       key: `continue:${computer.id}`,
       disabled: readOnly,
       label: (
@@ -196,7 +196,9 @@ export function AgentHeader({
         : translate('Aside')
   const agentsLabel = agentsRunning
     ? translate('Agents, {0} running', { 0: agentsRunning })
-    : translate('Agents, {0} in this thread', { 0: agentCount })
+    : chat
+      ? translate('Agents, {0} in this chat', { 0: agentCount })
+      : translate('Agents, {0} in this thread', { 0: agentCount })
   // Narrow, Aside and the agents panel move into More; what waits on the person stays in the row: the
   // questions, and an aside with an answer not yet read. The composer tray still shows agents at work.
   const asideInRow = !compact || asideMark === 'unread'
@@ -271,7 +273,7 @@ export function AgentHeader({
           )}
           aria-pressed={asideOpen}
           aria-label={asideLabel}
-          title={`${translate('Side questions about this thread')} (${formatKeys('mod+shift+a')})`}
+          title={`${chat ? translate('Side questions about this chat') : translate('Side questions about this thread')} (${formatKeys('mod+shift+a')})`}
           onClick={onToggleAside}
         >
           <MessageCircleDashed size={14} />
@@ -289,7 +291,7 @@ export function AgentHeader({
           className={`${agentsRunning ? GHOST_TEXT_BUTTON_CLASS : ICON_BUTTON_CLASS} agents-chip tabular-nums aria-pressed:bg-hover aria-pressed:text-foreground`}
           aria-pressed={agentsOpen}
           aria-label={agentsLabel}
-          title={`${translate('All agents in this thread')} (${formatKeys('mod+alt+a')})`}
+          title={`${chat ? translate('All agents in this chat') : translate('All agents in this thread')} (${formatKeys('mod+alt+a')})`}
           onClick={onToggleAgents}
         >
           <Bot size={14} />

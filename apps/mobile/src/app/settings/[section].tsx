@@ -21,6 +21,7 @@ import { counts, useStore, type Language } from '../../runtime/store'
 import { sectionById, settingsHref, settingsRouteFor, type SettingsSection } from '../../runtime/settingsModel'
 import { useHostSettings } from '../../runtime/useHostSettings'
 import { usePageHost } from '../../runtime/settingsPageHost'
+import { formatWhen } from '../../runtime/routineModel'
 import { translate } from '@ramu/shared/i18n'
 import { catalogEntryFor } from '@ramu/shared/settingsCatalog'
 import { BUSY_MODE_DEVICE_KEY, readBusyMode, type BusyMode } from '../../runtime/busyMode'
@@ -114,7 +115,7 @@ function AppearancePage() {
           onChange={(value) => setDraft(OPEN_ON_KEY, value === 'last' ? 'last' : '')}
           options={[
             { value: 'last', label: say('Where you left off') },
-            { value: 'threads', label: say('Threads') },
+            { value: 'threads', label: say('Work') },
           ]}
         />
         <Divider inset={space.l} />
@@ -581,7 +582,13 @@ export default function SettingsSectionPage() {
         ) : null}
         {pageHost && name ? (
           <View style={{ paddingBottom: space.s }}>
-            <Hint>{translate(language, 'Changes apply only to {0}.', { 0: name })}</Hint>
+            <Hint>
+              {host.lastKnown
+                ? translate(language, 'Last known values, from {0}', {
+                    0: formatWhen(host.lastKnown.at, undefined, language),
+                  })
+                : translate(language, 'Changes apply only to {0}.', { 0: name })}
+            </Hint>
           </View>
         ) : null}
         {id === 'appearance' ? <AppearancePage /> : null}

@@ -112,11 +112,26 @@ export const deliverConfigSchema = z
       )
       .meta({ default: 'pr' }),
     checks: z
-      .array(command())
+      .array(
+        z.union([
+          command(),
+          z
+            .object({
+              run: command().describe('The command.'),
+              label: z
+                .string()
+                .trim()
+                .min(1)
+                .max(60)
+                .describe('How the delivery card names this check, such as `Desktop smoke test`.'),
+            })
+            .strict(),
+        ]),
+      )
       .max(10)
       .optional()
       .describe(
-        'The full suite the repository’s lander runs once per batch before main moves; the stack’s test and build when absent.',
+        'The full suite the repository’s lander runs once per batch before main moves; the stack’s test and build when absent. Each is a command, or `{ "run", "label" }` to name it on the delivery card.',
       ),
     generated: z
       .array(
@@ -162,6 +177,14 @@ export const deliverConfigSchema = z
     'How **Deliver** carries a thread’s work. Read from the default branch, never a thread’s copy, since Ramu runs these commands itself.',
   )
 export type DeliverConfig = z.infer<typeof deliverConfigSchema>
+
+/** The commands of `deliver.checks`, in order, without their labels. */
+export const deliverCheckCommands = (deliver: Pick<DeliverConfig, 'checks'>): string[] | undefined =>
+  deliver.checks?.map((check) => (typeof check === 'string' ? check : check.run))
+
+/** The labels `deliver.checks` gives its commands, by command. */
+export const deliverCheckLabels = (deliver: Pick<DeliverConfig, 'checks'>): Map<string, string> =>
+  new Map(deliver.checks?.flatMap((check) => (typeof check === 'string' ? [] : [[check.run, check.label] as const])))
 
 /** Repository configuration deliberately excludes credentials, binaries and permission escalation. */
 export const projectConfigSchema = z

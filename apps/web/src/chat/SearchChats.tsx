@@ -218,15 +218,15 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
         showCloseButton={false}
         aria-describedby={undefined}
       >
-        <DialogTitle className="sr-only">{t('Search threads')}</DialogTitle>
+        <DialogTitle className="sr-only">{t('Search chats and threads')}</DialogTitle>
         <div className="chat-search-field p-[10px_10px_6px] flex-none">
           <SearchInput
             autoFocus
             maxLength={200}
-            aria-label={t('Search threads')}
+            aria-label={t('Search chats and threads')}
             aria-controls="chat-search-results"
             aria-activedescendant={results.length ? `chat-search-${selected}` : undefined}
-            placeholder={t('Search thread titles and messages…')}
+            placeholder={t('Search chats, threads and messages…')}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onClear={() => setQuery('')}
@@ -272,7 +272,7 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
         >
           {chats.length > 0 && (
             <div className="chat-search-heading p-[10px_10px_4px] text-muted-foreground text-caption font-medium">
-              {needle ? t('Threads') : t('Recent threads')}
+              {needle ? t('Chats and threads') : t('Recent chats and threads')}
             </div>
           )}
           {chats.map((result, index) => row(result, index))}
@@ -284,7 +284,11 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
           {messages.map((result, index) => row(result, chats.length + index))}
           {!results.length && (
             <p className="chat-search-empty m-0 p-[18px_10px] text-center text-control muted text-muted-foreground">
-              {loading ? t('Searching…') : needle ? t('No threads or messages match.') : t('No threads yet')}
+              {loading
+                ? t('Searching…')
+                : needle
+                  ? t('No chats, threads or messages match.')
+                  : t('No chats or threads yet')}
             </p>
           )}
         </div>

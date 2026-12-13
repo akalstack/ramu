@@ -26,7 +26,7 @@ Sub-agents started together read as one row, such as **3 agents** with how many 
 
 Threads in the same checkout work at the same time. A message waits only for the few seconds an undo or restore rewrites that checkout's files. See [Threads sharing a checkout](working-with-agents.md#threads-sharing-a-checkout) for how each thread keeps its own changes apart.
 
-On the phone, **Settings → Threads** sets the choice for **All devices** (the host's own setting), **All mobile devices** (every phone paired with that host) or **This phone**. The narrowest one set wins, and the page shows where the current value comes from.
+On the phone, **Settings → Chats & threads** sets the choice for **All devices** (the host's own setting), **All mobile devices** (every phone paired with that host) or **This phone**. The narrowest one set wins, and the page shows where the current value comes from.
 
 ## Background commands
 

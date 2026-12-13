@@ -1,15 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
-import { previewSummary, shownDiffLines, type LandingPreview } from '@ramu/shared/landingPreview'
+import { foldedInPreview, previewFiles, previewSummary, type LandingPreview } from '@ramu/shared/landingPreview'
 import { useLoadState } from '../runtime/useLoadState'
 import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
-import { font, radius, space, useTheme } from '../theme'
+import { font, space } from '../theme'
 import { ListSkeleton } from './Skeleton'
+import { PullRequestFilesList } from './PullRequestFilesList'
 import { Sheet, T } from './ui'
-
-/** A phone shows a shorter part of a long diff than the desktop; the file list still names every file. */
-const DIFF_LINES_SHOWN = 600
 
 /**
  * Preview landing on the phone: what would land on main now, the work merged onto current main, with conflicts named.
@@ -70,16 +68,18 @@ export function LandingPreviewSheet({
 
 function RepoPreview({ preview, several }: { preview: LandingPreview; several: boolean }) {
   const say = useSay()
-  const { c } = useTheme()
   const summary = previewSummary(preview)
-  const diff = shownDiffLines(preview.diff, DIFF_LINES_SHOWN)
+  const files = useMemo(() => previewFiles(preview), [preview])
   return (
     <View style={{ gap: space.xs }}>
       <T size={font.control} weight="600">
         {`${several ? `${preview.repo} · ` : ''}${say(summary.files === 1 ? '{0} file' : '{0} files', { 0: summary.files })} · +${summary.added} −${summary.removed}`}
       </T>
-      <T size={font.caption} tone="text3">
-        {say('onto {0} at {1}', { 0: preview.defaultBranch, 1: preview.base.slice(0, 7) })}
+      <T size={font.caption} tone={summary.conflicts ? 'bad' : 'text3'}>
+        {say('against {0} at {1}', { 0: preview.defaultBranch, 1: preview.base.slice(0, 7) })}
+        {summary.conflicts
+          ? ` · ${say(summary.conflicts === 1 ? '1 conflict' : '{0} conflicts', { 0: summary.conflicts })}`
+          : ''}
       </T>
       {preview.threads.map((thread) => (
         <View key={thread.taskId} style={{ gap: 2 }}>
@@ -118,31 +118,18 @@ function RepoPreview({ preview, several }: { preview: LandingPreview; several: b
           {say('{0} is rebuilt as it lands.', { 0: preview.generated.join(', ') })}
         </T>
       ) : null}
-      {preview.files.map((file) => (
-        <T key={file.path} size={font.caption} mono numberOfLines={1}>
-          {file.binary ? `${file.path} · ${say('binary')}` : `${file.path} +${file.added} −${file.removed}`}
+      {files.length ? (
+        <PullRequestFilesList
+          files={files}
+          more={false}
+          threads={[]}
+          foldedAtFirst={(file) => foldedInPreview(file.path, preview.generated)}
+        />
+      ) : null}
+      {preview.truncated ? (
+        <T size={font.caption} tone="text3">
+          {say('The diff is long, so only its first part is shown.')}
         </T>
-      ))}
-      {diff.lines.length ? (
-        <View style={{ backgroundColor: c.fill, borderRadius: radius.s, padding: space.s }}>
-          {diff.lines.map((line, index) => (
-            <T
-              key={index}
-              size={font.caption}
-              mono
-              tone={
-                line.tone === 'add' ? 'ok' : line.tone === 'remove' ? 'bad' : line.tone === 'meta' ? 'text3' : 'text'
-              }
-            >
-              {line.text || ' '}
-            </T>
-          ))}
-          {diff.more || preview.truncated ? (
-            <T size={font.caption} tone="text3">
-              {say('{0} more lines', { 0: diff.more || '…' })}
-            </T>
-          ) : null}
-        </View>
       ) : null}
     </View>
   )

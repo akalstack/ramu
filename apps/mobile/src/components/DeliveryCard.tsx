@@ -3,12 +3,19 @@ import { Alert, Linking, Pressable, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { deliveryAttempts, type DeliveryAttemptView } from '@ramu/shared/chat/deliveryAttempts'
 import {
+  DELIVERY_PHASES,
   DELIVERY_TITLES,
   DEPLOY_TITLES,
   checksStage,
+  deliveryFailure,
   deliveryOutcome,
+  deliveryPhases,
   deployPhase,
+  landedSummary,
+  stepDuration,
+  type DeliveryFailure,
   type DeliveryLine,
+  type DeliveryPhase,
 } from '@ramu/shared/chat/deliveryTimeline'
 import type { DeliveryEntry } from '@ramu/shared/ship'
 import type { DeliveryAction, DeployControl } from '@ramu/shared/ship'
@@ -78,6 +85,21 @@ export function DeliveryCard({
       .catch((error: unknown) => showError(error as string))
       .finally(() => setBusy(false))
   }
+  const phases = deliveryPhases(lines)
+  const summary = outcome === 'landed' ? landedSummary(entries) : null
+  const failure = failed ? deliveryFailure(lines) : null
+  // A delivered card reads as one line until the person opens it, as on the desktop.
+  const [expanded, setExpanded] = useState<boolean | null>(null)
+  const open = expanded ?? !(summary && !summary.failed && deploying !== 'approval')
+  const now = useNow(outcome === 'running')
+  const started = entries.findLast((entry) => entry.step === 'requested' || entry.step === 'retried') ?? entries[0]
+  const elapsed =
+    outcome === 'running' && started
+      ? now - started.at
+      : (summary?.ms ?? (started && entries.length > 1 ? entries.at(-1)!.at - started.at : undefined))
+  const fixing = entries.at(-1)?.step === 'fixing'
+  const controls = !!computerId && !!taskId
+  const tone = failed || deploying === 'failed' || summary?.failed ? 'bad' : outcome === 'landed' ? 'ok' : 'text2'
   return (
     <View
       style={{
@@ -91,94 +113,300 @@ export function DeliveryCard({
       }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <GitMerge size={14} color={failed || deploying === 'failed' ? c.bad : c.text2} />
-        <T size={font.caption} weight="600" tone={failed || deploying === 'failed' ? 'bad' : 'text2'}>
+        {outcome === 'running' ? (
+          <Spinner size={14} color={c.text2} />
+        ) : failed ? (
+          <CircleX size={14} color={c.bad} />
+        ) : (
+          <GitMerge size={14} color={tone === 'bad' ? c.bad : tone === 'ok' ? c.ok : c.text2} />
+        )}
+        <T size={font.caption} weight="600" tone={tone} style={{ flex: 1, minWidth: 0 }} numberOfLines={2}>
           {say(title)}
         </T>
+        {phases.length ? <PhaseDots phases={phases} /> : null}
+        {elapsed !== undefined && elapsed > 0 ? (
+          <T size={font.caption} tone="text3" style={{ fontVariant: ['tabular-nums'] }}>
+            {stepDuration(elapsed)}
+          </T>
+        ) : null}
       </View>
-      {attempts.slice(0, -1).map((attempt, index) => (
-        <EarlierAttempt key={index} attempt={attempt} computerId={computerId} />
-      ))}
-      {latest?.label ? (
-        <T size={font.caption} weight="600" tone="text2">
-          {say(latest.label.label, latest.label.values)}
-        </T>
+      {failure ? <FailureDigest failure={failure} /> : null}
+      {summary ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          accessibilityHint={open ? say('Hide steps') : say('Show steps')}
+          hitSlop={6}
+          onPress={() => {
+            tap()
+            setExpanded(!open)
+          }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 24 }}
+        >
+          <T size={font.caption} tone="text2" style={{ flex: 1, minWidth: 0 }} numberOfLines={2}>
+            {[
+              say(summary.label, summary.values),
+              ...(summary.ms ? [stepDuration(summary.ms)] : []),
+              ...(summary.after ? [say(summary.after.label, summary.after.values)] : []),
+            ].join(' · ')}
+          </T>
+          <Disclosure open={open} size={13} color={c.text2} />
+        </Pressable>
       ) : null}
-      {lines.map((line, index) => (
-        <Step
-          key={index}
-          line={line}
-          computerId={computerId}
-          deploy={
-            line.deploy && computerId && taskId
-              ? {
-                  busy,
-                  canRollBack: index === lastLive,
-                  onDeploy: (control) => act({ action: 'deploy', stage: line.deploy!.stage, do: control }),
-                }
-              : undefined
-          }
-        />
-      ))}
-      {computerId && taskId && checks ? (
+      {open ? (
+        <>
+          {attempts.slice(0, -1).map((attempt, index) => (
+            <EarlierAttempt key={index} attempt={attempt} computerId={computerId} />
+          ))}
+          {latest?.label ? (
+            <T size={font.caption} weight="600" tone="text2">
+              {say(latest.label.label, latest.label.values)}
+            </T>
+          ) : null}
+          {phases.map((phase) => (
+            <PhaseRow key={phase.key} phase={phase} now={now}>
+              {phase.lines.map((line) => {
+                const index = lines.indexOf(line)
+                return (
+                  <Step
+                    key={index}
+                    line={line}
+                    computerId={computerId}
+                    deploy={
+                      line.deploy && controls
+                        ? {
+                            busy,
+                            canRollBack: index === lastLive,
+                            onDeploy: (control) => act({ action: 'deploy', stage: line.deploy!.stage, do: control }),
+                          }
+                        : undefined
+                    }
+                  />
+                )
+              })}
+            </PhaseRow>
+          ))}
+        </>
+      ) : null}
+      {controls && checks ? (
         <ChecksSetup
           stage={checks}
           act={(action) =>
             store
-              .invoke(computerId, 'threads.deliveryAction', taskId, action)
+              .invoke(computerId!, 'threads.deliveryAction', taskId!, action)
               .then(() => {})
               .catch((error: unknown) => showError(error as string))
           }
         />
       ) : null}
-      {computerId && taskId && (outcome === 'failed' || outcome === 'blocked') ? (
-        <View style={{ flexDirection: 'row', gap: space.s, marginTop: space.xs }}>
-          <Button
-            size="sm"
-            icon={Wrench}
-            title={say('Fix with agent')}
-            busy={busy}
-            onPress={() => act({ action: 'fix' })}
-          />
-          <Button
-            size="sm"
-            kind="secondary"
-            icon={RotateCcw}
-            title={say('Retry')}
-            disabled={busy}
-            onPress={() => act({ action: 'retry' })}
-          />
-        </View>
-      ) : null}
-      {computerId && taskId && (outcome === 'running' || failed) ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, marginTop: space.xs }}>
-          {outcome === 'running' && !checks && entries.at(-1)?.step !== 'fixing' ? (
+      {controls && (outcome === 'running' || failed) ? (
+        // The buttons wrap and the review switch takes a line of its own, so nothing passes the card's edge on a narrow
+        // phone or with large text. The first button is the card's main action.
+        <View style={{ gap: space.s, marginTop: space.xs }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s }}>
+            {outcome === 'failed' || outcome === 'blocked' ? (
+              <>
+                <Button
+                  size="sm"
+                  icon={Wrench}
+                  title={say('Fix with agent')}
+                  busy={busy}
+                  onPress={() => act({ action: 'fix' })}
+                />
+                <Button
+                  size="sm"
+                  kind="secondary"
+                  icon={RotateCcw}
+                  title={say('Retry')}
+                  disabled={busy}
+                  onPress={() => act({ action: 'retry' })}
+                />
+              </>
+            ) : null}
+            {outcome === 'running' && !checks && !fixing ? (
+              <Button
+                size="sm"
+                kind="secondary"
+                icon={Square}
+                title={say('Stop')}
+                busy={busy}
+                onPress={() => act({ action: 'stop' })}
+              />
+            ) : null}
             <Button
               size="sm"
-              kind="secondary"
-              icon={Square}
-              title={say('Stop')}
-              busy={busy}
-              onPress={() => act({ action: 'stop' })}
+              kind="ghost"
+              icon={FileDiff}
+              title={say('Preview landing')}
+              onPress={() => setPreviewing(true)}
             />
-          ) : null}
-          <Button
-            size="sm"
-            kind="secondary"
-            icon={FileDiff}
-            title={say('Preview landing')}
-            onPress={() => setPreviewing(true)}
-          />
-          {projectId ? <ReviewSwitch hostId={computerId} projectId={projectId} /> : null}
+          </View>
+          {projectId ? <ReviewSwitch hostId={computerId!} projectId={projectId} /> : null}
         </View>
       ) : null}
-      {computerId && taskId ? (
+      {controls ? (
         <LandingPreviewSheet
-          hostId={computerId}
-          target={{ threadId: taskId }}
+          hostId={computerId!}
+          target={{ threadId: taskId! }}
           open={previewing}
           onClose={() => setPreviewing(false)}
         />
+      ) : null}
+    </View>
+  )
+}
+
+/** The time now, ticking each second while `live`, for the card's elapsed time. */
+function useNow(live: boolean): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!live) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [live])
+  return now
+}
+
+/** Each part of the delivery as a dot, as on the desktop; parts not reached yet stay hollow. */
+function PhaseDots({ phases }: { phases: DeliveryPhase[] }) {
+  const { c } = useTheme()
+  const say = useSay()
+  const done = phases.filter((phase) => phase.state === 'done' || phase.state === 'warning').length
+  return (
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={say('{0} of {1} parts done', { 0: done, 1: DELIVERY_PHASES.length })}
+      style={{ flexDirection: 'row', gap: 3, flexShrink: 0 }}
+    >
+      {DELIVERY_PHASES.map((key) => {
+        const state = phases.find((phase) => phase.key === key)?.state
+        const fill =
+          state === 'failed'
+            ? c.bad
+            : state === 'live'
+              ? c.text
+              : state === 'warning'
+                ? c.need
+                : state === 'done'
+                  ? c.ok
+                  : 'transparent'
+        return (
+          <View
+            key={key}
+            style={{
+              width: 6,
+              height: 6,
+              borderRadius: 3,
+              backgroundColor: fill,
+              borderWidth: state ? 0 : 1,
+              borderColor: c.line,
+            }}
+          />
+        )
+      })}
+    </View>
+  )
+}
+
+/** One part of the delivery as one line with how long it took; the part under way, or one that failed, opens. */
+function PhaseRow({ phase, now, children }: { phase: DeliveryPhase; now: number; children: React.ReactNode }) {
+  const { c } = useTheme()
+  const say = useSay()
+  const [shown, setShown] = useState<boolean | null>(null)
+  const open = shown ?? (phase.state === 'live' || phase.state === 'failed')
+  const live = phase.lines.findLast((line) => line.state === 'live')
+  const ms = phase.end !== undefined ? phase.end - phase.at : phase.state === 'live' ? now - phase.at : undefined
+  const tone =
+    phase.state === 'failed' ? 'bad' : phase.state === 'warning' ? 'need' : phase.state === 'live' ? 'text' : 'text2'
+  return (
+    <View style={{ gap: space.xs }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        hitSlop={6}
+        onPress={() => {
+          tap()
+          setShown(!open)
+        }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 24 }}
+      >
+        {phase.state === 'live' ? (
+          <Spinner size={13} color={c.text} />
+        ) : phase.state === 'failed' ? (
+          <CircleX size={13} color={c.bad} />
+        ) : phase.state === 'warning' ? (
+          <TriangleAlert size={13} color={c.need} />
+        ) : (
+          <Check size={13} color={c.text2} />
+        )}
+        <T size={font.caption} weight="600" tone={tone} style={{ flexShrink: 0, maxWidth: '60%' }} numberOfLines={1}>
+          {say(phase.title)}
+        </T>
+        <T size={font.caption} tone="text3" style={{ flex: 1, minWidth: 0 }} numberOfLines={1}>
+          {live && !open ? say(live.label, live.values) : ''}
+        </T>
+        {ms !== undefined && ms > 0 ? (
+          <T size={font.caption} tone="text3" style={{ fontVariant: ['tabular-nums'] }}>
+            {stepDuration(ms)}
+          </T>
+        ) : null}
+        <Disclosure open={open} size={13} color={c.text2} />
+      </Pressable>
+      {open ? (
+        <View style={{ gap: space.xs, marginLeft: 13 + space.s }}>
+          {children}
+          {phase.notes.map((note) => (
+            <T key={note} size={font.caption} tone="text3">
+              {say(note)}
+            </T>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+/** A failure, first on the card: which step failed, the end of its log, and the files it names. */
+function FailureDigest({ failure }: { failure: DeliveryFailure }) {
+  const { c } = useTheme()
+  const say = useSay()
+  return (
+    <View
+      accessibilityRole="alert"
+      style={{ gap: space.xs, padding: space.s, borderRadius: radius.s, backgroundColor: c.badWash }}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+        <CircleX size={13} color={c.bad} />
+        <T size={font.caption} tone="bad" style={{ flex: 1, minWidth: 0 }}>
+          {say(failure.line.label, failure.line.values)}
+          {failure.line.qualifier ? ` · ${failure.line.qualifier}` : ''}
+        </T>
+      </View>
+      {failure.files.length ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+          {failure.files.map((file) => (
+            <View
+              key={file}
+              style={{
+                maxWidth: '100%',
+                paddingHorizontal: space.s,
+                paddingVertical: 2,
+                borderRadius: 999,
+                backgroundColor: c.fill,
+              }}
+            >
+              <T size={font.caption} mono numberOfLines={1} ellipsizeMode="middle">
+                {file}
+              </T>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {failure.excerpt ? (
+        <T size={font.caption} tone="text3" mono numberOfLines={12} copyable>
+          {failure.excerpt}
+        </T>
       ) : null}
     </View>
   )
@@ -228,6 +456,7 @@ function Step({
           numberOfLines={1}
         >
           {say(line.label, line.values)}
+          {line.qualifier ? ` · ${line.qualifier}` : ''}
         </T>
         {line.cost ? (
           <T size={font.caption} tone="text3" accessibilityLabel={say('What the review cost')}>
@@ -344,8 +573,8 @@ function ReviewSwitch({ hostId, projectId }: { hostId: string; projectId: string
   }, [hostId, projectId])
   if (on === null) return null
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, marginLeft: 'auto' }}>
-      <T size={font.caption} tone="text2">
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+      <T size={font.caption} tone="text2" style={{ flex: 1, minWidth: 0 }}>
         {say(PRE_LAND_REVIEW_TITLE)}
       </T>
       <Toggle

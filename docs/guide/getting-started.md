@@ -12,7 +12,7 @@ Once finished or skipped, the steps don't open on their own again, and a host th
 
 ## On the phone
 
-While a paired host's setup is unfinished, the **Threads** tab shows a **Getting started** card with how many steps are done. It opens the same three steps: signed-in agents (or **Sign in to an agent**), recent repositories with **Add** and **Add folder or clone…**, and the prefilled first thread. The host keeps one record, so a step done on the phone shows done on the computer too.
+While a paired host's setup is unfinished, the **Work** tab shows a **Getting started** card with how many steps are done. It opens the same three steps: signed-in agents (or **Sign in to an agent**), recent repositories with **Add** and **Add folder or clone…**, and the prefilled first thread. The host keeps one record, so a step done on the phone shows done on the computer too.
 
 ## Step times
 

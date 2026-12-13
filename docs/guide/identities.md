@@ -12,7 +12,7 @@ Manage them in **Settings → Identities** on the desktop or phone. One identity
 - **Pinning** a project (**Identity** in its menu) overrides the rules. **Follow its rules** clears the pin.
 - Settings suggests rules for remote owners no rule matches yet.
 
-With two or more identities, projects and thread headers show a chip in the identity's color, and **Threads** can filter by identity.
+With two or more identities, projects and thread headers show a chip in the identity's color, and **Work** can filter by identity.
 
 ### Accounts
 

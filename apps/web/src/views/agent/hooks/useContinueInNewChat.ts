@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { clipText } from '@ramu/shared/text'
 import { NO_PROJECT, type AgentSessionInfo, type AgentSettings } from '@ramu/shared/types'
 import { useHost } from '../../../workspace/HostProvider'
@@ -6,8 +7,11 @@ import { errorText } from '../../../workspace/TaskPane'
 import { useWorkspaceActions } from '../../../workspace/workspace'
 import { beginThread } from '../../../workspace/beginThread'
 
-/** "Continue in new chat": a fresh chat that opens with this one's transcript as hidden context, in the same checkout
- * or, for a thread on the project's checkout, a new worktree that brings its uncommitted changes. */
+/**
+ * "Continue in new chat" or "…thread": a fresh one that opens with this one's transcript as hidden context. A chat goes
+ * on in a new chat with Ramu; a thread in a new thread on the same checkout or, for a thread on the project's checkout,
+ * a new worktree that brings its uncommitted changes.
+ */
 export function useContinueInNewChat({
   session,
   pendingSettings,
@@ -28,6 +32,15 @@ export function useContinueInNewChat({
     if (!session || !previous) return
     setContinuing(true)
     try {
+      if (isConversation(previous)) {
+        const prompt = await invoke('agent.continuationPrompt', session.id)
+        const { taskId } = await invoke('chats.start')
+        await invoke('tasks.rename', taskId, clipText(`Continue: ${previous.title}`, 60))
+        await invoke('agent.start', taskId, prompt, pendingSettings ?? session.settings, [], [])
+        await ws.refresh()
+        ws.openTask(taskId)
+        return
+      }
       if (worktree && canUseWorktree) {
         // The host creates the worktree, copies the uncommitted changes and links both threads in one call.
         const started = await invoke('threads.continueInWorktree', session.id, pendingSettings ?? undefined)

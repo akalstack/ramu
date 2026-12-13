@@ -1017,6 +1017,34 @@ function WriteLine({ row, host }: { row: SettingRow; host: Host }) {
   )
 }
 
+/** Under a row changed for the offline host the page is set to: the change waits for it, with Discard. */
+function HeldLine({ row, host, name }: { row: SettingRow; host: Host; name: string }) {
+  const say = useSay()
+  const { c } = useTheme()
+  if (!host.lastKnown) return null
+  const paths = rowPaths(row).filter((path) => host.held(path))
+  if (!paths.length) return null
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: space.s,
+        paddingHorizontal: space.l,
+        paddingBottom: space.m,
+        marginTop: -space.xs,
+      }}
+    >
+      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.need }} />
+      <T size={font.caption} tone="text2" style={{ flexShrink: 1 }}>
+        {say('Will apply when {0} connects', { 0: name })}
+      </T>
+      <Button kind="link" size="sm" title={say('Discard')} onPress={() => host.discard(paths)} />
+    </View>
+  )
+}
+
 /**
  * Under an every-host row whose value differs on some hosts: how many, and **Make all match**, which gives them this
  * host's value. A host this phone may only view is counted but left alone.
@@ -1171,6 +1199,7 @@ function rowGroups(
             <HostRow row={row} host={host} disabled={locked} />
             <ScopeLine row={row} section={section} name={name} fixed={host.only} />
             <WriteLine row={row} host={host} />
+            <HeldLine row={row} host={host} name={name} />
             <ChangeLine mark={marks.find((entry) => entry.path === row.path)} computerId={host.computerId} />
             <DifferentLine row={row} host={host} />
             <OverrideLines row={row} host={host} locked={locked} />

@@ -105,7 +105,7 @@ export const AssistantText = memo(function AssistantText({
           <MessageActions latest={latest} className="mt-2">
             <MessageTime at={e.at} />
             <CopyButton text={text} markdown />
-            <MessageQuoteActions text={text} />
+            <MessageQuoteActions text={text} chat={inChat} />
             {forkSeq !== undefined &&
               (inChat ? <StartThreadButton seq={forkSeq} text={text} /> : <ForkFromHereButton seq={forkSeq} />)}
           </MessageActions>

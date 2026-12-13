@@ -1,4 +1,5 @@
 import { useDesktopPresence } from './views/agent/lib/threadViewing'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { ProjectIcon } from './components/project-icon'
 import { closeResources, ResourcesPage, ResourcesStatus } from './chat/ResourcesStatus'
 import { SwitchBranchDialog, switchBranch } from './git/SwitchBranchDialog'
@@ -1168,7 +1169,7 @@ function OpenThreadMenu({
       !!task.workspaceId && ws.tasks.some((entry) => entry.id !== task.id && entry.workspaceId === task.workspaceId),
     hostName: computers?.computers.find((computer) => computer.id === host.id)?.name,
   })
-  const contextMenu = useContextMenu(t('Thread actions'), menu.entries)
+  const contextMenu = useContextMenu(isConversation(task) ? t('Chat actions') : t('Thread actions'), menu.entries)
   return (
     <>
       {render(contextMenu.onContextMenu)}
@@ -1246,7 +1247,7 @@ function TaskHeader({ starting, tools }: { starting: boolean | 'chat'; tools?: R
                   ref={input}
                   className="inline-edit flex-1 min-w-0 p-[2px_6px] text-body font-medium text-muted-foreground bg-surface [border-color:var(--line-2)] header-edit max-w-[420px] no-drag [-webkit-app-region:no-drag]"
                   readOnly={viewOnly}
-                  aria-label={t('Thread title')}
+                  aria-label={isConversation(task) ? t('Chat title') : t('Thread title')}
                   maxLength={200}
                   defaultValue={task.title}
                   onBlur={(e) => void rename(e.target.value)}

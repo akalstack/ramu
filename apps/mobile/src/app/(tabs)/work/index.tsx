@@ -9,7 +9,7 @@ import { WorkThreads } from '../../../components/WorkThreads'
 import { workHref, workTabOf } from '../../../runtime/places'
 
 /**
- * The Threads tab, where the app opens: the threads, or the way to pair a host when none is left. The route keeps its
+ * The Work tab, where the app opens: its chats and threads, or the way to pair a host when none is left. The route keeps its
  * name `/work`, so a link to `/work?tab=…` naming a page that has its own tab or sits under More goes there, and
  * `/work?tab=hosts` opens Resources.
  */
@@ -32,7 +32,7 @@ function PairFirst() {
   const host = store.computers.find((pc) => pc.id === store.selected)
   return (
     <Screen>
-      <Header title={say('Threads')} back={false} />
+      <Header title={say('Work')} back={false} />
       {/* The button stays under the words: as its own row at the bottom it sat behind the floating tab bar. */}
       <Nothing
         icon={Monitor}

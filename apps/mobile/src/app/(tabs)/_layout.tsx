@@ -79,7 +79,7 @@ function Tabs({ covered }: { covered: boolean }) {
       <NativeTabs tintColor={c.accent} minimizeBehavior="onScrollDown" sidebarAdaptable {...material}>
         <NativeTabs.Trigger name="work">
           <NativeTabs.Trigger.Icon sf={{ default: 'square.stack', selected: 'square.stack.fill' }} md="stacks" />
-          <NativeTabs.Trigger.Label>{say('Threads')}</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Label>{say('Work')}</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="needs-you" accessibilityLabel={waitingLabel(t.needsYou, needsYouCount)}>
           <NativeTabs.Trigger.Icon sf={{ default: 'tray', selected: 'tray.fill' }} md="inbox" />
@@ -143,7 +143,7 @@ function WebTabs({
     >
       <JsTabs.Screen
         name="work"
-        options={{ title: say('Threads'), tabBarIcon: ({ color, size }) => <Layers size={size} color={color} /> }}
+        options={{ title: say('Work'), tabBarIcon: ({ color, size }) => <Layers size={size} color={color} /> }}
       />
       <JsTabs.Screen
         name="needs-you"

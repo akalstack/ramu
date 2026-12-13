@@ -1368,11 +1368,21 @@ function ChatView({
       setRefresh((n) => n + 1)
     }
   }
-  // As on the desktop: the host writes a hand-off of this conversation, and a new thread on the same checkout starts
-  // with it as its first message, on this thread's settings. It opens at once; the host starts its agent.
+  // As on the desktop: the host writes a hand-off of this conversation, and a new one starts with it as its first
+  // message, on this one's settings: a chat goes on in a new chat, a thread in a new thread on the same checkout.
   const continueInNewThread = () =>
     act(async () => {
       const host = chat.computerId
+      if (isConversation(chat)) {
+        const prompt = await store.invoke(host, 'agent.continuationPrompt', chat.sessionId!)
+        const { taskId } = await store.invoke(host, 'chats.start')
+        const title = `Continue: ${chat.title}`.slice(0, 60)
+        await store.invoke(host, 'tasks.rename', taskId, title)
+        await store.invoke(host, 'agent.start', taskId, prompt, chat.settings ?? undefined, [], [])
+        await store.refresh(host, true)
+        router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(host, taskId) } })
+        return tr('Continued in {0}', { 0: title })
+      }
       const projectId =
         chat.projectId === STANDALONE ? STANDALONE : chat.projectId.slice(chat.projectId.indexOf(':') + 1)
       const prompt = await store.invoke(host, 'agent.continuationPrompt', chat.sessionId!)
@@ -1586,13 +1596,15 @@ function ChatView({
       ? [
           {
             icon: MessageSquarePlus,
-            label: tr('Continue in new thread'),
+            label: isConversation(chat) ? tr('Continue in new chat') : tr('Continue in new thread'),
             symbol: 'plus.bubble' as const,
             group: 'continue' as const,
             onPress: () =>
               Alert.alert(
-                tr('Continue in a new thread?'),
-                tr('Start a new thread in this checkout using the current conversation as context.'),
+                isConversation(chat) ? tr('Continue in a new chat?') : tr('Continue in a new thread?'),
+                isConversation(chat)
+                  ? tr('Start a new chat with a summary of this one, so you can carry on with a fresh conversation.')
+                  : tr('Start a new thread in this checkout using the current conversation as context.'),
                 [
                   { text: tr('Cancel'), style: 'cancel' },
                   { text: tr('Continue'), onPress: () => void continueInNewThread() },
@@ -1803,7 +1815,7 @@ function ChatView({
                     />
                   )}
                   <HeaderMenu
-                    label={tr('Thread actions')}
+                    label={isConversation(chat) ? tr('Chat actions') : tr('Thread actions')}
                     onPress={() => setActions('menu')}
                     actions={[
                       // The same groups as the sheet: workspace tools, usage, then the thread itself, with Delete last.
@@ -2191,7 +2203,8 @@ function ChatView({
                       >
                         <Archive size={18} color={c.text2} />
                         <T tone="text2" style={{ flex: 1 }} accessibilityRole="text">
-                          {archivedBy ?? tr('This thread is archived.')}
+                          {archivedBy ??
+                            (isConversation(chat) ? tr('This chat is archived.') : tr('This thread is archived.'))}
                         </T>
                         <Button
                           kind="secondary"
