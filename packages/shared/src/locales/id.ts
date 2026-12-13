@@ -2421,6 +2421,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open Ramu on': 'Buka Ramu di',
   'Choose what Ramu shows when it starts. Saved on this device only.': 'Pilih yang ditampilkan Ramu saat dibuka. Disimpan di perangkat ini saja.',
   'Show tool calls': 'Tampilkan pemanggilan alat',
+  'Show cost on threads': 'Tampilkan biaya di thread',
+  'Shows what each thread used so far in its header. The Cost page shows costs either way. Saved on this device only.':
+    'Menampilkan biaya yang dipakai tiap thread sejauh ini di bagian atasnya. Halaman Biaya tetap menampilkan biaya. Hanya disimpan di perangkat ini.',
   'Hide tool calls': 'Sembunyikan pemanggilan alat',
   'Turn off to read only the conversation: your messages, the agent’s replies and what needs you. Saved on this device only.':
     'Matikan untuk membaca percakapannya saja: pesanmu, balasan agent, dan yang butuh kamu. Disimpan di perangkat ini saja.',

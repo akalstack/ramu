@@ -773,6 +773,15 @@ export function convertUsd(usd: number, currency: string, rates: ExchangeRates |
 /** Where each device keeps the currency it shows costs in; none kept means the region's. */
 export const CURRENCY_KEY = 'cost-currency'
 
+/** Where each device keeps whether threads show what they cost; nothing kept means they do. */
+export const THREAD_COST_KEY = 'thread-cost'
+
+/** The stored value of a device that hid the cost line on threads. */
+export const THREAD_COST_HIDDEN = 'hidden'
+
+/** Reads a saved choice: threads show their cost unless this device hid it. The Cost page shows costs either way. */
+export const threadCostShown = (saved: string | null | undefined): boolean => saved !== THREAD_COST_HIDDEN
+
 /** Every currency a region can default to, US dollars first, for a choice that need not wait for a host's rates. */
 export const CURRENCY_CODES: readonly string[] = [
   'USD',
