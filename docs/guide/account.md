@@ -9,13 +9,13 @@ Akalstack runs the account at `account.akalstack.com`.
 
 ## Signing in
 
-Choose **Sign in** in **Settings → Account** on the desktop or phone, or run `ramu account login` on a host over SSH. Ramu shows a short code and opens the sign-in page. Sign in with GitHub, Google or a passkey, check the code matches, and choose **Approve**. No password is stored, and the identity provider's token is not kept.
+Choose **Sign in** in **Settings → Ramu account** on the desktop or phone, or run `ramu account login` on a host over SSH. Ramu shows a short code and opens the sign-in page. Sign in with GitHub, Google or a passkey, check the code matches, and choose **Approve**. No password is stored, and the identity provider's token is not kept.
 
-**Settings → Account** shows the account, **Sign out** (this device only) and, under **Advanced**, **Delete account…**, which removes every backup, listed host and sign-in at once.
+**Settings → Ramu account** shows the account, **Sign out** (this device only) and, under **Advanced**, **Delete account…**, which removes every backup, listed host and sign-in at once.
 
 ## Backing up settings
 
-**Back up settings** in **Settings → Account** has two destinations; use either or both:
+**Back up settings** in **Settings → Ramu account** has two destinations; use either or both:
 
 - **To your Ramu account:** one slot per host, keeping the last 30 versions. A host backs up a few seconds after a setting changes.
 - **To a private gist on your GitHub:** the same sealed file in a private gist, no Ramu account needed.
@@ -28,7 +28,7 @@ Your kept themes are backed up the same way and shared between your devices ([Th
 
 ## Restoring
 
-A new host's setup offers **Restore your settings?**, from a backup or from another host. **Restore…** in **Settings → Account** first needs the backup key, either:
+A new host's setup offers **Restore your settings?**, from a backup or from another host. **Restore…** in **Settings → Ramu account** first needs the backup key, either:
 
 - **Approve on another device:** a device that has the key shows the request. Check that the six-digit number matches on both screens, then **Approve**. The account only relays sealed messages it cannot read.
 - **The recovery code.**

@@ -35,7 +35,7 @@ describe('settings menu', () => {
     // Customize keeps the id links and saved commands name.
     expect(label('connectors')).toBe('Customize')
     // The person's Ramu account and the agent providers' logins are two sections.
-    expect(label('account')).toBe('Account')
+    expect(label('account')).toBe('Ramu account')
     expect(label('providers')).toBe('Providers')
     expect(label('agent-setup')).toBe('Permissions')
     expect(label('goals')).toBe('Goals and advisor')

@@ -16,7 +16,7 @@ export type SettingsMenuGroup = (typeof SETTINGS_MENU_GROUPS)[number]
  */
 export const SETTINGS_MENU = [
   // The person's own Ramu account: sign-in, this device, backup and copying settings.
-  { id: 'account', label: 'Account', group: 'You', phone: true },
+  { id: 'account', label: 'Ramu account', group: 'You', phone: true },
   // Agent providers, each with its logins (names, order, which one is on) and its CLI (on or off, version, updates).
   { id: 'providers', label: 'Providers', group: 'You', phone: true },
   { id: 'identities', label: 'Identities', group: 'You', phone: true },

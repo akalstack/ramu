@@ -7722,7 +7722,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'New recovery code': 'Kode pemulihan baru',
   'No backups yet.': 'Belum ada cadangan.',
   'No phone backup yet.': 'Belum ada cadangan ponsel.',
-  'Open Settings → Account on a device you have.': 'Buka Pengaturan → Akun di perangkat yang kamu punya.',
+  'Open Settings → Ramu account on a device you have.': 'Buka Pengaturan → Akun Ramu di perangkat yang kamu punya.',
   'Ramu account': 'Akun Ramu',
   'Signed in with {provider}': 'Masuk dengan {provider}',
   'Recovery code': 'Kode pemulihan',
