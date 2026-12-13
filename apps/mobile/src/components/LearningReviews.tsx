@@ -2,17 +2,17 @@ import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Sparkles } from '../icons'
 import type { LearningJob } from '@ramu/shared/types'
-import { learningLine, readLearningProposal } from '@ramu/shared/learningReviews'
+import { readLearningProposal } from '@ramu/shared/learningReviews'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { useBackgroundWork } from '../runtime/backgroundWork'
-import { learningCounts, learningLineText, undoneText } from '../runtime/learningLines'
+import { learningLineText, undoneText } from '../runtime/learningLines'
 import type { TranscriptItem } from '../runtime/types'
-import { ago, useSay } from '../i18n'
+import { useSay } from '../i18n'
 import { showError, showToast } from '../runtime/toast'
 import { useOpenThread } from './paneContext'
 import { Markdown } from './Markdown'
-import { Button, Divider, Row, SectionLabel, Sheet, T, tap, ROW_DIVIDER } from './ui'
+import { Button, SectionLabel, Sheet, T, tap } from './ui'
 
 type Action = 'apply' | 'dismiss' | 'undo'
 
@@ -159,60 +159,56 @@ function LearningDetails({ computerId, jobId }: { computerId: string; jobId: str
 }
 
 /**
- * One review waiting in Needs you → Learned: the thread it learned from, what it would save, Apply and Dismiss. The row
- * opens the thread; its actions sit beside it rather than inside it.
+ * Actions for a learning review waiting for approval, shown in Needs you's sheet: Apply, Dismiss, Details and Open
+ * thread. Taking Apply or Dismiss closes the sheet.
  */
-export function WaitingReviewRow({
+export function LearningReviewActions({
   computerId,
   job,
-  host,
-  divider,
+  acted,
 }: {
   computerId: string
   job: LearningJob
-  /** The host's name, when more than one is paired. */
-  host?: string
-  divider: boolean
+  acted: () => void
 }) {
-  const { c } = useTheme()
   const say = useSay()
   const store = useStore()
+  const auto = useBackgroundWork()
   const openThread = useOpenThread()
-  const button = useLearningActions(computerId)
-  const line = learningLine(job)
-  if (!line) return null
+  const [busy, setBusy] = useState(false)
+  const viewer = store.computers.find((computer) => computer.id === computerId)?.access === 'viewer'
+  const disabled = busy || viewer || !store.isOnline(computerId)
   const chat = store.chats.find((entry) => entry.computerId === computerId && entry.sessionId === job.sessionId)
+  const run = (action: 'apply' | 'dismiss') => {
+    if (disabled) return
+    tap()
+    setBusy(true)
+    acted()
+    void auto
+      .actLearning(computerId, action, job.id)
+      .catch(showError)
+      .finally(() => setBusy(false))
+  }
   return (
-    <View>
-      {divider ? <Divider {...ROW_DIVIDER} /> : null}
-      <Row
-        accessibilityLabel={chat ? say('Open thread') : undefined}
-        disabled={!chat}
-        onPress={
-          chat
-            ? () => {
-                tap()
-                openThread(chat.id)
-              }
-            : undefined
-        }
-        style={{ paddingTop: 11, paddingBottom: space.xs }}
-      >
-        <Sparkles size={16} color={c.accent} />
-        <View style={{ flex: 1 }}>
-          <T size={font.cardTitle} weight="500" numberOfLines={1}>
-            {job.sessionTitle ?? chat?.title ?? say('Thread')}
-          </T>
-          <T size={font.caption} tone="text2" numberOfLines={2}>
-            {[learningCounts(line.waiting, say), host, ago(job.createdAt)].filter(Boolean).join(' · ')}
-          </T>
-        </View>
-      </Row>
-      <View style={{ flexDirection: 'row', gap: space.l, paddingLeft: ROW_DIVIDER.inset, paddingBottom: 11 }}>
-        {button('apply', job.id)}
-        {button('dismiss', job.id)}
+    <View style={{ gap: space.m }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
+        <Button title={say('Apply')} disabled={disabled} onPress={() => run('apply')} />
+        <Button kind="secondary" title={say('Dismiss')} disabled={disabled} onPress={() => run('dismiss')} />
         <LearningDetails computerId={computerId} jobId={job.id} />
       </View>
+      {chat ? (
+        <Button
+          kind="ghost"
+          size="sm"
+          title={say('Open thread')}
+          onPress={() => {
+            tap()
+            acted()
+            openThread(chat.id)
+          }}
+          style={{ alignSelf: 'center' }}
+        />
+      ) : null}
     </View>
   )
 }

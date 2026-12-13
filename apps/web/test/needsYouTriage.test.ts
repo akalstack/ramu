@@ -11,18 +11,10 @@ vi.mock('../src/i18n', () => ({
 vi.mock('../src/workspace/computers', () => ({ StatusDot: () => null, statusText: () => '' }))
 vi.mock('../src/Menu', () => ({ timeAgo: () => '1m' }))
 
-const { needsYouTab } = await import('../src/needs-you/navigation')
 const { ApprovalCard } = await import('../src/components/approval-card')
 const { BRIEF_TONE_TEXT, NeedsYouDetail, NeedsYouMark, NeedsYouRow } = await import('../src/needs-you/NeedsYouParts')
 
 describe('Needs you triage', () => {
-  it('opens Waiting for any tab saved before Later', () => {
-    expect(needsYouTab('later')).toBe('later')
-    expect(needsYouTab('learned')).toBe('learned')
-    expect(needsYouTab('brief')).toBe('waiting')
-    expect(needsYouTab(null)).toBe('waiting')
-  })
-
   it('labels an approval with the keys the inbox binds, and none on Always', () => {
     const html = renderToStaticMarkup(
       createElement(ApprovalCard, {

@@ -72,29 +72,23 @@ Choosing an issue shows its details. **Start a thread** opens a thread in the is
 
 ## Needs you
 
-**Needs you** (⌘2) is a triage inbox of what waits on you across every connected host. Its **Waiting** tab, the sidebar badge and the phone's tab always show the same number. **Pull requests** has its own badge for pull requests whose next step is yours that no **Needs you** row holds, so nothing counts twice.
+**Needs you** (⌘2) is one list of what waits on your decision or answer across every connected host. Its list, the sidebar badge and the phone's tab always show the same number. **Pull requests** has its own badge for pull requests whose next step is yours that no **Needs you** row holds, so nothing counts twice.
 
-It has three tabs:
+Items are grouped most urgent first:
 
-- **Waiting**, most urgent first:
-  - **Decide:** questions, approvals, connector sign-ins, threads held by cleanup, blocked goals or goals at their turn limit, hosts low on memory or [disk space](working-with-agents.md#disk-space), and due reminders.
-  - **Failed:** failed threads you haven't opened, goals that failed their check, threads stuck on an offline host, and live apps that are down.
-  - **Ready for review:** pull requests waiting on you, and what a [pinned page](artifacts.md#pinned-pages) raised.
-  - **Gone quiet:** what started and then stalled ([below](#gone-quiet-later-and-learned)).
+- **Decide:** questions, approvals, connector sign-ins and secrets, threads held by cleanup, [learning reviews](memory-and-learning.md) waiting for **Apply**, blocked goals or goals at their turn limit, hosts low on memory or [disk space](working-with-agents.md#disk-space) or overloaded, and due reminders.
+- **Failed:** failed threads you haven't opened, goals that failed their check, threads stuck on an offline host, and live apps that are down.
+- **Ready for review:** pull requests waiting on you.
 
-  Items last seen on an offline host show under **Last seen on offline hosts**, without buttons or counts.
+Items last seen on an offline host show under **Last seen on offline hosts**, without buttons or counts.
 
-- **Later:** what you put away and when it comes back, with **Bring back**.
-- **Learned:** [learning reviews](memory-and-learning.md), rules learned from **Later**, and **Done for you**.
-
-Pick a row to see it in a pane (a sheet on the phone) with its question or next step, **Open thread** and a **Later** menu (**Until tomorrow**, **Until it changes**, **Until a date…**). Desktop keys:
+Pick a row to see it in a pane (a sheet on the phone) with its question or next step and **Open thread**. Desktop keys:
 
 | Key | Does |
 | --- | --- |
 | **J** / **K** (or ↓ / ↑) | Next or previous row |
 | **A** | Allow once, or answer, or take the first step |
-| **D** | Deny an approval, or dismiss into **Later** until it changes |
-| **L** | **Later** until tomorrow |
+| **D** | Deny an approval |
 | **Enter** | Open its thread |
 
 **Reminders** from routines have **Done**, **Snooze** and **Open**.
@@ -117,18 +111,6 @@ On an iPhone, a **Live Activity** follows the work on the host you follow: how l
 
 A live address that stops answering opens a **Down:** thread, notifies you and shows under **Live apps down** with **Open** and **Fix it** until it answers again ([Live address and uptime](deploy.md#live-address-and-uptime)).
 
-### Gone quiet, Later and Learned
-
-**Gone quiet** lists what stalled with nobody asking you:
-
-- A pull request a Ramu thread opened, waiting on review or checks with no activity for more than **Gone quiet after** days (3 by default).
-- Mail you sent with no reply for that long, when a Gmail or Outlook connector is signed in. Only headers are read.
-- A thread that has waited on you for more than a day.
-
-**Later** puts an item away until tomorrow (09:00), until it changes, or until a day you pick. An approval, a question or a sign-in has no **Later**: the agent is stopped until you answer, so you allow, deny, answer or stop the thread instead. It leaves **Waiting** and the badge on every device and comes back by itself.
-
-Putting the same kind of item in **Later** twice within a month teaches Ramu a rule, such as "Pull requests in acme/app waiting on review wait 7 days before they show". A toast offers **Undo**. Each rule is also saved as a memory note, so agents know it. **Learned** lists every rule with **Undo**. Each host keeps its own **Later** list and rules.
-
 ### When a row appears and goes
 
 A row goes as soon as its state changes on any device.
@@ -141,15 +123,11 @@ A row goes as soon as its state changes on any device.
 | Goal | The goal is blocked, at its turn limit or failing its check (not when you paused it) | You reply, continue or finish it, or the goal ends |
 | Host low on memory or disk | The host reports too little | It has room again |
 | Host overloaded | The processor stays busy. The row says what uses it, measured over every process on the host: a thread by name, with **Stop**, when it uses at least half of the CPU in use and more than any other app; the other apps by name when Ramu's part is under a quarter; otherwise both parts in percent. Helper processes count as their app | The processor has room again |
-| **Learned** | A thread's lessons wait for **Apply** | You apply or dismiss them |
+| **Learning reviews** | A thread's lessons wait for **Apply** | You apply or dismiss them |
 | **Held by cleanup** | Cleanup finds a thread past its time with unpushed work | The work is pushed, or the thread is kept, archived, reopened, done or deleted |
 | **Stuck on an offline host** | A working thread's host went offline | The host is back, or you continue elsewhere |
 | **Reminders** | A routine's reminder is due | **Done** or **Snooze** |
 | **Live apps down** | A live address stops answering | It answers again |
-| **Pinned pages** | A [pinned page](artifacts.md#pinned-pages) notifies | You open it or press **Done** |
-| **Done for you** | Shipping pushes a fix without asking | A week passes |
-| **Gone quiet** | A pull request, sent mail or thread waits too long | It moves, or the thread is answered, archived, done or deleted |
-| **Later** | You put an item away | Its time comes, it changes, or **Bring back** |
 
 ### How notices reach you
 
@@ -168,13 +146,8 @@ Each host decides where every notice goes, with no model call:
 - **Don't tell me about this** mutes a kind of notice, with **Undo**.
 - **On the phone, More → Notifications** lists what your hosts are keeping for you, newest first, with how many on its row in **More**. A tap opens what a notice is about and takes it off every device, a swipe dismisses it, a long press offers its other steps (**Fix it**, a reminder's **Done** and **Snooze 1 hour**, **Don't tell me about this**), and **Clear all** empties the list.
 
-**Settings → Notifications**, on the desktop and the phone, holds **Reach me on**, **Quiet hours**, **Quiet until needed** with **Look for what went quiet** and **Gone quiet after**, **Second try for approvals and questions** and **Notify me about**, a switch per kind. Each host keeps its own settings.
+**Settings → Notifications**, on the desktop and the phone, holds **Reach me on**, **Quiet hours**, **Quiet until needed**, **Second try for approvals and questions** and **Notify me about**, a switch per kind. Each host keeps its own settings.
 
 ### Running and Resources
 
 On the phone, **Resources** at the top of **Work** shows owner devices what working threads use: memory per host, threads heaviest first with memory and CPU, and **Service responsiveness**. Expand a thread to see its agent, terminals, commands, test devices and servers, each with **Stop**. Ramu never stops work by itself. The host's own work (such as learning) shows under **On the host**.
-
-### Learned and Done for you
-
-- **Learned** lists [learning reviews](memory-and-learning.md) waiting for you, and the rules learned from **Later**, each with **Undo**.
-- **Done for you** lists what [shipping](git-hosting.md#shipping-a-change) did without asking in the last week, such as "Fixed failing checks on #42". **Undo** on a fix pushes a revert commit, while nothing came after it on the branch; **Undo** on replies deletes them.

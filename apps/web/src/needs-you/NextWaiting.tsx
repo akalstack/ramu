@@ -31,9 +31,6 @@ function waitingEntries(items: Items): (WaitingThread & { place: NeedsYouPlace }
     ...items.held.map(({ host, held }) => ({ host, taskId: held.taskId, place: 'held' as const })),
     ...notices('incidents', items.incidents),
     ...notices('reminders', items.reminders),
-    ...items.model.quiet.flatMap(({ computerId, item }) =>
-      item.taskId ? [{ host: computerId, taskId: item.taskId, place: 'quiet' as const }] : [],
-    ),
   ]
 }
 

@@ -531,7 +531,7 @@ test('a muted kind switched back on leaves the list, and one switched off joins 
   const row = SETTINGS_ROWS.notifications.flatMap((group) => group.rows).find((entry) => entry.kind === 'muted')
   assert.deepEqual(
     row.options.map((option) => option.value),
-    ['input', 'failed', 'done', 'scheduled', 'incident', 'check', 'review', 'usage', 'artifacts', 'quiet'],
+    ['input', 'failed', 'done', 'scheduled', 'incident', 'check', 'review', 'usage', 'artifacts'],
   )
   assert.deepEqual(switchMuted(row, ['review'], 'done', false), ['done', 'review'])
   assert.deepEqual(switchMuted(row, ['done', 'review'], 'done', true), ['review'])

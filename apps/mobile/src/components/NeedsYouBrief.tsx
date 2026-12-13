@@ -30,8 +30,6 @@ import { ActionPlaceButton, actionAnswerLabel } from './ActionPlaceButton'
 import { runChatAction } from '../runtime/threadActions'
 import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import { useOpenThread } from './paneContext'
-import { quietWhy } from './GoneQuiet'
-import type { GoneQuietItem } from '@ramu/shared/goneQuiet'
 import { Button, T, TextField } from './ui'
 import { showError } from '../runtime/toast'
 
@@ -316,7 +314,7 @@ function GoalReply({ disabled, send }: { disabled: boolean; send: (text: string)
  * **Allow once**, **Always in thread** and **Deny**; a question its answer form; the rest their usual steps and the
  * way into the thread. `acted` closes the sheet once a step starts.
  */
-export function BriefRowSheet({ row, quiet, acted }: { row: BriefRow; quiet?: GoneQuietItem; acted: () => void }) {
+export function BriefRowSheet({ row, acted }: { row: BriefRow; acted: () => void }) {
   const {
     say,
     c,
@@ -348,13 +346,12 @@ export function BriefRowSheet({ row, quiet, acted }: { row: BriefRow; quiet?: Go
   const shown = permission
     ? approvalSheetText(permission, store.computers.find((entry) => entry.id === briefRowHost(row))?.name ?? '')
     : null
-  const gone = quiet ? quietWhy(quiet, say, store.language) : ''
   const open = () => {
     acted()
     go()
   }
   const asking = !!request && !!chat && !(request.kind === 'approval' && plain && !viewOnly)
-  const context = [permission ? title : asking ? '' : detail, row.more ? say('+{0} more', { 0: row.more }) : '', gone]
+  const context = [permission ? title : asking ? '' : detail, row.more ? say('+{0} more', { 0: row.more }) : '']
     .filter(Boolean)
     .join(' · ')
   return (
