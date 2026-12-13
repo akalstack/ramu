@@ -36,6 +36,8 @@ beforeEach(() => {
 const fs=require('fs');fs.appendFileSync(${JSON.stringify(join(dir, 'calls'))},JSON.stringify({args:process.argv.slice(2),helper:process.env.ANTIGRAVITY_HARNESS_PATH})+'\\n');
 if(process.argv.includes('--version')) console.log('custom-cli 1.2.3');
 else if(process.argv[2]==='update') process.exit(0);
+// A sign-in probe (\`auth status\`, \`login status\`) gets no account and ends at once, as a real CLI does.
+else if(process.argv[2]==='auth'||process.argv[2]==='login') process.exit(1);
 else require('readline').createInterface({input:process.stdin}).on('line',line=>{const m=JSON.parse(line);console.log(JSON.stringify({jsonrpc:'2.0',id:m.id,result:{protocolVersion:1,agentInfo:{name:'Antigravity',version:'1.2.3'}}}));});
 `,
   )

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { packageManagerOf, retryFlaky } from '../src/background/flakyRetry'
+import { failingTestFiles, packageManagerOf, retryFlaky, runTestFiles } from '../src/background/flakyRetry'
 
 let root: string
 let runs: { cwd: string; command: string }[]
@@ -84,6 +84,24 @@ describe('retrying a flaky test', () => {
   it('does not retry a failure that is not in tests', async () => {
     expect(await retry('src/a.ts(1,1): error TS2322', () => ({ ok: true, output: '' }))).toBeNull()
     expect(runs).toEqual([])
+  })
+
+  it('reruns only the named files an earlier checkout has, for bisecting a batch', async () => {
+    const files = await failingTestFiles(root, vitestFailure)
+    expect(files).toEqual([{ path: 'apps/server/test/sdkRunners.test.ts', runner: 'vitest' }])
+    const run = async (cwd: string, command: string) => {
+      runs.push({ cwd, command })
+      return { ok: false, output: 'FAIL' }
+    }
+    expect(await runTestFiles(root, files!, run)).toEqual({
+      ok: false,
+      output: 'FAIL',
+      command: 'pnpm exec vitest run test/sdkRunners.test.ts',
+    })
+    // A commit before the one that added the test file cannot fail it.
+    rmSync(join(root, 'apps/server/test/sdkRunners.test.ts'))
+    expect(await runTestFiles(root, files!, run)).toEqual({ ok: true, output: '', command: '' })
+    expect(runs).toHaveLength(1)
   })
 
   it('knows the package manager by its lockfile', () => {

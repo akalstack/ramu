@@ -392,6 +392,8 @@ export class OpenCodeSession implements AgentRunner {
 
   async start(prompt: string, resume: string | null, attachments?: Attachment[]): Promise<void> {
     const client = await (this.connect?.() ?? this.startServer())
+    // Stopped while its server started: the server is gone, so waiting for its events would only time out.
+    if (this.stopped) return
     this.client = client
     await this.subscribe(client)
     const permissions = openCodePermissions(!this.readOnly ? this.settings.access : undefined)

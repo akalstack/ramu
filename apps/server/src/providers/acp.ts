@@ -127,7 +127,7 @@ import { ResumeUnavailable as AcpResumeUnavailable, TurnEnded } from '../agent/a
 /** Events that mean the runtime is still working after it answered the prompt. */
 const LATE_WORK = new Set<AgentEvent['kind']>(['tool-use', 'tool-result', 'text', 'thinking'])
 /** How long a runtime that kept working after its reply must stay quiet before the turn counts as done. */
-const LATE_QUIET_MS = 4000
+const lateQuietMs = () => Number(process.env.RAMU_ACP_LATE_QUIET_MS) || 4000
 
 export class AcpRpc {
   private child: ProviderChild
@@ -923,7 +923,7 @@ class AcpSession implements AgentRunner {
     clearTimeout(late.timer)
     late.timer = setTimeout(() => {
       if (this.late === late && !late.tools.size) this.endLateWork(true)
-    }, LATE_QUIET_MS)
+    }, lateQuietMs())
   }
   private endLateWork(settle: boolean): void {
     if (!this.late) return

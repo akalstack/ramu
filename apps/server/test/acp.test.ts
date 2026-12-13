@@ -802,6 +802,7 @@ it('uses auto_edit for Antigravity Auto while keeping commands in the client app
 })
 
 it('keeps a turn running while the runtime keeps working after its reply, then settles', async () => {
+  vi.stubEnv('RAMU_ACP_LATE_QUIET_MS', '300')
   await start('late', 'antigravity')
   const states = () => events.filter((e) => e.kind === 'state').map((e) => (e as { state: string }).state)
   await until(() => events.some((e) => e.kind === 'result'))

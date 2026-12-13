@@ -10,7 +10,6 @@ import {
 } from './video'
 
 const MAX_PEERS_PER_THREAD = 4
-const GATHER_TIMEOUT_MS = 4000
 const CHECK_MS = 2000
 const H264 = () =>
   new RTCRtpCodecParameters({
@@ -63,6 +62,11 @@ export class RtcViewers {
 
   /** How long an answered viewer has to connect before its peer is closed; shorter only in tests. */
   connectWithinMs = 30_000
+  /**
+   * How long an answer waits for candidates when gathering does not finish, as when the STUN server cannot be reached;
+   * shorter only in tests, which connect nowhere.
+   */
+  gatherWithinMs = 4000
 
   count(threadId: string): number {
     return [...this.peers.values()].filter((peer) => peer.threadId === threadId).length
@@ -121,7 +125,7 @@ export class RtcViewers {
           if (pc.iceGatheringState === 'complete') resolve()
           else pc.iceGatheringStateChange.subscribe((value) => value === 'complete' && resolve())
         }),
-        new Promise<void>((resolve) => setTimeout(resolve, GATHER_TIMEOUT_MS)),
+        new Promise<void>((resolve) => setTimeout(resolve, this.gatherWithinMs)),
       ])
       const description = pc.localDescription
       if (!description) throw new Error('The video connection could not be prepared.')
