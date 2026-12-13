@@ -6,6 +6,7 @@ import { mapBounded } from '@ramu/shared/mapBounded'
 import {
   listInvolvedPullRequests as githubInvolved,
   listPullRequests as githubPullRequests,
+  listPullRequestsAcross as githubPullRequestsAcross,
   pullRequestPage as githubPullRequestPage,
 } from './forge/githubPulls'
 import type { ListCursor } from '@ramu/shared/listPages'
@@ -40,6 +41,7 @@ import { PullRequestStatusCache } from './forge/statusCache'
 import { currentBranch } from './git'
 
 export * from './forge/github'
+export { githubPullRequestsAcross as listGithubPullRequestsAcross }
 export { forgeAdapter }
 
 export const repositoryAccount = async (cwd: string) => (await adapterFor(cwd)).repositoryAccount(cwd)

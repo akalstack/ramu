@@ -25,11 +25,15 @@ import {
 import type { Workspace } from '../workspace/workspace'
 import type { AgentService } from '../agent'
 import {
+  ForgeError,
+  forgeRemoteOf,
+  listGithubPullRequestsAcross,
   listInvolvedElsewhere,
   listInvolvedPullRequests,
   listPullRequests,
   listRepositoryPullRequests,
   pullRequestPage,
+  resolvedAccountChoice,
 } from '../workspace/forge'
 import type { InvolvedPullRequest } from '../workspace/forge/adapter'
 import { bitbucketRepositoryOf, parseBitbucketRemote } from '../workspace/forge/bitbucket'
@@ -41,7 +45,7 @@ const LINKS_KEY = 'pull-request-links'
 /** Pull requests removed from a thread by hand, per thread, so the branch match does not link them back. */
 const UNLINKED_KEY = 'pull-request-unlinked'
 /** How old a repository's list may be before the background look reads it again. */
-const STALE = 2 * 60_000
+const STALE = 3 * 60_000
 /** The same with nobody connected: dashboards that notify still need the lists, only not as often. */
 const UNWATCHED_STALE = 5 * 60_000
 /** A repository whose changes arrive as live updates is read on these only as a safety net for a missed delivery. */
@@ -51,6 +55,8 @@ const UNAVAILABLE_PAUSE = 10 * 60_000
 const RATE_LIMIT_PAUSE = 10 * 60_000
 /** Repositories read at once for the Pull requests page and the background look; each read is a CLI or API call. */
 const OVERVIEW_READS = 6
+/** Maximum GitHub repositories batched into a single cross-repository GraphQL search, matching T3 Code. */
+const GITHUB_BATCH_CHUNK = 50
 
 /** A thread's pull request, kept with what was last seen of it so the row stays right between looks. */
 interface Link {
@@ -66,11 +72,21 @@ interface Link {
 interface Entry {
   at: number
   list: PullRequestList | null
+  /** Whether `list` already includes recently merged and closed pull requests. */
+  hasClosed?: boolean
   /** The branch the repository's own checkout had out at that look, for current-checkout threads. */
   checkedOut: string | null
   pending?: Promise<PullRequestList | null>
   retryAt?: number
+  error?: string
 }
+
+const isRateLimitError = (error: unknown): boolean =>
+  (error instanceof ForgeError && error.status === 429) ||
+  /rate limit|HTTP 429|secondary rate|abuse detection/i.test(error instanceof Error ? error.message : String(error))
+
+const retryAtOf = (error: unknown, fallbackMs: number): number =>
+  error instanceof ForgeError && error.retryAt && error.retryAt > Date.now() ? error.retryAt : Date.now() + fallbackMs
 
 /**
  * Pull requests per repository, read in the background for repositories with threads and on demand for the list. It
@@ -296,20 +312,55 @@ export class PullRequestIndex {
     // refresh asked for searches again from here, not after every repository answered.
     const startedAt = Date.now()
     const involvedEarly = options.includeClosed ? null : this.involvedEarly(!!options.force)
+    // Batch stale GitHub repositories on the same host and account into one GraphQL search, as T3 Code does.
+    await this.prefetchGithubBatches(
+      repositories.map(({ repo }) => ({ repoId: repo.id, root: repo.root })),
+      { includeClosed: options.includeClosed, force: options.force, maxAge: STALE },
+    )
     await eachLimited(repositories, OVERVIEW_READS, async ({ project, repo }, position) => {
       const base = { projectId: project.id, projectName: project.name, repoId: repo.id, repoName: repo.name }
+      const entry = this.entries.get(repo.id)
+      const now = Date.now()
+      if (!options.force && entry?.retryAt && now < entry.retryAt && entry.error) {
+        const kept = entry.list
+        results[position] = {
+          ...base,
+          availability: kept?.availability ?? 'ready',
+          ...(kept?.service ? { service: kept.service } : {}),
+          viewer: kept?.viewer ?? null,
+          pullRequests: kept?.pullRequests ?? [],
+          ...(kept?.more ? { more: kept.more } : {}),
+          ...(kept?.capped ? { capped: kept.capped } : {}),
+          ...this.annotate(kept?.pullRequests ?? [], titles),
+          error: entry.error,
+          retryAt: entry.retryAt,
+        }
+        return
+      }
       try {
         // The page refreshes on its own timer and on request; a list the background look read recently is current enough.
         const list = await this.list(repo.root, repo.id, { ...options, maxAge: STALE })
         results[position] = { ...base, ...list, ...this.annotate(list.pullRequests, titles) }
       } catch (error) {
+        const cached = this.entries.get(repo.id)
+        const kept = cached?.list
+        const retryAt =
+          error instanceof ForgeError && error.retryAt && error.retryAt > Date.now()
+            ? error.retryAt
+            : cached?.retryAt && cached.retryAt > Date.now()
+              ? cached.retryAt
+              : undefined
         results[position] = {
           ...base,
-          availability: 'ready',
-          viewer: null,
-          pullRequests: [],
-          local: {},
+          availability: kept?.availability ?? 'ready',
+          ...(kept?.service ? { service: kept.service } : {}),
+          viewer: kept?.viewer ?? null,
+          pullRequests: kept?.pullRequests ?? [],
+          ...(kept?.more ? { more: kept.more } : {}),
+          ...(kept?.capped ? { capped: kept.capped } : {}),
+          ...this.annotate(kept?.pullRequests ?? [], titles),
           error: error instanceof Error ? error.message : String(error),
+          ...(retryAt ? { retryAt } : {}),
         }
       }
     })
@@ -379,6 +430,8 @@ export class PullRequestIndex {
 
   /** The last search for pull requests involving each GitHub account, by the checkout it signed in through. */
   private involved = new Map<string, { at: number; rows: Awaited<ReturnType<typeof listInvolvedPullRequests>> }>()
+  /** Rate-limit backoff for involved-PR searches per checkout root, so failed searches do not hammer GitHub. */
+  private involvedRetryAt = new Map<string, number>()
   /** Searches running now, so the phone and the desktop asking at once share one. */
   private searching = new Map<
     string,
@@ -390,9 +443,14 @@ export class PullRequestIndex {
     if (running) return running
     const search = listInvolvedPullRequests(root)
       .then((rows) => {
+        this.involvedRetryAt.delete(root)
         const entry = { at: Date.now(), rows }
         this.involved.set(root, entry)
         return entry
+      })
+      .catch((error: unknown) => {
+        if (isRateLimitError(error)) this.involvedRetryAt.set(root, retryAtOf(error, RATE_LIMIT_PAUSE))
+        throw error
       })
       .finally(() => this.searching.delete(root))
     this.searching.set(root, search)
@@ -404,9 +462,14 @@ export class PullRequestIndex {
    * before; failures wait for the usual search.
    */
   private involvedEarly(force: boolean): Promise<unknown> {
+    const now = Date.now()
     return Promise.all(
       [...this.involved]
-        .filter(([, entry]) => force || Date.now() - entry.at >= STALE)
+        .filter(([root, entry]) => {
+          const retryAt = this.involvedRetryAt.get(root)
+          if (!force && retryAt && now < retryAt) return false
+          return force || now - entry.at >= STALE
+        })
         .map(([root]) => this.searchInvolved(root).catch(() => null)),
     )
   }
@@ -477,13 +540,16 @@ export class PullRequestIndex {
     // GitLab, Bitbucket and Azure DevOps need nothing from GitHub's searches, so they run beside them.
     const others = this.otherServices(listed, repositories, seen, force)
     // Each account's search runs at once; one searched since this refresh began (or still running) is not asked again.
+    const now = Date.now()
     const searches = await Promise.all(
       [...roots.values()].map(async (root) => {
         const cached = this.involved.get(root)
-        if (cached && !(force && cached.at < startedAt) && Date.now() - cached.at < STALE) return cached
+        const retryAt = this.involvedRetryAt.get(root)
+        if (!force && retryAt && now < retryAt) return cached ?? null
+        if (cached && !(force && cached.at < startedAt) && now - cached.at < STALE) return cached
         return this.searchInvolved(root).catch((error: unknown) => {
           console.error('Pull requests elsewhere:', error)
-          return null
+          return cached ?? null
         })
       }),
     )
@@ -598,9 +664,10 @@ export class PullRequestIndex {
   ): Promise<PullRequestList> {
     const outside = outsideRepository(repoId)
     if (outside) return this.readOutside(repoId, outside, cwd, options)
-    // Every read already carries recently merged and closed pull requests, so both views share one cache.
     const entry = this.entries.get(repoId)
-    if (!options.force && entry?.list && Date.now() - entry.at < (options.maxAge ?? STALE)) return entry.list
+    const needsClosed = options.includeClosed && entry?.hasClosed === false
+    if (!options.force && entry?.list && !needsClosed && Date.now() - entry.at < (options.maxAge ?? STALE))
+      return entry.list
     return (await this.read(repoId, cwd)) ?? { availability: 'ready', viewer: null, pullRequests: [] }
   }
 
@@ -636,6 +703,90 @@ export class PullRequestIndex {
     if (entry) entry.at = 0
   }
 
+  /**
+   * Batches due GitHub repositories that share an origin and account into one GraphQL search per chunk (up to 50 repos),
+   * populating the per-repository cache so `overview()` and `poll()` avoid N separate queries.
+   */
+  private async prefetchGithubBatches(
+    targets: readonly { repoId: string; root: string }[],
+    options: { includeClosed: boolean; force: boolean; maxAge: number },
+  ): Promise<void> {
+    if (typeof listGithubPullRequestsAcross !== 'function' || typeof forgeRemoteOf !== 'function') return
+    const now = Date.now()
+    const due = targets.filter(({ repoId }) => {
+      const entry = this.entries.get(repoId)
+      if (entry?.pending) return false
+      if (!options.force && entry?.retryAt && now < entry.retryAt) return false
+      const needsClosed = options.includeClosed && entry?.hasClosed === false
+      if (!options.force && entry?.list && !needsClosed && now - entry.at < options.maxAge) return false
+      return true
+    })
+    if (due.length < 2) return
+    const groups = new Map<string, { repoId: string; root: string; slug: string }[]>()
+    await Promise.all(
+      due.map(async (item) => {
+        const remote = await forgeRemoteOf(item.root).catch(() => null)
+        if (!remote) return
+        const account =
+          typeof resolvedAccountChoice === 'function' ? await resolvedAccountChoice(item.root).catch(() => null) : null
+        const key = `${remote.origin}\n${account ?? ''}`
+        const group = groups.get(key) ?? []
+        group.push({ ...item, slug: `${remote.owner}/${remote.repo}` })
+        groups.set(key, group)
+      }),
+    )
+    for (const group of groups.values()) {
+      const uniqueSlugs = [...new Set(group.map((item) => item.slug.toLowerCase()))]
+      if (uniqueSlugs.length < 2) continue
+      for (let start = 0; start < group.length; start += GITHUB_BATCH_CHUNK) {
+        const chunk = group.slice(start, start + GITHUB_BATCH_CHUNK)
+        const slugs = [...new Set(chunk.map((item) => item.slug))]
+        try {
+          const lists = await listGithubPullRequestsAcross(chunk[0]!.root, slugs, {
+            includeClosed: options.includeClosed,
+          })
+          const checkedOutMap = new Map(
+            await Promise.all(
+              chunk.map(async (item) => [item.repoId, await currentBranch(item.root).catch(() => null)] as const),
+            ),
+          )
+          const readAt = Date.now()
+          for (const item of chunk) {
+            const list = lists.get(item.slug.toLowerCase())
+            if (!list) continue
+            const checkedOut = checkedOutMap.get(item.repoId) ?? null
+            this.entries.set(item.repoId, {
+              at: readAt,
+              list,
+              hasClosed: options.includeClosed,
+              checkedOut,
+              ...(list.availability === 'ready' ? {} : { retryAt: readAt + UNAVAILABLE_PAUSE }),
+            })
+            this.absorb(item.repoId, list, checkedOut)
+          }
+        } catch (error) {
+          if (isRateLimitError(error)) {
+            const retryAt = retryAtOf(error, RATE_LIMIT_PAUSE)
+            const msg = error instanceof Error ? error.message : String(error)
+            const at = Date.now()
+            for (const item of chunk) {
+              const existing = this.entries.get(item.repoId)
+              this.entries.set(item.repoId, {
+                at,
+                list: existing?.list ?? null,
+                hasClosed: existing?.hasClosed ?? false,
+                checkedOut: existing?.checkedOut ?? null,
+                retryAt,
+                error: msg,
+              })
+            }
+          }
+          // Non-rate-limit batch errors fall through to individual repository reads.
+        }
+      }
+    }
+  }
+
   private read(repoId: string, cwd: string): Promise<PullRequestList | null> {
     const existing = this.entries.get(repoId)
     if (existing?.pending) return existing.pending
@@ -646,18 +797,22 @@ export class PullRequestIndex {
         this.entries.set(repoId, {
           at: Date.now(),
           list,
+          hasClosed: true,
           checkedOut,
           ...(list.availability === 'ready' ? {} : { retryAt: Date.now() + UNAVAILABLE_PAUSE }),
         })
         this.absorb(repoId, list, checkedOut)
         return list
       } catch (error) {
-        const limited = /rate limit|HTTP 429|secondary rate/i.test(error instanceof Error ? error.message : '')
+        const limited = isRateLimitError(error)
+        const retryAt = retryAtOf(error, limited ? RATE_LIMIT_PAUSE : STALE)
         this.entries.set(repoId, {
           at: Date.now(),
           list: existing?.list ?? null,
+          hasClosed: existing?.hasClosed ?? false,
           checkedOut,
-          retryAt: Date.now() + (limited ? RATE_LIMIT_PAUSE : STALE),
+          retryAt,
+          error: error instanceof Error ? error.message : String(error),
         })
         throw error
       }
@@ -789,7 +944,17 @@ export class PullRequestIndex {
       const fresh = entry && now - entry.at < (this.liveRoot(root) ? Math.max(stale, LIVE_STALE) : stale)
       return !(entry?.pending || fresh || (entry?.retryAt && now < entry.retryAt))
     })
-    await eachLimited(due, OVERVIEW_READS, async ([repoId, root]) => {
+    // Batch due GitHub repositories into one GraphQL search (open PRs only) before reading any remaining ones.
+    await this.prefetchGithubBatches(
+      due.map(([repoId, root]) => ({ repoId, root })),
+      { includeClosed: false, force: false, maxAge: stale },
+    )
+    const remaining = due.filter(([repoId, root]) => {
+      const entry = this.entries.get(repoId)
+      const fresh = entry && Date.now() - entry.at < (this.liveRoot(root) ? Math.max(stale, LIVE_STALE) : stale)
+      return !(entry?.pending || fresh || (entry?.retryAt && Date.now() < entry.retryAt))
+    })
+    await eachLimited(remaining, OVERVIEW_READS, async ([repoId, root]) => {
       if (this.stopping) return
       await this.read(repoId, root).catch((error) => console.error('Pull request list:', error))
     })

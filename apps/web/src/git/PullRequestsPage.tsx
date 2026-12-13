@@ -161,7 +161,7 @@ function useHostsPullRequests(includeClosed: boolean, enabled = true) {
       ...keptPullRequestRead(host.id, 'forge.allPullRequests', includeClosed),
       // An offline host is named on the page instead; it lists again once it is back.
       enabled: enabled && host.status === 'connected',
-      refetchInterval: () => (document.hasFocus() ? 120_000 : false),
+      refetchInterval: () => (document.hasFocus() ? 300_000 : false),
     })),
   })
   return hosts.map((host, index) => ({
@@ -361,7 +361,7 @@ export function PullRequestsPage() {
   const reachable = repositories.filter((repo) => repo.availability === 'ready' && !repo.error)
   const loading = lists.some(({ query }) => query.isLoading)
   const fetching = lists.some(({ query }) => query.isFetching)
-  const settled = lists.some(({ query }) => query.isSuccess) && !loading
+  const settled = (lists.some(({ query }) => query.isSuccess) || rows.length > 0) && !loading
   const load = useLoadState({ hasData: rows.length > 0, loading })
   // A host that is offline or could not answer has a notice above the list; the other hosts' pull requests still show.
   const unreachable = lists.filter(({ host, query }) => host.status !== 'connected' || query.isError)
