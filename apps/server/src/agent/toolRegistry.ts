@@ -33,11 +33,13 @@ export const ALWAYS_LOADED: ReadonlySet<string> = new Set([
 ])
 /**
  * Runs around every call, direct or through tool_invoke: `before` may refuse it (a project that asks before what the
- * autonomy policy would run by itself), `after` sees what succeeded (the activity list with Undo).
+ * autonomy policy would run by itself), `after` sees what succeeded (the activity list with Undo), and `deliver` shapes
+ * what the agent receives (a long result cut to its head and tail).
  */
 export interface ToolCallHooks {
   before?: (name: string, args: unknown, signal?: AbortSignal) => Promise<void>
   after?: (name: string, args: unknown, result: CallToolResult) => void
+  deliver?: (name: string, result: CallToolResult) => CallToolResult
 }
 /** A part of the catalog an endpoint serves: the always-loaded tools, or everything else. */
 export type ToolSubset = 'always' | 'deferred'
@@ -168,7 +170,7 @@ export class ToolRegistry {
       await this.hooks.before?.(name, args, (extra as { signal?: AbortSignal } | undefined)?.signal)
       const result = await handler(args as never, extra as never)
       if (!result.isError) this.hooks.after?.(name, args, result)
-      return result
+      return this.hooks.deliver?.(name, result) ?? result
     } finally {
       clearInterval(beat)
     }

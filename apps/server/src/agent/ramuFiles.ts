@@ -10,7 +10,7 @@ interface CommandScope {
 }
 
 /** Ramu's own data folder: its settings, database, credentials and device pairings. */
-const ramuDataDir = () => resolve(process.env.RAMU_USER_DATA || defaultUserData())
+export const ramuDataDir = () => resolve(process.env.RAMU_USER_DATA || defaultUserData())
 
 const within = (path: string, root: string) => path === root || path.startsWith(root.endsWith(sep) ? root : root + sep)
 

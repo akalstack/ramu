@@ -11,6 +11,7 @@ import { toolApprovalBrief } from '@ramu/shared/approvalBrief'
 import type { PendingRequest } from './types'
 import { mcpCallSkipsCard } from './toolApprovals'
 import { redactKnownDeep } from './secretGuard'
+import { capText } from './toolOutputCap'
 
 /** What the permission callback needs from the service. */
 export interface PermissionHost {
@@ -25,6 +26,8 @@ export interface PermissionHost {
   cwd?: string
   /** The roots of this host's projects, which the person already trusts as workspaces. */
   projectRoots?: () => string[]
+  /** Whether a file is one of this thread's saved tool outputs, which Read and Grep open without a card. */
+  savedOutput?: (path: string) => boolean
 }
 
 /**
@@ -65,10 +68,13 @@ function worktreeHome(folder: string): string | undefined {
 }
 
 /**
- * Every value Ramu knows is a secret (saved API keys, `request_secret` answers) is redacted from tool output before
- * Claude's model reads it. It never asks; what runs is the access level's and Claude's own decision.
+ * Claude's tool output on its way to the model, in one hook: hooks run side by side on the original output and the
+ * last rewrite wins, so redaction and the length cap must be the same rewrite. Every value Ramu knows is a secret
+ * (saved API keys, `request_secret` answers) is redacted, and a Bash or PowerShell result past
+ * the tool output budget keeps its head and tail, its whole text saved with `save` (a tool name and the text, returning
+ * the file's path). It never asks; what runs is the access level's and Claude's own decision.
  */
-export function redactSecretsHooks(): NonNullable<Options['hooks']> {
+export function toolOutputHooks(save?: (label: string, text: string) => string): NonNullable<Options['hooks']> {
   return {
     PostToolUse: [
       {
@@ -76,14 +82,31 @@ export function redactSecretsHooks(): NonNullable<Options['hooks']> {
           async (input) => {
             if (input.hook_event_name !== 'PostToolUse') return {}
             const redacted = redactKnownDeep(input.tool_response)
-            return redacted === input.tool_response
+            const output = save && SHELL_TOOLS.has(input.tool_name) ? capShellOutput(redacted, save) : redacted
+            return output === input.tool_response
               ? {}
-              : { hookSpecificOutput: { hookEventName: 'PostToolUse' as const, updatedToolOutput: redacted } }
+              : { hookSpecificOutput: { hookEventName: 'PostToolUse' as const, updatedToolOutput: output } }
           },
         ],
       },
     ],
   }
+}
+
+const SHELL_TOOLS = new Set(['Bash', 'PowerShell'])
+
+/** A shell result (`{ stdout, stderr, … }`) with each long stream cut to the budget, or the same value when none is. */
+function capShellOutput(response: unknown, save: (label: string, text: string) => string): unknown {
+  if (!response || typeof response !== 'object' || Array.isArray(response)) return response
+  const result = response as Record<string, unknown>
+  let changed: Record<string, unknown> | undefined
+  for (const stream of ['stdout', 'stderr'] as const) {
+    const text = result[stream]
+    if (typeof text !== 'string') continue
+    const capped = capText(text, (full) => save(stream, full))
+    if (capped !== null) (changed ??= { ...result })[stream] = capped
+  }
+  return changed ?? response
 }
 
 /** Several hook sets as one: each event keeps every set's matchers. */
@@ -141,6 +164,7 @@ export function createCanUseTool({
   readOnly,
   cwd,
   projectRoots,
+  savedOutput,
 }: PermissionHost): CanUseTool {
   return (
     toolName,
@@ -169,6 +193,10 @@ export function createCanUseTool({
         typeof toolInput.command === 'string' &&
         readsInWorkspace(toolInput.command, cwd, projectRoots?.() ?? [])
       )
+        return resolve({ behavior: 'allow', updatedInput: toolInput })
+      // A cut tool result names the file with the rest of it; reading that file is part of reading the result.
+      const readPath = toolName === 'Read' ? toolInput.file_path : toolName === 'Grep' ? toolInput.path : undefined
+      if (typeof readPath === 'string' && savedOutput?.(readPath))
         return resolve({ behavior: 'allow', updatedInput: toolInput })
       // Full access runs as bypassPermissions, where Claude still calls this for its own checks (a path outside the
       // working directories, a settings ask rule). Full access means no prompts; a question or a plan still goes to the

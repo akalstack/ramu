@@ -44,6 +44,17 @@ Ramu leaves the thread as it is when:
 
 The timing lives on the host, so it works with the desktop and the phone closed. A host restart forgets the compactions it was waiting to send. Send `/compact` yourself at any time to compact sooner.
 
+## Long tool output
+
+A long test or build log can fill an agent's context in a few calls. So one tool result keeps at most its first and last 150 lines, and at most 12 KB at each end; a marker line in between says how much was cut and where the full output is. The agent reads or greps that file for the rest. How each provider does it:
+
+- **Claude**: Ramu cuts Bash and PowerShell results and saves the full output in the thread's folder in Ramu's data folder. Claude opens these files without asking. Ramu removes them with the thread, and removes a thread's folder after a week with nothing new in it.
+- **Codex**: Codex cuts its own tool results to about 8,000 tokens, keeping the head and tail. It keeps no file with the full output. A `tool_output_token_limit` in your Codex `config.toml` replaces Ramu's budget.
+- **OpenCode**: OpenCode keeps the first 300 lines or about 24 KB and saves the full output in its own data folder. It has no option to keep the tail. A `tool_output` setting in your inline OpenCode config replaces Ramu's budget.
+- **Antigravity and other ACP runtimes**: their own command output is not cut, because the runtime returns it without a setting Ramu can change.
+
+Results of Ramu's own tools (`background_terminal_inspect`, `thread_status` and the rest) get the same head-and-tail cut on every provider, with the full text saved in the thread's folder.
+
 ## Starting a thread over
 
 Send `/clear` alone in a thread, on any provider, to start it over as Claude's own `/clear` does: the thread keeps its title, project and place, and its next message starts a session that saw nothing before. The earlier conversation is not lost: it moves to an archived thread titled "‹title› · cleared ‹date›" in the same project. A thread with nothing in it yet has nothing to clear. A helper or sub-agent follows its parent and is not cleared on its own.

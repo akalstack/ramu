@@ -154,6 +154,7 @@ import { registerLiveTools } from './workspace/deploy/liveTools'
 import { setAcpTerminalService } from './providers/acpTerminals'
 import { SqliteBackgroundTerminalHistory } from './workspace/backgroundTerminalHistory'
 import { ToolRegistry, type ToolCallHooks } from './agent/toolRegistry'
+import { capToolResult, toolOutputFiles } from './agent/toolOutputCap'
 import { AutonomyActivity } from './agent/autonomyActivity'
 import { autonomyTier, cleanOverrides, stricterThanDefault } from '@ramu/shared/autonomy'
 import { ExternalSkills } from './memory/externalSkills'
@@ -1640,6 +1641,8 @@ resources.checked = () => {
 resources.start()
 roomLimiter.start()
 storage.start()
+// Cut tool outputs of threads idle for a week; a deleted thread's go with it.
+setTimeout(() => toolOutputFiles().prune(), 60_000).unref()
 const notices = new NeedsYouNotices(
   (items) => send('notices:changed', items),
   (taskId) => {
@@ -3969,7 +3972,11 @@ const mcpHttp = createServer(async (req, res) => {
     target,
     connection!.toolSearch,
     subset === 'always' || subset === 'deferred' ? subset : undefined,
-    autonomyHooks(source),
+    {
+      ...autonomyHooks(source),
+      // Every provider reads Ramu's tool results the same way, so the cap is applied here rather than per runtime.
+      deliver: (name, result) => capToolResult(result, (text) => toolOutputFiles().save(source.taskId, name, text)),
+    },
   )
   const server = registry.server
   const browser = connection!.browser ?? DEFAULT_AGENT_BROWSER_PREFERENCES
