@@ -2341,6 +2341,19 @@ describe('busy agent messages', () => {
     service.stopAll()
   })
 
+  it('keeps a waiting steer for after the turn when asked to', async () => {
+    const { service, session, steer, emit } = setup()
+    // A running tool keeps the steer waiting.
+    emit({ kind: 'tool-use', toolUseId: 'long', name: 'Bash', summary: 'a long command' })
+    await service.submit(session.id, 'redirect later', 'steer')
+    const message = service.queued(session.id)[0]!
+    service.deferQueued(session.id, message.id)
+    expect(service.queued(session.id)).toEqual([{ ...message, mode: 'queue' }])
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    expect(steer).not.toHaveBeenCalled()
+    service.stopAll()
+  })
+
   it('steers the current Codex turn without draining queued follow-ups', async () => {
     const { service, session, steer, send } = setup()
     await service.submit(session.id, 'later', 'queue')

@@ -645,8 +645,8 @@ export function ModelChip({
 export type { QueuedEdit } from './queuedEdit'
 
 /**
- * Tray rows at the top of the composer: the live goal first, then every message waiting for the agent, to send now
- * (after its running tools) or when done. Each stays here, not in the transcript, until the agent takes it.
+ * Tray rows at the top of the composer: the live goal first, then every message waiting for the turn to be done. Each
+ * stays here, not in the transcript, until the agent takes it.
  */
 
 export function GoalQueueTray({
@@ -771,21 +771,16 @@ export function GoalQueueTray({
         </View>
       ) : null}
       {queue.map((q, index) => {
-        // While a turn runs a queued row's quick action steers (it waits for active tools and keeps the turn); a steer's
-        // sends it at once, stopping the running tool; idle, it sends.
-        const steer = q.mode === 'steer'
-        const steerable = running && !!onSteer && !steer
-        const movable = !!onMove && !steer
+        // While a turn runs the quick action steers (it waits for active tools and keeps the turn); idle, it sends.
+        const steerable = running && !!onSteer
         const actions = [
           ...(steerable ? [{ id: 'steer', title: t.steer, image: 'arrow.turn.down.right' }] : []),
           ...(onSendNow ? [{ id: 'send', title: say('Send now'), image: 'paperplane' }] : []),
           ...(onEdit ? [{ id: 'edit', title: say('Edit message'), image: 'pencil' }] : []),
           // Held by an edit left unfinished elsewhere (another device, or the app closed mid-edit): it waits until released.
           ...(onEdit && q.held ? [{ id: 'release', title: say('Release message'), image: 'play' }] : []),
-          ...(movable && index > 0 ? [{ id: 'up', title: say('Move up'), image: 'arrow.up' }] : []),
-          ...(movable && index < queue.length - 1
-            ? [{ id: 'down', title: say('Move down'), image: 'arrow.down' }]
-            : []),
+          ...(onMove && index > 0 ? [{ id: 'up', title: say('Move up'), image: 'arrow.up' }] : []),
+          ...(onMove && index < queue.length - 1 ? [{ id: 'down', title: say('Move down'), image: 'arrow.down' }] : []),
           ...(onRemove
             ? [{ id: 'remove', title: say('Remove'), image: 'trash', attributes: { destructive: true } }]
             : []),
@@ -828,31 +823,25 @@ export function GoalQueueTray({
                   }}
                 >
                   <View style={{ paddingTop: 3 }}>
-                    {steer ? (
-                      <CornerDownRight size={14} color={c.need} strokeWidth={1.8} />
-                    ) : (
-                      <ListPlus size={14} color={c.text2} strokeWidth={1.8} />
-                    )}
+                    <ListPlus size={14} color={c.text2} strokeWidth={1.8} />
                   </View>
                   {/* Two lines of the message with its state under it, rather than one line squeezed beside the state. */}
                   <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                     <T size={font.control} tone="text2" numberOfLines={2}>
                       {queuedText(q, say)}
                     </T>
-                    <T size={font.caption} tone={editing ? 'accent' : steer ? 'need' : 'text2'} numberOfLines={1}>
+                    <T size={font.caption} tone={editing ? 'accent' : 'text2'} numberOfLines={1}>
                       {editing
                         ? say('Open in the message box')
                         : q.sending
                           ? say('Sending…')
                           : q.held
                             ? say('Held')
-                            : steer
-                              ? `${say('Send now')} · ${say('Sends after the current step')}`
-                              : running
-                                ? q.joins
-                                  ? say('Goes with the next message')
-                                  : `${say('Send when done')} · ${say('Sends when this turn ends')}`
-                                : t.queued}
+                            : running
+                              ? q.joins
+                                ? say('Goes with the next message')
+                                : `${say('Send when done')} · ${say('Sends when this turn ends')}`
+                              : t.queued}
                     </T>
                   </View>
                 </View>
@@ -865,7 +854,7 @@ export function GoalQueueTray({
                   tone="text2"
                   onPress={() => onSteer?.(q.id)}
                 />
-              ) : onSendNow && (!running || steer) && !q.held && !q.sending ? (
+              ) : onSendNow && !running && !q.held && !q.sending ? (
                 <IconButton
                   icon={Send}
                   label={say('Send now')}

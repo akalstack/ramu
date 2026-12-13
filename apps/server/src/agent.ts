@@ -1206,6 +1206,9 @@ export class AgentService {
   removeQueued(...args: Parameters<MessageDispatcher['removeQueued']>) {
     return this.parts.dispatcher.removeQueued(...args)
   }
+  deferQueued(...args: Parameters<MessageDispatcher['deferQueued']>) {
+    return this.parts.dispatcher.deferQueued(...args)
+  }
 
   holdQueued(...args: Parameters<MessageDispatcher['holdQueued']>) {
     return this.parts.dispatcher.holdQueued(...args)

@@ -98,13 +98,11 @@ it('marks the message open in the message box and keeps it from being sent or ed
   expect(state.menus.map((menu) => !!menu.items[0]?.disabled)).toEqual([true, false])
 })
 
-it('lists a steer in the tray with its mode, sends it at once, and keeps a leaving row out of reordering', () => {
-  const onSend = vi.fn()
+it('keeps a queued message in the stack, and a leaving row out of reordering', () => {
   const html = renderToStaticMarkup(
     createElement(QueuedMessages, {
       sessionId: 's',
       queued: [
-        { id: 'a', text: 'Use the other file', mode: 'steer' },
         { id: 'b', text: 'Then run tests', mode: 'queue' },
         { id: 'c', text: 'Already delivered', mode: 'queue' },
       ],
@@ -120,17 +118,15 @@ it('lists a steer in the tray with its mode, sends it at once, and keeps a leavi
       act: async (work) => {
         await work()
       },
-      onSend,
+      onSend: vi.fn(),
       onEditPending: vi.fn(),
       editingId: null,
       onEdit: vi.fn(),
     }),
   )
-  expect(html).toContain('Use the other file')
-  expect(html).toMatch(/class="queued-mode"[^>]*>Send now</)
+  expect(html).toContain('Then run tests')
   expect(html).toMatch(/class="queued-mode"[^>]*>Send when done</)
-  // The steer's button sends now; the queued one's steers it in after the running tools.
   expect(html).toContain('aria-label="Steer"')
-  state.reorder({ active: { id: 'a' }, over: { id: 'c' } })
+  state.reorder({ active: { id: 'b' }, over: { id: 'c' } })
   expect(state.invoke).not.toHaveBeenCalled()
 })

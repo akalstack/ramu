@@ -74,6 +74,7 @@ const render = ({
     ['a', result('a')],
     ['b', result('b')],
   ]),
+  steers = undefined as { key: string; node: string }[] | undefined,
 } = {}) => {
   const turn: Turn = { key: 0, user, items, ended, startedAt: 1_000, endedAt: ended ? 31_000 : undefined }
   const ctx: TranscriptContext = {
@@ -116,6 +117,7 @@ const render = ({
       dateNow: Date.now(),
       reviews: undefined,
       completedGoals: undefined,
+      steers,
     }),
   )
 }
@@ -171,4 +173,10 @@ it('leaves a running turn without its working line, for the status line under th
   expect(hidden).not.toContain('Running:')
   expect(hidden).not.toContain('Tools:')
   expect(hidden).toContain('I will check the files.')
+})
+
+it('draws a waiting steer as the last thing in the running turn, below its tools', () => {
+  const html = render({ ended: false, working: true, toolCalls: 'hidden', steers: [{ key: 's', node: 'Use b.ts' }] })
+  expect(html.indexOf('Use b.ts')).toBeGreaterThan(html.indexOf('The files are fixed.'))
+  expect(html.endsWith('Use b.ts</div>')).toBe(true)
 })

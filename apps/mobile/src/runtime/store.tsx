@@ -406,6 +406,8 @@ export interface Store extends State {
   queueActions: Readonly<Record<string, QueueAction>>
   /** Steers one queued message into the running turn once its active tools finish, without stopping it. */
   steerQueued(id: string, message: string): void
+  /** Keeps a waiting steer for when the turn is done instead. */
+  deferQueued(id: string, message: string): void
   /** Resolves once the computer has applied it (or refused, which restores the old values and reports why). */
   setModel(
     id: string,
@@ -2292,13 +2294,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const chat = ref.current.chats.find((c) => c.id === id)
     if (!chat?.sessionId) return
     setQueueActions((current) => ({ ...current, [message]: action }))
-    void invoke(
-      chat.computerId,
-      'agent.sendQueuedNow',
-      chat.sessionId,
-      message,
-      ...(action === 'send' ? ([true] as const) : []),
-    )
+    const acted =
+      action === 'queue'
+        ? invoke(chat.computerId, 'agent.deferQueued', chat.sessionId, message)
+        : invoke(
+            chat.computerId,
+            'agent.sendQueuedNow',
+            chat.sessionId,
+            message,
+            ...(action === 'send' ? ([true] as const) : []),
+          )
+    void acted
       .then(() => refresh(chat.computerId, true))
       .catch(report)
       .finally(() => setQueueActions(({ [message]: _done, ...rest }) => rest))
@@ -2907,6 +2913,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     queueActions,
     sendQueuedNow: (id, message) => actOnQueued(id, message, 'send'),
     steerQueued: (id, message) => actOnQueued(id, message, 'steer'),
+    deferQueued: (id, message) => actOnQueued(id, message, 'queue'),
     toggleGoal: (id) =>
       sessionAction(id, (pc, session) =>
         invoke(
