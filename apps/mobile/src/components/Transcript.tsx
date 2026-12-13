@@ -3080,7 +3080,13 @@ function useOpenQuestion() {
  * answered in place, and the answer goes to the asking thread. The header opens that thread. Once the question no longer
  * waits, the card is one line saying how it ended.
  */
-function ThreadQuestionCard({ item, chat }: { item: Extract<TranscriptItem, { kind: 'thread-question' }>; chat: Chat }) {
+function ThreadQuestionCard({
+  item,
+  chat,
+}: {
+  item: Extract<TranscriptItem, { kind: 'thread-question' }>
+  chat: Chat
+}) {
   const say = useSay()
   const { c } = useTheme()
   const router = useRouter()
@@ -4599,17 +4605,62 @@ function RamuEventRow({
         more={isLongMessage(detail) ? 'long' : undefined}
       />
     )
-  const title = say(from.title, from.values)
+  return <RamuNote summary={say(from.title, from.values)} sender={label} detail={detail} />
+}
+
+/**
+ * Anything else Ramu sends a thread, as one quiet system line like the compaction divider: what happened, said to the
+ * person, with the instructions the agent read behind Details, since they are written for the agent.
+ */
+function RamuNote({ summary, sender, detail }: { summary: string; sender: string; detail: string }) {
+  const { c } = useTheme()
+  const say = useSay()
+  const [open, setOpen] = useState(false)
+  const rule = (
+    <View style={{ height: StyleSheet.hairlineWidth, minWidth: space.m, flex: 1, backgroundColor: c.line2 }} />
+  )
   return (
-    <IncomingCard
-      label={`${label}: ${title}`}
-      icon={<BellRing size={14} color={c.text2} />}
-      sender={label}
-      at={at}
-      lead={<T size={font.control}>{title}</T>}
-      body={body}
-      more={body ? 'hidden' : undefined}
-    />
+    <View accessibilityLabel={`${sender}: ${summary}`} style={{ marginVertical: space.s, gap: space.xs }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+        {rule}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 1 }}>
+          <BellRing size={13} color={c.text2} />
+          <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {summary}
+          </T>
+          {detail ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: open }}
+              hitSlop={10}
+              onPress={() => {
+                tap()
+                setOpen((shown) => !shown)
+              }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: space.xs }}
+            >
+              <T size={font.caption} tone="text2" weight="500">
+                {say('Details')}
+              </T>
+              <ChevronRight size={12} color={c.text2} style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }} />
+            </Pressable>
+          ) : null}
+        </View>
+        {rule}
+      </View>
+      {open && detail ? (
+        <View
+          style={{
+            borderRadius: radius.m,
+            backgroundColor: c.fill,
+            paddingHorizontal: space.m,
+            paddingVertical: space.s,
+          }}
+        >
+          <Markdown text={detail} density="compact" />
+        </View>
+      ) : null}
+    </View>
   )
 }
 

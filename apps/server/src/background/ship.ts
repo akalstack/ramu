@@ -1577,13 +1577,17 @@ export class ShipService implements ShipRounds {
       sessionId,
       text,
       { cwd: failure.cwd, branch: failure.branch },
-      askedMessage(
-        failure.kind === 'conflict'
-          ? 'Merging main conflicts'
-          : failure.kind === 'checks'
-            ? 'Checks failed before merging into main'
-            : 'Could not merge into main',
-      ),
+      // What the person reads for it: what happens now, in a line; the instructions above are the agent's.
+      failure.kind === 'conflict'
+        ? askedMessage('Fixing a merge conflict with {0} · {1}', {
+            0: main,
+            1: failure.files?.length
+              ? failure.files.map((file) => file.split('/').pop() ?? file).join(', ')
+              : failure.repo,
+          })
+        : failure.kind === 'checks'
+          ? askedMessage('Landing: checks failed, sent back to fix')
+          : askedMessage('Landing stopped, sent back to fix'),
       false,
       LANDING,
     )
@@ -3164,7 +3168,7 @@ export class ShipService implements ShipRounds {
         entry.sessionId,
         `Ramu could not land this thread’s work on main in ${failed.repo}: ${result.reason}\nTell the person in one line what is in the way. Do not merge or push main yourself.`,
         { cwd: failed.cwd, branch: failed.branch },
-        askedMessage('Could not merge into main'),
+        askedMessage('Landing stopped, sent back to fix'),
         false,
         LANDING,
       )
@@ -3196,7 +3200,7 @@ export class ShipService implements ShipRounds {
           entry.sessionId,
           `Ramu has handed this thread ${entry.returns} fix${entry.returns === 1 ? '' : 'es'} to land it on main and it still does not land in ${failed.repo}. Do not change anything now. Tell the person in one line what keeps failing; they can choose Fix with agent or deliver again when it is sorted.`,
           { cwd: failed.cwd, branch: failed.branch },
-          askedMessage('Could not merge into main'),
+          askedMessage('Landing stopped, sent back to fix'),
           false,
           LANDING,
         )
