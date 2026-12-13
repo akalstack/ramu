@@ -2998,6 +2998,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const drafts = consumeComposerDraft(ref.current.drafts, key, expected)
       if (!drafts) return false
       change((s) => ({ ...s, drafts }))
+      // A sent message's words leave the saved drafts at once, as the outbox saves: closing the app before the usual
+      // pause would bring them back in the message box, one tap from sending them twice.
+      try {
+        writeDrafts(ref.current.drafts)
+      } catch (error) {
+        report(
+          new Error(
+            translate(ref.current.language, 'Could not save drafts. {0}', {
+              0: error instanceof Error ? error.message : String(error),
+            }),
+          ),
+        )
+      }
       return true
     },
     addExplorerFile: async (input) => {

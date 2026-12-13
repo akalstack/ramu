@@ -9634,6 +9634,55 @@ for (const os of ['ios', 'android']) {
     hooks.dispose()
   })
 
+  test(`${os} a sent message's draft leaves the saved drafts at once, so closing the app cannot bring it back`, () => {
+    const hooks = hookHarness(),
+      refs = [],
+      written = []
+    const initial = {
+      computers: [{ id: 'a', name: 'Host', status: 'online', access: 'owner' }],
+      chats: [{ id: 'a:chat', computerId: 'a', taskId: 'task', sessionId: 'session' }],
+      projects: [],
+      drafts: { 'a:chat': 'check 6 kill', 'a:other': 'keep me' },
+      outbox: [],
+    }
+    const { StoreProvider } = load('runtime/store.tsx', os, {
+      './hostConnection': hostConnection,
+      react: {
+        ...hooks.react,
+        createContext: () => ({ Provider: 'Store' }),
+        // Effects never run here, as the 400 ms draft save never fires when the app is closed right after a send.
+        useEffect() {},
+        useRef(value) {
+          const ref = hooks.react.useRef(value)
+          refs.push(ref)
+          return ref
+        },
+      },
+      'react-native': { AppState: { currentState: 'active' } },
+      '../storage': {
+        readLocal: (defaults) => ({ ...defaults, ...initial }),
+        writeLocal() {},
+        readOutbox: () => null,
+        writeOutbox() {},
+        readSendJournal: () => [],
+        readDrafts: () => null,
+        writeDrafts: (drafts) => written.push({ ...drafts }),
+        writeSendJournal() {},
+      },
+      './transport': { HostError: class extends Error {}, SuspendedError: class extends Error {} },
+      './newChatHost': { newChatHost: () => 'a' },
+    })
+    const store = hooks.render(() => StoreProvider({ children: null })).props.store
+    assert.equal(store.clearComposerDraft('a:chat', { text: 'check 6 kill' }), true)
+    assert.equal(written.length, 1)
+    assert.equal(written[0]['a:chat'], '')
+    assert.equal(written[0]['a:other'], 'keep me')
+    // A draft edited since the send began is not the sent one: nothing is cleared or written.
+    assert.equal(store.clearComposerDraft('a:other', { text: 'changed' }), false)
+    assert.equal(written.length, 1)
+    hooks.dispose()
+  })
+
   test(`${os} a viewer role change during the outbox paint yield keeps the pending message unsent`, async () => {
     const hooks = hookHarness(),
       refs = [],
