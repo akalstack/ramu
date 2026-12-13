@@ -242,7 +242,7 @@ export function SettingsPanel({
   /** Saves every change on the page at once; false when something could not be saved, which the page then shows. */
   const save = async (): Promise<boolean> => {
     if (busy || !hasChanges) return true
-    if (!scope.ready || scope.stale || scope.saving) return false
+    if (!scope.editable || scope.stale || scope.saving) return false
     const quiet = undoing.current
     undoing.current = false
     setBusy(true)
@@ -316,7 +316,7 @@ export function SettingsPanel({
    * pressed (`commit`), so a half-typed value is never saved; a change made while a save runs is saved after it.
    */
   useEffect(() => {
-    if (!hasChanges || busy || scope.saving || scope.loading || scope.stale || !scope.ready || !drafted) return
+    if (!hasChanges || busy || scope.saving || scope.loading || scope.stale || !scope.editable || !drafted) return
     if (askShorter !== null) return
     const drafts = [appDraft, draft, staged, scope.edited]
     const step = autoSaveStep({
@@ -345,7 +345,7 @@ export function SettingsPanel({
     scope.saving,
     scope.loading,
     scope.stale,
-    scope.ready,
+    scope.editable,
     drafted,
     commits,
     askShorter,

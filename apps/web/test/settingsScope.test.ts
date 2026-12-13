@@ -8,7 +8,8 @@ const state = vi.hoisted(() => ({
   computers: null as Computers | null,
   values: {} as Record<string, Record<string, unknown>>,
   patches: [] as { host: string; edits: SettingEdit[] }[],
-  held: [] as { host: string; path: string; value: unknown }[],
+  held: [] as { host: string; path: string; value: unknown; before?: unknown }[],
+  known: {} as Record<string, { at: number; value: SettingsSnapshot }>,
 }))
 const snapshot = (host: string): SettingsSnapshot => ({
   protocol: 1,
@@ -41,8 +42,22 @@ vi.mock('../src/ipc', () => ({
 }))
 
 vi.mock('../src/settings/settingsQueue', () => ({
-  holdSettingWrites: (writes: typeof state.held) => state.held.push(...writes),
+  holdSettingWrites: (writes: typeof state.held) => {
+    state.held = [...state.held.filter((held) => !writes.some((write) => write.path === held.path)), ...writes]
+  },
+  discardHeldSettings: (host: string, paths: string[]) => {
+    state.held = state.held.filter((held) => held.host !== host || !paths.includes(held.path))
+  },
+  heldSettings: (host: string) => state.held.filter((held) => held.host === host),
+  heldSettingsKey: () => JSON.stringify(state.held),
+  subscribeHeldSettings: () => () => {},
   applyHeldSettings: async () => true,
+}))
+vi.mock('../src/settings/settingsLastKnown', () => ({
+  rememberHostSettings: (host: string, snapshot: SettingsSnapshot) => {
+    if (host) state.known[host] = { at: 5, value: snapshot }
+  },
+  lastKnownHostSettings: (host: string) => state.known[host],
 }))
 
 const { useSettingsScope } = await import('../src/settings/SettingsScope')
@@ -98,6 +113,7 @@ beforeEach(() => {
   state.values = { laptop: { threadsStartThreads: true }, server: { threadsStartThreads: false } }
   state.patches = []
   state.held = []
+  state.known = {}
   state.computers = {
     current: 'laptop',
     scope: null,
@@ -138,6 +154,33 @@ it('shows and changes only the one host an every-host page was set to', async ()
   await saveAs(settings, { threadsStartThreads: true })
   expect(state.patches.map((patch) => patch.host)).toEqual(['server'])
   expect(state.values.laptop!.threadsStartThreads).toBe(true)
+  expect(state.held).toEqual([])
+})
+
+it('shows an offline host chosen for the page from what it last reported, and holds changes for it', async () => {
+  state.computers = {
+    ...state.computers!,
+    computers: [...state.computers!.computers, { ...host('mini', 'Ahmads-mini'), status: 'disconnected' }],
+  } as unknown as Computers
+  state.values.mini = { threadsStartThreads: true }
+  state.known.mini = {
+    at: 1234,
+    value: { ...snapshot('mini'), preferences: { threadsStartThreads: true } as SettingsSnapshot['preferences'] },
+  }
+  const settings = await open('workflows', 'mini')
+  expect(settings.lastKnown).toEqual({ at: 1234, name: 'Ahmads-mini' })
+  expect(settings.ready).toBe(false)
+  expect(settings.editable).toBe(true)
+  expect(settings.preferences.threadsStartThreads).toBe(true)
+  await saveAs(settings, { threadsStartThreads: false })
+  expect(state.patches).toEqual([])
+  expect(state.held).toEqual([
+    expect.objectContaining({ host: 'mini', path: 'threadsStartThreads', value: false, before: true }),
+  ])
+  expect(scope!.held('threadsStartThreads')).toEqual(expect.objectContaining({ value: false }))
+  expect(scope!.preferences.threadsStartThreads).toBe(false)
+  // Put back to what the host last reported, nothing waits for it.
+  await saveAs(scope!, { threadsStartThreads: true })
   expect(state.held).toEqual([])
 })
 

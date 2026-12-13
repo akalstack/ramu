@@ -11937,4 +11937,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open {0} commit {1}': 'Buka commit {1} di {0}',
   'Open commit {0}': 'Buka commit {0}',
   'The commit this run ended on is no longer in the repository.': 'Commit tempat run ini berakhir sudah tidak ada di repositori.',
+  'Last known values, from {0}': 'Nilai terakhir yang diketahui, dari {0}',
+  'Will apply when {0} connects': 'Akan diterapkan saat {0} terhubung',
+  '{1} was changed on {0} while it was offline; your change replaced it.': '{1} diubah di {0} saat offline; perubahan Anda menggantikannya.',
+  '{1} settings were changed on {0} while it was offline; your changes replaced them.': '{1} pengaturan diubah di {0} saat offline; perubahan Anda menggantikannya.',
 }

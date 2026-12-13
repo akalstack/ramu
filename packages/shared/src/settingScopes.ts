@@ -245,6 +245,11 @@ export interface QueuedSettingWrite {
   path: string
   value: unknown
   at: number
+  /**
+   * The host's value when the change was first held, as last read from it. A host that comes back holding another value
+   * was changed meanwhile; the held change still wins, and the person is told (`queuedConflicts`).
+   */
+  before?: unknown
 }
 
 /** What saving a set of changes does on each host. */
@@ -308,7 +313,7 @@ export function planSettingWrites({
         // An offline host read before that does not know the setting would refuse it when back; nothing to hold.
         if (host.settings && !field) continue
         if (field && sameValue(field.value, value)) continue
-        plan.queued.push({ host: host.id, path, value, at })
+        plan.queued.push({ host: host.id, path, value, at, ...(field ? { before: field.value } : {}) })
         continue
       }
       if (host.locked) {
@@ -337,8 +342,24 @@ export function queueSettingWrites(
   queue: readonly QueuedSettingWrite[],
   writes: readonly QueuedSettingWrite[],
 ): QueuedSettingWrite[] {
+  const replaced = (write: QueuedSettingWrite) =>
+    queue.find((held) => held.host === write.host && held.path === write.path)
   const next = queue.filter((held) => !writes.some((write) => write.host === held.host && write.path === held.path))
-  return [...next, ...writes].slice(-QUEUE_LIMIT)
+  // A setting changed again while its host is still away keeps the value the host had when it was first held.
+  const added = writes.map((write) => {
+    const earlier = replaced(write)
+    return earlier && 'before' in earlier ? { ...write, before: earlier.before } : write
+  })
+  return [...next, ...added].slice(-QUEUE_LIMIT)
+}
+
+/** The queue without the held changes to `paths` on `host`, as when the person discards them. */
+export function dropSettingWrites(
+  queue: readonly QueuedSettingWrite[],
+  host: string,
+  paths: readonly string[],
+): QueuedSettingWrite[] {
+  return queue.filter((held) => held.host !== host || !paths.includes(held.path))
 }
 
 /** The changes held for one host, and the queue without them. */
@@ -382,6 +403,71 @@ export function queuedEdits(writes: readonly QueuedSettingWrite[], settings: rea
       ? [{ path: write.path, schema: field.schema, before: field.value, value: write.value }]
       : []
   })
+}
+
+/**
+ * The held changes whose host came back holding a value other than the one it had when they were held, and other than
+ * the held one: someone changed it there meanwhile. The held change is still applied; these are what to tell the person.
+ */
+export function queuedConflicts(
+  writes: readonly QueuedSettingWrite[],
+  settings: readonly SharedSetting[],
+): QueuedSettingWrite[] {
+  return writes.filter((write) => {
+    if (!('before' in write)) return false
+    const field = settings.find((entry) => entry.path === write.path)
+    return !!field && !sameValue(field.value, write.before) && !sameValue(field.value, write.value)
+  })
+}
+
+/** The most hosts a device keeps last-known settings for; the least recently read go first past it. */
+export const LAST_KNOWN_LIMIT = 16
+
+/** A host's settings as last read on this device, with when, for showing and changing them while it is offline. */
+export interface LastKnownSettings<T> {
+  at: number
+  value: T
+}
+
+function isLastKnown<T>(entry: unknown): entry is LastKnownSettings<T> {
+  return (
+    !!entry && typeof entry === 'object' && typeof (entry as LastKnownSettings<T>).at === 'number' && 'value' in entry
+  )
+}
+
+/** One host's stored last-known settings; anything unreadable reads as none. */
+export function parseLastKnownEntry<T>(raw: string | null | undefined): LastKnownSettings<T> | undefined {
+  if (!raw) return undefined
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return isLastKnown<T>(parsed) ? parsed : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** The stored last-known settings of every host, kept together; anything unreadable reads as empty. */
+export function parseLastKnown<T>(raw: string | null | undefined): Record<string, LastKnownSettings<T>> {
+  if (!raw) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    return Object.fromEntries(
+      Object.entries(parsed as Record<string, unknown>).filter((entry): entry is [string, LastKnownSettings<T>] =>
+        isLastKnown<T>(entry[1]),
+      ),
+    )
+  } catch {
+    return {}
+  }
+}
+
+/** The stored last-known settings with `host`'s replaced by `value`, read at `at`, keeping the most recent hosts. */
+export function rememberLastKnown<T>(raw: string | null | undefined, host: string, value: T, at: number): string {
+  const entries = Object.entries(parseLastKnown<T>(raw)).filter(([id]) => id !== host)
+  entries.push([host, { at, value }])
+  entries.sort((a, b) => a[1].at - b[1].at)
+  return JSON.stringify(Object.fromEntries(entries.slice(-LAST_KNOWN_LIMIT)))
 }
 
 /** How a save across hosts went, for the line that reports it. */

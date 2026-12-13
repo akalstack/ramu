@@ -1113,6 +1113,10 @@ test('a setting changed on the phone applies at once and Undo restores it', asyn
   const store = {
     computers: [{ id: 'a', status: 'online' }],
     appPreferences: {},
+    drafts: {},
+    setDraft(key, text) {
+      this.drafts[key] = text
+    },
     invoke: async (_id, method, edits) => {
       if (method === 'settings.app.patch') for (const edit of edits) value = edit.value
       return snapshot()
@@ -1274,6 +1278,97 @@ test('an every-host page set to one host shows its own value and changes only th
   assert.equal(values.a, true)
   assert.equal(drafts[modules['./settingScopeWrites'].SETTING_QUEUE_KEY], undefined, 'nothing waits for Mini')
   hooks.dispose()
+})
+
+test('an every-host page set to an offline host shows what it last reported and holds changes for it', async () => {
+  const hooks = hookHarness()
+  const toast = load('runtime/toast.ts', 'ios')
+  const values = { a: true, c: true }
+  const patched = []
+  const snapshot = (id) => ({
+    protocol: 1,
+    settings: [{ path: 'threadsStartThreads', schema: { type: 'boolean' }, value: values[id], agentMayChange: false }],
+  })
+  const drafts = {}
+  const computers = [
+    { id: 'a', name: 'Laptop', status: 'online' },
+    { id: 'c', name: 'Mini', status: 'online' },
+  ]
+  const store = {
+    computers,
+    appPreferences: {},
+    drafts,
+    mayUse: () => true,
+    setDraft: (key, value) => {
+      drafts[key] = value
+    },
+    invoke: async (id, method, edits) => {
+      if (method === 'settings.app.patch') {
+        patched.push(id)
+        for (const edit of edits) values[id] = edit.value
+      }
+      return snapshot(id)
+    },
+  }
+  const modules = scopeModules()
+  const writes = modules['./settingScopeWrites']
+  const { useHostSettings } = load('runtime/useHostSettings.ts', 'ios', {
+    react: hooks.react,
+    './store': { useStore: () => store },
+    './toast': toast,
+    './settingsModel': settingsModel,
+    ...modules,
+    '@ramu/shared/settingsCatalog': { catalogEntryFor: () => undefined },
+  })
+  // Read once while Mini is connected, then it goes offline.
+  hooks.render(() => useHostSettings('c', true))
+  await settle()
+  assert.ok(drafts[writes.LAST_KNOWN_KEY], 'what Mini reported is kept on the phone')
+  computers[1] = { ...computers[1], status: 'offline' }
+  hooks.render(() => useHostSettings('c', true))
+  await settle()
+  let host = hooks.render(() => useHostSettings('c', true))
+  assert.equal(host.state.status, 'ready', 'its last-known values show, not "not reachable"')
+  assert.equal(typeof host.lastKnown.at, 'number')
+  assert.equal(host.read('threadsStartThreads'), true)
+  host.set('threadsStartThreads', false)
+  await settle()
+  host = hooks.render(() => useHostSettings('c', true))
+  assert.deepEqual(patched, [], 'nothing is sent while Mini is away')
+  assert.equal(host.read('threadsStartThreads'), false, 'the row shows the change it waits to apply')
+  assert.equal(host.held('threadsStartThreads').value, false)
+  assert.deepEqual(
+    JSON.parse(drafts[writes.SETTING_QUEUE_KEY]).map(({ host, value, before }) => [host, value, before]),
+    [['c', false, true]],
+  )
+  host.discard(['threadsStartThreads'])
+  host = hooks.render(() => useHostSettings('c', true))
+  assert.equal(host.held('threadsStartThreads'), undefined)
+  assert.equal(host.read('threadsStartThreads'), true, 'back to what Mini last reported')
+  hooks.dispose()
+})
+
+test('a held change applied when its host is back wins, and names a value changed there meanwhile', async () => {
+  const modules = scopeModules()
+  const writes = modules['./settingScopeWrites']
+  const stored = writes.queueWrites(undefined, [
+    { host: 'c', path: 'threadsStartThreads', value: false, at: 1, before: true },
+    { host: 'c', path: 'memory', value: true, at: 1, before: false },
+  ])
+  const field = (path, value) => ({ path, value, schema: { type: 'boolean' }, agentMayChange: false })
+  let patched = []
+  const done = await writes.flushQueuedWrites(stored, 'c', {
+    // Someone changed one setting at the host meanwhile; the other already holds the held value.
+    snapshot: async () => ({ protocol: 1, settings: [field('threadsStartThreads', 'later'), field('memory', true)] }),
+    patch: async (edits) => {
+      patched = edits
+      return { protocol: 1, settings: [] }
+    },
+  })
+  assert.deepEqual(JSON.parse(JSON.stringify(patched.map(({ path, value }) => [path, value]))), [
+    ['threadsStartThreads', false],
+  ])
+  assert.deepEqual(JSON.parse(JSON.stringify(done.conflicts.map(({ path }) => path))), ['threadsStartThreads'])
 })
 
 test('an every-host page remembers the one host it was set to for the session, and every host otherwise', () => {

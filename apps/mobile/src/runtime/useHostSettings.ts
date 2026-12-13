@@ -1,12 +1,26 @@
 import { useSay } from '../i18n'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentSettingMark, SettingsSnapshot, SharedSetting } from '@ramu/shared/settingsCompatibility'
-import { settingSpread, type ScopeHost, type SettingWritePlan } from '@ramu/shared/settingScopes'
+import {
+  parseLastKnown,
+  rememberLastKnown,
+  settingSpread,
+  type ScopeHost,
+  type SettingWritePlan,
+} from '@ramu/shared/settingScopes'
 import { useStore } from './store'
 import { showError, showToast } from './toast'
 import { catalogEntryFor } from '@ramu/shared/settingsCatalog'
 import { applyValue, buildEdit, looseInvoke, settingsSaver, type SettingsHost } from './settingsModel'
-import { SETTING_QUEUE_KEY, planScopedWrites, queueWrites, scopeHosts } from './settingScopeWrites'
+import {
+  LAST_KNOWN_KEY,
+  SETTING_QUEUE_KEY,
+  discardWrites,
+  planScopedWrites,
+  queueWrites,
+  queuedFor,
+  scopeHosts,
+} from './settingScopeWrites'
 
 type Values = readonly (readonly [path: string, value: unknown])[]
 
@@ -38,10 +52,13 @@ export type HostSettingsState =
  * The shared preferences of the host a Settings page shows, edited live across every host this phone uses: a change
  * goes where its setting lives (`@ramu/shared/settingScopes`), shows at once, is saved on each host against what it
  * last confirmed, and snaps back on a host that refuses it. Changes for an offline host wait in this phone's storage.
- * With `only`, the person chose this one host for the page: its own values show, and shared settings go to it alone.
+ * With `only`, the person chose this one host for the page: its own values show, and shared settings go to it alone;
+ * when that host is offline, the page shows what it last reported here and its changes wait for it.
  */
 export function useHostSettings(computerId: string, only = false) {
   const store = useStore()
+  const storeRef = useRef(store)
+  storeRef.current = store
   const say = useSay()
   const online = store.computers.find((computer) => computer.id === computerId)?.status === 'online'
   const [state, setState] = useState<HostSettingsState>({ status: online ? 'loading' : 'offline' })
@@ -77,7 +94,14 @@ export function useHostSettings(computerId: string, only = false) {
     void hostRef
       .current('settings.app.snapshot')
       .then((snapshot) => {
-        if (mine === generation.current) saver.loaded(snapshot)
+        if (mine !== generation.current) return
+        saver.loaded(snapshot)
+        // Kept for when this host is offline and a page is set to it.
+        const current = storeRef.current
+        current.setDraft(
+          LAST_KNOWN_KEY,
+          rememberLastKnown(current.drafts[LAST_KNOWN_KEY], computerId, snapshot.settings, Date.now()),
+        )
       })
       .catch((error) => {
         if (mine !== generation.current) return
@@ -127,14 +151,31 @@ export function useHostSettings(computerId: string, only = false) {
   }, [computerId, linkedKey])
 
   const [writes, setWrites] = useState<Record<string, RowWrite>>({})
-  const storeRef = useRef(store)
-  storeRef.current = store
+  // A page set to one offline host: what it last reported here, and the changes held for it on top.
+  const storedKnown = store.drafts[LAST_KNOWN_KEY]
+  const storedQueue = store.drafts[SETTING_QUEUE_KEY]
+  const known = useMemo(
+    () => (only && !online ? parseLastKnown<SharedSetting[]>(storedKnown)[computerId] : undefined),
+    [only, online, storedKnown, computerId],
+  )
+  const held = useMemo(() => (known ? queuedFor(storedQueue, computerId) : []), [known, storedQueue, computerId])
+  const offlineSettings = useMemo(
+    () =>
+      known?.value.map((setting) => {
+        const change = held.find((write) => write.path === setting.path)
+        return change ? { ...setting, value: change.value } : setting
+      }),
+    [known, held],
+  )
+  const knownRef = useRef(known)
+  knownRef.current = known
   const hosts = (): ScopeHost[] =>
     scopeHosts(
       storeRef.current.computers,
       {
         ...Object.fromEntries(Object.entries(othersRef.current).map(([id, snapshot]) => [id, snapshot.settings])),
-        [computerId]: saver.settings(),
+        // An offline host is planned against what it last reported, so a change put back to that holds nothing.
+        [computerId]: knownRef.current?.value ?? saver.settings(),
       },
       (id) => storeRef.current.mayUse?.(id, 'settings') ?? true,
     )
@@ -178,6 +219,18 @@ export function useHostSettings(computerId: string, only = false) {
         failed.push(write.host)
       }
     })
+    if (knownRef.current) {
+      // Held for the offline host the page is set to; a setting put back to what it last reported holds nothing.
+      const current = storeRef.current
+      const back = values
+        .map(([path]) => path)
+        .filter((path) => !plan.queued.some((write) => write.host === computerId && write.path === path))
+      current.setDraft(
+        SETTING_QUEUE_KEY,
+        discardWrites(queueWrites(current.drafts[SETTING_QUEUE_KEY], plan.queued), computerId, back),
+      )
+      return
+    }
     if (plan.queued.length) {
       const current = storeRef.current
       current.setDraft(SETTING_QUEUE_KEY, queueWrites(current.drafts[SETTING_QUEUE_KEY], plan.queued))
@@ -200,8 +253,21 @@ export function useHostSettings(computerId: string, only = false) {
       showError(error instanceof Error ? error.message : String(error)),
     )
   return {
-    state,
-    read: saver.read,
+    state: offlineSettings
+      ? ({ status: 'ready', settings: offlineSettings, marks: [] } satisfies HostSettingsState)
+      : state,
+    read: offlineSettings
+      ? (path: string) => offlineSettings.find((setting) => setting.path === path)?.value
+      : saver.read,
+    /** The page's host is offline and shows what it last reported here, at this time. */
+    lastKnown: known ? { at: known.at } : undefined,
+    /** The change held for a setting until the page's offline host connects. */
+    held: (path: string) => held.find((write) => write.path === path),
+    /** Drops the changes held for these settings; the offline host keeps what it has. */
+    discard: (paths: readonly string[]) => {
+      const current = storeRef.current
+      current.setDraft(SETTING_QUEUE_KEY, discardWrites(current.drafts[SETTING_QUEUE_KEY], computerId, paths))
+    },
     set,
     setAll,
     setOn,

@@ -8,8 +8,13 @@ import {
   overrideChoices,
   parseSettingQueue,
   planSettingWrites,
+  dropSettingWrites,
+  parseLastKnown,
+  parseLastKnownEntry,
   queueSettingWrites,
+  queuedConflicts,
   queuedEdits,
+  rememberLastKnown,
   settingScope,
   settingSpread,
   takeSettingWrites,
@@ -71,7 +76,7 @@ describe('write planner', () => {
     expect(result.writes).toEqual([
       { host: 'laptop', edits: [expect.objectContaining({ path: 'memory', before: true, value: false })] },
     ])
-    expect(result.queued).toEqual([{ host: 'mini', path: 'memory', value: false, at: 1 }])
+    expect(result.queued).toEqual([{ host: 'mini', path: 'memory', value: false, at: 1, before: true }])
   })
   it('writes a host setting only to the host it belongs to, and a device setting only here', () => {
     expect(plan([{ path: 'keepAwake', value: true }]).writes.map((write) => write.host)).toEqual(['server'])
@@ -106,7 +111,7 @@ describe('write planner', () => {
     // An offline host chosen alone still gets the change when it is back.
     const offline = only([{ path: 'memory', value: false }], 'mini')
     expect(offline.writes).toEqual([])
-    expect(offline.queued).toEqual([{ host: 'mini', path: 'memory', value: false, at: 1 }])
+    expect(offline.queued).toEqual([{ host: 'mini', path: 'memory', value: false, at: 1, before: true }])
     expect(only([{ path: 'keepAwake', value: true }], 'laptop').writes.map((write) => write.host)).toEqual(['server'])
     expect(only([{ path: 'language', value: 'id' }], 'server').writes.map((write) => write.host)).toEqual(['laptop'])
   })
@@ -177,6 +182,44 @@ describe('offline queue', () => {
       fields({ memory: true, keepAwake: true }),
     )
     expect(edits).toEqual([expect.objectContaining({ path: 'memory', before: true, value: false })])
+  })
+  it('keeps the value a host had when a setting was first held, however often it changes before the host is back', () => {
+    let queue = queueSettingWrites([], [{ host: 'mini', path: 'memory', value: false, at: 1, before: true }])
+    queue = queueSettingWrites(queue, [{ host: 'mini', path: 'memory', value: 'x', at: 2, before: false }])
+    expect(queue).toEqual([{ host: 'mini', path: 'memory', value: 'x', at: 2, before: true }])
+  })
+  it('discards the held changes to some settings on one host only', () => {
+    const queue = [
+      { host: 'mini', path: 'memory', value: false, at: 1 },
+      { host: 'mini', path: 'keepAwake', value: true, at: 1 },
+      { host: 'other', path: 'memory', value: false, at: 1 },
+    ]
+    expect(dropSettingWrites(queue, 'mini', ['memory'])).toEqual([queue[1], queue[2]])
+  })
+  it('names held changes whose host was changed meanwhile, and not those it still holds as before', () => {
+    const writes = [
+      { host: 'mini', path: 'memory', value: false, at: 1, before: true },
+      { host: 'mini', path: 'keepAwake', value: true, at: 1, before: false },
+      { host: 'mini', path: 'agentsAtOnce', value: 8, at: 1, before: 4 },
+      { host: 'mini', path: 'language', value: 'id', at: 1 },
+    ]
+    const now = fields({ memory: true, keepAwake: 'later', agentsAtOnce: 8, language: 'en' })
+    expect(queuedConflicts(writes, now).map((write) => write.path)).toEqual(['keepAwake'])
+  })
+  it('keeps each host’s last-known settings, newest replacing older, and reads anything unreadable as empty', () => {
+    let raw = rememberLastKnown(null, 'mini', { a: 1 }, 10)
+    raw = rememberLastKnown(raw, 'server', { a: 2 }, 20)
+    raw = rememberLastKnown(raw, 'mini', { a: 3 }, 30)
+    expect(parseLastKnown(raw)).toEqual({ server: { at: 20, value: { a: 2 } }, mini: { at: 30, value: { a: 3 } } })
+    for (let host = 0; host < 20; host++) raw = rememberLastKnown(raw, `h${host}`, {}, 100 + host)
+    expect(Object.keys(parseLastKnown(raw))).toHaveLength(16)
+    expect(parseLastKnown(raw).mini).toBeUndefined()
+    expect(parseLastKnown('nope')).toEqual({})
+    expect(parseLastKnown(JSON.stringify({ a: { at: 'x', value: 1 }, b: { at: 1, value: 2 } }))).toEqual({
+      b: { at: 1, value: 2 },
+    })
+    expect(parseLastKnownEntry(JSON.stringify({ at: 1, value: 2 }))).toEqual({ at: 1, value: 2 })
+    expect(parseLastKnownEntry('{"value":2}')).toBeUndefined()
   })
   it('reads a stored queue and drops anything unreadable', () => {
     expect(parseSettingQueue('nope')).toEqual([])
