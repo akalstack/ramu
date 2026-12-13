@@ -199,6 +199,48 @@ describe('the Delivering card’s controls', () => {
     expect(html).toContain('FAIL cart.test.ts')
   })
 
+  it('collapses a delivered card to one line saying where it landed, how long it took and how CI stands', () => {
+    const html = card([
+      { step: 'requested', by: 'person', at: 0 },
+      { step: 'checking', command: 'pnpm check', name: { role: 'suite' }, at: 1_000 },
+      { step: 'check', command: 'pnpm check', ok: true, name: { role: 'suite' }, at: 60_000 },
+      { step: 'landed', branch: 'main', commit: '5012a8de2', pushed: true, ciAfter: true, at: 192_000 },
+      { step: 'main-ci', state: 'running', at: 193_000 },
+    ])
+    expect(html).toContain('Landed on main as 5012a8d · 3m · CI running')
+    expect(html).toContain('aria-expanded="false"')
+    // Collapsed, its steps and phases wait for the person to open it.
+    expect(html).not.toContain('data-delivery-phase')
+  })
+
+  it('groups a running delivery into phases with the live one open, and a failure first with its files', () => {
+    const running = card(
+      [
+        { step: 'requested', by: 'person', at: 1 },
+        { step: 'merging', at: 2 },
+        { step: 'checking', command: 'pnpm typecheck', name: { role: 'quick' }, at: 3 },
+      ],
+      { delivery: { position: 1, state: 'landing', step: 'checking' } },
+    )
+    expect(running).toMatch(/data-delivery-phase="queue"[^>]*data-phase-state="done"/)
+    expect(running).toMatch(/data-delivery-phase="checks"[^>]*data-phase-state="live"/)
+    expect(running).toContain('Quick check')
+    const failed = card([
+      {
+        step: 'check',
+        command: 'pnpm typecheck',
+        ok: false,
+        name: { role: 'quick' },
+        output: 'src/a.ts(1,1): error',
+        at: 2,
+      },
+      { step: 'returned', reason: 'checks', waiting: true, at: 3 },
+    ])
+    expect(failed.indexOf('data-delivery-failure')).toBeLessThan(failed.indexOf('data-delivery-phase'))
+    expect(failed).toContain('Quick check failed')
+    expect(failed).toContain('src/a.ts')
+  })
+
   it('offers Deliver again once stopped, Revert once landed, and nothing on an older card', () => {
     expect(card([{ step: 'stopped', at: 1 }])).toContain('Deliver again')
     const landed: DeliveryEntry[] = [{ step: 'landed', branch: 'main', commit: 'abc1234', pushed: true, at: 1 }]
