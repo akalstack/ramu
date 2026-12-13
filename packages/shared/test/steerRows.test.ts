@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { QUEUE_HANDOVER_MS, inQueueTray } from '../src/chat/queueHandover'
+import { QUEUE_HANDOVER_MS, inQueueTray, queueHandover, queueRows } from '../src/chat/queueHandover'
 import { forgetSteer, inConversation, releaseSteer, steerRows, steerTracker, type SentRow } from '../src/chat/steerRows'
 import type { QueuedMessage } from '../src/types/agent'
 
@@ -13,7 +13,7 @@ describe('steerRows', () => {
     const sent = [opening]
     expect(keys(steerRows(state, [steer('send', 'Use the other file')], [], sent, 0).rows)).toEqual(['send'])
     const hosted = steerRows(state, [], [steer('q1', 'Use the other file')], sent, 10)
-    expect(hosted.rows).toEqual([{ key: 'send', item: steer('q1', 'Use the other file'), local: false }])
+    expect(hosted.rows).toEqual([{ key: 'send', item: steer('q1', 'Use the other file'), local: false, mine: true }])
     // The queue lets go a moment before the transcript has the message.
     const between = steerRows(state, [], [], sent, 20)
     expect(keys(between.rows)).toEqual(['send'])
@@ -64,4 +64,42 @@ it('puts a steer in the conversation while the turn runs, and leaves queued and 
   expect(inConversation({ ...steer('a', 'One'), sending: true }, false)).toBe(true)
   expect(inConversation(queued, true)).toBe(false)
   expect(inQueueTray(queued)).toBe(true)
+})
+
+describe('messages named by id', () => {
+  const named: SentRow = { ref: '1', text: 'continue', ids: ['start'] }
+
+  it('keeps two identical steers apart and hands each to its own message', () => {
+    const state = steerTracker<QueuedMessage>()
+    const both = [steer('a', 'continue'), steer('b', 'continue')]
+    steerRows(state, both, [], [named], 0)
+    // The host lists the second first: nothing is told by its words.
+    expect(steerRows(state, [both[0]!], [both[1]!], [named], 10).rows.map((row) => row.key)).toEqual(['a', 'b'])
+    const delivered = [named, { ref: '5', text: 'continue', steered: true, ids: ['b'] }]
+    expect(steerRows(state, [], both, delivered, 20).rows.map((row) => row.key)).toEqual(['a'])
+    expect(state.delivered.get('5')).toBe('b')
+  })
+
+  it('does not take another device’s message with the same words for the one sent here', () => {
+    const state = steerTracker<QueuedMessage>()
+    const own = steer('mine', 'continue')
+    const rows = steerRows(state, [own], [steer('theirs', 'continue')], [named], 0).rows
+    expect(rows.map((row) => row.key)).toEqual(['mine', 'theirs'])
+  })
+
+  it('finds a delivered steer by id in history read again after a reconnect', () => {
+    const state = steerTracker<QueuedMessage>()
+    const delivered: SentRow = { ref: '3', text: 'continue', steered: true, ids: ['first', 'a'] }
+    // Drawn with the message already among the rows it first saw.
+    expect(steerRows(state, [steer('a', 'continue')], [], [delivered], 0).rows).toEqual([])
+  })
+
+  it('holds a queued message until its own copy arrives, not one with the same words', () => {
+    const state = queueHandover()
+    const queued: QueuedMessage = { id: 'b', text: 'continue', mode: 'queue' }
+    queueRows(state, [queued], [named], 0)
+    const other = [named, { text: 'continue', ids: ['a'] }]
+    expect(queueRows(state, [], other, 10).rows).toEqual([queued])
+    expect(queueRows(state, [], [...other, { text: 'continue', ids: ['b'] }], 20).rows).toEqual([])
+  })
 })

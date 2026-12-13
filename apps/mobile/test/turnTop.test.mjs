@@ -122,3 +122,13 @@ test('a finished turn still folds into a summary row under the key of the first 
     [],
   )
 })
+
+test('a message named by id keeps its row through every reading of the thread', () => {
+  const rows = (events) => transcript(events).filter((row) => row.kind === 'user')
+  const sent = { kind: 'user', text: 'next', messageId: 'out-1', at: 30_000 }
+  const [first] = rows([sent])
+  const read = rows([...history, sent]).at(-1)
+  assert.equal(first.messageId, 'out-1')
+  assert.equal(read.messageId, 'out-1')
+  assert.deepEqual(rows([{ ...sent, mergedIds: ['out-2'] }])[0].mergedIds, ['out-2'])
+})

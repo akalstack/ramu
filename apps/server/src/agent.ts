@@ -348,6 +348,8 @@ export class AgentService {
       record: (...a) => parts.recorder.record(...a),
       ownRetry: (...a) => parts.recorder.ownRetry(...a),
       recordSent: (...a) => parts.dispatcher.recordSent(...a),
+      nameSent: (...a) => parts.dispatcher.nameSent(...a),
+      sentId: (...a) => parts.dispatcher.sentId(...a),
       refreshAccountUsage: () => this.refreshAccountUsage,
       apiKeyLogins: () => this.apiKeyLogins?.() ?? new Set<string>(),
       refreshContext: (...a) => parts.contexts.refreshContext(...a),

@@ -1017,6 +1017,15 @@ export interface RamuMethods extends ArtifactMethods {
     attachmentIds?: string[],
     context?: FileContext[],
   ): ChangeReview
+  /** `reviews.sendComments` under the sending device's own id for the message, as `agent.submitOnce`. */
+  'reviews.sendCommentsOnce'(
+    messageId: string,
+    id: string,
+    commentIds: string[],
+    note?: string,
+    attachmentIds?: string[],
+    context?: FileContext[],
+  ): ChangeReview
   'reviews.ai'(id: string): ChangeReview
   'reviews.markReviewed'(id: string, reviewed: boolean): ChangeReview
   'reviews.undoPreview'(id: string): UndoPreview
@@ -1503,7 +1512,8 @@ export interface RamuMethods extends ArtifactMethods {
    * exists comes back as `error` with its `task` (and no session), so the caller can keep and retry it.
    */
   'thread.start'(
-    input: CreateTaskInput,
+    /** `messageId` names the first message, as `agent.startOnce` does. */
+    input: CreateTaskInput & { messageId?: string },
     plan: WorktreePlanEntry[] | undefined,
     prompt: string,
     settings?: AgentSettings,
@@ -1516,7 +1526,7 @@ export interface RamuMethods extends ArtifactMethods {
    * its agent runs. Until then `thread.pendingStart` reads its first message and how far the start got.
    */
   'thread.begin'(
-    input: CreateTaskInput,
+    input: CreateTaskInput & { messageId?: string },
     plan: WorktreePlanEntry[] | undefined,
     prompt: string,
     settings?: AgentSettings,
@@ -2541,6 +2551,18 @@ export interface RamuMethods extends ArtifactMethods {
     attachments?: string[],
     context?: FileContext[],
   ): AgentSessionInfo
+  /**
+   * `agent.start` under the sending device's own id for the first message, which its transcript entry carries as
+   * `messageId`: the host starts one id once, so a repeat answers with the session the first one made.
+   */
+  'agent.startOnce'(
+    taskId: string,
+    messageId: string,
+    prompt: string,
+    settings?: AgentSettings,
+    attachments?: string[],
+    context?: FileContext[],
+  ): AgentSessionInfo
   'agent.catalog'(refresh?: boolean): ProviderCatalog[]
   /** Applies at once unless the provider's own sub-agents or commands are running; then it waits for them, or `now` ends them. */
   'agent.configure'(sessionId: string, settings: AgentSettings, when?: 'now'): AgentSessionInfo
@@ -2578,7 +2600,8 @@ export interface RamuMethods extends ArtifactMethods {
   ): void
   /**
    * `agent.submit` under the sending device's own id for the message: the host queues one id once, so a device may send
-   * it again after a lost answer, a timeout or a restart of either side without making a second copy.
+   * it again after a lost answer, a timeout or a restart of either side without making a second copy. The id names the
+   * message from then on: its queue entry has it as `id`, its transcript entry as `messageId`.
    */
   'agent.submitOnce'(
     sessionId: string,

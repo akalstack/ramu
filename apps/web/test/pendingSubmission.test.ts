@@ -90,3 +90,23 @@ it('names the host message that stands for each send, one for one, and none for 
   expect(echoes.get('b')).toBe(second)
   expect(submissionEchoes([pending], [old], [{ id: 'new', text: 'Hello' }]).get('a')).toBeNull()
 })
+it('finds its copy by id, from the send through history read again after a reconnect', () => {
+  const echo: AgentEvent = { kind: 'user', text: 'Hello', messageId: 'a' }
+  // Read again, the history holds the message before the place it was sent from.
+  expect(visible({ ...pending, afterEvent: 50 }, [old, echo])).toBe(false)
+  expect(visible(pending, [old, { ...echo, messageId: 'first', mergedIds: ['a'] }])).toBe(false)
+  expect(visible(pending, [echo], [{ id: 'a', text: 'Hello', mode: 'queue' }])).toBe(false)
+  expect(visible(pending, [echo, { ...echo, messageId: 'b' }], [])).toBe(false)
+})
+it('keeps identical messages apart by id', () => {
+  const second = { ...pending, id: 'b' }
+  const echo: AgentEvent = { kind: 'user', text: 'Hello', messageId: 'b' }
+  expect(unechoedSubmissions([pending, second], [echo], []).map((item) => item.id)).toEqual(['a'])
+  const queued: QueuedMessage = { id: 'elsewhere', text: 'Hello', mode: 'queue' }
+  expect(unechoedSubmissions([pending], [echo], [queued]).map((item) => item.id)).toEqual(['a'])
+})
+it('looks for an edited send under the id it went out with', () => {
+  const edited = { ...pending, key: 'edited' }
+  expect(visible(edited, [{ kind: 'user', text: 'Hello', messageId: 'a' }])).toBe(true)
+  expect(visible(edited, [{ kind: 'user', text: 'Hello', messageId: 'edited' }])).toBe(false)
+})

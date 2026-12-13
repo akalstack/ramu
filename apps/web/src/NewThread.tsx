@@ -986,6 +986,8 @@ export function NewThread({
           branchNaming: target.naming,
           branchChoice: target.branch,
           requestId: creationRequest.current.id,
+          // The request that makes the thread also names its first message.
+          messageId: creationRequest.current.id,
           threadModel: threadWorkModel(sendSettings),
         },
         undefined,
@@ -994,7 +996,7 @@ export function NewThread({
         attachments.map((file) => file.id),
         context,
       )
-      opening = { ...opening, settings: sendSettings }
+      opening = { ...opening, settings: sendSettings, messageId: creationRequest.current.id }
       startingThreads.set(task.id, opening)
       // Listed and opened from the host's answer; the lists are read again behind it.
       ws.showTask(task)

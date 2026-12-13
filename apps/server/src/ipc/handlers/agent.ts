@@ -117,6 +117,7 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
     mode: 'queue' | 'steer',
     attachmentIds?: string[],
     context?: FileContext[],
+    messageId?: string,
   ): Promise<void> => {
     const taskId = agents.get(s).taskId
     assertOpen(workspace, taskId)
@@ -126,7 +127,50 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
       workspace.getTask(taskId)
       ctx.terminals?.assertTaskAvailable(taskId)
       // How the message reached the thread stays on the server; the API answers nothing, as older apps expect.
-      await agents.submit(s, t, mode, attachmentStore.resolve(attachmentIds), undefined, true)
+      await agents.submit(
+        s,
+        t,
+        mode,
+        attachmentStore.resolve(attachmentIds),
+        undefined,
+        true,
+        undefined,
+        false,
+        false,
+        messageId,
+      )
+    })
+  }
+  const start = async (
+    taskId: string,
+    prompt: string,
+    settings?: AgentSettings,
+    attachmentIds?: string[],
+    context?: FileContext[],
+    from?: z.infer<typeof startedBy>,
+    messageId?: string,
+  ) => {
+    if (taskId.startsWith('project:') || taskId.startsWith('worktree:'))
+      throw new Error('Start a thread to run the agent.')
+    assertOpen(workspace, taskId)
+    if (settings) await agents.validateSettings(settings)
+    prompt = await withContext(workspace, taskId, prompt, context)
+    // A parked thread starts with its own brief and settings, the person's message after them.
+    const parked = ctx.threads?.startParked(taskId, prompt)
+    if (parked) return parked
+    const scope = workspace.agentScope(taskId)
+    return lockCheckouts(ctx, scope.covers, () => {
+      workspace.getTask(taskId)
+      ctx.terminals?.assertTaskAvailable(taskId)
+      return agents.startReviewed(
+        taskId,
+        scope,
+        prompt,
+        settings,
+        attachmentStore.resolve(attachmentIds),
+        from,
+        messageId,
+      )
     })
   }
   const toolEvent = ({ sessionId, seq }: ToolPicture) =>
@@ -423,28 +467,43 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
     },
     'agent.start': {
       args: z.tuple([id, z.string().max(1_000_000), agentSettings.optional(), attachmentIds, fileContext, startedBy]),
-      run: async (
+      run: (
         taskId: string,
         prompt: string,
         settings?: AgentSettings,
         attachmentIds?: string[],
         context?: FileContext[],
         from?: z.infer<typeof startedBy>,
+      ) => start(taskId, prompt, settings, attachmentIds, context, from),
+    },
+    // The same start under the device's own id for the first message: sent again, it starts no second agent.
+    'agent.startOnce': {
+      args: z.tuple([
+        id,
+        id,
+        z.string().max(1_000_000),
+        agentSettings.optional(),
+        attachmentIds,
+        fileContext,
+        startedBy,
+      ]),
+      run: async (
+        taskId: string,
+        messageId: string,
+        prompt: string,
+        settings?: AgentSettings,
+        attachmentIds?: string[],
+        context?: FileContext[],
+        from?: z.infer<typeof startedBy>,
       ) => {
-        if (taskId.startsWith('project:') || taskId.startsWith('worktree:'))
-          throw new Error('Start a thread to run the agent.')
-        assertOpen(workspace, taskId)
-        if (settings) await agents.validateSettings(settings)
-        prompt = await withContext(workspace, taskId, prompt, context)
-        // A parked thread starts with its own brief and settings, the person's message after them.
-        const parked = ctx.threads?.startParked(taskId, prompt)
-        if (parked) return parked
-        const scope = workspace.agentScope(taskId)
-        return lockCheckouts(ctx, scope.covers, () => {
-          workspace.getTask(taskId)
-          ctx.terminals?.assertTaskAvailable(taskId)
-          return agents.startReviewed(taskId, scope, prompt, settings, attachmentStore.resolve(attachmentIds), from)
+        const run = () => start(taskId, prompt, settings, attachmentIds, context, from, messageId)
+        if (!submittedRequests) return run()
+        let started: Awaited<ReturnType<typeof run>> | undefined
+        await submittedRequests.once(taskId, messageId, async () => {
+          started = await run()
         })
+        // A repeat answers with the session the first one made.
+        return started ?? agents.list(taskId).at(-1)!
       },
     },
     'agent.submit': {
@@ -463,7 +522,7 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         context?: FileContext[],
       ) => {
         if (!submittedRequests) throw new Error('Update this host to send messages from this device.')
-        return submittedRequests.once(s, requestId, () => submit(s, t, mode, attachmentIds, context))
+        return submittedRequests.once(s, requestId, () => submit(s, t, mode, attachmentIds, context, requestId))
       },
     },
     'agent.removeQueued': {

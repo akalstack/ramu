@@ -7,6 +7,8 @@ import {
   protocolStatus,
   restoredStatus,
 } from './hostConnection'
+import { sendOnce } from '@ramu/shared/chat/messageIds'
+import { correlationId } from './correlationId'
 import { PROTOCOL_HEADER, PROTOCOL_VERSION, UPDATE_APP_MESSAGE, UPDATE_HOST_MESSAGE } from '@ramu/contracts'
 import type { ThreadListRead } from './threadsSync'
 import { withoutToolPictures as withoutPictureData } from '@ramu/shared/chat/toolPictures'
@@ -153,6 +155,7 @@ import {
   reconcileDelivered,
   resendsItself,
   sendBaseline,
+  sentId,
   sendOutboxNow,
   transcript,
   visibleText,
@@ -1410,7 +1413,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const result = await invoke(
           item.computerId,
           'thread.start',
-          creation,
+          { ...creation, messageId: sentId(item) },
           plan,
           item.text,
           item.settings,
@@ -1428,15 +1431,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       } else {
         // Only a worktree has anything to set up; the host's setup of a current checkout does nothing.
         if (item.checkout === 'worktree') await invoke(item.computerId, 'tasks.setup', taskId)
-        const session = await invoke(
-          item.computerId,
-          'agent.start',
-          taskId,
-          item.text,
-          item.settings,
-          item.attachments,
-          item.context,
-        )
+        const session = await startAgent(item, taskId, item.settings)
         sessionId = session.id
       }
       change((s) => ({
@@ -1444,14 +1439,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         chats: s.chats.map((c) => (c.id === chat.id ? { ...c, taskId, sessionId, pending: false } : c)),
       }))
     } else if (!sessionId) {
-      const session = await invoke(
-        item.computerId,
-        'agent.start',
+      const session = await startAgent(
+        item,
         chat.taskId,
-        item.text,
         chat.settings ?? settingsFor(chat.provider, chat.model, chat.effort),
-        item.attachments,
-        item.context,
       )
       sessionId = session.id
     } else {
@@ -1503,6 +1494,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     void reconcile.then(() => flush(item.computerId))
     return undefined
   }
+  /** Starts a thread's agent with `item` as its first message, under the message's id where the host takes one. */
+  const startAgent = (item: OutboxItem, taskId: string, settings: OutboxItem['settings']) =>
+    sendOnce(
+      () =>
+        invoke(
+          item.computerId,
+          'agent.startOnce',
+          taskId,
+          sentId(item),
+          item.text,
+          settings,
+          item.attachments,
+          item.context,
+        ),
+      () => invoke(item.computerId, 'agent.start', taskId, item.text, settings, item.attachments, item.context),
+    )
   /** Hosts found without `agent.submitOnce`, and when: each is asked again after a while, as it may be updated. */
   const olderHosts = useRef(new Map<string, number>())
   /**
@@ -1528,7 +1535,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           item.computerId,
           'agent.submitOnce',
           sessionId,
-          item.requestId ?? item.id,
+          sentId(item),
           item.text,
           mode,
           item.attachments,
@@ -2696,7 +2703,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (ref.current.computers.find((c) => c.id === chat.computerId)?.status === 'revoked')
         throw new Error('Pair this host again before sending.')
       const item: OutboxItem = {
-        id: uid(),
+        // A UUID, as the host keeps it: it names the message from here to the thread, on every device.
+        id: correlationId(),
         chatId: id,
         computerId: chat.computerId,
         kind: 'message',
@@ -2750,7 +2758,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         pending: true,
       }
       const item: OutboxItem = {
-        id: uid(),
+        id: correlationId(),
         chatId: id,
         computerId,
         kind: 'chat',

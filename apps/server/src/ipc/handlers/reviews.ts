@@ -21,9 +21,28 @@ const withoutContent = <F extends { oldContent: string; newContent: string }>(fi
   newContent: '',
 })
 
+const sendCommentsArgs = [id, idList, z.string().max(100_000).optional(), attachmentIds, fileContext] as const
+
 /** Code reviews, their comments, and undo of reviewed or chat changes. */
 export const registerReviewHandlers: RegisterHandlers = (ctx) => {
   const { workspace, reviews, agents, attachmentStore, withContext } = ctx
+  const sendComments = async (
+    messageId: string | undefined,
+    reviewId: string,
+    comments: string[],
+    note?: string,
+    attachmentIds?: string[],
+    context?: FileContext[],
+  ) => {
+    const review = reviews.get(reviewId)
+    const prompt = await withContext(
+      workspace,
+      review.taskId,
+      note?.trim() || `Address ${comments.length} review ${comments.length === 1 ? 'comment' : 'comments'}.`,
+      context,
+    )
+    return reviews.sendComments(reviewId, comments, prompt, attachmentStore.resolve(attachmentIds), messageId)
+  }
   return {
     'reviews.list': {
       args: z.tuple([id.optional()]),
@@ -89,22 +108,30 @@ export const registerReviewHandlers: RegisterHandlers = (ctx) => {
       run: (reviewId: string, commentId: string) => reviews.resolveComment(reviewId, commentId),
     },
     'reviews.sendComments': {
-      args: z.tuple([id, idList, z.string().max(100_000).optional(), attachmentIds, fileContext]),
-      run: async (
+      args: z.tuple([...sendCommentsArgs]),
+      run: (reviewId: string, comments: string[], note?: string, attachmentIds?: string[], context?: FileContext[]) =>
+        sendComments(undefined, reviewId, comments, note, attachmentIds, context),
+    },
+    // The same send under the device's own id for the message, so sending it again does not queue it twice.
+    'reviews.sendCommentsOnce': {
+      args: z.tuple([id, ...sendCommentsArgs]),
+      run: (
+        messageId: string,
         reviewId: string,
         comments: string[],
         note?: string,
         attachmentIds?: string[],
         context?: FileContext[],
       ) => {
-        const review = reviews.get(reviewId)
-        const prompt = await withContext(
-          workspace,
-          review.taskId,
-          note?.trim() || `Address ${comments.length} review ${comments.length === 1 ? 'comment' : 'comments'}.`,
-          context,
-        )
-        return reviews.sendComments(reviewId, comments, prompt, attachmentStore.resolve(attachmentIds))
+        const send = () => sendComments(messageId, reviewId, comments, note, attachmentIds, context)
+        const sessionId = reviews.get(reviewId).sessionId
+        if (!ctx.submittedRequests || !sessionId) return send()
+        let sent: ReturnType<typeof send> | undefined
+        return ctx.submittedRequests
+          .once(sessionId, messageId, async () => {
+            await (sent = send())
+          })
+          .then(() => sent ?? reviews.get(reviewId))
       },
     },
     'reviews.ai': { args: z.tuple([id]), run: (reviewId: string) => reviews.reviewAi(reviewId) },

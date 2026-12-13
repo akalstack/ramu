@@ -11,6 +11,8 @@ import { agentSettings } from '../schemas'
 import type { MethodTable } from '../types'
 
 const id = z.string().min(1).max(100)
+/** The id a device sent the first message under; older devices send none. */
+const sentAs = id.optional()
 
 /** What `tasks.setup` answered: each repository's setup state. */
 const bindingsOf = (result: unknown) =>
@@ -19,6 +21,8 @@ const bindingsOf = (result: unknown) =>
 /** What a started thread still has to do on the host, by thread id, while the person may already be elsewhere. */
 interface Pending {
   start: unknown[]
+  /** The sending device's id for the first message. */
+  messageId?: string
   link?: { repoId: string; url: string; purpose: 'work' | 'review' }
   state: PendingThreadStart['state']
   error?: string
@@ -57,6 +61,11 @@ export function registerThreadStartHandlers(table: MethodTable, changed: () => v
       settings.success && !('threadModel' in input) ? { ...input, threadModel: threadWorkModel(settings.data) } : input
     return (await created.run(...created.args.parse([creation, plan]))) as { id: string }
   }
+  /** Starts the thread's agent, under the sending device's id for the first message when it gave one. */
+  const startAgent = async (taskId: string, start: unknown[], messageId?: string) => {
+    const begin = part(messageId ? 'agent.startOnce' : 'agent.start')
+    return begin.run(...begin.args.parse(messageId ? [taskId, messageId, ...start] : [taskId, ...start]))
+  }
   /** Sets the thread up where it needs it and starts its agent; the entry keeps what failed. */
   const finish = (taskId: string, entry: Pending, setup: boolean): Promise<void> => {
     entry.running ??= (async () => {
@@ -77,8 +86,7 @@ export function registerThreadStartHandlers(table: MethodTable, changed: () => v
         }
         entry.state = 'starting'
         changed()
-        const begin = part('agent.start')
-        await begin.run(...begin.args.parse([taskId, ...entry.start]))
+        await startAgent(taskId, entry.start, entry.messageId)
         pending.delete(taskId)
         if (entry.link)
           await Promise.resolve(
@@ -107,12 +115,12 @@ export function registerThreadStartHandlers(table: MethodTable, changed: () => v
         z.unknown().optional(),
         z.unknown().optional(),
       ]),
-      run: async (input: { mode: 'current' | 'worktree' }, plan: unknown, ...start: unknown[]) => {
+      run: async (input: { mode: 'current' | 'worktree'; messageId?: unknown }, plan: unknown, ...start: unknown[]) => {
+        const messageId = sentAs.parse(input.messageId)
         const task = await create(input, plan, start)
         try {
           if (input.mode === 'worktree') await part('tasks.setup').run(task.id)
-          const begin = part('agent.start')
-          const session = await begin.run(...begin.args.parse([task.id, ...start]))
+          const session = await startAgent(task.id, start, messageId)
           return { task, session }
         } catch (error) {
           return { task, session: null, error: error instanceof Error ? error.message : String(error) }
@@ -130,7 +138,7 @@ export function registerThreadStartHandlers(table: MethodTable, changed: () => v
         z.object({ repoId: id, url: z.string().url().max(2000), purpose: z.enum(['work', 'review']) }).optional(),
       ]),
       run: async (
-        input: { mode: 'current' | 'worktree'; workspaceId?: string },
+        input: { mode: 'current' | 'worktree'; workspaceId?: string; messageId?: unknown },
         plan: unknown,
         prompt: unknown,
         settings: unknown,
@@ -139,10 +147,17 @@ export function registerThreadStartHandlers(table: MethodTable, changed: () => v
         link?: Pending['link'],
       ) => {
         const start = [prompt, settings, attachments, context]
+        const messageId = sentAs.parse(input.messageId)
         // The same checks agent.start makes, before the thread exists, so a refused message makes no thread.
         part('agent.start').args.parse(['task', ...start])
         const task = await create(input, plan, start)
-        const entry: Pending = { start, ...(link ? { link } : {}), state: 'setting-up', at: Date.now() }
+        const entry: Pending = {
+          start,
+          ...(messageId ? { messageId } : {}),
+          ...(link ? { link } : {}),
+          state: 'setting-up',
+          at: Date.now(),
+        }
         pending.set(task.id, entry)
         void finish(task.id, entry, input.mode === 'worktree' && !input.workspaceId)
         return { task }
@@ -263,6 +278,7 @@ export function registerThreadStartHandlers(table: MethodTable, changed: () => v
           prompt: typeof entry.start[0] === 'string' ? entry.start[0] : '',
           ...(settings.success ? { settings: settings.data } : {}),
           state: entry.state,
+          ...(entry.messageId ? { messageId: entry.messageId } : {}),
           ...(entry.error ? { error: entry.error } : {}),
           at: entry.at,
         }

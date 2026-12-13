@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef } from 'react'
 import type { AgentEvent, QueuedMessage } from '@ramu/shared/types'
+import { messageIds } from '@ramu/shared/chat/messageIds'
 import { QUEUE_HANDOVER_MS, forgetQueued, queueHandover, queueRows } from '@ramu/shared/chat/queueHandover'
 import { visibleText } from '../lib/messages'
 
@@ -14,7 +15,9 @@ export function useQueueHandover(
   const state = useRef(queueHandover())
   const [, redraw] = useReducer((count: number) => count + 1, 0)
   const sent = events.flatMap((event) =>
-    event.kind === 'user' && !event.agentId ? [{ text: event.text, ...(event.steered ? { steered: true } : {}) }] : [],
+    event.kind === 'user' && !event.agentId
+      ? [{ text: event.text, ...(event.steered ? { steered: true } : {}), ids: messageIds(event) }]
+      : [],
   )
   const { rows, waiting } = queueRows(state.current, queue, sent, performance.now(), visibleText)
   useEffect(() => {

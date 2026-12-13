@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { AgentEvent, Attachment, MessageOrigin, QueuedMessage } from '@ramu/shared/types'
 import { agentReadable } from '@ramu/shared/chat/visibleMessage'
@@ -83,8 +84,13 @@ export function withUpdates(message: QueuedMessage | { text: string; joins?: und
 }
 
 /** The transcript entry for a message going to the agent, naming the thread that sent it when the person did not. */
-export function userEvent(text: string, attachments: Attachment[], from?: MessageOrigin): AgentEvent {
-  return { kind: 'user', text, ...(attachments.length ? { attachments } : {}), ...(from ? { from } : {}) }
+export function userEvent(
+  text: string,
+  attachments: Attachment[],
+  from?: MessageOrigin,
+  messageId: string = randomUUID(),
+): Extract<AgentEvent, { kind: 'user' }> {
+  return { kind: 'user', text, ...(attachments.length ? { attachments } : {}), ...(from ? { from } : {}), messageId }
 }
 
 type UserContent = SDKUserMessage['message']['content']

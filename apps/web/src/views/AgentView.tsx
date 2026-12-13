@@ -36,7 +36,8 @@ import { t as translate, useLanguage } from '../i18n'
 import { Button } from '@/components/desktop-button'
 import { reportedStop } from '@ramu/shared/chat/turnResult'
 import { TranscriptList } from './agent/components/TranscriptList'
-import { SENT_ROW, savedAnchor, turnRowKey, type TranscriptRow } from './agent/lib/transcriptRows'
+import { sendOnce } from '@ramu/shared/chat/messageIds'
+import { SENT_ROW, savedAnchor, sentRowKey, turnRowKey, type TranscriptRow } from './agent/lib/transcriptRows'
 import { useSentRows } from './agent/hooks/useSentRows'
 import type { FileContext } from '@ramu/shared/types'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -176,6 +177,7 @@ import { PendingSubmission } from './agent/components/PendingSubmission'
 import { sendThenNext, useNextWaiting } from '../needs-you/NextWaiting'
 import {
   placeSubmissions,
+  sentId,
   submissionEchoes,
   type PendingSubmission as Submission,
   type SubmissionPayload,
@@ -333,7 +335,7 @@ export const AgentView = memo(function AgentView({
   const root = useRef<HTMLDivElement>(null)
   const savedPosition = savedChat(view.sessionId, host.id)
   const chatKey = `${host.id}:${view.sessionId}`
-  const sentRows = useSentRows(chatKey, echoes, eventSequences)
+  const sentRows = useSentRows(chatKey, submissions, echoes, eventSequences)
   const { scroller, attach, stick, anchor } = useTranscriptScroll({ root, chat: chatKey, saved: savedPosition })
   const scrollToEnd = useRef<(() => void) | null>(null)
   const { reach, everything: reaching, pinned } = useTranscriptReach(scroller)
@@ -716,12 +718,12 @@ export const AgentView = memo(function AgentView({
   const hostSteers = hostQueue.filter((message) => inConversation(message, steersRun))
   const pendingSteers = usePendingSteers({
     local: steering.map((item) => ({
-      id: item.id,
+      id: sentId(item),
       text: item.payload.outgoing,
       attachments: item.attachments,
       mode: 'steer' as const,
     })),
-    elsewhere: transcriptSubmissions.map((item) => item.id),
+    elsewhere: transcriptSubmissions.map(sentId),
     host: hydrating ? [] : hostSteers,
     events: sourceEvents,
     sequences: eventSequences,
@@ -739,7 +741,7 @@ export const AgentView = memo(function AgentView({
     node: (
       <PendingSteer
         message={row.item}
-        rise={row.key !== row.item.id || row.local}
+        rise={row.mine}
         {...(viewOnly || row.local
           ? {}
           : {
@@ -754,7 +756,7 @@ export const AgentView = memo(function AgentView({
   }))
   const trayPending: OutboxItem[] = [
     ...queueing.map((item) => ({
-      id: item.id,
+      id: sentId(item),
       sessionId: view.sessionId,
       text: item.text,
       attachments: item.attachments,
@@ -763,7 +765,8 @@ export const AgentView = memo(function AgentView({
       state: 'sending' as const,
     })),
     ...pending,
-  ]
+    // Once the host lists one it queued, its own row stands for it.
+  ].filter((item) => !queueTray.rows.some((message) => message.id === (('key' in item && item.key) || item.id)))
   const supportsSteering = !!session
   const action = supportsSteering ? preferences.busyMessageAction : 'queue'
   const opposite = action === 'queue' ? 'steer' : 'queue'
@@ -1149,35 +1152,47 @@ export const AgentView = memo(function AgentView({
         return finish({ state: 'failed', error: translate('The message before it was not sent.') })
       const payload: SubmissionPayload = item.payload
       const files = item.attachments.map((file) => file.id)
-      // An edit sends new words, so they go under a new key.
-      const key = item.key ?? id
+      // An edit sends new words, so they go under a new id, which also keys the operation.
+      const key = sentId(item)
       try {
         await applySettingsRef.current()
         // Each step has its own operation key: a host that took it before the reply was lost answers Retry with that
         // first result instead of taking it again.
         if (payload.reviews.length) {
           // Review comments go out with this message, as one request to the agent.
-          for (const [at, send] of commentSends(payload.reviews, payload.outgoing, files, payload.context).entries())
-            await bridge.invokeOnce(
-              `${key}-review-${at}`,
-              host.id,
-              'reviews.sendComments',
-              send.reviewId,
-              send.ids,
-              send.note,
-              send.attachments,
-              send.context,
-            )
+          for (const [at, send] of commentSends(payload.reviews, payload.outgoing, files, payload.context).entries()) {
+            const args = [send.reviewId, send.ids, send.note, send.attachments, send.context] as const
+            const older = () => bridge.invokeOnce(`${key}-review-${at}`, host.id, 'reviews.sendComments', ...args)
+            // The first of them is the message shown here, so it takes its id.
+            await (at
+              ? older()
+              : sendOnce(() => bridge.invokeOnce(key, host.id, 'reviews.sendCommentsOnce', key, ...args), older))
+          }
         } else
-          await bridge.invokeOnce(
-            key,
-            host.id,
-            'agent.submit',
-            view.sessionId,
-            payload.outgoing,
-            payload.mode,
-            files,
-            payload.context,
+          await sendOnce<unknown>(
+            () =>
+              bridge.invokeOnce(
+                key,
+                host.id,
+                'agent.submitOnce',
+                view.sessionId,
+                key,
+                payload.outgoing,
+                payload.mode,
+                files,
+                payload.context,
+              ),
+            () =>
+              bridge.invokeOnce(
+                `${key}-older`,
+                host.id,
+                'agent.submit',
+                view.sessionId,
+                payload.outgoing,
+                payload.mode,
+                files,
+                payload.context,
+              ),
           )
         return finish({ state: 'sent', error: undefined })
       } catch (error) {
@@ -1309,12 +1324,20 @@ export const AgentView = memo(function AgentView({
   useTurnFolds(chatKey, turns, transcript, eventSequences)
 
   // Each row draws itself when the list puts it on the page; the list keeps only the rows near the view there.
+  const namedTurns = new Set<string>()
+  const turnKeys = pageTurns.map((turn) => {
+    const name = turnRowKey(turn, eventSequences)
+    const key = sentRows.get(name) ?? name
+    const unique = namedTurns.has(key) ? `${key}:${turn.key}` : key
+    namedTurns.add(unique)
+    return unique
+  })
   const transcriptRows: TranscriptRow[] = [
     // The first message, until the host's copy is read: the agent's rows that arrive live before that read came after it.
     ...(openingShown
       ? [
           {
-            key: 'opening:',
+            key: openingShown.messageId ? sentRowKey(openingShown.messageId) : 'opening:',
             render: () => (
               <OpeningTurn
                 text={openingShown.text}
@@ -1327,7 +1350,7 @@ export const AgentView = memo(function AgentView({
         ]
       : []),
     ...pageTurns.map((turn, ti) => ({
-      key: sentRows.get(turnRowKey(turn, eventSequences)) ?? turnRowKey(turn, eventSequences),
+      key: turnKeys[ti]!,
       render: () => (
         <TranscriptTurn
           turn={turn}
@@ -1390,7 +1413,7 @@ export const AgentView = memo(function AgentView({
       // pushing it down.
       const date = index === 0 ? nextTurnDate(turns, item.sentAt) : undefined
       return {
-        key: `${SENT_ROW}${item.id}`,
+        key: sentRowKey(sentId(item)),
         render: () => (
           <div className="turn flex flex-col gap-3.5 min-w-0">
             {date !== undefined && <TurnDate at={date} now={dateNow} />}

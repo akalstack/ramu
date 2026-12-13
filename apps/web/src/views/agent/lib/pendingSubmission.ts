@@ -1,3 +1,4 @@
+import { messageIds, recordsMessageIds } from '@ramu/shared/chat/messageIds'
 import type { AgentEvent, Attachment, FileContext, QueuedMessage } from '@ramu/shared/types'
 import { visibleText } from './messages'
 
@@ -11,8 +12,8 @@ export interface SubmissionPayload {
 }
 
 /**
- * A message shown in the transcript the moment it is sent, before the host has it. It stays until the host echoes it
- * as a message or a queue entry, so it never blinks out between the send returning and the echo arriving. One that
+ * A message shown in the transcript the moment it is sent, before the host has it. It stays until the host echoes its
+ * id on a message or a queue entry, so it never blinks out between the send returning and the echo arriving. One that
  * failed stays, marked, so its text is never lost.
  */
 export interface PendingSubmission {
@@ -26,15 +27,21 @@ export interface PendingSubmission {
   sentAt: number
   state: 'sending' | 'sent' | 'failed'
   error?: string
-  /** The operation key its message goes out under, once an edit gave it its own; otherwise its id. */
+  /** The message id it goes out under, once an edit gave it its own; otherwise its id. */
   key?: string
   payload: SubmissionPayload
 }
 
+/** The id a send's message goes to the host under. */
+export const sentId = (item: Pick<PendingSubmission, 'id' | 'key'>) => item.key ?? item.id
+
 /**
- * The sends the host has echoed, each with the message that stands for it (null for a queue entry). Each host echo stands for one send only, so two identical messages sent in a
- * row each wait for their own copy; an echo that predates a send never matches it. A send that failed here but reached
- * the host anyway (a timeout) is replaced by its echo too, so it is never retried twice.
+ * The sends the host has echoed, each with the message that stands for it (null for a queue entry), found by the id it
+ * was sent under. A send that failed here but reached the host anyway (a timeout) is replaced by its echo too, so it is
+ * never retried twice.
+ *
+ * An older host names its messages itself, so there only the words can tell: each of its echoes stands for one send, so
+ * two identical messages sent in a row each wait for their own copy, and an echo that predates a send never matches it.
  */
 export function submissionEchoes(
   pending: readonly PendingSubmission[],
@@ -42,9 +49,13 @@ export function submissionEchoes(
   queue: readonly QueuedMessage[],
 ): Map<string, AgentEvent | null> {
   const echoes = new Map<string, AgentEvent | null>()
+  if (!pending.length) return echoes
+  const named = new Map<string, AgentEvent>()
+  for (const event of events) for (const id of messageIds(event) ?? []) named.set(id, event)
+  const older = !recordsMessageIds(events)
   const usedEvents = new Set<number>()
   const usedQueue = new Set<string>()
-  const echoOf = (item: PendingSubmission): AgentEvent | null | undefined => {
+  const echoByWords = (item: PendingSubmission): AgentEvent | null | undefined => {
     // Compared as shown: the host's copy reads without trailing space, so a send that ended in one is still the same.
     const sent = visibleText(item.text)
     const matches = (text: string, attachments: Attachment[] = []) =>
@@ -69,7 +80,9 @@ export function submissionEchoes(
     return null
   }
   for (const item of pending) {
-    const echo = echoOf(item)
+    const id = sentId(item)
+    const echo =
+      named.get(id) ?? (queue.some((message) => message.id === id) ? null : older ? echoByWords(item) : undefined)
     if (echo !== undefined) echoes.set(item.id, echo)
   }
   return echoes

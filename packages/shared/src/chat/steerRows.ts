@@ -1,5 +1,5 @@
 import type { QueuedMessage } from '../types/agent'
-import { QUEUE_HANDOVER_MS, type SentText } from './queueHandover'
+import { QUEUE_HANDOVER_MS, sentAs, type SentText } from './queueHandover'
 import { parseAnswerMessage } from './questions'
 
 /** A message of the person's as the transcript shows it, named so the steer that became it can keep its key. */
@@ -14,11 +14,16 @@ export interface SteerRow<T> {
   item: T
   /** Still on this device: the host has nothing to move or cancel yet. */
   local: boolean
+  /** Sent from this device, wherever it is now. */
+  mine: boolean
 }
 
 export interface SteerTracker<T> {
-  waiting: Map<string, { item: T; local: boolean; before: ReadonlySet<string>; hostId?: string; gone?: number }>
-  /** Host queue ids that carry on the key of the send they came from. */
+  waiting: Map<
+    string,
+    { item: T; local: boolean; mine: boolean; before: ReadonlySet<string>; hostId?: string; gone?: number }
+  >
+  /** An older host's queue ids, which carry on the key of the send they came from. */
   alias: Map<string, string>
   /** Keys that are finished with: delivered, removed or moved to the queue. */
   done: Set<string>
@@ -46,7 +51,7 @@ export function inConversation(message: QueuedMessage, running: boolean): boolea
 
 /**
  * The steers to draw at the end of the conversation: sends still on this device (`local`) and the host's (`host`),
- * each under one key, until its message shows among `sent`. The host reports its queue and transcript separately, so
+ * each under one key, its message id, until its message shows among `sent`. The host reports its queue and transcript separately, so
  * one that left both is held for a moment. Updates `state`; `waiting` asks the caller to look again.
  */
 export function steerRows<T extends { id: string; text: string }>(
@@ -65,16 +70,22 @@ export function steerRows<T extends { id: string; text: string }>(
     state.waiting.set(key, {
       item,
       local: isLocal,
+      mine: isLocal || !!known?.mine,
       before: known?.before ?? new Set(sent.map((row) => row.ref)),
       ...(hostId ? { hostId } : known?.hostId ? { hostId: known.hostId } : {}),
     })
   }
   for (const item of local) see(state.alias.get(item.id) ?? item.id, item, true)
+  // An older host names its own queue entries, so the send one came from is told by its words.
+  const older = !!sent.length && !sent.at(-1)!.ids
   for (const item of host) {
     let key = state.alias.get(item.id)
     if (!key) {
-      const own = [...state.waiting].find(([, entry]) => !entry.hostId && show(entry.item.text) === show(item.text))
-      key = own?.[0] ?? item.id
+      const own =
+        older &&
+        !state.waiting.has(item.id) &&
+        [...state.waiting].find(([, entry]) => !entry.hostId && show(entry.item.text) === show(item.text))
+      key = own ? own[0] : item.id
       state.alias.set(item.id, key)
     }
     see(key, item, false, item.id)
@@ -82,12 +93,12 @@ export function steerRows<T extends { id: string; text: string }>(
   let waiting = false
   for (const [key, entry] of state.waiting) {
     const text = show(entry.item.text)
+    const id = entry.hostId ?? key
     const arrived = sent.find((row) => {
+      if (row.ids) return row.ids.includes(id)
       if (entry.before.has(row.ref)) return false
-      const shown = show(row.text)
-      // Steers sent together arrive as one message holding each of them.
-      if (row.steered && text && shown !== text) return shown.includes(text)
-      return shown === text && !state.delivered.has(row.ref)
+      // Words alone give each transcript row to one steer, unless it holds several sent together.
+      return sentAs(row, id, text, show) && (show(row.text) !== text || !state.delivered.has(row.ref))
     })
     if (arrived) {
       if (!state.delivered.has(arrived.ref)) state.delivered.set(arrived.ref, key)
@@ -99,7 +110,7 @@ export function steerRows<T extends { id: string; text: string }>(
     }
   }
   return {
-    rows: [...state.waiting].map(([key, entry]) => ({ key, item: entry.item, local: entry.local })),
+    rows: [...state.waiting].map(([key, { item, local, mine }]) => ({ key, item, local, mine })),
     waiting,
   }
 }

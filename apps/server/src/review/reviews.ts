@@ -1354,6 +1354,7 @@ export class ReviewService {
     commentIds: string[],
     note = '',
     attachments: Attachment[] = [],
+    messageId?: string,
   ): Promise<ChangeReview> {
     if (this.sending.has(id)) throw new Error('Feedback is already being sent')
     this.sending.add(id)
@@ -1407,6 +1408,11 @@ export class ReviewService {
         'queue',
         attachments,
         review.id,
+        false,
+        undefined,
+        false,
+        false,
+        messageId,
       )
       // Read again after awaiting dispatch; never overwrite comments added concurrently.
       const latest = this.get(id)

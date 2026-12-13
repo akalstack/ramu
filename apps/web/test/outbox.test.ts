@@ -242,7 +242,7 @@ it('keeps equal session IDs on separate hosts and reconnects only the host whose
     // The message's own id is its operation key, so a send repeated after a lost connection is taken once.
     const [key, ...sent] = invokeOnce.mock.calls[0]!
     expect(key).toMatch(/^[A-Za-z0-9_-]{8,128}$/)
-    expect(sent).toEqual(['studio-queue', 'agent.submit', 'same', 'studio message', 'queue', [], []])
+    expect(sent).toEqual(['studio-queue', 'agent.submitOnce', 'same', key, 'studio message', 'queue', [], []])
     expect(studio.list('same')).toEqual([])
     expect(laptop.list('same')).toHaveLength(1)
     expect([...entries.keys()]).toContain('host:laptop-queue:ramu.outbox')
