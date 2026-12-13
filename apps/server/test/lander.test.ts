@@ -118,6 +118,40 @@ describe('landing a batch', () => {
     expect(suites.length).toBeLessThanOrEqual(4)
   })
 
+  it('bisects a batch whose tests failed by rerunning only the failing files, then lands the rest after one full run', async () => {
+    const branches = [
+      await thread('api', 'api.ts', 'api\n'),
+      await thread('web', 'web.ts', 'web\n'),
+      await thread('broken', 'bad.txt', 'oops\n'),
+      await thread('docs', 'docs.md', 'docs\n'),
+    ]
+    const reruns: string[][] = []
+    const results = await land(branches, {
+      failingTests: {
+        find: async (cwd, output) =>
+          output.includes('FAIL') && existsSync(join(cwd, 'bad.txt'))
+            ? [{ path: 'test/a.test.ts', runner: 'vitest' }]
+            : null,
+        run: async (cwd, files) => {
+          reruns.push(files.map((file) => file.path))
+          return existsSync(join(cwd, 'bad.txt'))
+            ? { ok: false, command: 'pnpm exec vitest run test/a.test.ts', output: 'FAIL test/a.test.ts' }
+            : { ok: true, command: '', output: '' }
+        },
+      },
+    })
+    expect(results.get('broken')).toMatchObject({
+      kind: 'checks',
+      command: 'pnpm exec vitest run test/a.test.ts',
+      output: 'FAIL test/a.test.ts',
+    })
+    for (const id of ['api', 'web', 'docs']) expect(results.get(id)).toMatchObject({ kind: 'landed' })
+    expect(existsSync(join(root, 'bad.txt'))).toBe(false)
+    // The whole batch, then only the failing file for each bisect step, then one full run for the rest.
+    expect(reruns).toEqual([['test/a.test.ts'], ['test/a.test.ts']])
+    expect(suites).toHaveLength(2)
+  })
+
   it('hands back a real conflict with its files and lands the rest', async () => {
     await commit(root, 'readme.md', 'main says\n')
     await git(root, ['push', '-q', 'origin', 'main'])

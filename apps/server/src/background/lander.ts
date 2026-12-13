@@ -28,6 +28,7 @@ import {
   type ConflictSettling,
   type LandResult,
 } from './delivery'
+import type { TestFile } from './flakyRetry'
 
 /** A thread's branch waiting in the batch. */
 export interface BatchBranch {
@@ -81,6 +82,14 @@ export interface BatchInput {
    * here, or on the repository's CI.
    */
   suite(cwd: string, oid: string, checks: string[], base: string): Promise<SuiteRun>
+  /**
+   * When a batch's suite failed only in some test files, bisecting reruns just those files on each part instead of the
+   * whole suite: `find` names them in the failed candidate's checkout, `run` runs them in a part's.
+   */
+  failingTests?: {
+    find(cwd: string, output: string): Promise<TestFile[] | null>
+    run(cwd: string, files: TestFile[]): Promise<SuiteRun>
+  }
   /** Told as each step starts, for every branch it concerns. */
   onStep?(ids: string[], step: DeliveryStep): void
   /**
@@ -287,6 +296,9 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
     const runs = new Map<number, { oid: string; outcome: SuiteRun }>([
       [candidate.merged.length, { oid: candidate.oid, outcome }],
     ])
+    // The worktree still holds the failed candidate, where the files its failure names are found. A part that passes
+    // only those files has not passed the suite, so it lands with the rest of the batch after a full run, not alone.
+    const narrowed = outcome.output ? await input.failingTests?.find(input.workdir, outcome.output) : null
     let bisected: { culprit: number; passing: number }
     try {
       bisected = await bisectBatch(candidate.merged.length, async (prefix) => {
@@ -294,7 +306,11 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
           base,
           candidate.merged.slice(0, prefix).map(({ branch, name }) => ({ branch, name })),
         )
-        const result = part.failed ?? (await input.suite(input.workdir, part.oid, input.checks, base))
+        const result =
+          part.failed ??
+          (narrowed?.length
+            ? await input.failingTests!.run(input.workdir, narrowed)
+            : await input.suite(input.workdir, part.oid, input.checks, base))
         if (result.wait) throw new SuiteWait(result.wait)
         runs.set(prefix, { oid: part.oid, outcome: result })
         return result.ok
@@ -315,7 +331,8 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
       stopAll([...good, ...next])
       break
     }
-    if (good.length && goodRun) {
+    if (good.length && narrowed?.length) next = [...good, ...next]
+    else if (good.length && goodRun) {
       step(good, 'landing')
       const landed = await moveMain(goodRun.oid)
       if (typeof landed === 'object') {

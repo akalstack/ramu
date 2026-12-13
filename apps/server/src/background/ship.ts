@@ -81,7 +81,7 @@ import { landBatch, previewBatch, revertLanding, type SuiteRun } from './lander'
 import { ownCheckoutCommits, resolveCheckoutWork } from './checkoutWork'
 import { findChecks, saveChecks, type FoundChecks } from './checkSetup'
 import { CI_FILES, ciFirstRuns, ciOnMain, hostOutage } from './ciFirst'
-import { retryFlaky } from './flakyRetry'
+import { failingTestFiles, retryFlaky, runTestFiles } from './flakyRetry'
 import { coversPath } from '../agent/covers'
 import type { PullRequestWatchService, ShipRounds } from './pullRequestWatches'
 
@@ -2336,6 +2336,16 @@ export class ShipService implements ShipRounds {
           taskIds: members.map((member) => member.entry.taskId),
           control,
         }),
+      failingTests: {
+        find: failingTestFiles,
+        run: async (cwd, files) => {
+          const taskIds = members.map((member) => member.entry.taskId)
+          const result = await runTestFiles(cwd, files, (dir, command) =>
+            this.check(taskIds, control, dir, command, SUITE_TIMEOUT, repoId),
+          )
+          return { ...result, output: redact(result.output) }
+        },
+      },
       signal: control.stop.signal,
       onStep: (ids, step) => {
         for (const id of ids) {
