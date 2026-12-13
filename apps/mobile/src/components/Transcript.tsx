@@ -39,7 +39,7 @@ import { CheckoutClashCard } from './CheckoutClashCard'
 import { DeliveryCard } from './DeliveryCard'
 import { toolActivity } from '@ramu/shared/chat/toolActivity'
 import { toolRowWords } from '@ramu/shared/chat/toolSummary'
-import { attachmentPreview } from '../runtime/attachmentPreviews'
+import { ATTACHMENT_SIZE, attachmentPreview, attachmentTile } from '../runtime/attachmentPreviews'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { GOAL_NOTE_LABELS } from '@ramu/shared/chat/goalHistory'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
@@ -619,21 +619,37 @@ function AttachmentTile({ file, computerId }: { file: Attachment; computerId: st
   const image = file.mimeType.startsWith('image/')
   // A picture this phone just sent shows from its own copy, without waiting for the host's thumbnail.
   const [uri, setUri] = useState<string | null>(() => attachmentPreview(file.id))
+  // The host has no thumbnail to give: only then does a picture show as a file chip.
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
     if (!image || uri || !store.isOnline(computerId)) return
     let alive = true
+    setFailed(false)
     void store.invoke(computerId, 'attachments.preview', file.id).then(
       (value) => {
-        if (alive) setUri(value)
+        if (!alive) return
+        setUri(value)
+        setFailed(!value)
       },
-      () => {},
+      () => {
+        if (alive) setFailed(true)
+      },
     )
     return () => {
       alive = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [file.id, image, computerId] by design; the values it reads beyond these are current as of that run
   }, [file.id, image, computerId])
-  if (image && uri) return <ImageBlock uri={uri} alt={file.name} size={88} />
+  const tile = attachmentTile(image, uri, failed)
+  if (tile === 'picture') return <ImageBlock uri={uri!} alt={file.name} size={ATTACHMENT_SIZE} />
+  // The frame the thumbnail will fill, so the conversation does not move when it arrives from the host.
+  if (tile === 'loading')
+    return (
+      <View
+        accessibilityLabel={file.name}
+        style={{ width: ATTACHMENT_SIZE, height: ATTACHMENT_SIZE, borderRadius: radius.s, backgroundColor: c.fill }}
+      />
+    )
   if (playableMedia(file.mimeType)) return <AttachmentVideo file={file} computerId={computerId} />
   if (isModelFile(file)) return <ModelTile file={file} computerId={computerId} />
   // Any other file opens its text, as the desktop's preview does.
