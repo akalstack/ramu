@@ -12,6 +12,8 @@ export interface TurnProps {
   dateNow: number
   reviews: readonly unknown[] | undefined
   completedGoals: ChatGoal[] | undefined
+  /** Steers waiting for the agent, drawn at the end of the newest turn. */
+  steers?: readonly unknown[] | undefined
   ctx: TranscriptContext
 }
 
@@ -71,7 +73,8 @@ export function sameTurnProps(a: TurnProps, b: TurnProps): boolean {
     a.dateSeparator !== b.dateSeparator ||
     a.dateNow !== b.dateNow ||
     !sameItems(a.reviews, b.reviews) ||
-    !sameItems(a.completedGoals, b.completedGoals)
+    !sameItems(a.completedGoals, b.completedGoals) ||
+    a.steers !== b.steers
   )
     return false
   if (a.ctx === b.ctx) return true

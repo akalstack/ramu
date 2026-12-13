@@ -117,6 +117,20 @@ export class MessageDispatcher {
     )
   }
 
+  /** Keeps a waiting steer for when the turn is done, in its place in the queue. */
+  deferQueued(id: string, messageId: string): void {
+    this.host.get(id)
+    if (this.sendingMessages.has(messageId)) throw new Error('This message is already being sent.')
+    const messages = this.host.queued(id)
+    if (!messages.some((message) => message.id === messageId))
+      throw new Error('That message has already been sent or removed.')
+    this.updateQueue(
+      id,
+      messages.map((message) => (message.id === messageId ? { ...message, mode: 'queue' } : message)),
+    )
+    this.release(id)
+  }
+
   /** A held message waits while the person edits it; releasing it sends it at its usual moment. */
   holdQueued(id: string, messageId: string, held: boolean): void {
     this.host.get(id)

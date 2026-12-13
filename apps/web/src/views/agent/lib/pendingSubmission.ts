@@ -76,14 +76,18 @@ export function submissionEchoes(
 }
 
 /**
- * Where the sends not yet echoed are drawn. While the agent works each waits in the queue tray, to send now or when
- * done, as the host's copy will; idle, it is the next turn and shows in the transcript. One that failed stays in the
- * transcript with Retry, wherever it was headed.
+ * Where the sends not yet echoed are drawn. While the agent works a steer ends the conversation and a queued one waits
+ * in the queue tray, as the host's copy will; idle, it is the next turn and shows in the transcript. One that failed
+ * stays in the transcript with Retry, wherever it was headed.
  */
 export function placeSubmissions(
   shown: readonly PendingSubmission[],
   busy: boolean,
-): { tray: PendingSubmission[]; transcript: PendingSubmission[] } {
-  const tray = busy ? shown.filter((item) => item.state !== 'failed') : []
-  return { tray, transcript: shown.filter((item) => !tray.includes(item)) }
+): { tray: PendingSubmission[]; steers: PendingSubmission[]; transcript: PendingSubmission[] } {
+  const waiting = busy ? shown.filter((item) => item.state !== 'failed') : []
+  return {
+    tray: waiting.filter((item) => item.payload.mode === 'queue'),
+    steers: waiting.filter((item) => item.payload.mode === 'steer'),
+    transcript: shown.filter((item) => !waiting.includes(item)),
+  }
 }

@@ -476,6 +476,10 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, id]),
       run: (s: string, messageId: string) => agents.removeQueued(s, messageId),
     },
+    'agent.deferQueued': {
+      args: z.tuple([id, id]),
+      run: (s: string, messageId: string) => agents.deferQueued(s, messageId),
+    },
     'agent.holdQueued': {
       args: z.tuple([id, id, z.boolean()]),
       run: (s: string, messageId: string, held: boolean) => agents.holdQueued(s, messageId, held),

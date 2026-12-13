@@ -2607,6 +2607,8 @@ export interface RamuMethods extends ArtifactMethods {
     context?: FileContext[],
   ): void
   'agent.removeQueued'(sessionId: string, messageId: string): void
+  /** Keeps a waiting steer for when the turn is done instead. */
+  'agent.deferQueued'(sessionId: string, messageId: string): void
   'agent.reorderQueued'(sessionId: string, order: string[]): void
   'agent.resumeQueue'(sessionId: string): void
   /** Holds a queued message while the person edits it, or releases it unchanged. */

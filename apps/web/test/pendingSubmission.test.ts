@@ -58,11 +58,15 @@ it('keeps a failed send on screen until the host shows it got it after all', () 
   expect(visible(failed, [old])).toBe(true)
   expect(visible(failed, [old, { kind: 'user', text: 'Hello' }])).toBe(false)
 })
-it('puts every send made while the agent works in the queue tray, send now or when done, and a failed one in the transcript', () => {
+it('ends the conversation with a steer sent while the agent works, queues the other, and keeps a failed one', () => {
   const steer = { ...pending, id: 's', payload: { ...pending.payload, mode: 'steer' as const } }
   const failed = { ...pending, id: 'f', state: 'failed' as const }
-  expect(placeSubmissions([pending, steer, failed], true)).toEqual({ tray: [pending, steer], transcript: [failed] })
-  expect(placeSubmissions([pending, steer], false)).toEqual({ tray: [], transcript: [pending, steer] })
+  expect(placeSubmissions([pending, steer, failed], true)).toEqual({
+    tray: [pending],
+    steers: [steer],
+    transcript: [failed],
+  })
+  expect(placeSubmissions([pending, steer], false)).toEqual({ tray: [], steers: [], transcript: [pending, steer] })
 })
 
 it('shows a queued send once after a reconnect: the host queue entry from before reload replaces it', () => {

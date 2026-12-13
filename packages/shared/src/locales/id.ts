@@ -2471,9 +2471,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Queued message actions': 'Aksi pesan dalam antrean',
   'Drop this waiting message': 'Buang pesan yang menunggu ini',
   'Sends after the current step': 'Terkirim setelah langkah ini selesai',
-  '{0} messages · send after the current step': '{0} pesan · terkirim setelah langkah ini selesai',
-  'Edit the latest message': 'Edit pesan terakhir',
-  'Remove these messages': 'Hapus pesan-pesan ini',
+  'Move to the queue': 'Pindahkan ke antrean',
+  'Cancel message': 'Batalkan pesan',
   'Open in the browser pane. ⌘-click for your browser.': 'Buka di panel browser. ⌘-klik untuk browser kamu.',
   'Open in the browser pane.': 'Buka di panel browser.',
   'Not a web page': 'Bukan halaman web',
@@ -2492,7 +2491,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Cancel editing (Esc)': 'Batalkan pengeditan (Esc)',
   Held: 'Ditahan',
   'Release message': 'Lepaskan pesan',
-  'Edit steering message': 'Edit pesan arahan',
   'Edit queued message': 'Edit pesan antrean',
   'Live pull request updates': 'Pembaruan pull request langsung',
   'Reviews, finished checks and merges show at once instead of at the next check. Uses the Ramu GitHub App where it is installed, and otherwise adds a webhook to the repository, which needs admin rights there and a public address for this computer (Ramu Link).':
@@ -2515,7 +2513,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'GitHub cannot reach this computer yet': 'GitHub belum dapat menjangkau komputer ini',
   'GitHub refused the webhook; Ramu tries again later': 'GitHub menolak webhook; Ramu akan mencoba lagi nanti',
   '{0} — this thread starts on {1}': '{0} — thread ini dimulai di {1}',
-  'Remove steering message': 'Hapus pesan arahan',
   'Messages while working': 'Pesan saat agent bekerja',
   'Send / default queue or steer action': 'Kirim / aksi antrekan atau arahkan bawaan',
   'Reverse queue / steer action': 'Balik aksi antrekan / arahkan',
@@ -9548,7 +9545,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No folders match': 'Tidak ada folder yang cocok',
   'Rename, files, terminals and the rest of the project’s actions on this host':
     'Ganti nama, file, terminal, dan tindakan proyek lainnya di host ini',
-  'Send it now, without waiting for the running tool': 'Kirim sekarang, tanpa menunggu alat yang sedang berjalan',
   'Upkeep model': 'Model perawatan',
   'Cleans up memories, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.':
     'Merapikan memori, meninjau alat, dan membuat draf tema, di luar thread mana pun. Model bawaan adalah langkah bawaan set model kamu beserta login-nya.',

@@ -42,13 +42,7 @@ import type { FileContext } from '@ramu/shared/types'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useHandler, useSameFields } from '../lib/steadyProps'
 import type { Attachment, AgentEvent } from '@ramu/shared/types'
-import {
-  agentActivityLabel,
-  currentStep,
-  isTurnThinking,
-  turnCalls,
-  turnStartedAt,
-} from '@ramu/shared/chat/agentActivity'
+import { agentActivityLabel, isTurnThinking, turnCalls, turnStartedAt } from '@ramu/shared/chat/agentActivity'
 import { turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { GoalLimitNote } from '../chat/GoalBar'
 import { useReviewChanges, useReviewShortcut } from './agent/reviewChanges'
@@ -155,6 +149,9 @@ import { TranscriptTurn, TurnDate } from './agent/components/TranscriptTurn'
 import { OpeningTurn } from './agent/components/StartingThread'
 import { useQueueHandover } from './agent/hooks/useQueueHandover'
 import { inQueueTray } from '@ramu/shared/chat/queueHandover'
+import { inConversation } from '@ramu/shared/chat/steerRows'
+import { usePendingSteers } from './agent/hooks/usePendingSteers'
+import { PendingSteer } from './agent/components/PendingSteer'
 import { COMPOSER_DOCK_CLASS } from './agent/styles'
 import type { StartingThread } from '../workspace/startingThreads'
 import { isLiveToolGroup } from './agent/lib/toolThinking'
@@ -506,6 +503,16 @@ export const AgentView = memo(function AgentView({
         setQueueActions(({ [messageId]: _done, ...rest }) => rest)
       }
     })
+  const queueSteer = (key: string, messageId: string) =>
+    void act(async () => {
+      pendingSteers.release(key)
+      setQueueActions((current) => ({ ...current, [messageId]: 'queue' }))
+      try {
+        await invoke('agent.deferQueued', view.sessionId, messageId)
+      } finally {
+        setQueueActions(({ [messageId]: _done, ...rest }) => rest)
+      }
+    })
   const [stopping, setStopping] = useState<{ command: BackgroundCommand; force: boolean } | null>(null)
   const runStopTask = (task: AgentTask) => void act(() => invoke('agent.stopTask', view.sessionId, task.agentId))
   // Background commands are processes, so ending one is confirmed; sub-agents stop at once.
@@ -565,14 +572,6 @@ export const AgentView = memo(function AgentView({
       ? openingShown.status
       : activityLabel && translate(activityLabel)
   const turns = model.turns
-  // Every message waiting for the agent, Send now or Send when done, sits in the tray above the message box until the
-  // agent takes it; it then moves into the transcript at its real place in one step, so nothing in the conversation
-  // moves while it waits.
-  const queueTray = useQueueHandover(hostQueue.filter(inQueueTray), sourceEvents)
-  // Read only while a steer waits, so a turn with none skips the walk back over its calls on every update.
-  const steerStep = queueTray.rows.some((message) => message.mode === 'steer')
-    ? currentStep(session?.state, events)
-    : null
   // The answer is in and nothing was sent since: the host reports the thread idle a moment later, and a status line
   // drawn for that moment flashed under the answer. It shows only when the thread really stays busy (work picked up
   // again, sub-agents still running).
@@ -705,9 +704,54 @@ export const AgentView = memo(function AgentView({
   const reconnectShown =
     useDelayedStatus(view.sessionId, hostConnecting && turns.length > 0 ? 'reconnecting' : null) !== null
   const pending = useOutbox(view.sessionId, host.id)
-  // A message sent behind a running turn, to send now or when done, goes straight to the tray it will wait in, instead
-  // of showing in the transcript and jumping when the host's copy arrives.
-  const { tray: queueing, transcript: transcriptSubmissions } = placeSubmissions(shownSubmissions, busyAgent)
+  // A message sent behind a running turn goes straight where it will wait, a steer to the end of the conversation and a
+  // queued one to the tray, instead of showing as the next turn and jumping when the host's copy arrives.
+  const {
+    tray: queueing,
+    steers: steering,
+    transcript: transcriptSubmissions,
+  } = placeSubmissions(shownSubmissions, busyAgent)
+  // A paused queue keeps a steer the turn never took, to be sent from the tray.
+  const steersRun = busyAgent || !queuePaused
+  const hostSteers = hostQueue.filter((message) => inConversation(message, steersRun))
+  const pendingSteers = usePendingSteers({
+    local: steering.map((item) => ({
+      id: item.id,
+      text: item.payload.outgoing,
+      attachments: item.attachments,
+      mode: 'steer' as const,
+    })),
+    elsewhere: transcriptSubmissions.map((item) => item.id),
+    host: hydrating ? [] : hostSteers,
+    events: sourceEvents,
+    sequences: eventSequences,
+  })
+  // Messages waiting for the turn to end sit in the tray above the message box until the agent takes them; each then
+  // moves into the transcript in one step.
+  const queueTray = useQueueHandover(
+    hostQueue.filter((message) => inQueueTray(message) && !inConversation(message, steersRun)),
+    sourceEvents,
+  )
+  // One switched to Send now has left the tray for the conversation.
+  for (const message of hostSteers) queueTray.forget(message.id)
+  const steerRows = pendingSteers.rows.map((row) => ({
+    key: row.key,
+    node: (
+      <PendingSteer
+        message={row.item}
+        rise={row.key !== row.item.id || row.local}
+        {...(viewOnly || row.local
+          ? {}
+          : {
+              onQueue: () => queueSteer(row.key, row.item.id),
+              onCancel: () => {
+                pendingSteers.forget(row.key)
+                void act(() => invoke('agent.removeQueued', view.sessionId, row.item.id))
+              },
+            })}
+      />
+    ),
+  }))
   const trayPending: OutboxItem[] = [
     ...queueing.map((item) => ({
       id: item.id,
@@ -1218,6 +1262,7 @@ export const AgentView = memo(function AgentView({
     sessionId: view.sessionId,
     cwd: session?.cwd ?? '',
     taskId: session?.taskId,
+    steerKeys: pendingSteers.keys,
     blocks,
     results,
     outcomes,
@@ -1293,6 +1338,7 @@ export const AgentView = memo(function AgentView({
           dateNow={dateNow}
           reviews={turnReviews.get(turn.key)}
           completedGoals={completedGoals.get(turn.key)}
+          steers={ti === pageTurns.length - 1 && steerRows.length ? steerRows : undefined}
           ctx={transcript}
         />
       ),
@@ -1361,6 +1407,13 @@ export const AgentView = memo(function AgentView({
         ),
       }
     }),
+    // With no turn drawn to end, a waiting steer has a row of its own.
+    ...(pageTurns.length
+      ? []
+      : steerRows.map((row) => ({
+          key: `${SENT_ROW}${row.key}`,
+          render: () => <div className="turn flex flex-col gap-3.5 min-w-0">{row.node}</div>,
+        }))),
     ...(deliverFooter && thread
       ? [
           {
@@ -1828,7 +1881,6 @@ export const AgentView = memo(function AgentView({
                             <QueuedMessages
                               sessionId={view.sessionId}
                               queued={queueTray.rows}
-                              step={steerStep}
                               leaving={queueTray.leaving}
                               onRemoved={queueTray.forget}
                               readOnly={viewOnly}
