@@ -191,6 +191,8 @@ beforeEach(async () => {
     hasMain: (taskId: string) => [...sessions.values()].some((entry) => entry.taskId === taskId && !entry.parentId),
     eventsOfKinds: (id: string, kinds: readonly AgentEvent['kind'][]) =>
       (events.get(id) ?? []).filter((event) => kinds.includes(event.kind)),
+    openQuestions: () => [],
+    threadQuestionShown: () => {},
     checkTrail: (id: string) =>
       (events.get(id) ?? []).filter((event) => event.kind === 'tool-use' || event.kind === 'tool-result'),
     personMessageThisTurn: () => null,
@@ -636,7 +638,8 @@ describe('requests across projects', () => {
         from: { kind: 'thread-message', title: 'Ramu' },
       }),
     )
-    expect(submitted.find((entry) => entry.id === 'started-2')!.text).toContain('not from the person')
+    // It comes from the thread that started this one, so it reads as more of the brief.
+    expect(submitted.find((entry) => entry.id === 'started-2')!.text).toContain('More of your brief')
   })
 
   it('adds a message for a part of a pending card to that part’s brief', async () => {
