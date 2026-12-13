@@ -28,3 +28,16 @@ export function keepAttachment(file: import('@ramu/shared/types').Attachment) {
 
 export const attachmentsOf = (ids: readonly string[] | undefined) =>
   (ids ?? []).flatMap((id) => (files.has(id) ? [files.get(id)!] : []))
+
+/** A sent picture's thumbnail is a square of this size, before and after it has loaded. */
+export const ATTACHMENT_SIZE = 88
+
+/**
+ * How a sent file is drawn. A picture holds its square while the host's thumbnail is on its way, and becomes a file chip
+ * only once there is none to show, so the usual arrival changes no height.
+ */
+export function attachmentTile(image: boolean, uri: string | null, failed: boolean): 'picture' | 'loading' | 'file' {
+  if (!image) return 'file'
+  if (uri) return 'picture'
+  return failed ? 'file' : 'loading'
+}

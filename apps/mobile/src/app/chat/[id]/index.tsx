@@ -2,6 +2,7 @@ import { StartingBrief, useHostStart } from '../../../components/StartingThread'
 import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
 import { ProjectIcon } from '../../../components/ProjectIcon'
 import { handOver } from '../../../runtime/sentRow'
+import { summaryAliases, turnTopRow } from '../../../runtime/turnTop'
 import { heldBehind, outboxAsQueued, outboxDelivered, visibleText } from '../../../runtime/transcript'
 import { createRowVisibility } from '../../../runtime/rowVisibility'
 import { goBackOrHome, type ThreadArrival } from '../../../runtime/navigation'
@@ -119,7 +120,6 @@ import {
   MessageMenuProvider,
   openRowsOf,
   TranscriptListRow,
-  TurnStarting,
   type ItemMeta,
 } from '../../../components/Transcript'
 import { foldAll, turnFoldStep, type TurnMark } from '@ramu/shared/chat/openFolds'
@@ -1260,9 +1260,10 @@ function ChatView({
       )
     : []
   const inTranscript = queueing.length ? pending.filter((item) => !queueing.includes(item)) : pending
-  // Until the host reports the new turn its top is drawn here, so the counting row arriving with the host's copy
-  // takes the same place instead of adding a row and moving the chat. It counts from the host's time for the message
-  // once that is here, as the turn's own row will; before, it says only Working, so the count does not jump back. The
+  // Until the host reports the new turn its top is a row of the list (see turnTopRow), so the counting row arriving with
+  // the host's copy takes its key and place instead of adding a row and moving the chat. It counts from the host's time
+  // for the message once that is here, as the turn's own row will; before, it says only Thinking, so the count does not
+  // jump back. The
   // line under it then only says what the agent does, as it will once the turn is in.
   const turnStart: { since?: number } | undefined =
     turnCounts || lastShowsWork
@@ -1298,31 +1299,22 @@ function ChatView({
   )
   for (const [row, sent] of handover.arrived) aliases.current.set(row, `pending:${sent}`)
   handedOver.current = [...handover.waiting, ...pending.map((item) => ({ id: item.id, text: visibleText(item.text) }))]
-  // A finished turn folds its steps into one summary row in their place. That row takes the key of the first step
-  // it replaces, so the list knows its size at once (both are one collapsed line) instead of laying out an unmeasured
-  // row at an estimate and moving the end when it is measured.
-  const keysNow = new Set(pageRows.map(rowKey))
-  pageRows.forEach((row, index) => {
-    if (row.kind !== 'summary' || aliases.current.has(row.id)) return
-    const before = index > 0 ? rowKey(pageRows[index - 1]!) : null
-    const at = before === null ? 0 : shownKeys.current.indexOf(before) + 1
-    const replaced = at > 0 || before === null ? shownKeys.current[at] : undefined
-    if (replaced && !keysNow.has(replaced) && !replaced.startsWith('pending:')) aliases.current.set(row.id, replaced)
-  })
+  for (const [row, key] of summaryAliases(pageRows, shownKeys.current, rowKey, (id) => aliases.current.has(id)))
+    aliases.current.set(row, key)
   // A new thread whose first message waits on another thread in the same checkout still reads as started.
   const opening = pageRows.some((row) => row.kind === 'user')
     ? []
     : (chat.queue ?? []).filter((message) => message.mode !== 'steer')
+  const onTheWay: ListRow[] = [
+    ...opening.map((message) => ({ kind: 'opening' as const, id: `opening:${message.id}`, message })),
+    ...inTranscript.map((outbox) => ({ kind: 'pending' as const, id: `pending:${outbox.id}`, outbox })),
+  ]
+  const lastSent = [...pageRows, ...onTheWay].findLast((row) => SENT_ROW_KINDS.has(row.kind))
+  const tail: ListRow[] =
+    turnStart && lastSent ? [...onTheWay, turnTopRow(rowKey(lastSent), tr('Thinking'), turnStart.since)] : onTheWay
   // The rows on their way are built anew on every render; the same list while none of them changed keeps the list from
   // taking each store update (another thread streaming) as new data and drawing those rows again.
-  const listRows: ListRow[] =
-    inTranscript.length || opening.length
-      ? shareRows(shownRows.current, [
-          ...pageRows,
-          ...opening.map((message) => ({ kind: 'opening' as const, id: `opening:${message.id}`, message })),
-          ...inTranscript.map((outbox) => ({ kind: 'pending' as const, id: `pending:${outbox.id}`, outbox })),
-        ])
-      : pageRows
+  const listRows: ListRow[] = tail.length ? shareRows(shownRows.current, [...pageRows, ...tail]) : pageRows
   shownRows.current = listRows
   sentRows.current = listRows.filter((row) => SENT_ROW_KINDS.has(row.kind)).length
   // An approval comes up as its own sheet, the same one Needs you and a notification open; a question opens in the
@@ -2139,12 +2131,6 @@ function ChatView({
                         // its own. Quiet, it keeps its height, so the chat does not move as the agent turns from a step to
                         // a reply and back.
                         <View style={{ gap: space.m, paddingTop: space.m, zIndex: 2 }}>
-                          {turnStart ? (
-                            // Where the list's separator puts the turn's own top, which is 2 points taller than this gap.
-                            <View style={{ marginTop: 2 }}>
-                              <TurnStarting since={turnStart.since} computerId={chat.computerId} />
-                            </View>
-                          ) : null}
                           {lastShowsWork ? (
                             <View style={{ height: WORKING_LINE_HEIGHT }} />
                           ) : (
