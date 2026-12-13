@@ -129,12 +129,28 @@ async function walkFolder(cwd: string, skip: ReadonlySet<string> = new Set()): P
 const gzipAsync = promisify(gzip)
 const gunzipAsync = promisify(gunzip)
 
+const withoutContents = (file: ChangeFile): ChangeFile => ({ ...file, oldContent: '', newContent: '' })
+/** A review as lists show it: everything but its files' contents, which only the opened review reads. */
+function summaryOf(review: ChangeReview): string {
+  return JSON.stringify({
+    ...review,
+    files: review.files.map(withoutContents),
+    ...(review.elsewhere
+      ? { elsewhere: review.elsewhere.map((group) => ({ ...group, files: group.files.map(withoutContents) })) }
+      : {}),
+  })
+}
+/** How long one round of summarising older reviews may hold the service before it lets other work run. */
+const SUMMARY_SLICE_MS = 40
+
 export class ReviewService {
   private undo: RunUndo
   private completing = new Map<string, Promise<void>>()
   private sending = new Set<string>()
   private aiTasks = new Map<string, Promise<void>>()
   private statsTasks = new Map<string, Promise<ChangeReview>>()
+  /** Older reviews whose line counts could not be made, so listing does not try again each time. */
+  private readonly uncounted = new Set<string>()
   private stopping = false
   private readonly chatUndoPlans = new Map<
     string,
@@ -267,12 +283,8 @@ export class ReviewService {
     const dirty = await dirtyPaths({ cwd })
     const owners = new Map<string, Set<string>>()
     if (!dirty?.paths.length) return { paths: [], owners }
-    const rows = this.db
-      .prepare("SELECT data FROM change_reviews WHERE state='ready' ORDER BY created_at DESC, rowid DESC LIMIT ?")
-      .all(OWNER_REVIEWS) as { data: string }[]
     // Newest first: the latest turn to change a file decides whose it is.
-    for (const row of rows) {
-      const review = JSON.parse(row.data) as ReviewData
+    for (const review of this.summaries("WHERE r.state='ready'", [], OWNER_REVIEWS) as ReviewData[]) {
       const rootOf = (repoId: string) => review.roots.find((root) => root.repoId === repoId)?.cwd
       const claim = (file: ChangeFile, tasks: string[]) => {
         const root = rootOf(file.repoId)
@@ -291,21 +303,19 @@ export class ReviewService {
   private imagePath(hash: string): string {
     return join(this.root, 'images', hash)
   }
-  recover(): void {
-    for (const review of this.stored()) {
-      if (review.state === 'recording')
-        this.update({
-          ...this.get(review.id),
-          state: 'failed',
-          error: 'Service restarted before the final snapshot. Inspect current files before continuing.',
-        })
-      if (review.aiState === 'running')
-        this.update({
-          ...this.get(review.id),
-          aiState: 'failed',
-          aiSummary: 'AI review interrupted by service restart.',
-        })
-    }
+  /**
+   * Settles what the last run of the service left unfinished. Reviews saved before summaries were kept get theirs in
+   * the background first, so a large profile's first start is not held while every saved file is read.
+   */
+  recover(): Promise<void> {
+    for (const { id } of this.db.prepare("SELECT id FROM change_reviews WHERE state='recording'").all() as {
+      id: string
+    }[])
+      this.update({
+        ...this.get(id),
+        state: 'failed',
+        error: 'Service restarted before the final snapshot. Inspect current files before continuing.',
+      })
     for (const interrupted of this.undo.interrupted()) {
       try {
         this.update({
@@ -314,18 +324,91 @@ export class ReviewService {
         })
       } catch {}
     }
-    // Nothing is recording at startup, so a picture no saved run names belongs to a deleted thread or a failed run.
-    const kept = new Set(this.stored().flatMap((review) => review.files.flatMap((f) => [f.oldHash, f.newHash])))
-    try {
-      for (const name of readdirSync(join(this.root, 'images')))
-        if (!kept.has(name)) rmSync(this.imagePath(name), { force: true })
-    } catch {}
+    if (!this.unsummarized(1).length) {
+      this.interruptedAi()
+      // Nothing is recording at startup, so a picture no saved run names belongs to a deleted thread or a failed run.
+      // Once the summaries were filled in the background a run may be recording, so that start leaves them.
+      const kept = new Set(this.stored().flatMap((review) => review.files.flatMap((f) => [f.oldHash, f.newHash])))
+      try {
+        for (const name of readdirSync(join(this.root, 'images')))
+          if (!kept.has(name)) rmSync(this.imagePath(name), { force: true })
+      } catch {}
+      return Promise.resolve()
+    }
+    return this.fillSummaries().then(() => this.interruptedAi())
+  }
+  private interruptedAi(): void {
+    for (const review of this.stored())
+      if (review.aiState === 'running' && !this.aiTasks.has(review.id))
+        this.update({
+          ...this.get(review.id),
+          aiState: 'failed',
+          aiSummary: 'AI review interrupted by service restart.',
+        })
+  }
+  private unsummarized(limit: number): string[] {
+    return (
+      this.db
+        .prepare(
+          'SELECT r.id FROM change_reviews r LEFT JOIN change_review_summaries s ON s.id = r.id WHERE s.id IS NULL LIMIT ?',
+        )
+        .all(limit) as { id: string }[]
+    ).map((row) => row.id)
+  }
+  /** Summarises reviews that have none, a slice at a time, yielding between slices so calls keep being answered. */
+  private fillSummaries(): Promise<void> {
+    return new Promise((done) => {
+      const slice = () => {
+        try {
+          const started = performance.now()
+          while (!this.stopping && performance.now() - started < SUMMARY_SLICE_MS) {
+            const ids = this.unsummarized(8)
+            if (!ids.length) return done()
+            for (const id of ids) {
+              this.summarize(id)
+              if (performance.now() - started >= SUMMARY_SLICE_MS) break
+            }
+          }
+          if (this.stopping) return done()
+          setImmediate(slice)
+        } catch (error) {
+          // A closed profile or an unreadable row: what is left is summarised when a list reads it.
+          if (!this.stopping) console.error('Could not summarise saved reviews:', error)
+          done()
+        }
+      }
+      setImmediate(slice)
+    })
+  }
+  /** Makes and keeps one review's summary from its full record. */
+  private summarize(id: string): string {
+    const row = this.db.prepare('SELECT data FROM change_reviews WHERE id=?').get(id) as { data: string } | undefined
+    if (!row) throw new Error('Unknown change review')
+    const summary = summaryOf(JSON.parse(row.data) as ChangeReview)
+    this.db.prepare('INSERT OR REPLACE INTO change_review_summaries (id, summary) VALUES (?, ?)').run(id, summary)
+    return summary
+  }
+  /** Reviews newest first as lists show them, without file contents; `where` filters `change_reviews r`. */
+  private summaries(where: string, args: string[], limit = -1): ChangeReview[] {
+    const rows = this.db
+      .prepare(
+        `SELECT r.id, s.summary FROM change_reviews r LEFT JOIN change_review_summaries s ON s.id = r.id ${where} ORDER BY r.created_at DESC, r.rowid DESC LIMIT ?`,
+      )
+      .all(...args, limit) as { id: string; summary: string | null }[]
+    // A review saved before summaries were kept is summarised once, here, if the background fill has not reached it.
+    return rows.map((row) => JSON.parse(row.summary ?? this.summarize(row.id)) as ChangeReview)
   }
   list(sessionId?: string): ChangeReview[] {
     // Empty captures remain internal run boundaries, never pair-review entries.
     const reviews = this.stored(sessionId).filter((review) => review.files.length > 0)
-    const missing = reviews.find((r) => r.files.some((f) => !f.binary && f.addedLines === undefined))
-    if (!this.stopping && missing) void this.details(missing.id).catch(() => {})
+    const missing = reviews.find(
+      (r) => !this.uncounted.has(r.id) && r.files.some((f) => !f.binary && f.addedLines === undefined),
+    )
+    // A review whose lines could not be counted is not read in full again at every list.
+    if (!this.stopping && missing)
+      void this.details(missing.id).catch(() => {
+        if (this.uncounted.size < 1000) this.uncounted.add(missing.id)
+      })
     return reviews
   }
   /** The newest finished capture of a session's turns, empty ones included: its id, changed paths and last event. */
@@ -334,16 +417,7 @@ export class ReviewService {
     return review ? { id: review.id, paths: review.files.map((file) => file.path), endSeq: review.endSeq ?? 0 } : null
   }
   private stored(sessionId?: string): ChangeReview[] {
-    return (
-      this.db
-        .prepare(
-          `SELECT data FROM change_reviews ${sessionId ? 'WHERE session_id=?' : ''} ORDER BY created_at DESC, rowid DESC`,
-        )
-        .all(...(sessionId ? [sessionId] : [])) as { data: string }[]
-    ).map((r) => {
-      const review: ChangeReview = JSON.parse(r.data)
-      return { ...review, files: review.files.map((f) => ({ ...f, oldContent: '', newContent: '' })) }
-    })
+    return sessionId ? this.summaries('WHERE r.session_id=?', [sessionId]) : this.summaries('', [])
   }
   get(id: string): ChangeReview {
     const row = this.db.prepare('SELECT data FROM change_reviews WHERE id=?').get(id) as { data: string } | undefined
@@ -412,7 +486,13 @@ export class ReviewService {
     this.db
       .prepare('UPDATE change_reviews SET state=?, data=?, session_id=? WHERE id=?')
       .run(review.state, JSON.stringify(review), review.sessionId, review.id)
+    this.saveSummary(review)
     this.changed()
+  }
+  private saveSummary(review: ChangeReview): void {
+    this.db
+      .prepare('INSERT OR REPLACE INTO change_review_summaries (id, summary) VALUES (?, ?)')
+      .run(review.id, summaryOf(review))
   }
   async begin(taskId: string, scope: AgentScope, known?: SnapshotFile[]): Promise<string> {
     const bindings = this.workspace.listBindings(taskId)
@@ -457,6 +537,7 @@ export class ReviewService {
     this.db
       .prepare('INSERT INTO change_reviews VALUES (?, ?, ?, ?, ?, ?)')
       .run(id, taskId, null, review.state, JSON.stringify(review), review.createdAt)
+    this.saveSummary(review)
     return id
   }
   bind(id: string, sessionId: string): void {

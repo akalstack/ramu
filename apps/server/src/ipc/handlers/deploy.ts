@@ -42,6 +42,15 @@ export const registerDeployHandlers: RegisterHandlers = (ctx) => {
     if (!found) throw new Error('That project is not on this host.')
     return found.id
   }
+  /** A change to what a Live card shows, so the next reading of every card is made after it. */
+  const changes = <T>(change: T): T => {
+    const forget = () => ctx.liveCards?.forget()
+    if (!(change instanceof Promise)) {
+      forget()
+      return change
+    }
+    return change.finally(forget) as T
+  }
   const repositoryOf = (projectId: string, repoId: string) => {
     const repository = ctx.workspace.getRepository(repoId)
     if (repository.projectId !== project(projectId)) throw new Error('Choose a repository of this project.')
@@ -83,11 +92,12 @@ export const registerDeployHandlers: RegisterHandlers = (ctx) => {
     },
     'deploy.setUptime': {
       args: z.tuple([id, z.boolean()]),
-      run: (projectId: string, enabled: boolean) => need(ctx.uptime).setEnabled(project(projectId), enabled),
+      run: (projectId: string, enabled: boolean) => changes(need(ctx.uptime).setEnabled(project(projectId), enabled)),
     },
     'deploy.setLiveAddress': {
       args: z.tuple([id, liveAddress.nullable()]),
-      run: (projectId: string, address: string | null) => need(ctx.uptime).setAddress(project(projectId), address),
+      run: (projectId: string, address: string | null) =>
+        changes(need(ctx.uptime).setAddress(project(projectId), address)),
     },
     'deploy.localStatus': {
       args: z.tuple([id]),
@@ -96,25 +106,25 @@ export const registerDeployHandlers: RegisterHandlers = (ctx) => {
     'deploy.localPublish': {
       args: z.tuple([id, id, z.enum(['container', 'process']).optional()]),
       run: (projectId: string, repoId: string, mode?: 'container' | 'process') =>
-        need(ctx.localApps).publish(project(projectId), repositoryOf(projectId, repoId).root, mode),
+        changes(need(ctx.localApps).publish(project(projectId), repositoryOf(projectId, repoId).root, mode)),
     },
     'deploy.localAddress': {
       args: z.tuple([id, z.string().trim().min(3).max(253), z.string().trim().min(20).max(400)]),
       run: (projectId: string, hostname: string, token: string) => {
         administrate()
-        return need(ctx.localApps).setLasting(project(projectId), { hostname, token })
+        return changes(need(ctx.localApps).setLasting(project(projectId), { hostname, token }))
       },
     },
     'deploy.removeLocalAddress': {
       args: z.tuple([id]),
       run: (projectId: string) => {
         administrate()
-        return need(ctx.localApps).removeLasting(project(projectId))
+        return changes(need(ctx.localApps).removeLasting(project(projectId)))
       },
     },
     'deploy.localStop': {
       args: z.tuple([id]),
-      run: (projectId: string) => need(ctx.localApps).stop(project(projectId)),
+      run: (projectId: string) => changes(need(ctx.localApps).stop(project(projectId))),
     },
   }
 }

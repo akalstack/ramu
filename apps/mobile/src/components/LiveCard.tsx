@@ -196,13 +196,15 @@ function useLiveCards(host: string | null) {
     .map((computer) => computer.id)
   const key = hosts.join('\n')
   const [cards, setCards] = useState<Record<string, LiveCard[]>>({})
+  // The store is a new object at every change (several a second while a thread works); keyed on it, this read ran again
+  // each time. Its `invoke` keeps one identity.
+  const { invoke } = store
   const load = useCallback(() => {
     for (const id of key ? key.split('\n') : [])
-      void store
-        .invoke(id, 'deploy.cards')
+      void invoke(id, 'deploy.cards')
         .then((list) => setCards((current) => ({ ...current, [id]: list })))
         .catch(() => {})
-  }, [key, store])
+  }, [key, invoke])
   useEffect(() => load(), [load])
   const entries = liveCardEntries(cards, host).filter((entry) => !key || key.split('\n').includes(entry.host))
   // Only a host whose cards were read takes a new address, so a project never shows twice.

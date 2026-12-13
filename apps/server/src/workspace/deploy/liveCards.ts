@@ -7,6 +7,11 @@ import type { UptimeWatches } from './uptime'
 
 /** The Git host is asked again for a project's checks only this often, however many surfaces show its card. */
 const CHECKS_FOR = 60_000
+/**
+ * Every card is read once for all the surfaces asking at the same moment (each window, each phone, each list), and that
+ * reading is shared this long after it finished. A change made through Ramu drops it (`forget`).
+ */
+const CARDS_FOR = 2_000
 
 export interface LiveCardsHost {
   projects(): { id: string; name: string }[]
@@ -25,6 +30,8 @@ export interface LiveCardsHost {
 
 export class LiveCards {
   private readonly checks = new Map<string, { at: number; value: Promise<DeployChecks[]> }>()
+  /** The last reading of every card; `at` is null while it is being made. */
+  private every: { at: number | null; value: Promise<LiveCard[]> } | null = null
 
   constructor(
     private readonly host: LiveCardsHost,
@@ -38,7 +45,28 @@ export class LiveCards {
   }
 
   /** Every project's card that has something live to show, a down app first. */
-  async cards(): Promise<LiveCard[]> {
+  cards(): Promise<LiveCard[]> {
+    const last = this.every
+    if (last && (last.at === null || Date.now() - last.at < CARDS_FOR)) return last.value
+    const reading: { at: number | null; value: Promise<LiveCard[]> } = { at: null, value: this.readCards() }
+    this.every = reading
+    reading.value.then(
+      () => {
+        reading.at = Date.now()
+      },
+      () => {
+        if (this.every === reading) this.every = null
+      },
+    )
+    return reading.value
+  }
+
+  /** After a change to a card's settings or app, the next reading is made again rather than shared. */
+  forget(): void {
+    this.every = null
+  }
+
+  private async readCards(): Promise<LiveCard[]> {
     const bases = await Promise.all(this.host.projects().map((project) => this.base(project.id)))
     const shown = bases.filter(hasLive)
     return sortLiveCards(
@@ -49,6 +77,7 @@ export class LiveCards {
   /** Fix it: the incident's thread is asked once to fix the app. */
   async fix(projectId: string): Promise<LiveCard> {
     await this.host.uptime.fix(projectId)
+    this.forget()
     return this.card(projectId)
   }
 
@@ -71,6 +100,7 @@ export class LiveCards {
       ].join('\n\n'),
     })
     this.host.uptime.setDailyRoutine(projectId, routineId)
+    this.forget()
     return this.card(projectId)
   }
 

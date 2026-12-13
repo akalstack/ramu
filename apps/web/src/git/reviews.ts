@@ -39,20 +39,38 @@ export function openReview(
       (error) => notifyError(errorText(error), 'Changes'),
     )
 }
-const resources = new Map<string, ReturnType<typeof createSharedResource<ChangeReview[]>>>()
+/**
+ * How long a review list waits after a change on the host before it is read again. Changes come in bursts while
+ * threads work, and every consumer hears each one; one read after the burst serves them all.
+ */
+const REVIEWS_SETTLE_MS = 750
+const resources = new Map<
+  string,
+  ReturnType<typeof createSharedResource<ChangeReview[]>> & { invalidateSoon: () => void }
+>()
 /** One cached review list per host, following only that host's events. */
 export function useReviews() {
   const host = useHost().id
   const { on } = useHostRuntime()
   let resource = resources.get(host)
   if (!resource) {
-    resource = createSharedResource<ChangeReview[]>(() => invokerFor(host)('reviews.list'), [])
+    const shared = createSharedResource<ChangeReview[]>(() => invokerFor(host)('reviews.list'), [])
+    let timer: ReturnType<typeof setTimeout> | null = null
+    resource = {
+      ...shared,
+      invalidateSoon: () => {
+        timer ??= setTimeout(() => {
+          timer = null
+          shared.invalidate()
+        }, REVIEWS_SETTLE_MS)
+      },
+    }
     resources.set(host, resource)
   }
   const summaries = resource
   const subscribe = useCallback(
     (listener: () => void) => {
-      const changed = on('background:changed', summaries.invalidate)
+      const changed = on('background:changed', summaries.invalidateSoon)
       const connection = on('background:connection', ({ connected, resumed }) => {
         if (connected && !resumed) summaries.invalidate()
       })

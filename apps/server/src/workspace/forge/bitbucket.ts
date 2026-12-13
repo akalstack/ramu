@@ -1,6 +1,7 @@
 // Bitbucket Cloud pull requests, build statuses and issues through its REST API (2.0). There is no official CLI, so
 // the credential is the one saved in Settings or given in the environment (see bitbucketCredentials.ts). Like the
 // other adapters, Git runs with argument arrays only, and the credential is sent only to api.bitbucket.org.
+import { createHash } from 'node:crypto'
 import { mapBounded } from '@ramu/shared/mapBounded'
 import type { CiJob } from '@ramu/shared/ciOutage'
 import type {
@@ -216,9 +217,35 @@ function rememberRepositories(names: readonly string[]) {
   while (known.size > KNOWN_LIMIT) known.delete(known.values().next().value!)
 }
 
-/** Forgets the remembered repositories, for tests. */
+/** Forgets the remembered repositories and refusals, for tests. */
 export function forgetBitbucketRepositories(): void {
   known.clear()
+  refused.clear()
+}
+
+/**
+ * Search reads Bitbucket refused because the credential lacks a scope, by credential and path. A token's scopes are
+ * fixed when it is made, so the read is not sent again (each background search would only be refused again) until the
+ * credential changes; the same refusal stands in for it.
+ */
+const refused = new Map<string, ForgeError>()
+const REFUSED_LIMIT = 500
+
+/** A read for a search that is not sent again once Bitbucket said the credential lacks the scope for it. */
+async function searchRead<T>(credential: Target, path: string): Promise<T> {
+  const key = `${createHash('sha256').update(authorization(credential)).digest('hex').slice(0, 16)}|${path}`
+  const earlier = refused.get(key)
+  if (earlier) throw earlier
+  try {
+    return await bitbucketApi<T>(credential, path)
+  } catch (error) {
+    const scopes = error instanceof ForgeError && error.status === 403 ? error.scopes : null
+    if (scopes && scopes.required.some((scope) => !scopes.granted?.includes(scope))) {
+      if (refused.size >= REFUSED_LIMIT) refused.clear()
+      refused.set(key, error as ForgeError)
+    }
+    throw error
+  }
 }
 
 /** How many workspaces one search reads at most, so an account in dozens of them stays a handful of requests. */
@@ -242,7 +269,7 @@ function searchProblem(problems: ForgeProblem[], what: ForgeFeature, path: strin
  */
 async function searchWorkspaces(credential: Target, problems: ForgeProblem[]): Promise<string[]> {
   const path = '/user/workspaces?pagelen=100'
-  const own = await bitbucketApi<{ values?: { workspace?: { slug?: string } }[] }>(credential, path).then(
+  const own = await searchRead<{ values?: { workspace?: { slug?: string } }[] }>(credential, path).then(
     (page) => (page.values ?? []).flatMap((entry) => (entry.workspace?.slug ? [entry.workspace.slug] : [])),
     (error: unknown) => {
       searchProblem(problems, 'repositories', path, error)
@@ -654,7 +681,7 @@ export async function searchRepositories(search: string, cwd?: string): Promise<
   const pages = await Promise.all(
     workspaces.map((workspace) => {
       const path = `/repositories/${q(workspace)}?role=member&sort=-updated_on&pagelen=30${query}`
-      return bitbucketApi<{ values?: RawRepository[] }>(credential, path).then(
+      return searchRead<{ values?: RawRepository[] }>(credential, path).then(
         (page) => page.values ?? [],
         (error: unknown) => {
           searchProblem(problems, 'repositories', path, error)
@@ -1241,7 +1268,7 @@ async function accountInvolvedPullRequests(
   const viewer = await bitbucketApi<RawUser>(credential, '/user')
   if (!viewer.uuid) return []
   const page = (path: string, what: ForgeFeature) =>
-    bitbucketApi<{ values?: RawListPullRequest[] }>(credential, path).then(
+    searchRead<{ values?: RawListPullRequest[] }>(credential, path).then(
       (answer) => answer.values ?? [],
       (error: unknown) => {
         searchProblem(problems, what, path, error)
@@ -1261,7 +1288,7 @@ async function accountInvolvedPullRequests(
   const listed = await Promise.all(
     workspaces.map((workspace) => {
       const path = `/repositories/${q(workspace)}?role=member&sort=-updated_on&pagelen=${REVIEW_SCAN}&fields=${q('values.full_name,values.updated_on')}`
-      return bitbucketApi<{ values?: { full_name?: string; updated_on?: string }[] }>(credential, path).then(
+      return searchRead<{ values?: { full_name?: string; updated_on?: string }[] }>(credential, path).then(
         (answer) => answer.values ?? [],
         (error: unknown) => {
           searchProblem(problems, 'repositories', path, error)

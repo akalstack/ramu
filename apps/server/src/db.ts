@@ -103,6 +103,19 @@ CREATE TRIGGER IF NOT EXISTS turn_costs_update AFTER UPDATE OF session_id, seq, 
 const THREAD_LOOKUPS = `CREATE INDEX IF NOT EXISTS sessions_by_task ON agent_sessions(task_id, parent_session_id);
 CREATE INDEX IF NOT EXISTS routine_runs_by_task ON routine_runs(task_id);`
 
+/**
+ * What lists show of each saved turn's changes: its review without the files' contents, which can be megabytes a turn
+ * and are read only when one review is opened. Writing `data` drops the row's summary, so a writer that does not keep
+ * it leaves it to be made again instead of stale.
+ */
+const CHANGE_REVIEW_SUMMARIES = `CREATE TABLE IF NOT EXISTS change_review_summaries (id TEXT PRIMARY KEY, summary TEXT NOT NULL);
+CREATE TRIGGER IF NOT EXISTS change_review_summary_stale AFTER UPDATE OF data ON change_reviews BEGIN
+    DELETE FROM change_review_summaries WHERE id = OLD.id;
+  END;
+CREATE TRIGGER IF NOT EXISTS change_review_summary_delete AFTER DELETE ON change_reviews BEGIN
+    DELETE FROM change_review_summaries WHERE id = OLD.id;
+  END;`
+
 const MIGRATIONS: Migration[] = [
   // Every kept artifact gets its own folder, a Git repository with its current version as a commit, since threads now
   // build pages there instead of Ramu's compiler, whose library versions no version records any more.
@@ -184,6 +197,10 @@ const MIGRATIONS: Migration[] = [
     if (!columns.some((column) => column.name === 'archived_by'))
       db.exec('ALTER TABLE tasks ADD COLUMN archived_by TEXT')
   },
+  // Review summaries apart from the files' contents, so listing reviews stops parsing every file Ramu ever saved. The
+  // reviews saved so far get theirs in the background after start (`ReviewService.recover`): parsing them all here
+  // would hold the first start of a large profile for many seconds.
+  (db) => db.exec(CHANGE_REVIEW_SUMMARIES),
 ]
 
 /**
@@ -339,6 +356,8 @@ ${CHAT_FOLLOW_UPS}
 ${INTERRUPTED_TURNS}
 
 CREATE TABLE change_reviews (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, session_id TEXT, state TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL);
+
+${CHANGE_REVIEW_SUMMARIES}
 
 CREATE TABLE agent_recovery (session_id TEXT PRIMARY KEY REFERENCES agent_sessions(id) ON DELETE CASCADE, queue_paused INTEGER NOT NULL DEFAULT 0);
 

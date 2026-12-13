@@ -257,6 +257,8 @@ export async function newCommits(cwd: string, url: string, since: string, head: 
 /** Open pull requests involving the signed-in account across the service; GitHub only, empty elsewhere. */
 export const listInvolvedPullRequests = async (cwd: string) =>
   (await adapterFor(cwd)).id === 'github' ? githubInvolved(cwd) : []
+/** What the last search of Bitbucket could not read, as logged. */
+let bitbucketProblems = new Set<string>()
 /**
  * Open pull requests involving the signed-in account on GitLab, Bitbucket and Azure DevOps, across each account rather
  * than one checkout; `azureOrganizations` adds organizations to search beside the one Azure DevOps' connection names,
@@ -271,7 +273,10 @@ export async function listInvolvedElsewhere(
   const settled = await Promise.allSettled([
     gitlabInvolvedPullRequests(),
     bitbucketInvolvedPullRequests({ repositories: bitbucketRepositories }).then(({ rows, problems }) => {
-      for (const problem of new Set(problems.map(problemSentence))) console.error('Bitbucket pull requests:', problem)
+      // The search runs every few minutes: a problem is logged when it starts, not again while it lasts.
+      const now = new Set(problems.map(problemSentence))
+      for (const problem of now) if (!bitbucketProblems.has(problem)) console.error('Bitbucket pull requests:', problem)
+      bitbucketProblems = now
       return rows
     }),
     azureInvolvedPullRequests(azureOrganizations),
