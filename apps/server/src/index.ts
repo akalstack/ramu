@@ -266,6 +266,7 @@ import {
   type NetworkSetting,
 } from './remote/network'
 import { openDb } from './db'
+import { FreePageReturner, convertAtStop } from './dbCompaction'
 import { Workspace } from './workspace/workspace'
 import { AgentService } from './agent'
 import { ThreadTitles } from './agent/threadTitles'
@@ -2189,6 +2190,9 @@ secretFiles.start()
 routines.recover()
 const reviews = new ReviewService(db, workspace, agents, join(userData, 'reviews'), changed)
 void reviews.recover()
+// Space the review sweep and deleted threads free goes back to the disk a little at a time while no thread is running.
+const freePages = new FreePageReturner(db, () => !workspace.listTasks().some((task) => task.status === 'running'))
+freePages.start()
 agents.reviewHooks = {
   begin: (taskId, scope) => reviews.begin(taskId, scope),
   bind: (id, sessionId) => reviews.bind(id, sessionId),
@@ -3466,6 +3470,13 @@ async function stop(intentional = false, exitCode = 0, restart?: PreparedRestart
     remote?.close()
   } catch {}
   await readPool.close()
+  freePages.stop()
+  // Once, for a profile made before incremental vacuum: the VACUUM that converts it runs here, where nothing waits on it.
+  try {
+    if (convertAtStop(db)) console.log('Converted ramu.db to return free space in steps')
+  } catch (error) {
+    console.error('Could not convert ramu.db to incremental vacuum:', error)
+  }
   db.close()
   try {
     unlinkSync(socketPath)

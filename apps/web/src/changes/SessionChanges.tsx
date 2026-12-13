@@ -152,7 +152,11 @@ export const TurnChanges = memo(function TurnChanges({ reviews }: { reviews: Cha
           {turn.undone && <span className="muted text-muted-foreground small text-caption">{t('Changes undone')}</span>}
         </div>
         <div className="chat-changes-actions [&_>_.error]:max-w-[180px] flex items-center gap-1 flex-none">
-          <UndoReview reviewId={(turn.undoNext ?? latest).id} disabled={!turn.undoNext} />
+          <UndoReview
+            reviewId={(turn.undoNext ?? latest).id}
+            // A run whose contents are no longer kept has nothing to restore from.
+            disabled={!turn.undoNext || !!turn.undoNext.contentsRemovedAt}
+          />
           <Button
             size="sm"
             variant="secondary"

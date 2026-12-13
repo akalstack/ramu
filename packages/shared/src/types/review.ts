@@ -34,6 +34,8 @@ export interface ReviewBranchState {
   currentBranch: string | null
   targetBranch: string | null
   recordedBranch: string | null
+  /** The commit the checkout was at when the run ended, while the repository still has it. */
+  recordedCommit?: string
 }
 /** Live state is separate from the immutable run snapshot. */
 export interface ReviewFileState {
@@ -90,6 +92,11 @@ export interface ChangeReview {
   undoFileIds?: string[]
   /** Changes in the shared checkout during this turn that this thread did not write; never undone or committed with it. */
   elsewhere?: ChangeElsewhere[]
+  /**
+   * When the host stopped keeping the files' contents (see `REVIEW_CONTENTS_KEPT_MS` on the server). The files list,
+   * line counts, comments and summary stay; diffs, undo and AI review are no longer possible.
+   */
+  contentsRemovedAt?: number
 }
 export interface UndoFile {
   fileId: string

@@ -5,7 +5,12 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
-import { ReviewService } from '../src/review/reviews'
+import {
+  CLOSED_THREAD_CONTENTS_KEPT_MS,
+  CONTENTS_REMOVED_ERROR,
+  REVIEW_CONTENTS_KEPT_MS,
+  ReviewService,
+} from '../src/review/reviews'
 import { reviewsByTurn } from '@ramu/shared/review/reviewGroups'
 import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type ChangeReview } from '@ramu/shared/types'
 import type { AgentService } from '../src/agent'
@@ -51,6 +56,7 @@ beforeEach(async () => {
   review = service.get(id)
 })
 afterEach(() => {
+  service.stop()
   db.close()
   rmSync(dir, { recursive: true, force: true })
 })
@@ -691,5 +697,81 @@ describe('agent changes and batched feedback', () => {
     )
     await service.complete('session')
     expect(service.get(id)).toMatchObject({ startSeq: 1, endSeq: 3 })
+  })
+})
+describe('removing old contents', () => {
+  const contentsOf = (id: string) =>
+    service
+      .get(id)
+      .files.map((f) => f.oldContent + f.newContent)
+      .join('')
+  it("keeps an old run's summary and comments but not its files' contents", async () => {
+    human('Keep this discussion')
+    expect(await service.removeOldContents(Date.now() + REVIEW_CONTENTS_KEPT_MS - 60_000)).toBe(0)
+    expect(contentsOf(review.id)).toContain('Agent change')
+    const at = Date.now() + REVIEW_CONTENTS_KEPT_MS + 60_000
+    expect(await service.removeOldContents(at)).toBe(1)
+    const kept = service.get(review.id)
+    expect(kept).toMatchObject({ contentsRemovedAt: at, state: 'ready' })
+    expect(contentsOf(review.id)).toBe('')
+    expect(kept.comments.map((c) => c.text)).toEqual(['Keep this discussion'])
+    expect(kept.files.find((f) => f.path === 'changed.txt')).toMatchObject({ addedLines: 1, removedLines: 1 })
+    expect(service.list('session')[0]).toMatchObject({ id: review.id, contentsRemovedAt: at })
+    // What needs the contents says so instead of working from empty files.
+    await expect(service.undoPreview(review.id)).rejects.toThrow(CONTENTS_REMOVED_ERROR)
+    await expect(service.reviewAi(review.id)).rejects.toThrow(CONTENTS_REMOVED_ERROR)
+    expect(() => human()).toThrow(CONTENTS_REMOVED_ERROR)
+    expect(await service.details(review.id)).toMatchObject({ contentsRemovedAt: at })
+    // A later sweep has nothing left to do, and a decision on the run keeps it without contents.
+    expect(await service.removeOldContents(at)).toBe(0)
+    service.markReviewed(review.id, true)
+    expect(service.get(review.id)).toMatchObject({ contentsRemovedAt: at })
+  })
+  it('removes the contents of done, archived and deleted threads once they have been closed for a while', async () => {
+    const now = Date.now()
+    db.prepare('UPDATE tasks SET done_at = ? WHERE id = ?').run(now, review.taskId)
+    expect(await service.removeOldContents(now + CLOSED_THREAD_CONTENTS_KEPT_MS - 60_000)).toBe(0)
+    expect(await service.removeOldContents(now + CLOSED_THREAD_CONTENTS_KEPT_MS + 60_000)).toBe(1)
+    db.prepare('UPDATE tasks SET done_at = NULL, archived_at = ? WHERE id = ?').run(now, review.taskId)
+    const second = await service.begin(review.taskId, { cwd, covers: [cwd], additionalDirs: [] })
+    service.bind(second, 'session')
+    writeFileSync(join(cwd, 'added.txt'), 'Edited again\n')
+    await service.complete('session')
+    expect(await service.removeOldContents(now + CLOSED_THREAD_CONTENTS_KEPT_MS + 60_000)).toBe(1)
+    db.prepare('UPDATE tasks SET archived_at = NULL WHERE id = ?').run(review.taskId)
+    const third = await service.begin(review.taskId, { cwd, covers: [cwd], additionalDirs: [] })
+    service.bind(third, 'session')
+    writeFileSync(join(cwd, 'added.txt'), 'Edited once more\n')
+    await service.complete('session')
+    expect(await service.removeOldContents(now)).toBe(0)
+    // As deleting the thread leaves it: its record gone, its reviews kept.
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare('DELETE FROM tasks WHERE id = ?').run(review.taskId)
+    expect(await service.removeOldContents(now)).toBe(1)
+    expect(contentsOf(third)).toBe('')
+  })
+  it('offers the commit a run without contents ended on, while the repository has it', async () => {
+    const git = (...args: string[]) => execFileSync('git', args, { cwd, stdio: 'pipe' })
+    git('init', '-b', 'main')
+    git('config', 'user.name', 'Test')
+    git('config', 'user.email', 'test@example.com')
+    git('add', '.')
+    git('commit', '-m', 'Initial')
+    const id = await service.begin(review.taskId, { cwd, covers: [cwd], additionalDirs: [] })
+    service.bind(id, 'session')
+    writeFileSync(join(cwd, 'changed.txt'), 'Committed by the agent\n')
+    git('commit', '-am', 'Agent work')
+    await service.complete('session')
+    const head = git('rev-parse', 'HEAD').toString().trim()
+    expect((await service.branches(id))[0]?.recordedCommit).toBeUndefined()
+    await service.removeOldContents(Date.now() + REVIEW_CONTENTS_KEPT_MS + 60_000)
+    expect((await service.branches(id))[0]?.recordedCommit).toBe(head)
+    // Gone from the repository, it is no longer offered.
+    git('checkout', '-q', '--orphan', 'other')
+    git('commit', '-qm', 'Unrelated')
+    git('branch', '-D', 'main')
+    git('reflog', 'expire', '--expire=now', '--all')
+    git('gc', '-q', '--prune=now')
+    expect((await service.branches(id))[0]?.recordedCommit).toBeUndefined()
   })
 })

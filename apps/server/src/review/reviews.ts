@@ -142,6 +142,23 @@ function summaryOf(review: ChangeReview): string {
 }
 /** How long one round of summarising older reviews may hold the service before it lets other work run. */
 const SUMMARY_SLICE_MS = 40
+const DAY_MS = 86_400_000
+/**
+ * How long a turn's files' contents are kept. They are what the diff, undo and AI review read, and can be megabytes a
+ * turn (858 MB for 2,000 turns on one host); after this only the review's summary stays: its files with their line
+ * counts, its comments and its AI summary. Open threads keep their newer turns whole, as do threads closed recently.
+ */
+export const REVIEW_CONTENTS_KEPT_MS = 14 * DAY_MS
+/**
+ * How long a done (landed) or archived thread's turns keep their contents after it closed, so reopening it soon after
+ * still finds them. A deleted thread's go at the next sweep: nothing can show them.
+ */
+export const CLOSED_THREAD_CONTENTS_KEPT_MS = 2 * DAY_MS
+/** How often the contents past those limits are looked for after the sweep that follows start. */
+const CONTENTS_SWEEP_MS = 60 * 60_000
+/** What a call that needs a review's files' contents answers once they were removed. */
+export const CONTENTS_REMOVED_ERROR =
+  "This run's file contents are no longer kept. Open its commit or the branch's changes instead."
 
 export class ReviewService {
   private undo: RunUndo
@@ -152,6 +169,7 @@ export class ReviewService {
   /** Older reviews whose line counts could not be made, so listing does not try again each time. */
   private readonly uncounted = new Set<string>()
   private stopping = false
+  private sweepTimer: ReturnType<typeof setTimeout> | undefined
   private readonly chatUndoPlans = new Map<
     string,
     {
@@ -166,6 +184,7 @@ export class ReviewService {
   >()
   stop(): void {
     this.stopping = true
+    clearTimeout(this.sweepTimer)
     this.ledger.close()
   }
   async settle(): Promise<void> {
@@ -328,14 +347,104 @@ export class ReviewService {
       this.interruptedAi()
       // Nothing is recording at startup, so a picture no saved run names belongs to a deleted thread or a failed run.
       // Once the summaries were filled in the background a run may be recording, so that start leaves them.
-      const kept = new Set(this.stored().flatMap((review) => review.files.flatMap((f) => [f.oldHash, f.newHash])))
+      const kept = new Set(
+        this.stored()
+          .filter((review) => !review.contentsRemovedAt)
+          .flatMap((review) => review.files.flatMap((f) => [f.oldHash, f.newHash])),
+      )
       try {
         for (const name of readdirSync(join(this.root, 'images')))
           if (!kept.has(name)) rmSync(this.imagePath(name), { force: true })
       } catch {}
+      this.keepSweeping()
       return Promise.resolve()
     }
-    return this.fillSummaries().then(() => this.interruptedAi())
+    return this.fillSummaries().then(() => {
+      this.interruptedAi()
+      this.keepSweeping()
+    })
+  }
+  /** Removes the contents past the limits now, in the background, and again every `CONTENTS_SWEEP_MS`. */
+  private keepSweeping(): void {
+    if (this.stopping) return
+    void this.removeOldContents().finally(() => {
+      if (this.stopping) return
+      this.sweepTimer = setTimeout(() => this.keepSweeping(), CONTENTS_SWEEP_MS)
+      this.sweepTimer.unref?.()
+    })
+  }
+  /** Reviews whose contents are past `REVIEW_CONTENTS_KEPT_MS` or `CLOSED_THREAD_CONTENTS_KEPT_MS`, oldest first. */
+  private pastContentLimits(now: number, limit: number): string[] {
+    const closedBefore = now - CLOSED_THREAD_CONTENTS_KEPT_MS
+    return (
+      this.db
+        .prepare(
+          `SELECT r.id FROM change_reviews r LEFT JOIN tasks t ON t.id = r.task_id
+           WHERE r.contents_removed_at IS NULL AND r.state != 'recording'
+             AND (r.created_at < ? OR t.id IS NULL OR t.archived_at < ? OR t.done_at < ?)
+           ORDER BY r.created_at LIMIT ?`,
+        )
+        .all(now - REVIEW_CONTENTS_KEPT_MS, closedBefore, closedBefore, limit) as { id: string }[]
+    ).map((row) => row.id)
+  }
+  /**
+   * Keeps only the summary of every review past the limits, one review at a time, yielding between slices so calls
+   * keep being answered (one review took 190 ms at most on a real 1 GB profile). Resolves with how many it changed.
+   */
+  removeOldContents(now = Date.now()): Promise<number> {
+    return new Promise((done) => {
+      let removed = 0
+      // A review an operation still works on is left to the next sweep, so the operation does not write it back whole.
+      const skipped = new Set<string>()
+      const slice = () => {
+        try {
+          const started = performance.now()
+          while (!this.stopping && performance.now() - started < SUMMARY_SLICE_MS) {
+            const ids = this.pastContentLimits(now, skipped.size + 8).filter((id) => !skipped.has(id))
+            if (!ids.length) return done(removed)
+            for (const id of ids) {
+              if (this.statsTasks.has(id) || this.aiTasks.has(id)) skipped.add(id)
+              else if (this.removeContents(id, now)) removed++
+              if (performance.now() - started >= SUMMARY_SLICE_MS) break
+            }
+          }
+          if (this.stopping) return done(removed)
+          setImmediate(slice)
+        } catch (error) {
+          if (!this.stopping) console.error('Could not remove old review contents:', error)
+          done(removed)
+        }
+      }
+      setImmediate(slice)
+    })
+  }
+  /** Replaces one review's record with its summary, marked with when its contents went. */
+  private removeContents(id: string, at: number): boolean {
+    const row = this.db.prepare('SELECT summary FROM change_review_summaries WHERE id=?').get(id) as
+      { summary: string } | undefined
+    const summary = JSON.stringify({
+      ...(JSON.parse(row?.summary ?? this.summarize(id)) as object),
+      contentsRemovedAt: at,
+    })
+    this.db.exec('BEGIN')
+    try {
+      const changed = this.db
+        .prepare('UPDATE change_reviews SET data=?, contents_removed_at=? WHERE id=? AND contents_removed_at IS NULL')
+        .run(summary, at, id).changes
+      // Writing `data` dropped the summary; the record is its own summary now.
+      this.db.prepare('INSERT OR REPLACE INTO change_review_summaries (id, summary) VALUES (?, ?)').run(id, summary)
+      this.db.exec('COMMIT')
+      return changed > 0
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+  /** The review, refusing when what the caller needs, its files' contents, is no longer kept. */
+  private withContents(id: string): ReviewData {
+    const review = this.get(id) as ReviewData
+    if (review.contentsRemovedAt) throw new Error(CONTENTS_REMOVED_ERROR)
+    return review
   }
   private interruptedAi(): void {
     for (const review of this.stored())
@@ -402,7 +511,10 @@ export class ReviewService {
     // Empty captures remain internal run boundaries, never pair-review entries.
     const reviews = this.stored(sessionId).filter((review) => review.files.length > 0)
     const missing = reviews.find(
-      (r) => !this.uncounted.has(r.id) && r.files.some((f) => !f.binary && f.addedLines === undefined),
+      (r) =>
+        !r.contentsRemovedAt &&
+        !this.uncounted.has(r.id) &&
+        r.files.some((f) => !f.binary && f.addedLines === undefined),
     )
     // A review whose lines could not be counted is not read in full again at every list.
     if (!this.stopping && missing)
@@ -428,7 +540,8 @@ export class ReviewService {
     const existing = this.statsTasks.get(id)
     if (existing) return existing
     const review = this.get(id)
-    if (!review.files.some((f) => !f.binary && f.addedLines === undefined)) return review
+    // Without contents there is nothing left to count; such a review shows its files without line counts.
+    if (review.contentsRemovedAt || !review.files.some((f) => !f.binary && f.addedLines === undefined)) return review
     const operation = (async () => {
       const files = await reviewLineStats(review.files, this.root),
         latest = this.get(id)
@@ -444,7 +557,8 @@ export class ReviewService {
   }
   /** One side of a changed image as a data URL, or null when the run kept no picture for it. */
   image(id: string, fileId: string, side: 'old' | 'new'): string | null {
-    const file = this.get(id).files.find((f) => f.id === fileId)
+    const review = this.get(id)
+    const file = review.contentsRemovedAt ? undefined : review.files.find((f) => f.id === fileId)
     const type = file && reviewImageType(file.path)
     if (!file || !type || (side === 'old' ? file.status === 'added' : file.status === 'deleted')) return null
     if (!file.binary) {
@@ -466,7 +580,8 @@ export class ReviewService {
     side: 'old' | 'new',
     labels: ModelViewerLabels,
   ): Promise<string | null> {
-    const file = this.get(id).files.find((f) => f.id === fileId)
+    const review = this.get(id)
+    const file = review.contentsRemovedAt ? undefined : review.files.find((f) => f.id === fileId)
     if (!file || !/\.(glb|gltf)$/i.test(file.path)) return null
     if (side === 'old' ? file.status === 'added' : file.status === 'deleted') return null
     let bytes: Buffer
@@ -483,6 +598,13 @@ export class ReviewService {
     return modelViewerHtml(bytes, labels)
   }
   private update(review: ChangeReview): void {
+    const removed = (
+      this.db.prepare('SELECT contents_removed_at AS at FROM change_reviews WHERE id=?').get(review.id) as
+        { at: number | null } | undefined
+    )?.at
+    // An operation that read the whole record before the sweep removed its contents writes back only the summary.
+    if (removed && !review.contentsRemovedAt)
+      review = JSON.parse(summaryOf({ ...review, contentsRemovedAt: removed })) as ChangeReview
     this.db
       .prepare('UPDATE change_reviews SET state=?, data=?, session_id=? WHERE id=?')
       .run(review.state, JSON.stringify(review), review.sessionId, review.id)
@@ -535,7 +657,9 @@ export class ReviewService {
       review.error = `Change capture unavailable: ${String(error)}`
     }
     this.db
-      .prepare('INSERT INTO change_reviews VALUES (?, ?, ?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO change_reviews (id, task_id, session_id, state, data, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      )
       .run(id, taskId, null, review.state, JSON.stringify(review), review.createdAt)
     this.saveSummary(review)
     return id
@@ -836,12 +960,22 @@ export class ReviewService {
           const binding = bindings.find((b) => b.repoId === root.repoId)
           const current = binding ? await reviewCheckout(binding.cwd) : undefined
           const targetBranch = root.targetBranch ?? null
+          // A review without contents offers the commit its run ended on instead, while the repository has it.
+          const head = root.checkout?.head
+          const recordedCommit =
+            review.contentsRemovedAt && binding && head && /^[0-9a-f]{40,64}$/.test(head)
+              ? await exec('git', ['cat-file', '-e', `${head}^{commit}`], { cwd: binding.cwd, timeout: 5000 }).then(
+                  () => head,
+                  () => undefined,
+                )
+              : undefined
           return {
             repoId: root.repoId,
             repoName: root.repoName,
             currentBranch: label(current),
             targetBranch,
             recordedBranch: label(root.checkout),
+            ...(recordedCommit ? { recordedCommit } : {}),
           }
         }),
     )
@@ -957,7 +1091,7 @@ export class ReviewService {
     this.update(latest)
   }
   async compareCurrent(id: string, fileId: string): Promise<ChangeFile> {
-    const review = this.get(id) as ReviewData,
+    const review = this.withContents(id),
       file = review.files.find((f) => f.id === fileId)
     const state = (await this.inspect(id)).find((s) => s.fileId === fileId)
     const root = review.roots.find((r) => r.repoId === file?.repoId)
@@ -994,7 +1128,7 @@ export class ReviewService {
     }
   }
   async undoPreview(id: string) {
-    const review = this.get(id) as ReviewData
+    const review = this.withContents(id)
     if (review.state !== 'ready') throw new Error('Wait for the run to finish')
     await this.requireOriginalCheckout(id)
     if (review.sessionId && this.agents.writing(review.sessionId))
@@ -1013,6 +1147,7 @@ export class ReviewService {
     )
     if (start < 0) throw new Error('This message has no recorded file snapshot.')
     const ranges = all.slice(start)
+    if (ranges.some((review) => review.contentsRemovedAt)) throw new Error(CONTENTS_REMOVED_ERROR)
     if (ranges.some((review) => review.state !== 'ready'))
       throw new Error(
         'This range includes an unfinished or interrupted capture. Review current files before restoring.',
@@ -1098,7 +1233,7 @@ export class ReviewService {
     input: Pick<ReviewComment, 'fileId' | 'side' | 'line' | 'endLine' | 'text' | 'scope'>,
     commentId?: string,
   ): ChangeReview {
-    const review = this.get(id),
+    const review = this.withContents(id),
       file = review.files.find((f) => f.id === input.fileId)
     if (!file || file.binary) throw new Error('Choose a text file in this review')
     const count = (input.side === 'old' ? file.oldContent : file.newContent).split('\n').length
@@ -1223,7 +1358,7 @@ export class ReviewService {
     if (this.sending.has(id)) throw new Error('Feedback is already being sent')
     this.sending.add(id)
     try {
-      const review = this.get(id)
+      const review = this.withContents(id)
       if (!review.sessionId) throw new Error('No agent is linked to this review')
       const comments = review.comments.filter((c) => commentIds.includes(c.id) && c.state === 'draft')
       if (!comments.length) throw new Error('Select unsent comments first')
@@ -1300,6 +1435,7 @@ export class ReviewService {
   async reviewAi(id: string): Promise<ChangeReview> {
     if (this.stopping) throw new Error('Review service is stopping')
     if (this.aiTasks.has(id) || this.get(id).aiState === 'completed') return this.get(id)
+    this.withContents(id)
     const operation = this.analyze(id)
     this.aiTasks.set(id, operation)
     try {
