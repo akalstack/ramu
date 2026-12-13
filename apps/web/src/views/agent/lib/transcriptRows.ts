@@ -10,13 +10,27 @@ export type TranscriptAnchor = { key: string; offset: number }
 
 export const TURN_ROW = 'turn:'
 export const SENT_ROW = 'pending-submission:'
+/** A message's row from the moment it is sent, on every device and however often the thread is read again. */
+const MESSAGE_ROW = 'turn:message:'
+
+/** Rows of messages sent from this window while it has been open; see `rowType`. */
+const sentHere = new Set<string>()
+
+export function sentRowKey(messageId: string): string {
+  const key = `${MESSAGE_ROW}${messageId}`
+  sentHere.add(key)
+  return key
+}
 
 /**
- * A turn's row is named by its first event's sequence on the host, not its place in the thread. Places shift when
- * earlier history loads or the thread is read again, and renamed rows lose their measured heights, so the view jumped.
+ * A turn's row is named by the id of the message that began it, else by its first event's sequence on the host, never
+ * by its place in the thread. Places shift when earlier history loads or the thread is read again, and renamed rows
+ * lose their measured heights, so the view jumped.
  */
 export function turnRowKey(turn: Pick<Turn, 'key' | 'user' | 'items'>, sequences: ReadonlyMap<AgentEvent, number>) {
   const first = turn.user ?? turn.items[0]
+  if (turn.user?.kind === 'event' && turn.user.event.kind === 'user' && turn.user.event.messageId)
+    return `${MESSAGE_ROW}${turn.user.event.messageId}`
   const event = first?.kind === 'tools' ? first.tools[0] : first?.event
   const seq = event && sequences.get(event)
   return seq === undefined ? `${TURN_ROW}at:${turn.key}` : `${TURN_ROW}${seq}`
@@ -26,7 +40,7 @@ export function turnRowKey(turn: Pick<Turn, 'key' | 'user' | 'items'>, sequences
  * Rows of one kind share a size estimate. A sent message keeps its row as it grows into a whole turn, so it has a
  * kind of its own: sharing one would start the next message sent at the height of those turns.
  */
-export const rowType = (key: string) => (key.startsWith(SENT_ROW) ? key : key.split(':')[0]!)
+export const rowType = (key: string) => (key.startsWith(SENT_ROW) || sentHere.has(key) ? key : key.split(':')[0]!)
 
 /**
  * Where a saved position is looked for. A sent message's row that is no longer drawn is an earlier turn under its

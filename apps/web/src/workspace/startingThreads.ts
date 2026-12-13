@@ -11,6 +11,8 @@ export interface StartingThread {
   status: string
   /** What the thread starts on, shown in its message box until the thread's own settings load. */
   settings: AgentSettings
+  /** The id the message is sent under, which names its row once the host has it. */
+  messageId?: string
 }
 
 const starting = new Map<string, StartingThread>()

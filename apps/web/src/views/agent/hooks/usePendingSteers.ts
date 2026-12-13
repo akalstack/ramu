@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef } from 'react'
 import type { AgentEvent, QueuedMessage } from '@ramu/shared/types'
+import { messageIds } from '@ramu/shared/chat/messageIds'
 import { QUEUE_HANDOVER_MS } from '@ramu/shared/chat/queueHandover'
 import { forgetSteer, releaseSteer, steerRows, steerTracker, type SteerRow } from '@ramu/shared/chat/steerRows'
 import { visibleText } from '../lib/messages'
@@ -45,6 +46,7 @@ export function usePendingSteers({
                   ref: String(sequences.get(event) ?? `at:${index}`),
                   text: event.text,
                   ...(event.steered ? { steered: true } : {}),
+                  ids: messageIds(event),
                 },
               ]
             : [],

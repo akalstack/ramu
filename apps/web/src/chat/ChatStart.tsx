@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { sendOnce } from '@ramu/shared/chat/messageIds'
 import { flushSync } from 'react-dom'
 import type { AgentSettings, Attachment, FileContext } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
@@ -93,6 +94,7 @@ export function ChatStart() {
       sentAt: Date.now(),
       status: t('Starting the agent…'),
       settings,
+      messageId: crypto.randomUUID(),
     }
     setError(null)
     moveComposer(() => setPending(opening))
@@ -102,13 +104,10 @@ export function ChatStart() {
       created = taskId
       startingThreads.set(taskId, opening)
       const listed = ws.refresh().catch(() => {})
-      await host.invoke(
-        'agent.start',
-        taskId,
-        prompt,
-        settings,
-        attachments.map((file) => file.id),
-        context,
+      const files = attachments.map((file) => file.id)
+      await sendOnce(
+        () => host.invoke('agent.startOnce', taskId, opening.messageId!, prompt, settings, files, context),
+        () => host.invoke('agent.start', taskId, prompt, settings, files, context),
       )
       consumeDraft()
       await listed
