@@ -287,6 +287,13 @@ export const terminalThreadRequest = z.object({
 const CONTINUATION_PROMPT_LIMIT = 100_000
 const ACCESS_RANK: Record<AgentSettings['access'], number> = { edits: 0, auto: 1, full: 2 }
 const REPORT_LIMIT = 4000
+/**
+ * The most of a thread's last message a report wakes its starter with: each report is read again on every later turn
+ * of the starter, and thread_status gives the rest on demand.
+ */
+const REPORT_REPLY_LIMIT = 1500
+/** The most files thread_status lists for one thread. */
+const FILES_LISTED = 200
 /** The thread tools' narrowing inputs, so an agent reads only what it needs. */
 const briefInput = z.boolean().optional()
 const sinceInput = z.union([z.string().max(40), z.number().int().min(0)]).optional()
@@ -577,6 +584,21 @@ interface DeliverAfterTurn {
   by?: DeliveryRequester
 }
 
+/**
+ * A thread another thread delivered with thread_deliver, kept until Ramu lands it: the deliverer is told once where it
+ * landed, so it never checks for itself.
+ */
+const LANDING_REPORT = 'thread-landing-report:'
+
+interface LandingReport {
+  /** The thread that delivered it. */
+  to: string
+  since: number
+}
+
+/** How long a delivery that never lands (a pull request instead, or one the person stopped) keeps its report waiting. */
+const LANDING_REPORT_MS = 7 * 24 * 60 * 60_000
+
 /** How the refusals name what was asked: archiving the thread, or marking it done. */
 interface ThreadAction {
   verb: string
@@ -737,7 +759,7 @@ const FOLLOW_UP_NOTE = z
   .max(FOLLOW_UP_NOTE_MAX)
   .optional()
   .describe(
-    'A note you wake with once every thread this call starts has sent its final report, such as "verify the commits are on main, then push". Same as follow_up.',
+    'A note you wake with once every thread this call starts has sent its final report, such as "deliver both, then summarise for the person". Same as follow_up.',
   )
 
 /**
@@ -1012,7 +1034,7 @@ export class ThreadService {
   }
 
   /** The host's line to deliver, for `thread_deliver` and `thread_board`; set once the host has it. */
-  ship?: Pick<ShipService, 'deliver' | 'deliveryLine' | 'deliveryPlace' | 'doneHold'>
+  ship?: Pick<ShipService, 'deliver' | 'deliveryLine' | 'deliveryPlace' | 'doneHold' | 'landedWork'>
 
   /** What the host's delivery line knows about a thread's work; set once the host has it. */
   deliveries?: {
@@ -1323,8 +1345,9 @@ export class ThreadService {
 
   /**
    * Two threads whose declared scope meets learn of each other when the second starts, so briefs need no hand-written
-   * coordination notes: the running one gets a queued note naming the new thread and the files both may change, and
-   * the new one gets the same about the running one with its branch, read with its brief.
+   * coordination notes: the running one gets a note naming the new thread and the files both may change, and the new
+   * one gets the same about the running one with its branch, read with its brief. Each note reaches only a turn at
+   * work: one that ended first drops it, so a note never starts a turn of its own.
    */
   private async coordinate(newTaskId: string, newTitle: string, match: RunningMatch): Promise<void> {
     const files = `${match.files.join(', ')}${match.more ? ` and ${match.more} more` : ''}`
@@ -1334,7 +1357,7 @@ export class ThreadService {
         .submit(
           running.id,
           `Ramu: the thread "${newTitle}" (threadId ${newTaskId}) just started in this project and may also change ${files}. Commit and push what you change there early, and message it with thread_message if a shared contract changes.`,
-          'queue',
+          'steer',
           [],
           undefined,
           false,
@@ -1344,6 +1367,8 @@ export class ThreadService {
             values: { 0: newTitle },
             detail: clipText(files, 4000),
           },
+          false,
+          true,
         )
         .catch(() => {})
     const note = `Ramu: the running thread "${match.title}" (threadId ${match.taskId}${match.branch ? `, branch ${match.branch}` : ''}) may also change ${files}. Build on its latest commit for those files, keep your changes there small, and message it with thread_message before changing a shared contract.`
@@ -1361,7 +1386,8 @@ export class ThreadService {
       return
     }
     const fresh = this.latestSession(newTaskId)
-    if (fresh) await this.agents.submit(fresh.id, note, 'queue', [], undefined, false, origin).catch(() => {})
+    if (fresh)
+      await this.agents.submit(fresh.id, note, 'steer', [], undefined, false, origin, false, true).catch(() => {})
   }
 
   /**
@@ -1703,7 +1729,7 @@ export class ThreadService {
         'follow_up',
         {
           description:
-            'Wake yourself with a note once each of these threads has sent its final report (finished, failed or stopped; a thread waiting for the person has not). The report that completes the set carries the note, so you wake once, with every outcome in, and then act on it: check their commits are on main, merge or push, summarise for the person. Use this instead of sleeping, polling or calling thread_status in a loop: nothing runs on a timer, and you need not wait or check in meanwhile, so end your turn. The threads must report to you: ones you started, or ones you follow after messaging them with thread_message. thread_start takes the same note as followUp for the threads it starts. The person sees pending follow-ups as a checklist under the chat, each by its label, and can cancel them; follow-ups on the same threads are one list in the order you left them.',
+            'Wake yourself with a note once each of these threads has sent its final report (finished, failed or stopped; a thread waiting for the person has not). The report that completes the set carries the note, so you wake once, with every outcome in, and then act on it: deliver, combine or summarise for the person. Do not set one to check that a delivered thread landed: Ramu reports where it landed on its own. Use this instead of sleeping, polling or calling thread_status in a loop: nothing runs on a timer, and you need not wait or check in meanwhile, so end your turn. The threads must report to you: ones you started, or ones you follow after messaging them with thread_message. thread_start takes the same note as followUp for the threads it starts. The person sees pending follow-ups as a checklist under the chat, each by its label, and can cancel them; follow-ups on the same threads are one list in the order you left them.',
           inputSchema: {
             threadIds: z.array(z.string().min(1).max(100)).min(1).max(FOLLOW_UP_THREADS_MAX),
             label: z
@@ -1712,12 +1738,14 @@ export class ThreadService {
               .min(1)
               .max(FOLLOW_UP_LABEL_MAX)
               .optional()
-              .describe('A few words for the person, such as "Verify on main, then push". The note stays yours.'),
+              .describe('A few words for the person, such as "Deliver both, then sum up". The note stays yours.'),
             note: z
               .string()
               .min(1)
               .max(FOLLOW_UP_NOTE_MAX)
-              .describe('What to do once they have all reported, such as "verify each commit is on main, then push".'),
+              .describe(
+                'What to do once they have all reported, such as "deliver both threads, then sum up for the person".',
+              ),
           },
         },
         ({ threadIds, note, label }) => this.result(() => this.addFollowUp(sessionId, note, threadIds, label), true),
@@ -2259,9 +2287,13 @@ With continue (the default), a thread with no project moves into this project wh
             .describe('Without ids, only the most recently active threads.'),
           changedSince: sinceInput.describe('Only threads that recorded anything at or after this time.'),
           reportChars: reportCharsInput,
+          files: z
+            .boolean()
+            .optional()
+            .describe('With threadId or threadIds: also the files each changed, and those outside its declared scope.'),
         },
       },
-      ({ threadId, threadIds, brief, limit, changedSince, reportChars }) =>
+      ({ threadId, threadIds, brief, limit, changedSince, reportChars, files }) =>
         result(async () => {
           const taskId = this.agents.get(sessionId).taskId
           const related = this.related(taskId)
@@ -2312,12 +2344,15 @@ With continue (the default), a thread with no project moves into this project wh
               ...remoteRows.map(({ latest: _latest, step: _step, tools: _tools, ...row }) => row),
             ]
           return [
-            ...chosen.map((entry) => ({
-              ...this.status(entry.taskId, entry.relation, reportChars),
-              ...(lifecycles.get(entry.taskId) ? { lifecycle: lifecycles.get(entry.taskId) } : {}),
-              ...landedNote(lifecycles.get(entry.taskId)),
-              ...this.threadPlace(entry.taskId),
-            })),
+            ...(await Promise.all(
+              chosen.map(async (entry) => ({
+                ...this.status(entry.taskId, entry.relation, reportChars),
+                ...(lifecycles.get(entry.taskId) ? { lifecycle: lifecycles.get(entry.taskId) } : {}),
+                ...landedNote(lifecycles.get(entry.taskId)),
+                ...this.threadPlace(entry.taskId),
+                ...(files && ids.length ? { files: await this.filesOf(entry.taskId) } : {}),
+              })),
+            )),
             ...remoteRows,
           ]
         }),
@@ -2335,7 +2370,7 @@ With continue (the default), a thread with no project moves into this project wh
       'thread_deliver',
       {
         description:
-          'Deliver a thread whose work is finished, as the person’s Deliver does: this thread when threadId is left out (it is delivered once this turn ends, so end your turn after calling it), a thread it started, or any thread here when the person asks. mode follows the project’s committed deliver.mode (pr unless the project says merge or push): merge and push join the repository’s line, where Ramu merges main in, settles conflicts in generated and translation files the project lists, runs its checks and lands it (and pushes for push), one thread at a time per repository; other conflicts and failing checks go back to the thread with the files. pr tells the thread the steps to a pull request. In merge and push mode, work the thread left uncommitted (such as when a commit gate stopped it) is committed as it lands. A thread still at work, this one or one it started, delivers once its turn ends (queued in the reply). threadId takes an id, a unique start of one, or the exact title. Only when the person asked to deliver, merge or push it, or the project ships every finished thread. Returns the mode and its place in line.',
+          'Deliver a thread whose work is finished, as the person’s Deliver does: this thread when threadId is left out (it is delivered once this turn ends, so end your turn after calling it), a thread it started, or any thread here when the person asks. mode follows the project’s committed deliver.mode (pr unless the project says merge or push): merge and push join the repository’s line, where Ramu merges main in, settles conflicts in generated and translation files the project lists, runs its checks and lands it (and pushes for push), one thread at a time per repository; other conflicts and failing checks go back to the thread with the files. pr tells the thread the steps to a pull request. In merge and push mode, work the thread left uncommitted (such as when a commit gate stopped it) is committed as it lands. A thread still at work, this one or one it started, delivers once its turn ends (queued in the reply). threadId takes an id, a unique start of one, or the exact title. Only when the person asked to deliver, merge or push it, or the project ships every finished thread. Returns the mode and its place in line. For a thread you deliver that is not this one, Ramu tells you once where it landed (branch and commit) or what went back to it; do not set a follow-up to check.',
         inputSchema: {
           threadId: z.string().max(100).optional(),
           mode: z.enum(['pr', 'merge', 'push']).optional(),
@@ -2352,6 +2387,11 @@ With continue (the default), a thread with no project moves into this project wh
               ? 'parent'
               : 'other'
           const main = this.mainSession(task.id)
+          if (!own)
+            this.workspace.setAppState(`${LANDING_REPORT}${task.id}`, {
+              to: caller.taskId,
+              since: Date.now(),
+            } satisfies LandingReport)
           // A thread at work delivers once its turn ends, whoever asked: its own agent, or the thread that started it.
           if (main && ['starting', 'running'].includes(main.state)) {
             this.workspace.setAppState(`${DELIVER_AFTER_TURN}${task.id}`, {
@@ -2370,11 +2410,13 @@ With continue (the default), a thread with no project moves into this project wh
               : {
                   threadId: task.id,
                   queued: true,
-                  next: 'It delivers once its current turn ends; its report says where it landed. Nothing to check meanwhile.',
+                  next: 'It delivers once its current turn ends; Ramu tells you where it landed. Nothing to check meanwhile.',
                   note: 'Delivered as the person’s Deliver does, with the same checks; what goes back (a conflict, failing checks, a delivery that cannot start) reaches that thread as a message. In merge and push mode, work it left uncommitted is committed as it lands. A message from the person to it, or a turn that fails or is stopped, keeps it from delivering.',
                 }
           }
           const delivered = await this.ship.deliver(task.id, mode, by)
+          // A pull request is the thread's own work to open: its report says so.
+          if (delivered.mode === 'pr') this.workspace.setAppState(`${LANDING_REPORT}${task.id}`, null)
           return {
             threadId: task.id,
             mode: delivered.mode,
@@ -2384,7 +2426,7 @@ With continue (the default), a thread with no project moves into this project wh
                 ? 'The thread was told the steps to a pull request; its report says when it is open.'
                 : delivered.checks === 'asking'
                   ? 'The project has no checks to run before landing yet, so the person is asked on the delivery card to set them up or deliver without them. Nothing more to do here.'
-                  : 'It is in the line to land on main; its report says where it landed, or what went back to it.',
+                  : 'It is in the line to land on main; Ramu tells you once where it landed. What goes back to it for a fix reaches that thread. Nothing to check meanwhile.',
           }
         }),
     )
@@ -2450,6 +2492,8 @@ With continue (the default), a thread with no project moves into this project wh
           // in the same project only coordinates.
           const follows = !related && !sameProject
           const mode = messageMode(asked, { follows, relation })
+          // A thread this one started with no session to report to is followed too, so its answer comes back here.
+          const takesReports = follows || (relation === 'started' && !this.reportsTo(caller.taskId, threadId))
           if (after) {
             if (after === threadId) throw new Error('A thread cannot wait for itself.')
             let earlier: Task
@@ -2488,7 +2532,7 @@ With continue (the default), a thread with no project moves into this project wh
                 },
               },
             ])
-            if (follows) this.follow(caller.taskId, threadId, target)
+            if (takesReports) this.follow(caller.taskId, threadId, target)
             this.changed()
             return {
               sent: true,
@@ -2507,7 +2551,7 @@ With continue (the default), a thread with no project moves into this project wh
               throw new Error('That thread has more access than this one, so only the person can message it.')
             this.countMessage(sessionId, text, threadId)
             const followers =
-              !follows || waiting.followers?.includes(caller.taskId)
+              !takesReports || waiting.followers?.includes(caller.taskId)
                 ? waiting.followers
                 : [...(waiting.followers ?? []), caller.taskId]
             this.workspace.setAppState(key, {
@@ -2543,8 +2587,8 @@ With continue (the default), a thread with no project moves into this project wh
             title: from,
             detail: clipText(text, 4000),
           })
-          if (follows) this.follow(caller.taskId, threadId, target)
-          const following = follows
+          if (takesReports) this.follow(caller.taskId, threadId, target)
+          const following = takesReports
           return {
             sent: true,
             threadId,
@@ -6471,6 +6515,7 @@ With continue (the default), a thread with no project moves into this project wh
   private readonly checkedLinks = new Map<string, string>()
   /** Tells each starting thread once about every finished, failed, stopped or waiting thread it started. */
   private async report(): Promise<void> {
+    this.repairFollowUps()
     const links = (
       this.db
         .prepare(
@@ -6558,6 +6603,16 @@ With continue (the default), a thread with no project moves into this project wh
       } catch {
         continue
       }
+      // A turn that only Ramu's notices or another thread's message started changes nothing the starting thread
+      // acted on, unless it ended differently or committed: a reply of "nothing to change" must not wake it again.
+      if (
+        row.reported &&
+        reportedStatus(row.reported) === outcome.status &&
+        (await this.noticeTurn(target.id, source.taskId, row.targetTaskId))
+      ) {
+        row.save(signature)
+        continue
+      }
       // A starting thread the person stopped is not woken up by the threads it started. One restored after a restart is
       // not either, unless it is a chat app conversation's thread, whose job is answering there when its threads are
       // done, or it left itself a follow-up on this thread, which it ended its turn to wait for.
@@ -6605,7 +6660,9 @@ With continue (the default), a thread with no project moves into this project wh
           ? HANDOFF
           : '',
         completion,
-        latest ? `Its latest message:\n${latest}` : '',
+        latest
+          ? `Its latest message${latest.length > REPORT_REPLY_LIMIT ? ' (clipped; thread_status with its threadId has more)' : ''}:\n${clipText(latest, REPORT_REPLY_LIMIT)}`
+          : '',
         outcome.status === 'needs-input' ? this.questionsLine(row.targetTaskId) : '',
         outcome.status === 'needs-input' ? this.approvalsLine(row.targetTaskId) : '',
         lifecycleLine(summary.lifecycle),
@@ -6703,6 +6760,77 @@ With continue (the default), a thread with no project moves into this project wh
         )
     }
     await this.sendRequestReports([...links, ...follows])
+    await this.reportLandings()
+  }
+
+  /**
+   * Tells each thread that delivered another with thread_deliver, once, where Ramu landed it: the branch and commit the
+   * host already knows, so the deliverer needs no follow-up to check. A follow-up waiting on the delivered thread fires
+   * with it.
+   */
+  private async reportLandings(): Promise<void> {
+    const rows = this.db
+      .prepare('SELECT key FROM app_state WHERE key LIKE ? ORDER BY rowid')
+      .all(`${LANDING_REPORT}%`) as {
+      key: string
+    }[]
+    for (const { key } of rows) {
+      if (this.stopping) return
+      const taskId = key.slice(LANDING_REPORT.length)
+      const wish = this.workspace.getAppState<LandingReport | null>(key, null)
+      const drop = () => this.db.prepare('DELETE FROM app_state WHERE key = ?').run(key)
+      const landed = this.ship?.landedWork(taskId)
+      if (!wish || (!landed && Date.now() - wish.since > LANDING_REPORT_MS)) {
+        drop()
+        continue
+      }
+      if (!landed || landed.at < wish.since || landed.reverted) continue
+      drop()
+      const source = this.mainSession(wish.to)
+      if (!source || this.gone(wish.to) || ['stopped', 'failed'].includes(source.state)) continue
+      let title: string
+      try {
+        title = this.workspace.getTask(taskId).title
+      } catch {
+        continue
+      }
+      const due = this.followUps.reported(wish.to, taskId, (id) => this.gone(id))
+      const where = `${landed.branch} as ${landed.commit.slice(0, 7)}${landed.pushed ? ', pushed' : ''}`
+      const delivery: Delivery = {
+        commit: landed.commit,
+        ...(landed.pushed !== undefined ? { pushed: landed.pushed } : {}),
+        landed: landed.pushed ? `origin/${landed.branch}` : landed.branch,
+        delivery: 'landed',
+      }
+      const text = [
+        `Ramu landed the thread "${title}" (threadId ${taskId}) on ${where}. Nothing to check.`,
+        ...due.map(
+          (followUp) =>
+            `Your follow-up is due: every thread it waited for (${followUp.threadIds.join(', ')}) has reported. Act on your note: ${followUp.note}`,
+        ),
+      ].join('\n\n')
+      const from: MessageOrigin = {
+        kind: 'thread-report',
+        taskId,
+        title,
+        outcome: 'completed',
+        ...delivery,
+        ...(due.length ? { followUps: due.map((followUp) => followUp.note) } : {}),
+      }
+      try {
+        if (due.length) await this.agents.submit(source.id, text, 'queue', [], undefined, false, from, true)
+        else
+          this.agents.submitGathered(
+            source.id,
+            text,
+            from,
+            reportBrief(title, taskId, delivery, undefined),
+            this.gatherMs(),
+          )
+      } catch (error) {
+        console.error('Thread landing report:', error)
+      }
+    }
   }
 
   /**
@@ -6850,8 +6978,17 @@ With continue (the default), a thread with no project moves into this project wh
     const reported: string[] = []
     for (const threadId of new Set(threadIds)) {
       if (this.gone(threadId)) throw new Error(`Thread ${threadId} is archived or deleted, so it will not report.`)
+      // A thread started from this chat without a session to report to (a delivery or cost group) is followed, so its
+      // final report comes here and the follow-up fires.
+      if (!this.reportsTo(chatTaskId, threadId) && this.linkedFrom(chatTaskId, threadId)) {
+        const target = this.latestSession(threadId)
+        if (target) this.follow(chatTaskId, threadId, target)
+        else this.followFromStart(chatTaskId, threadId)
+      }
       const row = (this.db
-        .prepare('SELECT reported FROM thread_links WHERE source_task_id = ? AND target_task_id = ?')
+        .prepare(
+          'SELECT reported FROM thread_links WHERE source_task_id = ? AND target_task_id = ? AND source_session_id IS NOT NULL',
+        )
         .get(chatTaskId, threadId) ??
         this.db
           .prepare('SELECT reported FROM thread_followers WHERE follower_task_id = ? AND target_task_id = ?')
@@ -6860,10 +6997,12 @@ With continue (the default), a thread with no project moves into this project wh
         throw new Error(
           `Thread ${threadId} does not report to you: only the threads you started, and those you follow after messaging them, do.`,
         )
-      const status = /:([a-z-]+):[0-9a-f]+$/.exec(row.reported ?? '')?.[1]
+      const status = reportedStatus(row.reported ?? '')
       const target = this.latestSession(threadId)
       const settled = !!target && threadOutcome(this.db, this.agents, target.id).status !== 'running'
-      if (status && FINAL.has(status) && settled) reported.push(threadId)
+      // A thread this one delivered still reports where it lands.
+      const landing = this.workspace.getAppState<LandingReport | null>(`${LANDING_REPORT}${threadId}`, null)
+      if (status && FINAL.has(status) && settled && landing?.to !== chatTaskId) reported.push(threadId)
     }
     const followUp = this.followUps.add(chatTaskId, note, threadIds, reported, label)
     return {
@@ -6992,18 +7131,25 @@ With continue (the default), a thread with no project moves into this project wh
     if (!files.length) return usage
     const total = files.length
     const scope = scopeOf(this.workspace, taskId)
-    const outside = scope.length ? files.filter((file) => !inScope(file, scope)) : []
+    const outside = scope.length ? files.filter((file) => !inScope(file, scope)).length : 0
     return [
-      `Files changed: ${total} (${files.slice(0, 10).join(', ')}${total > 10 ? ', …' : ''}).`,
-      scope.length
-        ? outside.length
-          ? `Outside its declared scope (${scope.join(', ')}): ${outside.slice(0, 10).join(', ')}${outside.length > 10 ? ', …' : ''}.`
-          : 'All within its declared scope.'
-        : '',
+      `Files changed: ${total}${scope.length ? (outside ? `, ${outside} outside its declared scope` : ', all within its declared scope') : ''} (thread_status with its threadId and files lists them).`,
       usage,
     ]
       .filter(Boolean)
       .join(' ')
+  }
+
+  /** The files a thread changed, and those outside the scope it declared, for thread_status with files. */
+  private async filesOf(taskId: string): Promise<{ changed: string[]; outsideScope?: string[]; more?: number }> {
+    const files = await this.ownWork(taskId)
+    const scope = scopeOf(this.workspace, taskId)
+    const outside = scope.length ? files.filter((file) => !inScope(file, scope)) : []
+    return {
+      changed: files.slice(0, FILES_LISTED),
+      ...(files.length > FILES_LISTED ? { more: files.length - FILES_LISTED } : {}),
+      ...(outside.length ? { outsideScope: outside.slice(0, FILES_LISTED) } : {}),
+    }
   }
 
   /**
@@ -7071,6 +7217,43 @@ With continue (the default), a thread with no project moves into this project wh
   }
 
   /**
+   * Whether the thread's latest turn was started, and steered, only by Ramu's notices or by messages from threads other
+   * than `sourceTaskId`, and committed nothing: no one the report goes to asked for it. A turn Ramu cannot read counts
+   * as asked for.
+   */
+  private async noticeTurn(sessionId: string, sourceTaskId: string, taskId: string): Promise<boolean> {
+    const rows = this.db
+      .prepare(
+        `SELECT event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'user'
+           AND json_extract(event, '$.agentId') IS NULL
+           AND seq >= (SELECT MAX(seq) FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'user'
+             AND json_extract(event, '$.agentId') IS NULL AND json_extract(event, '$.steered') IS NULL)
+         ORDER BY seq`,
+      )
+      .all(sessionId, sessionId) as { event: string }[]
+    const turn = rows.flatMap((row) => {
+      try {
+        return [JSON.parse(row.event) as { from?: MessageOrigin; at?: number }]
+      } catch {
+        return []
+      }
+    })
+    const startedAt = turn[0]?.at
+    if (!turn.length || typeof startedAt !== 'number') return false
+    const notice = (from: MessageOrigin | undefined) =>
+      from?.kind === 'ramu' || (from?.kind === 'thread-message' && !!from.taskId && from.taskId !== sourceTaskId)
+    if (!turn.every((event) => notice(event.from))) return false
+    const binding = this.ownCheckout(taskId)
+    if (!binding) return true
+    try {
+      const at = Number((await git(binding.cwd, ['log', '-1', '--format=%ct', 'HEAD'])).trim())
+      return Number.isFinite(at) && at * 1000 < startedAt
+    } catch {
+      return false
+    }
+  }
+
+  /**
    * Keyed on what the report would say, not on the thread's latest event: a helper's progress or a background command's
    * output changes no report, and each report wakes the starting thread for a paid turn.
    */
@@ -7095,6 +7278,54 @@ With continue (the default), a thread with no project moves into this project wh
       )
       .run(followerTaskId, targetTaskId, reported, Date.now())
     if (added.changes) this.changed()
+  }
+
+  /**
+   * Whether `targetTaskId` sends its reports to `followerTaskId`: it was started from a session there, or is followed
+   * from there. A thread started from a chat with no session to report to sends none.
+   */
+  private reportsTo(followerTaskId: string, targetTaskId: string): boolean {
+    return !!this.db
+      .prepare(
+        `SELECT 1 FROM thread_links WHERE source_task_id = ? AND target_task_id = ? AND source_session_id IS NOT NULL
+         UNION ALL SELECT 1 FROM thread_followers WHERE follower_task_id = ? AND target_task_id = ? LIMIT 1`,
+      )
+      .get(followerTaskId, targetTaskId, followerTaskId, targetTaskId)
+  }
+
+  private linkedFrom(sourceTaskId: string, targetTaskId: string): boolean {
+    return !!this.db
+      .prepare('SELECT 1 FROM thread_links WHERE source_task_id = ? AND target_task_id = ?')
+      .get(sourceTaskId, targetTaskId)
+  }
+
+  /** Follows a thread with nothing reported yet, so whatever it last said reaches the follower as news. */
+  private followFromStart(followerTaskId: string, targetTaskId: string): void {
+    const added = this.db
+      .prepare(
+        'INSERT OR IGNORE INTO thread_followers (follower_task_id, target_task_id, reported, created_at) VALUES (?, ?, NULL, ?)',
+      )
+      .run(followerTaskId, targetTaskId, Date.now())
+    if (added.changes) this.changed()
+  }
+
+  /**
+   * Follow-ups saved while waiting on threads that could never report (started from the chat with no session to report
+   * to) follow those threads, so their final report arrives and the follow-up fires instead of waiting forever.
+   */
+  private repairFollowUps(): void {
+    const rows = this.db.prepare('SELECT task_id, thread_ids, reported FROM chat_follow_ups').all() as {
+      task_id: string
+      thread_ids: string
+      reported: string
+    }[]
+    for (const row of rows) {
+      const reported = JSON.parse(row.reported) as string[]
+      for (const threadId of JSON.parse(row.thread_ids) as string[]) {
+        if (reported.includes(threadId) || this.gone(threadId) || this.reportsTo(row.task_id, threadId)) continue
+        if (this.linkedFrom(row.task_id, threadId)) this.followFromStart(row.task_id, threadId)
+      }
+    }
   }
 
   /** The person stops a thread (or every thread, when none is named) from following a thread; its reports no longer go there. */
@@ -7218,23 +7449,10 @@ With continue (the default), a thread with no project moves into this project wh
         if (id) queue.push(id)
       }
     }
-    const link = this.db.prepare('SELECT source_task_id FROM thread_links WHERE target_task_id = ?').get(taskId) as
-      { source_task_id: string | null } | undefined
-    if (link?.source_task_id === followerId) return { following: false }
-    const before = this.db
-      .prepare('SELECT 1 FROM thread_followers WHERE follower_task_id = ? AND target_task_id = ?')
-      .get(followerId, taskId)
-    if (before) return { following: false }
+    if (this.reportsTo(followerId, taskId)) return { following: false }
     const target = this.latestSession(taskId)
     if (target) this.follow(followerId, taskId, target)
-    else {
-      this.db
-        .prepare(
-          'INSERT INTO thread_followers (follower_task_id, target_task_id, reported, created_at) VALUES (?, ?, NULL, ?)',
-        )
-        .run(followerId, taskId, Date.now())
-      this.changed()
-    }
+    else this.followFromStart(followerId, taskId)
     // A chat lists the work it follows as it lists what it started, so the card shows there too.
     const chat = isConversationThread(this.db, followerId) ? this.latestSession(followerId) : undefined
     if (chat)
@@ -7281,6 +7499,9 @@ function sameReport(saved: string, next: string): boolean {
     )
   return final(saved) === final(next)
 }
+
+/** The outcome a saved report signature names. */
+const reportedStatus = (signature: string) => /:([a-z-]+):[0-9a-f]+$/.exec(signature)?.[1]
 
 type Delivery = Pick<
   Extract<MessageOrigin, { kind: 'thread-report' }>,
@@ -7396,7 +7617,7 @@ export function settledBrief(
 
 /** What a starter reads when a thread it started finished with work that has not landed. */
 const HANDOFF =
-  'Its work is handed to you, not delivered: Ramu leaves a thread that reports back for the thread that started it to deliver. Deliver it with thread_deliver, combine it with your other started threads into one branch or one pull request with branches_combine (pullRequest when the project ships through pull requests), or leave it for the person. Deliver only when the person asked or the project ships every finished thread.'
+  'Its work waits on you, not delivered: when the person asked or the project ships every finished thread, deliver it with thread_deliver (or branches_combine to join it with others), and Ramu tells you where it lands.'
 
 const REPORTS: Record<ThreadReportOutcome, string> = {
   completed: 'it finished',

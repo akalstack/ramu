@@ -50,6 +50,8 @@ Antigravity takes Gemini and Agent Platform keys in its **Login** dialog. Withou
 
 **Settings → Permissions → Environment variables** adds variables to every provider process on the host, for all providers or one. Paste `.env` text to fill several rows. Values stay in the host's OS credential store, and paired devices see only names. `RAMU_*` names are reserved. Provider processes also inherit the host's own environment; values Ramu knows are secrets are redacted from transcripts ([Agent secrets](../security-model.md#agent-secrets)).
 
+Claude Code runs with tool search on (`ENABLE_TOOL_SEARCH=true`), so it loads the schemas of Ramu's tools and your MCP servers' tools when it needs them instead of reading all of them on every turn. Set `ENABLE_TOOL_SEARCH` to `false` here to turn it off; any other value keeps it on.
+
 ## Access modes
 
 Pick a thread's mode beside the message box. It applies from the next step. New threads start in **Full access** unless you change **Default access** in **Settings → Permissions**.

@@ -118,3 +118,10 @@ it('passes repository-local servers and the startup wait into the Claude SDK lau
   })
   expect(options.env).toHaveProperty('CLAUDE_CODE_MCP_STARTUP_WAIT_MS')
 })
+
+it('turns Claude Code tool search on unless the person turned it off', () => {
+  expect(claudeMcpEnvironment({}).ENABLE_TOOL_SEARCH).toBe('true')
+  expect(claudeMcpEnvironment({ ENABLE_TOOL_SEARCH: 'auto' }).ENABLE_TOOL_SEARCH).toBe('true')
+  expect(claudeMcpEnvironment({ ENABLE_TOOL_SEARCH: 'auto:5' }).ENABLE_TOOL_SEARCH).toBe('true')
+  expect(claudeMcpEnvironment({ ENABLE_TOOL_SEARCH: 'false' }).ENABLE_TOOL_SEARCH).toBe('false')
+})
