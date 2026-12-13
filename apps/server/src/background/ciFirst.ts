@@ -5,6 +5,7 @@ import { join, relative } from 'node:path'
 import { checkKinds } from '@ramu/shared/chat/deliveryTimeline'
 import { ciOutage, CI_QUEUE_LIMIT, type StallReason } from '@ramu/shared/ciOutage'
 import { ciRunsOnPush, relatedTestRuns, type CiFile } from '@ramu/shared/landing'
+import type { CheckName } from '@ramu/shared/ship'
 import { ciJobs, followsCommitChecks } from '../workspace/forge'
 import { git } from '../workspace/git'
 import { packageDirOf, packageManagerOf, testScriptOf } from './flakyRetry'
@@ -44,7 +45,7 @@ export async function ciFirstRuns(input: {
   oid: string
   checks: readonly string[]
   quickCheck: string
-}): Promise<{ cwd: string; command: string }[]> {
+}): Promise<{ cwd: string; command: string; name?: CheckName }[]> {
   const installs = input.checks.filter((command) => checkKinds(command).every((kind) => kind === 'install'))
   const changed = (await git(input.cwd, ['diff', '--name-only', input.base, input.oid]).catch(() => ''))
     .split('\n')
@@ -59,7 +60,15 @@ export async function ciFirstRuns(input: {
   return [
     ...installs.map((command) => ({ cwd: input.cwd, command })),
     { cwd: input.cwd, command: input.quickCheck },
-    ...related.map((run) => ({ cwd: join(input.cwd, run.dir), command: run.command })),
+    ...related.map((run) => ({
+      cwd: join(input.cwd, run.dir),
+      command: run.command,
+      name: {
+        role: 'related' as const,
+        files: changed.filter((file) => !run.dir || file.startsWith(`${run.dir}/`)).length,
+        ...(related.length > 1 && run.dir ? { dir: run.dir } : {}),
+      },
+    })),
   ]
 }
 

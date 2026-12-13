@@ -1,6 +1,6 @@
 import type { ChecksProposal } from '../checkSetup'
 import { PRE_LAND_REVIEW, findingLine, reviewCost } from '@ramu/shared/landingReview'
-import type { DeliveryEntry, DeliveryRequester, DeliverySkip, DeliveryThread, DeployState } from '../ship'
+import type { CheckName, DeliveryEntry, DeliveryRequester, DeliverySkip, DeliveryThread, DeployState } from '../ship'
 import type { AgentEvent } from '../types/agent'
 
 export type DeliveryEvent = Extract<AgentEvent, { kind: 'delivery' }>
@@ -106,6 +106,15 @@ export interface DeliveryLine {
   cost?: string
   /** A deploy stage's place in `deliver.after` and where it stands, so its card offers that stage's controls. */
   deploy?: { stage: number; state: DeployState; logs?: string }
+  /** The part of the delivery the step belongs to, so the card groups its steps. */
+  phase: DeliveryPhaseKey
+  /**
+   * Set apart from an earlier line that reads the same in this try: the command's name, or a count. Shown as is after
+   * the label, never translated.
+   */
+  qualifier?: string
+  /** A sentence for the phase after landing, such as that CI runs the full suite on main now. */
+  note?: string
 }
 
 const REQUESTED: Record<DeliveryRequester, string> = {
@@ -182,6 +191,93 @@ export function checkLabel(command: string | undefined, state: 'live' | 'done' |
   return state === 'live' ? 'Running checks' : state === 'done' ? 'Checks passed' : 'Checks failed'
 }
 
+const NAMED: Record<'quick', { live: string; done: string; failed: string }> = {
+  quick: { live: 'Quick check', done: 'Quick check', failed: 'Quick check failed' },
+}
+
+/** Words a package manager or task runner puts before a script's name. */
+const RUNNERS = new Set(['pnpm', 'npm', 'yarn', 'bun', 'npx', 'bunx', 'run', 'exec', 'make', 'just', 'cargo', 'go'])
+/** Script names that mean the whole suite, so they read as "Full test suite" rather than as their name. */
+const SUITE_SCRIPTS = new Set(['check', 'checks', 'test', 'tests', 'ci', 'verify', 'validate', 'all'])
+
+/**
+ * The name a check command's script gives it: `pnpm test:desktop-smoke` reads "Desktop smoke test", `pnpm lint:css`
+ * "Lint css". Null when it names the whole suite (`pnpm check`, `npm test`), only installs, or has no script to read.
+ */
+export function commandName(command: string): string | null {
+  const parts = command
+    .split(/&&|\|\||;|\n/)
+    .map((part) => part.trim())
+    .filter((part) => part && !checkKinds(part).every((kind) => kind === 'install'))
+  if (parts.length !== 1) return null
+  const words = parts[0]!.split(/\s+/)
+  let script: string | undefined
+  for (let index = 0; index < words.length; index++) {
+    const word = words[index]!
+    if (/^\w+=/.test(word) || RUNNERS.has(word)) continue
+    if (word.startsWith('-')) {
+      // A flag's value is the next word, as in `--filter @ramu/web`.
+      if (!word.includes('=') && /^--?(filter|F|C|dir|prefix|workspace|w|p|package)$/.test(word)) index++
+      continue
+    }
+    script = word
+    break
+  }
+  if (!script) return null
+  const base = script
+    .split('/')
+    .at(-1)!
+    .replace(/\.(m?[jt]s|sh|py)$/, '')
+  if (SUITE_SCRIPTS.has(base.toLowerCase())) return null
+  let pieces = base.split(/[:_\-]+/).filter(Boolean)
+  if (pieces.length > 1 && pieces[0] === 'test') pieces = [...pieces.slice(1), 'test']
+  const name = pieces.join(' ')
+  return name ? name[0]!.toUpperCase() + name.slice(1) : null
+}
+
+/**
+ * A check's line, named by what it is for when the host said (`name`), else read from its command. A suite command
+ * reads by the label the project gave it, else by its script's name, else as the full test suite.
+ */
+export function checkLine(
+  command: string | undefined,
+  name: CheckName | undefined,
+  state: 'live' | 'done' | 'failed',
+): { label: string; values?: Record<string, string | number> } {
+  if (!name) return { label: checkLabel(command, state) }
+  const named = (text: string) => ({ label: state === 'failed' ? '{0} failed' : '{0}', values: { 0: text } })
+  switch (name.role) {
+    case 'install':
+      return { label: CHECK_LABELS.install[state] }
+    case 'generated':
+      return { label: CHECK_LABELS.generate[state] }
+    case 'quick':
+      return { label: NAMED.quick[state] }
+    case 'related': {
+      const values = { 0: name.files, ...(name.dir ? { 1: name.dir } : {}) }
+      if (state === 'failed')
+        return name.dir
+          ? { label: 'Tests for what changed in {1} failed', values }
+          : { label: 'Tests for what changed failed' }
+      const one = name.files === 1
+      return name.dir
+        ? {
+            label: one ? 'Tests for what changed in {1} (1 file)' : 'Tests for what changed in {1} ({0} files)',
+            values,
+          }
+        : { label: one ? 'Tests for what changed (1 file)' : 'Tests for what changed ({0} files)', values }
+    }
+    case 'suite': {
+      if (name.label) return named(name.label)
+      const script = command ? commandName(command) : null
+      if (script) return named(script)
+      if (command && checkKinds(command).every((kind) => kind === 'install'))
+        return { label: CHECK_LABELS.install[state] }
+      return { label: state === 'failed' ? 'Full test suite failed' : 'Full test suite' }
+    }
+  }
+}
+
 const isCi = (command: string | undefined) => !command || command === 'CI' || command.startsWith('CI:')
 
 const FILES_SHOWN = 8
@@ -200,7 +296,7 @@ const LANDED_WITHOUT: Record<DeliverySkip, string> = {
   checks: 'Landed without its checks, as you chose.',
 }
 
-type Draft = Omit<DeliveryLine, 'state' | 'at' | 'step'> & { state?: DeliveryLine['state'] }
+type Draft = Omit<DeliveryLine, 'state' | 'at' | 'step' | 'phase'> & { state?: DeliveryLine['state'] }
 
 /**
  * The card's lines, oldest first. A check that started and ended reads as one line, its result, with how long it took;
@@ -210,6 +306,8 @@ type Draft = Omit<DeliveryLine, 'state' | 'at' | 'step'> & { state?: DeliveryLin
 export function deliveryLines(given: readonly DeliveryEntry[], ended = false): DeliveryLine[] {
   const entries = joinDeploys(joinReview(joinLatest(joinLatest(joinCi(given), 'main-ci'), 'merge-queue')))
   const lines: DeliveryLine[] = []
+  // Each check's command, to set apart two checks that read the same.
+  const commands = new Map<DeliveryLine, string>()
   const steps = entries.filter((entry) => !ASIDES.has(entry.step) && entry.step !== 'deploy')
   const current = steps.at(-1)
   const running =
@@ -233,6 +331,7 @@ export function deliveryLines(given: readonly DeliveryEntry[], ended = false): D
         state: draft.state ?? (DEPLOY_LIVE.has(entry.state) ? 'live' : 'done'),
         at: entry.at,
         step: entry.step,
+        phase: 'after',
         deploy: { stage: entry.stage, state: entry.state, ...(entry.logs ? { logs: entry.logs } : {}) },
       })
       return
@@ -256,7 +355,10 @@ export function deliveryLines(given: readonly DeliveryEntry[], ended = false): D
       at: started,
       ...(ended !== undefined && ended > started && !live ? { ms: ended - started } : {}),
       step: entry.step,
+      phase: phaseOf(entry, lines.at(-1)?.phase),
     })
+    if ((entry.step === 'check' || entry.step === 'checking') && entry.command)
+      commands.set(lines.at(-1)!, entry.command)
     if (entry.step === 'landed' && entry.keptMain)
       lines.push({
         label: entry.keptMain === 1 ? 'Kept main’s translation for 1 key' : 'Kept main’s translation for {0} keys',
@@ -264,15 +366,208 @@ export function deliveryLines(given: readonly DeliveryEntry[], ended = false): D
         state: 'done',
         at: entry.at,
         step: entry.step,
+        phase: 'land',
       })
   })
   // Asked and not yet in line: the next step shows as pending, so the card never stops at what the person did.
   if (running && JOINING.has(current.step)) {
     const last = lines.at(-1)
     if (last) last.state = 'done'
-    lines.push({ label: 'Joining the line', state: 'live', at: current.at, step: 'queued' })
+    lines.push({ label: 'Joining the line', state: 'live', at: current.at, step: 'queued', phase: 'queue' })
   }
+  return distinct(lines, commands)
+}
+
+/**
+ * The lines with no two alike: a line reading the same as an earlier one is set apart by its command's name, else its
+ * shortened command, else a count.
+ */
+function distinct(lines: DeliveryLine[], commands: ReadonlyMap<DeliveryLine, string>): DeliveryLine[] {
+  const seen = new Set<string>()
+  const key = (line: DeliveryLine, qualifier?: string) =>
+    JSON.stringify([line.label, line.values ?? null, qualifier ?? ''])
+  lines.forEach((line) => {
+    if (!seen.has(key(line))) {
+      seen.add(key(line))
+      return
+    }
+    const command = commands.get(line)
+    const candidates = [
+      ...(command ? [commandName(command), clipCommand(command)] : []),
+      ...Array.from({ length: lines.length }, (_, index) => `(${index + 2})`),
+    ]
+    const qualifier = candidates.find(
+      (candidate): candidate is string => !!candidate && !seen.has(key(line, candidate)),
+    )!
+    seen.add(key(line, qualifier))
+    line.qualifier = qualifier
+  })
   return lines
+}
+
+/** The parts of a delivery, in the order its card shows them. */
+export const DELIVERY_PHASES = ['queue', 'merge', 'checks', 'land', 'after'] as const
+export type DeliveryPhaseKey = (typeof DELIVERY_PHASES)[number]
+
+/** English titles for each part of a delivery. */
+export const PHASE_TITLES: Record<DeliveryPhaseKey, string> = {
+  queue: 'Queue',
+  merge: 'Merge main',
+  checks: 'Checks',
+  land: 'Land',
+  after: 'After landing',
+}
+
+const PHASE_OF: Partial<Record<DeliveryEntry['step'], DeliveryPhaseKey>> = {
+  requested: 'queue',
+  retried: 'queue',
+  queued: 'queue',
+  fixing: 'queue',
+  'checks-missing': 'queue',
+  'checks-cancelled': 'queue',
+  'checks-skipped': 'queue',
+  'checks-saved': 'queue',
+  'checks-proposed': 'queue',
+  'finding-checks': 'queue',
+  merging: 'merge',
+  regenerating: 'merge',
+  checking: 'checks',
+  check: 'checks',
+  ci: 'checks',
+  review: 'checks',
+  bisecting: 'checks',
+  blamed: 'checks',
+  landing: 'land',
+  landed: 'land',
+  'merge-queue': 'land',
+  blocked: 'land',
+  done: 'after',
+  'main-ci': 'after',
+  deploy: 'after',
+  reverting: 'after',
+  reverted: 'after',
+}
+
+/** Which part of a delivery a step belongs to; what the person did along the way stays in the part under way. */
+function phaseOf(entry: DeliveryEntry, before: DeliveryPhaseKey | undefined): DeliveryPhaseKey {
+  if (entry.step === 'returned') return entry.reason === 'conflict' ? 'merge' : 'checks'
+  if ((entry.step === 'check' || entry.step === 'checking') && entry.name?.role === 'generated') return 'merge'
+  return PHASE_OF[entry.step] ?? before ?? 'queue'
+}
+
+/** One part of a delivery as its card shows it: one line with how it stands and how long it took, its steps inside. */
+export interface DeliveryPhase {
+  key: DeliveryPhaseKey
+  title: string
+  lines: DeliveryLine[]
+  /** Failed when a step failed, live while one runs, a warning for a risk taken, else done. */
+  state: DeliveryLine['state']
+  /** When its first step started, and when its last one ended once none is live. */
+  at: number
+  end?: number
+  /** Sentences shown in the part as plain text, such as that CI runs the full suite on main now. */
+  notes: string[]
+}
+
+/** A try's lines by part, in order, leaving out parts it never reached. */
+export function deliveryPhases(lines: readonly DeliveryLine[]): DeliveryPhase[] {
+  const phases = new Map<DeliveryPhaseKey, DeliveryPhase>()
+  const phase = (key: DeliveryPhaseKey, at: number) => {
+    let found = phases.get(key)
+    if (!found) {
+      found = { key, title: PHASE_TITLES[key], lines: [], state: 'done', at, notes: [] }
+      phases.set(key, found)
+    }
+    return found
+  }
+  for (const line of lines) {
+    phase(line.phase, line.at).lines.push(line)
+    if (line.note) phase('after', line.at + (line.ms ?? 0)).notes.push(line.note)
+  }
+  const rank = { done: 0, warning: 1, live: 2, failed: 3 } as const
+  for (const found of phases.values()) {
+    found.state = found.lines.reduce<DeliveryLine['state']>(
+      (state, line) => (rank[line.state] > rank[state] ? line.state : state),
+      'done',
+    )
+    if (found.lines.length) found.at = Math.min(...found.lines.map((line) => line.at))
+    if (found.state !== 'live' && found.lines.length)
+      found.end = Math.max(...found.lines.map((line) => line.at + (line.ms ?? 0)))
+  }
+  return DELIVERY_PHASES.flatMap((key) => phases.get(key) ?? [])
+}
+
+/** What a landed delivery collapses to: where it landed, how long it took, and how CI on main or its deploys stand. */
+export interface LandedSummary {
+  label: string
+  values: Record<string, string | number>
+  ms?: number
+  /** CI on main or the deploys after it, as an English catalog key. */
+  after?: { label: string; values?: Record<string, string | number> }
+  /** Something after landing failed, so the card stays open. */
+  failed: boolean
+}
+
+const MAIN_CI: Record<Extract<DeliveryEntry, { step: 'main-ci' }>['state'], string> = {
+  running: 'CI running',
+  outage: 'CI waiting for runners',
+  stalled: 'CI not followed',
+  passed: 'CI passed',
+  failed: 'CI failed',
+}
+
+export function landedSummary(entries: readonly DeliveryEntry[]): LandedSummary | null {
+  const landed = entries.findLast(
+    (entry): entry is Extract<DeliveryEntry, { step: 'landed' }> => entry.step === 'landed',
+  )
+  if (!landed || entries.some((entry) => entry.step === 'reverted')) return null
+  // Timed from the newest ask, so a delivery tried again does not count the wait in between.
+  const asked = entries.findLast((entry) => entry.step === 'requested' || entry.step === 'retried') ?? entries[0]
+  const ci = entries.findLast((entry): entry is Extract<DeliveryEntry, { step: 'main-ci' }> => entry.step === 'main-ci')
+  const deploys = deployPhase(entries)
+  return {
+    label: 'Landed on {0} as {1}',
+    values: { 0: landed.branch, 1: landed.commit.slice(0, 7) },
+    ...(asked && landed.at > asked.at ? { ms: landed.at - asked.at } : {}),
+    ...(deploys
+      ? { after: { label: DEPLOY_TITLES[deploys] } }
+      : ci
+        ? { after: { label: MAIN_CI[ci.state] } }
+        : landed.ciAfter
+          ? { after: { label: MAIN_CI.running } }
+          : {}),
+    failed: ci?.state === 'failed' || deploys === 'failed',
+  }
+}
+
+/** What the card shows first when a step failed: the step, the end of its log, and the files it names. */
+export interface DeliveryFailure {
+  line: DeliveryLine
+  excerpt?: string
+  files: string[]
+}
+
+const EXCERPT_LINES = 12
+const FILES_NAMED = 8
+const FILE_PATTERN =
+  /(?:^|[\s('"`])((?:[\w@.-]+\/)*[\w@.-]+\.(?:[cm]?[jt]sx?|json|css|md|py|rs|go|swift|kt|java|rb|ya?ml|toml|sh))(?::\d+(?::\d+)?)?/g
+
+export function deliveryFailure(lines: readonly DeliveryLine[]): DeliveryFailure | null {
+  const failed = lines.filter((line) => line.state === 'failed' && !line.deploy)
+  // The step with a log says more than the line after it that only says the delivery went back.
+  const line = failed.findLast((candidate) => candidate.output) ?? failed.at(-1)
+  if (!line) return null
+  const log = (line.output ?? '').split('\n').filter((text) => text.trim() && !text.startsWith('$ '))
+  const files = new Set<string>()
+  if (line.detail && !line.output)
+    for (const text of line.detail.split('\n')) if (/[/.]/.test(text) && !/\s/.test(text)) files.add(text)
+  for (const text of log)
+    for (const match of text.matchAll(FILE_PATTERN)) if (!match[1]!.startsWith('.')) files.add(match[1]!)
+  return {
+    line,
+    ...(log.length ? { excerpt: log.slice(-EXCERPT_LINES).join('\n') } : {}),
+    files: [...files].slice(0, FILES_NAMED),
+  }
 }
 
 /** Steps after which the delivery joins its line next. */
@@ -650,7 +945,7 @@ function lineOf(entry: DeliveryEntry, live: boolean): Draft | null {
       }
     case 'checking':
       return {
-        label: checkLabel(entry.command, live ? 'live' : 'done'),
+        ...checkLine(entry.command, entry.name, live ? 'live' : 'done'),
         ...(entry.command ? { output: `$ ${entry.command}` } : {}),
         ...(live ? { skip: 'checks' as const } : {}),
       }
@@ -667,8 +962,8 @@ function lineOf(entry: DeliveryEntry, live: boolean): Draft | null {
       const output = [`$ ${entry.command}`, entry.output].filter(Boolean).join('\n')
       if (entry.ok && entry.flaky) return { ...flakyLine(entry.flaky), output }
       return entry.ok
-        ? { label: checkLabel(entry.command, 'done'), output }
-        : { label: checkLabel(entry.command, 'failed'), state: 'failed', output }
+        ? { ...checkLine(entry.command, entry.name, 'done'), output }
+        : { ...checkLine(entry.command, entry.name, 'failed'), state: 'failed', output }
     }
     case 'landed':
       if (entry.queue)
@@ -681,15 +976,15 @@ function lineOf(entry: DeliveryEntry, live: boolean): Draft | null {
       return {
         label: entry.pushed ? 'Landed on {0} as {1}, pushed' : 'Landed on {0} as {1}',
         values: { 0: entry.branch, 1: entry.commit.slice(0, 7) },
-        ...(entry.skipped?.length || entry.settled?.length || entry.ciAfter
+        ...(entry.skipped?.length || entry.settled?.length
           ? {
               detail: [
                 ...(entry.skipped ?? []).map((skip) => LANDED_WITHOUT[skip]),
-                ...(entry.ciAfter ? [CI_AFTER] : []),
                 ...(entry.settled?.length ? [files(entry.settled)!] : []),
               ].join('\n'),
             }
           : {}),
+        ...(entry.ciAfter ? { note: CI_AFTER } : {}),
         ...(entry.skipped?.length ? { state: 'warning' as const } : {}),
       }
     case 'blamed':

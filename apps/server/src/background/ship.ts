@@ -37,6 +37,7 @@ import {
   shipStep,
   viaPullRequest,
   type DeliveryAction,
+  type CheckName,
   type DeliveryAttempt,
   type DeliveryEntry,
   type DeliveryMode,
@@ -75,13 +76,19 @@ import {
   retryCi,
 } from '../workspace/forge'
 import { committedDeliverConfig, committedShipConfig, committedStackCommand } from '../workspace/projectConfig'
-import type { DeliverConfig, ShipConfig } from '@ramu/shared/projectConfig'
+import {
+  deliverCheckCommands,
+  deliverCheckLabels,
+  type DeliverConfig,
+  type ShipConfig,
+} from '@ramu/shared/projectConfig'
 import { redactKnownSecrets } from '../agent/secretGuard'
 import { hasWork, landOnMain, type CheckRun, type LandResult } from './delivery'
 import { landBatch, previewBatch, revertLanding, type SuiteRun } from './lander'
 import { ownCheckoutCommits, resolveCheckoutWork } from './checkoutWork'
 import { findChecks, saveChecks, type FoundChecks } from './checkSetup'
 import { CI_FILES, ciFirstRuns, ciOnMain, hostOutage } from './ciFirst'
+import { checkKinds } from '@ramu/shared/chat/deliveryTimeline'
 import { failingTestFiles, retryFlaky, runTestFiles } from './flakyRetry'
 import { coversPath } from '../agent/covers'
 import type { PullRequestWatchService, ShipRounds } from './pullRequestWatches'
@@ -290,6 +297,36 @@ interface LandingControl {
   skippable: boolean
   /** The batch ran CI first: only the quick check and related tests here, so CI on main runs the full suite. */
   ciAfter?: boolean
+  /** What each command the landing runs is for, by command (or folder and command), so its card names it. */
+  names?: Map<string, CheckName>
+}
+
+/**
+ * What each command a landing may run is for: generators, the quick check, and the suite's commands (installs, or a
+ * check with the label `deliver.checks` gives it). A command in two roles keeps the first: a generator stays one.
+ */
+function checkNames(
+  deliver: DeliverConfig,
+  quickCheck: string | null,
+  suite: readonly string[],
+): Map<string, CheckName> {
+  const names = new Map<string, CheckName>()
+  const labels = deliverCheckLabels(deliver)
+  const add = (command: string, name: CheckName) => {
+    if (!names.has(command)) names.set(command, name)
+  }
+  for (const generator of deliver.generated ?? []) add(generator.run, { role: 'generated' })
+  if (quickCheck) add(quickCheck, { role: 'quick' })
+  for (const command of suite) {
+    const label = labels.get(command)
+    add(
+      command,
+      !label && checkKinds(command).every((kind) => kind === 'install')
+        ? { role: 'install' }
+        : { role: 'suite', ...(label ? { label } : {}) },
+    )
+  }
+  return names
 }
 
 /** How a landing went in one of a thread's repositories. */
@@ -2009,9 +2046,11 @@ export class ShipService implements ShipRounds {
     work: () => Promise<CheckRun>,
     /** The person stopped or skipped it while it ran: its end is not a result. */
     cut?: () => boolean,
+    name?: CheckName,
   ): Promise<CheckRun> {
     const entries = taskIds.flatMap((taskId) => this.entryOf(taskId) ?? [])
-    for (const entry of entries) this.note(entry, { step: 'checking', command })
+    const named = name ? { name } : {}
+    for (const entry of entries) this.note(entry, { step: 'checking', command, ...named })
     const result = await work()
     if (cut?.()) return result
     for (const entry of entries)
@@ -2021,6 +2060,7 @@ export class ShipService implements ShipRounds {
         ok: result.ok,
         ...(result.ok ? {} : { output: clipOutput(redact(result.output)) }),
         ...(result.flaky ? { flaky: result.flaky.slice(0, 50) } : {}),
+        ...named,
       })
     return result
   }
@@ -2146,6 +2186,7 @@ export class ShipService implements ShipRounds {
         command,
         () => this.retrying(taskIds[0] ?? '', cwd, command, timeoutMs, signal, repoId, held),
         () => skipped() || control.stop.signal.aborted,
+        control.names?.get(`${cwd}\n${command}`) ?? control.names?.get(command),
       ).then((result) => (skipped() ? { ok: true, output: '' } : result))
     } finally {
       control.skippable = false
@@ -2215,7 +2256,7 @@ export class ShipService implements ShipRounds {
   /** The full suite for a repository: its committed `deliver.checks`, else the stack's test and build. */
   private async fullSuite(root: string, deliver: DeliverConfig, approved?: string[]): Promise<string[]> {
     return (
-      deliver.checks ??
+      deliverCheckCommands(deliver) ??
       approved ??
       (await Promise.all([committedStackCommand(root, 'test'), committedStackCommand(root, 'build')])).filter(
         (command): command is string => !!command,
@@ -2288,6 +2329,7 @@ export class ShipService implements ShipRounds {
     const approved = batch.find((entry) => entry.checks?.[repoId]?.length)?.checks?.[repoId]
     const checks = await this.fullSuite(root, deliver, approved)
     const quickCheck = await committedStackCommand(root, 'quickCheck').catch(() => null)
+    control.names = checkNames(deliver, quickCheck, checks)
     const defaultBranch = (await commitBranchInfo(root).catch(() => ({ defaultBranch: null }))).defaultBranch
     const members: { entry: QueueEntry; run: ShipRun; title: string; cwd: string; repo: string; ref?: string }[] = []
     for (const entry of batch) {
@@ -2509,6 +2551,9 @@ export class ShipService implements ShipRounds {
         checks: input.commands,
         quickCheck: input.quickCheck!,
       })
+      control.names ??= new Map()
+      // Related tests run the same command in each package, so they are told apart by where they run.
+      for (const run of runs) if (run.name) control.names.set(`${run.cwd}\n${run.command}`, run.name)
       return this.runAll(input, runs)
     }
     if (where === 'ci') {
@@ -2796,6 +2841,8 @@ export class ShipService implements ShipRounds {
       const root = this.workspace.getRepository(binding.repoId).root
       const deliver = await committedDeliverConfig(root)
       autoFix ||= deliver.autoFix === true
+      const suite = await this.fullSuite(root, deliver, entry.checks?.[binding.repoId])
+      control.names = checkNames(deliver, null, suite)
       const work = await this.checkoutWork(entry, binding, entry.push ?? options.push)
       const result: LandResult =
         work.kind === 'result'
@@ -2810,7 +2857,7 @@ export class ShipService implements ShipRounds {
                 root,
                 message: task.title,
                 push: entry.push ?? options.push,
-                checks: await this.fullSuite(root, deliver, entry.checks?.[binding.repoId]),
+                checks: suite,
                 run: (cwd, command) => this.check([entry.taskId], control, cwd, command, SUITE_TIMEOUT, binding.repoId),
                 settle: { generated: deliver.generated ?? [], keyed: deliver.keyed ?? [] },
                 onStep: (step) => this.step(entry.taskId, step),
@@ -2897,6 +2944,8 @@ export class ShipService implements ShipRounds {
       }
     }
     if (input.quickCheck && !input.unchecked) {
+      control.names ??= new Map()
+      control.names.set(input.quickCheck, { role: 'quick' })
       this.step(entry.taskId, 'checking')
       const checked = await this.check([entry.taskId], control, cwd, input.quickCheck, undefined, repoId)
       if (control.stop.signal.aborted) return this.stopped(entry)
