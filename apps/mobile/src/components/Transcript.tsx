@@ -1,3 +1,4 @@
+import { threadQuestionEnd } from '@ramu/shared/chat/threadQuestions'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { toolOutput } from '@ramu/shared/chat/toolLog'
@@ -1099,6 +1100,8 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       return <ReportCard item={item} chat={chat} />
     case 'question':
       return <QuestionCard item={item} chatId={chat.id} />
+    case 'thread-question':
+      return <ThreadQuestionCard item={item} chat={chat} />
     case 'permission':
       return <PermissionSlot item={item} chatId={chat.id} />
     case 'elicitation':
@@ -3069,6 +3072,56 @@ function useOpenQuestion() {
       return () => openQuestionListeners.delete(listener)
     },
     () => openQuestion,
+  )
+}
+
+/**
+ * A question a thread this one started asks the person, shown where that thread was started as well: the same question,
+ * answered in place, and the answer goes to the asking thread. The header opens that thread. Once the question no longer
+ * waits, the card is one line saying how it ended.
+ */
+function ThreadQuestionCard({ item, chat }: { item: Extract<TranscriptItem, { kind: 'thread-question' }>; chat: Chat }) {
+  const say = useSay()
+  const { c } = useTheme()
+  const router = useRouter()
+  const latestStore = useLatestStore()
+  const asking = useStoreValue((store) =>
+    store.chats.find((other) => other.computerId === chat.computerId && other.taskId === item.taskId),
+  )
+  const go = () =>
+    router.push({ pathname: '/chat/[id]', params: { id: latestStore().resolveChat(chat.computerId, item.taskId) } })
+  const first = item.questions[0]?.question
+  return (
+    <TranscriptCard label={say('{0} asks', { 0: item.title })}>
+      <CardHeader
+        icon={<MessageCircleQuestion size={14} color={c.text2} />}
+        title={item.title}
+        meta={item.open ? undefined : first}
+        trailing={
+          <T size={font.caption} tone={item.open ? 'accent' : 'text2'}>
+            {say(item.open ? 'Waiting for your answer' : threadQuestionEnd(item.outcome))}
+          </T>
+        }
+        onPress={go}
+        hint={say('Open thread')}
+      />
+      {item.open && asking ? (
+        <CardBody>
+          <InlineRequests.Provider value>
+            <QuestionCard
+              item={{
+                kind: 'question',
+                id: item.requestId,
+                questions: item.questions,
+                ...(item.responseMode ? { responseMode: item.responseMode } : {}),
+                ...(item.grouping ? { grouping: item.grouping } : {}),
+              }}
+              chatId={asking.id}
+            />
+          </InlineRequests.Provider>
+        </CardBody>
+      ) : null}
+    </TranscriptCard>
   )
 }
 

@@ -608,6 +608,11 @@ export class AgentService {
     this.record(sessionId, { kind: 'live', card })
   }
 
+  /** A started thread's question, or its end, shown in the thread that started it; it wakes nobody. */
+  threadQuestionShown(sessionId: string, event: Omit<Extract<AgentEvent, { kind: 'thread-question' }>, 'kind'>): void {
+    this.record(sessionId, { kind: 'thread-question', ...event })
+  }
+
   /** A thread this one started waited for room and has now started by itself: one line, which wakes nobody. */
   threadStartedLater(sessionId: string, thread: { taskId: string; title: string }): void {
     this.record(sessionId, { kind: 'thread-room-started', ...thread })

@@ -16,6 +16,7 @@ import { PullRequestWritesCard } from '../../../git/PullRequestWritesCard'
 import { SettingsChangeCard } from '../../../settings/SettingsChangeCard'
 import { ToolSuggestionCard } from './ToolSuggestionCard'
 import { ThreadArchivedCard, ThreadStartedLaterNote } from './ThreadArchivedCard'
+import { ThreadQuestionCard } from './ThreadQuestionCard'
 import { DeliveryCard } from './DeliveryCard'
 import { InteractiveContent } from '../../../interactive/InteractiveContent'
 import { t as translate, useLanguage } from '../../../i18n'
@@ -194,6 +195,8 @@ export function EventRow({
       return <ThreadArchivedCard event={e} />
     case 'thread-room-started':
       return <ThreadStartedLaterNote event={e} />
+    case 'thread-question':
+      return <ThreadQuestionCard event={e} />
     case 'delivery':
       return <DeliveryCard event={e} taskId={taskId} interactive={!readOnly} />
     case 'work-split':
