@@ -25,10 +25,16 @@ function same(a: unknown, b: unknown): boolean {
  */
 export function shareRows<T extends { id: string }>(previous: readonly T[] | undefined, next: T[]): T[] {
   if (!previous?.length) return next
-  const byId = new Map(previous.map((row) => [row.id, row]))
+  // A transcript rebuilt from its last turns keeps every earlier row object: only the rows after those are compared.
+  let aligned = 0
+  while (aligned < next.length && aligned < previous.length && previous[aligned] === next[aligned]) aligned++
+  if (aligned === next.length && aligned === previous.length) return previous as T[]
+  let byId: Map<string, T> | undefined
+  const find = (id: string) => (byId ??= new Map(previous.map((row) => [row.id, row]))).get(id)
   let changed = previous.length !== next.length
   const shared = next.map((row, index) => {
-    const old = byId.get(row.id)
+    if (index < aligned) return row
+    const old = find(row.id)
     const kept = old && (old === row || same(old, row)) ? old : row
     if (kept !== previous[index]) changed = true
     return kept

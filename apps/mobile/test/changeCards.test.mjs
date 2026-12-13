@@ -129,3 +129,42 @@ test('the last turn’s card waits until the thread stops working', () => {
   )
   assert.deepEqual(withChangeCards(items, reviews, 's', false).at(-1).id, 'changes-late')
 })
+
+test('many reviews on a long thread land where reading each one against every row put them', () => {
+  // As each review was placed before: the first message numbered after it, the cards inserted from the end.
+  const reference = (items, reviews, working) => {
+    const slots = new Map()
+    for (const one of reviews) {
+      const next = items.findIndex((item) => item.kind === 'user' && item.seq !== undefined && item.seq > one.endSeq)
+      if (next < 0 && working) continue
+      const at = next < 0 ? items.length : next
+      slots.set(at, [...(slots.get(at) ?? []), one])
+    }
+    const out = [...items]
+    for (const [at, turn] of [...slots].sort((a, b) => b[0] - a[0])) out.splice(at, 0, changesItem(turn))
+    return out
+  }
+  let state = 3
+  const pick = () => (state = (state * 1664525 + 1013904223) >>> 0) / 2 ** 32
+  for (let round = 0; round < 40; round++) {
+    const items = []
+    let seq = 0
+    for (let n = 0; n < 200; n++) {
+      seq += 1 + Math.floor(pick() * 4)
+      const r = pick()
+      // Messages out of order and without a number happen too: a steer moved under the turn it went to, a row from here.
+      items.push(
+        r < 0.15
+          ? { kind: 'user', id: `u${n}`, text: 'go', seq: pick() < 0.1 ? seq - 30 : seq }
+          : r < 0.2
+            ? { kind: 'user', id: `u${n}`, text: 'go' }
+            : { kind: 'text', id: `x${n}`, text: 'ok' },
+      )
+    }
+    const reviews = Array.from({ length: 1 + Math.floor(pick() * 30) }, (_, n) =>
+      review(`r${n}`, Math.floor(pick() * (seq + 20)), [file(`f${n}`, `src/${n}.ts`, 'a', 'b')]),
+    )
+    for (const working of [false, true])
+      assert.deepEqual(withChangeCards(items, reviews, 's', working), reference(items, reviews, working))
+  }
+})

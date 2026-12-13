@@ -1073,3 +1073,146 @@ test('a missing result never infers stopped: idle stays Worked for, busy/awaited
   )[0]
   assert.equal(failedResult.label, 'Failed after 12m')
 })
+
+/** A long thread's rows as the store holds them: each update keeps the objects of rows that did not change. */
+function growingThread(seed) {
+  let state = seed
+  const pick = () => (state = (state * 1664525 + 1013904223) >>> 0) / 2 ** 32
+  const events = []
+  let now = 0
+  const add = (event) => events.push({ ...event, at: (now += 1_000 + Math.floor(pick() * 300_000)) })
+  const steps = []
+  for (let n = 0; n < 160; n++) {
+    const r = pick()
+    if (r < 0.1) add({ kind: 'user', text: `do ${n}` })
+    else if (r < 0.14) add({ kind: 'user', text: `also ${n}`, steered: true })
+    else if (r < 0.18)
+      add({
+        kind: 'user',
+        text: `report ${n}`,
+        from: { kind: 'thread-report', taskId: `t${n}`, title: 'Other', outcome: 'completed' },
+      })
+    else if (r < 0.2)
+      add({ kind: 'user', text: 'checks passed', from: { kind: 'ramu', title: 'Checks', continues: true } })
+    else if (r < 0.35) add({ kind: 'text', text: `reply ${n}` })
+    else if (r < 0.42) add({ kind: 'thinking', text: `hmm ${n}` })
+    else if (r < 0.65) {
+      add({ kind: 'tool-use', toolUseId: `c${n}`, name: 'Bash', title: `ls ${n}`, summary: 'ls', toolKind: 'execute' })
+      if (pick() < 0.85) add({ kind: 'tool-result', toolUseId: `c${n}`, summary: 'ok', isError: pick() < 0.1 })
+    } else if (r < 0.66)
+      add({ kind: 'background-command-end', commandId: `b${n}`, command: 'npm test', failed: pick() < 0.3 })
+    else if (r < 0.7) add({ kind: 'error', message: 'Provider overloaded' })
+    else if (r < 0.85) {
+      const stop = pick()
+      add(
+        stop < 0.1
+          ? { kind: 'result', isError: true, text: 'broke' }
+          : stop < 0.2
+            ? { kind: 'result', isError: false, text: 'interrupted' }
+            : { kind: 'result', isError: false, text: '', costUsd: null },
+      )
+      if (pick() < 0.5) add({ kind: 'state', state: 'idle' })
+    } else if (r < 0.9)
+      add({
+        kind: 'agent',
+        agentId: `a${n}`,
+        toolUseId: `c${n - 1}`,
+        name: 'Explore',
+        status: pick() < 0.5 ? 'running' : 'completed',
+        startedAt: now - 5_000,
+        ...(pick() < 0.5 ? { endedAt: now + 400_000 } : {}),
+      })
+    else add({ kind: 'plan', entries: [{ content: 'a', status: pick() < 0.5 ? 'completed' : 'pending' }] })
+    steps.push(
+      transcript(
+        events,
+        events.map((_, index) => index + 1),
+      ),
+    )
+  }
+  return { steps, pick, now: () => now }
+}
+
+test('folding again keeps the rows of turns that did not change, and folds as a fresh fold does', () => {
+  let kept = 0
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const { steps, pick, now } = growingThread(seed)
+    // A command the turns waited on, ended after their results or before, which can stretch how long they took.
+    const awaited = (end) => [
+      { agentId: 'cmd', name: 'tests', taskType: 'local_bash', awaited: true, status: 'completed', endedAt: end },
+    ]
+    let items = []
+    let before = []
+    for (const next of steps) {
+      // As the store shares rows: an unchanged row keeps its object.
+      const byId = new Map(items.map((item) => [item.id, item]))
+      items = next.map((item) => {
+        const old = byId.get(item.id)
+        return old && JSON.stringify(old) === JSON.stringify(item) ? old : item
+      })
+      // The same rows fold again as the thread's state, language or awaited commands change.
+      for (let again = 0; again < 3; again++) {
+        // Sometimes only the latest turns are loaded, so the same turns sit at other places.
+        const shown = pick() < 0.3 ? items.slice(Math.floor(pick() * items.length)) : items
+        const live = pick() < 0.5
+        const state = [undefined, 'idle', 'failed', 'stopped'][Math.floor(pick() * 4)]
+        const say = pick() < 0.5 ? undefined : (text) => `~${text}`
+        const waited = pick() < 0.3 ? awaited(now() + (pick() < 0.5 ? 200_000 : -50_000)) : undefined
+        const args = [live, !live && pick() < 0.2, say, waited, pick() < 0.2, state]
+        const folded = foldTurns(shown, ...args)
+        assert.deepEqual(folded, foldTurns(structuredClone(shown), ...args))
+        // A summary row is made anew by each fold, so one seen again was kept.
+        kept += folded.filter((row) => row.kind === 'summary' && before.includes(row)).length
+        before = folded
+      }
+    }
+  }
+  assert.ok(kept > 100, `${kept} summary rows kept`)
+})
+
+test('whether a report was answered reads the same for every row, asked once per list', () => {
+  // As it was asked of each row: its own place, a later report, and a reply before the next message.
+  const reference = (items, id) => {
+    const index = items.findIndex((item) => item.id === id)
+    if (index < 0) return false
+    const later = items.slice(index + 1)
+    if (!later.some((item) => item.kind === 'user' && item.from?.kind === 'thread-report')) return false
+    const next = later.findIndex((item) => item.kind === 'user')
+    return (next < 0 ? later : later.slice(0, next)).some((item) => item.kind === 'text')
+  }
+  for (const seed of [7, 8, 9]) {
+    const { steps } = growingThread(seed)
+    for (const items of steps) {
+      // Ids repeat in real lists (a tool row is named by its call); the first place counts.
+      const withRepeat = items.length > 3 ? [...items, { ...items[1] }] : items
+      for (const item of withRepeat) assert.equal(reportAnswered(withRepeat, item.id), reference(withRepeat, item.id))
+      assert.equal(reportAnswered(withRepeat, 'missing'), false)
+    }
+  }
+})
+
+test('a finished command closing one turn and a failed call opening the next read as one group of work', () => {
+  const later = 20 * 60_000
+  const events = [
+    { kind: 'user', text: 'test it', at: 1_000 },
+    { kind: 'text', text: 'Started the tests.', at: 2_000 },
+    { kind: 'result', isError: false, text: '', costUsd: null, at: 3_000 },
+    { kind: 'background-command-end', commandId: 'b1', command: 'npm test', failed: false, at: 4_000 },
+    // Long after the result, so it starts a turn of its own.
+    ...tool('next', later, true),
+    { kind: 'text', text: 'It failed.', at: later + 1_000 },
+    { kind: 'result', isError: false, text: '', costUsd: null, at: later + 2_000 },
+  ]
+  const items = transcript(events)
+  // Folding again reuses the first turn's rows, and still groups across it.
+  for (const rows of [foldTurns(items, false, false), foldTurns(items, false, false)])
+    assert.deepEqual(
+      rows.map((row) => [row.kind, row.entries?.map((entry) => entry.kind)]),
+      [
+        ['user', undefined],
+        ['text', undefined],
+        ['tools', ['note', 'tool']],
+        ['text', undefined],
+      ],
+    )
+})

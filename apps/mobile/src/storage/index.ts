@@ -172,7 +172,8 @@ export function writeLocal<T extends { id: string; items?: readonly unknown[] }>
   rowsOf: (chat: T) => readonly unknown[],
   options?: { replaceBackups?: boolean },
 ): Promise<void> {
-  // Freeze the snapshot at enqueue time; the store keeps changing while disk I/O is pending.
+  // Freeze the snapshot at enqueue time; the store keeps changing while disk I/O is pending. A thread's rows are kept
+  // as the array they were, which is never changed in place, and become text as their file is written.
   let snapshot: string
   let plan: ReturnType<typeof copies.plan<T>> | undefined
   try {

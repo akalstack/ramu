@@ -91,7 +91,7 @@ import { OpenThreadViewer } from '../../../components/ActionPlaceButton'
 import { threadViewerParam, type ThreadViewer } from '../../../runtime/actionPlace'
 import { RecordingNotice } from '../../../components/Recording'
 import { ComputerUseNotice } from '../../../components/ComputerUseNotice'
-import { translate } from '@ramu/shared/i18n'
+import { translate, type TranslationValues } from '@ramu/shared/i18n'
 import { commentSends, pendingComments } from '@ramu/shared/review/pendingComments'
 import { PendingReviewComments } from '../../../components/PendingReviewComments'
 import { turnPageStart } from '@ramu/shared/chat/turnPage'
@@ -805,11 +805,22 @@ function ChatView({
   // Folded rows are rebuilt as new objects; keeping the unchanged ones lets each memoised row skip its render.
   const previousRows = useRef<TranscriptItem[]>([])
   const learningJobs = useBackgroundWork().of(chat?.computerId ?? '').learning?.jobs
+  // Messages still on this phone: not yet echoed by the host, or holding the thread back. Each check reads the whole
+  // thread, so they are read when the thread or the outbox changes, not on every render.
+  const unshown = useMemo(
+    () => (chat ? shown.outbox.filter((item) => item.chatId === chat.id && !outboxDelivered(item, chat)) : []),
+    [shown.outbox, chat],
+  )
   // A message this phone sent that the host has not echoed yet already starts the next turn.
-  const nextSent = !!chat && shown.outbox.some((item) => item.chatId === chat.id && !outboxDelivered(item, chat))
+  const nextSent = unshown.length > 0
   const rowsRunning = rowsShowRun(chat?.items ?? [], chat?.status === 'running', nextSent)
   // Hidden, the rows are only the conversation, so Find searches what is shown and the status line at the end counts.
   const toolCalls = useStoreValue((store) => toolCallDisplayOf(store.drafts[TOOL_CALLS_KEY]))
+  // The same function while the language stays, so turns that did not change keep the rows they folded to.
+  const foldSay = useCallback(
+    (text: string, values?: TranslationValues) => translate(shown.language, text, values),
+    [shown.language],
+  )
   const rows = useMemo(() => {
     const next = shareRows(
       previousRows.current,
@@ -820,7 +831,7 @@ function ChatView({
               chat?.items ?? [],
               chat?.status === 'running',
               chat?.status === 'needs-input',
-              (text, values) => translate(shown.language, text, values),
+              foldSay,
               chat?.awaited,
               nextSent,
               chat?.executionState ?? (chat?.status === 'failed' ? 'failed' : undefined),
@@ -846,7 +857,7 @@ function ChatView({
     nextSent,
     reviews,
     learningJobs,
-    shown.language,
+    foldSay,
     toolCalls,
   ])
   const arrivalReady = useRef(false)
@@ -1219,7 +1230,7 @@ function ChatView({
   const offline = !store.isOnline(chat.computerId)
   // Keep the submitted text visible while the host accepts it. Only the host's copy replaces it: anything else stays
   // drawn, since it may hold back the messages behind it.
-  const pending = shown.outbox.filter((o) => o.chatId === chat.id && !outboxDelivered(o, chat))
+  const pending = unshown
   // The host took the newest message a moment ago and has not reported its turn yet: the end of the chat keeps saying
   // Working instead of going blank between Sending… and the turn's first report.
   const newest = chat.items.at(-1)
