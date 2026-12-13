@@ -320,7 +320,11 @@ beforeEach(async () => {
   } as unknown as AgentService
   const invoke = async (method: string, args: unknown[]) => {
     calls.push(method)
-    if (method === 'tasks.workspaceOptions') return { defaultCheckoutMode: checkoutDefault, worktreeUnavailable: null }
+    if (method === 'tasks.workspaceOptions')
+      return {
+        defaultCheckoutMode: checkoutDefault,
+        worktreeUnavailable: await ws.worktreeUnavailable(args[0] as string),
+      }
     if (method === 'tasks.create') return ws.createTask(args[0] as Parameters<Workspace['createTask']>[0])
     if (method === 'tasks.setup') return ws.setupTask(args[0] as string)
     if (method === 'tasks.rename') return ws.renameTask(args[0] as string, args[1] as string)
@@ -411,8 +415,12 @@ const inConversation = (taskId: string) =>
     true,
   )
 
-const callerIn = async (project: Project, access: AgentSettings['access'] = 'full') => {
-  const task = await ws.createTask({ projectId: project.id, title: 'Plan the dueDate field', mode: 'current' })
+const callerIn = async (
+  project: Project,
+  access: AgentSettings['access'] = 'full',
+  mode: 'current' | 'worktree' = 'current',
+) => {
+  const task = await ws.createTask({ projectId: project.id, title: 'Plan the dueDate field', mode })
   return { task, session: session('caller', task.id, { access }) }
 }
 
@@ -660,7 +668,8 @@ describe('starts the person asked for', () => {
       limit: () => 4,
     })
     service.admission = admission
-    await callerIn(api)
+    // The caller works in its own worktree, so the threads it starts may use the project's checkout.
+    await callerIn(api, 'full', 'worktree')
     personTurn = { seq: 3, first: false }
     const out = await tools('caller').call('thread_start', {
       threads: [{ prompt: 'Fix the waiting for room feature' }, { prompt: 'Explain the resources panel' }],
@@ -723,7 +732,7 @@ describe('starts the person asked for', () => {
       limit: () => 4,
     })
     service.admission = admission
-    const { task } = await callerIn(api)
+    const { task } = await callerIn(api, 'full', 'worktree')
     db.prepare(
       'INSERT INTO thread_links (id, group_id, source_task_id, source_session_id, target_task_id, depth, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     ).run('link', 'group', null, null, task.id, 1, Date.now())
@@ -1446,6 +1455,51 @@ describe('thread_start', () => {
   })
 })
 
+describe('a thread that would share a busy checkout', () => {
+  it('gets its own worktree when another thread works in the project checkout, and says so', async () => {
+    await callerIn(api, 'full', 'worktree')
+    const running = await ws.createTask({ projectId: api.id, title: 'Rename the dueDate column', mode: 'current' })
+    session('running-1', running.id).state = 'running'
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Add the dueDate index' }] })
+    expect(ws.getTask(out.started[0].threadId).mode).toBe('worktree')
+    expect(out.started[0].note).toContain('It got its own worktree: "Rename the dueDate column" works in api')
+  })
+
+  it('gives its own worktree even to one that asks for the checkout by name while another works there', async () => {
+    await callerIn(api, 'full', 'worktree')
+    const running = await ws.createTask({ projectId: api.id, title: 'Rename the dueDate column', mode: 'current' })
+    session('running-1', running.id).state = 'running'
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Add the dueDate index', checkout: 'current' }],
+    })
+    expect(ws.getTask(out.started[0].threadId).mode).toBe('worktree')
+  })
+
+  it('shares the checkout when asked by name and nobody works there, and splits two started together', async () => {
+    await callerIn(api, 'full', 'worktree')
+    // A thread resting in the checkout does not hold it.
+    const resting = await ws.createTask({ projectId: api.id, title: 'Older work', mode: 'current' })
+    session('resting-1', resting.id).state = 'idle'
+    const out = await tools('caller').call('thread_start', {
+      threads: [
+        { prompt: 'Add the dueDate index', checkout: 'current' },
+        { prompt: 'Document the dueDate field', checkout: 'current' },
+      ],
+    })
+    expect(ws.getTask(out.started[0].threadId).mode).toBe('current')
+    expect(out.started[0].note).toBeUndefined()
+    expect(ws.getTask(out.started[1].threadId).mode).toBe('worktree')
+    expect(out.started[1].note).toContain('It got its own worktree: "Add the dueDate index"')
+  })
+
+  it('shares the checkout with a note when the project cannot have a worktree', async () => {
+    await callerIn(web)
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Restyle the header' }] })
+    expect(ws.getTask(out.started[0].threadId).mode).toBe('current')
+    expect(out.started[0].note).toContain('It shares web\'s checkout with "Plan the dueDate field"')
+  })
+})
+
 describe('thread_start across providers', () => {
   it("starts a read-only review on another provider's model in this thread's own checkout", async () => {
     const { task } = await callerIn(api)
@@ -1871,7 +1925,7 @@ describe('related threads', () => {
   })
 
   it('reports each finished thread to the starting thread once', async () => {
-    await callerIn(api)
+    await callerIn(api, 'full', 'worktree')
     const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
     await service.tick()
     expect(submitted).toEqual([])

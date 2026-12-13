@@ -415,6 +415,8 @@ interface Planned extends ThreadRequest {
   openBranch?: { repoId: string; branch: string; fetchRef?: string }
   /** The branch ends in a checkpoint commit, whose changes the worktree gets back as uncommitted ones. */
   unpackCheckpoint?: boolean
+  /** Why it got a worktree of its own, or shares a checkout another thread works in, for its row in the result. */
+  checkoutNote?: string
   routing?: StartRouting
   /** A fork that starts on the provider's own session when its first start runs where the reply was written. */
   fork?: NativeFork
@@ -869,7 +871,12 @@ const thread = z.object({
   effort: EFFORT.optional().describe(
     'For a part: the reasoning effort for its model. Otherwise use effort for the whole call.',
   ),
-  checkout: z.enum(['default', 'current', 'worktree']).optional(),
+  checkout: z
+    .enum(['default', 'current', 'worktree'])
+    .optional()
+    .describe(
+      "current shares the project's checkout only while no other thread works there; otherwise the thread gets its own worktree and the result says so.",
+    ),
   branch: z.string().min(1).max(120).optional(),
   bringChanges: z.boolean().optional(),
   readOnly: z
@@ -5089,6 +5096,8 @@ With continue (the default), a thread with no project moves into this project wh
       const projectId = await this.projectFor(request.project, from?.projectId ?? null, projects, settings, signal)
       const projectName =
         projectId === NO_PROJECT ? 'No project' : (projects.find((p) => p.id === projectId)?.name ?? projectId)
+      if (request.bringChanges && (!from || projectId !== from.projectId))
+        throw new Error('bringChanges copies this checkout, so it only works for a thread in this same project.')
       if (request.after) {
         planned.push({
           ...request,
@@ -5115,9 +5124,34 @@ With continue (the default), a thread with no project moves into this project wh
           if (request.checkout === 'worktree' || request.branch || request.bringChanges)
             throw new Error(`${projectName} cannot use a new worktree: ${options.worktreeUnavailable}`)
         } else mode = wanted
+        // Two agents writing in one checkout undo each other's edits and commit each other's work: a thread that would
+        // land where another works gets a worktree of its own, even when the checkout was asked for by name. One that only
+        // reads works in place.
+        const sibling = planned.find(
+          (entry) => entry.projectId === projectId && entry.mode === 'current' && !entry.readOnly,
+        )
+        const busy =
+          mode === 'current' && !request.readOnly
+            ? (this.workingInCheckout(projectId) ?? (sibling ? sibling.title?.trim() || titleOf(sibling.prompt) : null))
+            : null
+        if (busy) {
+          planned.push({
+            ...request,
+            projectId,
+            projectName,
+            ...(options.worktreeUnavailable
+              ? {
+                  mode,
+                  checkoutNote: `It shares ${projectName}'s checkout with "${busy}", which works there, since this project cannot use a new worktree (${options.worktreeUnavailable}). Keep their files apart, or start it after that thread.`,
+                }
+              : {
+                  mode: 'worktree' as const,
+                  checkoutNote: `It got its own worktree: "${busy}" works in ${projectName}'s checkout, and two agents writing in one checkout undo each other's work.`,
+                }),
+          })
+          continue
+        }
       }
-      if (request.bringChanges && (!from || projectId !== from.projectId))
-        throw new Error('bringChanges copies this checkout, so it only works for a thread in this same project.')
       if (request.readOnly && (request.bringChanges || request.branch || request.checkout === 'worktree'))
         throw new Error(
           'A read-only thread works in an existing checkout; leave out bringChanges, branch and worktree.',
@@ -5130,6 +5164,19 @@ With continue (the default), a thread with no project moves into this project wh
       planned.push({ ...request, projectId, projectName, mode })
     }
     return planned
+  }
+
+  /**
+   * The title of a thread whose agent works in `projectId`'s shared checkout right now, other than one that only reads,
+   * or null when none does. The starting thread counts too: its own turn is running.
+   */
+  private workingInCheckout(projectId: string): string | null {
+    for (const task of this.workspace.listTasks(projectId)) {
+      if (task.mode !== 'current' || task.status === 'archived' || isReadOnlyThread(this.db, task.id)) continue
+      const session = this.mainSession(task.id)
+      if (session && ['starting', 'running', 'needs-input'].includes(session.state)) return task.title
+    }
+    return null
   }
 
   /** The local branch a thread started after another one branches from: that thread's, in the same project. */
@@ -5542,13 +5589,23 @@ With continue (the default), a thread with no project moves into this project wh
     const groupId = options.groupId ?? randomUUID()
     const titles = planned.map((entry) => entry.title?.trim() || titleOf(entry.prompt))
     const started: StartedThread[] = []
-    for (const [index, entry] of planned.entries()) {
+    for (const [index, planEntry] of planned.entries()) {
       const title = titles[index]!
+      const requestId = `thread-start:${groupId}:${index}`
+      // A retried start finds the thread its first try made, in the checkout that try chose, even when the checkout's
+      // threads have changed since (the first try's own thread now works there).
+      const earlier = planEntry.checkoutNote
+        ? this.workspace.getAppState<{ fingerprint: string } | null>(`task-request:${requestId}`, null)
+        : null
+      const earlierMode = earlier ? (JSON.parse(earlier.fingerprint) as { mode?: Planned['mode'] }).mode : undefined
+      const { checkoutNote: _note, ...asked } = planEntry
+      const entry: Planned = earlierMode && earlierMode !== planEntry.mode ? { ...asked, mode: earlierMode } : planEntry
+      planned[index] = entry
       let task: Task
       try {
         task = (await this.invoke('tasks.create', [
           {
-            requestId: `thread-start:${groupId}:${index}`,
+            requestId,
             projectId: entry.projectId,
             title,
             mode: entry.mode,
@@ -5682,6 +5739,12 @@ With continue (the default), a thread with no project moves into this project wh
         // A start that did not take the fork (it failed or queued) must not leave it for a later one.
         if (entry.fork) this.agents.forkOnStart(task.id, null)
       }
+    }
+    // How its checkout was chosen, when it was not what was asked: the agent says so rather than finding out later.
+    for (const [index, entry] of planned.entries()) {
+      const row = started[index]
+      if (row && !row.error && entry.checkoutNote)
+        row.note = row.note ? `${entry.checkoutNote} ${row.note}` : entry.checkoutNote
     }
     this.changed()
     return started

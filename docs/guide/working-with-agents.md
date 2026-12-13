@@ -290,6 +290,8 @@ With **Choose for me** as the destination, New thread also weighs the projects o
 
 ## Threads sharing a checkout
 
+An agent that starts a thread never puts it in a checkout where another thread is working: the new thread gets its own worktree, even when the agent asked for the project's checkout, and the agent is told so. A thread shares the checkout only when it was asked for and no other thread is working there, or when the project can't have a worktree (it isn't a Git repository or has no commits), in which case the agent is told which thread it shares with. Read-only threads still read in place.
+
 Threads on the same checkout work at the same time, and each thread's **Changes** shows only what it wrote:
 
 - Ramu reads which files each agent edits from its edit tools. A command's writes (a formatter, a code generator, an install) belong to the thread that ran it: while two threads' turns overlap, Ramu watches the checkout, or, where the system can't watch a folder that large, reads its changed files before and after each command.
