@@ -101,6 +101,12 @@ const viewerOffer = async () => {
   return { pc, sdp: pc.localDescription!.sdp }
 }
 
+/** Viewers that answer with the candidates gathered so far, as these tests connect nowhere. */
+const quick = (viewers: RtcViewers) => {
+  viewers.gatherWithinMs = 100
+  return viewers
+}
+
 describe('rtc viewers', () => {
   const closers: (() => Promise<void> | void)[] = []
   afterEach(async () => {
@@ -109,7 +115,7 @@ describe('rtc viewers', () => {
 
   it('answers a receive-only offer and lets only the opening device close it or ask for a key frame', async () => {
     const { feed, raw, unsubscribed } = fakeFeed()
-    const viewers = new RtcViewers(feed, () => true)
+    const viewers = quick(new RtcViewers(feed, () => true))
     closers.push(() => viewers.closeAll())
     const { pc, sdp } = await viewerOffer()
     closers.push(() => pc.close())
@@ -132,7 +138,7 @@ describe('rtc viewers', () => {
 
   it('refuses an offer without a video line and releases its feed subscription', async () => {
     const { feed } = fakeFeed()
-    const viewers = new RtcViewers(feed, () => true)
+    const viewers = quick(new RtcViewers(feed, () => true))
     closers.push(() => viewers.closeAll())
     const pc = new RTCPeerConnection()
     pc.addTransceiver('audio', { direction: 'recvonly' })
@@ -145,15 +151,17 @@ describe('rtc viewers', () => {
   it('streams an app window from a feed of its own, shared by everyone watching that window', async () => {
     const display = fakeFeed()
     const windows: { source: unknown; feed: ReturnType<typeof fakeFeed> }[] = []
-    const viewers = new RtcViewers(
-      display.feed,
-      () => true,
-      [],
-      (source) => {
-        const feed = fakeFeed()
-        windows.push({ source, feed })
-        return feed.feed
-      },
+    const viewers = quick(
+      new RtcViewers(
+        display.feed,
+        () => true,
+        [],
+        (source) => {
+          const feed = fakeFeed()
+          windows.push({ source, feed })
+          return feed.feed
+        },
+      ),
     )
     closers.push(() => viewers.closeAll())
     const chrome = { kind: 'window' as const, app: 'Google Chrome', width: 1280, height: 647 }
@@ -168,7 +176,7 @@ describe('rtc viewers', () => {
 
   it('closes every viewer of a thread when asked, leaving other threads watching', async () => {
     const { feed } = fakeFeed()
-    const viewers = new RtcViewers(feed, () => true)
+    const viewers = quick(new RtcViewers(feed, () => true))
     closers.push(() => viewers.closeAll())
     for (const thread of ['one', 'one', 'two']) {
       const { pc, sdp } = await viewerOffer()
@@ -182,7 +190,7 @@ describe('rtc viewers', () => {
 
   it('closes a viewer that never connects, so the screen is not encoded for nobody', async () => {
     const { feed, unsubscribed } = fakeFeed()
-    const viewers = new RtcViewers(feed, () => true)
+    const viewers = quick(new RtcViewers(feed, () => true))
     viewers.connectWithinMs = 50
     closers.push(() => viewers.closeAll())
     const { pc, sdp } = await viewerOffer()

@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   AgentEvent,
   AgentModel,
@@ -84,11 +84,22 @@ const tools = (sessionId: string) => {
 }
 
 /** A project with a pushed `main`, as one cloned from a forge. */
-async function project(root: string, name: string, files: Record<string, string>, space = ws) {
-  const dir = join(root, name)
-  const origin = join(root, `${name}.git`)
-  mkdirSync(dir)
-  gitIn(root, 'init', '-q', '--bare', '-b', 'main', origin)
+/** Each project's first checkout and origin, made once and copied for every test: Git setup is most of a test's time. */
+const templates = new Map<string, string>()
+let templateRoot: string | undefined
+afterAll(() => {
+  if (templateRoot) rmSync(templateRoot, { recursive: true, force: true })
+})
+
+function template(name: string, files: Record<string, string>): string {
+  const key = JSON.stringify([name, files])
+  const known = templates.get(key)
+  if (known) return known
+  templateRoot ??= mkdtempSync(join(tmpdir(), 'ramu-work-splits-template-'))
+  const base = join(templateRoot, String(templates.size))
+  const dir = join(base, name)
+  mkdirSync(dir, { recursive: true })
+  gitIn(base, 'init', '-q', '--bare', '-b', 'main', join(base, `${name}.git`))
   gitIn(dir, 'init', '-q', '-b', 'main')
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(join(dir, path, '..'), { recursive: true })
@@ -96,8 +107,19 @@ async function project(root: string, name: string, files: Record<string, string>
   }
   gitIn(dir, 'add', '.')
   gitIn(dir, 'commit', '-q', '-m', 'init')
-  gitIn(dir, 'remote', 'add', 'origin', origin)
+  gitIn(dir, 'remote', 'add', 'origin', join(base, `${name}.git`))
   gitIn(dir, 'push', '-q', '-u', 'origin', 'main')
+  templates.set(key, base)
+  return base
+}
+
+async function project(root: string, name: string, files: Record<string, string>, space = ws) {
+  const dir = join(root, name)
+  const origin = join(root, `${name}.git`)
+  const base = template(name, files)
+  cpSync(join(base, name), dir, { recursive: true })
+  cpSync(join(base, `${name}.git`), origin, { recursive: true })
+  gitIn(dir, 'remote', 'set-url', 'origin', origin)
   origins[name] = origin
   return (await space.addProjectFromFolder(dir)).project
 }
