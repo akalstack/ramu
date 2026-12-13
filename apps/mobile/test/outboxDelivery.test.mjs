@@ -63,11 +63,36 @@ test('uncertain delivery stays to review until the thread shows it, then stops h
 })
 
 test('host-added context does not block a confirmed queue handoff', () => {
-  const accepted = { ...outgoing(chat()), state: 'accepted' }
-  assert.equal(
-    deliveryVisible(accepted, chat([], [{ id: 'q', text: 'Go\n\n<ramu-context>files</ramu-context>' }])),
-    true,
-  )
+  // An older host names its queue entries itself, as its history shows.
+  const history = chat([user('Earlier')])
+  const accepted = { ...outgoing(history), state: 'accepted' }
+  const queued = [{ id: 'q', text: 'Go\n\n<ramu-context>files</ramu-context>' }]
+  assert.equal(deliveryVisible(accepted, chat(history.items, queued)), true)
+})
+
+const named = (messageId, id = `event-${messageId}`) => ({ ...user('Go', id), messageId })
+
+test('a message is delivered by its id, never by another one with the same words', () => {
+  const item = outgoing(chat([named('earlier')]))
+  assert.equal(deliveryVisible(item, chat([named('earlier'), named('elsewhere')])), false)
+  assert.equal(deliveryVisible(item, chat([named('earlier')], [{ id: 'elsewhere', text: 'Go' }])), false)
+  assert.equal(deliveryVisible(item, chat([named('earlier'), named('message')])), true)
+  assert.equal(deliveryVisible(item, chat([named('earlier')], [{ id: 'message', text: 'Go' }])), true)
+  // Steers the agent took together are one entry standing for each of them.
+  assert.equal(deliveryVisible(item, chat([{ ...named('first'), mergedIds: ['message'] }])), true)
+})
+
+test('history read again after a reconnect still shows a message sent before it', () => {
+  // The baseline counted an identical message; only the id says this copy is the one sent.
+  const item = outgoing(chat([named('a'), named('b')]))
+  assert.deepEqual(reconcileDelivered([item], [chat([named('message')])]), [])
+})
+
+test('an edited message that may have reached the host goes out under a new id', () => {
+  const sent = { ...followUp('message', 'uncertain'), failedAt: 1 }
+  const [edited] = editOutboxItem([sent], 'message', chat(), 'new words')
+  assert.match(edited.requestId, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+  assert.equal(deliveryVisible({ ...edited, deliveryBaseline: sent.deliveryBaseline }, chat([named('message')])), false)
 })
 
 test('an acknowledged message never holds its host’s queue for good', () => {

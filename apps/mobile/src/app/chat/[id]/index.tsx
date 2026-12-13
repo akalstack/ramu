@@ -2,8 +2,9 @@ import { StartingBrief, useHostStart } from '../../../components/StartingThread'
 import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
 import { ProjectIcon } from '../../../components/ProjectIcon'
 import { handOver } from '../../../runtime/sentRow'
+import { messageIds } from '@ramu/shared/chat/messageIds'
 import { summaryAliases, turnTopRow } from '../../../runtime/turnTop'
-import { heldBehind, outboxAsQueued, outboxDelivered, visibleText } from '../../../runtime/transcript'
+import { heldBehind, outboxAsQueued, outboxDelivered, sentId, visibleText } from '../../../runtime/transcript'
 import { createRowVisibility } from '../../../runtime/rowVisibility'
 import { goBackOrHome, type ThreadArrival } from '../../../runtime/navigation'
 import { rankHosts } from '@ramu/shared/continuation'
@@ -660,7 +661,12 @@ function ChatView({
   const chatDraftKey = chat ? `${chat.computerId}:chat:${chat.taskId || chat.id}` : ''
   // A queued message or waiting steer being changed opens in the message box, on a draft of its own. So does one still
   // on this phone, which is held and changed here, in its place, rather than on the host.
-  const waitingHere = chat ? shown.outbox.filter((o) => o.chatId === chat.id && o.kind === 'message') : []
+  // Once the host has queued one under its id, the host's entry is the one to change.
+  const waitingHere = chat
+    ? shown.outbox.filter(
+        (o) => o.chatId === chat.id && o.kind === 'message' && !chat.queue?.some((m) => m.id === sentId(o)),
+      )
+    : []
   const onPhone = (id: string) => waitingHere.some((o) => o.id === id)
   const queuedEdit = useQueuedEdit({
     draftKey: chatDraftKey,
@@ -1292,7 +1298,9 @@ function ChatView({
       )
     : []
   // A steer goes straight to the end of the conversation, where it stays until the agent takes it.
-  const localSteers = queueing.filter((item) => item.mode === 'steer')
+  const localSteers = queueing
+    .filter((item) => item.mode === 'steer')
+    .map((item) => ({ ...outboxAsQueued(item), id: sentId(item) }))
   const inTranscript = queueing.length ? pending.filter((item) => !queueing.includes(item)) : pending
   // Until the host reports the new turn its top is a row of the list (see turnTopRow), so the counting row arriving with
   // the host's copy takes its key and place instead of adding a row and moving the chat. It counts from the host's time
@@ -1315,11 +1323,13 @@ function ChatView({
   const hostSteers = chat.items?.length
     ? (chat.queue ?? []).filter((message) => inConversation(message, steersRun))
     : []
-  for (const item of inTranscript) releaseSteer(steers.current, item.id)
+  for (const item of inTranscript) releaseSteer(steers.current, sentId(item))
   const sent = pageRows.flatMap((row) =>
-    row.kind === 'user' ? [{ ref: row.id, text: row.text, ...(row.steered ? { steered: true } : {}) }] : [],
+    row.kind === 'user'
+      ? [{ ref: row.id, text: row.text, ids: messageIds(row), ...(row.steered ? { steered: true } : {}) }]
+      : [],
   )
-  const steering = steerRows(steers.current, localSteers.map(outboxAsQueued), hostSteers, sent, Date.now(), visibleText)
+  const steering = steerRows(steers.current, localSteers, hostSteers, sent, Date.now(), visibleText)
   // Messages waiting for the turn to end sit in the tray above the message box until the agent takes them.
   const tray = queueRows(
     queueTray.current,
@@ -1331,22 +1341,34 @@ function ChatView({
   // One switched to Send now has left the tray for the conversation.
   for (const message of hostSteers) forgetQueued(queueTray.current, message.id)
   queueHeld.current = tray.waiting || steering.waiting
+  // A message's row is named by its id, the name it was drawn with while on its way, so the host's copy takes that row
+  // over, however often the thread is read again.
+  const named = new Set<string>()
+  for (const row of pageRows) {
+    if (row.kind !== 'user' || !row.messageId || named.has(row.messageId)) continue
+    named.add(row.messageId)
+    aliases.current.set(row.id, `pending:${row.messageId}`)
+  }
   // A row already on screen keeps its key: renaming it would lose its measured height and move the text.
   const drawn = new Set(shownKeys.current)
   const taken = (id: string) => aliases.current.has(id) || drawn.has(id)
   // The message a steer became keeps the key the steer was drawn with.
   for (const [row, key] of steers.current.delivered) if (!taken(row)) aliases.current.set(row, `pending:${key}`)
+  // An older host names no message, so there the words tell which row a message on its way became.
   const handover = handOver(
     handedOver.current.filter(
       // A steer's message is matched by the tracker above; matched here again it could name a second row the same.
-      (sent) => !pending.some((item) => item.id === sent.id) && !steers.current.done.has(sent.id),
+      (sent) => !pending.some((item) => sentId(item) === sent.id) && !steers.current.done.has(sent.id),
     ),
     (chat.queue ?? []).map((message) => visibleText(message.text)),
-    pageRows,
+    pageRows.filter((row) => row.kind !== 'user' || !row.messageId),
     taken,
   )
   for (const [row, sent] of handover.arrived) aliases.current.set(row, `pending:${sent}`)
-  handedOver.current = [...handover.waiting, ...pending.map((item) => ({ id: item.id, text: visibleText(item.text) }))]
+  handedOver.current = [
+    ...handover.waiting,
+    ...pending.map((item) => ({ id: sentId(item), text: visibleText(item.text) })),
+  ]
   for (const [row, key] of summaryAliases(pageRows, shownKeys.current, rowKey, (id) => aliases.current.has(id)))
     aliases.current.set(row, key)
   // A new thread whose first message waits on another thread in the same checkout still reads as started.
@@ -1354,8 +1376,8 @@ function ChatView({
     ? []
     : (chat.queue ?? []).filter((message) => message.mode !== 'steer')
   const onTheWay: ListRow[] = [
-    ...opening.map((message) => ({ kind: 'opening' as const, id: `opening:${message.id}`, message })),
-    ...inTranscript.map((outbox) => ({ kind: 'pending' as const, id: `pending:${outbox.id}`, outbox })),
+    ...opening.map((message) => ({ kind: 'opening' as const, id: `pending:${message.id}`, message })),
+    ...inTranscript.map((outbox) => ({ kind: 'pending' as const, id: `pending:${sentId(outbox)}`, outbox })),
   ]
   const lastSent = [...pageRows, ...onTheWay].findLast((row) => SENT_ROW_KINDS.has(row.kind))
   // Waiting steers come last: the agent takes them after its current step, and what it does until then goes above.
@@ -1390,7 +1412,7 @@ function ChatView({
   const pendingDate =
     firstPending && needsChatDate(firstPending.createdAt, lastUserAt?.kind === 'user' ? lastUserAt.at : undefined)
       ? {
-          id: `pending:${firstPending.id}`,
+          id: `pending:${sentId(firstPending)}`,
           date: formatChatDate(firstPending.createdAt, Date.now(), shown.language),
         }
       : undefined

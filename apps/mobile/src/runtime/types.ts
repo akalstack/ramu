@@ -138,6 +138,9 @@ export type TranscriptItem = (
       steered?: true
       /** An update sent in one request with the message before it. */
       joined?: true
+      /** The id the message was sent under, and those taken with it; see the `user` event. */
+      messageId?: string
+      mergedIds?: string[]
     }
   /** An image the agent returned (MCP or tool content). */
   | {
