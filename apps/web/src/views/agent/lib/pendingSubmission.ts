@@ -1,6 +1,5 @@
-import { messageIds, recordsMessageIds } from '@ramu/shared/chat/messageIds'
+import { messageIds } from '@ramu/shared/chat/messageIds'
 import type { AgentEvent, Attachment, FileContext, QueuedMessage } from '@ramu/shared/types'
-import { visibleText } from './messages'
 
 /** What a send carries to the host, kept so a failed one can go out again unchanged. */
 export interface SubmissionPayload {
@@ -20,9 +19,6 @@ export interface PendingSubmission {
   id: string
   text: string
   attachments: Attachment[]
-  /** Transcript length and queue ids when it was sent: echoes are looked for only after these. */
-  afterEvent: number
-  queuedIds: string[]
   /** When it was sent, so it carries the day separator its turn will have. */
   sentAt: number
   state: 'sending' | 'sent' | 'failed'
@@ -39,9 +35,6 @@ export const sentId = (item: Pick<PendingSubmission, 'id' | 'key'>) => item.key 
  * The sends the host has echoed, each with the message that stands for it (null for a queue entry), found by the id it
  * was sent under. A send that failed here but reached the host anyway (a timeout) is replaced by its echo too, so it is
  * never retried twice.
- *
- * An older host names its messages itself, so there only the words can tell: each of its echoes stands for one send, so
- * two identical messages sent in a row each wait for their own copy, and an echo that predates a send never matches it.
  */
 export function submissionEchoes(
   pending: readonly PendingSubmission[],
@@ -52,37 +45,9 @@ export function submissionEchoes(
   if (!pending.length) return echoes
   const named = new Map<string, AgentEvent>()
   for (const event of events) for (const id of messageIds(event) ?? []) named.set(id, event)
-  const older = !recordsMessageIds(events)
-  const usedEvents = new Set<number>()
-  const usedQueue = new Set<string>()
-  const echoByWords = (item: PendingSubmission): AgentEvent | null | undefined => {
-    // Compared as shown: the host's copy reads without trailing space, so a send that ended in one is still the same.
-    const sent = visibleText(item.text)
-    const matches = (text: string, attachments: Attachment[] = []) =>
-      visibleText(text) === sent &&
-      attachments.length === item.attachments.length &&
-      attachments.every((file, index) => file.id === item.attachments[index]?.id)
-    for (let index = item.afterEvent; index < events.length; index++) {
-      const event = events[index]!
-      if (usedEvents.has(index) || event.kind !== 'user' || event.agentId || !matches(event.text, event.attachments))
-        continue
-      usedEvents.add(index)
-      return event
-    }
-    const queued = queue.find(
-      (message) =>
-        !usedQueue.has(message.id) &&
-        !item.queuedIds.includes(message.id) &&
-        matches(message.text, message.attachments),
-    )
-    if (!queued) return undefined
-    usedQueue.add(queued.id)
-    return null
-  }
   for (const item of pending) {
     const id = sentId(item)
-    const echo =
-      named.get(id) ?? (queue.some((message) => message.id === id) ? null : older ? echoByWords(item) : undefined)
+    const echo = named.get(id) ?? (queue.some((message) => message.id === id) ? null : undefined)
     if (echo !== undefined) echoes.set(item.id, echo)
   }
   return echoes

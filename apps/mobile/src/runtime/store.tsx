@@ -7,7 +7,6 @@ import {
   protocolStatus,
   restoredStatus,
 } from './hostConnection'
-import { sendOnce } from '@ramu/shared/chat/messageIds'
 import { correlationId } from './correlationId'
 import { PROTOCOL_HEADER, PROTOCOL_VERSION, UPDATE_APP_MESSAGE, UPDATE_HOST_MESSAGE } from '@ramu/contracts'
 import type { ThreadListRead } from './threadsSync'
@@ -148,13 +147,11 @@ import { routeSpeed, upgradeRoutes } from '@ramu/shared/networkLabel'
 import { newerTaskSnapshot } from '@ramu/shared/chat/threadStatus'
 import {
   ACCEPTED_HOLD_MS,
-  deliveryBaseline,
   editOutboxItem,
   holdOutboxItem,
   holdsQueue,
   reconcileDelivered,
   resendsItself,
-  sendBaseline,
   sentId,
   sendOutboxNow,
   transcript,
@@ -207,12 +204,12 @@ export interface OutboxItem {
   failedAt?: number
   resent?: number
   /**
-   * Last sent with `agent.submitOnce`, under `requestId` (its own id unless changed since it first went out): the host
-   * takes one id once, so it may go again as often as its delivery is in doubt.
+   * Last sent under `requestId` (its own id unless changed since it first went out): the host takes one id once, so it
+   * may go again as often as its delivery is in doubt. A message the phone saved before every send carried its id has
+   * none, and goes again by itself at most once.
    */
   once?: boolean
   requestId?: string
-  deliveryBaseline?: { userCount: number; queueIds: string[] }
   error?: string
   settings?: AgentSettings
   projectId?: string
@@ -488,8 +485,6 @@ function uniqueById<T extends { id: string }>(items: T[]): T[] {
 const OUTBOX_RETRY_MS = 20_000
 /** How long the next message of a thread waits for the read back of the one just delivered. */
 const RECONCILE_WAIT_MS = 10_000
-/** How long a host found without `agent.submitOnce` is sent follow-ups the older way before it is asked again. */
-const OLDER_HOST_RECHECK_MS = 10 * 60_000
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 export const scoped = (computer: string, id: string) => `${computer}:${id}`
 const raw = (id: string) => id.slice(id.indexOf(':') + 1)
@@ -1494,63 +1489,36 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     void reconcile.then(() => flush(item.computerId))
     return undefined
   }
-  /** Starts a thread's agent with `item` as its first message, under the message's id where the host takes one. */
+  /** Starts a thread's agent with `item` as its first message, under the message's id. */
   const startAgent = (item: OutboxItem, taskId: string, settings: OutboxItem['settings']) =>
-    sendOnce(
-      () =>
-        invoke(
-          item.computerId,
-          'agent.startOnce',
-          taskId,
-          sentId(item),
-          item.text,
-          settings,
-          item.attachments,
-          item.context,
-        ),
-      () => invoke(item.computerId, 'agent.start', taskId, item.text, settings, item.attachments, item.context),
+    invoke(
+      item.computerId,
+      'agent.start',
+      taskId,
+      item.text,
+      settings,
+      item.attachments,
+      item.context,
+      undefined,
+      sentId(item),
     )
-  /** Hosts found without `agent.submitOnce`, and when: each is asked again after a while, as it may be updated. */
-  const olderHosts = useRef(new Map<string, number>())
-  /**
-   * Sends a follow-up under its own id where the host can take it once only, so a send in doubt may simply go again.
-   * An older host gets `agent.submit`, and the message is marked so it goes again by itself at most once.
-   */
+  /** Sends a follow-up under its own id: the host takes it once only, so a send in doubt may simply go again. */
   const submitFollowUp = async (item: OutboxItem, sessionId: string) => {
-    const mode = item.mode === 'steer' ? 'steer' : 'queue'
-    const mark = (once: boolean) =>
-      change((s) => ({
-        ...s,
-        outbox: s.outbox.map((o) => {
-          if (o.id !== item.id) return o
-          const { once: _once, ...rest } = o
-          return once ? { ...rest, once: true } : rest
-        }),
-      }))
-    const checked = olderHosts.current.get(item.computerId)
-    if (checked === undefined || Date.now() - checked > OLDER_HOST_RECHECK_MS) {
-      mark(true)
-      try {
-        await invoke(
-          item.computerId,
-          'agent.submitOnce',
-          sessionId,
-          sentId(item),
-          item.text,
-          mode,
-          item.attachments,
-          item.context,
-        )
-        olderHosts.current.delete(item.computerId)
-        return
-      } catch (error) {
-        if (!/\bUnknown method\b/.test(String(error))) throw error
-        olderHosts.current.set(item.computerId, Date.now())
-      }
-    }
-    mark(false)
+    change((s) => ({
+      ...s,
+      outbox: s.outbox.map((o) => (o.id === item.id ? { ...o, once: true } : o)),
+    }))
     // submit handles idle chats too and preserves attachments; the host decides queue/steer semantics.
-    await invoke(item.computerId, 'agent.submit', sessionId, item.text, mode, item.attachments, item.context)
+    await invoke(
+      item.computerId,
+      'agent.submit',
+      sessionId,
+      item.text,
+      item.mode === 'steer' ? 'steer' : 'queue',
+      item.attachments,
+      item.context,
+      sentId(item),
+    )
   }
   const flush = async (id: string) => {
     if (flushing.current.has(id)) return
@@ -1579,18 +1547,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!item) break
         change((s) => ({
           ...s,
-          outbox: s.outbox.map((o) =>
-            o.id === item.id
-              ? {
-                  ...o,
-                  state: 'sending',
-                  deliveryBaseline: sendBaseline(
-                    o,
-                    s.chats.find((chat) => chat.id === o.chatId)!,
-                  ),
-                }
-              : o,
-          ),
+          outbox: s.outbox.map((o) => (o.id === item.id ? { ...o, state: 'sending' } : o)),
         }))
         // Let the tap, composer clear and sending state paint before the durable profile save below.
         await new Promise((resolve) => setTimeout(resolve, 0))
@@ -2715,7 +2672,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ...(attachmentsOf(attachments).length ? { files: attachmentsOf(attachments) } : {}),
         context,
         state: 'waiting',
-        deliveryBaseline: deliveryBaseline(chat, text),
         ...(configure && chat.sessionId ? { configure } : {}),
       }
       if (configure && chat.sessionId) showModel(id, configure)
@@ -2871,8 +2827,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const item = ref.current.outbox.find((o) => o.id === id)
       if (!item) return
       change((s) => ({ ...s, outbox: sendOutboxNow(s.outbox, id) ?? s.outbox }))
-      // The person asked for it now: a host once found without `agent.submitOnce` may have been updated since.
-      olderHosts.current.delete(item.computerId)
       void flush(item.computerId)
     },
     holdOutbox: (id, held) => {

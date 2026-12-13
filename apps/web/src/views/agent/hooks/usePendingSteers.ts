@@ -3,7 +3,6 @@ import type { AgentEvent, QueuedMessage } from '@ramu/shared/types'
 import { messageIds } from '@ramu/shared/chat/messageIds'
 import { QUEUE_HANDOVER_MS } from '@ramu/shared/chat/queueHandover'
 import { forgetSteer, releaseSteer, steerRows, steerTracker, type SteerRow } from '@ramu/shared/chat/steerRows'
-import { visibleText } from '../lib/messages'
 
 /**
  * The steers to draw at the end of the conversation (see steerRows), from this window's sends and the host's queue.
@@ -41,18 +40,10 @@ export function usePendingSteers({
         host,
         events.flatMap((event, index) =>
           event.kind === 'user' && !event.agentId
-            ? [
-                {
-                  ref: String(sequences.get(event) ?? `at:${index}`),
-                  text: event.text,
-                  ...(event.steered ? { steered: true } : {}),
-                  ids: messageIds(event),
-                },
-              ]
+            ? [{ ref: String(sequences.get(event) ?? `at:${index}`), ids: messageIds(event) }]
             : [],
         ),
         performance.now(),
-        visibleText,
       )
     : { rows: [], waiting: false }
   useEffect(() => {

@@ -1,7 +1,6 @@
 import { StartingBrief, useHostStart } from '../../../components/StartingThread'
 import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
 import { ProjectIcon } from '../../../components/ProjectIcon'
-import { handOver } from '../../../runtime/sentRow'
 import { messageIds } from '@ramu/shared/chat/messageIds'
 import { summaryAliases, turnTopRow } from '../../../runtime/turnTop'
 import { heldBehind, outboxAsQueued, outboxDelivered, sentId, visibleText } from '../../../runtime/transcript'
@@ -338,7 +337,6 @@ function ChatView({
   const scroll = useRef<LegendListRef>(null)
   // The host's row for a message sent from here keeps the key its sending row had (see listRows).
   const aliases = useRef(new Map<string, string>())
-  const handedOver = useRef<{ id: string; text: string }[]>([])
   // The queue tray's rows, holding one the host let go of until its message is in the transcript (see queueRows).
   const queueTray = useRef(queueHandover())
   const queueHeld = useRef(false)
@@ -1324,19 +1322,14 @@ function ChatView({
     ? (chat.queue ?? []).filter((message) => inConversation(message, steersRun))
     : []
   for (const item of inTranscript) releaseSteer(steers.current, sentId(item))
-  const sent = pageRows.flatMap((row) =>
-    row.kind === 'user'
-      ? [{ ref: row.id, text: row.text, ids: messageIds(row), ...(row.steered ? { steered: true } : {}) }]
-      : [],
-  )
-  const steering = steerRows(steers.current, localSteers, hostSteers, sent, Date.now(), visibleText)
+  const sent = pageRows.flatMap((row) => (row.kind === 'user' ? [{ ref: row.id, ids: messageIds(row) }] : []))
+  const steering = steerRows(steers.current, localSteers, hostSteers, sent, Date.now())
   // Messages waiting for the turn to end sit in the tray above the message box until the agent takes them.
   const tray = queueRows(
     queueTray.current,
     (chat.queue ?? []).filter((message) => inQueueTray(message) && !inConversation(message, steersRun)),
     sent,
     Date.now(),
-    visibleText,
   )
   // One switched to Send now has left the tray for the conversation.
   for (const message of hostSteers) forgetQueued(queueTray.current, message.id)
@@ -1354,21 +1347,6 @@ function ChatView({
   const taken = (id: string) => aliases.current.has(id) || drawn.has(id)
   // The message a steer became keeps the key the steer was drawn with.
   for (const [row, key] of steers.current.delivered) if (!taken(row)) aliases.current.set(row, `pending:${key}`)
-  // An older host names no message, so there the words tell which row a message on its way became.
-  const handover = handOver(
-    handedOver.current.filter(
-      // A steer's message is matched by the tracker above; matched here again it could name a second row the same.
-      (sent) => !pending.some((item) => sentId(item) === sent.id) && !steers.current.done.has(sent.id),
-    ),
-    (chat.queue ?? []).map((message) => visibleText(message.text)),
-    pageRows.filter((row) => row.kind !== 'user' || !row.messageId),
-    taken,
-  )
-  for (const [row, sent] of handover.arrived) aliases.current.set(row, `pending:${sent}`)
-  handedOver.current = [
-    ...handover.waiting,
-    ...pending.map((item) => ({ id: sentId(item), text: visibleText(item.text) })),
-  ]
   for (const [row, key] of summaryAliases(pageRows, shownKeys.current, rowKey, (id) => aliases.current.has(id)))
     aliases.current.set(row, key)
   // A new thread whose first message waits on another thread in the same checkout still reads as started.

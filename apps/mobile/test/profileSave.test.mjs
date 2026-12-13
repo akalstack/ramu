@@ -107,7 +107,6 @@ test('a problem report carries the outbox of its host without any message words'
     text: 'secret plan',
     mode: 'queue',
     createdAt: 1,
-    deliveryBaseline: { userCount: 0, queueIds: [] },
   }
   const other = { ...item, id: 'n', computerId: 'b' }
   const report = outboxReport([item, other], () => false, 'a', 50)

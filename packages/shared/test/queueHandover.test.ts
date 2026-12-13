@@ -24,21 +24,21 @@ describe('queueRows', () => {
 
   it('keeps a delivered row until its message is in the transcript, then drops it in the same render', () => {
     const state = queueHandover()
-    const sent: SentText[] = [{ text: 'Start' }]
+    const sent: SentText[] = [{ ids: ['start'] }]
     queueRows(state, [steer('a', 'Use the other file')], sent, 0)
     // The host's queue reports it gone before the transcript has it: the row stays so nothing blinks.
     const between = queueRows(state, [], sent, 10)
     expect(ids(between.rows)).toEqual(['a'])
     expect(between.waiting).toBe(true)
     // Its message arrives: the row leaves in the render that draws the message.
-    const arrived = queueRows(state, [], [...sent, { text: 'Use the other file', steered: true }], 20)
+    const arrived = queueRows(state, [], [...sent, { ids: ['a'] }], 20)
     expect(arrived.rows).toEqual([])
     expect(arrived.waiting).toBe(false)
   })
 
-  it('is not fooled by an earlier message with the same words', () => {
+  it('is not fooled by an earlier message', () => {
     const state = queueHandover()
-    const sent: SentText[] = [{ text: 'continue' }]
+    const sent: SentText[] = [{ ids: ['earlier'] }]
     queueRows(state, [queued('a', 'continue')], sent, 0)
     expect(ids(queueRows(state, [], sent, 10).rows)).toEqual(['a'])
   })
@@ -46,7 +46,7 @@ describe('queueRows', () => {
   it('finds a steer sent together with others inside the one message the turn took', () => {
     const state = queueHandover()
     queueRows(state, [steer('a', 'first'), steer('b', 'second')], [], 0)
-    const { rows } = queueRows(state, [], [{ text: 'first\n\nsecond', steered: true }], 10)
+    const { rows } = queueRows(state, [], [{ ids: ['a', 'b'] }], 10)
     expect(rows).toEqual([])
   })
 
@@ -83,7 +83,7 @@ describe('queueRows', () => {
     const state = queueHandover()
     queueRows(state, [queued('a', 'Hello')], [], 0)
     // While away the turn took it: the queue is empty and the transcript has it.
-    expect(queueRows(state, [], [{ text: 'Hello' }], 5_000).rows).toEqual([])
+    expect(queueRows(state, [], [{ ids: ['a'] }], 5_000).rows).toEqual([])
   })
 })
 

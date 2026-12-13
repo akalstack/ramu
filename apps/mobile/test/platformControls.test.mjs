@@ -25,7 +25,6 @@ import * as terminalExit from '../../../packages/shared/src/terminalExit.ts'
 import * as asideMarks from '../../../packages/shared/src/chat/asideMark.ts'
 import * as threadDone from '../../../packages/shared/src/chat/threadDone.ts'
 import * as turnHeadline from '../../../packages/shared/src/chat/turnHeadline.ts'
-import * as sentRow from '../src/runtime/sentRow.ts'
 import * as pickedFiles from '../src/runtime/pickedFiles.ts'
 import * as modelPick from '../src/runtime/modelPick.ts'
 import * as hostWatches from '../src/runtime/hostWatches.ts'
@@ -192,7 +191,6 @@ function load(file, os, given = {}, globals = {}) {
     '@ramu/shared/questionOptions': questionOptions,
     '../runtime/shareRows': rowSharing,
     '../runtime/useMinute': { useMinute: () => 0 },
-    '../../../runtime/sentRow': sentRow,
     '@ramu/shared/chat/asideMark': asideMarks,
     '@ramu/shared/chat/threadDone': threadDone,
     '@ramu/shared/chat/turnHeadline': turnHeadline,
@@ -9946,9 +9944,9 @@ for (const os of ['ios', 'android']) {
       controller: new AbortController(),
       client: {
         invoke: async (method, ...args) => {
-          if (method !== 'agent.submitOnce') throw new HostError('No lists in this test')
+          if (method !== 'agent.submit') throw new HostError('No lists in this test')
           // A follow-up goes under its own request id, which the host takes once.
-          sent.push([args[0], args[2]].join(': '))
+          sent.push([args[0], args[1]].join(': '))
         },
       },
     })
@@ -10067,8 +10065,8 @@ for (const os of ['ios', 'android']) {
     })
     answer.resolve()
     await later()
-    const [method, session, requestId, text, mode] = JSON.parse(JSON.stringify(calls[2]))
-    assert.deepEqual([method, session, text, mode], ['agent.submitOnce', 'one', 'Steer it', 'steer'])
+    const [method, session, text, mode, , , requestId] = JSON.parse(JSON.stringify(calls[2]))
+    assert.deepEqual([method, session, text, mode], ['agent.submit', 'one', 'Steer it', 'steer'])
     assert.equal(typeof requestId, 'string')
     assert.equal(current.current.outbox[0].configure, undefined)
 
@@ -10081,7 +10079,7 @@ for (const os of ['ios', 'android']) {
     answer.reject(new HostError('That model is gone.'))
     await later()
     assert.equal(
-      calls.some(([method]) => method === 'agent.submit' || method === 'agent.submitOnce'),
+      calls.some(([method]) => method === 'agent.submit'),
       false,
     )
     const kept = current.current.outbox.find((item) => item.text === 'Not on the old model')
@@ -11862,15 +11860,19 @@ function deliveryStoreHarness(client, missing = [], outbox = [], echo = false) {
     // A host on an older Ramu, as its dispatcher answers a method it does not have.
     if (missing.includes(method)) throw new Error(`Unknown method ${method}`)
     // A host that shows a message it took in the thread's history, as a real one does.
-    if (echo && (method === 'agent.submitOnce' || method === 'agent.submit')) {
+    if (echo && method === 'agent.submit') {
       const seq = snapshot.cursor + 1
       snapshot.cursor = snapshot.revision = seq
       snapshot.events = [
         ...snapshot.events,
-        { seq, event: { kind: 'user', text: args[method === 'agent.submitOnce' ? 2 : 1], at: seq } },
+        { seq, event: { kind: 'user', text: args[1], messageId: args[5], at: seq } },
       ]
       return undefined
     }
+    // The snapshot read after the send holds the message under the id it went out with.
+    if (method === 'agent.submit')
+      for (const { event } of snapshot.events)
+        if (event.kind === 'user' && event.text === args[1] && !event.messageId) event.messageId = args[5]
     if (method === 'tasks.list') return [{ id: 'task', projectId: 'no-project', status: 'ready-for-review' }]
     if (method === 'projects.list') return projectList.current
     if (method === 'repos.list') return [{ id: 'r1', name: 'site' }]
@@ -12050,12 +12052,12 @@ test('messages an earlier phone build left waiting go out by themselves once the
   const h = reconnectingStore(waiting, true)
   const store = h.render()
   store.retry('a')
-  for (let round = 0; round < 6 && h.calls.filter(([method]) => method === 'agent.submitOnce').length < 3; round++)
+  for (let round = 0; round < 6 && h.calls.filter(([method]) => method === 'agent.submit').length < 3; round++)
     await new Promise((resolve) => setTimeout(resolve, 150))
   const sent = h.calls.filter(([method]) => method.startsWith('agent.submit'))
   assert.deepEqual(
-    sent.map(([method, session, requestId, text]) => [method, session, requestId, text]),
-    waiting.map((item) => ['agent.submitOnce', 'session', item.id, item.text]),
+    sent.map(([method, session, text, , , , requestId]) => [method, session, requestId, text]),
+    waiting.map((item) => ['agent.submit', 'session', item.id, item.text]),
   )
   assert.ok(
     h.state.current.outbox.every((item) => item.state === 'accepted'),
@@ -12205,26 +12207,7 @@ test('an acknowledged send never leaves an empty transcript during the host snap
   await settle()
   assert.equal(h.state.current.outbox.length, 0)
   assert.equal(h.state.current.chats[0].items[0].text, 'Go')
-  assert.equal(h.calls.filter(([method]) => method === 'agent.submitOnce').length, 1)
-  h.dispose()
-})
-
-test('a follow-up goes under its own request id, and the older way to a host without it', async () => {
-  const h = deliveryStoreHarness(undefined, ['agent.submitOnce'])
-  h.attach()
-  await h.render().send('a:chat', 'Go', 'send')
-  await settle()
-  const sent = h.calls.filter(([method]) => method.startsWith('agent.submit'))
-  assert.deepEqual(
-    sent.map(([method]) => method),
-    ['agent.submitOnce', 'agent.submit'],
-  )
-  assert.deepEqual(sent[1].slice(1, 4), ['session', 'Go', 'queue'])
-  // Sent the older way, it is not marked as one that may go again without limit.
-  assert.equal(h.state.current.outbox[0].once, undefined)
-  assert.equal(h.state.current.outbox[0].state, 'accepted')
-  h.release()
-  await settle()
+  assert.equal(h.calls.filter(([method]) => method === 'agent.submit').length, 1)
   h.dispose()
 })
 

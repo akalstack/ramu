@@ -36,9 +36,7 @@ import { t as translate, useLanguage } from '../i18n'
 import { Button } from '@/components/desktop-button'
 import { reportedStop } from '@ramu/shared/chat/turnResult'
 import { TranscriptList } from './agent/components/TranscriptList'
-import { sendOnce } from '@ramu/shared/chat/messageIds'
-import { SENT_ROW, savedAnchor, sentRowKey, turnRowKey, type TranscriptRow } from './agent/lib/transcriptRows'
-import { useSentRows } from './agent/hooks/useSentRows'
+import { SENT_ROW, sentRowKey, turnRowKey, type TranscriptRow } from './agent/lib/transcriptRows'
 import type { FileContext } from '@ramu/shared/types'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useHandler, useSameFields } from '../lib/steadyProps'
@@ -335,7 +333,6 @@ export const AgentView = memo(function AgentView({
   const root = useRef<HTMLDivElement>(null)
   const savedPosition = savedChat(view.sessionId, host.id)
   const chatKey = `${host.id}:${view.sessionId}`
-  const sentRows = useSentRows(chatKey, submissions, echoes, eventSequences)
   const { scroller, attach, stick, anchor } = useTranscriptScroll({ root, chat: chatKey, saved: savedPosition })
   const scrollToEnd = useRef<(() => void) | null>(null)
   const { reach, everything: reaching, pinned } = useTranscriptReach(scroller)
@@ -1080,8 +1077,6 @@ export const AgentView = memo(function AgentView({
         id: crypto.randomUUID(),
         text: submitted,
         attachments: submittedFiles,
-        afterEvent: sourceEvents.length,
-        queuedIds: queued.map((message) => message.id),
         sentAt: Date.now(),
         state: 'sending',
         payload: {
@@ -1162,37 +1157,22 @@ export const AgentView = memo(function AgentView({
           // Review comments go out with this message, as one request to the agent.
           for (const [at, send] of commentSends(payload.reviews, payload.outgoing, files, payload.context).entries()) {
             const args = [send.reviewId, send.ids, send.note, send.attachments, send.context] as const
-            const older = () => bridge.invokeOnce(`${key}-review-${at}`, host.id, 'reviews.sendComments', ...args)
             // The first of them is the message shown here, so it takes its id.
             await (at
-              ? older()
-              : sendOnce(() => bridge.invokeOnce(key, host.id, 'reviews.sendCommentsOnce', key, ...args), older))
+              ? bridge.invokeOnce(`${key}-review-${at}`, host.id, 'reviews.sendComments', ...args)
+              : bridge.invokeOnce(key, host.id, 'reviews.sendComments', ...args, key))
           }
         } else
-          await sendOnce<unknown>(
-            () =>
-              bridge.invokeOnce(
-                key,
-                host.id,
-                'agent.submitOnce',
-                view.sessionId,
-                key,
-                payload.outgoing,
-                payload.mode,
-                files,
-                payload.context,
-              ),
-            () =>
-              bridge.invokeOnce(
-                `${key}-older`,
-                host.id,
-                'agent.submit',
-                view.sessionId,
-                payload.outgoing,
-                payload.mode,
-                files,
-                payload.context,
-              ),
+          await bridge.invokeOnce(
+            key,
+            host.id,
+            'agent.submit',
+            view.sessionId,
+            payload.outgoing,
+            payload.mode,
+            files,
+            payload.context,
+            key,
           )
         return finish({ state: 'sent', error: undefined })
       } catch (error) {
@@ -1203,12 +1183,7 @@ export const AgentView = memo(function AgentView({
   }
   const retrySubmission = (id: string) => {
     if (viewOnly) return
-    updateSubmission(id, {
-      state: 'sending',
-      error: undefined,
-      afterEvent: sourceEvents.length,
-      queuedIds: queued.map((message) => message.id),
-    })
+    updateSubmission(id, { state: 'sending', error: undefined })
     deliver(id)
   }
   const removeSubmission = (id: string) => {
@@ -1326,8 +1301,7 @@ export const AgentView = memo(function AgentView({
   // Each row draws itself when the list puts it on the page; the list keeps only the rows near the view there.
   const namedTurns = new Set<string>()
   const turnKeys = pageTurns.map((turn) => {
-    const name = turnRowKey(turn, eventSequences)
-    const key = sentRows.get(name) ?? name
+    const key = turnRowKey(turn, eventSequences)
     const unique = namedTurns.has(key) ? `${key}:${turn.key}` : key
     namedTurns.add(unique)
     return unique
@@ -1722,12 +1696,7 @@ export const AgentView = memo(function AgentView({
                                     </div>
                                   )
                                 }
-                                initial={
-                                  savedPosition && {
-                                    ...savedPosition,
-                                    anchor: savedAnchor(transcriptRows, savedPosition.anchor, sentRows),
-                                  }
-                                }
+                                initial={savedPosition}
                                 stick={stick}
                                 anchor={anchor}
                                 everything={finding || reaching}

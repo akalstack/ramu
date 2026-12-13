@@ -66,8 +66,6 @@ it('shows the outgoing message immediately without a Sending label', () => {
         id: 'a',
         text: 'My message',
         attachments: [],
-        afterEvent: 0,
-        queuedIds: [],
         sentAt: 1,
         state: 'sending',
         payload: { outgoing: 'My message', mode: 'queue', context: [], reviews: [] },

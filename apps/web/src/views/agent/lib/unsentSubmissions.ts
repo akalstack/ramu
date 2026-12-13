@@ -17,8 +17,6 @@ const isSubmission = (value: unknown): value is PendingSubmission => {
     typeof item.id === 'string' &&
     typeof item.text === 'string' &&
     Array.isArray(item.attachments) &&
-    Array.isArray(item.queuedIds) &&
-    typeof item.afterEvent === 'number' &&
     typeof item.sentAt === 'number' &&
     !!item.payload &&
     typeof item.payload.outgoing === 'string'

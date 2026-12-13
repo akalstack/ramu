@@ -2,7 +2,6 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { transcript } from '../src/runtime/transcript.ts'
 import { foldTurns } from '../src/runtime/turns.ts'
-import { handOver } from '../src/runtime/sentRow.ts'
 import { summaryAliases, turnTopRow } from '../src/runtime/turnTop.ts'
 
 // Sending from the phone while the agent is idle, keyed as the thread screen keys its list: the message on its way
@@ -13,25 +12,18 @@ const history = [
   { kind: 'text', text: 'answer', at: 1_100 },
   { kind: 'result', isError: false, text: '', costUsd: null, at: 1_200 },
 ]
-const echoed = [...history, { kind: 'user', text: 'next', at: 30_000 }]
+const echoed = [...history, { kind: 'user', text: 'next', messageId: 'out-1', at: 30_000 }]
 
 /** The thread screen's keys, kept from one frame to the next as it keeps them. */
 function screen() {
   const aliases = new Map()
   let shownKeys = []
-  let handedOver = []
   const rowKey = (row) => aliases.get(row.id) ?? row.id
   return ({ events, running, pending = [], turnStart }) => {
     const pageRows = foldTurns(transcript(events), running, false, undefined, [], pending.length > 0)
-    const drawn = new Set(shownKeys)
-    const handover = handOver(
-      handedOver.filter((sent) => !pending.some((item) => item.id === sent.id)),
-      [],
-      pageRows,
-      (id) => aliases.has(id) || drawn.has(id),
-    )
-    for (const [row, sent] of handover.arrived) aliases.set(row, `pending:${sent}`)
-    handedOver = [...handover.waiting, ...pending]
+    // The host's copy of a message is named by the id it was sent under, so it takes over the row it was drawn in.
+    for (const row of pageRows)
+      if (row.kind === 'user' && row.messageId) aliases.set(row.id, `pending:${row.messageId}`)
     for (const [row, key] of summaryAliases(pageRows, shownKeys, rowKey, (id) => aliases.has(id))) aliases.set(row, key)
     const onTheWay = pending.map((item) => ({ kind: 'pending', id: `pending:${item.id}` }))
     const lastSent = [...pageRows, ...onTheWay].findLast((row) => row.kind === 'user' || row.kind === 'pending')
