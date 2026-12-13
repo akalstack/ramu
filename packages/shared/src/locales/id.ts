@@ -11928,4 +11928,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Waiting for the message above': 'Menunggu pesan di atas',
   'The host did not confirm it yet. Ramu sends it again by itself, and the host never takes it twice.':
     'Host belum mengonfirmasinya. Ramu mengirimnya lagi secara otomatis, dan host tidak pernah menerimanya dua kali.',
+  'File contents no longer kept': 'Isi file tidak lagi disimpan',
+  'Ramu keeps the files of recent runs in open threads. This run’s files, line counts and comments are still here, but its diffs can’t be shown or undone.': 'Ramu menyimpan file dari run terbaru di thread yang masih terbuka. File, jumlah baris, dan komentar run ini masih ada, tetapi diff-nya tidak dapat ditampilkan atau dibatalkan.',
+  'Open {0} commit {1}': 'Buka commit {1} di {0}',
+  'Open commit {0}': 'Buka commit {0}',
+  'The commit this run ended on is no longer in the repository.': 'Commit tempat run ini berakhir sudah tidak ada di repositori.',
 }

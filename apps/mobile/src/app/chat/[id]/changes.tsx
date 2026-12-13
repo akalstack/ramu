@@ -475,6 +475,17 @@ export default function Changes() {
         ListHeaderComponent={
           <View style={{ paddingHorizontal: space.l, paddingBottom: space.s, gap: space.s }}>
             {error ? <T tone="bad">{error}</T> : null}
+            {/* The host keeps a run's file contents only for a while; its files and comments stay. */}
+            {review?.contentsRemovedAt ? (
+              <View style={{ gap: space.xs }}>
+                <T weight="600">{say('File contents no longer kept')}</T>
+                <T tone="text2">
+                  {say(
+                    'Ramu keeps the files of recent runs in open threads. This run’s files, line counts and comments are still here, but its diffs can’t be shown or undone.',
+                  )}
+                </T>
+              </View>
+            ) : null}
             {loading ? (
               <View
                 accessibilityRole="progressbar"
@@ -582,7 +593,7 @@ export default function Changes() {
         <Stack.Toolbar placement="bottom">
           <Stack.Toolbar.Button
             tintColor={c.text}
-            disabled={busy || !review}
+            disabled={busy || !review || !!review.contentsRemovedAt}
             accessibilityLabel={say('Undo run')}
             onPress={undo}
           >
@@ -617,7 +628,7 @@ export default function Changes() {
               <GlassButton
                 icon={Undo2}
                 title={say('Undo run')}
-                disabled={busy || !review}
+                disabled={busy || !review || !!review.contentsRemovedAt}
                 onPress={undo}
                 style={{ flex: 1 }}
               />

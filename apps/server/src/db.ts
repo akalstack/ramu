@@ -207,6 +207,15 @@ const MIGRATIONS: Migration[] = [
   // reviews saved so far get theirs in the background after start (`ReviewService.recover`): parsing them all here
   // would hold the first start of a large profile for many seconds.
   (db) => db.exec(CHANGE_REVIEW_SUMMARIES),
+  // When a review's files' contents were dropped, so the retention sweep (`ReviewService.removeOldContents`) finds the
+  // reviews still holding them without reading every saved file. The sweep itself runs in small slices after start:
+  // rewriting a large profile's reviews here would hold the first start. The version also stops an older Ramu, which
+  // would draw a review without contents as every line removed, from opening the profile.
+  (db) => {
+    const columns = db.prepare('PRAGMA table_info(change_reviews)').all() as { name: string }[]
+    if (!columns.some((column) => column.name === 'contents_removed_at'))
+      db.exec('ALTER TABLE change_reviews ADD COLUMN contents_removed_at INTEGER')
+  },
 ]
 
 /**
@@ -362,7 +371,7 @@ ${CHAT_FOLLOW_UPS}
 ${INTERRUPTED_TURNS}
 ${SUBMITTED_REQUESTS}
 
-CREATE TABLE change_reviews (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, session_id TEXT, state TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE TABLE change_reviews (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, session_id TEXT, state TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL, contents_removed_at INTEGER);
 
 ${CHANGE_REVIEW_SUMMARIES}
 
@@ -620,6 +629,10 @@ export function openDb(path: string, migrations: Migration[] = MIGRATIONS): Db {
 
 function openSchema(path: string, migrations: Migration[]): Db {
   const db = new DatabaseSync(path)
+  // Only a file with no pages yet, before WAL writes its header, can take this without a VACUUM; older profiles are
+  // converted once at a stop (`dbCompaction.ts`).
+  if ((db.prepare('PRAGMA page_count').get() as { page_count: number }).page_count === 0)
+    db.exec('PRAGMA auto_vacuum = INCREMENTAL')
   // In WAL a commit then waits for no flush to disk: a power loss can drop the last commits, never corrupt the file.
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = OFF;')
   const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version

@@ -29,7 +29,7 @@ it('creates the 2.0 schema once and reopens it with its data', () => {
   expect(first.prepare("SELECT id FROM projects WHERE id = 'no-project'").get()).toBeDefined()
   first.exec("INSERT INTO projects (id, name, created_at) VALUES ('p', 'Project', 0)")
   first.close()
-  expect(versionOf(path)).toBe(2017)
+  expect(versionOf(path)).toBe(2018)
   const second = openDb(path)
   expect(second.prepare('SELECT COUNT(*) AS n FROM projects').get()).toEqual({ n: 2 })
   expect(second.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 })
@@ -202,7 +202,7 @@ it('drops the main chat’s, the morning brief’s and the abilities’ state wh
   const db = openDb(path)
   expect(db.prepare('SELECT key FROM app_state ORDER BY key').all()).toEqual([{ key: 'model-preferences' }])
   db.close()
-  expect(versionOf(path)).toBe(2017)
+  expect(versionOf(path)).toBe(2018)
 })
 
 it('keeps the built-in connectors and their keys when plugins go, and drops the other plugins’ records', () => {
@@ -274,7 +274,7 @@ it('marks a profile whose large tool output may be kept apart, keeping rows save
   const db = openDb(path)
   expect(db.prepare('SELECT event FROM agent_events').get()).toEqual({ event: whole })
   db.close()
-  expect(versionOf(path)).toBe(2017)
+  expect(versionOf(path)).toBe(2018)
   // An older Ramu, which would show a short form as it is, refuses the profile.
   expect(() => openDb(path, [])).toThrow('written by a newer Ramu')
 })
@@ -309,14 +309,14 @@ it('records who archived a thread on a profile made before that was recorded', (
     archivedBy: null,
   })
   db.close()
-  expect(versionOf(path)).toBe(2017)
+  expect(versionOf(path)).toBe(2018)
 })
 
 it('keeps review summaries apart from file contents, dropping one whose review is rewritten', () => {
   const path = profile()
   const old = openDb(path)
   old.exec(
-    "DROP TABLE change_review_summaries; PRAGMA user_version = 2016; INSERT INTO change_reviews VALUES ('r', 't', 's', 'ready', '{}', 1)",
+    "DROP TABLE change_review_summaries; PRAGMA user_version = 2016; INSERT INTO change_reviews (id, task_id, session_id, state, data, created_at) VALUES ('r', 't', 's', 'ready', '{}', 1)",
   )
   old.close()
   const db = openDb(path)
@@ -330,5 +330,27 @@ it('keeps review summaries apart from file contents, dropping one whose review i
   db.exec("INSERT INTO change_review_summaries VALUES ('r', '{}'); DELETE FROM change_reviews WHERE id = 'r'")
   expect(db.prepare('SELECT COUNT(*) AS count FROM change_review_summaries').get()).toEqual({ count: 0 })
   db.close()
-  expect(versionOf(path)).toBe(2017)
+  expect(versionOf(path)).toBe(2018)
+})
+
+it('adds when a review lost its contents to an older profile, keeping its reviews', () => {
+  const path = profile()
+  const old = openDb(path)
+  old.exec(
+    "ALTER TABLE change_reviews DROP COLUMN contents_removed_at; PRAGMA user_version = 2017; INSERT INTO change_reviews VALUES ('r', 't', 's', 'ready', '{}', 1)",
+  )
+  old.close()
+  const db = openDb(path)
+  expect(db.prepare('SELECT id, contents_removed_at AS removed FROM change_reviews').get()).toEqual({
+    id: 'r',
+    removed: null,
+  })
+  db.close()
+  expect(versionOf(path)).toBe(2018)
+})
+
+it('makes new profiles return free space in steps', () => {
+  const db = openDb(profile())
+  expect(db.prepare('PRAGMA auto_vacuum').get()).toEqual({ auto_vacuum: 2 })
+  db.close()
 })
