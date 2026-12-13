@@ -19,7 +19,7 @@ import { PROOF_HEADER, deviceProver } from './deviceProver'
 export { closeHostSockets, forgetHostSocket, hostSocket, listenToHost } from './hostSocket'
 export type { HostListener } from './hostSocket'
 import { randomUUID } from 'node:crypto'
-export { isNamedPipe, runtimeSocket } from './localSocket'
+export { foreignSocket, isNamedPipe, runtimeSocket } from './localSocket'
 import {
   AUTH_SCHEME,
   PAIR_PATH,
