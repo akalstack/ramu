@@ -108,7 +108,7 @@ import { ContinueOnHostSheet } from '../../../components/ContinueOnHost'
 import { CheckpointNotice } from '../../../components/ContinueFromCheckpoint'
 import type { Chat, TranscriptItem } from '../../../runtime/types'
 import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
-import { followUpLabel } from '@ramu/shared/chat/followUps'
+import { firstSentenceTitle } from '@ramu/shared/chat/followUps'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { StartThreadSheet } from '../../../components/StartThreadSheet'
 import type { AgentSettings, QueuedMessage } from '@ramu/shared/types'
@@ -1417,7 +1417,7 @@ function ChatView({
         chat.sessionId,
         {
           projectId,
-          title: followUpLabel({ note: text }),
+          title: firstSentenceTitle(text),
           prompt: `The person picked this reply in their chat with Ramu and started this thread to work on it:\n\n${text}`,
         },
         chat.settings,
