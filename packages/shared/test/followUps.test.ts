@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { firstSentenceTitle, followUpLabel, followUpSheet, shortFollowUpLabel } from '../src/chat/followUps'
+import {
+  firstSentenceTitle,
+  followUpLabel,
+  followUpSheet,
+  followUpThreadState,
+  shortFollowUpLabel,
+  weakLabel,
+} from '../src/chat/followUps'
 
 const waiting = (id: string, threadIds: string[], createdAt: number, extra: object = {}) => ({
   id,
@@ -81,5 +88,39 @@ describe('followUpSheet', () => {
     )
     expect(open).toEqual([])
     expect(done.map((entry) => entry.label)).toEqual(['Push', 'Verify'])
+  })
+})
+
+describe('labels that only name the threads', () => {
+  it('gives way to one made from the note when the label restates a thread or says it reported', () => {
+    const note = 'Once it reports, land and verify on main.'
+    expect(followUpLabel({ label: 'Account/Providers thread reported', note })).toBe('Land and verify on main')
+    expect(followUpLabel({ label: 'Fix login', note }, ['Fix login'])).toBe('Land and verify on main')
+    expect(followUpLabel({ label: 'Waiting for Fix login', note })).toBe('Land and verify on main')
+    expect(followUpLabel({ label: 'Land test fix', note }, ['Fix login'])).toBe('Land test fix')
+  })
+  it('keeps an action label even when it mentions a thread', () => {
+    expect(weakLabel('Deliver Fix login', ['Fix login'])).toBe(false)
+    expect(weakLabel('fix login threads', ['Fix login'])).toBe(true)
+  })
+})
+
+describe('the sheet’s order and each thread’s state', () => {
+  it('lists first the follow-ups closest to firing, then in the order they were left', () => {
+    const { open } = followUpSheet([
+      waiting('a', ['t1', 't2', 't3'], 1, { label: 'All three' }),
+      waiting('b', ['t1', 't2'], 2, { label: 'Two left', reported: [] }),
+      waiting('c', ['t4', 't5'], 3, { label: 'One left', reported: ['t4'] }),
+    ])
+    expect(open.map((entry) => entry.label)).toEqual(['One left', 'Two left', 'All three'])
+  })
+  it('says whether a thread works, waits its turn or reported', () => {
+    expect(followUpThreadState({ id: 't', reported: true }, { status: 'running' })).toBe('reported')
+    expect(followUpThreadState({ id: 't', reported: false }, { status: 'running' })).toBe('working')
+    expect(
+      followUpThreadState({ id: 't', reported: false }, { status: 'running', hold: { kind: 'room', host: 'mac' } }),
+    ).toBe('waiting')
+    expect(followUpThreadState({ id: 't', reported: false }, { status: 'idle' })).toBe('waiting')
+    expect(followUpThreadState({ id: 't', reported: false })).toBe('waiting')
   })
 })

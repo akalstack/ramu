@@ -86,7 +86,23 @@ export class FollowUps {
       .prepare(
         'INSERT OR REPLACE INTO chat_follow_ups_done (id, task_id, label, thread_ids, created_at, fired_at) VALUES (?, ?, ?, ?, ?, ?)',
       )
-      .run(followUp.id, taskId, followUpLabel(followUp), JSON.stringify(followUp.threadIds), followUp.createdAt, now)
+      .run(
+        followUp.id,
+        taskId,
+        followUpLabel(followUp, this.titles(followUp.threadIds)),
+        JSON.stringify(followUp.threadIds),
+        followUp.createdAt,
+        now,
+      )
+  }
+
+  /** The titles of the threads a follow-up waits on, so its kept label never only restates one. */
+  private titles(threadIds: readonly string[]): string[] {
+    if (!threadIds.length) return []
+    const rows = this.db
+      .prepare(`SELECT title FROM tasks WHERE id IN (${threadIds.map(() => '?').join(', ')})`)
+      .all(...threadIds) as { title: string }[]
+    return rows.map((row) => row.title)
   }
 
   /**

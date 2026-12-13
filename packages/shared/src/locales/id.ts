@@ -3716,6 +3716,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Everything allowed': 'Semua diizinkan',
   Denied: 'Ditolak',
   Answered: 'Dijawab',
+  'Done ({0})': 'Selesai ({0})',
+  'Cancel “{0}”?': 'Batalkan “{0}”?',
+  'The thread won’t be woken when these threads report. Their reports still arrive.':
+    'Thread ini tidak akan dibangunkan saat thread-thread ini melapor. Laporannya tetap masuk.',
   '{0} asks': '{0} bertanya',
   'No longer waiting': 'Tidak menunggu lagi',
   Cancelled: 'Dibatalkan',

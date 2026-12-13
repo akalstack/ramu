@@ -1,4 +1,4 @@
-import type { ChatFollowUp, FiredFollowUp } from '../types/workspace'
+import type { ChatFollowUp, FiredFollowUp, TaskStatus, ThreadHold } from '../types/workspace'
 
 /** The longest label shown for a follow-up; a longer one, or a sentence standing in for one, is cut at a word. */
 export const FOLLOW_UP_LABEL_MAX = 80
@@ -43,9 +43,30 @@ const DANGLING = new Set([
  * What the person reads for a follow-up: the label its agent gave it, or, for one without, a few words made from the
  * note the agent wrote for itself (`shortFollowUpLabel`), never the note itself.
  */
-export function followUpLabel(followUp: Pick<ChatFollowUp, 'label' | 'note'>): string {
+export function followUpLabel(followUp: Pick<ChatFollowUp, 'label' | 'note'>, titles: readonly string[] = []): string {
   const label = followUp.label?.trim()
-  return label ? clip(label) : shortFollowUpLabel(followUp.note)
+  return label && !weakLabel(label, titles) ? clip(label) : shortFollowUpLabel(followUp.note)
+}
+
+const flat = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+
+/**
+ * Whether a label says only which threads it waits on, not what happens then: one that restates a thread's title, or
+ * says that a thread reported or is waited for. The person already sees the threads on their chips.
+ */
+export function weakLabel(label: string, titles: readonly string[] = []): boolean {
+  const text = flat(label)
+  if (!text) return true
+  if (/\b(?:reported|reports? (?:is|are) in|has reported|have reported)$/.test(text)) return true
+  if (/^(?:waiting|wait) (?:for|on)\b/.test(text)) return true
+  return titles.some((title) => {
+    const name = flat(title)
+    return !!name && (text === name || text.replace(/\s*threads?$/, '') === name)
+  })
 }
 
 /**
@@ -96,6 +117,17 @@ export interface FollowUpThread {
   reported: boolean
 }
 
+/** Where a thread a follow-up waits on stands: at work, waiting its turn (for room, the person or a start), or reported. */
+export type FollowUpThreadState = 'working' | 'waiting' | 'reported'
+
+export function followUpThreadState(
+  thread: FollowUpThread,
+  task?: { status?: TaskStatus; hold?: ThreadHold | null },
+): FollowUpThreadState {
+  if (thread.reported) return 'reported'
+  return task?.status === 'running' && !task.hold ? 'working' : 'waiting'
+}
+
 /** A follow-up still waiting: its short label, the agent's note and each thread it waits on with where it stands. */
 export interface OpenFollowUp {
   id: string
@@ -111,17 +143,24 @@ export interface DoneFollowUp {
   firedAt: number
 }
 
-/** The Follow-ups sheet: the ones still waiting in the order the agent left them, then the ones that fired, newest first. */
+/**
+ * The Follow-ups sheet: the ones still waiting in the order they will fire (fewest threads left to report first, then
+ * the order the agent left them), then the ones that fired, newest first. `titleOf` names a thread, so a label that only
+ * restates one gives way to one made from the note.
+ */
 export function followUpSheet(
   waiting: readonly ChatFollowUp[],
   fired: readonly FiredFollowUp[] = [],
+  titleOf: (threadId: string) => string | undefined = () => undefined,
 ): { open: OpenFollowUp[]; done: DoneFollowUp[] } {
+  const left = (followUp: ChatFollowUp) => followUp.threadIds.filter((id) => !followUp.reported.includes(id)).length
+  const titles = (ids: readonly string[]) => ids.flatMap((id) => titleOf(id) ?? [])
   return {
     open: [...waiting]
-      .sort((a, b) => a.createdAt - b.createdAt)
+      .sort((a, b) => left(a) - left(b) || a.createdAt - b.createdAt)
       .map((followUp) => ({
         id: followUp.id,
-        label: followUpLabel(followUp),
+        label: followUpLabel(followUp, titles(followUp.threadIds)),
         note: followUp.note,
         threads: followUp.threadIds.map((id) => ({ id, reported: followUp.reported.includes(id) })),
       })),
