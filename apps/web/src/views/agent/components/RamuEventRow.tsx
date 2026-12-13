@@ -3,6 +3,8 @@ import { BellRing, CalendarClock, ChevronDown, ChevronRight } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import type { MessageOrigin } from '@ramu/shared/types'
 import { messageSender, senderLabel } from '@ramu/shared/chat/messageSender'
+import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
+import { useAllRamuMessages } from '../../../chat/ramuMessagesDisplay'
 import { t, useLanguage } from '../../../i18n'
 import { MarkdownText } from '../../../chat/MarkdownText'
 import { IncomingMessage, isLongMessage } from '../../../chat/IncomingMessage'
@@ -10,12 +12,14 @@ import { CardTime } from '../../../chat/TranscriptCard'
 
 /**
  * A message Ramu sent the thread by itself (a check failed, a review came, a conflict to fix while landing). A routine's
- * words are what the person wrote for it, so they show as an incoming message, clamped when long. Anything else is one
- * quiet system line, like the compaction divider: what happened, said to the person, with the instructions the agent
- * read behind Details, since they are written for the agent.
+ * words are what the person wrote for it, so they show as an incoming message, clamped when long. A message whose news
+ * the person sees elsewhere (the Deliver card, a command's row) is left out unless they chose Show Ramu's messages in
+ * the thread's menu. Anything else is one quiet system line, like the compaction divider: what happened, said to the
+ * person, with the instructions the agent read behind Details, since they are written for the agent.
  */
 export function RamuEventRow({ from, at }: { from: Extract<MessageOrigin, { kind: 'ramu' }>; at?: number }) {
   useLanguage()
+  const all = useAllRamuMessages()
   const sender = messageSender(from)
   const label = senderLabel(sender as Exclude<typeof sender, { kind: 'person' }>, t)
   const detail = from.detail ?? ''
@@ -24,6 +28,8 @@ export function RamuEventRow({ from, at }: { from: Extract<MessageOrigin, { kind
       {detail}
     </MarkdownText>
   ) : undefined
+  // Written for the agent: only news the person sees nowhere else shows, unless they asked for all of Ramu's messages.
+  if (!ramuMessageShown(from, all)) return null
   if (sender.kind === 'routine')
     return (
       <IncomingMessage

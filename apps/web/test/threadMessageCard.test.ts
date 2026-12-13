@@ -285,6 +285,8 @@ it('draws every sender the person is not as the same incoming message, with its 
     'Log…',
   )
   ui.open = false
+  // News the Deliver card already shows is left out.
+  expect(ramu({ kind: 'ramu', title: 'Merging main conflicts', detail: 'Merge main yourself…' })).toBe('')
   // With nothing behind it, there is no Details to open.
   expect(ramu({ kind: 'ramu', title: 'Pull request {0} was merged', values: { '0': '#4' } })).not.toContain('Details')
 

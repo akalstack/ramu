@@ -25,6 +25,7 @@ import { Menu } from '../../../Menu'
 import { SessionChangesButton } from '../../../Changes'
 import { SessionCheckpointButton } from '../../../chat/SessionCheckpoint'
 import { setToolCallDisplay, useToolCallDisplay } from '../../../chat/toolCallDisplay'
+import { setAllRamuMessages, useAllRamuMessages } from '../../../chat/ramuMessagesDisplay'
 import { ThreadFollowersChip, ThreadOriginChip } from './StartedThreads'
 import { ThreadCostLine } from '../../../settings/Usage'
 import type { ThreadCost } from '@ramu/shared/usageCost'
@@ -134,6 +135,7 @@ export function AgentHeader({
   useLanguage()
   const [row, compact] = useCompactHeader()
   const toolCalls = useToolCallDisplay()
+  const ramuMessages = useAllRamuMessages()
   const host = useHost()
   const reportBack = useReportBackMenu(taskId)
   const computers = useComputers()
@@ -331,6 +333,20 @@ export function AgentHeader({
                 </>
               ),
             onSelect: () => setToolCallDisplay(toolCalls === 'shown' ? 'hidden' : 'shown'),
+          },
+          // Ramu's messages to the agent are written for it; the ones whose news shows elsewhere stay out unless asked.
+          {
+            key: 'ramu-messages',
+            label: ramuMessages ? (
+              <>
+                <EyeOff size={13} /> {translate('Hide Ramu’s messages')}
+              </>
+            ) : (
+              <>
+                <Eye size={13} /> {translate('Show Ramu’s messages')}
+              </>
+            ),
+            onSelect: () => setAllRamuMessages(!ramuMessages),
           },
           ...moved,
           ...reportBack.entries,
