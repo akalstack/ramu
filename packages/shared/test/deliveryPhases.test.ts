@@ -182,7 +182,10 @@ describe('landedSummary', () => {
   it('has nothing to collapse to before landing or once reverted', () => {
     expect(landedSummary(delivered.slice(0, 8))).toBeNull()
     expect(
-      landedSummary([...delivered, { step: 'reverted', branch: 'main', commit: 'ffff000', at: 400_000 }]),
+      landedSummary([
+        ...delivered,
+        { step: 'reverted', branch: 'main', commit: 'ffff000', pushed: false, at: 400_000 },
+      ]),
     ).toBeNull()
   })
 })

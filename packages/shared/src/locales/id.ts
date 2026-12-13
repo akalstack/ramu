@@ -1,6 +1,8 @@
 // Friendly Indonesian copy. Keep English technical terms when an Indonesian equivalent feels uncommon or forced.
 // English source copy is the key and the fallback for new strings.
 export const indonesian: Readonly<Record<string, string>> = {
+  'against {0} at {1}': 'terhadap {0} di {1}',
+  '1 conflict': '1 konflik',
   'Quick check': 'Pemeriksaan cepat',
   'Quick check failed': 'Pemeriksaan cepat gagal',
   '{0}': '{0}',
