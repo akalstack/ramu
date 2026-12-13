@@ -8961,6 +8961,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Threads, routines and your paired devices keep working after you close Ramu.':
     'Thread, rutinitas, dan perangkat yang dipasangkan tetap bekerja setelah kamu menutup Ramu.',
   'Restart the background service?': 'Mulai ulang layanan latar belakang?',
+  'It runs an older version of Ramu that this app cannot use. Restarting moves it to this version; running agents stop, and unfinished threads resume if restart recovery is enabled.':
+    'Layanan ini menjalankan versi Ramu lama yang tidak bisa dipakai aplikasi ini. Memulai ulang memindahkannya ke versi ini; agen yang berjalan berhenti, dan thread yang belum selesai dilanjutkan jika pemulihan setelah restart diaktifkan.',
+  Quit: 'Keluar',
   'Turn on Keep running when Ramu closes first.': 'Nyalakan Tetap berjalan saat Ramu ditutup terlebih dahulu.',
   'Stay reachable after a restart': 'Tetap terjangkau setelah restart',
   'Start Ramu’s background service when you sign in, and keep this host awake while plugged in, so your devices reach it after a restart.':

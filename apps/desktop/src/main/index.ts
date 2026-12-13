@@ -53,6 +53,8 @@ import { DesktopUpdater } from './desktopUpdater'
 import { whileStarting } from './startupWindow'
 import { serviceIsIdle } from './serviceIdle'
 import { ServiceRestart } from './serviceRestart'
+import { ServiceWatch } from './serviceWatch'
+import { AppDialogs } from './appDialogs'
 import { installsAtLaunch, mayInstallUnattended } from './unattendedUpdate'
 import { rememberBounds, savedBounds } from './windowBounds'
 import { runtimeBuild } from '@ramu/server/build'
@@ -122,6 +124,7 @@ import { ComputerRegistry, LOCAL } from './computers'
 import { BrowserImporter, IMPORT_SOURCE_IDS, type ImportSourceId } from './browserImport'
 import {
   ensureRuntime,
+  stopAnyRuntime,
   waitForRuntimeExit,
   loginService,
   loginBlocked,
@@ -177,6 +180,26 @@ function relaunch() {
   else app.relaunch(process.env.APPIMAGE ? { execPath: process.env.APPIMAGE } : undefined)
   app.quit()
 }
+
+const dialogs = new AppDialogs()
+/** A message box on `window`, or on its own before any window exists; closed with its cancel answer as the app quits. */
+const ask = (window: BrowserWindow | null, options: Electron.MessageBoxOptions) =>
+  dialogs.show(
+    (withSignal: Electron.MessageBoxOptions) =>
+      window ? dialog.showMessageBox(window, withSignal) : dialog.showMessageBox(withSignal),
+    options,
+    { response: options.cancelId ?? 0, checkboxChecked: false },
+  )
+// The first listener: whatever asks the app to quit (the menu, the Dock, AppleScript, SIGTERM) is not held behind a
+// question still waiting for an answer.
+app.on('before-quit', () => dialogs.closeAll())
+// SIGTERM (`kill`, a script, the system shutting down) quits as the menu does: windows close, cleanup runs and, with
+// Keep running off, the service stops first. One that still has not quit in a while exits outright.
+process.on('SIGTERM', () => {
+  dialogs.closeAll()
+  app.quit()
+  setTimeout(() => app.exit(0), 20_000).unref()
+})
 
 const MAX_FOLLOWED_THREADS = 64
 /** How often a service left on an older build after an update is checked for nothing running, to restart it. */
@@ -313,10 +336,24 @@ async function main() {
   // The "Starting Ramu" window opens on the saved appearance and theme too. Read once here; the main window's own copy
   // of the device state owns writes.
   const loaderBackground = savedWindowColor(new DeviceState(join(userData, 'device-state.json')).snapshot())
+  // A service from an older release that turns this app away is moved onto this one when the person agrees.
+  const replaceOutdated = async () =>
+    (
+      await ask(null, {
+        type: 'question',
+        message: t('Restart the background service?'),
+        detail: t(
+          'It runs an older version of Ramu that this app cannot use. Restarting moves it to this version; running agents stop, and unfinished threads resume if restart recovery is enabled.',
+        ),
+        buttons: [t('Restart now'), t('Quit')],
+        defaultId: 0,
+        cancelId: 1,
+      })
+    ).response === 0
   const runtime =
     e2eHeadless || launchedForPairing
       ? await ensureRuntime(userData, daemonPath)
-      : await whileStarting(() => ensureRuntime(userData, daemonPath), {
+      : await whileStarting(() => ensureRuntime(userData, daemonPath, process.execPath, 120_000, replaceOutdated), {
           title: t('Starting Ramu…'),
           detail: t('The first start after installing or updating can take up to a minute.'),
           background: loaderBackground,
@@ -329,21 +366,41 @@ async function main() {
   // Windows hear a restart the app asked for as one, not as the service going offline; the stream is wired below.
   let deliverLocalConnection: (payload: PushEvents['background:connection']) => void = () => {}
   const serviceRestart = new ServiceRestart((payload) => deliverLocalConnection(payload))
-  /** Stops the service and starts it again from the daemon on disk, keeping login startup as it was. */
+  /** One start at a time, whether the watch, Settings or a restart asked for it. */
+  let starting: Promise<string> | null = null
+  const startRuntime = () => (starting ??= ensureRuntime(userData, daemonPath).finally(() => (starting = null)))
+  // While the window is open the service is started again whenever it stops, unless the person stopped it.
+  const serviceWatch = new ServiceWatch({
+    start: startRuntime,
+    stoppedOnPurpose: () => existsSync(join(userData, 'background.stopped')),
+    onError: (error) => console.warn('[ramu] could not start the background service again', error),
+  })
+  app.on('before-quit', () => {
+    serviceWatch.hold()
+  })
+  /**
+   * Stops the service, whichever release it runs and even when it turns this app away, then starts the bundled one,
+   * keeping login startup as it was. Returns the versions it moved between.
+   */
   const restartRuntime = async () => {
     const startup = loginEnabled(userData)
     serviceRestart.begin()
+    const release = serviceWatch.hold()
     try {
       // Unload the old supervisor so it cannot race the replacement back into existence.
       if (startup) {
         loginService(userData, daemonPath, false)
         unloadLoginService(userData)
       }
-      await runtimeInvoke(runtime, 'background.restart').catch(() => {})
-      await waitForRuntimeExit(runtime)
-      await ensureRuntime(userData, daemonPath)
+      const before = await stopAnyRuntime(userData, runtime)
+      await startRuntime()
       if (startup) loginService(userData, daemonPath, true)
+      const after = await runtimeInvoke(runtime, 'background.status').catch(() => null)
+      const moved = { from: before?.version ?? null, to: after?.version ?? null }
+      console.info(`[ramu] background service restarted: ${moved.from ?? 'not running'} -> ${moved.to ?? 'unknown'}`)
+      return moved
     } finally {
+      release()
       serviceRestart.end()
     }
   }
@@ -1335,8 +1392,10 @@ async function main() {
       if (channel === 'browser:operation') return onBrowserOperation(raw as BrowserBridgeRequest)
       if (channel === 'host:request') return onHostRequest(raw as { requestId: string; method: string; path?: string })
       const message = pushMessage(channel, raw)
-      if (message?.channel === 'background:connection') serviceRestart.observe(message.payload)
-      else if (message) onLocalEvent(...([message.channel, message.payload] as PushArgs))
+      if (message?.channel === 'background:connection') {
+        serviceWatch.observe(message.payload.connected)
+        serviceRestart.observe(message.payload)
+      } else if (message) onLocalEvent(...([message.channel, message.payload] as PushArgs))
     },
     runtimeNetwork,
     { localClientId: browserClientId },
@@ -1570,7 +1629,7 @@ async function main() {
                 ])
             },
             async confirm({ name, deleteProfile, tabs }) {
-              const result = await dialog.showMessageBox(win, {
+              const result = await ask(win, {
                 type: 'warning',
                 message: t(deleteProfile ? 'Delete browser profile {0}?' : 'Clear website data for {0}?', { 0: name }),
                 detail: t(
@@ -1920,7 +1979,7 @@ async function main() {
     )
       throw new Error(t('Not available while connected to another host'))
     if (method === 'background.start') {
-      await ensureRuntime(userData, daemonPath)
+      await startRuntime()
       return
     }
     if (method === 'background.login') {
@@ -1939,7 +1998,7 @@ async function main() {
       const then = args[0] === 'reload' ? 'reload' : 'keep'
       // Asked only when the restart would stop something; an idle service just restarts.
       if (!(await serviceIdle())) {
-        const choice = await dialog.showMessageBox(win, {
+        const choice = await ask(win, {
           type: 'question',
           message: t('Restart the background service?'),
           detail: t('Stops running agents. Unfinished threads resume if restart recovery is enabled.'),
@@ -1975,7 +2034,7 @@ async function main() {
     // Another host's service restarts itself; the person confirmed on this device first.
     if (method === 'background.restart' && remote) return await runtimeInvoke(target, method)
     if (method === 'background.restart') {
-      const choice = await dialog.showMessageBox(win, {
+      const choice = await ask(win, {
         type: 'question',
         message: t('Restart Ramu and the background service?'),
         detail: t('Stops running agents. Unfinished threads resume if restart recovery is enabled.'),
@@ -2008,7 +2067,7 @@ async function main() {
         return
       }
       const idle = !remote && (await serviceIdle())
-      const choice = await dialog.showMessageBox(win, {
+      const choice = await ask(win, {
         type: 'question',
         message: t('Restart Ramu to finish updating?'),
         detail: idle

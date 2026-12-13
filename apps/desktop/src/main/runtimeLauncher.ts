@@ -1,37 +1,44 @@
 // Starts, pins and supervises the workspace server that ships inside the desktop app.
-import { spawn, execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, openSync, closeSync, unlinkSync, writeFileSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, unlinkSync, writeFileSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { runtimeVersion, startFailurePath } from '@ramu/server/build'
 import { pinnedRuntime } from '@ramu/server/pinnedRuntime'
+import { findRunningService, launchService, stopRunningService } from '@ramu/server/runningService'
 import { runtimeInvoke, runtimeSocket, forgetHostSocket } from '@ramu/client-runtime'
 import { installedLauncher, loginCommand, setWindowsLogin, windowsLogin } from './windowsLogin'
 
 export { pinnedRuntime }
+/**
+ * Makes sure this profile's service is running and answering, starting the bundled one when none is. A healthy service
+ * is never replaced here, because it may own running chats; a version mismatch is shown to the person instead. A
+ * service from an older release that turns this app away is replaced only when `replaceOutdated` agrees.
+ */
 export async function ensureRuntime(
   userData: string,
   daemonPath: string,
   executable = process.execPath,
   startTimeoutMs = 120_000,
+  replaceOutdated: () => Promise<boolean> = async () => false,
 ): Promise<string> {
   mkdirSync(userData, { recursive: true })
   const socketPath = runtimeSocket(userData)
   try {
     const status = await runtimeInvoke(socketPath, 'background.status')
-    // A version mismatch is shown to the user. App launch/restart never replaces
-    // a healthy service, because it may own running chats.
     if (status?.running) return socketPath
   } catch (error) {
     if ((error as { status?: number }).status === 426) {
       forgetHostSocket({ kind: 'socket', path: socketPath })
-      throw new Error(
-        'The background service needs to restart before Ramu can open. Restart the service and try again. Running agents have been left untouched.',
-        { cause: error },
-      )
-    }
-    if (!['ECONNREFUSED', 'ENOENT'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error
+      const outdated = (await replaceOutdated()) ? await findRunningService(userData, socketPath) : null
+      if (!outdated)
+        throw new Error(
+          'The background service needs to restart before Ramu can open. Restart the service and try again. Running agents have been left untouched.',
+          { cause: error },
+        )
+      await stopRunningService(userData, outdated, 'restart')
+    } else if (!['ECONNREFUSED', 'ENOENT'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error
   }
   try {
     unlinkSync(join(userData, 'background.stopped'))
@@ -42,31 +49,20 @@ export async function ensureRuntime(
   try {
     unlinkSync(startFailurePath(userData))
   } catch {}
-  const log = openSync(join(userData, 'background.log'), 'a', 0o600)
   const pinned = pinnedRuntime(userData, daemonPath, executable)
-  const child = spawn(pinned.executable, [pinned.daemonPath], {
-    detached: true,
-    windowsHide: true,
-    stdio: ['ignore', log, log],
-    env: {
-      ...process.env,
-      ELECTRON_RUN_AS_NODE: '1',
-      RAMU_APP_VERSION: runtimeVersion(daemonPath),
-      RAMU_USER_DATA: userData,
-      RAMU_SOCKET: socketPath,
-      ...desktopApp(),
-    },
+  const exited = launchService({
+    executable: pinned.executable,
+    daemonPath: pinned.daemonPath,
+    userData,
+    socketPath,
+    appVersion: runtimeVersion(daemonPath),
+    env: desktopApp(),
   })
-  let exited = false
-  child.on('error', () => (exited = true))
-  child.on('exit', () => (exited = true))
-  child.unref()
-  closeSync(log)
   // A new copy's first start can take most of a minute on an Intel Mac while macOS checks the whole bundle, so wait as
   // long as the service is alive. One more try after it exits covers a copy that found another service already running.
   const deadline = Date.now() + startTimeoutMs
   for (let last = false; !last;) {
-    last = exited || Date.now() > deadline
+    last = exited() || Date.now() > deadline
     await new Promise((resolve) => setTimeout(resolve, 100))
     try {
       await runtimeInvoke(socketPath, 'background.status')
@@ -76,6 +72,21 @@ export async function ensureRuntime(
   throw new Error(
     startFailure(userData) ?? `Background service could not start. See ${join(userData, 'background.log')}`,
   )
+}
+
+/**
+ * Stops whatever service runs on this profile, whichever release started it, and waits for it to exit. Returns the
+ * version it ran, or null when none was running.
+ */
+export async function stopAnyRuntime(userData: string, socketPath: string): Promise<{ version: string | null } | null> {
+  const running = await findRunningService(userData, socketPath)
+  if (!running) return null
+  try {
+    await stopRunningService(userData, running, 'restart')
+  } finally {
+    forgetHostSocket({ kind: 'socket', path: socketPath })
+  }
+  return { version: running.version }
 }
 
 /** The reason the service gave for not opening its profile (a 1.x profile too old to convert, say), if it gave one. */

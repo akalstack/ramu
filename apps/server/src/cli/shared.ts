@@ -3,6 +3,7 @@ import { runtimeInvoke, type RuntimeResult } from '@ramu/client-runtime'
 import type { ArgsDef, CommandDef } from 'citty'
 import { loadConfig } from '../config'
 import { developmentCheckout } from '../ramuDaemons'
+import { resolveServiceSocket } from '../background/runningService'
 
 type CliConfig = ReturnType<typeof loadConfig>
 
@@ -158,7 +159,12 @@ let loaded: CliConfig | undefined
 export function config(): CliConfig {
   if (!loaded)
     try {
-      loaded = loadConfig(process.env, developmentCheckout(process.argv[1] ?? '') !== null)
+      const profile = loadConfig(process.env, developmentCheckout(process.argv[1] ?? '') !== null)
+      // The socket follows TMPDIR, which differs between the app that started the service and this shell; unless
+      // RAMU_SOCKET names one, the command finds the running service where it really listens.
+      loaded = process.env.RAMU_SOCKET
+        ? profile
+        : { ...profile, socketPath: resolveServiceSocket(profile.userData, profile.socketPath) }
     } catch (error) {
       fail((error as Error).message)
     }
