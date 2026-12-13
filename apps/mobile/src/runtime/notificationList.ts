@@ -3,15 +3,17 @@
 import { noticeAction, type NeedsYouNotice } from '@ramu/shared/chat/notices'
 import { DEFAULT_NOTIFICATION_PREFERENCES, needsYouNoticeKind, type NoticeKind } from '@ramu/shared/chat/noticeRouting'
 import { pullRequestLinkKey } from '@ramu/shared/browserLinks'
+import { providerName } from '@ramu/shared/providers/providers'
 import { routineReminder } from '@ramu/shared/reminders'
 import type { AppPreferences, RepositoryPullRequests } from '@ramu/shared/types'
 
 type Say = (text: string, values?: Record<string, string | number>) => string
 
-/** What a notice opens: its pull request, Usage, its artifact, its thread, or the routine a reminder came from. */
+/** What a notice opens: its pull request, Usage, Models settings, its artifact, its thread, or the routine a reminder came from. */
 export type NoticeTarget =
   | { kind: 'pull-request'; url: string }
   | { kind: 'usage' }
+  | { kind: 'models' }
   | { kind: 'artifact'; artifactId: string }
   | { kind: 'thread'; taskId: string }
   | { kind: 'routine'; routineId: string }
@@ -19,6 +21,7 @@ export type NoticeTarget =
 export function noticeTarget(notice: NeedsYouNotice): NoticeTarget | null {
   if (!notice.taskId && notice.url) return { kind: 'pull-request', url: notice.url }
   if (notice.kind === 'usage') return { kind: 'usage' }
+  if (notice.kind === 'model') return { kind: 'models' }
   if (notice.kind === 'artifact' && notice.artifactId) return { kind: 'artifact', artifactId: notice.artifactId }
   if (notice.taskId) return { kind: 'thread', taskId: notice.taskId }
   return notice.kind === 'reminder' && notice.routineId ? { kind: 'routine', routineId: notice.routineId } : null
@@ -32,7 +35,7 @@ export interface NotificationRow {
   title: string
   /** The second line, or empty when the title says it all. */
   detail: string
-  mark: 'question' | 'reminder' | 'error' | 'success' | 'info'
+  mark: 'question' | 'reminder' | 'model' | 'error' | 'success' | 'info'
   target: NoticeTarget | null
   /** What opening it is called, as an English copy key. */
   openLabel: string
@@ -53,10 +56,20 @@ function row(host: string, notice: NeedsYouNotice, say: Say): NotificationRow {
     key: `${host}:${notice.id}`,
     host,
     notice,
-    title: !pullRequest
-      ? notice.title
-      : say(notice.kind === 'check' ? 'Checks failed: {0}' : 'Review requested: {0}', { 0: notice.title }),
-    detail: pullRequest || notice.body === notice.title ? '' : notice.body,
+    title:
+      notice.kind === 'model'
+        ? say('New model: {0}', { 0: notice.title })
+        : !pullRequest
+          ? notice.title
+          : say(notice.kind === 'check' ? 'Checks failed: {0}' : 'Review requested: {0}', { 0: notice.title }),
+    detail:
+      notice.kind === 'model'
+        ? notice.provider
+          ? say('{0} offers it now. It is tagged New in the model list.', { 0: providerName(notice.provider) })
+          : notice.body
+        : pullRequest || notice.body === notice.title
+          ? ''
+          : notice.body,
     mark:
       notice.kind === 'failed' || notice.kind === 'check' || notice.kind === 'incident'
         ? 'error'
@@ -66,16 +79,20 @@ function row(host: string, notice: NeedsYouNotice, say: Say): NotificationRow {
             ? 'question'
             : notice.kind === 'reminder'
               ? 'reminder'
-              : 'info',
+              : notice.kind === 'model'
+                ? 'model'
+                : 'info',
     target,
     openLabel:
       action === 'usage'
         ? 'Open Usage'
-        : pullRequest
-          ? 'Open pull request'
-          : notice.kind === 'reminder' || notice.kind === 'artifact'
-            ? 'Open'
-            : 'Open thread',
+        : notice.kind === 'model'
+          ? 'Open Models'
+          : pullRequest
+            ? 'Open pull request'
+            : notice.kind === 'reminder' || notice.kind === 'artifact'
+              ? 'Open'
+              : 'Open thread',
     fix: action === 'fix',
     reminder,
     mutes: reminder ? null : needsYouNoticeKind(notice.kind),

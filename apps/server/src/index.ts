@@ -1660,6 +1660,7 @@ const notices = new NeedsYouNotices(
       if (id.startsWith('agent:')) routines.openedSession(id.slice('agent:'.length))
       else if (id.startsWith('reminder:')) routines.opened(id.slice('reminder:'.length))
     }
+    agents.modelNews?.dismissIds(ids)
   },
   (taskId) => mobilePush.forgetTask(taskId),
   (taskId) => reportsToChat(taskId),

@@ -2688,6 +2688,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Tampilan langsung. Geser, atau pakai tombol panah, untuk memindahkannya.',
   'New model: {0}': 'Model baru: {0}',
   '{0} offers it now. It is tagged New in the model list.': '{0} kini menyediakannya. Ditandai Baru di daftar model.',
+  'Open Models': 'Buka Model',
   'See models': 'Lihat model',
   'Tell me about new models': 'Beri tahu soal model baru',
   'When a provider adds a model you have not had before, each device shows it once and the model list tags it New.':

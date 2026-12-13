@@ -13,7 +13,8 @@ import { KeepAwakeService } from '../background/keepAwake'
 import { AttachmentStore } from '../attachments'
 import { AppUpdateService, desktopAppOf, startingAppUpdates } from '../background/appUpdates'
 import { HostUpdater, isSupervised, npmPackage, runCommand, sourceCheckout } from '../background/hostUpdate'
-import { ModelNews } from '../providers/modelNews'
+import { ModelNews, toNeedsYouNotice } from '../providers/modelNews'
+import { CATALOG_REFRESH_MS } from '../agent/catalogService'
 import { ModelSignalSource } from '../providers/modelSignals'
 import { runtimeVersion } from '../build'
 import { configureProviderAccounts } from '../providers/providerBinaries'
@@ -252,6 +253,7 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
       usageConfigurationChanged()
     }
     agents.goalsSettingsChanged()
+    services.notices?.syncKind('model', (agents.modelNews?.notices() ?? []).map(toNeedsYouNotice))
     memory?.settingsChanged()
     learning?.settingsChanged()
   }
@@ -279,14 +281,19 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
       () => loadPreferences().modelCatalogLookups !== false,
     )
     agents.modelSignals = () => signals.current()
+    const syncModelNews = (list = agents.modelNews?.notices() ?? []) =>
+      services.notices?.syncKind('model', list.map(toNeedsYouNotice))
     agents.modelNews = new ModelNews(
       {
         get: (key, fallback) => workspace.getAppState(key, fallback),
         set: (key, value) => workspace.setAppState(key, value),
       },
       () => loadPreferences().newModelNotices !== false,
-      (notices) => host.send('models:news', notices),
+      (notices) => syncModelNews(notices),
     )
+    syncModelNews()
+    // Keep checking providers while the background service stays up, so newly released models are noticed without a restart.
+    setInterval(() => void agents.catalog(true).catch(() => {}), CATALOG_REFRESH_MS).unref()
     // Which logins run on an API key is read with their usage, so a fallback decides on current sign-ins.
     agents.refreshAccountUsage = (provider) =>
       Promise.all([accountUsage.refresh(provider), providers.accountLogins().catch(() => undefined)]).then(() => {})

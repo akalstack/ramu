@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { AgentModel, ModelNotice, ProviderCatalog } from '@ramu/shared/types'
-import { ModelNews } from '../src/providers/modelNews'
+import { ModelNews, modelNoticeId, toNeedsYouNotice } from '../src/providers/modelNews'
 
 const model = (id: string, extra: Partial<AgentModel> = {}) =>
   ({ id, name: id.toUpperCase(), efforts: [], defaultEffort: null, isDefault: false, ...extra }) as AgentModel
@@ -65,4 +65,34 @@ it('learns quietly what a provider offers after its login or plan changes, then 
   expect(news.tag(catalog('codex', [model('gpt-6')])).models[0]!.releasedAt).toBeUndefined()
   news.observe([catalog('codex', [model('gpt-5.5'), model('gpt-6'), model('gpt-6.2'), model('gpt-7')])])
   expect(news.notices().map((notice) => notice.model)).toEqual(['gpt-7'])
+})
+
+it('maps new models to host notices and dismisses them by notice id, even when model ids contain colons', () => {
+  const { news } = setup()
+  news.observe([catalog('opencode', [model('openrouter/a')])])
+  news.observe([
+    catalog('opencode', [
+      model('openrouter/a'),
+      model('openrouter/google/gemma-4:free'),
+      model('openrouter/openai/gpt-6.3'),
+    ]),
+  ])
+  const hostNotices = news.notices().map(toNeedsYouNotice)
+  expect(hostNotices).toMatchObject([
+    {
+      id: modelNoticeId('opencode', 'openrouter/google/gemma-4:free'),
+      kind: 'model',
+      provider: 'opencode',
+      model: 'openrouter/google/gemma-4:free',
+      title: 'OPENROUTER/GOOGLE/GEMMA-4:FREE',
+    },
+    {
+      id: modelNoticeId('opencode', 'openrouter/openai/gpt-6.3'),
+      kind: 'model',
+      provider: 'opencode',
+      model: 'openrouter/openai/gpt-6.3',
+    },
+  ])
+  news.dismissIds(['agent:s1', modelNoticeId('opencode', 'openrouter/google/gemma-4:free')])
+  expect(news.notices().map((notice) => notice.model)).toEqual(['openrouter/openai/gpt-6.3'])
 })

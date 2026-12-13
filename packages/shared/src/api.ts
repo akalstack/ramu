@@ -89,7 +89,6 @@ import type {
   AgentSettings,
   ModelPreferences,
   ProviderCatalog,
-  ModelNotice,
   AgentScope,
   ProjectAction,
   ProjectActionSettings,
@@ -2543,9 +2542,6 @@ export interface RamuMethods extends ArtifactMethods {
     context?: FileContext[],
   ): AgentSessionInfo
   'agent.catalog'(refresh?: boolean): ProviderCatalog[]
-  /** Models a provider started offering since the host first knew it, until a device dismisses them. */
-  'models.news'(): ModelNotice[]
-  'models.dismissNews'(provider: import('./types').AgentProvider, model: string): void
   /** Applies at once unless the provider's own sub-agents or commands are running; then it waits for them, or `now` ends them. */
   'agent.configure'(sessionId: string, settings: AgentSettings, when?: 'now'): AgentSessionInfo
   'files.all'(taskId: string): { repoId: string; path: string }[]
@@ -2873,8 +2869,6 @@ export type PushEvents = {
   /** The chat's transcript was cut back: events from `seq` on are gone. */
   'agent:rewound': { sessionId: string; seq: number }
   'usage:changed': UsageReading[]
-  /** The new-model notices changed: one appeared, or a device dismissed one. */
-  'models:news': ModelNotice[]
   /** A login was signed in, signed out or given a key: names, emails and usage are read again. */
   'logins:changed': Record<string, never>
   'context:changed': { sessionId: string; context: ContextUsage }

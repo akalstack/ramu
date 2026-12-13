@@ -35,7 +35,6 @@ export const HOST_PUSH_CHANNELS = [
   'account:changed',
   'connectors:signInFailed',
   'usage:changed',
-  'models:news',
   'logins:changed',
   'settings:changed',
   'settings:models',
@@ -99,13 +98,7 @@ export type PushMessage = { [K in keyof PushEvents]: { channel: K; payload: Push
 /** The same as listener arguments; checking the channel narrows the payload. */
 export type PushArgs = { [K in keyof PushEvents]: [channel: K, payload: PushEvents[K]] }[keyof PushEvents]
 
-const ARRAY_PAYLOADS = new Set<string>([
-  'activity:changed',
-  'usage:changed',
-  'notices:changed',
-  'providers:updates',
-  'models:news',
-])
+const ARRAY_PAYLOADS = new Set<string>(['activity:changed', 'usage:changed', 'notices:changed', 'providers:updates'])
 
 /** Channels that only say something changed, with null for a payload: the listener reads the list again. */
 const NULL_PAYLOADS = new Set<string>([
