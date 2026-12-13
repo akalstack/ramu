@@ -446,7 +446,11 @@ export const ChatRow = memo(function ChatRow({
                 <GitFork size={12} color={c.text2} accessibilityLabel={threadOriginLabel(chat.startedFrom, say)} />
               ) : null}
               {chat.titleGenerationState === 'pending' ? (
-                <Sparkles size={12} color={c.text2} accessibilityLabel={say('Naming thread')} />
+                <Sparkles
+                  size={12}
+                  color={c.text2}
+                  accessibilityLabel={isConversation(chat) ? say('Naming chat') : say('Naming thread')}
+                />
               ) : null}
               {chat.pinnedAt !== null ? <Pin size={11} color={c.text2} /> : null}
               {/* The thread's mark, as in the desktop sidebar, just before its time. Finished and not viewed draws

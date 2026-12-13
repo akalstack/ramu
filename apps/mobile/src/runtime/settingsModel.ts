@@ -1258,7 +1258,7 @@ export function searchSettings(
   }
   const views: SearchHit[] = matches(
     say(ARCHIVED_VIEW.title),
-    'Threads',
+    'Chats & threads',
     `${ARCHIVED_VIEW.title} ${ARCHIVED_VIEW.words}`,
   )
     ? [{ view: 'archived', title: ARCHIVED_VIEW.title }]

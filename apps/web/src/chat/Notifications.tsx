@@ -23,6 +23,7 @@ import { showRoutine } from '../routines/routineLinks'
 import { DEFAULT_NOTIFICATION_PREFERENCES, needsYouNoticeKind, type NoticeKind } from '@ramu/shared/chat/noticeRouting'
 import { type ModelNotice } from '@ramu/shared/types'
 import { showsThread } from '@ramu/shared/sections'
+import { threadNoun } from '@ramu/shared/chat/threadNoun'
 import { openAlert, type Alert } from './openAlert'
 import { showUsage } from '../usage/showUsage'
 
@@ -379,6 +380,8 @@ export function Notifications() {
             })
             .catch((reason) => notifyError(errorText(reason), t('Fix it')))
         }
+        const about = entry.taskId ? latest.current.ws.task(entry.taskId) : undefined
+        const openNoun = about ? threadNoun(about) : 'thread'
         const actionLabel =
           action === 'fix'
             ? t('Fix it')
@@ -388,7 +391,9 @@ export function Notifications() {
                 ? t('Open pull request')
                 : entry.kind === 'reminder' || entry.kind === 'artifact'
                   ? t('Open')
-                  : t('Open thread')
+                  : openNoun === 'chat'
+                    ? t('Open chat')
+                    : t('Open thread')
         const onAction = action === 'fix' ? fix : open
         // The host saw this for itself, so no thread event raised a banner for it: the app shows its own, once.
         if (

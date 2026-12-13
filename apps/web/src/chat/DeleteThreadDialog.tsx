@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { BackgroundTerminalInfo } from '@ramu/shared/api'
 import type { Task } from '@ramu/shared/types'
 import { readRemovalCommands, removalReview } from '@ramu/shared/chat/taskRemoval'
+import { byNoun, threadNoun } from '@ramu/shared/chat/threadNoun'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { Dialog } from '../Menu'
@@ -72,18 +73,19 @@ export function DeleteThreadDialog({
   const live = commands.some((command) => command.state !== 'unknown')
   const worktree = task.mode === 'worktree' && !sharedWorktree
   const removeFiles = worktree && removeWorktrees && !unknown
+  const noun = threadNoun(task)
   return (
     <Dialog
       title={t('Delete “{0}”?', { 0: task.title })}
-      confirmLabel={t(
+      confirmLabel={
         live
           ? unknown
-            ? 'Stop known commands and delete thread'
-            : 'Stop commands and delete thread'
+            ? byNoun(noun, t('Stop known commands and delete chat'), t('Stop known commands and delete thread'))
+            : byNoun(noun, t('Stop commands and delete chat'), t('Stop commands and delete thread'))
           : unknown
-            ? 'Delete thread and forget records'
-            : 'Delete thread',
-      )}
+            ? byNoun(noun, t('Delete chat and forget records'), t('Delete thread and forget records'))
+            : byNoun(noun, t('Delete chat'), t('Delete thread'))
+      }
       confirmDisabled={viewOnly || reading.scope !== scope || reading.status !== 'ready' || host.status !== 'connected'}
       danger
       busy={busy}
@@ -113,10 +115,24 @@ export function DeleteThreadDialog({
         })
       }
     >
-      <p>{t('This removes the thread and its agent transcripts. Its running agents are stopped.')}</p>
+      <p>
+        {byNoun(
+          noun,
+          t('This removes the chat and its agent transcripts. Its running agents are stopped.'),
+          t('This removes the thread and its agent transcripts. Its running agents are stopped.'),
+        )}
+      </p>
       <p className="text-caption text-muted-foreground">{t('Host: {0}', { 0: hostName ?? host.id })}</p>
       {viewOnly && <p role="status">{t(VIEW_ONLY_WRITE_NOTICE)}</p>}
-      {host.status !== 'connected' && <p role="status">{t('Reconnect to this host before deleting the thread.')}</p>}
+      {host.status !== 'connected' && (
+        <p role="status">
+          {byNoun(
+            noun,
+            t('Reconnect to this host before deleting the chat.'),
+            t('Reconnect to this host before deleting the thread.'),
+          )}
+        </p>
+      )}
       {reading.status === 'loading' && <p role="status">{t('Checking background commands…')}</p>}
       {/* Stopping agents and deleting a worktree's files can take a while; the dimmed button alone reads as stuck. */}
       {busy && <p role="status">{t('Removing…')}</p>}
@@ -145,8 +161,14 @@ export function DeleteThreadDialog({
           </ul>
           {live && (
             <p>
-              {t(
-                'Background commands must stop before the thread is deleted. If one keeps running, the thread stays so you can inspect or force stop it.',
+              {byNoun(
+                noun,
+                t(
+                  'Background commands must stop before the chat is deleted. If one keeps running, the chat stays so you can inspect or force stop it.',
+                ),
+                t(
+                  'Background commands must stop before the thread is deleted. If one keeps running, the thread stays so you can inspect or force stop it.',
+                ),
               )}
             </p>
           )}
@@ -178,7 +200,13 @@ export function DeleteThreadDialog({
           </span>
         </label>
       ) : (
-        <p className="text-muted-foreground">{t('Shared files, terminals, worktrees, and other threads stay open.')}</p>
+        <p className="text-muted-foreground">
+          {byNoun(
+            noun,
+            t('Shared files, terminals, and other chats and threads stay open.'),
+            t('Shared files, terminals, worktrees, and other threads stay open.'),
+          )}
+        </p>
       )}
     </Dialog>
   )

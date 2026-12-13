@@ -15,8 +15,11 @@ export function SelectionActions({
   onQuoteNew,
   onAside,
   readOnly = false,
+  chat = false,
 }: {
   readOnly?: boolean
+  /** In one of the person's chats: a quote goes to a new chat, and the aside sits beside the chat. */
+  chat?: boolean
   scroller: React.RefObject<HTMLDivElement | null>
   onQuote: (text: string) => void
   onQuoteNew: (text: string) => void
@@ -171,20 +174,22 @@ export function SelectionActions({
         variant="secondary"
         type="button"
         className={SELECTION_ACTION_CLASS}
-        title={translate('Start a new thread with this quoted')}
+        title={chat ? translate('Start a new chat with this quoted') : translate('Start a new thread with this quoted')}
         onClick={quoteNew}
       >
         <SquarePen size={13} />
-        {translate('Quote in new thread')}
+        {chat ? translate('Quote in new chat') : translate('Quote in new thread')}
       </Button>
       <span className="selection-divider w-px h-4 [background:var(--line-2)] flex-none" aria-hidden="true" />
       <Button
         variant="secondary"
         type="button"
         className={SELECTION_ACTION_CLASS}
-        title={translate('Ask a side question without interrupting the thread ({0})', {
-          '0': formatKeys('mod+shift+a'),
-        })}
+        title={
+          chat
+            ? translate('Ask a side question without interrupting the chat ({0})', { '0': formatKeys('mod+shift+a') })
+            : translate('Ask a side question without interrupting the thread ({0})', { '0': formatKeys('mod+shift+a') })
+        }
         disabled={readOnly}
         onClick={aside}
       >

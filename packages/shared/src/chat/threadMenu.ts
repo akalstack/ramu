@@ -124,7 +124,8 @@ function item(action: ThreadMenuAction, facts: ThreadMenuFacts): ThreadMenuItem 
         ? { action, label: 'Unarchive', icon: 'unarchive' }
         : { action, label: 'Archive', icon: 'archive' }
     case 'close':
-      return { action, label: 'Close workspace', icon: 'close' }
+      // A chat has no workspace: closing it only puts its tab away.
+      return { action, label: facts.kind === 'thread' ? 'Close workspace' : 'Close tab', icon: 'close' }
     case 'report-problem':
       return { action, label: 'Report a problem…', icon: 'problem' }
     case 'delete':

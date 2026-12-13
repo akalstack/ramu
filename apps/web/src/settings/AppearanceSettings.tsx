@@ -110,7 +110,7 @@ export function AppearanceSettings({
           value={stagedOpenOn}
           options={[
             { value: 'last', label: t('Where you left off') },
-            { value: 'threads', label: t('Threads') },
+            { value: 'threads', label: t('Work') },
           ]}
           onChange={(value) => stageOpenOn(value as OpenOn)}
         />

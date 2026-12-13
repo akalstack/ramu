@@ -141,6 +141,7 @@ import {
 import type { AgentViewDesc, MessageEdit, TranscriptContext } from './agent/types'
 import { AgentHeader } from './agent/components/AgentHeader'
 import { ContinueChatDialog } from './agent/components/ContinueChatDialog'
+import { NEW_CHAT } from '../workspace/workspaceModel'
 import { notify } from '@/components/app-toaster'
 import { MergeBackDialog } from './agent/components/MergeBackDialog'
 import { StartThreadDialog } from './agent/components/StartThreadDialog'
@@ -825,9 +826,9 @@ export const AgentView = memo(function AgentView({
       focusComposer(root.current, Number.MAX_SAFE_INTEGER)
     })
   }
-  /** Opens New chat in this chat's project with `text` already in the box. Nothing is sent. */
+  /** Opens a new chat, or a new thread in this thread's project, with `text` already in the box. Nothing is sent. */
   const draftIntoNewChat = (text: string) => {
-    const project = ws.task(session?.taskId ?? '')?.projectId ?? NO_PROJECT
+    const project = inChat ? NEW_CHAT : (ws.task(session?.taskId ?? '')?.projectId ?? NO_PROJECT)
     saveDraft(draftKey.newChat(project), text, draftStore(host.id))
     ws.newTask(project)
   }
@@ -1568,6 +1569,7 @@ export const AgentView = memo(function AgentView({
                 {confirmContinue && (
                   <ContinueChatDialog
                     busy={continuing}
+                    chat={inChat}
                     canUseWorktree={canUseWorktree}
                     onCancel={() => setConfirmContinue(false)}
                     onConfirm={(worktree) => void continueInNewChat(worktree)}
@@ -1678,6 +1680,7 @@ export const AgentView = memo(function AgentView({
                       <SelectionActions
                         scroller={scroller}
                         readOnly={viewOnly}
+                        chat={inChat}
                         onQuote={quoteIntoDraft}
                         onQuoteNew={quoteIntoNewChat}
                         onAside={(quote, from) => setOpenAside({ quote, from })}
@@ -1705,7 +1708,7 @@ export const AgentView = memo(function AgentView({
                       <div className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-center gap-2 px-4 text-control text-muted-foreground">
                         <CheckCircle2 size={14} className="flex-none text-muted-foreground" />
                         <span className="min-w-0 flex-1 truncate">
-                          {translate('This thread is done.')}{' '}
+                          {inChat ? translate('This chat is done.') : translate('This thread is done.')}{' '}
                           <span className="text-muted-foreground">{timeAgo(threadDoneAt)}</span>
                           {queued.length > 0 && (
                             <>
@@ -2043,6 +2046,7 @@ export const AgentView = memo(function AgentView({
                     asides={asides}
                     readOnly={viewOnly}
                     open={openAside}
+                    chat={inChat}
                     taskId={session?.taskId}
                     settings={pendingSettings ?? session?.settings}
                     onClose={() => setOpenAside(null)}

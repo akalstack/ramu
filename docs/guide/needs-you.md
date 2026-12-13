@@ -3,16 +3,16 @@
 On the desktop, one sidebar runs down the left edge:
 
 - At the top: **New thread** (⌘N) and **Search** (⌘K, [below](#search)).
-- The places, each with its own shortcut: **Threads**, **Needs you**, **Pull requests**, **Issues**, **Routines** and **Docs**.
+- The places, each with its own shortcut: **Work**, **Needs you**, **Pull requests**, **Issues**, **Routines** and **Docs**.
 - At the foot: **Customize** (⌘7: [Connectors](connectors.md), MCP servers and [Skills](memory-and-learning.md#skills)) and the [hosts footer](#hosts-footer).
 
 A place's own list is a column at the start of its page, and what you pick fills the rest. Each place remembers what you picked and its scroll position. **⌘N** starts what the place holds: a routine in **Routines**, a thread everywhere else. **⌘B** folds the sidebar to a rail of icons; narrow windows start folded. Back and Forward (⌘[ and ⌘], or the mouse's side buttons) move through what you opened, across places and hosts.
 
-A thread opens in **Threads**, beside the thread list, wherever you open it from: **Needs you**, a notification, a link, search or the command palette. **Next thread** (⌥⌘↓) and **Previous thread** (⌥⌘↑) move through the thread list. ⌘1 to ⌘8 (Alt+1 to Alt+8 on Windows and Linux) open the thread at that place in the thread list, and ⌘9 the last one. Once the thread on screen no longer waits on you and others do, a button such as **Next: 2 threads need you** opens the next one, across hosts, in the order **Needs you** lists them: in the thread's header on the desktop, floating over the conversation on the phone. In its message box, ⌘Enter sends your reply and then opens the next waiting thread; while the agent is working, ⌘Enter steers or queues instead ([Messages while an agent works](background-work.md#messages-while-an-agent-works)). A tablet or phone with a hardware keyboard works the same way: **Enter** sends, **Shift+Enter** starts a new line, and ⌘Enter (Ctrl+Enter on Android) sends and moves on, or steers or queues while the agent works.
+A thread opens in **Work**, beside the thread list, wherever you open it from: **Needs you**, a notification, a link, search or the command palette. **Next thread** (⌥⌘↓) and **Previous thread** (⌥⌘↑) move through the thread list. ⌘1 to ⌘8 (Alt+1 to Alt+8 on Windows and Linux) open the thread at that place in the thread list, and ⌘9 the last one. Once the thread on screen no longer waits on you and others do, a button such as **Next: 2 threads need you** opens the next one, across hosts, in the order **Needs you** lists them: in the thread's header on the desktop, floating over the conversation on the phone. In its message box, ⌘Enter sends your reply and then opens the next waiting thread; while the agent is working, ⌘Enter steers or queues instead ([Messages while an agent works](background-work.md#messages-while-an-agent-works)). A tablet or phone with a hardware keyboard works the same way: **Enter** sends, **Shift+Enter** starts a new line, and ⌘Enter (Ctrl+Enter on Android) sends and moves on, or steers or queues while the agent works.
 
-Beside the places, **Threads** counts running threads on every host, **Needs you** counts what waits on you, and **Pull requests** counts those waiting on you that **Needs you** doesn't already hold ([below](#needs-you)).
+Beside the places, **Work** counts running threads on every host, **Needs you** counts what waits on you, and **Pull requests** counts those waiting on you that **Needs you** doesn't already hold ([below](#needs-you)).
 
-**Threads** is one list of every host's threads, with or without a project:
+**Work** lists your chats and every host's threads, with or without a project:
 
 - Chips filter by state (**Active**, **Done** or **All threads**), project, identity and host. Archived threads are never listed here; see [Archived chats and threads](working-with-agents.md#archived-chats-and-threads).
 - Active threads group as **Pinned**, **Needs you**, **Working**, **Ready for review** and **Idle**, newest first, with **Done** folded at the bottom.
@@ -20,7 +20,7 @@ Beside the places, **Threads** counts running threads on every host, **Needs you
 - Hover a row to see who started it and which agents worked in it.
 - The header has **Explorer**, **Source Control**, the project switcher and the project's **⋯** menu (**Open project**, **New thread**, **Rename**, **Delivery…**, **Set up CI…** and more). **Settings → Projects** has every host's projects ([Managing projects](working-with-agents.md#managing-projects)).
 
-The phone has five tabs: **Threads**, **Needs you**, **Pull requests**, **Issues** and **More** (**Routines** and **Artifacts**). **Hosts** and **Settings** are at the top of **Threads**.
+The phone has five tabs: **Work**, **Needs you**, **Pull requests**, **Issues** and **More** (**Routines** and **Artifacts**). **Hosts** and **Settings** are at the top of **Work**.
 
 ## Search
 
@@ -52,7 +52,7 @@ When it can't tell, it asks, offering **New project**, **No project** and the ma
 
 ## Threads overview
 
-With no thread open, **Threads** shows an overview for the hosts in its filter: [Live apps](deploy.md#the-live-card), pull requests waiting on you, and how many threads are working, waiting and failed per host or project. Threads started while their host was away show **Starts when … is back**.
+With no thread open, **Work** shows an overview for the hosts in its filter: [Live apps](deploy.md#the-live-card), pull requests waiting on you, and how many threads are working, waiting and failed per host or project. Threads started while their host was away show **Starts when … is back**.
 
 **Done** lists 25 threads a page, newest first.
 
@@ -172,7 +172,7 @@ Each host decides where every notice goes, with no model call:
 
 ### Running and Resources
 
-On the phone, **Resources** at the top of **Threads** shows owner devices what working threads use: memory per host, threads heaviest first with memory and CPU, and **Service responsiveness**. Expand a thread to see its agent, terminals, commands, test devices and servers, each with **Stop**. Ramu never stops work by itself. The host's own work (such as learning) shows under **On the host**.
+On the phone, **Resources** at the top of **Work** shows owner devices what working threads use: memory per host, threads heaviest first with memory and CPU, and **Service responsiveness**. Expand a thread to see its agent, terminals, commands, test devices and servers, each with **Stop**. Ramu never stops work by itself. The host's own work (such as learning) shows under **On the host**.
 
 ### Learned and Done for you
 

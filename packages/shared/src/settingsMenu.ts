@@ -24,7 +24,8 @@ export const SETTINGS_MENU = [
   { id: 'notifications', label: 'Notifications', group: 'You', phone: true },
   { id: 'models', label: 'Models', group: 'Agents', phone: true },
   { id: 'usage', label: 'Usage and limits', group: 'Agents', phone: true },
-  { id: 'threads', label: 'Threads', group: 'Agents', phone: true },
+  // Sending messages, starting threads and the archive of chats and threads, under its old id.
+  { id: 'threads', label: 'Chats & threads', group: 'Agents', phone: true },
   // Default access, autonomy, permission rules and the environment agents run with.
   { id: 'agent-setup', label: 'Permissions', group: 'Agents', phone: true },
   { id: 'goals', label: 'Goals and advisor', group: 'Agents', phone: true },

@@ -13,10 +13,12 @@ import {
 import { helperMentions } from './helperMentions'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
+import { NEW_CHAT } from '../workspace/workspaceModel'
 import { readBuffer, readSelection } from '../editor/editorBuffers'
 import { buildComposerContext } from '@ramu/shared/chat/composerContext'
 import { acceptComposerTrigger, composerTrigger } from '@ramu/shared/chat/composerTrigger'
 import { slashCommand, type CommandLabel } from '@ramu/shared/chat/composerCommands'
+import { byNoun, threadNoun } from '@ramu/shared/chat/threadNoun'
 import { pullRequestChipSource, pullRequestOptions, threadChipSource, threadOptions } from '@ramu/shared/chat/linkChips'
 import { PULL_REQUEST_STAGE_LABEL, pullRequestStage } from '@ramu/shared/pullRequests'
 import { notifyError } from '../chat/Notifications'
@@ -39,8 +41,10 @@ type Choice = {
   // A command's label is built by `slashCommand`, so every command offered is one the draft shows as a chip.
 } & (
   | { kind: 'Command'; label: CommandLabel }
-  | { kind: 'Skill' | 'Learned skill' | 'File' | 'Model' | 'Thread' | 'Pull request'; label: string }
+  | { kind: 'Skill' | 'Learned skill' | 'File' | 'Model' | 'Thread' | 'Chat' | 'Pull request'; label: string }
 )
+/** A chat or a thread `@` links to. */
+const linksTask = (choice: Choice) => choice.kind === 'Thread' || choice.kind === 'Chat'
 /** What the thread's provider supports beyond the common commands. */
 export interface ComposerHelpers {
   /** The thread's provider summarizes its own context when sent `/compact`. */
@@ -155,13 +159,16 @@ export function useComposerSuggestions(
       .flat()
       .find((r) => r.id === repoId)?.name ?? repoId
   const choices = useMemo(() => {
+    // In one of the person's chats, /new starts another chat and the words say chat.
+    const here = scope ? ws.task(scope) : undefined
+    const noun = here ? threadNoun(here) : 'thread'
     const commands: Choice[] = [
       {
         id: 'new',
         label: slashCommand('new'),
-        description: t('Start a new thread'),
+        description: byNoun(noun, t('Start a new chat'), t('Start a new thread')),
         kind: 'Command',
-        action: () => ws.newTask(),
+        action: () => (noun === 'chat' ? ws.newTask(NEW_CHAT) : ws.newTask()),
       },
       ...(goals
         ? [
@@ -292,7 +299,11 @@ export function useComposerSuggestions(
             {
               id: 'clear',
               label: slashCommand('clear'),
-              description: t('Start this thread over; the earlier conversation is kept under Archived'),
+              description: byNoun(
+                noun,
+                t('Start this chat over; the earlier conversation is kept under Archived'),
+                t('Start this thread over; the earlier conversation is kept under Archived'),
+              ),
               kind: 'Command' as const,
               insertion: slashCommand('clear'),
             },
@@ -317,14 +328,22 @@ export function useComposerSuggestions(
             {
               id: 'aside',
               label: slashCommand('aside'),
-              description: t('Ask a side question without interrupting the thread'),
+              description: byNoun(
+                noun,
+                t('Ask a side question without interrupting the chat'),
+                t('Ask a side question without interrupting the thread'),
+              ),
               kind: 'Command' as const,
               insertion: `${slashCommand('aside')} `,
             },
             {
               id: 'btw',
               label: slashCommand('btw'),
-              description: t('Same as /aside: ask without interrupting the thread'),
+              description: byNoun(
+                noun,
+                t('Same as /aside: ask without interrupting the chat'),
+                t('Same as /aside: ask without interrupting the thread'),
+              ),
               kind: 'Command' as const,
               insertion: `${slashCommand('btw')} `,
             },
@@ -354,8 +373,9 @@ export function useComposerSuggestions(
               ...threadOptions(ws.tasks, query, scope ?? undefined).map((task): Choice => ({
                 id: `thread:${task.id}`,
                 label: task.title,
-                description: t('Link this thread'),
-                kind: 'Thread',
+                ...(threadNoun(task) === 'chat'
+                  ? { description: t('Link this chat'), kind: 'Chat' as const }
+                  : { description: t('Link this thread'), kind: 'Thread' as const }),
                 insertion: `${threadChipSource(task.title, task.id)} `,
               })),
             ]
@@ -371,11 +391,10 @@ export function useComposerSuggestions(
             ]
     // Threads and pull requests matched their words already; the rest match the text typed as it is.
     const matched = options.filter(
-      (c) =>
-        c.kind === 'Thread' || c.kind === 'Pull request' || `${c.label} ${c.description}`.toLowerCase().includes(query),
+      (c) => linksTask(c) || c.kind === 'Pull request' || `${c.label} ${c.description}`.toLowerCase().includes(query),
     )
-    const threads = matched.filter((c) => c.kind === 'Thread').slice(0, THREADS_SHOWN)
-    return [...matched.filter((c) => c.kind !== 'Thread').slice(0, 30 - threads.length), ...threads]
+    const threads = matched.filter(linksTask).slice(0, THREADS_SHOWN)
+    return [...matched.filter((c) => !linksTask(c)).slice(0, 30 - threads.length), ...threads]
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mount only] by design; the values it reads beyond these are current as of that run
   }, [
     mode,

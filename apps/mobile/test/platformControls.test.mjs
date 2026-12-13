@@ -531,6 +531,7 @@ function load(file, os, given = {}, globals = {}) {
         }
       if (id === '@ramu/shared/chat/conversations') return sharedModule('chat/conversations')
       if (id === '@ramu/shared/chat/threadMenu') return sharedModule('chat/threadMenu')
+      if (id === '@ramu/shared/chat/threadNoun') return sharedModule('chat/threadNoun')
       if (id.endsWith('/clearChatAction')) return load('components/clearChatAction.ts', os, overrides, globals)
       if (id.endsWith('/runtime/clearChat')) return load('runtime/clearChat.ts', os, {}, globals)
       // Uploads on their way outlive the composer, in the real registry.
@@ -7155,6 +7156,22 @@ for (const os of ['ios', 'android']) {
       { backgroundIds: ['command'], forgetUnknown: false },
     ])
     assert.equal(done, 1)
+  })
+  test(`${os} deleting a chat asks in chat words, never thread`, async () => {
+    const f = deletion([{ id: 'command', taskId: 'task', command: 'pnpm dev', state: 'running' }])
+    const chat = {
+      ...f.chat,
+      title: 'Plans',
+      mode: 'current',
+      workspaceId: null,
+      projectId: 'no-project',
+      channel: { id: 'ramu-chat', name: 'Chat', inApp: true },
+    }
+    await f.confirmChatDeletion(f.store, chat)
+    const [title, message, buttons] = f.alerts[0]
+    assert.equal(title, 'Delete chat?')
+    assert.ok(buttons.some((button) => button.text === 'Stop commands and delete chat'))
+    assert.doesNotMatch([title, message, ...buttons.map((button) => button.text)].join('\n'), /thread|worktree/i)
   })
   test(`${os} unknown ownership requires acknowledgement and never offers worktree removal`, async () => {
     const f = deletion([{ id: 'unknown', taskId: 'task', command: 'old server', state: 'unknown' }])
