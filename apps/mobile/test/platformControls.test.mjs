@@ -11428,6 +11428,15 @@ for (const os of ['ios', 'android']) {
             return { scope, value, tree }
           })
       })
+    // Archived is a place, not a preference: its own group comes before Your preferences.
+    assert.deepEqual(
+      hooks.render(() =>
+        nodes(Section())
+          .map((node) => node.type?.name)
+          .filter((name) => name === 'ArchivedThreadsLink' || name === 'BusyBehavior'),
+      ),
+      ['ArchivedThreadsLink', 'BusyBehavior'],
+    )
     let [busy] = render()
     // The computer's own setting is in effect, so the row opens on All devices with its value.
     assert.equal(busy.scope.props.value, 'all')
