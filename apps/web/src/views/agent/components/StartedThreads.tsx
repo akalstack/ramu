@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { startedCounts, startedSplit, startedThreads } from '@ramu/shared/chat/startedThreads'
 import { reportsHeadline } from '@ramu/shared/chat/threadReports'
 import {
   REQUEST_SECTION_LABELS,
@@ -116,6 +117,42 @@ export function ThreadOriginChip({ taskId }: { taskId: string | undefined }) {
  * A thread follows another it messaged without starting it, so that thread's reports go to it. The person sees that
  * here and can stop it; it follows again only if it messages the thread again.
  */
+/**
+ * How the threads this chat or thread started stand, in the header: "2 working · 6 waiting · 1 needs you". Working is an
+ * agent actually running; waiting is a thread in line for room, after another thread, in the line to land or held.
+ */
+export function StartedThreadCounts({ taskId }: { taskId: string | undefined }) {
+  useLanguage()
+  const ws = useWorkspace()
+  const parts = useMemo(
+    () => (taskId ? startedSplit(startedCounts(startedThreads(taskId, ws.tasks, (task) => task.goalState).open)) : []),
+    [ws.tasks, taskId],
+  )
+  if (!parts.length) return null
+  return (
+    <span
+      className="header-fit inline-flex min-w-0 items-center truncate text-caption text-muted-foreground tabular-nums"
+      role="status"
+    >
+      {parts.map((part, index) => (
+        <span
+          key={part.kind}
+          className={
+            part.kind === 'needs-you'
+              ? 'font-medium text-need'
+              : part.kind === 'working'
+                ? 'text-foreground'
+                : undefined
+          }
+        >
+          {index ? ' · ' : ''}
+          {t(part.text, part.values)}
+        </span>
+      ))}
+    </span>
+  )
+}
+
 export function ThreadFollowersChip({ taskId }: { taskId: string | undefined }) {
   useLanguage()
   const ws = useWorkspace()

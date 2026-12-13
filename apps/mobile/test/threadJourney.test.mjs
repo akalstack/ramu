@@ -83,7 +83,9 @@ test('a chat’s details sheet reads as a chat and lists the threads it started,
   assert.match(info, /conversation \? say\('Chat details'\) : say\('Thread details'\)/)
   assert.match(info, /conversation \? say\('Chat ID'\) : say\('Thread ID'\)/)
   // The list reads the same shared rules the desktop's started threads do, from the live thread list, not a new call.
-  assert.match(info, /startedThreads\(\s*chat\.taskId,\s*store\.chats/)
+  assert.match(info, /useStartedThreads\(chat\)/)
+  const counts = readFileSync(new URL('../src/components/StartedCounts.tsx', import.meta.url), 'utf8')
+  assert.match(counts, /startedThreads\(\s*chat\.taskId,\s*store\.chats/)
   assert.match(info, /say\('Done \(\{0\}\)', \{ 0: done\.length \}\)/)
   assert.match(info, /trailing=\{<LifecycleChip chat=\{other\} \/>\}/)
 })

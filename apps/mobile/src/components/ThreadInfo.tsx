@@ -36,7 +36,7 @@ import { FINISH_LINE_LABEL } from '@ramu/shared/ship'
 import { threadStatus } from '@ramu/shared/chat/threadStatus'
 import { reportsBackTo } from '@ramu/shared/workspace/followTargets'
 import { isConversation } from '@ramu/shared/chat/conversations'
-import { startedThreads } from '@ramu/shared/chat/startedThreads'
+import { STARTED_WAIT_LABELS, startedCounts, startedWait } from '@ramu/shared/chat/startedThreads'
 import type { ShipProjectStatus } from '@ramu/shared/types/ship'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useChatCommands } from './ChatActions'
@@ -50,6 +50,7 @@ import { ThreadJourneySteps } from './ThreadJourney'
 import { Sheet, T, type Icon } from './ui'
 import { providerMarkIcon } from './Logos'
 import { useAccountLabel } from '../runtime/accountNames'
+import { StartedSplit, useStartedThreads } from './StartedCounts'
 import { useCurrency } from '../runtime/useCurrency'
 import { THREAD_COST_KEY, threadCostShown, threadCostWords, type ThreadCost } from '@ramu/shared/usageCost'
 
@@ -70,6 +71,7 @@ export function ThreadInfoSheet({
   onReview,
   onThread,
   viewOnly,
+  focus,
 }: {
   chat: Chat
   open: boolean
@@ -87,6 +89,8 @@ export function ThreadInfoSheet({
   /** Opens another thread on this host, such as one in the line to deliver. */
   onThread?: (taskId: string) => void
   viewOnly?: boolean
+  /** Opened from the header's thread count: the threads it started come first. */
+  focus?: 'threads'
 }) {
   const say = useSay()
   const store = useStore()
@@ -159,6 +163,9 @@ export function ThreadInfoSheet({
   const row = (icon: Icon, value: string, label: string, onPress?: () => void) => (
     <SheetOption key={label} icon={icon} title={value} help={label} onPress={onPress} />
   )
+  const started = (
+    <StartedThreadsGroup chat={chat} onThread={onThread && ((taskId) => then(() => onThread(taskId))!())} />
+  )
   return (
     <Sheet open={open} onClose={onClose} title={conversation ? say('Chat details') : say('Thread details')}>
       <View style={{ paddingHorizontal: space.l + 4, paddingTop: space.s, gap: space.xs }}>
@@ -175,6 +182,7 @@ export function ThreadInfoSheet({
           </T>
         ) : null}
       </View>
+      {focus === 'threads' ? started : null}
       {journey ? (
         <SheetGroup
           title={ship ? say(FINISH_LINE_LABEL[ship.finishLine]) : say('Path to done')}
@@ -217,7 +225,7 @@ export function ThreadInfoSheet({
           />
         </SheetGroup>
       ) : null}
-      <StartedThreadsGroup chat={chat} onThread={onThread && ((taskId) => then(() => onThread(taskId))!())} />
+      {focus === 'threads' ? null : started}
       <SheetGroup>
         {row(Server, `${host.name} · ${host.status}`, say('Host'))}
         {conversation
@@ -318,33 +326,32 @@ function StartedThreadsGroup({ chat, onThread }: { chat: Chat; onThread?: (taskI
   const store = useStore()
   const { c } = useTheme()
   const [showDone, setShowDone] = useState(false)
-  const { open, done } = useMemo(
-    () =>
-      startedThreads(
-        chat.taskId,
-        store.chats.filter((other) => other.computerId === chat.computerId),
-        (other) => (other.goal ? { ...other.goal, verifying: !!other.goal.claim } : other.goalState),
-      ),
-    [store.chats, chat.computerId, chat.taskId],
-  )
+  const { open, done } = useStartedThreads(chat)
+  const counts = useMemo(() => startedCounts(open), [open])
   if (!open.length && !done.length) return null
   const projectOf = (other: Chat) =>
     other.projectId === STANDALONE
       ? undefined
       : store.projects.find((entry) => entry.computerId === other.computerId && entry.id === other.projectId)?.name
-  const threadRow = (other: Chat) => (
+  // A thread that is not at work says what it waits for: a free slot, another thread, its turn to land, or you.
+  const waitOf = (other: Chat, group: string) => {
+    if (group !== 'waiting' && group !== 'needs-you') return undefined
+    const wait = startedWait(other, other.goal ? { ...other.goal, verifying: !!other.goal.claim } : other.goalState)
+    return wait ? say(STARTED_WAIT_LABELS[wait]) : undefined
+  }
+  const threadRow = (other: Chat, group = 'done') => (
     <SheetOption
       key={other.id}
       icon={GitFork}
       title={other.title}
-      help={projectOf(other)}
+      help={[waitOf(other, group), projectOf(other)].filter(Boolean).join(' · ') || undefined}
       trailing={<LifecycleChip chat={other} />}
       onPress={onThread ? () => onThread(other.taskId) : undefined}
     />
   )
   return (
-    <SheetGroup title={say('Threads')}>
-      {open.map((entry) => threadRow(entry.task))}
+    <SheetGroup title={say('Threads')} right={<StartedSplit counts={counts} />}>
+      {open.map((entry) => threadRow(entry.task, entry.group))}
       {done.length ? (
         <SheetOption
           key="done"
@@ -360,7 +367,7 @@ function StartedThreadsGroup({ chat, onThread }: { chat: Chat; onThread?: (taskI
           onPress={() => setShowDone((shown) => !shown)}
         />
       ) : null}
-      {showDone ? done.map(threadRow) : null}
+      {showDone ? done.map((task) => threadRow(task)) : null}
     </SheetGroup>
   )
 }

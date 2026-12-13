@@ -133,6 +133,8 @@ import { StatusGlyph } from '../../../components/StatusGlyph'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { waitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
+import { startedChip } from '@ramu/shared/chat/startedThreads'
+import { StartedChip, useStartedCounts } from '../../../components/StartedCounts'
 import { rowEmphasis, rowStateWord } from '@ramu/shared/chat/threadRowFact'
 import { ImageGalleryProvider } from '../../../components/ImageGallery'
 import { RunCommandProvider } from '../../../runtime/runCommand'
@@ -298,6 +300,9 @@ function ChatView({
   const [startFrom, setStartFrom] = useState<string | null>(null)
   // The thread's details, opened from its title.
   const [infoOpen, setInfoOpen] = useState(false)
+  // Opened from the header's thread count, the details start at the threads the chat started.
+  const [infoFocus, setInfoFocus] = useState<'threads' | undefined>()
+  const startedCounts = useStartedCounts(chat ?? undefined, !!chat && isConversation(chat))
   const [goalOpen, setGoalOpen] = useState(false)
   const [mcpOpen, setMcpOpen] = useState(false)
   const [checkpointOpen, setCheckpointOpen] = useState(false)
@@ -1156,7 +1161,7 @@ function ChatView({
         size={11}
         label={null}
       />
-      <T size={font.caption} tone={headerTone} numberOfLines={1}>
+      <T size={font.caption} tone={headerTone} numberOfLines={1} style={{ flexShrink: 1, minWidth: 0 }}>
         {`${tr(headerWaits.text, headerWaits.values)} ·`}
       </T>
     </>
@@ -1167,11 +1172,20 @@ function ChatView({
         size={font.caption}
         tone={headerTone}
         numberOfLines={1}
-        style={headerEmphasis === 'held' ? { opacity: 0.7 } : undefined}
+        style={[{ flexShrink: 1, minWidth: 0 }, headerEmphasis === 'held' ? { opacity: 0.7 } : null]}
       >
         {`${tr(rowStateWord(headerStatus), headerStatus.values)} ·`}
       </T>
     </>
+  ) : null
+  const headerChip = startedChip(startedCounts) ? (
+    <StartedChip
+      counts={startedCounts}
+      onPress={() => {
+        setInfoFocus('threads')
+        setInfoOpen(true)
+      }}
+    />
   ) : null
   const identity = projectIdentity(hostIdentities, chat?.projectId)
   const projectEntry = chat.projectId === STANDALONE ? undefined : shown.projects.find((p) => p.id === chat.projectId)
@@ -1743,16 +1757,27 @@ function ChatView({
                   accessibilityLabel={`${hostName} · ${hostStatus}`}
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}
                 >
-                  {headerGlyph}
-                  <Monitor size={11} color={c.text2} />
-                  <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+                  {/* A chat running threads shows one chip for them, never a sentence that crowds the title. */}
+                  {headerChip ?? headerGlyph}
+                  {/* The host's dot belongs to its icon, so a long line never pushes it into the actions. */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 }}>
+                    <Monitor size={11} color={c.text2} />
+                    <ConnectionDot status={computer?.status ?? 'offline'} size={5} />
+                  </View>
+                  <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1, minWidth: 0 }}>
                     {hostName}
                   </T>
-                  <ConnectionDot status={computer?.status ?? 'offline'} size={5} />
                 </View>
               )
             }
-            onTitlePress={chat.pending ? undefined : () => setInfoOpen(true)}
+            onTitlePress={
+              chat.pending
+                ? undefined
+                : () => {
+                    setInfoFocus(undefined)
+                    setInfoOpen(true)
+                  }
+            }
             right={
               !chat.pending ? (
                 <>
@@ -2646,6 +2671,7 @@ function ChatView({
             <ThreadInfoSheet
               chat={chat}
               open={infoOpen}
+              focus={infoFocus}
               onClose={() => setInfoOpen(false)}
               host={{ name: hostName, status: hostStatus }}
               project={project}

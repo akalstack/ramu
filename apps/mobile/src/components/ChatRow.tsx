@@ -54,6 +54,8 @@ import { ProjectIcon } from './ProjectIcon'
 import { useOpenThread, useThreadPicker } from './paneContext'
 import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { waitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
+import { startedSplit } from '@ramu/shared/chat/startedThreads'
+import { StartedSplit, useStartedCounts } from './StartedCounts'
 import { WaitedThreadsSheet } from './WaitedThreadsSheet'
 
 /** A row's colour by how it reads (`rowEmphasis`), the same on its mark, its time and its word. */
@@ -165,6 +167,10 @@ export const ChatRow = memo(function ChatRow({
   const picked = selecting && selection.ids.has(chat.id)
   // While its agent waits on threads still at work it names them or counts them, in the colour of what they ask.
   const waits = status ? waitedThreadsLine(threadLifecycle(chat, rowGoal(chat)).waiting, chat.waitingOn) : null
+  // A chat running threads says how many work, wait and need the person, rather than naming the one it waits on.
+  const conversation = isConversation(chat)
+  const started = useStartedCounts(chat, conversation)
+  const split = conversation && !selecting ? startedSplit(started) : []
   // A wait for the host names what it waits for and its place in line, so it is worded from its values.
   const [shortText, fullText] = !status
     ? []
@@ -293,7 +299,9 @@ export const ChatRow = memo(function ChatRow({
   // Where it stands goes at the end of the last line, so the title keeps the width of its line.
   const badges = (
     <>
-      {word ? (
+      {split.length ? (
+        <StartedSplit counts={started} />
+      ) : word ? (
         <T
           size={font.caption}
           weight="500"
