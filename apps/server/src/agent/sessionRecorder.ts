@@ -1,3 +1,4 @@
+import { automaticCompactionOrigin } from '@ramu/shared/chat/compaction'
 import { eventWrites, type EventWrites } from './eventWrites'
 import { permissionKey, PermissionApprovals, commandPatterns } from './permissionApprovals'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
@@ -389,7 +390,15 @@ export class SessionRecorder {
       this.actionCalls.delete(id)
       queueMicrotask(() => this.host.endActions(id, 'The turn ended before this was done.'))
     }
-    const event: AgentEvent = recorded.at ? recorded : { ...recorded, at: Date.now() }
+    let event: AgentEvent = recorded.at ? recorded : { ...recorded, at: Date.now() }
+    // A compaction after Ramu's own `/compact` for an idle thread: its divider says it happened automatically.
+    if (
+      event.kind === 'compaction' &&
+      !event.agentId &&
+      !event.automatic &&
+      automaticCompactionOrigin(this.host.latestEvent(id, 'user')?.from)
+    )
+      event = { ...event, automatic: true }
     // Compaction updates retain their first timeline position, including late token readings.
     if (event.kind === 'compaction' && event.compactionId) {
       const previous = this.found(

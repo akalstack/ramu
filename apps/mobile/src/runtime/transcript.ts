@@ -23,7 +23,7 @@ import {
 import { latestSurfaces, parseInlineUiActionMessage } from '@ramu/shared/chat/inlineUi'
 import { GOAL_NOTE_LABELS, goalChanges, goalFactLines } from '@ramu/shared/chat/goalHistory'
 import { failedResult, failureEchoes, goalCarriedOn, reportedStop, resumedTurns } from '@ramu/shared/chat/turnResult'
-import { compactionSizes } from '@ramu/shared/chat/compaction'
+import { automaticCompactionOrigin, compactionSizes } from '@ramu/shared/chat/compaction'
 import { providerWaitState, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
 import { foldSettingsChanges, settingsReason } from '@ramu/shared/chat/settingsChanges'
 import { foldRepeats } from '@ramu/shared/chat/repeats'
@@ -203,6 +203,8 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
   events.forEach((e, index) => {
     if (pending.has(index)) return
     if (e.agentId && e.kind !== 'agent') return
+    // Ramu's own `/compact`: the divider it leads to says the compaction was automatic.
+    if (e.kind === 'user' && automaticCompactionOrigin(e.from)) return
     const id = eventId(index)
     const before = items.length
     if (
@@ -582,9 +584,13 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
             ? noteTitle('Compaction cancelled')
             : e.state === 'unknown'
               ? noteTitle('Compaction · {0}', { 0: e.providerStatus ?? 'Unknown status' })
-              : sizes
-                ? noteTitle('Compacted · {0} → {1}', { 0: sizes.before, 1: sizes.after })
-                : noteTitle('Compacted')),
+              : e.automatic
+                ? sizes
+                  ? noteTitle('Compacted automatically · {0} → {1}', { 0: sizes.before, 1: sizes.after })
+                  : noteTitle('Compacted automatically')
+                : sizes
+                  ? noteTitle('Compacted · {0} → {1}', { 0: sizes.before, 1: sizes.after })
+                  : noteTitle('Compacted')),
         failed: e.state === 'failed',
       })
     } else if (e.kind === 'result') {

@@ -169,9 +169,13 @@ export function EventRow({
           >
             <Minimize2 size={14} className="flex-none" aria-hidden="true" />
             {e.state === 'completed'
-              ? sizes
-                ? translate('Compacted · {0} → {1}', { 0: sizes.before, 1: sizes.after })
-                : translate('Compacted')
+              ? e.automatic
+                ? sizes
+                  ? translate('Compacted automatically · {0} → {1}', { 0: sizes.before, 1: sizes.after })
+                  : translate('Compacted automatically')
+                : sizes
+                  ? translate('Compacted · {0} → {1}', { 0: sizes.before, 1: sizes.after })
+                  : translate('Compacted')
               : e.state === 'unknown'
                 ? translate('Compaction · {0}', { 0: e.providerStatus ?? 'Unknown status' })
                 : translate(compactionLabel(e))}
