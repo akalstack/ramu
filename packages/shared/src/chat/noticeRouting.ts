@@ -79,17 +79,14 @@ export interface NotificationPreferences {
 }
 
 /**
- * Quiet until needed: how often the host looks for what has gone quiet, after how many days a pull request or sent
- * mail counts, and whether only urgent notices (a question, an approval, a failure, a live app down, a failing check)
- * reach the person at all. What is held back still shows in Needs you.
+ * Quiet until needed: whether only urgent notices (a question, an approval, a failure, a live app down, a failing
+ * check) reach the person at all. What is held back still shows in Needs you.
  */
 export interface QuietUntilNeeded {
-  checkEveryHours: number
-  afterDays: number
   onlyUrgent: boolean
 }
 
-export const DEFAULT_QUIET_UNTIL_NEEDED: QuietUntilNeeded = { checkEveryHours: 4, afterDays: 3, onlyUrgent: false }
+export const DEFAULT_QUIET_UNTIL_NEEDED: QuietUntilNeeded = { onlyUrgent: false }
 
 export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   reachMeOn: 'phone',

@@ -237,18 +237,6 @@ export const appPreferences = z.object({
       muted: z.array(z.enum(NOTICE_KINDS)).max(NOTICE_KINDS.length).default([]),
       quietUntilNeeded: z
         .object({
-          checkEveryHours: z
-            .number()
-            .int()
-            .min(1)
-            .max(24)
-            .default(DEFAULT_NOTIFICATION_PREFERENCES.quietUntilNeeded.checkEveryHours),
-          afterDays: z
-            .number()
-            .int()
-            .min(1)
-            .max(30)
-            .default(DEFAULT_NOTIFICATION_PREFERENCES.quietUntilNeeded.afterDays),
           onlyUrgent: z.boolean().default(false),
         })
         .default(DEFAULT_NOTIFICATION_PREFERENCES.quietUntilNeeded),

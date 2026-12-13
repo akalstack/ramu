@@ -43,7 +43,6 @@ import { registerThreadForkHandlers } from './handlers/threadForks'
 import { registerChannelHandlers } from './handlers/channels'
 import { registerWorkspaceHandlers } from './handlers/workspace'
 import { registerCleanupHandlers } from './handlers/cleanup'
-import { registerGoneQuietHandlers } from './handlers/goneQuiet'
 import { registerProblemHandlers } from './handlers/problems'
 import type { HandlerContext, MethodTable } from './types'
 import { HOST_EXPORT_FORMATS, type HostExportFormat } from '@ramu/shared/interactiveExport'
@@ -97,7 +96,6 @@ export const registerHandlers = (ctx: HandlerContext): MethodTable => {
     },
     registerWorkspaceHandlers(ctx),
     registerCleanupHandlers(ctx),
-    registerGoneQuietHandlers(ctx),
     registerAgentHandlers(ctx),
     registerAsideHandlers(ctx),
     registerNextMessageHandlers(ctx),

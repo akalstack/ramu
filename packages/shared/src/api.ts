@@ -1601,23 +1601,6 @@ export interface RamuMethods extends ArtifactMethods {
   ): void
   /** Threads past their cleanup time that cleanup left alone because their work is not committed and pushed. */
   'threads.held'(): import('./threadCleanup').HeldThread[]
-  /** Legacy RPC kept as an empty snapshot for older released phone builds. */
-  'threads.quiet'(): { items: []; rules: []; later: []; checkedAt: null; mail: false }
-  /** Legacy RPC kept as a no-op for older released phone builds. */
-  'threads.later'(request: {
-    key: string
-    title: string
-    until: number | null
-    fingerprint: string
-    target?: unknown
-  }): {
-    entry: { id: string; key: string; title: string; until: number | null; fingerprint: string; createdAt: number }
-    rule: null
-  }
-  /** Legacy RPC kept as a no-op for older released phone builds. */
-  'threads.bringBack'(entryId: string): void
-  /** Legacy RPC kept as a no-op for older released phone builds. */
-  'threads.forgetRule'(ruleId: string): void
   /** **Keep**: cleanup never touches the thread again. */
   'threads.keep'(taskId: string): void
   /** **Push**: pushes the branches of a held thread's worktrees. */
