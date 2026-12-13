@@ -417,12 +417,12 @@ function LoginHosts({ where }: { where: LoginRow['where'] }) {
       {places.map((place) => (
         <View
           key={place.hostId}
-          accessibilityLabel={place.inUse ? say('Threads on {0} use this login', { 0: place.host }) : place.host}
+          accessibilityLabel={place.host}
           style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 1 }}
         >
-          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: place.inUse ? c.primary : c.line2 }} />
+          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.line2 }} />
           <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-            {place.inUse ? say('{0} · in use', { 0: place.host }) : place.host}
+            {place.host}
           </T>
         </View>
       ))}
@@ -443,7 +443,7 @@ function LoginHosts({ where }: { where: LoginRow['where'] }) {
   )
 }
 
-/** One login: its name, whether threads use it and its plan, where it is signed in, then each limit window. */
+/** One login: its name, whether it was chosen and its plan, where it is signed in, then each limit window. */
 function LoginCard({
   row,
   title,
@@ -472,10 +472,6 @@ function LoginCard({
           {row.chosen ? (
             <Pill tone="accent" wash={c.accentSoft}>
               {say('Selected')}
-            </Pill>
-          ) : row.inUse ? (
-            <Pill tone="accent" wash={c.accentSoft}>
-              {say('In use')}
             </Pill>
           ) : null}
           {row.plan ? <Pill>{planName(row.plan)}</Pill> : null}

@@ -85,9 +85,9 @@ it('shows a login signed in on two hosts once, with where it is used, and every 
   const html = renderToStaticMarkup(createElement(PlanLimits))
   // One row for me@x.io across Mac and vps, one for the second login: two, not three.
   expect(html).toContain('2 logins · 1 with room')
-  expect(html).toContain('This host · in use')
-  expect(html).toContain('vps · in use')
-  expect(html).toContain('In use')
+  expect(html).toContain('>This host<')
+  expect(html).toContain('>vps<')
+  expect(html).not.toMatch(/in use/i)
   expect(html).toContain('74% used')
   expect(html).toContain('66% used')
   expect(html).toContain('Limit reached')
