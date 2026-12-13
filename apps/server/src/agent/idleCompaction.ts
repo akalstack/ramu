@@ -21,6 +21,7 @@ const ORIGIN: MessageOrigin = {
   title: 'Compacted this idle thread while its prompt cache was still warm',
   // Upkeep that asks nothing of the agent: a thread the person stopped is compacted like any other.
   asked: true,
+  compaction: true,
 }
 
 /** What IdleCompaction needs from the rest of the service. */

@@ -708,6 +708,28 @@ test('status lines carry the mark of what they are about, as the desktop rows do
   )
 })
 
+test("Ramu's own /compact shows only as its divider, which says it was automatic", () => {
+  const items = transcript([
+    {
+      kind: 'user',
+      text: '/compact',
+      from: { kind: 'ramu', title: 'Compacted this idle thread', asked: true, compaction: true },
+      at: 1_000,
+    },
+    { kind: 'compaction', state: 'completed', automatic: true, beforeTokens: 288_000, afterTokens: 18_000, at: 2_000 },
+    { kind: 'user', text: '/compact', at: 3_000 },
+    { kind: 'compaction', state: 'completed', beforeTokens: 40_000, afterTokens: 9_000, at: 4_000 },
+  ])
+  assert.deepEqual(
+    items.map((item) => [item.kind, item.kind === 'note' ? item.title : item.text]),
+    [
+      ['note', 'Compacted automatically · 288K → 18K'],
+      ['user', '/compact'],
+      ['note', 'Compacted · 40K → 9K'],
+    ],
+  )
+})
+
 test('a background command that ended well joins the tools around it; a failed one, a stop and a goal do not', () => {
   const call = (id) => ({ kind: 'tool', id, status: 'completed' })
   const note = (id, rest) => ({ kind: 'note', id, title: id, ...rest })

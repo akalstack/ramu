@@ -470,6 +470,11 @@ export type MessageOrigin =
       asked?: true
       /** A routine's run sent it: the transcript names the routine as its sender. */
       routine?: { id: string; name: string }
+      /**
+       * Ramu's `/compact` for an idle thread. The transcript shows no message for it: its compaction divider, marked
+       * automatic, says it all.
+       */
+      compaction?: true
     }
 
 export interface QueuedMessage {
@@ -872,6 +877,8 @@ type AgentEventBody =
       beforeTokens?: number
       afterTokens?: number
       contextWindow?: number
+      /** Ramu started it by itself (an idle thread compacted while its prompt cache was warm), not the person. */
+      automatic?: true
     }
   | { kind: 'error'; message: string }
   | { kind: 'state'; state: AgentSessionState }

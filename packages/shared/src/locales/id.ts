@@ -3163,6 +3163,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Resumed after restart': 'Dilanjutkan setelah mulai ulang',
   Compacted: 'Diringkas',
   'Compacted · {0} → {1}': 'Diringkas · {0} → {1}',
+  'Compacted automatically': 'Diringkas otomatis',
+  'Compacted automatically · {0} → {1}': 'Diringkas otomatis · {0} → {1}',
   'Compaction failed': 'Peringkasan gagal',
   'Compaction cancelled': 'Peringkasan dibatalkan',
   'Compaction · {0}': 'Peringkasan · {0}',
@@ -8025,8 +8027,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Slim iOS Simulators': 'iOS Simulator ringan',
   'Quicker to start and lighter on memory, without some system apps such as Safari.':
     'Lebih cepat dinyalakan dan lebih hemat memori, tanpa beberapa aplikasi sistem seperti Safari.',
-  'Compacted this idle thread while its prompt cache was still warm':
-    'Meringkas thread yang menganggur ini selagi cache prompt-nya masih hangat',
   '{0} triangles': '{0} segitiga',
   '{0} m': '{0} m',
   'Animation {0}': 'Animasi {0}',

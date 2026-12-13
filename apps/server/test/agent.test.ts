@@ -882,6 +882,23 @@ describe('AgentService', () => {
     },
   )
 
+  it("marks the compaction after Ramu's own /compact as automatic", async () => {
+    const svc = new AgentService(db, () => {}, fakeQuery([]))
+    const session = svc.start('t', scopeOf(cwd), 'compact', { ...DEFAULT_AGENT_SETTINGS, access: 'full' }, [], {
+      kind: 'ramu',
+      title: 'Compacted this idle thread while its prompt cache was still warm',
+      asked: true,
+      compaction: true,
+    })
+    await until(() => svc.get(session.id).state === 'idle')
+    const compactions = svc.events(session.id).filter((e) => e.kind === 'compaction')
+    expect(compactions.map((e) => [e.state, e.automatic])).toEqual([
+      ['started', true],
+      ['completed', true],
+    ])
+    svc.stop(session.id)
+  })
+
   it('reads Claude context at the compaction boundary when post_tokens is omitted', async () => {
     const base = fakeQuery([])
     const query: QueryFn = (args) => {
