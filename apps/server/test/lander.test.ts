@@ -105,7 +105,8 @@ describe('landing a batch', () => {
       await thread('broken', 'bad.txt', 'oops\n'),
       await thread('docs', 'docs.md', 'docs\n'),
     ]
-    const results = await land(branches)
+    const tries: [string[], boolean][] = []
+    const results = await land(branches, { onAttempt: (ids, bisecting) => tries.push([ids, bisecting]) })
     const failed = results.get('broken')
     expect(failed).toMatchObject({ kind: 'checks', command: 'pnpm check' })
     expect(failed?.kind === 'checks' && failed.output).toMatch(/FAIL bad\.txt is not allowed$/)
@@ -116,6 +117,9 @@ describe('landing a batch', () => {
     // The whole batch, two bisect steps, then the rest without the broken branch: far fewer than a run per branch
     // after each rebase.
     expect(suites.length).toBeLessThanOrEqual(4)
+    // Each part bisecting tried, then the rest without the broken branch, starts a try of its own on the cards.
+    expect(tries.filter(([, bisecting]) => bisecting).every(([ids]) => ids[0] === 'api')).toBe(true)
+    expect(tries.at(-1)).toEqual([['docs'], false])
   })
 
   it('bisects a batch whose tests failed by rerunning only the failing files, then lands the rest after one full run', async () => {

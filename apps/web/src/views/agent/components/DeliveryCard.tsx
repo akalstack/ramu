@@ -1,9 +1,9 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { deliveryAttempts, type DeliveryAttemptView } from '@ramu/shared/chat/deliveryAttempts'
 import {
   DELIVERY_TITLES,
   DEPLOY_TITLES,
   checksStage,
-  deliveryLines,
   deliveryOutcome,
   deployPhase,
   stepDuration,
@@ -97,7 +97,10 @@ export function DeliveryCardView({
   useLanguage()
   const { invoke } = useHost()
   const outcome = deliveryOutcome(entries)
-  const lines = deliveryLines(entries)
+  // Earlier tries at landing collapse to one line each, so the newest try's steps, and what failed, stay in view.
+  const attempts = deliveryAttempts(entries)
+  const latestTry = attempts.at(-1)
+  const lines = latestTry?.lines ?? []
   const checks = checksStage(entries)
   const now = useNow(outcome === 'running')
   const [busy, setBusy] = useState(false)
@@ -163,6 +166,14 @@ export function DeliveryCardView({
         )}
       </div>
       <ol className="m-0 mt-1.5 list-none space-y-1 p-0" aria-live="polite">
+        {attempts.slice(0, -1).map((attempt, index) => (
+          <EarlierAttempt key={index} attempt={attempt} now={now} />
+        ))}
+        {latestTry?.label && (
+          <li className="pt-0.5 text-caption font-medium text-muted-foreground" data-delivery-attempt="latest">
+            {t(latestTry.label.label, latestTry.label.values)}
+          </li>
+        )}
         {lines.map((line, index) => (
           <StepLine
             key={index}
@@ -297,6 +308,49 @@ export function DeliveryCardView({
         <LandingPreviewDialog target={{ threadId: task.id }} onOpenChange={(open) => setPreviewing(open)} />
       )}
     </section>
+  )
+}
+
+/** A try a later one replaced, as one line saying how it ended; opening it shows its steps. */
+function EarlierAttempt({ attempt, now }: { attempt: DeliveryAttemptView; now: number }) {
+  const [open, setOpen] = useState(false)
+  const label = attempt.label ? t(attempt.label.label, attempt.label.values) : ''
+  const failed = attempt.outcome?.state === 'failed'
+  return (
+    <li className="min-w-0" data-delivery-attempt="earlier">
+      <span className={cn('flex min-w-0 items-center gap-2', failed ? 'text-bad' : 'text-muted-foreground')}>
+        {failed ? (
+          <CircleX size={13} className="flex-none" aria-hidden="true" />
+        ) : (
+          <Check size={13} className="flex-none" aria-hidden="true" />
+        )}
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="h-auto min-w-0 justify-start gap-1 px-0 text-left font-normal text-inherit hover:bg-transparent hover:text-foreground aria-expanded:bg-transparent dark:hover:bg-transparent"
+          aria-expanded={open}
+          title={open ? t('Hide steps') : t('Show steps')}
+          onClick={() => setOpen(!open)}
+        >
+          <span className="min-w-0 truncate">
+            {attempt.outcome ? t('{0}: {1}', { 0: label, 1: t(attempt.outcome.label, attempt.outcome.values) }) : label}
+          </span>
+          {open ? (
+            <ChevronDown size={12} className="flex-none" aria-hidden="true" />
+          ) : (
+            <ChevronRight size={12} className="flex-none" aria-hidden="true" />
+          )}
+        </Button>
+      </span>
+      {open && (
+        <ol className="m-0 mt-1 ml-5 list-none space-y-1 p-0">
+          {attempt.lines.map((line, index) => (
+            <StepLine key={index} line={line} now={now} controls={false} onSkip={() => {}} />
+          ))}
+        </ol>
+      )}
+    </li>
   )
 }
 

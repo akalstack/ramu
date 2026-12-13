@@ -708,6 +708,26 @@ describe('delivering every finished thread', () => {
     ])
   })
 
+  it('marks where each try at landing starts on the card, with the threads it merged', async () => {
+    vi.mocked(committedDeliverConfig).mockResolvedValue({ mode: 'merge', checks: ['pnpm test'] })
+    vi.mocked(landBatch).mockImplementation(async (input) => {
+      await input.run('/lander', 'pnpm test')
+      input.onAttempt?.(['session'], true)
+      await input.run('/lander', 'pnpm test')
+      // A try that noted nothing leaves no mark for what comes after the landing.
+      input.onAttempt?.(['session'], false)
+      return batch({ session: landedAs('abc') })
+    })
+    await ship.deliver('task', undefined, 'person')
+    await settle()
+    const tried = noted().filter((entry) => entry.newTry)
+    const thread = expect.objectContaining({ taskId: 'task' })
+    expect(tried.map((entry) => [entry.step, entry.newTry])).toEqual([
+      ['merging', { threads: [thread] }],
+      ['checking', { threads: [thread], bisecting: true }],
+    ])
+  })
+
   it('reviews the change about to land only when the project turned it on, noting it and its cost on the card', async () => {
     vi.mocked(committedDeliverConfig).mockResolvedValue({
       mode: 'merge',
