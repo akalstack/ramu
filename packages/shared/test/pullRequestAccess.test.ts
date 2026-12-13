@@ -4,6 +4,7 @@ import {
   accessGroups,
   forgeUnavailableKey,
   groupReadFailure,
+  groupRetryAt,
   needsAccess,
   readFailure,
 } from '../src/pullRequestAccess'
@@ -64,6 +65,10 @@ describe('repository access notices', () => {
     expect(readFailure('gh api failed: gh: HTTP 502')).toBe('outage')
     expect(readFailure('Bitbucket answered 503. Try again in a moment.')).toBe('outage')
     expect(readFailure('gh api failed: gh: API rate limit exceeded for user ID 1. (HTTP 403)')).toBe('rate-limit')
+    expect(readFailure('GraphQL: API rate limit already exceeded for user ID 2148793.')).toBe('rate-limit')
+    expect(
+      readFailure("HTTP 429: GitHub's API rate limit for this account is used up. Ramu asks again in 5 minutes."),
+    ).toBe('rate-limit')
     // GitHub's 403 wording mentions a rate limit as one possibility; without the limit itself it is about access.
     expect(readFailure('HTTP 403: GitHub refused the request (rate limit or a missing permission). Forbidden')).toBe(
       'no-access',
@@ -84,5 +89,7 @@ describe('repository access notices', () => {
     expect(groupReadFailure(['gh api failed: gh: HTTP 502', 'gh api failed: gh: HTTP 504'])).toBe('outage')
     expect(groupReadFailure(['gh api failed: gh: HTTP 502', 'HTTP 404: not found'])).toBe('unknown')
     expect(groupReadFailure([])).toBe('unknown')
+    expect(groupRetryAt([{ retryAt: 500 }, { retryAt: 2_000 }, {}], 1_000)).toBe(2_000)
+    expect(groupRetryAt([{ retryAt: 500 }], 1_000)).toBeNull()
   })
 })

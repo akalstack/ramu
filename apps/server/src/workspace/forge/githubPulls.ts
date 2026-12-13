@@ -35,6 +35,22 @@ import { FILES_PAGE, boundedPatch } from './adapter'
 import { asCandidates, attempt, recentPeople, RECENT_PULL_REQUESTS, type RecentPerson } from './problems'
 import { matchesWords } from '@ramu/shared/search/matchWords'
 
+/**
+ * Slim list fragment modeled on T3 Code's PullRequestRow: omits nested reviewThread comments and timelineItems,
+ * reducing GitHub GraphQL list cost from ~165 points per repo to 2-3 points across an entire batch of repos.
+ */
+const PR_LIST_FRAGMENT = `fragment pr on PullRequest {
+  id number title url state isDraft baseRefName headRefName headRefOid updatedAt isCrossRepository
+  reviewDecision mergeable mergeStateStatus additions deletions
+  labels(first: 10) { nodes { name } }
+  author { login }
+  reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } }
+  latestOpinionatedReviews(first: 20) { nodes { state author { login } } }
+  viewerLatestReview { state submittedAt commit { oid } }
+  reviewThreads(first: 20) { nodes { isResolved } }
+  commits(last: 1) { nodes { commit { committedDate pushedDate statusCheckRollup { state } } } }
+}`
+
 const PR_FRAGMENT = `fragment pr on PullRequest {
   id number title url state isDraft baseRefName headRefName headRefOid updatedAt isCrossRepository
   reviewDecision mergeable mergeStateStatus additions deletions
@@ -138,7 +154,21 @@ const LIST_QUERY = `query($open: String!, $closed: String!, $review: String!, $w
   }
   review: search(query: $review, type: ISSUE, first: 100) { nodes { ... on PullRequest { number } } }
 }
-${PR_FRAGMENT}`
+${PR_LIST_FRAGMENT}`
+
+const BATCH_LIST_QUERY = `query($open: String!, $closed: String!, $review: String!, $withClosed: Boolean!) {
+  viewer { login }
+  open: search(query: $open, type: ISSUE, first: ${LIST_PAGE}) {
+    nodes { ...pr ... on PullRequest { repository { nameWithOwner } } }
+    pageInfo { hasNextPage endCursor }
+  }
+  closed: search(query: $closed, type: ISSUE, first: ${CLOSED_PAGE}) @include(if: $withClosed) {
+    nodes { ...pr ... on PullRequest { repository { nameWithOwner } } }
+    pageInfo { hasNextPage endCursor }
+  }
+  review: search(query: $review, type: ISSUE, first: 100) { nodes { ... on PullRequest { url } } }
+}
+${PR_LIST_FRAGMENT}`
 
 const PAGE_QUERY = `query($rows: String!, $review: String!, $after: String) {
   viewer { login }
@@ -148,7 +178,7 @@ const PAGE_QUERY = `query($rows: String!, $review: String!, $after: String) {
   }
   review: search(query: $review, type: ISSUE, first: 100) { nodes { ... on PullRequest { number } } }
 }
-${PR_FRAGMENT}`
+${PR_LIST_FRAGMENT}`
 
 const DECISION: Record<string, PullRequestReviewDecision> = {
   APPROVED: 'approved',
@@ -310,7 +340,7 @@ const INVOLVED_QUERY = `query {
     nodes { ... on PullRequest { url } }
   }
 }
-${PR_FRAGMENT}`
+${PR_LIST_FRAGMENT}`
 
 /**
  * Open pull requests anywhere on GitHub that involve the account this checkout signs in with (authored, assigned,
@@ -393,6 +423,118 @@ export async function listPullRequests(
     pullRequests: await withWaiting(cwd, named, pullRequests),
     ...(open || closed ? { more: { ...(open ? { open } : {}), ...(closed ? { closed } : {}) } } : {}),
   }
+}
+
+interface RawBatchSearch {
+  nodes: ((RawListPullRequest & { repository?: { nameWithOwner: string } }) | Record<string, never>)[]
+  pageInfo?: { hasNextPage: boolean; endCursor: string | null }
+}
+
+interface RawBatchList {
+  viewer: { login: string }
+  open: RawBatchSearch
+  closed?: RawBatchSearch
+  review: { nodes: ({ url: string } | Record<string, never>)[] }
+}
+
+/**
+ * Lists pull requests across multiple GitHub repositories on the same host and account in a single GraphQL search,
+ * following T3 Code's cross-repository search approach to avoid N per-repository queries.
+ */
+export async function listPullRequestsAcross(
+  cwd: string,
+  repositories: readonly string[],
+  options: { includeClosed: boolean },
+): Promise<Map<string, PullRequestList>> {
+  const result = new Map<string, PullRequestList>()
+  if (!repositories.length) return result
+  const availability = await githubAvailability(cwd)
+  if (availability !== 'ready') {
+    for (const slug of repositories)
+      result.set(slug.toLowerCase(), { availability, service: 'github', viewer: null, pullRequests: [] })
+    return result
+  }
+  const scope = `${repositories.map((slug) => `repo:${slug}`).join(' ')} is:pr`
+  let raw: RawBatchList
+  try {
+    raw = await githubGraphql<RawBatchList>(cwd, BATCH_LIST_QUERY, {
+      open: `${scope} is:open sort:updated-desc`,
+      closed: `${scope} is:closed sort:updated-desc`,
+      review: `${scope} is:open review-requested:@me`,
+      withClosed: options.includeClosed,
+    })
+  } catch (error) {
+    if (error instanceof ForgeError && error.availability) {
+      for (const slug of repositories)
+        result.set(slug.toLowerCase(), {
+          availability: error.availability,
+          service: 'github',
+          viewer: null,
+          pullRequests: [],
+        })
+      return result
+    }
+    throw error
+  }
+  const viewer = raw.viewer.login
+  const reviewUrls = new Set(
+    raw.review.nodes.filter((node): node is { url: string } => 'url' in node).map((n) => n.url),
+  )
+  const byRepo = new Map<string, PullRequestSummary[]>()
+  for (const slug of repositories) byRepo.set(slug.toLowerCase(), [])
+  const seenUrls = new Set<string>()
+  const allOpen: PullRequestSummary[] = []
+  const allClosed: PullRequestSummary[] = []
+  const absorbNodes = (search: RawBatchSearch | undefined, target: PullRequestSummary[]) => {
+    for (const node of search?.nodes ?? []) {
+      if (!isPull(node)) continue
+      const repoName = (node as RawListPullRequest & { repository?: { nameWithOwner: string } }).repository
+        ?.nameWithOwner
+      if (!repoName || seenUrls.has(node.url)) continue
+      seenUrls.add(node.url)
+      const parsed = parseListPullRequest(node, viewer, new Set())
+      const pr =
+        parsed.group === 'mine' || !reviewUrls.has(parsed.url) ? parsed : { ...parsed, group: 'review' as const }
+      target.push(pr)
+      const bucket = byRepo.get(repoName.toLowerCase())
+      if (bucket) bucket.push(pr)
+    }
+  }
+  absorbNodes(raw.open, allOpen)
+  absorbNodes(raw.closed, allClosed)
+
+  // If the cross-repo search was truncated, each repository continues from the batch's oldest timestamp boundary.
+  const batchBoundary = (rows: readonly PullRequestSummary[], search: RawBatchSearch | undefined) => {
+    if (!search?.pageInfo?.hasNextPage || !rows.length) return null
+    return Math.min(...rows.map((pr) => pr.updatedAt))
+  }
+  const openBoundary = batchBoundary(allOpen, raw.open)
+  const closedBoundary = batchBoundary(allClosed, raw.closed)
+
+  const cursorFor = (state: ListState, repoRows: readonly PullRequestSummary[], boundary: number | null) => {
+    if (boundary === null) return undefined
+    const atBoundary = repoRows.filter((pr) => pr.updatedAt === boundary).map((pr) => pr.number)
+    return { state, before: boundary, seen: atBoundary, delivered: repoRows.length, token: null }
+  }
+
+  for (const slug of repositories) {
+    const key = slug.toLowerCase()
+    const rows = byRepo.get(key) ?? []
+    const openRows = rows.filter((pr) => pr.state === 'open')
+    const closedRows = rows.filter((pr) => pr.state !== 'open')
+    const openCursor = cursorFor('open', openRows, openBoundary)
+    const closedCursor = cursorFor('closed', closedRows, closedBoundary)
+    result.set(key, {
+      availability,
+      service: 'github',
+      viewer,
+      pullRequests: await withWaiting(cwd, slug, rows),
+      ...(openCursor || closedCursor
+        ? { more: { ...(openCursor ? { open: openCursor } : {}), ...(closedCursor ? { closed: closedCursor } : {}) } }
+        : {}),
+    })
+  }
+  return result
 }
 
 const nextOf = (search: RawSearch) => (search.pageInfo?.hasNextPage ? (search.pageInfo.endCursor ?? '') : null)

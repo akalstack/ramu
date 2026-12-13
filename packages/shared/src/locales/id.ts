@@ -7496,6 +7496,10 @@ export const indonesian: Readonly<Record<string, string>> = {
     '{0} sedang bermasalah. Coba lagi beberapa menit lagi.',
   '{0} is limiting requests from this account. Try again in a few minutes.':
     '{0} membatasi permintaan dari akun ini. Coba lagi beberapa menit lagi.',
+  '{0} is limiting requests from this account. Showing the last list loaded. Ramu will try again in {1} min.':
+    '{0} membatasi permintaan dari akun ini. Menampilkan daftar terakhir yang dimuat. Ramu akan mencoba lagi dalam {1} menit.',
+  '{0} is limiting requests from this account. Ramu will try again in {1} min.':
+    '{0} membatasi permintaan dari akun ini. Ramu akan mencoba lagi dalam {1} menit.',
   '{0} did not accept the account on this host. Reconnect it in Hosting accounts.':
     '{0} tidak menerima akun di host ini. Hubungkan ulang di Akun hosting.',
   'The {0} account on this host cannot see this repository. It may be private, moved or need approval.':

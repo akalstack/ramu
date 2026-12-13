@@ -19,6 +19,8 @@ export class GithubApiError extends Error {
     message: string,
     readonly status: number,
     readonly unauthorized = status === 401,
+    /** When GitHub will accept requests again after a rate limit (epoch ms), when known. */
+    readonly retryAt: number | null = null,
   ) {
     super(message)
   }
@@ -52,22 +54,43 @@ function failure(status: number, body: string): GithubApiError {
 export async function apiRequest<T>(
   access: ApiAccess,
   path: string,
-  options: { method?: string; body?: unknown; fetch?: ApiFetch } = {},
+  options: { method?: string; body?: unknown; fetch?: ApiFetch; interactive?: boolean } = {},
 ): Promise<T> {
   const url = path.startsWith('/graphql') ? graphqlUrl(access.origin) : `${githubApiBase(access.origin)}${path}`
-  return (await send(access, url, options)).json() as Promise<T>
+  return (
+    await send(access, url, { ...options, resource: path.startsWith('/graphql') ? 'graphql' : 'core' })
+  ).json() as Promise<T>
 }
 
 /** The longest Ramu waits on a rate limit before asking again, whatever GitHub says. */
 const RATE_LIMIT_LONGEST = 60 * 60_000
-/** The wait when GitHub says it is rate limiting but not until when. */
-const RATE_LIMIT_UNSAID = 60_000
-/** When each account may ask GitHub again after a rate limit, by account key (`rateLimitKey`). */
+/** The wait when GitHub says it is rate limiting but not until when (doubles on consecutive hits up to 15 min). */
+const RATE_LIMIT_FALLBACK_BASE = 30_000
+const RATE_LIMIT_FALLBACK_MAX = 15 * 60_000
+/** Background reads pause once less than 10% of a resource's quota remains, reserving it for interactive actions. */
+const QUOTA_RESERVE_RATIO = 0.1
+/** When each account/resource may ask GitHub again after a rate limit, by `${rateLimitKey}|${resource}`. */
 const limitedUntil = new Map<string, number>()
+const rateLimitAttempts = new Map<string, number>()
+const quotaSnapshots = new Map<string, { limit: number; remaining: number; resetAtMs: number }>()
+
+const resourceScope = (key: string, resource: string) => `${key}|${resource}`
 
 /** The key a rate limit is kept under: the account's token, never stored as it is, at its origin. */
 export function rateLimitKey(origin: string, token: string): string {
   return `${createHash('sha256').update(token).digest('hex').slice(0, 16)}|${origin}`
+}
+
+function fallbackCooldownMs(scope: string): number {
+  const attempt = (rateLimitAttempts.get(scope) ?? 0) + 1
+  if (rateLimitAttempts.size > 200) rateLimitAttempts.clear()
+  rateLimitAttempts.set(scope, attempt)
+  return Math.min(RATE_LIMIT_FALLBACK_BASE * 2 ** (attempt - 1), RATE_LIMIT_FALLBACK_MAX)
+}
+
+function rateLimitMessage(until: number, now = Date.now()): string {
+  const minutes = Math.max(1, Math.ceil((until - now) / 60_000))
+  return `HTTP 429: GitHub's API rate limit for this account is used up. Ramu asks again in ${minutes} minute${minutes === 1 ? '' : 's'}.`
 }
 
 /**
@@ -81,38 +104,75 @@ export function rateLimitResetOf(status: number, headers: Headers, body: string,
   if (Number.isFinite(retryAfter) && retryAfter > 0) return capped(now + retryAfter * 1000)
   const reset = Number(headers.get('x-ratelimit-reset'))
   if (headers.get('x-ratelimit-remaining') === '0' && Number.isFinite(reset) && reset > 0) return capped(reset * 1000)
-  return status === 429 || /rate limit/i.test(body) ? now + RATE_LIMIT_UNSAID : null
+  return status === 429 || /rate limit|abuse detection mechanism/i.test(body) ? now + 60_000 : null
+}
+
+/** Records GitHub's quota headers from any response so background reads stop before exhausting the account. */
+export function observeQuota(key: string, headers: Headers): void {
+  const resource = headers.get('x-ratelimit-resource')?.trim()
+  const limit = Number(headers.get('x-ratelimit-limit'))
+  const remaining = Number(headers.get('x-ratelimit-remaining'))
+  const reset = Number(headers.get('x-ratelimit-reset'))
+  if (
+    !resource ||
+    !Number.isFinite(limit) ||
+    limit <= 0 ||
+    !Number.isFinite(remaining) ||
+    remaining < 0 ||
+    !Number.isFinite(reset)
+  )
+    return
+  const scope = resourceScope(key, resource)
+  const resetAtMs = reset * 1_000
+  const previous = quotaSnapshots.get(scope)
+  if (previous && resetAtMs < previous.resetAtMs) return
+  if (quotaSnapshots.size > 200) quotaSnapshots.clear()
+  quotaSnapshots.set(scope, { limit, remaining, resetAtMs })
 }
 
 /** Keeps an account from asking GitHub again until `until`: asking sooner only spends more of the same limit. */
-export function holdForRateLimit(key: string, until: number): void {
+export function holdForRateLimit(key: string, until: number, resource = 'core'): void {
+  const scope = resourceScope(key, resource)
   if (limitedUntil.size > 200) limitedUntil.clear()
-  limitedUntil.set(key, Math.max(until, limitedUntil.get(key) ?? 0))
+  limitedUntil.set(scope, Math.max(until, limitedUntil.get(scope) ?? 0))
 }
 
 /** The error to answer with instead of asking GitHub, while the account waits out a rate limit; null otherwise. */
-export function rateLimitHeld(key: string, now = Date.now()): GithubApiError | null {
-  const until = limitedUntil.get(key)
-  if (!until) return null
-  if (until <= now) {
-    limitedUntil.delete(key)
-    return null
+export function rateLimitHeld(
+  key: string,
+  now = Date.now(),
+  resource = 'core',
+  options: { interactive?: boolean } = {},
+): GithubApiError | null {
+  const scope = resourceScope(key, resource)
+  const until = limitedUntil.get(scope)
+  if (until) {
+    if (until <= now) {
+      limitedUntil.delete(scope)
+    } else {
+      return new GithubApiError(rateLimitMessage(until, now), 429, false, until)
+    }
   }
-  const minutes = Math.ceil((until - now) / 60_000)
-  return new GithubApiError(
-    `HTTP 429: GitHub's API rate limit for this account is used up. Ramu asks again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
-    429,
-  )
+  const quota = quotaSnapshots.get(scope)
+  if (quota && quota.resetAtMs > now) {
+    const floor = options.interactive ? 1 : quota.limit * QUOTA_RESERVE_RATIO
+    if (quota.remaining < floor) {
+      const resetAt = Math.min(quota.resetAtMs, now + RATE_LIMIT_LONGEST)
+      return new GithubApiError(rateLimitMessage(resetAt, now), 429, false, resetAt)
+    }
+  }
+  return null
 }
 
 async function send(
   access: ApiAccess,
   url: string,
-  options: { method?: string; body?: unknown; fetch?: ApiFetch },
+  options: { method?: string; body?: unknown; fetch?: ApiFetch; resource?: string; interactive?: boolean },
 ): Promise<Response> {
   const method = options.method ?? 'GET'
+  const resource = options.resource ?? (url.includes('/graphql') ? 'graphql' : 'core')
   const limitKey = rateLimitKey(access.origin, access.token)
-  const held = rateLimitHeld(limitKey)
+  const held = rateLimitHeld(limitKey, Date.now(), resource, { interactive: options.interactive })
   if (held) throw held
   // A read GitHub has already answered is asked again conditionally: an unchanged answer is a 304 that costs no rate limit.
   const cacheKey =
@@ -129,7 +189,9 @@ async function send(
     redirect: 'error',
     signal: AbortSignal.timeout(30_000),
   })
+  observeQuota(limitKey, response.headers)
   if (response.status === 304 && cached && cacheKey) {
+    rateLimitAttempts.delete(resourceScope(limitKey, resource))
     // Most recently used last, so the oldest entry is the one evicted.
     etagCache.delete(cacheKey)
     etagCache.set(cacheKey, cached)
@@ -138,9 +200,20 @@ async function send(
   if (!response.ok) {
     const body = await response.text().catch(() => '')
     const until = rateLimitResetOf(response.status, response.headers, body)
-    if (until) holdForRateLimit(limitKey, until)
+    if (until) {
+      const hasHeaderTime =
+        (Number.isFinite(Number(response.headers.get('retry-after'))) &&
+          Number(response.headers.get('retry-after')) > 0) ||
+        (response.headers.get('x-ratelimit-remaining') === '0' &&
+          Number.isFinite(Number(response.headers.get('x-ratelimit-reset'))) &&
+          Number(response.headers.get('x-ratelimit-reset')) > 0)
+      const holdUntil = hasHeaderTime ? until : Date.now() + fallbackCooldownMs(resourceScope(limitKey, resource))
+      holdForRateLimit(limitKey, holdUntil, resource)
+      throw new GithubApiError(rateLimitMessage(holdUntil), 429, false, holdUntil)
+    }
     throw failure(response.status, body)
   }
+  rateLimitAttempts.delete(resourceScope(limitKey, resource))
   const etag = cacheKey ? response.headers.get('etag') : null
   if (cacheKey && etag) {
     const body = await response.clone().text()
@@ -160,6 +233,8 @@ const etagCache = new Map<string, { etag: string; body: string; link: string | n
 export function clearEtagCache() {
   etagCache.clear()
   limitedUntil.clear()
+  rateLimitAttempts.clear()
+  quotaSnapshots.clear()
 }
 
 /** The next page's URL from a `Link` header, only when it stays on the API this token belongs to. */
@@ -443,19 +518,49 @@ export async function issueDirect(
   }
 }
 
-/** GraphQL for review threads: same document `gh api graphql` runs. */
+const isGraphqlRateLimited = (headers: Headers, errors: readonly { type?: string; message?: string }[]): boolean =>
+  headers.get('x-ratelimit-remaining') === '0' ||
+  errors.some(
+    (error) =>
+      error.type === 'RATE_LIMITED' ||
+      (typeof error.message === 'string' &&
+        /rate limit (already )?exceeded|secondary rate limit|abuse detection mechanism/i.test(error.message)),
+  )
+
+/** GraphQL for pull requests and review threads: same document `gh api graphql` runs. */
 export async function graphql<T>(
   access: ApiAccess,
   query: string,
   variables: Record<string, unknown>,
   fetchImpl?: ApiFetch,
+  options: { interactive?: boolean } = {},
 ): Promise<T> {
-  const result = await apiRequest<T & { errors?: { message: string }[] }>(access, '/graphql', {
+  const response = await send(access, graphqlUrl(access.origin), {
     method: 'POST',
     body: { query, variables },
     fetch: fetchImpl,
+    resource: 'graphql',
+    interactive: options.interactive,
   })
-  if (result.errors?.length) throw new GithubApiError(redactSecrets(result.errors[0]!.message), 200)
+  const result = (await response.json()) as T & { errors?: { type?: string; message?: string }[] }
+  if (result.errors?.length) {
+    const detail = redactSecrets(result.errors[0]!.message ?? 'GraphQL request failed.')
+    if (isGraphqlRateLimited(response.headers, result.errors)) {
+      const limitKey = rateLimitKey(access.origin, access.token)
+      const fromHeaders = rateLimitResetOf(429, response.headers, detail)
+      const hasHeaderTime =
+        (Number.isFinite(Number(response.headers.get('retry-after'))) &&
+          Number(response.headers.get('retry-after')) > 0) ||
+        (response.headers.get('x-ratelimit-remaining') === '0' &&
+          Number.isFinite(Number(response.headers.get('x-ratelimit-reset'))) &&
+          Number(response.headers.get('x-ratelimit-reset')) > 0)
+      const until =
+        hasHeaderTime && fromHeaders ? fromHeaders : Date.now() + fallbackCooldownMs(resourceScope(limitKey, 'graphql'))
+      holdForRateLimit(limitKey, until, 'graphql')
+      throw new GithubApiError(rateLimitMessage(until), 429, false, until)
+    }
+    throw new GithubApiError(detail, 200)
+  }
   return result
 }
 

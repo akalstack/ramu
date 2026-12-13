@@ -14,12 +14,19 @@ import {
 import { currentBranch } from '../src/workspace/git'
 import { standInCheckout } from '../src/workspace/forge/standIn'
 
-vi.mock('../src/workspace/forge', () => ({
-  listPullRequests: vi.fn(),
-  listInvolvedPullRequests: vi.fn(),
-  listInvolvedElsewhere: vi.fn(),
-  listRepositoryPullRequests: vi.fn(),
-}))
+vi.mock('../src/workspace/forge', async (load) => {
+  const actual = await load<typeof import('../src/workspace/forge')>()
+  return {
+    ForgeError: actual.ForgeError,
+    forgeRemoteOf: vi.fn(async () => null),
+    resolvedAccountChoice: vi.fn(async () => null),
+    listGithubPullRequestsAcross: vi.fn(),
+    listPullRequests: vi.fn(),
+    listInvolvedPullRequests: vi.fn(),
+    listInvolvedElsewhere: vi.fn(),
+    listRepositoryPullRequests: vi.fn(),
+  }
+})
 vi.mock('../src/workspace/forge/standIn', () => ({ standInCheckout: vi.fn() }))
 vi.mock('../src/workspace/forge/azure', () => ({ azureRepositoryOf: vi.fn(async () => null) }))
 vi.mock('../src/workspace/git', () => ({ currentBranch: vi.fn() }))
@@ -291,6 +298,34 @@ describe('the Pull requests page', () => {
     const pages = await index.overview({ includeClosed: false, force: true })
     expect(pages.map((entry) => entry.error ?? null)).toEqual(['gh: not signed in', null])
     expect(pages[1]!.pullRequests).toHaveLength(1)
+  })
+
+  it('keeps the last loaded pull requests and pagination cursors when a refresh is rate limited', async () => {
+    const cursor = { state: 'open' as const, before: 10, seen: [1], delivered: 50, token: null }
+    vi.mocked(listPullRequests).mockResolvedValue({
+      availability: 'ready',
+      viewer: 'me',
+      pullRequests: [pr({})],
+      more: { open: cursor },
+    })
+    const initial = await index.overview({ includeClosed: false, force: true })
+    expect(initial[0]!.pullRequests).toHaveLength(1)
+    expect(initial[0]!.more?.open).toEqual(cursor)
+
+    vi.mocked(listPullRequests).mockRejectedValue(new Error('HTTP 429: API rate limit already exceeded for user ID 1.'))
+    const limited = await index.overview({ includeClosed: false, force: true })
+    expect(limited[0]!.pullRequests).toHaveLength(1)
+    expect(limited[0]!.more?.open).toEqual(cursor)
+    expect(limited[0]!.error).toMatch(/rate limit/i)
+    expect(limited[0]!.retryAt).toBeGreaterThan(Date.now())
+
+    // Subsequent non-forced overview during backoff returns cached rows without calling GitHub again.
+    vi.mocked(listPullRequests).mockClear()
+    const held = await index.overview({ includeClosed: false, force: false })
+    expect(listPullRequests).not.toHaveBeenCalled()
+    expect(held[0]!.pullRequests).toHaveLength(1)
+    expect(held[0]!.more?.open).toEqual(cursor)
+    expect(held[0]!.retryAt).toBeGreaterThan(Date.now())
   })
 })
 

@@ -4,6 +4,7 @@ import {
   apiPages,
   apiRequest,
   clearEtagCache,
+  graphql,
   nextPageUrl,
   findPullRequest,
   rateLimitResetOf,
@@ -325,5 +326,78 @@ describe('rate limits', () => {
     expect(rateLimitResetOf(403, headers({}), 'You have exceeded a secondary rate limit', now)).toBe(now + 60_000)
     expect(rateLimitResetOf(403, headers({ 'x-ratelimit-remaining': '12' }), 'Resource not accessible', now)).toBeNull()
     expect(rateLimitResetOf(500, headers({}), 'rate limit', now)).toBeNull()
+  })
+
+  it('holds GraphQL rate limits returned on HTTP 200 without blocking REST core requests', async () => {
+    clearEtagCache()
+    const now = Date.now()
+    const resetSec = Math.ceil((now + 15 * 60_000) / 1000)
+    let graphqlCalls = 0
+    const fetchImpl: ApiFetch = async (url) => {
+      if (url.includes('/graphql')) {
+        graphqlCalls++
+        return new Response(
+          JSON.stringify({
+            errors: [{ type: 'RATE_LIMITED', message: 'API rate limit already exceeded for user ID 1.' }],
+          }),
+          {
+            status: 200,
+            headers: {
+              'x-ratelimit-resource': 'graphql',
+              'x-ratelimit-limit': '5000',
+              'x-ratelimit-remaining': '0',
+              'x-ratelimit-reset': String(resetSec),
+            },
+          },
+        )
+      }
+      return json({ login: 'octocat' })
+    }
+    const first = (await graphql(access, 'query { viewer { login } }', {}, fetchImpl).catch(
+      (e: unknown) => e,
+    )) as GithubApiError
+    expect(first).toBeInstanceOf(GithubApiError)
+    expect(first.status).toBe(429)
+    expect(first.retryAt).toBe(resetSec * 1000)
+    // Subsequent GraphQL calls are held locally without hitting GitHub.
+    const second = (await graphql(access, 'query { viewer { login } }', {}, fetchImpl).catch(
+      (e: unknown) => e,
+    )) as GithubApiError
+    expect(second.status).toBe(429)
+    expect(graphqlCalls).toBe(1)
+    // REST core quota is tracked separately and still succeeds.
+    expect(await apiRequest<{ login: string }>(access, '/user', { fetch: fetchImpl })).toEqual({ login: 'octocat' })
+    clearEtagCache()
+  })
+
+  it('reserves 10% of quota for interactive requests before background reads exhaust it', async () => {
+    clearEtagCache()
+    const now = Date.now()
+    const resetSec = Math.ceil((now + 10 * 60_000) / 1000)
+    let calls = 0
+    const fetchImpl: ApiFetch = async () => {
+      calls++
+      return new Response(JSON.stringify({ data: { viewer: { login: 'octocat' } } }), {
+        status: 200,
+        headers: {
+          'x-ratelimit-resource': 'graphql',
+          'x-ratelimit-limit': '5000',
+          'x-ratelimit-remaining': '400',
+          'x-ratelimit-reset': String(resetSec),
+        },
+      })
+    }
+    await graphql(access, 'query { viewer { login } }', {}, fetchImpl)
+    // Remaining 400 < 10% of 5000 (500): background read is paused.
+    const paused = (await graphql(access, 'query { viewer { login } }', {}, fetchImpl).catch(
+      (e: unknown) => e,
+    )) as GithubApiError
+    expect(paused.status).toBe(429)
+    expect(paused.retryAt).toBe(resetSec * 1000)
+    expect(calls).toBe(1)
+    // Interactive read may still use the reserve.
+    await graphql(access, 'query { viewer { login } }', {}, fetchImpl, { interactive: true })
+    expect(calls).toBe(2)
+    clearEtagCache()
   })
 })

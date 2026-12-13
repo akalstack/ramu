@@ -3,6 +3,7 @@ import { Eye, RefreshCw, Settings2, TriangleAlert } from '@/icons'
 import {
   accessGroups,
   groupReadFailure,
+  groupRetryAt,
   readFailureKey,
   type AccessGroup,
   type AccessRepo,
@@ -158,6 +159,21 @@ export function RepositoryAccessNotices({
     if (group.problem === 'error') {
       const errors = group.repos.map((repo) => repo.error ?? '')
       const failure = groupReadFailure(errors)
+      const retryAt = failure === 'rate-limit' ? groupRetryAt(group.repos) : null
+      const retryMinutes = retryAt ? Math.max(1, Math.ceil((retryAt - Date.now()) / 60_000)) : null
+      const hasKeptRows = group.repos.some((repo) => repo.pullRequests.length > 0)
+      const detail =
+        failure === 'rate-limit' && retryMinutes !== null
+          ? hasKeptRows
+            ? t(
+                '{0} is limiting requests from this account. Showing the last list loaded. Ramu will try again in {1} min.',
+                { '0': service, '1': retryMinutes },
+              )
+            : t('{0} is limiting requests from this account. Ramu will try again in {1} min.', {
+                '0': service,
+                '1': retryMinutes,
+              })
+          : t(readFailureKey(failure), { '0': service })
       // One shared message is shown once under the list of repositories rather than repeated for each.
       const same = errors.every((error) => error === errors[0])
       return {
@@ -168,7 +184,7 @@ export function RepositoryAccessNotices({
             tone="warn"
             icon={<TriangleAlert size={14} />}
             title={groupTitle(group)}
-            detail={t(readFailureKey(failure), { '0': service })}
+            detail={detail}
             expanded={expanded}
             onToggle={() => toggle(group.key)}
             onDismiss={() => hide(group.key)}
