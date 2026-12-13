@@ -10,6 +10,7 @@ import { addTokens } from './turnTokens'
 import { permissionKey } from '../agent/permissionApprovals'
 // OpenCode 2 chats through its HTTP API (`@opencode/client`). Each chat runs its own `opencode serve`, so the
 // account's config directories and the per-chat config (Ramu's tool server, skills, sub-agent switch) stay separate.
+import { TOOL_OUTPUT_CEILING } from '../agent/toolOutputCap'
 import { openCodeMcpServers, sessionMcpServers, configuredMcpStatus } from './discoveredMcp'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer } from 'node:net'
@@ -45,7 +46,7 @@ type Client = ReturnType<typeof OpenCode.make>
 type Outcome = { error?: string; interrupted?: boolean }
 
 /**
- * The chat's inline config: the user's own plus Ramu's skills and tool server. OpenCode 2 lists MCP servers under
+ * The chat's inline config: the user's own plus Ramu's skills, tool server and tool output cut. OpenCode 2 lists MCP servers under
  * `mcp.servers` and reads this per process, so nothing is written to the user's config or OpenCode's database.
  */
 export function openCodeServerEnv(
@@ -75,6 +76,10 @@ export function openCodeServerEnv(
     // Questions and helpers can wait a long time for the user.
     timeout: { execution: 3_600_000 },
   }
+  // OpenCode keeps the head of a long tool result and saves the whole of it in its own data folder; Ramu sets that cut to
+  // its budget (head only: OpenCode has no tail option) unless the inline config chose one.
+  if (connection && config.tool_output === undefined)
+    config.tool_output = { max_lines: TOOL_OUTPUT_CEILING.lines, max_bytes: TOOL_OUTPUT_CEILING.bytes }
   if (connection)
     config.mcp = {
       ...mcp,

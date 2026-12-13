@@ -30,7 +30,8 @@ import { InputQueue } from './inputQueue'
 import { errorMessage } from './util'
 import { isConnectionError } from '../providers/connectionError'
 import { isHelperThread, isReadOnlyThread } from './readOnlyThreads'
-import { claudeHooks, createCanUseTool, readOnlyBashHooks, redactSecretsHooks } from './permissions'
+import { claudeHooks, createCanUseTool, readOnlyBashHooks, toolOutputHooks } from './permissions'
+import { toolOutputFiles } from './toolOutputCap'
 import { isChoreThread, projectRoots } from '../workspace/ramuFolder'
 import { isConversationThread, isInAppChat } from '../workspace/channelThreads'
 import { NOT_STARTED, startedWork } from '../background/threadOutcome'
@@ -707,6 +708,7 @@ export class SessionProcess {
       readOnly,
       cwd: s.cwd,
       projectRoots: () => projectRoots(this.db),
+      savedOutput: (path) => toolOutputFiles().holds(s.taskId, path),
     })
     const options: Options = {
       ...claudeLaunchOptions({
@@ -720,7 +722,7 @@ export class SessionProcess {
         preferences: this.host.preferencesSource(),
         longCache: !connection?.helper && this.host.waitsOnOthers(s.taskId),
         hooks: claudeHooks(
-          redactSecretsHooks(),
+          toolOutputHooks((label, text) => toolOutputFiles().save(s.taskId, label, text)),
           readOnly ? readOnlyBashHooks() : undefined,
           ramuFileHooks(s),
           !readOnly && this.host.commandQueue()

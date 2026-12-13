@@ -1,4 +1,5 @@
 import { waitedThreadState } from '@ramu/shared/chat/waitedThreads'
+import { toolOutputFiles } from '../agent/toolOutputCap'
 import type { ArchivedBy } from '@ramu/shared/archivedThreads'
 import { z } from 'zod'
 import { isConversation } from '@ramu/shared/chat/conversations'
@@ -168,6 +169,7 @@ export function threadOps({
         const links = pullRequestIndex?.linksOf(task).map((pullRequest) => pullRequest.url) ?? []
         await workspace.deleteTask(taskId, removeWorktrees, { discardChanges, links })
         terminals.closeTask(taskId)
+        toolOutputFiles().removeTask(taskId)
         notices?.forgetTask(taskId)
         pullRequestIndex?.forget(taskId)
         lifecycleFacts?.forget(taskId)

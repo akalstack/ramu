@@ -269,7 +269,11 @@ it('loads the export as a Claude plugin only when the thread has one', () => {
 it('adds the export to OpenCode skills without dropping the user inline config', () => {
   const connection = { url: 'http://127.0.0.1:1/mcp', token: 't', skillsDir: '/x' }
   const config = (existing?: string) => {
-    const { mcp: _mcp, ...rest } = JSON.parse(openCodeServerEnv(connection, existing).OPENCODE_CONFIG_CONTENT!)
+    const {
+      mcp: _mcp,
+      tool_output: _cut,
+      ...rest
+    } = JSON.parse(openCodeServerEnv(connection, existing).OPENCODE_CONFIG_CONTENT!)
     return rest
   }
   expect(config(undefined)).toEqual({ skills: [join('/x', 'skills')] })
