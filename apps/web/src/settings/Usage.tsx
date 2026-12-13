@@ -18,6 +18,7 @@ import { cn } from 'cn'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { AgentProvider, ContextUsage, UsageReading } from '@ramu/shared/types'
 import { threadCostWords, type ThreadCost } from '@ramu/shared/usageCost'
+import { useThreadCostShown } from '../usage/threadCostDisplay'
 import { providerEnabled, providerName, type AccountLogin } from '@ramu/shared/providers/providers'
 import { bridge, invokeOn, invokerFor, ramu } from '../ipc'
 import { ownHostId } from '../hosts'
@@ -681,7 +682,8 @@ export function useThreadCost(sessionId: string, lastTurn: unknown): ThreadCost 
 export function ThreadCostLine({ cost }: { cost: ThreadCost | null }) {
   useLanguage()
   const currency = useCurrency(useHost().id)
-  if (!cost) return null
+  const shown = useThreadCostShown()
+  if (!cost || !shown) return null
   const words = threadCostWords(cost, currency.local)
   const line = t(words.line.key, words.line.values)
   return (

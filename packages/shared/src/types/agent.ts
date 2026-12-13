@@ -645,6 +645,26 @@ type AgentEventBody =
   | { kind: 'delivery'; deliveryId: string; entries: import('../ship').DeliveryEntry[] }
   /** A thread this one started waited for room on its host and has started by itself since. */
   | { kind: 'thread-room-started'; taskId: string; title: string }
+  /**
+   * A question a thread this one started asks the person, shown here as well so they can answer it from either place;
+   * the answer goes to that thread (`sessionId`). The newest one per request is current: `open` is false once the
+   * question no longer waits, with how it ended. It wakes no agent here.
+   */
+  | {
+      kind: 'thread-question'
+      taskId: string
+      title: string
+      sessionId: string
+      request: {
+        requestId: string
+        questions: AgentQuestion[]
+        responseMode?: 'message' | 'ramu'
+        grouping?: 'together' | 'independent'
+        dependsOn?: string
+      }
+      open: boolean
+      outcome?: string
+    }
   /** One request split across projects; the split card itself is read from the host by id. */
   | { kind: 'work-split'; splitId: string }
   /** A project's Live card as the agent read it; the card reads the project again from the host while shown. */

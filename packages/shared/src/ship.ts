@@ -368,9 +368,19 @@ export type DeliveryRequester = 'person' | 'thread' | 'ramu-chat' | 'other' | 'p
 
 /**
  * One step of a delivery as the thread's transcript keeps it, in order. A delivery's entries share an id; the newest
- * entry is what it does now, and the ones before it are finished.
+ * entry is what it does now, and the ones before it are finished. `newTry` marks the first entry of a new try at
+ * landing it; entries noted before tries were marked have none.
  */
-export type DeliveryEntry = DeliveryNote & { at: number }
+export type DeliveryEntry = DeliveryNote & { at: number; newTry?: DeliveryAttempt }
+
+/**
+ * A try at landing a delivery: the threads merged onto main together in it (this one among them unless bisecting left
+ * it out), and whether bisecting ran it to find the branch at fault.
+ */
+export interface DeliveryAttempt {
+  threads: DeliveryThread[]
+  bisecting?: boolean
+}
 
 /** A delivery step as it is noted, before the time it happened is added. */
 export type DeliveryNote =

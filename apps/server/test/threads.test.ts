@@ -22,7 +22,14 @@ import { DEFAULT_AGENT_SETTINGS, NO_PROJECT } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
-import { ThreadService, briefOf, briefProblem, GIVEN_GOAL, MAX_DEPTH } from '../src/background/threads'
+import {
+  ThreadService,
+  briefOf,
+  briefProblem,
+  GIVEN_GOAL,
+  MAX_DEPTH,
+  threadMessageText,
+} from '../src/background/threads'
 import type { HelperSkill } from '../src/background/skillHelpers'
 import { messageMode } from '../src/background/messageMode'
 import { MID_WORK, soundsMidWork } from '../src/background/threadOutcome'
@@ -122,6 +129,7 @@ let personTurn: { seq: number; first: boolean } | null = null
 /** Lines saying a waiting thread started by itself, by the session they were written in. */
 let startedLater: { id: string; taskId: string; title: string }[] = []
 let openQuestions: Map<string, unknown[]>
+let questionCards: Record<string, unknown>[]
 let usageReadings: UsageReading[]
 let answered: { id: string; requestId: string; answers: Record<string, string>; note?: string }[]
 /** What the paired host answers about its projects and room, when a test changes it. */
@@ -163,6 +171,7 @@ beforeEach(async () => {
   ws = new Workspace(db, '/tmp/ramu-agent-threads-test')
   sessions = new Map()
   openQuestions = new Map()
+  questionCards = []
   usageReadings = []
   hostProjects = null
   answered = []
@@ -223,6 +232,10 @@ beforeEach(async () => {
       job.kind === 'conversation' ? transcriptOf(events.get(job.sessionId) ?? []) : [],
     personMessageThisTurn: () => personTurn,
     threadStartedLater: (id: string, thread: { taskId: string; title: string }) => startedLater.push({ id, ...thread }),
+    threadQuestionShown: (id: string, card: Record<string, unknown>) => {
+      questionCards.push({ id, ...card })
+      events.set(id, [...(events.get(id) ?? []), { kind: 'thread-question', ...card } as AgentEvent])
+    },
     launchSettings: () => ({ advisor: advisorStep !== null }),
     advisorStep: () => advisorStep,
     requestPermission: vi.fn(
@@ -4269,6 +4282,44 @@ describe('orchestrating threads', () => {
     expect(sessions.has('started-2')).toBe(true)
   })
 
+  it('shows a started thread’s question in the thread that started it without waking that thread', async () => {
+    const child = await startOne()
+    sessions.get('caller')!.state = 'idle'
+    sessions.get('started-1')!.state = 'needs-input'
+    const question = {
+      kind: 'question',
+      requestId: 'q1',
+      responseMode: 'ramu',
+      questions: [{ question: 'Which layout?', header: 'Layout', multiSelect: false, options: [] }],
+    }
+    record('started-1', 2, question)
+    openQuestions.set('started-1', [question])
+    await service.tick()
+    expect(questionCards).toEqual([
+      {
+        id: 'caller',
+        taskId: child,
+        title: expect.any(String),
+        sessionId: 'started-1',
+        request: { requestId: 'q1', questions: question.questions, responseMode: 'ramu' },
+        open: true,
+      },
+    ])
+    // The question is the person's: the starting thread's agent is not woken to repeat it.
+    expect(submitted.filter((entry) => entry.id === 'caller')).toEqual([])
+    // Answered in either place, the card there says so; a thread waiting for an approval still reports.
+    openQuestions.set('started-1', [])
+    events.set('started-1', [{ kind: 'request-resolved', requestId: 'q1', outcome: 'answered' }])
+    sessions.get('started-1')!.state = 'running'
+    record('started-1', 3, { kind: 'request-resolved', requestId: 'q1', outcome: 'answered' })
+    await service.tick()
+    expect(questionCards.at(-1)).toMatchObject({ id: 'caller', open: false, outcome: 'answered' })
+    expect(questionCards).toHaveLength(2)
+    await service.tick()
+    expect(questionCards).toHaveLength(2)
+    expect(submitted.filter((entry) => entry.id === 'caller')).toEqual([])
+  })
+
   it('shows what a thread waits for the person to approve, and who can answer it', async () => {
     const child = await startOne()
     sessions.get('started-1')!.state = 'needs-input'
@@ -4622,4 +4673,14 @@ describe('briefProblem', () => {
     expect(briefProblem('Wrap the list in <div className="row"> and clear the TODO in api.ts')).toBeNull()
     expect(briefProblem('Make <Settings> render your saved choice')).toBeNull()
   })
+})
+
+it('reads a message from the thread that started this one as more of its brief, and any other as a peer’s request', () => {
+  const fromStarter = threadMessageText('Plan release', 'Also bump the version.', true)
+  expect(fromStarter).toContain('More of your brief')
+  expect(fromStarter).toContain('Also bump the version.')
+  expect(fromStarter).not.toContain('not from the person')
+  const fromPeer = threadMessageText('Docs', 'The API changed.', false)
+  expect(fromPeer).toContain('Message from the thread "Docs"')
+  expect(fromPeer).toContain('ask the person before anything they have not approved')
 })

@@ -37,6 +37,7 @@ import {
   shipStep,
   viaPullRequest,
   type DeliveryAction,
+  type DeliveryAttempt,
   type DeliveryEntry,
   type DeliveryMode,
   type DeliveryNote,
@@ -110,6 +111,8 @@ const FAILURE = 'delivery-failure:'
 /** The last landings in a repository with the files each changed, to name the thread on a conflict's other side. */
 const LANDINGS = 'delivery-landings:'
 const LANDINGS_KEPT = 30
+/** Steps the person takes on a card while a try runs; they start no try of their own. */
+const ATTEMPT_ASIDES = new Set<DeliveryNote['step']>(['skipped', 'unskipped', 'moved', 'stopped'])
 const ARCHIVE_AFTER = 'ship-archive-after'
 /** A first Deliver in a project with no checks, waiting for the person on its card. */
 const CHECKS_ASK = 'deliver-checks-ask:'
@@ -460,6 +463,8 @@ export class ShipService implements ShipRounds {
   private readonly landing = new Set<string>()
   /** The step of each thread landing now. */
   private readonly steps = new Map<string, DeliveryStep>()
+  /** A new try at landing a delivery, by its id: the next step noted on its card starts it. */
+  private readonly attempts = new Map<string, DeliveryAttempt>()
   private readonly landings = new Set<Promise<void>>()
   private readonly recommendations = new Map<string, { at: number; value: Promise<DeliveryRecommendation> }>()
   /** Each landing thread's control, shared by the threads of one batch. */
@@ -881,8 +886,15 @@ export class ShipService implements ShipRounds {
   /** Keeps a step of the delivery in the thread's transcript; an entry from before delivery ids has no card. */
   private note(entry: Pick<QueueEntry, 'sessionId' | 'deliveryId'>, step: DeliveryNote): void {
     if (!entry.deliveryId) return
+    // What the person did along the way is no step of the try, so it leaves the mark for the step that is.
+    const attempt = ATTEMPT_ASIDES.has(step.step) ? undefined : this.attempts.get(entry.deliveryId)
+    if (attempt) this.attempts.delete(entry.deliveryId)
     try {
-      this.agents.deliveryStep(entry.sessionId, entry.deliveryId, { ...step, at: Date.now() })
+      this.agents.deliveryStep(entry.sessionId, entry.deliveryId, {
+        ...step,
+        at: Date.now(),
+        ...(attempt ? { newTry: attempt } : {}),
+      })
     } catch (error) {
       console.error('Recording a delivery step:', error)
     }
@@ -1565,13 +1577,17 @@ export class ShipService implements ShipRounds {
       sessionId,
       text,
       { cwd: failure.cwd, branch: failure.branch },
-      askedMessage(
-        failure.kind === 'conflict'
-          ? 'Merging main conflicts'
-          : failure.kind === 'checks'
-            ? 'Checks failed before merging into main'
-            : 'Could not merge into main',
-      ),
+      // What the person reads for it: what happens now, in a line; the instructions above are the agent's.
+      failure.kind === 'conflict'
+        ? askedMessage('Fixing a merge conflict with {0} · {1}', {
+            0: main,
+            1: failure.files?.length
+              ? failure.files.map((file) => file.split('/').pop() ?? file).join(', ')
+              : failure.repo,
+          })
+        : failure.kind === 'checks'
+          ? askedMessage('Landing: checks failed, sent back to fix')
+          : askedMessage('Landing stopped, sent back to fix'),
       false,
       LANDING,
     )
@@ -1919,18 +1935,12 @@ export class ShipService implements ShipRounds {
         stopped: new Set(),
         skippable: false,
       }
+      const threads = this.threadsOf(batch)
+      this.markAttempt(batch, { threads })
       for (const member of batch) {
         this.controls.set(member.taskId, control)
         this.steps.set(member.taskId, 'merging')
-        const others: DeliveryThread[] = batch
-          .filter((candidate) => candidate !== member)
-          .flatMap((candidate) => {
-            try {
-              return [{ taskId: candidate.taskId, title: this.workspace.getTask(candidate.taskId).title }]
-            } catch {
-              return []
-            }
-          })
+        const others = threads.filter((thread) => thread.taskId !== member.taskId)
         this.note(member, {
           step: 'merging',
           ...(others.length ? { with: others.map((other) => other.title), others } : {}),
@@ -1951,6 +1961,22 @@ export class ShipService implements ShipRounds {
         })
       this.landings.add(work)
     }
+  }
+
+  /** The threads of a landing by title, for the cards that name them. */
+  private threadsOf(entries: readonly Pick<QueueEntry, 'taskId'>[]): DeliveryThread[] {
+    return entries.flatMap((entry) => {
+      try {
+        return [{ taskId: entry.taskId, title: this.workspace.getTask(entry.taskId).title }]
+      } catch {
+        return []
+      }
+    })
+  }
+
+  /** Each card's next step starts a new try at landing, so the card groups its steps by try. */
+  private markAttempt(entries: readonly Pick<QueueEntry, 'deliveryId'>[], attempt: DeliveryAttempt): void {
+    for (const entry of entries) if (entry.deliveryId) this.attempts.set(entry.deliveryId, attempt)
   }
 
   private step(taskId: string, step: DeliveryStep): void {
@@ -2347,6 +2373,17 @@ export class ShipService implements ShipRounds {
         },
       },
       signal: control.stop.signal,
+      // Every card in the batch hears each try's checks, so each marks the try with the threads it merged.
+      onAttempt: (ids, bisecting) =>
+        this.markAttempt(
+          members.map((member) => member.entry),
+          {
+            threads: this.threadsOf(
+              members.filter((member) => ids.includes(member.entry.sessionId)).map((member) => member.entry),
+            ),
+            ...(bisecting ? { bisecting } : {}),
+          },
+        ),
       onStep: (ids, step) => {
         for (const id of ids) {
           const taskId = taskOf.get(id)
@@ -2362,6 +2399,8 @@ export class ShipService implements ShipRounds {
         deliver,
       }),
     })
+    // A try that noted no step of its own leaves no mark for what comes after the landing.
+    for (const member of members) if (member.entry.deliveryId) this.attempts.delete(member.entry.deliveryId)
     if (
       [...results.values()].some(
         (result) => (result.kind === 'blocked' || result.kind === 'wait') && QUEUE_REFUSAL.test(result.reason),
@@ -3129,7 +3168,7 @@ export class ShipService implements ShipRounds {
         entry.sessionId,
         `Ramu could not land this thread’s work on main in ${failed.repo}: ${result.reason}\nTell the person in one line what is in the way. Do not merge or push main yourself.`,
         { cwd: failed.cwd, branch: failed.branch },
-        askedMessage('Could not merge into main'),
+        askedMessage('Landing stopped, sent back to fix'),
         false,
         LANDING,
       )
@@ -3161,7 +3200,7 @@ export class ShipService implements ShipRounds {
           entry.sessionId,
           `Ramu has handed this thread ${entry.returns} fix${entry.returns === 1 ? '' : 'es'} to land it on main and it still does not land in ${failed.repo}. Do not change anything now. Tell the person in one line what keeps failing; they can choose Fix with agent or deliver again when it is sorted.`,
           { cwd: failed.cwd, branch: failed.branch },
-          askedMessage('Could not merge into main'),
+          askedMessage('Landing stopped, sent back to fix'),
           false,
           LANDING,
         )

@@ -144,7 +144,7 @@ import { ContinueChatDialog } from './agent/components/ContinueChatDialog'
 import { notify } from '@/components/app-toaster'
 import { MergeBackDialog } from './agent/components/MergeBackDialog'
 import { StartThreadDialog } from './agent/components/StartThreadDialog'
-import { followUpLabel } from '@ramu/shared/chat/followUps'
+import { firstSentenceTitle } from '@ramu/shared/chat/followUps'
 import { isConversation } from '@ramu/shared/chat/conversations'
 
 import { PendingQuestionsBar } from './agent/components/PendingQuestionsBar'
@@ -755,7 +755,7 @@ export const AgentView = memo(function AgentView({
         session.id,
         {
           projectId,
-          title: followUpLabel({ note: startFrom.text }),
+          title: firstSentenceTitle(startFrom.text),
           prompt: `The person picked this reply in their chat with Ramu and started this thread to work on it:\n\n${startFrom.text}`,
         },
         session.settings,

@@ -441,7 +441,7 @@ const TONE: Record<ReportTone, string> = {
 }
 
 /** The sending thread's title, as a link to it where it is a thread on this host. */
-function ThreadLink({ taskId, host, title }: { taskId?: string; host?: string; title: string }) {
+export function ThreadLink({ taskId, host, title }: { taskId?: string; host?: string; title: string }) {
   const ws = useWorkspace()
   const openable = !host && !!taskId && ws.tasks.some((task) => task.id === taskId)
   if (!openable) return <span className="min-w-0 truncate">{title}</span>

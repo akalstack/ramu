@@ -944,7 +944,7 @@ export class WorkSplits {
     const session = task ? this.latest(task.id) : undefined
     if (!session) throw new Error(`"${part.job}" has no thread to ask.`)
     await this.host.agents.submit(session.id, text, 'queue', [], undefined, true, {
-      ...ramuMessage('Rebase on another part of the request'),
+      ...ramuMessage('Rebasing on another part of your request'),
       detail: clipText(text, 4000),
     })
   }

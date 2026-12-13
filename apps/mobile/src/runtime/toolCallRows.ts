@@ -17,6 +17,7 @@ function itemRole(item: TranscriptItem): TranscriptRowRole {
     case 'permission':
     case 'elicitation':
     case 'secret':
+    case 'thread-question':
       return 'request'
     case 'error':
       return 'failure'

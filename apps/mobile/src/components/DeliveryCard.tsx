@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Linking, View } from 'react-native'
+import { Alert, Linking, Pressable, View } from 'react-native'
 import { useRouter } from 'expo-router'
+import { deliveryAttempts, type DeliveryAttemptView } from '@ramu/shared/chat/deliveryAttempts'
 import {
   DELIVERY_TITLES,
   DEPLOY_TITLES,
   checksStage,
-  deliveryLines,
   deliveryOutcome,
   deployPhase,
   type DeliveryLine,
@@ -32,8 +32,9 @@ import { useSay } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
 import { ChecksSetup } from './ChecksSetup'
 import { LandingPreviewSheet } from './LandingPreviewSheet'
+import { Disclosure } from './Motion'
 import { Spinner } from './Spinner'
-import { Button, T, Toggle } from './ui'
+import { Button, T, Toggle, tap } from './ui'
 
 /**
  * A thread's delivery through its repository's line, as on the desktop: one card where it started, each finished step a
@@ -55,7 +56,6 @@ export function DeliveryCard({
   const { c } = useTheme()
   const say = useSay()
   const store = useStore()
-  const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [previewing, setPreviewing] = useState(false)
   const outcome = deliveryOutcome(entries)
@@ -64,7 +64,10 @@ export function DeliveryCard({
   // Once landed, its deploy stages are what the card is doing, as on the desktop.
   const deploying = outcome === 'landed' ? deployPhase(entries) : null
   const title = deploying ? DEPLOY_TITLES[deploying] : DELIVERY_TITLES[outcome]
-  const lines = deliveryLines(entries)
+  // Earlier tries at landing collapse to one line each, as on the desktop, so the newest try's steps stay in view.
+  const attempts = deliveryAttempts(entries)
+  const latest = attempts.at(-1)
+  const lines = latest?.lines ?? []
   // Only the newest live stage can be rolled back, as on the desktop.
   const lastLive = lines.findLastIndex((line) => line.deploy?.state === 'live')
   const act = (action: DeliveryAction) => {
@@ -93,94 +96,29 @@ export function DeliveryCard({
           {say(title)}
         </T>
       </View>
+      {attempts.slice(0, -1).map((attempt, index) => (
+        <EarlierAttempt key={index} attempt={attempt} computerId={computerId} />
+      ))}
+      {latest?.label ? (
+        <T size={font.caption} weight="600" tone="text2">
+          {say(latest.label.label, latest.label.values)}
+        </T>
+      ) : null}
       {lines.map((line, index) => (
-        <View key={index} style={{ gap: 2 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-            {line.deploy?.state === 'approval' ? (
-              <CirclePause size={13} color={c.text} />
-            ) : line.state === 'live' ? (
-              <Spinner size={13} color={c.text} />
-            ) : line.state === 'failed' ? (
-              <CircleX size={13} color={c.bad} />
-            ) : line.state === 'warning' ? (
-              <TriangleAlert size={13} color={c.need} />
-            ) : (
-              <Check size={13} color={c.text2} />
-            )}
-            <T
-              size={font.caption}
-              tone={
-                line.state === 'failed'
-                  ? 'bad'
-                  : line.state === 'warning'
-                    ? 'need'
-                    : line.state === 'live'
-                      ? 'text'
-                      : 'text2'
-              }
-              style={{ flex: 1 }}
-              numberOfLines={1}
-            >
-              {say(line.label, line.values)}
-            </T>
-            {line.cost ? (
-              <T size={font.caption} tone="text3" accessibilityLabel={say('What the review cost')}>
-                {line.cost}
-              </T>
-            ) : null}
-            {line.url ? (
-              <T
-                size={font.caption}
-                tone="accent"
-                accessibilityRole="link"
-                onPress={() =>
-                  void Linking.openURL(line.url!).catch(() => showError(say('Could not open {0}', { 0: line.url! })))
+        <Step
+          key={index}
+          line={line}
+          computerId={computerId}
+          deploy={
+            line.deploy && computerId && taskId
+              ? {
+                  busy,
+                  canRollBack: index === lastLive,
+                  onDeploy: (control) => act({ action: 'deploy', stage: line.deploy!.stage, do: control }),
                 }
-              >
-                {say(line.urlLabel ?? 'CI run')} <ExternalLink size={11} color={c.accent} />
-              </T>
-            ) : null}
-          </View>
-          {line.deploy && computerId && taskId ? (
-            <DeployButtons
-              line={line}
-              busy={busy}
-              canRollBack={index === lastLive}
-              onDeploy={(control) => act({ action: 'deploy', stage: line.deploy!.stage, do: control })}
-            />
-          ) : null}
-          {line.links?.length && computerId ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, marginLeft: 13 + space.s }}>
-              {line.links.map((link) => (
-                <T
-                  key={link.taskId}
-                  size={font.caption}
-                  tone="accent"
-                  numberOfLines={1}
-                  accessibilityRole="link"
-                  accessibilityHint={say('Open thread')}
-                  onPress={() =>
-                    router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, link.taskId) } })
-                  }
-                >
-                  {link.title}
-                </T>
-              ))}
-            </View>
-          ) : line.links?.length ? (
-            <T size={font.caption} tone="text3" numberOfLines={3} style={{ marginLeft: 13 + space.s }}>
-              {line.links.map((link) => link.title).join('\n')}
-            </T>
-          ) : null}
-          {line.detail ? (
-            <T size={font.caption} tone="text3" mono numberOfLines={12} style={{ marginLeft: 13 + space.s }} copyable>
-              {line.detail
-                .split('\n')
-                .map((part) => say(part))
-                .join('\n')}
-            </T>
-          ) : null}
-        </View>
+              : undefined
+          }
+        />
       ))}
       {computerId && taskId && checks ? (
         <ChecksSetup
@@ -241,6 +179,146 @@ export function DeliveryCard({
           open={previewing}
           onClose={() => setPreviewing(false)}
         />
+      ) : null}
+    </View>
+  )
+}
+
+/** One step of the card: its words, its link, its deploy controls and the threads or files it names. */
+function Step({
+  line,
+  computerId,
+  deploy,
+}: {
+  line: DeliveryLine
+  /** Where the thread runs, so the threads a step names open; without it they only read. */
+  computerId?: string
+  deploy?: { busy: boolean; canRollBack: boolean; onDeploy: (control: DeployControl) => void }
+}) {
+  const { c } = useTheme()
+  const say = useSay()
+  const store = useStore()
+  const router = useRouter()
+  return (
+    <View style={{ gap: 2 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+        {line.deploy?.state === 'approval' ? (
+          <CirclePause size={13} color={c.text} />
+        ) : line.state === 'live' ? (
+          <Spinner size={13} color={c.text} />
+        ) : line.state === 'failed' ? (
+          <CircleX size={13} color={c.bad} />
+        ) : line.state === 'warning' ? (
+          <TriangleAlert size={13} color={c.need} />
+        ) : (
+          <Check size={13} color={c.text2} />
+        )}
+        <T
+          size={font.caption}
+          tone={
+            line.state === 'failed'
+              ? 'bad'
+              : line.state === 'warning'
+                ? 'need'
+                : line.state === 'live'
+                  ? 'text'
+                  : 'text2'
+          }
+          style={{ flex: 1 }}
+          numberOfLines={1}
+        >
+          {say(line.label, line.values)}
+        </T>
+        {line.cost ? (
+          <T size={font.caption} tone="text3" accessibilityLabel={say('What the review cost')}>
+            {line.cost}
+          </T>
+        ) : null}
+        {line.url ? (
+          <T
+            size={font.caption}
+            tone="accent"
+            accessibilityRole="link"
+            onPress={() =>
+              void Linking.openURL(line.url!).catch(() => showError(say('Could not open {0}', { 0: line.url! })))
+            }
+          >
+            {say(line.urlLabel ?? 'CI run')} <ExternalLink size={11} color={c.accent} />
+          </T>
+        ) : null}
+      </View>
+      {deploy ? (
+        <DeployButtons line={line} busy={deploy.busy} canRollBack={deploy.canRollBack} onDeploy={deploy.onDeploy} />
+      ) : null}
+      {line.links?.length && computerId ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, marginLeft: 13 + space.s }}>
+          {line.links.map((link) => (
+            <T
+              key={link.taskId}
+              size={font.caption}
+              tone="accent"
+              numberOfLines={1}
+              accessibilityRole="link"
+              accessibilityHint={say('Open thread')}
+              onPress={() =>
+                router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, link.taskId) } })
+              }
+            >
+              {link.title}
+            </T>
+          ))}
+        </View>
+      ) : line.links?.length ? (
+        <T size={font.caption} tone="text3" numberOfLines={3} style={{ marginLeft: 13 + space.s }}>
+          {line.links.map((link) => link.title).join('\n')}
+        </T>
+      ) : null}
+      {line.detail ? (
+        <T size={font.caption} tone="text3" mono numberOfLines={12} style={{ marginLeft: 13 + space.s }} copyable>
+          {line.detail
+            .split('\n')
+            .map((part) => say(part))
+            .join('\n')}
+        </T>
+      ) : null}
+    </View>
+  )
+}
+
+/** A try a later one replaced, as one line saying how it ended; tapping it shows its steps. */
+function EarlierAttempt({ attempt, computerId }: { attempt: DeliveryAttemptView; computerId?: string }) {
+  const { c } = useTheme()
+  const say = useSay()
+  const [open, setOpen] = useState(false)
+  const label = attempt.label ? say(attempt.label.label, attempt.label.values) : ''
+  const failed = attempt.outcome?.state === 'failed'
+  return (
+    <View style={{ gap: space.xs }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityHint={open ? say('Hide steps') : say('Show steps')}
+        hitSlop={6}
+        onPress={() => {
+          tap()
+          setOpen((value) => !value)
+        }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 24 }}
+      >
+        {failed ? <CircleX size={13} color={c.bad} /> : <Check size={13} color={c.text2} />}
+        <T size={font.caption} tone={failed ? 'bad' : 'text2'} style={{ flex: 1 }} numberOfLines={1}>
+          {attempt.outcome
+            ? say('{0}: {1}', { 0: label, 1: say(attempt.outcome.label, attempt.outcome.values) })
+            : label}
+        </T>
+        <Disclosure open={open} size={13} color={c.text2} />
+      </Pressable>
+      {open ? (
+        <View style={{ gap: space.xs, marginLeft: 13 + space.s }}>
+          {attempt.lines.map((line, index) => (
+            <Step key={index} line={line} computerId={computerId} />
+          ))}
+        </View>
       ) : null}
     </View>
   )

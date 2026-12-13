@@ -27,6 +27,7 @@ import { BUSY_MODE_DEVICE_KEY, readBusyMode, type BusyMode } from '../../runtime
 import { OPEN_ON_KEY, openOnOf } from '../../runtime/openOn'
 import { TOOL_CALLS_KEY } from '../../runtime/toolCallRows'
 import { TOOL_CALLS_HIDDEN, toolCallDisplayOf } from '@ramu/shared/chat/toolCallDisplay'
+import { THREAD_COST_HIDDEN, THREAD_COST_KEY, threadCostShown } from '@ramu/shared/usageCost'
 import { useScopedChoice } from '../../runtime/useScopedChoice'
 import { ScopedChoiceRow } from '../../components/ScopedChoiceRow'
 import { ago, useT, useSay } from '../../i18n'
@@ -139,6 +140,15 @@ function AppearancePage() {
         />
         <Divider inset={space.l} />
         <CurrencyRow />
+        <Divider inset={space.l} />
+        <ToggleRow
+          title={say('Show cost on threads')}
+          help={say(
+            'Shows what each thread used so far in its header. The Cost page shows costs either way. Saved on this device only.',
+          )}
+          value={threadCostShown(drafts[THREAD_COST_KEY])}
+          onChange={(on) => setDraft(THREAD_COST_KEY, on ? '' : THREAD_COST_HIDDEN)}
+        />
         <Divider inset={space.l} />
         <ToggleRow
           title={say('Haptic feedback')}

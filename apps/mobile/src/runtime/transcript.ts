@@ -28,6 +28,7 @@ import { providerWaitState, type ProviderWaitState } from '@ramu/shared/chat/pro
 import { foldSettingsChanges, settingsReason } from '@ramu/shared/chat/settingsChanges'
 import { foldRepeats } from '@ramu/shared/chat/repeats'
 import { foldDeliveries } from '@ramu/shared/chat/deliveryTimeline'
+import { foldThreadQuestions } from '@ramu/shared/chat/threadQuestions'
 import type { TranslationValues } from '@ramu/shared/i18n'
 
 /**
@@ -145,6 +146,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
   const lastHeld = events.findLastIndex((e) => e.kind === 'settings-waiting')
   const echoes = failureEchoes(events)
   const deliveries = foldDeliveries(events)
+  const threadQuestions = foldThreadQuestions(events)
   // A row is named by its event's sequence number on the host, not its place in the list: when earlier history loads or
   // the list is read again, places shift, and new names made the list forget every row's measured size and jump.
   const eventId = (index: number) => `event-${seqs?.[index] ?? index}`
@@ -342,6 +344,23 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     else if (e.kind === 'delivery') {
       const card = deliveries.get(e)
       if (card) items.push({ kind: 'delivery', id, entries: card.entries })
+    }
+    // A started thread's question is one card where it was first shown, in its newest state.
+    else if (e.kind === 'thread-question') {
+      const card = threadQuestions.get(e)
+      if (card)
+        items.push({
+          kind: 'thread-question',
+          id,
+          taskId: card.taskId,
+          title: card.title,
+          requestId: card.request.requestId,
+          questions: card.request.questions,
+          ...(card.request.responseMode ? { responseMode: card.request.responseMode } : {}),
+          ...(card.request.grouping ? { grouping: card.request.grouping } : {}),
+          open: card.open,
+          ...(card.outcome ? { outcome: card.outcome } : {}),
+        })
     } else if (e.kind === 'review-draft')
       items.push({ kind: 'review-draft', id, url: e.url, number: e.number, repoId: e.repoId, drafts: e.drafts })
     else if (e.kind === 'recording') items.push({ kind: 'recording', id, recording: e.recording })

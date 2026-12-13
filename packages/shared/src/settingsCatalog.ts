@@ -650,6 +650,12 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'appearance',
+    title: 'Show cost on threads',
+    help: 'Shows what each thread used so far in its header. The Cost page shows costs either way. Saved on this device only.',
+    words: 'money cost price spend spent usage tokens thread header hide biaya',
+  },
+  {
+    section: 'appearance',
     title: 'Show tool calls',
     help: 'Turn off to read only the conversation: your messages, the agent’s replies and what needs you. Saved on this device only.',
     words: 'hide tools steps work thinking transcript conversation only replies messages compact quiet focus',

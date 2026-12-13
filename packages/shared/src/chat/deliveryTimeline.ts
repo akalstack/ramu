@@ -205,14 +205,15 @@ type Draft = Omit<DeliveryLine, 'state' | 'at' | 'step'> & { state?: DeliveryLin
 /**
  * The card's lines, oldest first. A check that started and ended reads as one line, its result, with how long it took;
  * the newest step of a delivery still under way is live. What the person did along the way (a skip, a move) reads
- * between the steps without ending the one under way.
+ * between the steps without ending the one under way. `ended` reads them as a try a later one replaced, so none is live.
  */
-export function deliveryLines(given: readonly DeliveryEntry[]): DeliveryLine[] {
+export function deliveryLines(given: readonly DeliveryEntry[], ended = false): DeliveryLine[] {
   const entries = joinDeploys(joinReview(joinLatest(joinLatest(joinCi(given), 'main-ci'), 'merge-queue')))
   const lines: DeliveryLine[] = []
   const steps = entries.filter((entry) => !ASIDES.has(entry.step) && entry.step !== 'deploy')
   const current = steps.at(-1)
   const running =
+    !ended &&
     !!current &&
     !ENDS.has(current.step) &&
     !(current.step === 'main-ci' && current.state !== 'running' && current.state !== 'outage') &&

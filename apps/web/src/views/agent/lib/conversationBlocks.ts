@@ -16,6 +16,7 @@ function eventRole(event: AgentEvent): TranscriptRowRole {
     case 'elicitation':
     case 'question':
     case 'secret-request':
+    case 'thread-question':
       return 'request'
     case 'error':
       return 'failure'

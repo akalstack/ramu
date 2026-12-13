@@ -51,7 +51,7 @@ import { Sheet, T, type Icon } from './ui'
 import { providerMarkIcon } from './Logos'
 import { useAccountLabel } from '../runtime/accountNames'
 import { useCurrency } from '../runtime/useCurrency'
-import { threadCostWords, type ThreadCost } from '@ramu/shared/usageCost'
+import { THREAD_COST_KEY, threadCostShown, threadCostWords, type ThreadCost } from '@ramu/shared/usageCost'
 
 /**
  * What the title of a thread opens: where it runs and works, on what, and since when, in one place. The bar under the
@@ -118,7 +118,7 @@ export function ThreadInfoSheet({
   const ship = useProjectShip(chat, open)
   const cost = useThreadCost(chat, open)
   const currency = useCurrency(store.language === 'id' ? 'id-ID' : 'en-US', chat.computerId)
-  const costWords = cost && threadCostWords(cost, currency.local)
+  const costWords = cost && threadCostShown(store.drafts[THREAD_COST_KEY]) && threadCostWords(cost, currency.local)
   const journey = chatJourney(chat, ship)
   const chipTone = LIFECYCLE_TONE[lifecycleChip(lifecycle).tone]
   // What lets the thread continue and the goal it works toward read under the step it stands on, not as loose lines.

@@ -1,3 +1,5 @@
+import { threadQuestionEnd } from '@ramu/shared/chat/threadQuestions'
+import { allRamuMessagesShown, RAMU_MESSAGES_KEY, ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { toolOutput } from '@ramu/shared/chat/toolLog'
@@ -1099,6 +1101,8 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       return <ReportCard item={item} chat={chat} />
     case 'question':
       return <QuestionCard item={item} chatId={chat.id} />
+    case 'thread-question':
+      return <ThreadQuestionCard item={item} chat={chat} />
     case 'permission':
       return <PermissionSlot item={item} chatId={chat.id} />
     case 'elicitation':
@@ -3072,6 +3076,62 @@ function useOpenQuestion() {
   )
 }
 
+/**
+ * A question a thread this one started asks the person, shown where that thread was started as well: the same question,
+ * answered in place, and the answer goes to the asking thread. The header opens that thread. Once the question no longer
+ * waits, the card is one line saying how it ended.
+ */
+function ThreadQuestionCard({
+  item,
+  chat,
+}: {
+  item: Extract<TranscriptItem, { kind: 'thread-question' }>
+  chat: Chat
+}) {
+  const say = useSay()
+  const { c } = useTheme()
+  const router = useRouter()
+  const latestStore = useLatestStore()
+  const asking = useStoreValue((store) =>
+    store.chats.find((other) => other.computerId === chat.computerId && other.taskId === item.taskId),
+  )
+  const go = () =>
+    router.push({ pathname: '/chat/[id]', params: { id: latestStore().resolveChat(chat.computerId, item.taskId) } })
+  const first = item.questions[0]?.question
+  return (
+    <TranscriptCard label={say('{0} asks', { 0: item.title })}>
+      <CardHeader
+        icon={<MessageCircleQuestion size={14} color={c.text2} />}
+        title={item.title}
+        meta={item.open ? undefined : first}
+        trailing={
+          <T size={font.caption} tone={item.open ? 'accent' : 'text2'}>
+            {say(item.open ? 'Waiting for your answer' : threadQuestionEnd(item.outcome))}
+          </T>
+        }
+        onPress={go}
+        hint={say('Open thread')}
+      />
+      {item.open && asking ? (
+        <CardBody>
+          <InlineRequests.Provider value>
+            <QuestionCard
+              item={{
+                kind: 'question',
+                id: item.requestId,
+                questions: item.questions,
+                ...(item.responseMode ? { responseMode: item.responseMode } : {}),
+                ...(item.grouping ? { grouping: item.grouping } : {}),
+              }}
+              chatId={asking.id}
+            />
+          </InlineRequests.Provider>
+        </CardBody>
+      ) : null}
+    </TranscriptCard>
+  )
+}
+
 function QuestionCard({ item, chatId }: { item: QuestionItem; chatId: string }) {
   const inline = useContext(InlineRequests)
   if (item.answers) return <QuestionHistory item={item} />
@@ -4531,9 +4591,12 @@ function RamuEventRow({
 }) {
   const { c } = useTheme()
   const say = useSay()
+  const all = useStoreValue((store) => allRamuMessagesShown(store.drafts[RAMU_MESSAGES_KEY]))
   const sender = messageSender(from)
   const label = senderLabel(sender as Exclude<typeof sender, { kind: 'person' }>, say)
   const detail = from.detail ?? ''
+  // Written for the agent: only news the person sees nowhere else shows, unless they asked for all of Ramu's messages.
+  if (!ramuMessageShown(from, all)) return null
   const body = detail ? <Markdown text={detail} density="compact" /> : undefined
   if (sender.kind === 'routine')
     return (
@@ -4546,17 +4609,62 @@ function RamuEventRow({
         more={isLongMessage(detail) ? 'long' : undefined}
       />
     )
-  const title = say(from.title, from.values)
+  return <RamuNote summary={say(from.title, from.values)} sender={label} detail={detail} />
+}
+
+/**
+ * Anything else Ramu sends a thread, as one quiet system line like the compaction divider: what happened, said to the
+ * person, with the instructions the agent read behind Details, since they are written for the agent.
+ */
+function RamuNote({ summary, sender, detail }: { summary: string; sender: string; detail: string }) {
+  const { c } = useTheme()
+  const say = useSay()
+  const [open, setOpen] = useState(false)
+  const rule = (
+    <View style={{ height: StyleSheet.hairlineWidth, minWidth: space.m, flex: 1, backgroundColor: c.line2 }} />
+  )
   return (
-    <IncomingCard
-      label={`${label}: ${title}`}
-      icon={<BellRing size={14} color={c.text2} />}
-      sender={label}
-      at={at}
-      lead={<T size={font.control}>{title}</T>}
-      body={body}
-      more={body ? 'hidden' : undefined}
-    />
+    <View accessibilityLabel={`${sender}: ${summary}`} style={{ marginVertical: space.s, gap: space.xs }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+        {rule}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 1 }}>
+          <BellRing size={13} color={c.text2} />
+          <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {summary}
+          </T>
+          {detail ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: open }}
+              hitSlop={10}
+              onPress={() => {
+                tap()
+                setOpen((shown) => !shown)
+              }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: space.xs }}
+            >
+              <T size={font.caption} tone="text2" weight="500">
+                {say('Details')}
+              </T>
+              <ChevronRight size={12} color={c.text2} style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }} />
+            </Pressable>
+          ) : null}
+        </View>
+        {rule}
+      </View>
+      {open && detail ? (
+        <View
+          style={{
+            borderRadius: radius.m,
+            backgroundColor: c.fill,
+            paddingHorizontal: space.m,
+            paddingVertical: space.s,
+          }}
+        >
+          <Markdown text={detail} density="compact" />
+        </View>
+      ) : null}
+    </View>
   )
 }
 

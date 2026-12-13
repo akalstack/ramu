@@ -13,6 +13,8 @@ import {
   localMoney,
   CURRENCY_CODES,
   threadCostWords,
+  threadCostShown,
+  THREAD_COST_HIDDEN,
   assumesStandardSeat,
   planMonthlyPrice,
   tokenCost,
@@ -370,4 +372,10 @@ it('shows money in the chosen currency, the region’s by default, and dollars w
   const cost = { tokens: 1_200_000, usd: 0.42, estimated: true }
   expect(threadCostWords(cost, (usd) => localMoney(usd, 'IDR', rates, 'id-ID')).line.values[0]).toBe(rupiah)
   expect(threadCostWords(cost, () => null).line.values[0]).toBe('$0.42')
+})
+
+it('shows each thread’s cost until the device hides it', () => {
+  expect(threadCostShown(null)).toBe(true)
+  expect(threadCostShown('')).toBe(true)
+  expect(threadCostShown(THREAD_COST_HIDDEN)).toBe(false)
 })

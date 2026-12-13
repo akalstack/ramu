@@ -229,6 +229,20 @@ export type TranscriptItem = (
       responseMode?: 'message' | 'ramu'
       grouping?: 'together' | 'independent'
     }
+  /** A question a thread this one started asks the person, answerable here too; the answer goes to that thread. */
+  | {
+      kind: 'thread-question'
+      id: string
+      taskId: string
+      title: string
+      requestId: string
+      questions: AgentQuestion[]
+      responseMode?: 'message' | 'ramu'
+      grouping?: 'together' | 'independent'
+      /** False once the question no longer waits, with how it ended. */
+      open: boolean
+      outcome?: string
+    }
   | {
       kind: 'permission'
       id: string
