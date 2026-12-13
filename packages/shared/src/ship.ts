@@ -382,6 +382,16 @@ export interface DeliveryAttempt {
   bisecting?: boolean
 }
 
+/**
+ * What a check a delivery runs is for, so its card names it: dependencies installed, generated files rebuilt, the quick
+ * check, the tests related to what changed (`files` changed in `dir`), or a command of the full suite, with the label
+ * the project gave it in `deliver.checks`.
+ */
+export type CheckName =
+  | { role: 'install' | 'generated' | 'quick' }
+  | { role: 'related'; files: number; dir?: string }
+  | { role: 'suite'; label?: string }
+
 /** A delivery step as it is noted, before the time it happened is added. */
 export type DeliveryNote =
   | { step: 'requested'; by: DeliveryRequester }
@@ -399,13 +409,13 @@ export type DeliveryNote =
    * times and it is waiting on `host`, not failing.
    */
   | { step: 'ci'; url?: string; outage?: { host: string; attempt: number } }
-  /** A check under way, named by its command when known. */
-  | { step: 'checking'; command?: string }
+  /** A check under way, named by its command when known, and by what it is for when the host knows (`name`). */
+  | { step: 'checking'; command?: string; name?: CheckName }
   /**
    * How a check ended, with the end of its log when it failed. `flaky` when it failed only in its tests and passed when
    * those test files ran again: the files, or an empty list when the whole command ran again.
    */
-  | { step: 'check'; command: string; ok: boolean; output?: string; flaky?: string[] }
+  | { step: 'check'; command: string; ok: boolean; output?: string; flaky?: string[]; name?: CheckName }
   /**
    * `ciAfter` when only the quick check and related tests ran first, so CI runs the full suite on main now. `keptMain`
    * counts keys in keyed files (translation catalogs) both sides gave different values, where main's was kept.
