@@ -78,6 +78,8 @@ let goals: { id: string; objective: string; verify?: string }[]
 let goalMode: 'auto' | 'manual'
 /** Goals the agent service holds, by session. */
 let sessionGoals: Map<string, unknown>
+/** Sessions whose goal was paused because their thread was handed to Deliver. */
+let heldGoals: string[]
 let api: Project, web: Project, apiRoot: string
 let remote: RemoteThreads
 let hostCalls: { id: string; method: string; args: unknown[]; key?: string }[]
@@ -185,6 +187,7 @@ beforeEach(async () => {
   goals = []
   goalMode = 'auto'
   sessionGoals = new Map()
+  heldGoals = []
   advisorStep = null
   personTurn = null
   startedLater = []
@@ -296,6 +299,11 @@ beforeEach(async () => {
       goals.push({ id, objective, verify }),
     ),
     goalPreferences: () => ({ mode: goalMode }),
+    holdGoalForDelivery: vi.fn((id: string) => {
+      heldGoals.push(id)
+      const goal = sessionGoals.get(id) as { status: string } | undefined
+      if (goal?.status === 'active') sessionGoals.set(id, { ...goal, status: 'paused', pausedBy: 'user' })
+    }),
   } as unknown as AgentService
   const invoke = async (method: string, args: unknown[]) => {
     calls.push(method)
@@ -2651,6 +2659,25 @@ describe('thread_archive', () => {
     expect(deliver).toHaveBeenCalledWith(child, undefined, 'thread')
     expect(order).toEqual(['deliver:open'])
     expect(ws.getTask(child).doneAt).toBeTruthy()
+  })
+
+  it('pauses the goal of a thread queued to deliver, so its turn ends and the delivery is not dropped', async () => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    const child = out.started[0].threadId as string
+    const deliver = vi.fn(async () => ({ mode: 'push' as const, place: null }))
+    service.ship = { deliver, deliveryLine: () => [], deliveryPlace: () => null, doneHold: async () => null }
+    sessionGoals.set('started-1', { status: 'active', objective: 'Write the migration' })
+    await tools('started-1').call('thread_deliver', {})
+    // The goal stops starting turns at once, so nothing can send the agent back to work before the turn ends: an
+    // active goal would keep the thread reading as still at work, and the delivery would never start.
+    expect(heldGoals).toEqual(['started-1'])
+    expect(sessionGoals.get('started-1')).toMatchObject({ status: 'paused' })
+    sessions.get('started-1')!.state = 'idle'
+    said('started-1', 1, 'text', 'Committed and ready.')
+    await service.tick()
+    await service.tick()
+    expect(deliver).toHaveBeenCalledWith(child, undefined, 'thread')
   })
 
   it('leaves a thread that joined the line to land open; the landing moves it to Done', async () => {

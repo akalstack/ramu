@@ -449,6 +449,19 @@ describe('Ramu goals', () => {
     expect(prompts).toHaveLength(2)
   })
 
+  it('pauses the goal when its thread is handed to Deliver, so the turn ends and no continuation follows', async () => {
+    service.setGoal(id, 'Implement login')
+    service.holdGoalForDelivery(id)
+    expect(service.getGoal(id)).toMatchObject({ status: 'paused', pausedBy: 'user', reason: /Paused for Deliver/ })
+    done()
+    await tick(10_000)
+    // Only the first turn ran: nothing new reached the thread, so the delivery waiting for this turn is kept.
+    expect(prompts).toHaveLength(1)
+    service.controlGoal(id, 'resume')
+    await tick()
+    expect(prompts).toHaveLength(2)
+  })
+
   it('Stop cancels pending continuation and only the user can resume', async () => {
     service.setGoal(id, 'Implement login')
     done()

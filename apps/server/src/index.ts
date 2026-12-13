@@ -288,6 +288,7 @@ import { COMPUTER_GUIDE, registerComputerTools } from './computer/tools'
 import { TerminalService } from './workspace/pty'
 import { createDispatcher } from './ipc'
 import { OperationLog, runOnce } from './ipc/operationLog'
+import { threadHolds } from './ipc/threadOps'
 import { RoutineService, routineMatches, routineSchema } from './background/routines'
 import { HolidayList, localeCountry } from './background/holidays'
 import { signalKey } from './providers/modelSignals'
@@ -2974,14 +2975,30 @@ const historyTrim = new HistoryTrim(db, {
   setState: (key, value) => workspace.setAppState(key, value),
 })
 // A chat's agent is told with each message which work it already has going, so it continues that work there.
-agents.turnNote = (session) =>
-  isConversationThread(db, session.taskId)
-    ? workNote(
-        workspace
-          .chatWork(session.taskId, workspace.getAppState<number>(chatClearedKey(session.taskId), 0))
-          .map((task) => ({ ...task, pullRequest: pullRequestIndex.forTask(task) })),
-      )
-    : null
+// Each thread carries its agent's state, goal and wait for room, so one queued for a host slot never reads as finished.
+agents.turnNote = (session) => {
+  if (!isConversationThread(db, session.taskId)) return null
+  const holdOf = threadHolds({ computer, admission, agents, commandQueue, pauser })
+  return workNote(
+    workspace.chatWork(session.taskId, workspace.getAppState<number>(chatClearedKey(session.taskId), 0)).map((task) => {
+      const main = agents
+        .list(task.id)
+        .filter((agent) => !agent.parentId)
+        .at(-1)
+      const goal = main ? agents.goalOf(main.id) : null
+      return {
+        ...task,
+        executionState: main?.state,
+        hold: holdOf(task.id),
+        goalState:
+          goal && goal.status !== 'completed' && !goal.closed
+            ? { status: goal.status, objective: goal.objective, ...(goal.pausedBy ? { pausedBy: goal.pausedBy } : {}) }
+            : null,
+        pullRequest: pullRequestIndex.forTask(task),
+      }
+    }),
+  )
+}
 // Chat in Ramu: the person's chats inside the app, made as a chat app's conversations are.
 const inAppChat = new InAppChat(
   db,

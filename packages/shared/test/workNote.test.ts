@@ -36,6 +36,19 @@ describe('workNote', () => {
     expect(lines.at(-1)).toBe('</ramu-work-note>')
   })
 
+  it('names a thread queued for a host slot, or not started yet, as queued rather than finished', () => {
+    const note = workNote([
+      task('a', { executionState: undefined, hold: { kind: 'room', host: 'mac', why: 'agents', position: 2 } }),
+      task('b', { executionState: undefined }),
+      task('c', { hold: { kind: 'room', host: 'mac', next: true, why: 'agents', position: 1 } }),
+      task('d'),
+    ])!
+    expect(note).toContain('(threadId a) · Queued, waiting for a host slot')
+    expect(note).toContain('(threadId b) · Queued, not started yet')
+    expect(note).toContain('(threadId c) · Queued, waiting for a host slot')
+    expect(note).toContain('(threadId d) · Finished')
+  })
+
   it('names at most eight threads and counts the rest', () => {
     const note = workNote(Array.from({ length: 11 }, (_, i) => task(String(i), { lastActiveAt: i })))!
     expect(note.match(/threadId/g)).toHaveLength(WORK_NOTE_LIMIT)
