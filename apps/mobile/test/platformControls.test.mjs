@@ -11539,7 +11539,7 @@ for (const os of ['ios', 'android']) {
   })
 }
 
-function deliveryStoreHarness(client, missing = []) {
+function deliveryStoreHarness(client, missing = [], outbox = [], echo = false) {
   const hooks = hookHarness()
   const refs = []
   const calls = []
@@ -11553,7 +11553,7 @@ function deliveryStoreHarness(client, missing = []) {
     ],
     projects: [],
     drafts: {},
-    outbox: [],
+    outbox,
   }
   const snapshot = {
     reset: true,
@@ -11570,6 +11570,16 @@ function deliveryStoreHarness(client, missing = []) {
     calls.push([method, ...args])
     // A host on an older Ramu, as its dispatcher answers a method it does not have.
     if (missing.includes(method)) throw new Error(`Unknown method ${method}`)
+    // A host that shows a message it took in the thread's history, as a real one does.
+    if (echo && (method === 'agent.submitOnce' || method === 'agent.submit')) {
+      const seq = snapshot.cursor + 1
+      snapshot.cursor = snapshot.revision = seq
+      snapshot.events = [
+        ...snapshot.events,
+        { seq, event: { kind: 'user', text: args[method === 'agent.submitOnce' ? 2 : 1], at: seq } },
+      ]
+      return undefined
+    }
     if (method === 'tasks.list') return [{ id: 'task', projectId: 'no-project', status: 'ready-for-review' }]
     if (method === 'projects.list') return projectList.current
     if (method === 'repos.list') return [{ id: 'r1', name: 'site' }]
@@ -11683,7 +11693,7 @@ function deliveryStoreHarness(client, missing = []) {
 }
 
 /** The store's own connecting, over a host that can go away and come back, with what each connection is asked for. */
-function reconnectingStore() {
+function reconnectingStore(outbox = [], echo = false) {
   const clients = []
   const fails = { current: null }
   const h = deliveryStoreHarness(
@@ -11719,6 +11729,9 @@ function reconnectingStore() {
           return new Promise((resolve) => (this.end = resolve))
         }
       },
+    [],
+    outbox,
+    echo,
   )
   h.release()
   const settled = async () => {
@@ -11726,6 +11739,41 @@ function reconnectingStore() {
   }
   return { ...h, clients, fails, settled }
 }
+
+test('messages an earlier phone build left waiting go out by themselves once the host is reached, each once and in order', async () => {
+  // As build 99 saved them: plain waiting follow-ups, with no request id of their own yet.
+  const waiting = [
+    'and why delivery shows multiple rows',
+    'make this better on phone and desktop',
+    'add an option to hide cost',
+  ].map((text, index) => ({
+    id: `old-${index}`,
+    computerId: 'a',
+    chatId: 'a:chat',
+    kind: 'message',
+    text,
+    mode: 'queue',
+    createdAt: 1000 + index,
+    state: 'waiting',
+  }))
+  const h = reconnectingStore(waiting, true)
+  const store = h.render()
+  store.retry('a')
+  for (let round = 0; round < 6 && h.calls.filter(([method]) => method === 'agent.submitOnce').length < 3; round++)
+    await new Promise((resolve) => setTimeout(resolve, 150))
+  const sent = h.calls.filter(([method]) => method.startsWith('agent.submit'))
+  assert.deepEqual(
+    sent.map(([method, session, requestId, text]) => [method, session, requestId, text]),
+    waiting.map((item) => ['agent.submitOnce', 'session', item.id, item.text]),
+  )
+  assert.ok(
+    h.state.current.outbox.every((item) => item.state === 'accepted'),
+    JSON.stringify(h.state.current.outbox.map((item) => item.state)),
+  )
+  h.state.current.computers = []
+  for (const client of h.clients) client.close()
+  h.dispose()
+})
 
 test('a thread opened before its host is reached gets its answers live, and again after every reconnect', async () => {
   const h = reconnectingStore()
