@@ -57,6 +57,7 @@ import {
   ChatsHead,
   chatAppFoldedKey,
   StartChatRow,
+  SyncingWord,
   useChannelKinds,
   useInAppChat,
 } from './ChatsSection'
@@ -442,25 +443,16 @@ export function WorkThreads() {
     store.notices,
     store.chats,
   ])
-  // A list read again says so beside its first heading, where it covers nothing and nothing moves for it.
-  const firstLabel = rows.find((row) => row.kind === 'label')?.key
+  // A list read again says so on its first heading, since it covers the whole list: the Chats heading, before its +,
+  // or else the first section's label, where it covers nothing and nothing moves for it.
+  const firstLabel = rows.find((row) => row.kind === 'label' || row.kind === 'chats-head')?.key
   const renderRow = (row: HomeRow) => {
     if (row.kind === 'label')
       return (
         <SectionLabel
           right={
             refreshing && row.key === firstLabel ? (
-              <View
-                accessible
-                accessibilityRole="text"
-                accessibilityLabel={say('Catching up on threads…')}
-                accessibilityLiveRegion="polite"
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
-              >
-                <T size={font.caption} tone="text2">
-                  {say('Syncing…')}
-                </T>
-              </View>
+              <SyncingWord on />
             ) : row.right ? (
               <T size={font.caption} tone="text2">
                 {translate(store.language, row.right)}
@@ -503,7 +495,12 @@ export function WorkThreads() {
           <Disclosure open={!row.closed} size={13} color={c.text2} />
         </Pressable>
       ) : row.kind === 'chats-head' ? (
-        <ChatsHead host={row.host} folded={row.folded} attention={row.attention} />
+        <ChatsHead
+          host={row.host}
+          folded={row.folded}
+          attention={row.attention}
+          syncing={row.key === firstLabel ? !!refreshing : undefined}
+        />
       ) : row.kind === 'chats-group' ? (
         <ChatAppHead
           group={row.group}

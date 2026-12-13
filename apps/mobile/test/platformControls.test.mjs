@@ -16173,3 +16173,40 @@ test('a list divider ends as far in as it starts, unless its row says where its 
   assert.deepEqual(margins(ui.iconRowDivider(18, 12, 8)), [12 + 18 + 8, 12])
   assert.deepEqual(margins(ui.GROUP_ROW_DIVIDER), [14 + 32 + 12, 14])
 })
+
+test('the Chats heading says Syncing… before its +, keeping its place while the list is not read again', () => {
+  const { ChatsHead, SyncingWord } = load('components/ChatsSection.tsx', 'ios', {
+    react: { ...require('react'), useState: () => [false, () => {}], useCallback: (callback) => callback },
+    '../runtime/store': { useStore: () => ({ setDraft() {}, invoke: async () => {} }) },
+    './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
+  })
+  const head = (syncing) => ChatsHead({ host: 'a', folded: false, attention: null, syncing }).props.children
+  const indicator = (children) => {
+    const at = children.findIndex((child) => child?.type === SyncingWord)
+    return at < 0 ? null : { at, props: children[at].props }
+  }
+  const plus = (children) => children.findIndex((child) => child?.type === 'IconButton')
+  // Leading the list, the heading says it syncs just before its +.
+  let children = head(true)
+  assert.equal(indicator(children).props.on, true)
+  assert.equal(indicator(children).at, plus(children) - 1)
+  // Not syncing, the word keeps its place, invisible and unread, so the heading never shifts.
+  children = head(false)
+  assert.equal(indicator(children).props.on, false)
+  const off = SyncingWord({ on: false })
+  assert.equal(off.props.style.opacity, 0)
+  assert.equal(off.props.accessibilityElementsHidden, true)
+  assert.equal(off.props.importantForAccessibility, 'no-hide-descendants')
+  const on = SyncingWord({ on: true })
+  assert.equal(on.props.style.opacity, 1)
+  assert.equal(on.props.accessibilityLabel, 'Catching up on threads…')
+  // Another heading leads the list: this one carries no sync word at all.
+  assert.equal(indicator(head(undefined)), null)
+})
+
+test('Work → Threads says it syncs on the Chats heading, not on the Threads label below it', () => {
+  const source = readFileSync(new URL('../src/components/WorkThreads.tsx', import.meta.url), 'utf8')
+  // The first heading is the Chats one when chats lead the list, else the first section's label.
+  assert.match(source, /rows\.find\(\(row\) => row\.kind === 'label' \|\| row\.kind === 'chats-head'\)\?\.key/)
+  assert.match(source, /syncing=\{row\.key === firstLabel \? !!refreshing : undefined\}/)
+})
