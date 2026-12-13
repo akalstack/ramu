@@ -2187,7 +2187,7 @@ agents.secretFiles = secretFiles
 secretFiles.start()
 routines.recover()
 const reviews = new ReviewService(db, workspace, agents, join(userData, 'reviews'), changed)
-reviews.recover()
+void reviews.recover()
 agents.reviewHooks = {
   begin: (taskId, scope) => reviews.begin(taskId, scope),
   bind: (id, sessionId) => reviews.bind(id, sessionId),

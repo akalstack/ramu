@@ -266,7 +266,21 @@ export class PullRequestIndex {
    * Every Git repository of every project, read through the same cache as the per-repository list, a few at a time.
    * One repository failing leaves its error on its own entry rather than failing the page.
    */
-  async overview(options: { includeClosed: boolean; force: boolean }): Promise<RepositoryPullRequests[]> {
+  overview(options: { includeClosed: boolean; force: boolean }): Promise<RepositoryPullRequests[]> {
+    // Every window and phone polls this page: those asking while it is read share the reading, and one that does not
+    // ask for a refresh takes a refresh under way too.
+    const key = (force: boolean) => `${options.includeClosed}|${force}`
+    const running = this.overviews.get(key(true)) ?? (options.force ? undefined : this.overviews.get(key(false)))
+    if (running) return running
+    const reading = this.readOverview(options).finally(() => {
+      if (this.overviews.get(key(options.force)) === reading) this.overviews.delete(key(options.force))
+    })
+    this.overviews.set(key(options.force), reading)
+    return reading
+  }
+  private readonly overviews = new Map<string, Promise<RepositoryPullRequests[]>>()
+
+  private async readOverview(options: { includeClosed: boolean; force: boolean }): Promise<RepositoryPullRequests[]> {
     const repositories = this.workspace
       .listProjects()
       .filter((project) => project.id !== NO_PROJECT)

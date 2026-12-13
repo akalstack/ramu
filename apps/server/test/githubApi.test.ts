@@ -6,6 +6,7 @@ import {
   clearEtagCache,
   nextPageUrl,
   findPullRequest,
+  rateLimitResetOf,
   toDirectPullRequest,
   jobLog,
   listIssuesDirect,
@@ -281,5 +282,48 @@ describe('conditional reads', () => {
     expect(sent.slice(2)).toEqual(['"one"', '"two"'])
     await apiRequest(access, '/x', { method: 'POST', body: {}, fetch: fetchImpl })
     expect(sent.at(-1)).toBeUndefined()
+  })
+})
+
+describe('rate limits', () => {
+  it('asks no more until the reset GitHub gave, holding only that account', async () => {
+    clearEtagCache()
+    const now = Date.now()
+    let calls = 0
+    const limited: ApiFetch = async () => {
+      calls++
+      return new Response('{"message":"API rate limit exceeded"}', {
+        status: 403,
+        headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(Math.ceil((now + 20 * 60_000) / 1000)) },
+      })
+    }
+    await expect(apiRequest(access, '/user', { fetch: limited })).rejects.toThrow(/rate limit/)
+    const held = (await apiRequest(access, '/repos/o/r', { fetch: limited }).catch((e: unknown) => e)) as GithubApiError
+    expect(held).toBeInstanceOf(GithubApiError)
+    expect(held.status).toBe(429)
+    expect(held.message).toMatch(/asks again in 2[01] minutes/)
+    expect(calls).toBe(1)
+    // Another account is not held.
+    await apiRequest({ ...access, token: 'ghp_' + 'c'.repeat(30) }, '/user', { fetch: async () => json({}) })
+    clearEtagCache()
+  })
+
+  it('reads when GitHub answers again from its headers, and tells a refused permission from a limit', () => {
+    const now = 1_000_000_000_000
+    const headers = (entries: Record<string, string>) => new Headers(entries)
+    expect(rateLimitResetOf(429, headers({ 'retry-after': '30' }), '', now)).toBe(now + 30_000)
+    expect(
+      rateLimitResetOf(
+        403,
+        headers({ 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(now / 1000 + 600) }),
+        '',
+        now,
+      ),
+    ).toBe(now + 600_000)
+    // A reset far off is waited for at most an hour; a secondary limit with no time, a minute.
+    expect(rateLimitResetOf(429, headers({ 'retry-after': '99999' }), '', now)).toBe(now + 3_600_000)
+    expect(rateLimitResetOf(403, headers({}), 'You have exceeded a secondary rate limit', now)).toBe(now + 60_000)
+    expect(rateLimitResetOf(403, headers({ 'x-ratelimit-remaining': '12' }), 'Resource not accessible', now)).toBeNull()
+    expect(rateLimitResetOf(500, headers({}), 'rate limit', now)).toBeNull()
   })
 })

@@ -122,3 +122,52 @@ it('builds the Live card from host state, reading the Git host’s checks once a
   expect(created).toHaveLength(1)
   await expect(cards.checkDaily('p2')).rejects.toThrow('Save the live address first')
 })
+
+it('reads every Live card once for callers asking together, and again after a change to one', async () => {
+  let release = () => {}
+  const autoDeploy = vi.fn(
+    () =>
+      new Promise<boolean>((resolve) => {
+        release = () => resolve(false)
+      }),
+  )
+  const status = () => ({
+    enabled: true,
+    address: 'https://shop.id',
+    source: 'saved' as const,
+    url: null,
+    last: null,
+    downSince: null,
+    gap: null,
+    incident: null,
+    deployedAt: null,
+  })
+  const uptime = { status, dailyRoutine: () => null, setEnabled: vi.fn() }
+  const cards = new LiveCards(
+    {
+      projects: () => [{ id: 'p1', name: 'Shop' }],
+      repositories: () => [],
+      uptime: uptime as never,
+      taskTitle: () => null,
+      routine: () => null,
+      autoDeploy,
+      createDailyCheck: () => 'r',
+    },
+    vi.fn(async () => null) as never,
+  )
+  const { methods } = setup(false, { liveCards: cards, uptime })
+  const together = [1, 2, 3, 4, 5].map(() => methods['deploy.cards']!.run() as Promise<LiveCard[]>)
+  await vi.waitFor(() => expect(autoDeploy).toHaveBeenCalledTimes(1))
+  release()
+  const answers = await Promise.all(together)
+  expect(new Set(answers).size).toBe(1)
+  expect(answers[0]!.map((card) => card.projectId)).toEqual(['p1'])
+  // Asked again right after, the same reading answers.
+  expect(await methods['deploy.cards']!.run()).toBe(answers[0])
+  expect(autoDeploy).toHaveBeenCalledTimes(1)
+  await methods['deploy.setUptime']!.run('p1', false)
+  const after = methods['deploy.cards']!.run() as Promise<LiveCard[]>
+  await vi.waitFor(() => expect(autoDeploy).toHaveBeenCalledTimes(2))
+  release()
+  await after
+})

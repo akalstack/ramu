@@ -219,6 +219,35 @@ describe('saved reviews and live workspaces', () => {
     expect(hydrated.comments).toEqual(saved.comments)
     expect(analyze).not.toHaveBeenCalled()
   })
+  it('lists reviews without reading the contents of their files', () => {
+    // A rewrite of the full record goes around the service here, keeping the summary it saved.
+    db.exec('DROP TRIGGER change_review_summary_stale')
+    db.prepare('UPDATE change_reviews SET data=? WHERE id=?').run('not readable', review.id)
+    const [listed] = service.list('session')
+    expect(listed?.id).toBe(review.id)
+    expect(listed?.files.map((f) => f.path).sort()).toEqual(['added.txt', 'changed.txt', 'deleted.txt'])
+    expect(listed?.files.every((f) => f.oldContent === '' && f.newContent === '')).toBe(true)
+    expect(service.list().map((r) => r.id)).toEqual([review.id])
+  })
+  it('summarises reviews saved before summaries were kept, in the background after a restart', async () => {
+    const full = service.get(review.id)
+    db.prepare('UPDATE change_reviews SET data=? WHERE id=?').run(
+      JSON.stringify({ ...full, aiState: 'running' }),
+      review.id,
+    )
+    expect(db.prepare('SELECT COUNT(*) AS count FROM change_review_summaries').get()).toEqual({ count: 0 })
+    const recovering = service.recover()
+    // Asked before the fill reaches it, a review is summarised from its full record.
+    expect(service.list('session')[0]?.files.find((f) => f.path === 'changed.txt')).toMatchObject({
+      oldContent: '',
+      newContent: '',
+      addedLines: 1,
+    })
+    await recovering
+    expect(db.prepare('SELECT COUNT(*) AS count FROM change_review_summaries').get()).toEqual({ count: 1 })
+    expect(service.list('session')[0]).toMatchObject({ id: review.id, aiState: 'failed' })
+    expect(service.get(review.id).files.find((f) => f.path === 'changed.txt')?.newContent).toContain('Agent change')
+  })
   it('keeps snapshot content and comments when current code changes', async () => {
     const comment = human().comments[0]!
     writeFileSync(join(cwd, 'changed.txt'), 'Pre-existing local edit\nExternal change\n')

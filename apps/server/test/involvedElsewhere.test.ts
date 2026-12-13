@@ -146,6 +146,34 @@ it('searches the workspaces of the repositories Ramu knows when the token may no
   expect(authored).toHaveLength(1)
 })
 
+it('asks no more for what the token lacks the scope for, still saying what it lacks, until the token changes', async () => {
+  vi.stubEnv('BITBUCKET_ACCESS_TOKEN', 'bb-token')
+  const fetch = vi.fn(async (address: string) => {
+    const path = new URL(address).pathname.replace('/2.0', '')
+    if (path === '/user') return json(me)
+    if (path === '/user/workspaces') return lacksWorkspace()
+    return json({ values: [] })
+  })
+  const workspaceReads = () => fetch.mock.calls.filter(([address]) => address.includes('/user/workspaces')).length
+  const search = () =>
+    bitbucketInvolvedPullRequests({
+      fetch: fetch as unknown as typeof globalThis.fetch,
+      repositories: ['lmesh/app'],
+    })
+  const lacks = {
+    kind: 'missing-permission',
+    host: 'bitbucket',
+    scope: 'read:workspace:bitbucket',
+    what: 'repositories',
+  }
+  expect((await search()).problems).toEqual([lacks])
+  expect((await search()).problems).toEqual([lacks])
+  expect(workspaceReads()).toBe(1)
+  vi.stubEnv('BITBUCKET_ACCESS_TOKEN', 'bb-token-with-more-scopes')
+  await search()
+  expect(workspaceReads()).toBe(2)
+})
+
 it('takes a 404 from Bitbucket for a bug to log and a read to retry, never an empty answer', async () => {
   vi.stubEnv('BITBUCKET_ACCESS_TOKEN', 'bb-token')
   const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
