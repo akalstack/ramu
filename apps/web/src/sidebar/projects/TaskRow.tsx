@@ -57,8 +57,7 @@ import { WorkspaceNameDialog } from '../../workspace/WorkspaceNameDialog'
 import { ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS, ROW_ERROR_CLASS } from './constants'
 import { InlineEdit } from './InlineEdit'
 import { TaskEnd } from './TaskStateIcon'
-import { WaitedThreadsWord, rowWaits } from './WaitedThreads'
-import { openThread } from '../../navigation/openThread'
+import { rowWaits } from './WaitedThreads'
 import type { WaitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
 import { AgentStack } from './AgentStack'
 import { PullRequestIcon } from '../../git/PullRequestIcon'
@@ -497,15 +496,8 @@ export function TaskRow({
       )}
     </>
   )
-  // While its agent waits on threads it says which or how many, and opens them from there.
+  // While its agent waits on threads it says which or how many.
   const waits = wide && !line && !ready ? rowWaits(task) : null
-  const openWaited = (threadId: string) => {
-    const ws = store()
-    if (onScreen && ws) openThread(ws, threadId)
-    else if (openable) select(host.id, { kind: 'task', taskId: threadId })
-    else return
-    onOpen?.()
-  }
   const state = wide ? wideState(task, status, request, line, ready, waits) : null
   // One status word: one that asks the person, then a delivery under way or in line (it says more than the Working
   // beside it), then the state, and with none of those the pull request's stage, which its fact then shows.
@@ -618,17 +610,18 @@ export function TaskRow({
               {/* The status word keeps its whole width: the project and the branch give way first, and only a word longer
                 than the line itself is cut. */}
               <span className="ml-auto flex max-w-full flex-none items-center justify-end gap-1.5 overflow-hidden">
-                {reason?.word && pick === 'state' && waits ? (
-                  <WaitedThreadsWord waits={waits} onOpen={openWaited} />
-                ) : (
-                  reason?.word && (
-                    <span
-                      className={cn('task-state-word min-w-0 truncate font-medium', wordTone(reason.tone))}
-                      title={reason.title}
-                    >
-                      {reason.word}
-                    </span>
-                  )
+                {/* A wait on threads is plain words like any other state; the whole row opens the thread. */}
+                {reason?.word && (
+                  <span
+                    className={cn(
+                      'task-state-word min-w-0 truncate font-medium',
+                      pick === 'state' && waits && 'task-waits',
+                      wordTone(reason.tone),
+                    )}
+                    title={reason.title}
+                  >
+                    {reason.word}
+                  </span>
                 )}
                 <span className="task-marks flex flex-none items-center gap-1 empty:hidden">
                   {subthreads && <SubthreadsToggle {...subthreads} />}
