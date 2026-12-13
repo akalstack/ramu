@@ -15,8 +15,10 @@ export type SettingsMenuGroup = (typeof SETTINGS_MENU_GROUPS)[number]
  * names the host's ones once, rather than showing a page it cannot use.
  */
 export const SETTINGS_MENU = [
-  // Ramu account, provider logins and the provider CLIs themselves.
-  { id: 'accounts', label: 'Accounts', group: 'You', phone: true },
+  // The person's own Ramu account: sign-in, this device, backup and copying settings.
+  { id: 'account', label: 'Account', group: 'You', phone: true },
+  // Agent providers, each with its logins (names, order, which one is on) and its CLI (on or off, version, updates).
+  { id: 'providers', label: 'Providers', group: 'You', phone: true },
   { id: 'identities', label: 'Identities', group: 'You', phone: true },
   { id: 'memory', label: 'Memory and learning', group: 'You', phone: true },
   { id: 'notifications', label: 'Notifications', group: 'You', phone: true },
@@ -55,10 +57,11 @@ export type SettingsMenuId = (typeof SETTINGS_MENU)[number]['id']
 export type PhoneSettingsMenuId = Extract<(typeof SETTINGS_MENU)[number], { phone: true }>['id']
 
 /**
- * Ids of sections folded into another, which links (`ramu://settings/<id>`), notices and saved commands still name.
- * Providers is part of Accounts.
+ * Ids of sections folded into another or renamed, which links (`ramu://settings/<id>`), notices and saved commands still
+ * name. Accounts once held the Ramu account and the provider logins; a link naming one of its provider rows opens
+ * Providers (`settingsLinkSection`), anything else Account.
  */
-export const SECTION_ALIASES: Readonly<Record<string, SettingsMenuId>> = { providers: 'accounts' }
+export const SECTION_ALIASES: Readonly<Record<string, SettingsMenuId>> = { accounts: 'account' }
 
 /** The section an id names, or the one it was folded into (`SECTION_ALIASES`); undefined for an unknown id. */
 export function settingsSectionOf(id: string): SettingsMenuId | undefined {

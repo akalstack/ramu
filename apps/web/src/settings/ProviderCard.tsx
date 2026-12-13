@@ -75,7 +75,6 @@ export function ProviderCard({
   checking = false,
   onCheckAgain,
   onUpdateRamu,
-  view,
 }: {
   provider: AgentProvider
   status: ProviderStatus | undefined
@@ -120,8 +119,6 @@ export function ProviderCard({
   checking?: boolean
   onCheckAgain: () => void
   onUpdateRamu?: () => void
-  /** Accounts lists the provider's logins; Providers its CLI: on or off, install, updates, models and path. */
-  view: 'accounts' | 'providers'
 }) {
   const [advanced, setAdvanced] = useState(false)
   const loginLabel = useAccountLabel('accounts')
@@ -200,18 +197,16 @@ export function ProviderCard({
             </span>
           </span>
         </span>
-        {view === 'providers' && (
-          <SettingsField path={`providerBinaries.${provider}.enabled`}>
-            <Switch
-              aria-label={t('Turn {0} on or off', { '0': providerName(provider) })}
-              checked={enabled}
-              disabled={enabled && lastEnabled}
-              onCheckedChange={(on) => onChange({ enabled: on })}
-            />
-          </SettingsField>
-        )}
+        <SettingsField path={`providerBinaries.${provider}.enabled`}>
+          <Switch
+            aria-label={t('Turn {0} on or off', { '0': providerName(provider) })}
+            checked={enabled}
+            disabled={enabled && lastEnabled}
+            onCheckedChange={(on) => onChange({ enabled: on })}
+          />
+        </SettingsField>
       </SettingsRow>
-      {view === 'accounts' && enabled && status?.installed && (
+      {enabled && status?.installed && (
         <SettingsRow className="settings-stack gap-3">
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={drop}>
             <SortableContext items={order} strategy={verticalListSortingStrategy}>
@@ -283,7 +278,7 @@ export function ProviderCard({
           )}
         </SettingsRow>
       )}
-      {view === 'accounts' && enabled && accounts && mcpSharing && order.length > 1 && (
+      {enabled && accounts && mcpSharing && order.length > 1 && (
         <SettingsRow>
           <SettingsLabel
             title={t('Share MCP approvals between logins')}
@@ -303,8 +298,7 @@ export function ProviderCard({
           />
         </SettingsRow>
       )}
-      {view === 'providers' &&
-        enabled &&
+      {enabled &&
         (canUpdate ? (
           <SettingsRow setting={`providerBinaries.${provider}.autoUpdate`}>
             <SettingsLabel
@@ -354,7 +348,7 @@ export function ProviderCard({
             </a>
           </SettingsRow>
         ))}
-      {view === 'providers' && enabled && canUpdate && status?.installed && status.waitingVersion && onUpdateNow && (
+      {enabled && canUpdate && status?.installed && status.waitingVersion && onUpdateNow && (
         <SettingsRow>
           <span className="flex min-w-0 items-start gap-2">
             <Clock size={14} className="mt-0.5 flex-none text-muted-foreground" aria-hidden="true" />
@@ -385,8 +379,8 @@ export function ProviderCard({
           </Button>
         </SettingsRow>
       )}
-      {view === 'providers' && enabled && models}
-      {view === 'providers' && enabled && incompatible && status.installed && (
+      {enabled && models}
+      {enabled && incompatible && status.installed && (
         <SettingsRow className="settings-stack">
           <ProviderCompatibility
             status={status}
@@ -403,8 +397,7 @@ export function ProviderCard({
           />
         </SettingsRow>
       )}
-      {view === 'providers' &&
-        enabled &&
+      {enabled &&
         [status?.versionError, status?.error].filter(Boolean).map((message) => (
           <SettingsRow key={message} className="settings-stack">
             <p className="error m-0 text-bad small text-caption" role="alert">
@@ -412,7 +405,7 @@ export function ProviderCard({
             </p>
           </SettingsRow>
         ))}
-      {view === 'providers' && enabled && status?.updateError && !status.updating && (
+      {enabled && status?.updateError && !status.updating && (
         // A failed update says so in one place, with what to do: try again, or run the CLI's own command by hand.
         <SettingsRow className="settings-stack">
           <Notice
@@ -434,7 +427,7 @@ export function ProviderCard({
           </Notice>
         </SettingsRow>
       )}
-      {view === 'providers' && enabled && (
+      {enabled && (
         <Collapsible
           open={advanced}
           onOpenChange={setAdvanced}

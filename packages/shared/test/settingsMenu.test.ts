@@ -12,7 +12,7 @@ const pages = (group: string) => SETTINGS_MENU.filter((entry) => entry.group ===
 describe('settings menu', () => {
   it('has five groups named for what the person is doing there', () => {
     expect(SETTINGS_MENU_GROUPS).toEqual(['You', 'Agents', 'Tools', 'Hosts and devices', 'App'])
-    expect(pages('You')).toEqual(['accounts', 'identities', 'memory', 'notifications'])
+    expect(pages('You')).toEqual(['account', 'providers', 'identities', 'memory', 'notifications'])
     expect(pages('Agents')).toEqual(['models', 'usage', 'threads', 'agent-setup', 'goals', 'review', 'routines'])
     expect(pages('Tools')).toEqual([
       'workflows',
@@ -34,20 +34,23 @@ describe('settings menu', () => {
     const label = (id: string) => SETTINGS_MENU.find((entry) => entry.id === id)?.label
     // Customize keeps the id links and saved commands name.
     expect(label('connectors')).toBe('Customize')
-    expect(label('accounts')).toBe('Accounts')
+    // The person's Ramu account and the agent providers' logins are two sections.
+    expect(label('account')).toBe('Account')
+    expect(label('providers')).toBe('Providers')
     expect(label('agent-setup')).toBe('Permissions')
     expect(label('goals')).toBe('Goals and advisor')
     expect(label('system')).toBe('Running in background')
     expect(label('usage')).toBe('Usage and limits')
     expect(label('devices')).toBe('Test devices')
-    for (const gone of ['archived', 'environment', 'account', 'access', 'plugins', 'providers'])
-      expect(ids).not.toContain(gone)
+    for (const gone of ['archived', 'environment', 'accounts', 'access', 'plugins']) expect(ids).not.toContain(gone)
   })
 
   it('opens a section by its id, a folded section by its old id, and nothing for an unknown id', () => {
     expect(settingsSectionOf('git')).toBe('git')
-    expect(settingsSectionOf('providers')).toBe('accounts')
-    expect(settingsSectionOf('account')).toBeUndefined()
+    expect(settingsSectionOf('providers')).toBe('providers')
+    expect(settingsSectionOf('account')).toBe('account')
+    // Accounts held both before the split; its id alone opens the Ramu account.
+    expect(settingsSectionOf('accounts')).toBe('account')
     expect(settingsSectionOf('customize')).toBeUndefined()
     // Every alias leads to a section the menu still has, and never hides one of its own.
     for (const [alias, section] of Object.entries(SECTION_ALIASES)) {

@@ -150,7 +150,7 @@ it.each(['viewer', 'host switch'])('refuses retained host-browser administration
 it('does not launch a provider login terminal when access changes during command lookup', async () => {
   const RenderProviders = () => {
     state.cursor = 0
-    return ProviderSettings({ value: DEFAULT_APP_PREFERENCES, onChange: state.change, view: 'providers' })
+    return ProviderSettings({ value: DEFAULT_APP_PREFERENCES, onChange: state.change })
   }
   let finish!: (value: unknown) => void
   state.invoke.mockImplementationOnce(
@@ -171,4 +171,20 @@ it('does not launch a provider login terminal when access changes during command
   expect(state.runCommand).not.toHaveBeenCalled()
   expect(state.change).not.toHaveBeenCalled()
   expect(state.invoke).toHaveBeenCalledTimes(1)
+})
+
+it('lists every provider once on Providers, its logins and its version on one card, under the update check', async () => {
+  const { AGENT_PROVIDERS } = await import('@ramu/shared/providers/providers')
+  state.cursor = 0
+  state.scope.targets[0]!.viewOnly = false
+  const page = nodes(ProviderSettings({ value: DEFAULT_APP_PREFERENCES, onChange: state.change }))
+  const cards = page.filter((node) => node.type === 'ProviderCard')
+  // A provider that is off or not installed keeps its card, so it can be turned back on where its logins live.
+  expect(cards.map((card) => card.props.provider)).toEqual([...AGENT_PROVIDERS])
+  for (const card of cards) {
+    expect(card.props).not.toHaveProperty('view')
+    expect(typeof card.props.onLogin).toBe('function')
+    expect(typeof card.props.onUpdate).toBe('function')
+  }
+  expect(page.some((node) => node.props?.setting === 'providerUpdateChecks')).toBe(true)
 })

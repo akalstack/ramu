@@ -46,9 +46,15 @@ it('opens a link at the section that now holds its row, keeping old ids and rows
   // Retired switches open the page they belonged with.
   expect(settingsLinkSection('workflows', 'Browser control')).toBe('browser')
   expect(settingsLinkSection('computer', 'Let agents use this computer')).toBe('computer')
-  // Providers folded into Accounts; Autonomy moved to Permissions.
-  expect(settingsLinkSection('providers')).toBe('accounts')
-  expect(settingsLinkSection('providers', 'Provider binaries')).toBe('accounts')
+  // Accounts split into Account and Providers: an old Accounts link opens the one holding its row; Autonomy moved to
+  // Permissions.
+  expect(settingsLinkSection('providers')).toBe('providers')
+  expect(settingsLinkSection('providers', 'Provider binaries')).toBe('providers')
+  expect(settingsLinkSection('accounts')).toBe('account')
+  expect(settingsLinkSection('accounts', 'Ramu account')).toBe('account')
+  expect(settingsLinkSection('accounts', 'Copy settings')).toBe('account')
+  for (const row of ['Provider logins', 'Provider binaries', 'Check provider updates', 'Models in the picker'])
+    expect(settingsLinkSection('accounts', row)).toBe('providers')
   expect(settingsLinkSection('threads', 'Autonomy')).toBe('agent-setup')
   // A row the catalog does not know leaves the section as named.
   expect(settingsLinkSection('threads', 'Something else')).toBe('threads')

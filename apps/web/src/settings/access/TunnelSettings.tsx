@@ -123,7 +123,7 @@ export function TunnelStatus({
         <p className={STATUS_LINE} role="status">
           {t('Ramu Link needs the Ramu account on this computer.')}
           <LocalInlineAction
-            onClick={() => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'accounts' } }))}
+            onClick={() => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'account' } }))}
           >
             {t('Sign in')}
           </LocalInlineAction>

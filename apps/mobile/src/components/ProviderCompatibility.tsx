@@ -40,21 +40,12 @@ export function providerRows(settings: ReturnType<typeof useHostSettings>, statu
 }
 
 /**
- * The host's providers in one list, as one of the desktop's two groups. `accounts` (Settings › Accounts) lists each
- * provider that is on with its logins. `providers` (Settings › Providers) lists every provider with its switch and
- * version; a version Ramu cannot use says so with the fix, and every other version stays quiet. The last provider on
- * keeps its switch, since the host refuses to save none. Every probe and update runs on that host; the phone never
- * inspects itself. Path changes and Ramu updates stay on the host, so they appear as guidance.
+ * The host's providers in one list (Settings › Providers), as the desktop draws them: each provider with its switch and
+ * version, then, while it is on and installed, its logins. A version Ramu cannot use says so with the fix. The last
+ * provider on keeps its switch locked, since the host refuses to save none. Every probe and update runs on that host;
+ * the phone never inspects itself. Path changes and Ramu updates stay on the host, so they appear as guidance.
  */
-export function ProviderCompatibility({
-  hostId,
-  locked,
-  view,
-}: {
-  hostId: string
-  locked: boolean
-  view: 'accounts' | 'providers'
-}) {
+export function ProviderCompatibility({ hostId, locked }: { hostId: string; locked: boolean }) {
   const store = useStore()
   const t = (key: string, values?: Record<string, string>) => translate(store.language, key, values)
   const online = store.isOnline(hostId)
@@ -126,16 +117,10 @@ export function ProviderCompatibility({
   const writable = !locked && canWriteHost(store.computers.find((computer) => computer.id === hostId))
   const all = providerRows(settings, statuses)
   const known = all.known
-  const logins = view === 'accounts'
-  // Accounts names only the providers in use; one that is off comes back from Providers.
-  const rows = logins ? all.rows.filter((row) => row.enabled) : all.rows
+  const rows = all.rows
   return (
     <>
-      {logins ? (
-        <SectionLabel right={<AccountNamesToggle place="accounts" />}>{t('Provider logins')}</SectionLabel>
-      ) : (
-        <SectionLabel>{t('Providers')}</SectionLabel>
-      )}
+      <SectionLabel right={<AccountNamesToggle place="accounts" />}>{t('Providers')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
         {!rows.length ? (
           <View style={{ padding: space.m }}>
@@ -171,18 +156,16 @@ export function ProviderCompatibility({
                   .filter(Boolean)
                   .join(' ')
               : null
+            const logins = !!status && installed && enabled
             const line = !enabled
               ? t('Off')
               : status && !installed
                 ? t('Not installed')
                 : problem
                   ? t('Cannot be used with this Ramu release')
-                  : logins
-                    ? // A working version says nothing here; the logins under it are what the person acts on.
-                      ''
-                    : last
-                      ? t('Keep at least one provider turned on')
-                      : (status?.version ?? '')
+                  : last
+                    ? t('Keep at least one provider turned on')
+                    : (status?.version ?? '')
             return (
               <View key={provider}>
                 {index ? <Divider {...iconRowDivider(22, space.m)} /> : null}
@@ -191,7 +174,7 @@ export function ProviderCompatibility({
                     paddingHorizontal: space.m,
                     paddingTop: space.m,
                     // The logins' last row (Add account) is already a tall tap target, so it needs no padding under it.
-                    paddingBottom: logins && status && installed && enabled ? space.xs : space.m,
+                    paddingBottom: logins ? space.xs : space.m,
                     gap: space.s,
                   }}
                 >
@@ -209,7 +192,7 @@ export function ProviderCompatibility({
                         </T>
                       ) : null}
                     </View>
-                    {known && !logins ? (
+                    {known ? (
                       <Toggle
                         accessibilityLabel={providerName(provider)}
                         value={enabled}
@@ -218,25 +201,12 @@ export function ProviderCompatibility({
                       />
                     ) : null}
                   </View>
-                  {logins && status && installed && enabled ? (
-                    // Each login with how it signs in now (plan or API key), and a switch to stop using it.
-                    // Its dividers end where the ones between providers do.
-                    <View style={{ paddingLeft: 22 + space.m, marginRight: -space.m }}>
-                      <ProviderLogins
-                        status={status}
-                        settings={settings}
-                        disabled={!online || !writable}
-                        onSignIn={() => (signing.current = true)}
-                        onSignedIn={() => void load(true)}
-                      />
-                    </View>
-                  ) : null}
-                  {guidance && !logins ? (
+                  {guidance ? (
                     <ActionError size={font.caption} style={{ paddingLeft: 22 + space.m }}>
                       {guidance}
                     </ActionError>
                   ) : null}
-                  {!logins && status && plan?.actions.length ? (
+                  {status && plan?.actions.length ? (
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, paddingLeft: 22 + space.m }}>
                       {plan.actions.includes('update') ? (
                         <Button
@@ -251,6 +221,19 @@ export function ProviderCompatibility({
                         disabled={!online || busy === provider}
                         title={t('Check again')}
                         onPress={() => checkAgain(provider)}
+                      />
+                    </View>
+                  ) : null}
+                  {logins && status ? (
+                    // Each login with how it signs in now (plan or API key), and a switch to stop using it.
+                    // Its dividers end where the ones between providers do.
+                    <View style={{ paddingLeft: 22 + space.m, marginRight: -space.m }}>
+                      <ProviderLogins
+                        status={status}
+                        settings={settings}
+                        disabled={!online || !writable}
+                        onSignIn={() => (signing.current = true)}
+                        onSignedIn={() => void load(true)}
                       />
                     </View>
                   ) : null}

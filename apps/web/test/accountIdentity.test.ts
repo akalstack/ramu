@@ -72,7 +72,7 @@ it('reads an account with no identity as for all identities', () => {
 })
 
 it('sends a guardrail card to the page where that kind of account is connected', () => {
-  expect(accountSection('provider:claude-code:default')).toBe('accounts')
+  expect(accountSection('provider:claude-code:default')).toBe('providers')
   expect(accountSection('forge:github:cli-octocat')).toBe('git')
   expect(accountSection('plugin:jira')).toBe('connectors')
   expect(accountSection('browser:default')).toBe('browser')

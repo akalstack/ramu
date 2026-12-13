@@ -57,7 +57,7 @@ export function accountToolSettingsSection(accountKey: string): 'mcp' | 'connect
 export function accountSection(accountKey: string): string {
   const kind = accountKey.slice(0, accountKey.indexOf(':'))
   const sections: Record<string, string> = {
-    provider: 'accounts',
+    provider: 'providers',
     forge: 'git',
     plugin: 'connectors',
     browser: 'browser',

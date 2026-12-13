@@ -31,4 +31,4 @@ In **Customize theme → Background**, show a picture behind the app, or a blurr
 
 ## Your themes on every device
 
-With a Ramu account and backups on (**Settings → Accounts**), themes you keep, rename or remove sync to your other devices that hold your backup key. The library is encrypted like a settings backup. Pictures and icons up to 2 MB each travel with it; larger ones stay on their device.
+With a Ramu account and backups on (**Settings → Account**), themes you keep, rename or remove sync to your other devices that hold your backup key. The library is encrypted like a settings backup. Pictures and icons up to 2 MB each travel with it; larger ones stay on their device.

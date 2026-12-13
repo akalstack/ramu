@@ -592,13 +592,10 @@ export default function SettingsSectionPage() {
             onConnected={from === 'onboarding' ? () => router.canGoBack() && router.back() : undefined}
           />
         ) : null}
-        {id === 'account' ? (
-          <ProviderCompatibility key={`ProviderLogins:${selected}`} hostId={selected} locked={locked} view="accounts" />
-        ) : null}
         {id === 'providers' ? (
-          <ProviderCompatibility key={`Providers:${selected}`} hostId={selected} locked={locked} view="providers" />
+          <ProviderCompatibility key={`Providers:${selected}`} hostId={selected} locked={locked} />
         ) : null}
-        {id === 'account' ? <Usage computer={selected} /> : null}
+        {id === 'providers' ? <Usage computer={selected} /> : null}
         {id === 'threads' ? <BusyBehavior key={`BusyBehavior:${shown}`} host={host} locked={locked} /> : null}
         {id === 'threads' ? <ArchivedThreadsLink /> : null}
         {id === 'computer' ? <ComputerUseSettings key={`ComputerUseSettings:${selected}`} hostId={selected} /> : null}

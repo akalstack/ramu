@@ -47,7 +47,7 @@ it('restores each provider binding to its defaults, keeping its other fields', (
     ...current.providerBinaries,
     [provider]: { ...current.providerBinaries[provider], binary: '/x/claude', accountId: 'work', enabled: false },
   }
-  const next = resetSection(current, 'accounts')
+  const next = resetSection(current, 'providers')
   expect(next.providerBinaries[provider]).toMatchObject({ binary: '', accountId: 'default', enabled: true })
 })
 
