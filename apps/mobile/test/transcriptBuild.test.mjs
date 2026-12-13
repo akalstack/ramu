@@ -458,3 +458,265 @@ test('rewriting the event that decided whether the turn before carried on rebuil
   t.put(picked, { kind: 'user', text: 'actually', steered: true, at: 4_000 })
   assertSame(t, true, 'rewritten')
 })
+
+/** How many turns a build read again: those from the first event it rebuilt, a part-turn counting as one. */
+function rebuiltTurns(build) {
+  const { events, rebuiltFrom } = build
+  if (rebuiltFrom >= events.length) return 0
+  let turns = events[rebuiltFrom].kind === 'user' && !events[rebuiltFrom].agentId ? 0 : 1
+  for (let at = rebuiltFrom; at < events.length; at++)
+    if (events[at].kind === 'user' && !events[at].agentId && !events[at].steered) turns++
+  return turns
+}
+
+/**
+ * A recorded orchestrator thread: plain turns, then turns whose agent starts sub-agents that stream text, call tools,
+ * send progress and hand back reports, while one background helper started turns earlier keeps working. Each entry is
+ * one live update: `add` appends, `put` rewrites the event at a sequence number in place.
+ */
+function subAgentStream() {
+  let now = 0
+  const at = () => (now += 1_000)
+  const updates = []
+  let seq = 0
+  const add = (event) => {
+    seq++
+    updates.push({ seq, event: { ...event, at: at() } })
+    return seq
+  }
+  const put = (target, event) => updates.push({ seq: target, event: { ...event, at: at() } })
+  const record = (agentId, fields) =>
+    add({
+      kind: 'agent',
+      agentId,
+      toolUseId: `call-${agentId}`,
+      name: `Helper ${agentId}`,
+      agentType: 'Explore',
+      ...fields,
+    })
+  const helperWork = (agentId, n) => {
+    const block = add({ kind: 'text', text: 'Read', agentId })
+    put(block, { kind: 'text', text: `Reading file ${n}`, agentId })
+    put(block, { kind: 'text', text: `Reading file ${n} and its tests`, agentId })
+    add({ kind: 'thinking', text: 'which one', agentId })
+    add({
+      kind: 'tool-use',
+      toolUseId: `${agentId}-t${n}`,
+      name: 'Read',
+      title: 'Read a.ts',
+      toolKind: 'read',
+      agentId,
+    })
+    add({ kind: 'tool-result', toolUseId: `${agentId}-t${n}`, summary: 'ok', isError: false, agentId })
+    record(agentId, { status: 'running', startedAt: 1, tokens: 100 * n, toolUses: n })
+  }
+  const userTurn = (n) => {
+    add({ kind: 'user', text: `do ${n}` })
+    add({ kind: 'state', state: 'running' })
+    add({ kind: 'text', text: `on it ${n}` })
+  }
+  const endTurn = (n) => {
+    add({ kind: 'text', text: `done ${n}` })
+    add({ kind: 'result', isError: false, text: '', costUsd: null })
+    add({ kind: 'state', state: 'idle' })
+  }
+  for (let n = 0; n < 30; n++) {
+    userTurn(n)
+    for (let k = 0; k < 4; k++) {
+      add({ kind: 'tool-use', toolUseId: `p${n}-${k}`, name: 'Bash', title: 'ls', summary: 'ls', toolKind: 'execute' })
+      add({ kind: 'tool-result', toolUseId: `p${n}-${k}`, summary: 'ok', isError: false })
+    }
+    endTurn(n)
+  }
+  // A background helper that outlives its turn.
+  userTurn(30)
+  add({ kind: 'tool-use', toolUseId: 'call-bg', name: 'Agent', title: 'Watch', summary: 'Agent', toolKind: 'other' })
+  record('bg', { status: 'running', background: true, startedAt: now })
+  add({ kind: 'tool-result', toolUseId: 'call-bg', summary: 'started', isError: false })
+  helperWork('bg', 1)
+  endTurn(30)
+  for (let n = 31; n < 34; n++) {
+    userTurn(n)
+    const helpers = [`h${n}a`, `h${n}b`]
+    for (const id of helpers) {
+      add({ kind: 'tool-use', toolUseId: `call-${id}`, name: 'Agent', title: id, summary: 'Agent', toolKind: 'other' })
+      record(id, { status: 'running', startedAt: now })
+    }
+    for (let k = 1; k < 4; k++) {
+      for (const id of helpers) helperWork(id, k)
+      helperWork('bg', n * 10 + k)
+    }
+    for (const id of helpers) {
+      add({
+        kind: 'tool-use',
+        toolUseId: `${id}-handback`,
+        name: 'SubagentHandback',
+        input: JSON.stringify({ message: `Report from ${id}` }),
+        title: 'Hand back',
+        toolKind: 'other',
+        agentId: id,
+      })
+      record(id, {
+        status: 'completed',
+        startedAt: 1,
+        endedAt: now,
+        summary: "This agent's report was delivered to you as a message from it.",
+      })
+      add({ kind: 'tool-result', toolUseId: `call-${id}`, summary: 'finished', isError: false })
+    }
+    endTurn(n)
+  }
+  helperWork('bg', 99)
+  record('bg', { status: 'completed', background: true, startedAt: 1, endedAt: now, summary: 'Watched.' })
+  userTurn(34)
+  endTurn(34)
+  return updates
+}
+
+test('a thread with sub-agents builds as each event arrives the rows of building them all, rebuilding only what changed', () => {
+  const t = thread()
+  const counts = []
+  for (const { seq, event } of subAgentStream()) {
+    if (t.rows.has(seq)) t.put(seq, event)
+    else assert.equal(t.add(event), seq)
+    const build = assertSame(t, true, `seq ${seq} (${event.kind})`)
+    const total = build.events.filter((e) => e.kind === 'user' && !e.agentId).length
+    counts.push({ seq, event, total, turns: rebuiltTurns(build), all: build.rebuiltFrom === 0 })
+  }
+  const helperUpdates = counts.filter(({ event }) => event.agentId && !(event.kind === 'agent' && event.endedAt))
+  const launches = new Set()
+  const later = helperUpdates.filter(({ event }) => {
+    if (event.kind !== 'agent') return true
+    if (launches.has(event.agentId)) return true
+    launches.add(event.agentId)
+    return false
+  })
+  // An update inside a sub-agent replaces its row alone; its first record rebuilds the turn it started in.
+  assert.ok(later.length > 100, `${later.length} helper updates`)
+  for (const { event, turns } of later)
+    assert.equal(turns, 0, `${event.kind} of ${event.agentId} rebuilt ${turns} turns`)
+  // The thread's own events rebuild the turns after the cut, a short stretch of a long thread.
+  const own = counts.filter(({ event, all, total }) => !event.agentId && !all && total >= 20)
+  assert.ok(own.length > 50, `${own.length} updates of the thread's own`)
+  // The rebuilt part is the turn at work plus up to a few dozen events before it, whatever the thread's length.
+  for (const { seq, turns, total } of own) assert.ok(turns <= 6, `seq ${seq} rebuilt ${turns} of ${total} turns`)
+  // A whole build comes only for a helper's end, which can carry an earlier turn on, and until a turn after it ends.
+  const whole = counts.filter(({ all, total }) => all && total >= 20)
+  const ends = counts.filter(({ event }) => event.kind === 'agent' && event.endedAt !== undefined)
+  assert.ok(
+    whole.length <= ends.length + 8,
+    `${whole.length} whole builds: ${whole.map(({ seq, event }) => `${seq} ${event.kind}`).join(', ')}`,
+  )
+})
+
+/** A thread whose turns start helpers at random, with their updates arriving interleaved with the thread's own. */
+function helperReplay(seed, steps) {
+  const pick = random(seed)
+  const clock = { now: 1_000_000 }
+  const t = thread()
+  const running = []
+  let n = 0
+  let turnOpen = false
+  const at = () => (pick() < 0.1 ? undefined : (clock.now += 1_000 + Math.floor(pick() * 60_000)))
+  const timed = (event) => {
+    const when = at()
+    return when === undefined ? event : { ...event, at: when }
+  }
+  const counts = { helper: 0, kept: 0 }
+  for (let s = 0; s < steps; s++) {
+    const r = pick()
+    let helperOnly = false
+    if (!turnOpen && r < 0.3) {
+      t.add(timed({ kind: 'user', text: `do ${n++}` }))
+      turnOpen = true
+    } else if (turnOpen && r < 0.4) {
+      const id = `h${t.seq}`
+      t.add(
+        timed({
+          kind: 'tool-use',
+          toolUseId: `call-${id}`,
+          name: 'Agent',
+          title: id,
+          summary: 'Agent',
+          toolKind: 'other',
+        }),
+      )
+      t.add(
+        timed({
+          kind: 'agent',
+          agentId: id,
+          toolUseId: `call-${id}`,
+          name: id,
+          status: 'running',
+          background: pick() < 0.3,
+          startedAt: clock.now,
+        }),
+      )
+      running.push(id)
+    } else if (running.length && r < 0.8) {
+      helperOnly = true
+      const id = running[Math.floor(pick() * running.length)]
+      const u = pick()
+      if (u < 0.35) {
+        const block = t.add(timed({ kind: 'text', text: 'w', agentId: id }))
+        if (pick() < 0.5) t.put(block, timed({ kind: 'text', text: `work ${block}`, agentId: id }))
+      } else if (u < 0.55) {
+        t.add(
+          timed({
+            kind: 'tool-use',
+            toolUseId: `${id}-${t.seq}`,
+            name: 'Read',
+            title: 'r',
+            toolKind: 'read',
+            agentId: id,
+          }),
+        )
+        t.add(
+          timed({ kind: 'tool-result', toolUseId: `${id}-${t.seq - 1}`, summary: 'ok', isError: false, agentId: id }),
+        )
+      } else if (u < 0.65) t.add(timed({ kind: 'error', message: 'oops', agentId: id }))
+      else if (u < 0.85)
+        t.add(
+          timed({ kind: 'agent', agentId: id, toolUseId: `call-${id}`, name: id, status: 'running', tokens: t.seq }),
+        )
+      else {
+        helperOnly = false
+        t.add(
+          timed({
+            kind: 'agent',
+            agentId: id,
+            toolUseId: `call-${id}`,
+            name: id,
+            status: 'completed',
+            endedAt: clock.now,
+            summary: 'Done',
+          }),
+        )
+        running.splice(running.indexOf(id), 1)
+      }
+    } else if (turnOpen && r < 0.9) {
+      t.add(timed({ kind: 'text', text: `step ${t.seq}` }))
+    } else if (turnOpen) {
+      t.add(timed({ kind: 'result', isError: false, text: '', costUsd: null }))
+      if (pick() < 0.7) t.add(timed({ kind: 'state', state: 'idle' }))
+      turnOpen = false
+    } else t.add(timed({ kind: 'queue', messages: [] }))
+    const build = assertSame(t, turnOpen, `seed ${seed}, step ${s}`)
+    if (helperOnly) {
+      counts.helper++
+      if (build.rebuiltFrom === build.events.length) counts.kept++
+    }
+  }
+  return counts
+}
+
+test('helpers started at random build the rows of building every event, mostly replacing only their own row', () => {
+  let helper = 0
+  let kept = 0
+  for (const seed of [21, 22, 23, 24, 25, 26]) {
+    const counts = helperReplay(seed, 400)
+    helper += counts.helper
+    kept += counts.kept
+  }
+  assert.ok(kept > helper * 0.9, `${kept} of ${helper} helper updates replaced only helper rows`)
+})
