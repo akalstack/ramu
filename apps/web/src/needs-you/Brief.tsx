@@ -29,8 +29,6 @@ import { useWorkspace } from '../workspace/workspace'
 import { showPullRequest } from '../git/PullRequestsPage'
 import { invokeOn } from '../ipc'
 import { useNeedsYouModel } from './useNeedsYou'
-import { repoOfUrl } from '@ramu/shared/needsYou'
-import { quietWhy } from './GoneQuiet'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 
@@ -65,10 +63,6 @@ export interface RowContent {
   detail: string
   /** When it last changed, for the row's age. */
   at?: number
-  /** Why it has gone quiet, when it has: “Waiting on you for 2 days · since 5 Dec”. */
-  quiet?: string
-  /** Where a rule learned from this row applies, by name. */
-  label?: string
 }
 
 function BriefRowView({
@@ -276,7 +270,6 @@ function BriefRowView({
             <span className={detail ? undefined : BRIEF_TONE_TEXT[look.tone]}>{content.detail}</span>
             {/* The thread's other reasons, which its own page shows once this one is handled. */}
             {row.more ? ` · ${t('+{0} more', { 0: row.more })}` : ''}
-            {content.quiet && ` · ${content.quiet}`}
             {where && !detail && ` · ${where}`}
           </>
         )
@@ -389,16 +382,11 @@ export function useBriefRows() {
     }
     const thread = task(row.chat.computerId, row.chat.taskId)
     const title = thread?.title ?? ''
-    const gone = model.quietOnRows.get(`${row.chat.computerId}:${row.chat.taskId}`)
-    const repo = row.kind === 'pull-request' ? repoOfUrl(row.chat.pullRequest!.url) : ''
-    const label = repo || data(row.chat.computerId)?.projects.find((entry) => entry.id === thread?.projectId)?.name
     const base = {
       taskId: row.chat.taskId,
       sessionId: row.chat.sessionId,
       title,
       at: row.chat.lastActiveAt,
-      ...(gone ? { quiet: quietWhy(gone) } : {}),
-      ...(label ? { label } : {}),
     }
     if (row.kind === 'failure') return { ...base, detail: t('Failed') }
     if (row.kind === 'pull-request') {
@@ -433,11 +421,7 @@ export function useBriefRows() {
       </HostProvider>
     )
   }
-  const quietWhere = (hostId: string, item: { taskId?: string; mailbox?: string }) =>
-    item.taskId
-      ? where(hostId, item.taskId)
-      : [item.mailbox, (computers?.computers.length ?? 0) > 1 ? pc(hostId)?.name : ''].filter(Boolean).join(' · ')
-  return { model, rows, lastSeen, view, quietWhere, content, where, keyOf }
+  return { model, rows, lastSeen, view, content, where, keyOf }
 }
 
 /** One thread row's step for Needs you's detail pane, found by `useBriefRows().keyOf`; nothing once it is dealt with. */

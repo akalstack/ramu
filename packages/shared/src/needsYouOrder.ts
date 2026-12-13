@@ -9,28 +9,26 @@ export type NeedsYouPlace =
   | 'approvals'
   | 'goals'
   | 'held'
+  | 'learning'
   | 'stranded'
   | 'incidents'
-  | 'pages'
   | 'failed'
   | 'reviews'
   | 'other'
   | 'reminders'
-  | 'quiet'
 
 export const NEEDS_YOU_ORDER: readonly NeedsYouPlace[] = [
   'questions',
   'approvals',
   'goals',
   'held',
+  'learning',
   'stranded',
   'incidents',
-  'pages',
   'failed',
   'reviews',
   'other',
   'reminders',
-  'quiet',
 ]
 
 /** The English heading of each group, translated where it is drawn. */
@@ -39,50 +37,47 @@ export const NEEDS_YOU_PLACE_TITLES: Record<NeedsYouPlace, string> = {
   approvals: 'Approvals',
   goals: 'Goals',
   held: 'Held by cleanup',
+  learning: 'Learning reviews',
   stranded: 'Stuck on an offline host',
   incidents: 'Live apps down',
-  pages: 'Pinned pages',
   failed: 'Failed',
   reviews: 'Reviews waiting',
   other: 'Other',
   reminders: 'Reminders',
-  quiet: 'Gone quiet',
 }
 
 /**
- * The triage inbox's groups on Waiting, in order. Every kind of item maps to one: what asks for a decision, what broke,
- * what is ready for the person to look at, and what has stalled.
+ * The triage inbox's groups in Needs you, in order: what asks for a decision, what broke,
+ * and what is ready for the person to review.
  */
-export type TriageGroup = 'decide' | 'failed' | 'review' | 'quiet'
+export type TriageGroup = 'decide' | 'failed' | 'review'
 
-export const TRIAGE_ORDER: readonly TriageGroup[] = ['decide', 'failed', 'review', 'quiet']
+export const TRIAGE_ORDER: readonly TriageGroup[] = ['decide', 'failed', 'review']
 
 export const TRIAGE_TITLES: Record<TriageGroup, string> = {
   decide: 'Decide',
   failed: 'Failed',
   review: 'Ready for review',
-  quiet: 'Gone quiet',
 }
 
 /**
- * Where each place goes. Questions, approvals and sign-ins, threads cleanup held (keep, push or discard), stopped goals
- * and a host low on memory (the rest) and due reminders all ask for a decision. Failures, threads stuck on an offline
- * host and live apps down are broken. Pull requests waiting on the person and what a pinned page raised are ready to
- * look at.
+ * Where each place goes. Questions, approvals and sign-ins, threads cleanup held (keep, push or discard),
+ * learning reviews waiting for Apply, stopped goals, host resource actions and due reminders ask for a decision.
+ * Failures, threads stuck on an offline host and live apps down are broken. Pull requests waiting on the person
+ * are ready for review.
  */
 export const TRIAGE_OF_PLACE: Record<NeedsYouPlace, TriageGroup> = {
   questions: 'decide',
   approvals: 'decide',
   goals: 'decide',
   held: 'decide',
+  learning: 'decide',
   other: 'decide',
   reminders: 'decide',
   failed: 'failed',
   stranded: 'failed',
   incidents: 'failed',
   reviews: 'review',
-  pages: 'review',
-  quiet: 'quiet',
 }
 
 /** The places of a group, in the one Needs you order. */
@@ -108,8 +103,8 @@ export function placeOfRow(row: BriefRow): NeedsYouPlace {
 }
 
 /**
- * What waits on the person, each item once, as the badge counts it: thread rows plus held threads, stranded threads,
- * live incidents, what pinned pages raised, due reminders and what has gone quiet. What Learned holds is counted on its own tab.
+ * What waits on the person, each item once, as the badge counts it: thread rows plus held threads, waiting learning
+ * reviews, stranded threads, live incidents and due reminders.
  */
 export function needsYouCount(counts: Partial<Record<NeedsYouPlace, number>>): number {
   return NEEDS_YOU_ORDER.reduce((total, place) => total + (counts[place] ?? 0), 0)
@@ -134,9 +129,9 @@ export interface WaitingThread {
 const threadKey = (thread: WaitingThread) => `${thread.host}:${thread.taskId}`
 
 /**
- * The threads Needs you's items are about, in the order Waiting draws them (Decide, Failed, Ready for review, Gone
- * quiet, each in Needs you's one order) and each once under its most urgent item. `items` are in their order within a
- * place; an item no thread can be opened for (a host's memory, a page) is left out by the caller.
+ * The threads Needs you's items are about, in the order Needs you draws them (Decide, Failed, Ready for review,
+ * each in Needs you's one order) and each once under its most urgent item. `items` are in their order within a
+ * place; an item no thread can be opened for (a host's memory) is left out by the caller.
  */
 export function waitingThreads(items: readonly (WaitingThread & { place: NeedsYouPlace })[]): WaitingThread[] {
   const rank = (place: NeedsYouPlace) =>

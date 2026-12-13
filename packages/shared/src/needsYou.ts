@@ -4,18 +4,9 @@ import { pullRequestNeedsReviewer, stageNeedsYou } from '@ramu/shared/pullReques
 import { goalClosed, goalContinues } from '@ramu/shared/chat/goalHold'
 import type { CpuCause, LowMemory } from './resources'
 import type { LowDisk } from './storage'
-import type { GoneQuietItem, NotUrgentClass, NotUrgentTarget } from './goneQuiet'
-import { laterKey } from '@ramu/shared/needsYouLater'
 
-// Shared desktop/mobile Needs you: what needs you, what is running, learning, and finished work.
+// Shared desktop/mobile Needs you: what needs a decision or answer from the person.
 // Keep derivation independent of rendering and apply host scope before limits or counts.
-
-export type NeedsYouTab = 'brief' | 'running' | 'learned' | 'completed'
-export const NEEDS_YOU_TABS: NeedsYouTab[] = ['brief', 'running', 'learned', 'completed']
-
-/** A saved or linked tab, or the Brief when it is unknown. */
-export const needsYouTabOf = (value: unknown): NeedsYouTab =>
-  NEEDS_YOU_TABS.includes(value as NeedsYouTab) ? (value as NeedsYouTab) : 'brief'
 
 /** The few fields of a chat Needs you cares about; the app's `Chat` satisfies it. */
 export interface NeedsYouChat {
@@ -35,44 +26,11 @@ export interface NeedsYouChat {
   pending?: boolean
   /** The thread's pull request; its stage can need the person (replies to send, ready to merge). */
   pullRequest?: TaskPullRequest | null
-  /** The thread's project, which a Not urgent rule can be about. */
   projectId?: string
 }
 
-/** What "until it changes" compares for a thread's row: its last activity, which moves with anything new in it. */
-export const chatFingerprint = (chat: Pick<NeedsYouChat, 'lastActiveAt'>) => String(chat.lastActiveAt)
-
 /** `owner/name` of a pull request's repository, from its address. */
 export const repoOfUrl = (url: string) => /^[^/]+:\/\/[^/]+\/([^/]+\/[^/]+)/.exec(url)?.[1]
-
-/**
- * Whether the thread stands still until the person answers: an approval, a question or a sign-in. Such a thing is
- * answered, denied or the thread stopped; putting it in Later would only leave the agent stuck out of sight.
- */
-export const waitsOnAnswer = (kind: NeedsYouBlockerKind | null | undefined) =>
-  kind === 'approval' || kind === 'question' || kind === 'connector'
-
-/** Whether a row can go in Later: everything except what an agent is stopped on until the person answers. */
-export const canPutAway = (row: BriefRow) => !(row.kind === 'blocker' && waitsOnAnswer(row.blocker.kind))
-
-/** The rule class of what a waiting thread asks. */
-export const blockerClass = (kind: NeedsYouBlockerKind): NotUrgentClass =>
-  kind === 'approval' || kind === 'question' || kind === 'connector' ? kind : 'goal'
-
-/**
- * What a thread's row is, for Not urgent: what it asks, its failure or its pull request, in its project or repository,
- * waiting since it last changed.
- */
-export function chatTarget(chat: NeedsYouChat, kind: 'blocker' | 'failure' | 'pull-request'): NotUrgentTarget | null {
-  if (kind === 'pull-request') {
-    const repo = chat.pullRequest ? repoOfUrl(chat.pullRequest.url) : undefined
-    return { class: 'pull-request', scope: repo ? { repo } : {}, since: chat.lastActiveAt }
-  }
-  const scope = chat.projectId ? { projectId: chat.projectId } : {}
-  if (kind === 'failure') return { class: 'failure', scope, since: chat.lastActiveAt }
-  const blocker = needsYouBlocker(chat)
-  return blocker ? { class: blockerClass(blocker.kind), scope, since: chat.lastActiveAt } : null
-}
 
 /** Why a thread is waiting on the person, in the order a person would act on it. */
 export type NeedsYouBlockerKind =
@@ -200,7 +158,7 @@ export function buildNeedsYou(input: {
   chats: NeedsYouChat[]
   /** Null or omitted means all hosts. Filter before limits and counts are calculated. */
   computerId?: string | null
-  /** Learning reviews; those waiting for Apply lead Learned and count toward its tab. */
+  /** Learning reviews waiting for Apply. */
   reviews?: NeedsYouReview[]
   /** A failure the person already opened on this device no longer asks for them. */
   failureSeen?: (chat: NeedsYouChat) => boolean
@@ -214,12 +172,6 @@ export function buildNeedsYou(input: {
    * are left out of every list and count and kept apart in `offline`. Omitted means every host is reachable.
    */
   online?: (computerId: string) => boolean
-  /** A learned rule on the host hides this. */
-  notUrgent?: (computerId: string, target: NotUrgentTarget) => boolean
-  /** The person put this item in Later on its host, and it has not come back yet (see `needsYouLater.ts`). */
-  later?: (computerId: string, key: string, fingerprint: string) => boolean
-  /** What has gone quiet on reachable hosts, with learned rules and Later already applied. */
-  quiet?: { computerId: string; item: GoneQuietItem }[]
   now?: number
 }) {
   const now = input.now ?? Date.now()
@@ -247,14 +199,7 @@ export function buildNeedsYou(input: {
     )
   }
   const newestFirst = (a: NeedsYouChat, b: NeedsYouChat) => b.lastActiveAt - a.lastActiveAt
-  const notUrgent = (chat: NeedsYouChat, kind: 'blocker' | 'failure' | 'pull-request') => {
-    if (input.later?.(chat.computerId, laterKey.thread(chat.taskId, kind), chatFingerprint(chat))) return true
-    if (!input.notUrgent) return false
-    const target = chatTarget(chat, kind)
-    return !!target && input.notUrgent(chat.computerId, target)
-  }
-  const waitingOf = (chats: NeedsYouChat[]) =>
-    chats.filter((chat) => needsInput(chat) && !notUrgent(chat, 'blocker')).sort(newestFirst)
+  const waitingOf = (chats: NeedsYouChat[]) => chats.filter((chat) => needsInput(chat)).sort(newestFirst)
   const waiting = waitingOf(live)
   // Independent helpers keep a thread running after its own turn ends, as the finished-thread gate does for notices.
   const helpersRunning = (chat: NeedsYouChat) => (chat.helperSummary?.active ?? 0) > 0
@@ -266,14 +211,7 @@ export function buildNeedsYou(input: {
   const failureSeen = input.failureSeen ?? (() => false)
   const failedOf = (chats: NeedsYouChat[]) =>
     chats
-      .filter(
-        (chat) =>
-          chat.status === 'failed' &&
-          !needsInput(chat) &&
-          !helpersRunning(chat) &&
-          !failureSeen(chat) &&
-          !notUrgent(chat, 'failure'),
-      )
+      .filter((chat) => chat.status === 'failed' && !needsInput(chat) && !helpersRunning(chat) && !failureSeen(chat))
       .sort(newestFirst)
   const failed = failedOf(live)
   // A pull request whose next step is the person's, on a thread that is not already asking for something else.
@@ -283,27 +221,17 @@ export function buildNeedsYou(input: {
         (chat) =>
           !!chat.pullRequest &&
           (stageNeedsYou(chat.pullRequest.stage) || pullRequestNeedsReviewer(chat.pullRequest)) &&
-          !needsInput(chat) &&
-          !notUrgent(chat, 'pull-request'),
+          !needsInput(chat),
       )
       .sort(newestFirst)
   const pullRequests = pullRequestsOf(live)
   // A memory reading is only true while the host answers.
-  const lowMemory = (input.lowMemory ?? []).filter(
-    (entry) =>
-      inScope(entry.computerId) && online(entry.computerId) && !input.later?.(entry.computerId, laterKey.memory(), ''),
+  const lowMemory = (input.lowMemory ?? []).filter((entry) => inScope(entry.computerId) && online(entry.computerId))
+  const lowDisk = (input.lowDisk ?? []).filter((entry) => inScope(entry.computerId) && online(entry.computerId))
+  const overloaded = (input.overloaded ?? []).filter((entry) => inScope(entry.computerId) && online(entry.computerId))
+  const scopedReviews = (input.reviews ?? []).filter(
+    (review) => inScope(review.computerId) && online(review.computerId),
   )
-  const lowDisk = (input.lowDisk ?? []).filter(
-    (entry) =>
-      inScope(entry.computerId) && online(entry.computerId) && !input.later?.(entry.computerId, laterKey.disk(), ''),
-  )
-  const overloaded = (input.overloaded ?? []).filter(
-    (entry) =>
-      inScope(entry.computerId) &&
-      online(entry.computerId) &&
-      !input.later?.(entry.computerId, laterKey.processor(), overloadFingerprint(entry.overload)),
-  )
-  const scopedReviews = (input.reviews ?? []).filter((review) => inScope(review.computerId))
   const waitingJobs = waitingReviews(scopedReviews.map((review) => review.job))
   const learningReviews = waitingJobs.flatMap((job) => scopedReviews.filter((review) => review.job === job))
   const today = startOfDay(now)
@@ -330,27 +258,8 @@ export function buildNeedsYou(input: {
       { label: 'earlier', items: completed.filter((chat) => chat.lastActiveAt < today - DAY) },
     ] as CompletedDay[]
   ).filter((day) => day.items.length)
-  // A gone quiet item about a thread Needs you already lists adds its reason to that row instead of a row of its own:
-  // one naming the thread, or its pull request, which the host lists by address without the thread.
   const rowChats = [...waiting, ...failed, ...pullRequests]
   const rowThreads = new Set(rowChats.map((chat) => `${chat.computerId}:${chat.taskId}`))
-  const rowPullRequests = new Map(
-    rowChats.flatMap((chat) =>
-      chat.pullRequest?.url ? [[`${chat.computerId}:${chat.pullRequest.url}`, chat.taskId] as const] : [],
-    ),
-  )
-  const quietAll = (input.quiet ?? []).filter((entry) => inScope(entry.computerId) && online(entry.computerId))
-  const rowOf = (entry: { computerId: string; item: GoneQuietItem }): string | undefined => {
-    if (entry.item.taskId && rowThreads.has(`${entry.computerId}:${entry.item.taskId}`)) return entry.item.taskId
-    return entry.item.url ? rowPullRequests.get(`${entry.computerId}:${entry.item.url}`) : undefined
-  }
-  const quiet = quietAll.filter((entry) => !rowOf(entry))
-  const quietOnRows = new Map(
-    quietAll.flatMap((entry) => {
-      const taskId = rowOf(entry)
-      return taskId ? [[`${entry.computerId}:${taskId}`, entry.item] as const] : []
-    }),
-  )
   const offline = {
     waiting: waitingOf(lastSeen),
     failed: failedOf(lastSeen),
@@ -366,14 +275,8 @@ export function buildNeedsYou(input: {
     lowMemory,
     lowDisk,
     overloaded,
-    /** Gone quiet items with no row of their own thread here. */
-    quiet,
-    /** Gone quiet items about a thread with a row, by `<host>:<task>`, whose reason that row also says. */
-    quietOnRows,
     running,
     learningReviews,
-    /** What the Learned tab counts: reviews waiting for Apply. */
-    learnedCount: learningReviews.length,
     completed,
     days,
     /**
@@ -383,9 +286,9 @@ export function buildNeedsYou(input: {
     offline,
     /**
      * What the badge counts: each thread that needs you once, whatever the reasons (waiting, a failure not yet looked
-     * at, a pull request), and each low host.
+     * at, a pull request), and each host resource alert.
      */
-    needsYou: rowThreads.size + quiet.length + lowMemory.length + lowDisk.length + overloaded.length,
+    needsYou: rowThreads.size + lowMemory.length + lowDisk.length + overloaded.length,
     empty:
       !waiting.length &&
       !failed.length &&
@@ -393,7 +296,6 @@ export function buildNeedsYou(input: {
       !lowMemory.length &&
       !lowDisk.length &&
       !overloaded.length &&
-      !quiet.length &&
       !running.length &&
       !learningReviews.length &&
       !completed.length &&
@@ -419,11 +321,6 @@ export interface NeedsYouOverload {
   computerId: string
   overload: CpuCause
   title: string
-}
-
-/** What a Later on a busy processor holds for: the thread that keeps it busy, or the kind of cause when none does. */
-function overloadFingerprint(cause: CpuCause) {
-  return cause.thread?.taskId ?? cause.kind
 }
 
 /** `more` counts the thread's other reasons, shown behind its most urgent one. */
@@ -543,23 +440,6 @@ export const briefRowHost = (row: BriefRow) =>
       : row.kind === 'overloaded'
         ? row.busy.computerId
         : row.chat.computerId
-
-/** What Later keeps for a row: its key, what "until it changes" compares, and the kind a repeated Later learns. */
-export function briefRowLater(row: BriefRow): { key: string; fingerprint: string; target?: NotUrgentTarget } {
-  if (row.kind === 'low-memory')
-    return { key: laterKey.memory(), fingerprint: '', target: { class: 'memory', scope: {}, since: 0 } }
-  if (row.kind === 'low-disk')
-    return { key: laterKey.disk(), fingerprint: '', target: { class: 'disk', scope: {}, since: 0 } }
-  // Later holds while the cause stays the same; another thread, or other apps, slowing the host asks again.
-  if (row.kind === 'overloaded')
-    return { key: laterKey.processor(), fingerprint: overloadFingerprint(row.busy.overload) }
-  const target = chatTarget(row.chat, row.kind)
-  return {
-    key: laterKey.thread(row.chat.taskId, row.kind),
-    fingerprint: chatFingerprint(row.chat),
-    ...(target ? { target } : {}),
-  }
-}
 
 /** Threads finished since the last visit, for the Brief's one summary line. */
 export const finishedSince = (model: Pick<NeedsYouModel, 'completed'>, visit: number) =>

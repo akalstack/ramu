@@ -14,7 +14,7 @@ import { onWorkspaceVisibility, workspaceVisible } from './workspaceLifetime'
  * deleted or pushed takes its held-from-cleanup row, its brief line and its gone quiet row with it on every host at
  * once, not at the next poll.
  */
-const THREAD_READS = ['threads.held', 'threads.brief', 'threads.checkpoints', 'threads.quiet']
+const THREAD_READS = ['threads.held', 'threads.brief', 'threads.checkpoints']
 
 // The main process coalesces host events, so token streaming never refetches an overview.
 ramu.on('computers:activity', ({ ids }) => {

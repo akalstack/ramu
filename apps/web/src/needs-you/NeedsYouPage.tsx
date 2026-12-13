@@ -2,66 +2,35 @@ import { cn } from 'cn'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ListDetail } from '@/components/list-detail'
 import { TRIAGE_TITLES } from '@ramu/shared/needsYouOrder'
-import { laterUntil, type LaterChoice } from '@ramu/shared/needsYouLater'
-import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { PageHeader } from '@/components/page-header'
 import { RowButton } from '@/components/row-button'
 import { ContentSkeleton } from '@/components/content-skeleton'
 import { useLoadState } from '../lib/useLoadState'
 import { ApprovalCard, type ApprovalKeys } from '@/components/approval-card'
 import { Button } from '@/components/desktop-button'
-import { Input } from '@/components/desktop-input'
-import { ChevronDown, CircleCheck, Clock, Inbox, Sparkles } from '@/icons'
+import { CircleCheck, Inbox } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { notifyError } from '../chat/Notifications'
 import { useViewOnly } from '../composer/useViewOnly'
-import { Menu, timeAgo } from '../Menu'
+import { timeAgo } from '../Menu'
 import { HostProvider } from '../workspace/HostProvider'
-import { useComputers } from '../workspace/computers'
-import { useLearningReviews } from '../learning/learningQueries'
-import { saveNeedsYouTab, savedNeedsYouTab, type NeedsYouTab } from './navigation'
 import { HostNotice, NeedsYouDetail, NeedsYouEmpty } from './NeedsYouParts'
-import { PageTabsList, type PageTab } from '@/components/page-tabs'
-import { LearningReviewList } from './LearningReviews'
-import { LearnedPeopleList, useLearnedPeople } from './LearnedPeople'
-import { ShipActivityList } from './ShipActivity'
-import { LaterList, LearnedRules, putLater } from './GoneQuiet'
-import { useNeedsYouModel } from './useNeedsYou'
 import { useTriageItems, type TriageItem } from './triageItems'
 import { PaneApproval } from './PendingInput'
 
 /**
- * Needs you's center: a triage inbox across every host. **Waiting** lists what waits on the person in Decide → Failed →
- * Ready for review → Gone quiet, as plain rows; the selected one's details and actions are in the pane beside them. J
- * and K move, A allows or answers, D denies or dismisses, L puts it in Later until tomorrow and Enter opens its thread.
- * **Later** lists what was put away and when it comes back; **Learned** holds learning reviews, the rules learned from
- * a repeated Later and what Ship did on its own.
+ * Needs you: one triage list across every host for things the person must decide or answer, grouped into
+ * Decide → Failed → Ready for review, with the selected item's details and actions beside it.
+ * J and K move, A allows or answers, D denies an approval, and Enter opens its thread.
  */
 export function NeedsYouPage() {
   useLanguage()
-  const connected = (useComputers()?.computers ?? []).filter((c) => c.status === 'connected').map((c) => c.id)
-  const reviews = useLearningReviews(connected)
-  const people = useLearnedPeople(connected)
-  const { model, hosts, computers, quiet } = useNeedsYouModel({ everyHost: true, reviews })
   const triage = useTriageItems()
-  const many = (computers?.computers.length ?? 0) > 1
-  const [tab, setTab] = useState<NeedsYouTab>(savedNeedsYouTab)
-  const choose = (value: NeedsYouTab) => {
-    setTab(value)
-    saveNeedsYouTab(value)
-  }
+  const { hosts, computers } = triage.items
   const pc = (id: string) => computers?.computers.find((c) => c.id === id)
-  const data = (id: string) => hosts.find((entry) => entry.id === id)?.data
   const available = (id: string) => pc(id)?.status === 'connected'
-  const where = (id: string) => (many ? (pc(id)?.name ?? '') : '')
   const pending = hosts.some((entry) => available(entry.id) && entry.isPending)
-  const laterCount = quiet.reduce((total, entry) => total + (entry.snapshot.later?.length ?? 0), 0)
-  const tabs: PageTab<NeedsYouTab>[] = [
-    { value: 'waiting', label: t('Waiting'), count: triage.items.count },
-    { value: 'later', label: t('Later'), count: laterCount },
-    { value: 'learned', label: t('Learned'), count: model.learnedCount },
-  ]
   const notices = hosts.map((entry) => {
     const computer = pc(entry.id)
     if (!computer || (available(entry.id) && !entry.error && !entry.data?.errors.length)) return null
@@ -77,11 +46,7 @@ export function NeedsYouPage() {
     )
   })
   return (
-    <Tabs
-      value={tab}
-      onValueChange={(value) => choose(value as NeedsYouTab)}
-      className="flex min-h-0 min-w-0 flex-1 flex-col gap-0"
-    >
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0">
       <PageHeader
         title={
           <h1 className="m-0 flex items-center gap-2 text-control font-semibold">
@@ -89,62 +54,15 @@ export function NeedsYouPage() {
             {t('Needs you')}
           </h1>
         }
-        tabs={<PageTabsList tabs={tabs} />}
       />
-      <TabsContent value="waiting" className="flex min-h-0 flex-1">
-        <Waiting triage={triage} pending={pending} notices={notices} />
-      </TabsContent>
-      <TabsContent value="later" className="min-h-0 flex-1 overflow-auto">
-        <div className="mx-auto flex min-h-full w-full max-w-[720px] flex-col gap-5 px-6 pt-5 pb-10">
-          {notices}
-          <LaterList hosts={quiet} where={where} />
-          {!laterCount && (
-            <NeedsYouEmpty
-              icon={<Clock />}
-              title={t('Nothing in Later')}
-              detail={t(
-                'Put something in Later from Waiting and it comes back on its own: tomorrow, once it changes, or on a day you pick.',
-              )}
-            />
-          )}
-        </div>
-      </TabsContent>
-      <TabsContent value="learned" className="min-h-0 flex-1 overflow-auto">
-        <div className="mx-auto flex min-h-full w-full max-w-[720px] flex-col gap-5 px-6 pt-5 pb-10">
-          {notices}
-          <LearningReviewList
-            reviews={model.learningReviews}
-            taskOf={(computerId, sessionId) => data(computerId)?.agents.find((agent) => agent.id === sessionId)?.taskId}
-            {...(many ? { where: (computerId: string) => pc(computerId)?.name ?? '' } : {})}
-            available={available}
-          />
-          <LearnedRules hosts={quiet} where={where} />
-          <LearnedPeopleList
-            learned={people}
-            {...(many ? { where: (computerId: string) => pc(computerId)?.name ?? '' } : {})}
-          />
-          <ShipActivityList />
-          {!pending &&
-            !model.learningReviews.length &&
-            !people.length &&
-            !quiet.some((entry) => entry.snapshot.rules.length) && (
-              <NeedsYouEmpty
-                icon={<Sparkles />}
-                title={t('Nothing learned yet')}
-                detail={t(
-                  'Lessons from threads wait here for Apply, and so does what Ramu learns when you put the same kind of thing in Later twice.',
-                )}
-              />
-            )}
-        </div>
-      </TabsContent>
-    </Tabs>
+      <Waiting triage={triage} pending={pending} notices={notices} />
+    </div>
   )
 }
 
 type Triage = ReturnType<typeof useTriageItems>
 
-/** Waiting: the groups and, once a row is chosen, its detail pane. */
+/** The groups and, once a row is chosen, its detail pane. */
 function Waiting({ triage, pending, notices }: { triage: Triage; pending: boolean; notices: ReactNode }) {
   useLanguage()
   const viewOnly = useViewOnly()
@@ -161,10 +79,6 @@ function Waiting({ triage, pending, notices }: { triage: Triage; pending: boolea
   const root = useRef<HTMLDivElement>(null)
   const pane = useRef<HTMLDivElement>(null)
 
-  const later = (target: TriageItem, choice: LaterChoice) => {
-    if (!target.later) return
-    void putLater(target.host, { ...target.later, until: laterUntil(choice, Date.now()) })
-  }
   const answer = () => {
     const step = pane.current?.querySelector('[data-triage-step]')
     const field = step?.querySelector<HTMLElement>(
@@ -203,17 +117,11 @@ function Waiting({ triage, pending, notices }: { triage: Triage; pending: boolea
         event.preventDefault()
         return shown.open()
       }
-      // An approval's card takes A and D itself; the rest are the inbox's.
+      // An approval's card takes A and D itself; A answers or triggers the first action on other items.
       if (!shown || watching || shown.approval || !shown.online) return
       if (key === 'a') {
         event.preventDefault()
         answer()
-      } else if (key === 'd' && shown.later) {
-        event.preventDefault()
-        later(shown, { kind: 'change' })
-      } else if (key === 'l' && shown.later) {
-        event.preventDefault()
-        later(shown, { kind: 'tomorrow' })
       }
     }
     window.addEventListener('keydown', handler)
@@ -239,7 +147,7 @@ function Waiting({ triage, pending, notices }: { triage: Triage; pending: boolea
         list={
           <div
             className="flex min-h-0 flex-1 flex-col gap-1 overflow-auto px-3 pt-3 pb-8"
-            aria-label={t('Waiting')}
+            aria-label={t('Needs you')}
             role="list"
           >
             {notices}
@@ -279,7 +187,7 @@ function Waiting({ triage, pending, notices }: { triage: Triage; pending: boolea
         detail={
           item ? (
             <div ref={pane} className="flex w-full max-w-[720px] flex-1 flex-col gap-5 px-8 pt-6 pb-6">
-              <ItemPane key={item.id} item={item} viewOnly={viewOnly} onLater={(choice) => later(item, choice)} />
+              <ItemPane key={item.id} item={item} viewOnly={viewOnly} />
             </div>
           ) : null
         }
@@ -288,19 +196,11 @@ function Waiting({ triage, pending, notices }: { triage: Triage; pending: boolea
   )
 }
 
-/** Needs you answers an approval with A and D, the same keys as every other item; Always stays a click. */
+/** Needs you answers an approval with A and D; Always stays a click. */
 const PANE_KEYS: ApprovalKeys = { allow: 'a', always: null, deny: 'd' }
 
-/** The selected item: where it is, what it is, its step, and Later. */
-function ItemPane({
-  item,
-  viewOnly,
-  onLater,
-}: {
-  item: TriageItem
-  viewOnly: boolean
-  onLater: (choice: LaterChoice) => void
-}) {
+/** The selected item: where it is, what it is, and its step. */
+function ItemPane({ item, viewOnly }: { item: TriageItem; viewOnly: boolean }) {
   useLanguage()
   const [busy, setBusy] = useState(false)
   const run = (work: () => Promise<unknown>) => {
@@ -345,25 +245,12 @@ function ItemPane({
         <Button variant="secondary" size="sm" onClick={item.open}>
           {t('Open thread')}
         </Button>
-        {item.later && !viewOnly && <LaterMenu disabled={!item.online} onLater={onLater} />}
-        {item.later && !viewOnly && !item.answerable && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="ml-auto"
-            disabled={!item.online}
-            title={t('Put it away until something changes')}
-            onClick={() => onLater({ kind: 'change' })}
-          >
-            {t('Dismiss')}
-          </Button>
-        )}
       </div>
     </article>
   )
 }
 
-/** A Waiting row: the title, where it is and how long ago, and one muted line of what it asks. */
+/** A Needs you row: the title, where it is and how long ago, and one muted line of what it asks. */
 function TriageRow({ item, selected, onSelect }: { item: TriageItem; selected: boolean; onSelect: () => void }) {
   useLanguage()
   const context = [item.where, item.at ? timeAgo(item.at) : ''].filter(Boolean).join(' · ')
@@ -400,49 +287,5 @@ function TriageRow({ item, selected, onSelect }: { item: TriageItem; selected: b
       {context && <span className="truncate pl-6 text-caption text-(--text-3) tabular-nums">{context}</span>}
       {item.reason && <span className="truncate pl-6 text-caption text-muted-foreground">{item.reason}</span>}
     </RowButton>
-  )
-}
-
-/** Later's ways back in one menu: tomorrow, once it changes, or a day the person picks. */
-function LaterMenu({ disabled, onLater }: { disabled: boolean; onLater: (choice: LaterChoice) => void }) {
-  useLanguage()
-  const [picking, setPicking] = useState(false)
-  const tomorrow = new Date(Date.now() + 86_400_000)
-  const min = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`
-  if (picking)
-    return (
-      <Input
-        type="date"
-        autoFocus
-        min={min}
-        aria-label={t('Until a date')}
-        size="sm"
-        className="w-auto"
-        onChange={(event) => {
-          const [year, month, day] = event.target.value.split('-').map(Number)
-          if (!year || !month || !day) return
-          onLater({ kind: 'date', at: new Date(year, month - 1, day).getTime() })
-        }}
-        onBlur={() => setPicking(false)}
-      />
-    )
-  return (
-    <Menu
-      standard
-      label={t('Later')}
-      disabled={disabled}
-      className="inline-flex min-h-7 items-center gap-1 rounded-(--radius-s) border-transparent bg-transparent px-2 text-control text-foreground hover:bg-hover aria-expanded:bg-hover"
-      icon={
-        <>
-          {t('Later')}
-          <ChevronDown size={14} aria-hidden="true" />
-        </>
-      }
-      items={[
-        { key: 'tomorrow', label: t('Until tomorrow'), keys: 'L', onSelect: () => onLater({ kind: 'tomorrow' }) },
-        { key: 'change', label: t('Until it changes'), keys: 'D', onSelect: () => onLater({ kind: 'change' }) },
-        { key: 'date', label: t('Until a date…'), onSelect: () => setPicking(true) },
-      ]}
-    />
   )
 }

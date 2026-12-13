@@ -9100,8 +9100,7 @@ test('routine callbacks recheck the current host role before every RPC, includin
     react: { ...require('react'), ...hooks.react, useEffect() {} },
     './store': { useStore: () => store },
     './routineModel': routineModel,
-    './needsYouItems': { needsYouModel: () => null, quietHosts: () => [] },
-    '@ramu/shared/goneQuiet': { quietInput: () => ({}) },
+    './needsYouItems': { needsYouModel: () => null },
     '../storage': { readLastVisit: () => 0, readFailuresSeen: () => ({}) },
   })
   const render = () => hooks.render(() => BackgroundWorkProvider({ children: null })).props.value

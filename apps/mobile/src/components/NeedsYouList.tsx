@@ -1,71 +1,39 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { Platform, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useLocalSearchParams } from 'expo-router'
 import { briefRowHost, briefRows, isHostRow, type BriefRow } from '@ramu/shared/needsYou'
+import { learningLine } from '@ramu/shared/learningReviews'
 import { NEEDS_YOU_PLACE_TITLES, TRIAGE_TITLES } from '@ramu/shared/needsYouOrder'
-import {
-  AppWindow,
-  Bell,
-  BellRing,
-  CircleCheck,
-  Clock,
-  CloudOff,
-  GitBranch,
-  GitPullRequest,
-  Inbox,
-  Mail,
-  MessageCircleQuestion,
-  Rocket,
-  Sparkles,
-} from '../icons'
+import { Bell, BellRing, CircleCheck, CloudOff, GitBranch, Rocket, Sparkles } from '../icons'
 import { ago, useSay, useT } from '../i18n'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { useBackgroundWork } from '../runtime/backgroundWork'
-import { needsYouTabOf } from '../runtime/needsYou'
-import { quietHosts, triageGroups, type TriageItem } from '../runtime/needsYouItems'
+import { learningCounts } from '../runtime/learningLines'
+import { triageGroups, type TriageItem } from '../runtime/needsYouItems'
 import { useStranded, useTriageItems } from '../runtime/needsYouWaiting'
 import { heldDetail } from '../runtime/briefText'
 import { STANDALONE } from '../runtime/types'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from './Screen'
 import { TopFade } from './Glass'
 import { BriefRowSheet, useBriefRow } from './NeedsYouBrief'
-import { WaitingReviewRow } from './LearningReviews'
+import { LearningReviewActions } from './LearningReviews'
 import { ReminderActions } from './Reminders'
 import { IncidentActions } from './LiveIncidents'
-import { PageActions } from './ArtifactNotices'
 import { ContinueActions, useLost } from './ContinueFromCheckpoint'
 import { HeldActions } from './HeldThreads'
 import { Nothing, Section } from './NeedsYouParts'
 import { HostChip } from './HostChip'
-import { DoneForYou } from './DoneForYou'
-import { LearnedRules, QuietActions, quietWhy } from './GoneQuiet'
-import { LaterChoices, LaterList } from './NeedsYouLater'
 import { ListRow, LIST_ROW_DIVIDER } from './ListRow'
 import { useTabActions } from './Overlays'
-import { Divider, Segmented, Sheet, T, type Tone } from './ui'
+import { Divider, Sheet, T, type Tone } from './ui'
 import { ListPane } from './ListPane'
 import { ThreadOrigin } from './paneContext'
 
-/** Needs you's three tabs, as on the desktop. */
-type Tab = 'waiting' | 'later' | 'learned'
-// A link or notification may still name the older tabs; Learned stays Learned and the rest open Waiting.
-const tabOf = (value: unknown): Tab =>
-  value === 'later' ? 'later' : needsYouTabOf(value) === 'learned' ? 'learned' : 'waiting'
-// Remembered for the session, so coming back to the tab shows the one you left it on.
-let lastTab: Tab = 'waiting'
-
-const QUIET_MARKS = { 'pull-request': GitPullRequest, mail: Mail, thread: MessageCircleQuestion } as const
-
 /**
- * Needs you, as on the desktop, as a triage inbox. **Waiting** lists what waits on the person in four groups:
- * **Decide** (questions, approvals and sign-ins, threads held by cleanup, stopped goals and low memory, reminders),
- * **Failed** (failures, threads stuck on an offline host, live apps down), **Ready for review** (pull requests, what
- * pinned pages raised) and **Gone quiet**, then **Done for you** with Undo. Rows are plain; tapping one opens a sheet with its steps and **Later**. Its
- * count is the tab bar's badge. **Later** lists
- * what was put away, with **Bring back**; **Learned** holds learning reviews and learned rules with Undo. As a pane
- * (`pane`) it sits beside a thread opened from it on a wide window.
+ * Needs you: one triage list across every host for things the person must decide or answer, grouped into
+ * **Decide**, **Failed** and **Ready for review**. Tapping a row opens a sheet with its steps. Its count is the tab
+ * bar's badge. As a pane (`pane`) it sits beside a thread opened from it on a wide window.
  */
 export function NeedsYouList({ pane }: { pane?: boolean }) {
   const { c } = useTheme()
@@ -73,31 +41,14 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
   const say = useSay()
   const store = useStore()
   const auto = useBackgroundWork()
-  // As on Threads: every host at once by default, or the host picked from the host chip.
+  // As on Work: every host at once by default, or the host picked from the host chip.
   const [allHosts, setAllHosts] = useState(true)
   const host = allHosts || store.computers.length < 2 ? null : store.selected
-  const hostsOnScreen = quietHosts(store.computers, auto.of).filter((entry) => !host || entry.computerId === host)
-  // The same model the tab's badge counts, so Waiting lists exactly what the badge says.
+  // The same model the tab's badge counts, so the screen lists exactly what the badge says.
   const model = auto.needsYouOf(host)
   const items = useTriageItems(host)
-  const params = useLocalSearchParams<{ tab?: string }>()
-  const [tab, setTab] = useState<Tab>(() => (params.tab ? tabOf(params.tab) : lastTab))
-  const choose = (next: Tab) => {
-    lastTab = next
-    setTab(next)
-  }
-  // A tab or notification can ask for a particular tab.
-  const [seenParam, setSeenParam] = useState(params.tab)
-  if (params.tab !== seenParam) {
-    setSeenParam(params.tab)
-    if (params.tab) choose(tabOf(params.tab))
-  }
   const [selected, setSelected] = useState<string | null>(null)
   const edge = useScrolledUnderBar(40)
-  // A shorter tab after a scrolled list left iOS holding the old offset, with the title tucked under the bar: each tab
-  // opens at the top instead.
-  const { toTop } = edge
-  useEffect(toTop, [tab, toTop])
   const insets = useSafeAreaInsets()
   const [refreshing, setRefreshing] = useState(false)
   const refresh = useCallback(async () => {
@@ -121,18 +72,21 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
     [projectName(computerId, projectId), hostName(computerId)].filter(Boolean).join(' · ')
   const actions = useTabActions()
   const lastSeen = briefRows(model.offline)
-  const learnedRules = hostsOnScreen.filter((entry) => entry.snapshot.rules.length)
-  const laterCount = hostsOnScreen.reduce((sum, entry) => sum + (entry.snapshot.later?.length ?? 0), 0)
-  const ruleCount = learnedRules.reduce((sum, entry) => sum + entry.snapshot.rules.length, 0)
-  const options = [
-    { key: 'waiting' as const, label: say('Waiting'), icon: Inbox, count: items.length },
-    // Later holds what the person put away on purpose, so it is not counted as waiting.
-    { key: 'later' as const, label: say('Later'), icon: Clock },
-    { key: 'learned' as const, label: say('Learned'), icon: Sparkles, count: model.learningReviews.length },
-  ]
   const current = selected ? items.find((item) => item.id === selected) : undefined
-  const waiting = (
+
+  const content = (
     <>
+      {multi ? (
+        <View
+          style={{
+            flexDirection: 'row',
+            paddingHorizontal: space.l,
+            paddingBottom: space.m,
+          }}
+        >
+          <HostChip all={allHosts} onAll={setAllHosts} />
+        </View>
+      ) : null}
       {items.length ? null : (
         <Nothing
           icon={CircleCheck}
@@ -166,68 +120,6 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
           </View>
         </Section>
       ) : null}
-      <DoneForYou host={host} />
-    </>
-  )
-  const later = laterCount ? (
-    <LaterList hosts={hostsOnScreen} hostName={hostName} />
-  ) : (
-    <Nothing
-      icon={Clock}
-      title={say('Nothing in Later')}
-      detail={say(
-        'Put something in Later from Waiting and it comes back on its own: tomorrow, once it changes, or on a day you pick.',
-      )}
-    />
-  )
-  const learned = (
-    <>
-      {model.learningReviews.length || ruleCount ? (
-        <>
-          {model.learningReviews.length ? (
-            <Section title={say('Waiting for you')}>
-              <View>
-                {model.learningReviews.map(({ computerId, job }, index) => (
-                  <WaitingReviewRow
-                    key={`${computerId}:${job.id}`}
-                    computerId={computerId}
-                    job={job}
-                    host={hostName(computerId)}
-                    divider={index > 0}
-                  />
-                ))}
-              </View>
-            </Section>
-          ) : null}
-          <LearnedRules hosts={learnedRules} hostName={hostName} />
-        </>
-      ) : (
-        <Nothing
-          icon={Sparkles}
-          title={say('Nothing learned yet')}
-          detail={say(
-            'Lessons from threads wait here for Apply, and so does what Ramu learns when you put the same kind of thing in Later twice.',
-          )}
-        />
-      )}
-    </>
-  )
-
-  const content = (
-    <>
-      {/* The tabs under the title as Work has them, then the host to show on its own row under them. */}
-      <Segmented value={tab} onChange={choose} options={options} style={{ marginHorizontal: space.l }} />
-      <View
-        style={{
-          flexDirection: 'row',
-          paddingHorizontal: space.l,
-          paddingTop: multi ? space.m : 0,
-          paddingBottom: space.m,
-        }}
-      >
-        {multi ? <HostChip all={allHosts} onAll={setAllHosts} /> : null}
-      </View>
-      {{ waiting, later, learned }[tab]}
       <Sheet
         open={!!current}
         onClose={() => setSelected(null)}
@@ -277,8 +169,8 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
 }
 
 /**
- * One Waiting row: its mark (the primary accent for what waits on you, red for what failed), the title and its age, then
- * one muted line of what it asks with where it is (project · host) at the end.
+ * One Needs you row: its mark (the primary accent for what waits on you, red for what failed), the title and its age,
+ * then one muted line of what it asks with where it is (project · host) at the end.
  */
 function TriageRow({
   item,
@@ -345,8 +237,7 @@ function OtherTriageRow({
 }) {
   const say = useSay()
   const { c } = useTheme()
-  const store = useStore()
-  const look = otherLook(item, say, store.language)
+  const look = otherLook(item, say)
   const Mark = look.mark
   return (
     <ListRow
@@ -365,11 +256,19 @@ function OtherTriageRow({
 function otherLook(
   item: Exclude<TriageItem, { kind: 'row' }>,
   say: ReturnType<typeof useSay>,
-  language: string,
 ): { mark: typeof Bell; title: string; detail: string; tone: Tone } {
   switch (item.kind) {
     case 'held':
       return { mark: GitBranch, title: item.held.title, detail: heldDetail(item.held, say), tone: 'need' }
+    case 'learning': {
+      const line = learningLine(item.review.job)
+      return {
+        mark: Sparkles,
+        title: item.review.job.sessionTitle ?? say('Thread'),
+        detail: line ? learningCounts(line.waiting, say) : '',
+        tone: 'need',
+      }
+    }
     case 'stranded':
       return {
         mark: CloudOff,
@@ -377,28 +276,19 @@ function otherLook(
         detail: say('{0} is offline', { 0: item.copy.hostName }),
         tone: 'bad',
       }
-    case 'quiet':
-      return {
-        mark: QUIET_MARKS[item.item.kind],
-        title: item.item.title || say('(no subject)'),
-        detail: quietWhy(item.item, say, language),
-        tone: 'text2',
-      }
     case 'notice':
       return item.notice.kind === 'incident'
         ? { mark: Rocket, title: item.notice.title, detail: item.notice.body, tone: 'bad' }
-        : item.notice.kind === 'artifact'
-          ? { mark: AppWindow, title: item.notice.title, detail: item.notice.body, tone: 'text2' }
-          : {
-              mark: BellRing,
-              title: item.notice.title,
-              detail: item.notice.body !== item.notice.title ? item.notice.body : '',
-              tone: 'need',
-            }
+        : {
+            mark: BellRing,
+            title: item.notice.title,
+            detail: item.notice.body !== item.notice.title ? item.notice.body : '',
+            tone: 'need',
+          }
   }
 }
 
-/** The sheet a Waiting row opens: what it is in full, its steps, and Later. Taking a step closes it. */
+/** The sheet a Needs you row opens: what it is in full and its steps. Taking a step closes it. */
 function ItemSheet({
   item,
   place,
@@ -414,19 +304,14 @@ function ItemSheet({
   const store = useStore()
   const lost = useLost()
   const { reload } = useStranded()
-  const model = useBackgroundWork().needsYou
-  const title = itemTitle(item, store, say)
   let body: ReactNode
   let where = ''
   switch (item.kind) {
     case 'row': {
-      const quiet = isHostRow(item.row)
-        ? undefined
-        : model.quietOnRows.get(`${item.row.chat.computerId}:${item.row.chat.taskId}`)
       const chat = isHostRow(item.row) ? undefined : item.row.chat
       const full = chat && store.chats.find((entry) => entry.id === chat.id)
       where = full ? place(full.computerId, full.projectId) : (hostName(item.host) ?? '')
-      body = <BriefRowSheet row={item.row} {...(quiet ? { quiet } : {})} acted={close} />
+      body = <BriefRowSheet row={item.row} acted={close} />
       break
     }
     case 'held':
@@ -437,6 +322,19 @@ function ItemSheet({
         </SheetText>
       )
       break
+    case 'learning': {
+      const line = learningLine(item.review.job)
+      where = hostName(item.host) ?? ''
+      body = (
+        <SheetText
+          title={item.review.job.sessionTitle ?? say('Thread')}
+          detail={line ? learningCounts(line.waiting, say) : ''}
+        >
+          <LearningReviewActions computerId={item.host} job={item.review.job} acted={close} />
+        </SheetText>
+      )
+      break
+    }
     case 'stranded':
       where = [item.copy.projectName, item.copy.hostName].filter(Boolean).join(' · ')
       body = (
@@ -455,24 +353,12 @@ function ItemSheet({
         </SheetText>
       )
       break
-    case 'quiet':
-      where = item.item.projectId
-        ? place(item.host, item.item.projectId)
-        : [item.item.mailbox, hostName(item.host)].filter(Boolean).join(' · ')
-      body = (
-        <SheetText title={title} detail={quietWhy(item.item, say, store.language)}>
-          <QuietActions host={item.host} item={item.item} acted={close} />
-        </SheetText>
-      )
-      break
     case 'notice':
       where = hostName(item.host) ?? ''
       body = (
         <SheetText title={item.notice.title} detail={item.notice.body !== item.notice.title ? item.notice.body : ''}>
           {item.notice.kind === 'incident' ? (
             <IncidentActions host={item.host} notice={item.notice} acted={close} />
-          ) : item.notice.kind === 'artifact' ? (
-            <PageActions host={item.host} notice={item.notice} acted={close} />
           ) : (
             <ReminderActions host={item.host} notice={item.notice} acted={close} />
           )}
@@ -488,38 +374,8 @@ function ItemSheet({
         </T>
       ) : null}
       {body}
-      {item.later ? <LaterChoices handle={item.later} title={title} acted={close} /> : null}
     </View>
   )
-}
-
-function itemTitle(item: TriageItem, store: ReturnType<typeof useStore>, say: ReturnType<typeof useSay>) {
-  switch (item.kind) {
-    case 'row': {
-      const row = item.row
-      return row.kind === 'low-memory'
-        ? say('{0} is low on memory', {
-            0: store.computers.find((pc) => pc.id === row.memory.computerId)?.name ?? '',
-          })
-        : row.kind === 'low-disk'
-          ? say('{0} is almost out of disk space', {
-              0: store.computers.find((pc) => pc.id === row.disk.computerId)?.name ?? '',
-            })
-          : row.kind === 'overloaded'
-            ? say('{0} is overloaded', {
-                0: store.computers.find((pc) => pc.id === row.busy.computerId)?.name ?? '',
-              })
-            : (store.chats.find((chat) => chat.id === row.chat.id)?.title ?? '')
-    }
-    case 'held':
-      return item.held.title
-    case 'stranded':
-      return item.copy.title
-    case 'quiet':
-      return item.item.title || say('(no subject)')
-    case 'notice':
-      return item.notice.title
-  }
 }
 
 /** A sheet's title, reason and steps, for what is not a thread's own row. */

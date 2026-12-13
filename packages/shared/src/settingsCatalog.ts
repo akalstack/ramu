@@ -2,7 +2,6 @@ import { settingsSectionOf, type SettingsMenuId } from '@ramu/shared/settingsMen
 import { APP_AUTO_UPDATE } from '@ramu/shared/updates'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { PROVIDER_SWITCH_LABELS } from '@ramu/shared/startedThreads'
-import { QUIET_CHECK_HOURS } from '@ramu/shared/goneQuiet'
 import { REPORTS_TOGETHER_CHOICES } from '@ramu/shared/reportGathering'
 import { SHOW_ACCOUNT_NAMES_HELP } from '@ramu/shared/providers/accountLabel'
 
@@ -530,27 +529,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'notifications.quietUntilNeeded.onlyUrgent',
     help: 'Only urgent notices reach you: a question, an approval, a failure, a live app that is down or a failing check. Everything else waits in Needs you.',
     words: 'notify notification quiet until needed urgent only important interrupt focus calm',
-  },
-  {
-    section: 'notifications',
-    title: 'Look for what went quiet',
-    path: 'notifications.quietUntilNeeded.checkEveryHours',
-    help: 'How often the host looks for pull requests, sent mail and threads that went quiet, and tells you about new ones.',
-    words: 'gone quiet stalled follow up check how often interval hours pull request mail reply',
-    options: QUIET_CHECK_HOURS.map((hours) => ({
-      value: hours,
-      label: hours === 1 ? 'Every hour' : hours === 24 ? 'Once a day' : `Every ${hours} hours`,
-    })),
-    advanced: true,
-  },
-  {
-    section: 'notifications',
-    title: 'Gone quiet after',
-    path: 'notifications.quietUntilNeeded.afterDays',
-    help: 'A pull request waiting on review or checks, or mail you sent without a reply, shows in Needs you after this many days. A thread waiting on you shows after a day.',
-    words: 'gone quiet stalled days waiting review checks mail no reply follow up',
-    options: [1, 2, 3, 5, 7, 14].map((value) => ({ value, label: value === 1 ? '1 day' : `${value} days` })),
-    advanced: true,
   },
   {
     section: 'notifications',

@@ -64,8 +64,6 @@ export const SETTING_SCOPES = {
   'notifications.quietHours.end': 'everywhere',
   'notifications.secondTry': 'everywhere',
   'notifications.quietUntilNeeded.onlyUrgent': 'everywhere',
-  'notifications.quietUntilNeeded.checkEveryHours': 'everywhere',
-  'notifications.quietUntilNeeded.afterDays': 'everywhere',
   'notifications.muted': 'everywhere',
   resumeChatsOnRestart: 'everywhere',
   asyncQuestions: 'everywhere',

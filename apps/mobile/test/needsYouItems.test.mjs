@@ -26,7 +26,6 @@ const chat = (over = {}) => ({
   ...over,
 })
 const notice = (kind, over = {}) => ({ id: `n${++n}`, kind, title: kind, body: '', at: NOW, ...over })
-const quietItem = (over = {}) => ({ id: `q${++n}`, kind: 'mail', title: 'Reply', since: NOW - 4 * 86_400_000, ...over })
 const held = (host, over = {}) => ({
   host,
   held: { taskId: `h${++n}`, title: 'Held', projectId: 'p', reason: 'uncommitted', due: 'archive', at: NOW, ...over },
@@ -35,39 +34,65 @@ const stranded = () => ({
   copy: { taskId: `s${++n}`, hostId: 'away', hostName: 'Away', title: 'Stuck', running: true, recordedAt: NOW },
   hosts: ['mac'],
 })
+const pendingReview = (computerId, over = {}) => ({
+  computerId,
+  job: {
+    id: `j${++n}`,
+    sessionId: `s${n}`,
+    projectId: null,
+    seq: 1,
+    status: 'pending',
+    createdAt: NOW,
+    error: null,
+    proposal: JSON.stringify({ memories: [{ title: 'Note' }], skills: [], archive: [] }),
+    ...over,
+  },
+})
 
-test('Needs you counts thread rows, held and stranded threads, live apps down, pinned pages, reminders and gone quiet items once each', () => {
+test('Needs you counts thread rows, held and stranded threads, waiting learning reviews, live apps down and reminders once each, ignoring informational notices', () => {
   const model = buildNeedsYou({
     now: NOW,
     chats: [chat({ status: 'needs-input' }), chat({ status: 'failed' }), chat({ status: 'running' })],
-    quiet: [{ computerId: 'mac', item: quietItem() }],
+    reviews: [pendingReview('mac')],
   })
   const notices = {
     mac: [notice('incident'), notice('reminder'), notice('brief'), notice('pull-request')],
     mini: [notice('reminder'), notice('artifact', { artifactId: 'p1' })],
   }
-  // One waiting, one failed, two held, one stranded, one incident, one pinned page, two reminders and one gone quiet
-  // item; the brief and other notices are not counted.
+  // One waiting, one failed, two held, one learning review, one stranded, one incident and two reminders;
+  // pinned-page artifact notices, brief and pull-request notices are not counted.
   const input = { model, notices, host: null, held: [held('mac'), held('mini')], stranded: [stranded()] }
-  assert.equal(needsYouItemCount(input), 10)
+  assert.equal(needsYouItemCount(input), 9)
 })
 
-test('A host picked on the screen counts only its own notices and held threads', () => {
-  const model = buildNeedsYou({ now: NOW, chats: [] })
+test('A host picked on the screen counts only its own notices, held threads and learning reviews', () => {
+  const model = buildNeedsYou({ now: NOW, chats: [], reviews: [pendingReview('mac')], computerId: 'mini' })
   const notices = { mac: [notice('reminder'), notice('incident')], mini: [notice('reminder')] }
   const input = { model, notices, host: 'mini', held: [held('mac')], stranded: [] }
   assert.equal(needsYouItemCount(input), 1)
   assert.equal(needsYouItemCount({ ...input, notices: {}, host: null, held: [] }), 0)
 })
 
-test('Waiting groups items as Decide, Failed, Ready for review and Gone quiet, in that order', () => {
+test('Needs you groups items as Decide, Failed and Ready for review, in that order', () => {
   const model = buildNeedsYou({
     now: NOW,
     chats: [
       chat({ status: 'failed' }),
       chat({ status: 'needs-input', inputSummary: { count: 1, approvals: 1, connectors: 0, requests: [] } }),
+      chat({
+        status: 'idle',
+        pullRequest: {
+          repoId: 'r',
+          number: 1,
+          title: 'Fix',
+          url: 'https://x/pull/1',
+          state: 'open',
+          draft: false,
+          stage: 'ready',
+        },
+      }),
     ],
-    quiet: [{ computerId: 'mac', item: quietItem() }],
+    reviews: [pendingReview('mac')],
   })
   const notices = { mac: [notice('incident'), notice('reminder'), notice('artifact', { artifactId: 'p' })] }
   const items = triageItems({ model, notices, host: null, held: [held('mac')], stranded: [stranded()] })
@@ -75,40 +100,14 @@ test('Waiting groups items as Decide, Failed, Ready for review and Gone quiet, i
   assert.deepEqual(
     groups.map(({ group, items: rows }) => [group, rows.map((item) => item.place)]),
     [
-      ['decide', ['approvals', 'held', 'reminders']],
+      ['decide', ['approvals', 'held', 'learning', 'reminders']],
       ['failed', ['stranded', 'incidents', 'failed']],
-      ['review', ['pages']],
-      ['quiet', ['quiet']],
+      ['review', ['reviews']],
     ],
   )
 })
 
-test('Items in Later leave Waiting and its count until they come back', () => {
-  const model = buildNeedsYou({ now: NOW, chats: [] })
-  const reminder = notice('reminder')
-  const one = held('mac')
-  const lost = stranded()
-  const input = { model, notices: { mac: [reminder] }, host: null, held: [one], stranded: [lost] }
-  const kept = new Set([
-    `mac|notice:${reminder.id}|${reminder.at}`,
-    `mac|held:${one.held.taskId}|uncommitted:archive`,
-    `mac|stranded:away:${lost.copy.taskId}|`,
-  ])
-  const later = (host, key, fingerprint) => kept.has(`${host}|${key}|${fingerprint}`)
-  assert.equal(needsYouItemCount({ ...input, later }), 0)
-  // The reminder changed (a new time): it is back.
-  const again = { ...reminder, at: NOW + 1 }
-  assert.equal(needsYouItemCount({ ...input, notices: { mac: [again] }, later }), 1)
-  // What Later keeps names the host that keeps it; a stranded thread's is a host that can continue it.
-  assert.deepEqual(
-    triageItems(input)
-      .map((item) => `${item.later.host}|${item.later.key}`)
-      .sort(),
-    [`mac|held:${one.held.taskId}`, `mac|notice:${reminder.id}`, `mac|stranded:away:${lost.copy.taskId}`].sort(),
-  )
-})
-
-test('Waiting lists every row the badge counts: a low disk and a thread waiting on an approval, on every host or one', () => {
+test('Needs you lists every row the badge counts: a low disk and a thread waiting on an approval, on every host or one', () => {
   const approval = {
     count: 1,
     approvals: 1,
@@ -123,7 +122,6 @@ test('Waiting lists every row the badge counts: a low disk and a thread waiting 
   const lowDisk = { freeBytes: 14e9, totalBytes: 245e9, safeBytes: 0, critical: false }
   const work = (id) => ({
     learning: null,
-    quiet: null,
     resources: id === 'mac' ? { low: null, lowDisk } : null,
   })
   const computers = [{ id: 'mac' }, { id: 'mini' }]
@@ -165,27 +163,4 @@ test('An approval sheet shows the exact command in full, the host and folder it 
   assert.equal(shown.why, 'Applies the new columns before the tests run.')
   // An older host does not send the folder; the sheet still says which host.
   assert.equal(approvalSheetText({ view: approvalView(event), command: event.detail }, 'MacBook').where, 'MacBook')
-})
-
-test('What an agent is stopped on until the person answers has no Later; a failure and a gone quiet mail do', () => {
-  const asking = chat({ status: 'needs-input', inputSummary: { count: 1, approvals: 1, requests: [] } })
-  const model = buildNeedsYou({
-    now: NOW,
-    chats: [asking, chat({ status: 'failed' })],
-    quiet: [
-      { computerId: 'mac', item: quietItem() },
-      { computerId: 'mac', item: quietItem({ kind: 'thread', blocker: 'approval' }) },
-    ],
-  })
-  const items = triageItems({ model, notices: {}, host: null, held: [], stranded: [] })
-  const laterOf = (match) => items.filter(match).map((item) => item.later !== null)
-  assert.deepEqual(
-    laterOf((item) => item.kind === 'row' && item.row.chat?.taskId === asking.taskId),
-    [false],
-  )
-  assert.deepEqual(
-    laterOf((item) => item.kind === 'row' && item.row.kind === 'failure'),
-    [true],
-  )
-  assert.deepEqual(laterOf((item) => item.kind === 'quiet').sort(), [false, true])
 })
