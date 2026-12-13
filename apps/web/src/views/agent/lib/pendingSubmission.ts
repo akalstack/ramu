@@ -75,10 +75,15 @@ export function submissionEchoes(
   return echoes
 }
 
-/** Steers wait in the transcript after the latest tool call; only queued messages belong in the queue tray. */
-export function splitSteering(queue: QueuedMessage[]): { tray: QueuedMessage[]; steering: QueuedMessage[] } {
-  return {
-    tray: queue.filter((message) => message.mode !== 'steer'),
-    steering: queue.filter((message) => message.mode === 'steer'),
-  }
+/**
+ * Where the sends not yet echoed are drawn. While the agent works each waits in the queue tray, to send now or when
+ * done, as the host's copy will; idle, it is the next turn and shows in the transcript. One that failed stays in the
+ * transcript with Retry, wherever it was headed.
+ */
+export function placeSubmissions(
+  shown: readonly PendingSubmission[],
+  busy: boolean,
+): { tray: PendingSubmission[]; transcript: PendingSubmission[] } {
+  const tray = busy ? shown.filter((item) => item.state !== 'failed') : []
+  return { tray, transcript: shown.filter((item) => !tray.includes(item)) }
 }

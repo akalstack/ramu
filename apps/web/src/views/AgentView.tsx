@@ -152,8 +152,8 @@ import { QueuedMessages } from './agent/components/QueuedMessages'
 import { QueuedOpening } from './agent/components/QueuedOpening'
 import { TranscriptTurn, TurnDate } from './agent/components/TranscriptTurn'
 import { OpeningTurn } from './agent/components/StartingThread'
-import { useHeldSteers } from './agent/hooks/useHeldSteers'
-import { steerGroups } from '@ramu/shared/chat/steerGroups'
+import { useQueueHandover } from './agent/hooks/useQueueHandover'
+import { inQueueTray } from '@ramu/shared/chat/queueHandover'
 import { COMPOSER_DOCK_CLASS } from './agent/styles'
 import type { StartingThread } from '../workspace/startingThreads'
 import { isLiveToolGroup } from './agent/lib/toolThinking'
@@ -175,10 +175,9 @@ import { useQueuedEdit } from './agent/hooks/useQueuedEdit'
 import { MESSAGE_ACTION_EVENT, type MessageActionDetail } from './agent/components/MessageQuoteActions'
 import { PendingSettingsChange } from './agent/components/PendingSettingsChange'
 import { PendingSubmission } from './agent/components/PendingSubmission'
-import { SteeringMessage } from './agent/components/SteeringMessage'
 import { sendThenNext, useNextWaiting } from '../needs-you/NextWaiting'
 import {
-  splitSteering,
+  placeSubmissions,
   submissionEchoes,
   type PendingSubmission as Submission,
   type SubmissionPayload,
@@ -319,10 +318,12 @@ export const AgentView = memo(function AgentView({
   const configuring = submissions.some((item) => item.state === 'sending')
   // Steer and Send now move a queued message into the conversation at once; a refusal puts it back.
   const [queueActions, setQueueActions] = useState<Readonly<Record<string, QueueAction>>>({})
-  const { tray: trayQueued, steering } = splitSteering(withQueueActions(queued, queueActions))
+  const hostQueue = withQueueActions(queued, queueActions)
+  // What a new thread's opening waits behind: its first message is queued, never a steer.
+  const openingQueue = hostQueue.filter((message) => message.mode !== 'steer')
   // While the thread is still loading its queued copy is not drawn yet, so the copy New thread sent stays until the message
   // itself is here: handing over then left the new thread with no message at all for a few frames.
-  const landed = openingLanded(sourceEvents, hydrating ? [] : trayQueued)
+  const landed = openingLanded(sourceEvents, hydrating ? [] : openingQueue)
   const openingShown = opening && !landed ? opening : undefined
   // Only the view on screen lets the copy from New thread go. A hidden view of the same thread can hear from the host first;
   // letting go then took the message away from the visible one before its own copy arrived, and the new thread showed
@@ -497,8 +498,8 @@ export const AgentView = memo(function AgentView({
       try {
         await invoke('agent.sendQueuedNow', view.sessionId, messageId, ...(interrupt ? ([true] as const) : []))
       } catch (error) {
-        // Back in the queue, so its copy in the conversation is not held for a message on its way.
-        heldSteers.forget(messageId)
+        // Back in the queue, so its row is not held for a message on its way.
+        queueTray.forget(messageId)
         throw error
       } finally {
         setQueueActions(({ [messageId]: _done, ...rest }) => rest)
@@ -563,13 +564,14 @@ export const AgentView = memo(function AgentView({
       ? openingShown.status
       : activityLabel && translate(activityLabel)
   const turns = model.turns
-  // Several steers in a row from one sender wait as one item, as the host sends them as one message.
-  const steerShown = steerGroups(steering)
-  const steers = steerShown.map((group) => group.message)
-  const steerParts = new Map(steerShown.map((group) => [group.message.id, group.parts]))
-  const heldSteers = useHeldSteers(steers, sourceEvents)
+  // Every message waiting for the agent, Send now or Send when done, sits in the tray above the message box until the
+  // agent takes it; it then moves into the transcript at its real place in one step, so nothing in the conversation
+  // moves while it waits.
+  const queueTray = useQueueHandover(hostQueue.filter(inQueueTray), sourceEvents)
   // Read only while a steer waits, so a turn with none skips the walk back over its calls on every update.
-  const steerStep = heldSteers.steers.length ? currentStep(session?.state, events) : null
+  const steerStep = queueTray.rows.some((message) => message.mode === 'steer')
+    ? currentStep(session?.state, events)
+    : null
   // The answer is in and nothing was sent since: the host reports the thread idle a moment later, and a status line
   // drawn for that moment flashed under the answer. It shows only when the thread really stays busy (work picked up
   // again, sub-agents still running).
@@ -702,14 +704,9 @@ export const AgentView = memo(function AgentView({
   const reconnectShown =
     useDelayedStatus(view.sessionId, hostConnecting && turns.length > 0 ? 'reconnecting' : null) !== null
   const pending = useOutbox(view.sessionId, host.id)
-  // A message queued behind a running turn goes straight to the queue it will sit in, instead of showing as the next
-  // turn and jumping into the tray when the host's copy arrives.
-  const queueing = busyAgent
-    ? shownSubmissions.filter((item) => item.state !== 'failed' && item.payload.mode === 'queue')
-    : []
-  const transcriptSubmissions = queueing.length
-    ? shownSubmissions.filter((item) => !queueing.includes(item))
-    : shownSubmissions
+  // A message sent behind a running turn, to send now or when done, goes straight to the tray it will wait in, instead
+  // of showing in the transcript and jumping when the host's copy arrives.
+  const { tray: queueing, transcript: transcriptSubmissions } = placeSubmissions(shownSubmissions, busyAgent)
   const trayPending: OutboxItem[] = [
     ...queueing.map((item) => ({
       id: item.id,
@@ -1336,30 +1333,11 @@ export const AgentView = memo(function AgentView({
       : []),
     // A new thread whose first message the host holds still reads as started.
     ...(!hydrating && !events.some((event) => event.kind === 'user')
-      ? trayQueued.map((message) => ({
+      ? openingQueue.map((message) => ({
           key: `queued-opening:${message.id}`,
           render: () => <QueuedOpening message={message} />,
         }))
       : []),
-    ...heldSteers.steers.map((message) => ({
-      key: `steering:${message.id}`,
-      render: () => (
-        <SteeringMessage
-          sessionId={view.sessionId}
-          message={message}
-          parts={steerParts.get(message.id)}
-          // One the queue already let go of is only waiting for its message to show.
-          readOnly={viewOnly || !steers.includes(message)}
-          editing={queuedEdit.edit?.id === message.id}
-          act={act}
-          // Of several waiting as one, the latest opens: held, it leaves the others as they are.
-          onEdit={() => queuedEdit.start(steerParts.get(message.id)?.at(-1) ?? message, 'steer')}
-          onSendNow={() => sendQueued(message.id, true)}
-          onRemoved={() => heldSteers.forget(message.id)}
-          step={steerStep}
-        />
-      ),
-    })),
     ...transcriptSubmissions.map((item, index) => {
       // Laid out as the turn it becomes, day separator included, so the host's copy lands in the same place instead of
       // pushing it down.
@@ -1779,7 +1757,7 @@ export const AgentView = memo(function AgentView({
                     liveGoal ||
                     followUps.length > 0 ||
                     followUpsDone.length > 0 ||
-                    trayQueued.length > 0 ||
+                    queueTray.rows.length > 0 ||
                     trayPending.length > 0 ||
                     (!!session && trayAgents.length > 0) ||
                     dockQuestions.length > 0 ? (
@@ -1843,10 +1821,13 @@ export const AgentView = memo(function AgentView({
                               onStop={stopCommand}
                             />
                           )}
-                          {(trayQueued.length > 0 || trayPending.length > 0) && (
+                          {(queueTray.rows.length > 0 || trayPending.length > 0) && (
                             <QueuedMessages
                               sessionId={view.sessionId}
-                              queued={trayQueued}
+                              queued={queueTray.rows}
+                              step={steerStep}
+                              leaving={queueTray.leaving}
+                              onRemoved={queueTray.forget}
                               readOnly={viewOnly}
                               pending={trayPending}
                               paused={queuePaused}
@@ -1859,7 +1840,9 @@ export const AgentView = memo(function AgentView({
                               onSend={sendQueued}
                               onEditPending={(item) => queuedEdit.start(item, 'outbox')}
                               editingId={queuedEdit.edit?.id ?? null}
-                              onEdit={(message) => queuedEdit.start(message, 'queued')}
+                              onEdit={(message) =>
+                                queuedEdit.start(message, message.mode === 'steer' ? 'steer' : 'queued')
+                              }
                             />
                           )}
                         </TrayStack>

@@ -44,6 +44,7 @@ import { SecretGuardNotice, SecretSheet } from './SecretSheet'
 import { fileContextKey } from '@ramu/shared/chat/fileContext'
 import { typedPullRequest } from '@ramu/shared/chat/linkChips'
 import { SuggestionList, useComposerSuggest } from './ComposerSuggest'
+import { SwipeToRemove } from './SwipeToRemove'
 import {
   ArrowUp,
   ListEnd,
@@ -643,7 +644,10 @@ export function ModelChip({
 
 export type { QueuedEdit } from './queuedEdit'
 
-/** Tray rows at the top of the composer: the live goal first, then queued and steering messages. */
+/**
+ * Tray rows at the top of the composer: the live goal first, then every message waiting for the agent, to send now
+ * (after its running tools) or when done. Each stays here, not in the transcript, until the agent takes it.
+ */
 
 export function GoalQueueTray({
   goal,
@@ -767,94 +771,112 @@ export function GoalQueueTray({
         </View>
       ) : null}
       {queue.map((q, index) => {
-        // While a turn runs the quick action steers (it waits for active tools and keeps the turn); idle, it sends.
-        const steerable = running && !!onSteer && q.mode !== 'steer'
+        // While a turn runs a queued row's quick action steers (it waits for active tools and keeps the turn); a steer's
+        // sends it at once, stopping the running tool; idle, it sends.
+        const steer = q.mode === 'steer'
+        const steerable = running && !!onSteer && !steer
+        const movable = !!onMove && !steer
         const actions = [
           ...(steerable ? [{ id: 'steer', title: t.steer, image: 'arrow.turn.down.right' }] : []),
           ...(onSendNow ? [{ id: 'send', title: say('Send now'), image: 'paperplane' }] : []),
           ...(onEdit ? [{ id: 'edit', title: say('Edit message'), image: 'pencil' }] : []),
           // Held by an edit left unfinished elsewhere (another device, or the app closed mid-edit): it waits until released.
           ...(onEdit && q.held ? [{ id: 'release', title: say('Release message'), image: 'play' }] : []),
-          ...(onMove && index > 0 ? [{ id: 'up', title: say('Move up'), image: 'arrow.up' }] : []),
-          ...(onMove && index < queue.length - 1 ? [{ id: 'down', title: say('Move down'), image: 'arrow.down' }] : []),
+          ...(movable && index > 0 ? [{ id: 'up', title: say('Move up'), image: 'arrow.up' }] : []),
+          ...(movable && index < queue.length - 1
+            ? [{ id: 'down', title: say('Move down'), image: 'arrow.down' }]
+            : []),
           ...(onRemove
             ? [{ id: 'remove', title: say('Remove'), image: 'trash', attributes: { destructive: true } }]
             : []),
         ].map((action) => (Platform.OS === 'ios' ? action : { ...action, image: undefined }))
         const editing = onEdit?.editingId === q.id
         return (
-          <View key={q.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-            <MenuView
-              // A short name for the message: the whole of a long one filled the screen and pushed its actions off it.
-              title={queuedTitle(queuedText(q, say))}
-              actions={actions}
-              style={{ flex: 1 }}
-              onPressAction={({ nativeEvent }) => {
-                const choice = nativeEvent.event
-                if (choice === 'steer') onSteer?.(q.id)
-                else if (choice === 'send') onSendNow?.(q.id)
-                else if (choice === 'edit') onEdit?.open(q)
-                else if (choice === 'release') onEdit?.hold(q.id, false)
-                else if (choice === 'up') onMove?.(q.id, -1)
-                else if (choice === 'down') onMove?.(q.id, 1)
-                else if (choice === 'remove') onRemove?.(q.id)
-              }}
-            >
-              <View
-                accessible
-                accessibilityRole="button"
-                accessibilityHint={say('Queued message actions')}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'flex-start',
-                  gap: space.s,
-                  minHeight: 44,
-                  paddingVertical: 6,
+          <SwipeToRemove
+            key={q.id}
+            label={say('Remove')}
+            enabled={!!onRemove && !q.sending}
+            onRemove={() => onRemove?.(q.id)}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+              <MenuView
+                // A short name for the message: the whole of a long one filled the screen and pushed its actions off it.
+                title={queuedTitle(queuedText(q, say))}
+                actions={actions}
+                style={{ flex: 1 }}
+                onPressAction={({ nativeEvent }) => {
+                  const choice = nativeEvent.event
+                  if (choice === 'steer') onSteer?.(q.id)
+                  else if (choice === 'send') onSendNow?.(q.id)
+                  else if (choice === 'edit') onEdit?.open(q)
+                  else if (choice === 'release') onEdit?.hold(q.id, false)
+                  else if (choice === 'up') onMove?.(q.id, -1)
+                  else if (choice === 'down') onMove?.(q.id, 1)
+                  else if (choice === 'remove') onRemove?.(q.id)
                 }}
               >
-                <View style={{ paddingTop: 3 }}>
-                  {q.mode === 'steer' ? (
-                    <CornerDownRight size={14} color={c.need} strokeWidth={1.8} />
-                  ) : (
-                    <ListPlus size={14} color={c.text2} strokeWidth={1.8} />
-                  )}
+                <View
+                  accessible
+                  accessibilityRole="button"
+                  accessibilityHint={say('Queued message actions')}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'flex-start',
+                    gap: space.s,
+                    minHeight: 44,
+                    paddingVertical: 6,
+                  }}
+                >
+                  <View style={{ paddingTop: 3 }}>
+                    {steer ? (
+                      <CornerDownRight size={14} color={c.need} strokeWidth={1.8} />
+                    ) : (
+                      <ListPlus size={14} color={c.text2} strokeWidth={1.8} />
+                    )}
+                  </View>
+                  {/* Two lines of the message with its state under it, rather than one line squeezed beside the state. */}
+                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                    <T size={font.control} tone="text2" numberOfLines={2}>
+                      {queuedText(q, say)}
+                    </T>
+                    <T size={font.caption} tone={editing ? 'accent' : steer ? 'need' : 'text2'} numberOfLines={1}>
+                      {editing
+                        ? say('Open in the message box')
+                        : q.sending
+                          ? say('Sending…')
+                          : q.held
+                            ? say('Held')
+                            : steer
+                              ? `${say('Send now')} · ${say('Sends after the current step')}`
+                              : running
+                                ? q.joins
+                                  ? say('Goes with the next message')
+                                  : `${say('Send when done')} · ${say('Sends when this turn ends')}`
+                                : t.queued}
+                    </T>
+                  </View>
                 </View>
-                {/* Two lines of the message with its state under it, rather than one line squeezed beside the state. */}
-                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <T size={font.control} tone="text2" numberOfLines={2}>
-                    {queuedText(q, say)}
-                  </T>
-                  <T
-                    size={font.caption}
-                    tone={editing ? 'accent' : q.mode === 'steer' ? 'need' : 'text2'}
-                    numberOfLines={1}
-                  >
-                    {editing
-                      ? say('Open in the message box')
-                      : q.held
-                        ? say('Held')
-                        : q.mode === 'steer'
-                          ? t.steer
-                          : running
-                            ? say(q.joins ? 'Goes with the next message' : 'Sends when this turn ends')
-                            : t.queued}
-                  </T>
-                </View>
-              </View>
-            </MenuView>
-            {steerable ? (
-              <IconButton
-                icon={CornerDownRight}
-                label={t.steer}
-                size={28}
-                tone="text2"
-                onPress={() => onSteer?.(q.id)}
-              />
-            ) : onSendNow && !running ? (
-              <IconButton icon={Send} label={say('Send now')} size={28} tone="text2" onPress={() => onSendNow(q.id)} />
-            ) : null}
-            <IconButton icon={X} label={say('Remove')} size={28} tone="text2" onPress={() => onRemove?.(q.id)} />
-          </View>
+              </MenuView>
+              {steerable ? (
+                <IconButton
+                  icon={CornerDownRight}
+                  label={t.steer}
+                  size={28}
+                  tone="text2"
+                  onPress={() => onSteer?.(q.id)}
+                />
+              ) : onSendNow && (!running || steer) && !q.held && !q.sending ? (
+                <IconButton
+                  icon={Send}
+                  label={say('Send now')}
+                  size={28}
+                  tone="text2"
+                  onPress={() => onSendNow(q.id)}
+                />
+              ) : null}
+              <IconButton icon={X} label={say('Remove')} size={28} tone="text2" onPress={() => onRemove?.(q.id)} />
+            </View>
+          </SwipeToRemove>
         )
       })}
     </View>

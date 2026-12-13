@@ -303,9 +303,22 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-/* Rows keep their height and the list scrolls; a flex column would squeeze them into each other instead. */
+/* Rows keep their height and the list scrolls; a flex column would squeeze them into each other instead. A new row fades
+   up in place: the card sits over the conversation, so a row coming or going never moves what is being read. */
 .message-queue-list > * {
   flex: none;
+  animation: queued-row-in var(--enter-duration) var(--ease);
+}
+@keyframes queued-row-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .message-queue-list > * {
+    animation: none;
+  }
 }
 .question-dock.blocking .composer-tray-trigger > svg:first-child {
   color: var(--need);
