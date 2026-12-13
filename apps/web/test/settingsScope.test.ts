@@ -165,10 +165,23 @@ it('shows an offline host chosen for the page from what it last reported, and ho
   state.values.mini = { threadsStartThreads: true }
   state.known.mini = {
     at: 1234,
-    value: { ...snapshot('mini'), preferences: { threadsStartThreads: true } as SettingsSnapshot['preferences'] },
+    value: {
+      ...snapshot('mini'),
+      preferences: { threadsStartThreads: true } as SettingsSnapshot['preferences'],
+      catalogs: [
+        {
+          provider: 'codex',
+          models: [
+            { provider: 'codex', id: 'gpt-5', name: 'GPT-5', efforts: [], defaultEffort: null, isDefault: true },
+          ],
+        },
+      ] as SettingsSnapshot['catalogs'],
+    },
   }
   const settings = await open('workflows', 'mini')
   expect(settings.lastKnown).toEqual({ at: 1234, name: 'Ahmads-mini' })
+  // The Models page offers the models the host last reported.
+  expect(settings.catalogs.flatMap((catalog) => catalog.models.map((model) => model.id))).toEqual(['gpt-5'])
   expect(settings.ready).toBe(false)
   expect(settings.editable).toBe(true)
   expect(settings.preferences.threadsStartThreads).toBe(true)

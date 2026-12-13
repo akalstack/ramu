@@ -12,9 +12,9 @@ const PREFIX = 'ramu.settings.lastKnown.'
 /** Remembers what `host` reported now. This device's own host is always reachable and is not kept. */
 export function rememberHostSettings(host: string, snapshot: SettingsSnapshot, at = Date.now()) {
   if (!host) return
-  // An agent's marks lead to its thread, which cannot open while the host is away; the model catalogs are the bulk of a
-  // snapshot and only offer models to pick.
-  const { agentMarks: _marks, catalogs: _catalogs, ...kept } = snapshot
+  // An agent's marks lead to its thread, which cannot open while the host is away. The model catalogs stay, so the
+  // Models page still offers the host's last-known models to pick while it is offline.
+  const { agentMarks: _marks, ...kept } = snapshot
   deviceStorage.setItem(PREFIX + host, JSON.stringify({ at, value: kept }))
   const stored = deviceStorage.keys(PREFIX)
   if (stored.length <= LAST_KNOWN_LIMIT) return
