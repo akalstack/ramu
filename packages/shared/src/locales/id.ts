@@ -7978,7 +7978,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Long press to comment on several lines': 'Tekan lama untuk mengomentari beberapa baris',
   'Pull request actions': 'Tindakan pull request',
   'Copy branch {0}': 'Salin cabang {0}',
-  'updated {0}': 'diperbarui {0}',
   'Re-run': 'Jalankan ulang',
   '{0} line comments': '{0} komentar baris',
   'Offline · showing what this phone last read. Reconnect to the host to act on it.':
@@ -8497,7 +8496,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Awaiting the reset': 'Menunggu reset',
   'Resets in {0}': 'Reset dalam {0}',
   'Resets {0}': 'Reset {0}',
-  'last reported {0}': 'terakhir dilaporkan {0}',
   '{0} min ago': '{0} menit lalu',
   '{0} h ago': '{0} jam lalu',
   'Could not load accounts. Last-known readings remain visible.':
@@ -8508,8 +8506,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Refresh usage': 'Perbarui pemakaian',
   'Offline: {0}. Last-known readings are shown.': 'Offline: {0}. Data terakhir yang diketahui ditampilkan.',
   'Models & access settings': 'Pengaturan model & akses',
-  'Limit reported': 'Batas dilaporkan',
-  'Last reported': 'Terakhir dilaporkan',
   '{0} h {1} min': '{0} jam {1} menit',
   '{0} h': '{0} jam',
   'Using computer': 'Menggunakan komputer',
@@ -8654,7 +8650,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open Ramu on the execution host to use its integrated browser.':
     'Buka Ramu di host eksekusi untuk memakai browser bawaannya.',
   'Control disconnected': 'Kendali terputus',
-  'Unavailable — this computer has not reported usage.': 'Tidak tersedia — komputer ini belum melaporkan pemakaian.',
   "{0}'s model default can't be used. Choose a model, then send again.":
     'Model bawaan {0} tidak bisa dipakai. Pilih model, lalu kirim lagi.',
   'Nothing to paste.': 'Tidak ada yang bisa ditempel.',

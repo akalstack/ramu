@@ -2495,9 +2495,11 @@ for (const os of ['ios', 'android']) {
       false,
     )
 
-    props = { ...props, accountId: 'personal' }
-    assert.equal(readings().length, 0, 'a different login never borrows work readings')
-    props = { ...props, accountId: undefined, hosts: ['b'] }
+    // Opened for another login, every plan still shows; none is marked as the one it was opened for.
+    props = { ...props, chosen: { provider: 'claude-code', accountId: 'personal' } }
+    assert.equal(readings()[0].usedPercent, 43, 'every plan stays listed, not only the chosen one')
+    assert.equal(logins(render())[0].props.row.chosen, false, 'a login it was not opened for is never marked')
+    props = { ...props, chosen: undefined, hosts: ['b'] }
     render()
     assert.equal(listeners.has('a'), false)
     assert.equal(readings().length, 0)
@@ -11680,6 +11682,31 @@ test('plan usage lists each login once with its windows, and its eye toggle hide
     ['API key 2', 'Main login'],
     'hidden, each login keeps only its place, never its email',
   )
+  // Opened for a thread on the other login, every login still shows, that one first and marked Selected.
+  shown = true
+  tree = hooks.render(() =>
+    withPlanLimits(
+      PlanUsageSheet({
+        hosts: ['host'],
+        open: true,
+        onClose() {},
+        chosen: { provider: 'claude-code', accountId: 'default' },
+      }),
+    ),
+  )
+  assert.deepEqual(
+    logins(tree).map((card) => [card.props.title, card.props.row.chosen, card.props.row.inUse]),
+    [
+      ['Main login', true, false],
+      ['me@work.com · API key', false, true],
+    ],
+  )
+  const marks = (card) =>
+    nodes(card.type(card.props))
+      .filter((node) => node.type === 'Pill')
+      .map((node) => node.props.children)
+  assert.deepEqual(marks(logins(tree)[0]), ['Selected'])
+  assert.deepEqual(marks(logins(tree)[1]), ['In use'])
   hooks.dispose()
 })
 

@@ -1855,8 +1855,7 @@ function ChatView({
             hosts={[chat.computerId]}
             open={usageOpen}
             onClose={() => setUsageOpen(false)}
-            provider={chat.provider}
-            accountId={chat.settings?.accountId}
+            chosen={{ provider: chat.provider, accountId: chat.settings?.accountId }}
             context={
               <View style={{ padding: space.m }}>
                 <ContextMeter computerId={chat.computerId} sessionId={chat.sessionId} />

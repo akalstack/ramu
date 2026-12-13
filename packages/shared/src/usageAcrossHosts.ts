@@ -158,6 +158,46 @@ export function providerLoginRows(rows: readonly LoginRow[], provider: AgentProv
     )
 }
 
+/** The plan a thread, the composer or a filter has chosen, which a plan list puts first and marks. */
+export interface ChosenPlan {
+  provider: AgentProvider
+  /**
+   * Its login, by a host's own account id or, as Usage names a login across hosts, "@" and its email. Left out, the
+   * provider's login in use stands for it; null chooses the provider as a whole.
+   */
+  accountId?: string | null
+}
+
+/**
+ * Every provider's logins, none left out, with the chosen plan first and marked: its provider's section leads and,
+ * within it, its login. A list opened from one thread or one choice still shows every plan, so the room left on the
+ * others is read in the same place.
+ */
+export function chosenFirst<R extends Pick<LoginRow, 'inUse' | 'places' | 'email'>>(
+  sections: readonly { provider: AgentProvider; rows: readonly R[] }[],
+  chosen: ChosenPlan | null | undefined,
+): { provider: AgentProvider; chosen: boolean; rows: (R & { chosen: boolean })[] }[] {
+  const marked = sections.map((section) => {
+    const own = chosen?.provider === section.provider
+    const rows = section.rows.map((row) => ({
+      ...row,
+      chosen:
+        own &&
+        chosen.accountId !== null &&
+        (chosen.accountId
+          ? chosen.accountId === `@${row.email?.toLowerCase()}` ||
+            row.places.some((place) => place.accountId === chosen.accountId)
+          : row.inUse),
+    }))
+    return {
+      provider: section.provider,
+      chosen: own,
+      rows: [...rows.filter((row) => row.chosen), ...rows.filter((row) => !row.chosen)],
+    }
+  })
+  return [...marked.filter((section) => section.chosen), ...marked.filter((section) => !section.chosen)]
+}
+
 /** A login's line of hosts shows every host up to this many; beyond it, the first one and a count of the rest. */
 export const HOSTS_SHOWN = 2
 

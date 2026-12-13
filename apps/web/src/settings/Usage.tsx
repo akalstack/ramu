@@ -1,9 +1,11 @@
 import { keepReading, lastReading } from '../lib/lastReading'
 import {
+  chosenFirst,
   hostLine,
   loginRows,
   loginsWithRoom,
   providerLoginRows,
+  type ChosenPlan,
   type HostLogins as SharedHostLogins,
   type LoginRow as SharedLoginRow,
 } from '@ramu/shared/usageAcrossHosts'
@@ -390,10 +392,13 @@ const OWN_USAGE_PAGE: Partial<Record<AgentProvider, string>> = { cursor: 'https:
 function ProviderLogins({
   provider,
   rows,
+  chosen,
   multiHost,
 }: {
   provider: AgentProvider
-  rows: LoginRow[]
+  rows: (LoginRow & { chosen: boolean })[]
+  /** The provider was chosen: its section leads the list and says so. */
+  chosen: boolean
   multiHost: boolean
 }) {
   useLanguage()
@@ -403,6 +408,7 @@ function ProviderLogins({
       <header className="flex items-center gap-2">
         <ProviderIcon provider={provider} size={16} />
         <h3 className="m-0 text-control font-semibold">{providerName(provider)}</h3>
+        {chosen && !rows.some((row) => row.chosen) && <span className="text-caption text-brand">{t('Selected')}</span>}
         {rows.length > 1 && (
           <span className="ml-auto text-caption text-muted-foreground">
             {t('{0} logins · {1} with room', { 0: rows.length, 1: withRoom })}
@@ -425,11 +431,13 @@ function ProviderLogins({
                   {row.name}
                 </span>
                 {/* The plan and whether this host uses it, as one quiet line rather than a pair of badges. */}
-                {(row.inUse || row.plan) && (
+                {(row.chosen || row.inUse || row.plan) && (
                   <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
                     {row.plan && <span className="truncate">{capitalize(row.plan)}</span>}
-                    {row.plan && row.inUse && <span aria-hidden="true">·</span>}
-                    {row.inUse && <span className="flex-none text-brand">{t('In use')}</span>}
+                    {row.plan && (row.chosen || row.inUse) && <span aria-hidden="true">·</span>}
+                    {(row.chosen || row.inUse) && (
+                      <span className="flex-none text-brand">{row.chosen ? t('Selected') : t('In use')}</span>
+                    )}
                   </span>
                 )}
                 {multiHost && <LoginHosts where={row.where} />}
@@ -523,8 +531,17 @@ export function usePlanLimits(enabled: boolean) {
   return { hosts, sections, multiHost, reveal }
 }
 
-/** The plan limits `usePlanLimits` read, or what stands in for them while reading or before any provider ran. */
-export function PlanLimitList({ limits }: { limits: ReturnType<typeof usePlanLimits> }) {
+/**
+ * The plan limits `usePlanLimits` read, every plan, or what stands in for them while reading or before any provider
+ * ran. A chosen provider or login leads the list and is marked; the others follow it.
+ */
+export function PlanLimitList({
+  limits,
+  chosen,
+}: {
+  limits: ReturnType<typeof usePlanLimits>
+  chosen?: ChosenPlan | null
+}) {
   useLanguage()
   // A first reading only: once read, the limits stay on screen while they are read again.
   if (!limits.hosts) return <ContentSkeleton variant="cards" rows={2} label={t('Reading usage…')} className="p-0" />
@@ -536,7 +553,7 @@ export function PlanLimitList({ limits }: { limits: ReturnType<typeof usePlanLim
     )
   return (
     <>
-      {limits.sections.map((section) => (
+      {chosenFirst(limits.sections, chosen).map((section) => (
         <ProviderLogins key={section.provider} {...section} multiHost={limits.multiHost} />
       ))}
     </>
