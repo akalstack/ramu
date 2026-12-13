@@ -32,7 +32,7 @@ import {
 } from '../src/background/threads'
 import type { HelperSkill } from '../src/background/skillHelpers'
 import { messageMode } from '../src/background/messageMode'
-import { MID_WORK, soundsMidWork } from '../src/background/threadOutcome'
+import { soundsMidWork } from '../src/background/threadOutcome'
 import { PENDING_MS, REMOTE_POLL_MS, RemoteThreads, type RemoteRequest } from '../src/background/remoteThreads'
 import type { AgentHostService } from '../src/remote/agentHosts'
 import type { DeviceInfo } from '../src/remote/devices'
@@ -1897,8 +1897,12 @@ describe('related threads', () => {
     expect(submitted).toHaveLength(1)
     expect(submitted[0]).toMatchObject({ id: 'caller', mode: 'queue' })
     expect(submitted[0]!.text).toContain(out.started[0].threadId)
-    expect(submitted[0]!.text).toContain('it finished')
-    expect(submitted[0]!.text).toContain('Migration written and tested.')
+    expect(submitted[0]!.text).toContain(': finished')
+    // The report is a pointer: one line, the thread's words read with thread_status when needed.
+    expect(submitted[0]!.text).not.toContain('Migration written and tested.')
+    expect(submitted[0]!.text).not.toContain('\n')
+    expect(submitted[0]!.text).toContain('report 29 chars')
+    expect(submitted[0]!.text).toContain('thread_status with its threadId gives its full report.')
     // The transcript shows it as that thread's report, not as something the person wrote.
     expect(submitted[0]!.from).toEqual({
       kind: 'thread-report',
@@ -1911,9 +1915,9 @@ describe('related threads', () => {
       pushed: false,
       delivery: 'local',
     })
-    expect(submitted[0]!.text).toMatch(/commit [0-9a-f]{12}, not pushed/)
+    expect(submitted[0]!.text).toContain(`commit ${own.slice(0, 7)} · ready to deliver`)
     // Ramu does not deliver it, so the report hands the work to the thread that started it.
-    expect(submitted[0]!.text).toContain('Its work waits on you, not delivered')
+    expect(submitted[0]!.text).toContain('Its work waits on you: thread_deliver it')
   })
 
   it('spends no turn of the starting thread on a thread the person stopped', async () => {
@@ -1988,9 +1992,9 @@ describe('related threads', () => {
     expect(submitted).toHaveLength(1)
     // The report says the commit is on the remote's main already, so the chat need not check it with Git.
     expect(submitted[0]!.from).toMatchObject({ landed: 'origin/main', delivery: 'landed' })
-    expect(submitted[0]!.text).toMatch(/landed on main as [0-9a-f]{7}/)
+    expect(submitted[0]!.text).toMatch(/commit [0-9a-f]{7} on main/)
     // A structured completion counts what it changed against the scope it declared; the files are read on demand.
-    expect(submitted[0]!.text).toContain('Files changed: 1, 1 outside its declared scope')
+    expect(submitted[0]!.text).toContain('1 file changed, 1 outside its declared scope')
     expect(submitted[0]!.text).not.toContain('migration.ts')
     const [status] = await tools('caller').call('thread_status', { threadId, files: true })
     expect(status.files).toEqual({ changed: ['migration.ts'], outsideScope: ['migration.ts'] })
@@ -2013,7 +2017,7 @@ describe('related threads', () => {
     expect(submitted[0]!.from).toMatchObject({ delivery: 'none' })
     expect(submitted[0]!.from).not.toHaveProperty('commit')
     expect(submitted[0]!.from).not.toHaveProperty('landed')
-    expect(submitted[0]!.text).toContain('nothing committed on its branch')
+    expect(submitted[0]!.text).toContain('nothing committed')
     expect(ws.getTask(out.started[0].threadId).doneAt ?? null).toBeNull()
     expect(doneCards).toEqual([])
   })
@@ -2134,7 +2138,7 @@ describe('related threads', () => {
     record(3, { kind: 'text', text: 'All five merges are done.' })
     await service.tick()
     expect(submitted).toHaveLength(1)
-    expect(submitted[0]!.text).toContain('All five merges are done.')
+    expect(submitted[0]!.from).toMatchObject({ detail: 'All five merges are done.' })
     // A background command's output moves the thread on without changing what it would report.
     record(4, { kind: 'agent', agentId: 'b1', status: 'completed', taskType: 'local_bash' })
     await service.tick()
@@ -2203,7 +2207,7 @@ describe('a thread and threads it did not start', () => {
     await service.tick()
     expect(submitted).toHaveLength(2)
     expect(submitted[1]).toMatchObject({ id: 'chat', from: { kind: 'thread-report', taskId: other.id } })
-    expect(submitted[1]!.text).toContain('Brief applied.')
+    expect(submitted[1]!.from).toMatchObject({ detail: 'Brief applied.' })
     // A second message neither links it twice nor says it follows anew.
     const again = await tools('chat').call('thread_message', {
       threadId: other.id,
@@ -2379,7 +2383,7 @@ describe('reports across a restart', () => {
     await service.tick()
     await service.tick()
     expect(submitted).toHaveLength(1)
-    expect(submitted[0]!.text).toContain(`(threadId ${interruptedThread}): it was interrupted.`)
+    expect(submitted[0]!.text).toContain(`(threadId ${interruptedThread}): was interrupted`)
     expect(submitted[0]!.text).not.toContain(finished)
     expect(submitted[0]!.text).not.toContain(resuming)
     expect(submitted[0]!.from).toMatchObject({ kind: 'thread-report', outcome: 'interrupted' })
@@ -2400,9 +2404,9 @@ describe('reports across a restart', () => {
     await service.tick()
     expect(submitted).toHaveLength(1)
     expect(submitted[0]!.text).toContain(
-      `(threadId ${out.started[0].threadId}): it was interrupted before it started and did nothing.`,
+      `(threadId ${out.started[0].threadId}): interrupted before it started, did nothing`,
     )
-    expect(submitted[0]!.text).not.toContain('it finished')
+    expect(submitted[0]!.text).not.toContain(': finished')
     expect(submitted[0]!.from).toMatchObject({ outcome: 'interrupted' })
   })
 
@@ -2429,7 +2433,7 @@ describe('reports across a restart', () => {
     service = restartService()
     await service.tick()
     expect(submitted).toHaveLength(1)
-    expect(submitted[0]!.text).toContain('Migration written.')
+    expect(submitted[0]!.from).toMatchObject({ detail: 'Migration written.' })
   })
 })
 
@@ -2475,7 +2479,7 @@ describe('thread_archive', () => {
     await service.tick()
     expect(submitted).toHaveLength(1)
     expect(submitted[0]).toMatchObject({ id: 'caller', from: { kind: 'thread-report', taskId: child } })
-    expect(submitted[0]!.text).toContain('Merged and pushed.')
+    expect(submitted[0]!.from).toMatchObject({ detail: 'Merged and pushed.' })
     expect(ws.getTask(child).status).toBe('archived')
     // The thread archived itself, so its own title names who did.
     expect(ws.getTask(child).archivedBy).toEqual({ kind: 'thread', taskId: child, title: ws.getTask(child).title })
@@ -3019,7 +3023,8 @@ describe('threads this host’s agents start on another host', () => {
     await remote.tick(now + 2 * REMOTE_POLL_MS)
     expect(submitted).toHaveLength(1)
     expect(submitted[0]!.text).toContain('on vps')
-    expect(submitted[0]!.text).toContain('Backfilled 120 rows.')
+    expect(submitted[0]!.text).not.toContain('Backfilled 120 rows.')
+    expect(submitted[0]!.text).toContain('finished · report 20 chars')
     expect(submitted[0]!.from).toMatchObject({
       kind: 'thread-report',
       title: 'Backfill',
@@ -3111,7 +3116,7 @@ describe('threads this host’s agents start on another host', () => {
       JSON.stringify({ kind: 'text', text: 'Migration written.' }),
     )
     await service.tick()
-    expect(submitted.some((entry) => entry.id === 'caller' && entry.text.includes('it finished'))).toBe(true)
+    expect(submitted.some((entry) => entry.id === 'caller' && entry.text.includes(': finished'))).toBe(true)
   })
 
   it('asks other hosts about their threads on the remote poll alone, without a pass over this host', async () => {
@@ -3648,7 +3653,7 @@ describe('reports once per outcome', () => {
     event(child.id, 7, { kind: 'text', text: 'Index added.' })
     await service.tick()
     expect(toCaller()).toHaveLength(2)
-    expect(toCaller().at(-1)!.text).toContain('Index added.')
+    expect(toCaller().at(-1)!.from).toMatchObject({ detail: 'Index added.' })
   })
 
   it('does not send a reported thread’s report again for the turn Ramu resumed after a restart', async () => {
@@ -3685,19 +3690,27 @@ describe('reports once per outcome', () => {
     child.state = 'failed'
     await service.tick()
     expect(toCaller()).toHaveLength(2)
-    expect(toCaller().at(-1)!.text).toContain('it failed')
+    expect(toCaller().at(-1)!.text).toContain(': failed')
   })
 
-  it('clips the latest message it wakes the starter with', async () => {
+  it('wakes the starter with a pointer, and thread_status gives the whole report', async () => {
     await callerIn(api)
-    await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
     const child = sessions.get('started-1')!
     child.state = 'idle'
-    event(child.id, 1, { kind: 'text', text: `Done. ${'detail '.repeat(600)}` })
+    const report = `Done. ${'detail '.repeat(1500)}`
+    event(child.id, 1, { kind: 'text', text: report })
     await service.tick()
     const text = toCaller()[0]!.text
-    expect(text).toContain('(clipped; thread_status with its threadId has more)')
-    expect(text.length).toBeLessThan(3000)
+    expect(text).not.toContain('detail detail')
+    expect(text).toContain(`report ${report.length.toLocaleString('en-US')} chars`)
+    expect(text.length).toBeLessThan(400)
+    const [status] = await tools('caller').call('thread_status', { threadId: out.started[0].threadId })
+    expect(status).toMatchObject({ latest: report, reportChars: report.length })
+    // A list keeps each report short and says how long the whole one is.
+    const [listed] = await tools('caller').call('thread_status', {})
+    expect(listed.latest.length).toBeLessThanOrEqual(4000)
+    expect(listed.reportChars).toBe(report.length)
   })
 })
 
@@ -4233,9 +4246,8 @@ describe('a thread with a goal that ends its turn mid-work', () => {
   it('reports it as stopped mid-work when it committed nothing, never as finished', async () => {
     const threadId = await ended('Installing dependencies now…')
     expect(submitted).toHaveLength(1)
-    expect(submitted[0]!.text).toContain(`(threadId ${threadId}): it stopped mid-work and has not finished.`)
-    expect(submitted[0]!.text).toContain(MID_WORK)
-    expect(submitted[0]!.text).not.toContain('it finished')
+    expect(submitted[0]!.text).toContain(`(threadId ${threadId}): stopped mid-work, not finished`)
+    expect(submitted[0]!.text).not.toContain(': finished')
     expect(submitted[0]!.text).not.toContain('Error:')
     expect(submitted[0]!.from).toMatchObject({ outcome: 'interrupted', midWork: true })
   })
@@ -4246,12 +4258,12 @@ describe('a thread with a goal that ends its turn mid-work', () => {
       cwd: apiRoot,
     })
     await ended('Pushed the branch. Running the full test suite...', { startedAt })
-    expect(submitted.at(-1)!.text).toContain('it finished')
+    expect(submitted.at(-1)!.text).toContain(': finished')
   })
 
   it('leaves a thread without a goal as it was', async () => {
     await ended('Installing dependencies now…', { goal: false })
-    expect(submitted.at(-1)!.text).toContain('it finished')
+    expect(submitted.at(-1)!.text).toContain(': finished')
     // A finished report is gathered with the others, and carries the one line a digest of them shows.
     expect(submitted.at(-1)!.brief).toMatch(/^".+" \(threadId .+\): finished/)
   })
