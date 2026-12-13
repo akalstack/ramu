@@ -26,6 +26,7 @@ function fixture(patch: Partial<Host> = {}, session: Partial<AgentSessionInfo> =
         covers: ['/repo'],
         ...session,
       }) as AgentSessionInfo,
+    eventsOfKinds: () => [],
     hasNativeWork: () => false,
     isRecoveryPending: () => false,
     latestEvent: (() => ({ kind: 'user', text: 'Fix the build' })) as unknown as Host['latestEvent'],
@@ -66,6 +67,14 @@ it('sends /compact as Ramu two minutes before the prompt cache expires', async (
     false,
     expect.objectContaining({ kind: 'ramu' }),
   )
+})
+
+it('does not compact a thread whose next turn starts a fresh session', async () => {
+  const compacted: AgentEvent = { kind: 'compaction', state: 'completed' }
+  const { submit, read } = fixture({ eventsOfKinds: () => Array.from({ length: 4 }, () => compacted) })
+  read({ cacheTtlMs: 5 * MINUTE })
+  await vi.advanceTimersByTimeAsync(HOUR)
+  expect(submit).not.toHaveBeenCalled()
 })
 
 it('times a 5-minute cache from the last request, and a newer reading replaces the wait', async () => {

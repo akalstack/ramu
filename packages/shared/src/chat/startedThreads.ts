@@ -53,3 +53,87 @@ export function startedThreads<T extends StartedTask>(
     done: started.filter((entry) => entry.group === 'done').map((entry) => entry.task),
   }
 }
+
+/** How many of a thread's open started threads are at work, waiting their turn, and asking the person. */
+export interface StartedCounts {
+  working: number
+  waiting: number
+  needsYou: number
+}
+
+export function startedCounts(open: readonly { group: Exclude<StartedGroup, 'done'> }[]): StartedCounts {
+  const counts: StartedCounts = { working: 0, waiting: 0, needsYou: 0 }
+  for (const { group } of open)
+    if (group === 'working') counts.working++
+    else if (group === 'waiting') counts.waiting++
+    else if (group === 'needs-you') counts.needsYou++
+  return counts
+}
+
+/** One part of a count line: an English catalog key with its number, and how it reads. */
+export interface StartedCountPart {
+  kind: 'working' | 'waiting' | 'needs-you'
+  text: string
+  values: Record<string, number>
+}
+
+const part = (kind: StartedCountPart['kind'], n: number): StartedCountPart =>
+  kind === 'needs-you'
+    ? { kind, text: n === 1 ? '1 needs you' : '{0} need you', values: n === 1 ? {} : { '0': n } }
+    : { kind, text: kind === 'working' ? '{0} working' : '{0} waiting', values: { '0': n } }
+
+/**
+ * The full split a row, a header or a details list shows, joined with " · ": "2 working · 6 waiting · 1 needs you".
+ * Working is an agent actually running; waiting is a thread queued for room, after another thread, in the line to land
+ * or held. Empty parts are left out.
+ */
+export function startedSplit(counts: StartedCounts): StartedCountPart[] {
+  return [
+    counts.working ? part('working', counts.working) : null,
+    counts.waiting ? part('waiting', counts.waiting) : null,
+    counts.needsYou ? part('needs-you', counts.needsYou) : null,
+  ].filter((entry): entry is StartedCountPart => !!entry)
+}
+
+/**
+ * The one chip a narrow header shows: the most urgent part (needs you, then working, then waiting) and how many open
+ * threads the others hold, as "2 working +6". Null when nothing is open.
+ */
+export function startedChip(counts: StartedCounts): { part: StartedCountPart; more: number } | null {
+  const total = counts.working + counts.waiting + counts.needsYou
+  const top = counts.needsYou
+    ? part('needs-you', counts.needsYou)
+    : counts.working
+      ? part('working', counts.working)
+      : counts.waiting
+        ? part('waiting', counts.waiting)
+        : null
+  if (!top) return null
+  const shown = top.kind === 'needs-you' ? counts.needsYou : top.kind === 'working' ? counts.working : counts.waiting
+  return { part: top, more: total - shown }
+}
+
+/** What a waiting started thread waits for. */
+export type StartedWait = 'room' | 'thread' | 'delivery' | 'person' | 'limit' | 'held'
+
+/** Each wait's words, English catalog keys. */
+export const STARTED_WAIT_LABELS: Record<StartedWait, string> = {
+  room: 'Waits for a free slot',
+  thread: 'Waits for another thread',
+  delivery: 'Waits to land',
+  person: 'Waits for you',
+  limit: 'Waits for usage to reset',
+  held: 'Held',
+}
+
+/** What a thread that is not at work waits for, read from its lifecycle; null when it waits on nothing. */
+export function startedWait(task: StartedTask, goal?: LifecycleGoal | null): StartedWait | null {
+  const lifecycle = threadLifecycle(task, goal, task.lifecycle)
+  const wait = lifecycle.waiting
+  if (wait?.on === 'room') return 'room'
+  if (wait?.on === 'thread') return 'thread'
+  if (wait?.on === 'delivery') return 'delivery'
+  if (wait?.on === 'person') return 'person'
+  if (wait?.on === 'limit') return 'limit'
+  return lifecycle.state === 'queued' ? 'held' : null
+}

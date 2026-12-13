@@ -7732,6 +7732,12 @@ for (const os of ['ios', 'android']) {
       './ui': { Row: 'Row', T: 'T', Divider: 'Divider', Pill: 'Pill', paletteTone: (tone) => tone },
       './StatusGlyph': { StatusGlyph: 'StatusGlyph' },
       './WaitedThreadsSheet': { WaitedThreadsSheet: 'WaitedThreadsSheet' },
+      // These rows are threads, not chats, so they count no started threads.
+      './StartedCounts': {
+        StartedSplit: 'StartedSplit',
+        useStartedCounts: () => ({ working: 0, waiting: 0, needsYou: 0 }),
+      },
+      '@ramu/shared/chat/startedThreads': { startedSplit: () => [] },
       '@ramu/shared/chat/threadLifecycle': load('../../../packages/shared/src/chat/threadLifecycle.ts', os, {
         './goalHold': goalHold,
       }),

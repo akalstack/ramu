@@ -557,7 +557,10 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
           previous: e.previous,
           held: true,
         })
-    } else if (e.kind === 'settings')
+    } else if (e.kind === 'settings' && e.handoffInfo?.cause === 'continued')
+      // The thread's session started over instead of compacting again: one line, as a compaction reads.
+      items.push({ kind: 'note', id, icon: 'compaction', ...noteTitle('Continued in a fresh session') })
+    else if (e.kind === 'settings')
       items.push({
         kind: 'note',
         id,

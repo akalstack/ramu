@@ -26,7 +26,7 @@ import { SessionChangesButton } from '../../../Changes'
 import { SessionCheckpointButton } from '../../../chat/SessionCheckpoint'
 import { setToolCallDisplay, useToolCallDisplay } from '../../../chat/toolCallDisplay'
 import { setAllRamuMessages, useAllRamuMessages } from '../../../chat/ramuMessagesDisplay'
-import { ThreadFollowersChip, ThreadOriginChip } from './StartedThreads'
+import { StartedThreadCounts, ThreadFollowersChip, ThreadOriginChip } from './StartedThreads'
 import { ThreadCostLine } from '../../../settings/Usage'
 import type { ThreadCost } from '@ramu/shared/usageCost'
 import { useReportBackMenu } from '../../../workspace/stopReporting'
@@ -246,6 +246,7 @@ export function AgentHeader({
       {!chat && <SessionCheckpointButton sessionId={sessionId} />}
       <ThreadOriginChip taskId={taskId} />
       <ThreadFollowersChip taskId={taskId} />
+      <StartedThreadCounts taskId={taskId} />
       <span className="grow flex-1 min-w-0 text-left" />
       {!compact && <ThreadCostLine cost={cost} />}
       {pendingQuestionCount > 0 && (

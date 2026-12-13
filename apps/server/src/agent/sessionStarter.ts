@@ -71,6 +71,8 @@ export interface SessionStarterHost
   shutdown(): AgentService['shutdown']
   toolConnection(): AgentService['toolConnection']
   setupOmissions(): AgentService['setupOmissions']
+  /** Moves a main thread that has compacted many times to a fresh provider session before its next turn. */
+  continueFreshIfDue(id: string): Promise<void>
   rulesInstructions(): AgentService['rulesInstructions']
   turnNote(): AgentService['turnNote']
   preferences(): import('@ramu/shared/types').AppPreferences | undefined
@@ -252,6 +254,7 @@ export class SessionStarter {
     if (await this.host.switchBeforeSend(id)) {
       await this.host.finalizing.get(id)
     }
+    await this.host.continueFreshIfDue(id)
     await this.host.refreshProviderTools(id)
     s = this.host.get(id)
     // A person continuing a thread Ramu restored after a restart gets the same report as an automatic resume.
