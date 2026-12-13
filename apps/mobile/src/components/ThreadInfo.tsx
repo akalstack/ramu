@@ -2,6 +2,9 @@ import {
   Archive,
   ArrowRight,
   CalendarClock,
+  ChevronDown,
+  ChevronRight,
+  CircleCheck,
   FileDiff,
   Folder,
   GitBranch,
@@ -32,13 +35,15 @@ import { ordinal } from '@ramu/shared/i18n'
 import { FINISH_LINE_LABEL } from '@ramu/shared/ship'
 import { threadStatus } from '@ramu/shared/chat/threadStatus'
 import { reportsBackTo } from '@ramu/shared/workspace/followTargets'
+import { isConversation } from '@ramu/shared/chat/conversations'
+import { startedThreads } from '@ramu/shared/chat/startedThreads'
 import type { ShipProjectStatus } from '@ramu/shared/types/ship'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useChatCommands } from './ChatActions'
 import { useStore } from '../runtime/store'
 import { chatHasChanges, chatJourney, chatLifecycle } from '../runtime/threadJourney'
 import { providerNames, STANDALONE, type Chat } from '../runtime/types'
-import { font, space } from '../theme'
+import { control, font, space, useTheme } from '../theme'
 import { LifecycleChip, LIFECYCLE_TONE } from './LifecycleChip'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { ThreadJourneySteps } from './ThreadJourney'
@@ -85,6 +90,8 @@ export function ThreadInfoSheet({
 }) {
   const say = useSay()
   const store = useStore()
+  // A chat (in the app or a chat app's) reads as a chat here, not a thread: its title, its id and no project row.
+  const conversation = isConversation(chat)
   const status = threadStatus(chat, false, chat.goal && { ...chat.goal, verifying: !!chat.goal.claim })
   const model = store.catalogs[chat.computerId]
     ?.flatMap((catalog) => catalog.models)
@@ -153,7 +160,7 @@ export function ThreadInfoSheet({
     <SheetOption key={label} icon={icon} title={value} help={label} onPress={onPress} />
   )
   return (
-    <Sheet open={open} onClose={onClose} title={say('Thread details')}>
+    <Sheet open={open} onClose={onClose} title={conversation ? say('Chat details') : say('Thread details')}>
       <View style={{ paddingHorizontal: space.l + 4, paddingTop: space.s, gap: space.xs }}>
         <T weight="600" selectable>
           {chat.title}
@@ -210,11 +217,14 @@ export function ThreadInfoSheet({
           />
         </SheetGroup>
       ) : null}
+      <StartedThreadsGroup chat={chat} onThread={onThread && ((taskId) => then(() => onThread(taskId))!())} />
       <SheetGroup>
         {row(Server, `${host.name} · ${host.status}`, say('Host'))}
-        {chat.projectId !== STANDALONE && project
-          ? row(Folder, identity ? `${project} · ${identity}` : project, say('Project'))
-          : row(Folder, say('Standalone'), say('Project'))}
+        {conversation
+          ? null
+          : chat.projectId !== STANDALONE && project
+            ? row(Folder, identity ? `${project} · ${identity}` : project, say('Project'))
+            : row(Folder, say('Standalone'), say('Project'))}
         {chat.projectId !== STANDALONE && branch
           ? row(GitBranch, branch, worktree ? say('Branch, in its own worktree') : say('Branch'))
           : null}
@@ -248,7 +258,7 @@ export function ThreadInfoSheet({
           ),
         )}
         {row(CalendarClock, when(chat.createdAt), say('Created'))}
-        {row(IdCard, chat.taskId, say('Thread ID'), () => void copyText(chat.taskId))}
+        {row(IdCard, chat.taskId, conversation ? say('Chat ID') : say('Thread ID'), () => void copyText(chat.taskId))}
       </SheetGroup>
       {/* Where its reports go is read here, so taking it over as the person's own sits beside it. */}
       {reportsTo.length && !viewOnly ? (
@@ -296,6 +306,63 @@ function useThreadCost(chat: Chat, open: boolean): ThreadCost | null {
     }
   }, [open, online, chat.computerId, chat.sessionId])
   return cost
+}
+
+/**
+ * The threads this one started on its host that are not archived, each with its project and the same chip its own
+ * screen shows, opening it on tap: at work first, then asking you, waiting their turn or stopped; those done fold under
+ * Done (n). Read from the thread list the phone already keeps live, so rows update in place as each thread moves on.
+ */
+function StartedThreadsGroup({ chat, onThread }: { chat: Chat; onThread?: (taskId: string) => void }) {
+  const say = useSay()
+  const store = useStore()
+  const { c } = useTheme()
+  const [showDone, setShowDone] = useState(false)
+  const { open, done } = useMemo(
+    () =>
+      startedThreads(
+        chat.taskId,
+        store.chats.filter((other) => other.computerId === chat.computerId),
+        (other) => (other.goal ? { ...other.goal, verifying: !!other.goal.claim } : other.goalState),
+      ),
+    [store.chats, chat.computerId, chat.taskId],
+  )
+  if (!open.length && !done.length) return null
+  const projectOf = (other: Chat) =>
+    other.projectId === STANDALONE
+      ? undefined
+      : store.projects.find((entry) => entry.computerId === other.computerId && entry.id === other.projectId)?.name
+  const threadRow = (other: Chat) => (
+    <SheetOption
+      key={other.id}
+      icon={GitFork}
+      title={other.title}
+      help={projectOf(other)}
+      trailing={<LifecycleChip chat={other} />}
+      onPress={onThread ? () => onThread(other.taskId) : undefined}
+    />
+  )
+  return (
+    <SheetGroup title={say('Threads')}>
+      {open.map((entry) => threadRow(entry.task))}
+      {done.length ? (
+        <SheetOption
+          key="done"
+          icon={CircleCheck}
+          title={say('Done ({0})', { 0: done.length })}
+          trailing={
+            showDone ? (
+              <ChevronDown size={control.icon.default} color={c.text2} />
+            ) : (
+              <ChevronRight size={control.icon.default} color={c.text2} />
+            )
+          }
+          onPress={() => setShowDone((shown) => !shown)}
+        />
+      ) : null}
+      {showDone ? done.map(threadRow) : null}
+    </SheetGroup>
+  )
 }
 
 function useProjectShip(chat: Chat, open: boolean): ShipProjectStatus | null {

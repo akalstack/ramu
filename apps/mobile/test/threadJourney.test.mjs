@@ -77,3 +77,13 @@ test('the details sheet says where reports go and offers Stop reporting back; th
   // Rename and Copy link live in the actions menu only, so the two sheets never offer the same thing.
   assert.doesNotMatch(info, /title=\{say\('Rename'\)\}|title=\{say\('Copy link'\)\}/)
 })
+
+test('a chat’s details sheet reads as a chat and lists the threads it started, done ones folded', () => {
+  const info = readFileSync(new URL('../src/components/ThreadInfo.tsx', import.meta.url), 'utf8')
+  assert.match(info, /conversation \? say\('Chat details'\) : say\('Thread details'\)/)
+  assert.match(info, /conversation \? say\('Chat ID'\) : say\('Thread ID'\)/)
+  // The list reads the same shared rules the desktop's started threads do, from the live thread list, not a new call.
+  assert.match(info, /startedThreads\(\s*chat\.taskId,\s*store\.chats/)
+  assert.match(info, /say\('Done \(\{0\}\)', \{ 0: done\.length \}\)/)
+  assert.match(info, /trailing=\{<LifecycleChip chat=\{other\} \/>\}/)
+})
