@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { AgentEvent, Attachment, QueuedMessage } from '@ramu/shared/types'
-import { splitSteering, submissionEchoes, type PendingSubmission } from '../src/views/agent/lib/pendingSubmission'
+import { placeSubmissions, submissionEchoes, type PendingSubmission } from '../src/views/agent/lib/pendingSubmission'
 const pending: PendingSubmission = {
   id: 'a',
   text: 'Hello',
@@ -58,10 +58,19 @@ it('keeps a failed send on screen until the host shows it got it after all', () 
   expect(visible(failed, [old])).toBe(true)
   expect(visible(failed, [old, { kind: 'user', text: 'Hello' }])).toBe(false)
 })
-it('keeps steers in the transcript and only queued messages in the tray', () => {
-  const steer: QueuedMessage = { id: 's', text: 'Use the other file', mode: 'steer' }
-  const later: QueuedMessage = { id: 'q', text: 'Then run tests', mode: 'queue' }
-  expect(splitSteering([steer, later])).toEqual({ tray: [later], steering: [steer] })
+it('puts every send made while the agent works in the queue tray, send now or when done, and a failed one in the transcript', () => {
+  const steer = { ...pending, id: 's', payload: { ...pending.payload, mode: 'steer' as const } }
+  const failed = { ...pending, id: 'f', state: 'failed' as const }
+  expect(placeSubmissions([pending, steer, failed], true)).toEqual({ tray: [pending, steer], transcript: [failed] })
+  expect(placeSubmissions([pending, steer], false)).toEqual({ tray: [], transcript: [pending, steer] })
+})
+
+it('shows a queued send once after a reconnect: the host queue entry from before reload replaces it', () => {
+  // Reloaded: the send kept from before the restart, and the host's queue now holding it under its own id.
+  const kept = { ...pending, state: 'sent' as const }
+  const host: QueuedMessage = { id: 'host-1', text: 'Hello', mode: 'queue' }
+  const shown = unechoedSubmissions([kept], [old], [host])
+  expect(placeSubmissions(shown, true).tray).toEqual([])
 })
 it('replaces a send that ended in a space, queued or steered, instead of showing it twice', () => {
   const spaced = { ...pending, text: 'Hello ', payload: { ...pending.payload, outgoing: 'Hello ' } }

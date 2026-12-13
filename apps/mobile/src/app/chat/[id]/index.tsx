@@ -1,7 +1,7 @@
 import { StartingBrief, useHostStart } from '../../../components/StartingThread'
 import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
 import { ProjectIcon } from '../../../components/ProjectIcon'
-import { arrivedRow, handOver } from '../../../runtime/sentRow'
+import { handOver } from '../../../runtime/sentRow'
 import { heldBehind, outboxAsQueued, outboxDelivered, visibleText } from '../../../runtime/transcript'
 import { createRowVisibility } from '../../../runtime/rowVisibility'
 import { goBackOrHome, type ThreadArrival } from '../../../runtime/navigation'
@@ -140,8 +140,7 @@ import { BottomFade, Glass, TopFade } from '../../../components/Glass'
 import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../components/Keyboard'
 import { useSendScroll } from '../../../components/sendScroll'
 import { OutboxFooter, outboxDelivering } from '../../../components/Outbox'
-import { SteeringAnswers, SteeringFooter, isSteeringAnswers } from '../../../components/SteeringBubble'
-import { steerGroups } from '@ramu/shared/chat/steerGroups'
+import { QUEUE_HANDOVER_MS, forgetQueued, inQueueTray, queueHandover, queueRows } from '@ramu/shared/chat/queueHandover'
 import { useQueuedEdit } from '../../../components/queuedEdit'
 import { confirmClearGoal } from '../../../components/confirmClearGoal'
 import { QueuedOpening } from '../../../components/QueuedOpening'
@@ -176,16 +175,15 @@ const AWAY_GAP = 80
 const RowSeparator = () => <View style={{ height: space.m + 2 }} />
 
 /** A transcript row, or a message from this phone on its way to the host. */
-/** The rows of messages from the person: sent, on their way, or waiting to steer or open the thread. */
+/** The rows of messages from the person: sent, on their way, or opening the thread. */
 /** How near the end, as a share of the view, still counts as at the end for following new rows. */
 const FOLLOW_END_THRESHOLD = 0.02
 
-const SENT_ROW_KINDS: ReadonlySet<string> = new Set(['user', 'pending', 'steering', 'opening'])
+const SENT_ROW_KINDS: ReadonlySet<string> = new Set(['user', 'pending', 'opening'])
 
 type ListRow =
   | TranscriptItem
   | { kind: 'pending'; id: string; outbox: OutboxItem }
-  | { kind: 'steering'; id: string; message: QueuedMessage }
   | { kind: 'opening'; id: string; message: QueuedMessage }
 
 /**
@@ -330,8 +328,15 @@ function ChatView({
   // The host's row for a message sent from here keeps the key its sending row had (see listRows).
   const aliases = useRef(new Map<string, string>())
   const handedOver = useRef<{ id: string; text: string }[]>([])
-  const steeringShown = useRef<QueuedMessage[]>([])
-  const steerParts = useRef(new Map<string, QueuedMessage[]>())
+  // The queue tray's rows, holding one the host let go of until its message is in the transcript (see queueRows).
+  const queueTray = useRef(queueHandover())
+  const queueHeld = useRef(false)
+  const [, redrawQueue] = useState(0)
+  useEffect(() => {
+    if (!queueHeld.current) return
+    const timer = setTimeout(() => redrawQueue((count) => count + 1), QUEUE_HANDOVER_MS)
+    return () => clearTimeout(timer)
+  })
   // The keys the list showed last render, so a row that replaces others can keep one of their keys.
   const shownKeys = useRef<string[]>([])
   // When a message from here last reached the host, by this phone's clock, and whether one was still on its way.
@@ -1010,15 +1015,12 @@ function ChatView({
     const key = rowKey(item)
     const fresh = !seen.current.has(key)
     seen.current.add(key)
-    if (item.kind === 'steering' && isSteeringAnswers(item.message))
-      return <SteeringAnswers chatId={chat!.id} message={item.message} />
     if (item.kind === 'opening') return <QueuedOpening message={item.message} />
-    // A steer and a message still on the phone are drawn as the sent message they become: the same row, the same
+    // A message still on the phone is drawn as the sent message it becomes: the same row, the same
     // bubble (its native Markdown view included) and a footer line of the same height, given only the words that say
     // where the message is. When the host's copy takes the row's key, React keeps every view, so the text is not drawn
     // again a beat later and the bottom of the row does not move.
     const pending = item.kind === 'pending' ? item.outbox : undefined
-    const steer = item.kind === 'steering' ? item.message : undefined
     const message: TranscriptItem = pending
       ? {
           kind: 'user',
@@ -1027,9 +1029,7 @@ function ChatView({
           at: pending.createdAt,
           attachments: pending.files,
         }
-      : steer
-        ? { kind: 'user', id: item.id, text: visibleText(steer.text), at: 0, attachments: steer.attachments }
-        : (item as TranscriptItem)
+      : (item as TranscriptItem)
     const date = pending ? (item.id === pendingDate?.id ? pendingDate.date : undefined) : itemMeta.get(item.id)?.date
     const row = (
       <TranscriptListRow
@@ -1056,17 +1056,6 @@ function ChatView({
         userFooter={
           pending ? (
             <OutboxFooter item={pending} computer={computer?.name ?? 'the host'} onEdit={editPending} />
-          ) : steer ? (
-            <SteeringFooter
-              chatId={chat!.id}
-              message={steer}
-              parts={steerParts.current.get(steer.id)}
-              readOnly={viewOnly || offline}
-              editing={queuedEdit.edit?.id === steer.id}
-              // Of several waiting as one, the latest opens: held, it leaves the others as they are.
-              onEdit={() => queuedEdit.open(steerParts.current.get(steer.id)?.at(-1) ?? steer)}
-              step={chat!.step}
-            />
           ) : undefined
         }
         visibility={rowVisibility}
@@ -1244,13 +1233,13 @@ function ChatView({
     newest?.kind === 'user' &&
     (Date.now() - newest.at < STARTING_GRACE_MS || Date.now() - handedAt.current < STARTING_GRACE_MS)
   const going = pending.filter((item) => outboxDelivering(item, !offline, viewOnly, !!heldBehind(shown.outbox, item)))
-  // A message queued while the agent works belongs in the queue tray from the moment it is sent, as the host's copy will
-  // be, rather than at the end of the transcript and then jumping into the tray.
+  // A message sent while the agent works, to send now or when done, belongs in the queue tray from the moment it is sent,
+  // as the host's copy will be, rather than at the end of the transcript and then jumping into the tray.
   const queueing = running
     ? pending.filter(
         (item) =>
           item.kind === 'message' &&
-          item.mode === 'queue' &&
+          (item.mode === 'queue' || item.mode === 'steer') &&
           (!item.state || item.state === 'waiting' || item.state === 'sending' || item.state === 'accepted'),
       )
     : []
@@ -1270,17 +1259,23 @@ function ChatView({
   // A message on its way is a row of the list, not a footer: the list follows it in like any row,
   // and when the host's copy arrives that row keeps the same key. The list then sees one row whose size it already
   // knows, instead of a bubble removed from the footer and a new row it must measure, which moved the chat up and down.
-  // Several steers in a row from one sender wait as one row, as the host sends them as one message.
-  const steerShown = steerGroups((chat.queue ?? []).filter((message) => message.mode === 'steer'))
-  const steering = steerShown.map((group) => group.message)
-  steerParts.current = new Map(steerShown.map((group) => [group.message.id, group.parts]))
-  const steers = steering.map((message) => ({ id: message.id, text: visibleText(message.text) }))
+  // Every message waiting for the agent, steers included, sits in the tray above the message box until the agent takes
+  // it, then moves into the transcript at its real place in one step: nothing in the conversation moves while it waits.
+  const tray = queueRows(
+    queueTray.current,
+    (chat.queue ?? []).filter(inQueueTray),
+    pageRows.flatMap((row) =>
+      row.kind === 'user' ? [{ text: row.text, ...(row.steered ? { steered: true } : {}) }] : [],
+    ),
+    Date.now(),
+    visibleText,
+  )
+  queueHeld.current = tray.waiting
   // A row already on screen keeps its key: renaming it would lose its measured height and move the text.
   const drawn = new Set(shownKeys.current)
   const taken = (id: string) => aliases.current.has(id) || drawn.has(id)
   const handover = handOver(
     handedOver.current.filter((sent) => !pending.some((item) => item.id === sent.id)),
-    steers,
     (chat.queue ?? []).map((message) => visibleText(message.text)),
     pageRows,
     taken,
@@ -1298,16 +1293,6 @@ function ChatView({
     const replaced = at > 0 || before === null ? shownKeys.current[at] : undefined
     if (replaced && !keysNow.has(replaced) && !replaced.startsWith('pending:')) aliases.current.set(row.id, replaced)
   })
-  // Steers wait after the latest tool call, as on the desktop. Once the turn takes one, its sent message keeps the
-  // steer's key (the one it was sent with, when it was sent from here), so the row stays put instead of being removed
-  // and measured again.
-  for (const sent of steeringShown.current)
-    if (!steering.some((message) => message.id === sent.id)) {
-      const arrived = arrivedRow(visibleText(sent.text), [], pageRows, taken)
-      const steer = `steering:${sent.id}`
-      if (arrived) aliases.current.set(arrived, aliases.current.get(steer) ?? steer)
-    }
-  steeringShown.current = steering
   // A new thread whose first message waits on another thread in the same checkout still reads as started.
   const opening = pageRows.some((row) => row.kind === 'user')
     ? []
@@ -1315,11 +1300,10 @@ function ChatView({
   // The rows on their way are built anew on every render; the same list while none of them changed keeps the list from
   // taking each store update (another thread streaming) as new data and drawing those rows again.
   const listRows: ListRow[] =
-    inTranscript.length || steering.length || opening.length
+    inTranscript.length || opening.length
       ? shareRows(shownRows.current, [
           ...pageRows,
           ...opening.map((message) => ({ kind: 'opening' as const, id: `opening:${message.id}`, message })),
-          ...steering.map((message) => ({ kind: 'steering' as const, id: `steering:${message.id}`, message })),
           ...inTranscript.map((outbox) => ({ kind: 'pending' as const, id: `pending:${outbox.id}`, outbox })),
         ])
       : pageRows
@@ -2049,7 +2033,7 @@ function ChatView({
                       // A tool or thought that becomes a group keeps its key; one type for all three keeps it in its place instead of
                       // moving it to another recycled container, which flashed the row as the group formed.
                       getItemType={(item) =>
-                        item.kind === 'pending' || item.kind === 'steering'
+                        item.kind === 'pending'
                           ? 'user'
                           : item.kind === 'tool' || item.kind === 'tools' || item.kind === 'thinking'
                             ? 'work'
@@ -2385,10 +2369,7 @@ function ChatView({
                         onStop={() => store.stop(chat.id)}
                         // The goal is pinned under the header instead of sitting in the message box's tray.
                         goal={null}
-                        queue={[
-                          ...(chat.queue ?? []).filter((message) => message.mode !== 'steer'),
-                          ...queueing.map(outboxAsQueued),
-                        ]}
+                        queue={[...tray.rows, ...queueing.map(outboxAsQueued)]}
                         queuePaused={chat.queuePaused}
                         onResumeQueue={
                           chat.sessionId
@@ -2402,7 +2383,11 @@ function ChatView({
                         onToggleGoal={() => store.toggleGoal(chat.id)}
                         onClearGoal={() => confirmClearGoal(tr, () => store.clearGoal(chat.id))}
                         onVerifyGoal={chat.sessionId ? (command) => store.setGoalVerify(chat.id, command) : undefined}
-                        onRemoveQueued={(q) => (onPhone(q) ? store.cancelOutbox(q) : store.removeQueued(chat.id, q))}
+                        onRemoveQueued={(q) => {
+                          if (onPhone(q)) return store.cancelOutbox(q)
+                          forgetQueued(queueTray.current, q)
+                          store.removeQueued(chat.id, q)
+                        }}
                         // One still on its way to the host can only be acted on there once it has arrived.
                         onSendQueuedNow={offline ? undefined : (q) => !onPhone(q) && store.sendQueuedNow(chat.id, q)}
                         onSteerQueued={offline ? undefined : (q) => !onPhone(q) && store.steerQueued(chat.id, q)}

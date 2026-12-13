@@ -4,7 +4,7 @@ export { GHOST_TEXT_BUTTON_CLASS, GHOST_ICON_BUTTON_CLASS as ICON_BUTTON_CLASS }
 
 /** A row in the queued-messages list. */
 export const QUEUED_MESSAGE_CLASS =
-  'queued-message [&_>_span]:flex-1 [&_>_span]:min-w-0 [&_>_span]:whitespace-pre-wrap [&_>_span]:[overflow-wrap:anywhere] [&_button]:flex-none [&_.queued-text]:flex-1 [&_.queued-text]:min-w-0 [&_.queued-text]:whitespace-nowrap [&_.queued-text]:overflow-hidden [&_.queued-text]:text-ellipsis [&_.queued-text]:text-foreground flex items-center text-control gap-2 min-h-8'
+  'queued-message [&_>_span]:flex-1 [&_>_span]:min-w-0 [&_>_span]:whitespace-pre-wrap [&_>_span]:[overflow-wrap:anywhere] [&_button]:flex-none [&_.queued-text]:flex-1 [&_.queued-text]:min-w-0 [&_.queued-text]:whitespace-nowrap [&_.queued-text]:overflow-hidden [&_.queued-text]:text-ellipsis [&_.queued-text]:text-foreground [&_.queued-mode]:flex-none [&_.queued-mode]:whitespace-nowrap [&_.queued-mode]:text-caption [&_.queued-mode]:text-muted-foreground flex items-center text-control gap-2 min-h-8'
 
 /** The "Working" status line. */
 export const WORKING_CLASS =
