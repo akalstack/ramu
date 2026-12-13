@@ -536,7 +536,7 @@ it('titles a row bright while it is not done and dim once it ended, whatever is 
   expect(titleClass({ ...task, executionState: 'stopped' } as Task)).toContain('text-(--text-2)')
 })
 
-it('names the threads a row waits on, as work under way, and stops once they ended', () => {
+it('names the threads a row waits on, as plain words of work under way, and stops once they ended', () => {
   const waiting: Task = {
     ...task,
     executionState: 'idle',
@@ -546,6 +546,10 @@ it('names the threads a row waits on, as work under way, and stops once they end
   const draw = (own: Task, inChats = true) => renderToStaticMarkup(TaskRow({ task: own, wide: true, inChats }))
   const one = draw({ ...waiting, waitingOn: [{ threadId: 'a', title: 'Plugins index', state: 'working' }] })
   expect(one).toMatch(/task-waits[^"]*text-\(--run\)[^>]*>.*Waiting on Plugins index</)
+  // The whole row opens the thread, so the words are no button or hover target of their own.
+  expect(one).toMatch(/<span class="task-state-word[^"]*task-waits[^>]*>Waiting on Plugins index<\/span>/)
+  expect(one).not.toMatch(/<button[^>]*task-waits/)
+  expect(one).not.toContain('Show the threads it waits on')
   expect(one).not.toContain('Started two threads.')
   expect(one).not.toContain('Waiting on another thread')
   const many = draw({
@@ -556,6 +560,7 @@ it('names the threads a row waits on, as work under way, and stops once they end
     ],
   })
   expect(many).toMatch(/task-waits[^"]*text-\(--run\)[^>]*>.*2 threads working</)
+  expect(many).not.toMatch(/<button[^>]*task-waits/)
   // Every waited thread ended without reporting yet: the row no longer says it waits.
   const over = draw({
     ...waiting,

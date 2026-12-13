@@ -27,16 +27,6 @@ export function waitedThreadState(lifecycle: ThreadLifecycle): WaitedThreadState
   return 'finished'
 }
 
-/** Each state's word in the list of waited threads; English catalog keys. */
-export const WAITED_STATE_LABELS: Record<WaitedThreadState, string> = {
-  working: 'Working',
-  waiting: 'Waiting',
-  'needs-you': 'Needs you',
-  failed: 'Failed',
-  stopped: 'Stopped',
-  finished: 'Finished',
-}
-
 /** How long a waited thread's title runs on a row before it is cut, so the latest message after it still shows. */
 export const WAITED_TITLE_CHARS = 32
 

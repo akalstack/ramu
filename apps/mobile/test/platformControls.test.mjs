@@ -2495,9 +2495,11 @@ for (const os of ['ios', 'android']) {
       false,
     )
 
-    props = { ...props, accountId: 'personal' }
-    assert.equal(readings().length, 0, 'a different login never borrows work readings')
-    props = { ...props, accountId: undefined, hosts: ['b'] }
+    // Opened for another login, every plan still shows; none is marked as the one it was opened for.
+    props = { ...props, chosen: { provider: 'claude-code', accountId: 'personal' } }
+    assert.equal(readings()[0].usedPercent, 43, 'every plan stays listed, not only the chosen one')
+    assert.equal(logins(render())[0].props.row.chosen, false, 'a login it was not opened for is never marked')
+    props = { ...props, chosen: undefined, hosts: ['b'] }
     render()
     assert.equal(listeners.has('a'), false)
     assert.equal(readings().length, 0)
@@ -7695,6 +7697,7 @@ for (const os of ['ios', 'android']) {
       offline: 'Offline',
     }
     let hosts = []
+    let split = []
     const { ChatRow } = load('components/ChatRow.tsx', os, {
       react: { memo: (component) => component, useState: () => [false, () => {}] },
       'expo-router': {
@@ -7731,13 +7734,12 @@ for (const os of ['ios', 'android']) {
       './SwipeRow': { SwipeRow: 'SwipeRow' },
       './ui': { Row: 'Row', T: 'T', Divider: 'Divider', Pill: 'Pill', paletteTone: (tone) => tone },
       './StatusGlyph': { StatusGlyph: 'StatusGlyph' },
-      './WaitedThreadsSheet': { WaitedThreadsSheet: 'WaitedThreadsSheet' },
-      // These rows are threads, not chats, so they count no started threads.
+      // Most of these rows are threads, not chats, so they count no started threads.
       './StartedCounts': {
         StartedSplit: 'StartedSplit',
         useStartedCounts: () => ({ working: 0, waiting: 0, needsYou: 0 }),
       },
-      '@ramu/shared/chat/startedThreads': { startedSplit: () => [] },
+      '@ramu/shared/chat/startedThreads': { startedSplit: () => split },
       '@ramu/shared/chat/threadLifecycle': load('../../../packages/shared/src/chat/threadLifecycle.ts', os, {
         './goalHold': goalHold,
       }),
@@ -7938,8 +7940,21 @@ for (const os of ['ios', 'android']) {
     // Messages waiting to reach the host are counted on the row, marked when one may not have arrived.
     tree = ChatRow({ chat: placed, queued: { count: 2, attention: true } })
     assert.ok(nodes(tree).some((node) => node.props?.tone === 'need' && node.props.children === '2'))
-    // Waiting on threads it started, the row names them or counts them as work under way, with the waiting mark; a tap
-    // on the words lists them. One that needs the person or failed takes the row in that tone.
+    // A chat's counts of the threads it started are plain words in its row, read with the row: the whole row opens the
+    // chat, so the counts have no press, pressed state or button of their own.
+    const pressable = (node) => node !== find(tree, 'Row') && (node.props?.onPress || node.props?.accessibilityRole)
+    split = [
+      { kind: 'working', text: '{0} working', values: { 0: 2 } },
+      { kind: 'needs-you', text: '{0} needs you', values: { 0: 1 } },
+    ]
+    tree = ChatRow({ chat: { ...placed, inputSummary: undefined, projectId: 'no-project', channel: 'app' } })
+    const counts = nodes(tree).find((node) => node.type === 'StartedSplit')
+    assert.ok(counts)
+    assert.ok(!pressable(counts))
+    assert.match(find(tree, 'Row').props.accessibilityLabel, /2 working · 1 needs you/)
+    split = []
+    // Waiting on threads it started, the row names them or counts them as work under way, with the waiting mark, as
+    // plain words: the row opens the thread. One that needs the person or failed takes the row in that tone.
     const waiting = {
       ...placed,
       inputSummary: undefined,
@@ -7953,10 +7968,9 @@ for (const os of ['ios', 'android']) {
       inChats: true,
     })
     assert.equal(waitWords('Waiting on Plugins index')?.props.tone, 'accent')
-    assert.equal(typeof waitWords('Waiting on Plugins index')?.props.onPress, 'function')
+    assert.ok(!pressable(waitWords('Waiting on Plugins index')))
     assert.ok(!says('Started two threads.') && !says('Waiting on another thread'))
     assert.deepEqual([glyph().status, glyph().waiting, glyph().held], ['idle', true, true])
-    assert.ok(nodes(tree).some((node) => node.type === 'WaitedThreadsSheet'))
     tree = ChatRow({
       chat: {
         ...waiting,
@@ -7968,6 +7982,8 @@ for (const os of ['ios', 'android']) {
       inChats: true,
     })
     assert.equal(waitWords('2 threads working')?.props.tone, 'accent')
+    assert.ok(!pressable(waitWords('2 threads working')))
+    assert.match(find(tree, 'Row').props.accessibilityLabel, /2 threads working/)
     // Every thread it waited on ended without reporting yet: the row no longer says it waits.
     tree = ChatRow({
       chat: {
@@ -7980,7 +7996,6 @@ for (const os of ['ios', 'android']) {
       inChats: true,
     })
     assert.ok(!says('2 threads working') && !says('Waiting on another thread'))
-    assert.ok(!nodes(tree).some((node) => node.type === 'WaitedThreadsSheet'))
     tree = ChatRow({
       chat: {
         ...waiting,
@@ -7996,10 +8011,9 @@ for (const os of ['ios', 'android']) {
     tree = ChatRow({ chat: { ...waiting, waitingOn: [{ threadId: 'x', title: 'Tests', state: 'failed' }] } })
     assert.equal(waitWords('Tests failed')?.props.tone, 'bad')
     assert.equal(glyph().status, 'failed')
-    // A host that sends no list keeps the plain words, with nothing to tap.
+    // A host that sends no list keeps the plain words.
     tree = ChatRow({ chat: waiting, inChats: true })
     assert.ok(says('Waiting on another thread'))
-    assert.ok(!nodes(tree).some((node) => node.type === 'WaitedThreadsSheet'))
   })
 }
 
@@ -11668,6 +11682,31 @@ test('plan usage lists each login once with its windows, and its eye toggle hide
     ['API key 2', 'Main login'],
     'hidden, each login keeps only its place, never its email',
   )
+  // Opened for a thread on the other login, every login still shows, that one first and marked Selected.
+  shown = true
+  tree = hooks.render(() =>
+    withPlanLimits(
+      PlanUsageSheet({
+        hosts: ['host'],
+        open: true,
+        onClose() {},
+        chosen: { provider: 'claude-code', accountId: 'default' },
+      }),
+    ),
+  )
+  assert.deepEqual(
+    logins(tree).map((card) => [card.props.title, card.props.row.chosen, card.props.row.inUse]),
+    [
+      ['Main login', true, false],
+      ['me@work.com · API key', false, true],
+    ],
+  )
+  const marks = (card) =>
+    nodes(card.type(card.props))
+      .filter((node) => node.type === 'Pill')
+      .map((node) => node.props.children)
+  assert.deepEqual(marks(logins(tree)[0]), ['Selected'])
+  assert.deepEqual(marks(logins(tree)[1]), ['In use'])
   hooks.dispose()
 })
 
@@ -16160,4 +16199,41 @@ test('a list divider ends as far in as it starts, unless its row says where its 
   assert.deepEqual(margins(ui.iconRowDivider(16)), [16 + 16 + 12, 16])
   assert.deepEqual(margins(ui.iconRowDivider(18, 12, 8)), [12 + 18 + 8, 12])
   assert.deepEqual(margins(ui.GROUP_ROW_DIVIDER), [14 + 32 + 12, 14])
+})
+
+test('the Chats heading says Syncing… before its +, keeping its place while the list is not read again', () => {
+  const { ChatsHead, SyncingWord } = load('components/ChatsSection.tsx', 'ios', {
+    react: { ...require('react'), useState: () => [false, () => {}], useCallback: (callback) => callback },
+    '../runtime/store': { useStore: () => ({ setDraft() {}, invoke: async () => {} }) },
+    './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
+  })
+  const head = (syncing) => ChatsHead({ host: 'a', folded: false, attention: null, syncing }).props.children
+  const indicator = (children) => {
+    const at = children.findIndex((child) => child?.type === SyncingWord)
+    return at < 0 ? null : { at, props: children[at].props }
+  }
+  const plus = (children) => children.findIndex((child) => child?.type === 'IconButton')
+  // Leading the list, the heading says it syncs just before its +.
+  let children = head(true)
+  assert.equal(indicator(children).props.on, true)
+  assert.equal(indicator(children).at, plus(children) - 1)
+  // Not syncing, the word keeps its place, invisible and unread, so the heading never shifts.
+  children = head(false)
+  assert.equal(indicator(children).props.on, false)
+  const off = SyncingWord({ on: false })
+  assert.equal(off.props.style.opacity, 0)
+  assert.equal(off.props.accessibilityElementsHidden, true)
+  assert.equal(off.props.importantForAccessibility, 'no-hide-descendants')
+  const on = SyncingWord({ on: true })
+  assert.equal(on.props.style.opacity, 1)
+  assert.equal(on.props.accessibilityLabel, 'Catching up on threads…')
+  // Another heading leads the list: this one carries no sync word at all.
+  assert.equal(indicator(head(undefined)), null)
+})
+
+test('Work → Threads says it syncs on the Chats heading, not on the Threads label below it', () => {
+  const source = readFileSync(new URL('../src/components/WorkThreads.tsx', import.meta.url), 'utf8')
+  // The first heading is the Chats one when chats lead the list, else the first section's label.
+  assert.match(source, /rows\.find\(\(row\) => row\.kind === 'label' \|\| row\.kind === 'chats-head'\)\?\.key/)
+  assert.match(source, /syncing=\{row\.key === firstLabel \? !!refreshing : undefined\}/)
 })

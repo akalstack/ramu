@@ -32,11 +32,9 @@ import { THREAD_COST_HIDDEN, THREAD_COST_KEY, threadCostShown } from '@ramu/shar
 import { useScopedChoice } from '../../runtime/useScopedChoice'
 import { ScopedChoiceRow } from '../../components/ScopedChoiceRow'
 import { ago, useT, useSay } from '../../i18n'
-import { useAccountLogins } from '../../runtime/useAccountLogins'
 import { Screen, useScrolledUnderBar } from '../../components/Screen'
 import { SettingScroll } from '../../components/SettingHighlight'
-import { PlanUsageReading, PlanUsageSummary } from '../../components/PlanUsage'
-import { useAccountLabel } from '../../runtime/accountNames'
+import { PlanLimits } from '../../components/PlanUsage'
 import { ShowAccountNamesRow } from '../../components/AccountNamesToggle'
 import { Card, ConnectionDot, Divider, InsetGroup, Row, SectionLabel, T, iconRowDivider } from '../../components/ui'
 import { GroupRow } from '../../components/ListRow'
@@ -484,33 +482,13 @@ function About() {
   )
 }
 
+/** Every plan signed in on this host, in the same list as Usage and the usage sheets. */
 function Usage({ computer }: { computer: string }) {
-  const { usage } = useStore()
   const say = useSay()
-  const readings = usage[computer] ?? []
-  const logins = useAccountLogins([computer], readings.length > 0)[computer]
-  const label = useAccountLabel(computer, 'usage')
   return (
     <>
       <SectionLabel>{say('Plan usage')}</SectionLabel>
-      <PlanUsageSummary hostIds={[computer]} />
-      <Card style={{ marginHorizontal: space.l }}>
-        {readings.length ? (
-          readings.map((r, i) => (
-            <View key={`${r.provider}:${r.accountId ?? 'default'}:${r.window}:${r.scope ?? ''}`}>
-              {i ? <Divider inset={space.m} /> : null}
-              <PlanUsageReading
-                reading={r}
-                account={label(r.provider, r.accountId, logins?.[r.provider]?.[r.accountId ?? 'default']) ?? undefined}
-              />
-            </View>
-          ))
-        ) : (
-          <T size={font.control} tone="text2" style={{ padding: space.m }}>
-            {say('Unavailable — this computer has not reported usage.')}
-          </T>
-        )}
-      </Card>
+      <PlanLimits hosts={[computer]} active />
     </>
   )
 }

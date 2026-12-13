@@ -105,3 +105,26 @@ it('keeps each login’s place or the name the person gave it once its eye toggl
   expect(html).not.toContain('x.io')
   state.reveal = true
 })
+
+it('lists every login with the one chosen in Usage first and marked, rather than only that one', () => {
+  const draw = (chosen: { provider: 'claude-code' | 'codex'; accountId: string | null } | null) =>
+    renderToStaticMarkup(createElement(() => createElement(PlanLimitList, { limits: usePlanLimits(true), chosen })))
+  const order = (html: string) => [html.indexOf('>Team<'), html.indexOf('>me@x.io<')]
+  // Nothing chosen: the login in use leads, nothing says Selected.
+  let html = draw(null)
+  expect(order(html)[1]).toBeLessThan(order(html)[0]!)
+  expect(html).not.toContain('Selected')
+  // A login chosen by its email across hosts leads and is marked; the other still shows.
+  html = draw({ provider: 'claude-code', accountId: '@team@x.io' })
+  expect(order(html)[0]).toBeLessThan(order(html)[1]!)
+  expect(html.match(/Selected/g)).toHaveLength(1)
+  expect(html).toContain('2 logins · 1 with room')
+  // The provider as a whole: its section says so, and no login is singled out.
+  html = draw({ provider: 'claude-code', accountId: null })
+  expect(html.match(/Selected/g)).toHaveLength(1)
+  expect(order(html)[1]).toBeLessThan(order(html)[0]!)
+  // Another provider with no plan here leaves every plan listed, unmarked.
+  html = draw({ provider: 'codex', accountId: null })
+  expect(html).toContain('>Team<')
+  expect(html).not.toContain('Selected')
+})

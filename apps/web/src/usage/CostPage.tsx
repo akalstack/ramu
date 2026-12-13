@@ -179,10 +179,6 @@ export function CostPage({ usage, onClose }: { usage: CostView; onClose?: () => 
     return known ? modelLabel(known).name : modelTitle(model)
   }
   const hostChoices = read?.reports ?? []
-  // One provider chosen in the list shows only its own plan limits.
-  const shownLimits = filter.provider
-    ? { ...limits, sections: limits.sections.filter((section) => section.provider === filter.provider) }
-    : limits
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {/* Which view is a header control, so either one is a click away wherever the page is scrolled. */}
@@ -227,7 +223,11 @@ export function CostPage({ usage, onClose }: { usage: CostView; onClose?: () => 
           {view.tab === 'limits' ? (
             <section aria-label={t('Plan limits')} className="flex flex-col gap-3">
               <h2 className="m-0 text-control font-semibold text-foreground">{t('Plan limits now')}</h2>
-              <PlanLimitList limits={shownLimits} />
+              {/* Every plan, with the provider or login chosen in the list first and marked. */}
+              <PlanLimitList
+                limits={limits}
+                chosen={filter.provider ? { provider: filter.provider, accountId: filter.accountId } : null}
+              />
               <p className="m-0 flex items-center gap-2 text-caption text-muted-foreground">
                 <span className="min-w-0 flex-1">
                   {t('Fallback continues the thread when a usage limit is reached.')}

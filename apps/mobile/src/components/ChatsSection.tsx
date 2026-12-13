@@ -16,6 +16,29 @@ import { SheetGroup, SheetOption } from './SheetOptions'
 import { StatusGlyph } from './StatusGlyph'
 import { IconButton, Row, Sheet, T } from './ui'
 
+/**
+ * "Syncing…" while the list is read again. Off, it keeps its place but is invisible and hidden from screen readers, so
+ * the heading it sits in never shifts when it comes and goes.
+ */
+export function SyncingWord({ on }: { on: boolean }) {
+  const say = useSay()
+  return (
+    <View
+      accessible={on}
+      accessibilityRole="text"
+      accessibilityLabel={on ? say('Catching up on threads…') : undefined}
+      accessibilityLiveRegion="polite"
+      accessibilityElementsHidden={!on}
+      importantForAccessibility={on ? 'yes' : 'no-hide-descendants'}
+      style={{ flexDirection: 'row', alignItems: 'center', opacity: on ? 1 : 0 }}
+    >
+      <T size={font.caption} tone="text2" numberOfLines={1}>
+        {say('Syncing…')}
+      </T>
+    </View>
+  )
+}
+
 /** Whether the Chats section is folded, remembered on this phone. */
 export const CHATS_FOLDED_KEY = 'pref-device:chatsFolded'
 
@@ -90,10 +113,13 @@ export function ChatsHead({
   host,
   folded,
   attention,
+  syncing,
 }: {
   host: string
   folded: boolean
   attention: 'needs-you' | 'running' | null
+  /** Whether the list is being read again, said before "+"; undefined when another heading leads the list. */
+  syncing?: boolean
 }) {
   const { c } = useTheme()
   const say = useSay()
@@ -145,6 +171,7 @@ export function ChatsHead({
           />
         ) : null}
       </Pressable>
+      {syncing === undefined ? null : <SyncingWord on={syncing} />}
       <IconButton icon={Plus} size={32} label={say('New chat')} onPress={() => start(host)} />
       <Sheet open={menu} onClose={() => setMenu(false)} title={say('Chats')}>
         <SheetGroup>
