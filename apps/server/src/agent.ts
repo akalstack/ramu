@@ -781,6 +781,10 @@ export class AgentService {
     return this.parts.goals.updateGoal(...args)
   }
 
+  holdGoalForDelivery(...args: Parameters<GoalManager['holdForDelivery']>) {
+    return this.parts.goals.holdForDelivery(...args)
+  }
+
   controlGoal(...args: Parameters<GoalManager['controlGoal']>) {
     // The user resuming a goal that sits at a usage limit means "try now", also when auto-resume is off.
     if (args[1] === 'resume' && this.parts.providerWaits.providerWait(args[0]))

@@ -196,6 +196,7 @@ beforeEach(async () => {
       return { message: '{"projectIds":[],"reason":""}' }
     }),
     validateSettings: async () => {},
+    holdGoalForDelivery: () => null,
   } as unknown as AgentService
   const invokeOn = (space: Workspace) => async (method: string, args: unknown[]) => {
     if (method === 'tasks.workspaceOptions') return { defaultCheckoutMode: 'current', worktreeUnavailable: null }

@@ -2400,6 +2400,7 @@ With continue (the default), a thread with no project moves into this project wh
               ...(mode ? { mode } : {}),
               by,
             } satisfies DeliverAfterTurn)
+            this.agents.holdGoalForDelivery(main.id)
             return own
               ? {
                   threadId: task.id,
@@ -2415,6 +2416,8 @@ With continue (the default), a thread with no project moves into this project wh
                 }
           }
           const delivered = await this.ship.deliver(task.id, mode, by)
+          // A goal would start another turn on a thread that is landing.
+          if (main && delivered.mode !== 'pr') this.agents.holdGoalForDelivery(main.id)
           // A pull request is the thread's own work to open: its report says so.
           if (delivered.mode === 'pr') this.workspace.setAppState(`${LANDING_REPORT}${task.id}`, null)
           return {

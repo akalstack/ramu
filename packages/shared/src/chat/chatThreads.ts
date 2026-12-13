@@ -20,13 +20,17 @@ export type ChatThreadTask = LifecycleTask &
   Pick<Task, 'id' | 'lastActiveAt' | 'doneAt' | 'goalState' | 'lifecycle'> &
   Partial<Pick<Task, 'turnStartedAt'>>
 
-/** The group a thread lists under: the same reading as its row's status mark, its unfinished goal included. */
-function groupOf(task: ChatThreadTask): ChatThreadGroupKey {
-  return GROUP_ORDER[attentionRank(task, task.goalState)]!
-}
-
 /** The thread's state with what its host observed, such as work it pushed or a pull request that merged. */
 const lifecycleOf = (task: ChatThreadTask) => threadLifecycle(task, task.goalState, task.lifecycle)
+
+/**
+ * The group a thread lists under: the same reading as its row's status mark, its unfinished goal included. One still
+ * queued to start has not run, so it lists with the work under way rather than as finished.
+ */
+function groupOf(task: ChatThreadTask): ChatThreadGroupKey {
+  const rank = attentionRank(task, task.goalState)
+  return rank === 2 && lifecycleOf(task).state === 'queued' ? 'running' : GROUP_ORDER[rank]!
+}
 
 /** The branches work lands on; a push anywhere else still waits to land. */
 const LANDING_BRANCHES = new Set(['main', 'master'])
