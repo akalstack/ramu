@@ -27,11 +27,12 @@ export function PreLandReviewSwitch({ projectId }: { projectId: string }) {
   // An older host has no review to switch.
   if (status.data?.preLandReview === undefined) return null
   return (
+    // In a narrow chat pane it wraps onto its own line and its words wrap before the switch, so it stays in the card.
     <label
-      className="ml-auto flex flex-none items-center gap-1.5 text-caption text-muted-foreground"
+      className="ml-auto flex max-w-full min-w-0 items-center gap-1.5 text-caption text-muted-foreground"
       title={t(PRE_LAND_REVIEW_HELP)}
     >
-      {t(PRE_LAND_REVIEW_TITLE)}
+      <span className="min-w-0">{t(PRE_LAND_REVIEW_TITLE)}</span>
       <Switch
         size="sm"
         aria-label={t(PRE_LAND_REVIEW_TITLE)}

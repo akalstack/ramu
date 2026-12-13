@@ -132,7 +132,7 @@ export function DeliveryCard({
         />
       ) : null}
       {computerId && taskId && (outcome === 'failed' || outcome === 'blocked') ? (
-        <View style={{ flexDirection: 'row', gap: space.s, marginTop: space.xs }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, marginTop: space.xs }}>
           <Button
             size="sm"
             icon={Wrench}
@@ -151,24 +151,28 @@ export function DeliveryCard({
         </View>
       ) : null}
       {computerId && taskId && (outcome === 'running' || failed) ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, marginTop: space.xs }}>
-          {outcome === 'running' && !checks && entries.at(-1)?.step !== 'fixing' ? (
+        // The buttons wrap and the review switch takes a line of its own, so nothing passes the card's edge on a narrow
+        // phone or with large text.
+        <View style={{ gap: space.s, marginTop: space.xs }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s }}>
+            {outcome === 'running' && !checks && entries.at(-1)?.step !== 'fixing' ? (
+              <Button
+                size="sm"
+                kind="secondary"
+                icon={Square}
+                title={say('Stop')}
+                busy={busy}
+                onPress={() => act({ action: 'stop' })}
+              />
+            ) : null}
             <Button
               size="sm"
               kind="secondary"
-              icon={Square}
-              title={say('Stop')}
-              busy={busy}
-              onPress={() => act({ action: 'stop' })}
+              icon={FileDiff}
+              title={say('Preview landing')}
+              onPress={() => setPreviewing(true)}
             />
-          ) : null}
-          <Button
-            size="sm"
-            kind="secondary"
-            icon={FileDiff}
-            title={say('Preview landing')}
-            onPress={() => setPreviewing(true)}
-          />
+          </View>
           {projectId ? <ReviewSwitch hostId={computerId} projectId={projectId} /> : null}
         </View>
       ) : null}
@@ -344,8 +348,8 @@ function ReviewSwitch({ hostId, projectId }: { hostId: string; projectId: string
   }, [hostId, projectId])
   if (on === null) return null
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, marginLeft: 'auto' }}>
-      <T size={font.caption} tone="text2">
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+      <T size={font.caption} tone="text2" style={{ flex: 1, minWidth: 0 }}>
         {say(PRE_LAND_REVIEW_TITLE)}
       </T>
       <Toggle
