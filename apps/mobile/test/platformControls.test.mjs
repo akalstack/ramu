@@ -11705,7 +11705,7 @@ test('plan usage lists each login once with its windows, and its eye toggle hide
       .filter((node) => node.type === 'Pill')
       .map((node) => node.props.children)
   assert.deepEqual(marks(logins(tree)[0]), ['Selected'])
-  assert.deepEqual(marks(logins(tree)[1]), ['In use'])
+  assert.deepEqual(marks(logins(tree)[1]), [])
   hooks.dispose()
 })
 

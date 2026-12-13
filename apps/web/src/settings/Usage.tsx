@@ -351,16 +351,9 @@ function LoginHosts({ where }: { where: LoginRow['where'] }) {
   return (
     <span className="flex min-w-0 flex-col gap-0.5">
       {places.map((place) => (
-        <span
-          key={place.hostId}
-          className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground"
-          title={place.inUse ? t('Threads on {0} use this login', { 0: place.host }) : undefined}
-        >
-          <span
-            aria-hidden
-            className={cn('size-1.5 flex-none rounded-full', place.inUse ? 'bg-brand' : 'bg-foreground/25')}
-          />
-          <span className="truncate">{place.inUse ? t('{0} · in use', { 0: place.host }) : place.host}</span>
+        <span key={place.hostId} className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
+          <span aria-hidden className="size-1.5 flex-none rounded-full bg-foreground/25" />
+          <span className="truncate">{place.host}</span>
         </span>
       ))}
       {hidden.length > 0 && (
@@ -430,14 +423,12 @@ function ProviderLogins({
                 <span className="truncate text-control" title={row.name}>
                   {row.name}
                 </span>
-                {/* The plan and whether this host uses it, as one quiet line rather than a pair of badges. */}
-                {(row.chosen || row.inUse || row.plan) && (
+                {/* The plan and whether it was chosen, as one quiet line rather than a pair of badges. */}
+                {(row.chosen || row.plan) && (
                   <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
                     {row.plan && <span className="truncate">{capitalize(row.plan)}</span>}
-                    {row.plan && (row.chosen || row.inUse) && <span aria-hidden="true">·</span>}
-                    {(row.chosen || row.inUse) && (
-                      <span className="flex-none text-brand">{row.chosen ? t('Selected') : t('In use')}</span>
-                    )}
+                    {row.plan && row.chosen && <span aria-hidden="true">·</span>}
+                    {row.chosen && <span className="flex-none text-brand">{t('Selected')}</span>}
                   </span>
                 )}
                 {multiHost && <LoginHosts where={row.where} />}
@@ -486,7 +477,7 @@ function ProviderLogins({
 
 /**
  * Plan usage for every login on every connected host: one section per provider, one row per login with all its
- * windows, the login this host uses marked.
+ * windows.
  */
 export function usePlanLimits(enabled: boolean) {
   const host = useHost()
@@ -502,7 +493,7 @@ export function usePlanLimits(enabled: boolean) {
   // "This host" is this computer, whichever host's threads are being worked on; another host goes by its name.
   const own = ownHostId()
   // Read from this computer's side whichever host is on screen, as Resources is: the same logins, under the same
-  // names and in the same order. The login marked in use is this computer's; each other host says its own beside it.
+  // names and in the same order.
   const rows = known ? loginRows(known, own) : []
   const sections = ORDER.flatMap((provider) => {
     // A provider turned off here still shows when another host has it on.
