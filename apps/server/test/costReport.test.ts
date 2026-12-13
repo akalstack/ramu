@@ -7,6 +7,8 @@ import { DEFAULT_AGENT_SETTINGS, type AgentProvider } from '@ramu/shared/types'
 import { costReport, recordOwnWork, storedActivity, storedCostRows, type StoredCostRow } from '../src/agent/costReport'
 import { INSERT_EVENT_SQL, UPDATE_EVENT_SQL } from '../src/agent/eventRevision'
 import { openDb } from '../src/db'
+import { runRead } from '../src/agent/readQueries'
+import { threadCost } from '@ramu/shared/usageCost'
 
 const stored = (patch: Partial<StoredCostRow>): StoredCostRow => ({
   day: '2026-12-01',
@@ -297,6 +299,40 @@ describe('turns read from their own table', () => {
     expect(storedCostRows(db, 0, ['s2'])).toEqual(before)
     // Reading every transcript counted them under the thread's provider and model of the moment.
     expect(transcriptCostRows(db, 0, ['s2'])).not.toEqual(before)
+    db.close()
+  })
+
+  it("adds up one thread's turns, its helpers' included, and none of another thread's", () => {
+    const db = openDb(':memory:')
+    db.exec(`INSERT INTO projects (id, name, created_at) VALUES ('p', 'P', 0);
+             INSERT INTO tasks (id, project_id, title, mode, status, created_at) VALUES
+               ('t1', 'p', 'One', 'current', 'idle', 0), ('t2', 'p', 'Two', 'current', 'idle', 0);`)
+    const session = db.prepare(
+      'INSERT INTO agent_sessions (id,task_id,provider,cwd,covers,state,created_at,settings,parent_session_id) VALUES (?,?,?,?,?,?,?,?,?)',
+    )
+    const settings = JSON.stringify({ ...DEFAULT_AGENT_SETTINGS, provider: 'codex', model: 'gpt-test' })
+    session.run('main', 't1', 'codex', '/tmp', '[]', 'idle', 0, settings, null)
+    session.run('helper', 't1', 'codex', '/tmp', '[]', 'idle', 0, settings, 'main')
+    session.run('other', 't2', 'codex', '/tmp', '[]', 'idle', 0, settings, null)
+    const add = db.prepare(INSERT_EVENT_SQL)
+    const result = (id: string, input: number, output: number) =>
+      add.run(id, id, id, JSON.stringify({ kind: 'result', text: 'done', tokens: { input, output }, at: now }))
+    result('main', 600_000, 100_000)
+    result('helper', 400_000, 100_000)
+    result('other', 9_000_000, 1_000_000)
+    const rows = runRead(db, { kind: 'threadCostRows', taskId: 't1' })
+    const report = (billed: boolean) =>
+      costReport({
+        rows,
+        since: 0,
+        days: 0,
+        price: () => ({ input: 1, output: 10 }),
+        login: () => ({ billed, plan: billed ? null : 'plus' }),
+      })
+    // 1M input at $1 and 200k output at $10 per million.
+    expect(threadCost(report(false))).toEqual({ tokens: 1_200_000, usd: 3, estimated: true })
+    expect(threadCost(report(true))?.estimated).toBe(true)
+    expect(runRead(db, { kind: 'threadCostRows', taskId: 'missing' })).toEqual([])
     db.close()
   })
 })

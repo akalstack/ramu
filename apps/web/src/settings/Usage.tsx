@@ -17,11 +17,13 @@ import { Progress } from '@/components/ui/progress'
 import { cn } from 'cn'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { AgentProvider, ContextUsage, UsageReading } from '@ramu/shared/types'
+import { threadCostWords, type ThreadCost } from '@ramu/shared/usageCost'
 import { providerEnabled, providerName, type AccountLogin } from '@ramu/shared/providers/providers'
 import { bridge, invokeOn, invokerFor, ramu } from '../ipc'
 import { ownHostId } from '../hosts'
 import { showUsage } from '../usage/showUsage'
 import { useHost } from '../workspace/HostProvider'
+import { useCurrency } from '../usage/currency'
 import { useHostRuntime } from '../workspace/workspace'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { useAppSettings } from './AppSettings'
@@ -647,6 +649,51 @@ export function useContextUsage(sessionId: string): ContextUsage | null {
     }
   }, [sessionId, scope, invoke, on])
   return context
+}
+
+/**
+ * What the chat's thread used over its finished turns, read again whenever `lastTurn` (its latest result) changes, so a
+ * turn that ends adds its share; null until its host reports tokens, or when the host predates the figure.
+ */
+export function useThreadCost(sessionId: string, lastTurn: unknown): ThreadCost | null {
+  const { invoke, id: hostId } = useHost()
+  const scope = `${hostId}:${sessionId}`
+  const [cost, setCost] = useState<ThreadCost | null>(() => lastReading('thread-cost', scope) ?? null)
+  useEffect(() => {
+    let cancelled = false
+    setCost(lastReading<ThreadCost | null>('thread-cost', scope) ?? null)
+    void invoke('usage.thread', sessionId).then(
+      (value) => {
+        if (cancelled) return
+        keepReading('thread-cost', scope, value)
+        setCost(value)
+      },
+      () => {},
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [sessionId, scope, invoke, lastTurn])
+  return cost
+}
+
+/** The thread's cost and tokens as one quiet line in its header, in the device's currency: "Rp 6.900 est. · 1.2M tokens". */
+export function ThreadCostLine({ cost }: { cost: ThreadCost | null }) {
+  useLanguage()
+  const currency = useCurrency(useHost().id)
+  if (!cost) return null
+  const words = threadCostWords(cost, currency.local)
+  const line = t(words.line.key, words.line.values)
+  return (
+    <span
+      className="thread-cost shrink-0 cursor-default px-1 text-caption whitespace-nowrap text-muted-foreground tabular-nums"
+      title={t(words.hint)}
+      aria-label={t('This thread used {0}. {1}', { 0: line, 1: t(words.hint) })}
+      role="note"
+    >
+      {line}
+    </span>
+  )
 }
 
 /** How full the chat's context window is: a small ring and percentage in the composer. Claude and Codex both report it. */

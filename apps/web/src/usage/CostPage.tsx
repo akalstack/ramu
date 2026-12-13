@@ -6,22 +6,21 @@ import { modelLabel } from '@ramu/shared/providers/modelLabel'
 import {
   assumesStandardSeat,
   ALL_COSTS,
-  convertUsd,
   costAccounts,
   costSummary,
   dayRange,
   filterCostReports,
-  localCurrency,
+  formatMoney,
   modelTitle,
   OWN_WORK_LABELS,
   type CostFilter,
   type CostReport,
   type CostSummary,
-  type ExchangeRates,
 } from '@ramu/shared/usageCost'
 import { ChevronDown, Gauge, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { deviceStorage } from '../deviceStorage'
+import { useCurrency, type Currency } from './currency'
 import { USAGE_VIEW_KEY } from './showUsage'
 import { Menu } from '../Menu'
 import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
@@ -40,49 +39,7 @@ const RANGES = [1, 7, 30, 90] as const
 type Range = (typeof RANGES)[number]
 
 export const money = (value: number, small = false, currency = 'USD') =>
-  new Intl.NumberFormat(formatLocale(), {
-    style: 'currency',
-    currency,
-    // Rupiah, yen and the like have no cents worth showing; dollars keep theirs below a thousand.
-    maximumFractionDigits: currency !== 'USD' || (!small && Math.abs(value) >= 1000) ? 0 : 2,
-    ...(currency !== 'USD' && Math.abs(value) >= 100_000 ? { notation: 'compact' as const } : {}),
-  }).format(value)
-
-/** Where this device keeps the currency shown beside US dollars. */
-const CURRENCY_KEY = 'cost-currency'
-
-/**
- * The second currency, chosen on this device or taken from its locale, and the day's rates from a host. US dollars
- * show no second figure; a currency without a rate shows none either.
- */
-function useCurrency(hostId: string | null) {
-  const [currency, setCurrency] = useState(
-    () => deviceStorage.getItem(CURRENCY_KEY) ?? localCurrency(navigator.language || formatLocale()),
-  )
-  const [rates, setRates] = useState<ExchangeRates | null>(null)
-  useEffect(() => {
-    if (!hostId) return
-    let live = true
-    void invokeOn(hostId, 'usage.rates')
-      .catch(() => null)
-      .then((read) => live && setRates(read))
-    return () => {
-      live = false
-    }
-  }, [hostId])
-  const choose = (code: string) => {
-    deviceStorage.setItem(CURRENCY_KEY, code)
-    setCurrency(code)
-  }
-  /** The amount in the chosen currency, or null when that is dollars or has no rate. */
-  const local = (usd: number) => {
-    if (currency === 'USD') return null
-    const value = convertUsd(usd, currency, rates)
-    return value === null ? null : money(value, false, currency)
-  }
-  return { currency, choose, rates, local }
-}
-type Currency = ReturnType<typeof useCurrency>
+  formatMoney(value, currency, formatLocale(), small)
 const compact = (value: number) =>
   new Intl.NumberFormat(formatLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(value)
 const share = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0)

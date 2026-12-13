@@ -49,6 +49,7 @@ import { ModelSetSettings } from '../../components/ModelSetSettings'
 import { ComputerUseSettings, TestDeviceSettings } from '../../components/ComputerUseSettings'
 import { ThemeLibrary } from '../../components/ThemeLibrary'
 import { ChoiceRow, Hint, HostGroups, RowLabel, ToggleRow } from '../../components/SettingRows'
+import { CurrencyRow } from '../../components/CurrencyRow'
 import { PermissionNeeded } from '../../components/DevicePermissions'
 import { SavedApprovals } from '../../components/SavedApprovals'
 import { UsageSharingRows } from '../../components/UsageSharing'
@@ -135,6 +136,8 @@ function AppearancePage() {
             { value: 'id', label: 'Bahasa Indonesia' },
           ]}
         />
+        <Divider inset={space.l} />
+        <CurrencyRow />
         <Divider inset={space.l} />
         <ToggleRow
           title={say('Haptic feedback')}

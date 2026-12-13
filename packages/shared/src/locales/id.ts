@@ -11891,4 +11891,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'from Models Ramu may pick': 'dari Model yang boleh dipilih Ramu',
   'nothing in Models Ramu may pick fits, so it stays on this thread’s model': 'tidak ada yang cocok di Model yang boleh dipilih Ramu, jadi tetap memakai model thread ini',
   'The models Ramu may not pick by itself for threads agents start, as "provider:model" entries; every other model listed in Providers stays allowed, including new ones. A model an agent or the person names is still used. Send the whole new list.': 'Model yang tidak boleh dipilih Ramu sendiri untuk thread yang dimulai agen, sebagai entri "provider:model"; model lain yang tercantum di Penyedia tetap diizinkan, termasuk model baru. Model yang disebut agen atau orangnya tetap dipakai. Kirim seluruh daftar baru.',
+  '{0} est. · {1} tokens': '{0} (perkiraan) · {1} token',
+  '{0} · {1} tokens': '{0} · {1} token',
+  'No published price for some of its models': 'Beberapa modelnya tidak punya harga resmi',
+  'Estimated at API prices from this thread’s tokens': 'Diperkirakan dengan harga API dari token thread ini',
+  'This thread used {0}. {1}': 'Thread ini memakai {0}. {1}',
+  'Cost': 'Biaya',
+  'Automatic (from region): {0}': 'Otomatis (dari wilayah): {0}',
+  'Costs show in this currency where a host has today’s rate, else in US dollars. Saved on this device only.': 'Biaya ditampilkan dalam mata uang ini jika host punya kurs hari ini, selain itu dalam dolar AS. Disimpan di perangkat ini saja.',
 }
