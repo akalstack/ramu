@@ -109,13 +109,8 @@ export const registerReviewHandlers: RegisterHandlers = (ctx) => {
     },
     'reviews.sendComments': {
       args: z.tuple([...sendCommentsArgs]),
-      run: (
-        reviewId: string,
-        comments: string[],
-        note?: string,
-        attachmentIds?: string[],
-        context?: FileContext[],
-      ) => sendComments(undefined, reviewId, comments, note, attachmentIds, context),
+      run: (reviewId: string, comments: string[], note?: string, attachmentIds?: string[], context?: FileContext[]) =>
+        sendComments(undefined, reviewId, comments, note, attachmentIds, context),
     },
     // The same send under the device's own id for the message, so sending it again does not queue it twice.
     'reviews.sendCommentsOnce': {
