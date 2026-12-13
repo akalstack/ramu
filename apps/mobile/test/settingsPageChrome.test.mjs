@@ -10,7 +10,15 @@ test('a settings page names its scope in the bar under the title, not as a line 
   const page = read('../src/app/settings/[section].tsx')
   assert.match(page, /<SettingsHeader[^>]*\bscope=\{id\}/s)
   assert.doesNotMatch(page, /<PageScope\b/)
-  assert.match(read('../src/components/SettingsChrome.tsx'), /subtitle=\{scope \|\| host \? <PageScope\b/)
+  assert.match(read('../src/components/SettingsChrome.tsx'), /subtitle=\{\s*scope \|\| host \? \(?\s*<PageScope\b/)
+})
+
+test('an every-host page offers its chooser in the bar and shows and edits the host chosen there', () => {
+  const page = read('../src/app/settings/[section].tsx')
+  assert.match(page, /<SettingsHeader[^>]*\bpageHost=\{pageHost\}[^>]*\bonPageHost=\{setPageHost\}/s)
+  assert.match(page, /useHostSettings\(shown, !!pageHost\)/)
+  assert.match(page, /'Changes apply only to \{0\}\.'/)
+  assert.ok(read('../../../packages/shared/src/locales/id.ts').includes(`'Changes apply only to {0}.':`))
 })
 
 test('no settings bar puts the host at the trailing edge, where iOS slides the title on a swipe back', () => {

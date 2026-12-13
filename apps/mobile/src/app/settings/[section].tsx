@@ -20,6 +20,7 @@ import { font, space, useTheme, type Appearance, type TextSize } from '../../the
 import { counts, useStore, type Language } from '../../runtime/store'
 import { sectionById, settingsHref, settingsRouteFor, type SettingsSection } from '../../runtime/settingsModel'
 import { useHostSettings } from '../../runtime/useHostSettings'
+import { usePageHost } from '../../runtime/settingsPageHost'
 import { translate } from '@ramu/shared/i18n'
 import { catalogEntryFor } from '@ramu/shared/settingsCatalog'
 import { BUSY_MODE_DEVICE_KEY, readBusyMode, type BusyMode } from '../../runtime/busyMode'
@@ -532,11 +533,14 @@ export default function SettingsSectionPage() {
   const route = settingsRouteFor(param ? String(param) : null, target ? String(target) : undefined)
   const section = route.kind === 'section' ? sectionById(route.section) : undefined
   const { computers, selected, language, mayUse } = useStore()
-  const host = useHostSettings(selected)
+  // An every-host page set to one host shows that host's own values and changes it alone.
+  const [pageHost, setPageHost] = usePageHost(section?.id, computers)
+  const shown = pageHost ?? selected
+  const host = useHostSettings(shown, !!pageHost)
   // Without the host's Change settings permission the rows read only, with a request instead of saves it would refuse.
-  const locked = !mayUse(selected, 'settings')
+  const locked = !mayUse(shown, 'settings')
   const { c } = useTheme()
-  const name = computers.find((computer) => computer.id === selected)?.name
+  const name = computers.find((computer) => computer.id === shown)?.name
   if (!section || section.id !== param)
     return <Redirect href={settingsHref(param, target ? String(target) : undefined)} />
   const id = section.id
@@ -547,6 +551,8 @@ export default function SettingsSectionPage() {
         align="center"
         title={translate(language, section.label)}
         scope={id}
+        pageHost={pageHost}
+        onPageHost={setPageHost}
         scrollEdge
         scrolled={edge.scrolled}
       />
@@ -557,9 +563,14 @@ export default function SettingsSectionPage() {
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingBottom: space.xl * 2 }}
       >
-        {section.scope === 'host' && locked && computers.find((c) => c.id === selected)?.access !== 'viewer' ? (
+        {section.scope === 'host' && locked && computers.find((c) => c.id === shown)?.access !== 'viewer' ? (
           <View style={{ paddingHorizontal: space.l, paddingBottom: space.m }}>
-            <PermissionNeeded computerId={selected} permission="settings" />
+            <PermissionNeeded computerId={shown} permission="settings" />
+          </View>
+        ) : null}
+        {pageHost && name ? (
+          <View style={{ paddingBottom: space.s }}>
+            <Hint>{translate(language, 'Changes apply only to {0}.', { 0: name })}</Hint>
           </View>
         ) : null}
         {id === 'appearance' ? <AppearancePage /> : null}
@@ -578,7 +589,7 @@ export default function SettingsSectionPage() {
           <ProviderCompatibility key={`Providers:${selected}`} hostId={selected} locked={locked} view="providers" />
         ) : null}
         {id === 'account' ? <Usage computer={selected} /> : null}
-        {id === 'threads' ? <BusyBehavior key={`BusyBehavior:${selected}`} host={host} locked={locked} /> : null}
+        {id === 'threads' ? <BusyBehavior key={`BusyBehavior:${shown}`} host={host} locked={locked} /> : null}
         {id === 'threads' ? <ArchivedThreadsLink /> : null}
         {id === 'computer' ? <ComputerUseSettings key={`ComputerUseSettings:${selected}`} hostId={selected} /> : null}
         {id === 'devices' ? <TestDeviceSettings key={`TestDeviceSettings:${selected}`} hostId={selected} /> : null}
@@ -591,11 +602,11 @@ export default function SettingsSectionPage() {
         {id === 'identities' ? (
           <IdentitySettings key={`IdentitySettings:${selected}`} hostId={selected} locked={locked} />
         ) : null}
-        {id === 'workflows' ? <GrantSettings key={`GrantSettings:${selected}`} host={host} locked={locked} /> : null}
+        {id === 'workflows' ? <GrantSettings key={`GrantSettings:${shown}`} host={host} locked={locked} /> : null}
         {section.scope === 'host' && id !== 'computer' && id !== 'devices' && id !== 'notifications' ? (
           <HostGroups section={id} host={host} name={name} locked={locked} withPanels={SECTION_PANELS.has(id)} />
         ) : null}
-        {id === 'models' ? <ModelSetSettings key={`ModelSetSettings:${selected}`} host={host} locked={locked} /> : null}
+        {id === 'models' ? <ModelSetSettings key={`ModelSetSettings:${shown}`} host={host} locked={locked} /> : null}
         {id === 'memory' ? (
           <>
             {/* Searching, editing and history live on their own screen; this page keeps the quick review list. */}
@@ -612,7 +623,7 @@ export default function SettingsSectionPage() {
           </>
         ) : null}
         {id === 'browser' ? (
-          <BrowserDefaultProfile key={`BrowserDefaultProfile:${selected}`} host={host} locked={locked} />
+          <BrowserDefaultProfile key={`BrowserDefaultProfile:${shown}`} host={host} locked={locked} />
         ) : null}
         {id === 'agent-setup' ? (
           <SavedApprovals key={`SavedApprovals:${selected}`} hostId={selected} locked={locked} />

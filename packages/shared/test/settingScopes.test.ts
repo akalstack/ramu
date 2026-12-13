@@ -83,6 +83,33 @@ describe('write planner', () => {
     expect(result.writes.map((write) => write.host)).toEqual(['laptop'])
     expect(result.queued.map((write) => write.host)).toEqual(['mini'])
   })
+  it('sends shared settings to the one host chosen for the page, and leaves host and device settings where they live', () => {
+    const only = (changes: { path: string; value: unknown }[], chosen: string) =>
+      planSettingWrites({ changes, hosts, editing: 'server', device: 'laptop', only: chosen, at: 1 })
+    const everywhere = only([{ path: 'memory', value: true }], 'server')
+    expect(everywhere.hosts).toEqual(['server'])
+    expect(everywhere.writes).toEqual([
+      { host: 'server', edits: [expect.objectContaining({ path: 'memory', before: false, value: true })] },
+    ])
+    expect(everywhere.queued).toEqual([])
+    // A hybrid change becomes that host's own value, override or not.
+    const hybrid = planSettingWrites({
+      changes: [{ path: 'agentsAtOnce', value: 8 }],
+      hosts,
+      editing: 'laptop',
+      device: 'laptop',
+      overrides: { agentsAtOnce: ['server'] },
+      only: 'server',
+      at: 1,
+    })
+    expect(hybrid.writes.map((write) => write.host)).toEqual(['server'])
+    // An offline host chosen alone still gets the change when it is back.
+    const offline = only([{ path: 'memory', value: false }], 'mini')
+    expect(offline.writes).toEqual([])
+    expect(offline.queued).toEqual([{ host: 'mini', path: 'memory', value: false, at: 1 }])
+    expect(only([{ path: 'keepAwake', value: true }], 'laptop').writes.map((write) => write.host)).toEqual(['server'])
+    expect(only([{ path: 'language', value: 'id' }], 'server').writes.map((write) => write.host)).toEqual(['laptop'])
+  })
   it('skips hosts that cannot take the change from here', () => {
     const result = planSettingWrites({
       changes: [{ path: 'memory', value: false }],

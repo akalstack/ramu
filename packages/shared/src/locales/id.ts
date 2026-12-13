@@ -11208,6 +11208,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Manage and query Supabase projects': 'Kelola dan query proyek Supabase',
   'Deployments, logs and projects': 'Deployment, log, dan proyek',
   'Changes apply to every host': 'Perubahan berlaku di setiap host',
+  'Changes apply only to {0}.': 'Perubahan hanya berlaku di {0}.',
   'Saved on {0}': 'Tersimpan di {0}',
   'Saved on {0} hosts': 'Tersimpan di {0} host',
   'Saved on {0} of {1}': 'Tersimpan di {0} dari {1}',

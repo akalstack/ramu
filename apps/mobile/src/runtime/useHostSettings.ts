@@ -38,8 +38,9 @@ export type HostSettingsState =
  * The shared preferences of the host a Settings page shows, edited live across every host this phone uses: a change
  * goes where its setting lives (`@ramu/shared/settingScopes`), shows at once, is saved on each host against what it
  * last confirmed, and snaps back on a host that refuses it. Changes for an offline host wait in this phone's storage.
+ * With `only`, the person chose this one host for the page: its own values show, and shared settings go to it alone.
  */
-export function useHostSettings(computerId: string) {
+export function useHostSettings(computerId: string, only = false) {
   const store = useStore()
   const say = useSay()
   const online = store.computers.find((computer) => computer.id === computerId)?.status === 'online'
@@ -104,7 +105,9 @@ export function useHostSettings(computerId: string) {
   const [others, setOthers] = useState<Record<string, SettingsSnapshot>>({})
   const othersRef = useRef(others)
   othersRef.current = others
-  const linked = store.computers.filter((computer) => computer.id !== computerId && computer.status === 'online')
+  const linked = only
+    ? []
+    : store.computers.filter((computer) => computer.id !== computerId && computer.status === 'online')
   const linkedKey = linked.map((computer) => `${computer.id}:${copyOf(store.appPreferences[computer.id])}`).join(',')
   const callRef = useRef(call)
   callRef.current = call
@@ -162,7 +165,7 @@ export function useHostSettings(computerId: string) {
   const save = async (values: Values, undoing = false) => {
     if (!values.length) return
     const all = hosts()
-    const plan = planScopedWrites(values, all, computerId, Date.now())
+    const plan = planScopedWrites(values, all, computerId, Date.now(), only ? computerId : undefined)
     const failed: string[] = []
     const jobs = plan.writes.map(async (write) => {
       const paths = new Set(write.edits.map((edit) => edit.path))
@@ -204,10 +207,13 @@ export function useHostSettings(computerId: string) {
     setOn,
     reload: load,
     computerId,
+    /** The page was set to this one host: no other host's value is compared or written. */
+    only,
     /** The hosts as the scope rules see them, each with the settings it last reported. */
     hosts,
     /** Where hosts stand on one setting, preferring this page's host's value as the shared one. */
-    spread: (path: string) => settingSpread(path, hosts(), computerId),
+    spread: (path: string) =>
+      settingSpread(path, only ? hosts().filter((entry) => entry.id === computerId) : hosts(), computerId),
     /** How the last change to a row went across hosts, while it is worth saying. */
     write: (path: string): RowWrite | undefined => writes[path],
     /** Tries a row's last change again on the hosts that did not take it. */

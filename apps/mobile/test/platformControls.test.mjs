@@ -1224,6 +1224,80 @@ test('an every-host setting saves on every connected host, and waits in this pho
   hooks.dispose()
 })
 
+test('an every-host page set to one host shows its own value and changes only that host', async () => {
+  const hooks = hookHarness()
+  const toast = load('runtime/toast.ts', 'ios')
+  const values = { a: true, b: false, c: true }
+  const patched = []
+  const snapshot = (id) => ({
+    protocol: 1,
+    settings: [{ path: 'threadsStartThreads', schema: { type: 'boolean' }, value: values[id], agentMayChange: false }],
+  })
+  const drafts = {}
+  const store = {
+    computers: [
+      { id: 'a', name: 'Laptop', status: 'online' },
+      { id: 'b', name: 'Home server', status: 'online' },
+      { id: 'c', name: 'Mini', status: 'offline' },
+    ],
+    appPreferences: {},
+    drafts,
+    mayUse: () => true,
+    setDraft: (key, value) => {
+      drafts[key] = value
+    },
+    invoke: async (id, method, edits) => {
+      if (method === 'settings.app.patch') {
+        patched.push(id)
+        for (const edit of edits) values[id] = edit.value
+      }
+      return snapshot(id)
+    },
+  }
+  const modules = scopeModules()
+  const { useHostSettings } = load('runtime/useHostSettings.ts', 'ios', {
+    react: hooks.react,
+    './store': { useStore: () => store },
+    './toast': toast,
+    './settingsModel': settingsModel,
+    ...modules,
+    '@ramu/shared/settingsCatalog': { catalogEntryFor: () => undefined },
+  })
+  hooks.render(() => useHostSettings('b', true))
+  await settle()
+  let host = hooks.render(() => useHostSettings('b', true))
+  assert.equal(host.read('threadsStartThreads'), false, 'Home server’s own value, not the one most hosts share')
+  assert.equal(host.spread('threadsStartThreads').differing.length, 0, 'no Differs against the other hosts')
+  host.set('threadsStartThreads', true)
+  await settle()
+  assert.deepEqual(patched, ['b'], 'only Home server takes it')
+  assert.equal(values.a, true)
+  assert.equal(drafts[modules['./settingScopeWrites'].SETTING_QUEUE_KEY], undefined, 'nothing waits for Mini')
+  hooks.dispose()
+})
+
+test('an every-host page remembers the one host it was set to for the session, and every host otherwise', () => {
+  const hooks = hookHarness()
+  const { usePageHost } = load('runtime/settingsPageHost.ts', 'ios', {
+    react: hooks.react,
+    '@ramu/shared/settingScopes': scopeModules()['@ramu/shared/settingScopes'],
+  })
+  const hosts = [{ id: 'a' }, { id: 'b' }]
+  let [chosen, choose] = hooks.render(() => usePageHost('git', hosts))
+  assert.equal(chosen, undefined, 'every host by default')
+  choose('b')
+  ;[chosen] = hooks.render(() => usePageHost('git', hosts))
+  assert.equal(chosen, 'b')
+  assert.equal(hooks.render(() => usePageHost('threads', hosts))[0], undefined, 'another page keeps every host')
+  assert.equal(hooks.render(() => usePageHost('git', [{ id: 'a' }]))[0], undefined, 'one host left: every host')
+  choose(undefined)
+  assert.equal(hooks.render(() => usePageHost('git', hosts))[0], undefined)
+  // A page about one machine has no such choice.
+  hooks.render(() => usePageHost('system', hosts))[1]('b')
+  assert.equal(hooks.render(() => usePageHost('system', hosts))[0], undefined)
+  hooks.dispose()
+})
+
 for (const os of ['android', 'ios']) {
   test(`${os} native settings search filters, navigates and clears results`, () => {
     let query = ''
@@ -11162,6 +11236,7 @@ for (const os of ['ios', 'android']) {
         useStore: () => ({ language: 'en', selected: null, computers: [], mayUse: () => true }),
       },
       '../../runtime/useHostSettings': { useHostSettings: () => ({ state: { status: 'offline' } }) },
+      '../../runtime/settingsPageHost': { usePageHost: () => [undefined, () => {}] },
     })
     const header = find(Section(), 'SettingsHeader')
     assert.equal(header.props.align, 'center')
@@ -11276,6 +11351,8 @@ for (const os of ['ios', 'android']) {
       '../../runtime/settingsModel': settingsModel,
       '../../runtime/store': { useStore: () => store },
       '../../runtime/useHostSettings': { useHostSettings: () => host },
+      // Every host, as the page opens.
+      '../../runtime/settingsPageHost': { usePageHost: () => [undefined, () => {}] },
       '../../runtime/busyMode': phoneBehavior,
       '../../runtime/useScopedChoice': load('runtime/useScopedChoice.ts', os, {
         react: hooks.react,
