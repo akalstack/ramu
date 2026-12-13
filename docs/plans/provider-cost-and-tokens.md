@@ -20,8 +20,8 @@ A plan to show cost, tokens and plan limits the same way for every provider Ramu
 | --- | --- | --- |
 | Storage | `turn_costs` holds per-turn input (cache included), output, cache read, cache write and cost (`apps/server/src/db.ts`) | Reasoning tokens kept separately; added into output today |
 | Cost rule | Model price × tokens, otherwise the provider's reported cost (`apps/server/src/agent/costReport.ts`) | — |
-| Usage page | Plan limits tab; Cost & tokens tab with 1/7/30/90-day periods, host filter, daily chart, plan value against price, by model, own work (`apps/web/src/usage/CostPage.tsx`, `apps/mobile/src/components/CostDashboard.tsx`) | Per project, per thread, calendar week and month |
-| Per thread | Agent-facing text only: "Used 312k tokens, 92% cached, $0.39", and "About 8M tokens ($3.16)" request estimates (`apps/server/src/background/threads.ts`) | Nothing in the UI |
+| Usage page | Plan limits tab; Cost & tokens tab with 1/7/30/90-day periods, host filter, daily chart, plan value against price, by model, own work (`apps/web/src/usage/CostPage.tsx`, `apps/mobile/src/components/CostDashboard.tsx`) | Per project, calendar week and month |
+| Per thread | Agent-facing text: "Used 312k tokens, 92% cached, $0.39", and "About 8M tokens ($3.16)" request estimates (`apps/server/src/background/threads.ts`). In the app: `usage.thread` sums the thread's turns, helpers included, and the desktop thread header and phone Thread details show "$0.42 est. · 1.2M tokens" in the device's currency (`threadCost` and `threadCostWords` in `packages/shared/src/usageCost.ts`). The currency is one choice per device, on the Cost page menu and in Settings › Appearance › Currency, automatic from the region by default | Cache share and per-turn detail on hover |
 | Labels | "Estimated from tokens" against "Reported by the provider"; footnotes for unpriced models and turns without tokens | One shared badge for estimate against exact |
 
 ## Claude Code
@@ -135,7 +135,7 @@ A plan to show cost, tokens and plan limits the same way for every provider Ramu
 | Input, output, cached input per call (`apps/server/src/providers/codex.ts`) | Reasoning tokens, cache writes | Read `reasoningOutputTokens` and the cache-write field from `thread/tokenUsage/updated` |
 | Estimated cost from model prices | Reported cost | None available; keep estimating |
 | 5-hour and weekly windows; monthly for Free and Go | Per-model windows (dropped), credit balance | Keep `rateLimitsByLimitId` as scoped windows; show `credits.balance` |
-| Plan from the ID token; prices for Plus and Pro | Prices for Go, Business seats and the $100/$500 Pro tiers | Add Go $8 and Business Standard $25; Pro tiers need a plan string that tells them apart (unverified) |
+| Plan from the ID token; prices for Go $8, Plus, Pro and Business (reported as `team` or `business`, priced as a Standard seat at $25 and labeled "Standard seat assumed") | The $100/$500 Pro tiers | Pro tiers need a plan string that tells them apart (unverified) |
 
 ## OpenCode
 
@@ -204,12 +204,12 @@ A plan to show cost, tokens and plan limits the same way for every provider Ramu
 | Tokens per prompt (`apps/server/src/providers/acp.ts`) | Reasoning tokens | Not in ACP `usage` (unverified) |
 | Estimated cost | — | — |
 | 5-hour and weekly windows per model group via `agy usage --json` (`apps/server/src/providers/antigravityUsage.ts`) | — | — |
-| Prices for Google AI Pro ($19.99) and Ultra ($249.99) | Ultra is now 5x $99.99 and 20x $199.99; Plus $4.99 | Update `PLAN_PRICES` once the tier names Antigravity reports for them are seen |
+| Prices for Google AI Plus ($4.99), Pro ($19.99), Ultra 5x ($99.99) and Ultra 20x ($199.99); plain "Google AI Ultra" priced as 20x, the tier the old single Ultra became | The exact tier names Antigravity reports for the two Ultra tiers (unverified) | Check `_meta.antigravity.tier.name` on a real Ultra login |
 
 ## Cursor (now Grok Build)
 
 - Cursor became Grok Build on 2026-11-30 ([announcement](https://grok.com/news/cursor-is-now-grok-build)). `cursor.com/pricing` redirects to [grok.com/pricing](https://grok.com/pricing).
-- The old Hobby, Pro ($20), Pro+ ($60) and Ultra ($200) prices in `PLAN_PRICES` no longer have a source page (unverified). Whether old subscribers keep them is unverified.
+- The old Pro ($20), Pro+ ($60) and Ultra ($200) plans are closed to new customers; existing subscribers keep them until they switch or cancel ([legacy plans](https://docs.grok.com/build/agents-window/account/pricing/legacy-cursor-plans), checked 2026-12-13).
 
 ### Plans and prices
 
@@ -242,7 +242,7 @@ A plan to show cost, tokens and plan limits the same way for every provider Ramu
 | Tokens per turn (`apps/server/src/providers/cursor.ts`) | Reasoning separately | Store it in its own column |
 | Estimated cost | — | — |
 | Limit notices only | Weekly pool percent | No personal API; keep notices |
-| Detects only `free` | Paid plan name; new plan prices | Read the plan from the SDK account call if it has one (unverified); replace Pro/Pro+ with Plus $8, Premium $30, Super $100, Ultra $200 |
+| Detects only `free`; prices for Plus $8, Premium $30, Super $100, Ultra $200, and the legacy Pro $20 and Pro+ $60 that existing subscribers keep ([legacy plans](https://docs.grok.com/build/agents-window/account/pricing/legacy-cursor-plans)) | Paid plan name | Read the plan from the SDK account call if it has one (unverified) |
 
 ## How Ramu should present it
 
@@ -278,9 +278,9 @@ A plan to show cost, tokens and plan limits the same way for every provider Ramu
 | Phase | Build | Likely files |
 | --- | --- | --- |
 | 1. Plan data (this change) | Claude Team Standard and Premium seats, prices and names | `packages/shared/src/usageCost.ts`, `packages/shared/src/providers/providers.ts`, `apps/server/src/providers/adapters/claude-code.ts`, `apps/server/src/providers/usage.ts` |
-| 2. Price refresh | Codex Go and Business; Antigravity Ultra 5x/20x and Plus; Cursor → Grok Build plans; Enterprise counted as billed | `packages/shared/src/usageCost.ts`, `apps/server/src/providers/adapters/cursor.ts`, `apps/server/src/agent/costReport.ts` |
+| 2. Price refresh | Done 2026-12-13: Codex Go and Business; Antigravity Ultra 5x/20x and Plus; Cursor → Grok Build plans. Left: Enterprise counted as billed | `apps/server/src/agent/costReport.ts` |
 | 3. Token detail | Reasoning tokens and Codex cache writes in `turn_costs` (migration) | `apps/server/src/db.ts`, `apps/server/src/providers/codex.ts`, `opencode.ts`, `cursor.ts`, `acp.ts` |
-| 4. Thread and project views | Per-thread usage in the UI; project filter and calendar weeks on the Cost page | `apps/web/src/usage/CostPage.tsx`, `apps/mobile/src/components/CostDashboard.tsx`, `apps/server/src/agent/costReport.ts` |
+| 4. Thread and project views | Per-thread cost and tokens done 2026-12-13 (desktop header, phone Thread details). Left: project filter and calendar weeks on the Cost page | `apps/web/src/usage/CostPage.tsx`, `apps/mobile/src/components/CostDashboard.tsx`, `apps/server/src/agent/costReport.ts` |
 | 5. More plan windows | Codex per-model windows and credits; OpenCode Go limits | `apps/server/src/providers/codex.ts`, `apps/server/src/providers/opencode.ts`, `apps/server/src/providers/usage.ts` |
 
 ### Acceptance checks

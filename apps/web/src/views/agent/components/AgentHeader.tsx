@@ -26,6 +26,8 @@ import { SessionChangesButton } from '../../../Changes'
 import { SessionCheckpointButton } from '../../../chat/SessionCheckpoint'
 import { setToolCallDisplay, useToolCallDisplay } from '../../../chat/toolCallDisplay'
 import { ThreadFollowersChip, ThreadOriginChip } from './StartedThreads'
+import { ThreadCostLine } from '../../../settings/Usage'
+import type { ThreadCost } from '@ramu/shared/usageCost'
 import { useReportBackMenu } from '../../../workspace/stopReporting'
 import { AGENT_HEADER_CLASS, AGENT_HEADER_COMPACT_CLASS, GHOST_TEXT_BUTTON_CLASS, ICON_BUTTON_CLASS } from '../styles'
 import { newHeaderFit, nextHeaderFit, rowContentWidth } from '../lib/headerFit'
@@ -71,6 +73,7 @@ function useCompactHeader() {
 export function AgentHeader({
   history,
   sessionId,
+  cost = null,
   pendingQuestionCount,
   showQuestions,
   onToggleQuestions,
@@ -96,6 +99,8 @@ export function AgentHeader({
 }: {
   history?: React.ReactNode
   sessionId: string
+  /** What the thread used so far, shown quietly while the row has room. */
+  cost?: ThreadCost | null
   pendingQuestionCount: number
   showQuestions: boolean
   onToggleQuestions: () => void
@@ -238,6 +243,7 @@ export function AgentHeader({
       <ThreadOriginChip taskId={taskId} />
       <ThreadFollowersChip taskId={taskId} />
       <span className="grow flex-1 min-w-0 text-left" />
+      {!compact && <ThreadCostLine cost={cost} />}
       {pendingQuestionCount > 0 && (
         <Button
           variant="ghost"

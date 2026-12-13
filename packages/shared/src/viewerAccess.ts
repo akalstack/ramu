@@ -74,6 +74,7 @@ const viewerMethods = new Set([
   'usage.accounts',
   'usage.activity',
   'usage.costs',
+  'usage.thread',
   'usage.rates',
   'aside.list',
   'interactive.get',

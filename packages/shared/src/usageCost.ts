@@ -184,8 +184,59 @@ export function usageWords(usage: WorkUsage): string {
   const input = usage.fresh + usage.cacheRead + usage.cacheWrite
   const parts = [`${compactTokens(usage.tokens)} tokens`]
   if (input > 0 && usage.cacheRead > 0) parts.push(`${Math.round((usage.cacheRead / input) * 100)}% cached`)
-  if (usage.usd !== null) parts.push(usage.usd > 0 && usage.usd < 0.01 ? '<$0.01' : `$${usage.usd.toFixed(2)}`)
+  if (usage.usd !== null) parts.push(usdWords(usage.usd))
   return parts.join(', ')
+}
+
+/** Dollars in cents, with a cost too small to show in cents kept above zero: $0.42, <$0.01. */
+export const usdWords = (usd: number): string => (usd > 0 && usd < 0.01 ? '<$0.01' : `$${usd.toFixed(2)}`)
+
+/** What one thread's finished turns used, for the quiet line in its header. */
+export interface ThreadCost {
+  /** Everything read, cached or not, and written. */
+  tokens: number
+  /** At API prices, or as reported; null when some of its turns have neither a price nor a reported cost. */
+  usd: number | null
+  /**
+   * The money is what the work would have cost at API prices, not a bill: a subscription paid for some of it, or no
+   * provider reported what it charged.
+   */
+  estimated: boolean
+}
+
+/** Adds a thread's rows of the cost report into one figure; null when its turns reported no tokens. */
+export function threadCost(report: CostReport): ThreadCost | null {
+  let tokens = 0
+  let usd: number | null = 0
+  let estimated = false
+  for (const row of report.rows) {
+    tokens += row.input + row.output
+    usd = usd === null || row.estimatedUsd === null ? null : usd + row.estimatedUsd
+    if (!row.billed || row.estimatedUsd !== row.reportedUsd) estimated = true
+  }
+  return tokens > 0 ? { tokens, usd, estimated } : null
+}
+
+/** An English line and its values, for each device to translate. */
+export interface ThreadCostWords {
+  /** "$0.42 · 1.2M tokens", with "est." after an estimated cost. */
+  line: { key: string; values: Record<string, string> }
+  /** Says where the money figure comes from, for the line's tooltip or the screen reader. */
+  hint: string
+}
+
+/**
+ * The quiet "$0.42 est. · 1.2M tokens" a thread shows, and what the figure rests on. `local` gives the amount in the
+ * device's currency ("Rp 6.900"), or null to keep dollars.
+ */
+export function threadCostWords(cost: ThreadCost, local?: (usd: number) => string | null): ThreadCostWords {
+  const tokens = compactTokens(cost.tokens)
+  if (cost.usd === null)
+    return { line: { key: '{0} tokens', values: { 0: tokens } }, hint: 'No published price for some of its models' }
+  const values = { 0: local?.(cost.usd) ?? usdWords(cost.usd), 1: tokens }
+  return cost.estimated
+    ? { line: { key: '{0} est. · {1} tokens', values }, hint: 'Estimated at API prices from this thread’s tokens' }
+    : { line: { key: '{0} · {1} tokens', values }, hint: 'Reported by the provider' }
 }
 
 const planKey = (plan: string) =>
@@ -206,6 +257,17 @@ const planKey = (plan: string) =>
  * - 2 to 150 seats. Both seat types have a 5-hour session limit and a weekly limit.
  * A Team login whose seat type is not known (`team`) is priced as Standard, the cheaper and more common seat.
  * Enterprise has no price here: self-serve seats are $20/month and all usage is billed at API rates on top.
+ *
+ * The other providers were checked 2026-12-13 on their official pricing pages:
+ * - Codex (https://learn.chatgpt.com/docs/pricing, https://openai.com/business/chatgpt-pricing/): Go $8, Plus $20,
+ *   Pro $100/$200/$500 (the plan string does not tell the tiers apart, so Pro stays at $200), Business Standard
+ *   $25/user monthly. ChatGPT reports a Business workspace as `team`, its old name.
+ * - Cursor, now Grok Build (https://docs.grok.com/x-subscription/pricing): Plus $8, Premium $30, Super $100,
+ *   Ultra $200. The legacy Cursor Pro $20 and Pro+ $60 stay for subscribers who kept them
+ *   (https://docs.grok.com/build/agents-window/account/pricing/legacy-cursor-plans).
+ * - Antigravity (https://gemini.google/us/subscriptions/): Google AI Plus $4.99, Pro $19.99, Ultra 5x $99.99 and
+ *   Ultra 20x $199.99. A login that reports plain "Google AI Ultra" is on the former single Ultra plan, which became
+ *   the 20x tier.
  */
 const PLAN_PRICES: Partial<Record<AgentProvider, Record<string, number>>> = {
   'claude-code': {
@@ -218,9 +280,15 @@ const PLAN_PRICES: Partial<Record<AgentProvider, Record<string, number>>> = {
     team_standard: 25,
     team_premium: 125,
   },
-  codex: { plus: 20, pro: 200 },
-  cursor: { pro: 20, pro_plus: 60, ultra: 200 },
-  antigravity: { google_ai_pro: 19.99, google_ai_ultra: 249.99 },
+  codex: { go: 8, plus: 20, pro: 200, business: 25, team: 25 },
+  cursor: { plus: 8, premium: 30, super: 100, ultra: 200, pro: 20, pro_plus: 60 },
+  antigravity: {
+    google_ai_plus: 4.99,
+    google_ai_pro: 19.99,
+    google_ai_ultra: 199.99,
+    google_ai_ultra_5x: 99.99,
+    google_ai_ultra_20x: 199.99,
+  },
 }
 
 /** A plan's monthly price in US dollars, or null when it is not known. */
@@ -230,11 +298,13 @@ export function planMonthlyPrice(provider: AgentProvider, plan: string | null | 
 }
 
 /**
- * A Claude Team login whose seat type the account did not tell is priced as a Standard seat, so the plan's line says
- * so: a Premium seat would cost five times as much.
+ * A Claude Team or ChatGPT Business login whose seat type the account did not tell is priced as a Standard seat, so
+ * the plan's line says so: a Premium seat costs more.
  */
 export const assumesStandardSeat = (provider: AgentProvider, plan: string | null | undefined): boolean =>
-  provider === 'claude-code' && !!plan && planKey(plan) === 'team'
+  !!plan &&
+  ((provider === 'claude-code' && planKey(plan) === 'team') ||
+    (provider === 'codex' && ['team', 'business'].includes(planKey(plan))))
 
 export interface CostDay {
   day: string
@@ -698,4 +768,36 @@ export function convertUsd(usd: number, currency: string, rates: ExchangeRates |
   if (currency === 'USD') return usd
   const rate = rates?.rates[currency]
   return rate ? usd * rate : null
+}
+
+/** Where each device keeps the currency it shows costs in; none kept means the region's. */
+export const CURRENCY_KEY = 'cost-currency'
+
+/** Every currency a region can default to, US dollars first, for a choice that need not wait for a host's rates. */
+export const CURRENCY_CODES: readonly string[] = [
+  'USD',
+  ...[...new Set([...Object.values(REGION_CURRENCY), 'EUR'])].filter((code) => code !== 'USD').sort(),
+]
+
+/** The currency a device shows: the one chosen on it, else its region's. */
+export const chosenCurrency = (stored: string | null | undefined, locale: string): string =>
+  stored && /^[A-Z]{3}$/.test(stored) ? stored : localCurrency(locale)
+
+/**
+ * Money in a currency: rupiah, yen and the like without cents worth showing, and large amounts short; dollars keep
+ * their cents below a thousand, or always when `small`.
+ */
+export const formatMoney = (value: number, currency: string, locale: string, small = false): string =>
+  new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency,
+    maximumFractionDigits: currency !== 'USD' || (!small && Math.abs(value) >= 1000) ? 0 : 2,
+    ...(currency !== 'USD' && Math.abs(value) >= 100_000 ? { notation: 'compact' as const } : {}),
+  }).format(value)
+
+/** A dollar amount in the device's currency, or null when that is dollars or has no rate today. */
+export function localMoney(usd: number, currency: string, rates: ExchangeRates | null, locale: string): string | null {
+  if (currency === 'USD') return null
+  const value = convertUsd(usd, currency, rates)
+  return value === null ? null : formatMoney(value, currency, locale)
 }
