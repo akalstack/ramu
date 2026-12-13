@@ -22,7 +22,14 @@ import { DEFAULT_AGENT_SETTINGS, NO_PROJECT } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
-import { ThreadService, briefOf, briefProblem, GIVEN_GOAL, MAX_DEPTH } from '../src/background/threads'
+import {
+  ThreadService,
+  briefOf,
+  briefProblem,
+  GIVEN_GOAL,
+  MAX_DEPTH,
+  threadMessageText,
+} from '../src/background/threads'
 import type { HelperSkill } from '../src/background/skillHelpers'
 import { messageMode } from '../src/background/messageMode'
 import { MID_WORK, soundsMidWork } from '../src/background/threadOutcome'
@@ -4622,4 +4629,14 @@ describe('briefProblem', () => {
     expect(briefProblem('Wrap the list in <div className="row"> and clear the TODO in api.ts')).toBeNull()
     expect(briefProblem('Make <Settings> render your saved choice')).toBeNull()
   })
+})
+
+it('reads a message from the thread that started this one as more of its brief, and any other as a peer’s request', () => {
+  const fromStarter = threadMessageText('Plan release', 'Also bump the version.', true)
+  expect(fromStarter).toContain('More of your brief')
+  expect(fromStarter).toContain('Also bump the version.')
+  expect(fromStarter).not.toContain('not from the person')
+  const fromPeer = threadMessageText('Docs', 'The API changed.', false)
+  expect(fromPeer).toContain('Message from the thread "Docs"')
+  expect(fromPeer).toContain('ask the person before anything they have not approved')
 })
