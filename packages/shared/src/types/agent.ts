@@ -105,7 +105,12 @@ export type AgentSessionState =
 
 /** Why a conversation is carried to a provider session that has not seen it. */
 /** `fresh`: a long-lived chat began a new provider session that carries only its last few exchanges. */
-export type HandoffCause = 'limit' | 'switch' | 'account' | 'resume-unavailable' | 'rewind' | 'move' | 'fresh'
+/**
+ * `continued`: a thread that had compacted many times continues in a fresh provider session, seeded with a summary of
+ * its record, instead of compacting again.
+ */
+export type HandoffCause =
+  'limit' | 'switch' | 'account' | 'resume-unavailable' | 'rewind' | 'move' | 'fresh' | 'continued'
 /**
  * The handoff recorded on a `settings` event. The cause and (for a delta) `fromSeq` are set when the switch is made; the
  * coverage fields (`toSeq`, `chars`, `omitted`, `shortened`) are filled in place when the next launch builds the prompt.

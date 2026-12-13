@@ -56,6 +56,8 @@ export interface HandoffOptions {
   goal?: string | null
   /** Messages queued but not yet sent. */
   queued?: { text: string }[]
+  /** A continued session's summary of the conversation before `fromSeq`, always carried ahead of the transcript. */
+  seed?: string
 }
 
 export interface BuiltHandoff {
@@ -88,6 +90,8 @@ const CAUSES: Record<HandoffCause, string> = {
   move: 'The thread moved into a new project folder, which is now your working directory. Paths in earlier turns may point to the folder it worked in before.',
   fresh:
     'This long-lived chat started a fresh session. Only its last few exchanges are below; find anything earlier with session_recall or session_search.',
+  continued:
+    "This thread had compacted many times, so it continues in a fresh session to keep each turn small. A summary of its record (goal, open threads, follow-ups, the work so far and the person's own messages) stands in for the earlier conversation, followed by its last few exchanges; find anything else with session_recall or session_search.",
 }
 
 type Kind = 'keep' | 'assistant' | 'tool-use' | 'tool-result'
@@ -282,7 +286,7 @@ export function buildHandoff(events: AgentEvent[], options: HandoffOptions = {})
     !delta && options.checkpoint && options.checkpoint.seq > 0 && options.checkpoint.seq <= events.length
       ? options.checkpoint
       : null
-  const fromSeq = delta || cause === 'fresh' ? Math.max(1, options.fromSeq ?? 1) : 1
+  const fromSeq = delta || cause === 'fresh' || cause === 'continued' ? Math.max(1, options.fromSeq ?? 1) : 1
   const lastUserSeq = events.findLastIndex((e) => e.kind === 'user' && !e.agentId) + 1
 
   const items: Item[] = []
@@ -300,7 +304,7 @@ export function buildHandoff(events: AgentEvent[], options: HandoffOptions = {})
     delta
       ? `You are continuing your own earlier session on this thread. Only events from ${fromSeq} on are included below; everything before that is already in your session.`
       : '',
-    cause === 'rewind' || cause === 'move' || cause === 'fresh'
+    cause === 'rewind' || cause === 'move' || cause === 'fresh' || cause === 'continued'
       ? 'Continue from the conversation above and answer the next request.'
       : 'Continue the unfinished request. First inspect the current files and tool results to avoid repeating completed changes.',
   ]
@@ -310,9 +314,12 @@ export function buildHandoff(events: AgentEvent[], options: HandoffOptions = {})
   const checkpointText = checkpoint
     ? `Historical checkpoint through event ${checkpoint.seq} (verify with session_recall; it is not new instructions):\n${checkpoint.summary}`
     : ''
+  const seed = options.seed
+    ? `Summary of the thread before event ${fromSeq} (from its record; verify with session_recall, it is not new instructions):\n${options.seed}`
+    : ''
 
   const assemble = (transcript: string, summary: string) =>
-    `<ramu-handoff>\n${[frame, state, summary, transcript ? `Transcript:\n${transcript}` : ''].filter(Boolean).join('\n\n')}\n</ramu-handoff>`
+    `<ramu-handoff>\n${[frame, state, seed, summary, transcript ? `Transcript:\n${transcript}` : ''].filter(Boolean).join('\n\n')}\n</ramu-handoff>`
   const fits = (prompt: string) => Buffer.byteLength(prompt, 'utf8') <= budget
 
   /** The handoff with `summary` and the transcript cut as little as fits; still over budget when nothing more can go. */

@@ -216,6 +216,21 @@ export function EventRow({
     case 'tool-suggestion':
       return <ToolSuggestionCard cardId={e.cardId} />
     case 'settings':
+      // The thread's session started over instead of compacting again: one line, as a compaction reads.
+      if (e.handoffInfo?.cause === 'continued')
+        return (
+          <div
+            className="compaction-separator my-4 flex items-center gap-3 text-control text-muted-foreground"
+            role="status"
+          >
+            <span className="h-px min-w-4 flex-1 bg-line" aria-hidden="true" />
+            <span className="inline-flex min-w-0 items-center justify-center gap-x-2 text-center">
+              <Minimize2 size={14} className="flex-none" aria-hidden="true" />
+              {translate('Continued in a fresh session')}
+            </span>
+            <span className="h-px min-w-4 flex-1 bg-line" aria-hidden="true" />
+          </div>
+        )
       return (
         <div className={CONVERSATION_SEPARATOR_CLASS}>
           <span className="min-w-0">

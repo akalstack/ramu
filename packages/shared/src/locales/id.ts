@@ -3173,6 +3173,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Compacted · {0} → {1}': 'Diringkas · {0} → {1}',
   'Compacted automatically': 'Diringkas otomatis',
   'Compacted automatically · {0} → {1}': 'Diringkas otomatis · {0} → {1}',
+  'Continued in a fresh session': 'Dilanjutkan di sesi baru',
   'Compaction failed': 'Peringkasan gagal',
   'Compaction cancelled': 'Peringkasan dibatalkan',
   'Compaction · {0}': 'Peringkasan · {0}',

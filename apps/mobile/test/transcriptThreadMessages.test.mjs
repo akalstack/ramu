@@ -79,3 +79,22 @@ test('a delivery draws as one card where it started, with every step since, as o
     ['requested', 'queued', 'landed'],
   )
 })
+
+test('a thread that continued in a fresh session shows one line, as a compaction does, not a handoff card', () => {
+  const settings = { provider: 'claude-code', model: 'opus', effort: null, access: 'full', autoFallback: true }
+  const [row] = transcript([
+    {
+      kind: 'settings',
+      settings,
+      previous: settings,
+      reason: 'Continued in a fresh session',
+      handoff: true,
+      handoffInfo: { cause: 'continued', mode: 'full', fromSeq: 4 },
+      at: 1,
+    },
+  ])
+  assert.equal(row.kind, 'note')
+  assert.equal(row.icon, 'compaction')
+  assert.equal(row.title, 'Continued in a fresh session')
+  assert.equal(row.settings, undefined)
+})

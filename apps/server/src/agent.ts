@@ -69,6 +69,7 @@ import { SessionStarter } from './agent/sessionStarter'
 import { RestartRecovery } from './agent/restartRecovery'
 import { CommandWakes, withHeld } from './agent/commandWakes'
 import { IdleCompaction } from './agent/idleCompaction'
+import { CONTINUATION_EXCHANGES, continuationSummary, freshContinuationDue } from './agent/freshContinuation'
 import { bodiesOf } from './agent/eventBodies'
 import { deleteConversation } from './agent/historyTrim'
 import { isConversationThread } from './workspace/channelThreads'
@@ -414,6 +415,14 @@ export class AgentService {
       },
       submit: (...a) => parts.dispatcher.submit(...a),
       switchBeforeSend: (...a) => parts.router.switchBeforeSend(...a),
+      continueFreshIfDue: (id) => this.continueFreshIfDue(id),
+      continuationSummary: (id, budget) =>
+        continuationSummary(this.db, {
+          taskId: parts.store.get(id).taskId,
+          goal: parts.goals.getGoal(id),
+          events: parts.store.events(id),
+          budget,
+        }),
       syncTaskStatus: (...a) => parts.recorder.syncTaskStatus(...a),
       task: (...a) => parts.store.task(...a),
       titleContext: (...a) => parts.store.titleContext(...a),
@@ -463,6 +472,7 @@ export class AgentService {
     parts.contexts = new ContextUsageTracker(host, this.db)
     this.parts = parts
     this.idleCompaction = new IdleCompaction({
+      eventsOfKinds: (...a) => parts.store.eventsOfKinds(...a),
       get: (...a) => this.get(...a),
       hasNativeWork: (...a) => parts.store.hasNativeWork(...a),
       isRecoveryPending: (...a) => parts.store.isRecoveryPending(...a),
@@ -1617,6 +1627,47 @@ export class AgentService {
       handoffInfo: { cause: 'fresh', mode: 'full', from: s.provider, fromSeq: asked.at(-exchanges) ?? asked[0] ?? 1 },
     })
     if (!paused && this.queuePaused(id)) this.resumeQueue(id)
+  }
+
+  /**
+   * Before a main thread's next turn: once its session has compacted `FRESH_SESSION_AFTER_COMPACTIONS` times, the idle
+   * provider process closes and the turn starts a fresh session handed a summary of the record and the last few
+   * exchanges, instead of the session compacting again. The thread, its transcript and its goal stay as they are; the
+   * transcript shows one line saying so. Works for every provider: a launch without a native session is handed the
+   * conversation the same way.
+   */
+  private async continueFreshIfDue(id: string): Promise<void> {
+    const s = this.get(id)
+    if (s.parentId || WRITING_STATES.includes(s.state)) return
+    const { store, process } = this.parts
+    if (store.hasNativeWork(id) || store.isRecoveryPending(id)) return
+    if (!freshContinuationDue(store.eventsOfKinds(id, ['compaction', 'settings']))) return
+    process.halt(id)
+    await this.parts.registry.draining.get(id)
+    await this.parts.registry.finalizing.get(id)
+    this.db.exec('BEGIN')
+    try {
+      this.db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ?').run(id)
+      this.db.prepare('DELETE FROM session_provider_sessions WHERE session_id = ?').run(id)
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+    const asked = this.userMessageSeqs(id)
+    this.record(id, {
+      kind: 'settings',
+      settings: s.settings,
+      reason: 'Continued in a fresh session',
+      handoff: true,
+      previous: s.settings,
+      handoffInfo: {
+        cause: 'continued',
+        mode: 'full',
+        from: s.provider,
+        fromSeq: asked.at(-CONTINUATION_EXCHANGES) ?? asked[0] ?? 1,
+      },
+    })
   }
 
   /**
