@@ -13,6 +13,8 @@ export type HeavyKind = 'install' | 'test' | 'build' | 'project' | 'app'
 const PACKAGE_MANAGERS = new Set(['pnpm', 'npm', 'yarn', 'bun'])
 /** Words that only run what follows them. */
 const WRAPPERS = new Set(['env', 'time', 'nice', 'nohup', 'caffeinate', 'command', 'exec', 'sudo', 'corepack', 'arch'])
+/** Wrapper options that take a value as the next word: `env -u NAME`, `nice -n 10`, `timeout -s KILL`. */
+const WRAPPER_VALUE_FLAGS = new Set(['-u', '--unset', '-C', '--chdir', '-S', '-n', '-s', '--signal', '-k', '-a'])
 /** Package-manager options that take a value as the next word. */
 const VALUE_FLAGS = new Set(['--filter', '-F', '--dir', '-C', '--prefix', '--workspace', '-w', '--cwd'])
 const INSTALL_VERBS = new Set(['install', 'i', 'ci', 'add'])
@@ -42,12 +44,16 @@ function words(segment: string): string[] {
     .map((word) => word.replace(/^[({]+|[)}]+$/g, '').replace(/^['"]|['"]$/g, ''))
     .filter(Boolean)
   let start = 0
-  // `FOO=1 timeout 600 pnpm test` runs pnpm test.
+  // `FOO=1 timeout 600 pnpm test` and `env -u FOO nice -n 10 pnpm test` run pnpm test.
   while (start < all.length) {
     const word = all[start]!
-    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word) || WRAPPERS.has(word)) start += 1
-    else if (word === 'timeout' || word === 'gtimeout') start += 2
-    else break
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) start += 1
+    else if (WRAPPERS.has(word) || word === 'timeout' || word === 'gtimeout') {
+      start += 1
+      while (all[start]?.startsWith('-')) start += WRAPPER_VALUE_FLAGS.has(all[start]!) ? 2 : 1
+      // timeout's duration comes before the command it runs.
+      if (word === 'timeout' || word === 'gtimeout') start += 1
+    } else break
   }
   return all.slice(start)
 }
