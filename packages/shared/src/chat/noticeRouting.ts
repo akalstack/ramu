@@ -26,10 +26,11 @@ export const NOTICE_KINDS = [
 export type NoticeKind = (typeof NOTICE_KINDS)[number]
 
 /**
- * The kind a notice in the app's list is, for muting it from there. A reminder is something the person asked for.
+ * The kind a notice in the app's list is, for muting it from there. A reminder is something the person asked for, and
+ * new-model notices have their own setting in Settings → Models.
  */
 export function needsYouNoticeKind(kind: NeedsYouNotice['kind']): NoticeKind | null {
-  return kind === 'reminder' ? null : kind === 'artifact' ? 'artifacts' : kind
+  return kind === 'reminder' || kind === 'model' ? null : kind === 'artifact' ? 'artifacts' : kind
 }
 
 /**

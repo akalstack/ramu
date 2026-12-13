@@ -14,6 +14,8 @@ import { errorMessage } from './util'
 
 /** How long a catalog with a discovery error stays cached before an automatic retry. */
 const FAILED_DISCOVERY_RETRY_MS = 30_000
+/** How long a successful catalog read stays cached before the next read asks providers again for new models. */
+export const CATALOG_REFRESH_MS = 6 * 60 * 60_000
 
 /** No signals: one shared empty set, so an unchanged catalog keeps its classified result. */
 const EMPTY: ModelSignals = {}
@@ -45,7 +47,12 @@ export class CatalogService {
   }
 
   discoverCatalog(refresh: boolean): Promise<ProviderCatalog[]> {
-    if (refresh || (this.catalogHadError && Date.now() - this.catalogAttemptAt > FAILED_DISCOVERY_RETRY_MS)) {
+    const age = Date.now() - this.catalogAttemptAt
+    if (
+      refresh ||
+      (this.catalogs && age > CATALOG_REFRESH_MS) ||
+      (this.catalogHadError && age > FAILED_DISCOVERY_RETRY_MS)
+    ) {
       this.catalogs = null
       this.catalogHadError = false
     }

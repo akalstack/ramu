@@ -2,6 +2,7 @@
 // a provider it already knew starts offering another, and tags such a model as New for two weeks when no public release
 // date says otherwise. Models a provider offers only because its login or plan changed are learned quietly: moving from
 // a Free login back to a paid one shows models that are not new.
+import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import type { AgentModel, ModelNotice, ProviderCatalog } from '@ramu/shared/types'
 
 const SEEN_KEY = 'models:first-seen:v1'
@@ -14,8 +15,23 @@ const QUIET_KEY = 'models:quiet:v1'
 const MAX_NOTICES = 20
 /** How long a model first seen here, with no public release date, reads as New. */
 const NEW_FOR_MS = 14 * 24 * 60 * 60_000
+const MODEL_NOTICE_PREFIX = 'model:'
 
 const keyOf = (provider: string, model: string) => `${provider}:${model}`
+
+export const modelNoticeId = (provider: string, model: string) => `${MODEL_NOTICE_PREFIX}${provider}:${model}`
+
+export const toNeedsYouNotice = (notice: ModelNotice): NeedsYouNotice => ({
+  id: modelNoticeId(notice.provider, notice.model),
+  taskId: '',
+  sessionId: '',
+  kind: 'model',
+  provider: notice.provider,
+  model: notice.model,
+  title: notice.name,
+  body: '',
+  at: notice.at,
+})
 
 type State = {
   get<T>(key: string, fallback: T): T
@@ -90,6 +106,22 @@ export class ModelNews {
       .get<ModelNotice[]>(NEWS_KEY, [])
       .filter((notice) => notice.provider !== provider || notice.model !== model)
     this.state.set(NEWS_KEY, notices)
+    this.changed(this.notices())
+  }
+
+  /** Dismisses any model notices named by `NeedsYouNotice` ids (`model:<provider>:<model>`). */
+  dismissIds(ids: readonly string[]): void {
+    const keys = new Set<string>()
+    for (const id of ids)
+      if (id.startsWith(MODEL_NOTICE_PREFIX)) {
+        const rest = id.slice(MODEL_NOTICE_PREFIX.length)
+        if (rest.includes(':')) keys.add(rest)
+      }
+    if (!keys.size) return
+    const current = this.state.get<ModelNotice[]>(NEWS_KEY, [])
+    const next = current.filter((notice) => !keys.has(keyOf(notice.provider, notice.model)))
+    if (next.length === current.length) return
+    this.state.set(NEWS_KEY, next)
     this.changed(this.notices())
   }
 

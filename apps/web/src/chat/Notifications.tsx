@@ -3,7 +3,6 @@ import { openThread } from '../navigation/openThread'
 import { t, useLanguage } from '../i18n'
 import { providerName } from '@ramu/shared/providers/providers'
 import { UpdateNotices } from './UpdateNotices'
-import { NewModelsDialog, showNewModels } from '../models/NewModelsDialog'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { AppToaster, notify, type AppToastData } from '@/components/app-toaster'
 import { StatusGlyph } from '@/components/status-glyph'
@@ -21,7 +20,6 @@ import { routineReminder } from '@ramu/shared/reminders'
 import { finishReminder, snoozeReminder } from '../needs-you/reminderActions'
 import { showRoutine } from '../routines/routineLinks'
 import { DEFAULT_NOTIFICATION_PREFERENCES, needsYouNoticeKind, type NoticeKind } from '@ramu/shared/chat/noticeRouting'
-import { type ModelNotice } from '@ramu/shared/types'
 import { showsThread } from '@ramu/shared/sections'
 import { threadNoun } from '@ramu/shared/chat/threadNoun'
 import { openAlert, type Alert } from './openAlert'
@@ -65,76 +63,6 @@ export function Notifications() {
     () => new Set(centerOpen ? centerList.map((notice) => notice.id) : []),
     [centerOpen, centerList],
   )
-  // Models providers started offering: one grouped notice, told once on every device and gone everywhere once dismissed.
-  useEffect(() => {
-    if (!preferences.newModelNotices) return
-    let active = true
-    const id = 'model-news'
-    let shownKey = ''
-    let latest: ModelNotice[] = []
-    const hide = () => {
-      notify.close(id)
-      notices.remove(id)
-    }
-    const dismiss = () => {
-      hide()
-      shownKey = ''
-      for (const notice of latest) void invoke('models.dismissNews', notice.provider, notice.model).catch(() => {})
-    }
-    const open = () => {
-      const list = latest
-      dismiss()
-      showNewModels(list)
-    }
-    const accept = (list: ModelNotice[]) => {
-      if (!active) return
-      latest = list
-      const key = list.map((notice) => `${notice.provider}:${notice.model}`).join('|')
-      if (key === shownKey) return
-      const before = new Set(shownKey.split('|'))
-      const grown = list.some((notice) => !before.has(`${notice.provider}:${notice.model}`))
-      shownKey = key
-      if (!list.length) return hide()
-      const providers = [...new Set(list.map((notice) => notice.provider))]
-      const title =
-        list.length === 1 ? t('New model: {0}', { '0': list[0]!.name }) : t('{0} new models', { '0': list.length })
-      const names = list.map((notice) => notice.name)
-      const shown = names.length > 3 ? [...names.slice(0, 3), t('{0} more', { '0': names.length - 3 })] : names
-      const description =
-        list.length === 1
-          ? t('{0} offers it now. It is tagged New in the model list.', { '0': providerName(list[0]!.provider) })
-          : `${shown.join(', ')}. ${t('Tagged New in the model list.')}`
-      const icon = providers.length === 1 ? <ProviderIcon provider={providers[0]!} size={18} /> : undefined
-      const toast = {
-        title,
-        description,
-        data: { icon, onDismiss: dismiss } satisfies AppToastData,
-        actionProps: { children: t('See models'), onClick: open },
-      }
-      // A smaller list (one dismissed elsewhere) updates the notice quietly; more models pop it up again.
-      if (grown) notify.add<AppToastData>({ id, timeout: TOAST_MS.update, ...toast })
-      else notify.update(id, toast)
-      notices.add({
-        id,
-        title,
-        description,
-        type: 'info',
-        icon,
-        actionLabel: t('See models'),
-        onAction: open,
-        onDismiss: dismiss,
-      })
-    }
-    const off = on('models:news', accept)
-    void invoke('models.news')
-      .then(accept)
-      .catch(() => {})
-    return () => {
-      active = false
-      off()
-      hide()
-    }
-  }, [preferences.newModelNotices, invoke, on])
   useEffect(() => {
     let active = true
     const id = 'computer-use-update'
@@ -325,6 +253,23 @@ export function Notifications() {
     const first = !loadedNeedsYou.current
     loadedNeedsYou.current = true
     shownNotices.current = list
+    const freshModels = first ? [] : list.filter((entry) => entry.kind === 'model' && !known.has(entry.id))
+    if (freshModels.length > 3) {
+      const names = freshModels.map((entry) => entry.title)
+      const shown = [...names.slice(0, 3), t('{0} more', { '0': names.length - 3 })]
+      const openModels = () => {
+        notify.close('model-news:batch')
+        window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'models', host: hostId } }))
+      }
+      notify.add<AppToastData>({
+        id: 'model-news:batch',
+        title: t('{0} new models', { '0': freshModels.length }),
+        description: `${shown.join(', ')}. ${t('Tagged New in the model list.')}`,
+        timeout: TOAST_MS.update,
+        data: { open: openModels },
+        actionProps: { children: t('Open Models'), onClick: openModels },
+      })
+    }
     notices.setHost(
       list.map((entry): import('./notificationCenter').CenterNotice => {
         const pullRequest = !entry.taskId && entry.url
@@ -337,6 +282,8 @@ export function Notifications() {
               showPullRequest(current, pullRequest, false),
             )
           else if (entry.kind === 'usage') showUsage()
+          else if (entry.kind === 'model')
+            window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'models', host: hostId } }))
           else if (entry.kind === 'artifact' && entry.artifactId) openPage(entry.artifactId, hostId)
           else if (entry.kind !== 'reminder')
             openFromAlert({ host: hostId, taskId: entry.taskId, sessionId: entry.sessionId, noticeId: entry.id })
@@ -365,11 +312,30 @@ export function Notifications() {
             actionProps: { children: t('Done'), onClick: done },
           })
         const kind = needsYouNoticeKind(entry.kind)
-        const title = !pullRequest
-          ? entry.title
-          : entry.kind === 'check'
-            ? t('Checks failed: {0}', { 0: entry.title })
-            : t('Review requested: {0}', { 0: entry.title })
+        const title =
+          entry.kind === 'model'
+            ? t('New model: {0}', { '0': entry.title })
+            : !pullRequest
+              ? entry.title
+              : entry.kind === 'check'
+                ? t('Checks failed: {0}', { 0: entry.title })
+                : t('Review requested: {0}', { 0: entry.title })
+        const description =
+          entry.kind === 'model'
+            ? entry.provider
+              ? t('{0} offers it now. It is tagged New in the model list.', { '0': providerName(entry.provider) })
+              : entry.body || undefined
+            : pullRequest
+              ? undefined
+              : entry.body
+        const icon =
+          entry.kind === 'model' && entry.provider ? (
+            <ProviderIcon provider={entry.provider} size={16} />
+          ) : entry.kind === 'input' ? (
+            <MessageCircleQuestion size={16} />
+          ) : entry.kind === 'reminder' ? (
+            <BellRing size={16} />
+          ) : undefined
         // The one step that deals with it: Fix it starts or asks a thread, and the thread opens.
         const action = noticeAction(entry)
         const fix = () => {
@@ -387,47 +353,50 @@ export function Notifications() {
             ? t('Fix it')
             : action === 'usage'
               ? t('Open Usage')
-              : pullRequest
-                ? t('Open pull request')
-                : entry.kind === 'reminder' || entry.kind === 'artifact'
-                  ? t('Open')
-                  : openNoun === 'chat'
-                    ? t('Open chat')
-                    : t('Open thread')
+              : entry.kind === 'model'
+                ? t('Open Models')
+                : pullRequest
+                  ? t('Open pull request')
+                  : entry.kind === 'reminder' || entry.kind === 'artifact'
+                    ? t('Open')
+                    : openNoun === 'chat'
+                      ? t('Open chat')
+                      : t('Open thread')
         const onAction = action === 'fix' ? fix : open
         // The host saw this for itself, so no thread event raised a banner for it: the app shows its own, once.
         if (
-          (pullRequest || entry.kind === 'usage') &&
-          kind &&
           !first &&
           !known.has(entry.id) &&
-          !latest.current.muted.includes(kind)
+          (((pullRequest || entry.kind === 'usage') && kind && !latest.current.muted.includes(kind)) ||
+            (entry.kind === 'model' && freshModels.length <= 3))
         )
           notify.add<AppToastData>({
             id: entry.id,
             title,
-            timeout: TOAST_MS.error,
+            description: entry.kind === 'model' ? description : undefined,
+            timeout: entry.kind === 'model' ? TOAST_MS.update : TOAST_MS.error,
             type: entry.kind === 'check' ? 'error' : 'info',
-            priority: 'high',
-            data: { onDismiss: () => dismissHost(entry.id), ...(action === 'fix' ? {} : { open: onAction }) },
-            ...(action === 'fix' ? { actionProps: { children: actionLabel, onClick: onAction } } : {}),
+            priority: entry.kind === 'model' ? undefined : 'high',
+            data: {
+              ...(entry.kind === 'model' ? { icon } : {}),
+              onDismiss: () => dismissHost(entry.id),
+              ...(action === 'fix' ? {} : { open: onAction }),
+            },
+            ...(action === 'fix' || entry.kind === 'model'
+              ? { actionProps: { children: actionLabel, onClick: onAction } }
+              : {}),
           })
         return {
           id: entry.id,
           title,
-          description: pullRequest ? undefined : entry.body,
+          description,
           type:
             entry.kind === 'failed' || entry.kind === 'check' || entry.kind === 'incident'
               ? 'error'
               : entry.kind === 'done'
                 ? 'success'
                 : 'info',
-          icon:
-            entry.kind === 'input' ? (
-              <MessageCircleQuestion size={16} />
-            ) : entry.kind === 'reminder' ? (
-              <BellRing size={16} />
-            ) : undefined,
+          icon,
           at: entry.at,
           ...(done && snooze
             ? { actionLabel: t('Done'), onAction: done, secondaryLabel: t('Snooze 1 hour'), onSecondary: snooze }
@@ -575,7 +544,6 @@ export function Notifications() {
   return (
     <>
       <UpdateNotices providerChecks={preferences.providerUpdateChecks} />
-      <NewModelsDialog />
       <AppToaster
         label={t('Notifications')}
         closeLabel={t('Dismiss notification')}
