@@ -2,6 +2,7 @@ import { copyText, failed } from '../runtime/feedback'
 import { shownDone } from '@ramu/shared/chat/threadDone'
 import { threadMenu, threadMenuFacts, type ThreadMenuAction, type ThreadMenuIcon } from '@ramu/shared/chat/threadMenu'
 import { threadChipSource } from '@ramu/shared/chat/linkChips'
+import { byNoun, threadNoun } from '@ramu/shared/chat/threadNoun'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { projectIdentity, useHostIdentities } from '../runtime/identities'
 import { roomAction, roomActionLabel, threadStatus, titleSourceNote } from '@ramu/shared/chat/threadStatus'
@@ -106,6 +107,7 @@ export async function confirmChatDeletion(
           other.workspaceId === chat.workspaceId,
       )
     const canRemoveWorktree = chat.mode === 'worktree' && !unknown && !shared
+    const noun = threadNoun(chat)
     let deleting = false
     const remove = async (removeWorktrees: boolean) => {
       if (deleting || !isCurrent() || viewer()) return
@@ -119,26 +121,37 @@ export async function confirmChatDeletion(
         )
         done?.()
       } catch (error) {
-        Alert.alert(t('Could not update thread'), t(error instanceof Error ? error.message : String(error)))
+        Alert.alert(
+          byNoun(noun, t('Could not update chat'), t('Could not update thread')),
+          t(error instanceof Error ? error.message : String(error)),
+        )
       }
     }
     const host = store.computers.find((computer) => computer.id === chat.computerId)?.name ?? chat.computerId
     const message = [
       chat.title,
       host,
-      t(
-        canRemoveWorktree
-          ? 'This removes the thread from the host. Choose whether to keep its worktree. Branches are kept.'
-          : 'This removes the thread from the host. Files in the checkout stay.',
-      ),
+      canRemoveWorktree
+        ? t('This removes the thread from the host. Choose whether to keep its worktree. Branches are kept.')
+        : byNoun(
+            noun,
+            t('This removes the chat from the host.'),
+            t('This removes the thread from the host. Files in the checkout stay.'),
+          ),
       ...commands.map(
         (command) =>
           `${command.command} · ${t(command.state === 'unknown' ? 'Unknown' : command.state === 'stopping' ? 'Stopping' : 'Running')}`,
       ),
       ...(live
         ? [
-            t(
-              'Background commands must stop before the thread is deleted. If one keeps running, the thread stays so you can inspect or force stop it.',
+            byNoun(
+              noun,
+              t(
+                'Background commands must stop before the chat is deleted. If one keeps running, the chat stays so you can inspect or force stop it.',
+              ),
+              t(
+                'Background commands must stop before the thread is deleted. If one keeps running, the thread stays so you can inspect or force stop it.',
+              ),
             ),
           ]
         : []),
@@ -151,18 +164,16 @@ export async function confirmChatDeletion(
         : []),
     ].join('\n\n')
     presented?.()
-    Alert.alert(t('Delete thread?'), message, [
+    Alert.alert(byNoun(noun, t('Delete chat?'), t('Delete thread?')), message, [
       { text: t('Cancel'), style: 'cancel' },
       {
-        text: t(
-          live
-            ? unknown
-              ? 'Stop known commands and delete thread'
-              : 'Stop commands and delete thread'
-            : unknown
-              ? 'Delete thread and forget records'
-              : 'Delete',
-        ),
+        text: live
+          ? unknown
+            ? byNoun(noun, t('Stop known commands and delete chat'), t('Stop known commands and delete thread'))
+            : byNoun(noun, t('Stop commands and delete chat'), t('Stop commands and delete thread'))
+          : unknown
+            ? byNoun(noun, t('Delete chat and forget records'), t('Delete thread and forget records'))
+            : t('Delete'),
         style: 'destructive',
         onPress: () => {
           void remove(false)
@@ -181,7 +192,11 @@ export async function confirmChatDeletion(
         : []),
     ])
   } catch (error) {
-    if (isCurrent()) Alert.alert(t('Could not update thread'), error instanceof Error ? error.message : String(error))
+    if (isCurrent())
+      Alert.alert(
+        byNoun(threadNoun(chat), t('Could not update chat'), t('Could not update thread')),
+        error instanceof Error ? error.message : String(error),
+      )
   }
 }
 
@@ -506,6 +521,8 @@ export function ChatActionsSheet({
     latest().isOnline(chat.computerId) &&
     latest().computers?.find((host) => host.id === chat.computerId)?.access !== 'viewer'
   const say = (text: string, values?: TranslationValues) => translate(language, text, values)
+  const noun = threadNoun(chat)
+  const couldNotUpdate = () => byNoun(noun, say('Could not update chat'), say('Could not update thread'))
   const run = async (fn: () => Promise<unknown>) => {
     if (hostAway(latest(), chat) || !writable()) return
     onClose()
@@ -514,7 +531,7 @@ export function ChatActionsSheet({
       // A thread's own action changes that thread; the rest of the host is read as it changes.
       await latest().refresh(chat.computerId, new Set([chat.taskId]))
     } catch (error) {
-      Alert.alert(say('Could not update thread'), error instanceof Error ? error.message : String(error))
+      Alert.alert(couldNotUpdate(), error instanceof Error ? error.message : String(error))
     }
   }
   const saveTitle = () => {
@@ -541,9 +558,7 @@ export function ChatActionsSheet({
         setTitle(named.title)
         return latest().refresh(chat.computerId, new Set([chat.taskId]))
       })
-      .catch((error: unknown) =>
-        Alert.alert(say('Could not update thread'), error instanceof Error ? error.message : String(error)),
-      )
+      .catch((error: unknown) => Alert.alert(couldNotUpdate(), error instanceof Error ? error.message : String(error)))
       .finally(() => {
         titleRequest.current = false
         setNaming(false)
@@ -647,7 +662,7 @@ export function ChatActionsSheet({
               editable={!viewOnly && !pendingName}
               value={title}
               onChangeText={setTitle}
-              placeholder={say('Thread title')}
+              placeholder={byNoun(noun, say('Chat title'), say('Thread title'))}
               returnKeyType="done"
               onSubmitEditing={saveTitle}
             />
@@ -661,7 +676,7 @@ export function ChatActionsSheet({
                 <Button
                   kind="ghost"
                   icon={Sparkles}
-                  title={say(pendingName ? 'Naming thread' : 'Suggest a name')}
+                  title={pendingName ? byNoun(noun, say('Naming chat'), say('Naming thread')) : say('Suggest a name')}
                   disabled={viewOnly || pendingName || !online}
                   onPress={suggestName}
                 />

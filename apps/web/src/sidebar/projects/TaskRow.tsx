@@ -492,7 +492,7 @@ export function TaskRow({
         <Sparkles
           size={12}
           className="muted text-muted-foreground mode-icon flex-none"
-          aria-label={t('Naming thread')}
+          aria-label={isConversation(task) ? t('Naming chat') : t('Naming thread')}
         />
       )}
     </>

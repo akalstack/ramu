@@ -55,8 +55,11 @@ export function AsidePanel({
   onQuote,
   onPromote,
   readOnly = false,
+  chat = false,
 }: {
   readOnly?: boolean
+  /** Beside one of the person's chats, which it carries on into a new chat. */
+  chat?: boolean
   sessionId: string
   /** The model chosen in the thread's composer, which answers the aside unless one is picked for it. */
   settings?: AgentSettings
@@ -206,8 +209,12 @@ export function AsidePanel({
             size="icon-xs"
             className={ICON_BUTTON_CLASS}
             disabled={readOnly}
-            aria-label={translate('Continue in a new thread')}
-            title={translate('Continue in a new thread. The aside stays here, and nothing is sent until you send it.')}
+            aria-label={chat ? translate('Continue in a new chat') : translate('Continue in a new thread')}
+            title={
+              chat
+                ? translate('Continue in a new chat. The aside stays here, and nothing is sent until you send it.')
+                : translate('Continue in a new thread. The aside stays here, and nothing is sent until you send it.')
+            }
             onClick={() => onPromote(carried)}
           >
             <MessageSquarePlus size={14} />
@@ -293,7 +300,11 @@ export function AsidePanel({
                     size="sm"
                     className={GHOST_TEXT_BUTTON_CLASS}
                     disabled={readOnly}
-                    title={translate('Adds this question and answer to your message in the thread. Nothing is sent.')}
+                    title={
+                      chat
+                        ? translate('Adds this question and answer to your message in the chat. Nothing is sent.')
+                        : translate('Adds this question and answer to your message in the thread. Nothing is sent.')
+                    }
                     onClick={() => onQuote(asideExchange(messages[index - 1]?.text ?? '', message.text))}
                   >
                     <Quote size={12} />
@@ -307,13 +318,19 @@ export function AsidePanel({
         {waiting && <ChatStatus label={translate('Thinking aside')} />}
         {!messages.length && !passage && (
           <p className="muted text-muted-foreground small text-caption">
-            {translate('Ask without interrupting the thread. Replies stay in this aside.')}
+            {chat
+              ? translate('Ask without interrupting the chat. Replies stay in this aside.')
+              : translate('Ask without interrupting the thread. Replies stay in this aside.')}
           </p>
         )}
         {passage && (
           <blockquote className={`${QUOTE_CLASS} relative pr-8`}>
             <span className={PANEL_LABEL_CLASS}>
-              {open.from === 'user' ? translate('You wrote') : translate('From the thread')}
+              {open.from === 'user'
+                ? translate('You wrote')
+                : chat
+                  ? translate('From the chat')
+                  : translate('From the thread')}
             </span>
             {passage}
             <Button

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { threadChipSource } from '@ramu/shared/chat/linkChips'
 import { shownDone } from '@ramu/shared/chat/threadDone'
 import { threadMenu, threadMenuFacts, type ThreadMenuAction, type ThreadMenuIcon } from '@ramu/shared/chat/threadMenu'
+import { byNoun, threadNoun } from '@ramu/shared/chat/threadNoun'
 import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import type { Task } from '@ramu/shared/types'
 import {
@@ -215,9 +216,18 @@ export function useThreadMenu(input: ThreadMenuInput): {
     // Routines open in this window's own host's page.
     schedule: !onScreen,
   }
+  const noun = threadNoun(task)
   const titles: Partial<Record<ThreadMenuAction, string>> = {
-    select: t('Select several threads to act on at once. Cmd/Ctrl-click or Shift-click also works.'),
-    close: t('Closes the tab. Threads keep running and nothing is deleted.'),
+    select: byNoun(
+      noun,
+      t('Select several chats to act on at once. Cmd/Ctrl-click or Shift-click also works.'),
+      t('Select several threads to act on at once. Cmd/Ctrl-click or Shift-click also works.'),
+    ),
+    close: byNoun(
+      noun,
+      t('Closes the tab. The chat stays and nothing is deleted.'),
+      t('Closes the tab. Threads keep running and nothing is deleted.'),
+    ),
   }
   const groups = threadMenu(
     threadMenuFacts(task, {

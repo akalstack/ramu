@@ -18,7 +18,16 @@ export interface MessageActionDetail {
  * The selection toolbar's actions for a whole message, beside Copy. They bubble a DOM event up to the chat that renders
  * the message (AgentView), so the memoized transcript rows need no callbacks.
  */
-export function MessageQuoteActions({ text, from = 'assistant' }: { text: string; from?: 'assistant' | 'user' }) {
+export function MessageQuoteActions({
+  text,
+  from = 'assistant',
+  chat = false,
+}: {
+  text: string
+  from?: 'assistant' | 'user'
+  /** In one of the person's chats, where the quote goes to a new chat. */
+  chat?: boolean
+}) {
   useLanguage()
   const fire = (action: MessageAction) => (event: React.MouseEvent<HTMLElement>) =>
     event.currentTarget.dispatchEvent(
@@ -35,7 +44,11 @@ export function MessageQuoteActions({ text, from = 'assistant' }: { text: string
       label: translate('Ask aside about this message'),
       keys: 'mod+shift+a',
     },
-    { action: 'quote-new', icon: SquarePen, label: translate('Quote in new thread') },
+    {
+      action: 'quote-new',
+      icon: SquarePen,
+      label: chat ? translate('Quote in new chat') : translate('Quote in new thread'),
+    },
   ] as const
   return (
     <>

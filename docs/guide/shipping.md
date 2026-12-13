@@ -29,7 +29,7 @@ Ask the agent to deploy. It picks a platform that suits the stack (Vercel, Netli
 
 ## 5. What the app needs
 
-The project's [Live card](deploy.md#the-live-card) in **Threads** sets the rest from its **⋯** menu:
+The project's [Live card](deploy.md#the-live-card) in **Work** sets the rest from its **⋯** menu:
 
 - **Live address**, which the host watches ([Live address and uptime](deploy.md#live-address-and-uptime)).
 - **Production database**, for migrations.

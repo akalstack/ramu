@@ -115,7 +115,7 @@ function AppearancePage() {
           onChange={(value) => setDraft(OPEN_ON_KEY, value === 'last' ? 'last' : '')}
           options={[
             { value: 'last', label: say('Where you left off') },
-            { value: 'threads', label: say('Threads') },
+            { value: 'threads', label: say('Work') },
           ]}
         />
         <Divider inset={space.l} />

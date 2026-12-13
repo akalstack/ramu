@@ -100,7 +100,7 @@ export default function SettingsMenu() {
                     icon={'view' in hit ? Archive : sectionIcon(hit.section)}
                     title={say(hit.title)}
                     detail={say(
-                      'view' in hit ? 'Threads' : hit.page ? groupOf(hit.section) : sectionLabel(hit.section),
+                      'view' in hit ? 'Chats & threads' : hit.page ? groupOf(hit.section) : sectionLabel(hit.section),
                     )}
                     onPress={() => choose(hit)}
                   />
