@@ -610,7 +610,7 @@ describe('delivering every finished thread', () => {
     expect(enqueue).not.toHaveBeenCalled()
   })
 
-  it('lands a verified thread on main, tells it, and archives it after that turn', async () => {
+  it('lands a verified thread on main and archives it without a turn of its own', async () => {
     ship.setDelivery('project', { finishLine: 'main', options: { autoShip: true, push: true, archive: true } })
     expect(ship.deliveryInstructions('task')).toContain('Ramu delivers the work itself')
     vi.mocked(landBatch).mockResolvedValue(batch({ session: landedAs('abcdef1234', { pushed: true }) }))
@@ -622,15 +622,10 @@ describe('delivering every finished thread', () => {
       push: true,
       branches: [{ id: 'session', cwd: '/repo' }],
     })
-    expect(texts().at(-1)).toContain('landed on main as abcdef1 (fix merged in), pushed')
     expect(ship.landedWork('task')).toMatchObject({ branch: 'main', commit: 'abcdef1234' })
     expect(ship.deliveryPlace('task')).toBeNull()
-    // Archived once the turn that tells the person ends, not before.
-    ship.observeState('session', 'idle')
-    expect(archived).toEqual([])
-    ship.observeState('session', 'running')
-    ship.observeState('session', 'idle')
-    await settle()
+    // The delivery card says where it landed; the thread is not asked to repeat it.
+    expect(texts().join('\n')).not.toContain('landed on main')
     expect(archived).toEqual(['task'])
   })
 
@@ -651,7 +646,7 @@ describe('delivering every finished thread', () => {
       expect(vi.mocked(landBatch).mock.calls[0]![0].branches).toEqual([
         expect.objectContaining({ id: 'session', cwd: '/repo', ref: 'ramu/label' }),
       ])
-      expect(texts().at(-1)).toContain('landed on main as abcdef1 (ramu/label merged in)')
+      expect(ship.landedWork('task')).toMatchObject({ branch: 'main', commit: 'abcdef1234' })
     })
 
     it('says there is nothing to land when it made no commits, without claiming main’s tip', async () => {
@@ -681,22 +676,18 @@ describe('delivering every finished thread', () => {
       ...(entry as DeliveryEntry),
     }))
 
-  it('notes each step in the thread’s transcript and moves it to Done once the turn that reports the landing ends', async () => {
+  it('notes each step in the thread’s transcript and moves it to Done once it lands', async () => {
     ship.setDelivery('project', { finishLine: 'main', options: { autoShip: true, push: true } })
     vi.mocked(landBatch).mockResolvedValue(batch({ session: landedAs('abcdef1234', { pushed: true }) }))
     await ship.goalCompleted('session')
     await settle()
-    expect(noted().map((entry) => entry.step)).toEqual(['requested', 'queued', 'merging', 'landed'])
+    expect(noted().map((entry) => entry.step)).toEqual(['requested', 'queued', 'merging', 'landed', 'done'])
     expect(noted()[0]).toMatchObject({ sessionId: 'session', by: 'auto' })
     expect(noted()[1]).toMatchObject({ position: 1 })
     expect(noted()[3]).toMatchObject({ branch: 'main', commit: 'abcdef1234', pushed: true })
     expect(new Set(noted().map((entry) => entry.deliveryId)).size).toBe(1)
-    // Landed is not done until the thread has told the person.
-    expect(marked).toEqual([])
-    ship.observeState('session', 'running')
-    ship.observeState('session', 'idle')
-    await settle()
     expect(marked).toEqual([['task', true]])
+    expect(enqueue).not.toHaveBeenCalled()
     expect(noted().at(-1)).toMatchObject({ step: 'done', deliveryId: noted()[0]!.deliveryId })
     // Not archived: the project did not ask for it.
     expect(archived).toEqual([])
@@ -836,7 +827,7 @@ describe('delivering every finished thread', () => {
     expect(ship.deliveryReturn('task')).toBeNull()
     await settle()
     expect(landBatch).toHaveBeenCalledTimes(2)
-    expect(texts().at(-1)).toContain('Ramu delivered')
+    expect(ship.landedWork('task')).toMatchObject({ commit: 'b' })
   })
 
   it('keeps a thread in line without handing it anything when only main is in the way, and tries again later', async () => {
@@ -859,7 +850,7 @@ describe('delivering every finished thread', () => {
       vi.setSystemTime(Date.now() + 61_000)
       await settle()
       expect(landBatch).toHaveBeenCalledTimes(2)
-      expect(texts().at(-1)).toContain('Ramu delivered')
+      expect(ship.landedWork('task')).toMatchObject({ commit: 'd00d' })
     } finally {
       vi.useRealTimers()
     }
@@ -897,7 +888,8 @@ describe('delivering every finished thread', () => {
       branches: [{ id: 'session' }, { id: 'second' }],
     })
     const told = enqueue.mock.calls.map((call) => [call[0], call[1]] as [string, string])
-    expect(told.find(([id]) => id === 'session')![1]).toContain('run once for the batch it landed with')
+    // The thread that landed is not handed a turn; only the one at fault is.
+    expect(told.some(([id]) => id === 'session')).toBe(false)
     const fault = told.find(([id]) => id === 'second')![1]
     expect(fault).toContain('found this branch is the one that makes `pnpm test` fail')
     expect(fault).toContain('1 failing: booking.test.ts')
@@ -1014,7 +1006,7 @@ describe('delivering every finished thread', () => {
       expect((await ship.deliver('task')).deliveryId).toBe(answer.deliveryId)
       await ship.deliveryAction('task', { action: 'checks', choice: 'skip' })
       await settle()
-      expect(steps()).toEqual(['requested', 'checks-missing', 'checks-skipped', 'queued', 'merging', 'landed'])
+      expect(steps()).toEqual(['requested', 'checks-missing', 'checks-skipped', 'queued', 'merging', 'landed', 'done'])
       expect(new Set(noted().map((entry) => entry.deliveryId))).toEqual(new Set([answer.deliveryId]))
       expect(vi.mocked(landBatch).mock.calls[0]![0]).toMatchObject({ checks: [] })
       expect((await ship.deliver('task')).checks).toBe('asking')
@@ -1073,7 +1065,7 @@ describe('delivering every finished thread', () => {
       expect(vi.mocked(landBatch).mock.calls[0]![0]).toMatchObject({
         checks: ['npm ci', 'npm test', 'npm run build'],
       })
-      expect(steps().at(-1)).toBe('landed')
+      expect(steps().slice(-2)).toEqual(['landed', 'done'])
     })
 
     it('goes back to the choice when the person cancels setting up', async () => {
@@ -1165,6 +1157,7 @@ describe('delivering every finished thread', () => {
         'queued',
         'merging',
         'landed',
+        'done',
       ])
       expect(new Set(noted().map((entry) => entry.deliveryId)).size).toBe(1)
     })
@@ -1194,7 +1187,7 @@ describe('delivering every finished thread', () => {
       await expect(ship.deliveryAction('task', { action: 'stop' })).rejects.toThrow('can no longer be stopped')
       release()
       await settle()
-      expect(noted().at(-1)).toMatchObject({ step: 'landed' })
+      expect(noted().findLast((entry) => entry.step === 'landed')).toMatchObject({ step: 'landed' })
     })
 
     it('lets a running check be skipped at the person’s risk, and says so in the card and the landing', async () => {
@@ -1218,8 +1211,10 @@ describe('delivering every finished thread', () => {
       expect(noted().filter((entry) => entry.step === 'skipped')).toEqual([expect.objectContaining({ skip: 'checks' })])
       // The cut run is not reported as a failure.
       expect(noted().some((entry) => entry.step === 'check' && !entry.ok)).toBe(false)
-      expect(noted().at(-1)).toMatchObject({ step: 'landed', skipped: ['checks'] })
-      expect(texts().at(-1)).toContain('without its checks')
+      expect(noted().findLast((entry) => entry.step === 'landed')).toMatchObject({
+        step: 'landed',
+        skipped: ['checks'],
+      })
     })
 
     describe('CI first', () => {
@@ -1255,8 +1250,7 @@ describe('delivering every finished thread', () => {
         await ship.deliver('task')
         await settle()
         expect(runs).toEqual(['pnpm install', 'pnpm typecheck'])
-        expect(noted().at(-1)).toMatchObject({ step: 'landed', ciAfter: true })
-        expect(texts().at(-1)).toContain('CI now runs the full suite on main')
+        expect(noted().findLast((entry) => entry.step === 'landed')).toMatchObject({ step: 'landed', ciAfter: true })
 
         vi.mocked(commitChecks).mockResolvedValue([{ name: 'Check (ubuntu)', state: 'pending', url: 'https://ci/1' }])
         await ship.pollNow()
@@ -1310,7 +1304,7 @@ describe('delivering every finished thread', () => {
       expect(noted()).toContainEqual(
         expect.objectContaining({ step: 'check', command: 'pnpm test', ok: true, flaky: [] }),
       )
-      expect(noted().at(-1)).toMatchObject({ step: 'landed' })
+      expect(noted().findLast((entry) => entry.step === 'landed')).toMatchObject({ step: 'landed' })
       expect((await ship.projectStatus('project')).flakyTests).toEqual([
         expect.objectContaining({ name: 'pnpm test', whole: true, count: 1, repo: 'shop' }),
       ])
@@ -1344,7 +1338,7 @@ describe('delivering every finished thread', () => {
         await vi.advanceTimersByTimeAsync(60_000)
         await settle()
         expect(order).toEqual(['run pnpm test', 'heavy pnpm test', 'busy?', 'busy?', 'busy?', 'run pnpm test'])
-        expect(noted().at(-1)).toMatchObject({ step: 'landed' })
+        expect(noted().findLast((entry) => entry.step === 'landed')).toMatchObject({ step: 'landed' })
       } finally {
         vi.useRealTimers()
       }
@@ -1378,7 +1372,10 @@ describe('delivering every finished thread', () => {
       ship.observeState('session', 'idle')
       await settle()
       expect(vi.mocked(landBatch).mock.calls[0]![0].branches[0]!.note).toContain('without its checks')
-      expect(noted().at(-1)).toMatchObject({ step: 'landed', skipped: ['checks'] })
+      expect(noted().findLast((entry) => entry.step === 'landed')).toMatchObject({
+        step: 'landed',
+        skipped: ['checks'],
+      })
     })
 
     it('runs the checks again when the thread commits after the person skipped them', async () => {
@@ -1468,7 +1465,7 @@ describe('delivering every finished thread', () => {
       ship.observeState('session', 'running')
       ship.observeState('session', 'idle')
       await settle()
-      expect(noted().at(-1)).toMatchObject({ step: 'landed', commit: 'fixed1' })
+      expect(noted().findLast((entry) => entry.step === 'landed')).toMatchObject({ step: 'landed', commit: 'fixed1' })
       expect(new Set(noted().map((entry) => entry.deliveryId)).size).toBe(1)
       await expect(ship.deliveryAction('task', { action: 'fix' })).rejects.toThrow('nothing to fix')
     })
@@ -1559,7 +1556,7 @@ describe('delivering every finished thread', () => {
       vi.mocked(mergeQueueStatus).mockResolvedValue({ state: 'merged', commit: 'feed1234567' })
       await ship.pollNow()
       await settle()
-      expect(noted().at(-1)).toMatchObject({
+      expect(noted().findLast((entry) => entry.step === 'landed')).toMatchObject({
         step: 'landed',
         branch: 'main',
         commit: 'feed1234567',
@@ -1567,7 +1564,6 @@ describe('delivering every finished thread', () => {
       })
       expect(ship.landedWork('task')).toMatchObject({ branch: 'main', commit: 'feed1234567', pushed: true })
       expect(ship.deliveryPlace('task')).toBeNull()
-      expect(texts().at(-1)).toContain('the merge queue merged pull request #7 into main as feed123')
     })
 
     it('hands a drop for failing checks back like a failing check', async () => {
@@ -1624,7 +1620,7 @@ describe('delivering every finished thread', () => {
       vi.mocked(landBatch).mockResolvedValueOnce(batch({ session: landedAs('abc', { pushed: true }) }))
       await handOff()
       expect(enqueuePullRequest).not.toHaveBeenCalled()
-      expect(noted().at(-1)).toMatchObject({ step: 'landed', commit: 'abc' })
+      expect(noted().findLast((entry) => entry.step === 'landed')).toMatchObject({ step: 'landed', commit: 'abc' })
     })
   })
 })
