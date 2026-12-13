@@ -85,6 +85,8 @@ export interface Services {
   testDevices?: import('../testDevice/testDevices').TestDevices
   recordings?: import('../recording/recorder').Recordings
   agents: AgentService
+  /** Follow-ups sent under a device's own request id, each queued once. */
+  submittedRequests?: import('../agent/submittedRequests').SubmittedRequests
   routines: RoutineService
   /** Standby copies, takeovers and moves of routines between linked hosts. */
   routineFailover?: import('../background/routineFailover').RoutineFailover

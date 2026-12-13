@@ -85,8 +85,18 @@ const toolReference = z.object({
 })
 
 export const registerAgentHandlers: RegisterHandlers = (ctx) => {
-  const { host, workspace, agents, attachmentStore, withContext, rules, getMcpConnector, threadChatApp, environment } =
-    ctx
+  const {
+    host,
+    workspace,
+    agents,
+    attachmentStore,
+    withContext,
+    rules,
+    getMcpConnector,
+    threadChatApp,
+    environment,
+    submittedRequests,
+  } = ctx
   // Just that one event, read as a thread's are, so a reference reaches nothing a reader of the thread could not.
   /** Secrets also kept as environment variables of new threads, replacing any of the same name. */
   const keepVariables = async (kept: { key: string; value: string }[]) => {
@@ -99,6 +109,24 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
     await environment.save({
       ...current,
       global: [...(current.global ?? []).filter((entry) => !kept.some((keep) => keep.key === entry.key)), ...kept],
+    })
+  }
+  const submit = async (
+    s: string,
+    t: string,
+    mode: 'queue' | 'steer',
+    attachmentIds?: string[],
+    context?: FileContext[],
+  ): Promise<void> => {
+    const taskId = agents.get(s).taskId
+    assertOpen(workspace, taskId)
+    workspace.setDone(taskId, false)
+    t = await withContext(workspace, taskId, t, context)
+    return lockSession(ctx, s, async () => {
+      workspace.getTask(taskId)
+      ctx.terminals?.assertTaskAvailable(taskId)
+      // How the message reached the thread stays on the server; the API answers nothing, as older apps expect.
+      await agents.submit(s, t, mode, attachmentStore.resolve(attachmentIds), undefined, true)
     })
   }
   const toolEvent = ({ sessionId, seq }: ToolPicture) =>
@@ -427,17 +455,21 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
     },
     'agent.submit': {
       args: z.tuple([id, z.string().max(1_000_000), z.enum(['queue', 'steer']), attachmentIds, fileContext]),
-      run: async (s: string, t: string, mode: 'queue' | 'steer', attachmentIds?: string[], context?: FileContext[]) => {
-        const taskId = agents.get(s).taskId
-        assertOpen(workspace, taskId)
-        workspace.setDone(taskId, false)
-        t = await withContext(workspace, taskId, t, context)
-        return lockSession(ctx, s, async () => {
-          workspace.getTask(taskId)
-          ctx.terminals?.assertTaskAvailable(taskId)
-          // How the message reached the thread stays on the server; the API answers nothing, as older apps expect.
-          await agents.submit(s, t, mode, attachmentStore.resolve(attachmentIds), undefined, true)
-        })
+      run: submit,
+    },
+    // The same send under the device's own id for the message: sent again after a lost answer, it is not queued twice.
+    'agent.submitOnce': {
+      args: z.tuple([id, id, z.string().max(1_000_000), z.enum(['queue', 'steer']), attachmentIds, fileContext]),
+      run: (
+        s: string,
+        requestId: string,
+        t: string,
+        mode: 'queue' | 'steer',
+        attachmentIds?: string[],
+        context?: FileContext[],
+      ) => {
+        if (!submittedRequests) throw new Error('Update this host to send messages from this device.')
+        return submittedRequests.once(s, requestId, () => submit(s, t, mode, attachmentIds, context))
       },
     },
     'agent.removeQueued': {

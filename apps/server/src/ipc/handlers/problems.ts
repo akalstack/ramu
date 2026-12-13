@@ -2,6 +2,7 @@ import { z } from 'zod'
 import {
   PROBLEM_CATEGORIES,
   PROBLEM_NOTE_MAX,
+  PROBLEM_OUTBOX_MAX,
   PROBLEM_SCREENSHOT_MAX,
   PROBLEM_STACK_MAX,
   type ProblemCrashInput,
@@ -15,6 +16,23 @@ const client = z.object({
   version: z.string().min(1).max(100),
   build: z.string().min(1).max(100).optional(),
   platform: z.string().min(1).max(100).optional(),
+})
+
+const short = z.string().max(100)
+const outboxEntry = z.object({
+  id: short,
+  chatId: short,
+  kind: z.enum(['message', 'chat']),
+  state: short,
+  mode: short,
+  held: z.boolean().optional(),
+  once: z.boolean().optional(),
+  resent: z.number().int().min(0).max(1_000_000).optional(),
+  createdAt: z.number().int().nonnegative().optional(),
+  failedAt: z.number().int().nonnegative().optional(),
+  acceptedAt: z.number().int().nonnegative().optional(),
+  error: z.string().max(500).optional(),
+  visible: z.boolean(),
 })
 
 const report = z.object({
@@ -32,6 +50,7 @@ const report = z.object({
     })
     .optional(),
   client,
+  outbox: z.array(outboxEntry).max(PROBLEM_OUTBOX_MAX).optional(),
 })
 
 const crash = z.object({

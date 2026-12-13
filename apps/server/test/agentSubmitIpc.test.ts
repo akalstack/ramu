@@ -1,4 +1,9 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { openDb } from '../src/db'
+import { SubmittedRequests } from '../src/agent/submittedRequests'
 import { RPC_RESULTS } from '@ramu/shared/rpcResults.generated'
 import { checkRpcResult } from '@ramu/shared/rpcResults'
 import { registerAgentHandlers } from '../src/ipc/handlers/agent'
@@ -6,7 +11,7 @@ import type { HandlerContext } from '../src/ipc/types'
 
 const session = '11111111-1111-4111-8111-111111111111'
 
-const setup = () => {
+const setup = (submittedRequests?: SubmittedRequests) => {
   const agents = {
     get: () => ({ id: session, taskId: 'task', covers: ['/repo'] }),
     // The dispatcher says how the message reached the thread; that stays on the server.
@@ -18,9 +23,14 @@ const setup = () => {
     attachmentStore: { resolve: () => [] },
     withContext: async (_workspace: unknown, _taskId: string, text: string) => text,
     lock: { runMany: (_keys: string[], fn: () => Promise<unknown>) => fn() },
+    submittedRequests,
   } as unknown as HandlerContext
-  return { agents, handler: registerAgentHandlers(ctx)['agent.submit']! }
+  const handlers = registerAgentHandlers(ctx)
+  return { agents, handler: handlers['agent.submit']!, once: handlers['agent.submitOnce']! }
 }
+
+const call = (handler: { args: { parse(input: unknown): unknown }; run: unknown }, input: unknown[]) =>
+  (handler.run as (...args: unknown[]) => Promise<unknown>)(...(handler.args.parse(input) as unknown[]))
 
 describe('agent.submit, the app’s send path', () => {
   it('answers what the API declares, whatever the dispatcher reports, so a client accepts the send', async () => {
@@ -31,6 +41,55 @@ describe('agent.submit, the app’s send path', () => {
     // A client checks every answer against the declared result; "got string" here is what broke sending.
     expect(() => checkRpcResult(RPC_RESULTS, 'agent.submit', answer)).not.toThrow()
     expect(answer).toBeUndefined()
+  })
+})
+
+describe('agent.submitOnce, a phone sending a follow-up again', () => {
+  it('queues one request id once, even when the repeat arrives while the first is still running', async () => {
+    const db = openDb(':memory:')
+    const { agents, once } = setup(new SubmittedRequests(db))
+    let release!: () => void
+    agents.submit.mockImplementationOnce(
+      () => new Promise<'steered'>((resolve) => (release = () => resolve('steered'))),
+    )
+    const first = call(once, [session, 'outbox-1', 'Use cents', 'queue', [], []])
+    const repeat = call(once, [session, 'outbox-1', 'Use cents', 'queue', [], []])
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    release()
+    const answers = await Promise.all([first, repeat])
+    expect(answers).toEqual([undefined, undefined])
+    await call(once, [session, 'outbox-1', 'Use cents', 'queue', [], []])
+    expect(agents.submit).toHaveBeenCalledTimes(1)
+    expect(() => checkRpcResult(RPC_RESULTS, 'agent.submitOnce', answers[0])).not.toThrow()
+    // Another message is its own request.
+    await call(once, [session, 'outbox-2', 'Use cents', 'queue', [], []])
+    expect(agents.submit).toHaveBeenCalledTimes(2)
+  })
+
+  it('remembers a taken request across a host restart', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ramu-submit-once-'))
+    try {
+      const path = join(dir, 'ramu.db')
+      const before = openDb(path)
+      const first = setup(new SubmittedRequests(before))
+      await call(first.once, [session, 'outbox-1', 'Use cents', 'steer', [], []])
+      before.close()
+      const after = openDb(path)
+      const restarted = setup(new SubmittedRequests(after))
+      await call(restarted.once, [session, 'outbox-1', 'Use cents', 'steer', [], []])
+      expect(restarted.agents.submit).not.toHaveBeenCalled()
+      after.close()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('lets a request the host turned down be sent again', async () => {
+    const { agents, once } = setup(new SubmittedRequests(openDb(':memory:')))
+    agents.submit.mockRejectedValueOnce(new Error('Provider switch in progress. Try again in a moment.'))
+    await expect(call(once, [session, 'outbox-1', 'Go', 'queue', [], []])).rejects.toThrow('Provider switch')
+    await call(once, [session, 'outbox-1', 'Go', 'queue', [], []])
+    expect(agents.submit).toHaveBeenCalledTimes(2)
   })
 })
 

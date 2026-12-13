@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { profileSaveDelay, savedOutbox, savedParts, rowsToSave } from '../src/runtime/profileSave.ts'
-import { restoreOutbox } from '../src/runtime/sendJournal.ts'
+import { outboxReport, restoreOutbox } from '../src/runtime/sendJournal.ts'
 import { shareHostRows, shareRows } from '../src/runtime/shareRows.ts'
 
 const profile = { computers: [], projects: [], selected: null, language: 'en', outbox: [] }
@@ -86,4 +86,33 @@ test('a rebuilt thread compares its pictures without reading them', () => {
   const row = () => ({ id: '1', kind: 'tool', images: [picture] })
   const before = [row()]
   assert.equal(shareRows(before, [row()]), before)
+})
+
+test('after a restart a message sent under its own request id goes again instead of waiting for the person', () => {
+  const sent = { ...waiting('sent', 'message', 'sending'), once: true }
+  const doubted = { ...waiting('doubt', 'message', 'uncertain'), once: true, failedAt: 5, error: 'late' }
+  const [first, second] = restoreOutbox([sent, doubted], ['sent'], 100)
+  assert.equal(first.state, 'waiting')
+  assert.equal(first.failedAt, 100)
+  assert.equal(second.state, 'waiting')
+  assert.equal(second.error, undefined)
+  // Sent the older way, it still needs checking.
+  assert.equal(restoreOutbox([waiting('old', 'message', 'sending')], [])[0].state, 'uncertain')
+})
+
+test('a problem report carries the outbox of its host without any message words', () => {
+  const item = {
+    ...waiting('m'),
+    chatId: 'a:t',
+    text: 'secret plan',
+    mode: 'queue',
+    createdAt: 1,
+    deliveryBaseline: { userCount: 0, queueIds: [] },
+  }
+  const other = { ...item, id: 'n', computerId: 'b' }
+  const report = outboxReport([item, other], () => false, 'a', 50)
+  assert.equal(report.length, 1)
+  assert.equal(report[0].state, 'waiting')
+  assert.equal(report[0].visible, false)
+  assert.equal(JSON.stringify(report).includes('secret'), false)
 })

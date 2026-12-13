@@ -2,7 +2,7 @@ import { StartingBrief, useHostStart } from '../../../components/StartingThread'
 import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
 import { ProjectIcon } from '../../../components/ProjectIcon'
 import { arrivedRow, handOver } from '../../../runtime/sentRow'
-import { deliveryVisible, outboxAsQueued, visibleText } from '../../../runtime/transcript'
+import { heldBehind, outboxAsQueued, outboxDelivered, visibleText } from '../../../runtime/transcript'
 import { createRowVisibility } from '../../../runtime/rowVisibility'
 import { goBackOrHome, type ThreadArrival } from '../../../runtime/navigation'
 import { rankHosts } from '@ramu/shared/continuation'
@@ -806,7 +806,7 @@ function ChatView({
   const previousRows = useRef<TranscriptItem[]>([])
   const learningJobs = useBackgroundWork().of(chat?.computerId ?? '').learning?.jobs
   // A message this phone sent that the host has not echoed yet already starts the next turn.
-  const nextSent = !!chat && shown.outbox.some((item) => item.chatId === chat.id && !deliveryVisible(item, chat))
+  const nextSent = !!chat && shown.outbox.some((item) => item.chatId === chat.id && !outboxDelivered(item, chat))
   const rowsRunning = rowsShowRun(chat?.items ?? [], chat?.status === 'running', nextSent)
   // Hidden, the rows are only the conversation, so Find searches what is shown and the status line at the end counts.
   const toolCalls = useStoreValue((store) => toolCallDisplayOf(store.drafts[TOOL_CALLS_KEY]))
@@ -1038,6 +1038,7 @@ function ChatView({
                 pending,
                 store.isOnline(pending.computerId),
                 store.computers?.find((host) => host.id === pending.computerId)?.access === 'viewer',
+                !!heldBehind(shown.outbox, pending),
               )
             : undefined
         }
@@ -1216,8 +1217,9 @@ function ChatView({
     await store.send(chat.id, text, mode, [...keep, ...(attachments ?? [])], context)
   }
   const offline = !store.isOnline(chat.computerId)
-  // Keep the submitted text visible while the host accepts it.
-  const pending = shown.outbox.filter((o) => o.chatId === chat.id && !deliveryVisible(o, chat))
+  // Keep the submitted text visible while the host accepts it. Only the host's copy replaces it: anything else stays
+  // drawn, since it may hold back the messages behind it.
+  const pending = shown.outbox.filter((o) => o.chatId === chat.id && !outboxDelivered(o, chat))
   // The host took the newest message a moment ago and has not reported its turn yet: the end of the chat keeps saying
   // Working instead of going blank between Sending… and the turn's first report.
   const newest = chat.items.at(-1)
@@ -1230,7 +1232,7 @@ function ChatView({
     chat.status !== 'failed' &&
     newest?.kind === 'user' &&
     (Date.now() - newest.at < STARTING_GRACE_MS || Date.now() - handedAt.current < STARTING_GRACE_MS)
-  const going = pending.filter((item) => outboxDelivering(item, !offline, viewOnly))
+  const going = pending.filter((item) => outboxDelivering(item, !offline, viewOnly, !!heldBehind(shown.outbox, item)))
   // A message queued while the agent works belongs in the queue tray from the moment it is sent, as the host's copy will
   // be, rather than at the end of the transcript and then jumping into the tray.
   const queueing = running

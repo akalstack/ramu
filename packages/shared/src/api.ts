@@ -2594,6 +2594,18 @@ export interface RamuMethods extends ArtifactMethods {
     attachments?: string[],
     context?: FileContext[],
   ): void
+  /**
+   * `agent.submit` under the sending device's own id for the message: the host queues one id once, so a device may send
+   * it again after a lost answer, a timeout or a restart of either side without making a second copy.
+   */
+  'agent.submitOnce'(
+    sessionId: string,
+    requestId: string,
+    text: string,
+    mode: 'queue' | 'steer',
+    attachments?: string[],
+    context?: FileContext[],
+  ): void
   'agent.removeQueued'(sessionId: string, messageId: string): void
   'agent.reorderQueued'(sessionId: string, order: string[]): void
   'agent.resumeQueue'(sessionId: string): void

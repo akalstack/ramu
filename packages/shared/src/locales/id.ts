@@ -11899,4 +11899,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Cost': 'Biaya',
   'Automatic (from region): {0}': 'Otomatis (dari wilayah): {0}',
   'Costs show in this currency where a host has today’s rate, else in US dollars. Saved on this device only.': 'Biaya ditampilkan dalam mata uang ini jika host punya kurs hari ini, selain itu dalam dolar AS. Disimpan di perangkat ini saja.',
+  'Trying again': 'Mencoba lagi',
+  'Waiting for the message above': 'Menunggu pesan di atas',
+  'The host did not confirm it yet. Ramu sends it again by itself, and the host never takes it twice.':
+    'Host belum mengonfirmasinya. Ramu mengirimnya lagi secara otomatis, dan host tidak pernah menerimanya dua kali.',
 }

@@ -232,6 +232,7 @@ export class ProblemLog {
     const id = randomUUID()
     const at = this.now()
     const diagnostics = await this.full(input.client, input.threadId)
+    if (input.outbox?.length) diagnostics.outbox = redactDiagnostics(input.outbox)
     if (input.screenshot)
       writeFileSync(
         this.file(id, input.screenshot.type === 'image/png' ? 'png' : 'jpg'),

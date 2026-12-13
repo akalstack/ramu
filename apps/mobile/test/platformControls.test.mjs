@@ -9692,8 +9692,9 @@ for (const os of ['ios', 'android']) {
       controller: new AbortController(),
       client: {
         invoke: async (method, ...args) => {
-          if (method !== 'agent.submit') throw new HostError('No lists in this test')
-          sent.push(args.slice(0, 2).join(': '))
+          if (method !== 'agent.submitOnce') throw new HostError('No lists in this test')
+          // A follow-up goes under its own request id, which the host takes once.
+          sent.push([args[0], args[2]].join(': '))
         },
       },
     })
@@ -9812,7 +9813,9 @@ for (const os of ['ios', 'android']) {
     })
     answer.resolve()
     await later()
-    assert.deepEqual(JSON.parse(JSON.stringify(calls[2])).slice(0, 4), ['agent.submit', 'one', 'Steer it', 'steer'])
+    const [method, session, requestId, text, mode] = JSON.parse(JSON.stringify(calls[2]))
+    assert.deepEqual([method, session, text, mode], ['agent.submitOnce', 'one', 'Steer it', 'steer'])
+    assert.equal(typeof requestId, 'string')
     assert.equal(current.current.outbox[0].configure, undefined)
 
     // A model the host refuses: the message stays, marked, and never goes out on the old one.
@@ -9824,7 +9827,7 @@ for (const os of ['ios', 'android']) {
     answer.reject(new HostError('That model is gone.'))
     await later()
     assert.equal(
-      calls.some(([method]) => method === 'agent.submit'),
+      calls.some(([method]) => method === 'agent.submit' || method === 'agent.submitOnce'),
       false,
     )
     const kept = current.current.outbox.find((item) => item.text === 'Not on the old model')
@@ -9850,6 +9853,7 @@ for (const os of ['ios', 'android']) {
         useStore: () => ({
           language: 'en',
           computers: [{ id: 'a', access: 'viewer' }],
+          outbox: [],
           isOnline: () => true,
           cancelOutbox: () => 'kept text',
         }),
@@ -11535,7 +11539,7 @@ for (const os of ['ios', 'android']) {
   })
 }
 
-function deliveryStoreHarness(client) {
+function deliveryStoreHarness(client, missing = []) {
   const hooks = hookHarness()
   const refs = []
   const calls = []
@@ -11564,6 +11568,8 @@ function deliveryStoreHarness(client) {
   const projectList = { current: [] }
   const invoke = async (method, ...args) => {
     calls.push([method, ...args])
+    // A host on an older Ramu, as its dispatcher answers a method it does not have.
+    if (missing.includes(method)) throw new Error(`Unknown method ${method}`)
     if (method === 'tasks.list') return [{ id: 'task', projectId: 'no-project', status: 'ready-for-review' }]
     if (method === 'projects.list') return projectList.current
     if (method === 'repos.list') return [{ id: 'r1', name: 'site' }]
@@ -11859,7 +11865,26 @@ test('an acknowledged send never leaves an empty transcript during the host snap
   await settle()
   assert.equal(h.state.current.outbox.length, 0)
   assert.equal(h.state.current.chats[0].items[0].text, 'Go')
-  assert.equal(h.calls.filter(([method]) => method === 'agent.submit').length, 1)
+  assert.equal(h.calls.filter(([method]) => method === 'agent.submitOnce').length, 1)
+  h.dispose()
+})
+
+test('a follow-up goes under its own request id, and the older way to a host without it', async () => {
+  const h = deliveryStoreHarness(undefined, ['agent.submitOnce'])
+  h.attach()
+  await h.render().send('a:chat', 'Go', 'send')
+  await settle()
+  const sent = h.calls.filter(([method]) => method.startsWith('agent.submit'))
+  assert.deepEqual(
+    sent.map(([method]) => method),
+    ['agent.submitOnce', 'agent.submit'],
+  )
+  assert.deepEqual(sent[1].slice(1, 4), ['session', 'Go', 'queue'])
+  // Sent the older way, it is not marked as one that may go again without limit.
+  assert.equal(h.state.current.outbox[0].once, undefined)
+  assert.equal(h.state.current.outbox[0].state, 'accepted')
+  h.release()
+  await settle()
   h.dispose()
 })
 

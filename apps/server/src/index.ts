@@ -311,6 +311,7 @@ import { ChatBridge } from './connectors/channels/chatBridge'
 import { chatClearedKey, ThreadClear } from './background/threadClear'
 import { workNote } from '@ramu/shared/chat/workNote'
 import { HistoryTrim } from './agent/historyTrim'
+import { SubmittedRequests } from './agent/submittedRequests'
 import { TelegramTransport } from './connectors/channels/telegram'
 import { DiscordTransport } from './connectors/channels/discord'
 import { SlackTransport } from './connectors/channels/slack'
@@ -3373,6 +3374,7 @@ const dispatcher = createDispatcher(
     inAppChat,
     threadClear,
     historyTrim,
+    submittedRequests: new SubmittedRequests(db),
   },
 )
 // After the dispatcher exists: a message that arrives at once goes through it.

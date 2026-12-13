@@ -65,6 +65,10 @@ ${CHAT_FOLLOW_UPS_DONE}`
 const TOPIC_WELCOMED = `ALTER TABLE ramu_topics ADD COLUMN welcomed_at INTEGER;`
 const INTERRUPTED_TURNS = `CREATE TABLE IF NOT EXISTS agent_interrupted_turns (session_id TEXT PRIMARY KEY REFERENCES agent_sessions(id) ON DELETE CASCADE, at INTEGER NOT NULL);`
 
+/** Messages a device sent under its own request id, so a repeat is never queued twice; see `agent/submittedRequests.ts`. */
+const SUBMITTED_REQUESTS = `CREATE TABLE IF NOT EXISTS agent_submitted_requests (session_id TEXT NOT NULL, request_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (session_id, request_id));
+CREATE INDEX IF NOT EXISTS submitted_requests_by_time ON agent_submitted_requests(at);`
+
 /**
  * One row per finished turn (a `result` event), so the cost report and activity read a small indexed table instead of
  * parsing every transcript. Triggers keep it in step with every write to the events, whoever makes it. The provider,
@@ -184,6 +188,8 @@ const MIGRATIONS: Migration[] = [
     if (!columns.some((column) => column.name === 'archived_by'))
       db.exec('ALTER TABLE tasks ADD COLUMN archived_by TEXT')
   },
+  // Follow-ups a phone sent under its own request id, so sending one again after a lost answer never queues it twice.
+  (db) => db.exec(SUBMITTED_REQUESTS),
 ]
 
 /**
@@ -337,6 +343,7 @@ CREATE TABLE thread_checkpoints (task_id TEXT PRIMARY KEY, host_id TEXT NOT NULL
 ${THREAD_FOLLOWERS}
 ${CHAT_FOLLOW_UPS}
 ${INTERRUPTED_TURNS}
+${SUBMITTED_REQUESTS}
 
 CREATE TABLE change_reviews (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, session_id TEXT, state TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL);
 

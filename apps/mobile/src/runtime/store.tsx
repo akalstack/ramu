@@ -109,7 +109,16 @@ import { hostWatches } from './hostWatches'
 import { nextToSendAcross } from '@ramu/shared/outbox'
 import { withQueueActions, type QueueAction } from '@ramu/shared/chat/queueActions'
 import { mapBounded } from '@ramu/shared/mapBounded'
-import { keepsRepositories, rebuildDelay, readsTranscript, THREAD_ROWS, type RefreshDepth } from './refreshDepth'
+import {
+  heldEventApplies,
+  keepsRepositories,
+  listedThread,
+  rebuildDelay,
+  readsTranscript,
+  showsStaleWork,
+  THREAD_ROWS,
+  type RefreshDepth,
+} from './refreshDepth'
 import { renewalDue, renewCredential } from './tokenRenewal'
 import { SCROLL_HOLD_MS, SCROLL_RECHECK_MS, scrollBusy } from './scrollBusy'
 import { ensurePhoneProver } from './deviceKey'
@@ -144,6 +153,7 @@ import {
   reconcileDelivered,
   resendsItself,
   sendBaseline,
+  sendOutboxNow,
   transcript,
   visibleText,
 } from './transcript'
@@ -192,6 +202,12 @@ export interface OutboxItem {
   /** When its delivery came into doubt, and how often the phone has sent it again by itself since. */
   failedAt?: number
   resent?: number
+  /**
+   * Last sent with `agent.submitOnce`, under `requestId` (its own id unless changed since it first went out): the host
+   * takes one id once, so it may go again as often as its delivery is in doubt.
+   */
+  once?: boolean
+  requestId?: string
   deliveryBaseline?: { userCount: number; queueIds: string[] }
   error?: string
   settings?: AgentSettings
@@ -334,7 +350,10 @@ export interface Store extends State {
   previewOutbox(id: string): Promise<WorktreePlanEntry[]>
   resumeOutbox(id: string, plan: WorktreePlanEntry[]): Promise<void>
   cancelOutbox(id: string): string | undefined
-  /** Sends a message in doubt, or one the host refused, again in its place. */
+  /**
+   * Sends a message now: one in doubt or refused again in its place, and one waiting behind another in its thread ahead
+   * of the one holding it back.
+   */
   resendOutbox(id: string): void
   /** Keeps a message on this phone from going out while it is edited; letting go sends it in its place. */
   holdOutbox(id: string, held: boolean): void
@@ -461,6 +480,10 @@ function uniqueById<T extends { id: string }>(items: T[]): T[] {
 }
 /** How often messages waiting for an online host are offered to it again when nothing else wakes the queue. */
 const OUTBOX_RETRY_MS = 20_000
+/** How long the next message of a thread waits for the read back of the one just delivered. */
+const RECONCILE_WAIT_MS = 10_000
+/** How long a host found without `agent.submitOnce` is sent follow-ups the older way before it is asked again. */
+const OLDER_HOST_RECHECK_MS = 10 * 60_000
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 export const scoped = (computer: string, id: string) => `${computer}:${id}`
 const raw = (id: string) => id.slice(id.indexOf(':') + 1)
@@ -998,8 +1021,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     /** What arrived live meanwhile, but for what the transcripts just read already hold. */
     const applyHeld = () => {
       for (const payload of buffers.current.get(id)?.splice(0) ?? [])
-        if (payload.revision == null || payload.revision > (revisions.get(payload.sessionId) ?? 0))
-          applyEvent(id, payload)
+        if (heldEventApplies(payload, revisions.get(payload.sessionId) ?? 0)) applyEvent(id, payload)
     }
     const threadRead = pending.readStarted()
     const promise = (async () => {
@@ -1045,6 +1067,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             knownState: known?.executionState,
             awaitingDelivery:
               !!known && ref.current.outbox.some((o) => o.chatId === known.id && o.state === 'accepted'),
+            staleWork: !!known && showsStaleWork(known, task.executionState ?? session?.state),
           }) &&
           known &&
           session &&
@@ -1053,26 +1076,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ) {
           // The event stream already keeps this transcript current; only the task's own fields (title, pin, branch) may differ.
           if (current())
-            chats.push({
-              ...known,
-              ...task,
-              id: known.id,
-              taskId: task.id,
-              sessionId: session.id,
-              projectId: task.projectId === STANDALONE ? STANDALONE : scoped(id, task.projectId),
-              computerId: id,
-              status: known.status,
-              provider: known.provider,
-              model: known.model,
-              effort: known.effort,
-              settings: known.settings,
-              preview: known.preview,
-              lastReply: known.lastReply,
-              items: known.items,
-              queue: known.queue,
-              goal: known.goal,
-              branch: known.branch,
-            })
+            chats.push(
+              listedThread(known, task, {
+                id: known.id,
+                sessionId: session.id,
+                projectId: task.projectId === STANDALONE ? STANDALONE : scoped(id, task.projectId),
+                computerId: id,
+              }),
+            )
           return
         }
         const readTranscript = async () => {
@@ -1284,7 +1295,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           : c,
       ),
     }))
-  const deliver = async (waiting: OutboxItem) => {
+  const deliver = async (waiting: OutboxItem): Promise<Promise<void> | undefined> => {
     const chat = ref.current.chats.find((c) => c.id === waiting.chatId)
     if (!chat) throw new Error('Thread not found')
     let item = waiting
@@ -1426,16 +1437,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           outbox: s.outbox.map((o) => (o.id === item.id ? { ...o, configure: undefined } : o)),
         }))
       }
-      // submit handles idle chats too and preserves attachments; the host decides queue/steer semantics.
-      await invoke(
-        item.computerId,
-        'agent.submit',
-        sessionId,
-        item.text,
-        item.mode === 'steer' ? 'steer' : 'queue',
-        item.attachments,
-        item.context,
-      )
+      await submitFollowUp(item, sessionId)
     }
     change((s) => ({
       ...s,
@@ -1450,7 +1452,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       void flush(item.computerId)
     }, ACCEPTED_HOLD_MS + 500)
     // Keep the acknowledged bubble until the authoritative message or queue entry is mounted.
-    // Finish reconciliation before another identical message takes its history baseline.
     const delivered = ref.current.chats.find((c) => c.id === chat.id)
     const reconcile = (
       delivered?.taskId && sessionId
@@ -1458,7 +1459,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         : refresh(item.computerId, true)
     ).catch(report)
     // Another message for this thread takes its history baseline next, and a new thread is made against the refreshed
-    // lists, so only those wait for the refresh. Other threads' messages go out at once.
+    // lists, so only those wait for the refresh, and only briefly (see `flush`). Other threads' messages go out at once.
     if (
       ref.current.outbox.some(
         (o) =>
@@ -1468,8 +1469,51 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           (o.chatId === item.chatId || o.kind === 'chat'),
       )
     )
-      await reconcile
-    else void reconcile.then(() => flush(item.computerId))
+      return reconcile
+    void reconcile.then(() => flush(item.computerId))
+    return undefined
+  }
+  /** Hosts found without `agent.submitOnce`, and when: each is asked again after a while, as it may be updated. */
+  const olderHosts = useRef(new Map<string, number>())
+  /**
+   * Sends a follow-up under its own id where the host can take it once only, so a send in doubt may simply go again.
+   * An older host gets `agent.submit`, and the message is marked so it goes again by itself at most once.
+   */
+  const submitFollowUp = async (item: OutboxItem, sessionId: string) => {
+    const mode = item.mode === 'steer' ? 'steer' : 'queue'
+    const mark = (once: boolean) =>
+      change((s) => ({
+        ...s,
+        outbox: s.outbox.map((o) => {
+          if (o.id !== item.id) return o
+          const { once: _once, ...rest } = o
+          return once ? { ...rest, once: true } : rest
+        }),
+      }))
+    const checked = olderHosts.current.get(item.computerId)
+    if (checked === undefined || Date.now() - checked > OLDER_HOST_RECHECK_MS) {
+      mark(true)
+      try {
+        await invoke(
+          item.computerId,
+          'agent.submitOnce',
+          sessionId,
+          item.requestId ?? item.id,
+          item.text,
+          mode,
+          item.attachments,
+          item.context,
+        )
+        olderHosts.current.delete(item.computerId)
+        return
+      } catch (error) {
+        if (!/\bUnknown method\b/.test(String(error))) throw error
+        olderHosts.current.set(item.computerId, Date.now())
+      }
+    }
+    mark(false)
+    // submit handles idle chats too and preserves attachments; the host decides queue/steer semantics.
+    await invoke(item.computerId, 'agent.submit', sessionId, item.text, mode, item.attachments, item.context)
   }
   const flush = async (id: string) => {
     if (flushing.current.has(id)) return
@@ -1532,7 +1576,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             change((s) => ({ ...s, outbox: s.outbox.map((o) => (o.id === item.id ? { ...o, state: 'waiting' } : o)) }))
             break
           }
-          await withDeadline(deliver(item), DELIVERY_DEADLINE_MS, () => new HostError(UNANSWERED_SEND, 0, true))
+          const reconciling = await withDeadline(
+            deliver(item),
+            DELIVERY_DEADLINE_MS,
+            () => new HostError(UNANSWERED_SEND, 0, true),
+          )
+          // Delivered: the read back only keeps the next message of the thread from measuring against an old
+          // history, so it waits for that read only briefly and never counts it against the delivery.
+          if (reconciling) await withDeadline(reconciling, RECONCILE_WAIT_MS, () => new Error('late')).catch(() => {})
         } catch (error) {
           // The host already took it and only the reading back ran late (a busy host): it is delivered, not in doubt,
           // and must not hold the thread's next messages.
@@ -2774,11 +2825,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     resendOutbox: (id) => {
       const item = ref.current.outbox.find((o) => o.id === id)
-      if (!item || (item.state !== 'uncertain' && item.state !== 'refused')) return
-      change((s) => ({
-        ...s,
-        outbox: s.outbox.map((o) => (o.id === id ? { ...o, state: 'waiting', error: undefined } : o)),
-      }))
+      if (!item) return
+      change((s) => ({ ...s, outbox: sendOutboxNow(s.outbox, id) ?? s.outbox }))
+      // The person asked for it now: a host once found without `agent.submitOnce` may have been updated since.
+      olderHosts.current.delete(item.computerId)
       void flush(item.computerId)
     },
     holdOutbox: (id, held) => {
