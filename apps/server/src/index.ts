@@ -1997,6 +1997,7 @@ const lifecycleFacts = new LifecycleFactsService({
   changed: () => send('workspace:changed', {}),
   // Read only once lists are answered, after Ship exists.
   landed: (taskId) => ship.landedWork(taskId),
+  landsOnMain: async (taskId) => (await ship.projectDeliveryMode(workspace.getTask(taskId).projectId)) !== 'pr',
 })
 const pullRequestAlerts = new PullRequestAlerts({
   getState: (key, fallback) => workspace.getAppState(key, fallback),
@@ -2947,6 +2948,7 @@ const workSplits = new WorkSplits({
     await pullRequestWrites.request(session.id, url, { kind: 'comment', body })
   },
   owns: (deviceId, taskId) => threads.ownedByHost(deviceId, taskId),
+  deliveryMode: (projectId) => ship.projectDeliveryMode(projectId),
   changed,
 })
 threads.useSplits(workSplits)

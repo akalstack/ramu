@@ -18,6 +18,8 @@ export interface LifecycleFactsHost {
   changed: () => void
   /** Where Ramu itself landed a thread's work on the default branch, if it did. */
   landed?: (taskId: string) => { branch: string; commit: string } | null
+  /** Whether the thread's project delivers by landing work on main, where an open pull request is not delivery. */
+  landsOnMain?: (taskId: string) => Promise<boolean>
 }
 
 /** Work Ramu landed on the default branch, as the lifecycle names it. */
@@ -89,10 +91,12 @@ export class LifecycleFactsService {
     const verified = this.verified(mains)
     const delivered = landedDelivery(this.host.landed?.(task.id)) ?? (await this.pushed(task.id))
     const undelivered = delivered?.via === 'merged' ? undefined : await this.undelivered(task.id)
+    const landsOnMain = (await this.host.landsOnMain?.(task.id).catch(() => false)) === true
     return {
       ...(verified ? { verified } : {}),
       ...(delivered ? { delivered } : {}),
       ...(undelivered ? { undelivered } : {}),
+      ...(landsOnMain ? { landsOnMain: true as const } : {}),
     }
   }
 

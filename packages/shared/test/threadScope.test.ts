@@ -11,13 +11,13 @@ describe('scopeOverlap', () => {
     ).toEqual({ files: ['apps/web/src/sidebar/projects/TaskRow.tsx'], more: 0 })
   })
 
-  it('meets another scope through a folder, a file or two globs reaching the same folder', () => {
+  it('meets another scope through a file one names and the other covers', () => {
     expect(scopeOverlap(['apps/web/src'], { scope: ['apps/web/src/App.tsx'], files: [] }).files).toEqual([
       'apps/web/src/App.tsx',
     ])
-    expect(
-      scopeOverlap(['packages/shared/src/**/*.ts'], { scope: ['packages/shared/src/chat/*.ts'], files: [] }).files,
-    ).toEqual(['packages/shared/src/chat/*.ts'])
+    expect(scopeOverlap(['apps/web/src/App.tsx'], { scope: ['apps/web/**'], files: [] }).files).toEqual([
+      'apps/web/src/App.tsx',
+    ])
     expect(scopeOverlap(['src/{a,b}.ts'], { scope: [], files: ['src/b.ts'] }).files).toEqual(['src/b.ts'])
     expect(scopeOverlap(['src/**/a.ts'], { scope: [], files: ['src/a.ts'] }).files).toEqual(['src/a.ts'])
   })
@@ -27,6 +27,22 @@ describe('scopeOverlap', () => {
       [],
     )
     expect(scopeOverlap(['src/*.ts'], { scope: [], files: ['src/deep/a.ts'] }).files).toEqual([])
+  })
+
+  it('does not warn for two broad globs or folders alone, only for files changed or named under them', () => {
+    expect(scopeOverlap(['packages/shared/**'], { scope: ['packages/shared/**', 'apps/web/src'], files: [] })).toEqual({
+      files: [],
+      more: 0,
+    })
+    expect(
+      scopeOverlap(['packages/shared/src/**/*.ts'], { scope: ['packages/shared/src/chat/*.ts'], files: [] }).files,
+    ).toEqual([])
+    expect(
+      scopeOverlap(['packages/shared/**'], {
+        scope: ['packages/shared/**'],
+        files: ['packages/shared/src/threadScope.ts'],
+      }).files,
+    ).toEqual(['packages/shared/src/threadScope.ts'])
   })
 
   it('never warns without a declared scope, so similar titles or briefs alone start both threads', () => {

@@ -88,7 +88,14 @@ import { commitBranchInfo, continuationFacts, git, status as gitStatus } from '.
 import { ownCheckoutFacts } from './checkoutWork'
 import { unpackCheckpoint } from '../workspace/checkpointRefs'
 import { redactSecrets } from '@ramu/shared/secrets'
-import { MID_WORK, NOT_STARTED, soundsMidWork, threadOutcome, type ThreadOutcome } from './threadOutcome'
+import {
+  interruptedByRestart,
+  MID_WORK,
+  NOT_STARTED,
+  soundsMidWork,
+  threadOutcome,
+  type ThreadOutcome,
+} from './threadOutcome'
 import { StateWaits, settledForTerminal } from './terminalWait'
 import { shownDone, type ThreadDoneImpact } from '@ramu/shared/chat/threadDone'
 import { threadCandidate } from './threadCandidate'
@@ -3190,6 +3197,8 @@ With continue (the default), a thread with no project moves into this project wh
         continue
       }
       if (status === 'running' || status === 'needs-input') continue
+      // A restart cut the turn short: the request to deliver waits for the turn Ramu resumes, or for the person.
+      if (deliver && status === 'interrupted' && interruptedByRestart(this.db, wish.sessionId)) continue
       // The turn may have ended while this pass ran, after `report` looked: act on the next pass, once it has.
       const seen = `${status}:${this.revision(wish.sessionId)}`
       if (this.endedTurns.get(key) !== seen) {
@@ -3495,12 +3504,28 @@ With continue (the default), a thread with no project moves into this project wh
       throw new Error(
         "Parts each run on their own project's host; leave out host for the whole call and give a part its host instead.",
       )
-    // What the card ships from: a part's own new worktree and branch, which these keys would replace.
+    // What the card ships from: a part's own new worktree and branch, which these keys would replace. A worktree is
+    // what every part gets anyway, so asking for one is no conflict.
     const conflicting = ['checkout', 'branch', 'bringChanges', 'readOnly', 'subject'] as const
+    const callerProject = this.workspace.getTask(caller.taskId).projectId
+    const ids = partIds(threads)
     const parts = threads.map(
-      ({ id, project, prompt, title, host, needs, shares, scope, goal, checkWith, quickCheck, ...rest }) => {
-        if (!id || !project) throw new Error('Give every part an id and a project.')
-        const extra = conflicting.filter((key) => rest[key] !== undefined)
+      (
+        { id: _id, project: named, prompt, title, host, needs, shares, scope, goal, checkWith, quickCheck, ...rest },
+        index,
+      ) => {
+        const id = ids[index]!
+        // A part on this host defaults to this thread's project, as a thread started alone does.
+        const project = named?.trim() || (!host && callerProject !== NO_PROJECT ? callerProject : '')
+        if (!project)
+          throw new Error(
+            host
+              ? `Name the project on ${host} for the part "${id}" (project_list with host lists them).`
+              : `Name the project for the part "${id}": this thread has none (project_list lists them).`,
+          )
+        const extra = conflicting.filter(
+          (key) => rest[key] !== undefined && !(key === 'checkout' && rest.checkout === 'worktree'),
+        )
         if (extra.length)
           throw new Error(
             `Each part gets a new worktree and branch of its own, which the card follows and ships; leave out ${extra.join(', ')} for the part "${id}".`,
@@ -7314,10 +7339,12 @@ With continue (the default), a thread with no project moves into this project wh
 
   /**
    * Whether the thread's latest turn was started, and steered, only by Ramu's notices or by messages from threads other
-   * than `sourceTaskId`, and committed nothing: no one the report goes to asked for it. A turn Ramu cannot read counts
-   * as asked for.
+   * than `sourceTaskId`, and committed nothing: no one the report goes to asked for it. A turn Ramu resumed after a
+   * restart counts too: it finishes what was already reported. A turn Ramu cannot read counts as asked for.
    */
   private async noticeTurn(sessionId: string, sourceTaskId: string, taskId: string): Promise<boolean> {
+    const resumed = this.resumedTurnStart(sessionId)
+    if (resumed !== null) return this.committedNothingSince(taskId, resumed)
     const rows = this.db
       .prepare(
         `SELECT event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'user'
@@ -7339,6 +7366,24 @@ With continue (the default), a thread with no project moves into this project wh
     const notice = (from: MessageOrigin | undefined) =>
       from?.kind === 'ramu' || (from?.kind === 'thread-message' && !!from.taskId && from.taskId !== sourceTaskId)
     if (!turn.every((event) => notice(event.from))) return false
+    return this.committedNothingSince(taskId, startedAt)
+  }
+
+  /** When the thread's latest turn started, if Ramu's restart recovery started it rather than a message. */
+  private resumedTurnStart(sessionId: string): number | null {
+    const row = this.db
+      .prepare(
+        `SELECT json_extract(event, '$.at') AS at FROM agent_events WHERE session_id = ?
+           AND json_extract(event, '$.kind') = 'recovery' AND json_extract(event, '$.state') = 'resumed'
+           AND seq > COALESCE((SELECT MAX(seq) FROM agent_events WHERE session_id = ?
+             AND json_extract(event, '$.kind') = 'user' AND json_extract(event, '$.agentId') IS NULL), 0)
+         ORDER BY seq DESC LIMIT 1`,
+      )
+      .get(sessionId, sessionId) as { at: number | null } | undefined
+    return typeof row?.at === 'number' ? row.at : null
+  }
+
+  private async committedNothingSince(taskId: string, startedAt: number): Promise<boolean> {
     const binding = this.ownCheckout(taskId)
     if (!binding) return true
     try {
@@ -7773,4 +7818,25 @@ function repoNameOf(url: string): string {
     .replace(/\.git$/, '')
   if (!/^[\w.-]{1,100}$/.test(name) || name === '.' || name === '..') throw new Error('Name the folder for this clone.')
   return name
+}
+
+/**
+ * Each part's id: its own, or one made from its title (or the start of its brief) that no other part of the call has,
+ * so only parts that `needs` names must be given one.
+ */
+function partIds(parts: readonly { id?: string; title?: string; prompt: string }[]): string[] {
+  const taken = new Set(parts.flatMap((part) => (part.id ? [part.id] : [])))
+  return parts.map((part, index) => {
+    if (part.id) return part.id
+    const words = (part.title?.trim() || part.prompt)
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+    const base = words.slice(0, 32).replace(/-+$/, '') || `part-${index + 1}`
+    let id = base
+    for (let n = 2; taken.has(id); n++) id = `${base}-${n}`
+    taken.add(id)
+    return id
+  })
 }

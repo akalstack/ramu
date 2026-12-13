@@ -51,21 +51,12 @@ export function inScope(file: string, entries: readonly string[]): boolean {
   return normalizeScope(entries).some((entry) => covers(entry, path))
 }
 
-/** The part of an entry before its first wildcard: the folder it can reach at most. */
-const fixedPart = (entry: string) => {
-  const at = entry.search(WILDCARD)
-  return at < 0 ? entry : entry.slice(0, at)
-}
-
-/** Whether two scope entries can name the same file, judged by the folders their fixed parts reach. */
-function entriesMeet(a: string, b: string): boolean {
-  const wildA = WILDCARD.test(a)
-  const wildB = WILDCARD.test(b)
-  if (!wildA && !wildB) return covers(a, b) || covers(b, a)
-  if (!wildA) return covers(b, a) || fixedPart(b).startsWith(`${a}/`)
-  if (!wildB) return covers(a, b) || fixedPart(a).startsWith(`${b}/`)
-  const [x, y] = [fixedPart(a), fixedPart(b)]
-  return x.startsWith(y) || y.startsWith(x)
+/**
+ * Whether a scope entry names one file: no wildcard, and a last segment with an extension. A folder or a glob such as
+ * `packages/shared/**` is broad: many threads list one, so two broad entries meeting says nothing about shared work.
+ */
+function narrow(entry: string): boolean {
+  return !WILDCARD.test(entry) && entry.slice(entry.lastIndexOf('/') + 1).lastIndexOf('.') > 0
 }
 
 /** Another thread's declared scope and the files it changed. */
@@ -76,8 +67,9 @@ export interface ScopeHolder {
 
 /**
  * What a new thread's declared scope shares with a running thread: the files that thread changed which the scope
- * covers, and the entries of either scope that can name the same files. Empty when they cannot touch the same file, so
- * similar titles or briefs alone never warn. At most {@link OVERLAP_SHOWN} entries, with `more` counting the rest.
+ * covers, and the files either scope names that the other covers. Two broad entries (folders or globs) never overlap by
+ * themselves, only through files changed or named. Empty when they cannot touch the same file, so similar titles or
+ * briefs alone never warn. At most {@link OVERLAP_SHOWN} entries, with `more` counting the rest.
  */
 export function scopeOverlap(scope: readonly string[], other: ScopeHolder): { files: string[]; more: number } {
   const mine = normalizeScope(scope)
@@ -86,8 +78,10 @@ export function scopeOverlap(scope: readonly string[], other: ScopeHolder): { fi
   const found = new Set<string>()
   for (const file of other.files.map(clean)) if (file && mine.some((entry) => covers(entry, file))) found.add(file)
   for (const entry of mine)
-    for (const their of theirs)
-      if (entriesMeet(entry, their)) found.add(fixedPart(their).length > fixedPart(entry).length ? their : entry)
+    for (const their of theirs) {
+      if (narrow(their) && covers(entry, their)) found.add(their)
+      else if (narrow(entry) && covers(their, entry)) found.add(entry)
+    }
   const files = [...found]
   return { files: files.slice(0, OVERLAP_SHOWN), more: Math.max(0, files.length - OVERLAP_SHOWN) }
 }
