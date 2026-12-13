@@ -11629,6 +11629,7 @@ function deliveryStoreHarness(client) {
       './scrollBusy': load('runtime/scrollBusy.ts', 'ios'),
       './shareRows': load('runtime/shareRows.ts', 'ios'),
       './transcript': mobileTranscript,
+      './transcriptBuild': appModule('runtime/transcriptBuild'),
       '@ramu/shared/chat/agentActivity': {
         agentActivityLabel: () => null,
         currentStep: () => null,

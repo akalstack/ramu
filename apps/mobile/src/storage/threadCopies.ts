@@ -18,10 +18,31 @@ type Kept<T> = T & { items: []; copy?: string }
 
 export interface ThreadPlan<T> {
   chats: Kept<T>[]
-  writes: { name: string; text: string }[]
+  /** The rows each new file is to hold, as they were when planned: rows are never changed in place. */
+  writes: { name: string; rows: readonly unknown[] }[]
 }
 
-export function threadCopies(files: ThreadCopyFiles, unique: () => string) {
+/** How many rows are turned into text between pauses. */
+const ROWS_PER_PAUSE = 250
+
+const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+/**
+ * The rows as `JSON.stringify` writes them, a few hundred at a time with `pause` between: a long thread's rows are the
+ * phone's largest save, and turning them into text in one go held its JS thread, so the open thread stopped updating.
+ */
+async function rowsText(rows: readonly unknown[], pause: () => Promise<void>): Promise<string> {
+  const parts: string[] = []
+  for (let from = 0; from < rows.length; from += ROWS_PER_PAUSE) {
+    if (from) await pause()
+    const to = Math.min(rows.length, from + ROWS_PER_PAUSE)
+    // As in an array, a value JSON has no text for is written as null.
+    for (let at = from; at < to; at++) parts.push(JSON.stringify(rows[at]) ?? 'null')
+  }
+  return `[${parts.join(',')}]`
+}
+
+export function threadCopies(files: ThreadCopyFiles, unique: () => string, pause: () => Promise<void> = nextTask) {
   /** The rows each file holds, by thread. A thread whose rows are still this very array is not written again. */
   let planned = new Map<string, { rows: readonly unknown[]; name: string }>()
   /** Files known to be complete. */
@@ -64,7 +85,7 @@ export function threadCopies(files: ThreadCopyFiles, unique: () => string) {
         let held = planned.get(chat.id)
         if (held?.rows !== rows) {
           held = { rows, name: unique() }
-          plan.writes.push({ name: held.name, text: JSON.stringify(rowsOf(chat)) })
+          plan.writes.push({ name: held.name, rows: rowsOf(chat) })
         }
         next.set(chat.id, held)
         plan.chats.push({ ...chat, items: [], copy: held.name })
@@ -81,8 +102,8 @@ export function threadCopies(files: ThreadCopyFiles, unique: () => string) {
     async commit<T>(plan: ThreadPlan<T>, saveProfile: () => Promise<void>, only = false): Promise<void> {
       const names = new Set(plan.chats.flatMap((chat) => (chat.copy ? [chat.copy] : [])))
       try {
-        for (const { name, text } of plan.writes) {
-          await files.write(name, text)
+        for (const { name, rows } of plan.writes) {
+          await files.write(name, await rowsText(rows, pause))
           written.add(name)
         }
         for (const name of names)

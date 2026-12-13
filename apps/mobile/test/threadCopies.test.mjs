@@ -197,3 +197,29 @@ test('a profile from before opens as it is, and an older app can open this one',
   for (const chat of JSON.parse(state.profile)) assert.deepEqual(chat.items, [])
   assert.deepEqual(open().load(), old)
 })
+
+test('a long thread is saved as one piece of text, written between pauses rather than all at once', async () => {
+  const files = new Map()
+  let pauses = 0
+  const copies = threadCopies(
+    {
+      read: (name) => files.get(name) ?? null,
+      write: async (name, text) => void files.set(name, text),
+      remove: (name) => files.delete(name),
+      list: () => [...files.keys()],
+    },
+    () => 'long',
+    async () => {
+      pauses++
+    },
+  )
+  const rows = Array.from({ length: 1_000 }, (_, n) => ({ kind: 'text', text: `Row ${n} “quoted” \n` }))
+  const long = thread('long', ...rows)
+  const plan = copies.plan([long])
+  // Rows are planned as they are and turned into text only as they are written.
+  assert.equal(files.size, 0)
+  await copies.commit(plan, async () => {})
+  assert.equal(files.get('long'), JSON.stringify(rows))
+  assert.ok(pauses >= 3, `${pauses} pauses`)
+  assert.deepEqual(copies.restore([{ id: 'long', copy: 'long', items: [] }])[0].items, rows)
+})
