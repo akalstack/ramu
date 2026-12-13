@@ -713,6 +713,13 @@ type AgentEventBody =
       steered?: true
       /** An update sent in one request with the message before it. Also `steered`, as it starts no turn. */
       joined?: true
+      /**
+       * Names the message from the moment it is sent: the sending device makes it, and the host makes one for a message
+       * sent without. Absent in events recorded before messages had one.
+       */
+      messageId?: string
+      /** The ids of the other messages the agent took as this one: steers sent together. */
+      mergedIds?: string[]
     }
   | { kind: 'file-restore'; userSeq: number; fileCount: number }
   /** Another thread (`taskId`) edited `path` in this checkout during the same turn; each keeps only what it wrote. */
@@ -1008,6 +1015,8 @@ export interface PendingThreadStart {
   settings?: AgentSettings
   state: 'setting-up' | 'starting' | 'failed'
   error?: string
+  /** The id the first message was sent under; see the `user` event. */
+  messageId?: string
   /** When the thread was begun. */
   at: number
 }

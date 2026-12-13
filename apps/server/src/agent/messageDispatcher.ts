@@ -76,6 +76,9 @@ export class MessageDispatcher {
 
   readonly steering = new Set<string>()
 
+  /** The id of the message each session is being sent, until it is recorded; see `sentId`. */
+  private readonly sentIds = new Map<string, { sent: string; id: string }>()
+
   /** Updates going out with a message, until it is recorded: one request, but each keeps its own row. */
   private readonly joining = new Map<string, { sent: string; text: string; updates: QueuedMessage[]; brief?: string }>()
 
@@ -269,6 +272,18 @@ export class MessageDispatcher {
     }
   }
 
+  /** Remembers the id `text` goes out under, for the transcript entry recorded once the agent is handed it. */
+  nameSent(id: string, text: string, messageId: string | undefined): void {
+    if (messageId) this.sentIds.set(id, { sent: text, id: messageId })
+    else this.sentIds.delete(id)
+  }
+
+  /** The id `text` was sent under, when it was named, so a message put back in the queue keeps it. */
+  sentId(id: string, text: string): string | undefined {
+    const known = this.sentIds.get(id)
+    return known?.sent === text ? known.id : undefined
+  }
+
   /**
    * Claude and Codex always steer; other runners say so themselves once running. Where steering cancels the turn,
    * Ramu's own messages (advice, answers, helper reports) are queued so they never throw away the agent's work.
@@ -445,10 +460,12 @@ export class MessageDispatcher {
     update = false,
     /** A note only for the turn running now: steered into it, and dropped rather than starting a turn of its own. */
     whileWorking = false,
+    /** The sending device's id for the message, which its queue entry and transcript entry carry. */
+    messageId: string = randomUUID(),
   ): Promise<Delivery> {
     // Only the person sets a goal: its `verify:` command runs as a shell command without approval, so a message from a
     // paired host, a terminal, a helper or another agent is never read as one.
-    if (fromUser && !from && this.goalCommand(id, text, attachments, reviewId)) return 'started'
+    if (fromUser && !from && this.goalCommand(id, text, attachments, reviewId, messageId)) return 'started'
     if (fromUser && !from && !attachments.length && this.host.threadCommand?.(id, text)) return 'started'
     if (!text.trim() && !attachments.length) throw new Error('Enter a message or attach a file first.')
     // A turn being started holds the same mark while its files are read; a message sent then waits in the queue.
@@ -461,7 +478,7 @@ export class MessageDispatcher {
     }
     if (update) mode = 'queue'
     const entry = (how: 'queue' | 'steer'): QueuedMessage => ({
-      id: randomUUID(),
+      id: messageId,
       text,
       mode: how,
       ...(attachments.length ? { attachments } : {}),
@@ -492,7 +509,7 @@ export class MessageDispatcher {
       this.updateQueue(id, this.host.queued(id), false)
       this.startingSends.add(id)
       try {
-        await this.sendMessage(id, { text, attachments, reviewId, from })
+        await this.sendMessage(id, { text, attachments, reviewId, from, messageId })
         return 'started'
       } finally {
         this.startingSends.delete(id)
@@ -579,10 +596,8 @@ export class MessageDispatcher {
           this.host.queued(id).filter((entry) => !sent.has(entry.id)),
         )
         this.host.record(id, {
-          kind: 'user',
-          text: combined.text,
-          ...(combined.attachments.length ? { attachments: combined.attachments } : {}),
-          ...(batch[0]!.from ? { from: batch[0]!.from } : {}),
+          ...userEvent(combined.text, combined.attachments, batch[0]!.from, batch[0]!.id),
+          ...(batch.length > 1 ? { mergedIds: batch.slice(1).map((message) => message.id) } : {}),
           steered: true,
         })
         this.recordUpdates(id, updates)
@@ -709,16 +724,18 @@ export class MessageDispatcher {
     const { reports, rest } = splitReports(updates)
     if (reports.length > 1)
       this.host.record(id, {
-        ...userEvent(reportsText(reports), [], reportsOrigin(reports)),
+        ...userEvent(reportsText(reports), [], reportsOrigin(reports), reports[0]!.id),
         steered: true,
         joined: true,
-      } as AgentEvent)
+      })
     for (const update of reports.length > 1 ? rest : updates)
-      this.host.record(id, { ...userEvent(update.text, [], update.from), steered: true, joined: true } as AgentEvent)
+      this.host.record(id, { ...userEvent(update.text, [], update.from, update.id), steered: true, joined: true })
   }
 
   /** Records a message as it goes to the agent, with each update sent along as its own entry after it. */
   recordSent(id: string, sent: string, attachments: Attachment[], from?: MessageOrigin): void {
+    const messageId = this.sentId(id, sent)
+    this.sentIds.delete(id)
     const joining = this.joining.get(id)
     this.joining.delete(id)
     const updates = joining?.sent === sent ? joining.updates : []
@@ -727,10 +744,10 @@ export class MessageDispatcher {
     // A report that went out with other reports behind it is one card with them.
     if (from?.kind === 'thread-report' && reports.length) {
       const all = [{ text, from, ...(joining?.brief ? { brief: joining.brief } : {}) }, ...reports]
-      this.host.record(id, userEvent(reportsText(all), attachments, reportsOrigin(all)))
+      this.host.record(id, userEvent(reportsText(all), attachments, reportsOrigin(all), messageId))
       return this.recordUpdates(id, rest)
     }
-    this.host.record(id, userEvent(text, attachments, from))
+    this.host.record(id, userEvent(text, attachments, from, messageId))
     this.recordUpdates(id, updates)
   }
 
@@ -752,6 +769,7 @@ export class MessageDispatcher {
         attachments: message.attachments ?? [],
         ...(message.reviewId ? { reviewId: message.reviewId } : {}),
         from: message.from,
+        messageId: message.id,
       })
     } catch (error) {
       if (updates.length) {
@@ -764,8 +782,9 @@ export class MessageDispatcher {
 
   private sendMessage(
     id: string,
-    message: { text: string; attachments?: Attachment[]; reviewId?: string; from?: MessageOrigin },
+    message: { text: string; attachments?: Attachment[]; reviewId?: string; from?: MessageOrigin; messageId: string },
   ): Promise<void> {
+    this.nameSent(id, message.text, message.messageId)
     // A person's `/goal` is handled when they submit it, so a queued or steered message is never a goal command.
     return this.host.send(
       id,
@@ -816,7 +835,13 @@ export class MessageDispatcher {
     })
   }
 
-  goalCommand(id: string, text: string, attachments: Attachment[] = [], reviewId?: string): boolean {
+  goalCommand(
+    id: string,
+    text: string,
+    attachments: Attachment[] = [],
+    reviewId?: string,
+    messageId: string = randomUUID(),
+  ): boolean {
     const match = /^\/goal(?:\s+([\s\S]*))?$/.exec(text.split('\n\n<ramu-context>')[0]!.trim())
     if (!match) return false
     const arg = match[1]?.trim()
@@ -841,7 +866,7 @@ export class MessageDispatcher {
         [
           ...this.host.queued(id),
           {
-            id: randomUUID(),
+            id: messageId,
             text: text.replace(/^\s*\/goal\s+/, 'Work toward this Ramu goal: '),
             mode: 'queue',
             ...(attachments.length ? { attachments } : {}),

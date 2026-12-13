@@ -2622,6 +2622,90 @@ it('Claude receives images as native content blocks and text files as context', 
   svc.stopAll()
 })
 
+describe('message ids', () => {
+  const sentAs = (service: AgentService, id: string) =>
+    service.events(id).flatMap((e) => (e.kind === 'user' ? [{ text: e.text, id: e.messageId }] : []))
+
+  it.each(['claude-code', 'codex', 'opencode', 'cursor', 'antigravity'] as const)(
+    'keeps the sending device’s id on every message to %s',
+    async (provider) => {
+      const factory: import('../src/agent/agentRunner').AgentRunnerFactory = (_scope, _settings, emit) => {
+        const complete = () => emit({ kind: 'result', text: 'done', isError: false, costUsd: null })
+        return {
+          start: async () => complete(),
+          send: async () => complete(),
+          steer: async () => {},
+          interrupt: async () => {},
+          stop: async () => {},
+          replyPermission: () => {},
+          replyQuestion: () => {},
+        }
+      }
+      const service = new AgentService(db, () => {}, demoQuery, factory)
+      vi.spyOn(service, 'catalog').mockResolvedValue([])
+      vi.spyOn(service, 'validateSettings').mockResolvedValue()
+      const chat = await service.startReviewed(
+        't',
+        scopeOf(cwd),
+        'same words',
+        { ...DEFAULT_AGENT_SETTINGS, access: 'full', provider },
+        [],
+        undefined,
+        'first-id',
+      )
+      await until(() => service.get(chat.id).state === 'idle')
+      const send = (messageId?: string) =>
+        service.submit(chat.id, 'same words', 'queue', [], undefined, true, undefined, false, false, messageId)
+      await send('second-id')
+      await until(() => service.get(chat.id).state === 'idle')
+      // A device that sends no id gets one from the host.
+      await send()
+      await until(() => service.get(chat.id).state === 'idle')
+      const sent = sentAs(service, chat.id)
+      expect(sent.map((message) => message.text)).toEqual(['same words', 'same words', 'same words'])
+      expect(sent.map((message) => message.id).slice(0, 2)).toEqual(['first-id', 'second-id'])
+      expect(sent[2]!.id).toMatch(/^[0-9a-f-]{36}$/)
+      service.stopAll()
+    },
+  )
+
+  it('keeps ids through the queue and names every message steered together', async () => {
+    let emit!: (event: AgentEvent) => void
+    const steer = vi.fn(async () => {})
+    const factory: import('../src/agent/agentRunner').AgentRunnerFactory = (_scope, _settings, output) => {
+      emit = output
+      return {
+        start: async () => emit({ kind: 'state', state: 'running' }),
+        send: async () => {},
+        steer,
+        interrupt: async () => {},
+        stop: async () => {},
+        replyPermission: () => {},
+        replyQuestion: () => {},
+      }
+    }
+    const service = new AgentService(db, () => {}, fakeQuery([]), factory)
+    const chat = service.start('t', scopeOf(cwd), 'initial', {
+      ...DEFAULT_AGENT_SETTINGS,
+      access: 'full',
+      provider: 'codex',
+    })
+    const send = (messageId: string, mode: 'queue' | 'steer') =>
+      service.submit(chat.id, 'again', mode, [], undefined, true, undefined, false, false, messageId)
+    await send('later', 'queue')
+    expect(service.queued(chat.id).map((m) => m.id)).toEqual(['later'])
+    await Promise.all([send('one', 'steer'), send('two', 'steer')])
+    await until(() => steer.mock.calls.length === 1)
+    expect(service.events(chat.id).findLast((e) => e.kind === 'user')).toMatchObject({
+      messageId: 'one',
+      mergedIds: ['two'],
+    })
+    emit({ kind: 'result', text: 'done', isError: false, costUsd: null })
+    await until(() => sentAs(service, chat.id).at(-1)?.id === 'later')
+    service.stopAll()
+  })
+})
+
 describe('cleanTitle', () => {
   it('keeps one plain line', () => {
     expect(cleanTitle('"Fix the login redirect."\nBecause…')).toBe('Fix the login redirect')
