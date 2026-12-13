@@ -174,9 +174,9 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   { section: 'skills', title: 'Skills', words: 'installed skills your own skill install preview copy archive' },
   {
-    section: 'accounts',
+    section: 'account',
     title: 'Ramu account',
-    words: 'sign in backup restore recovery code github gist your hosts pair',
+    words: 'sign in sign out my account identity backup restore recovery code github gist your hosts pair this device',
   },
   {
     section: 'identities',
@@ -715,12 +715,13 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'terminal tab tabs position top right side horizontal vertical layout',
   },
   {
-    section: 'accounts',
+    section: 'providers',
     title: 'Provider logins',
-    words: 'claude codex opencode cursor antigravity login sign in account api key subscription switch backup',
+    words:
+      'claude codex opencode cursor antigravity login sign in account accounts api key subscription switch backup name rename order plan usage',
   },
   {
-    section: 'accounts',
+    section: 'providers',
     title: 'Provider binaries',
     words: 'claude codex opencode cursor antigravity install setup path executable update',
   },
@@ -730,7 +731,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'env dotenv .env api key token base url proxy secret global per provider export copy paste',
   },
   {
-    section: 'accounts',
+    section: 'providers',
     title: 'Check provider updates',
     path: 'providerUpdateChecks',
     help: 'Runs in the background, even while Ramu is closed.',
@@ -964,7 +965,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'remote server use another host switch host pair address link ssh alias connect to a host',
   },
   {
-    section: 'accounts',
+    section: 'account',
     title: 'Copy settings',
     words: 'export import transfer settings copy from another host file new machine move restore',
   },
@@ -1097,7 +1098,7 @@ export const AGENT_SETTINGS: SettingsCatalogEntry[] = [
     help: 'A list of "provider:model" entries, shown first in the model picker. Send the whole new list.',
   },
   {
-    section: 'accounts',
+    section: 'providers',
     title: 'Models in the picker',
     path: 'visibleModels',
     words: 'show hide list models visible provider',

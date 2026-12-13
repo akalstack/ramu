@@ -6,7 +6,6 @@ import { SettingsAttentionNotice } from './SettingsAttention'
 import { LearningSettings, MaintenanceModelSettings, MemoryAdvancedSettings } from './IntelligenceSettings'
 import { WORK_MODELS_TITLE, WorkModelSettings } from './WorkModels'
 import { ThreadModelSettings } from './ThreadModelSettings'
-import { SettingsGroupTitle } from '@/components/settings-row'
 import { t, useLanguage } from '../i18n'
 import { ProviderSettings } from './ProviderSettings'
 import { Button } from '@/components/desktop-button'
@@ -432,28 +431,19 @@ export function SettingsPanel({
                     section={page}
                     onOpen={(section, title) => (title ? openAt(section, title) : setPage(section))}
                   />
-                  {page === 'accounts' && (
+                  {page === 'account' && (
                     <>
                       <AccountSettings />
                       {/* Copying settings acts on the window's own host, so it shows only while that host is selected. */}
                       {scope.primaryId === scope.currentId && <SettingsTransfer />}
-                      <div className="flex items-center justify-between gap-2">
-                        <SettingsGroupTitle>{t('Provider logins')}</SettingsGroupTitle>
+                    </>
+                  )}
+                  {page === 'providers' && (
+                    <>
+                      <div className="flex justify-end">
                         <AccountNamesToggle place="accounts" />
                       </div>
-                      <ProviderSettings
-                        value={appDraft}
-                        onChange={setAppDraft}
-                        onOpenSection={setPage}
-                        view="accounts"
-                      />
-                      <SettingsGroupTitle className="mt-6">{t('Providers')}</SettingsGroupTitle>
-                      <ProviderSettings
-                        value={appDraft}
-                        onChange={setAppDraft}
-                        onOpenSection={setPage}
-                        view="providers"
-                      />
+                      <ProviderSettings value={appDraft} onChange={setAppDraft} onOpenSection={setPage} />
                     </>
                   )}
                   {page === 'remote' && <DevicesAccessSettings {...draftProps} />}

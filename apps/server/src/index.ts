@@ -421,7 +421,7 @@ const pairingRequests: PairingRequests = new PairingRequests({
       ...publicCandidates(),
       ...(network.enabled ? candidateUrls(network.host, network.port, Boolean(config.tls)) : []),
     ].map((candidate) => candidate.url),
-  // The person here can let devices signed in to this host's own Ramu account pair without asking (Settings → Accounts).
+  // The person here can let devices signed in to this host's own Ramu account pair without asking (Settings → Ramu account).
   autoApprove: (peer): DeviceRole | null =>
     account.trustFor(peer, (id: string) => devices.list().some((device) => device.id === id)),
   // Another host on the same account links itself for its agents only if the person here turned that on.

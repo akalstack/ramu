@@ -16,6 +16,16 @@ export function ThreadsSettings({ draft, onChange, busy }: DraftProps) {
   const setIntelligence = (intelligence: typeof draft.intelligence) => onChange({ ...draft, intelligence })
   return (
     <div className={SETTINGS_FORM_CLASS}>
+      {/* Archived is a place, not a preference, so it stands on its own above them. */}
+      <SettingsRow>
+        <SettingsLabel
+          title={t('Archived')}
+          help={t('Chats and threads you archived. Open, unarchive or delete them here.')}
+        />
+        <Button size="sm" variant="secondary" onClick={showArchivedThreads}>
+          {t('Open')}
+        </Button>
+      </SettingsRow>
       <SettingsGroupTitle>{t('Sending messages')}</SettingsGroupTitle>
       <SettingsRow setting="busyMessageAction">
         <SettingsLabel
@@ -77,15 +87,6 @@ export function ThreadsSettings({ draft, onChange, busy }: DraftProps) {
         title="Suggest tools while threads run"
         description="Show a card in a thread when the agent or a link you share points to a tool that isn’t on. Turning one on is up to you."
       />
-      <SettingsRow>
-        <SettingsLabel
-          title={t('Archived')}
-          help={t('Chats and threads you archived. Open, unarchive or delete them here.')}
-        />
-        <Button size="sm" variant="secondary" onClick={showArchivedThreads}>
-          {t('Open')}
-        </Button>
-      </SettingsRow>
       <SettingsAdvanced>
         <SettingsRow setting="threadsPerRequest">
           <SettingsLabel

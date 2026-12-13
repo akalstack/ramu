@@ -32,11 +32,11 @@ import {
 
 // The phone's settings menu: the desktop's groups and sections (`@ramu/shared/settingsMenu`) under their names and in
 // their order, without the ones that only matter at the host's keyboard. The phone's own pages (its appearance, the
-// hosts it is paired with, its Ramu account, About) stand where the desktop keeps the same things.
+// hosts it is paired with, About) stand where the desktop keeps the same things.
 
 export type Language = 'en' | 'id'
 export type SettingsGroup = SettingsMenuGroup
-export type SettingsSection = PhoneSettingsMenuId | 'account' | 'providers'
+export type SettingsSection = PhoneSettingsMenuId
 
 /** Labels are English copy keys, translated where they are drawn (as the desktop does). */
 type Text = string
@@ -65,16 +65,7 @@ const menuSection = (id: SettingsSection, group: SettingsGroup, label: Text) => 
 
 /** `host` pages edit the selected computer's shared preferences; `phone` pages only touch this device. */
 export const SETTINGS_SECTIONS: { id: SettingsSection; group: SettingsGroup; scope: 'host' | 'phone'; label: Text }[] =
-  SETTINGS_MENU.filter((entry) => entry.phone).flatMap((entry) =>
-    // Accounts keeps its phone route `account`: this phone's Ramu account, then the host's provider logins. The
-    // providers themselves (on or off, version, updates) have the page after it, as the desktop's two groups.
-    entry.id === 'accounts'
-      ? [
-          menuSection('account', entry.group, text(entry.label)),
-          menuSection('providers', entry.group, text('Providers')),
-        ]
-      : [menuSection(entry.id, entry.group, text(entry.label))],
-  )
+  SETTINGS_MENU.filter((entry) => entry.phone).map((entry) => menuSection(entry.id, entry.group, text(entry.label)))
 
 /** The desktop sections the phone leaves to the host, named once under the menu. */
 export const HOST_ONLY_LABELS = HOST_ONLY_SECTIONS
@@ -85,26 +76,22 @@ export const sectionLabel = (id: SettingsSection) => sectionById(id)!.label
 /**
  * Where a link to a Settings section lands on the phone. Links (`request_action`, notices, `ramu://settings/<id>`) name
  * the desktop's section ids, read through `settingsLinkSection`: an id folded into another section (`SECTION_ALIASES`)
- * or a row that moved to another page (`target`) opens where it is now. Accounts opens the phone's `account` page,
- * unless the link names Providers or one of its rows, which have a page of their own here; Usage and limits its own screen, Customize and Skills the More tab's Customize, and a section
- * left to the computer or an unknown id the menu, which names them.
+ * or a row that moved to another page (`target`) opens where it is now. The old Accounts id opens Account, unless the
+ * link names one of the phone's provider rows, which are on Providers; Usage and limits opens its own screen, Customize
+ * and Skills the More tab's Customize, and a section left to the computer or an unknown id the menu, which names them.
  */
 export type SettingsRoute =
   { kind: 'section'; section: SettingsSection } | { kind: 'usage' } | { kind: 'customize' } | { kind: 'menu' }
 
 export function settingsRouteFor(id: string | null | undefined, target?: string): SettingsRoute {
   if (!id) return { kind: 'menu' }
-  // The phone's own route for Accounts, which its pairing and onboarding links name.
-  if (id === 'account') return { kind: 'section', section: 'account' }
-  // The desktop folds Providers into Accounts; the phone gives it its own page.
-  if (id === 'providers') return { kind: 'section', section: 'providers' }
   const desktop = settingsLinkSection(id, target)
   if (!desktop) return { kind: 'menu' }
   if (desktop === 'usage') return { kind: 'usage' }
   // Connectors, MCP servers and Skills live on the More tab's Customize; their old Settings ids still lead there.
   if ((PHONE_ELSEWHERE as readonly string[]).includes(desktop)) return { kind: 'customize' }
-  if (desktop === 'accounts')
-    return { kind: 'section', section: target && PROVIDER_PAGE_TARGETS.has(target) ? 'providers' : 'account' }
+  if (desktop === 'account' && target && PROVIDER_PAGE_TARGETS.has(target))
+    return { kind: 'section', section: 'providers' }
   const section = sectionById(desktop)?.id
   return section ? { kind: 'section', section } : { kind: 'menu' }
 }
@@ -1081,8 +1068,8 @@ function withCatalog(row: SettingRow): SettingRow {
 }
 
 /**
- * Rows an Accounts link may name that sit on the phone's Providers page: its own rows, and the desktop's names for the
- * same group.
+ * Rows an old Accounts link may name that sit on Providers: the phone's own rows there, which the shared catalog does
+ * not list, and the desktop's names for the same group.
  */
 const PROVIDER_PAGE_TARGETS: ReadonlySet<string> = new Set([
   'Providers',

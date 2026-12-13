@@ -40,7 +40,7 @@ Identities belong to each host and are compared across hosts by Git author email
 
 ## Moving settings
 
-**Copy settings from…** in **Settings → Accounts** brings settings from a paired host. **Export settings** and **Import settings** use a file instead.
+**Copy settings from…** in **Settings → Ramu account** brings settings from a paired host. **Export settings** and **Import settings** use a file instead.
 
 You choose the groups: appearance, models, agent defaults, Git and commit style, notifications, rules, identities, **Everywhere notes**, and skills and MCP servers. A review lists every change before **Copy** applies them.
 

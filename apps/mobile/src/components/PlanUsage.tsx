@@ -425,7 +425,7 @@ export function PlanUsageSheet({
             onPress={() => {
               if (hosts.length === 1) store.select(hosts[0]!)
               onClose()
-              router.push('/settings/account')
+              router.push('/settings/providers')
             }}
           />
         </SheetGroup>

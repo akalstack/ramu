@@ -293,7 +293,7 @@ test('the phone menu has every desktop section a phone can use, in the desktopâ€
   // Nothing the phone can use is missing, and nothing only the host's keyboard needs is offered.
   assert.deepEqual(
     SETTINGS_MENU.filter((entry) => entry.phone)
-      .map((entry) => (entry.id === 'accounts' ? 'account' : entry.id))
+      .map((entry) => entry.id)
       .filter((id) => !shown.includes(id)),
     [],
   )
@@ -304,7 +304,7 @@ test('the phone menu has every desktop section a phone can use, in the desktopâ€
     SETTINGS_GROUPS.map((group) => group.id),
     ['You', 'Agents', 'Tools', 'Hosts and devices', 'App'],
   )
-  // Providers stands apart from Accounts on the phone, right after it.
+  // Account (the Ramu account) and Providers (provider logins and CLIs) are two sections, as on the desktop.
   assert.deepEqual(byGroup('You'), ['account', 'providers', 'identities', 'memory', 'notifications'])
   assert.deepEqual(byGroup('Agents'), ['models', 'usage', 'threads', 'agent-setup', 'goals', 'review', 'routines'])
   assert.deepEqual(byGroup('Tools'), ['workflows', 'browser', 'computer', 'devices', 'git'])
@@ -315,12 +315,9 @@ test('the phone menu has every desktop section a phone can use, in the desktopâ€
   // Notifications holds the host's notification settings, so it names the host it edits.
   assert.equal(sectionById('notifications').scope, 'host')
   // Host pages keep the desktop's names, so a section reads the same on both.
-  for (const section of SETTINGS_SECTIONS.filter((entry) => entry.scope === 'host' && entry.id !== 'providers'))
-    assert.equal(
-      section.label,
-      SETTINGS_MENU.find((entry) => entry.id === (section.id === 'account' ? 'accounts' : section.id)).label,
-    )
-  // Providers is the desktop's group of that name on its Accounts page.
+  for (const section of SETTINGS_SECTIONS.filter((entry) => entry.scope === 'host'))
+    assert.equal(section.label, SETTINGS_MENU.find((entry) => entry.id === section.id).label)
+  assert.equal(sectionById('account').label, 'Ramu account')
   assert.equal(sectionById('providers').label, 'Providers')
   assert.equal(sectionById('remote').label, 'Hosts and phones')
   assert.equal(sectionById('appearance').label, 'Appearance')

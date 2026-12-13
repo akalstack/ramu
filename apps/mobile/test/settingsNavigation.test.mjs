@@ -19,7 +19,8 @@ test('every desktop section id lands somewhere on the phone, never on a blank pa
   const routes = Object.fromEntries(SETTINGS_MENU.map((entry) => [entry.id, settingsRouteFor(entry.id)]))
   for (const section of SETTINGS_SECTIONS.filter((entry) => entry.id !== 'usage'))
     assert.deepEqual(settingsRouteFor(section.id), { kind: 'section', section: section.id })
-  assert.deepEqual(routes.accounts, { kind: 'section', section: 'account' })
+  assert.deepEqual(routes.account, { kind: 'section', section: 'account' })
+  assert.deepEqual(routes.providers, { kind: 'section', section: 'providers' })
   assert.deepEqual(routes.usage, { kind: 'usage' })
   assert.deepEqual(routes.connectors, { kind: 'customize' })
   assert.deepEqual(routes.skills, { kind: 'customize' })
@@ -150,13 +151,25 @@ test('a change made after the page turned to another host is not saved against t
 })
 
 test('links follow sections folded into others and rows that moved pages', () => {
-  // Providers has a page of its own on the phone; Accounts keeps the logins.
+  // Account holds only the Ramu account; Providers holds each provider's logins with its on or off and version.
   assert.deepEqual(settingsRouteFor('providers'), { kind: 'section', section: 'providers' })
   assert.deepEqual(settingsRouteFor('account'), { kind: 'section', section: 'account' })
-  assert.deepEqual(settingsRouteFor('accounts', 'Provider logins'), { kind: 'section', section: 'account' })
-  // An Accounts link that names a provider row opens the page the row is on now.
-  for (const target of ['Providers', 'Provider binaries', 'Check provider updates', 'Provider update notifications'])
+  // The old Accounts id opens Account, or Providers when the link names one of its rows.
+  assert.deepEqual(settingsRouteFor('accounts'), { kind: 'section', section: 'account' })
+  for (const target of ['Ramu account', 'Copy settings'])
+    assert.deepEqual(settingsRouteFor('accounts', target), { kind: 'section', section: 'account' })
+  for (const target of [
+    'Provider logins',
+    'Providers',
+    'Provider binaries',
+    'Check provider updates',
+    'Provider update notifications',
+  ])
     assert.deepEqual(settingsRouteFor('accounts', target), { kind: 'section', section: 'providers' })
+  assert.deepEqual(settingsHref('accounts', 'Provider logins'), {
+    pathname: '/settings/[section]',
+    params: { section: 'providers', target: 'Provider logins' },
+  })
   const menu = SETTINGS_SECTIONS.map((entry) => entry.id)
   assert.equal(menu.indexOf('providers'), menu.indexOf('account') + 1)
   assert.deepEqual(

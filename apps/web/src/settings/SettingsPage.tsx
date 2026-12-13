@@ -21,6 +21,7 @@ import {
   Brain,
   CalendarClock,
   Code,
+  Bot,
   CircleUser,
   FolderClosed,
   GitBranch,
@@ -63,7 +64,8 @@ export function isTextField(element: EventTarget | null): boolean {
 
 const SECTION_ICONS: Record<SettingsMenuId, LucideIcon> = {
   identities: UsersRound,
-  accounts: CircleUser,
+  account: CircleUser,
+  providers: Bot,
   memory: Brain,
   notifications: Bell,
   workflows: Sparkles,
@@ -299,7 +301,7 @@ export function SettingsPage({
             }}
           />
           <span className="min-w-0 flex-1" />
-          <SettingsAccountRow disabled={navigationLocked} onOpen={() => onSection('accounts')} />
+          <SettingsAccountRow disabled={navigationLocked} onOpen={() => onSection('account')} />
           <Button
             variant="ghost"
             size="icon-sm"

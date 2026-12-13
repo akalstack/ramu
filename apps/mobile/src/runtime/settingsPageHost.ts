@@ -1,12 +1,9 @@
 import { useState } from 'react'
 import { SECTION_SCOPES, type SettingScope } from '@ramu/shared/settingScopes'
-import type { SettingsMenuId } from '@ramu/shared/settingsMenu'
 import type { SettingsSection } from './settingsModel'
 
-/** What a phone Settings page is mostly about; the phone's Accounts and Providers pages are the desktop's Accounts. */
-export const sectionScope = (section: SettingsSection): SettingScope =>
-  SECTION_SCOPES[(section === 'account' || section === 'providers' ? 'accounts' : section) as SettingsMenuId] ??
-  'everywhere'
+/** What a phone Settings page is mostly about. */
+export const sectionScope = (section: SettingsSection): SettingScope => SECTION_SCOPES[section] ?? 'everywhere'
 
 // The one host each every-host page was set to while the app runs: coming back to a page keeps the choice, and nothing
 // is stored on the phone or the hosts.

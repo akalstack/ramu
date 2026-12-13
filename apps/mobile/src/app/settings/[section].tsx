@@ -167,7 +167,8 @@ function ArchivedThreadsLink() {
   const say = useSay()
   const router = useRouter()
   return (
-    <InsetGroup style={{ marginBottom: space.l }}>
+    // The space a section label would leave above it; the next group's label spaces it from what follows.
+    <InsetGroup style={{ marginTop: space.l }}>
       <GroupRow
         icon={Archive}
         title={say('Archived')}
@@ -592,15 +593,13 @@ export default function SettingsSectionPage() {
             onConnected={from === 'onboarding' ? () => router.canGoBack() && router.back() : undefined}
           />
         ) : null}
-        {id === 'account' ? (
-          <ProviderCompatibility key={`ProviderLogins:${selected}`} hostId={selected} locked={locked} view="accounts" />
-        ) : null}
         {id === 'providers' ? (
-          <ProviderCompatibility key={`Providers:${selected}`} hostId={selected} locked={locked} view="providers" />
+          <ProviderCompatibility key={`Providers:${selected}`} hostId={selected} locked={locked} />
         ) : null}
-        {id === 'account' ? <Usage computer={selected} /> : null}
-        {id === 'threads' ? <BusyBehavior key={`BusyBehavior:${shown}`} host={host} locked={locked} /> : null}
+        {id === 'providers' ? <Usage computer={selected} /> : null}
+        {/* Archived is a place, not a preference, so it stands in its own group above them. */}
         {id === 'threads' ? <ArchivedThreadsLink /> : null}
+        {id === 'threads' ? <BusyBehavior key={`BusyBehavior:${shown}`} host={host} locked={locked} /> : null}
         {id === 'computer' ? <ComputerUseSettings key={`ComputerUseSettings:${selected}`} hostId={selected} /> : null}
         {id === 'devices' ? <TestDeviceSettings key={`TestDeviceSettings:${selected}`} hostId={selected} /> : null}
         {id === 'git' ? <HostingStatus key={`HostingStatus:${selected}`} hostId={selected} /> : null}

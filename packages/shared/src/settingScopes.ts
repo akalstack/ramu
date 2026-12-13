@@ -158,7 +158,8 @@ export function settingScope(path: string): SettingScope {
  */
 export const SECTION_SCOPES: Readonly<Record<SettingsMenuId, SettingScope>> = {
   identities: 'host',
-  accounts: 'host',
+  account: 'host',
+  providers: 'host',
   memory: 'everywhere',
   notifications: 'everywhere',
   workflows: 'everywhere',

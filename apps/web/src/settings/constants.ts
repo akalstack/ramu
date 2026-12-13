@@ -15,7 +15,7 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
   devices: ['testDevices'],
   system: ['keepAwake', 'agentsAtOnce', 'heavyCommandsAtOnce', 'reportsTogetherSeconds'],
   about: ['appUpdateChecks', 'updateWait', 'appAutoUpdate', 'localCrashReports', 'shareUsage'],
-  accounts: ['providerBinaries', 'providerUpdateChecks'],
+  providers: ['providerBinaries', 'providerUpdateChecks'],
   appearance: ['language', 'accent', 'fontFamily', 'fontSize', 'fontSmoothing', 'reduceMotion', 'sidebarWidth'],
   editor: [
     'defaultMarkdownView',

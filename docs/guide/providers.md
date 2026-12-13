@@ -10,11 +10,11 @@ Ramu runs the agent tools you already use, with your own accounts. It stores no 
 | Codex       | Install Codex and sign in                                                                                                                  |
 | OpenCode    | Install OpenCode 2 and configure a model provider                                                                                          |
 | Cursor      | **Login** in Settings (browser sign-in), or set `CURSOR_API_KEY`                                                                           |
-| Antigravity | Install the Antigravity CLI (`agy` 1.5 or newer), or **Settings → Accounts → Antigravity → Install runtime**; then **Login** |
+| Antigravity | Install the Antigravity CLI (`agy` 1.5 or newer), or **Settings → Providers → Antigravity → Install runtime**; then **Login** |
 
 A new host opens [Getting started](getting-started.md). Its first step finds installed tools, counts the ones already signed in as connected, turns each on or off and picks the **Default agent** for new threads. [Review before pull requests](working-with-agents.md#review-before-pull-requests), the **Default access** for new threads (**Full access** unless you choose another) and the features that spend tokens keep their defaults until you change them in Settings.
 
-Everything else is in Settings. **Settings → Accounts** handles sign-in, accounts, updates and executable paths (`RAMU_CLAUDE_BIN`, `RAMU_CODEX_BIN`, `RAMU_OPENCODE_BIN`, `RAMU_CURSOR_BIN`, `RAMU_ANTIGRAVITY_BIN`).
+Everything else is in **Settings → Providers**, on the desktop and the phone. Each provider has one card: its switch and version, then its logins (sign-in, names, order, which are on), then updates and, on the desktop, its executable path (`RAMU_CLAUDE_BIN`, `RAMU_CODEX_BIN`, `RAMU_OPENCODE_BIN`, `RAMU_CURSOR_BIN`, `RAMU_ANTIGRAVITY_BIN`). The phone's Providers page also shows each login's plan usage. Your own Ramu account is separate, under **Settings → Ramu account** ([Ramu account](account.md)).
 
 A sign-in that runs in a terminal (a provider login, `gh auth login`, `glab auth login`) opens on the host with its sign-in page, and closes once it succeeds. Ramu finds your tools the way your terminal does, even when opened from the Dock, so CLIs installed with fnm, nvm, Volta, mise, asdf or npm are found.
 
@@ -32,9 +32,9 @@ Release and retirement dates come from the public [models.dev](https://models.de
 
 ## Accounts
 
-Each provider can hold several logins. The first enabled one in **Settings → Accounts** is used for new threads.
+Each provider can hold several logins. The first enabled one in **Settings → Providers** is used for new threads; drag a login, or choose **Move up** on the phone, to change the order.
 
-A login shows by its sign-in email, or as Main login or Login 2 where there is none. **Rename…** on its row gives it a name of your own, such as Work or Personal; clearing the name brings the default back. The name is only how Ramu shows the login, and its sign-in stays the same. With account names hidden (the eye button, or **Show account names** off), emails are masked and the names you gave still show. On the phone, logins are under **Settings → Accounts** and the providers themselves, with their switches and updates, under **Settings → Providers**.
+A login shows by its sign-in email, or as Main login or Login 2 where there is none. **Rename…** on its row gives it a name of your own, such as Work or Personal; clearing the name brings the default back. The name is only how Ramu shows the login, and its sign-in stays the same. With account names hidden (the eye button, or **Show account names** off), emails are masked and the names you gave still show.
 
 When a thread hits a limit, Ramu moves it on its own only to a login that uses an API key, then to the next model in your fallback list. It never switches to another subscription login by itself: plan limits are for one person's use, and stacking subscriptions to get around them can break the provider's terms. You can still pick any login yourself. When the original login has room again, the thread switches back. A provider or login turned off is never used.
 

@@ -17,7 +17,7 @@ import {
  *   A name the person gave a login is the exception everywhere: they chose it, so it shows hidden or not.
  * - `usage`, `picker`: the Usage panel and the model & account picker, where the logins are the content. Each has its
  *   own eye toggle; hidden, a login keeps only its place ("Main login", "Login 2") so the rows still tell apart.
- * - `accounts`: Settings › Accounts, where logins are managed. Always named; hidden, emails are masked.
+ * - `accounts`: Settings › Providers, where logins are managed. Always named; hidden, emails are masked.
  */
 export type AccountPlace = 'mention' | 'usage' | 'picker' | 'accounts'
 
