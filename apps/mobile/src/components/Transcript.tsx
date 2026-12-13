@@ -1972,27 +1972,6 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
   )
 }
 
-/**
- * The top of a turn the host has not reported yet, from the moment a message goes out: the same row the turn's own
- * headline takes once it arrives, so the chat does not move up when that row replaces this one. Without `since` (the
- * host has not taken the message yet) it says only "Thinking".
- */
-export function TurnStarting({ since, computerId }: { since?: number; computerId: string }) {
-  const say = useSay()
-  const label = say('Thinking')
-  return (
-    <TurnSummary
-      label={label}
-      memoryKey="turn-starting"
-      running={since === undefined ? undefined : { since, text: `${label} · {0}` }}
-      empty
-      computerId={computerId}
-    >
-      {null}
-    </TurnSummary>
-  )
-}
-
 /** "Worked for 12m 48s": a finished turn's routine steps, collapsed until tapped. */
 function TurnSummary({
   label,
