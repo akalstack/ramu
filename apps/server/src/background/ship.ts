@@ -536,11 +536,7 @@ export class ShipService implements ShipRounds {
     const forbidden = forbiddenBy(committed)
     const delivers = await Promise.all(repositories.map((repository) => committedDeliverConfig(repository.root)))
     const repositorySuite = delivers.find((config) => config.fullSuite)?.fullSuite ?? null
-    const committedMode = delivers.find((config) => config.mode)?.mode ?? 'pr'
-    const deliverMode: DeliveryMode =
-      committedMode !== 'pr' && repositoryLimit && earlierFinishLine('main', repositoryLimit) !== 'main'
-        ? 'pr'
-        : committedMode
+    const deliverMode = modeWithin(delivers, repositoryLimit)
     return {
       deliverMode,
       chosen: chosen ?? null,
@@ -567,6 +563,23 @@ export class ShipService implements ShipRounds {
         .sort((a, b) => b.lastSeen - a.lastSeen),
       preLandReview: saved.preLandReview === true,
     }
+  }
+
+  /**
+   * How the project delivers finished work: its committed `deliver.mode`, held to pull requests when a committed finish
+   * line stops before main. Reads only the repositories' committed config, so lists and briefs can ask cheaply.
+   */
+  async projectDeliveryMode(projectId: string): Promise<DeliveryMode> {
+    const roots = this.workspace.listRepositories(projectId).map((repository) => repository.root)
+    const [delivers, committed] = await Promise.all([
+      Promise.all(roots.map((root) => committedDeliverConfig(root))),
+      Promise.all(roots.map((root) => committedShipConfig(root))),
+    ])
+    const limit = committed.reduce<FinishLine | null>(
+      (line, config) => (config?.finishLine ? earlierFinishLine(config.finishLine, line) : line),
+      null,
+    )
+    return modeWithin(delivers, limit)
   }
 
   /** Turns the pre-land review on or off for the project on this host. */
@@ -1892,10 +1905,11 @@ export class ShipService implements ShipRounds {
     const queue = this.queue()
     // A thread in the Git host's merge queue holds no line here: the queue lands it.
     const waiting = queue.filter((entry) => !entry.returned && !entry.mergeQueue)
+    // Any session without a turn underway: one a restart stopped mid-turn still holds work the person asked to land.
     const idle = (entry: QueueEntry) => {
       try {
         const state = this.agents.get(entry.sessionId).state
-        return state === 'idle' || state === 'restored'
+        return state !== 'starting' && state !== 'running' && state !== 'needs-input'
       } catch {
         return true
       }
@@ -3464,10 +3478,15 @@ export class ShipService implements ShipRounds {
     await Promise.all([this.running, ...this.landings])
   }
 
+  /**
+   * Whether a run still has a thread to ship. A delivery waiting in the line outlives its agent's session: a restart or a
+   * stop ends the session, not the person's request to land the work, so only an archived or deleted thread drops it.
+   */
   private alive(run: ShipRun): boolean {
     try {
+      if (this.workspace.getTask(run.taskId).status === 'archived') return false
       const session = this.agents.get(run.sessionId)
-      return session.state !== 'stopped' && this.workspace.getTask(run.taskId).status !== 'archived'
+      return session.state !== 'stopped' || this.queue().some((entry) => entry.sessionId === run.sessionId)
     } catch {
       return false
     }
@@ -3858,4 +3877,10 @@ function editedChange(proposed: ChecksChange, checks: string[]): ChecksChange {
   const build = kept(proposed.build)
   const quickCheck = kept(proposed.quickCheck)
   return { checks, ...(test ? { test } : {}), ...(build ? { build } : {}), ...(quickCheck ? { quickCheck } : {}) }
+}
+
+/** The committed deliver mode, held to pull requests when a committed finish line stops before main. */
+function modeWithin(delivers: readonly { mode?: DeliveryMode }[], limit: FinishLine | null): DeliveryMode {
+  const mode = delivers.find((config) => config.mode)?.mode ?? 'pr'
+  return mode !== 'pr' && limit && earlierFinishLine('main', limit) !== 'main' ? 'pr' : mode
 }

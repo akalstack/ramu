@@ -2689,6 +2689,39 @@ describe('thread_archive', () => {
     expect(ws.getTask(child).doneAt).toBeTruthy()
   })
 
+  it('keeps a request to deliver at turn end through a restart that cut the turn short', async () => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    const child = out.started[0].threadId as string
+    const deliver = vi.fn(async () => ({ mode: 'push' as const, place: null }))
+    service.ship = {
+      deliver,
+      deliveryLine: () => [],
+      landedWork: () => null,
+      deliveryPlace: () => null,
+      doneHold: async () => null,
+    }
+    await tools('started-1').call('thread_deliver', {})
+    // The service restarted mid-turn: the session reads as restored with its turn interrupted.
+    sessions.get('started-1')!.state = 'restored'
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare('INSERT OR IGNORE INTO agent_interrupted_turns (session_id, at) VALUES (?, ?)').run(
+      'started-1',
+      Date.now(),
+    )
+    db.exec('PRAGMA foreign_keys = ON')
+    await service.tick()
+    await service.tick()
+    expect(deliver).not.toHaveBeenCalled()
+    // Ramu resumes the turn, which then ends.
+    db.prepare('DELETE FROM agent_interrupted_turns WHERE session_id = ?').run('started-1')
+    sessions.get('started-1')!.state = 'idle'
+    said('started-1', 1, 'text', 'Committed and ready.')
+    await service.tick()
+    await service.tick()
+    expect(deliver).toHaveBeenCalledWith(child, undefined, 'thread')
+  })
+
   it('pauses the goal of a thread queued to deliver, so its turn ends and the delivery is not dropped', async () => {
     await callerIn(api)
     const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
@@ -3616,6 +3649,23 @@ describe('reports once per outcome', () => {
     await service.tick()
     expect(toCaller()).toHaveLength(2)
     expect(toCaller().at(-1)!.text).toContain('Index added.')
+  })
+
+  it('does not send a reported thread’s report again for the turn Ramu resumed after a restart', async () => {
+    await callerIn(api)
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    const child = sessions.get('started-1')!
+    child.state = 'idle'
+    event(child.id, 1, { kind: 'text', text: 'Migration written.' })
+    await service.tick()
+    expect(toCaller()).toHaveLength(1)
+    // The service restarted and Ramu resumed the thread, which ended its turn again with nothing new committed.
+    event(child.id, 2, { kind: 'recovery', state: 'resumed', at: Date.now() + 2000 })
+    event(child.id, 3, { kind: 'text', text: 'Picked up after the restart: the migration is written.' })
+    child.state = 'restored'
+    await service.tick()
+    await service.tick()
+    expect(toCaller()).toHaveLength(1)
   })
 
   it('still reports a notice turn that ends differently', async () => {

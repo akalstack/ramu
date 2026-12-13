@@ -164,6 +164,21 @@ describe('threadLifecycle', () => {
     expect(running.verified).toEqual({ checks: ['pnpm test'] })
   })
 
+  it('does not count an open pull request as delivered where the project lands work on main', () => {
+    const landsOnMain: LifecycleFacts = { landsOnMain: true, undelivered: { commits: 2 } }
+    const open = threadLifecycle({ ...idle, pullRequest: pr('open') }, null, landsOnMain)
+    expect(open.state).not.toBe('delivered')
+    expect(open.delivered).toBeUndefined()
+    expect(nextAction(open, true)).toBe('deliver')
+    // A client recomputing from the host's lifecycle keeps the rule, even from an older reading that kept the PR.
+    expect(
+      threadLifecycle({ ...idle, pullRequest: pr('open') }, null, { ...open, delivered: { via: 'pull-request' } })
+        .state,
+    ).not.toBe('delivered')
+    // A merged pull request put the work on main.
+    expect(threadLifecycle({ ...idle, pullRequest: pr('merged') }, null, landsOnMain).delivered?.via).toBe('merged')
+  })
+
   it('does not count a closed pull request as delivered', () => {
     expect(threadLifecycle({ ...idle, pullRequest: pr('closed') }).state).toBe('running')
   })
