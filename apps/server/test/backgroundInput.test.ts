@@ -252,9 +252,9 @@ describe('updates that join the next request', () => {
     expect(send).toHaveBeenCalledOnce()
     expect(sentText()).toMatch(/^Carry on\n\n<ramu-context>[\s\S]*Report a\n\nReport b\n<\/ramu-context>$/)
     expect(rows()).toEqual([
-      { kind: 'user', text: 'Carry on' },
-      { kind: 'user', text: 'Report a', steered: true, joined: true },
-      { kind: 'user', text: 'Report b', steered: true, joined: true },
+      { kind: 'user', text: 'Carry on', messageId: 'user' },
+      { kind: 'user', text: 'Report a', steered: true, joined: true, messageId: 'a' },
+      { kind: 'user', text: 'Report b', steered: true, joined: true, messageId: 'b' },
     ])
     // The next message still gets its own turn.
     expect(messages.map((message) => message.id)).toEqual(['later'])
@@ -276,8 +276,8 @@ describe('updates that join the next request', () => {
     expect(steer).toHaveBeenCalledOnce()
     expect(steer.mock.calls[0]![0]).toMatch(/^Use tabs\n\n<ramu-context>[\s\S]*Report a/)
     expect(rows()).toEqual([
-      { kind: 'user', text: 'Use tabs', steered: true },
-      { kind: 'user', text: 'Report a', steered: true, joined: true },
+      { kind: 'user', text: 'Use tabs', steered: true, messageId: 'user' },
+      { kind: 'user', text: 'Report a', steered: true, joined: true, messageId: 'a' },
     ])
     expect(messages).toEqual([])
   })
