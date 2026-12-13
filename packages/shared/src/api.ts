@@ -2594,6 +2594,18 @@ export interface RamuMethods extends ArtifactMethods {
     attachments?: string[],
     context?: FileContext[],
   ): void
+  /**
+   * `agent.submit` under the sending device's own id for the message: the host queues one id once, so a device may send
+   * it again after a lost answer, a timeout or a restart of either side without making a second copy.
+   */
+  'agent.submitOnce'(
+    sessionId: string,
+    requestId: string,
+    text: string,
+    mode: 'queue' | 'steer',
+    attachments?: string[],
+    context?: FileContext[],
+  ): void
   'agent.removeQueued'(sessionId: string, messageId: string): void
   'agent.reorderQueued'(sessionId: string, order: string[]): void
   'agent.resumeQueue'(sessionId: string): void
@@ -2630,6 +2642,8 @@ export interface RamuMethods extends ArtifactMethods {
   'usage.activity'(days: number): import('./usageAcrossHosts').ActivityRow[]
   /** Finished work by day, model and login over up to 90 days, valued at API prices beside what API keys were billed. */
   'usage.costs'(days: number): import('./usageCost').CostReport
+  /** What a chat's thread used over all its finished turns, its helpers' included; null before any reported tokens. */
+  'usage.thread'(sessionId: string): import('./usageCost').ThreadCost | null
   /** What a US dollar is worth in other currencies today, from the host's daily copy; null when it has none. */
   'usage.rates'(): import('./usageCost').ExchangeRates | null
   /** Reads plan usage now, without a turn, for the providers that can say (Claude and Codex), when the stored reading is old. */

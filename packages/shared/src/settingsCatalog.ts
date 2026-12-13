@@ -644,6 +644,12 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'appearance',
+    title: 'Currency',
+    help: 'Costs show in this currency where a host has today’s rate, else in US dollars. Saved on this device only.',
+    words: 'money cost price rupiah idr usd dollar euro exchange rate region local mata uang',
+  },
+  {
+    section: 'appearance',
     title: 'Show tool calls',
     help: 'Turn off to read only the conversation: your messages, the agent’s replies and what needs you. Saved on this device only.',
     words: 'hide tools steps work thinking transcript conversation only replies messages compact quiet focus',

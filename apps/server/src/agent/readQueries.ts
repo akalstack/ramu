@@ -12,6 +12,8 @@ export type ReadJob =
   | { kind: 'transcript'; job: TranscriptJob }
   | { kind: 'costRows'; since: number; sessions?: readonly string[] }
   | { kind: 'activity'; since: number }
+  /** Every finished turn of one thread, its helpers' included. */
+  | { kind: 'threadCostRows'; taskId: string }
   /** Learning's excerpts of events `start`..`end`. */
   | { kind: 'trace'; sessionId: string; start: number; end: number }
   /** The visible conversation as `transcriptOf` writes it. */
@@ -20,6 +22,7 @@ export type ReadJob =
 interface ReadAnswers {
   transcript: TranscriptRead
   costRows: StoredCostRow[]
+  threadCostRows: StoredCostRow[]
   activity: ActivityRow[]
   trace: TraceEntry[]
   conversation: string
@@ -39,6 +42,16 @@ function answer(db: DatabaseSync, job: ReadJob): ReadAnswers[ReadJob['kind']] {
       return storedCostRows(db, job.since, job.sessions)
     case 'activity':
       return storedActivity(db, job.since)
+    case 'threadCostRows': {
+      const sessions = db.prepare('SELECT id FROM agent_sessions WHERE task_id = ?').all(job.taskId) as { id: string }[]
+      return sessions.length
+        ? storedCostRows(
+            db,
+            0,
+            sessions.map((session) => session.id),
+          )
+        : []
+    }
     case 'trace':
       return readTrace(db, job.sessionId, job.start, job.end)
     case 'conversation': {

@@ -68,7 +68,7 @@ import { effectiveStatus, parseTaskMessage, parseTaskStop } from '@ramu/shared/c
 import type { AgentTask } from '@ramu/shared/types'
 import { ProviderRouteChip } from '../models/ProviderRoute'
 import { limitPlaceholder, limitResume } from '../models/limitCopy'
-import { ContextMeter, useContextUsage } from '../settings/Usage'
+import { ContextMeter, useContextUsage, useThreadCost } from '../settings/Usage'
 import { CommentsChip } from '../git/ReviewChip'
 import { commentSends, pendingComments } from '@ramu/shared/review/pendingComments'
 import { errorText } from '../workspace/TaskPane'
@@ -735,6 +735,7 @@ export const AgentView = memo(function AgentView({
     applyNow: busyAgent || !!providerWait,
   })
   const context = useContextUsage(view.sessionId)
+  const threadCost = useThreadCost(view.sessionId, lastResult)
   const [continueHost, setContinueHost] = useState<string | null>(null)
   const { continuing, confirmContinue, setConfirmContinue, continueInNewChat, canUseWorktree } = useContinueInNewChat({
     session,
@@ -1514,6 +1515,7 @@ export const AgentView = memo(function AgentView({
             <AgentHeader
               history={history}
               sessionId={view.sessionId}
+              cost={threadCost}
               pendingQuestionCount={pendingQuestions.length}
               showQuestions={showQuestions}
               onToggleQuestions={() => setShowQuestions((open) => !open)}

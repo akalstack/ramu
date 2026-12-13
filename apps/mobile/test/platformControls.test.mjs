@@ -1224,6 +1224,80 @@ test('an every-host setting saves on every connected host, and waits in this pho
   hooks.dispose()
 })
 
+test('an every-host page set to one host shows its own value and changes only that host', async () => {
+  const hooks = hookHarness()
+  const toast = load('runtime/toast.ts', 'ios')
+  const values = { a: true, b: false, c: true }
+  const patched = []
+  const snapshot = (id) => ({
+    protocol: 1,
+    settings: [{ path: 'threadsStartThreads', schema: { type: 'boolean' }, value: values[id], agentMayChange: false }],
+  })
+  const drafts = {}
+  const store = {
+    computers: [
+      { id: 'a', name: 'Laptop', status: 'online' },
+      { id: 'b', name: 'Home server', status: 'online' },
+      { id: 'c', name: 'Mini', status: 'offline' },
+    ],
+    appPreferences: {},
+    drafts,
+    mayUse: () => true,
+    setDraft: (key, value) => {
+      drafts[key] = value
+    },
+    invoke: async (id, method, edits) => {
+      if (method === 'settings.app.patch') {
+        patched.push(id)
+        for (const edit of edits) values[id] = edit.value
+      }
+      return snapshot(id)
+    },
+  }
+  const modules = scopeModules()
+  const { useHostSettings } = load('runtime/useHostSettings.ts', 'ios', {
+    react: hooks.react,
+    './store': { useStore: () => store },
+    './toast': toast,
+    './settingsModel': settingsModel,
+    ...modules,
+    '@ramu/shared/settingsCatalog': { catalogEntryFor: () => undefined },
+  })
+  hooks.render(() => useHostSettings('b', true))
+  await settle()
+  let host = hooks.render(() => useHostSettings('b', true))
+  assert.equal(host.read('threadsStartThreads'), false, 'Home server’s own value, not the one most hosts share')
+  assert.equal(host.spread('threadsStartThreads').differing.length, 0, 'no Differs against the other hosts')
+  host.set('threadsStartThreads', true)
+  await settle()
+  assert.deepEqual(patched, ['b'], 'only Home server takes it')
+  assert.equal(values.a, true)
+  assert.equal(drafts[modules['./settingScopeWrites'].SETTING_QUEUE_KEY], undefined, 'nothing waits for Mini')
+  hooks.dispose()
+})
+
+test('an every-host page remembers the one host it was set to for the session, and every host otherwise', () => {
+  const hooks = hookHarness()
+  const { usePageHost } = load('runtime/settingsPageHost.ts', 'ios', {
+    react: hooks.react,
+    '@ramu/shared/settingScopes': scopeModules()['@ramu/shared/settingScopes'],
+  })
+  const hosts = [{ id: 'a' }, { id: 'b' }]
+  let [chosen, choose] = hooks.render(() => usePageHost('git', hosts))
+  assert.equal(chosen, undefined, 'every host by default')
+  choose('b')
+  ;[chosen] = hooks.render(() => usePageHost('git', hosts))
+  assert.equal(chosen, 'b')
+  assert.equal(hooks.render(() => usePageHost('threads', hosts))[0], undefined, 'another page keeps every host')
+  assert.equal(hooks.render(() => usePageHost('git', [{ id: 'a' }]))[0], undefined, 'one host left: every host')
+  choose(undefined)
+  assert.equal(hooks.render(() => usePageHost('git', hosts))[0], undefined)
+  // A page about one machine has no such choice.
+  hooks.render(() => usePageHost('system', hosts))[1]('b')
+  assert.equal(hooks.render(() => usePageHost('system', hosts))[0], undefined)
+  hooks.dispose()
+})
+
 for (const os of ['android', 'ios']) {
   test(`${os} native settings search filters, navigates and clears results`, () => {
     let query = ''
@@ -9560,6 +9634,55 @@ for (const os of ['ios', 'android']) {
     hooks.dispose()
   })
 
+  test(`${os} a sent message's draft leaves the saved drafts at once, so closing the app cannot bring it back`, () => {
+    const hooks = hookHarness(),
+      refs = [],
+      written = []
+    const initial = {
+      computers: [{ id: 'a', name: 'Host', status: 'online', access: 'owner' }],
+      chats: [{ id: 'a:chat', computerId: 'a', taskId: 'task', sessionId: 'session' }],
+      projects: [],
+      drafts: { 'a:chat': 'check 6 kill', 'a:other': 'keep me' },
+      outbox: [],
+    }
+    const { StoreProvider } = load('runtime/store.tsx', os, {
+      './hostConnection': hostConnection,
+      react: {
+        ...hooks.react,
+        createContext: () => ({ Provider: 'Store' }),
+        // Effects never run here, as the 400 ms draft save never fires when the app is closed right after a send.
+        useEffect() {},
+        useRef(value) {
+          const ref = hooks.react.useRef(value)
+          refs.push(ref)
+          return ref
+        },
+      },
+      'react-native': { AppState: { currentState: 'active' } },
+      '../storage': {
+        readLocal: (defaults) => ({ ...defaults, ...initial }),
+        writeLocal() {},
+        readOutbox: () => null,
+        writeOutbox() {},
+        readSendJournal: () => [],
+        readDrafts: () => null,
+        writeDrafts: (drafts) => written.push({ ...drafts }),
+        writeSendJournal() {},
+      },
+      './transport': { HostError: class extends Error {}, SuspendedError: class extends Error {} },
+      './newChatHost': { newChatHost: () => 'a' },
+    })
+    const store = hooks.render(() => StoreProvider({ children: null })).props.store
+    assert.equal(store.clearComposerDraft('a:chat', { text: 'check 6 kill' }), true)
+    assert.equal(written.length, 1)
+    assert.equal(written[0]['a:chat'], '')
+    assert.equal(written[0]['a:other'], 'keep me')
+    // A draft edited since the send began is not the sent one: nothing is cleared or written.
+    assert.equal(store.clearComposerDraft('a:other', { text: 'changed' }), false)
+    assert.equal(written.length, 1)
+    hooks.dispose()
+  })
+
   test(`${os} a viewer role change during the outbox paint yield keeps the pending message unsent`, async () => {
     const hooks = hookHarness(),
       refs = [],
@@ -9692,8 +9815,9 @@ for (const os of ['ios', 'android']) {
       controller: new AbortController(),
       client: {
         invoke: async (method, ...args) => {
-          if (method !== 'agent.submit') throw new HostError('No lists in this test')
-          sent.push(args.slice(0, 2).join(': '))
+          if (method !== 'agent.submitOnce') throw new HostError('No lists in this test')
+          // A follow-up goes under its own request id, which the host takes once.
+          sent.push([args[0], args[2]].join(': '))
         },
       },
     })
@@ -9812,7 +9936,9 @@ for (const os of ['ios', 'android']) {
     })
     answer.resolve()
     await later()
-    assert.deepEqual(JSON.parse(JSON.stringify(calls[2])).slice(0, 4), ['agent.submit', 'one', 'Steer it', 'steer'])
+    const [method, session, requestId, text, mode] = JSON.parse(JSON.stringify(calls[2]))
+    assert.deepEqual([method, session, text, mode], ['agent.submitOnce', 'one', 'Steer it', 'steer'])
+    assert.equal(typeof requestId, 'string')
     assert.equal(current.current.outbox[0].configure, undefined)
 
     // A model the host refuses: the message stays, marked, and never goes out on the old one.
@@ -9824,7 +9950,7 @@ for (const os of ['ios', 'android']) {
     answer.reject(new HostError('That model is gone.'))
     await later()
     assert.equal(
-      calls.some(([method]) => method === 'agent.submit'),
+      calls.some(([method]) => method === 'agent.submit' || method === 'agent.submitOnce'),
       false,
     )
     const kept = current.current.outbox.find((item) => item.text === 'Not on the old model')
@@ -9850,6 +9976,7 @@ for (const os of ['ios', 'android']) {
         useStore: () => ({
           language: 'en',
           computers: [{ id: 'a', access: 'viewer' }],
+          outbox: [],
           isOnline: () => true,
           cancelOutbox: () => 'kept text',
         }),
@@ -11158,6 +11285,7 @@ for (const os of ['ios', 'android']) {
         useStore: () => ({ language: 'en', selected: null, computers: [], mayUse: () => true }),
       },
       '../../runtime/useHostSettings': { useHostSettings: () => ({ state: { status: 'offline' } }) },
+      '../../runtime/settingsPageHost': { usePageHost: () => [undefined, () => {}] },
     })
     const header = find(Section(), 'SettingsHeader')
     assert.equal(header.props.align, 'center')
@@ -11272,6 +11400,8 @@ for (const os of ['ios', 'android']) {
       '../../runtime/settingsModel': settingsModel,
       '../../runtime/store': { useStore: () => store },
       '../../runtime/useHostSettings': { useHostSettings: () => host },
+      // Every host, as the page opens.
+      '../../runtime/settingsPageHost': { usePageHost: () => [undefined, () => {}] },
       '../../runtime/busyMode': phoneBehavior,
       '../../runtime/useScopedChoice': load('runtime/useScopedChoice.ts', os, {
         react: hooks.react,
@@ -11535,7 +11665,7 @@ for (const os of ['ios', 'android']) {
   })
 }
 
-function deliveryStoreHarness(client) {
+function deliveryStoreHarness(client, missing = [], outbox = [], echo = false) {
   const hooks = hookHarness()
   const refs = []
   const calls = []
@@ -11549,7 +11679,7 @@ function deliveryStoreHarness(client) {
     ],
     projects: [],
     drafts: {},
-    outbox: [],
+    outbox,
   }
   const snapshot = {
     reset: true,
@@ -11564,6 +11694,18 @@ function deliveryStoreHarness(client) {
   const projectList = { current: [] }
   const invoke = async (method, ...args) => {
     calls.push([method, ...args])
+    // A host on an older Ramu, as its dispatcher answers a method it does not have.
+    if (missing.includes(method)) throw new Error(`Unknown method ${method}`)
+    // A host that shows a message it took in the thread's history, as a real one does.
+    if (echo && (method === 'agent.submitOnce' || method === 'agent.submit')) {
+      const seq = snapshot.cursor + 1
+      snapshot.cursor = snapshot.revision = seq
+      snapshot.events = [
+        ...snapshot.events,
+        { seq, event: { kind: 'user', text: args[method === 'agent.submitOnce' ? 2 : 1], at: seq } },
+      ]
+      return undefined
+    }
     if (method === 'tasks.list') return [{ id: 'task', projectId: 'no-project', status: 'ready-for-review' }]
     if (method === 'projects.list') return projectList.current
     if (method === 'repos.list') return [{ id: 'r1', name: 'site' }]
@@ -11629,6 +11771,7 @@ function deliveryStoreHarness(client) {
       './scrollBusy': load('runtime/scrollBusy.ts', 'ios'),
       './shareRows': load('runtime/shareRows.ts', 'ios'),
       './transcript': mobileTranscript,
+      './transcriptBuild': appModule('runtime/transcriptBuild'),
       '@ramu/shared/chat/agentActivity': {
         agentActivityLabel: () => null,
         currentStep: () => null,
@@ -11676,7 +11819,7 @@ function deliveryStoreHarness(client) {
 }
 
 /** The store's own connecting, over a host that can go away and come back, with what each connection is asked for. */
-function reconnectingStore() {
+function reconnectingStore(outbox = [], echo = false) {
   const clients = []
   const fails = { current: null }
   const h = deliveryStoreHarness(
@@ -11712,6 +11855,9 @@ function reconnectingStore() {
           return new Promise((resolve) => (this.end = resolve))
         }
       },
+    [],
+    outbox,
+    echo,
   )
   h.release()
   const settled = async () => {
@@ -11719,6 +11865,41 @@ function reconnectingStore() {
   }
   return { ...h, clients, fails, settled }
 }
+
+test('messages an earlier phone build left waiting go out by themselves once the host is reached, each once and in order', async () => {
+  // As build 99 saved them: plain waiting follow-ups, with no request id of their own yet.
+  const waiting = [
+    'and why delivery shows multiple rows',
+    'make this better on phone and desktop',
+    'add an option to hide cost',
+  ].map((text, index) => ({
+    id: `old-${index}`,
+    computerId: 'a',
+    chatId: 'a:chat',
+    kind: 'message',
+    text,
+    mode: 'queue',
+    createdAt: 1000 + index,
+    state: 'waiting',
+  }))
+  const h = reconnectingStore(waiting, true)
+  const store = h.render()
+  store.retry('a')
+  for (let round = 0; round < 6 && h.calls.filter(([method]) => method === 'agent.submitOnce').length < 3; round++)
+    await new Promise((resolve) => setTimeout(resolve, 150))
+  const sent = h.calls.filter(([method]) => method.startsWith('agent.submit'))
+  assert.deepEqual(
+    sent.map(([method, session, requestId, text]) => [method, session, requestId, text]),
+    waiting.map((item) => ['agent.submitOnce', 'session', item.id, item.text]),
+  )
+  assert.ok(
+    h.state.current.outbox.every((item) => item.state === 'accepted'),
+    JSON.stringify(h.state.current.outbox.map((item) => item.state)),
+  )
+  h.state.current.computers = []
+  for (const client of h.clients) client.close()
+  h.dispose()
+})
 
 test('a thread opened before its host is reached gets its answers live, and again after every reconnect', async () => {
   const h = reconnectingStore()
@@ -11859,7 +12040,26 @@ test('an acknowledged send never leaves an empty transcript during the host snap
   await settle()
   assert.equal(h.state.current.outbox.length, 0)
   assert.equal(h.state.current.chats[0].items[0].text, 'Go')
-  assert.equal(h.calls.filter(([method]) => method === 'agent.submit').length, 1)
+  assert.equal(h.calls.filter(([method]) => method === 'agent.submitOnce').length, 1)
+  h.dispose()
+})
+
+test('a follow-up goes under its own request id, and the older way to a host without it', async () => {
+  const h = deliveryStoreHarness(undefined, ['agent.submitOnce'])
+  h.attach()
+  await h.render().send('a:chat', 'Go', 'send')
+  await settle()
+  const sent = h.calls.filter(([method]) => method.startsWith('agent.submit'))
+  assert.deepEqual(
+    sent.map(([method]) => method),
+    ['agent.submitOnce', 'agent.submit'],
+  )
+  assert.deepEqual(sent[1].slice(1, 4), ['session', 'Go', 'queue'])
+  // Sent the older way, it is not marked as one that may go again without limit.
+  assert.equal(h.state.current.outbox[0].once, undefined)
+  assert.equal(h.state.current.outbox[0].state, 'accepted')
+  h.release()
+  await settle()
   h.dispose()
 })
 

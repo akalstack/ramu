@@ -934,9 +934,19 @@ function valueLabel(row: SettingRow, value: unknown, say: (text: string) => stri
 
 /**
  * Where a row's setting lives, said only when that differs from its page: a host-only row on an every-host page names
- * its host, with a switcher when more than one host is connected.
+ * its host, with a switcher when more than one host is connected, unless the page was set to that one host.
  */
-function ScopeLine({ row, section, name }: { row: SettingRow; section: SettingsSection; name: string }) {
+function ScopeLine({
+  row,
+  section,
+  name,
+  fixed,
+}: {
+  row: SettingRow
+  section: SettingsSection
+  name: string
+  fixed: boolean
+}) {
   const say = useSay()
   const { c } = useTheme()
   const store = useStore()
@@ -945,7 +955,9 @@ function ScopeLine({ row, section, name }: { row: SettingRow; section: SettingsS
   if (!rowNamesScope(row.path, page)) return null
   const label = rowScopeLabel(row.path, name, say)
   const switchable =
-    settingScope(row.path) === 'host' && store.computers.filter((computer) => computer.status === 'online').length > 1
+    !fixed &&
+    settingScope(row.path) === 'host' &&
+    store.computers.filter((computer) => computer.status === 'online').length > 1
   const text = (
     <T size={font.caption} tone="text3" numberOfLines={1} style={{ flexShrink: 1 }}>
       {label}
@@ -1062,7 +1074,8 @@ function OverrideLines({ row, host, locked }: { row: SettingRow; host: Host; loc
   const say = useSay()
   const [picking, setPicking] = useState<{ id: string; name: string } | null>(null)
   const [choosingHost, setChoosingHost] = useState(false)
-  if (host.state.status !== 'ready' || settingScope(row.path) !== 'hybrid') return null
+  // A page set to one host edits that host's own value directly.
+  if (host.only || host.state.status !== 'ready' || settingScope(row.path) !== 'hybrid') return null
   const spread = host.spread(row.path)
   const schema = host.state.settings.find((setting) => setting.path === row.path)?.schema
   const choices = overrideChoices(schema)
@@ -1156,7 +1169,7 @@ function rowGroups(
           <View key={row.path}>
             {index ? <Divider inset={space.l} /> : null}
             <HostRow row={row} host={host} disabled={locked} />
-            <ScopeLine row={row} section={section} name={name} />
+            <ScopeLine row={row} section={section} name={name} fixed={host.only} />
             <WriteLine row={row} host={host} />
             <ChangeLine mark={marks.find((entry) => entry.path === row.path)} computerId={host.computerId} />
             <DifferentLine row={row} host={host} />

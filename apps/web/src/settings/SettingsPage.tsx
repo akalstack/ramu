@@ -118,9 +118,12 @@ export function SettingsPage({
   onClose,
   navigationLocked = false,
   onHost,
+  onPageHost,
 }: {
   /** Picks the host Settings edits, from the line under the title. */
   onHost?: (host: string) => void
+  /** Sets an every-host page to one host, or back to every host (undefined), from the line under the title. */
+  onPageHost?: (host: string | undefined) => void
   navigationLocked?: boolean
   section: SettingsSection
   /** The row to scroll to and highlight; a new object asks again for the same row. */
@@ -199,10 +202,10 @@ export function SettingsPage({
     onSection(entry.section, entry.title)
     reveal(entry.title)
   }
-  // What the line under the title says: where this page's changes go. A page kept on every host says so only when there
-  // is more than one host; a page about one machine names it, as a switcher when several are connected; a page about
-  // this device says so. After a save it says where the save landed. Projects lists every host's, each under its own
-  // name, so no one host is the one changes apply to.
+  // What the line under the title says: where this page's changes go. A page kept on every host offers, when there is
+  // more than one host, a chooser between every host and one of them; a page about one machine names it, as a switcher
+  // when several are connected; a page about this device says so. After a save it says where the save landed. Projects
+  // lists every host's, each under its own name, so no one host is the one changes apply to.
   const several = !!scope && scope.available.length > 1
   const picking =
     !!scope &&
@@ -210,6 +213,9 @@ export function SettingsPage({
     scope.pageScope === 'host' &&
     scope.connectedHosts.length > 1 &&
     !isCurrentEnvironmentSection(section)
+  // A page kept on every host can be set to one of them instead, offline ones included.
+  const choosingHost =
+    !!scope && !!onPageHost && scope.pageScope === 'everywhere' && several && !isCurrentEnvironmentSection(section)
   const targetName =
     scope?.available.find((computer) => computer.id === scope.target)?.name ?? scope?.targets[0]?.name ?? t('This host')
   const scopeText = !scope
@@ -224,9 +230,11 @@ export function SettingsPage({
             : scope.permissionHosts.length
               ? t('Changes apply to this host.')
               : null
-        : several
-          ? t('Changes apply to every host')
-          : null
+        : scope.single
+          ? t('Changes apply only to {0}.', { 0: targetName })
+          : several && !choosingHost
+            ? t('Changes apply to every host')
+            : null
   const statusText =
     !scope || section === 'projects'
       ? null
@@ -363,12 +371,41 @@ export function SettingsPage({
             )}
           </nav>
           <div className="settings-page-main flex min-w-0 flex-1 flex-col">
-            {scope && (statusText || picking) && (
+            {scope && (statusText || picking || choosingHost) && (
               <div
                 className="settings-status flex min-h-8 flex-none flex-nowrap items-center gap-2 border-b border-line px-10 py-1 text-caption text-(--text-3)"
                 role="status"
               >
                 <span aria-hidden="true" className={cn('size-1.5 flex-none rounded-full', statusTone)} />
+                {choosingHost && (
+                  <span className={cn('min-w-0', !statusText && 'grow')}>
+                    <Menu
+                      label={t('Host these settings apply to')}
+                      disabled={busy || changes > 0}
+                      className="-my-1 inline-flex h-6 max-w-64 min-w-0 items-center gap-1 rounded-(--radius-s) border-transparent bg-transparent px-1.5 text-caption font-medium text-foreground hover:bg-hover aria-expanded:bg-hover"
+                      icon={
+                        <>
+                          <span className="min-w-0 truncate">{scope.single ? targetName : t('Every host')}</span>
+                          <ChevronDown size={12} className="flex-none text-muted-foreground" />
+                        </>
+                      }
+                      items={[
+                        {
+                          key: '',
+                          label: t('Every host'),
+                          selected: !scope.single,
+                          onSelect: () => onPageHost?.(undefined),
+                        },
+                        ...scope.available.map((computer) => ({
+                          key: computer.id,
+                          label: computer.name,
+                          selected: scope.single && computer.id === scope.target,
+                          onSelect: () => onPageHost?.(computer.id),
+                        })),
+                      ]}
+                    />
+                  </span>
+                )}
                 {statusText && <span className={cn('min-w-0 truncate', !picking && 'grow')}>{statusText}</span>}
                 {scope.status?.retry && (
                   <Button variant="ghost" size="xs" className="flex-none" onClick={() => void scope.retry()}>

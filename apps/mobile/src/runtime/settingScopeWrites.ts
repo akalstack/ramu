@@ -47,25 +47,29 @@ export function scopeHosts(
 
 /**
  * Where these changes go: every host for an `everywhere` setting, the host being edited for a `host` one, and for a
- * `hybrid` one every host without an override of its own (a host that held another value before the change). The
- * phone's own settings never reach a host.
+ * `hybrid` one every host without an override of its own (a host that held another value before the change). With
+ * `only`, the page was set to that one host, so its shared settings go there alone. The phone's own settings never reach
+ * a host.
  */
 export function planScopedWrites(
   values: readonly (readonly [path: string, value: unknown])[],
   hosts: readonly ScopeHost[],
   editing: string,
   at: number,
+  only?: string,
 ): SettingWritePlan {
   const overrides: Record<string, string[]> = {}
-  for (const [path] of values)
-    if (settingScope(path) === 'hybrid')
-      overrides[path] = settingSpread(path, hosts, editing).differing.map((host) => host.id)
+  if (only === undefined)
+    for (const [path] of values)
+      if (settingScope(path) === 'hybrid')
+        overrides[path] = settingSpread(path, hosts, editing).differing.map((host) => host.id)
   return planSettingWrites({
     changes: values.map(([path, value]) => ({ path, value })),
     hosts,
     editing,
     device: '',
     overrides,
+    only,
     at,
   })
 }

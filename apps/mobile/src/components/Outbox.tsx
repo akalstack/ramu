@@ -9,11 +9,14 @@ import { font, useTheme } from '../theme'
 import { useStore, type OutboxItem } from '../runtime/store'
 import { Button, T, tap } from './ui'
 import { MessageActions, MessageFooter, UserBubble } from './Transcript'
-import { visibleText } from '../runtime/transcript'
+import { heldBehind, visibleText } from '../runtime/transcript'
 import { copyText } from '../runtime/feedback'
 import { plainSystemError } from '@ramu/shared/systemErrors'
 
-/** Asks how to cancel an outbox item: edit opens it in the message box where it stays in its place, delete drops it. */
+/**
+ * Asks what to do with an outbox item: send it now (again, when in doubt or refused, or ahead of the message holding it
+ * back), edit it in the message box where it stays in its place, or delete it.
+ */
 export function confirmCancel(
   item: OutboxItem,
   onEdit: ((item: OutboxItem) => void) | undefined,
@@ -24,20 +27,23 @@ export function confirmCancel(
   const first = item.kind === 'chat'
   const title = first ? say('Cancel this new thread?') : say('Cancel this message?')
   const message =
-    item.state === 'uncertain'
-      ? say(
-          'Delivery is uncertain. Check the host conversation before sending again. Removing this entry does not undo an action the host already received.',
-        )
-      : item.state === 'refused'
-        ? say('The host did not take it, so nothing was sent. Removing it discards the text.')
-        : first
-          ? say("It hasn't reached the host yet, so the thread is discarded.")
-          : say("It hasn't been sent yet.")
+    item.state === 'uncertain' && item.once
+      ? say('The host did not confirm it yet. Ramu sends it again by itself, and the host never takes it twice.')
+      : item.state === 'uncertain'
+        ? say(
+            'Delivery is uncertain. Check the host conversation before sending again. Removing this entry does not undo an action the host already received.',
+          )
+        : item.state === 'refused'
+          ? say('The host did not take it, so nothing was sent. Removing it discards the text.')
+          : first
+            ? say("It hasn't reached the host yet, so the thread is discarded.")
+            : say("It hasn't been sent yet.")
   const remove = () => cancel?.(item.id)
   const edit = () => onEdit?.(item)
+  const again = item.state === 'uncertain' || item.state === 'refused'
   const actions = [
-    ...(resend && !first && (item.state === 'uncertain' || item.state === 'refused')
-      ? [{ label: say('Send again'), run: () => resend(item.id) }]
+    ...(resend && !first && !item.held && (again || (item.state ?? 'waiting') === 'waiting')
+      ? [{ label: again ? say('Send again') : say('Send now'), run: () => resend(item.id) }]
       : []),
     ...(onEdit && !first ? [{ label: say('Edit message'), run: edit }] : []),
     { label: say('Delete'), run: remove },
@@ -100,12 +106,13 @@ export function SentBubble({
 
 /**
  * Whether a message still on the phone reads as sent: the host has it, or it is going out now. One open in the message
- * box waits in its place, so it reads as waiting even with the host there.
+ * box waits in its place, and one held back by another in its thread (`blocked`, see `heldBehind`) waits for it, so
+ * each reads as waiting even with the host there.
  */
-export function outboxDelivering(item: OutboxItem, online: boolean, viewOnly: boolean): boolean {
+export function outboxDelivering(item: OutboxItem, online: boolean, viewOnly: boolean, blocked = false): boolean {
   return (
     item.state === 'accepted' ||
-    (!viewOnly && !item.held && online && (item.state === 'sending' || item.state === 'waiting'))
+    (!viewOnly && !item.held && !blocked && online && (item.state === 'sending' || item.state === 'waiting'))
   )
 }
 
@@ -129,14 +136,26 @@ export function OutboxFooter({
   const store = useStore()
   const { cancelOutbox, resendOutbox } = store
   const viewOnly = store.computers?.find((host) => host.id === item.computerId)?.access === 'viewer'
-  const delivering = outboxDelivering(item, store.isOnline(item.computerId), viewOnly)
+  const blocked = !!heldBehind(store.outbox, item)
+  const delivering = outboxDelivering(item, store.isOnline(item.computerId), viewOnly, blocked)
   const t = useT()
   const say = useSay()
   const [reviewing, setReviewing] = useState(false)
   const text = visibleText(item.text)
   // A raw system error reads as plain words; its own words stay one tap away under Details.
   const plain = item.error ? plainSystemError(item.error) : null
-  if (delivering) return <MessageFooter end at={item.createdAt} text={text} copyLabel={say('Copy message')} />
+  const act = () => confirmCancel(item, onEdit, cancelOutbox, say, resendOutbox)
+  // On its way it still offers what can be done with it, so a send that never settles never leaves the person stuck.
+  if (delivering)
+    return (
+      <MessageFooter
+        end
+        at={item.createdAt}
+        text={text}
+        copyLabel={say('Copy message')}
+        onEdit={!viewOnly && item.state !== 'sending' && item.state !== 'accepted' ? act : undefined}
+      />
+    )
   const ModeIcon = item.mode === 'steer' ? CornerDownRight : item.mode === 'queue' ? ListPlus : Clock
   // A delivery in doubt keeps its whole reason in view: it waits for the person, so nothing below it moves meanwhile.
   const doubt = item.state === 'uncertain' || item.state === 'refused' || item.state === 'review'
@@ -144,7 +163,9 @@ export function OutboxFooter({
     item.state === 'review'
       ? null
       : item.state === 'uncertain'
-        ? say('Check delivery on host')
+        ? item.once
+          ? say('Trying again')
+          : say('Check delivery on host')
         : item.state === 'refused'
           ? say('Not sent')
           : item.state === 'sending'
@@ -160,7 +181,9 @@ export function OutboxFooter({
       ? say('Open in the message box')
       : doubt
         ? item.error && (plain ? say(plain.text, plain.values) : say(item.error))
-        : say('sends when {0} is back', { 0: computer })
+        : blocked
+          ? say('Waiting for the message above')
+          : say('sends when {0} is back', { 0: computer })
   return (
     <MessageFooter
       end
@@ -174,7 +197,7 @@ export function OutboxFooter({
             hitSlop={8}
             onPress={() => {
               tap()
-              confirmCancel(item, onEdit, cancelOutbox, say, resendOutbox)
+              act()
             }}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1, paddingRight: 4 }}
           >

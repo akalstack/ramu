@@ -58,12 +58,62 @@ export async function apiRequest<T>(
   return (await send(access, url, options)).json() as Promise<T>
 }
 
+/** The longest Ramu waits on a rate limit before asking again, whatever GitHub says. */
+const RATE_LIMIT_LONGEST = 60 * 60_000
+/** The wait when GitHub says it is rate limiting but not until when. */
+const RATE_LIMIT_UNSAID = 60_000
+/** When each account may ask GitHub again after a rate limit, by account key (`rateLimitKey`). */
+const limitedUntil = new Map<string, number>()
+
+/** The key a rate limit is kept under: the account's token, never stored as it is, at its origin. */
+export function rateLimitKey(origin: string, token: string): string {
+  return `${createHash('sha256').update(token).digest('hex').slice(0, 16)}|${origin}`
+}
+
+/**
+ * When GitHub will answer again after refusing a request for its rate limit, from its `Retry-After` or
+ * `X-RateLimit-Reset` headers; a minute when it says no time; null when the refusal was not a rate limit.
+ */
+export function rateLimitResetOf(status: number, headers: Headers, body: string, now = Date.now()): number | null {
+  if (status !== 403 && status !== 429) return null
+  const capped = (at: number) => Math.min(Math.max(at, now + 1_000), now + RATE_LIMIT_LONGEST)
+  const retryAfter = Number(headers.get('retry-after'))
+  if (Number.isFinite(retryAfter) && retryAfter > 0) return capped(now + retryAfter * 1000)
+  const reset = Number(headers.get('x-ratelimit-reset'))
+  if (headers.get('x-ratelimit-remaining') === '0' && Number.isFinite(reset) && reset > 0) return capped(reset * 1000)
+  return status === 429 || /rate limit/i.test(body) ? now + RATE_LIMIT_UNSAID : null
+}
+
+/** Keeps an account from asking GitHub again until `until`: asking sooner only spends more of the same limit. */
+export function holdForRateLimit(key: string, until: number): void {
+  if (limitedUntil.size > 200) limitedUntil.clear()
+  limitedUntil.set(key, Math.max(until, limitedUntil.get(key) ?? 0))
+}
+
+/** The error to answer with instead of asking GitHub, while the account waits out a rate limit; null otherwise. */
+export function rateLimitHeld(key: string, now = Date.now()): GithubApiError | null {
+  const until = limitedUntil.get(key)
+  if (!until) return null
+  if (until <= now) {
+    limitedUntil.delete(key)
+    return null
+  }
+  const minutes = Math.ceil((until - now) / 60_000)
+  return new GithubApiError(
+    `HTTP 429: GitHub's API rate limit for this account is used up. Ramu asks again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
+    429,
+  )
+}
+
 async function send(
   access: ApiAccess,
   url: string,
   options: { method?: string; body?: unknown; fetch?: ApiFetch },
 ): Promise<Response> {
   const method = options.method ?? 'GET'
+  const limitKey = rateLimitKey(access.origin, access.token)
+  const held = rateLimitHeld(limitKey)
+  if (held) throw held
   // A read GitHub has already answered is asked again conditionally: an unchanged answer is a 304 that costs no rate limit.
   const cacheKey =
     method === 'GET' ? `${createHash('sha256').update(access.token).digest('hex').slice(0, 16)}|${url}` : null
@@ -85,7 +135,12 @@ async function send(
     etagCache.set(cacheKey, cached)
     return new Response(cached.body, { status: 200, headers: cached.link ? { link: cached.link } : {} })
   }
-  if (!response.ok) throw failure(response.status, await response.text().catch(() => ''))
+  if (!response.ok) {
+    const body = await response.text().catch(() => '')
+    const until = rateLimitResetOf(response.status, response.headers, body)
+    if (until) holdForRateLimit(limitKey, until)
+    throw failure(response.status, body)
+  }
   const etag = cacheKey ? response.headers.get('etag') : null
   if (cacheKey && etag) {
     const body = await response.clone().text()
@@ -101,9 +156,10 @@ async function send(
 const ETAG_MAX_ENTRIES = 200
 const ETAG_MAX_BODY = 1_000_000
 const etagCache = new Map<string, { etag: string; body: string; link: string | null }>()
-/** Forget every saved answer, for tests and when an account is removed. */
+/** Forget every saved answer and rate limit, for tests and when an account is removed. */
 export function clearEtagCache() {
   etagCache.clear()
+  limitedUntil.clear()
 }
 
 /** The next page's URL from a `Link` header, only when it stays on the API this token belongs to. */

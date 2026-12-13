@@ -23,7 +23,7 @@ import {
 import { latestSurfaces, parseInlineUiActionMessage } from '@ramu/shared/chat/inlineUi'
 import { GOAL_NOTE_LABELS, goalChanges, goalFactLines } from '@ramu/shared/chat/goalHistory'
 import { failedResult, failureEchoes, goalCarriedOn, reportedStop, resumedTurns } from '@ramu/shared/chat/turnResult'
-import { compactionSizes } from '@ramu/shared/chat/compaction'
+import { automaticCompactionOrigin, compactionSizes } from '@ramu/shared/chat/compaction'
 import { providerWaitState, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
 import { foldSettingsChanges, settingsReason } from '@ramu/shared/chat/settingsChanges'
 import { foldRepeats } from '@ramu/shared/chat/repeats'
@@ -203,6 +203,8 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
   events.forEach((e, index) => {
     if (pending.has(index)) return
     if (e.agentId && e.kind !== 'agent') return
+    // Ramu's own `/compact`: the divider it leads to says the compaction was automatic.
+    if (e.kind === 'user' && automaticCompactionOrigin(e.from)) return
     const id = eventId(index)
     const before = items.length
     if (
@@ -582,9 +584,13 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
             ? noteTitle('Compaction cancelled')
             : e.state === 'unknown'
               ? noteTitle('Compaction · {0}', { 0: e.providerStatus ?? 'Unknown status' })
-              : sizes
-                ? noteTitle('Compacted · {0} → {1}', { 0: sizes.before, 1: sizes.after })
-                : noteTitle('Compacted')),
+              : e.automatic
+                ? sizes
+                  ? noteTitle('Compacted automatically · {0} → {1}', { 0: sizes.before, 1: sizes.after })
+                  : noteTitle('Compacted automatically')
+                : sizes
+                  ? noteTitle('Compacted · {0} → {1}', { 0: sizes.before, 1: sizes.after })
+                  : noteTitle('Compacted')),
         failed: e.state === 'failed',
       })
     } else if (e.kind === 'result') {
@@ -741,23 +747,39 @@ export function holdsQueue(item: OutboxItem, now = Date.now()): boolean {
 }
 
 /**
- * Drops acknowledged messages once their thread shows them or once the hold has passed, and a message in doubt once its
- * thread shows it: the host has it. Keeping one forever would stop every later message to that thread, each saying
- * "Sending…" while the one holding them is no longer drawn.
+ * Whether the host's copy of a message sent from here stands in its place, so the phone's copy is no longer drawn: the
+ * message went out at least once and its thread shows it. One never sent, refused, held in the message box or waiting
+ * for review stays drawn even when the same words show, since it is not that copy and may still hold its thread.
+ */
+export function outboxDelivered(item: OutboxItem, chat: Chat): boolean {
+  if (item.held || !deliveryVisible(item, chat)) return false
+  return (
+    item.state === 'sending' ||
+    item.state === 'accepted' ||
+    item.state === 'uncertain' ||
+    (item.state === 'waiting' && item.failedAt !== undefined)
+  )
+}
+
+/**
+ * Drops a message once its thread shows it, and an acknowledged one once its hold has passed. A message that is no
+ * longer drawn must never stay in front of its thread's queue: each later message would wait for it while saying
+ * nothing about why. One being sent stays until its send settles. A follow-up in doubt that is due to go again turns
+ * back to waiting.
  */
 export function reconcileDelivered(outbox: OutboxItem[], chats: Chat[], now = Date.now()): OutboxItem[] {
   let changed = false
   const kept = outbox.flatMap((item) => {
     const chat = chats.find((chat) => chat.id === item.chatId)
+    if (chat && item.state !== 'sending' && outboxDelivered(item, chat)) return ((changed = true), [])
     if (item.state === 'uncertain') {
-      if (chat && deliveryVisible(item, chat)) return ((changed = true), [])
       if (!chat || !resendsItself(item, now)) return [item]
       changed = true
       return [{ ...item, state: 'waiting' as const, error: undefined, resent: (item.resent ?? 0) + 1 }]
     }
     if (item.state !== 'accepted') return [item]
     // A refresh can briefly leave the thread out; the hold still bounds how long that keeps it.
-    if (holdsQueue(item, now) && (!chat || !deliveryVisible(item, chat))) return [item]
+    if (holdsQueue(item, now)) return [item]
     changed = true
     return []
   })
@@ -769,19 +791,55 @@ export function reconcileDelivered(outbox: OutboxItem[], chats: Chat[], now = Da
 /** How long a follow-up in doubt waits for its thread to show it before the phone sends it again by itself. */
 export const RESEND_AFTER_MS = 45_000
 
+/** The first and the longest wait before a follow-up the host takes only once is sent again. */
+export const ONCE_RETRY_FIRST_MS = 10_000
+export const ONCE_RETRY_MAX_MS = 300_000
+
 /**
- * A follow-up in doubt that its thread still does not show after a while never reached the host (a dropped connection,
- * a host too busy to answer): the phone sends it again once by itself, so it and the messages behind it do not stay
- * stuck. A new thread is left for the person, since making it twice would make two threads.
+ * Whether a follow-up in doubt is due to go again by itself. Sent under its own request id (`once`), it goes again
+ * and again, each wait twice the last up to five minutes, since the host never takes one id twice. Sent to a host
+ * without that, it goes again once after a while: its thread still not showing it means it never arrived (a dropped
+ * connection, a host too busy to answer). A new thread is left for the person, since making it twice would make two
+ * threads.
  */
 export function resendsItself(item: OutboxItem, now = Date.now()): boolean {
-  return (
-    item.kind === 'message' &&
-    !item.held &&
-    (item.resent ?? 0) < 1 &&
-    item.failedAt !== undefined &&
-    now - item.failedAt >= RESEND_AFTER_MS
-  )
+  if (item.kind !== 'message' || item.held || item.failedAt === undefined) return false
+  const resent = item.resent ?? 0
+  if (item.once) return now - item.failedAt >= Math.min(ONCE_RETRY_FIRST_MS * 2 ** resent, ONCE_RETRY_MAX_MS)
+  return resent < 1 && now - item.failedAt >= RESEND_AFTER_MS
+}
+
+/** A message that holds back the ones behind it in its thread until the person, or a retry, settles it. */
+const holdsThread = (item: OutboxItem) =>
+  !!item.held || item.state === 'uncertain' || item.state === 'refused' || item.state === 'review'
+
+/**
+ * The message in front of `item` in its thread that keeps it from going out, if any: one in doubt, turned down,
+ * waiting for review or open in the message box. Each thread goes strictly in order, so `item` says it waits for that
+ * one instead of reading as on its way.
+ */
+export function heldBehind(outbox: readonly OutboxItem[], item: OutboxItem): OutboxItem | undefined {
+  for (const other of outbox) {
+    if (other.id === item.id) return undefined
+    if (other.chatId === item.chatId && holdsThread(other)) return other
+  }
+  return undefined
+}
+
+/**
+ * The outbox with one message made ready to go now: sent again when it was in doubt or turned down, and put ahead of
+ * whatever holds it back in its thread. Null when it cannot go: one being sent, already the host's, open in the
+ * message box or a new thread waiting for review.
+ */
+export function sendOutboxNow(outbox: OutboxItem[], id: string): OutboxItem[] | null {
+  const item = outbox.find((entry) => entry.id === id)
+  if (!item || !editable(item) || item.held || item.state === 'review') return null
+  const { error: _error, ...rest } = item
+  const ready: OutboxItem = { ...rest, state: 'waiting' }
+  const blocker = heldBehind(outbox, item)
+  const others = outbox.filter((entry) => entry.id !== id)
+  const at = blocker ? others.indexOf(blocker) : outbox.indexOf(item)
+  return [...others.slice(0, at), ready, ...others.slice(at)]
 }
 
 /** Whether a message still on this phone may be held or changed: one on its way, or the host's already, may not. */
@@ -835,6 +893,8 @@ export function editOutboxItem(
     // A message in doubt or refused is sent again; one waiting for review keeps waiting for it.
     state: item.state === 'review' ? 'review' : 'waiting',
     ...(item.deliveryBaseline ? { deliveryBaseline: deliveryBaseline(chat, text) } : {}),
+    // Its first words may have reached the host under the old id, which would take the new words for a repeat.
+    ...(item.failedAt !== undefined ? { requestId: `${item.id}.${Date.now().toString(36)}` } : {}),
   }
   return outbox.map((entry) => (entry.id === id ? edited : entry))
 }

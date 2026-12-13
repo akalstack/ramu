@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { problemBrief } from '@ramu/shared/problems'
 import { ProblemLog, type ProblemReaders } from '../src/background/problems'
 import { registerProblemTools } from '../src/background/problemTools'
 import { ToolRegistry } from '../src/agent/toolRegistry'
@@ -87,6 +88,18 @@ describe('ProblemLog', () => {
     expect(d.disk).toEqual({ error: 'disk measurement failed' })
     expect(d.resources).toBeDefined()
     expect(d.thread).toBeUndefined()
+  })
+
+  it('keeps the reporting phone’s outbox, so a message that never went out can be traced from the host', async () => {
+    const { log } = setup()
+    const outbox = [
+      { id: 'a', chatId: 'host:t1', kind: 'message' as const, state: 'refused', mode: 'queue', visible: true },
+      { id: 'b', chatId: 'host:t1', kind: 'message' as const, state: 'waiting', mode: 'queue', visible: false },
+    ]
+    const entry = await log.report({ note: 'Messages stuck', category: 'stuck-thread', client, outbox })
+    const problem = log.read(entry.id)
+    expect(problem.diagnostics.outbox).toEqual(outbox)
+    expect(problemBrief(problem)).toContain('## Phone outbox')
   })
 
   it('counts a repeated crash on one entry, and a crash after its fix as a new one', () => {

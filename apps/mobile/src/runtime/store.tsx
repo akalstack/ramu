@@ -109,7 +109,16 @@ import { hostWatches } from './hostWatches'
 import { nextToSendAcross } from '@ramu/shared/outbox'
 import { withQueueActions, type QueueAction } from '@ramu/shared/chat/queueActions'
 import { mapBounded } from '@ramu/shared/mapBounded'
-import { keepsRepositories, rebuildDelay, readsTranscript, THREAD_ROWS, type RefreshDepth } from './refreshDepth'
+import {
+  heldEventApplies,
+  keepsRepositories,
+  listedThread,
+  rebuildDelay,
+  readsTranscript,
+  showsStaleWork,
+  THREAD_ROWS,
+  type RefreshDepth,
+} from './refreshDepth'
 import { renewalDue, renewCredential } from './tokenRenewal'
 import { SCROLL_HOLD_MS, SCROLL_RECHECK_MS, scrollBusy } from './scrollBusy'
 import { ensurePhoneProver } from './deviceKey'
@@ -144,6 +153,7 @@ import {
   reconcileDelivered,
   resendsItself,
   sendBaseline,
+  sendOutboxNow,
   transcript,
   visibleText,
 } from './transcript'
@@ -151,6 +161,7 @@ import type { Language } from './settingsModel'
 import { replyPreview } from '@ramu/shared/chat/replyPreview'
 import { GOAL_VERIFY_METHOD } from './goalVerify'
 import { mergeTranscript, transcriptRows, updateThreadMetadata, readTranscriptBundle } from './transcriptChanges'
+import { buildTranscript, threadFacts, withItems, type TranscriptBuild } from './transcriptBuild'
 import { STANDALONE, type Chat, type Computer, type MobileProject } from './types'
 import { followedName, savedHost } from './hostName'
 import type { Task } from '@ramu/shared/types'
@@ -192,6 +203,12 @@ export interface OutboxItem {
   /** When its delivery came into doubt, and how often the phone has sent it again by itself since. */
   failedAt?: number
   resent?: number
+  /**
+   * Last sent with `agent.submitOnce`, under `requestId` (its own id unless changed since it first went out): the host
+   * takes one id once, so it may go again as often as its delivery is in doubt.
+   */
+  once?: boolean
+  requestId?: string
   deliveryBaseline?: { userCount: number; queueIds: string[] }
   error?: string
   settings?: AgentSettings
@@ -334,7 +351,10 @@ export interface Store extends State {
   previewOutbox(id: string): Promise<WorktreePlanEntry[]>
   resumeOutbox(id: string, plan: WorktreePlanEntry[]): Promise<void>
   cancelOutbox(id: string): string | undefined
-  /** Sends a message in doubt, or one the host refused, again in its place. */
+  /**
+   * Sends a message now: one in doubt or refused again in its place, and one waiting behind another in its thread ahead
+   * of the one holding it back.
+   */
   resendOutbox(id: string): void
   /** Keeps a message on this phone from going out while it is edited; letting go sends it in its place. */
   holdOutbox(id: string, held: boolean): void
@@ -461,6 +481,10 @@ function uniqueById<T extends { id: string }>(items: T[]): T[] {
 }
 /** How often messages waiting for an online host are offered to it again when nothing else wakes the queue. */
 const OUTBOX_RETRY_MS = 20_000
+/** How long the next message of a thread waits for the read back of the one just delivered. */
+const RECONCILE_WAIT_MS = 10_000
+/** How long a host found without `agent.submitOnce` is sent follow-ups the older way before it is asked again. */
+const OLDER_HOST_RECHECK_MS = 10 * 60_000
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 export const scoped = (computer: string, id: string) => `${computer}:${id}`
 const raw = (id: string) => id.slice(id.indexOf(':') + 1)
@@ -530,6 +554,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [watches] = useState(hostWatches)
   const generations = useRef(new Map<string, number>())
   const eventRows = useRef(new Map<string, Map<number, AgentEvent>>())
+  // Each held transcript as last built, and the sequence numbers written to its rows since: with both, a rebuild redoes
+  // only the turns that changed. A change made any other way drops the written set, so the next build reads all rows.
+  const builds = useRef(new Map<string, TranscriptBuild>())
+  const written = useRef(new Map<string, Set<number>>())
   // The host's change counter for each transcript held in `eventRows`, so a refresh reads only what changed.
   const changeCursors = useRef(new Map<string, number>())
   // Threads on screen, by scoped session id: they always read in full.
@@ -797,43 +825,49 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const startedAt = Date.now()
       const rows = eventRows.current.get(key)
       if (!rows) return
-      const ordered = [...rows.entries()].sort((a, b) => a[0] - b[0])
-      const events = ordered.map((x) => x[1])
-      const items = transcript(
-        events,
-        ordered.map((x) => x[0]),
-        ref.current.chats.some(
-          (chat) =>
-            chat.computerId === computerId &&
-            chat.sessionId === sessionId &&
-            (chat.executionState === 'running' || chat.executionState === 'starting'),
+      const built = threadFacts(
+        buildTranscript(
+          builds.current.get(key),
+          rows,
+          written.current.get(key),
+          ref.current.chats.some(
+            (chat) =>
+              chat.computerId === computerId &&
+              chat.sessionId === sessionId &&
+              (chat.executionState === 'running' || chat.executionState === 'starting'),
+          ),
         ),
+        sessionId,
       )
+      const { facts } = built
+      let build = built.build
+      written.current.set(key, new Set())
+      const events = build.events
       const preview = events.findLast((event) => event.kind === 'text' && !event.agentId)
       change((s) => ({
         ...s,
-        chats: s.chats.map((chat) =>
-          chat.computerId === computerId && chat.sessionId === sessionId
-            ? {
-                ...chat,
-                items: shareRows(chat.items, items),
-                activityLabel: agentActivityLabel(chat.executionState),
-                turnStartedAt: turnStartedAt(events),
-                step: currentStep(chat.executionState, events),
-                steps: turnSteps(events),
-                preview: preview?.kind === 'text' ? preview.text.slice(-140) : chat.preview,
-                lastReply: preview?.kind === 'text' ? replyPreview(preview.text) : chat.lastReply,
-                inputSummary: ['stopped', 'failed'].includes(chat.executionState ?? '')
-                  ? null
-                  : inputSummary(events, sessionId),
-                compacting:
-                  chat.executionState !== 'stopped' && chat.executionState !== 'failed' && isCompacting(events),
-                commands: runningCommands(events),
-                awaited: awaitedCommands(events),
-              }
-            : chat,
-        ),
+        chats: s.chats.map((chat) => {
+          if (chat.computerId !== computerId || chat.sessionId !== sessionId) return chat
+          const items = shareRows(chat.items, build.items)
+          // The next build starts from the rows on screen, so its unchanged rows are those same objects.
+          build = withItems(build, items)
+          return {
+            ...chat,
+            items,
+            activityLabel: agentActivityLabel(chat.executionState),
+            turnStartedAt: facts.turnStartedAt,
+            step: currentStep(chat.executionState, events),
+            steps: facts.steps,
+            preview: preview?.kind === 'text' ? preview.text.slice(-140) : chat.preview,
+            lastReply: preview?.kind === 'text' ? replyPreview(preview.text) : chat.lastReply,
+            inputSummary: ['stopped', 'failed'].includes(chat.executionState ?? '') ? null : facts.inputSummary,
+            compacting: chat.executionState !== 'stopped' && chat.executionState !== 'failed' && isCompacting(events),
+            commands: facts.commands,
+            awaited: facts.awaited,
+          }
+        }),
       }))
+      builds.current.set(key, build)
       rebuildCosts.current.set(key, Date.now() - startedAt)
       // The message this host's outbox waited on may have just appeared.
       if (ref.current.outbox.some((o) => o.computerId === computerId && o.state === 'waiting')) void flush(computerId)
@@ -850,7 +884,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const rows = eventRows.current.get(key)
     if (!rows) return
     const previous = payload.seq != null ? rows.get(payload.seq) : undefined
-    if (payload.seq != null) rows.set(payload.seq, payload.event)
+    if (payload.seq != null) {
+      rows.set(payload.seq, payload.event)
+      written.current.get(key)?.add(payload.seq)
+    }
     const chat = ref.current.chats.find(
       (chat) => chat.computerId === computerId && chat.sessionId === payload.sessionId,
     )
@@ -896,6 +933,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // Changing a message, on this device or another, removed the turns from this message on; a refresh only adds rows.
       const rows = eventRows.current.get(scoped(id, payload.sessionId))
       for (const seq of rows?.keys() ?? []) if (seq >= payload.seq) rows!.delete(seq)
+      written.current.delete(scoped(id, payload.sessionId))
       const buffered = buffers.current.get(id)
       if (buffered)
         buffers.current.set(
@@ -998,8 +1036,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     /** What arrived live meanwhile, but for what the transcripts just read already hold. */
     const applyHeld = () => {
       for (const payload of buffers.current.get(id)?.splice(0) ?? [])
-        if (payload.revision == null || payload.revision > (revisions.get(payload.sessionId) ?? 0))
-          applyEvent(id, payload)
+        if (heldEventApplies(payload, revisions.get(payload.sessionId) ?? 0)) applyEvent(id, payload)
     }
     const threadRead = pending.readStarted()
     const promise = (async () => {
@@ -1045,6 +1082,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             knownState: known?.executionState,
             awaitingDelivery:
               !!known && ref.current.outbox.some((o) => o.chatId === known.id && o.state === 'accepted'),
+            staleWork: !!known && showsStaleWork(known, task.executionState ?? session?.state),
           }) &&
           known &&
           session &&
@@ -1053,26 +1091,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ) {
           // The event stream already keeps this transcript current; only the task's own fields (title, pin, branch) may differ.
           if (current())
-            chats.push({
-              ...known,
-              ...task,
-              id: known.id,
-              taskId: task.id,
-              sessionId: session.id,
-              projectId: task.projectId === STANDALONE ? STANDALONE : scoped(id, task.projectId),
-              computerId: id,
-              status: known.status,
-              provider: known.provider,
-              model: known.model,
-              effort: known.effort,
-              settings: known.settings,
-              preview: known.preview,
-              lastReply: known.lastReply,
-              items: known.items,
-              queue: known.queue,
-              goal: known.goal,
-              branch: known.branch,
-            })
+            chats.push(
+              listedThread(known, task, {
+                id: known.id,
+                sessionId: session.id,
+                projectId: task.projectId === STANDALONE ? STANDALONE : scoped(id, task.projectId),
+                computerId: id,
+              }),
+            )
           return
         }
         const readTranscript = async () => {
@@ -1124,11 +1150,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         // The host's own reading, as the desktop uses it: the main session's state and the task's status. Rebuilding
         // them from events disagreed with it, since hosts do not record a state event for every run and finish.
         const sessionState = task.executionState ?? session?.state
-        const items = transcript(
-          events,
-          snapshot.events.map((x) => x.seq),
-          sessionState === 'running' || sessionState === 'starting',
+        const seqs = snapshot.events.map((x) => x.seq)
+        const completeBlocksOnly = sessionState === 'running' || sessionState === 'starting'
+        const key = session ? scoped(id, session.id) : undefined
+        const held = key ? eventRows.current.get(key) : undefined
+        // The rows held are the ones just read: keep their build, so the events that arrived meanwhile rebuild only
+        // their own turn.
+        const seeded =
+          key && held?.size === events.length && seqs.every((seq, at) => at === 0 || seq > seqs[at - 1]!)
+            ? buildTranscript(undefined, held, undefined, completeBlocksOnly)
+            : undefined
+        const items = shareRows(
+          known?.sessionId === session?.id ? known?.items : undefined,
+          seeded?.items ?? transcript(events, seqs, completeBlocksOnly),
         )
+        if (key && seeded) {
+          builds.current.set(key, withItems(seeded, items))
+          written.current.set(key, new Set())
+        }
         chats.push({
           ...task,
           id: ref.current.chats.find((c) => c.computerId === id && c.taskId === task.id)?.id ?? scoped(id, task.id),
@@ -1154,7 +1193,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           compacting: sessionState !== 'stopped' && sessionState !== 'failed' && isCompacting(events),
           commands: runningCommands(events),
           awaited: awaitedCommands(events),
-          items: shareRows(known?.sessionId === session?.id ? known?.items : undefined, items),
+          items,
           queue: queue?.kind === 'queue' ? queue.messages : [],
           queuePaused: queue?.kind === 'queue' ? !!queue.paused : false,
           goal,
@@ -1284,7 +1323,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           : c,
       ),
     }))
-  const deliver = async (waiting: OutboxItem) => {
+  const deliver = async (waiting: OutboxItem): Promise<Promise<void> | undefined> => {
     const chat = ref.current.chats.find((c) => c.id === waiting.chatId)
     if (!chat) throw new Error('Thread not found')
     let item = waiting
@@ -1426,16 +1465,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           outbox: s.outbox.map((o) => (o.id === item.id ? { ...o, configure: undefined } : o)),
         }))
       }
-      // submit handles idle chats too and preserves attachments; the host decides queue/steer semantics.
-      await invoke(
-        item.computerId,
-        'agent.submit',
-        sessionId,
-        item.text,
-        item.mode === 'steer' ? 'steer' : 'queue',
-        item.attachments,
-        item.context,
-      )
+      await submitFollowUp(item, sessionId)
     }
     change((s) => ({
       ...s,
@@ -1450,7 +1480,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       void flush(item.computerId)
     }, ACCEPTED_HOLD_MS + 500)
     // Keep the acknowledged bubble until the authoritative message or queue entry is mounted.
-    // Finish reconciliation before another identical message takes its history baseline.
     const delivered = ref.current.chats.find((c) => c.id === chat.id)
     const reconcile = (
       delivered?.taskId && sessionId
@@ -1458,7 +1487,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         : refresh(item.computerId, true)
     ).catch(report)
     // Another message for this thread takes its history baseline next, and a new thread is made against the refreshed
-    // lists, so only those wait for the refresh. Other threads' messages go out at once.
+    // lists, so only those wait for the refresh, and only briefly (see `flush`). Other threads' messages go out at once.
     if (
       ref.current.outbox.some(
         (o) =>
@@ -1468,8 +1497,51 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           (o.chatId === item.chatId || o.kind === 'chat'),
       )
     )
-      await reconcile
-    else void reconcile.then(() => flush(item.computerId))
+      return reconcile
+    void reconcile.then(() => flush(item.computerId))
+    return undefined
+  }
+  /** Hosts found without `agent.submitOnce`, and when: each is asked again after a while, as it may be updated. */
+  const olderHosts = useRef(new Map<string, number>())
+  /**
+   * Sends a follow-up under its own id where the host can take it once only, so a send in doubt may simply go again.
+   * An older host gets `agent.submit`, and the message is marked so it goes again by itself at most once.
+   */
+  const submitFollowUp = async (item: OutboxItem, sessionId: string) => {
+    const mode = item.mode === 'steer' ? 'steer' : 'queue'
+    const mark = (once: boolean) =>
+      change((s) => ({
+        ...s,
+        outbox: s.outbox.map((o) => {
+          if (o.id !== item.id) return o
+          const { once: _once, ...rest } = o
+          return once ? { ...rest, once: true } : rest
+        }),
+      }))
+    const checked = olderHosts.current.get(item.computerId)
+    if (checked === undefined || Date.now() - checked > OLDER_HOST_RECHECK_MS) {
+      mark(true)
+      try {
+        await invoke(
+          item.computerId,
+          'agent.submitOnce',
+          sessionId,
+          item.requestId ?? item.id,
+          item.text,
+          mode,
+          item.attachments,
+          item.context,
+        )
+        olderHosts.current.delete(item.computerId)
+        return
+      } catch (error) {
+        if (!/\bUnknown method\b/.test(String(error))) throw error
+        olderHosts.current.set(item.computerId, Date.now())
+      }
+    }
+    mark(false)
+    // submit handles idle chats too and preserves attachments; the host decides queue/steer semantics.
+    await invoke(item.computerId, 'agent.submit', sessionId, item.text, mode, item.attachments, item.context)
   }
   const flush = async (id: string) => {
     if (flushing.current.has(id)) return
@@ -1532,7 +1604,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             change((s) => ({ ...s, outbox: s.outbox.map((o) => (o.id === item.id ? { ...o, state: 'waiting' } : o)) }))
             break
           }
-          await withDeadline(deliver(item), DELIVERY_DEADLINE_MS, () => new HostError(UNANSWERED_SEND, 0, true))
+          const reconciling = await withDeadline(
+            deliver(item),
+            DELIVERY_DEADLINE_MS,
+            () => new HostError(UNANSWERED_SEND, 0, true),
+          )
+          // Delivered: the read back only keeps the next message of the thread from measuring against an old
+          // history, so it waits for that read only briefly and never counts it against the delivery.
+          if (reconciling) await withDeadline(reconciling, RECONCILE_WAIT_MS, () => new Error('late')).catch(() => {})
         } catch (error) {
           // The host already took it and only the reading back ran late (a busy host): it is delivered, not in doubt,
           // and must not hold the thread's next messages.
@@ -2525,6 +2604,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       connection?.client.close()
       connections.current.delete(id)
       for (const key of eventRows.current.keys()) if (key.startsWith(`${id}:`)) eventRows.current.delete(key)
+      for (const key of builds.current.keys()) if (key.startsWith(`${id}:`)) builds.current.delete(key)
       for (const key of changeCursors.current.keys()) if (key.startsWith(`${id}:`)) changeCursors.current.delete(key)
       listeners.current.delete(id)
       buffers.current.delete(id)
@@ -2598,6 +2678,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           (event) => event,
           (row) => row.event,
         )
+        written.current.delete(key)
         rebuild(computerId, sessionId)
       }
     },
@@ -2774,11 +2855,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     resendOutbox: (id) => {
       const item = ref.current.outbox.find((o) => o.id === id)
-      if (!item || (item.state !== 'uncertain' && item.state !== 'refused')) return
-      change((s) => ({
-        ...s,
-        outbox: s.outbox.map((o) => (o.id === id ? { ...o, state: 'waiting', error: undefined } : o)),
-      }))
+      if (!item) return
+      change((s) => ({ ...s, outbox: sendOutboxNow(s.outbox, id) ?? s.outbox }))
+      // The person asked for it now: a host once found without `agent.submitOnce` may have been updated since.
+      olderHosts.current.delete(item.computerId)
       void flush(item.computerId)
     },
     holdOutbox: (id, held) => {
@@ -2918,6 +2998,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const drafts = consumeComposerDraft(ref.current.drafts, key, expected)
       if (!drafts) return false
       change((s) => ({ ...s, drafts }))
+      // A sent message's words leave the saved drafts at once, as the outbox saves: closing the app before the usual
+      // pause would bring them back in the message box, one tap from sending them twice.
+      try {
+        writeDrafts(ref.current.drafts)
+      } catch (error) {
+        report(
+          new Error(
+            translate(ref.current.language, 'Could not save drafts. {0}', {
+              0: error instanceof Error ? error.message : String(error),
+            }),
+          ),
+        )
+      }
       return true
     },
     addExplorerFile: async (input) => {

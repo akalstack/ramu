@@ -1,3 +1,4 @@
+import { automaticCompactionOrigin } from '@ramu/shared/chat/compaction'
 import { ramuToolHasOwnUi } from '@ramu/shared/chat/ramuTools'
 import { requestOutcomes } from '@ramu/shared/chat/questions'
 import { matchResolvedApprovals, type MatchedApproval } from '@ramu/shared/chat/resolvedApprovals'
@@ -65,6 +66,8 @@ export function toBlocks(events: AgentEvent[]): Block[] {
     // A sub-agent's own output lives in its panel; its card stands for it here.
     if (event.agentId && event.kind !== 'agent') continue
     if (event.kind === 'compaction' && event.state === 'started') continue
+    // Ramu's own `/compact`: the divider it leads to says the compaction was automatic.
+    if (event.kind === 'user' && automaticCompactionOrigin(event.from)) continue
     if (event.kind === 'command-wait') continue
     // The error card that follows says it.
     if (echoes.has(event)) continue

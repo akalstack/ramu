@@ -198,3 +198,96 @@ test('a message sent again after its copy reached the host late is seen as deliv
   const fresh = { ...outgoing(chat(), 'waiting'), failedAt: undefined }
   assert.equal(deliveryVisible({ ...fresh, deliveryBaseline: sendBaseline(fresh, late) }, late), false)
 })
+
+const followUp = (id, state, extra = {}) => ({
+  id,
+  chatId: 'thread',
+  computerId: 'host',
+  kind: 'message',
+  text: id,
+  mode: 'queue',
+  createdAt: 1,
+  state,
+  deliveryBaseline: { userCount: 0, queueIds: [] },
+  ...extra,
+})
+
+test('a message the screen no longer draws never holds back the messages behind it', async () => {
+  const { nextToSendAcross } = await import('@ramu/shared/outbox')
+  const { outboxDelivered } = await import('../src/runtime/transcript.ts')
+  const shown = chat([user('a')])
+  const next = followUp('b', 'waiting')
+  // Sent once, in doubt or due to go again, and now in the thread: the host's copy stands in for it, so it goes.
+  for (const state of ['uncertain', 'waiting', 'accepted']) {
+    const first = followUp('a', state, { failedAt: 1, acceptedAt: Date.now() })
+    assert.equal(outboxDelivered(first, shown), true, state)
+    const kept = reconcileDelivered([first, next], [shown])
+    assert.deepEqual(kept, [next], state)
+    assert.equal(
+      nextToSendAcross(kept, (o) => o.chatId),
+      next,
+      state,
+    )
+  }
+})
+
+test('a message that still holds its thread stays drawn, even when the same words show, and says so behind it', async () => {
+  const { outboxDelivered } = await import('../src/runtime/transcript.ts')
+  const { heldBehind } = await import('../src/runtime/transcript.ts')
+  const shown = chat([user('a')])
+  const next = followUp('b', 'waiting')
+  for (const first of [
+    followUp('a', 'refused', { failedAt: 1 }),
+    followUp('a', 'waiting', { held: true }),
+    followUp('a', 'review', { kind: 'chat' }),
+    // Never sent: the same words in the thread are someone else's copy.
+    followUp('a', 'waiting'),
+  ]) {
+    assert.equal(outboxDelivered(first, shown), false, first.state)
+    assert.deepEqual(reconcileDelivered([first, next], [shown]), [first, next])
+  }
+  assert.equal(heldBehind([followUp('a', 'refused'), next], next)?.id, 'a')
+  assert.equal(heldBehind([followUp('a', 'waiting', { held: true }), next], next)?.id, 'a')
+  // A message simply going out first, or another thread's, holds nothing to explain.
+  assert.equal(heldBehind([followUp('a', 'sending'), next], next), undefined)
+  assert.equal(heldBehind([{ ...followUp('a', 'refused'), chatId: 'other' }, next], next), undefined)
+})
+
+test('a follow-up the host takes only once goes again with a growing wait and no limit', async () => {
+  const { ONCE_RETRY_FIRST_MS, ONCE_RETRY_MAX_MS, resendsItself } = await import('../src/runtime/transcript.ts')
+  const failedAt = 1_000
+  const item = followUp('a', 'uncertain', { failedAt, once: true })
+  assert.equal(resendsItself(item, failedAt + ONCE_RETRY_FIRST_MS - 1), false)
+  assert.equal(resendsItself(item, failedAt + ONCE_RETRY_FIRST_MS), true)
+  assert.equal(resendsItself({ ...item, resent: 2 }, failedAt + ONCE_RETRY_FIRST_MS * 2), false)
+  assert.equal(resendsItself({ ...item, resent: 2 }, failedAt + ONCE_RETRY_FIRST_MS * 4), true)
+  assert.equal(resendsItself({ ...item, resent: 50 }, failedAt + ONCE_RETRY_MAX_MS), true)
+  const [again] = reconcileDelivered([{ ...item, resent: 7 }], [chat()], failedAt + ONCE_RETRY_MAX_MS)
+  assert.equal(again.state, 'waiting')
+  assert.equal(again.resent, 8)
+  // One sent to an older host still goes again only once.
+  assert.equal(resendsItself({ ...item, once: undefined, resent: 1 }, failedAt + ONCE_RETRY_MAX_MS), false)
+})
+
+test('Send now puts a message ahead of the one holding it back, and sends one in doubt again', async () => {
+  const { sendOutboxNow } = await import('../src/runtime/transcript.ts')
+  const outbox = [followUp('a', 'uncertain', { error: 'late' }), followUp('b', 'waiting'), followUp('c', 'waiting')]
+  const ahead = sendOutboxNow(outbox, 'c')
+  assert.deepEqual(
+    ahead.map((o) => o.id),
+    ['c', 'a', 'b'],
+  )
+  const again = sendOutboxNow(outbox, 'a')
+  assert.equal(again[0].state, 'waiting')
+  assert.equal(again[0].error, undefined)
+  assert.equal(sendOutboxNow([followUp('a', 'sending')], 'a'), null)
+  assert.equal(sendOutboxNow([followUp('a', 'waiting', { held: true })], 'a'), null)
+})
+
+test('changing a message that may have reached the host sends the new words under a new request id', () => {
+  const sent = followUp('a', 'uncertain', { failedAt: 1, once: true })
+  const [edited] = editOutboxItem([sent], 'a', chat(), 'new words')
+  assert.notEqual(edited.requestId ?? edited.id, 'a')
+  const [fresh] = editOutboxItem([followUp('a', 'waiting')], 'a', chat(), 'new words')
+  assert.equal(fresh.requestId, undefined)
+})

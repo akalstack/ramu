@@ -269,6 +269,21 @@ describe('the Pull requests page', () => {
     expect(pages[0]!.threads?.['https://github.com/o/r/pull/1']).toEqual([{ taskId: 'worktree', title: 'worktree' }])
   })
 
+  it('reads the page once for everyone asking while it is read', async () => {
+    vi.mocked(listPullRequests).mockClear()
+    const together = await Promise.all([
+      index.overview({ includeClosed: false, force: true }),
+      index.overview({ includeClosed: false, force: true }),
+      index.overview({ includeClosed: false, force: false }),
+    ])
+    expect(new Set(together).size).toBe(1)
+    // One read per repository, not one per caller.
+    expect(listPullRequests).toHaveBeenCalledTimes(2)
+    // A refresh asked for after that one finished reads again.
+    await index.overview({ includeClosed: false, force: true })
+    expect(listPullRequests).toHaveBeenCalledTimes(4)
+  })
+
   it('keeps the other repositories when one cannot be read', async () => {
     vi.mocked(listPullRequests)
       .mockRejectedValueOnce(new Error('gh: not signed in'))

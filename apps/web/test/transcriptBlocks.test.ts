@@ -25,6 +25,31 @@ describe('transcript blocks', () => {
     ])
   })
 
+  it("drops Ramu's own /compact message, leaving its automatic compaction divider", () => {
+    const blocks = toBlocks([
+      { kind: 'user', text: 'Fix the build' },
+      { kind: 'result', text: 'Done', isError: false, costUsd: null },
+      {
+        kind: 'user',
+        text: '/compact',
+        from: { kind: 'ramu', title: 'Compacted this idle thread', asked: true, compaction: true },
+      },
+      { kind: 'compaction', state: 'started', automatic: true },
+      { kind: 'compaction', state: 'completed', automatic: true, beforeTokens: 288_000, afterTokens: 18_000 },
+      { kind: 'user', text: '/compact' },
+    ] as AgentEvent[])
+    expect(
+      blocks.map((block) =>
+        block.kind === 'event' ? [block.event.kind, 'text' in block.event ? block.event.text : ''] : [block.kind],
+      ),
+    ).toEqual([
+      ['user', 'Fix the build'],
+      ['result', 'Done'],
+      ['compaction', ''],
+      ['user', '/compact'],
+    ])
+  })
+
   it('shows the reason a turn failed once, in its error card, not as a reply too', () => {
     const reason = "Claude Code can't use your Claude subscription, usually because a payment is past due"
     const blocks = toBlocks([

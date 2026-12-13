@@ -25,7 +25,10 @@ function load({ online = true, setState = () => {}, native = {} } = {}) {
         if (id === '../i18n') return { useT: () => ({}), useSay: () => fill }
         // What the host's copy shows: the message without the context Ramu sent with it.
         if (id === '../runtime/transcript')
-          return { visibleText: (text) => text.replace(/\n<ramu-context>[\s\S]*$/, '') }
+          return {
+            visibleText: (text) => text.replace(/\n<ramu-context>[\s\S]*$/, ''),
+            heldBehind: () => undefined,
+          }
         return new Proxy({}, { get: (_, key) => key })
       },
     },

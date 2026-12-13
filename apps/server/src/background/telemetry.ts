@@ -47,6 +47,7 @@ const METHOD_FEATURES: Record<string, (args: unknown[]) => TelemetryFeature[]> =
   ],
   'agent.start': (args) => (filled(args[3]) ? ['attachment_sent'] : []),
   'agent.submit': (args) => (filled(args[3]) ? ['attachment_sent'] : []),
+  'agent.submitOnce': (args) => (filled(args[4]) ? ['attachment_sent'] : []),
   'git.commit': () => ['commit'],
   'git.push': () => ['push'],
   'forge.createPullRequest': () => ['pr_created'],

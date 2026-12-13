@@ -3,10 +3,10 @@ import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import type { ProviderConfiguration, ProviderStatus } from '@ramu/shared/providers/providers'
 import { claudeAdvisorModel } from '../../agent/advisor'
 import { providerBinaries } from '../preferences'
-import { agentSettings, relPath } from '../schemas'
+import { agentSettings, id, relPath } from '../schemas'
 import type { RegisterHandlers } from '../types'
 import { MAX_API_KEY_LENGTH } from '@ramu/shared/providers/apiKeys'
-import { MAX_COST_DAYS } from '@ramu/shared/usageCost'
+import { MAX_COST_DAYS, threadCost } from '@ramu/shared/usageCost'
 import { costReport } from '../../agent/costReport'
 import { signalKey } from '../../providers/modelSignals'
 import { ExchangeRateSource } from '../../providers/exchangeRates'
@@ -48,6 +48,23 @@ export const registerProviderHandlers: RegisterHandlers = ({
   usageConfigurationChanged,
 }) => {
   const exchangeRates = new ExchangeRateSource(join(host.userData, 'exchange-rates.json'))
+  // Model prices, and plans and API keys as the logins report them; without a status, every login counts as a
+  // subscription.
+  const valuing = async (): Promise<Pick<Parameters<typeof costReport>[0], 'price' | 'login'>> => {
+    const signals = agents.modelSignals?.() ?? {}
+    const statuses = await providers.status().catch(() => [] as ProviderStatus[])
+    return {
+      price: (_provider, model) => signals[signalKey(model)]?.price ?? null,
+      login: (provider, accountId) => {
+        const signIn = statuses.find((status) => status.provider === provider)?.signIn?.[accountId]
+        return {
+          billed: signIn?.apiKey === true,
+          plan: signIn?.plan ?? null,
+          ...(signIn?.email ? { name: signIn.email } : {}),
+        }
+      },
+    }
+  }
   return {
     'providers.status': {
       args: z.tuple([providerBinaries.optional(), z.boolean().optional(), z.boolean().optional()]),
@@ -157,26 +174,17 @@ export const registerProviderHandlers: RegisterHandlers = ({
         start.setHours(0, 0, 0, 0)
         start.setDate(start.getDate() - (days - 1))
         const since = start.getTime()
-        const signals = agents.modelSignals?.() ?? {}
-        // Plans and API keys as the logins report them; without a status, every login counts as a subscription.
-        const [rows, statuses] = await Promise.all([
-          agents.readPooled({ kind: 'costRows', since }),
-          providers.status().catch(() => [] as ProviderStatus[]),
-        ])
-        return costReport({
-          rows,
-          since,
-          days,
-          price: (_provider, model) => signals[signalKey(model)]?.price ?? null,
-          login: (provider, accountId) => {
-            const signIn = statuses.find((status) => status.provider === provider)?.signIn?.[accountId]
-            return {
-              billed: signIn?.apiKey === true,
-              plan: signIn?.plan ?? null,
-              ...(signIn?.email ? { name: signIn.email } : {}),
-            }
-          },
-        })
+        const [rows, valuation] = await Promise.all([agents.readPooled({ kind: 'costRows', since }), valuing()])
+        return costReport({ rows, since, days, ...valuation })
+      },
+    },
+    'usage.thread': {
+      args: z.tuple([id]),
+      run: async (sessionId: string) => {
+        const taskId = agents.get(sessionId).taskId
+        if (!taskId) return null
+        const [rows, valuation] = await Promise.all([agents.readPooled({ kind: 'threadCostRows', taskId }), valuing()])
+        return rows.length ? threadCost(costReport({ rows, since: 0, days: 0, ...valuation })) : null
       },
     },
     'usage.rates': { args: z.tuple([]), run: () => exchangeRates.current() },

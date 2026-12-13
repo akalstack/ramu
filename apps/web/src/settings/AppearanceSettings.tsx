@@ -12,6 +12,7 @@ import { notifyError } from '../chat/Notifications'
 import { useStagedValue } from './stagedChanges'
 import { previewAppearance, setAppearance, useAppearance, type Appearance } from '../appearance'
 import { Dropdown } from '../Menu'
+import { CurrencyRow } from '../usage/currency'
 import { openOn, setOpenOn, type OpenOn } from '../openOn'
 import { SETTINGS_FORM_CLASS, sizeOptions } from './constants'
 import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
@@ -112,6 +113,7 @@ export function AppearanceSettings({
           onChange={(value) => stageOpenOn(value as OpenOn)}
         />
       </SettingsRow>
+      <CurrencyRow />
       <SettingsRow>
         <SettingsLabel
           title={t('Show tool calls')}

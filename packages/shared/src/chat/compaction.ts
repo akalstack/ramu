@@ -1,4 +1,4 @@
-import type { AgentEvent } from '../types'
+import type { AgentEvent, MessageOrigin } from '../types'
 
 type Compaction = Extract<AgentEvent, { kind: 'compaction' }>
 const tokens = (value?: number): string | null => {
@@ -20,6 +20,10 @@ export function compactionLabel(event: Compaction): string {
         ? `Compacted context · ${after} tokens after`
         : 'Compacted context'
 }
+/** Ramu's own `/compact` for an idle thread: shown only as the compaction divider it leads to, marked automatic. */
+export const automaticCompactionOrigin = (from: MessageOrigin | undefined): boolean =>
+  from?.kind === 'ramu' && from.compaction === true
+
 export function isCompacting(events: AgentEvent[]): boolean {
   const last = events.findLast(
     (event) => !event.agentId && ['compaction', 'result', 'error', 'settings'].includes(event.kind),

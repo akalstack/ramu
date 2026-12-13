@@ -1826,7 +1826,7 @@ export class ShipService implements ShipRounds {
         marks.filter((candidate) => candidate !== mark),
       )
       // Landed work is done whatever became of the turn that reports it; archiving waits for a report that ended well.
-      if (mark.done) void this.moveToDone(mark)
+      if (mark.done) void this.moveToDone({ ...mark, deliveryId: mark.done.deliveryId })
       if ((mark.archive ?? !mark.done) && state === 'idle')
         void this.host
           .archiveDelivered?.(mark.taskId)
@@ -1835,10 +1835,10 @@ export class ShipService implements ShipRounds {
   }
 
   /** Moves a landed thread to Done and says so at the end of its delivery card. */
-  private async moveToDone(mark: ArchiveMark): Promise<void> {
+  private async moveToDone(mark: { sessionId: string; taskId: string; deliveryId: string | undefined }): Promise<void> {
     try {
       if (!this.workspace.getTask(mark.taskId).doneAt) await this.host.markDone?.(mark.taskId, true)
-      this.note({ sessionId: mark.sessionId, deliveryId: mark.done?.deliveryId }, { step: 'done' })
+      this.note({ sessionId: mark.sessionId, deliveryId: mark.deliveryId }, { step: 'done' })
     } catch (error) {
       console.error('Moving a delivered thread to Done:', error)
     }
@@ -1854,26 +1854,17 @@ export class ShipService implements ShipRounds {
     ])
   }
 
-  /**
-   * Moves the thread to Done, and archives it when the project says so, once the turn that tells the person it landed
-   * ends.
-   */
-  private afterReport(
+  /** Moves a landed thread to Done, and archives it when the project says so. */
+  private async landedDone(
     run: Pick<ShipRun, 'sessionId' | 'taskId'>,
     deliveryId: string | undefined,
     archive: boolean,
-  ): void {
-    const marks = this.workspace.getAppState<ArchiveMark[]>(ARCHIVE_AFTER, [])
-    this.workspace.setAppState(ARCHIVE_AFTER, [
-      ...marks.filter((mark) => mark.sessionId !== run.sessionId),
-      {
-        sessionId: run.sessionId,
-        taskId: run.taskId,
-        started: false,
-        done: deliveryId ? { deliveryId } : {},
-        archive,
-      },
-    ])
+  ): Promise<void> {
+    await this.moveToDone({ sessionId: run.sessionId, taskId: run.taskId, deliveryId })
+    if (archive)
+      await this.host
+        .archiveDelivered?.(run.taskId)
+        .catch((error) => console.error('Archiving a delivered thread:', error))
   }
 
   /**
@@ -3060,7 +3051,6 @@ export class ShipService implements ShipRounds {
       (item): item is typeof item & { result: Exclude<LandResult, { kind: 'landed' | 'nothing' }> } =>
         item.result.kind !== 'landed' && item.result.kind !== 'nothing',
     )
-    const where = results[0] ?? { cwd: this.agents.get(entry.sessionId).cwd, branch: '' }
     const landed = results.filter(
       (item): item is typeof item & { result: Extract<LandResult, { kind: 'landed' }> } =>
         item.result.kind === 'landed',
@@ -3084,39 +3074,9 @@ export class ShipService implements ShipRounds {
         this.note(entry, { step: 'blocked', reason: 'Nothing on this thread’s branch that main does not have.' })
         return
       }
-      const summary = landed
-        .map(({ repo, result }) =>
-          how.queue
-            ? `${repo}: the merge queue merged pull request #${how.queue.number} into ${result.defaultBranch} as ${result.oid.slice(0, 7)}`
-            : `${repo}: landed on ${result.defaultBranch} as ${result.oid.slice(0, 7)}${result.branch === result.defaultBranch ? '' : ` (${result.branch} merged in)`}${result.pushed ? ', pushed' : ''}${result.settled.length ? `; Ramu settled conflicts in ${result.settled.join(', ')}` : ''}`,
-        )
-        .join('; ')
-      this.agents.enqueueBackground(
-        entry.sessionId,
-        `Ramu delivered this thread’s work: ${summary}. ${
-          how.skipped?.length
-            ? `It landed ${how.skipped
-                .map((skip) =>
-                  SKIPPED_NOTE[skip]
-                    .toLowerCase()
-                    .replace(/^landed /, '')
-                    .replace(/\.$/, ''),
-                )
-                .join(' and ')}.`
-            : how.queue
-              ? 'The quick check passed here, and the merge queue’s checks passed on GitHub.'
-              : how.ciAfter
-                ? 'The quick check and the tests for what changed passed here; CI now runs the full suite on main, and Ramu hands a failure there back to this thread.'
-                : `The project’s checks passed${how.batch ? ', run once for the batch it landed with' : ''}.`
-        } Tell the person in one line, saying it landed on ${landed[0]!.result.defaultBranch} as ${landed[0]!.result.oid.slice(0, 7)}${how.skipped?.length ? ' and what was skipped' : ''}. Do not change anything else.`,
-        { cwd: where.cwd, branch: where.branch },
-        askedMessage('Merged into main'),
-        false,
-        LANDING,
-      )
-      // Landed is delivered: the thread moves to Done once it has told the person.
-      // A CI-first landing is archived once CI on main passes, so a failure there still has its thread.
-      this.afterReport(run, entry.deliveryId, options.archive && !(how.ciAfter && landed[0]!.result.pushed))
+      // Landed is delivered, and its card says where and how: the thread moves to Done now, with no turn of its own to
+      // repeat the card. A CI-first landing is archived once CI on main passes, so a failure there still has its thread.
+      void this.landedDone(run, entry.deliveryId, options.archive && !(how.ciAfter && landed[0]!.result.pushed))
       return
     }
     const result = failed.result

@@ -6,6 +6,7 @@ import {
   PROBLEM_CATEGORIES,
   PROBLEM_CATEGORY_LABEL,
   PROBLEM_NOTE_MAX,
+  PROBLEM_OUTBOX_MAX,
   problemBrief,
   type ProblemCategory,
 } from '@ramu/shared/problems'
@@ -15,6 +16,8 @@ import { useStoreFields } from '../runtime/store'
 import { copyText } from '../runtime/feedback'
 import { showToast } from '../runtime/toast'
 import { phoneClient } from '../runtime/problemReports'
+import { outboxReport } from '../runtime/sendJournal'
+import { deliveryVisible } from '../runtime/transcript'
 import { lastScreenshot, type Screenshot } from '../components/lastScreenshot'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from '../components/Screen'
 import { Chips } from '../components/NeedsYouParts'
@@ -31,10 +34,12 @@ export default function ReportScreen() {
   const router = useRouter()
   const edge = useScrolledUnderBar()
   const params = useLocalSearchParams<{ host?: string; thread?: string; title?: string }>()
-  const { computers, selected, invoke } = useStoreFields((store) => ({
+  const { computers, selected, invoke, outbox, chats } = useStoreFields((store) => ({
     computers: store.computers,
     selected: store.selected,
     invoke: store.invoke,
+    outbox: store.outbox,
+    chats: store.chats,
   }))
   const owners = computers.filter((pc) => pc.status === 'online' && pc.access !== 'viewer')
   const host = params.host ?? (owners.find((pc) => pc.id === selected) ?? owners[0])?.id
@@ -55,6 +60,16 @@ export default function ReportScreen() {
     if (!ready || !host) return
     setBusy(true)
     setError(null)
+    // Messages that never went out are a common report; the host keeps their states beside its own diagnostics.
+    const waiting = outboxReport(
+      outbox,
+      (item) => {
+        const chat = chats.find((entry) => entry.id === item.chatId)
+        return !!chat && deliveryVisible(item, chat)
+      },
+      host,
+      PROBLEM_OUTBOX_MAX,
+    )
     try {
       const entry = await invoke(host, 'problems.report', {
         note: note.trim(),
@@ -62,6 +77,7 @@ export default function ReportScreen() {
         ...(params.thread && attachThread ? { threadId: params.thread } : {}),
         ...(shot && attachShot ? { screenshot: { data: shot.data, type: shot.type } } : {}),
         client: phoneClient(),
+        ...(waiting.length ? { outbox: waiting } : {}),
       })
       router.back()
       showToast(say('Problem reported'), {

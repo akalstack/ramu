@@ -62,6 +62,9 @@ import { AccountSettings } from './AccountSettings'
 import { AboutSettings } from './AboutSettings'
 import { SettingsTransfer } from './SettingsTransfer'
 
+// The one host each every-host page was set to while this window is open; nothing is stored.
+const pageHosts = new Map<string, string>()
+
 const SETUP_TABS: Record<string, SetupView> = {
   'Environment variables': 'environment',
   Rules: 'rules',
@@ -125,7 +128,15 @@ export function SettingsPanel({
   // The host Settings edits: the one it was opened for, until the person picks another at the top of the page.
   const [host, setHost] = useState(initialHost)
   useEffect(() => setHost(initialHost), [initialHost])
-  const scope = useSettingsScope(page, host)
+  // An every-host page set to one host: its changes go there alone until the person picks every host again.
+  const [, setPageHostRevision] = useState(0)
+  const pageHost = pageHosts.get(page)
+  const setPageHost = (next: string | undefined) => {
+    if (next) pageHosts.set(page, next)
+    else pageHosts.delete(page)
+    setPageHostRevision((value) => value + 1)
+  }
+  const scope = useSettingsScope(page, host, pageHost)
   const [appDraft, setAppDraft] = useState<AppPreferences>(() => structuredClone(scope.preferences))
   const store = useModelSets()
   const [draft, setDraft] = useState<ModelPreferences>(() => structuredClone(scope.models))
@@ -410,6 +421,7 @@ export function SettingsPanel({
                   target={jump}
                   onSection={setPage}
                   onHost={setHost}
+                  onPageHost={setPageHost}
                   busy={busy || scope.saving}
                   changes={unsaved}
                   error={error ?? scope.error}

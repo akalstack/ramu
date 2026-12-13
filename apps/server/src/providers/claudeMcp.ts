@@ -46,10 +46,15 @@ export function claudeMcpServers(
   }
 }
 
-/** Allow slow MCP handshakes to finish before Claude answers its first prompt. Explicit host values win. */
+/**
+ * Allow slow MCP handshakes to finish before Claude answers its first prompt. Explicit host values win. Tool search is
+ * on unless the person turned it off: in Claude Code's `auto` mode every MCP schema is sent in full while they fit in a
+ * share of the window, which Ramu's tools do on large-context models, so each turn would re-read all of them.
+ */
 export function claudeMcpEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return {
     ...env,
+    ENABLE_TOOL_SEARCH: env.ENABLE_TOOL_SEARCH?.trim().toLowerCase() === 'false' ? 'false' : 'true',
     MCP_TIMEOUT: env.MCP_TIMEOUT ?? '60000',
     CLAUDE_CODE_MCP_STARTUP_WAIT_MS: env.CLAUDE_CODE_MCP_STARTUP_WAIT_MS ?? '60000',
     MCP_TOOL_TIMEOUT: String(3_600_000),

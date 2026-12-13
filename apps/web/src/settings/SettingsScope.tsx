@@ -81,18 +81,28 @@ const lastRead = new Map<string, Target[]>()
  * `everywhere` change goes to every connected host in one save and waits for offline ones, a `hybrid` one to every host
  * without an override, a `device` one stays on this window's own host, and a `host` one goes to the host its page is
  * set to: `host` when Settings was opened for one (such as the host whose project asked for an account), else the host
- * the sidebar shows, else this window's own.
+ * the sidebar shows, else this window's own. With `only`, an every-host page was set to that one host: it shows that
+ * host's own values and its shared settings go there alone.
  */
-export function useSettingsScope(section: string, host?: string) {
+export function useSettingsScope(section: string, host?: string, only?: string) {
   const computers = useComputers()
   const current = computers?.current ?? ''
   const scopeOfPage = pageScope(section)
+  const single =
+    scopeOfPage === 'everywhere' &&
+    only !== undefined &&
+    !isCurrentEnvironmentSection(section) &&
+    (computers?.computers.length ?? 0) > 1 &&
+    !!computers?.computers.some((computer) => computer.id === only)
   // A device page is this window's own host. Elsewhere the page's own lists (memories, routines, identities) and its
   // `host` settings belong to the host it was opened for, or the one the sidebar shows; settings kept everywhere go to
-  // every host whichever it is.
-  const target =
-    isCurrentEnvironmentSection(section) || scopeOfPage === 'device' ? current : (host ?? computers?.scope ?? current)
-  const compare = !isCurrentEnvironmentSection(section)
+  // every host whichever it is, or to the one host the page was set to.
+  const target = single
+    ? (only ?? current)
+    : isCurrentEnvironmentSection(section) || scopeOfPage === 'device'
+      ? current
+      : (host ?? computers?.scope ?? current)
+  const compare = !isCurrentEnvironmentSection(section) && !single
   const readKey = `${target}\n${compare}`
   const [loaded, setLoaded] = useState<Target[]>([])
   const confirmedRoles = useRef(new Map<string, boolean>())
@@ -353,7 +363,15 @@ export function useSettingsScope(section: string, host?: string) {
         .filter((change) => settingScope(change.path) === 'hybrid')
         .map((change) => [change.path, spread(change.path).differing.map((entry) => entry.id)]),
     )
-    const plan = planSettingWrites({ changes, hosts: everyHost, editing: target, device: current, overrides, at })
+    const plan = planSettingWrites({
+      changes,
+      hosts: everyHost,
+      editing: target,
+      device: current,
+      overrides,
+      only: single ? target : undefined,
+      at,
+    })
     const entries = [...latest.current.targets, ...latest.current.peers]
     const results = await Promise.all(
       plan.writes.flatMap(({ host, edits }) => {
@@ -510,6 +528,8 @@ export function useSettingsScope(section: string, host?: string) {
     outcome && outcome.saved.length + outcome.queued.length + outcome.failed.length ? writeStatus(outcome, t) : null
   return {
     target,
+    /** The every-host page was set to `target` alone. */
+    single,
     match,
     setOverride,
     removeOverride,

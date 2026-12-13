@@ -3163,6 +3163,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Resumed after restart': 'Dilanjutkan setelah mulai ulang',
   Compacted: 'Diringkas',
   'Compacted · {0} → {1}': 'Diringkas · {0} → {1}',
+  'Compacted automatically': 'Diringkas otomatis',
+  'Compacted automatically · {0} → {1}': 'Diringkas otomatis · {0} → {1}',
   'Compaction failed': 'Peringkasan gagal',
   'Compaction cancelled': 'Peringkasan dibatalkan',
   'Compaction · {0}': 'Peringkasan · {0}',
@@ -8025,8 +8027,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Slim iOS Simulators': 'iOS Simulator ringan',
   'Quicker to start and lighter on memory, without some system apps such as Safari.':
     'Lebih cepat dinyalakan dan lebih hemat memori, tanpa beberapa aplikasi sistem seperti Safari.',
-  'Compacted this idle thread while its prompt cache was still warm':
-    'Meringkas thread yang menganggur ini selagi cache prompt-nya masih hangat',
   '{0} triangles': '{0} segitiga',
   '{0} m': '{0} m',
   'Animation {0}': 'Animasi {0}',
@@ -11208,6 +11208,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Manage and query Supabase projects': 'Kelola dan query proyek Supabase',
   'Deployments, logs and projects': 'Deployment, log, dan proyek',
   'Changes apply to every host': 'Perubahan berlaku di setiap host',
+  'Changes apply only to {0}.': 'Perubahan hanya berlaku di {0}.',
   'Saved on {0}': 'Tersimpan di {0}',
   'Saved on {0} hosts': 'Tersimpan di {0} host',
   'Saved on {0} of {1}': 'Tersimpan di {0} dari {1}',
@@ -11891,4 +11892,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'from Models Ramu may pick': 'dari Model yang boleh dipilih Ramu',
   'nothing in Models Ramu may pick fits, so it stays on this thread’s model': 'tidak ada yang cocok di Model yang boleh dipilih Ramu, jadi tetap memakai model thread ini',
   'The models Ramu may not pick by itself for threads agents start, as "provider:model" entries; every other model listed in Providers stays allowed, including new ones. A model an agent or the person names is still used. Send the whole new list.': 'Model yang tidak boleh dipilih Ramu sendiri untuk thread yang dimulai agen, sebagai entri "provider:model"; model lain yang tercantum di Penyedia tetap diizinkan, termasuk model baru. Model yang disebut agen atau orangnya tetap dipakai. Kirim seluruh daftar baru.',
+  '{0} est. · {1} tokens': '{0} (perkiraan) · {1} token',
+  '{0} · {1} tokens': '{0} · {1} token',
+  'No published price for some of its models': 'Beberapa modelnya tidak punya harga resmi',
+  'Estimated at API prices from this thread’s tokens': 'Diperkirakan dengan harga API dari token thread ini',
+  'This thread used {0}. {1}': 'Thread ini memakai {0}. {1}',
+  'Cost': 'Biaya',
+  'Automatic (from region): {0}': 'Otomatis (dari wilayah): {0}',
+  'Costs show in this currency where a host has today’s rate, else in US dollars. Saved on this device only.': 'Biaya ditampilkan dalam mata uang ini jika host punya kurs hari ini, selain itu dalam dolar AS. Disimpan di perangkat ini saja.',
+  'Trying again': 'Mencoba lagi',
+  'Waiting for the message above': 'Menunggu pesan di atas',
+  'The host did not confirm it yet. Ramu sends it again by itself, and the host never takes it twice.':
+    'Host belum mengonfirmasinya. Ramu mengirimnya lagi secara otomatis, dan host tidak pernah menerimanya dua kali.',
 }

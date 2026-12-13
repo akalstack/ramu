@@ -470,6 +470,11 @@ export type MessageOrigin =
       asked?: true
       /** A routine's run sent it: the transcript names the routine as its sender. */
       routine?: { id: string; name: string }
+      /**
+       * Ramu's `/compact` for an idle thread. The transcript shows no message for it: its compaction divider, marked
+       * automatic, says it all.
+       */
+      compaction?: true
     }
 
 export interface QueuedMessage {
@@ -497,6 +502,8 @@ export interface QueuedMessage {
    * replaces this one while it waits, so the agent reads only how things stand now.
    */
   about?: string
+  /** Only for the turn running when it was sent: dropped once that turn ends rather than starting one of its own. */
+  whileWorking?: true
   /** The person is editing it; it is not sent until they save or remove it. */
   held?: boolean
   /** Only on the device that just sent it now, until its host answers. */
@@ -872,6 +879,8 @@ type AgentEventBody =
       beforeTokens?: number
       afterTokens?: number
       contextWindow?: number
+      /** Ramu started it by itself (an idle thread compacted while its prompt cache was warm), not the person. */
+      automatic?: true
     }
   | { kind: 'error'; message: string }
   | { kind: 'state'; state: AgentSessionState }

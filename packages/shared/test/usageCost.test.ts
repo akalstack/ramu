@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { indonesian } from '../src/locales/id'
 import {
   convertUsd,
   costAccounts,
@@ -7,6 +8,12 @@ import {
   filterCostReports,
   localCurrency,
   modelTitle,
+  threadCost,
+  chosenCurrency,
+  localMoney,
+  CURRENCY_CODES,
+  threadCostWords,
+  assumesStandardSeat,
   planMonthlyPrice,
   tokenCost,
   usageWords,
@@ -53,8 +60,26 @@ it("knows Claude's plans by both names, and nothing for a plan it has no price f
   expect(planMonthlyPrice('claude-code', 'team_premium')).toBe(125)
   expect(planMonthlyPrice('claude-code', 'team')).toBe(25)
   expect(planMonthlyPrice('claude-code', 'enterprise_standard')).toBeNull()
-  expect(planMonthlyPrice('codex', 'team')).toBeNull()
   expect(planMonthlyPrice('codex', null)).toBeNull()
+})
+
+it('prices the plans checked on 2026-12-13: Codex Go and Business, Grok Build, and the Google AI Ultra tiers', () => {
+  expect(planMonthlyPrice('codex', 'go')).toBe(8)
+  // ChatGPT reports a Business workspace by its old name, Team, priced as a Standard seat.
+  expect(planMonthlyPrice('codex', 'team')).toBe(25)
+  expect(planMonthlyPrice('codex', 'business')).toBe(25)
+  expect(assumesStandardSeat('codex', 'team')).toBe(true)
+  expect(assumesStandardSeat('codex', 'plus')).toBe(false)
+  expect(planMonthlyPrice('cursor', 'plus')).toBe(8)
+  expect(planMonthlyPrice('cursor', 'Premium')).toBe(30)
+  expect(planMonthlyPrice('cursor', 'super')).toBe(100)
+  expect(planMonthlyPrice('cursor', 'ultra')).toBe(200)
+  // Legacy Cursor plans stay priced for subscribers who kept them.
+  expect(planMonthlyPrice('cursor', 'pro_plus')).toBe(60)
+  expect(planMonthlyPrice('antigravity', 'Google AI Plus')).toBe(4.99)
+  expect(planMonthlyPrice('antigravity', 'Google AI Ultra 5x')).toBe(99.99)
+  expect(planMonthlyPrice('antigravity', 'Google AI Ultra 20x')).toBe(199.99)
+  expect(planMonthlyPrice('antigravity', 'Google AI Ultra')).toBe(199.99)
 })
 
 it('sums days, models and tokens, keeps billed apart from plan work, and values each plan against its price', () => {
@@ -291,4 +316,58 @@ it('leaves the cost out once any turn has neither a price nor a reported cost', 
   )
   expect(usage.usd).toBeNull()
   expect(usageWords(usage)).toBe('3k tokens')
+})
+
+it("adds a thread's rows into one figure, an estimate when a plan paid for any of it, and words it quietly", () => {
+  const row = (patch: Partial<CostReport['rows'][number]>): CostReport['rows'][number] => ({
+    day: '2026-12-13',
+    provider: 'claude-code',
+    model: 'opus',
+    accountId: 'default',
+    billed: false,
+    turns: 1,
+    input: 1_000_000,
+    output: 200_000,
+    cacheRead: 0,
+    cacheWrite: 0,
+    untokened: 0,
+    reportedUsd: null,
+    estimatedUsd: 0.3,
+    ...patch,
+  })
+  const of = (rows: CostReport['rows']) => threadCost({ since: 0, days: 0, rows, logins: [] })
+  const plan = of([row({}), row({ estimatedUsd: 0.12 })])!
+  expect(plan).toEqual({ tokens: 2_400_000, usd: 0.42, estimated: true })
+  expect(threadCostWords(plan).line).toEqual({ key: '{0} est. · {1} tokens', values: { 0: '$0.42', 1: '2.4M' } })
+  // An API key the provider billed, at what it reported, is the bill itself.
+  const billed = of([row({ billed: true, reportedUsd: 0.004, estimatedUsd: 0.004 })])!
+  expect(billed.estimated).toBe(false)
+  expect(threadCostWords(billed).line).toEqual({ key: '{0} · {1} tokens', values: { 0: '<$0.01', 1: '1.2M' } })
+  // A model without a price shows tokens only, never $0.
+  const unpriced = of([row({}), row({ estimatedUsd: null })])!
+  expect(unpriced.usd).toBeNull()
+  expect(threadCostWords(unpriced).line).toEqual({ key: '{0} tokens', values: { 0: '2.4M' } })
+  expect(of([])).toBeNull()
+  expect(of([row({ input: 0, output: 0, untokened: 1 })])).toBeNull()
+  for (const words of [plan, billed, unpriced].map((cost) => threadCostWords(cost))) {
+    expect(Object.hasOwn(indonesian, words.line.key)).toBe(true)
+    expect(Object.hasOwn(indonesian, words.hint)).toBe(true)
+  }
+})
+
+it('shows money in the chosen currency, the region’s by default, and dollars when there is no rate', () => {
+  expect(chosenCurrency(null, 'id-ID')).toBe('IDR')
+  expect(chosenCurrency('', 'en-GB')).toBe('GBP')
+  expect(chosenCurrency('EUR', 'id-ID')).toBe('EUR')
+  expect(CURRENCY_CODES[0]).toBe('USD')
+  expect(CURRENCY_CODES).toContain('IDR')
+  expect(CURRENCY_CODES).toContain('EUR')
+  const rates = { date: '2026-12-13', rates: { IDR: 16_400 } }
+  const rupiah = localMoney(0.42, 'IDR', rates, 'id-ID')!
+  expect(rupiah.replace(/\s/g, ' ')).toBe('Rp 6.888')
+  expect(localMoney(0.42, 'USD', rates, 'en-US')).toBeNull()
+  expect(localMoney(0.42, 'EUR', rates, 'en-US')).toBeNull()
+  const cost = { tokens: 1_200_000, usd: 0.42, estimated: true }
+  expect(threadCostWords(cost, (usd) => localMoney(usd, 'IDR', rates, 'id-ID')).line.values[0]).toBe(rupiah)
+  expect(threadCostWords(cost, () => null).line.values[0]).toBe('$0.42')
 })

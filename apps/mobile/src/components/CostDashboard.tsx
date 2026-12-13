@@ -6,24 +6,22 @@ import { planName, providerName, unnamedLogin } from '@ramu/shared/providers/pro
 import {
   assumesStandardSeat,
   ALL_COSTS,
-  convertUsd,
   costAccounts,
   costSummary,
   dayRange,
   filterCostReports,
-  localCurrency,
   modelTitle,
   OWN_WORK_LABELS,
   type CostFilter,
   type CostReport,
   type CostSummary,
-  type ExchangeRates,
 } from '@ramu/shared/usageCost'
 import { ChevronRight } from '../icons'
 import { useAccountNamesShown } from '../runtime/accountNames'
 import { AccountNamesToggle } from './AccountNamesToggle'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { useStore } from '../runtime/store'
+import { useCurrency } from '../runtime/useCurrency'
 import { useSay } from '../i18n'
 import { font, space, useTheme } from '../theme'
 import { ProviderIcon } from './Logos'
@@ -70,43 +68,6 @@ function useCostReports(days: number) {
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps -- keyed on the range, the hosts and whether each is online
   // Keeps the last reading while another period or host loads, so the page changes in place instead of blanking.
   return state
-}
-
-/** Where this phone keeps the currency shown beside US dollars. */
-const CURRENCY_KEY = 'cost-currency'
-
-/**
- * The second currency, chosen on this phone or taken from its locale, and the day's rates from an online host. US
- * dollars show no second figure, and neither does a currency without a rate.
- */
-function useCurrency(locale: string) {
-  const store = useStore()
-  const currency = store.drafts[CURRENCY_KEY] || localCurrency(Intl.DateTimeFormat().resolvedOptions().locale)
-  const host = store.computers.find((computer) => store.isOnline(computer.id))?.id ?? null
-  const [rates, setRates] = useState<ExchangeRates | null>(null)
-  useEffect(() => {
-    if (!host) return
-    let live = true
-    void (store.invoke(host, 'usage.rates') as Promise<ExchangeRates | null>)
-      .catch(() => null)
-      .then((read) => live && setRates(read))
-    return () => {
-      live = false
-    }
-  }, [host]) // eslint-disable-line react-hooks/exhaustive-deps -- read again only for another host
-  const local = (usd: number) => {
-    if (currency === 'USD') return null
-    const value = convertUsd(usd, currency, rates)
-    return value === null
-      ? null
-      : new Intl.NumberFormat(locale, {
-          style: 'currency',
-          currency,
-          maximumFractionDigits: 0,
-          ...(Math.abs(value) >= 100_000 ? { notation: 'compact' as const } : {}),
-        }).format(value)
-  }
-  return { currency, rates, local, choose: (code: string) => store.setDraft(CURRENCY_KEY, code) }
 }
 
 /**

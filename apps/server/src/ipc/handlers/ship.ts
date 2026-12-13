@@ -52,6 +52,8 @@ export const registerShipHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, shipOptionsInput]),
       run: (projectId: string, options: Partial<ShipOptions>) => {
         ship().setProjectOptions(project(projectId), options)
+        // Live cards show whether production deploys run without asking.
+        ctx.liveCards?.forget()
         return ship().projectStatus(projectId)
       },
     },

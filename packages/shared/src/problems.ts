@@ -45,6 +45,30 @@ export const PROBLEM_NOTE_MAX = 500
 export const PROBLEM_SCREENSHOT_MAX = 8_000_000
 export const PROBLEM_STACK_MAX = 20_000
 
+/** At most this many messages of a phone's outbox go with a report. */
+export const PROBLEM_OUTBOX_MAX = 50
+
+/**
+ * One message still on the reporting phone, without its words: enough to see from the host why it has not gone out
+ * (its state, how often it went again, whether the thread already shows it).
+ */
+export interface ProblemOutboxEntry {
+  id: string
+  chatId: string
+  kind: 'message' | 'chat'
+  state: string
+  mode: string
+  held?: boolean
+  once?: boolean
+  resent?: number
+  createdAt?: number
+  failedAt?: number
+  acceptedAt?: number
+  error?: string
+  /** Whether the thread on the phone already shows the message. */
+  visible: boolean
+}
+
 export interface ProblemReportInput {
   note: string
   category: ProblemCategory
@@ -52,6 +76,8 @@ export interface ProblemReportInput {
   /** Base64 image, without a data: prefix. */
   screenshot?: { data: string; type: 'image/png' | 'image/jpeg' }
   client: ProblemClient
+  /** The reporting phone's outbox; a host that predates it ignores it. */
+  outbox?: ProblemOutboxEntry[]
 }
 
 export interface ProblemCrashInput {
@@ -107,6 +133,8 @@ export interface ProblemDiagnostics {
   runningThreads?: unknown
   landing?: unknown
   queuedCommands?: unknown
+  /** The messages still waiting on the reporting phone, without their words. */
+  outbox?: ProblemOutboxEntry[]
 }
 
 export interface Problem extends ProblemSummary {
@@ -208,6 +236,7 @@ export function problemBrief(problem: Problem): string {
   if (d.disk !== undefined) section('Disk', json(d.disk, 3000), 'json')
   if (d.runningThreads !== undefined) section('Running threads', json(d.runningThreads, 3000), 'json')
   if (d.landing !== undefined) section('Landing line', json(d.landing, 3000), 'json')
+  if (d.outbox?.length) section('Phone outbox', json(d.outbox, 3000), 'json')
   if (d.log.length) section('Service log (last 80 lines)', d.log.slice(-80).join('\n'))
   return lines.join('\n')
 }

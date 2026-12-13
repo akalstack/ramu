@@ -533,7 +533,13 @@ describe('requests across projects', () => {
 
   it('shows a project’s threads as a board with scope and branch, and delivers one through the host’s line', async () => {
     const deliver = vi.fn(async () => ({ mode: 'merge' as const, place: { position: 1, state: 'queued' as const } }))
-    service.ship = { deliver, deliveryLine: () => [], deliveryPlace: () => null, doneHold: async () => null }
+    service.ship = {
+      deliver,
+      deliveryLine: () => [],
+      landedWork: () => null,
+      deliveryPlace: () => null,
+      doneHold: async () => null,
+    }
     await ramuChat()
     const out = await tools('chat')('thread_start', {
       threads: [

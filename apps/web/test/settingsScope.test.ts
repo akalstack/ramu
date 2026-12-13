@@ -50,8 +50,8 @@ type Scope = ReturnType<typeof useSettingsScope>
 
 let root: Root | null = null
 let scope: Scope | null = null
-function Harness({ section }: { section: string }) {
-  scope = useSettingsScope(section)
+function Harness({ section, only }: { section: string; only?: string }) {
+  scope = useSettingsScope(section, undefined, only)
   return null
 }
 const saveAs = async (settings: Scope, values: Record<string, unknown>) => {
@@ -60,7 +60,7 @@ const saveAs = async (settings: Scope, values: Record<string, unknown>) => {
       void (await settings.save({ ...settings.preferences, ...values }, settings.models, Object.keys(values))),
   )
 }
-async function open(section = 'workflows') {
+async function open(section = 'workflows', only?: string) {
   const container = {
     nodeType: 1,
     nodeName: 'DIV',
@@ -72,7 +72,7 @@ async function open(section = 'workflows') {
   }
   await act(async () => {
     root = createRoot(container as unknown as Element)
-    root.render(createElement(Harness, { section }))
+    root.render(createElement(Harness, { section, only }))
   })
   // The hosts' reads resolve on later turns.
   for (let turn = 0; turn < 5; turn++) await act(async () => {})
@@ -121,6 +121,30 @@ it('saves a setting kept everywhere on every connected host in one action', asyn
   expect(state.patches.map((patch) => patch.host).sort()).toEqual(['laptop', 'server'])
   expect(state.values.server!.threadsStartThreads).toBe(false)
   expect(scope!.status?.text).toBe('Saved on 2 hosts')
+})
+
+it('shows and changes only the one host an every-host page was set to', async () => {
+  state.computers = {
+    ...state.computers!,
+    computers: [...state.computers!.computers, { ...host('mini', 'Ahmads-mini'), status: 'disconnected' }],
+  } as unknown as Computers
+  const settings = await open('workflows', 'server')
+  expect(settings.single).toBe(true)
+  expect(settings.target).toBe('server')
+  expect(settings.hosts('threadsStartThreads')).toEqual([
+    expect.objectContaining({ id: 'server', state: 'ready', value: false }),
+  ])
+  expect(settings.differing('threadsStartThreads')).toEqual([])
+  await saveAs(settings, { threadsStartThreads: true })
+  expect(state.patches.map((patch) => patch.host)).toEqual(['server'])
+  expect(state.values.laptop!.threadsStartThreads).toBe(true)
+  expect(state.held).toEqual([])
+})
+
+it('keeps a page about one machine on its own host whatever an every-host page was set to', async () => {
+  const settings = await open('system', 'server')
+  expect(settings.single).toBe(false)
+  expect(settings.target).toBe('laptop')
 })
 
 it('says where a host differs', async () => {

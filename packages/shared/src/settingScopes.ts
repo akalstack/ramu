@@ -261,7 +261,9 @@ export interface SettingWritePlan {
 /**
  * Plans where each change goes. `editing` is the host a `host` setting belongs to and `device` is this device's own
  * host. An `everywhere` change goes to every host and a `hybrid` one to every host without an override (`overrides`,
- * the hosts that held their own value before the change). Hosts that already hold the value take no edit.
+ * the hosts that held their own value before the change). With `only`, the person chose one host for the page, so an
+ * `everywhere` or `hybrid` change goes to that host alone (a `hybrid` one becomes its own value there). Hosts that
+ * already hold the value take no edit.
  */
 export function planSettingWrites({
   changes,
@@ -269,6 +271,7 @@ export function planSettingWrites({
   editing,
   device,
   overrides = {},
+  only,
   at,
   scopeOf = settingScope,
 }: {
@@ -277,6 +280,8 @@ export function planSettingWrites({
   editing: string
   device: string
   overrides?: Readonly<Record<string, readonly string[]>>
+  /** The one host shared settings go to, instead of every host. */
+  only?: string
   at: number
   scopeOf?: (path: string) => SettingScope
 }): SettingWritePlan {
@@ -289,9 +294,11 @@ export function planSettingWrites({
         ? host.id === editing
         : scope === 'device'
           ? host.id === device
-          : scope === 'hybrid'
-            ? !overrides[path]?.includes(host.id)
-            : true,
+          : only !== undefined
+            ? host.id === only
+            : scope === 'hybrid'
+              ? !overrides[path]?.includes(host.id)
+              : true,
     )
     for (const host of targets) {
       if (!plan.hosts.includes(host.id)) plan.hosts.push(host.id)

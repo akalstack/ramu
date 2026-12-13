@@ -45,9 +45,12 @@ import {
   createPull,
   findPullRequest,
   graphql,
+  holdForRateLimit,
   issueDirect,
   jobLog,
   listIssuesDirect,
+  rateLimitHeld,
+  rateLimitKey,
   repositoriesDirect,
   type ApiAccess,
 } from './githubApi'
@@ -222,10 +225,67 @@ export async function githubToken(): Promise<string | null> {
   )
 }
 
+/** `gh`'s words for a refusal because the account's rate limit is used up. */
+const GH_RATE_LIMITED = /API rate limit exceeded|secondary rate limit|HTTP 429/i
+
+/**
+ * The account a `gh` call runs as, keyed as the direct API keys it when its token is known, so a rate limit either path
+ * met holds both. The sign-in's token is not read for this alone: that would start another process per call.
+ */
+async function ghLimitKey(cwd: string, executable: string, account: Record<string, string>): Promise<string> {
+  const origin = account.GH_HOST ?? (await forgeRemoteOf(cwd).catch(() => null))?.origin ?? 'github.com'
+  const known = cliTokens.get(`${executable}\n${origin}\n`)
+  const token =
+    account.GH_TOKEN ??
+    account.GH_ENTERPRISE_TOKEN ??
+    (known && Date.now() - known.at < CLI_TOKEN_TTL ? await known.token.catch(() => null) : null)
+  return rateLimitKey(origin, token ?? `gh sign-in ${executable}`)
+}
+
+/** When the account's used-up limits reset, as `gh api rate_limit` (which costs none) says; a minute when it cannot. */
+function holdGhUntilReset(cwd: string, executable: string, env: NodeJS.ProcessEnv, key: string): Promise<void> {
+  return new Promise((resolve) =>
+    execFile(
+      executable,
+      ['api', 'rate_limit'],
+      { cwd, env, encoding: 'utf8', timeout: 15_000, maxBuffer: 1024 * 1024 },
+      (error, stdout) => {
+        let until = Date.now() + 60_000
+        try {
+          if (error) throw error
+          const resources = (
+            JSON.parse(stdout) as { resources?: Record<string, { remaining?: number; reset?: number }> }
+          ).resources
+          const resets = Object.values(resources ?? {}).flatMap((entry) =>
+            entry.remaining === 0 && typeof entry.reset === 'number' ? [entry.reset * 1000] : [],
+          )
+          if (resets.length) until = Math.max(...resets)
+        } catch {
+          // A secondary limit leaves every count above zero; a minute is GitHub's advice for those.
+        }
+        holdForRateLimit(key, Math.min(until, Date.now() + 60 * 60_000))
+        resolve()
+      },
+    ),
+  )
+}
+
 export async function gh(cwd: string, args: string[]): Promise<string> {
   const executable = ghExecutable()
   if (!executable) throw new ForgeError('Install the GitHub CLI (gh) to use pull requests and issues.', 'no-cli')
   const account = await accountEnvironment(cwd, executable)
+  const limitKey = await ghLimitKey(cwd, executable, account)
+  const held = rateLimitHeld(limitKey)
+  if (held) throw new ForgeError(`gh ${args[0]} failed: ${held.message}`, null, 429)
+  const env = {
+    ...process.env,
+    ...account,
+    GH_PROMPT_DISABLED: '1',
+    GH_NO_UPDATE_NOTIFIER: '1',
+    GH_PAGER: 'cat',
+    NO_COLOR: '1',
+    GIT_TERMINAL_PROMPT: '0',
+  }
   return new Promise((resolve, reject) => {
     execFile(
       executable,
@@ -236,20 +296,16 @@ export async function gh(cwd: string, args: string[]): Promise<string> {
         encoding: 'utf8',
         timeout: 60_000,
         // Never prompt, page, colour output or check for updates.
-        env: {
-          ...process.env,
-          ...account,
-          GH_PROMPT_DISABLED: '1',
-          GH_NO_UPDATE_NOTIFIER: '1',
-          GH_PAGER: 'cat',
-          NO_COLOR: '1',
-          GIT_TERMINAL_PROMPT: '0',
-        },
+        env,
       },
       (err, stdout, stderr) => {
         if (!err) return resolve(stdout)
         const detail = redactSecrets(stderr.trim() || err.message)
-        reject(new ForgeError(`gh ${args[0]} failed: ${detail}`, availabilityFromError(detail)))
+        const failure = new ForgeError(`gh ${args[0]} failed: ${detail}`, availabilityFromError(detail))
+        // Every later call would be refused the same way until the limit resets, so none is made before then.
+        if (GH_RATE_LIMITED.test(detail))
+          void holdGhUntilReset(cwd, executable, env, limitKey).then(() => reject(failure))
+        else reject(failure)
       },
     )
   })
@@ -1642,6 +1698,8 @@ async function withCliToken<T>(
   } catch (error) {
     if (error instanceof GithubApiError) {
       if (error.status === 200) throw new ForgeError(error.message, null)
+      // `gh` would meet the same used-up limit.
+      if (rateLimitHeld(rateLimitKey(access.origin, access.token))) throw new ForgeError(error.message, null, 429)
       // A token `gh` has since replaced is read again on the next call.
       if (error.unauthorized) cliTokens.clear()
       return null

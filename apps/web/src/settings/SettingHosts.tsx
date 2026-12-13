@@ -78,11 +78,11 @@ export function SettingHosts({
     return host && (host.state === 'ready' || host.state === 'locked') ? host.schema : undefined
   }
   // The value every host without an override holds, and the hosts that could take one: connected, changeable from
-  // here and holding that value now.
+  // here and holding that value now. A page set to one host edits that host's own value in the row itself.
   const sharing = hosts.find((host) => (host.state === 'ready' || host.state === 'locked') && !different.has(host.id))
   const shared = sharing && 'value' in sharing ? { value: sharing.value, schema: sharing.schema } : undefined
   const overridable =
-    hybrid && scope.connectedHosts.length > 1
+    hybrid && !scope.single && scope.connectedHosts.length > 1
       ? hosts.filter((host) => host.state === 'ready' && !different.has(host.id))
       : []
   const choices = shared ? overrideChoices(shared.schema).filter((value) => !sameValue(value, shared.value)) : []
