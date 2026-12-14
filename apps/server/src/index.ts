@@ -41,6 +41,7 @@ import type { AgentStep } from '@ramu/shared/chat/agentActivity'
 import { commandTrees, PressurePauser } from './background/pressurePause'
 import { eventWrites } from './agent/eventWrites'
 import { AdmissionQueue, threadsAtWork } from './background/admission'
+import { stopRestingAgents, type IdleStop } from './agent/idleAgents'
 import { CommandQueue, IDLE_HOLD_GRACE_MS } from './background/commandQueue'
 import {
   appLaunchLimit,
@@ -1343,22 +1344,21 @@ const closeAppsSoon = (taskId: string) => {
 }
 // Only agents resting between turns with nothing waiting on them: stopping pauses a goal and holds the queue, so a
 // thread whose goal carries on or that has messages queued keeps its agent. The check may be a minute old.
-const stopIdleAgents = async (taskIds: string[]): Promise<string[]> => {
-  const stopped = new Set<string>()
-  for (const session of agents.all())
-    if (
-      taskIds.includes(session.taskId) &&
-      session.state === 'idle' &&
-      !goalContinues(agents.getGoal(session.id)) &&
-      !agents.queued(session.id).length &&
-      !agents.queuePaused(session.id) &&
-      !admission.waiting(session.taskId)
-    ) {
-      await agents.stopAndWait(session.id)
-      stopped.add(session.taskId)
-    }
+const stopIdleAgents = async (taskIds: string[]): Promise<IdleStop> => {
+  const result = await stopRestingAgents(
+    {
+      sessions: () => agents.all(),
+      keeps: (session) =>
+        goalContinues(agents.getGoal(session.id)) ||
+        agents.queued(session.id).length > 0 ||
+        agents.queuePaused(session.id) ||
+        admission.waiting(session.taskId),
+      stop: (id) => agents.stopAndWait(id),
+    },
+    taskIds,
+  )
   for (const taskId of taskIds) await servers.stopDaemons(taskId).catch(() => null)
-  return [...stopped]
+  return result
 }
 /** The threads whose heavy commands stand still under pressure, for Resources. */
 const pausedThreads = () =>
@@ -1440,7 +1440,7 @@ const resources: ResourceService = new ResourceService({
       return 0
     }
   },
-  stopAgents: stopIdleAgents,
+  stopAgents: async (taskIds) => (await stopIdleAgents(taskIds)).stopped,
   // A long-idle thread's dev server or bundler keeps a saturated processor busy for everyone; its agent may start it
   // again. A person's own terminals are never touched.
   stopServers: async (taskIds) => {

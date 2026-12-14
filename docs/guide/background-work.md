@@ -183,7 +183,7 @@ A changed-files summary opens the recorded diff. Checking **Viewed** on a file f
 
 Any agent can call `resources_status` to see what Ramu's work uses on each host it can reach: memory and CPU, **Room for agents** with the threads waiting and what each needs, Ramu's own total, idle agents and the heaviest threads. With `detail` or a `threadId` it lists each thread's processes and dev servers. A thread you started sees every thread on its host. A read-only thread, or one another thread started, sees itself, the threads it started or that started it, and its project's threads; the rest are added up without names. Another host shows only the threads this host started there. Names never carry a command line or environment: assignments such as `TOKEN=… pnpm dev` are dropped and anything that looks like a secret is redacted.
 
-`resources_free` stops idle agents (as **Stop idle agents** does), one thread's agent, the dev servers and idle build daemons a thread left running, or one process `resources_status` listed. It reports what it stopped and the memory that freed.
+`resources_free` stops idle agents (as **Stop idle agents** does), one thread's agent, the dev servers and idle build daemons a thread left running, or one process `resources_status` listed. It reports what it stopped and the memory that freed. Stopping an idle agent only frees its memory: the threads it started keep working, and one agent that cannot be stopped never leaves the others running.
 
 - A thread you started stops its own processes and servers and what belongs to threads it started or follows on its own host. Anything else asks you first with an approval card.
 - A read-only thread, or one another thread started, stops only its own processes and servers.

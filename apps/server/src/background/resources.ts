@@ -30,6 +30,7 @@ import {
   type LowMemory,
   type ProcessRoot,
   type ResourceSnapshot,
+  type ThreadResources,
   strainedLoad,
 } from '@ramu/shared/resources'
 
@@ -361,8 +362,7 @@ export class ResourceService {
         threads.filter((thread) => (this.sources.idleFor?.(thread.taskId) ?? 0) >= AUTO_STOP_IDLE_MS),
       )
       if (quiet.taskIds.length && this.sources.stopAgents) {
-        await this.sources.stopAgents(quiet.taskIds).catch(() => {})
-        this.stopped = { threads: quiet.taskIds.length, bytes: quiet.bytes, at: Date.now() }
+        await this.stopQuiet(threads, quiet.taskIds, Date.now())
         this.cached = null
         threads = (await this.snapshot().catch(() => ({ threads: [] as ResourceSnapshot['threads'] }))).threads
       }
@@ -414,10 +414,19 @@ export class ResourceService {
       threads.filter((thread) => (this.sources.idleFor?.(thread.taskId) ?? 0) >= MAKE_ROOM_IDLE_MS),
     )
     if (!quiet.taskIds.length) return
-    const stopped = await this.sources.stopAgents(quiet.taskIds).catch(() => [] as string[])
-    if (!stopped.length) return
-    this.stopped = { threads: stopped.length, bytes: quiet.bytes, at: now }
-    this.cached = null
+    if (await this.stopQuiet(threads, quiet.taskIds, now)) this.cached = null
+  }
+
+  /** Stops these threads' idle agents and records what really stopped; false when nothing did. */
+  private async stopQuiet(threads: readonly ThreadResources[], taskIds: string[], now: number): Promise<boolean> {
+    const stopped = await this.sources.stopAgents!(taskIds).catch((error: unknown) => {
+      console.error('Stopping idle agents:', error)
+      return [] as string[]
+    })
+    if (!stopped.length) return false
+    const { bytes } = idleAgents(threads.filter((thread) => stopped.includes(thread.taskId)))
+    this.stopped = { threads: stopped.length, bytes, at: now }
+    return true
   }
 
   private async read(): Promise<ResourceSnapshot> {
