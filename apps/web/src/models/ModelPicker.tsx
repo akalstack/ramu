@@ -132,7 +132,7 @@ export function ModelPicker({
       ),
     [usage, settings.provider, settings.accountId, app.preferences.providerBinaries],
   )
-  // How much of each provider's plan is left, so a near-limit provider is easy to avoid.
+  // How much of each provider's plan is used, so a near-limit provider is easy to avoid.
   const providerUsageHint = (provider: AgentProvider) => {
     const own = ownLimits.get(provider) ?? []
     // The selected model's room, unless it is out: then whether the provider still has a model with room.
@@ -145,7 +145,7 @@ export function ModelPicker({
         title={limitLines(own)}
       >
         {' '}
-        · {isOver(peak, null) ? t('limited') : t('{0}% left', { '0': 100 - peak.usedPercent })}
+        · {isOver(peak, null) ? t('limited') : t('{0}% used', { '0': Math.round(peak.usedPercent) })}
       </span>
     )
   }

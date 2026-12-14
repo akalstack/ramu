@@ -69,7 +69,7 @@ Pick a button's variant by its role and its size by where it sits. Don't restyle
   | Shape | Where |
   | --- | --- |
   | 8px control corner | Text buttons in cards, dialogs, forms, settings, list rows, tool and report cards; toolbar actions and desktop icon-only toolbar buttons; text fields, selects, dropdown triggers and menu rows; a search field inside a form or dialog. |
-  | Capsule or circle (`--radius-full`, `radius.full`; `round` on the desktop `Button`) | Floating controls (the phone's floating bar and glass buttons, go to latest, a header's "Next: needs you", overlay arrows), toasts and their ✕, chips, filter chips, badges and status pills, the message box's round buttons (send, stop, mic, dictation), tab pills, the toolbar search field and the phone's list search, and the phone's icon-only buttons. |
+  | Capsule or circle (`--radius-full`, `radius.full`; `round` on the desktop `Button`) | Floating controls (the phone's floating bar and glass buttons, go to latest, a header's "Next: needs you", overlay arrows), toasts and their ✕, chips, filter chips, badges and status pills, the message box's round buttons (send, stop, mic, dictation), tab pills, the phone's list search, and the phone's icon-only buttons. |
 
   A round button that runs full width or whose words wrap keeps the corner. Cards, panels, dialogs, multi-line fields and the message box keep their own larger corners.
 - Toasts and banners: a one-line toast is a capsule, a longer one has a 24px corner, and its ✕ is a circle.
@@ -87,7 +87,7 @@ Fields line up with the buttons beside them: a 32px field sits next to an `lg` o
 | `Input` (`desktop-input.tsx`) | `default` 32px in forms, dialogs and settings. `sm` 28px in toolbars and filter rows. `inline` for renaming inside a row. 10px sides, `--field` fill, no outline, the 8px corner, control text, placeholder in `--text-3`. |
 | `Textarea` (`desktop-input.tsx`) | The same field, at least 64px tall, with 8px above and below. |
 | Focus, error, disabled | Focus draws the neutral `--line-2` edge with no glow. `aria-invalid` draws the `--bad` edge. Disabled fades to 40%. |
-| `SearchField` | An `Input` with the search mark and a clear button. `size="sm"` takes the chips' fill and their capsule; the default size keeps the fields' corner. |
+| `SearchField` | An `Input` with the search mark and a clear button. `size="sm"` takes the chips' fill and height; both sizes keep the fields' corner. |
 | `Dropdown`, `Combobox` | The field's fill and corner. The trigger is 32px in a form and 28px in a toolbar or Settings row. |
 | Menu items | At least 28px, 4px by 8px padding, 8px gap, control text, 14px muted icons, shortcuts in caption `--text-3`, 4px separators. A destructive item uses `text-bad`. |
 | `Checkbox` (`desktop-checkbox.tsx`) | 16px, a 4px corner, the primary fill when checked. |

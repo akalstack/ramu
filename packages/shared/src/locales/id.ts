@@ -1209,7 +1209,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Itu melebihi batas pemakaian kanal ini bulan ini. Pemiliknya sudah kuberi tahu.',
   '{0}’s request on {1} stopped at this channel’s monthly limit (${2}).':
     'Permintaan {0} di {1} berhenti di batas bulanan kanal ini (${2}).',
-  'Raise it in Settings → Hosts and devices → Chats.': 'Naikkan di Pengaturan → Host dan perangkat → Obrolan.',
+  'Raise it in Settings → Hosts and devices → Chat apps.': 'Naikkan di Pengaturan → Host dan perangkat → Aplikasi chat.',
   'Ramu is waiting for you in the app to go on.': 'Ramu menunggumu di aplikasi untuk melanjutkan.',
   'That did not work this time.': 'Kali ini belum berhasil.',
   'Done.': 'Selesai.',
@@ -3549,7 +3549,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} usage': 'Pemakaian {0}',
   '{0} · Parent → commit': '{0} · Induk → commit',
   '{0} · Unavailable': '{0} · Belum tersedia',
-  '{0}% left': '{0}% tersisa',
   '{0}% used': '{0}% terpakai',
   '{0}Revision {1} · {2}': '{0}Versi {1} · {2}',
   'Latest ·': 'Terbaru ·',
@@ -10194,10 +10193,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Done by agents lately': 'Dikerjakan agent baru-baru ini',
   'Updated a thread': 'Thread diperbarui',
   'Threads agents start': 'Thread yang dimulai agen',
-  'about {0} tokens': 'sekitar {0} token',
-  'about {0} tokens, {1}': 'sekitar {0} token, {1}',
-  'From what threads agents started on this host used over the last 30 days':
-    'Dari pemakaian thread yang dimulai agen di host ini selama 30 hari terakhir',
   'Any provider': 'Penyedia apa saja',
   'Never move threads onto a paid login': 'Jangan pindahkan thread ke login berbayar',
   'Balancing never moves a thread onto a provider whose login pays per token through an API key, so it spends only plan room. A thread already on such a login stays there.':

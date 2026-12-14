@@ -12,14 +12,7 @@ import {
   type LoginRow as SharedLoginRow,
 } from '@ramu/shared/usageAcrossHosts'
 import { useComputers } from '../workspace/computers'
-import {
-  usageLeft,
-  usageTone,
-  usagePercent,
-  usageOnlyAtLimit,
-  usagePace,
-  type UsagePace,
-} from '@ramu/shared/usage/presentation'
+import { usageTone, usagePercent, usageOnlyAtLimit, usagePace, type UsagePace } from '@ramu/shared/usage/presentation'
 export { usageTone } from '@ramu/shared/usage/presentation'
 import { t, useLanguage, formatLocale } from '../i18n'
 import { Button } from '@/components/desktop-button'
@@ -579,8 +572,9 @@ function backIn(at: number | undefined, now = Date.now()): string | null {
 }
 
 /**
- * Plan usage at the start of the status bar, on every page: one bar per signed-in provider showing the room its fullest
- * window has left, or when a provider at its limit comes back. A click opens Usage on every login's plan limits.
+ * Plan usage at the start of the status bar, on every page: one bar per signed-in provider filled with what its fullest
+ * window has used, as on the Usage page, or when a provider at its limit comes back. A click opens Usage on every
+ * login's plan limits.
  */
 export function UsageMeter() {
   useLanguage()
@@ -617,7 +611,7 @@ export function UsageMeter() {
       >
         {peaks.map(({ provider, peak, readings }) => {
           const tone = usageTone(peak)
-          const left = usageLeft(peak)
+          const used = peak.status === 'limited' ? 100 : usagePercent(peak)
           const pace = usagePace(peak)
           const back = peak.status === 'limited' ? backIn(peak.resetsAt) : null
           return (
@@ -629,8 +623,8 @@ export function UsageMeter() {
               <ProviderIcon provider={provider} size="calc(var(--font-caption) + 1px)" />
               <MarkedBar
                 inline
-                value={left ?? 0}
-                mark={pace ? (1 - pace.elapsed) * 100 : null}
+                value={used ?? 0}
+                mark={pace ? pace.elapsed * 100 : null}
                 fillClassName={toneBar[tone]}
                 className="w-12 bg-foreground/10"
               />
@@ -638,9 +632,9 @@ export function UsageMeter() {
                 {back ??
                   (peak.status === 'limited'
                     ? t('Limited')
-                    : left === null
+                    : used === null
                       ? '–'
-                      : t('{0}% left', { 0: Math.round(left) }))}
+                      : t('{0}% used', { 0: Math.round(used) }))}
               </span>
             </span>
           )

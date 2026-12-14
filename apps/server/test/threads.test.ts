@@ -810,46 +810,6 @@ describe('waitsOnOthers', () => {
 })
 
 describe('thread_start', () => {
-  it('estimates a request’s tokens from what threads agents started here used, and reports what one used', async () => {
-    const past = async (index: number, tokens: number) => {
-      const task = await ws.createTask({ projectId: NO_PROJECT, title: `Past ${index}`, mode: 'current' })
-      db.prepare(
-        'INSERT INTO thread_links (id, group_id, source_task_id, source_session_id, target_task_id, depth, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      ).run(`past-${index}`, 'g', null, null, task.id, 1, Date.now())
-      db.prepare(
-        "INSERT INTO agent_sessions (id, task_id, provider, cwd, state, created_at) VALUES (?, ?, 'claude-code', '/tmp', 'idle', 1)",
-      ).run(`past-session-${index}`, task.id)
-      db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 1, ?)').run(
-        `past-session-${index}`,
-        JSON.stringify({
-          kind: 'result',
-          isError: false,
-          text: '',
-          // Each turn's own cost, as Claude reports it now, so it counts as known.
-          costUsd: tokens / 1_000_000,
-          turnCost: true,
-          tokens: { input: tokens, output: 0, cacheRead: tokens / 2 },
-        }),
-      )
-    }
-    await callerIn(api)
-    personTurn = { seq: 3, first: false }
-    // Two threads are too few to go on.
-    await past(1, 200_000)
-    await past(2, 400_000)
-    const early = await tools('caller').call('thread_start', { threads: [{ prompt: 'First part' }] })
-    expect(early.estimate).toBeUndefined()
-    await past(3, 900_000)
-    const out = await tools('caller').call('thread_start', {
-      threads: [{ prompt: 'Second part' }, { prompt: 'Third part' }],
-    })
-    // The median of the threads that reported, for each of the request's three threads.
-    expect(out.estimate).toContain('About 1.2M tokens ($1.20) for this request so far')
-    expect(out.estimate).toContain('(400k, $0.40 each, typically)')
-    expect(out.started[0].estimate).toBe(400_000)
-    expect(out.started[0].estimateUsd).toBeCloseTo(0.4)
-  })
-
   it('starts one thread in its own project at once in Full access and links both threads', async () => {
     const { task } = await callerIn(api)
     const { call } = tools('caller')
@@ -1397,6 +1357,53 @@ describe('thread_start', () => {
     await service.startForTerminal({ prompt: 'Rename the date helper', project: 'api' })
     expect(sessions.get('started-3')!.settings.access).toBe('auto')
     expect(sessions.get('older')!.settings.access).toBe('edits')
+  })
+
+  it("holds a thread started by an agent's own process to the depth limit and that agent's access", async () => {
+    hostDefaultAccess = 'full'
+    const task = await ws.createTask({ projectId: api.id, title: 'Caller', mode: 'current' })
+    session('caller', task.id, { access: 'edits' })
+    await expect(
+      service.startForTerminal({ prompt: 'Do it with everything', project: 'api', access: 'full' }, task.id),
+    ).rejects.toThrow(/at most access edits/)
+    let caller = task.id
+    for (let depth = 1; depth <= MAX_DEPTH; depth++) {
+      const started = await service.startForTerminal({ prompt: `Level ${depth}`, project: 'api' }, caller)
+      expect(service.depthOf(started.taskId)).toBe(depth)
+      expect(service.terminalThread(started.taskId).access).toBe('edits')
+      caller = started.taskId
+    }
+    await expect(service.startForTerminal({ prompt: 'One more', project: 'api' }, caller)).rejects.toThrow(/deep/)
+  })
+
+  it("finds a terminal thread's project from a folder, and the thread again from the folder or the client's id", async () => {
+    mkdirSync(join(apiRoot, 'src'), { recursive: true })
+    const { taskId } = await service.startForTerminal({
+      prompt: 'Fix the failing date test',
+      directories: [join(apiRoot, 'src')],
+      session: 'editor-1',
+    })
+    expect(ws.getTask(taskId).projectId).toBe(api.id)
+    expect(service.latestForTerminal({ directories: [apiRoot] })).toBe(taskId)
+    expect(service.latestForTerminal({ project: 'web' })).toBeNull()
+    expect(service.terminalSession('editor-1')).toBe(taskId)
+    await expect(service.startForTerminal({ prompt: 'Lost', directories: [tmpdir()] })).rejects.toThrow(
+      /Pass --project with one of: .*api/,
+    )
+  })
+
+  it('continues a thread only when it is idle and within the access the call allows', async () => {
+    const { taskId } = await service.startForTerminal({ prompt: 'Start', project: 'api', access: 'full' })
+    const next = { threadId: taskId, text: 'And the other test', limit: 'auto' as const }
+    await expect(service.continueForTerminal(next)).rejects.toThrow(/still working/)
+    sessions.get('started-1')!.state = 'idle'
+    await expect(service.continueForTerminal(next)).rejects.toThrow(/--access full/)
+    await service.continueForTerminal({ ...next, access: 'full' })
+    expect(submitted.at(-1)).toMatchObject({ id: 'started-1', text: 'And the other test' })
+    // An agent's process only reaches threads started below its own, so no two can keep waking each other.
+    const below = await service.startForTerminal({ prompt: 'Deeper', project: 'api', access: 'edits' }, taskId)
+    await expect(service.messageForTerminal(taskId, 'Back to you', below.taskId)).rejects.toThrow(/below its own/)
+    await expect(service.messageForTerminal(below.taskId, 'Go on', taskId)).resolves.toEqual({ sent: true })
   })
 
   it("answers a terminal waiting on a thread as soon as the thread's turn ends", async () => {

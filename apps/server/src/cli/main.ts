@@ -5,11 +5,14 @@ import { runtimeVersion } from '../build'
 import { parseListen } from '../config'
 import { parsePublicUrl } from '../remote/network'
 import { accountCommand } from './account'
+import { acpCommand } from './acp'
 import { browserCommand } from './browser'
 import { devicesCommand } from './devices'
 import { hostsCommand } from './hosts'
+import { mcpCommand } from './mcp'
 import { pairCommand } from './pair'
 import { pluginCommand } from './plugin'
+import { printCommand } from './print'
 import { openCommand, restartCommand, serveCommand, startCommand, statusCommand, stopCommand } from './server'
 import { CliUsageError, GLOBAL_ARGS, fail, globals, splitGlobalFlags } from './shared'
 import { threadCommand } from './thread'
@@ -17,7 +20,9 @@ import { toolsCommand } from './tools'
 import { tunnelCommand } from './tunnel'
 import { upCommand } from './up'
 
-const FOOTER = `Global options work before or after the command, as --name value or --name=value.
+const FOOTER = `ramu -p "prompt" runs one turn and prints the answer; ramu -p --help lists its options.
+
+Global options work before or after the command, as --name value or --name=value.
 
 Environment: RAMU_USER_DATA, RAMU_SOCKET, RAMU_LISTEN, RAMU_DEVICES_FILE, RAMU_WORKTREES,
              RAMU_ALLOW_PLAINTEXT_REMOTE, RAMU_DISCOVERABLE, RAMU_TLS_CERT, RAMU_TLS_KEY, RAMU_PUBLIC_URL,
@@ -46,6 +51,8 @@ function ramuCommand(version: string) {
       pair: pairCommand,
       devices: devicesCommand,
       thread: threadCommand,
+      mcp: mcpCommand,
+      acp: acpCommand,
       hosts: hostsCommand,
       tunnel: tunnelCommand,
       account: accountCommand,
@@ -106,6 +113,11 @@ export async function main(argv: string[]) {
     return
   }
   applyGlobals()
+  const printed = printArgs(rest)
+  if (printed) {
+    await runMain(printCommand, { rawArgs: printed })
+    return
+  }
   const root = ramuCommand(version)
   await runMain(root, {
     rawArgs: rest,
@@ -117,6 +129,17 @@ export async function main(argv: string[]) {
       if ((cmd as unknown) === root) console.log(`${FOOTER}\n`)
     },
   })
+}
+
+/**
+ * The arguments of `ramu -p …`, or null for any other command. `-p` is a mode rather than a command, so it may follow
+ * its options, as in `ramu --model opus -p "…"`; a command line that starts with a command's name is that command.
+ */
+export function printArgs(rest: readonly string[]): string[] | null {
+  if (!rest[0]?.startsWith('-')) return null
+  const end = rest.indexOf('--')
+  const at = rest.findIndex((arg, i) => (end === -1 || i < end) && (arg === '-p' || arg === '--print'))
+  return at === -1 ? null : rest.filter((_, i) => i !== at)
 }
 
 async function resolve<T>(value: T | Promise<T> | (() => T | Promise<T>)): Promise<T> {

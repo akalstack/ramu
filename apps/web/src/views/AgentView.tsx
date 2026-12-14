@@ -43,7 +43,7 @@ import { agentActivityLabel, isTurnThinking, turnCalls, turnStartedAt } from '@r
 import { turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { GoalLimitNote } from '../chat/GoalBar'
 import { useReviewChanges, useReviewShortcut } from './agent/reviewChanges'
-import { GoalStrip, useStripGoal } from '../chat/GoalStrip'
+import { GoalChip, useShownGoal } from '../chat/GoalChip'
 import { PermissionRequestCard } from './agent/components/PermissionRequestCard'
 import { FollowUpsSection } from '../ramu/FollowUps'
 import { waitsOnThreads } from '@ramu/shared/chat/goalHistory'
@@ -190,7 +190,6 @@ import {
 
 /** Which side panel a background command opens; a command Ramu runs must not share an id with an agent. */
 /** Device preference: whether a thread's goal strip shows its details. The key is the one the inspector used. */
-const GOAL_OPEN_KEY = 'ramu:thread-inspector'
 
 const panelId = (command: BackgroundCommand) => (command.kind === 'terminal' ? `terminal:${command.id}` : command.id)
 
@@ -425,16 +424,10 @@ export const AgentView = memo(function AgentView({
   const liveGoal = goal && goal.status !== 'completed' && !threadDoneAt ? goal : null
   const followUps = thread?.followUps ?? []
   const followUpsDone = thread?.followUpsDone ?? []
-  // The goal strip under the header: an open goal, or one that just completed, for a moment.
-  const stripGoal = useStripGoal(goal, !!threadDoneAt)
-  // Its details start folded and then stay as the person left them, on this device.
-  const [goalOpen, setGoalOpen] = useState(() => localStorage.getItem(GOAL_OPEN_KEY) === 'open')
-  const toggleGoal = useCallback(() => {
-    setGoalOpen((current) => {
-      localStorage.setItem(GOAL_OPEN_KEY, current ? 'closed' : 'open')
-      return !current
-    })
-  }, [])
+  // The header's goal chip: an open goal, or one that just completed, for a moment.
+  const shownGoal = useShownGoal(goal, !!threadDoneAt)
+  const [goalOpen, setGoalOpen] = useState(false)
+  const toggleGoal = useCallback(() => setGoalOpen((current) => !current), [])
   useEffect(() => {
     if (!visible) return
     window.addEventListener('ramu:toggle-inspector', toggleGoal)
@@ -1496,6 +1489,19 @@ export const AgentView = memo(function AgentView({
           {session?.parentId && <HelperBreadcrumb parentId={session.parentId} />}
           <AgentHeader
             history={history}
+            goal={
+              shownGoal && (
+                <GoalChip
+                  goal={shownGoal}
+                  open={goalOpen}
+                  onOpenChange={setGoalOpen}
+                  waitingOnThreads={goalWaitsOnThreads}
+                  readOnly={viewOnly}
+                  onControl={(action) => void act(() => invoke('agent.goal.control', view.sessionId, action))}
+                  onLimit={(limit) => void act(() => invoke('agent.goal.limit', view.sessionId, limit))}
+                />
+              )
+            }
             sessionId={view.sessionId}
             cost={threadCost}
             pendingQuestionCount={pendingQuestions.length}
@@ -1526,17 +1532,6 @@ export const AgentView = memo(function AgentView({
               )?.text
             }
           />
-          {stripGoal && (
-            <GoalStrip
-              goal={stripGoal}
-              open={goalOpen}
-              onToggle={toggleGoal}
-              waitingOnThreads={goalWaitsOnThreads}
-              readOnly={viewOnly}
-              onControl={(action) => void act(() => invoke('agent.goal.control', view.sessionId, action))}
-              onLimit={(limit) => void act(() => invoke('agent.goal.limit', view.sessionId, limit))}
-            />
-          )}
           <div className="agent-split [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:flex-none [&_>_.agent-panel]:w-[min(440px,_45%)] [&_>_.agent-panel]:h-auto [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[animation:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] relative flex flex-1 min-h-0 min-w-0 [container:agent-split_/_inline-size]">
             <div className="agent-main relative flex flex-col [flex:1_1_0] min-w-0 min-h-0">
               {mcpOpen && (

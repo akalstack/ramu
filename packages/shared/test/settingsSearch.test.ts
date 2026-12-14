@@ -52,8 +52,8 @@ it('finds connectors and skills by search, named for the Customize place that ho
   const find = (query: string, title: string) =>
     searchSettings(query, (text) => text, pageLabel).find((result) => result.title === title)!
   expect(find('jira', 'Services')).toMatchObject({ kind: 'page', section: 'connectors', label: 'Customize' })
-  expect(find('telegram', 'Linked chat apps')).toMatchObject({ section: 'chat-apps', label: 'Chats' })
-  expect(find('chat apps', 'Chat in Ramu')).toMatchObject({ section: 'chat-apps', label: 'Chats' })
+  expect(find('telegram', 'Linked chat apps')).toMatchObject({ section: 'chat-apps', label: 'Chat apps' })
+  expect(find('chat apps', 'Chat in Ramu')).toMatchObject({ section: 'chat-apps', label: 'Chat apps' })
   expect(find('mcp servers', 'MCP servers')).toMatchObject({ section: 'connectors', label: 'Customize' })
   expect(find('skills', 'Skills')).toMatchObject({ section: 'skills', label: 'Skills' })
   expect(find('environment variables', 'Environment variables')).toMatchObject({ label: 'Permissions' })
