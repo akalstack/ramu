@@ -25,10 +25,16 @@ CREATE TABLE IF NOT EXISTS ramu_topic_threads (task_id TEXT PRIMARY KEY, topic_i
 CREATE TABLE IF NOT EXISTS ramu_topic_channels (channel_id TEXT NOT NULL, conversation_id TEXT NOT NULL, thread TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, topic_id TEXT REFERENCES ramu_topics(id) ON DELETE SET NULL, link TEXT, created_at INTEGER NOT NULL, PRIMARY KEY (channel_id, conversation_id, thread));`
 
 /**
- * Threads a thread follows without having started them: it messaged them, so their reports come back to it as from
- * threads it started. A thread has one starter but can have several followers.
+ * Threads whose reports reach a thread that did not start them: it messaged them, or the person asked it to follow. A
+ * thread has one starter but can have several followers.
  */
-const THREAD_FOLLOWERS = `CREATE TABLE IF NOT EXISTS thread_followers (follower_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, target_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, reported TEXT, created_at INTEGER NOT NULL, PRIMARY KEY (follower_task_id, target_task_id));
+const THREAD_FOLLOWERS_FIRST = `CREATE TABLE IF NOT EXISTS thread_followers (follower_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, target_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, reported TEXT, created_at INTEGER NOT NULL, PRIMARY KEY (follower_task_id, target_task_id));
+CREATE INDEX IF NOT EXISTS thread_followers_target ON thread_followers(target_task_id);`
+/**
+ * `once` ends the link after the thread's next final report; the person asking to follow leaves it standing. `asked_at`
+ * is when the message whose reply is awaited was sent.
+ */
+const THREAD_FOLLOWERS = `CREATE TABLE IF NOT EXISTS thread_followers (follower_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, target_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, reported TEXT, created_at INTEGER NOT NULL, once INTEGER NOT NULL DEFAULT 0, asked_at INTEGER, PRIMARY KEY (follower_task_id, target_task_id));
 CREATE INDEX IF NOT EXISTS thread_followers_target ON thread_followers(target_task_id);`
 
 /**
@@ -138,8 +144,8 @@ const MIGRATIONS: Migration[] = [
   // Topics: topic chats beside Ramu's chat, the threads moved into them, and the chat-app threads, topics and groups
   // bound to them (a group bound to no topic was sent back to the main chat on purpose).
   (db) => db.exec(TOPIC_TABLES),
-  // Threads Ramu's chat follows after messaging them.
-  (db) => db.exec(THREAD_FOLLOWERS),
+  // Threads Ramu's chat follows.
+  (db) => db.exec(THREAD_FOLLOWERS_FIRST),
   // Topics as chats of their own: instructions, icon, model, and what Move to a topic carried over. Only the columns a
   // profile lacks are added, since a profile whose tables were made by an earlier step of this run already has them.
   (db) => {
@@ -254,6 +260,22 @@ DELETE FROM app_state WHERE key IN ('ship-runs', 'ship-activity', 'ship-delivery
     }
     db.exec(
       `UPDATE app_state SET value = (SELECT json_group_array(json(CASE json_extract(value, '$.group') WHEN 'ship' THEN json_set(value, '$.group', NULL) ELSE value END)) FROM json_each(app_state.value)) WHERE key = 'autonomy-activity' AND instr(value, '"group":"ship"')`,
+    )
+  },
+  // A message now earns one reply rather than a standing follow. The standing ones are cleared, except those a follow-up
+  // still waits on, which end after that report.
+  (db) => {
+    const columns = db.prepare('PRAGMA table_info(thread_followers)').all() as { name: string }[]
+    if (!columns.some((column) => column.name === 'once'))
+      db.exec(
+        'ALTER TABLE thread_followers ADD COLUMN once INTEGER NOT NULL DEFAULT 0; ALTER TABLE thread_followers ADD COLUMN asked_at INTEGER',
+      )
+    db.exec(
+      `DELETE FROM thread_followers WHERE NOT EXISTS (
+         SELECT 1 FROM chat_follow_ups f, json_each(f.thread_ids) waited
+         WHERE f.task_id = thread_followers.follower_task_id AND waited.value = thread_followers.target_task_id
+           AND waited.value NOT IN (SELECT value FROM json_each(f.reported)));
+       UPDATE thread_followers SET once = 1`,
     )
   },
 ]

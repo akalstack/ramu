@@ -1,4 +1,5 @@
 import type { ThreadReportOrigin, ThreadReportOutcome } from '../types'
+import { clipText } from '../text'
 
 /**
  * What a thread's report asks of the thread that started or follows it:
@@ -26,4 +27,51 @@ export function reportsHeadline(reports: readonly ThreadReportOrigin[]): {
   if (!reports.every((report) => report.outcome === 'completed'))
     return { text: 'Updates from {0} threads', values: { '0': count } }
   return { text: '{0} threads finished', values: { '0': count } }
+}
+
+/**
+ * One report a thread, where its first one stood: the latest, keeping what only an earlier one carried, such as a
+ * question, a failure or the follow-up it completed. A thread can finish several turns before anyone reads it.
+ */
+export function collapseReports(reports: readonly ThreadReportOrigin[]): ThreadReportOrigin[] {
+  const byThread = new Map<string, ThreadReportOrigin>()
+  for (const report of reports) {
+    const before = byThread.get(report.taskId)
+    byThread.set(report.taskId, before ? laterReport(before, report) : report)
+  }
+  return [...byThread.values()]
+}
+
+function laterReport(before: ThreadReportOrigin, next: ThreadReportOrigin): ThreadReportOrigin {
+  const said = before.reason ?? before.detail
+  const earlier = [
+    ...(before.earlier ?? []),
+    ...(before.outcome === 'needs-input' || before.outcome === 'failed'
+      ? [{ outcome: before.outcome, ...(said ? { words: clipText(said, 500) } : {}) }]
+      : []),
+  ]
+  const followUps = [...new Set([...(before.followUps ?? []), ...(next.followUps ?? [])])]
+  const detail = next.detail ?? before.detail
+  return {
+    ...next,
+    ...(detail ? { detail } : {}),
+    ...(followUps.length ? { followUps } : {}),
+    ...(earlier.length ? { earlier } : {}),
+  }
+}
+
+/** A line for each question or failure an earlier report carried, as a phrase to translate. */
+export function earlierReportLines(
+  report: ThreadReportOrigin,
+): { outcome: 'needs-input' | 'failed'; text: string; values: Record<string, string> }[] {
+  return (report.earlier ?? []).map(({ outcome, words }): ReturnType<typeof earlierReportLines>[number] => {
+    const line = words?.split('\n').find((entry) => entry.trim())
+    const asked = outcome === 'needs-input'
+    if (!line) return { outcome, text: asked ? 'Earlier it asked you something' : 'Earlier it failed', values: {} }
+    return {
+      outcome,
+      text: asked ? 'Earlier it asked: {0}' : 'Earlier it failed: {0}',
+      values: { '0': clipText(line.trim(), 200) },
+    }
+  })
 }

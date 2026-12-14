@@ -7347,6 +7347,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'It becomes your own thread and keeps running if this thread stops':
     'Thread itu menjadi milik Anda dan tetap berjalan jika thread ini berhenti',
   'You took over {0}; it no longer reports here': 'Anda mengambil alih {0}; thread itu tidak lagi melapor ke sini',
+  'Stopped a loop with {0}': 'Putaran dengan {0} dihentikan',
+  'Working again': 'Bekerja lagi',
+  'Earlier it asked you something': 'Sebelumnya menanyakan sesuatu kepada Anda',
+  'Earlier it failed': 'Sebelumnya gagal',
+  'Earlier it asked: {0}': 'Sebelumnya bertanya: {0}',
+  'Earlier it failed: {0}': 'Sebelumnya gagal: {0}',
   'Follow in chat…': 'Ikuti di obrolan…',
   'Follow in chat': 'Ikuti di obrolan',
   'Send its reports to a chat or another thread': 'Kirim laporannya ke obrolan atau thread lain',
