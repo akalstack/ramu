@@ -1,0 +1,129 @@
+import { execFileSync } from 'node:child_process'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { finishRemovals, removalsSettled, removeWorktree } from '../src/workspace/worktreeRemoval'
+
+let tmp: string
+let repo: string
+let root: string
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' }).trim()
+const listed = () => git(repo, 'worktree', 'list').split('\n').length - 1
+const worktree = (name: string, ...args: string[]) => {
+  const path = join(root, 'project', name, 'app')
+  git(repo, 'worktree', 'add', '-q', ...(args.length ? args : ['-b', name]), path)
+  return path
+}
+const commit = (cwd: string) => git(cwd, 'commit', '-q', '--allow-empty', '-m', 'work')
+
+beforeEach(() => {
+  tmp = realpathSync(mkdtempSync(join(tmpdir(), 'ramu-removal-')))
+  repo = join(tmp, 'repo')
+  root = join(tmp, 'worktrees')
+  mkdirSync(repo)
+  mkdirSync(root)
+  git(repo, 'init', '-q', '-b', 'main')
+  git(repo, 'config', 'user.email', 'a@b.c')
+  git(repo, 'config', 'user.name', 'X')
+  git(repo, 'config', 'commit.gpgsign', 'false')
+  writeFileSync(join(repo, '.gitignore'), 'cache/\n')
+  writeFileSync(join(repo, 'a.txt'), 'one\n')
+  git(repo, 'add', '.')
+  git(repo, 'commit', '-qm', 'init')
+})
+afterEach(async () => {
+  await removalsSettled()
+  rmSync(tmp, { recursive: true, force: true })
+})
+
+describe('removing a worktree', () => {
+  it('removes a clean one with its ignored files and empty folders, keeps its branch, and can be repeated', async () => {
+    const path = worktree('done')
+    commit(path)
+    mkdirSync(join(path, 'cache'))
+    writeFileSync(join(path, 'cache', 'big'), 'x')
+    await removeWorktree(repo, path, { roots: [root] })
+    expect(existsSync(path)).toBe(false)
+    expect(listed()).toBe(0)
+    await removalsSettled()
+    expect(readdirSync(root)).toEqual([])
+    expect(git(repo, 'branch', '--list', 'done')).toContain('done')
+    await removeWorktree(repo, path, { roots: [root] })
+  })
+
+  it.each([
+    ['uncommitted changes', (path: string) => writeFileSync(join(path, 'a.txt'), 'two\n')],
+    ['an untracked file', (path: string) => writeFileSync(join(path, 'new.txt'), 'new\n')],
+    ['a deleted file', (path: string) => rmSync(join(path, 'a.txt'))],
+  ])('leaves a checkout with %s as it is', async (_, change) => {
+    const path = worktree('dirty')
+    change(path)
+    const before = git(path, 'status', '--porcelain')
+    await expect(removeWorktree(repo, path, { roots: [root] })).rejects.toThrow('modified or untracked')
+    expect(git(path, 'status', '--porcelain')).toBe(before)
+    expect(listed()).toBe(1)
+  })
+
+  it('leaves a detached checkout whose commits no branch holds, and a locked one', async () => {
+    const detached = worktree('detached', '--detach')
+    commit(detached)
+    await expect(removeWorktree(repo, detached, { roots: [root] })).rejects.toThrow('no branch holds')
+    const locked = worktree('locked')
+    git(repo, 'worktree', 'lock', locked)
+    await expect(removeWorktree(repo, locked, { roots: [root], discardChanges: true })).rejects.toThrow()
+    expect(existsSync(join(detached, 'a.txt')) && existsSync(join(locked, 'a.txt'))).toBe(true)
+  })
+
+  it('loses changes only when told to', async () => {
+    const path = worktree('discard')
+    writeFileSync(join(path, 'new.txt'), 'new\n')
+    await removeWorktree(repo, path, { roots: [root], discardChanges: true })
+    expect(existsSync(path)).toBe(false)
+    expect(listed()).toBe(0)
+  })
+
+  it('finishes a removal stopped after the move, before or after Git was told', async () => {
+    const holding = join(root, '.ramu-removing')
+    mkdirSync(holding)
+    const registered = worktree('registered')
+    renameSync(registered, join(holding, 'registered'))
+    const forgotten = worktree('forgotten')
+    renameSync(forgotten, join(holding, 'forgotten'))
+    git(repo, 'worktree', 'remove', '--force', forgotten)
+    const untouched = worktree('untouched')
+    writeFileSync(join(untouched, 'new.txt'), 'new\n')
+    await finishRemovals([root])
+    await removalsSettled()
+    expect(existsSync(holding)).toBe(false)
+    expect(listed()).toBe(1)
+    expect(existsSync(join(untouched, 'new.txt'))).toBe(true)
+    // The branch is free to be checked out again.
+    git(repo, 'worktree', 'add', '-q', registered, 'registered')
+  })
+
+  it('drops only empty folders, and only once they are old', async () => {
+    const old = join(root, 'project', 'old')
+    const fresh = join(root, 'other', 'fresh')
+    const full = join(root, 'full', 'thread')
+    for (const dir of [old, fresh, full]) mkdirSync(dir, { recursive: true })
+    writeFileSync(join(full, 'note'), 'x')
+    const past = new Date(Date.now() - 2 * 3_600_000)
+    for (const dir of [old, full]) utimesSync(dir, past, past)
+    await finishRemovals([root])
+    expect(existsSync(old)).toBe(false)
+    expect(existsSync(fresh)).toBe(true)
+    expect(existsSync(join(full, 'note'))).toBe(true)
+  })
+})

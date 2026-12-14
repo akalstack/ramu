@@ -1,0 +1,165 @@
+import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { lstat, mkdir, readdir, readFile, realpath, rename, rm, rmdir, stat } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { git, unsavedCommits, worktreePaths, worktreeRemove } from './git'
+
+// `git worktree remove` deletes the checkout in place, which takes minutes for a large one. A restart in the middle
+// leaves a checkout that reads as full of uncommitted deletions, which nothing may then remove by itself. So a checkout
+// is first moved aside in one rename and unregistered, and only then deleted: whatever a restart interrupts, what is
+// left is either the untouched checkout or a folder that `finishRemovals` knows it may delete.
+
+/** Beside the worktrees, so the move is a rename on one volume; the dot keeps it out of walks for worktrees. */
+const ASIDE = '.ramu-removing'
+
+/** Moves under way, which `finishRemovals` leaves to whoever started them. */
+const busy = new Set<string>()
+let deletions: Promise<void> = Promise.resolve()
+
+/** One at a time, so several removals at once do not swamp the disk. */
+function deleteLater(path: string): void {
+  deletions = deletions
+    .then(() => rm(path, { recursive: true, force: true }))
+    .then(() => rmdir(dirname(path)).catch(() => {}))
+    .catch((error: unknown) => console.error('Deleting a removed worktree:', error))
+}
+
+/** Waits for the deletions under way, for tests. */
+export const removalsSettled = () => deletions
+
+const inside = (root: string, path: string) => {
+  const rel = relative(root, path)
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
+}
+
+/** The managed folder that holds `path`, resolved, or null for a checkout kept somewhere else. */
+async function rootOf(path: string, roots: readonly string[]) {
+  const parent = await realpath(dirname(path)).catch(() => null)
+  if (!parent) return null
+  for (const root of roots) {
+    const real = await realpath(root).catch(() => null)
+    if (real && inside(real, join(parent, basename(path)))) return { root: real, path: join(parent, basename(path)) }
+  }
+  return null
+}
+
+/** The folder Git keeps for this linked worktree, or null when `path` is not one. */
+async function adminDir(path: string) {
+  const link = await readFile(join(path, '.git'), 'utf8').catch(() => '')
+  const dir = /^gitdir: (.+?)\r?\n?$/.exec(link)?.[1]
+  return dir ? resolve(path, dir) : null
+}
+
+/** What `git worktree remove` refuses without `--force`, and commits only a detached HEAD holds. */
+async function refuseUnsaved(path: string, admin: string) {
+  if (existsSync(join(admin, 'modules'))) throw new Error(`Not removed: ${path} contains submodules.`)
+  const changes = await git(path, ['status', '--porcelain', '--untracked-files=normal', '--ignore-submodules=none'])
+  if (changes.trim()) throw new Error(`Not removed: ${path} contains modified or untracked files.`)
+  if (!(await git(path, ['branch', '--show-current'])).trim() && (await unsavedCommits(path)))
+    throw new Error(`Not removed: ${path} has commits no branch holds.`)
+}
+
+/** Removes folders left empty above a removed worktree, never `root` itself. */
+async function removeEmptyParents(root: string, path: string) {
+  for (let dir = dirname(path); inside(root, dir); dir = dirname(dir))
+    if (
+      !(await rmdir(dir).then(
+        () => true,
+        () => false,
+      ))
+    )
+      return
+}
+
+/**
+ * Removes a worktree and keeps its branch. It refuses a checkout with changes unless `discardChanges` says to lose them,
+ * and a locked one always. Safe to repeat: a worktree already gone is only unregistered. Returns once the checkout is
+ * gone from its path and from Git; its files are deleted after.
+ */
+export async function removeWorktree(
+  repoRoot: string,
+  path: string,
+  options: { roots: readonly string[]; discardChanges?: boolean },
+): Promise<void> {
+  const discard = options.discardChanges === true
+  if (!existsSync(path)) {
+    if ((await worktreePaths(repoRoot)).includes(path)) await worktreeRemove(repoRoot, path, true)
+    return
+  }
+  const place = await rootOf(path, options.roots)
+  const admin = await adminDir(path)
+  // Anything unusual is Git's to remove, or to refuse in its own words.
+  if (!place || !admin || existsSync(join(admin, 'locked'))) return worktreeRemove(repoRoot, path, discard)
+  if (!discard) await refuseUnsaved(path, admin)
+
+  const holding = join(place.root, ASIDE)
+  const aside = join(holding, `${basename(path)}-${randomUUID()}`)
+  busy.add(aside)
+  try {
+    await mkdir(holding, { recursive: true })
+    // Another volume, or a file held open on Windows.
+    const moved = await rename(place.path, aside).then(
+      () => true,
+      () => false,
+    )
+    if (!moved) return await worktreeRemove(repoRoot, path, discard)
+    try {
+      // With its folder gone, Git only forgets this one worktree.
+      await worktreeRemove(repoRoot, place.path, true)
+    } catch (error) {
+      await rename(aside, place.path)
+      throw error
+    }
+    deleteLater(aside)
+  } finally {
+    busy.delete(aside)
+  }
+  await removeEmptyParents(place.root, place.path)
+}
+
+/** Unregisters a moved checkout whose removal stopped before Git was told. */
+async function unregister(aside: string) {
+  const admin = await adminDir(aside)
+  if (!admin) return
+  const link = (await readFile(join(admin, 'gitdir'), 'utf8').catch(() => '')).trim()
+  if (!link) return
+  const original = dirname(resolve(admin, link))
+  // A worktree made at that path since is another one.
+  if (existsSync(original)) return
+  await git(dirname(dirname(admin)), ['worktree', 'remove', '--force', '--', original])
+}
+
+/** Empty folders older than this are ones no thread is being set up in. */
+const EMPTY_FOR_MS = 60 * 60_000
+
+/**
+ * Finishes removals a restart interrupted, and drops the empty `<project>/<thread>` folders removals leave. Only what
+ * was moved aside is deleted; folders are removed only when empty.
+ */
+export async function finishRemovals(roots: readonly string[], now = Date.now()): Promise<void> {
+  const subfolders = async (dir: string) =>
+    (await readdir(dir, { withFileTypes: true }).catch(() => []))
+      .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+      .map((entry) => join(dir, entry.name))
+  const dropIfEmpty = async (dir: string) => {
+    const info = await stat(dir).catch(() => null)
+    if (info && now - info.mtimeMs >= EMPTY_FOR_MS) await rmdir(dir).catch(() => {})
+  }
+  for (const root of roots) {
+    const holding = join(root, ASIDE)
+    // A link here would lead the deletion somewhere else.
+    if ((await lstat(holding).catch(() => null))?.isDirectory()) {
+      for (const name of await readdir(holding)) {
+        const aside = join(await realpath(holding), name)
+        if (busy.has(aside)) continue
+        await unregister(aside).catch((error: unknown) => console.error('Forgetting a removed worktree:', error))
+        deleteLater(aside)
+      }
+      await rmdir(holding).catch(() => {})
+    }
+    for (const project of await subfolders(root)) {
+      for (const thread of await subfolders(project)) await dropIfEmpty(thread)
+      await dropIfEmpty(project)
+    }
+  }
+}

@@ -1594,12 +1594,8 @@ const agentLimit = () =>
   chosenAgentLimit() ??
   automaticAgentLimit(totalmem(), availableParallelism(), resources.busyLoadPerCore())
 /** Removes a worktree whose changes are already kept in Git, keeping its branch and the commits on it. */
-const removeKeptWorktree = async (repoRoot: string, cwd: string) => {
-  await git(repoRoot, ['worktree', 'remove', '--force', '--', cwd])
-}
-const removeCleanWorktree = async (root: string, cwd: string) => {
-  await git(root, ['worktree', 'remove', '--', cwd])
-}
+const removeKeptWorktree = (repoRoot: string, cwd: string) => workspace.removeCheckout(repoRoot, cwd, true)
+const removeCleanWorktree = (root: string, cwd: string) => workspace.removeCheckout(root, cwd)
 /** Removes a thread's own worktrees, and moves its agent to read the project's checkout; false when they stay. */
 const releaseThreadWorktrees = async (taskId: string, force: boolean) => {
   if (!(await workspace.releaseWorktrees(taskId, force ? removeKeptWorktree : removeCleanWorktree, force))) return false
