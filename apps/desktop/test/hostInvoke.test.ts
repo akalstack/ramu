@@ -148,7 +148,6 @@ describe('isHostInvokeAllowed', () => {
       'toolSuggestions.get',
       'toolSuggestions.dismiss',
       'testDevices.status',
-      'ship.project',
       'recordings.current',
       'recaps.get',
       'rules.list',
