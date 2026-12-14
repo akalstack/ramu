@@ -1907,6 +1907,12 @@ const problems = new ProblemLog({
 })
 problems.watchConsole()
 process.on('uncaughtExceptionMonitor', (error) => problems.serviceCrash(error))
+// One forgotten promise must not end every running agent, so it is recorded like a crash while the service carries on.
+process.on('unhandledRejection', (error) => {
+  console.error('Unhandled rejection:', error)
+  diagnostics.record('service-crash', error)
+  problems.serviceCrash(error)
+})
 const telemetry = new TelemetryService({
   getAppState: (key, fallback) => workspace.getAppState(key, fallback),
   setAppState: (key, value) => workspace.setAppState(key, value),
@@ -3246,7 +3252,7 @@ const dispatcher = createDispatcher(
       },
     },
     // 75 (try again): a service manager set to restart only on failure still starts the new build.
-    restartService: () => void stop(false, 75),
+    restartService: () => void stop('restart to run the new build', false, 75),
   },
   {
     workspace,
@@ -3321,10 +3327,12 @@ const dispatcher = createDispatcher(
 channels.start()
 const startedAt = Date.now()
 let stopping = false
-async function stop(intentional = false, exitCode = 0, restart?: PreparedRestart) {
+async function stop(reason: string, intentional = false, exitCode = 0, restart?: PreparedRestart) {
   if (intentional) writeFileSync(stoppedPath, String(Date.now()))
   if (stopping) return
   stopping = true
+  // Every ending says why, or a restart nobody asked for cannot be told from one somebody did.
+  console.log(`${new Date().toISOString()} Ramu service ${process.pid} stopping: ${reason}`)
   // First, so an agent the shutdown ends while the rest winds down is recovered, not recorded as failed.
   agents.beginShutdown()
   clearInterval(tick)
@@ -3734,10 +3742,10 @@ async function performInvoke(
       return await deviceManagement.invoke(device, method, Array.isArray(args) ? args : [])
     else throw new Error('Network access is managed from the host running Ramu')
   } else if (method === 'background.stop') {
-    return { value: undefined, after: () => void stop(true) }
+    return { value: undefined, after: () => void stop(`background.stop from ${deviceId ?? 'this computer'}`, true) }
   } else if (method === 'background.restart') {
     // The desktop app on this computer starts the service again itself; from another device the service does.
-    if (!remote) return { value: undefined, after: () => void stop(false, 0) }
+    if (!remote) return { value: undefined, after: () => void stop('background.restart from this computer', false, 0) }
     const restart = await prepareRestart(
       {
         userData,
@@ -3763,7 +3771,8 @@ async function performInvoke(
       },
       RESTART_EXIT_CODE,
     )
-    return { value: undefined, after: () => void stop(false, restart.exitCode, restart) }
+    const reason = `background.restart from ${deviceId ?? 'a paired device'}`
+    return { value: undefined, after: () => void stop(reason, false, restart.exitCode, restart) }
   } else {
     const encrypted = remote ? encryptedConnection(req?.socket as { encrypted?: boolean } | undefined) : true
     const dispatch = async () =>
@@ -4453,7 +4462,7 @@ function listenRemote(server: NonNullable<typeof remote>, attempt = 0) {
     syncDiscovery()
     syncTunnel()
     console.log(
-      `Ramu server listening on ${config.tls ? 'https' : 'http'}://${host}:${port}; pair a device with \`ramu pair\``,
+      `${new Date().toISOString()} Ramu server ${process.pid} listening on ${config.tls ? 'https' : 'http'}://${host}:${port}; pair a device with \`ramu pair\``,
     )
   })
 }
@@ -4958,11 +4967,11 @@ threads.resumeWaitingStarts()
 void livePullRequests.sync().catch(console.error)
 const liveSync = setInterval(() => void livePullRequests.sync().catch(console.error), 30 * 60_000)
 liveSync.unref()
-process.on('SIGTERM', () => void stop())
-process.on('SIGINT', () => void stop())
+process.on('SIGTERM', () => void stop('SIGTERM'))
+process.on('SIGINT', () => void stop('SIGINT'))
 watchParent(() => {
   console.error('The run that started this test service has ended; stopping.')
-  void stop(true)
+  void stop('the run that started this test service ended', true)
 })
 
 /** test_device_* tools for one session. Opening a device follows computer use's approval and then grants it as the thread's computer. */
