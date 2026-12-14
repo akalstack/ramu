@@ -1,14 +1,11 @@
-// The routine editor's parts beyond what and when, as on the desktop: ready-made triggers from connectors (Set up for
-// one not connected), a connector trigger's own fields, a reminder's heads-ups and "until done", and the routine's
-// scope and monthly limit with its estimate.
+// The routine editor's parts beyond what and when, as on the desktop: a connector trigger's own fields, a reminder's
+// heads-ups and "until done", and the routine's scope and monthly limit with its estimate.
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
-import { useRouter } from 'expo-router'
 import { describeTiming } from '@ramu/shared/timingWords'
 import {
   HEADS_UP_CHOICES,
   NEED_LABELS,
-  TRIGGER_PRESETS,
   asTiming,
   estimateWords,
   headsUpWords,
@@ -21,11 +18,9 @@ import {
   untimedRule,
   withLimit,
   type TriggerNeed,
-  type TriggerPreset,
   type TriggerState,
 } from '@ramu/shared/routineTriggers'
 import type { RoutineEstimate, RoutineInput, RoutineRule } from '@ramu/shared/types'
-import { Zap } from '../icons'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { useHostIdentities } from '../runtime/identities'
@@ -83,41 +78,6 @@ function ToggleLine({ label, value, onChange }: { label: string; value: boolean;
       <T style={{ flex: 1 }}>{label}</T>
       <Toggle value={value} onValueChange={onChange} accessibilityLabel={label} />
     </View>
-  )
-}
-
-/** Ready-made triggers; one whose connector is missing opens Settings → Customize to set it up. */
-export function TriggerPresetsField({ states, onUse }: { states: States; onUse: (preset: TriggerPreset) => void }) {
-  const say = useSay()
-  const router = useRouter()
-  return (
-    <Field label={say('Start from a trigger')}>
-      <SheetGroup>
-        {TRIGGER_PRESETS.map((preset) => {
-          const state = stateOf(preset.needs, states)
-          return (
-            <SheetOption
-              key={preset.id}
-              icon={Zap}
-              title={say(preset.label)}
-              help={
-                state === 'ready' || !preset.needs
-                  ? undefined
-                  : state === 'not-watched'
-                    ? say('Connected, but this host cannot watch it yet')
-                    : `${say(NEED_LABELS[preset.needs])} · ${say('Set up')}`
-              }
-              disabled={state === 'not-watched'}
-              onPress={() =>
-                state === 'set-up'
-                  ? router.push({ pathname: '/settings/[section]', params: { section: 'connectors' } })
-                  : onUse({ ...preset, name: say(preset.name) })
-              }
-            />
-          )
-        })}
-      </SheetGroup>
-    </Field>
   )
 }
 
@@ -292,7 +252,7 @@ export function ScopeAndLimitField({
   const billed = estimate?.billed ?? false
   return (
     <>
-      <Field label={say('Scope')}>
+      <Field label={say('Access')}>
         {sendsIntoThread ? null : (
           <ToggleLine
             label={say('Read only')}

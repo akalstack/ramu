@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import {
   trackerChoices,
   TRIGGER_PRESETS,
-  applyPreset,
   asTiming,
   asksWhichTimes,
   connectorRule,
@@ -55,17 +54,6 @@ describe('trigger presets', () => {
     })
     for (const entry of TRIGGER_PRESETS)
       expect(ruleNeeds(entry.rule)).toBe(entry.rule.kind === 'connector' ? entry.needs : null)
-  })
-
-  it('fills only what the person has not written, and makes mail and calendar routines read-only', () => {
-    const issues = applyPreset(blank, preset('issue-assigned'))
-    expect(issues).toMatchObject({
-      rule: { kind: 'connector', event: 'issue-assigned' },
-      name: 'Work on issues assigned to me',
-    })
-    expect(issues.readOnly).toBeUndefined()
-    const mine = applyPreset({ ...blank, name: 'Mine', prompt: 'My prompt' }, preset('new-mail'))
-    expect(mine).toMatchObject({ name: 'Mine', prompt: 'My prompt', readOnly: true, targetTaskId: null })
   })
 
   it('keeps only the options a connector event reads', () => {

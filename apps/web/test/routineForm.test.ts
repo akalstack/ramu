@@ -6,8 +6,7 @@ import {
   RULE_KINDS,
   RUN_LABELS,
   byNextRun,
-  canSaveRoutine,
-  routineNameFor,
+  saveProblem,
   defaultRoutineInput,
   threadRoutineInput,
   describeRule,
@@ -21,12 +20,12 @@ import {
   setWeekday,
   shortRunTime,
   splitList,
-  triggerChoices,
-  triggerValue,
+  scheduleChoices,
 } from '../src/routines/routineForm'
 import { WEBHOOK_PRESETS, webhookRule } from '@ramu/shared/webhooks'
 import { indonesian } from '@ramu/shared/locales/id'
 import { forgeRule } from '@ramu/shared/forgeTriggers'
+import { eventChoices, eventRule, eventValue, routineNameFor, whenKind } from '@ramu/shared/routineStarts'
 
 const zone = 'Asia/Jakarta' // UTC+7, no daylight saving
 const now = DateTime.fromISO('2026-10-18T10:00:00', { zone })
@@ -59,7 +58,7 @@ describe('one-time routines', () => {
 
 describe('changing the frequency', () => {
   it('offers every frequency', () => {
-    expect([...RULE_KINDS].sort()).toEqual(['daily', 'interval', 'monthly', 'once', 'webhook', 'weekly'])
+    expect([...RULE_KINDS].sort()).toEqual(['daily', 'interval', 'monthly', 'once', 'weekly'])
   })
   it('builds a sensible starting rule for each kind', () => {
     expect(ruleForKind('daily', '', zone, now)).toEqual({ kind: 'daily', time: '09:00' })
@@ -94,27 +93,26 @@ describe('naming', () => {
 })
 
 describe('saving', () => {
-  const ready = { busy: false, previewLoading: false, preview: [1], name: 'Morning check', prompt: 'Review the repo' }
-  it('needs a prompt and a valid upcoming run, not a name', () => {
-    expect(canSaveRoutine(ready)).toBe(true)
-    expect(canSaveRoutine({ ...ready, name: '  ' })).toBe(true)
-    expect(canSaveRoutine({ ...ready, prompt: '' })).toBe(false)
-    expect(canSaveRoutine({ ...ready, preview: [] })).toBe(false)
+  const ready = { previewLoading: false, preview: [1], prompt: 'Review the repo' }
+  it('needs a prompt and a valid upcoming run, and says which is missing', () => {
+    expect(saveProblem(ready)).toBeNull()
+    expect(saveProblem({ ...ready, prompt: ' ' })?.field).toBe('prompt')
+    expect(saveProblem({ ...ready, preview: [] })).toEqual({ field: 'when', message: 'Choose a valid future time.' })
   })
   it('waits for every step to be written', () => {
-    expect(canSaveRoutine({ ...ready, steps: [{ kind: 'check', command: 'pnpm test' }] })).toBe(true)
-    expect(canSaveRoutine({ ...ready, steps: [{ kind: 'approve', question: ' ' }] })).toBe(false)
+    expect(saveProblem({ ...ready, steps: [{ kind: 'check', command: 'pnpm test' }] })).toBeNull()
+    expect(saveProblem({ ...ready, steps: [{ kind: 'approve', question: ' ' }] })?.field).toBe('steps')
   })
   it('saves a reminder with only a message, but steps still need a prompt', () => {
-    expect(canSaveRoutine({ ...ready, prompt: '', message: 'Standup in 10' })).toBe(true)
-    expect(canSaveRoutine({ ...ready, prompt: '', message: ' ' })).toBe(false)
+    expect(saveProblem({ ...ready, prompt: '', message: 'Standup in 10' })).toBeNull()
+    expect(saveProblem({ ...ready, prompt: '', message: ' ' })?.field).toBe('prompt')
     expect(
-      canSaveRoutine({ ...ready, prompt: '', message: 'Standup', steps: [{ kind: 'check', command: 'pnpm test' }] }),
-    ).toBe(false)
+      saveProblem({ ...ready, prompt: '', message: 'Standup', steps: [{ kind: 'check', command: 'pnpm test' }] })
+        ?.field,
+    ).toBe('prompt')
   })
-  it('waits while saving or while the preview loads', () => {
-    expect(canSaveRoutine({ ...ready, busy: true })).toBe(false)
-    expect(canSaveRoutine({ ...ready, previewLoading: true })).toBe(false)
+  it('waits without a message while the upcoming times are read', () => {
+    expect(saveProblem({ ...ready, previewLoading: true })).toEqual({ field: 'when', message: '' })
   })
 })
 
@@ -174,7 +172,7 @@ describe('the routine list', () => {
 
 describe('webhook routines', () => {
   it('start from the first preset, signed the way its sender signs', () => {
-    const rule = ruleForKind('webhook', '', zone, now)
+    const rule = eventRule('webhook')
     expect(rule).toMatchObject({ kind: 'webhook', source: 'github', signature: { header: 'x-hub-signature-256' } })
     expect(presetOf(rule as ReturnType<typeof webhookRule>)?.id).toBe(WEBHOOK_PRESETS[0]!.id)
   })
@@ -183,16 +181,16 @@ describe('webhook routines', () => {
     expect(presetOf({ ...rule, filters: [] })).toBeNull()
   })
   it('save without an upcoming time, and read a typed list', () => {
-    const form = { busy: false, previewLoading: false, preview: [], name: 'Fix CI', prompt: 'Fix it' }
-    expect(canSaveRoutine(form)).toBe(false)
-    expect(canSaveRoutine({ ...form, untimed: true })).toBe(true)
+    const form = { previewLoading: false, preview: [], prompt: 'Fix it' }
+    expect(saveProblem(form)?.field).toBe('when')
+    expect(saveProblem({ ...form, untimed: true })).toBeNull()
     expect(splitList(' opened, ,reopened ')).toEqual(['opened', 'reopened'])
   })
 })
 
 describe('new issue and pull request routines', () => {
   it('are offered only for a project with a repository on GitHub, and say why otherwise', () => {
-    const forge = (github: boolean) => triggerChoices(github).filter((choice) => choice.value.startsWith('forge:'))
+    const forge = (github: boolean) => eventChoices(github).filter((choice) => choice.value.startsWith('forge:'))
     expect(forge(true)).toEqual([
       { value: 'forge:issue-opened', label: 'When a new issue is opened', disabled: false },
       { value: 'forge:pull-request-opened', label: 'When a new pull request is opened', disabled: false },
@@ -200,14 +198,10 @@ describe('new issue and pull request routines', () => {
     expect(forge(false).every((choice) => choice.disabled && choice.label.includes('needs a GitHub repository'))).toBe(
       true,
     )
-    expect(
-      triggerChoices(false).filter(
-        (choice) => !choice.disabled && !choice.value.startsWith('connector:') && choice.value !== 'checks',
-      ),
-    ).toHaveLength(RULE_KINDS.length)
+    expect(eventChoices(false).filter((choice) => choice.disabled)).toHaveLength(2)
   })
   it('offer "When a check fails" whatever the host, and describe it by its branches', () => {
-    expect(triggerChoices(false).find((choice) => choice.value === 'checks')).toEqual({
+    expect(eventChoices(false).find((choice) => choice.value === 'checks')).toEqual({
       value: 'checks',
       label: 'When a check fails',
       disabled: false,
@@ -225,21 +219,24 @@ describe('new issue and pull request routines', () => {
       ),
     ).toBe('When a check fails on acme/app@release')
   })
-  it("offer connector events, and keep a custom timing listed only while it is the routine's", () => {
-    expect(triggerChoices(true).map((choice) => choice.value)).toContain('connector:issue-assigned')
-    expect(triggerChoices(true).some((choice) => choice.value === 'timing')).toBe(false)
+  it("keep schedules apart from events, and a custom timing listed only while it is the routine's", () => {
+    expect(scheduleChoices().map((choice) => choice.value)).toEqual([...RULE_KINDS])
     const timing: RoutineRule = {
       kind: 'timing',
       every: { unit: 'day', count: 1 },
       start: '2026-12-01T00:00:00+07:00',
       times: [],
     }
-    expect(triggerChoices(true, timing)[0]).toEqual({ value: 'timing', label: 'Custom timing', disabled: false })
-    expect(triggerValue({ kind: 'connector', event: 'review-requested' })).toBe('connector:review-requested')
+    expect(scheduleChoices(timing)[0]).toEqual({ value: 'timing', label: 'Custom timing' })
+    expect(whenKind(timing)).toBe('schedule')
   })
-  it('pick their own choice back out of a saved rule', () => {
-    expect(triggerValue(forgeRule('pull-request-opened'))).toBe('forge:pull-request-opened')
-    expect(triggerValue({ kind: 'daily', time: '09:00' })).toBe('daily')
+  it('give every event choice a rule that picks the same choice back', () => {
+    for (const choice of eventChoices(true)) {
+      const rule = eventRule(choice.value)
+      expect(whenKind(rule)).toBe('event')
+      // A request with no service picked starts on the first preset, which lists as any request.
+      expect(eventValue(rule)).toBe(choice.value)
+    }
   })
 })
 

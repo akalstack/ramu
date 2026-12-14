@@ -1,6 +1,5 @@
-// The parts of the routine editor beyond what and when: ready-made triggers from connectors (with Set up for one not
-// connected), a connector trigger's own fields, a reminder's heads-ups and "until done", and the routine's scope and
-// monthly limit with its estimate.
+// The parts of the routine editor beyond what and when: a connector trigger's own fields (with Set up for one not
+// connected), a reminder's heads-ups and "until done", and the routine's scope and monthly limit with its estimate.
 import { useEffect, useState } from 'react'
 import { Input } from '@/components/desktop-input'
 import { DateTime } from 'luxon'
@@ -15,7 +14,6 @@ import { describeTiming } from '@ramu/shared/timingWords'
 import {
   HEADS_UP_CHOICES,
   NEED_LABELS,
-  TRIGGER_PRESETS,
   asTiming,
   headsUpWords,
   ruleNeeds,
@@ -28,7 +26,6 @@ import {
   untimedRule,
   trackerChoices,
   type TriggerNeed,
-  type TriggerPreset,
   type TriggerState,
 } from '@ramu/shared/routineTriggers'
 import type { RoutineEstimate, RoutineInput, RoutineRule } from '@ramu/shared/types'
@@ -66,75 +63,6 @@ function useIssueTrackers(hostId: string, active: boolean) {
     }
   }, [hostId, active])
   return trackers
-}
-
-/** A preset's standing: one that needs nothing is always ready, and an unread host counts as not set up. */
-export const presetState = (preset: Pick<TriggerPreset, 'needs'>, states: TriggerStates): TriggerState =>
-  preset.needs ? (states?.[preset.needs] ?? 'set-up') : 'ready'
-
-/** Ready-made triggers, each with **Use**, or **Set up** when what it needs is not connected on the host. */
-export function TriggerPresets({
-  states,
-  disabled,
-  onUse,
-}: {
-  states: TriggerStates
-  disabled: boolean
-  onUse: (preset: TriggerPreset) => void
-}) {
-  const [all, setAll] = useState(false)
-  const standing = TRIGGER_PRESETS.map((preset) => ({ preset, state: presetState(preset, states) }))
-  // Triggers that are ready come first; the ones needing a connector stay folded so the choice is short.
-  const ready = standing.filter((entry) => entry.state === 'ready')
-  const shown = all ? [...ready, ...standing.filter((entry) => entry.state !== 'ready')] : ready
-  const hidden = standing.length - ready.length
-  return (
-    <div className="routine-wide col-span-full grid gap-1.5" role="group" aria-label={t('Start from a trigger')}>
-      <span className="text-caption">{t('Start from a trigger')}</span>
-      <ul className="m-0 grid list-none gap-1 p-0 min-[640px]:grid-cols-2">
-        {shown.map(({ preset, state }) => {
-          return (
-            <li
-              key={preset.id}
-              className="flex min-w-0 items-center gap-2 rounded-(--radius-s) bg-(--field) px-2.5 py-1.5 text-control"
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block truncate">{t(preset.label)}</span>
-                {state !== 'ready' && preset.needs && (
-                  <span className="block text-caption text-muted-foreground">
-                    {state === 'not-watched'
-                      ? t('Connected, but this host cannot watch it yet')
-                      : t(NEED_LABELS[preset.needs])}
-                  </span>
-                )}
-              </span>
-              {state === 'set-up' ? (
-                <Button size="xs" variant="ghost" type="button" onClick={() => openToolSettings('connectors')}>
-                  {t('Set up')}
-                </Button>
-              ) : (
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  type="button"
-                  disabled={disabled || state !== 'ready'}
-                  aria-label={t('Use {0}', { 0: t(preset.label) })}
-                  onClick={() => onUse(preset)}
-                >
-                  {t('Use')}
-                </Button>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-      {hidden > 0 && (
-        <Button size="xs" variant="ghost" type="button" className="justify-self-start" onClick={() => setAll(!all)}>
-          {all ? t('Show fewer triggers') : t('{0} more triggers need a connector', { 0: hidden })}
-        </Button>
-      )}
-    </div>
-  )
 }
 
 /** A connector trigger's own fields, and **Set up** while its connector is missing. */

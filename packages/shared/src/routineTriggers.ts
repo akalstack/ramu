@@ -168,17 +168,6 @@ export function describeConnector(rule: ConnectorTrigger, say: Say = english): s
   return say(CONNECTOR_EVENTS[rule.event].label)
 }
 
-/** A preset applied to a routine: its rule, and its name, prompt and read-only scope where the person set nothing. */
-export function applyPreset(input: RoutineInput, preset: TriggerPreset): RoutineInput {
-  return {
-    ...input,
-    rule: preset.rule,
-    name: input.name.trim() ? input.name : preset.name,
-    prompt: input.prompt.trim() ? input.prompt : preset.prompt,
-    ...(preset.readOnly ? { readOnly: true, targetTaskId: null } : {}),
-  }
-}
-
 /** A connector rule with one of its options changed, keeping only the options its event reads. */
 export function connectorRule(event: ConnectorEvent, options: Omit<ConnectorTrigger, 'kind' | 'event'> = {}) {
   const rule: ConnectorTrigger = { kind: 'connector', event }

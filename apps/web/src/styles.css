@@ -390,6 +390,24 @@ kbd,
   }
 }
 /* Menus */
+/* A field a routine template just filled, marked long enough to be seen. */
+@keyframes filled {
+  from,
+  60% {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+}
+.filled-by-template {
+  border-radius: var(--radius-s);
+  animation: filled 1.6s var(--ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .filled-by-template {
+    animation: none;
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+}
 @keyframes pop {
   from {
     opacity: 0;

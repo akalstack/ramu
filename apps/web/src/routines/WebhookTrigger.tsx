@@ -31,16 +31,8 @@ const OPS: { value: WebhookFilterOp; label: string }[] = [
 ]
 const CUSTOM = 'custom'
 
-/** The editor's fields for a webhook rule. Picking a trigger fills the name and prompt when they are still empty. */
-export function WebhookFields({
-  rule,
-  onRule,
-  onPreset,
-}: {
-  rule: WebhookTrigger
-  onRule: (rule: WebhookTrigger) => void
-  onPreset: (name: string, prompt: string) => void
-}) {
+/** The editor's fields for a webhook rule. */
+export function WebhookFields({ rule, onRule }: { rule: WebhookTrigger; onRule: (rule: WebhookTrigger) => void }) {
   useLanguage()
   const preset = presetOf(rule)
   const setFilter = (index: number, filter: WebhookFilter) =>
@@ -55,9 +47,7 @@ export function WebhookFields({
           value={preset?.id ?? CUSTOM}
           onChange={(id) => {
             const next = WEBHOOK_PRESETS.find((entry) => entry.id === id)
-            if (!next) return
-            onRule(webhookRule(next))
-            onPreset(t(next.label), next.prompt)
+            if (next) onRule(webhookRule(next))
           }}
           options={[
             ...WEBHOOK_PRESETS.map((entry) => ({
