@@ -8029,6 +8029,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This file is binary or too large to show here.': 'File ini biner atau terlalu besar untuk ditampilkan di sini.',
   '{0} added': '{0} ditambahkan',
   '{0} changed': '{0} diubah',
+  'Settings closed without saving your last changes': 'Pengaturan ditutup tanpa menyimpan perubahan terakhir Anda',
   '{0} removed': '{0} dihapus',
   'Allow production deploys in this thread': 'Izinkan deploy produksi di thread ini',
   'Allow in this thread lasts until the thread ends or Ramu restarts; other threads still ask.':

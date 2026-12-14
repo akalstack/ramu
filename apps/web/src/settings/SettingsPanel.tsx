@@ -45,7 +45,7 @@ import { ProjectSettings } from './ProjectSettings'
 import { GitSettings } from './GitSettings'
 import { ModelSetsEditor } from './ModelSetsEditor'
 import { ResetDialog, ShorterDeleteDialog, type ResetTarget } from './ResetDialog'
-import { autoSaveStep, restoreBefore, savedBefore, undoTitle, type SavedBefore } from './applyAtOnce'
+import { autoSaveStep, restoreBefore, savedBefore, undoTitle, type SavedBefore, draftKey } from './applyAtOnce'
 import { inResetSection, resetSection } from './resetDefaults'
 import { ShortcutsSettings, type Shortcut } from './ShortcutsSettings'
 import { SystemSettings } from './SystemSettings'
@@ -310,7 +310,9 @@ export function SettingsPanel({
    * The drafts a save could not write. They are not tried again by themselves, which would repeat a refused write on
    * every refresh; the next change, or leaving a text field, tries again.
    */
-  const failedDrafts = useRef<readonly unknown[] | null>(null)
+  const failedDrafts = useRef<string | null>(null)
+  const currentDrafts = () =>
+    draftKey(appDraft, draft, [...paths, ...scope.edited, ...(modelsChanged ? ['$models'] : [])], staged.entries())
   /**
    * Every change applies at once, as on the phone. A field being typed in waits until it loses focus or Enter is
    * pressed (`commit`), so a half-typed value is never saved; a change made while a save runs is saved after it.
@@ -318,11 +320,11 @@ export function SettingsPanel({
   useEffect(() => {
     if (!hasChanges || busy || scope.saving || scope.loading || scope.stale || !scope.editable || !drafted) return
     if (askShorter !== null) return
-    const drafts = [appDraft, draft, staged, scope.edited]
+    const drafts = currentDrafts()
     const step = autoSaveStep({
       typing: isTextField(document.activeElement) && !!document.activeElement?.closest('.settings-page-content'),
       committing: committing.current,
-      failed: !!failedDrafts.current?.every((value, index) => value === drafts[index]),
+      failed: failedDrafts.current === drafts,
       savedDays: scope.preferences.cleanupArchivedDays,
       days: appDraft.cleanupArchivedDays,
       allowedDays: allowedShorter.current,
@@ -354,9 +356,16 @@ export function SettingsPanel({
   const close = () => {
     if (busy) return
     if (!hasChanges) return onClose()
+    const drafts = currentDrafts()
+    // These changes could not be saved already: closing again leaves them unsaved rather than trapping the person.
+    if (failedDrafts.current === drafts) {
+      notify.add({ timeout: TOAST_MS.info, title: t('Settings closed without saving your last changes') })
+      return onClose()
+    }
     // A field still being typed in saves before Settings closes; a refused save keeps Settings open to say why.
     void saveNow.current().then((saved) => {
       if (saved) onClose()
+      else failedDrafts.current = drafts
     })
   }
   const draftProps = { draft: appDraft, onChange: setAppDraft, busy }

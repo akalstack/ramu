@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   patches: [] as { host: string; edits: SettingEdit[] }[],
   held: [] as { host: string; path: string; value: unknown; before?: unknown }[],
   known: {} as Record<string, { at: number; value: SettingsSnapshot }>,
+  refusal: null as string | null,
 }))
 const snapshot = (host: string): SettingsSnapshot => ({
   protocol: 1,
@@ -34,6 +35,7 @@ vi.mock('../src/ipc', () => ({
     if (method === 'computers.settings.get') return snapshot(host)
     if (method === 'computers.settings.patch') {
       state.patches.push({ host, edits: edits! })
+      if (state.refusal) throw new Error(state.refusal)
       for (const edit of edits!) state.values[host]![edit.path] = edit.value
       return snapshot(host)
     }
@@ -114,6 +116,7 @@ beforeEach(() => {
   state.patches = []
   state.held = []
   state.known = {}
+  state.refusal = null
   state.computers = {
     current: 'laptop',
     scope: null,
@@ -279,4 +282,15 @@ it('edits the host the sidebar shows, except on a page about this device', async
   act(() => root?.unmount())
   const device = await open('appearance')
   expect(device.targets.map((entry) => entry.id)).toEqual(['laptop'])
+})
+
+it('names each setting once when saving again after a host refused', async () => {
+  state.computers = { ...state.computers!, computers: [host('laptop', 'Laptop')] } as unknown as Computers
+  await open()
+  state.refusal = 'Nope'
+  await saveAs(scope!, { threadsStartThreads: false })
+  state.refusal = null
+  await saveAs(scope!, { threadsStartThreads: false })
+  expect(state.patches.at(-1)!.edits.map((edit) => edit.path)).toEqual(['threadsStartThreads'])
+  expect(scope!.edited.size).toBe(0)
 })
