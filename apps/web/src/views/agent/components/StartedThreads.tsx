@@ -71,6 +71,7 @@ import { notifyError } from '../../../chat/Notifications'
 import { errorText } from '../../../lib/errors'
 import { GHOST_TEXT_BUTTON_CLASS, ICON_BUTTON_CLASS } from '../styles'
 import { Menu } from '../../../Menu'
+import { reportsHere } from '@ramu/shared/workspace/followTargets'
 import { parentThreadId } from '@ramu/shared/workThreads'
 import { stopReporting } from '../../../workspace/stopReporting'
 import { CardActions, CardBody, CardFold, CardHeader, CardLine, TranscriptCard } from '../../../chat/TranscriptCard'
@@ -466,13 +467,16 @@ export function ThreadMessageCard({
   from,
   at,
   answered = false,
+  here,
 }: {
   from: Exclude<MessageOrigin, { kind: 'ramu' }>
   at?: number
   answered?: boolean
+  /** The thread whose transcript shows the card, so a report there can stop coming. */
+  here?: string
 }) {
   useLanguage()
-  if (from.kind === 'thread-report') return <ThreadReports report={from} at={at} answered={answered} />
+  if (from.kind === 'thread-report') return <ThreadReports report={from} at={at} answered={answered} here={here} />
   return <MessageFrom from={from} at={at} />
 }
 
@@ -510,24 +514,26 @@ function ThreadReports({
   report,
   at,
   answered,
+  here,
 }: {
   report: Extract<MessageOrigin, { kind: 'thread-report' }>
   at?: number
   answered: boolean
+  here?: string
 }) {
   const { also, request, ...first } = report
-  if (!also?.length) return <ThreadReportRow report={first} at={at} answered={answered} />
+  if (!also?.length) return <ThreadReportRow report={first} at={at} answered={answered} here={here} />
   // Chats recorded before reports were joined by thread can hold one thread twice.
   const all = collapseReports([first, ...also])
-  if (request) return <RequestReport request={request} reports={all} at={at} answered={answered} />
-  if (all.length === 1) return <ThreadReportRow report={all[0]!} at={at} answered={answered} />
+  if (request) return <RequestReport request={request} reports={all} at={at} answered={answered} here={here} />
+  if (all.length === 1) return <ThreadReportRow report={all[0]!} at={at} answered={answered} here={here} />
   const headline = reportsHeadline(all)
   const label = t(headline.text, headline.values)
   return (
     <div className="my-2 flex min-w-0 flex-col gap-1.5" role="group" aria-label={label} data-thread-reports="">
       <span className="px-1 text-caption text-muted-foreground">{label}</span>
       {all.map((entry) => (
-        <ThreadReportRow key={entry.taskId} report={entry} at={at} answered={answered} grouped />
+        <ThreadReportRow key={entry.taskId} report={entry} at={at} answered={answered} here={here} grouped />
       ))}
     </div>
   )
@@ -542,11 +548,13 @@ function RequestReport({
   reports,
   at,
   answered,
+  here,
 }: {
   request: ReportRequest
   reports: ThreadReportOrigin[]
   at?: number
   answered: boolean
+  here?: string
 }) {
   const headline = requestHeadline(reports)
   return (
@@ -564,7 +572,7 @@ function RequestReport({
               {t(REQUEST_SECTION_LABELS[section])}
             </span>
             {entries.map((entry) => (
-              <ThreadReportRow key={entry.taskId} report={entry} answered={answered} grouped />
+              <ThreadReportRow key={entry.taskId} report={entry} answered={answered} here={here} grouped />
             ))}
           </section>
         ))}
@@ -587,14 +595,17 @@ function ThreadReportRow({
   at,
   answered,
   grouped = false,
+  here,
 }: {
   report: ThreadReportOrigin
   at?: number
   answered: boolean
   grouped?: boolean
+  here?: string
 }) {
   const ws = useWorkspace()
-  const { viewOnly } = useHostWriteAccess()
+  const host = useHost()
+  const { canWrite, viewOnly } = useHostWriteAccess()
   const [open, setOpen] = useState(false)
   const show = reportShow(report, { answered, grouped })
   const local = !report.host && !!report.taskId
@@ -623,9 +634,10 @@ function ThreadReportRow({
   const ask = reportAsk(report, live)
   const createRepo = task && !viewOnly && live ? pullRequestRepo(live.lifecycle) : null
   const provider = leadProvider(task)
-  const host = report.host ? t('on {0}', { '0': report.host }) : ''
+  const elsewhere = report.host ? t('on {0}', { '0': report.host }) : ''
+  const reporting = !!task && !viewOnly && reportsHere(task, here)
   const meta =
-    provider || report.branch || host ? (
+    provider || report.branch || elsewhere ? (
       <>
         {provider && <ProviderMark provider={provider} words={providerName(provider)} />}
         {report.branch && (
@@ -634,7 +646,7 @@ function ThreadReportRow({
             <span className="font-mono">{report.branch}</span>
           </>
         )}
-        {host && (provider || report.branch ? ` · ${host}` : host)}
+        {elsewhere && (provider || report.branch ? ` · ${elsewhere}` : elsewhere)}
       </>
     ) : undefined
   return (
@@ -753,6 +765,20 @@ function ThreadReportRow({
               onClick={() => ws.openTask(report.taskId)}
             >
               {t('Open thread')}
+            </Button>
+          )}
+          {reporting && (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="font-normal text-muted-foreground"
+              title={t('It becomes your own thread and keeps running if this thread stops')}
+              onClick={() => {
+                if (canWrite()) stopReporting(host.invoke, task.id, t("Don't report back"))
+              }}
+              data-report-stop=""
+            >
+              {t("Don't report back")}
             </Button>
           )}
         </CardActions>

@@ -267,3 +267,16 @@ it('draws every sender the person is not as the same incoming message, with its 
   )
   ui.open = false
 })
+
+it("offers Don't report back only on a report from a thread that still reports here", () => {
+  const draw = (here?: string) =>
+    renderToStaticMarkup(createElement(ThreadMessageCard, { from: finished, at: 1, here }))
+  ui.tasks = [sidebar({ startedFrom: { groupId: 'g', taskId: 'chat', title: 'Chat' } })]
+  expect(draw('chat')).toContain('Don&#x27;t report back')
+  expect(draw('another')).not.toContain('report back')
+  expect(draw()).not.toContain('report back')
+  ui.tasks = [sidebar()]
+  expect(draw('chat')).not.toContain('report back')
+  ui.tasks = [sidebar({ followedBy: [{ taskId: 'chat', title: 'Chat' }] })]
+  expect(draw('chat')).toContain('Don&#x27;t report back')
+})

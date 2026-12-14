@@ -163,6 +163,7 @@ import { useSay } from '../i18n'
 import { ReviewChanges } from './ReviewChanges'
 import { CreatePullRequest } from './CreatePullRequest'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
+import { reportsHere } from '@ramu/shared/workspace/followTargets'
 import { collapseReports, earlierReportLines, reportsHeadline } from '@ramu/shared/chat/threadReports'
 import {
   REQUEST_SECTION_LABELS,
@@ -1185,7 +1186,43 @@ function ReviewDraftCard({ item, chat }: { item: Extract<TranscriptItem, { kind:
   )
 }
 
-/** How a started thread is doing, as the thread list's glyph and word. */
+/**
+ * Don't report back on a started thread's row and on its report: asked first, then gone here before the host's list
+ * says so; a refusal brings it back.
+ */
+function useStopReporting(computerId: string) {
+  const say = useSay()
+  const store = useStore()
+  const [letGo, setLetGo] = useState<ReadonlySet<string>>(new Set())
+  const stopReporting = (taskId: string) => {
+    setLetGo((current) => new Set(current).add(taskId))
+    void store.invoke(computerId, 'threads.stopReporting', taskId).catch((reason: unknown) => {
+      setLetGo((current) => {
+        const next = new Set(current)
+        next.delete(taskId)
+        return next
+      })
+      showError(reason instanceof Error ? reason.message : String(reason), { again: true })
+    })
+  }
+  const offerStopReporting = (taskId: string, name: string) => {
+    tap()
+    const label = say("Don't report back")
+    const hint = say('It becomes your own thread and keeps running if this thread stops')
+    if (Platform.OS === 'ios')
+      ActionSheetIOS.showActionSheetWithOptions(
+        { title: name, message: hint, options: [label, say('Cancel')], cancelButtonIndex: 1 },
+        (index) => index === 0 && stopReporting(taskId),
+      )
+    else
+      Alert.alert(name, hint, [
+        { text: say('Cancel'), style: 'cancel' },
+        { text: label, onPress: () => stopReporting(taskId) },
+      ])
+  }
+  return { letGo, offerStopReporting }
+}
+
 /**
  * Threads this thread's agent started, as on the desktop: one card, a row per thread with its glyph, each opening it,
  * with Stop and Undo for those still going at its foot. A started thread this one follows offers Unfollow on its row,
@@ -1210,8 +1247,7 @@ function StartedThreadsCard({
   const [undone, setUndone] = useState(false)
   // Unfollowed here before the host's list says so; a refusal takes the entry out again.
   const [unfollowed, setUnfollowed] = useState<ReadonlySet<string>>(new Set())
-  // Let go here before the host's list says so; a refusal takes the entry out again.
-  const [letGo, setLetGo] = useState<ReadonlySet<string>>(new Set())
+  const { letGo, offerStopReporting } = useStopReporting(chat.computerId)
   const followed = threads.every((thread) => thread.followed)
   // Threads started together for one request are headed by it, with how many have settled, in one line that changes
   // in place; their one combined report follows when the last settles.
@@ -1270,32 +1306,6 @@ function StartedThreadsCard({
       })
       failed(reason)
     })
-  }
-  const stopReporting = (taskId: string) => {
-    setLetGo((current) => new Set(current).add(taskId))
-    void store.invoke(chat.computerId, 'threads.stopReporting', taskId).catch((reason: unknown) => {
-      setLetGo((current) => {
-        const next = new Set(current)
-        next.delete(taskId)
-        return next
-      })
-      failed(reason)
-    })
-  }
-  const offerStopReporting = (taskId: string, name: string) => {
-    tap()
-    const label = say("Don't report back")
-    const hint = say('It becomes your own thread and keeps running if this thread stops')
-    if (Platform.OS === 'ios')
-      ActionSheetIOS.showActionSheetWithOptions(
-        { title: name, message: hint, options: [label, say('Cancel')], cancelButtonIndex: 1 },
-        (index) => index === 0 && stopReporting(taskId),
-      )
-    else
-      Alert.alert(name, hint, [
-        { text: say('Cancel'), style: 'cancel' },
-        { text: label, onPress: () => stopReporting(taskId) },
-      ])
   }
   return (
     <TranscriptCard label={title}>
@@ -1671,6 +1681,8 @@ function ThreadReportCard({
   const [creating, setCreating] = useState(false)
   const writable = store.computers.find((computer) => computer.id === chat.computerId)?.access !== 'viewer'
   const createRepo = writable && lifecycle ? pullRequestRepo(lifecycle) : null
+  const { letGo, offerStopReporting } = useStopReporting(chat.computerId)
+  const reporting = writable && !!thread && !letGo.has(report.taskId) && reportsHere(thread, chat.taskId)
   const title = say(
     report.unconfirmed
       ? 'Can’t confirm {0} is still running'
@@ -1782,6 +1794,12 @@ function ThreadReportCard({
         ) : null}
         {thread ? <ReviewChanges thread={thread} /> : null}
         {go && !ask ? <CardAction label={say('Open thread')} onPress={go} /> : null}
+        {reporting ? (
+          <CardAction
+            label={say("Don't report back")}
+            onPress={() => offerStopReporting(report.taskId, report.title)}
+          />
+        ) : null}
       </CardActions>
       {createRepo && thread ? (
         <CreatePullRequest
