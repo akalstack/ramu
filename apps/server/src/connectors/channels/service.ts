@@ -25,7 +25,7 @@ import {
 } from '@ramu/shared/types'
 import { HostCredentialStore } from '../../credentials/store'
 import { SavedCredential } from '../../workspace/forge/savedCredential'
-import type { ChannelActionRequest, ChannelHost, Conversation } from './chatBridge'
+import type { ChannelActionRequest, ChannelHost, Conversation, ConversationThread, FinishedTurn } from './chatBridge'
 import type { ConversationPlace } from '../../workspace/channelThreads'
 import { DISCORD_PERMISSIONS } from './discord'
 import {
@@ -37,6 +37,7 @@ import {
   type PersonPrompt,
   type SavedPerson,
 } from './people'
+import { readImage, splitImages, type LocalImage } from './replyImages'
 import {
   ANSWER_REACTIONS,
   type ChannelTransport,
@@ -49,6 +50,13 @@ import {
 
 const CHANNELS = 'channels'
 const PENDING = 'channel-pending'
+/** How far each conversation's thread has been sent to its chat app. */
+const CURSORS = 'channel-cursors'
+/** The conversations a reply did not reach, whose Needs you item the next send that works takes away. */
+const SEND_FAILURES = 'channel-send-failures'
+/** A reply an app refuses is tried this many times, waiting longer each time, then left to be read in Ramu. */
+const SEND_ATTEMPTS = 5
+const SEND_RETRY_MS = 30_000
 const REQUESTS = 'channel-owner-requests'
 const NOTICES = 'channel-notices'
 const QUESTIONS = 'channel-questions'
@@ -133,8 +141,10 @@ interface Pending {
   senderId?: string
   /** What the owner wrote, as their queued message in the conversation's thread carries it, to edit or withdraw it there. */
   detail?: string
-  /** A thread the conversation's thread started for the request, by title, whose own result is a later reply. */
+  /** Kept by entries an earlier release made for a thread started from the chat, whose report now wakes the chat. */
   thread?: string
+  /** A turn that read the message ran into a limit and is tried again, so the next reply answers it. */
+  started?: true
   /** Answers a reaction on Ramu's own message, which gets no status mark of its own. */
   byReaction?: true
   /** The message was deleted after its work started: the answer still comes, without quoting it. */
@@ -252,6 +262,30 @@ interface OwnerRequest {
   at: number
 }
 
+/** Where a conversation's thread has been sent up to: the session, the seq of the last turn sent and when it ended. */
+interface Cursor {
+  sessionId: string
+  seq: number
+  since: number
+  /** The person was told the thread waits for them. */
+  waiting?: boolean
+}
+
+/** A turn's outcome, ready to send to the chat app. */
+interface Outcome {
+  failed: boolean
+  reply: string | null
+  quiet?: boolean
+  surfaces?: FinishedTurn['surfaces']
+}
+
+/** Where a send goes, and the thread a failure to send it is shown on. */
+interface Target {
+  channelId: string
+  conversationId: string
+  taskId: string
+}
+
 interface Live {
   transport: ChannelTransport | null
   controller: AbortController
@@ -279,7 +313,7 @@ export type TransportFactory = (
 /**
  * Chat apps linked to this host's Ramu chat. Each acts only for senders on its list: the owner's messages go to Ramu's
  * chat, a Can ask sender's run as read-only threads within the channel's monthly limit, and anyone else gets no reply.
- * Answers go back to the conversation when the thread's turn ends.
+ * What a conversation's thread says at the end of each turn goes back to the conversation, whatever started the turn.
  */
 export class ChannelService {
   private readonly live = new Map<string, Live>()
@@ -291,6 +325,8 @@ export class ChannelService {
   private readonly people: ChannelPeopleStore
   private stopped = false
   private ticking: Promise<void> | null = null
+  /** Sends an app refused, by what was sent, until they go through or are given up. */
+  private readonly retries = new Map<string, { attempts: number; at: number }>()
 
   constructor(
     private readonly host: ChannelHost,
@@ -538,6 +574,7 @@ export class ChannelService {
     this.setState(`channel-secret-${id}`, null)
     this.people.dropChannel(id)
     this.host.releaseConversations(id)
+    this.dropCursors(id)
     this.setState(
       PENDING,
       this.pending().filter((entry) => entry.channelId !== id),
@@ -855,6 +892,8 @@ export class ChannelService {
       PENDING,
       this.pending().filter((entry) => !here(entry)),
     )
+    // The thread starts over, so what it says next is counted from the start.
+    this.dropCursors(channel.id, message.conversation.id)
     const cleared = await this.host.clearConversation(this.conversation(channel, message).place)
     await this.transport(channel.id).send(
       message.conversation.id,
@@ -1167,6 +1206,25 @@ export class ChannelService {
 
   private track(entry: Omit<Pending, 'id' | 'at'>, now: number) {
     this.setState(PENDING, [...this.pending(), { ...entry, id: randomUUID(), at: now }].slice(-100))
+    // A conversation's first message: its thread is sent from here on.
+    if (entry.place && !entry.askedBy && !this.cursors()[cursorKey(entry.place)])
+      this.setCursor(entry.place, { sessionId: entry.sessionId, seq: entry.after, since: now })
+  }
+
+  private cursors(): Record<string, Cursor> {
+    return this.getState<Record<string, Cursor>>(CURSORS, {})
+  }
+
+  private setCursor(place: ConversationPlace, cursor: Cursor) {
+    this.setState(CURSORS, { ...this.cursors(), [cursorKey(place)]: cursor })
+  }
+
+  private dropCursors(channelId: string, conversationId?: string) {
+    const prefix = conversationId === undefined ? `${channelId}:` : `${channelId}:${conversationId}:`
+    this.setState(
+      CURSORS,
+      Object.fromEntries(Object.entries(this.cursors()).filter(([key]) => !key.startsWith(prefix))),
+    )
   }
 
   /** Sends each finished thread's answer back to the conversation it came from. */
@@ -1179,12 +1237,19 @@ export class ChannelService {
   }
 
   private async answer(now: number): Promise<void> {
+    const threads = this.host.conversationThreads()
+    for (const thread of threads) {
+      if (this.stopped) return
+      await this.answerThread(thread, now).catch(logFailure)
+    }
     for (const entry of this.pending()) {
       if (this.stopped) return
-      const done = await this.answerOne(entry, now).catch((error: unknown) => {
-        logFailure(error)
-        return now - entry.at > ANSWER_WAIT
-      })
+      const target: Target = {
+        channelId: entry.channelId,
+        conversationId: entry.conversationId,
+        taskId: entry.askedBy?.taskId ?? threads.find((thread) => thread.sessionId === entry.sessionId)?.taskId ?? '',
+      }
+      const done = await this.attempt(entry.id, target, now, () => this.answerOne(entry, target, now))
       if (done)
         this.setState(
           PENDING,
@@ -1193,17 +1258,195 @@ export class ChannelService {
     }
   }
 
-  /** True once the entry needs no more watching. */
-  private async answerOne(entry: Pending, now: number): Promise<boolean> {
+  /**
+   * Runs a send, again later when the app refuses it. The person sees what did not reach the app in Needs you. True once
+   * there is nothing left to try.
+   */
+  private async attempt(key: string, target: Target, now: number, work: () => Promise<boolean>): Promise<boolean> {
+    const before = this.retries.get(key)
+    if (before && now < before.at) return false
+    try {
+      const done = await work()
+      this.retries.delete(key)
+      return done
+    } catch (error) {
+      logFailure(error)
+      this.sendFailed(target, error)
+      const attempts = (before?.attempts ?? 0) + 1
+      if (attempts >= SEND_ATTEMPTS) {
+        this.retries.delete(key)
+        return true
+      }
+      this.retries.set(key, { attempts, at: now + SEND_RETRY_MS * 4 ** (attempts - 1) })
+      return false
+    }
+  }
+
+  private sendFailed(target: Target, error: unknown) {
+    const channel = this.saved().find((item) => item.id === target.channelId)
+    if (!channel || !target.taskId) return
+    const id = failureId(target)
+    this.setState(SEND_FAILURES, [...new Set([...this.getState<string[]>(SEND_FAILURES, []), id])].slice(-50))
+    this.host.needsOwner({
+      id,
+      taskId: target.taskId,
+      title: this.say('A reply did not reach {0}', { 0: APP_NAMES[channel.kind] }),
+      body: this.say('{0} Open this thread to read it.', {
+        0: clipText(error instanceof Error ? error.message : String(error), 300),
+      }),
+    })
+  }
+
+  private sendWorked(target: Target) {
+    const id = failureId(target)
+    const failures = this.getState<string[]>(SEND_FAILURES, [])
+    if (!failures.includes(id)) return
+    this.setState(
+      SEND_FAILURES,
+      failures.filter((item) => item !== id),
+    )
+    this.host.resolved(id)
+  }
+
+  /**
+   * Sends what a conversation's own thread said in each turn it finished, whatever started the turn: the person's
+   * message, a thread's report, a follow-up, a routine or something typed in the app.
+   */
+  private async answerThread(thread: ConversationThread, now: number): Promise<void> {
+    const { place, sessionId, taskId } = thread
+    if (!this.saved().some((channel) => channel.id === place.channelId)) return
+    const mine = (entry: Pending) => entry.sessionId === sessionId && !entry.askedBy && !entry.thread
+    let cursor = this.cursors()[cursorKey(place)]
+    if (!cursor) {
+      // Only what is said from now on: a thread from before is not sent again.
+      const asked = this.pending()
+        .filter(mine)
+        .map((entry) => entry.after)
+      cursor = { sessionId, seq: Math.min(thread.revision, ...asked), since: now }
+      this.setCursor(place, cursor)
+    }
+    if (!this.live.get(place.channelId)?.transport) return
+    const target = { channelId: place.channelId, conversationId: place.conversationId, taskId }
+    await this.answerWaiting(thread, cursor, target, now)
+    // Another session, or a transcript cut short: read it from the start and skip what ended before the last one sent.
+    const restarted = cursor.sessionId !== sessionId || thread.revision < cursor.seq
+    const after = restarted ? 0 : cursor.seq
+    if (thread.revision <= after) return
+    for (const turn of this.host.turns(sessionId, after)) {
+      if (this.stopped) return
+      if (restarted && turn.at <= cursor.since) continue
+      const covered = this.pending().filter((entry) => mine(entry) && covers(entry, turn))
+      // A turn a limit or a restart cut short, which Ramu carries on by itself, is not the answer yet.
+      const retrying = (turn.failed || turn.interrupted) && this.host.progress(sessionId, after).status === 'running'
+      if (!retrying) {
+        const channel = this.channel(place.channelId)
+        const sent = await this.attempt(`${cursorKey(place)}:${turn.seq}`, target, now, async () => {
+          await this.deliverTurn(channel, thread, turn, covered, target, now)
+          return true
+        })
+        if (!sent) return
+      }
+      const done = new Set(retrying ? [] : covered.map((entry) => entry.id))
+      this.setState(
+        PENDING,
+        this.pending()
+          .filter((entry) => !done.has(entry.id))
+          .map((entry) =>
+            retrying && covered.some((item) => item.id === entry.id) ? { ...entry, started: true } : entry,
+          ),
+      )
+      cursor = { sessionId, seq: turn.seq, since: turn.at }
+      this.setCursor(place, cursor)
+    }
+  }
+
+  private async deliverTurn(
+    channel: SavedChannel,
+    thread: ConversationThread,
+    turn: FinishedTurn,
+    covered: Pending[],
+    target: Target,
+    now: number,
+  ): Promise<void> {
+    // Too old to still be news, such as one the app was disconnected for.
+    if (now - turn.at > ANSWER_WAIT) return
+    const asked = covered.at(-1)
+    // Nothing to tell about work nobody in the chat asked for and someone stopped.
+    if (!asked && turn.interrupted) return
+    const entry: Pending = asked ?? {
+      id: '',
+      channelId: channel.id,
+      conversationId: target.conversationId,
+      messageId: '',
+      sessionId: thread.sessionId,
+      after: turn.seq,
+      place: thread.place,
+      ...(thread.place.thread ? { chatThread: thread.place.thread } : {}),
+      at: turn.at,
+    }
+    const failed = turn.failed || turn.interrupted
+    await this.deliver(channel, entry, { ...turn, failed }, !!asked, target, now)
+    // Messages answered together get one reply; the others are marked as read.
+    for (const other of covered.slice(0, -1))
+      if (marks(channel, other))
+        await this.transport(channel.id)
+          .mark(other.conversationId, other.messageId, failed ? 'failed' : 'done')
+          .catch(logFailure)
+  }
+
+  /** A turn nobody in the chat is waiting on that stopped to ask: the question reaches the conversation once. */
+  private async answerWaiting(thread: ConversationThread, cursor: Cursor, target: Target, now: number) {
+    const asked = this.pending().some((entry) => entry.sessionId === thread.sessionId)
+    if (!thread.waiting || asked) {
+      if (cursor.waiting && !thread.waiting) this.setCursor(thread.place, { ...cursor, waiting: false })
+      return
+    }
+    if (cursor.waiting) return
+    const channel = this.channel(target.channelId)
+    const entry = {
+      channelId: target.channelId,
+      conversationId: target.conversationId,
+      sessionId: thread.sessionId,
+    }
+    const sent = await this.attempt(`${cursorKey(thread.place)}:waiting`, target, now, async () => {
+      await this.askPerson(entry, {
+        ...(thread.place.thread ? { thread: thread.place.thread } : {}),
+        ...loudness(channel, target.conversationId, 'once'),
+      })
+      return true
+    })
+    if (!sent) return
+    cursor.waiting = true
+    this.setCursor(thread.place, { ...cursor })
+  }
+
+  private async askPerson(
+    entry: Pick<Pending, 'channelId' | 'conversationId' | 'sessionId'>,
+    options: OutgoingOptions,
+  ) {
+    const action = this.host.actionRequest?.(entry.sessionId)
+    if (action) await this.askAction(entry, action, options)
+    else
+      await this.transport(entry.channelId).send(
+        entry.conversationId,
+        this.say('Ramu is waiting for you in the app to go on.'),
+        options,
+      )
+  }
+
+  /**
+   * True once the entry needs no more watching. A Can ask sender's request is answered here; the owner's messages are
+   * answered by their conversation's thread as its turns finish, and only watched here until then.
+   */
+  private async answerOne(entry: Pending, target: Target, now: number): Promise<boolean> {
     let channel: SavedChannel
     try {
       channel = this.channel(entry.channelId)
     } catch {
       return true
     }
-    if (now - entry.at > ANSWER_WAIT) return true
-    const live = this.live.get(entry.channelId)?.transport
-    if (!live) return false
+    if (entry.thread || now - entry.at > ANSWER_WAIT) return true
+    if (!this.live.get(entry.channelId)?.transport) return false
     let progress: ReturnType<ChannelHost['progress']>
     try {
       progress = this.host.progress(entry.sessionId, entry.after)
@@ -1212,21 +1455,12 @@ export class ChannelService {
       return true
     }
     if (!progress.delivered || progress.status === 'running') {
-      if (!entry.thread && !entry.byReaction)
-        await this.showTyping(entry.channelId, entry.conversationId, entry.chatThread, now)
+      if (!entry.byReaction) await this.showTyping(entry.channelId, entry.conversationId, entry.chatThread, now)
       return false
-    }
-    const quote = {
-      ...(entry.messageId && !entry.deleted ? { replyTo: entry.messageId } : {}),
-      ...(entry.chatThread ? { thread: entry.chatThread } : {}),
-      // A question waiting for the person and a turn's result are what may notify, once each.
-      ...loudness(channel, entry.conversationId, 'once'),
     }
     if (progress.status === 'needs-input' && !entry.askedBy) {
       if (!entry.waiting) {
-        const action = this.host.actionRequest?.(entry.sessionId)
-        if (action) await this.askAction(entry, action, quote)
-        else await live.send(entry.conversationId, this.say('Ramu is waiting for you in the app to go on.'), quote)
+        await this.askPerson(entry, quoting(channel, entry))
         this.setState(
           PENDING,
           this.pending().map((item) => (item.id === entry.id ? { ...item, waiting: true } : item)),
@@ -1235,44 +1469,64 @@ export class ChannelService {
       return false
     }
     const failed = ['failed', 'interrupted', 'cancelled'].includes(progress.status)
+    if (!entry.askedBy) {
+      const cursor = entry.place && this.cursors()[cursorKey(entry.place)]
+      // A finished turn still to be sent answers it.
+      if (cursor && this.host.turns(entry.sessionId, cursor.seq).length) return false
+      // It ended without finishing a turn, or one already answered the conversation.
+      if (!failed) return true
+    }
+    // Without a finished turn, a conversation's latest text may be a reply already sent.
+    const outcome = entry.askedBy ? progress : { ...progress, reply: null }
+    await this.deliver(channel, entry, { ...outcome, failed }, true, target, now)
+    return true
+  }
+
+  /** Sends one outcome to its conversation; `asked` when a message there is waiting for it. */
+  private async deliver(
+    channel: SavedChannel,
+    entry: Pending,
+    outcome: Outcome,
+    asked: boolean,
+    target: Target,
+    now: number,
+  ): Promise<void> {
+    const live = this.transport(channel.id)
+    const { failed } = outcome
     // A report that needs nothing from the person: the app keeps its card, and the chat app is sent and shown nothing.
-    if (progress.quiet && !failed) return true
-    const introduced = progress.reply ? this.introductions(channel, entry, progress.reply, now) : null
-    const answer = introduced ?? progress.reply
-    const reactions = reactionsIn(channel, entry.conversationId)
-    // Marks go on the person's own message: a reaction answer sits on Ramu's, and a followed thread's comes later.
-    const markable =
-      marksStatus(channel, entry.conversationId) &&
-      entry.messageId &&
-      !entry.deleted &&
-      !entry.byReaction &&
-      !entry.thread
+    if (outcome.quiet && !failed) return
+    const introduced = outcome.reply ? this.introductions(channel, entry, outcome.reply, now) : null
+    const answer = introduced ?? outcome.reply
+    const surfaces = outcome.surfaces ?? []
+    // Nobody is waiting for a "Done.", so a turn that said nothing sends nothing.
+    if (!asked && !failed && !answer && !surfaces.length) return
+    const markable = marks(channel, entry)
     // Like a person: an answer that is only an acknowledgement goes out as that reaction on their message.
     const reaction = ANSWER_REACTIONS[plainEmoji(answer ?? '') as keyof typeof ANSWER_REACTIONS]
     if (
-      reactions === 'person' &&
+      reactionsIn(channel, entry.conversationId) === 'person' &&
       entry.messageId &&
       !entry.deleted &&
       !entry.byReaction &&
-      !entry.thread &&
       !failed &&
       reaction
     ) {
       await live.mark(entry.conversationId, entry.messageId, reaction)
-      return true
+      return
     }
-    const surfaces = progress.surfaces ?? []
+    // A chat app can't read a file on this host: its picture goes as an attachment or not at all.
+    const { text, images } = splitImages(answer ?? '')
     // A card says what the turn did, so a turn that only showed cards needs no "Done." before them.
-    let reply = answer || (failed ? this.say('That did not work this time.') : surfaces.length ? '' : this.say('Done.'))
-    if (entry.thread)
-      reply = [
-        failed
-          ? this.say('“{0}” did not finish.', { 0: entry.thread })
-          : this.say('“{0}” is done.', { 0: entry.thread }),
-        answer ?? '',
-      ]
-        .filter(Boolean)
-        .join('\n\n')
+    let reply =
+      text ||
+      (failed
+        ? this.say('That did not work this time.')
+        : surfaces.length
+          ? ''
+          : // The images go to the owner only; a Can ask sender's agent must not be able to send this host's files out.
+            images.length && !entry.askedBy
+            ? ''
+            : this.say('Done.'))
     const change = entry.askedBy ? OWNER_LINE.exec(reply) : null
     if (change && entry.askedBy) {
       reply = `${reply.replace(OWNER_LINE, '').trim()}\n\n${this.say('I asked the owner about the change.')}`.trim()
@@ -1291,10 +1545,11 @@ export class ChannelService {
     if (fits) this.keepCardChoices(fits.saved)
     const sentId = body
       ? await live.send(entry.conversationId, body, {
-          ...quote,
+          ...quoting(channel, entry),
           ...(fits?.choices.length ? { choices: fits.choices } : {}),
         })
       : undefined
+    if (body) this.sendWorked(target)
     if (markable) await live.mark(entry.conversationId, entry.messageId, failed ? 'failed' : 'done').catch(logFailure)
     if (sentId) {
       this.note({
@@ -1309,23 +1564,51 @@ export class ChannelService {
       })
       if (question && entry.senderId) this.asked(entry, sentId, question, now)
     }
-    if (!fits) {
-      // A turn that only showed cards still notifies once, with the first of them.
-      let notify: 'once' | 'never' = body ? 'never' : 'once'
-      for (const surface of surfaces) {
-        const card = this.writeCards(entry, [surface], now)
-        if (!card.texts.length && !card.choices.length) continue
-        this.keepCardChoices(card.saved)
-        await live.send(entry.conversationId, card.texts[0] || this.say('Choose:'), {
-          ...(entry.chatThread ? { thread: entry.chatThread } : {}),
-          ...(card.choices.length ? { choices: card.choices } : {}),
-          ...loudness(channel, entry.conversationId, notify),
-        })
-        notify = 'never'
+    // The reply has gone: what follows it is not sent again, so a failure here is only shown.
+    try {
+      if (!entry.askedBy) await this.sendImages(channel, entry, images, !body)
+      if (!fits) {
+        // A turn that only showed cards still notifies once, with the first of them.
+        let notify: 'once' | 'never' = body ? 'never' : 'once'
+        for (const surface of surfaces) {
+          const card = this.writeCards(entry, [surface], now)
+          if (!card.texts.length && !card.choices.length) continue
+          this.keepCardChoices(card.saved)
+          await live.send(entry.conversationId, card.texts[0] || this.say('Choose:'), {
+            ...(entry.chatThread ? { thread: entry.chatThread } : {}),
+            ...(card.choices.length ? { choices: card.choices } : {}),
+            ...loudness(channel, entry.conversationId, notify),
+          })
+          notify = 'never'
+        }
       }
+    } catch (error) {
+      logFailure(error)
+      this.sendFailed(target, error)
     }
-    if (!entry.askedBy && !entry.thread) this.followThreads(entry, now)
-    return true
+  }
+
+  private async sendImages(channel: SavedChannel, entry: Pending, images: LocalImage[], alone: boolean) {
+    if (!images.length) return
+    const live = this.transport(channel.id)
+    let notify: 'once' | 'never' = alone ? 'once' : 'never'
+    let missing = 0
+    for (const image of images) {
+      const file = live.sendImage ? await readImage(image.path) : null
+      if (!file) {
+        missing++
+        continue
+      }
+      await live.sendImage!(entry.conversationId, file, {
+        ...(image.alt ? { caption: image.alt } : {}),
+        ...(entry.chatThread ? { thread: entry.chatThread } : {}),
+        ...loudness(channel, entry.conversationId, notify),
+      })
+      notify = 'never'
+    }
+    // A reply that was only pictures none of which can go still says there was something to see.
+    if (alone && missing === images.length)
+      await live.send(entry.conversationId, this.say('Open Ramu to see the image.'), quoting(channel, entry))
   }
 
   /**
@@ -1379,7 +1662,11 @@ export class ChannelService {
    * A thread asking the owner to do something outside the chat (sign in, approve a login): the task, where to do it, and
    * Done or I can't as buttons, or numbered replies where the app has none. The same question waits in Ramu's thread.
    */
-  private async askAction(entry: Pending, action: ChannelActionRequest, quote: OutgoingOptions) {
+  private async askAction(
+    entry: Pick<Pending, 'channelId' | 'conversationId' | 'sessionId'>,
+    action: ChannelActionRequest,
+    quote: OutgoingOptions,
+  ) {
     const live = this.transport(entry.channelId)
     const where =
       action.open.kind === 'url'
@@ -1506,25 +1793,6 @@ ${where}`,
     )
   }
 
-  /** Threads the conversation's thread started for this request: each one's own result is a later reply in the same conversation. */
-  private followThreads(entry: Pending, now: number) {
-    const threads = this.host.startedThreads(entry.sessionId, entry.after)
-    for (const thread of threads)
-      this.track(
-        {
-          channelId: entry.channelId,
-          conversationId: entry.conversationId,
-          messageId: entry.deleted ? '' : entry.messageId,
-          sessionId: thread.sessionId,
-          after: 0,
-          thread: thread.title,
-          ...(entry.senderId ? { senderId: entry.senderId } : {}),
-          ...(entry.chatThread ? { chatThread: entry.chatThread } : {}),
-        },
-        now,
-      )
-  }
-
   /** A change a Can ask sender asked for waits for the owner in Needs you and in their direct messages. */
   private async askOwner(channel: SavedChannel, asker: NonNullable<Pending['askedBy']>, change: string) {
     const request: OwnerRequest = {
@@ -1562,12 +1830,17 @@ ${where}`,
   }
 
   /**
-   * Where the request behind a thread's turn came from: the channel conversation still waiting for its answer, which is
-   * the notice for that turn.
+   * Where the answer to a thread's turn goes: the chat app conversation waiting for it, or whose own thread it is. That
+   * reply is the notice for the turn.
    */
   originOf(sessionId: string): NoticeOrigin | undefined {
     const entry = this.pending().find((item) => item.sessionId === sessionId)
-    return entry ? { channel: entry.channelId, conversation: entry.conversationId } : undefined
+    if (entry) return { channel: entry.channelId, conversation: entry.conversationId }
+    // A conversation's own thread answers there whatever woke it.
+    const place = this.host.conversationThreads().find((thread) => thread.sessionId === sessionId)?.place
+    return place && this.saved().some((channel) => channel.id === place.channelId)
+      ? { channel: place.channelId, conversation: place.conversationId }
+      : undefined
   }
 
   /**
@@ -1807,6 +2080,37 @@ const saidKey = (channelId: string, conversationId: string, messageId: string) =
 function plainEmoji(text: string): string {
   return text.trim().replace(/\u{FE0F}|[\u{1F3FB}-\u{1F3FF}]/gu, '')
 }
+
+/** A reply quotes its message, goes to its thread and may notify once: a question and a turn's result are what may. */
+function quoting(channel: SavedChannel, entry: Pending): OutgoingOptions {
+  return {
+    ...(entry.messageId && !entry.deleted ? { replyTo: entry.messageId } : {}),
+    ...(entry.chatThread ? { thread: entry.chatThread } : {}),
+    ...loudness(channel, entry.conversationId, 'once'),
+  }
+}
+
+/** Marks go on the person's own message; a reaction answer sits on Ramu's. */
+function marks(channel: SavedChannel, entry: Pending): boolean {
+  return marksStatus(channel, entry.conversationId) && !!entry.messageId && !entry.deleted && !entry.byReaction
+}
+
+/** Whether a finished turn read the message an entry waits on. */
+function covers(entry: Pending, turn: FinishedTurn): boolean {
+  if (turn.seq <= entry.after) return false
+  return (
+    !!entry.started ||
+    turn.messages.some(
+      (message) =>
+        message.seq > entry.after &&
+        (entry.detail ? message.details.includes(entry.detail) : message.from !== 'thread-report'),
+    )
+  )
+}
+
+const cursorKey = (place: ConversationPlace) => `${place.channelId}:${place.conversationId}:${place.thread}`
+
+const failureId = (target: Target) => `channel-send:${target.channelId}:${target.conversationId}`
 
 /** The question an answer ends with, when its last line asks one. */
 function lastQuestion(reply: string): string | null {

@@ -9724,8 +9724,9 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Tulis kepada saya seperti di Ramu. Perintah:\n/clear — mulai ulang percakapan ini; yang sebelumnya disimpan di Ramu pada Diarsipkan\nberhenti — hentikan yang sedang berjalan di sini\n/help — daftar ini',
   'A reaction does not answer this one. Reply in words, or decide in the app.':
     'Reaksi tidak menjawab yang ini. Balas dengan kata-kata, atau putuskan di aplikasi.',
-  '“{0}” is done.': '“{0}” selesai.',
-  '“{0}” did not finish.': '“{0}” tidak selesai.',
+  'A reply did not reach {0}': 'Balasan tidak sampai ke {0}',
+  '{0} Open this thread to read it.': '{0} Buka thread ini untuk membacanya.',
+  'Open Ramu to see the image.': 'Buka Ramu untuk melihat gambarnya.',
   'Two parts conflict in {0}': 'Dua bagian bentrok di {0}',
   'Rebase on the other': 'Rebase ke yang lain',
   'Keep both as separate pull requests': 'Simpan keduanya sebagai pull request terpisah',

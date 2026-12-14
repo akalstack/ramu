@@ -113,6 +113,18 @@ export function isInAppChat(db: Db, taskId: string): boolean {
   return !!row && (JSON.parse(row.value) as ConversationPlace).channelId === IN_APP_CHAT_ID
 }
 
+/** Every chat app conversation's own thread that is not archived, with where its conversation is. */
+export function openConversationThreads(db: Db): { taskId: string; place: ConversationPlace }[] {
+  const rows = db
+    .prepare(
+      `SELECT t.id, a.value FROM app_state a JOIN tasks t ON t.id = substr(a.key, length('channel-conversation-thread:') + 1)
+       WHERE a.key LIKE 'channel-conversation-thread:%' AND json_extract(a.value, '$.channelId') != ?
+         AND t.status != 'archived'`,
+    )
+    .all(IN_APP_CHAT_ID) as { id: string; value: string }[]
+  return rows.map((row) => ({ taskId: row.id, place: JSON.parse(row.value) as ConversationPlace }))
+}
+
 /** The person's chats inside the app that are not archived, most recently active first. */
 export function openInAppChats(db: Db): string[] {
   const rows = db
