@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
+import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, rmdir, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { promisify } from 'node:util'
+import { stopProcess } from '../ramuDaemons'
 import { git, unsavedCommits, worktreePaths, worktreeRemove } from './git'
 
 // `git worktree remove` deletes the checkout in place, which takes minutes for a large one. A restart in the middle
@@ -71,6 +74,26 @@ async function removeEmptyParents(root: string, path: string) {
       return
 }
 
+const run = promisify(execFile)
+const STOP_WAIT_MS = 1500
+
+/**
+ * Stops programs kept inside a removed checkout whose starter has exited, such as a test service an interrupted run
+ * left there. One still run by something is left alone. macOS and Linux.
+ */
+async function stopOrphansIn(path: string) {
+  if (process.platform === 'win32') return
+  const { stdout } = await run('ps', ['-axww', '-o', 'pid=,ppid=,command='], { maxBuffer: 16_000_000 }).catch(() => ({
+    stdout: '',
+  }))
+  const orphans = stdout.split('\n').flatMap((line) => {
+    const match = /^\s*(\d+)\s+1\s+(.*)$/.exec(line)
+    const pid = Number(match?.[1])
+    return match?.[2]!.startsWith(`${path}${sep}`) && pid !== process.pid ? [pid] : []
+  })
+  await Promise.all(orphans.map((pid) => stopProcess(pid, STOP_WAIT_MS).catch(() => {})))
+}
+
 /**
  * Removes a worktree and keeps its branch. It refuses a checkout with changes unless `discardChanges` says to lose them,
  * and a locked one always. Safe to repeat: a worktree already gone is only unregistered. Returns once the checkout is
@@ -110,6 +133,7 @@ export async function removeWorktree(
       await rename(aside, place.path)
       throw error
     }
+    await stopOrphansIn(place.path)
     deleteLater(aside)
   } finally {
     busy.delete(aside)

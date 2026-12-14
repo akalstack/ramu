@@ -7,6 +7,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs'
@@ -92,6 +93,20 @@ describe('removing a worktree', () => {
     await removeWorktree(repo, path, { roots: [root], discardChanges: true })
     expect(existsSync(path)).toBe(false)
     expect(listed()).toBe(0)
+  })
+
+  it.skipIf(process.platform !== 'darwin')('stops an orphaned program kept in the removed worktree', async () => {
+    const path = worktree('served')
+    mkdirSync(join(path, 'cache'))
+    symlinkSync('/bin/sleep', join(path, 'cache', 'sleep'))
+    // The shell exits at once, so the program is left without its starter.
+    const pid = Number(
+      execFileSync('/bin/sh', ['-c', '"$0" 60 >/dev/null 2>&1 & echo $!', join(path, 'cache', 'sleep')], {
+        encoding: 'utf8',
+      }),
+    )
+    await removeWorktree(repo, path, { roots: [root] })
+    expect(() => process.kill(pid, 0)).toThrow()
   })
 
   it('finishes a removal stopped after the move, before or after Git was told', async () => {
