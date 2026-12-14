@@ -999,6 +999,9 @@ export interface RamuMethods extends ArtifactMethods {
   /** One side of a changed 3D model in the host's model viewer, or null when the run kept no copy of it. */
   'reviews.modelViewer'(id: string, fileId: string, side: 'old' | 'new', labels: ModelViewerLabels): string | null
   'reviews.locate'(id: string, fileId: string, path: string): void
+  /** The files ticked Viewed in one review (see `review/viewed.ts`), the same for every device of this host. */
+  'reviews.viewed'(list: string): string[]
+  'reviews.setViewed'(list: string, marks: string[], viewed: boolean): void
   'reviews.comment'(
     id: string,
     comment: Pick<ReviewComment, 'fileId' | 'side' | 'line' | 'endLine' | 'text' | 'scope'>,
@@ -2671,6 +2674,8 @@ export type PushEvents = {
   /** An artifact was installed as an app on this desktop, or removed. */
   'artifact-apps:changed': Record<string, never>
   'background:changed': Record<string, never>
+  /** A review's Viewed ticks changed, from any device. */
+  'reviews:viewed': { id: string }
   /**
    * Projects, repositories, chats or sessions were created, renamed, moved or removed (by any client). `scope: 'threads'`
    * says only threads' own fields changed (done, pinned, archived, renamed), so re-reading the thread list is enough.

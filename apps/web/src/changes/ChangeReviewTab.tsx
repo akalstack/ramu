@@ -24,9 +24,10 @@ import { useReviewBranches } from './useReviewBranches'
 import { useReviewLayout } from './useReviewLayout'
 import { nextUnviewed } from '@ramu/shared/review/nextUnviewed'
 import { useViewedFiles } from './useViewedFiles'
+import { changeViewed, changeViewedKey } from '@ramu/shared/review/viewed'
 import { TEXT_BUTTON_CLASS } from './styles'
 import { useHost } from '../workspace/HostProvider'
-import { useDiffSteps } from '../git/diffSteps'
+import { fileInView, useDiffSteps, useDiffViewed } from '../git/diffSteps'
 import { scrollMotion } from '../workspace/panelMotion'
 
 export function ChangeReviewTab({
@@ -42,7 +43,7 @@ export function ChangeReviewTab({
   const { invoke } = useHost()
   const { on } = useHostRuntime()
   const id = view.reviewId
-  const { viewedFiles, markViewed } = useViewedFiles(id)
+  const { viewedMarks, markViewed } = useViewedFiles(id)
   const [review, setReview] = useState<ChangeReview | null>(null)
   const [activeFileId, setActiveFileId] = useState<string | null>(null),
     [showAll, setShowAll] = useState(false)
@@ -137,6 +138,10 @@ export function ChangeReviewTab({
   const revisions = reviews.filter((r) => r.taskId === review?.taskId)
   const reviewFiles = review?.files
   const files = useMemo(() => reviewFiles ?? [], [reviewFiles])
+  const viewedFiles = useMemo(
+    () => new Set(files.filter((file) => changeViewed(viewedMarks, file)).map((file) => file.id)),
+    [files, viewedMarks],
+  )
   const changedLines = useMemo(
     () => files.reduce((sum, file) => sum + (file.addedLines ?? 0) + (file.removedLines ?? 0), 0),
     [files],
@@ -188,19 +193,16 @@ export function ChangeReviewTab({
   }, [])
   // The shortcut steps through the file holding focus, else the one at the top of the view; past its last change it
   // goes on to the next file, as the file's own buttons do.
-  useDiffSteps(page, (direction) => {
+  // The card holding focus, else the one at the top of the view: what the step and Viewed shortcuts act on.
+  const currentCard = () => {
     const scroller = root.current
-    if (!scroller) return
-    const focused = document.activeElement?.closest<HTMLElement>('[data-file-id]')
-    const top = scroller.getBoundingClientRect().top
-    const card =
-      focused && scroller.contains(focused)
-        ? focused
-        : [...scroller.querySelectorAll<HTMLElement>('[data-file-id]')].find(
-            (node) => node.getBoundingClientRect().bottom > top + 80,
-          )
+    // Past 80px of a card it is the one being read, not the one scrolled away.
+    return scroller ? fileInView(scroller, '[data-file-id]', scroller.getBoundingClientRect().top + 40) : null
+  }
+  useDiffSteps(page, (direction) => {
+    const card = currentCard()
     const fileId = card?.dataset.fileId
-    if (!fileId) return
+    if (!card || !fileId) return
     // Binary and rendered files have no text diff to step through.
     const event = card.querySelector('.review-diff') ? 'ramu:review-nav' : 'ramu:review-nav-file'
     window.dispatchEvent(new CustomEvent(event, { detail: { fileId, direction } }))
@@ -216,7 +218,9 @@ export function ChangeReviewTab({
         ?.scrollIntoView({ block: 'start', behavior: scrollMotion() })
   }
   const setViewed = (fileId: string, viewed: boolean) => {
-    markViewed(fileId, viewed)
+    const file = files.find((each) => each.id === fileId)
+    if (!file) return
+    markViewed(changeViewedKey(file), viewed)
     const next = viewed ? nextUnviewed(files, viewedFiles, fileId) : null
     if (!next) return
     if (oneAtATime) return pickFile(next)
@@ -227,6 +231,10 @@ export function ChangeReviewTab({
       root.current?.querySelector<HTMLElement>(`[data-file-id="${next}"]`)?.scrollIntoView({ block: 'start' }),
     )
   }
+  useDiffViewed(page, () => {
+    const fileId = currentCard()?.dataset.fileId
+    if (fileId) setViewed(fileId, !viewedFiles.has(fileId))
+  })
   const openChat = () => {
     if (review?.sessionId) {
       ws.openTask(review.taskId)

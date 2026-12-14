@@ -8,7 +8,7 @@ import { t, useLanguage } from '../i18n'
 import { useWorkspace } from '../workspace/workspace'
 import { useReviewDraft } from '../git/reviewDrafts'
 import { ReviewDiff, type InlineReviewBlock } from '../git/ReviewDiff'
-import { DIFF_STEP_KEYS } from '../git/diffSteps'
+import { DIFF_STEP_KEYS, VIEWED_KEYS } from '../git/diffSteps'
 import { formatKeys } from '../commands'
 import { LineStats } from '../git/LineStats'
 import { commentLabel } from '../git/ReviewChip'
@@ -58,6 +58,13 @@ export function ReviewFileCard({
   const [draft, setDraft] = useReviewDraft(`${review.id}:${file.id}:text`, ''),
     [editing, setEditing] = useReviewDraft<string | null>(`${review.id}:${file.id}:editing`, null)
   const draftRef = useRef<HTMLTextAreaElement>(null)
+  // A tick made elsewhere (the shortcut, another device, the host's answer) folds the card, and unticking opens it.
+  const wasViewed = useRef(viewed)
+  useEffect(() => {
+    if (wasViewed.current === viewed) return
+    wasViewed.current = viewed
+    setCollapsed(viewed && !draft.trim())
+  }, [viewed, draft])
   // Pictures, prose, tables, notebooks and models open drawn, as GitHub's rich diffs do; when the file is also text
   // (an SVG, Markdown, CSV, a notebook) its source diff is one switch away.
   const rich = reviewRichKind(file.path)
@@ -277,8 +284,10 @@ export function ReviewFileCard({
         <label className="review-viewed [&_[data-slot='checkbox']]:cursor-pointer ml-0.5 inline-flex h-6 items-center gap-1.5 px-2 [border-left:1px_solid_var(--line)] whitespace-nowrap text-muted-foreground cursor-pointer text-caption">
           <Checkbox
             checked={viewed}
+            title={`${t('Mark as viewed and go to the next file')} (${formatKeys(VIEWED_KEYS)})`}
             aria-labelledby={`review-viewed-${review.id}-${file.id}`}
             onCheckedChange={(checked) => {
+              wasViewed.current = checked
               onViewed(checked)
               setCollapsed(checked && !showComposer)
             }}

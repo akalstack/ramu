@@ -27,6 +27,7 @@ export const commentLines = (
   startLine !== undefined && startLine !== line
     ? say('Lines {0}', { 0: `${startLine}–${line}` })
     : say('Line {0}', { 0: line })
+import { ReviewComposer } from './ReviewFiles'
 
 /** The services' longest comment, which the host also enforces. */
 const MAX_COMMENT = 20_000
@@ -57,8 +58,7 @@ function CommentInput({
  * Writes one line comment for the review; it waits as pending until Finish review sends them together. With `initial`
  * it edits a pending comment, and `onRemove` takes it out of the review.
  */
-export function LineCommentSheet({
-  path,
+export function LineCommentComposer({
   line,
   startLine,
   initial,
@@ -66,7 +66,6 @@ export function LineCommentSheet({
   onRemove,
   onClose,
 }: {
-  path: string
   line: number
   startLine?: number
   initial?: string
@@ -77,37 +76,27 @@ export function LineCommentSheet({
   const say = useSay()
   const [body, setBody] = useState(initial ?? '')
   return (
-    <Sheet
-      open
-      onClose={onClose}
+    <ReviewComposer
       title={initial === undefined ? commentLines(say, { line, startLine }) : say('Edit comment')}
-    >
-      <View style={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.m }}>
-        <T size={font.caption} tone="text2" mono numberOfLines={2}>
-          {path}
-        </T>
-        <CommentInput value={body} onChange={setBody} placeholder={say('Leave a comment')} />
-        <Button
-          title={say(initial === undefined ? 'Add to review' : 'Save')}
-          disabled={!body.trim()}
-          onPress={() => {
-            onAdd(body.trim())
-            onClose()
-          }}
-        />
-        {onRemove ? (
-          <Button
-            kind="ghost"
-            icon={Trash2}
-            title={say('Remove comment')}
-            onPress={() => {
+      value={body}
+      onChange={setBody}
+      maxLength={MAX_COMMENT}
+      placeholder={say('Leave a comment')}
+      submit={say(initial === undefined ? 'Add to review' : 'Save')}
+      onSubmit={() => {
+        onAdd(body.trim())
+        onClose()
+      }}
+      onCancel={onClose}
+      onRemove={
+        onRemove
+          ? () => {
               onRemove()
               onClose()
-            }}
-          />
-        ) : null}
-      </View>
-    </Sheet>
+            }
+          : undefined
+      }
+    />
   )
 }
 

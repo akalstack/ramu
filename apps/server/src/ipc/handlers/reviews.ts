@@ -13,6 +13,8 @@ const commentInput = z.object({
   endLine: z.number().int().positive(),
   text: z.string().trim().min(1).max(10000),
 })
+/** A review's id, or `pull-request:<url>`, `commit:<oid>`, `compare:<repo>`. */
+const viewedList = z.string().min(1).max(2100)
 const commentText = z.string().trim().min(1).max(10000)
 const idList = z.array(id).min(1).max(100)
 const withoutContent = <F extends { oldContent: string; newContent: string }>(file: F): F => ({
@@ -54,6 +56,14 @@ export const registerReviewHandlers: RegisterHandlers = (ctx) => {
             ? { elsewhere: r.elsewhere.map((group) => ({ ...group, files: group.files.map(withoutContent) })) }
             : {}),
         })),
+    },
+    'reviews.viewed': { args: z.tuple([viewedList]), run: (list: string) => reviews.viewed(list) },
+    'reviews.setViewed': {
+      args: z.tuple([viewedList, z.array(z.string().min(1).max(5000)).min(1).max(1000), z.boolean()]),
+      run: (list: string, marks: string[], viewed: boolean) => {
+        reviews.setViewed(list, marks, viewed)
+        ctx.host.send('reviews:viewed', { id: list })
+      },
     },
     'reviews.get': { args: z.tuple([id]), run: (reviewId: string) => reviews.details(reviewId) },
     'reviews.branches': { args: z.tuple([id]), run: (reviewId: string) => reviews.branches(reviewId) },

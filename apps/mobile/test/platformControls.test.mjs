@@ -15839,8 +15839,10 @@ test('phone pull request screen exposes a one-tap Finish review shortcut from Ov
     },
     '../../../components/PullRequestReview': {
       FinishReviewSheet: 'FinishReviewSheet',
-      LineCommentSheet: 'LineCommentSheet',
+      LineCommentComposer: 'LineCommentComposer',
     },
+    '../../../runtime/viewedFiles': { useViewedFiles: () => ({ viewedMarks: new Set(), markViewed: () => {} }) },
+    '@ramu/shared/review/viewed': { viewedKey: (file) => file.path },
   }).default
   const render = () => hooks.render(() => PullRequestScreen())
   const bar = () => find(render(), 'PullRequestActionBar')
