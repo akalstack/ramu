@@ -26,6 +26,7 @@ export function WorkingLine({
   starting,
   inline,
   timed = true,
+  callShown,
   onPress,
 }: {
   chat: Chat
@@ -35,6 +36,8 @@ export function WorkingLine({
   inline?: boolean
   /** Inline only: the line counts the turn's time. Off while the turn's own top already counts it. */
   timed?: boolean
+  /** Inline only: tool calls are hidden, so the line says the latest one. */
+  callShown?: boolean
   onPress?(): void
 }) {
   // The language and whether the host is reachable, not the whole store: a keystroke or another thread leaves it alone.
@@ -44,9 +47,11 @@ export function WorkingLine({
   const online = useStoreValue((store) => store.isOnline(chat.computerId))
   const running = chat.status === 'running' && online
   const since = chat.turnStartedAt ?? null
+  const call =
+    callShown && running && !chat.compacting && (chat.activityLabel ?? 'Working') === 'Working' ? chat.call : null
   // Inline, the line says the time only while it counts and no step names what the agent does; otherwise a tick a
   // second would draw the same words again.
-  const counts = !inline || (timed && !chat.compacting && (chat.activityLabel ?? 'Working') === 'Working')
+  const counts = !inline || (timed && !call && !chat.compacting && (chat.activityLabel ?? 'Working') === 'Working')
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     if (!running || !since || !counts) return
@@ -101,20 +106,24 @@ export function WorkingLine({
         style={{ height: WORKING_LINE_HEIGHT, justifyContent: 'center' }}
       >
         <Shimmer size={font.control}>
-          {counts && running && since
-            ? workingHeadline((text, values) => translate(language, text, values), {
-                elapsed: elapsedText(now - since),
-                goal: chat.goal?.status === 'active',
-              })
-            : t(
-                working
-                  ? chat.compacting
-                    ? 'Compacting context…'
-                    : chat.step?.label === 'Thinking'
-                      ? 'Thinking'
-                      : (chat.activityLabel ?? 'Working')
-                  : 'Sending…',
-              )}
+          {call
+            ? 'words' in call
+              ? call.words
+              : t(call.label)
+            : counts && running && since
+              ? workingHeadline((text, values) => translate(language, text, values), {
+                  elapsed: elapsedText(now - since),
+                  goal: chat.goal?.status === 'active',
+                })
+              : t(
+                  working
+                    ? chat.compacting
+                      ? 'Compacting context…'
+                      : chat.step?.label === 'Thinking'
+                        ? 'Thinking'
+                        : (chat.activityLabel ?? 'Working')
+                    : 'Sending…',
+                )}
         </Shimmer>
       </View>
     )

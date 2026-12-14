@@ -61,7 +61,6 @@ import { rowsShowRun } from '../../../runtime/turns'
 import { threadRows } from '../../../runtime/threadRows'
 import { TOOL_CALLS_KEY } from '../../../runtime/toolCallRows'
 import { TOOL_CALLS_HIDDEN, toolCallDisplayOf } from '@ramu/shared/chat/toolCallDisplay'
-import { allRamuMessagesShown, RAMU_MESSAGES_KEY, RAMU_MESSAGES_SHOWN } from '@ramu/shared/chat/ramuMessages'
 import { limitPlaceholderKey, limitTrayModel, limitWaitOf } from '../../../runtime/limitTray'
 import { fill, useT, useSay } from '../../../i18n'
 import { McpStatusSheet } from '../../../components/McpStatusSheet'
@@ -852,7 +851,6 @@ function ChatView({
   const rowsRunning = rowsShowRun(chat?.items ?? [], chat?.status === 'running', nextSent)
   // Hidden, the rows are only the conversation, so Find searches what is shown and the status line at the end counts.
   const toolCalls = useStoreValue((store) => toolCallDisplayOf(store.drafts[TOOL_CALLS_KEY]))
-  const ramuMessages = useStoreValue((store) => allRamuMessagesShown(store.drafts[RAMU_MESSAGES_KEY]))
   // The same function while the language stays, so turns that did not change keep the rows they folded to.
   const foldSay = useCallback(
     (text: string, values?: TranslationValues) => translate(shown.language, text, values),
@@ -1243,7 +1241,7 @@ function ChatView({
   const turnCounts = rows.some((row) => row.kind === 'summary' && !!row.running)
   // The newest row says what the agent is doing and keeps a line of its own for it (a live tool group, or a thought), so
   // the end of the chat needs no status line too: both left two empty lines under a running step.
-  const lastShowsWork = endLine(rowsRunning, rows.at(-1)?.kind) === 'quiet'
+  const lastShowsWork = toolCalls === 'shown' && endLine(rowsRunning, rows.at(-1)?.kind) === 'quiet'
   // Stopped by you or failed since the last message: the empty send button becomes Continue.
   const lastUser = chat.items.findLastIndex((item) => item.kind === 'user')
   const stopped =
@@ -1335,8 +1333,9 @@ function ChatView({
   // for the message once that is here, as the turn's own row will; before, it says only Thinking, so the count does not
   // jump back. The
   // line under it then only says what the agent does, as it will once the turn is in.
+  // With tool calls hidden no turn has a row at its top, so none is drawn to go again at the first report.
   const turnStart: { since?: number } | undefined =
-    turnCounts || lastShowsWork
+    toolCalls === 'hidden' || turnCounts || lastShowsWork
       ? undefined
       : going.length
         ? {}
@@ -1639,14 +1638,6 @@ function ChatView({
       symbol: toolCalls === 'shown' ? ('eye.slash' as const) : ('eye' as const),
       group: 'workspace' as const,
       onPress: () => store.setDraft(TOOL_CALLS_KEY, toolCalls === 'shown' ? TOOL_CALLS_HIDDEN : ''),
-    },
-    // Ramu's messages to the agent are written for it; the ones whose news shows elsewhere stay out unless asked.
-    {
-      icon: ramuMessages ? EyeOff : Eye,
-      label: tr(ramuMessages ? 'Hide Ramu’s messages' : 'Show Ramu’s messages'),
-      symbol: ramuMessages ? ('eye.slash' as const) : ('eye' as const),
-      group: 'workspace' as const,
-      onPress: () => store.setDraft(RAMU_MESSAGES_KEY, ramuMessages ? '' : RAMU_MESSAGES_SHOWN),
     },
     {
       icon: Folder,
@@ -2228,6 +2219,7 @@ function ChatView({
                             <WorkingLine
                               inline
                               timed={!turnCounts && !turnStart}
+                              callShown={toolCalls === 'hidden'}
                               chat={chat}
                               // Only a message going out now: one in doubt or waiting for a host says so on its own row.
                               sending={going.length > 0}

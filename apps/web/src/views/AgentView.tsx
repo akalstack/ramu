@@ -39,7 +39,7 @@ import type { FileContext } from '@ramu/shared/types'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useHandler, useSameFields } from '../lib/steadyProps'
 import type { Attachment, AgentEvent } from '@ramu/shared/types'
-import { agentActivityLabel, isTurnThinking, turnStartedAt } from '@ramu/shared/chat/agentActivity'
+import { agentActivityLabel, isTurnThinking, latestCall, turnStartedAt } from '@ramu/shared/chat/agentActivity'
 import { turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { GoalLimitNote } from '../chat/GoalBar'
 import { useReviewChanges, useReviewShortcut } from './agent/reviewChanges'
@@ -1292,21 +1292,27 @@ export const AgentView = memo(function AgentView({
     const liveWorking = !turnHold && !compacting && !openingShown && (activityLabel === 'Working' || waitingStatus)
     const statusWaiting = lastTurn?.ended || waitingStatus ? waitingOn : undefined
     const statusThinking = thinking && !lastTurn?.ended && !waitingStatus
-    const liveLabel = liveWorking
-      ? workingHeadline(translate, {
-          goal: liveGoal?.status === 'active',
-          starting: session?.state === 'starting',
-          thinking: statusThinking,
-          waitingOn: statusWaiting,
-        })
-      : (statusLabel ?? '')
+    // With tool calls hidden this line is where the latest call shows: in place, until the next one or the turn's end.
+    const call = toolCalls === 'hidden' && liveWorking && !waitingStatus ? latestCall(events) : null
+    const liveLabel = call
+      ? 'words' in call
+        ? call.words
+        : translate(call.label)
+      : liveWorking
+        ? workingHeadline(translate, {
+            goal: liveGoal?.status === 'active',
+            starting: session?.state === 'starting',
+            thinking: statusThinking,
+            waitingOn: statusWaiting,
+          })
+        : (statusLabel ?? '')
     return () => (
       <ChatStatus
         label={liveLabel}
         compacting={compacting}
         // A running turn counts at its own top; this line then only names the phase. With tool calls hidden (or when
         // no top summary counts) this line counts instead.
-        since={liveWorking && !topCounts ? liveTurnStart : null}
+        since={liveWorking && !topCounts && !call ? liveTurnStart : null}
         goal={liveGoal?.status === 'active'}
         // The starting thread's view drew this line already; it stays rather than fading in again.
         enter={!openingShown}

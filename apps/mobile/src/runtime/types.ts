@@ -413,6 +413,8 @@ export interface Chat extends Task {
   step?: import('@ramu/shared/chat/agentActivity').AgentStep | null
   /** The running turn's latest actions, for the working sheet. */
   steps?: import('@ramu/shared/chat/agentActivity').TurnStep[]
+  /** The running turn's newest call in plain words, for the status line while tool calls are hidden. */
+  call?: import('@ramu/shared/chat/agentActivity').LatestCall | null
   taskId: string
   sessionId: string | null
   computerId: string

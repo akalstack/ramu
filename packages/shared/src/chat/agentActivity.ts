@@ -1,8 +1,9 @@
 import { KIND_VERB, toolKind } from '@ramu/shared/chat/agentTools'
+import { cleanTitle } from '@ramu/shared/chat/toolSummary'
 import { describeRamuTool, ramuTool } from '@ramu/shared/chat/ramuTools'
 import { toolVerb } from '@ramu/shared/chat/toolStatus'
 import { remoteWait, type RemoteKind } from '@ramu/shared/heavyCommands'
-import type { AgentEvent, AgentSessionState } from '../types'
+import type { AgentEvent, AgentSessionState, AgentToolKind } from '../types'
 import { automaticMessage, resumedTurns, TURN_OUTPUT_KINDS } from '@ramu/shared/chat/turnResult'
 
 export { TURN_OUTPUT_KINDS }
@@ -301,4 +302,74 @@ export function isTurnThinking(events: readonly AgentEvent[]): boolean {
     }
   }
   return !sawOutput
+}
+
+/** What the one live line says about a call while tool calls are hidden. */
+export type LatestCall =
+  /** The agent's or provider's own words for the call, shown as they are. */
+  | { words: string }
+  /** Ramu's own label, to translate. */
+  | { label: string }
+
+const UNDESCRIBED: Record<AgentToolKind, string> = {
+  read: 'Reading a file',
+  edit: 'Editing a file',
+  delete: 'Deleting a file',
+  move: 'Moving a file',
+  search: 'Searching',
+  execute: 'Running a command',
+  fetch: 'Reading a web page',
+  think: 'Using a tool',
+  switch_mode: 'Using a tool',
+  other: 'Using a tool',
+}
+
+/** The input values a title must not repeat: what the call was given is never shown on the line. */
+const GIVEN_KEYS = ['command', 'file_path', 'path', 'query', 'pattern', 'url', 'prompt']
+
+function inputFields(input: string | undefined): Record<string, unknown> {
+  if (!input?.startsWith('{')) return {}
+  try {
+    return JSON.parse(input) as Record<string, unknown>
+  } catch {
+    return {}
+  }
+}
+
+function callWords(event: Extract<AgentEvent, { kind: 'tool-use' }>): LatestCall {
+  const call = ramuTool(event)
+  if (call) return { label: describeRamuTool(call).running }
+  const kind = toolKind(event)
+  const input = inputFields(event.input)
+  const described = typeof input.description === 'string' ? input.description.trim() : ''
+  // Only a command's or a helper's `description` is about the call; elsewhere it is something the tool was given.
+  if (kind === 'execute' || /^(?:agent|task)$/i.test(event.name)) {
+    const words = cleanTitle(described, event.name)
+    if (words) return { words }
+  }
+  const title = event.title?.trim() ?? ''
+  const given = [
+    event.summary,
+    ...GIVEN_KEYS.map((key) => input[key]),
+    ...(event.locations ?? []).map((location) => location.path.split(/[\\/]/).at(-1)),
+  ].filter((value): value is string => typeof value === 'string' && value.trim().length > 2)
+  // Some providers title a call with the command or the path itself.
+  const raw =
+    title === described || /^[`$]/.test(title) || given.some((value) => title.includes(value) || value.includes(title))
+  const words = raw ? undefined : cleanTitle(title, event.name)
+  return words ? { words } : { label: UNDESCRIBED[kind] }
+}
+
+/**
+ * The newest call of the turn at work, in plain words: it stays until the next call starts. Null before the turn's
+ * first call, and once the turn has a result.
+ */
+export function latestCall(events: readonly AgentEvent[]): LatestCall | null {
+  for (let index = events.length - 1; index >= 0; index--) {
+    const event = events[index]!
+    if (event.agentId) continue
+    if (event.kind === 'tool-use') return callWords(event)
+    if (event.kind === 'result' || (event.kind === 'user' && !event.steered)) break
+  }
+  return null
 }
