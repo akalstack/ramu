@@ -175,7 +175,16 @@ export interface RoutineInput {
   /** A wait's deadline, an ISO time with an offset; a span such as "in 3 days" is read into one when it is saved. */
   by?: string
 }
+/** The chat or thread a routine sends into, as its host reads it now. */
+export interface RoutineDestination {
+  kind: 'chat' | 'thread'
+  /** Null once it is deleted and the host no longer remembers it. */
+  title: string | null
+  state: 'open' | 'done' | 'archived' | 'deleted'
+}
 export interface Routine extends RoutineInput {
+  /** Set by the host on a routine with a `targetTaskId`; never stored. */
+  destination?: RoutineDestination
   id: string
   state: 'active' | 'paused' | 'completed'
   nextRunAt: number | null

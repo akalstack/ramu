@@ -11,6 +11,7 @@ import { asTiming, untimedRule } from '@ramu/shared/routineTriggers'
 import { CHECK_HOST_NAMES, MAX_CHECK_TARGETS } from '@ramu/shared/checkTriggers'
 import { waitDay, waitDeadline, waitDeadlineProblem, waitLabel } from '@ramu/shared/routineWaits'
 import { markReadOnly } from '../agent/readOnlyThreads'
+import { isConversationThread } from '../workspace/channelThreads'
 import { chooseThread } from '@ramu/shared/threadReuse'
 import { threadCandidate } from './threadCandidate'
 import { z } from 'zod'
@@ -32,6 +33,7 @@ import {
   type ForgeService,
   type ForgeEvent,
   type Routine,
+  type RoutineDestination,
   type RoutineInput,
   type ChatTarget,
   CHANNEL_KINDS,
@@ -611,6 +613,11 @@ export class RoutineService {
   /** The host's addresses a sender could reach, set by the server once its routes are known. */
   webhookBases: () => { url: string; via: string }[] = () => []
   private ticking = false
+  private destinations: string | null = null
+  /** A routine paused because its chat or thread is gone; the host tells the person. */
+  targetLost: (routine: Routine) => void = () => {}
+  /** Opens a thread marked done again, so a scheduled message starts a turn there instead of waiting unseen. */
+  reopen: (taskId: string) => void = (taskId) => void this.workspace.setDone(taskId, false)
   private stopping = false
   /** Checks running now, by run; a check cut off by a stop runs again after the restart. */
   private readonly checking = new Map<string, AbortController>()
@@ -940,17 +947,78 @@ export class RoutineService {
 
   list(): Routine[] {
     return (this.db.prepare('SELECT * FROM routines ORDER BY created_at DESC').all() as unknown as RoutineRow[]).map(
-      mapRoutine,
+      (row) => this.described(mapRoutine(row)),
     )
   }
   find(id: string): Routine | null {
     const row = this.db.prepare('SELECT * FROM routines WHERE id = ?').get(id) as unknown as RoutineRow | undefined
-    return row ? mapRoutine(row) : null
+    return row ? this.described(mapRoutine(row)) : null
+  }
+  private described(routine: Routine): Routine {
+    return routine.targetTaskId ? { ...routine, destination: this.destination(routine.targetTaskId) } : routine
+  }
+  private destination(taskId: string): RoutineDestination {
+    const chat = isConversationThread(this.db, taskId)
+    try {
+      const task = this.workspace.getTask(taskId)
+      return {
+        kind: chat ? 'chat' : 'thread',
+        title: task.title,
+        state: task.status === 'archived' ? 'archived' : task.doneAt ? 'done' : 'open',
+      }
+    } catch {
+      const gone = this.db.prepare('SELECT title FROM deleted_threads WHERE task_id=?').get(taskId) as
+        { title: string } | undefined
+      return { kind: 'thread', title: gone?.title ?? null, state: 'deleted' }
+    }
+  }
+  /** Tells clients when a destination was renamed, finished, archived or deleted, which no routine change says. */
+  private watchDestinations(routines: Routine[]): void {
+    const now = JSON.stringify(routines.flatMap((s) => (s.destination ? [[s.id, s.destination]] : [])))
+    const changed = this.destinations !== null && this.destinations !== now
+    this.destinations = now
+    if (changed) this.changed()
+  }
+  /**
+   * A routine whose chat or thread was put away or deleted cannot reach the person there, so it stops and says why
+   * instead of retrying. A wait has nothing left to do, so it ends in **Needs you**.
+   */
+  private stopAtLostTarget(s: Routine, run: RoutineRun): boolean {
+    const lost = s.destination
+    if (!lost || (lost.state !== 'archived' && lost.state !== 'deleted')) return false
+    const what = lost.kind === 'chat' ? 'chat' : 'thread'
+    const named = lost.title ? ` “${clipText(lost.title, 80)}”` : ''
+    const reason =
+      lost.state === 'archived'
+        ? `Its ${what}${named} is archived. Unarchive it, or edit the routine to choose another place.`
+        : `The chat or thread it sends into${named} was deleted. Edit the routine to choose another place.`
+    this.setRun(run.id, 'failed', reason)
+    if (s.once) {
+      if (!this.workspace.getAppState<RunPrompt | null>(promptKey(run.id), null)?.wait?.day)
+        try {
+          this.waitEnded(s, { day: null })
+        } catch {}
+      this.delete(s.id)
+    } else {
+      this.pause(s.id, true)
+      this.patchData(s.id, { pausedReason: reason })
+      try {
+        this.targetLost(this.get(s.id))
+      } catch {}
+    }
+    this.changed()
+    return true
   }
   get(id: string): Routine {
     const routine = this.find(id)
     if (!routine) throw new Error('Unknown routine')
     return routine
+  }
+  /** Whether a routine that can still run sends into this thread. */
+  sendsInto(taskId: string): boolean {
+    return !!this.db
+      .prepare("SELECT 1 FROM routines WHERE state!='completed' AND json_extract(data,'$.targetTaskId')=? LIMIT 1")
+      .get(taskId)
   }
   /** Whether a routine started this agent session; its thread belongs to a run. */
   hasSession(sessionId: string): boolean {
@@ -1022,7 +1090,8 @@ export class RoutineService {
       throw new Error('Unknown project')
     if (value.workspaceId && this.workspace.getWorktreeWorkspace(value.workspaceId).projectId !== value.projectId)
       throw new Error('Workspace belongs to another project')
-    if (value.sourceTaskId) this.workspace.getTask(value.sourceTaskId)
+    // Where it was asked for is only a link back: a routine outlives that chat, and stays editable.
+    if (value.sourceTaskId && !this.threadExists(value.sourceTaskId)) delete value.sourceTaskId
     if (value.targetTaskId && this.workspace.getTask(value.targetTaskId).projectId !== value.projectId)
       throw new Error('The thread belongs to another project')
     if (value.rule.kind === 'forge' && value.projectId === NO_PROJECT)
@@ -1153,7 +1222,7 @@ export class RoutineService {
       subject,
       now,
     })
-    if (!decision.reuse && s.targetTaskId) throw new Error('The thread this routine sends to was deleted.')
+    if (!decision.reuse && s.targetTaskId) throw new Error('The thread this routine sends to has no agent yet.')
     return decision.reuse ? decision.taskId : null
   }
   private async sendIntoThread(
@@ -1166,6 +1235,7 @@ export class RoutineService {
     const session = this.agents.list(taskId).findLast((entry) => !entry.parentId)
     if (!session) throw new Error('The thread this routine sends to has no agent yet.')
     this.db.prepare('UPDATE routine_runs SET task_id=? WHERE id=?').run(taskId, run.id)
+    if (this.workspace.getTask(taskId).doneAt) this.reopen(taskId)
     await this.agents.submit(session.id, prompt, 'queue', [], undefined, true, {
       kind: 'ramu',
       ...card,
@@ -2038,7 +2108,9 @@ export class RoutineService {
     this.ticking = true
     try {
       this.pauseUnread(now)
-      for (const s of this.list()) {
+      const listed = this.list()
+      this.watchDestinations(listed)
+      for (const s of listed) {
         if (s.state !== 'active' || s.nextRunAt === null || s.nextRunAt > now) continue
         if (s.once) {
           this.deadlineReached(s, s.nextRunAt, now)
@@ -2124,6 +2196,8 @@ export class RoutineService {
         )
           continue
         const s = this.get(run.routineId)
+        // A run that already has its thread follows it; only one about to send needs its destination.
+        if (!run.taskId && this.stopAtLostTarget(s, run)) continue
         // A wait's one run is the answer the person asked for; held at a limit, it would never end.
         if (s.prompt && !s.once && !run.sessionId && this.atLimit(s, now)) {
           // Refused before any spend; the message, if the routine has one, already went out at its time.

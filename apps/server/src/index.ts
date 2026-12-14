@@ -290,6 +290,7 @@ import { HolidayList, localeCountry } from './background/holidays'
 import { signalKey } from './providers/modelSignals'
 import { tokenCost } from '@ramu/shared/usageCost'
 import { RoutineFailover } from './background/routineFailover'
+import { keptTarget, sendsHere, tellsHere, type ToolRoutine } from './background/routineToolTarget'
 import { ThreadCheckpoints } from './background/threadCheckpoints'
 import { ForgeTriggers } from './background/forgeTriggers'
 import { CheckTriggers, projectCheckRepositories } from './background/checkTriggers'
@@ -2004,6 +2005,17 @@ routines.unreadPaused = (routine) =>
     body: routine.pausedReason ?? 'Paused',
     at: Date.now(),
   })
+routines.targetLost = (routine) =>
+  notices.raise({
+    id: `routine-paused:${routine.id}`,
+    taskId: '',
+    sessionId: '',
+    routineId: routine.id,
+    kind: 'reminder',
+    title: routine.name,
+    body: routine.pausedReason ?? 'Paused',
+    at: Date.now(),
+  })
 // A routine's limit reads its threads' turns at API prices, and its share of the plan from the login's weekly window.
 routines.meter = {
   usd: (sessions, since) => {
@@ -2823,6 +2835,12 @@ const threads = new ThreadService(
   changed,
   remoteThreads,
 )
+routines.reopen = (taskId) => {
+  workspace.setDone(taskId, false)
+  threads.rejoin(taskId)
+  agents.reopenThread(taskId)
+  changed()
+}
 agents.continueNativeTask = (sessionId, work, settings) => threads.continueNative(sessionId, work, settings)
 agents.waitsOnOthers = (taskId) => threads.waitsOnOthers(taskId)
 agents.awaitsReports = (taskId) => threads.awaitsReports(taskId)
@@ -4133,15 +4151,8 @@ const mcpHttp = createServer(async (req, res) => {
         'true when Ramu noticed the need and the person did not ask: the routine waits, paused, for them to turn it on.',
       ),
   })
-  const resolve = ({
-    inThisThread,
-    ...value
-  }: Omit<RoutineInput, 'sourceTaskId' | 'targetTaskId' | 'projectId'> & {
-    projectId?: string
-    inThisThread?: boolean
-  }): RoutineInput =>
-    // A wait tells the thread that asked, as Schedule a message does, unless it only reads in threads of its own.
-    (inThisThread ?? (value.once === true && !value.readOnly))
+  const resolve = ({ inThisThread: _, ...value }: ToolRoutine, here: boolean): RoutineInput =>
+    here
       ? {
           ...value,
           // Each run is a message in this thread, from its own agent with its own settings.
@@ -4162,9 +4173,9 @@ const mcpHttp = createServer(async (req, res) => {
         }
   const descriptions = {
     routine_create:
-      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. 'Tell me when X' or 'remind me if not by Y' is one wait: routine_create with once and by, with the narrowest trigger. Call routine_list first for the current time and timezone, with context false unless you need project or workspace ids, or a chat to post in. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. To post the message into a chat app's group or direct chat instead of reminding the person, add deliver {channel:'whatsapp'|'telegram'|'slack'|'discord', chatId, kind:'group'|'direct', name} copied from routine_list's chatTargets, with a message and no prompt. Telegram, Discord direct messages and WhatsApp contacts cannot all be listed: for one that is missing, ask the person for its id (WhatsApp: the number with country code as '<digits>@s.whatsapp.net'). For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends and public holidays), skipHolidays, exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start a run for each CI run that fails (GitHub Actions, GitLab, Bitbucket Pipelines or Azure Pipelines) on the project's default branches and the person's open pull requests, use {kind:'checks'}; targets [{repo:'owner/repo', branch}] (branch null for the default branch) keeps it to those branches, and myPullRequests false leaves pull requests out. A run the CI host never ran (no runner) does not count as a failure. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}; for new mail from a sender or with a subject, {kind:'connector', event:'mail-received', match}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
+      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. 'Tell me when X' or 'remind me if not by Y' is one wait: routine_create with once and by, with the narrowest trigger. Call routine_list first for the current time and timezone, with context false unless you need project or workspace ids, or a chat to post in. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. To post the message into a chat app's group or direct chat instead of reminding the person, add deliver {channel:'whatsapp'|'telegram'|'slack'|'discord', chatId, kind:'group'|'direct', name} copied from routine_list's chatTargets, with a message and no prompt. Telegram, Discord direct messages and WhatsApp contacts cannot all be listed: for one that is missing, ask the person for its id (WhatsApp: the number with country code as '<digits>@s.whatsapp.net'). For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends and public holidays), skipHolidays, exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. In a chat (this conversation has no project), a routine with a prompt sends into this chat, where its replies reach the person, unless you name a projectId or set inThisThread false for a new thread each run. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start a run for each CI run that fails (GitHub Actions, GitLab, Bitbucket Pipelines or Azure Pipelines) on the project's default branches and the person's open pull requests, use {kind:'checks'}; targets [{repo:'owner/repo', branch}] (branch null for the default branch) keeps it to those branches, and myPullRequests false leaves pull requests out. A run the CI host never ran (no runner) does not count as a failure. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}; for new mail from a sender or with a subject, {kind:'connector', event:'mail-received', match}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
     routine_update:
-      'Change a routine by its ID. Pass input for a full replacement ("all from now"), skipNext to skip only its next time, moveNextTo (ISO) to move only its next time (routines with only a message), paused to pause or resume, done when the person marked a reminder done, or snoozeUntil (ISO) to send its message again later. When several routines match what the person said, list them numbered and let the person pick.',
+      'Change a routine by its ID. Pass input for a full replacement ("all from now"; where it runs stays unless you set inThisThread or another projectId), skipNext to skip only its next time, moveNextTo (ISO) to move only its next time (routines with only a message), paused to pause or resume, done when the person marked a reminder done, or snoozeUntil (ISO) to send its message again later. When several routines match what the person said, list them numbered and let the person pick.',
   }
   const stepsHelp =
     ' steps (optional, at most 10) run in order after the prompt in the same thread, each once the one before has finished: {kind:"ask",prompt} sends another message, {kind:"check",command} runs a shell command in the thread\'s folder (a failure goes back to the agent to fix, twice at most, then the run fails), {kind:"approve",question} waits until the person approves; declining ends the run.'
@@ -4235,7 +4246,9 @@ const mcpHttp = createServer(async (req, res) => {
     { description: descriptions.routine_create + stepsHelp, inputSchema: createInput.shape },
     async ({ startPaused, ...value }) => {
       await approveChecks(value.steps)
-      let saved = routines.save(await approvePost(resolve(value)))
+      let saved = routines.save(
+        await approvePost(resolve(value, sendsHere(value, isConversationThread(db, source.taskId)))),
+      )
       // Something Ramu noticed and the person did not ask for waits for them to turn it on.
       if (startPaused) saved = routines.pause(saved.id, true)
       agents.routineSaved(source.id, saved)
@@ -4264,7 +4277,12 @@ const mcpHttp = createServer(async (req, res) => {
       }
       if (replacement) {
         await approveChecks(replacement.steps, routines.get(id).steps)
-        const next = await approvePost(resolve(replacement), routines.get(id))
+        const old = routines.get(id)
+        const target = keptTarget(replacement, old)
+        const value = target
+          ? { ...resolve(replacement, false), ...target }
+          : resolve(replacement, tellsHere(replacement))
+        const next = await approvePost(value, old)
         agents.routineSaved(source.id, routines.save(next, id))
       }
       if (moveNextTo) routines.moveNext(id, at(moveNextTo))

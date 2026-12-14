@@ -78,10 +78,13 @@ test('the form reports what is missing before it is sent', () => {
   assert.equal(validateInput(valid(), now), null)
   // A routine without a name is named from its task when saved.
   assert.equal(validateInput({ ...valid(), name: '  ' }, now), null)
-  assert.equal(problemPlace({ ...valid(), prompt: '' }, now), 'prompt')
+  assert.equal(problemPlace({ ...valid(), prompt: '' }, now, 'agent'), 'prompt')
+  assert.equal(problemPlace({ ...valid(), prompt: '' }, now), 'message')
   assert.equal(problemPlace({ ...valid(), rule: { kind: 'weekly', time: '09:00', weekdays: [] } }, now), 'when')
   assert.equal(problemPlace({ ...valid(), steps: [{ kind: 'approve', question: ' ' }] }, now), 'steps')
-  assert.match(validateInput({ ...valid(), prompt: '' }, now), /agent should do/)
+  assert.match(validateInput({ ...valid(), prompt: '' }, now, 'en', 'agent'), /agent should do/)
+  assert.match(validateInput({ ...valid(), prompt: '' }, now), /message to send/)
+  assert.equal(validateInput({ ...valid(), prompt: '', message: 'Stand up' }, now), null)
   assert.match(validateInput({ ...valid(), rule: { kind: 'daily', time: '25:00' } }, now), /valid time/)
   assert.match(validateInput({ ...valid(), rule: { kind: 'weekly', time: '09:00', weekdays: [] } }, now), /weekday/)
   assert.match(
@@ -101,10 +104,6 @@ test('the form reports what is missing before it is sent', () => {
 test('a reminder saves with only a message, and a connector trigger needs no time', () => {
   const now = Date.parse('2026-06-01T00:00:00Z')
   assert.equal(validateInput({ ...valid(), prompt: '', message: 'Standup' }, now), null)
-  assert.match(
-    validateInput({ ...valid(), prompt: '', message: 'Standup', steps: [{ kind: 'check', command: 'x' }] }, now),
-    /Steps need/,
-  )
   const assigned = { kind: 'connector', event: 'issue-assigned' }
   assert.equal(validateInput({ ...valid(), rule: assigned }, now), null)
   assert.equal(describeRule(assigned), 'When an issue is assigned to me')
