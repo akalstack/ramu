@@ -91,6 +91,8 @@ export const SETTING_SCOPES = {
   worktreeBranchPrefix: 'everywhere',
   autoPull: 'everywhere',
   removeAgentCredits: 'everywhere',
+  fixChecksUntilGreen: 'everywhere',
+  addressReviewComments: 'everywhere',
   commitStyle: 'everywhere',
   commitInstructions: 'everywhere',
   defaultCommitBranch: 'everywhere',

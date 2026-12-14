@@ -31,10 +31,30 @@ export interface PullRequestInfo {
   problems?: ForgeProblem[]
 }
 
+/** What a watch does by itself, each switched in Settings and per pull request. */
+export type PullRequestAutomation = 'fixChecks' | 'addressReviews'
+
+/** Why Ramu stopped fixing checks: the same check kept failing, or the run of fixes was spent. */
+export type PullRequestFixReason = 'same-check' | 'attempts'
+
 export interface PullRequestWatchStatus {
   sessionId: string | null
   /** Threads in this checkout that can receive feedback. */
   threads: { id: string; title: string }[]
+  /** Absent on a host from before the switches. */
+  fixChecks?: {
+    on: boolean
+    /** `fixing`: the thread is working on a round; `waiting`: a round is out and the checks are not green yet. */
+    state: 'watching' | 'fixing' | 'waiting' | 'gave-up'
+    attempts: number
+    limit: number
+    reason?: PullRequestFixReason
+  }
+  addressReviews?: {
+    on: boolean
+    /** The day's rounds are spent; new comments wait until the person asks or the day passes. */
+    paused: boolean
+  }
 }
 
 /** A hosting service with its own adapter. */
