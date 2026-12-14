@@ -19,7 +19,6 @@ import {
   sectionById,
   sectionSummary,
   setHostSetting,
-  splitAdvanced,
   switchAllMuted,
   switchMuted,
   visibleGroups,
@@ -438,18 +437,6 @@ test('each provider can override the agent browser, and Use default removes its 
     undefined,
   )
   assert.deepEqual(calls[0], [{ ...field, before: 'provider', value: undefined }])
-})
-
-test('tuning rows sit under Advanced and keep their group, while the rest of the page stays in view', () => {
-  const settings = [setting('neverPaidOverage', false), setting('modelPerTask', true)]
-  const { main, advanced } = splitAdvanced(visibleGroups('models', settings))
-  const paths = (groups) => groups.flatMap((group) => group.rows.map((row) => row.path))
-  assert.deepEqual(paths(main), ['modelPerTask'])
-  assert.deepEqual(paths(advanced), ['neverPaidOverage'])
-  assert.deepEqual(
-    advanced.map((group) => group.title),
-    ['Models for started threads'],
-  )
 })
 
 test("a page's Reset defaults puts back only rows that differ from the host's advertised defaults", () => {

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { LearningLine } from '@ramu/shared/learningReviews'
+import { writesScripts, type LearningLine } from '@ramu/shared/learningReviews'
 import type { LearningJob } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { notifyError } from '../chat/Notifications'
@@ -46,6 +46,8 @@ export function LearningReviewActions({
   const waiting = line.state === 'proposed'
   const undoable = line.state === 'saved'
   const disabled = readOnly || busy
+  const scripts = waiting && writesScripts(job.proposal)
+  const apply = () => run(() => invoke('learning.apply', job.id))
   return (
     <>
       {waiting && (
@@ -54,9 +56,10 @@ export function LearningReviewActions({
           variant="secondary"
           className={className}
           disabled={disabled}
-          onClick={() => run(() => invoke('learning.apply', job.id))}
+          aria-haspopup={scripts ? 'dialog' : undefined}
+          onClick={scripts ? () => setDetails(true) : apply}
         >
-          {t('Apply')}
+          {scripts ? t('Read script, then apply') : t('Apply')}
         </Button>
       )}
       {waiting && (
@@ -89,7 +92,14 @@ export function LearningReviewActions({
       <Button size="xs" variant="ghost" className={className} aria-haspopup="dialog" onClick={() => setDetails(true)}>
         {t('Details')}
       </Button>
-      {details && <LearningDetailsDialog host={host} job={job} onClose={() => setDetails(false)} />}
+      {details && (
+        <LearningDetailsDialog
+          host={host}
+          job={job}
+          onClose={() => setDetails(false)}
+          onApply={scripts && !disabled ? apply : undefined}
+        />
+      )}
     </>
   )
 }

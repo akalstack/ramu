@@ -4,7 +4,7 @@ import { t } from '../../i18n'
 
 /**
  * Whether the background service starts at login and outlives the app, so paired devices reach this host after a
- * restart. Choosing This network or Anywhere turns it on; this switch, under Advanced, turns it off again.
+ * restart. Choosing This network or Anywhere turns it on; this switch turns it off again.
  */
 export function StayReachableSwitch({
   checked,

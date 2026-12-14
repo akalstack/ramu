@@ -155,7 +155,7 @@ it('folds a finished turn under Worked for … once the thread has stopped worki
     'Worked for &lt;1s',
   )
   // The agent picked the work up again after its result: no old tool reads as running, and the line counts on.
-  expect(summary(render({ ended: true, working: true, clock }))).toMatch(/^Working · \d/)
+  expect(summary(render({ ended: true, working: true, clock }))).toMatch(/^Working for \d/)
   // Sub-agents or awaited background commands the turn started name what the turn waits on.
   expect(
     summary(
@@ -167,15 +167,15 @@ it('folds a finished turn under Worked for … once the thread has stopped worki
         clock,
       }),
     ),
-  ).toMatch(/^Waiting on pnpm test · \d/)
+  ).toMatch(/^Working for \d/)
   // An earlier turn is done whatever the thread is doing now.
   expect(summary(render({ ended: true, working: true, isLast: false, clock }))).toBe('Worked for 30s')
 })
 
 it('keeps a running turn open without counting while its host is unreachable', () => {
   const html = render({ working: true, offline: true, clock: { startedAt: 1_000 } })
-  expect(html).toContain('Last known · Running git status')
-  expect(html).not.toMatch(/Running git status · \d/)
+  expect(html).toContain('Last known · Working')
+  expect(html).not.toMatch(/Working for \d/)
   // Its steps stay in view: the turn did not end, the host is only out of reach.
   expect(html).toContain('I will check the files.')
   expect(summary(html)).toBeUndefined()
@@ -209,16 +209,16 @@ it('distinguishes stopped and failed turns from missing results, and keeps await
         clock,
       }),
     ),
-  ).toMatch(/^Waiting on \.\/gradlew assembleRelease · \d/)
+  ).toMatch(/^Working for \d/)
   // No result arrived yet while the thread is still busy (catching up): stays unfolded and running.
   const busyHtml = render({ ended: false, working: true, clock: { startedAt: 1_000 } })
   expect(summary(busyHtml)).toBeUndefined()
-  expect(busyHtml).toContain('Running git status')
+  expect(busyHtml).toContain('Working for ')
 })
 
 it('reads work the agent picked up by itself, as after a background command, as Worked for once settled', () => {
   expect(summary(render({ ended: true, working: false, clock }))).toBe('Worked for 30s')
-  expect(summary(render({ ended: true, working: false, helpersWorking: true, clock }))).toMatch(/^Working · \d/)
+  expect(summary(render({ ended: true, working: false, helpersWorking: true, clock }))).toMatch(/^Working for \d/)
 })
 
 it('keeps a changes card where its work ended, before a message steered in after it', () => {
@@ -269,18 +269,16 @@ it('keeps a changes card where its work ended, before a message steered in after
   expect(html.indexOf('Changes card')).toBeLessThan(html.indexOf('Also fix the tests'))
 })
 
-it('counts a running turn at its top with its live action, then folds into Worked for …', () => {
+it('counts a running turn at its top as Working for, then folds into Worked for …', () => {
   const html = render({ clock: { startedAt: Date.now() - 3000 } })
-  expect(html).toMatch(/Running git status · \ds/)
-  expect(html.indexOf('Running git status')).toBeLessThan(html.indexOf('I will check the files.'))
+  expect(html).toMatch(/Working for \ds/)
+  expect(html.indexOf('Working for')).toBeLessThan(html.indexOf('I will check the files.'))
   // Reloading mid-turn on a cut page keeps counting from the server's turnStartedAt.
   const cutLive = render({ clock: { cut: true }, turnStartedAt: Date.now() - 5000 })
-  expect(cutLive).toMatch(/Running git status · \ds/)
-  // Starting state reads Starting… instead of an active tool or generic label.
-  expect(render({ starting: true, clock: { startedAt: Date.now() - 1000 } })).toMatch(/Starting… · \ds/)
+  expect(cutLive).toMatch(/Working for \ds/)
   // A turn that has ended folds under Worked for … instead.
   const ended = render({ ended: true, working: false, clock: { startedAt: 1, endedAt: 3000 } })
-  expect(ended).not.toContain('Running git status')
+  expect(ended).not.toContain('Working for')
   expect(summary(ended)).toBe('Worked for 3s')
 })
 

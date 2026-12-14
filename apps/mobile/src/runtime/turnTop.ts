@@ -1,3 +1,4 @@
+import { workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import type { TranscriptItem } from './types'
 
 type Summary = Extract<TranscriptItem, { kind: 'summary' }>
@@ -8,14 +9,18 @@ type Summary = Extract<TranscriptItem, { kind: 'summary' }>
  * Drawn in the list's footer instead, it left the footer in the same update the turn's row joined the list, and the list
  * measures the two apart: the end moved up for a frame and back. It is named after the message that starts the turn,
  * so it keeps its key while that message goes from this phone to the host. Without `since` (the host has not taken the
- * message yet) it says only `label`.
+ * message yet) it does not count.
  */
-export function turnTopRow(sentKey: string, label: string, since: number | undefined): Summary {
+export function turnTopRow(
+  sentKey: string,
+  say: Parameters<typeof workingHeadline>[0],
+  since: number | undefined,
+): Summary {
   return {
     kind: 'summary',
     id: `turn-top:${sentKey}`,
-    label,
-    ...(since === undefined ? {} : { running: { since, text: `${label} · {0}` } }),
+    label: workingHeadline(say),
+    ...(since === undefined ? {} : { running: { since, text: workingHeadline(say, { elapsed: '{0}' }) } }),
     items: [],
   }
 }

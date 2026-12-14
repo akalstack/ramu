@@ -80,7 +80,7 @@ it('keeps removed rows out of Settings while their stored values still work for 
   expect(SETTINGS_CATALOG.some((entry) => entry.title === 'Keep this computer awake')).toBe(false)
 })
 
-it('gives the phone each fixed choice, marked Advanced and New threads as Settings draws them', () => {
+it('gives the phone each fixed choice, marked New threads as Settings draws them', () => {
   const entry = (path: string) => catalogEntryFor(path)!
   expect(entry('busyMessageAction').options).toEqual([
     { value: 'steer', label: 'Send now' },
@@ -98,9 +98,7 @@ it('gives the phone each fixed choice, marked Advanced and New threads as Settin
     'intelligence.archiveSkillDays',
   ]) {
     expect(entry(path)).toMatchObject({ section: 'threads' })
-    expect(entry(path).advanced).toBeUndefined()
   }
-  expect(entry('goals.providerOverrides.cursor')).toMatchObject({ advanced: true })
   expect(entry('memory.enabled')).toMatchObject({ newThreads: true })
   for (const item of [...SETTINGS_CATALOG, ...AGENT_SETTINGS])
     for (const option of item.options ?? []) expect(typeof option.label).toBe('string')

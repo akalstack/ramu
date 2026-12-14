@@ -43,4 +43,6 @@ export interface ConnectorDefinition {
   accounts?: { server: string; label: string }[]
   /** Skills that come with it, by name: each one's SKILL.md. */
   skills: Record<string, string>
+  /** Every file of a skill that has more than its SKILL.md (base64 by path), by skill name. */
+  skillFiles?: Record<string, { files: Record<string, string>; executable?: string[] }>
 }

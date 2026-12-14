@@ -1,3 +1,4 @@
+import { isScriptFile, type SkillTextFile } from '@ramu/shared/skillBundle'
 import type { LearningJob } from './types'
 
 /** How many notes and skills one side of a review holds. */
@@ -25,7 +26,14 @@ const total = (counts: LearningCounts) => counts.notes + counts.newSkills + coun
 /** What a review would write, for its details. */
 export interface LearningProposal {
   memories: { title: string; content: string; reason: string }[]
-  skills: { id?: string; name: string; content: string; reason: string }[]
+  skills: {
+    id?: string
+    name: string
+    content: string
+    reason: string
+    files?: SkillTextFile[]
+    removeFiles?: string[]
+  }[]
   archive: { id: string; absorbedInto: string; reason: string }[]
 }
 
@@ -57,6 +65,12 @@ export function readLearningProposal(text: string | null): LearningProposal | nu
     return null
   }
 }
+
+/** Whether applying a review would write a program, which the person reads first. */
+export const writesScripts = (text: string | null) =>
+  !!readLearningProposal(text)?.skills.some((skill) =>
+    skill?.files?.some((file) => isScriptFile(file.path, file.content)),
+  )
 
 /** What a stored proposal would save; unreadable text counts as nothing. */
 function proposed(text: string | null): LearningCounts {

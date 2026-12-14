@@ -25,8 +25,6 @@ export interface SettingsCatalogEntry {
   help?: string
   /** The row's choices, in the order both apps list them. Rows whose choices come from the host (models) have none. */
   options?: readonly SettingsCatalogOption[]
-  /** Few people change it, so it sits under the page's closed Advanced fold; search opens the fold. */
-  advanced?: true
   /** A change reaches only threads that start (or restart) after it; the row shows a short "New threads" tag. */
   newThreads?: true
 }
@@ -231,7 +229,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'worktreeBranchPrefix',
     help: 'Git namespace for new worktree branches, such as ramu/ or feature/. Empty means no prefix.',
     words: 'worktree branch namespace naming',
-    advanced: true,
   },
   { section: 'git', title: 'Hosting accounts', words: 'github accounts tokens sign in gh connection credentials' },
   { section: 'git', title: 'GitHub', words: 'github gh account pull requests issues hosting' },
@@ -254,7 +251,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     title: 'Live pull request updates',
     help: 'Reviews, finished checks and merges show at once instead of at the next check. Uses the Ramu GitHub App where it is installed, and otherwise adds a webhook to the repository, which needs admin rights there and a public address for this computer (Ramu Link).',
     words: 'pr webhook github app realtime instant events checks reviews',
-    advanced: true,
   },
   {
     section: 'git',
@@ -304,7 +300,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'Default follows the built-in goal mode setting; On or Off decides for this provider alone.',
     words: 'goal native provider own loop override codex',
     options: GOAL_OVERRIDE_OPTIONS,
-    advanced: true,
   },
   {
     section: 'goals',
@@ -313,7 +308,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'Default follows the built-in goal mode setting; On or Off decides for this provider alone.',
     words: 'goal native provider own loop override claude code',
     options: GOAL_OVERRIDE_OPTIONS,
-    advanced: true,
   },
   {
     section: 'goals',
@@ -322,7 +316,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'Default follows the built-in goal mode setting; On or Off decides for this provider alone.',
     words: 'goal native provider own loop override opencode',
     options: GOAL_OVERRIDE_OPTIONS,
-    advanced: true,
   },
   {
     section: 'goals',
@@ -331,7 +324,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'Off unless you turn it on here: its own goal loop is still unreliable.',
     words: 'goal native provider own loop override cursor',
     options: GOAL_OVERRIDE_OPTIONS,
-    advanced: true,
   },
   {
     section: 'threads',
@@ -339,7 +331,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'intelligence.toolSearch',
     help: 'Adds Ramu’s extra tools only when the agent needs them. Saves tokens on Antigravity and Cursor.',
     words: 'tool search tokens deferred optional ramu',
-    advanced: true,
     newThreads: true,
   },
   {
@@ -368,7 +359,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'When an agent starts a thread, it can use only the providers switched on here. Ramu refuses a model from any other provider.',
     words:
       'models for started threads allowed providers only block restrict claude codex opencode cursor antigravity thread_start',
-    advanced: true,
   },
   {
     section: 'models',
@@ -414,7 +404,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'neverPaidOverage',
     help: 'Threads won’t move to an API-key login that bills per token.',
     words: 'paid overage api key money cost billing balance never',
-    advanced: true,
   },
   {
     section: 'models',
@@ -430,7 +419,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'intelligence.upkeepModel',
     help: 'Tidies memory and reviews skills between threads. Default: your default model.',
     words: 'memory cleanup summary maintenance theme tool review model account login default',
-    advanced: true,
   },
   {
     section: 'memory',
@@ -439,7 +427,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'Caps background reviews to limit token use.',
     words: 'maximum daily limit tokens learning',
     options: counts([1, 3, 5, 10, 20]),
-    advanced: true,
   },
   {
     section: 'memory',
@@ -477,7 +464,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'notifications.secondTry',
     help: 'An approval or question unanswered for an hour is sent once more to the other place (the phone or a linked channel), then waits in Needs you.',
     words: 'notify notification remind again approval question unanswered repeat',
-    advanced: true,
   },
   {
     section: 'notifications',
@@ -537,7 +523,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'Limits how many agents run in the background. Threads you start always start. Automatic fits this computer’s memory.',
     words: 'parallel agents concurrency limit memory cpu busy queue waiting for room start now hang freeze',
     options: [{ value: null, label: 'Automatic' }, ...counts([1, 2, 3, 4, 6, 8, 12, 16])],
-    advanced: true,
   },
   {
     section: 'system',
@@ -546,7 +531,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'Builds, installs and full test runs take turns so the computer stays responsive. Your own commands never wait.',
     words: 'heavy commands builds tests install queue waiting for room parallel cpu processor busy slow start now',
     options: [{ value: null, label: 'Automatic' }, ...counts([1, 2, 3, 4, 6, 8])],
-    advanced: true,
   },
   {
     section: 'system',
@@ -555,7 +539,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'Reports from finished threads wait this long for each other, so the thread that started them is woken once with all of them. A thread that needs you reports at once.',
     words: 'thread reports batch digest together wake parent chat finished follow up notify once',
     options: [...REPORTS_TOGETHER_CHOICES],
-    advanced: true,
   },
   { section: 'system', title: 'Background service', words: 'daemon login startup running in background' },
   { section: 'about', title: 'About Ramu', words: 'version release notes what is new website about' },
@@ -716,7 +699,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
       { value: 95, label: 'At 95%' },
       { value: null, label: 'Only at the limit' },
     ],
-    advanced: true,
   },
   {
     section: 'models',
@@ -951,7 +933,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
       { value: 'new-branch', label: 'Create feature branch' },
       { value: 'current', label: 'Continue on current branch' },
     ],
-    advanced: true,
   },
   { section: 'system', title: 'Start at login', words: 'startup launch macos linux systemd service' },
 
@@ -991,7 +972,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
       { value: 'merge', label: 'Merge' },
       { value: 'ff-only', label: 'Fast-forward only' },
     ],
-    advanced: true,
   },
 
   { section: 'shortcuts', title: 'Keyboard shortcuts', words: 'keys commands bindings' },
@@ -1044,7 +1024,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'threadsPerRequest',
     help: 'Agents start threads for one message of yours by themselves up to this many, then ask before starting more.',
     options: [...counts([4, 8, 12, 20]), { value: 0, label: 'No limit' }],
-    advanced: true,
   },
   {
     section: 'agent-setup',
@@ -1060,7 +1039,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'live view float tray corner window browser computer test device',
     path: 'liveViewDesktop',
     help: 'Adds Float to the Browser, Computer and test device chips: a small live view you open yourself, in a corner or a window above other apps. It follows what the agent uses and never opens by itself. Stop stays in reach.',
-    advanced: true,
   },
   {
     section: 'models',

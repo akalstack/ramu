@@ -159,7 +159,7 @@ function RunTime({ since, goal, className }: { since: number; goal: boolean; cla
   const minutes = Math.max(0, Math.floor((now - since) / 60_000))
   const text = minutes < 1 ? '<1m' : minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`
   return (
-    <span className={className} title={workingHeadline([], t, { elapsed: text, goal })}>
+    <span className={className} title={workingHeadline(t, { elapsed: text, goal })}>
       {text}
     </span>
   )

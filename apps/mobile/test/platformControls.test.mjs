@@ -8446,14 +8446,14 @@ test('the phone’s working time stops while its host is away and is right at on
     render()
     return find(render(), 'Shimmer')?.props.children
   }
-  assert.equal(shown(), `Working · ${elapsedText(9000)}`)
+  assert.equal(shown(), `Working for ${elapsedText(9000)}`)
   assert.equal(ticks.size, 1)
   online = false
   assert.equal(shown(), undefined)
   assert.equal(ticks.size, 0)
   now = 71_000
   online = true
-  assert.equal(shown(), `Working · ${elapsedText(70_000)}`)
+  assert.equal(shown(), `Working for ${elapsedText(70_000)}`)
   assert.equal(ticks.size, 1)
   hooks.dispose()
 })

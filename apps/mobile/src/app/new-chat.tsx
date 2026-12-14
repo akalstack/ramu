@@ -143,6 +143,7 @@ export default function NewChatScreen() {
                 setSent(null)
                 throw new Error(
                   `${say('Could not start a chat')}: ${error instanceof Error ? error.message : String(error)}`,
+                  { cause: error },
                 )
               }
             }}

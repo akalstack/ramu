@@ -1,4 +1,5 @@
 import { readLearningProposal, type LearningProposal } from '@ramu/shared/learningReviews'
+import { isScriptFile } from '@ramu/shared/skillBundle'
 import type { LearningJob, ManagedSkill } from '@ramu/shared/types'
 import { MarkdownText } from '../chat/MarkdownText'
 import { Dialog } from '../Menu'
@@ -41,6 +42,18 @@ function ProposalChanges({ proposal, skills }: { proposal: LearningProposal; ski
               <pre className="whitespace-pre-wrap">{skill.content}</pre>
             </div>
           </div>
+          {skill.files?.map((file) => (
+            <div key={file.path}>
+              <strong className="font-mono">{file.path}</strong>
+              {isScriptFile(file.path, file.content) && (
+                <span className="text-need"> · {t('A script: agents may be told to run it. Read it first.')}</span>
+              )}
+              <pre className="max-h-80 overflow-auto whitespace-pre-wrap">{file.content}</pre>
+            </div>
+          ))}
+          {!!skill.removeFiles?.length && (
+            <p className="m-0">{t('Removes {0}', { 0: skill.removeFiles.join(', ') })}</p>
+          )}
           <p className="m-0 text-caption text-muted-foreground">{skill.reason}</p>
         </section>
       ))}
@@ -60,7 +73,18 @@ function ProposalChanges({ proposal, skills }: { proposal: LearningProposal; ski
  * What one review saved and what still waits for Apply. Saved items are listed by name, since the notes and skills
  * themselves live in Memory and Customize → Skills and may have changed since.
  */
-export function LearningDetailsDialog({ host, job, onClose }: { host: string; job: LearningJob; onClose: () => void }) {
+export function LearningDetailsDialog({
+  host,
+  job,
+  onClose,
+  onApply,
+}: {
+  host: string
+  job: LearningJob
+  onClose: () => void
+  /** Offered when the review writes a script, so it is applied from where the script is read. */
+  onApply?: () => void
+}) {
   useLanguage()
   const skills = useLearningSnapshot(host)?.skills ?? []
   const proposal = readLearningProposal(job.proposal)
@@ -70,9 +94,12 @@ export function LearningDetailsDialog({ host, job, onClose }: { host: string; jo
   return (
     <Dialog
       title={job.sessionTitle ?? t('What Ramu learned')}
-      confirmLabel={t('Done')}
-      cancellable={false}
-      onConfirm={onClose}
+      confirmLabel={onApply ? t('Apply') : t('Done')}
+      cancellable={!!onApply}
+      onConfirm={() => {
+        onApply?.()
+        onClose()
+      }}
       onCancel={onClose}
     >
       <div className="dialog-wide flex min-w-0 flex-col gap-4">

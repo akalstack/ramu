@@ -37,7 +37,6 @@ import {
   limitChoiceState,
   rowDefaultEdits,
   sectionLabel,
-  splitAdvanced,
   switchAllMuted,
   switchMuted,
   visibleGroups,
@@ -60,7 +59,7 @@ import type { SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { HostSheet } from './HostChip'
 import { Button, Card, Divider, Row, SectionLabel, SelectValue, Sheet, T, TextField, Toggle } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { SettingHighlight, useSettingTargetTitle } from './SettingHighlight'
+import { SettingHighlight } from './SettingHighlight'
 import { useSay } from '../i18n'
 import { useBackgroundWork } from '../runtime/backgroundWork'
 
@@ -1232,52 +1231,7 @@ function rowGroups(
   ))
 }
 
-/** Rows few people change, under a fold that starts closed unless a search opened the page for one of them. */
-function AdvancedGroups({
-  groups,
-  section,
-  host,
-  name,
-  locked,
-}: {
-  groups: RowGroup[]
-  section: SettingsSection
-  host: Host
-  name: string
-  locked: boolean
-}) {
-  const say = useSay()
-  const { c } = useTheme()
-  const { language } = useStore()
-  const target = useSettingTargetTitle()
-  const [open, setOpen] = useState(() => groups.some((group) => group.rows.some((row) => row.title === target)))
-  if (!groups.length) return null
-  return (
-    <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        onPress={() => setOpen((value) => !value)}
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: space.xs,
-          paddingHorizontal: space.l,
-          paddingTop: space.l,
-          paddingBottom: space.s,
-        }}
-      >
-        <T size={font.caption} tone="text2" weight="500">
-          {say('Advanced')}
-        </T>
-        <ChevronDown size={14} color={c.text2} style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
-      </Pressable>
-      {open ? rowGroups(groups, section, host, name, locked, language) : null}
-    </>
-  )
-}
-
-/** A section's computer-side rows in the desktop's groups, with the rows few people change folded under Advanced. */
+/** A section's computer-side rows in the desktop's groups. */
 export function HostGroups({
   section,
   host,
@@ -1304,7 +1258,6 @@ export function HostGroups({
         {name ? say('{0} offers no settings here.', { 0: name }) : say('This computer offers no settings here.')}
       </T>
     )
-  const { main, advanced } = splitAdvanced(groups)
   const reset = rowDefaultEdits(
     groups.flatMap((group) => group.rows),
     host.state.settings,
@@ -1321,14 +1274,7 @@ export function HostGroups({
     )
   return (
     <>
-      {rowGroups(main, section, host, name ?? say('This computer'), locked, language)}
-      <AdvancedGroups
-        groups={advanced}
-        section={section}
-        host={host}
-        name={name ?? say('This computer')}
-        locked={locked}
-      />
+      {rowGroups(groups, section, host, name ?? say('This computer'), locked, language)}
       <View style={{ paddingHorizontal: space.l, paddingTop: space.m, alignItems: 'flex-start' }}>
         <Button
           kind="ghost"

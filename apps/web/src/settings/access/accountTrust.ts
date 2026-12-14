@@ -3,7 +3,7 @@ import type { AccountTrust } from '@ramu/shared/account'
 /** Whether devices on this host's Ramu account connect, and how: the host's trust, or off when it is not listed. */
 export type AccountAccess = 'off' | AccountTrust
 
-/** The account choice as two switches, plus view-only access kept under Advanced. */
+/** The account choice as two switches, plus view-only access. */
 export interface AccountSwitches {
   connect: boolean
   ask: boolean

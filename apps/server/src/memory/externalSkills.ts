@@ -19,7 +19,23 @@ import type { LearningService } from './learning'
 import type { Workspace } from '../workspace/workspace'
 import type { AgentService } from '../agent'
 import { ensureToolsOnPath, findExecutable } from '../providers/providerBinaries'
-import { checkedSkillHelper, helperFields, readSkillFolder, skillHelperFrontmatter, skillMetadata } from './skillFiles'
+import {
+  checkedSkillHelper,
+  helperFields,
+  readSkillFolder,
+  skillHelperFrontmatter,
+  skillMetadata,
+  textSkillFiles,
+  withSkillFiles,
+} from './skillFiles'
+import {
+  isScriptFile,
+  SKILL_FILES_RULE,
+  skillRemovedFilesSchema,
+  skillTextFilesSchema,
+  type SkillFiles,
+  type SkillTextFile,
+} from '@ramu/shared/skillBundle'
 import { agentSettings } from '../ipc/schemas'
 import { toolKey } from '@ramu/shared/toolSync'
 import { setToolAvailability } from '../toolSync'
@@ -59,10 +75,13 @@ type AuthoredSkillInput = {
   description: string
   content: string
   projectId: string | null
+  /** Supporting files to write beside SKILL.md. */
+  files?: SkillFiles
 } & SkillHelper
 type Staged = {
   preview: SkillInstallPreview
   files: Record<string, string>
+  executable: string[]
   expires: number
   expectedRevision?: number
   owner?: string
@@ -176,7 +195,7 @@ export class ExternalSkills {
       if (folders.size !== 1)
         throw new Error(`Choose one skill by name. Found: ${[...folders.keys()].slice(0, 50).join(', ') || 'none'}`)
       const folder = [...folders.values()][0]!
-      const { markdown, files, scripts } = readSkillFolder(folder),
+      const { markdown, files, scripts, executable } = readSkillFolder(folder),
         { name, description } = skillMetadata(markdown)
       const prior = existing?.installation!.files ?? {}
       const preview: SkillInstallPreview = {
@@ -203,6 +222,7 @@ export class ExternalSkills {
       this.staged.set(preview.id, {
         preview,
         files,
+        executable,
         expires: Date.now() + 30 * 60_000,
         expectedRevision: existing?.revision,
         owner,
@@ -226,6 +246,7 @@ export class ExternalSkills {
     if (!staged || staged.expires < Date.now() || staged.owner !== owner)
       throw new Error('This preview expired or belongs to another request. Stage the skill again.')
     const { preview, files } = staged
+    const executable = staged.executable.filter((path) => path in files)
     const old = preview.updatingId ? this.installed(preview.updatingId) : undefined
     if (old && old.revision !== staged.expectedRevision)
       throw new Error('Skill changed while awaiting approval. Preview it again.')
@@ -263,6 +284,7 @@ export class ExternalSkills {
         cliVersion: SKILLS_CLI_VERSION,
         markdown: preview.markdown,
         files,
+        ...(executable.length ? { executable } : {}),
       },
       ...(providers ? { providers } : {}),
       ...helper,
@@ -301,6 +323,7 @@ export class ExternalSkills {
     const content = input.content.trim()
     if (!content || content.length > 24_000) throw new Error('Instructions must be 1 to 24,000 characters.')
     this.checkName(input.name, input.projectId)
+    const bundle = withSkillFiles(extras.bundle, { name: input.name, description }, { set: input.files })
     const now = Date.now()
     const skill: ManagedSkill = {
       id: randomUUID(),
@@ -320,6 +343,7 @@ export class ExternalSkills {
       changedBy: 'user',
       ...helperFields(input),
       ...extras,
+      ...(bundle ? { bundle } : {}),
     }
     this.learning.write(skill)
     return skill
@@ -360,7 +384,15 @@ export class ExternalSkills {
       {
         copiedFrom: { id: source.id, revision: source.revision },
         ...(source.providers ? { providers: [...source.providers] } : {}),
-        ...(bundle ? { bundle: { markdown: bundle.markdown, files: { ...bundle.files } } } : {}),
+        ...(bundle
+          ? {
+              bundle: {
+                markdown: bundle.markdown,
+                files: { ...bundle.files },
+                ...(bundle.executable ? { executable: [...bundle.executable] } : {}),
+              },
+            }
+          : {}),
       },
     )
   }
@@ -368,7 +400,15 @@ export class ExternalSkills {
   /** Saves a new revision of a skill the person created or copied, refusing if it changed since they opened it. */
   edit(
     id: string,
-    changes: { description?: string; content?: string; helper?: SkillHelper },
+    changes: {
+      description?: string
+      content?: string
+      helper?: SkillHelper
+      files?: SkillFiles
+      removeFiles?: readonly string[]
+      /** Drop every supporting file not in `files`, as when another host's version replaces this one. */
+      replaceFiles?: boolean
+    },
     expectedRevision: number,
   ): ManagedSkill {
     const skill = this.authored(id)
@@ -379,9 +419,15 @@ export class ExternalSkills {
     if (!description || description.length > 4000)
       throw new Error('Describe when to use the skill in 1 to 4000 characters.')
     if (!content || content.length > 24_000) throw new Error('Instructions must be 1 to 24,000 characters.')
+    const bundle = withSkillFiles(
+      skill.bundle,
+      { name: skill.name, description },
+      { set: changes.files, remove: changes.removeFiles, replace: changes.replaceFiles },
+    )
     const { model: _model, effort: _effort, readOnly: _readOnly, ...rest } = skill
     const next: ManagedSkill = {
       ...(changes.helper ? { ...rest, ...helperFields(changes.helper) } : skill),
+      ...(bundle ? { bundle } : {}),
       description,
       content,
       revision: skill.revision + 1,
@@ -478,7 +524,12 @@ export class ExternalSkills {
       const value = merge(path, old?.files[path], local?.files[path], incoming?.files[path])
       if (value !== undefined) files[path] = value
     }
-    return { bundle: markdown ? { markdown, files } : undefined, changes }
+    const marked = new Set([...(local?.executable ?? []), ...(incoming?.executable ?? [])])
+    const executable = Object.keys(files).filter((path) => marked.has(path))
+    return {
+      bundle: markdown ? { markdown, files, ...(executable.length ? { executable } : {}) } : undefined,
+      changes,
+    }
   }
 
   applyCopyUpdate(
@@ -684,6 +735,34 @@ export class ExternalSkills {
       )
       return reply.answers.choice
     }
+    // Every program a skill brings is read before it is installed; a very long one is named with its size.
+    const scriptsShown = (preview: SkillInstallPreview) => {
+      let room = 64_000
+      return preview.files
+        .filter((file) => file.script && file.path !== 'SKILL.md')
+        .map((file) => {
+          const text = this.fileText({ stageId: preview.id }, file.path, sessionId)
+          if (text === null || text.length > room)
+            return `**\`${file.path}\`**: ${file.bytes} B, too long or binary to show here.`
+          room -= text.length
+          return `**\`${file.path}\`**\n\n${codeFence(text)}`
+        })
+    }
+    // What a change to a skill's supporting files does, for the person to read before it is saved.
+    const filesShown = (
+      before: Record<string, string> | undefined,
+      files: SkillTextFile[] = [],
+      removed: string[] = [],
+    ) => [
+      ...files.flatMap((file) => {
+        const old = before?.[file.path]
+        const prior = old === undefined ? null : Buffer.from(old, 'base64').toString('utf8')
+        if (prior === file.content) return []
+        const label = `**\`${file.path}\`**${isScriptFile(file.path, file.content) ? ' (a script; Ramu does not run it)' : ''}`
+        return [`${label}\n\n${prior === null ? codeFence(file.content) : markdownDiff(prior, file.content)}`]
+      }),
+      ...removed.map((path) => `Removes \`${path}\``),
+    ]
     const approve = async (preview: SkillInstallPreview, signal?: AbortSignal, everywhere = false) => {
       try {
         if (
@@ -696,6 +775,7 @@ export class ExternalSkills {
               `**Source:** ${preview.source}  \n**Scope:** ${preview.projectId ? 'this project' : 'all projects'}${everywhere ? '  \nAlso on all your hosts: each one reviews it there.' : ''}`,
               `**Files:**\n\n${preview.files.map((f) => `- \`${f.path}\`${f.script ? ' (a script: copied, Ramu does not run it)' : ''}`).join('\n')}`,
               `**Changes:** \`${JSON.stringify(preview.changes)}\``,
+              ...scriptsShown(preview),
             ].join('\n\n'),
           )) !== 'Install'
         )
@@ -717,6 +797,11 @@ export class ExternalSkills {
       } finally {
         this.cancel(preview.id, sessionId)
       }
+    }
+    // Where a skill's supporting files are, so relative paths in its instructions can be read or run.
+    const skillFiles = (skill: ManagedSkill) => {
+      const bundle = skill.installation ?? skill.bundle
+      return bundle ? { files: Object.keys(bundle.files), folder: this.learning.folder(skill) } : {}
     }
     const brief = (s: ManagedSkill) => ({
       id: s.id,
@@ -783,9 +868,8 @@ export class ExternalSkills {
             return {
               ...brief(skill),
               content: skill.content,
-              ...(skill.installation
-                ? { markdown: skill.installation.markdown, files: Object.keys(skill.installation.files) }
-                : {}),
+              ...(skill.installation ? { markdown: skill.installation.markdown } : {}),
+              ...skillFiles(skill),
             }
           }
           const words = query?.toLowerCase()
@@ -868,11 +952,12 @@ export class ExternalSkills {
             .describe('Lowercase words joined by hyphens, such as review-checklist.'),
           description: z.string().trim().min(1).max(1000).describe(SKILL_TRIGGER_RULE),
           content: z.string().trim().min(1).max(8000).describe('The instructions, as Markdown without frontmatter.'),
+          files: skillTextFilesSchema.optional().describe(SKILL_FILES_RULE),
           scope: z.enum(['user', 'project']).optional(),
           ...helperInput,
         },
       },
-      ({ model, effort, readOnly, ...input }, extra) =>
+      ({ model, effort, readOnly, files, ...input }, extra) =>
         result(async () => {
           if (containsSecret(`${input.description}\n${input.content}`))
             throw new Error('This looks like a credential; never store secrets in a skill.')
@@ -891,8 +976,10 @@ export class ExternalSkills {
           const user = scope === 'user' || scope === 'All projects'
           if (!user && project === NO_PROJECT) throw new Error('Open a project thread to write project skills.')
           const projectId = user ? null : project
-          // Refuse a bad or taken name before the person is asked to read the text.
+          // Refuse a bad or taken name, or a file that cannot be saved, before the person is asked to read them.
           this.checkName(input.name, projectId)
+          const supporting = files?.length ? textSkillFiles(files) : undefined
+          withSkillFiles(undefined, input, { set: supporting })
           if (
             (await ask(
               `Add the skill ${input.name}?`,
@@ -901,11 +988,12 @@ export class ExternalSkills {
               [
                 `**When to use:** ${input.description}  \n**Scope:** ${user ? 'all projects' : 'this project'}${Object.keys(helper).length ? `  \n${helperLine(helper)}` : ''}`,
                 codeFence(input.content, 'markdown'),
+                ...filesShown(undefined, files),
               ].join('\n\n'),
             )) !== 'Add'
           )
             return { cancelled: true }
-          const skill = this.create({ ...input, projectId, ...helper })
+          const skill = this.create({ ...input, projectId, files: supporting, ...helper })
           return {
             id: skill.id,
             name: skill.name,
@@ -931,6 +1019,10 @@ export class ExternalSkills {
             .max(24_000)
             .optional()
             .describe('The full new instructions, as Markdown without frontmatter.'),
+          files: skillTextFilesSchema
+            .optional()
+            .describe(`Supporting files to add or replace, whole; others are kept. ${SKILL_FILES_RULE}`),
+          removeFiles: skillRemovedFilesSchema.optional().describe('Paths of supporting files to delete.'),
           expectedRevision: z
             .number()
             .int()
@@ -959,19 +1051,34 @@ export class ExternalSkills {
         },
       },
       (
-        { id, description, content, expectedRevision, fix, reason, fromSource, scope, model, effort, readOnly },
+        {
+          id,
+          description,
+          content,
+          files,
+          removeFiles,
+          expectedRevision,
+          fix,
+          reason,
+          fromSource,
+          scope,
+          model,
+          effort,
+          readOnly,
+        },
         extra,
       ) =>
         result(async () => {
           const helperAsked = model !== undefined || effort !== undefined || readOnly !== undefined
           if (description !== undefined && !hasSkillTrigger(description)) throw new Error(weakTrigger)
+          const filesAsked = !!files?.length || !!removeFiles?.length
           const ways = [
             !!fix,
             !!fromSource,
             scope !== undefined,
-            !fix && ((description ?? content) !== undefined || helperAsked),
+            !fix && ((description ?? content) !== undefined || helperAsked || filesAsked),
           ]
-          if (ways.filter(Boolean).length !== 1 || (helperAsked && (fix || fromSource)))
+          if (ways.filter(Boolean).length !== 1 || (helperAsked && (fix || fromSource)) || (filesAsked && fromSource))
             throw new Error('Make one change per call: new text or how it runs as a helper, fix, fromSource or scope.')
           if (fromSource) {
             accessible(id)
@@ -992,7 +1099,15 @@ export class ExternalSkills {
             if (description && description.length > 500)
               throw new Error('Keep the when-to-use description within 500 characters.')
             visible(id)
-            return this.learning.improveInUse(sessionId, { id, expectedRevision, content, description, reason })
+            return this.learning.improveInUse(sessionId, {
+              id,
+              expectedRevision,
+              content,
+              description,
+              reason,
+              files,
+              removeFiles,
+            })
           }
           if (containsSecret(`${description ?? ''}\n${content ?? ''}`))
             throw new Error('This looks like a credential; never store secrets in a skill.')
@@ -1008,7 +1123,7 @@ export class ExternalSkills {
             : undefined
           // How a skill runs as a helper is the person's setting on it, which a source update or learning keeps, so
           // it changes on the skill itself rather than on a copy.
-          if (helper && description === undefined && content === undefined) {
+          if (helper && description === undefined && content === undefined && !filesAsked) {
             if (
               (await ask(
                 `Change how ${skill.name} runs as a helper?`,
@@ -1022,6 +1137,9 @@ export class ExternalSkills {
             return { id: skill.id, name: skill.name, revision: skill.revision + 1, ...helper }
           }
           const own = kind(skill) === 'yours'
+          const current = skill.installation ?? skill.bundle
+          const supporting = files?.length ? textSkillFiles(files) : undefined
+          withSkillFiles(current, skill, { set: supporting, remove: removeFiles })
           // Only what changes, so a long skill is reviewed by its changed lines rather than read again in full.
           const shown = [
             description !== undefined && description.trim() !== skill.description.trim()
@@ -1031,6 +1149,7 @@ export class ExternalSkills {
               ? `**Instructions**\n\n${markdownDiff(skill.content, content)}`
               : null,
             helper ? helperLine(helper) : null,
+            ...filesShown(current?.files, files, removeFiles),
           ]
             .filter(Boolean)
             .join('\n\n')
@@ -1047,7 +1166,11 @@ export class ExternalSkills {
           )
             return { cancelled: true }
           const target = own ? skill : this.fork(skill.id)
-          const next = this.edit(target.id, { description, content, helper }, target.revision)
+          const next = this.edit(
+            target.id,
+            { description, content, helper, files: supporting, removeFiles },
+            target.revision,
+          )
           return {
             id: next.id,
             name: next.name,

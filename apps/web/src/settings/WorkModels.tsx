@@ -2,7 +2,7 @@ import { upkeepChoice } from '@ramu/shared/providers/workModel'
 import { ChevronRight } from '@/icons'
 import type { AppPreferences } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { SettingsAdvanced, SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
+import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { t } from '../i18n'
 import { type DraftSetter } from './constants'
 import { ModelChoice, useModelChoiceName, type ModelChoiceValue } from './ModelChoice'
@@ -41,20 +41,18 @@ export function WorkModelSettings({ draft, onChange }: { draft: AppPreferences; 
           }
         />
       </SettingsRow>
-      <SettingsAdvanced>
-        <SettingsRow setting="intelligence.upkeepModel">
-          <SettingsLabel
-            title={t('Upkeep model')}
-            help={t('Tidies memory and reviews skills between threads. Default: your default model.')}
-          />
-          <ModelChoice
-            label={t('Upkeep model')}
-            withoutThread
-            value={upkeepChoice(draft.intelligence)}
-            onChange={(upkeepModel) => onChange({ ...draft, intelligence: { ...draft.intelligence, upkeepModel } })}
-          />
-        </SettingsRow>
-      </SettingsAdvanced>
+      <SettingsRow setting="intelligence.upkeepModel">
+        <SettingsLabel
+          title={t('Upkeep model')}
+          help={t('Tidies memory and reviews skills between threads. Default: your default model.')}
+        />
+        <ModelChoice
+          label={t('Upkeep model')}
+          withoutThread
+          value={upkeepChoice(draft.intelligence)}
+          onChange={(upkeepModel) => onChange({ ...draft, intelligence: { ...draft.intelligence, upkeepModel } })}
+        />
+      </SettingsRow>
     </div>
   )
 }

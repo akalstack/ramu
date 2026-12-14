@@ -55,7 +55,7 @@ test('a turn whose start is not loaded yet gives no time rather than a wrong one
 test('a message on its way does not make the finished turn above read as resumed', () => {
   // The thread is busy for the next message before the host has echoed it.
   const resumed = foldTurns(transcript(finished), true, false)
-  assert.equal(resumed[1].running?.text, 'Working · {0}')
+  assert.equal(resumed[1].running?.text, 'Working for {0}')
   const sent = foldTurns(transcript(finished), true, false, undefined, [], true)
   assert.equal(sent[1].label, 'Worked for 1m 5s')
   assert.equal(sent[1].running, undefined)
@@ -72,10 +72,10 @@ test('a turn names the file it is editing now while it runs and folds under Work
     ...edit('b', 'src/a.ts', 3_000),
     ...edit('c', 'src/b.ts', 4_000, false),
   ]
-  assert.equal(foldTurns(transcript(work), true, false)[1].running.text, 'Editing b.ts · {0}')
+  assert.equal(foldTurns(transcript(work), true, false)[1].running.text, 'Working for {0}')
   // Two parallel running edits count the active files.
   const parallel = [...work, ...edit('d', 'src/c.ts', 4_500, false)]
-  assert.equal(foldTurns(transcript(parallel), true, false)[1].running.text, 'Editing 2 files · {0}')
+  assert.equal(foldTurns(transcript(parallel), true, false)[1].running.text, 'Working for {0}')
   const done = [
     ...work,
     { kind: 'tool-result', toolUseId: 'c', summary: 'ok', isError: false, at: 5_000 },
@@ -93,7 +93,7 @@ test('the running turn is not folded and shows its steps as they come', () => {
     rows.map((r) => r.kind),
     ['user', 'summary', 'text', 'tool'],
   )
-  assert.equal(rows[1].running.text, 'Running a · {0}')
+  assert.equal(rows[1].running.text, 'Working for {0}')
   assert.deepEqual(rows[1].items, [])
   assert.equal(rows[1].id, foldTurns(transcript(finished), false, false)[1].id)
 })
@@ -419,7 +419,7 @@ test('work long after a finished turn opens a running turn instead of folding in
     ['user', 'summary', 'text', 'summary', 'thinking', 'text'],
   )
   assert.equal(rows[1].label, 'Worked for 1m 5s')
-  assert.equal(rows[3].running.text, 'Working · {0}')
+  assert.equal(rows[3].running.text, 'Working for {0}')
   assert.equal(rows.at(-1).text, 'Building the hero next.')
 })
 
@@ -591,13 +591,13 @@ test('the outcome waits until the thread has stopped: a turn with its result in 
   // The agent picked the work up again and has shown nothing new yet.
   assert.deepEqual(summaries(foldTurns(transcript(finished), true, false))[0].running, {
     since: 1_000,
-    text: 'Working · {0}',
+    text: 'Working for {0}',
   })
   // Sub-agents the turn started are still running after the main agent's result.
   const waiting = [finished[0], helper('running', { startedAt: 1_500 }), ...finished.slice(1)]
   assert.deepEqual(summaries(foldTurns(transcript(waiting), false, false))[0].running, {
     since: 1_000,
-    text: 'Waiting on Reviewer · {0}',
+    text: 'Working for {0}',
   })
   // A background command does not hold the turn open.
   const beside = [finished[0], helper('running', { taskType: 'local_bash', background: true }), ...finished.slice(1)]
@@ -614,7 +614,7 @@ test('a background command the agent is waiting on keeps the last turn working u
   const fold = (events, awaited) => summaries(foldTurns(transcript(events), false, false, undefined, awaited))[0]
   assert.deepEqual(fold(finished, [{ ...command, status: 'running', awaited: true }]).running, {
     since: 1_000,
-    text: 'Waiting on pnpm test · {0}',
+    text: 'Working for {0}',
   })
   // One left running beside the turn, or restored without a process, does not hold it.
   assert.equal(fold(finished, [{ ...command, status: 'running' }]).running, undefined)
@@ -657,7 +657,7 @@ test('work the agent picked up by itself soon after continues its turn; long aft
   )
   assert.deepEqual(summaries(foldTurns(transcript(events(LATER)), true, false))[1].running, {
     since: 70_000 + LATER,
-    text: 'Working · {0}',
+    text: 'Working for {0}',
   })
 })
 
@@ -945,7 +945,7 @@ test('while a wake runs, the work before it stays folded and the reply the perso
     summary.items.map((r) => r.kind),
     ['text', 'tool'],
   )
-  assert.deepEqual(summary.running, { since: 1_000, text: 'Running w · {0}' })
+  assert.deepEqual(summary.running, { since: 1_000, text: 'Working for {0}' })
   const done = rows.findIndex((r) => r.kind === 'text' && r.text === 'done!')
   assert.ok(done > rows.indexOf(summary))
   // The wake's own steps come after the reply, as they arrive.
@@ -998,7 +998,7 @@ test('a missing result never infers stopped: idle stays Worked for, busy/awaited
 
   // Catching up while the thread is still busy keeps the turn live and unfolded.
   const catchingUpBusy = foldTurns(transcript(noResult), true, false)
-  assert.deepEqual(catchingUpBusy[1].running, { since: 0, text: 'Working · {0}' })
+  assert.deepEqual(catchingUpBusy[1].running, { since: 0, text: 'Working for {0}' })
   assert.deepEqual(catchingUpBusy[1].items, [])
   // Catching up with a history cut (no opening user event yet) while idle shows neutral Worked, never Stopped.
   const catchingUpCut = summaries(foldTurns(transcript(noResult.slice(1)), false, false))[0]
@@ -1016,7 +1016,7 @@ test('a missing result never infers stopped: idle stays Worked for, busy/awaited
   const waiting = summaries(
     foldTurns(transcript(noResult), false, false, undefined, [{ ...gradle, status: 'running' }]),
   )[0]
-  assert.deepEqual(waiting.running, { since: 0, text: 'Waiting on ./gradlew assembleRelease · {0}' })
+  assert.deepEqual(waiting.running, { since: 0, text: 'Working for {0}' })
   // Once that background command finishes, the turn settles with its full duration.
   const settledAfterBuild = summaries(
     foldTurns(transcript(noResult), false, false, undefined, [{ ...gradle, status: 'completed', endedAt: 900_000 }]),

@@ -4,7 +4,7 @@ import type { DeviceChange, NetworkDevice, NetworkStatus } from '@ramu/shared/ty
 import { deviceChangeText } from '@ramu/shared/deviceChanges'
 import { missingPermissions, pairingExpiry, PERMISSION_LABEL } from '@ramu/shared/devicePermissions'
 import { osLine } from '@ramu/shared/deviceOs'
-import { SettingsAdvanced, SettingsLabel, SettingsRow } from '@/components/settings-row'
+import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Button } from '@/components/desktop-button'
 import { RowButton } from '@/components/row-button'
@@ -151,25 +151,21 @@ export function PairedDevices({
         </SettingsEmpty>
       )}
       <DeviceChanges changes={status.changes ?? []} />
-      {!self && (
-        <SettingsAdvanced>
-          {status.deviceLifetime && (
-            <SettingsRow>
-              <SettingsLabel
-                title={t('Keep devices paired')}
-                help={t(
-                  'A device unused for this long must be paired again. Each use resets the timer. Changes apply when each device next connects.',
-                )}
-              />
-              <Dropdown
-                label={t('Keep devices paired')}
-                value={lifetime}
-                options={lifetimeOptions(status.deviceLifetime.days, status.deviceLifetime.saved)}
-                onChange={stageLifetime}
-              />
-            </SettingsRow>
-          )}
-        </SettingsAdvanced>
+      {!self && status.deviceLifetime && (
+        <SettingsRow>
+          <SettingsLabel
+            title={t('Keep devices paired')}
+            help={t(
+              'A device unused for this long must be paired again. Each use resets the timer. Changes apply when each device next connects.',
+            )}
+          />
+          <Dropdown
+            label={t('Keep devices paired')}
+            value={lifetime}
+            options={lifetimeOptions(status.deviceLifetime.days, status.deviceLifetime.saved)}
+            onChange={stageLifetime}
+          />
+        </SettingsRow>
       )}
       {renaming && (
         <RenameDialog

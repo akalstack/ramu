@@ -1,9 +1,30 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { dirname, join } from 'node:path'
 import { parse, stringify } from 'yaml'
 import type { AgentEvent, AgentModel, ManagedSkill, ReasoningEffort, SkillHelper } from '@ramu/shared/types'
 import { findModelByHandle, modelHandle, modelHandles } from '@ramu/shared/chat/modelChoice'
+import { containsSecret } from '@ramu/shared/secrets'
+import {
+  isScriptFile,
+  isSkillScript,
+  SKILL_FILE_BYTES,
+  SKILL_FILE_COUNT,
+  SKILL_FILES_BYTES,
+  skillFileText,
+  type SkillFiles,
+  type SkillTextFile,
+} from '@ramu/shared/skillBundle'
 
 /** Provider skill names are bounded to 64 characters; retain identity when the Ramu prefix needs room. */
 export function skillExportName(name: string): string {
@@ -53,11 +74,6 @@ export function safeSkillPath(path: string): boolean {
     path.split('/').every((part) => part !== '' && part !== '.' && part !== '..' && !part.startsWith('.'))
   )
 }
-export const isSkillScript = (path: string, mode = 0) =>
-  path.split('/').includes('scripts') ||
-  /\.(?:sh|bash|zsh|fish|py|pyc|js|mjs|cjs|ts|tsx|jsx|rb|pl|ps1|bat|cmd|exe|dll|so|dylib|wasm|jar)$/i.test(path) ||
-  !!(mode & 0o111)
-
 export function readSkillFolder(
   root: string,
   /** Skip dot-files such as `.DS_Store` instead of refusing the folder, for copies of a person's own skills. */
@@ -66,9 +82,12 @@ export function readSkillFolder(
   markdown: string
   files: Record<string, string>
   scripts: Set<string>
+  /** Files with an executable bit, which every copy keeps. */
+  executable: string[]
 } {
   const files: Record<string, string> = {},
-    scripts = new Set<string>()
+    scripts = new Set<string>(),
+    executable: string[] = []
   let bytes = 0,
     count = 0
   function walk(dir: string, prefix = '', depth = 0) {
@@ -90,13 +109,83 @@ export function readSkillFolder(
         throw new Error('Skill exceeds download limits (10 MiB per file, 25 MiB total, 1000 files).')
       files[path] = readFileSync(full).toString('base64')
       if (isSkillScript(path, stat.mode)) scripts.add(path)
+      if (stat.mode & 0o111) executable.push(path)
     }
   }
   if (!lstatSync(root).isDirectory() || lstatSync(root).isSymbolicLink()) throw new Error('Invalid skill folder.')
   walk(root)
   scripts.delete('SKILL.md')
   if (!files['SKILL.md']) throw new Error('Skill is missing SKILL.md.')
-  return { markdown: Buffer.from(files['SKILL.md'], 'base64').toString('utf8'), files, scripts }
+  return { markdown: Buffer.from(files['SKILL.md'], 'base64').toString('utf8'), files, scripts, executable }
+}
+
+export type SkillBundle = NonNullable<ManagedSkill['bundle']>
+
+/** Written text files as they are stored; one that starts with a shebang can be run by its path. */
+export function textSkillFiles(files: readonly SkillTextFile[]): SkillFiles {
+  return {
+    files: Object.fromEntries(files.map((file) => [file.path, Buffer.from(file.content).toString('base64')])),
+    executable: files.filter((file) => file.content.startsWith('#!')).map((file) => file.path),
+  }
+}
+
+/** Whether saving `set` over a skill's files adds or changes a program, which the person reads before it is saved. */
+export function changesScripts(base: SkillBundle | undefined, set: readonly SkillTextFile[]): boolean {
+  return set.some(
+    (file) =>
+      isScriptFile(file.path, file.content) && base?.files[file.path] !== textSkillFiles([file]).files[file.path],
+  )
+}
+
+/**
+ * A skill's supporting files after writing `set` and dropping `remove`, refusing anything outside its folder, over the
+ * limits or holding a credential. Undefined when a skill has none. `replace` drops every file not in `set`.
+ */
+export function withSkillFiles(
+  base: SkillBundle | undefined,
+  skill: { name: string; description: string },
+  { set, remove = [], replace = false }: { set?: SkillFiles; remove?: readonly string[]; replace?: boolean },
+): SkillBundle | undefined {
+  const incoming = Object.entries(set?.files ?? {})
+  if (!incoming.length && !remove.length && !replace) return base
+  const files = replace ? {} : { ...base?.files }
+  for (const path of remove) {
+    if (path === 'SKILL.md' || !(path in files)) throw new Error(`The skill has no file ${path}.`)
+    delete files[path]
+  }
+  let total = 0
+  for (const [path, data] of incoming) {
+    if (!safeSkillPath(path) || path.length > 200 || path.toLowerCase() === 'skill.md')
+      throw new Error(
+        `Unsafe skill file path: ${path}. Use a relative path inside the skill folder, such as scripts/run.sh.`,
+      )
+    const bytes = Buffer.from(data, 'base64')
+    total += bytes.length
+    if (bytes.length > SKILL_FILE_BYTES || total > SKILL_FILES_BYTES)
+      throw new Error(
+        `Skill files are limited to ${SKILL_FILE_BYTES / 1024} KB each and ${SKILL_FILES_BYTES / 1024} KB together.`,
+      )
+    const text = skillFileText(data)
+    if (text !== null && containsSecret(text))
+      throw new Error(`${path} looks like it holds a credential; never store secrets in a skill.`)
+    files[path] = data
+  }
+  const paths = Object.keys(files).filter((path) => path !== 'SKILL.md')
+  if (paths.length > Math.max(SKILL_FILE_COUNT, Object.keys(base?.files ?? {}).length))
+    throw new Error(`A skill holds at most ${SKILL_FILE_COUNT} supporting files.`)
+  // Case-insensitive disks would merge two such paths, or need one name to be both a file and a folder.
+  const lower = paths.map((path) => path.toLowerCase())
+  if (new Set(lower).size !== lower.length || lower.some((path) => lower.some((other) => other.startsWith(`${path}/`))))
+    throw new Error('Skill file paths clash: each needs its own name, apart from letter case.')
+  if (!paths.length && !base) return undefined
+  const marked = new Set([...(replace ? [] : (base?.executable ?? [])), ...(set?.executable ?? [])])
+  for (const [path] of incoming) if (!set?.executable?.includes(path)) marked.delete(path)
+  const executable = paths.filter((path) => marked.has(path))
+  return {
+    markdown: base?.markdown ?? `---\n${stringify({ name: skill.name, description: skill.description })}---\n`,
+    files,
+    ...(executable.length ? { executable } : {}),
+  }
 }
 
 export function skillMetadata(markdown: string) {
@@ -204,9 +293,13 @@ export const helperFields = ({ model, effort, readOnly }: SkillHelper): SkillHel
 })
 
 /** Reconcile Ramu-owned files without rewriting unchanged references during provider reads. */
-export function writeBundledSkill(dir: string, name: string, skill: ManagedSkill): void {
+export function writeBundledSkill(dir: string, name: string, skill: ManagedSkill, footer = ''): void {
   const bundle = skill.installation ?? skill.bundle
-  if (!bundle) return
+  if (!bundle) {
+    const text = `---\nname: ${name}\ndescription: ${JSON.stringify(skill.description)}\n---\n${skill.content}\n${footer}`
+    writeSkillFolder(dir, new Map([['SKILL.md', Buffer.from(text)]]))
+    return
+  }
   const { metadata } = skillMetadata(bundle.markdown)
   const wanted = new Map<string, Buffer>()
   for (const [path, data] of Object.entries(bundle.files)) {
@@ -215,8 +308,14 @@ export function writeBundledSkill(dir: string, name: string, skill: ManagedSkill
   }
   wanted.set(
     'SKILL.md',
-    Buffer.from(`---\n${stringify({ ...metadata, name, description: skill.description })}---\n${skill.content}\n`),
+    Buffer.from(
+      `---\n${stringify({ ...metadata, name, description: skill.description })}---\n${skill.content}\n${footer}`,
+    ),
   )
+  writeSkillFolder(dir, wanted, new Set(bundle.executable))
+}
+
+function writeSkillFolder(dir: string, wanted: Map<string, Buffer>, executable: ReadonlySet<string> = new Set()) {
   try {
     if (lstatSync(dir).isSymbolicLink()) throw new Error('Skill destination cannot be a link.')
   } catch (error) {
@@ -235,15 +334,19 @@ export function writeBundledSkill(dir: string, name: string, skill: ManagedSkill
   }
   clean(dir)
   for (const [path, bytes] of wanted) {
-    const target = join(dir, path)
+    const target = join(dir, path),
+      mode = executable.has(path) ? 0o700 : 0o600
     try {
-      if (readFileSync(target).equals(bytes)) continue
+      if (readFileSync(target).equals(bytes)) {
+        if ((statSync(target).mode & 0o777) !== mode) chmodSync(target, mode)
+        continue
+      }
     } catch {
       /* Missing or changed. */
     }
     mkdirSync(dirname(target), { recursive: true })
     const temporary = join(dirname(target), `.${randomUUID()}.tmp`)
-    writeFileSync(temporary, bytes, { mode: 0o600 })
+    writeFileSync(temporary, bytes, { mode })
     renameSync(temporary, target)
   }
 }
@@ -253,7 +356,7 @@ export function writeBundledSkill(dir: string, name: string, skill: ManagedSkill
  * by its export folder. Bounded like an install; links and special files are refused. Unchanged copies are left alone.
  */
 export function copySharedSkill(source: string, dir: string, name: string): void {
-  const { files, markdown } = readSkillFolder(source, { skipHidden: true })
+  const { files, markdown, executable } = readSkillFolder(source, { skipHidden: true })
   const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(markdown)
   const renamed = front
     ? markdown.replace(
@@ -263,7 +366,7 @@ export function copySharedSkill(source: string, dir: string, name: string): void
     : `---\nname: ${name}\n---\n${markdown}`
   files['SKILL.md'] = Buffer.from(renamed).toString('base64')
   const digest = createHash('sha256')
-    .update(JSON.stringify(Object.entries(files).sort()))
+    .update(JSON.stringify([Object.entries(files).sort(), executable.sort()]))
     .digest('hex')
   const marker = join(dir, '.ramu-source')
   try {
@@ -274,7 +377,7 @@ export function copySharedSkill(source: string, dir: string, name: string): void
   rmSync(dir, { recursive: true, force: true })
   for (const [path, data] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true })
-    writeFileSync(join(dir, path), Buffer.from(data, 'base64'), { mode: 0o600 })
+    writeFileSync(join(dir, path), Buffer.from(data, 'base64'), { mode: executable.includes(path) ? 0o700 : 0o600 })
   }
   writeFileSync(marker, digest)
 }
