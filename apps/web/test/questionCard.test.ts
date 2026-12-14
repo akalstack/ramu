@@ -247,6 +247,7 @@ it('draws a question and its choices as Markdown, and lists the open one as plai
     questions: [
       {
         id: 'target',
+        header: 'Layout',
         question: 'Which **layout**?\n\n- `compact`\n- wide',
         multiSelect: false,
         options: [{ label: 'Compact', description: 'Uses `one` column.' }],

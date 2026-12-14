@@ -2936,13 +2936,13 @@ function QuestionHistory({ item, chatId }: { item: QuestionItem; chatId: string 
     >
       <Card style={{ padding: space.m, gap: space.m, backgroundColor: c.fill }}>
         <QuestionFiles chatId={chatId}>
-        {item.questions.map((question) => (
-          <QuestionHistoryEntry
-            key={question.id ?? question.question}
-            question={question}
-            answer={item.answers?.[question.id ?? question.question]}
-          />
-        ))}
+          {item.questions.map((question) => (
+            <QuestionHistoryEntry
+              key={question.id ?? question.question}
+              question={question}
+              answer={item.answers?.[question.id ?? question.question]}
+            />
+          ))}
         </QuestionFiles>
       </Card>
     </ResolvedRow>
@@ -3286,8 +3286,8 @@ function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }
         <SheetScrollView ref={form} style={{ flexGrow: 0 }}>
           <View style={{ paddingHorizontal: space.l, gap: space.l }}>
             <QuestionFiles chatId={chatId}>
-<QuestionForm item={item} state={state} headers={many} onLeave={close} />
-</QuestionFiles>
+              <QuestionForm item={item} state={state} headers={many} onLeave={close} />
+            </QuestionFiles>
             <QuestionActions state={state} onDone={close} />
           </View>
         </SheetScrollView>
@@ -3303,8 +3303,8 @@ function QuestionInline({ item, chatId }: { item: QuestionItem; chatId: string }
   return (
     <Card style={{ padding: space.m, gap: space.m, backgroundColor: c.raised2 }}>
       <QuestionFiles chatId={chatId}>
-<QuestionForm item={item} state={state} headers />
-</QuestionFiles>
+        <QuestionForm item={item} state={state} headers />
+      </QuestionFiles>
       <QuestionActions state={state} />
     </Card>
   )

@@ -4,7 +4,7 @@ import { inputSummary } from '../src/chat/inputSummary'
 import type { AgentQuestion } from '../src/types'
 
 const text = 'Ship **this** layout?\n\n![Work before and after](/shots/pair.png)\n\n- keeps `<id>` and `__init__`'
-const question: AgentQuestion = { question: text, multiSelect: false, options: [] }
+const question: AgentQuestion = { header: '', question: text, multiSelect: false, options: [] }
 
 it('reads a Markdown question as one plain line, keeping what code spans say', () => {
   expect(questionPreview(text)).toBe('Ship this layout? keeps <id> and __init__')
