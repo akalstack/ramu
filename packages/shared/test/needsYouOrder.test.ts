@@ -54,7 +54,7 @@ describe('Needs you order', () => {
 
   it('counts every urgent item once, whatever its kind', () => {
     expect(
-      needsYouCount({ questions: 1, approvals: 2, held: 1, learning: 1, stranded: 1, incidents: 1, reminders: 2 }),
+      needsYouCount({ questions: 1, approvals: 2, held: 1, learning: 1, stranded: 1, failed: 1, reminders: 2 }),
     ).toBe(9)
     expect(needsYouCount({})).toBe(0)
   })

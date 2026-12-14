@@ -49,25 +49,25 @@ const pendingReview = (computerId, over = {}) => ({
   },
 })
 
-test('Needs you counts thread rows, held and stranded threads, waiting learning reviews, live apps down and reminders once each, ignoring informational notices', () => {
+test('Needs you counts thread rows, held and stranded threads, waiting learning reviews and reminders once each, ignoring informational notices', () => {
   const model = buildNeedsYou({
     now: NOW,
     chats: [chat({ status: 'needs-input' }), chat({ status: 'failed' }), chat({ status: 'running' })],
     reviews: [pendingReview('mac')],
   })
   const notices = {
-    mac: [notice('incident'), notice('reminder'), notice('brief'), notice('pull-request')],
+    mac: [notice('reminder'), notice('brief'), notice('pull-request')],
     mini: [notice('reminder'), notice('artifact', { artifactId: 'p1' })],
   }
-  // One waiting, one failed, two held, one learning review, one stranded, one incident and two reminders;
+  // One waiting, one failed, two held, one learning review, one stranded and two reminders;
   // pinned-page artifact notices, brief and pull-request notices are not counted.
   const input = { model, notices, host: null, held: [held('mac'), held('mini')], stranded: [stranded()] }
-  assert.equal(needsYouItemCount(input), 9)
+  assert.equal(needsYouItemCount(input), 8)
 })
 
 test('A host picked on the screen counts only its own notices, held threads and learning reviews', () => {
   const model = buildNeedsYou({ now: NOW, chats: [], reviews: [pendingReview('mac')], computerId: 'mini' })
-  const notices = { mac: [notice('reminder'), notice('incident')], mini: [notice('reminder')] }
+  const notices = { mac: [notice('reminder')], mini: [notice('reminder')] }
   const input = { model, notices, host: 'mini', held: [held('mac')], stranded: [] }
   assert.equal(needsYouItemCount(input), 1)
   assert.equal(needsYouItemCount({ ...input, notices: {}, host: null, held: [] }), 0)
@@ -94,14 +94,14 @@ test('Needs you groups items as Decide, Failed and Ready for review, in that ord
     ],
     reviews: [pendingReview('mac')],
   })
-  const notices = { mac: [notice('incident'), notice('reminder'), notice('artifact', { artifactId: 'p' })] }
+  const notices = { mac: [notice('reminder'), notice('artifact', { artifactId: 'p' })] }
   const items = triageItems({ model, notices, host: null, held: [held('mac')], stranded: [stranded()] })
   const groups = triageGroups(items)
   assert.deepEqual(
     groups.map(({ group, items: rows }) => [group, rows.map((item) => item.place)]),
     [
       ['decide', ['approvals', 'held', 'learning', 'reminders']],
-      ['failed', ['stranded', 'incidents', 'failed']],
+      ['failed', ['stranded', 'failed']],
       ['review', ['reviews']],
     ],
   )

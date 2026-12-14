@@ -1,7 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { translate } from '@ramu/shared/i18n'
 import { clipText } from '@ramu/shared/text'
-import { liveCardText } from '@ramu/shared/liveCard'
 import type { InlineUiActionEvent } from '@ramu/shared/chat/inlineUi'
 import { inlineUiChannelCard } from '@ramu/shared/chat/inlineUiText'
 import { ACTION_CANT, ACTION_DONE } from '@ramu/shared/chat/questions'
@@ -1219,7 +1218,7 @@ export class ChannelService {
     const markable = reactions !== 'off' && entry.messageId && !entry.deleted && !entry.byReaction && !entry.thread
     // Like a person: an answer that is only an acknowledgement goes out as that reaction on their message.
     const reaction = ANSWER_REACTIONS[plainEmoji(answer ?? '') as keyof typeof ANSWER_REACTIONS]
-    if (reactions === 'person' && markable && !failed && reaction && !progress.cards?.length) {
+    if (reactions === 'person' && markable && !failed && reaction) {
       await live.mark(entry.conversationId, entry.messageId, reaction)
       return true
     }
@@ -1241,15 +1240,6 @@ export class ChannelService {
       await this.askOwner(channel, entry.askedBy, change[1]!.trim())
     }
     const question = !change && answer ? lastQuestion(answer) : null
-    // Cards the chat showed travel as text, written from the same host data the app draws them from.
-    const cards = (progress.cards ?? []).map((card) =>
-      liveCardText(
-        card,
-        (text, values) => this.say(text, values),
-        (at) => new Date(at).toLocaleString(this.language()),
-      ),
-    )
-    if (cards.length) reply = [reply, ...cards].join('\n\n')
     const sentId = reply ? await live.send(entry.conversationId, reply, quote) : undefined
     if (markable) await live.mark(entry.conversationId, entry.messageId, failed ? 'failed' : 'done').catch(logFailure)
     if (sentId) {

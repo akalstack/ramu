@@ -2,7 +2,6 @@ import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { RecordingCard } from '../../../chat/RecordingCard'
 import { ThreadMessageCard, ThreadsStartedCard } from './StartedThreads'
 import { WorkSplitEvent } from '../../../ramu/SplitCard'
-import { LiveChatCard } from '../../../live/LiveCard'
 import { ReviewDraftCard } from './ReviewDraftCard'
 import { CommandNote } from '../../../chat/CommandNote'
 import { RamuEventRow } from './RamuEventRow'
@@ -201,8 +200,6 @@ export function EventRow({
       return <DeliveryCard event={e} taskId={taskId} interactive={!readOnly} />
     case 'work-split':
       return <WorkSplitEvent splitId={e.splitId} />
-    case 'live':
-      return <LiveChatCard card={e.card} />
     case 'pull-request-writes':
       return <PullRequestWritesCard cardId={e.cardId} />
     case 'review-draft':

@@ -672,8 +672,6 @@ type AgentEventBody =
     }
   /** One request split across projects; the split card itself is read from the host by id. */
   | { kind: 'work-split'; splitId: string }
-  /** A project's Live card as the agent read it; the card reads the project again from the host while shown. */
-  | { kind: 'live'; card: import('./deploy').LiveCard }
   /**
    * Older threads waited for a test device with a card in the transcript; a device now opens like the browser and the
    * computer, through its tool row, so clients show nothing for this.

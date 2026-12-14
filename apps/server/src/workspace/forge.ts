@@ -150,11 +150,6 @@ export async function commitChecks(cwd: string, sha: string): Promise<ForgeCheck
   const adapter = await adapterFor(cwd)
   return adapter.commitChecks ? adapter.commitChecks(cwd, sha) : null
 }
-/** The live address of the production deployment the repository's Git host recorded, where the service keeps one. */
-export async function productionAddress(cwd: string): Promise<string | null> {
-  const adapter = await adapterFor(cwd)
-  return adapter.productionAddress ? adapter.productionAddress(cwd).catch(() => null) : null
-}
 /** Whether Ramu reads the checks on a commit pushed to this repository, so it can follow CI on main. */
 export async function followsCommitChecks(cwd: string): Promise<boolean> {
   return !!(await adapterFor(cwd).catch(() => null))?.commitChecks

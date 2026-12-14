@@ -6,8 +6,8 @@ import type { NeedsYouNotice } from './notices'
 import { CHANNEL_APP_NAMES, type ChannelInfo } from '@ramu/shared/types/channels'
 
 /**
- * What a notice is about. `done`, `failed` and `input` are a thread's own; `scheduled` is a routine's run; `incident` a
- * live address that stopped answering; `check` a failing check on the person's pull request; `review` a review asked
+ * What a notice is about. `done`, `failed` and `input` are a thread's own; `scheduled` is a routine's run; `check` a
+ * failing check on the person's pull request; `review` a review asked
  * of them; `usage` a provider plan near its limit; `artifacts` an artifact's own notification; `quiet` something that
  * went quiet (a pull request, mail or thread waiting for days).
  */
@@ -16,7 +16,6 @@ export const NOTICE_KINDS = [
   'failed',
   'done',
   'scheduled',
-  'incident',
   'check',
   'review',
   'usage',
@@ -80,8 +79,7 @@ export interface NotificationPreferences {
 }
 
 /**
- * Quiet until needed: whether only urgent notices (a question, an approval, a failure, a live app down, a failing
- * check) reach the person at all. What is held back still shows in Needs you.
+ * Quiet until needed: whether only urgent notices (a question, an approval, a failure, a failing check) reach the person at all. What is held back still shows in Needs you.
  */
 export interface QuietUntilNeeded {
   onlyUrgent: boolean
@@ -98,7 +96,7 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
 }
 
 /** Kinds of notice that still reach the person with Only urgent on: what stops or breaks work. */
-export const URGENT_NOTICE_KINDS: readonly NoticeKind[] = ['input', 'failed', 'incident', 'check']
+export const URGENT_NOTICE_KINDS: readonly NoticeKind[] = ['input', 'failed', 'check']
 
 /** Whether a notice of this kind goes out under the person's Quiet until needed; one at a time they chose always does. */
 export const urgentEnough = (
@@ -183,7 +181,6 @@ const PHRASES: Record<NoticeKind, [one: string, many: string]> = {
   failed: ['thread stopped with an error', 'threads stopped with an error'],
   done: ['thread finished', 'threads finished'],
   scheduled: ['routine update', 'routine updates'],
-  incident: ['live app is down', 'live apps are down'],
   check: ['pull request has failing checks', 'pull requests have failing checks'],
   review: ['review is waiting on you', 'reviews are waiting on you'],
   usage: ['plan is near its limit', 'plans are near their limits'],

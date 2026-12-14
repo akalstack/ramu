@@ -52,7 +52,7 @@ When it can't tell, it asks, offering **New project**, **No project** and the ma
 
 ## Threads overview
 
-With no thread open, **Work** shows an overview for the hosts in its filter: [Live apps](deploy.md#the-live-card), pull requests waiting on you, and how many threads are working, waiting and failed per host or project. Threads started while their host was away show **Starts when … is back**.
+With no thread open, **Work** shows an overview for the hosts in its filter: pull requests waiting on you, and how many threads are working, waiting and failed per host or project. Threads started while their host was away show **Starts when … is back**.
 
 **Done** lists 25 threads a page, newest first.
 
@@ -77,7 +77,7 @@ Choosing an issue shows its details. **Start a thread** opens a thread in the is
 Items are grouped most urgent first:
 
 - **Decide:** questions, approvals, connector sign-ins and secrets, threads held by cleanup, [learning reviews](memory-and-learning.md) waiting for **Apply**, blocked goals or goals at their turn limit, hosts low on memory or [disk space](working-with-agents.md#disk-space) or overloaded, and due reminders.
-- **Failed:** failed threads you haven't opened, goals that failed their check, threads stuck on an offline host, and live apps that are down.
+- **Failed:** failed threads you haven't opened, goals that failed their check, and threads stuck on an offline host.
 - **Ready for review:** pull requests waiting on you.
 
 Items last seen on an offline host show under **Last seen on offline hosts**, without buttons or counts.
@@ -109,8 +109,6 @@ A paired phone gets a push when a thread finishes, fails or needs you, unless yo
 
 On an iPhone, a **Live Activity** follows the work on the host you follow: how long it has run, how many threads need you, failed or finished, and up to three threads with their state. Tapping it opens the first. A chat, in Ramu or a chat app, shows there only while it waits on you; the threads it starts show as their own. It leaves the Lock Screen a few minutes after the work ends. While Ramu is closed it updates through [Ramu Link](remote-hosts.md#ramu-link) when the host is signed in to your Ramu account, with counts only. Turn it off in **Settings → Notifications → Live Activities**.
 
-A live address that stops answering opens a **Down:** thread, notifies you and shows under **Live apps down** with **Open** and **Fix it** until it answers again ([Live address and uptime](deploy.md#live-address-and-uptime)).
-
 ### When a row appears and goes
 
 A row goes as soon as its state changes on any device.
@@ -127,7 +125,6 @@ A row goes as soon as its state changes on any device.
 | **Held by cleanup** | Cleanup finds a thread past its time with unpushed work | The work is pushed, or the thread is kept, archived, reopened, done or deleted |
 | **Stuck on an offline host** | A working thread's host went offline | The host is back, or you continue elsewhere |
 | **Reminders** | A routine's reminder is due | **Done** or **Snooze** |
-| **Live apps down** | A live address stops answering | It answers again |
 
 ### How notices reach you
 
@@ -137,7 +134,7 @@ Each host decides where every notice goes, with no model call:
 - **One place.** While you use Ramu, the app shows a banner and nothing else goes out. Work asked for in a [channel](channels.md) is answered there. Otherwise the notice goes to **Reach me on**: your phone or a linked channel's direct messages, never both.
 - **Merged.** Notices within two minutes of the first arrive together, such as "3 threads finished".
 - **Cleared everywhere.** A channel notice is edited to **Dealt with** once you act on it anywhere.
-- **Quiet until needed** lets only urgent notices out: approvals, questions, failures, live apps down and failing checks.
+- **Quiet until needed** lets only urgent notices out: approvals, questions, failures and failing checks.
 - **Quiet hours** hold notices and send them as one when they end.
 - **A second try.** An approval or question still waiting after an hour is sent once more to the other place.
 - **Your pull requests.** You hear once when checks fail on a new commit, or a review is asked of you.

@@ -423,7 +423,7 @@ export interface ShipHost {
     }): void
     control(taskId: string, stage: number, control: DeployControl): Promise<void>
   }
-  /** The live address the uptime watch follows for a project, if any. */
+  /** The project's live address, recorded after a production deploy, if any. */
   liveAddress(projectId: string): string | null
   /** The account a repository's pull requests were last read as. */
   viewer(repoId: string): string | null
@@ -440,7 +440,7 @@ export interface ShipHost {
   proposeComment?(sessionId: string, url: string, body: string): Promise<void>
   /** Creates a private repository named `name` on the person's Git host from the checkout and pushes to it. */
   publish?(cwd: string, repoId: string, name: string): Promise<void>
-  /** Keeps `url` as the project's live address and asks it once: the address now watched, and whether it answered. */
+  /** Keeps `url` as the project's live address and asks it once: the address kept, and whether it answered. */
   recordLive?(projectId: string, url: string): Promise<{ address: string; answers: boolean; status: number | null }>
   /** Whether the Git host protects a repository's default branch; null when it cannot tell. */
   protectedBranch?(root: string, branch: string): Promise<boolean | null>
@@ -840,8 +840,8 @@ export class ShipService implements ShipRounds {
   }
 
   /**
-   * The agent deployed to production and names the address. Ramu keeps it as the project's live address, so the
-   * uptime watch follows it, and asks it once; a first release ends here when it answers.
+   * The agent deployed to production and names the address. Ramu keeps it as the project's live address and asks it
+   * once; a first release ends here when it answers.
    */
   async wentLive(sessionId: string, url: string): Promise<{ address: string; answers: boolean; next: string }> {
     const run = this.runOf(sessionId)
@@ -861,7 +861,7 @@ export class ShipService implements ShipRounds {
     return {
       address,
       answers,
-      next: `${address} answers and is now the project’s live address, which Ramu keeps checking. Tell the person in one line, with the address.`,
+      next: `${address} answers and is now the project’s live address. Tell the person in one line, with the address.`,
     }
   }
 

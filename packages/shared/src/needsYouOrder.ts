@@ -5,17 +5,7 @@ import { adjacentItem } from './navigation'
 
 /** A group of Needs you, in the order the list and the page draw them. */
 export type NeedsYouPlace =
-  | 'questions'
-  | 'approvals'
-  | 'goals'
-  | 'held'
-  | 'learning'
-  | 'stranded'
-  | 'incidents'
-  | 'failed'
-  | 'reviews'
-  | 'other'
-  | 'reminders'
+  'questions' | 'approvals' | 'goals' | 'held' | 'learning' | 'stranded' | 'failed' | 'reviews' | 'other' | 'reminders'
 
 export const NEEDS_YOU_ORDER: readonly NeedsYouPlace[] = [
   'questions',
@@ -24,7 +14,6 @@ export const NEEDS_YOU_ORDER: readonly NeedsYouPlace[] = [
   'held',
   'learning',
   'stranded',
-  'incidents',
   'failed',
   'reviews',
   'other',
@@ -39,7 +28,6 @@ export const NEEDS_YOU_PLACE_TITLES: Record<NeedsYouPlace, string> = {
   held: 'Held by cleanup',
   learning: 'Learning reviews',
   stranded: 'Stuck on an offline host',
-  incidents: 'Live apps down',
   failed: 'Failed',
   reviews: 'Reviews waiting',
   other: 'Other',
@@ -63,7 +51,7 @@ export const TRIAGE_TITLES: Record<TriageGroup, string> = {
 /**
  * Where each place goes. Questions, approvals and sign-ins, threads cleanup held (keep, push or discard),
  * learning reviews waiting for Apply, stopped goals, host resource actions and due reminders ask for a decision.
- * Failures, threads stuck on an offline host and live apps down are broken. Pull requests waiting on the person
+ * Failures and threads stuck on an offline host are broken. Pull requests waiting on the person
  * are ready for review.
  */
 export const TRIAGE_OF_PLACE: Record<NeedsYouPlace, TriageGroup> = {
@@ -76,7 +64,6 @@ export const TRIAGE_OF_PLACE: Record<NeedsYouPlace, TriageGroup> = {
   reminders: 'decide',
   failed: 'failed',
   stranded: 'failed',
-  incidents: 'failed',
   reviews: 'review',
 }
 
@@ -104,7 +91,7 @@ export function placeOfRow(row: BriefRow): NeedsYouPlace {
 
 /**
  * What waits on the person, each item once, as the badge counts it: thread rows plus held threads, waiting learning
- * reviews, stranded threads, live incidents and due reminders.
+ * reviews, stranded threads and due reminders.
  */
 export function needsYouCount(counts: Partial<Record<NeedsYouPlace, number>>): number {
   return NEEDS_YOU_ORDER.reduce((total, place) => total + (counts[place] ?? 0), 0)

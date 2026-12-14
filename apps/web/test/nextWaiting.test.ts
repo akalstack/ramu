@@ -37,7 +37,6 @@ const items = (rows: Partial<Record<NeedsYouPlace, BriefRow[]>>, held: { host: s
   ({
     groups: Object.fromEntries(NEEDS_YOU_ORDER.map((place) => [place, rows[place] ?? []])),
     held: held.map(({ host, taskId }) => ({ host, held: { taskId } })),
-    incidents: [],
     reminders: [],
     model: { quiet: [] },
   }) as unknown as Items

@@ -88,7 +88,6 @@ export type TriageItem = (
 }
 
 const NOTICE_PLACES: Partial<Record<NeedsYouNotice['kind'], NeedsYouPlace>> = {
-  incident: 'incidents',
   reminder: 'reminders',
 }
 
@@ -100,8 +99,7 @@ function rowId(host: string, row: BriefRow): string {
 
 /**
  * Everything that waits on the person on `host` (every host when null), in Needs you's one order: thread rows,
- * threads held by cleanup, waiting learning reviews, threads stranded on an offline host, live apps down and due
- * reminders.
+ * threads held by cleanup, waiting learning reviews, threads stranded on an offline host and due reminders.
  */
 export function triageItems(input: {
   model: Pick<NeedsYouModel, 'waiting' | 'failed' | 'pullRequests' | 'lowMemory'> &

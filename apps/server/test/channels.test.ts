@@ -333,45 +333,6 @@ describe('channels', () => {
     expect(transport.sent.at(-1)!.text).toBe('That was already answered.')
   })
 
-  it('writes a Live card the chat showed under its answer, from the same host data', async () => {
-    const { service, transport, host, channel } = await setup()
-    await linkOwner(service, channel.id, channel.linkCode!)
-    await service.receive(channel.id, { kind: 'message', message: message({ id: '2', text: 'is the shop up?' }) }, NOW)
-    host.outcome['chat-session'] = {
-      delivered: true,
-      status: 'completed',
-      reply: 'The shop is down; Ramu is on it.',
-      cards: [
-        {
-          projectId: 'p1',
-          projectName: 'shop',
-          uptime: {
-            enabled: true,
-            address: 'https://shop.example',
-            source: 'saved',
-            url: 'https://shop.example/',
-            last: null,
-            downSince: NOW,
-            gap: null,
-            incident: { taskId: 't1', openedAt: NOW, fixAskedAt: null },
-            deployedAt: null,
-          },
-          incidentTitle: 'Down: shop.example',
-          deploys: [],
-          local: null,
-          dailyCheck: null,
-          autoDeploy: true,
-        },
-      ],
-    }
-    await service.tick(NOW)
-    const text = transport.sent.at(-1)!.text.split('\n')
-    expect(text[0]).toBe('The shop is down; Ramu is on it.')
-    expect(text).toContain('shop · Down')
-    expect(text).toContain('https://shop.example')
-    expect(text).toContain('Ramu is looking into it in Down: shop.example.')
-  })
-
   it('a wrong code links nobody and gets no reply', async () => {
     const { service, transport, channel } = await setup()
     await service.receive(channel.id, { kind: 'message', message: message({ text: '000000' }) }, NOW)
