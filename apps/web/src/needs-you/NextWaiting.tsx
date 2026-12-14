@@ -3,10 +3,12 @@ import { isHostRow } from '@ramu/shared/needsYou'
 import {
   NEEDS_YOU_ORDER,
   nextWaiting,
+  nextWaitingPhrase,
   waitingThreads,
   type NeedsYouPlace,
   type WaitingThread,
 } from '@ramu/shared/needsYouOrder'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { Button } from '@/components/desktop-button'
 import { ArrowRight } from '@/icons'
 import { formatKeys } from '../commands'
@@ -26,17 +28,24 @@ function waitingEntries(items: Items): (WaitingThread & { place: NeedsYouPlace }
   )
   const notices = (place: NeedsYouPlace, list: Items['reminders']) =>
     list.flatMap(({ host, notice }) => (notice.taskId ? [{ host, taskId: notice.taskId, place }] : []))
+  const chats = new Set(
+    items.hosts.flatMap(({ id, data }) => (data?.tasks ?? []).filter(isConversation).map((task) => `${id}:${task.id}`)),
+  )
   return [
     ...rows,
     ...items.held.map(({ host, held }) => ({ host, taskId: held.taskId, place: 'held' as const })),
     ...notices('reminders', items.reminders),
-  ]
+  ].map((entry) => ({ ...entry, chat: chats.has(`${entry.host}:${entry.taskId}`) }))
 }
 
 const OrderCtx = createContext<readonly WaitingThread[]>([])
 
 const sameOrder = (a: readonly WaitingThread[], b: readonly WaitingThread[]) =>
-  a.length === b.length && a.every((entry, index) => entry.host === b[index]?.host && entry.taskId === b[index]?.taskId)
+  a.length === b.length &&
+  a.every(
+    (entry, index) =>
+      entry.host === b[index]?.host && entry.taskId === b[index]?.taskId && entry.chat === b[index]?.chat,
+  )
 
 /**
  * The threads waiting on the person, from the shell's one read of Needs you, for every thread's Next waiting. The value
@@ -51,11 +60,14 @@ export function WaitingThreadsProvider({ items, children }: { items: Items; chil
 
 /**
  * The step from the thread on screen to the next thread that waits on the person, across hosts, in Needs you's order:
- * whether this one still waits, how many others do, and `go` to open the next one (null when nothing else waits).
+ * whether this one still waits, how many others do (and how many of those are chats), whether the next one is a chat,
+ * and `go` to open it (null when nothing else waits).
  */
 export function useNextWaiting(taskId: string | null | undefined): {
   waits: boolean
   others: number
+  chats: number
+  nextIsChat: boolean
   go: (() => void) | null
 } {
   const order = useContext(OrderCtx)
@@ -67,8 +79,14 @@ export function useNextWaiting(taskId: string | null | undefined): {
   const at = current ? order.findIndex((entry) => entry.host === host && entry.taskId === taskId) : -1
   if (taskId && at >= 0) last.current = { taskId, index: at }
   const lastIndex = taskId && last.current?.taskId === taskId ? last.current.index : null
-  const { waits, others, next } = nextWaiting(order, current, lastIndex)
-  return { waits, others, go: next ? () => select(next.host, { kind: 'task', taskId: next.taskId }) : null }
+  const { waits, others, chats, next } = nextWaiting(order, current, lastIndex)
+  return {
+    waits,
+    others,
+    chats,
+    nextIsChat: !!next?.chat,
+    go: next ? () => select(next.host, { kind: 'task', taskId: next.taskId }) : null,
+  }
 }
 
 /**
@@ -86,30 +104,30 @@ export function sendThenNext<Context>(
   }
 }
 
-/** What the header's next step says: that it opens a thread waiting on the person, and how many wait. */
-export const nextWaitingLabel = (others: number) =>
-  others === 1 ? t('Next: 1 thread needs you') : t('Next: {0} threads need you', { 0: others })
-
 /**
  * In a thread's header, once the thread on screen no longer waits on the person and others do: open the next one,
  * saying how many wait.
  */
 export function NextWaitingButton({ taskId }: { taskId: string }) {
   useLanguage()
-  const { waits, others, go } = useNextWaiting(taskId)
+  const { waits, others, chats, nextIsChat, go } = useNextWaiting(taskId)
   if (waits || !go) return null
+  const label = nextWaitingPhrase(others, chats)
+  const keys = { 0: formatKeys('mod+enter') }
   return (
     <Button
       variant="ghost"
       size="xs"
       round
       className="flex-none [-webkit-app-region:no-drag]"
-      title={t('Open the next thread that needs you. {0} in the message box sends, then moves on.', {
-        0: formatKeys('mod+enter'),
-      })}
+      title={
+        nextIsChat
+          ? t('Open the next chat that needs you. {0} in the message box sends, then moves on.', keys)
+          : t('Open the next thread that needs you. {0} in the message box sends, then moves on.', keys)
+      }
       onClick={go}
     >
-      {nextWaitingLabel(others)}
+      {t(label.text, label.values)}
       <ArrowRight data-icon="inline-end" />
     </Button>
   )

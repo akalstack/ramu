@@ -249,6 +249,8 @@ export interface ChannelNotice {
   kind: NoticeKind
   key?: string
   taskId?: string
+  /** `taskId` is one of the person's chats, so a merged line calls it one. */
+  chat?: boolean
   title?: string
   body: string
 }
@@ -1860,7 +1862,7 @@ ${where}`,
     const text =
       notices.length === 1 && only
         ? [title, this.say(only.body)].filter(Boolean).join('\n')
-        : this.say(mergedNoticeText(notices.map((notice) => notice.kind)))
+        : this.say(mergedNoticeText(notices))
     const id = randomUUID().slice(0, 8)
     const fixable = notices.length === 1 && only?.key && this.host.canFix?.(only.key)
     const messageId = await transport.send(channel.ownerChat, text, {
