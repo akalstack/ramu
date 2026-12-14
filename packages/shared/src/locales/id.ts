@@ -11048,6 +11048,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Bring back the last committed version': 'Kembalikan versi commit terakhir',
   'Open the next thread that needs you. {0} in the message box sends, then moves on.':
     'Buka thread berikutnya yang membutuhkanmu. {0} di kotak pesan mengirim, lalu lanjut.',
+  'Open the next chat that needs you. {0} in the message box sends, then moves on.':
+    'Buka obrolan berikutnya yang membutuhkanmu. {0} di kotak pesan mengirim, lalu lanjut.',
   'Send and open the next waiting thread': 'Kirim dan buka thread berikutnya yang menunggu',
   'New chat': 'Obrolan baru',
   'New chat or thread': 'Obrolan atau thread baru',
@@ -11191,6 +11193,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Thread started': 'Thread dimulai',
   'Next: 1 thread needs you': 'Berikutnya: 1 thread perlu tindakanmu',
   'Next: {0} threads need you': 'Berikutnya: {0} thread perlu tindakanmu',
+  'Next: 1 chat needs you': 'Berikutnya: 1 obrolan perlu tindakanmu',
+  'Next: {0} chats need you': 'Berikutnya: {0} obrolan perlu tindakanmu',
+  'Next: {0} chats and threads need you': 'Berikutnya: {0} obrolan dan thread perlu tindakanmu',
   'Started {0}': '{0} dimulai',
   'Start work in {0}': 'Mulai kerja di {0}',
   'Start a thread in {0} to': 'Mulai thread di {0} untuk',

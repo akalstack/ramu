@@ -857,7 +857,8 @@ const noticeRouter = new NoticeRouter({
   remembered: () => workspace.getAppState<string[]>('notice-events', []),
   remember: (ids) => workspace.setAppState('notice-events', ids),
 })
-mobilePush.route = (notice) => noticeRouter.notify(notice)
+mobilePush.route = (notice) =>
+  noticeRouter.notify({ ...notice, chat: !!notice.taskId && isConversationThread(db, notice.taskId) })
 mobilePush.reported = (taskId) => reportsToChat(taskId)
 mobilePush.dealtWith = (matches) => {
   noticeRouter.settle(matches)

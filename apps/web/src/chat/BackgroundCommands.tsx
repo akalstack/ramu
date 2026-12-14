@@ -2,11 +2,7 @@ import { keepReading, lastReading } from '../lib/lastReading'
 import { StatusGlyph } from '@/components/status-glyph'
 import { useEffect, useRef, useState } from 'react'
 import type { BackgroundTerminalInfo } from '@ramu/shared/api'
-import {
-  commandState,
-  commandStatus,
-  type BackgroundCommand,
-} from '@ramu/shared/chat/backgroundCommands'
+import { commandState, commandStatus, type BackgroundCommand } from '@ramu/shared/chat/backgroundCommands'
 import { Button } from '@/components/desktop-button'
 import { SquareTerminal } from '@/icons'
 import { ComposerTraySection, TRAY_LIST_CLASS, TrayNote, TrayRow } from '../composer/ComposerTraySection'
