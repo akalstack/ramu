@@ -4733,6 +4733,9 @@ export const indonesian: Readonly<Record<string, string>> = {
     '{0} pesan sudah menunggu. Hapus satu atau tunggu {1} tersambung lagi.',
 
   'Create pull request': 'Buat pull request',
+  '{0} commit': '{0} commit',
+  '{0} commits': '{0} commit',
+  'Ready for a pull request': 'Siap untuk pull request',
   'Open on GitHub': 'Buka di GitHub',
   Closed: 'Ditutup',
   Merged: 'Di-merge',

@@ -16,6 +16,8 @@ import { SECTIONS, type Section } from '@ramu/shared/sections'
 import { invoke } from './ipc'
 import { withGitBusy } from './git/gitBusy'
 import { commitAndPush } from './git/commitShortcut'
+import { openCreatePullRequest } from './git/CreatePullRequestHost'
+import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { reviewStartedThread, showsStartedReview } from './views/agent/reviewChanges'
 import type { PaletteMode } from './palette/sources'
 import { isPreviewable, tabOrder, type WorkspaceApi } from './workspace/workspace'
@@ -104,6 +106,10 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
   )
   const bindings = taskId ? (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready') : []
   const hasTask = () => !!taskId
+  const threadPullRequestRepo = () => {
+    const task = ws.tasks.find((entry) => entry.id === taskId)
+    return task ? pullRequestRepo(threadLifecycle(task, task.goalState, task.lifecycle)) : null
+  }
   const chat =
     active?.kind === 'agent'
       ? active
@@ -640,6 +646,16 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       category: t('View'),
       keys: 'mod+shift+f',
       run: shell.showSearch,
+    },
+    {
+      id: 'thread.create-pr',
+      title: t('Create pull request'),
+      category: t('Thread'),
+      run: () => {
+        const repoId = threadPullRequestRepo()
+        if (taskId && repoId) void openCreatePullRequest(taskId, repoId)
+      },
+      when: () => !!threadPullRequestRepo(),
     },
     {
       id: 'git.commit-push',

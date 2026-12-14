@@ -2094,6 +2094,7 @@ const pullRequestIndex = new PullRequestIndex(
 const lifecycleFacts = new LifecycleFactsService({
   workspace,
   agents,
+  pullRequest: (cwd) => pullRequestStatus(cwd),
   changed: () => send('workspace:changed', {}),
 })
 const pullRequestAlerts = new PullRequestAlerts({
