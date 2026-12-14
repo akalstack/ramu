@@ -20,9 +20,11 @@
 type Segment = string[]
 const MAX_COMMAND = 2000
 const MAX_SEGMENTS = 8
+/** A reviewer chains many reads in one call; every one of them is still checked. */
+const MAX_READ_SEGMENTS = 32
 
 /** Splits a command line into segments of words, or null when it uses syntax this file does not understand. */
-export function parseCommand(command: string): Segment[] | null {
+export function parseCommand(command: string, maxSegments = MAX_SEGMENTS): Segment[] | null {
   if (!command || command.length > MAX_COMMAND || /[\n\r\0]/.test(command)) return null
   const segments: Segment[] = []
   let words: string[] = []
@@ -79,7 +81,7 @@ export function parseCommand(command: string): Segment[] | null {
     }
   }
   if (inWord || words.length) endSegment()
-  if (!segments.length || segments.length > MAX_SEGMENTS) return null
+  if (!segments.length || segments.length > maxSegments) return null
   return segments
 }
 
@@ -779,16 +781,21 @@ function printsLines(words: string[]): boolean {
   return quiet && !!script && /^\d+(?:,\d+)?p$/.test(script) && files.length > 0 && !files.some(sensitive)
 }
 
+/** A read's commands, as `parseCommand` splits them, allowing as long a chain as `readsOnly` does. */
+export const parseReads = (command: string) => parseCommand(command.trim(), MAX_READ_SEGMENTS)
+
 /**
  * Whether a command line only reads, for a session that may never write (a read-only helper). Wider than Auto's
  * routine reads, since a refusal here cannot be approved: any path, and any Git read verb with options that cannot
  * write or run a program. Shell syntax this file cannot read, wrappers and risky options still count as writing.
  */
 export function readsOnly(command: string): boolean {
-  const segments = parseCommand(command.trim())
+  const segments = parseReads(command)
   return (
     !!segments &&
-    segments.every((words) => {
+    segments.every((segment) => {
+      // `git -C dir log` reads what `cd dir && git log` does, which is allowed.
+      const words = segment[0] === 'git' && segment[1] === '-C' ? ['git', ...segment.slice(3)] : segment
       if (printsLines(words)) return true
       if (riskOf(words).length) return false
       if (isRead(words, true) || isVersion(words) || isGitRead(words)) return true

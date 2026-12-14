@@ -4,7 +4,7 @@ import type { CanUseTool, Options, PermissionResult } from '@anthropic-ai/claude
 import { dirname, join, resolve } from 'node:path'
 import { readFileSync, realpathSync } from 'node:fs'
 import { isInside } from '../workspace/ramuFolder'
-import { parseCommand, readsOnly } from './autoCommandRules'
+import { parseReads, readsOnly } from './autoCommandRules'
 import type { AgentEvent, AgentQuestion, AgentSessionState, AgentSettings } from '@ramu/shared/types'
 import { summarizeInput } from './toolSummaries'
 import { toolApprovalBrief } from '@ramu/shared/approvalBrief'
@@ -37,7 +37,7 @@ export interface PermissionHost {
  */
 export function readsInWorkspace(command: string, cwd: string, roots: readonly string[]): boolean {
   if (!readsOnly(command)) return false
-  const segments = parseCommand(command.trim())
+  const segments = parseReads(command)
   if (!segments) return false
   const trusted = [cwd, ...roots]
   let at = cwd
@@ -125,7 +125,7 @@ export const READ_ONLY_DENIED = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']
 export const HELPER_DENIED = ['Agent', 'Task']
 
 const READ_ONLY_COMMAND =
-  'You are a read-only reviewer: commands may only read (ls, cat, grep, find, git status, diff, log, show…). This one could change something or run a program, so it did not run. Read the files instead, or name the command in your findings for the lead to run.'
+  'You are a read-only reviewer: commands may only read (ls, cat, grep, rg, find, git status, diff, log, show…), chained with `;`, `&&` or `|`. This one could change something or run a program, so it did not run: loops, `$(…)`, variables, writing redirects, `env`, `awk` and other interpreters are all refused. Run the plain reading command instead, or name the command in your findings for the lead to run.'
 
 /**
  * A read-only session keeps Bash for commands that only read, decided before the call in every permission mode: a
