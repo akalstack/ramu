@@ -151,6 +151,8 @@ export class AdmissionQueue {
   private lastLoaded = -Infinity
   /** Threads whose work running now the line let through; one the person started or pushed through is not here. */
   private viaLine = new Map<string, AdmissionClass>()
+  /** When the person last pressed Start now on a waiting start, the latest few, for suggesting Automatic. */
+  private pushedAt: number[] = []
 
   constructor(
     private readonly sources: AdmissionSources,
@@ -291,6 +293,7 @@ export class AdmissionQueue {
     if (index < 0) return false
     const [entry] = this.line.splice(index, 1)
     this.granted.set(taskId, { at: this.now(), used: false })
+    this.pushedAt = [...this.pushedAt.slice(-9), this.now()]
     this.viaLine.delete(taskId)
     this.changed()
     for (const wake of entry!.wakes) wake('start-now')
@@ -363,6 +366,11 @@ export class AdmissionQueue {
     if (this.sources.pressure()) return 0
     const waiting = this.line.filter((entry) => entry.valid()).length
     return Math.max(0, Math.floor(this.sources.limit() - this.running()) - waiting)
+  }
+
+  /** When the person pressed Start now on a waiting start lately, oldest first. */
+  startNowTimes(): readonly number[] {
+    return this.pushedAt
   }
 
   /** Threads waiting for room, first in line first. */

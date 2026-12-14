@@ -114,6 +114,15 @@ it('lets Start now through ahead of the line and past the pressure', () => {
   expect(queue.startNow('not-waiting')).toBe(false)
 })
 
+it('remembers when the person pressed Start now, only for starts it let through', () => {
+  const { state, queue } = host({ pressure: low })
+  queue.enter('a', () => {})
+  state.clock = 500
+  queue.startNow('a')
+  queue.startNow('not-waiting')
+  expect(queue.startNowTimes()).toEqual([500])
+})
+
 it('drops starts that are no longer wanted', () => {
   const { state, queue } = host({ pressure: low })
   let wanted = true

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Bot,
   Briefcase,
@@ -216,6 +216,40 @@ function ResourceMeter({
 }
 
 /**
+ * The person keeps pushing past their own limit with Start now on a calm host: Automatic would allow as many now and
+ * rises while the host stays calm. Opens the setting rather than changing it, and is not offered again once dismissed.
+ */
+function AutomaticTip({ hostId, automatic }: { hostId: string; automatic: number }) {
+  const queries = useQueryClient()
+  const dismiss = () =>
+    void invokeOn(hostId, 'resources.dismissAutomaticTip')
+      .then(() => queries.invalidateQueries({ queryKey: resourcesQuery(hostId).queryKey }))
+      .catch((reason: unknown) => notifyError(errorText(reason), t('Resources')))
+  const open = () =>
+    window.dispatchEvent(
+      new CustomEvent('ramu:settings', {
+        detail: { section: 'system', target: 'Agents running at once', host: hostId },
+      }),
+    )
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-(--line) px-2.5 py-1.5">
+      <p className="m-0 min-w-0 flex-1 text-caption text-(--text-2)">
+        {t(
+          'You keep using Start now while this host has room. Automatic would run {0} now and more while the host stays calm.',
+          { 0: automatic },
+        )}
+      </p>
+      <Button variant="secondary" size="xs" onClick={open}>
+        {t('Open settings')}
+      </Button>
+      <Button variant="ghost" size="xs" onClick={dismiss}>
+        {t('Dismiss')}
+      </Button>
+    </div>
+  )
+}
+
+/**
  * Room for agents: agents and test devices count one each, heavy commands and dev servers half, against the host's
  * limit, which follows its memory, cores and load unless the person chose one. The threads waiting for room follow,
  * first in line first, each with why it waits and Start now.
@@ -268,6 +302,7 @@ function RoomMeter({ hostId, room, tasks }: { hostId: string; room: HostRoom; ta
           {t(line.text, roomLineValues(line, t))}
         </p>
       ))}
+      {room.suggestAutomatic && <AutomaticTip hostId={hostId} automatic={room.suggestAutomatic.automatic} />}
       {room.apps && room.apps.running + room.apps.waiting > 0 && (
         <p className="m-0 text-caption text-(--text-3)">
           {room.apps.waiting

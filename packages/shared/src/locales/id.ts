@@ -4753,6 +4753,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'host slow to answer': 'host lambat merespons',
   'your limit': 'batasmu',
   'most Ramu runs': 'maksimum Ramu',
+  'measured agents': 'agen yang diukur',
+  'Automatic · raised to {0}: agents here measured {1} MB each':
+    'Otomatis · naik ke {0}: agen di sini terukur {1} MB masing-masing',
+  'Automatic · lowered to {0} ({1})': 'Otomatis · turun ke {0} ({1})',
+  'You keep using Start now while this host has room. Automatic would run {0} now and more while the host stays calm.':
+    'Kamu terus memakai Mulai sekarang padahal host ini masih lega. Otomatis akan menjalankan {0} sekarang, dan lebih banyak selama host tetap tenang.',
   'Waiting for CI · {0}': 'Menunggu CI · {0}',
   'Waiting for CI to finish. It holds no agent slot.': 'Menunggu CI selesai. Tidak memakai slot agen.',
   'Waiting for EAS build': 'Menunggu build EAS',

@@ -144,6 +144,15 @@ export interface HostRoom extends RoomCounts {
   /** What holds the limit where it is, and the person's own limit while the host runs fewer than that. */
   reason?: import('./roomLimit').LimitReason
   chosen?: number
+  /** Whether Automatic now runs more than the host's size allows, from measured agents, or fewer, from strain. */
+  moved?: 'raised' | 'lowered'
+  /** What one agent here was measured to hold, in bytes, while that is what raised the limit. */
+  measuredAgentBytes?: number
+  /**
+   * The person chose a limit and keeps pushing past it with Start now on a calm host: Automatic would allow this many
+   * now. Shown once until dismissed; the person's limit stays as it is.
+   */
+  suggestAutomatic?: { automatic: number }
   /** How many heavy commands may run at once now, and what holds that. */
   heavyLimit?: { limit: number; reason: import('./roomLimit').LimitReason }
   /** Threads whose turn only waits on work elsewhere (CI, a cloud build): they hold no agent slot. */
@@ -234,7 +243,10 @@ export interface RoomLine {
  * not report these.
  */
 export function roomLines(
-  room: Pick<HostRoom, 'limit' | 'automatic' | 'reason' | 'chosen' | 'heavyLimit' | 'remote' | 'peaks'>,
+  room: Pick<
+    HostRoom,
+    'limit' | 'automatic' | 'reason' | 'chosen' | 'heavyLimit' | 'remote' | 'peaks' | 'moved' | 'measuredAgentBytes'
+  >,
 ): RoomLine[] {
   const lines: RoomLine[] = []
   if (room.reason && room.reason !== 'chosen')
@@ -246,12 +258,25 @@ export function roomLines(
             values: { 0: room.chosen, 1: room.limit, 2: LIMIT_REASONS[room.reason] },
             keys: [2],
           }
-        : {
-            key: 'limit',
-            text: 'Automatic · now {0} ({1})',
-            values: { 0: room.limit, 1: LIMIT_REASONS[room.reason] },
-            keys: [1],
-          },
+        : room.moved === 'raised' && room.measuredAgentBytes
+          ? {
+              key: 'limit',
+              text: 'Automatic · raised to {0}: agents here measured {1} MB each',
+              values: { 0: room.limit, 1: Math.round(room.measuredAgentBytes / 1024 ** 2) },
+            }
+          : room.moved === 'lowered'
+            ? {
+                key: 'limit',
+                text: 'Automatic · lowered to {0} ({1})',
+                values: { 0: room.limit, 1: LIMIT_REASONS[room.reason] },
+                keys: [1],
+              }
+            : {
+                key: 'limit',
+                text: 'Automatic · now {0} ({1})',
+                values: { 0: room.limit, 1: LIMIT_REASONS[room.reason] },
+                keys: [1],
+              },
     )
   if (room.heavyLimit)
     lines.push({

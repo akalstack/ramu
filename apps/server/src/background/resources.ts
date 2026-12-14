@@ -286,6 +286,9 @@ export class ResourceService {
     heavyCommands: automaticHeavyLimit(availableParallelism()),
   })
 
+  /** The person dismissed the suggestion to use Automatic; set by the host, which keeps it. */
+  dismissAutomaticTip: () => void = () => {}
+
   /** Whether the service itself kept pausing over the last minute, from its loop watch. */
   servicePaused: () => boolean = () => false
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Alert, Pressable, View } from 'react-native'
+import { useRouter } from 'expo-router'
 import { ChevronRight, MessageSquare, Square } from '../icons'
 import {
   cpuBreakdown,
@@ -320,6 +321,57 @@ function ServiceLine({ value }: { value: NonNullable<ResourceSnapshot['responsiv
 }
 
 /**
+ * The person keeps pushing past their own limit with Start now on a calm host: Automatic would allow as many now and
+ * rises while the host stays calm. Opens the setting rather than changing it, and is not offered again once dismissed.
+ */
+function AutomaticTip({
+  hostId,
+  automatic,
+  onDismissed,
+}: {
+  hostId: string
+  automatic: number
+  onDismissed: () => void
+}) {
+  const say = useSay()
+  const store = useStore()
+  const router = useRouter()
+  return (
+    <View style={{ gap: space.xs }}>
+      <T size={font.caption} tone="text2">
+        {say(
+          'You keep using Start now while this host has room. Automatic would run {0} now and more while the host stays calm.',
+          { 0: automatic },
+        )}
+      </T>
+      <View style={{ flexDirection: 'row', gap: space.s }}>
+        <Button
+          kind="secondary"
+          size="sm"
+          title={say('Open settings')}
+          onPress={() => {
+            tap()
+            router.push({
+              pathname: '/settings/[section]',
+              params: { section: 'system', target: 'Agents running at once' },
+            })
+          }}
+        />
+        <Button
+          kind="secondary"
+          size="sm"
+          title={say('Dismiss')}
+          onPress={() => {
+            tap()
+            void store.invoke(hostId, 'resources.dismissAutomaticTip').then(onDismissed, failed)
+          }}
+        />
+      </View>
+    </View>
+  )
+}
+
+/**
  * Room for agents: agents and test devices count one each, heavy commands and dev servers half, against the host's
  * limit, followed by who waits in line for room with why and Start now.
  */
@@ -384,6 +436,9 @@ function RoomMeter({
           {say(line.text, roomLineValues(line, say))}
         </T>
       ))}
+      {room.suggestAutomatic && canAct ? (
+        <AutomaticTip hostId={hostId} automatic={room.suggestAutomatic.automatic} onDismissed={onStarted} />
+      ) : null}
       {room.apps && room.apps.running + room.apps.waiting > 0 ? (
         <T size={font.caption} tone="text2">
           {room.apps.waiting
