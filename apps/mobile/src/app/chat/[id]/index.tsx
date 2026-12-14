@@ -1389,7 +1389,7 @@ function ChatView({
   // Waiting steers come last: the agent takes them after its current step, and what it does until then goes above.
   const tail: ListRow[] = [
     ...onTheWay,
-    ...(turnStart && lastSent ? [turnTopRow(rowKey(lastSent), tr('Thinking'), turnStart.since)] : []),
+    ...(turnStart && lastSent ? [turnTopRow(rowKey(lastSent), tr, turnStart.since)] : []),
     ...steering.rows.map((row) => ({
       kind: 'steer' as const,
       id: `pending:${row.key}`,

@@ -3,7 +3,6 @@ import { describeRamuTool, ramuTool } from '@ramu/shared/chat/ramuTools'
 import { toolVerb } from '@ramu/shared/chat/toolStatus'
 import { remoteWait, type RemoteKind } from '@ramu/shared/heavyCommands'
 import type { AgentEvent, AgentSessionState } from '../types'
-import type { TurnCall } from './turnHeadline'
 import { automaticMessage, resumedTurns, TURN_OUTPUT_KINDS } from '@ramu/shared/chat/turnResult'
 
 export { TURN_OUTPUT_KINDS }
@@ -302,63 +301,4 @@ export function isTurnThinking(events: readonly AgentEvent[]): boolean {
     }
   }
   return !sawOutput
-}
-
-/** A provider's tool call as a turn call: the file it touched, or the command, query or URL it acted on. */
-export function turnCall(event: Extract<AgentEvent, { kind: 'tool-use' }>, running: boolean): TurnCall {
-  const call = ramuTool(event)
-  const ramu = call ? describeRamuTool(call) : undefined
-  const kind = toolKind(event)
-  let subject: string | undefined
-  if (ramu) subject = ramu.subject
-  else if (kind === 'execute') {
-    const fromInput = event.input
-      ? argument(event.input, ['command', 'cmd', 'CommandLine', 'command_line', 'commandLine'])
-      : undefined
-    subject = fromInput ?? toolStepDetail(event)
-  } else if (kind === 'read' || kind === 'edit' || kind === 'delete' || kind === 'move') {
-    const fromInput = event.input ? argument(event.input, PATH_KEYS) : undefined
-    subject = event.locations?.[0]?.path ?? fromInput ?? toolStepDetail(event)
-  } else if (kind === 'fetch') {
-    const fromInput = event.input ? argument(event.input, ['url', 'Url', 'URL', 'uri']) : undefined
-    subject = fromInput ?? toolStepDetail(event)
-  } else {
-    subject = event.locations?.[0]?.path ?? toolStepDetail(event)
-  }
-  return {
-    kind,
-    name: event.name,
-    running,
-    ...(subject ? { subject } : {}),
-    ...(ramu ? { label: ramu.running } : {}),
-  }
-}
-
-/** The main agent's calls in the latest turn (across steers and carried-on turns), oldest first, each marked running until its result. */
-export function turnCalls(events: readonly AgentEvent[]): TurnCall[] {
-  const carriedOn = resumedTurns(events)
-  const finished = new Set<string>()
-  const calls: TurnCall[] = []
-  let ended = false
-  let sawLaterWork = false
-  for (let index = events.length - 1; index >= 0; index--) {
-    const event = events[index]!
-    if (event.agentId) continue
-    if (event.kind === 'user' && !event.steered) {
-      if (automaticMessage(event)) continue
-      break
-    }
-    if (event.kind === 'result') {
-      if (!sawLaterWork) {
-        ended = true
-        continue
-      }
-      if (!carriedOn.has(event)) break
-      continue
-    }
-    if (TURN_OUTPUT_KINDS.includes(event.kind) || event.kind === 'earlier-work') sawLaterWork = true
-    if (event.kind === 'tool-result' && !event.running) finished.add(event.toolUseId)
-    else if (event.kind === 'tool-use') calls.push(turnCall(event, !ended && !finished.has(event.toolUseId)))
-  }
-  return calls.reverse()
 }

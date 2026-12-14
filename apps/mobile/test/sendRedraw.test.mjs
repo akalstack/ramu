@@ -71,7 +71,7 @@ test('sending, the thread turning busy and the host copy arriving redraw no row 
     started.rows.slice(idle.rows.length).map((row) => [row.kind, row.running?.text]),
     [
       ['user', undefined],
-      ['summary', 'Thinking · {0}'],
+      ['summary', 'Working for {0}'],
     ],
   )
   assert.deepEqual(started.rows.slice(0, idle.rows.length), idle.rows)
@@ -83,7 +83,7 @@ test('the clock of the counting row is not in the rows, so its ticks redraw none
   const later = frame(chat('running', events), false, first)
   assert.equal(later.rows, first.rows)
   const counting = first.rows.find((row) => row.kind === 'summary' && row.running)
-  assert.deepEqual(counting.running, { since: 30_000, text: 'Working · {0}' })
+  assert.deepEqual(counting.running, { since: 30_000, text: 'Working for {0}' })
 })
 
 test('a turn starting or ending redraws only the rows whose tools offer Move to background', () => {

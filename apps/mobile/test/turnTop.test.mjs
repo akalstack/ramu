@@ -27,17 +27,15 @@ function screen() {
     for (const [row, key] of summaryAliases(pageRows, shownKeys, rowKey, (id) => aliases.has(id))) aliases.set(row, key)
     const onTheWay = pending.map((item) => ({ kind: 'pending', id: `pending:${item.id}` }))
     const lastSent = [...pageRows, ...onTheWay].findLast((row) => row.kind === 'user' || row.kind === 'pending')
-    const rows = [
-      ...pageRows,
-      ...onTheWay,
-      ...(turnStart ? [turnTopRow(rowKey(lastSent), 'Thinking', turnStart.since)] : []),
-    ]
+    const rows = [...pageRows, ...onTheWay, ...(turnStart ? [turnTopRow(rowKey(lastSent), say, turnStart.since)] : [])]
     shownKeys = rows.map(rowKey)
     return { keys: shownKeys, rows }
   }
 }
 
 const out = { id: 'out-1', text: 'next' }
+
+const say = (text, values = {}) => text.replace('{0}', values[0] ?? '')
 
 test('from Send to the counting row, the turn keeps its message and top rows under the same keys', () => {
   const draw = screen()
@@ -54,7 +52,7 @@ test('from Send to the counting row, the turn keeps its message and top rows und
     started.rows.slice(-2).map((row) => [row.kind, row.running?.text]),
     [
       ['user', undefined],
-      ['summary', 'Thinking · {0}'],
+      ['summary', 'Working for {0}'],
     ],
   )
   // The turn finishing folds its steps into the same row.
@@ -79,13 +77,13 @@ test('the host reporting the turn together with its copy of the message changes 
 })
 
 test('the turn top is drawn as the counting row it becomes, counting once the host has the message', () => {
-  assert.deepEqual(turnTopRow('pending:a', 'Thinking', undefined), {
+  assert.deepEqual(turnTopRow('pending:a', say, undefined), {
     kind: 'summary',
     id: 'turn-top:pending:a',
-    label: 'Thinking',
+    label: 'Working',
     items: [],
   })
-  assert.deepEqual(turnTopRow('pending:a', 'Thinking', 5).running, { since: 5, text: 'Thinking · {0}' })
+  assert.deepEqual(turnTopRow('pending:a', say, 5).running, { since: 5, text: 'Working for {0}' })
 })
 
 test('a finished turn still folds into a summary row under the key of the first step it replaces', () => {

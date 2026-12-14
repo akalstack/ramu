@@ -320,7 +320,7 @@ function WorkingFor({ since, goal }: { since: number; goal: boolean }) {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [since])
-  return <>{workingHeadline([], t, { elapsed: elapsedText(Math.max(0, now - since)), goal })}</>
+  return <>{workingHeadline(t, { elapsed: elapsedText(Math.max(0, now - since)), goal })}</>
 }
 
 /** One named fact: its label in the left column, the value beside it. */

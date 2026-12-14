@@ -39,7 +39,7 @@ import type { FileContext } from '@ramu/shared/types'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useHandler, useSameFields } from '../lib/steadyProps'
 import type { Attachment, AgentEvent } from '@ramu/shared/types'
-import { agentActivityLabel, isTurnThinking, turnCalls, turnStartedAt } from '@ramu/shared/chat/agentActivity'
+import { agentActivityLabel, isTurnThinking, turnStartedAt } from '@ramu/shared/chat/agentActivity'
 import { turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { GoalLimitNote } from '../chat/GoalBar'
 import { useReviewChanges, useReviewShortcut } from './agent/reviewChanges'
@@ -151,7 +151,6 @@ import { usePendingSteers } from './agent/hooks/usePendingSteers'
 import { PendingSteer } from './agent/components/PendingSteer'
 import { COMPOSER_DOCK_CLASS } from './agent/styles'
 import type { StartingThread } from '../workspace/startingThreads'
-import { isLiveToolGroup } from './agent/lib/toolThinking'
 import { useTranscriptArrival } from './agent/hooks/useTranscriptArrival'
 import { ChatStatus, ChatSyncStatus } from '../chat/ChatMotion'
 import { useToolCallDisplay } from '../chat/toolCallDisplay'
@@ -603,10 +602,6 @@ export const AgentView = memo(function AgentView({
   const statusGroup =
     working && !turns.at(-1)?.ended ? turns.at(-1)?.items.findLast((block) => block.kind === 'tools') : undefined
   const toolCalls = useToolCallDisplay()
-  // A live tool group's headline already says which call the agent is running, so the status line under it says only
-  // that the turn works and for how long. With tool calls hidden that group is not drawn, and the line names the call.
-  const liveGroup =
-    toolCalls === 'shown' && !!statusGroup && isLiveToolGroup(statusGroup, statusGroup, turns.at(-1)!.items)
   const completedGoals = model.completedGoals
   const turnReviews = useMemo(
     () =>
@@ -1211,7 +1206,6 @@ export const AgentView = memo(function AgentView({
     return list.length ? list : undefined
   }, [allTasks])
   const liveTurnStart = thread?.turnStartedAt ?? turnStartedAt(events)
-  const activeCalls = useMemo(() => turnCalls(events), [events])
   const thinking = useMemo(() => isTurnThinking(events), [events])
   const transcript: TranscriptContext = useSameFields<TranscriptContext>({
     sessionId: view.sessionId,
@@ -1419,11 +1413,10 @@ export const AgentView = memo(function AgentView({
             (working || !!waitingOn?.length) &&
             lastTurnHasWork))
       const liveWorking = !turnHold && !compacting && !openingShown && (activityLabel === 'Working' || waitingStatus)
-      const statusCalls = waitingStatus || liveGroup ? [] : activeCalls
       const statusWaiting = lastTurn?.ended || waitingStatus ? waitingOn : undefined
       const statusThinking = thinking && !lastTurn?.ended && !waitingStatus
       const liveLabel = liveWorking
-        ? workingHeadline(statusCalls, translate, {
+        ? workingHeadline(translate, {
             goal: liveGoal?.status === 'active',
             starting: session?.state === 'starting',
             thinking: statusThinking,
@@ -1437,14 +1430,10 @@ export const AgentView = memo(function AgentView({
             <ChatStatus
               label={liveLabel}
               compacting={compacting}
-              // A running turn counts at its own top; this line then only says what the agent is doing. With tool
-              // calls hidden (or when no top summary counts) this line counts instead.
+              // A running turn counts at its own top; this line then only names the phase. With tool calls hidden (or
+              // when no top summary counts) this line counts instead.
               since={liveWorking && !topCounts ? liveTurnStart : null}
-              calls={statusCalls}
               goal={liveGoal?.status === 'active'}
-              starting={session?.state === 'starting'}
-              thinking={statusThinking}
-              waitingOn={statusWaiting}
               // The starting thread's view drew this line already; it stays rather than fading in again.
               enter={!openingShown}
             />

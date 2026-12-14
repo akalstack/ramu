@@ -710,7 +710,7 @@ function RunTime({ since, tone, goal }: { since: number; tone: 'accent' | 'need'
       size={font.caption}
       tone={tone}
       style={{ fontVariant: ['tabular-nums'] }}
-      accessibilityLabel={workingHeadline([], say, { elapsed: text, goal })}
+      accessibilityLabel={workingHeadline(say, { elapsed: text, goal })}
     >
       {text}
     </T>

@@ -6,13 +6,7 @@ import { holdsTurn, turnWorkEnd } from '@ramu/shared/chat/helperPresentation'
 import { approvalOutcome } from '@ramu/shared/chat/resolvedApprovals'
 import { turnShown } from '@ramu/shared/chat/turnResult'
 import { continuedParts, routineWake, wakeOnlyOrigin } from '@ramu/shared/chat/turnContinuations'
-import {
-  outcomeHeadline,
-  turnOutcome,
-  workingHeadline,
-  type TurnCall,
-  type WorkingWait,
-} from '@ramu/shared/chat/turnHeadline'
+import { outcomeHeadline, turnOutcome, workingHeadline, type WorkingWait } from '@ramu/shared/chat/turnHeadline'
 
 export { formatDuration }
 
@@ -112,24 +106,6 @@ const madeCalls = (item: TranscriptItem) =>
 /** An update sent with the message before it: another thread's or Ramu's row, or a helper's report. */
 const joinedTo = (item: TranscriptItem) => (item.kind === 'user' || item.kind === 'report') && !!item.joined
 
-/** A tool row as the turn's headline counts it: the file it touched, or the command or query it ran. */
-const turnCall = (item: TranscriptItem, activeTurn: boolean): TurnCall[] =>
-  item.kind === 'tool'
-    ? [
-        {
-          kind: item.source.kind,
-          name: item.source.name,
-          subject:
-            item.file?.path ??
-            (item.source.kind === 'execute' && item.source.summary && !/^[{[]/.test(item.source.summary.trim())
-              ? item.source.summary
-              : item.subject),
-          ...(item.ramu ? { label: item.ramu.running } : {}),
-          running: activeTurn && item.status === 'in_progress',
-        },
-      ]
-    : []
-
 /**
  * Mirrors the desktop's per-turn layout. The running turn shows its steps as they come. Once a turn is done its routine
  * steps fold into one row ("Worked for 22s"); the answer, failed or open steps, and
@@ -211,11 +187,6 @@ export function foldTurns(
     const result = ends.find((item) => item.ended)
     const isLast = index === turns.length - 1
     const finished = Boolean(result) || !isLast || (!live && !waiting)
-    const calls = turn.flatMap((item) => turnCall(item, !finished))
-    const lastBody = body.at(-1)
-    const isThinking =
-      !calls.some((call) => call.running) &&
-      (lastBody?.kind === 'thinking' ? true : calls.length === 0 && !body.some((item) => item.kind === 'text'))
     const activeHelpers: WorkingWait[] = [...helpersOf(turn), ...awaited]
       .filter(holdsTurn)
       .map((task) => ({ name: task.name, isCommand: task.taskType === 'local_bash' }))
@@ -237,10 +208,9 @@ export function foldTurns(
     const wake = finished ? -1 : parts.findLastIndex((part) => part.continuedFrom !== undefined)
     // A running turn shows its steps as they come; the status line above the composer says it is working.
     // It counts at its top, on the row its summary will take, so nothing moves when the steps fold.
-    const liveOpts = { thinking: isThinking }
     const counting =
       live && !waiting && startedAt !== undefined
-        ? { since: startedAt, text: workingHeadline(calls, say, { ...liveOpts, elapsed: '{0}' }) }
+        ? { since: startedAt, text: workingHeadline(say, { elapsed: '{0}' }) }
         : undefined
     if (!finished && wake < 0)
       return [
@@ -250,7 +220,7 @@ export function foldTurns(
               {
                 kind: 'summary' as const,
                 id: `summary-${user?.id ?? index}`,
-                label: workingHeadline(calls, say, liveOpts),
+                label: workingHeadline(say),
                 running: counting,
                 items: [],
               },
@@ -296,9 +266,9 @@ export function foldTurns(
     const total = going
       ? waiting
         ? say('Waiting for you')
-        : workingHeadline(calls, say, liveOpts)
+        : workingHeadline(say)
       : resumed
-        ? workingHeadline(calls, say, resumedOpts)
+        ? workingHeadline(say, resumedOpts)
         : outcomeHeadline(outcome, say, duration === undefined ? undefined : formatDuration(duration))
     // Updates sent with the message that heads each part stay right under it, above the work that folds.
     const leads = shownParts.map((part) => {
@@ -345,7 +315,7 @@ export function foldTurns(
         : resumed && since !== undefined && (first || last)
           ? {
               since,
-              text: first ? workingHeadline(calls, say, { ...resumedOpts, elapsed: '{0}' }) : say('Continuing for {0}'),
+              text: first ? workingHeadline(say, { ...resumedOpts, elapsed: '{0}' }) : say('Continuing for {0}'),
             }
           : undefined
       if (folded.length) first = false
