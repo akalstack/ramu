@@ -4,6 +4,8 @@ import { win32 } from 'node:path'
 
 /** What the startup entry runs the app with: it starts the background service and quits without a window. */
 export const START_SERVICE = '--start-service'
+/** What `ramu start` runs the app with, on any system: the same, whether or not the service keeps running by itself. */
+export const START_SERVICE_NOW = '--start-service-now'
 
 const RUN = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'
 /** Where Windows keeps what the person turned off under Startup apps, in Task Manager or Settings. */

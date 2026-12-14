@@ -48,11 +48,10 @@ export const upCommand = leaf('up', {
     if (!running && /[\\/]_npx[\\/]/.test(process.argv[1] ?? ''))
       fail('Install Ramu first so its service has a lasting home: npm install --global @akalstack/ramu, then ramu up.')
     // The app's command runs the app's own runtime; the app keeps its service running, so it never installs a second one.
-    if (!running && fromApp())
-      fail('Open Ramu, or turn on Start at login in Settings > Background, then run ramu up again.')
+    if (!running && fromApp()) fail('Start it with ramu start, or open Ramu, then run ramu up again.')
     if (!running) {
       if (!(await ask('Ramu is not running. Keep it running in the background on this computer?', true)))
-        fail('Start it with ramu serve, then run ramu up again.')
+        fail('Start it with ramu start, then run ramu up again.')
       const outcome = installUserService(
         process.argv[1] ?? '',
         typeof globals['data-dir'] === 'string' ? globals['data-dir'] : undefined,

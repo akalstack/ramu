@@ -1,6 +1,9 @@
+import { spawn } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
-import type { RunningService } from '../src/background/runningService'
-import { controlService, type ControlDeps } from '../src/cli/serviceControl'
+import { stillRunning, type RunningService } from '../src/background/runningService'
+import { appBundle, dockEnvironment, openServiceArgs } from '../src/cli/server'
+import { controlService, startService, type ControlDeps } from '../src/cli/serviceControl'
+import { installedUserService, launchAgent, systemdUnit } from '../src/userService'
 
 const old: RunningService = { socketPath: '/var/folders/T/ramu.sock', pid: 4242, version: '1.1.0-rc.2', answers: false }
 
@@ -88,6 +91,19 @@ describe('ramu restart', () => {
 })
 
 describe('ramu stop', () => {
+  it.skipIf(process.platform === 'win32')('counts an exited process its parent has not collected as gone', async () => {
+    // The shell starts a short sleep and becomes a long one, which never collects it.
+    const parent = spawn('/bin/sh', ['-c', 'sleep 0.1 & echo $!; exec sleep 10'])
+    try {
+      const pid = await new Promise<number>((resolve) => parent.stdout.once('data', (data) => resolve(Number(data))))
+      await expect.poll(() => stillRunning(pid), { timeout: 5000 }).toBe(false)
+      expect(() => process.kill(pid, 0)).not.toThrow()
+      expect(stillRunning(parent.pid!)).toBe(true)
+    } finally {
+      parent.kill('SIGKILL')
+    }
+  })
+
   it('stops a service of any release and waits for it', async () => {
     const { deps, lines, events } = harness({ running: old, bundled: '1.1.0-rc.3' })
     await controlService('stop', deps)
@@ -98,5 +114,108 @@ describe('ramu stop', () => {
   it('says the service is not running when none is', async () => {
     const { deps } = harness({ running: null, bundled: '1.1.0-rc.3' })
     await expect(controlService('stop', deps)).rejects.toThrow('Ramu is not running.')
+  })
+})
+
+describe('ramu start', () => {
+  const starting = (options: Parameters<typeof harness>[0]) => {
+    const { deps, lines, events } = harness(options)
+    return { deps: { ...deps, start: deps.start ?? (() => {}), log: '/profile/background.log' }, lines, events }
+  }
+
+  it('starts the service in the background and says which version answers', async () => {
+    const { deps, lines, events } = starting({ running: null, bundled: '1.1.0-rc.3' })
+    await startService(deps)
+    expect(events).toEqual(['start /var/folders/T/default.sock'])
+    expect(lines).toEqual(['started  1.1.0-rc.3'])
+  })
+
+  it('leaves a running service alone and succeeds', async () => {
+    const { deps, lines, events } = starting({ running: { ...old, answers: true }, bundled: '1.1.0-rc.3' })
+    await startService(deps)
+    expect(events).toEqual([])
+    expect(lines).toEqual(['already running  1.1.0-rc.2'])
+  })
+
+  it('points at restart for a running service of an older release', async () => {
+    const { deps, lines, events } = starting({ running: old, bundled: '1.1.0-rc.3' })
+    await startService(deps)
+    expect(events).toEqual([])
+    expect(lines[0]).toMatch(/^already running {2}1\.1\.0-rc\.2 {2}\(not answering this command; ramu restart/)
+  })
+
+  it('names the log when the service does not come up', async () => {
+    const { deps } = starting({ running: null })
+    await expect(startService(deps, 1000)).rejects.toThrow('Ramu did not start. See /profile/background.log.')
+  })
+
+  it("starts the app's service through macOS itself, so it runs in the login session", () => {
+    const bundle = '/Applications/Ramu.app'
+    expect(appBundle(`${bundle}/Contents/MacOS/Ramu`, `${bundle}/Contents/Resources/app/out/main/daemon.js`)).toBe(
+      bundle,
+    )
+    // A development build runs a bare Electron on a checkout: there is no app to open.
+    expect(
+      appBundle('/repo/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron', '/repo/out/daemon.js'),
+    ).toBeNull()
+    expect(appBundle('/opt/Ramu/ramu', '/opt/Ramu/resources/app/out/main/daemon.js')).toBeNull()
+    // The executable's path is the real one while the command's may go through a link.
+    const linked = (path: string) => path.replace(/^\/link\//, '/Applications/')
+    expect(
+      appBundle(`${bundle}/Contents/MacOS/Ramu`, '/link/Ramu.app/Contents/Resources/app/out/main/daemon.js', linked),
+    ).toBe(bundle)
+    expect(
+      dockEnvironment(
+        { HOME: '/Users/me', USER: 'me', SSH_CONNECTION: '1', ELECTRON_RUN_AS_NODE: '1', PATH: '/x' },
+        '/var/T',
+      ),
+    ).toEqual({
+      HOME: '/Users/me',
+      USER: 'me',
+      PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
+      TMPDIR: '/var/T',
+    })
+    expect(openServiceArgs(bundle, '/Users/me/Library/Application Support/Ramu')).toEqual([
+      '-n',
+      '-g',
+      '-j',
+      '-a',
+      bundle,
+      '--env',
+      'RAMU_USER_DATA=/Users/me/Library/Application Support/Ramu',
+      '--args',
+      '--start-service-now',
+    ])
+  })
+
+  it('uses the service ramu up installed only when it serves the same profile', () => {
+    const system = (platform: NodeJS.Platform, file: string | null) => ({
+      platform,
+      home: '/home/me',
+      env: {},
+      read: () => {
+        if (file === null) throw new Error('ENOENT')
+        return file
+      },
+    })
+    const plist = '/home/me/Library/LaunchAgents/app.ramu.server.plist'
+    const unit = '/home/me/.config/systemd/user/ramu.service'
+    expect(installedUserService(undefined, system('darwin', launchAgent('/n', '/cli', undefined)))).toEqual({
+      path: plist,
+    })
+    expect(installedUserService('/p & "q"', system('darwin', launchAgent('/n', '/cli', '/p & "q"')))).toEqual({
+      path: plist,
+    })
+    expect(installedUserService('/other', system('darwin', launchAgent('/n', '/cli', '/p')))).toBeNull()
+    expect(installedUserService('/p', system('darwin', launchAgent('/n', '/cli', undefined)))).toBeNull()
+    expect(installedUserService(undefined, system('linux', systemdUnit('/n', '/cli', undefined)))).toEqual({
+      path: unit,
+    })
+    expect(installedUserService('/p "50%"', system('linux', systemdUnit('/n', '/cli', '/p "50%"')))).toEqual({
+      path: unit,
+    })
+    expect(installedUserService(undefined, system('linux', systemdUnit('/n', '/cli', '/p')))).toBeNull()
+    expect(installedUserService(undefined, system('linux', null))).toBeNull()
+    expect(installedUserService(undefined, system('win32', ''))).toBeNull()
   })
 })
