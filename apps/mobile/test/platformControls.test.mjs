@@ -3672,6 +3672,7 @@ for (const os of ['ios', 'android']) {
       './AccountRows': { AccountRow: 'AccountRow', AccountRows: 'AccountRows' },
       '../runtime/store': { useStore: () => store },
       '../runtime/useModelFlow': { useModelFlow: () => ({ effective: { value: flow } }) },
+      '../runtime/useAccountUsage': { useAccountUsage: () => [] },
       '../i18n': {
         useT: () => ({}),
         useSay:
@@ -3687,7 +3688,7 @@ for (const os of ['ios', 'android']) {
         modelSearchText: ({ name }) => name,
         shortModelName: (name) => name,
       },
-      '@ramu/shared/providers/routing': { choosesSpeed: () => speeds },
+      '@ramu/shared/providers/routing': { choosesSpeed: () => speeds, loginReadings: () => [], peakFor: () => undefined, isOver: () => false },
       '@ramu/shared/providers/providers': { effortName: (effort) => effort },
     })
     let keyboard = 0
