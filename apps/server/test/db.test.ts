@@ -30,7 +30,7 @@ it('creates the 2.0 schema once and reopens it with its data', () => {
   expect(first.prepare("SELECT id FROM projects WHERE id = 'no-project'").get()).toBeDefined()
   first.exec("INSERT INTO projects (id, name, created_at) VALUES ('p', 'Project', 0)")
   first.close()
-  expect(versionOf(path)).toBe(2020)
+  expect(versionOf(path)).toBe(2021)
   const second = openDb(path)
   expect(second.prepare('SELECT COUNT(*) AS n FROM projects').get()).toEqual({ n: 2 })
   expect(second.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 })
@@ -203,7 +203,7 @@ it('drops the main chat’s, the morning brief’s and the abilities’ state wh
   const db = openDb(path)
   expect(db.prepare('SELECT key FROM app_state ORDER BY key').all()).toEqual([{ key: 'model-preferences' }])
   db.close()
-  expect(versionOf(path)).toBe(2020)
+  expect(versionOf(path)).toBe(2021)
 })
 
 it('keeps the built-in connectors and their keys when plugins go, and drops the other plugins’ records', () => {
@@ -275,7 +275,7 @@ it('marks a profile whose large tool output may be kept apart, keeping rows save
   const db = openDb(path)
   expect(db.prepare('SELECT event FROM agent_events').get()).toEqual({ event: whole })
   db.close()
-  expect(versionOf(path)).toBe(2020)
+  expect(versionOf(path)).toBe(2021)
   // An older Ramu, which would show a short form as it is, refuses the profile.
   expect(() => openDb(path, [])).toThrow('written by a newer Ramu')
 })
@@ -297,6 +297,23 @@ it('looks up a thread’s sessions and routine runs by thread, in a new profile 
   }
 })
 
+it('opens a Ramu 1 artifact card as a Page, which apps can read', () => {
+  const path = profile()
+  openDb(path).close()
+  const old = new DatabaseSync(path)
+  old.exec(`INSERT INTO tasks (id, project_id, title, mode, status, created_at) VALUES ('t', 'no-project', 'T', 'current', 'idle', 0);
+            INSERT INTO agent_sessions (id, task_id, provider, cwd, state, created_at) VALUES ('s', 't', 'codex', '/', 'idle', 0);`)
+  const insert = old.prepare("INSERT INTO agent_events (session_id, seq, event) VALUES ('s', ?, ?)")
+  insert.run(1, JSON.stringify({ kind: 'interactive', reference: { id: 'a', kind: 'design' } }))
+  insert.run(2, JSON.stringify({ kind: 'interactive', reference: { id: 'b', kind: 'doc' } }))
+  old.exec('PRAGMA user_version = 2020')
+  old.close()
+  const db = openDb(path)
+  const kept = db.prepare('SELECT event FROM agent_events ORDER BY seq').all() as { event: string }[]
+  expect(kept.map((row) => JSON.parse(row.event).reference)).toEqual([{ id: 'a' }, { id: 'b', kind: 'doc' }])
+  db.close()
+})
+
 it('records who archived a thread on a profile made before that was recorded', () => {
   const path = profile()
   const old = openDb(path)
@@ -310,7 +327,7 @@ it('records who archived a thread on a profile made before that was recorded', (
     archivedBy: null,
   })
   db.close()
-  expect(versionOf(path)).toBe(2020)
+  expect(versionOf(path)).toBe(2021)
 })
 
 it('keeps review summaries apart from file contents, dropping one whose review is rewritten', () => {
@@ -331,7 +348,7 @@ it('keeps review summaries apart from file contents, dropping one whose review i
   db.exec("INSERT INTO change_review_summaries VALUES ('r', '{}'); DELETE FROM change_reviews WHERE id = 'r'")
   expect(db.prepare('SELECT COUNT(*) AS count FROM change_review_summaries').get()).toEqual({ count: 0 })
   db.close()
-  expect(versionOf(path)).toBe(2020)
+  expect(versionOf(path)).toBe(2021)
 })
 
 it('adds when a review lost its contents to an older profile, keeping its reviews', () => {
@@ -347,7 +364,7 @@ it('adds when a review lost its contents to an older profile, keeping its review
     removed: null,
   })
   db.close()
-  expect(versionOf(path)).toBe(2020)
+  expect(versionOf(path)).toBe(2021)
 })
 
 it('makes new profiles return free space in steps', () => {
