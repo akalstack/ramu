@@ -49,7 +49,7 @@ Slack uses Socket Mode, so the host needs no public address.
 3. Paste the **Bot User OAuth Token** (`xoxb-…`) and an app-level token with `connections:write` (`xapp-…`) into Ramu.
 4. Send the code to the app in a direct message. That account becomes the **Owner**.
 
-Ramu answers in the Slack thread of the message it was asked about.
+Ramu answers in the Slack thread of the message it was asked about. Sending pictures needs the `files:write` permission: for an app linked before it was in the manifest, add it under **OAuth & Permissions** and reinstall the app.
 
 ## Linking WhatsApp
 
@@ -131,7 +131,7 @@ Each linked app, on the desktop under **Settings → Hosts and devices → Chats
 
 Muted, only a question waiting for you, a finished answer, a request from a **Can ask** sender and a notice that needs you notify, once each. Replies to your own commands and taps, extra parts of a long reply, cards after the first message, and notices only to read (a plan near its limit, an artifact, something gone quiet) don't. With mute off, every message notifies.
 
-Ramu sends no progress or tool messages: one answer comes when the turn ends. What muting does beyond that depends on the app:
+Ramu sends no progress or tool messages: one answer comes when the turn ends. Muting changes only what notifies: every reply in a conversation is still sent. What muting does beyond that depends on the app:
 
 | App      | Muted                                                                                                                                                             |
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -141,6 +141,14 @@ Ramu sends no progress or tool messages: one answer comes when the turn ends. Wh
 | WhatsApp | WhatsApp has no silent send, so every message can notify. Ramu puts an answer and its cards in one message and sets no status reactions. To silence it, mute the chat. |
 
 If **Reach me on** is the phone, a chat app's answer still replaces the phone push for that work, so you are not told twice.
+
+## Replies
+
+What the conversation's agent says at the end of a turn goes back to the app once, whatever started the turn: your message, a report from a thread it started, a follow-up, a routine, or something you typed in that conversation in Ramu. A report itself is not forwarded, only what the agent says about it.
+
+A picture the reply shows from a file on the host goes as an attachment, in your conversations only (a **Can ask** sender never gets files from your computer). A picture that can't be sent is left out.
+
+If the app refuses a reply, **Needs you** says so on the conversation's thread, and Ramu tries again a few times over the next hour.
 
 ## Reactions
 

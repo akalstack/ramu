@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { IncomingEvent } from '../src/connectors/channels/transport'
+import type { ChannelImage, IncomingEvent } from '../src/connectors/channels/transport'
 import {
   WhatsAppTransport,
   type WhatsAppConnection,
@@ -30,6 +30,10 @@ class FakeLink implements WhatsAppLink {
   }
   onMessages(listener: (messages: WhatsAppMessage[]) => void) {
     this.messages = listener
+  }
+  images: { jid: string; image: ChannelImage; caption?: string }[] = []
+  async sendImage(jid: string, image: ChannelImage, caption?: string) {
+    this.images.push({ jid, image, ...(caption ? { caption } : {}) })
   }
   async sendText(jid: string, text: string, quoted?: WhatsAppMessage) {
     this.sent.push({ jid, text, ...(quoted?.key.id ? { quoted: quoted.key.id } : {}) })
@@ -346,6 +350,15 @@ describe('WhatsApp channel', () => {
     const { link, transport, stop, done } = await listening()
     await transport.send('1203@g.us', 'Done.', { notify: 'never' })
     expect(link.sent).toEqual([{ jid: '1203@g.us', text: 'Done.' }])
+    stop.abort()
+    await done
+  })
+
+  it('uploads a picture with its caption', async () => {
+    const { transport, link, stop, done } = await listening()
+    const image = { name: 'shot.png', mime: 'image/png' as const, data: Buffer.from('png') }
+    await transport.sendImage('1234@lid', image, { caption: 'After' })
+    expect(link.images).toEqual([{ jid: '1234@lid', image, caption: 'After' }])
     stop.abort()
     await done
   })

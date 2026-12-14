@@ -1,6 +1,13 @@
 import type { SocketFactory } from './discord'
 import { messageParts } from './telegram'
-import type { ChannelMark, ChannelTransport, IncomingEvent, IncomingMessage, OutgoingOptions } from './transport'
+import type {
+  ChannelImage,
+  ChannelMark,
+  ChannelTransport,
+  IncomingEvent,
+  IncomingMessage,
+  OutgoingOptions,
+} from './transport'
 
 const API = 'https://slack.com/api'
 /** Slack truncates longer messages; a longer reply goes out in parts. */
@@ -386,6 +393,31 @@ export class SlackTransport implements ChannelTransport {
       if (message?.ts) sent = message.ts
     }
     return sent
+  }
+
+  /** Slack takes a file in three steps: ask where to put it, put it there, then share it. Needs `files:write`. */
+  async sendImage(
+    conversationId: string,
+    image: ChannelImage,
+    options: Pick<OutgoingOptions, 'thread'> & { caption?: string } = {},
+  ): Promise<void> {
+    const upload = await this.call<{ upload_url?: string; file_id?: string }>('files.getUploadURLExternal', {
+      filename: image.name,
+      length: image.data.length,
+    })
+    if (!upload.upload_url?.startsWith('https://') || !upload.file_id) throw new Error('Slack gave no upload address.')
+    const sent = await this.request(upload.upload_url, {
+      method: 'POST',
+      headers: { 'content-type': image.mime },
+      body: new Uint8Array(image.data),
+      signal: AbortSignal.timeout(60_000),
+    })
+    if (!sent.ok) throw new Error(`Slack refused the image: status ${sent.status}`)
+    await this.call('files.completeUploadExternal', {
+      files: [{ id: upload.file_id, title: options.caption || image.name }],
+      channel_id: conversationId,
+      thread_ts: options.thread,
+    })
   }
 
   async readMessage(conversationId: string, messageId: string) {

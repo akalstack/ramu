@@ -1,11 +1,21 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { applyInlineUi, type InlineUiActionEvent } from '@ramu/shared/chat/inlineUi'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { MessageOrigin } from '@ramu/shared/types'
 import { HostCredentialStore } from '../src/credentials/store'
 import { ChannelService, type TransportFactory } from '../src/connectors/channels/service'
-import type { ChannelActionRequest, ChannelHost, Conversation } from '../src/connectors/channels/chatBridge'
+import type {
+  ChannelActionRequest,
+  ChannelHost,
+  Conversation,
+  ConversationThread,
+  FinishedTurn,
+} from '../src/connectors/channels/chatBridge'
 import type { ConversationPlace } from '../src/workspace/channelThreads'
 import type {
+  ChannelImage,
   ChannelMark,
   ChannelTransport,
   IncomingEvent,
@@ -36,6 +46,10 @@ class FakeTransport implements ChannelTransport {
   async mark(_conversationId: string, messageId: string, mark: ChannelMark | null) {
     this.marks.push({ messageId, mark })
   }
+  images: { conversationId: string; name: string; caption?: string; thread?: string }[] = []
+  async sendImage(conversationId: string, image: ChannelImage, options: { caption?: string; thread?: string } = {}) {
+    this.images.push({ conversationId, name: image.name, ...options })
+  }
 }
 
 class FakeHost implements ChannelHost {
@@ -46,7 +60,6 @@ class FakeHost implements ChannelHost {
   /** Channel messages still waiting in a conversation thread's queue, by what the sender wrote. */
   queued = new Set<string>()
   stopped: string[] = []
-  started: Record<string, { sessionId: string; title: string }[]> = {}
   notes: { id: string; taskId: string; title: string; body: string }[] = []
   resolvedIds: string[] = []
   outcome: Record<string, ReturnType<ChannelHost['progress']>> = {}
@@ -82,8 +95,53 @@ class FakeHost implements ChannelHost {
   async stop(sessionId: string) {
     this.stopped.push(sessionId)
   }
-  startedThreads(sessionId: string) {
-    return this.started[sessionId] ?? []
+  /** The conversations' own threads, all one session here, as the messages sent to them made them. */
+  conversationThreads(): ConversationThread[] {
+    const places = new Map(
+      this.chat.map((entry) => [JSON.stringify(entry.conversation.place), entry.conversation.place]),
+    )
+    this.finish('chat-session')
+    return [...places.values()].map((place) => ({
+      taskId: 'chat-task',
+      sessionId: 'chat-session',
+      place,
+      revision: this.revision,
+      waiting: this.outcome['chat-session']?.status === 'needs-input',
+    }))
+  }
+  turns(sessionId: string, after: number) {
+    this.finish(sessionId)
+    return (this.finished[sessionId] ?? []).filter((turn) => turn.seq > after)
+  }
+  finished: Record<string, FinishedTurn[]> = {}
+  revision = 10
+  private seen = new Set<object>()
+  /** Each outcome a test sets is one finished turn, which read the messages sent since the one before. */
+  private finish(sessionId: string) {
+    const outcome = this.outcome[sessionId]
+    if (!outcome || this.seen.has(outcome) || !outcome.delivered) return
+    if (outcome.status === 'running' || outcome.status === 'needs-input') return
+    this.seen.add(outcome)
+    this.revision = Math.max(this.revision, 10 + this.chat.length) + 1
+    this.addTurn(sessionId, {
+      seq: this.revision,
+      failed: outcome.status === 'failed',
+      reply: outcome.reply,
+      quiet: !!outcome.quiet,
+      surfaces: outcome.surfaces ?? [],
+      messages: this.chat.flatMap((entry, index) =>
+        entry.origin.kind === 'channel-message'
+          ? [{ seq: 11 + index, from: entry.origin.kind, details: [entry.origin.detail] }]
+          : [],
+      ),
+    })
+  }
+  addTurn(sessionId: string, turn: Partial<FinishedTurn> & { seq: number }) {
+    this.revision = Math.max(this.revision, turn.seq)
+    this.finished[sessionId] = [
+      ...(this.finished[sessionId] ?? []),
+      { at: NOW, failed: false, interrupted: false, reply: null, quiet: false, surfaces: [], messages: [], ...turn },
+    ]
   }
   progress(sessionId: string) {
     return this.outcome[sessionId] ?? { delivered: false, status: 'running' as const, reply: null }
@@ -604,14 +662,15 @@ describe('notices in the owner’s direct messages', () => {
     expect(transport.sent.at(-1)!.text).toBe('That was already dealt with.')
   })
 
-  it('names the conversation a request came from while its answer is pending', async () => {
+  it('names a conversation thread’s own conversation, before and after its answer, so no notice repeats the reply', async () => {
     const { service, host, channel } = await setup()
     await linkOwner(service, channel.id, channel.linkCode!)
     await service.receive(channel.id, { kind: 'message', message: message({ id: '2', text: 'run the tests' }) }, NOW)
     expect(service.originOf('chat-session')).toEqual({ channel: channel.id, conversation: '500' })
     host.outcome['chat-session'] = { delivered: true, status: 'completed', reply: 'All green.' }
     await service.tick(NOW)
-    expect(service.originOf('chat-session')).toBeUndefined()
+    expect(service.originOf('chat-session')).toEqual({ channel: channel.id, conversation: '500' })
+    expect(service.originOf('some-other-thread')).toBeUndefined()
   })
 
   it('refuses a notice while no owner is linked, so it goes to the phone instead', async () => {
@@ -783,7 +842,7 @@ describe('channels like a person in the chat', () => {
     await service.receive(channel.id, { kind: 'deleted', conversationId: '500', messageId: 'm2' }, NOW)
     expect(host.queued.size).toBe(0)
     const sent = transport.sent.length
-    host.outcome['chat-session'] = { delivered: true, status: 'completed', reply: 'Done.' }
+    // Withdrawn from the queue, so no turn ever runs for it.
     await service.tick(NOW)
     expect(transport.sent).toHaveLength(sent)
   })
@@ -825,26 +884,6 @@ describe('channels like a person in the chat', () => {
     const { service, host, channel } = await setup()
     await service.remove(channel.id)
     expect(host.released).toEqual([channel.id])
-  })
-
-  it('sends the result of a thread the conversation started for the request back as a reply', async () => {
-    const { service, transport, host, channel } = await setup()
-    await linkOwner(service, channel.id, channel.linkCode!)
-    await ownerSays(service, channel.id, { id: 'm2', text: 'fix the login bug' })
-    host.started['chat-session'] = [{ sessionId: 'fix-session', title: 'Fix the login bug' }]
-    host.outcome['chat-session'] = { delivered: true, status: 'completed', reply: 'Started a thread on it.' }
-    await service.tick(NOW)
-    expect(transport.sent.at(-1)!.text).toBe('Started a thread on it.')
-    // Its own finish is answered there, so the router sends no other notice for it.
-    expect(service.originOf('fix-session')).toEqual({ channel: channel.id, conversation: '500' })
-    host.outcome['fix-session'] = { delivered: true, status: 'completed', reply: 'Fixed; #14 is open.' }
-    await service.tick(NOW)
-    expect(transport.sent.at(-1)).toEqual({
-      conversationId: '500',
-      text: '“Fix the login bug” is done.\n\nFixed; #14 is open.',
-      options: { replyTo: 'm2', notify: 'once' },
-    })
-    expect(service.originOf('fix-session')).toBeUndefined()
   })
 
   it('keeps the owner’s Slack reactions, with the message they are on, for routines that start from one', async () => {
@@ -1214,5 +1253,206 @@ describe('muted chat apps', () => {
     await service.notify(channel.id, [{ kind: 'usage', body: 'Near the limit.' }])
     await service.notify(channel.id, [{ kind: 'input', body: 'A thread needs you.' }])
     expect(transport.sent.map((entry) => entry.options?.notify)).toEqual(['never', 'once'])
+  })
+})
+
+describe('replies whatever woke the turn', () => {
+  const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001', 'hex')
+  const report = { from: 'thread-report' as const, details: [] }
+
+  async function talking(kind: 'telegram' | 'discord' | 'slack' | 'whatsapp' = 'telegram') {
+    const transport = new FakeTransport()
+    const made = makeService(() => transport)
+    const channel =
+      kind === 'whatsapp'
+        ? await made.service.add('whatsapp')
+        : await made.service.add(kind, kind === 'slack' ? 'xoxb-123-abc' : '123456:token-value', 'xapp-1-abc')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await linkOwner(made.service, channel.id, channel.linkCode!)
+    const ask = (id: string, text: string) =>
+      made.service.receive(channel.id, { kind: 'message', message: message({ id, text }) }, NOW)
+    await ask('m1', 'start the work')
+    made.host.outcome['chat-session'] = { delivered: true, status: 'completed', reply: 'On it.' }
+    await made.service.tick(NOW)
+    transport.sent.length = 0
+    transport.marks.length = 0
+    const wake = (seq: number, reply: string | null, over: Partial<FinishedTurn> = {}) =>
+      made.host.addTurn('chat-session', { seq, reply, messages: [{ seq: seq - 1, ...report }], ...over })
+    return { ...made, transport, channel, ask, wake }
+  }
+
+  const texts = (transport: FakeTransport) => transport.sent.map((entry) => entry.text)
+
+  it.each(['telegram', 'discord', 'slack', 'whatsapp'] as const)(
+    'sends a reply written after a thread’s report to %s, once, though the chat is muted',
+    async (kind) => {
+      const { service, transport, wake } = await talking(kind)
+      wake(30, 'The fix is merged.')
+      await service.tick(NOW)
+      await service.tick(NOW)
+      expect(transport.sent).toEqual([
+        { conversationId: '500', text: 'The fix is merged.', options: { notify: 'once' } },
+      ])
+    },
+  )
+
+  it('sends nothing for a report that needs nothing, nor for a silent or stopped turn', async () => {
+    const { service, transport, wake } = await talking()
+    wake(30, null, { quiet: true })
+    wake(40, null)
+    wake(50, 'Half an ans', { interrupted: true })
+    await service.tick(NOW)
+    expect(transport.sent).toEqual([])
+  })
+
+  it('answers each queued message once, and a quiet report behind it takes nothing away', async () => {
+    const { service, transport, host, ask } = await talking()
+    await ask('m2', 'first question')
+    await ask('m3', 'second question')
+    const read = (seq: number, detail: string) => [{ seq, from: 'channel-message' as const, details: [detail] }]
+    host.addTurn('chat-session', { seq: 30, reply: 'First answer.', messages: read(28, 'first question') })
+    host.addTurn('chat-session', { seq: 40, reply: 'Second answer.', messages: read(38, 'second question') })
+    host.addTurn('chat-session', { seq: 50, quiet: true, messages: [{ seq: 49, ...report }] })
+    await service.tick(NOW)
+    await service.tick(NOW)
+    expect(transport.sent.map((entry) => [entry.text, entry.options?.replyTo])).toEqual([
+      ['First answer.', 'm2'],
+      ['Second answer.', 'm3'],
+    ])
+  })
+
+  it('answers messages read together with one reply', async () => {
+    const { service, transport, host, ask } = await talking()
+    service.update(service.list()[0]!.id, { notifications: 'all' })
+    await ask('m2', 'one')
+    await ask('m3', 'two')
+    transport.marks.length = 0
+    host.addTurn('chat-session', {
+      seq: 30,
+      reply: 'Both done.',
+      messages: [
+        { seq: 27, from: 'channel-message', details: ['one'] },
+        { seq: 29, from: 'channel-message', details: ['two'] },
+      ],
+    })
+    await service.tick(NOW)
+    expect(texts(transport)).toEqual(['Both done.'])
+    expect(transport.marks).toEqual([
+      { messageId: 'm3', mark: 'done' },
+      { messageId: 'm2', mark: 'done' },
+    ])
+  })
+
+  it('passes on a question a woken turn stopped at, once', async () => {
+    const { service, transport, host } = await talking()
+    host.outcome['chat-session'] = { delivered: true, status: 'needs-input', reply: null }
+    await service.tick(NOW)
+    await service.tick(NOW)
+    expect(texts(transport)).toEqual(['Ramu is waiting for you in the app to go on.'])
+  })
+
+  it('sends a thread from before an update only what it says from then on, also after a restart', async () => {
+    const { service, transport, state, wake } = await talking()
+    state.delete('channel-cursors')
+    wake(30, 'Old news.')
+    await service.tick(NOW)
+    expect(transport.sent).toEqual([])
+    wake(40, 'New.')
+    await service.tick(NOW)
+    expect(texts(transport)).toEqual(['New.'])
+    await service.tick(NOW)
+    expect(texts(transport)).toEqual(['New.'])
+  })
+
+  it('shows a reply the app refused in Needs you, tries it again later and takes the item away once it goes', async () => {
+    const { service, transport, host, wake } = await talking()
+    const send = transport.send.bind(transport)
+    let refusing = true
+    let tried = 0
+    transport.send = async (conversationId, text, options) => {
+      tried++
+      if (refusing) throw new Error('WhatsApp is not connected right now.')
+      return send(conversationId, text, options)
+    }
+    wake(30, 'The build is green.')
+    await service.tick(NOW)
+    await service.tick(NOW + 1_000)
+    expect(tried).toBe(1)
+    expect(host.notes).toEqual([
+      {
+        id: expect.stringMatching(/^channel-send:/),
+        taskId: 'chat-task',
+        title: 'A reply did not reach Telegram',
+        body: 'WhatsApp is not connected right now. Open this thread to read it.',
+      },
+    ])
+    refusing = false
+    await service.tick(NOW + 60_000)
+    await service.tick(NOW + 120_000)
+    expect(texts(transport)).toEqual(['The build is green.'])
+    expect(host.resolvedIds).toEqual([host.notes[0]!.id])
+  })
+
+  it('gives up on a reply the app keeps refusing, so later ones still go', async () => {
+    const { service, transport, wake } = await talking()
+    const send = transport.send.bind(transport)
+    transport.send = async (conversationId, text, options) => {
+      if (text === 'Refused.') throw new Error('Too long.')
+      return send(conversationId, text, options)
+    }
+    wake(30, 'Refused.')
+    wake(40, 'Next.')
+    for (let at = NOW; at < NOW + 3 * 60 * 60_000; at += 60_000) await service.tick(at)
+    expect(texts(transport)).toEqual(['Next.'])
+  })
+
+  it('sends a reply’s local pictures as attachments and drops the ones it can’t', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ramu reply images '))
+    writeFileSync(join(dir, 'after shot.png'), PNG)
+    writeFileSync(join(dir, 'secret.png'), 'not a picture')
+    const { service, transport, wake } = await talking()
+    wake(
+      30,
+      `Here it is:\n\n![After](${join(dir, 'after shot.png')})\n![Gone](<${join(dir, 'missing.png')}>)\n![Key](${join(dir, 'secret.png')})\n\n[docs](https://ramu.dev) ![web](https://ramu.dev/a.png)`,
+    )
+    await service.tick(NOW)
+    expect(texts(transport)).toEqual(['Here it is:\n\n[docs](https://ramu.dev) ![web](https://ramu.dev/a.png)'])
+    expect(transport.images).toEqual([
+      { conversationId: '500', name: 'after shot.png', caption: 'After', notify: 'never' },
+    ])
+    wake(40, `![Gone](${join(dir, 'missing.png')})`)
+    await service.tick(NOW)
+    expect(texts(transport).at(-1)).toBe('Open Ramu to see the image.')
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('never sends a file of this host to a Can ask sender', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ramu-reply-images-'))
+    writeFileSync(join(dir, 'private.png'), PNG)
+    const { service, transport, host, channel } = await talking()
+    service.update(channel.id, { canAsk: [{ id: '700', name: 'Budi' }] })
+    await service.receive(
+      channel.id,
+      {
+        kind: 'message',
+        message: message({
+          id: 'b1',
+          text: 'show me',
+          sender: { id: '700', name: 'Budi' },
+          conversation: { id: '700', kind: 'direct', name: 'Budi' },
+        }),
+      },
+      NOW,
+    )
+    transport.sent.length = 0
+    host.outcome['thread-1'] = {
+      delivered: true,
+      status: 'completed',
+      reply: `Look: ![x](${join(dir, 'private.png')})`,
+    }
+    await service.tick(NOW)
+    expect(texts(transport)).toEqual(['Look:'])
+    expect(transport.images).toEqual([])
+    rmSync(dir, { recursive: true, force: true })
   })
 })

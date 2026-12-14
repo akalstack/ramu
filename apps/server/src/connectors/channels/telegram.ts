@@ -1,6 +1,7 @@
 import {
   isSilent,
   type ChannelMark,
+  type ChannelImage,
   type ChannelTransport,
   type IncomingEvent,
   type IncomingMessage,
@@ -107,13 +108,14 @@ export class TelegramTransport implements ChannelTransport {
     private readonly request: typeof fetch = fetch,
   ) {}
 
-  private async call<T>(method: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+  private async call<T>(method: string, body: Record<string, unknown> | FormData, signal?: AbortSignal): Promise<T> {
     let response: Response
     try {
       response = await this.request(`${API}/bot${this.token}/${method}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
+        // A file goes as a form, which names its own content type.
+        ...(body instanceof FormData ? {} : { headers: { 'content-type': 'application/json' } }),
+        body: body instanceof FormData ? body : JSON.stringify(body),
         signal: signal ?? AbortSignal.timeout(30_000),
       })
     } catch (error) {
@@ -272,6 +274,22 @@ export class TelegramTransport implements ChannelTransport {
       if (message?.message_id !== undefined) sent = String(message.message_id)
     }
     return sent
+  }
+
+  async sendImage(
+    conversationId: string,
+    image: ChannelImage,
+    options: Pick<OutgoingOptions, 'thread' | 'notify'> & { caption?: string } = {},
+  ): Promise<void> {
+    // A GIF sent as a photo would stop moving.
+    const [method, field] = image.mime === 'image/gif' ? ['sendDocument', 'document'] : ['sendPhoto', 'photo']
+    const form = new FormData()
+    form.set('chat_id', conversationId)
+    form.set(field!, new Blob([new Uint8Array(image.data)], { type: image.mime }), image.name)
+    if (options.caption) form.set('caption', options.caption.slice(0, 1024))
+    if (options.thread) form.set('message_thread_id', options.thread)
+    if (isSilent(options.notify, true)) form.set('disable_notification', 'true')
+    await this.call(method!, form)
   }
 
   async edit(conversationId: string, messageId: string, text: string): Promise<void> {

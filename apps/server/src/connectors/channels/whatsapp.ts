@@ -2,7 +2,14 @@ import { mkdir, rm } from 'node:fs/promises'
 import type { WAMessage } from '@whiskeysockets/baileys'
 import { translate } from '@ramu/shared/i18n'
 import { messageParts } from './telegram'
-import type { ChannelMark, ChannelTransport, IncomingEvent, IncomingMessage, OutgoingOptions } from './transport'
+import type {
+  ChannelImage,
+  ChannelMark,
+  ChannelTransport,
+  IncomingEvent,
+  IncomingMessage,
+  OutgoingOptions,
+} from './transport'
 
 /** WhatsApp shows long messages in full, but a reply is easier to read in parts. */
 const MESSAGE_LIMIT = 4000
@@ -74,6 +81,7 @@ export interface WhatsAppLink {
   onMessages(listener: (messages: WhatsAppMessage[]) => void): void
   /** Resolves to the sent message's id. */
   sendText(jid: string, text: string, quoted?: WhatsAppMessage): Promise<string | undefined>
+  sendImage(jid: string, image: ChannelImage, caption?: string): Promise<void>
   /** Rewrites a message this number sent. */
   editText(jid: string, id: string, text: string): Promise<void>
   react(jid: string, key: WhatsAppMessage['key'], emoji: string): Promise<void>
@@ -133,6 +141,16 @@ export const openWhatsApp: WhatsAppOpener = async (authDir) => {
       // Baileys reads only the quoted message's key and content, which this message is as Baileys gave it.
       const sent = await socket.sendMessage(jid, { text }, quoted ? { quoted: quoted as WAMessage } : {})
       return sent?.key.id ?? undefined
+    },
+    sendImage: async (jid, image, caption) => {
+      const text = caption ? { caption } : {}
+      // WhatsApp has no GIF messages, so one goes as a file that keeps moving.
+      await socket.sendMessage(
+        jid,
+        image.mime === 'image/gif'
+          ? { document: image.data, mimetype: image.mime, fileName: image.name, ...text }
+          : { image: image.data, mimetype: image.mime, ...text },
+      )
     },
     editText: async (jid, id, text) => {
       await socket.sendMessage(jid, { text, edit: { remoteJid: jid, fromMe: true, id } })
@@ -394,6 +412,10 @@ export class WhatsAppTransport implements ChannelTransport {
       last = await this.paced(() => this.linked().sendText(conversationId, part, index === 0 ? quoted : undefined))
     if (last) remember(this.sentAt, `${conversationId}:${last}`, Date.now())
     return last
+  }
+
+  async sendImage(conversationId: string, image: ChannelImage, options: { caption?: string } = {}): Promise<void> {
+    await this.paced(() => this.linked().sendImage(conversationId, image, options.caption))
   }
 
   /**
