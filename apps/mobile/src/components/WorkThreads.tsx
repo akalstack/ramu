@@ -3,7 +3,14 @@ import type { LegendListRef } from '@legendapp/list/react-native'
 import { translate } from '@ramu/shared/i18n'
 import { IDENTITY_VIEW_KEY, useHostsIdentities } from '../runtime/identities'
 import { recentThreads } from '../runtime/recentThreads'
-import { chatsRows, identityChoices, identityOfProject, splitDone } from '../runtime/threadGroups'
+import {
+  chatThreadsFoldedKey,
+  chatsRows,
+  identityChoices,
+  identityOfProject,
+  splitDone,
+  type ChatRowThreads,
+} from '../runtime/threadGroups'
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { staysInView, workGroup } from '@ramu/shared/workGroups'
@@ -36,7 +43,7 @@ import { HostActivity } from './HostActivity'
 import { WorkLive } from './LiveCard'
 import { WorkPinned } from './WorkPinned'
 import { FloatingActionButton } from './FloatingActionButton'
-import { ChatRow } from './ChatRow'
+import { CHAT_THREAD_INDENT, ChatRow, ChatThreadGuide } from './ChatRow'
 import { Disclosure } from './Motion'
 import { Button, Chip, Row, SectionLabel, Sheet, T } from './ui'
 import { FirstRunCard } from './FirstRunCard'
@@ -66,7 +73,18 @@ type Position = { first?: boolean; last?: boolean; gap?: number }
 type HomeRow = { key: string } & Position &
   (
     | { kind: 'label'; text: string; right?: string }
-    | { kind: 'chat'; chat: Chat; divider?: boolean; earlierRuns?: number; depth?: number; inChats?: boolean }
+    | {
+        kind: 'chat'
+        chat: Chat
+        divider?: boolean
+        earlierRuns?: number
+        depth?: number
+        inChats?: boolean
+        underChat?: boolean
+        threads?: ChatRowThreads
+      }
+    // A chat's own "N done" row, one level in under it.
+    | { kind: 'chat-done'; chat: Chat; count: number; open: boolean }
     | { kind: 'done'; count: number; closed: boolean }
     // `group` set: show the rest of one section (or fewer again); unset: more of the flat filtered list.
     | { kind: 'more'; group?: string; hidden?: number }
@@ -97,6 +115,8 @@ const OPEN_KEY = 'open'
 /** Done threads shown once the Done section is opened, before "Show more". */
 const DONE_PAGE = 10
 const DONE_KEY = 'section:done'
+/** Where a chat's done threads show, in the same set as the sections showing all their threads. */
+const chatDoneKey = (chat: Chat) => `chat-done:${chat.computerId}:${chat.taskId}`
 
 /**
  * The Threads tab: the hosts' cards, then Chats (chats in the app and chat apps' conversations), then Threads: open
@@ -231,6 +251,9 @@ export function WorkThreads() {
   const foldedApps = Object.keys(drafts ?? {})
     .filter((key) => key.startsWith(chatAppFoldedKey({ key: '' })) && drafts[key] === '1')
     .join('\n')
+  const foldedThreads = Object.keys(drafts ?? {})
+    .filter((key) => key.startsWith('pref-device:chat-threads-folded:') && drafts[key] === '1')
+    .join('\n')
   const chatsPart = useMemo(
     () =>
       chatsRows(mine, {
@@ -240,16 +263,23 @@ export function WorkThreads() {
         preferred: selected,
         folded: chatsFolded,
         appFolded: (key) => foldedApps.split('\n').includes(chatAppFoldedKey({ key })),
+        threadsFolded: (host, id) => foldedThreads.split('\n').includes(chatThreadsFoldedKey(host, id)),
+        doneOpen: (host, id) => expanded.has(`chat-done:${host}:${id}`),
         quiet: filtering || shownProject !== null,
         needOf: (chat) => workGroup(chat, rowGoal(chat)),
       }),
-    [mine, shownHosts, inAppOn, selected, chatsFolded, foldedApps, filtering, shownProject],
+    [mine, shownHosts, inAppOn, selected, chatsFolded, foldedApps, foldedThreads, expanded, filtering, shownProject],
   )
   // A folded chat app's group opens by itself when a chat inside starts needing the person.
   const neededBefore = useRef(new Map<string, ReadonlySet<string>>())
   useEffect(() => {
     for (const key of chatAppsToOpen(neededBefore.current, chatsPart.apps)) setDraft(chatAppFoldedKey({ key }), '0')
   }, [chatsPart.apps, setDraft])
+  // So do a chat's folded threads when one of them starts needing the person.
+  const threadsNeededBefore = useRef(new Map<string, ReadonlySet<string>>())
+  useEffect(() => {
+    for (const key of chatAppsToOpen(threadsNeededBefore.current, chatsPart.chats)) setDraft(key, '0')
+  }, [chatsPart.chats, setDraft])
   const channelKind = useChannelKinds(
     chatsPart.rows.flatMap((row) =>
       row.kind === 'chats-group' && row.group.kind === 'chat-app' ? [row.group.host] : [],
@@ -308,10 +338,14 @@ export function WorkThreads() {
               depth: row.depth,
               divider: !row.first,
               inChats: row.depth === 0,
+              underChat: row.depth > 0,
+              ...(row.threads ? { threads: row.threads } : {}),
             }
-          : row.kind === 'chats-group'
-            ? { ...row, key: `chats-group:${row.group.key}` }
-            : { ...row, key: row.kind },
+          : row.kind === 'chat-done'
+            ? { ...row, key: `chats-done:${row.chat.id}` }
+            : row.kind === 'chats-group'
+              ? { ...row, key: `chats-group:${row.group.key}` }
+              : { ...row, key: row.kind },
       )
     if (pinned.length) {
       out.push({ key: 'label:pinned', kind: 'label', text: 'Pinned' })
@@ -482,6 +516,8 @@ export function WorkThreads() {
           earlierRuns={row.earlierRuns}
           depth={row.depth}
           inChats={row.inChats}
+          underChat={row.underChat}
+          threads={row.threads}
           queued={queued.get(row.chat.id)}
           oneHost={!merged}
           selectable
@@ -505,8 +541,30 @@ export function WorkThreads() {
           <T tone="text2">{translate(store.language, '{0} done', { 0: row.count })}</T>
           <Disclosure open={!row.closed} size={13} color={c.text2} />
         </Pressable>
+      ) : row.kind === 'chat-done' ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={translate(store.language, '{0} done', { 0: row.count })}
+          accessibilityState={{ expanded: row.open }}
+          onPress={() => toggle(setExpanded, chatDoneKey(row.chat))}
+          style={({ pressed }) => ({
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: space.s,
+            paddingLeft: space.l + CHAT_THREAD_INDENT,
+            paddingRight: space.l,
+            minHeight: 36,
+            backgroundColor: pressed ? c.pressed : 'transparent',
+          })}
+        >
+          <T size={font.caption} tone="text2">
+            {translate(store.language, '{0} done', { 0: row.count })}
+          </T>
+          <Disclosure open={row.open} size={12} color={c.text2} />
+          <ChatThreadGuide />
+        </Pressable>
       ) : row.kind === 'chats-head' ? (
-        <ChatsHead host={row.host} folded={row.folded} attention={row.attention} />
+        <ChatsHead host={row.host} folded={row.folded} attention={row.attention} chatsWithThreads={chatsPart.chats} />
       ) : row.kind === 'chats-group' ? (
         <ChatAppHead
           group={row.group}
