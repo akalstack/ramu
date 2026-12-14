@@ -5,7 +5,7 @@ import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { reportKind } from '@ramu/shared/chat/threadReports'
 import { questionStates } from '@ramu/shared/chat/questions'
 import { DEFAULT_REPORTS_TOGETHER_SECONDS } from '@ramu/shared/reportGathering'
-import { deliveryChoices, type DeliveryRequester } from '@ramu/shared/ship'
+import { askedDelivery, askedDeliveryNote, deliveryChoices, type DeliveryRequester } from '@ramu/shared/ship'
 import type { ShipProjectStatus } from '@ramu/shared/types/ship'
 import { createHash, randomUUID } from 'node:crypto'
 import { withUsableLogin } from '../providers/providerBinaries'
@@ -1079,7 +1079,8 @@ export class ThreadService {
   }
 
   /** The host's line to deliver, for `thread_deliver` and `thread_board`; set once the host has it. */
-  ship?: Pick<ShipService, 'deliver' | 'deliveryLine' | 'deliveryPlace' | 'doneHold' | 'landedWork'>
+  ship?: Pick<ShipService, 'deliver' | 'deliveryLine' | 'deliveryPlace' | 'doneHold' | 'landedWork'> &
+    Partial<Pick<ShipService, 'delivery'>>
 
   /** What the host's delivery line knows about a thread's work; set once the host has it. */
   deliveries?: {
@@ -2419,7 +2420,7 @@ With continue (the default), a thread with no project moves into this project wh
       'thread_deliver',
       {
         description:
-          'Deliver a thread whose work is finished, as the person’s Deliver does: this thread when threadId is left out (it is delivered once this turn ends, so end your turn after calling it), a thread it started, or any thread here when the person asks. mode follows the project’s committed deliver.mode (pr unless the project says merge or push): merge and push join the repository’s line, where Ramu merges main in, settles conflicts in generated and translation files the project lists, runs its checks and lands it (and pushes for push), one thread at a time per repository; other conflicts and failing checks go back to the thread with the files. pr tells the thread the steps to a pull request. In merge and push mode, work the thread left uncommitted (such as when a commit gate stopped it) is committed as it lands. A thread still at work, this one or one it started, delivers once its turn ends (queued in the reply). threadId takes an id, a unique start of one, or the exact title. Only when the person asked to deliver, merge or push it, or the project ships every finished thread. Returns the mode and its place in line. For a thread you deliver that is not this one, Ramu tells you once where it landed (branch and commit) or what went back to it; do not set a follow-up to check.',
+          'Deliver a thread whose work is finished, as the person’s Deliver does: this thread when threadId is left out (it is delivered once this turn ends, so end your turn after calling it), a thread it started, or any thread here when the person asks. Without mode it goes the way the project delivers: the person’s delivery setting, held to what the repository’s committed ramu.json allows (with neither, its deliver.mode, else pr). A mode asked can only be more careful than that (pr before merge before push); a looser one is delivered the way that applies and the reply says so. merge and push join the repository’s line, where Ramu merges main in, settles conflicts in generated and translation files the project lists, runs its checks and lands it (and pushes for push), one thread at a time per repository; other conflicts and failing checks go back to the thread with the files. pr tells the thread the steps to a pull request. In merge and push mode, work the thread left uncommitted (such as when a commit gate stopped it) is committed as it lands. A thread still at work, this one or one it started, delivers once its turn ends (queued in the reply). threadId takes an id, a unique start of one, or the exact title. Only when the person asked to deliver, merge or push it, or the project ships every finished thread. Returns the mode and its place in line. For a thread you deliver that is not this one, Ramu tells you once where it landed (branch and commit) or what went back to it; do not set a follow-up to check.',
         inputSchema: {
           threadId: z.string().max(100).optional(),
           mode: z.enum(['pr', 'merge', 'push']).optional(),
@@ -2443,6 +2444,10 @@ With continue (the default), a thread with no project moves into this project wh
             } satisfies LandingReport)
           // A thread at work delivers once its turn ends, whoever asked: its own agent, or the thread that started it.
           if (main && ['starting', 'running'].includes(main.state)) {
+            // Said now, since the reply to the delivery itself comes after this turn.
+            const effective = mode ? ((await this.ship.delivery?.(task.projectId).catch(() => null)) ?? null) : null
+            const asked = mode && effective ? askedDelivery(effective, mode, false) : null
+            const held = mode && asked?.heldBy ? { held: askedDeliveryNote(mode, asked.mode, asked.heldBy) } : {}
             this.workspace.setAppState(`${DELIVER_AFTER_TURN}${task.id}`, {
               sessionId: main.id,
               userSeq: this.lastUserSeq(main.id),
@@ -2454,12 +2459,14 @@ With continue (the default), a thread with no project moves into this project wh
               ? {
                   threadId: task.id,
                   queued: true,
+                  ...held,
                   next: 'Delivers when this turn ends; end your turn.',
                   note: 'It is delivered as the person’s Deliver does, along the project’s deliver mode, with the same checks: what goes back to this thread (a conflict, failing checks, or a delivery that cannot start) arrives as a message. A later message from the person keeps it from delivering. Landing on main moves it to Done by itself, so do not call thread_done for it.',
                 }
               : {
                   threadId: task.id,
                   queued: true,
+                  ...held,
                   next: 'It delivers once its current turn ends; Ramu tells you where it landed. Nothing to check meanwhile.',
                   note: 'Delivered as the person’s Deliver does, with the same checks; what goes back (a conflict, failing checks, a delivery that cannot start) reaches that thread as a message. In merge and push mode, work it left uncommitted is committed as it lands. A message from the person to it, or a turn that fails or is stopped, keeps it from delivering.',
                 }
@@ -2473,6 +2480,9 @@ With continue (the default), a thread with no project moves into this project wh
             threadId: task.id,
             mode: delivered.mode,
             ...(delivered.place ? { position: delivered.place.position } : {}),
+            ...(delivered.held
+              ? { held: askedDeliveryNote(delivered.held.asked, delivered.mode, delivered.held.heldBy) }
+              : {}),
             note:
               delivered.mode === 'pr'
                 ? 'The thread was told the steps to a pull request; its report says when it is open.'

@@ -182,12 +182,15 @@ export function shipOptionsFor(finishLine: FinishLine): (keyof ShipOptions)[] {
  * and the line under its title. The same on every device.
  */
 export function shipOptionRow(
-  status: Pick<ShipProjectStatus, 'options' | 'forbidden' | 'deployedOnce'>,
+  status: Pick<ShipProjectStatus, 'options' | 'forbidden' | 'deployedOnce'> &
+    Partial<Pick<ShipProjectStatus, 'sources'>>,
   option: keyof ShipOptions,
   t: (key: string, values?: Record<string, string | number>) => string,
-): { title: string; help: string; on: boolean; locked: boolean } {
+): { title: string; help: string; on: boolean; locked: boolean; source: string | null } {
   const locked = status.forbidden.includes(option)
+  const source = status.sources?.options[option]
   return {
+    source: source ? t(SETTING_SOURCE_LABEL[source]) : null,
     title: t(SHIP_OPTION_LABEL[option].title),
     help: locked
       ? t('This repository’s ramu.json keeps this with a person.')
@@ -302,6 +305,181 @@ export type DeliverySkip = 'ci' | 'checks'
 
 /** How Deliver takes a thread's work: a pull request, landing on main here, or landing and pushing. */
 export type DeliveryMode = 'pr' | 'merge' | 'push'
+
+/** Delivery modes from the most careful to the least. */
+const DELIVERY_MODES = ['pr', 'merge', 'push'] as const satisfies readonly DeliveryMode[]
+
+/** The more careful of two delivery modes; a missing one sets no limit. */
+export function carefulMode(a: DeliveryMode, b: DeliveryMode | null | undefined): DeliveryMode {
+  if (!b) return a
+  return DELIVERY_MODES.indexOf(b) < DELIVERY_MODES.indexOf(a) ? b : a
+}
+
+/** The mode a finish line delivers with: a pull request, or landing on main here, pushed when the person allows it. */
+const lineMode = (line: FinishLine, push: boolean): DeliveryMode =>
+  viaPullRequest(line) ? 'pr' : push ? 'push' : 'merge'
+
+/**
+ * Where a delivery setting's value comes from, the same on every device: the person's choice on this host, a
+ * repository's committed `ramu.json`, or Ramu's default (or suggestion) when neither says.
+ */
+export type SettingSource = 'you' | 'ramu.json' | 'default'
+
+/** English copy keys for each source, translated where they are shown. */
+export const SETTING_SOURCE_LABEL: Record<SettingSource, string> = {
+  you: 'Set by you',
+  'ramu.json': 'From ramu.json',
+  default: 'Default',
+}
+
+/** What one repository's committed `ramu.json` says about how its work is delivered. */
+export interface RepositoryDelivery {
+  /** `deliver.mode`. */
+  mode?: DeliveryMode
+  /** `ship.finishLine`, the furthest a change may go. */
+  finishLine?: FinishLine
+  /** `ship.push`: `false` keeps pushing main with a person. */
+  push?: boolean
+}
+
+/**
+ * The most a project's repositories let a delivery do: the most careful `deliver.mode`, the earliest `ship.finishLine`,
+ * a finish line before main holding delivery to pull requests, and `ship.push: false` holding it to landing without
+ * pushing. Null where no repository says anything, which sets no limit.
+ */
+export function repositoryDeliveryLimit(repositories: readonly RepositoryDelivery[]): {
+  mode: DeliveryMode | null
+  finishLine: FinishLine | null
+} {
+  const finishLine = repositories.reduce<FinishLine | null>(
+    (line, repository) => (repository.finishLine ? earlierFinishLine(repository.finishLine, line) : line),
+    null,
+  )
+  let mode = repositories.reduce<DeliveryMode | null>(
+    (limit, repository) => (repository.mode ? carefulMode(repository.mode, limit) : limit),
+    null,
+  )
+  if (finishLine && earlierFinishLine('main', finishLine) !== 'main') mode = 'pr'
+  if (repositories.some((repository) => repository.push === false)) mode = carefulMode('merge', mode)
+  return { mode, finishLine }
+}
+
+/**
+ * What Deliver, `thread_deliver`, the lander and Ship do for a project, worked out once so every one of them and every
+ * screen agrees.
+ */
+export interface EffectiveDelivery {
+  mode: DeliveryMode
+  /** Where the delivery stops: a pull request line for `pr`, `main` when Ramu lands it. */
+  finishLine: FinishLine
+  /** Who decided the result: the person, a repository's `ramu.json` (also when it held the person's choice back), or the default. */
+  source: SettingSource
+  /** The person's choice as a mode and finish line; null when they have not chosen. */
+  chosen: { mode: DeliveryMode; finishLine: FinishLine } | null
+  /** The most the repositories' committed `ramu.json` allow; null parts set no limit. */
+  repository: { mode: DeliveryMode | null; finishLine: FinishLine | null }
+  /** The person chose something `ramu.json` does not allow, so the more careful `ramu.json` applies. */
+  held: boolean
+}
+
+/**
+ * The one delivery that applies: the most careful of the person's choice and the repositories' `ramu.json`. With no
+ * choice, a committed `deliver.mode` decides (the most careful one across repositories), else a pull request. A
+ * repository can make delivery more careful, never less; Ramu never changes its `ramu.json`.
+ */
+export function effectiveDelivery(input: {
+  /** The person's finish line for the project on this host; null when they have not chosen. */
+  chosen: FinishLine | null
+  /** The person lets Ramu push main after landing. */
+  push: boolean
+  repositories: readonly RepositoryDelivery[]
+}): EffectiveDelivery {
+  const repository = repositoryDeliveryLimit(input.repositories)
+  if (!input.chosen) {
+    const committed = input.repositories.reduce<DeliveryMode | null>(
+      (mode, entry) => (entry.mode ? carefulMode(entry.mode, mode) : mode),
+      null,
+    )
+    const mode = committed ? carefulMode(committed, repository.mode) : 'pr'
+    return {
+      mode,
+      finishLine: mode === 'pr' ? 'pull-request' : 'main',
+      source: committed ? 'ramu.json' : 'default',
+      chosen: null,
+      repository,
+      held: false,
+    }
+  }
+  const chosen = { mode: lineMode(input.chosen, input.push), finishLine: input.chosen }
+  const line = earlierFinishLine(input.chosen, repository.finishLine)
+  const mode = carefulMode(lineMode(line, input.push), repository.mode)
+  const finishLine = mode === 'pr' ? (viaPullRequest(line) ? line : 'pull-request') : 'main'
+  const held = mode !== chosen.mode || finishLine !== chosen.finishLine
+  return { mode, finishLine, source: held ? 'ramu.json' : 'you', chosen, repository, held }
+}
+
+/**
+ * A delivery asked with an explicit mode. The person's own Deliver may go another way than their choice, within the
+ * repositories' limit; anyone else (an agent's `thread_deliver`) may only go more carefully than what applies.
+ */
+export function askedDelivery(
+  effective: Pick<EffectiveDelivery, 'mode' | 'finishLine' | 'source' | 'repository'>,
+  asked: DeliveryMode,
+  byPerson: boolean,
+): { mode: DeliveryMode; finishLine: FinishLine; heldBy: SettingSource | null } {
+  const mode = carefulMode(asked, byPerson ? effective.repository.mode : effective.mode)
+  const heldBy =
+    mode === asked ? null : carefulMode(asked, effective.repository.mode) !== asked ? 'ramu.json' : effective.source
+  return {
+    mode,
+    finishLine: mode !== 'pr' ? 'main' : mode === effective.mode ? effective.finishLine : 'pull-request',
+    heldBy,
+  }
+}
+
+/** How a delivery that applies is named, the same on every device: its finish line, or landing (and pushing). */
+export function deliveryLabel(delivery: Pick<EffectiveDelivery, 'mode' | 'finishLine'>): string {
+  if (delivery.mode === 'push') return 'Land on main and push'
+  return FINISH_LINE_LABEL[delivery.mode === 'merge' ? 'main' : delivery.finishLine]
+}
+
+/**
+ * What Deliver does in a project and why, in the person's language: "Approved pull request (you merge) · Set by you",
+ * and a second line when the person chose something the repository's `ramu.json` does not allow.
+ */
+export function deliverySummary(
+  delivery: EffectiveDelivery,
+  t: (key: string, values?: Record<string, string | number>) => string,
+): { label: string; source: string; text: string; held: string | null } {
+  const label = t(deliveryLabel(delivery))
+  const source = t(SETTING_SOURCE_LABEL[delivery.source])
+  return {
+    label,
+    source,
+    text: `${label} · ${source}`,
+    held:
+      delivery.held && delivery.chosen
+        ? t('You chose {0}. This repository’s ramu.json allows only {1}, so that is what happens.', {
+            0: t(deliveryLabel(delivery.chosen)),
+            1: label,
+          })
+        : null,
+  }
+}
+
+/**
+ * What an agent's `thread_deliver` is told when the mode it asked for was held back: what applied and why. English, as
+ * agents are told.
+ */
+export function askedDeliveryNote(asked: DeliveryMode, applied: DeliveryMode, heldBy: SettingSource): string {
+  const why =
+    heldBy === 'ramu.json'
+      ? 'the repository’s committed ramu.json does not allow it'
+      : heldBy === 'you'
+        ? 'the person chose a more careful delivery for this project'
+        : 'the project delivers through pull requests unless the person or its ramu.json says otherwise'
+  return `Asked for mode ${asked}, delivered as ${applied}: ${why}. Only the person can deliver another way; tell them if it matters.`
+}
 
 /**
  * What the person can do with a delivery from its card or the line's view: stop it before it lands, try it again
@@ -607,10 +785,17 @@ export function shipStep(
   return finishLine === 'review' ? 'reached' : 'merge'
 }
 
-/** The finish lines a project may choose: those up to the repository's committed limit. */
-export const reachableFinishLines = (status: Pick<ShipProjectStatus, 'repositoryLimit'>): FinishLine[] =>
+/**
+ * The finish lines a project may choose: those up to the repository's committed limit, without landing on main where a
+ * committed `deliver.mode` keeps delivery to pull requests.
+ */
+export const reachableFinishLines = (
+  status: Pick<ShipProjectStatus, 'repositoryLimit'> & Partial<Pick<ShipProjectStatus, 'delivery'>>,
+): FinishLine[] =>
   FINISH_LINES.filter(
-    (line) => !status.repositoryLimit || FINISH_LINES.indexOf(line) <= FINISH_LINES.indexOf(status.repositoryLimit),
+    (line) =>
+      (!status.repositoryLimit || FINISH_LINES.indexOf(line) <= FINISH_LINES.indexOf(status.repositoryLimit)) &&
+      !(line === 'main' && status.delivery?.repository.mode === 'pr'),
   )
 
 /**
@@ -627,6 +812,103 @@ export function shipExplanation(
     finishLineHelp(shown, status.options, t),
     ...(status.repositoryLimit
       ? [t('This repository’s ramu.json stops shipping at {0}.', { 0: t(FINISH_LINE_LABEL[status.repositoryLimit]) })]
+      : []),
+  ]
+}
+
+/** What each delivery mode does, as a sentence's end; English copy keys. */
+const DELIVERY_MODE_TARGET: Record<DeliveryMode, string> = {
+  pr: 'Opens a pull request',
+  merge: 'Lands on main',
+  push: 'Lands on main and pushes',
+}
+
+/**
+ * The delivery settings a project's settings list read-only because only the repositories' `ramu.json` (or Ramu's
+ * default) sets them, each with its value and where it comes from. Only the ones that matter for the delivery that
+ * applies are listed. The same on every device.
+ */
+export function repositoryRuleRows(
+  status: Pick<ShipProjectStatus, 'limits' | 'repositoryLimit'> &
+    Partial<Pick<ShipProjectStatus, 'sources' | 'repository' | 'delivery'>>,
+  t: (key: string, values?: Record<string, string | number>) => string,
+): { key: string; title: string; value: string; source: string }[] {
+  const { repository, sources, delivery } = status
+  if (!repository || !sources || !delivery) return []
+  const from = (source: SettingSource) => t(SETTING_SOURCE_LABEL[source])
+  const landing = delivery.mode !== 'pr'
+  return [
+    ...(repository.mode
+      ? [
+          {
+            key: 'mode',
+            title: t('Deliver'),
+            value: t(DELIVERY_MODE_TARGET[repository.mode]),
+            source: from('ramu.json'),
+          },
+        ]
+      : []),
+    ...(status.repositoryLimit
+      ? [
+          {
+            key: 'finishLine',
+            title: t('Furthest finish line'),
+            value: t(FINISH_LINE_LABEL[status.repositoryLimit]),
+            source: from('ramu.json'),
+          },
+        ]
+      : []),
+    ...(landing
+      ? [
+          {
+            key: 'checks',
+            title: t('Checks before landing'),
+            value:
+              repository.checksFrom === 'deliver'
+                ? repository.checks.join(', ')
+                : repository.checksFrom === 'stack'
+                  ? t('The stack’s test and build')
+                  : repository.checksSkipped
+                    ? t('None: you chose to deliver without checks')
+                    : t('None yet: the first Deliver asks'),
+            source: from(repository.checksFrom !== 'none' ? 'ramu.json' : repository.checksSkipped ? 'you' : 'default'),
+          },
+          {
+            key: 'autoFix',
+            title: t('Hand failed deliveries to the agent'),
+            value: repository.autoFix ? t('On') : t('Off'),
+            source: from(repository.autoFix ? 'ramu.json' : 'default'),
+          },
+        ]
+      : [
+          {
+            key: 'maxCiFixes',
+            title: t('Rounds of fixing failing checks'),
+            value: String(status.limits.maxCiFixes),
+            source: from(sources.limits.maxCiFixes),
+          },
+          {
+            key: 'maxReviewRounds',
+            title: t('Review rounds answered'),
+            value: String(status.limits.maxReviewRounds),
+            source: from(sources.limits.maxReviewRounds),
+          },
+        ]),
+    ...(repository.stages.length
+      ? [
+          {
+            key: 'stages',
+            title: t('Deploy after landing'),
+            value: repository.stages
+              .map((stage) =>
+                stage.approve
+                  ? t('{0} · {1} (asks first)', { 0: stage.target, 1: stage.env })
+                  : `${stage.target} · ${stage.env}`,
+              )
+              .join(', '),
+            source: from('ramu.json'),
+          },
+        ]
       : []),
   ]
 }
@@ -697,7 +979,9 @@ export const FINISH_LINE_GROUPS: readonly { title: string; lines: readonly Finis
 ]
 
 /** Ramu's recommended finish line, or the latest one the repository allows when it rules the recommendation out. */
-export function recommendedFinishLine(status: Pick<ShipProjectStatus, 'recommended' | 'repositoryLimit'>): FinishLine {
+export function recommendedFinishLine(
+  status: Pick<ShipProjectStatus, 'recommended' | 'repositoryLimit'> & Partial<Pick<ShipProjectStatus, 'delivery'>>,
+): FinishLine {
   const allowed = reachableFinishLines(status)
   return allowed.includes(status.recommended.finishLine) ? status.recommended.finishLine : allowed.at(-1)!
 }
@@ -729,7 +1013,8 @@ export function deliverySetup(
  * by group. The recommendation's own group stays in view; the rest are less likely and wait under "More options".
  */
 export function deliveryChoices(
-  status: Pick<ShipProjectStatus, 'recommended' | 'repositoryLimit' | 'forbidden'>,
+  status: Pick<ShipProjectStatus, 'recommended' | 'repositoryLimit' | 'forbidden'> &
+    Partial<Pick<ShipProjectStatus, 'delivery'>>,
   t: (key: string, values?: Record<string, string | number>) => string,
 ): DeliveryChoice[] {
   const allowed = reachableFinishLines(status)

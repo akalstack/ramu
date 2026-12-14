@@ -3,7 +3,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import {
   FINISH_LINE_LABEL,
+  SETTING_SOURCE_LABEL,
+  deliverySummary,
   reachableFinishLines,
+  repositoryRuleRows,
   shipExplanation,
   shipOptionRow,
   shipOptionsFor,
@@ -109,7 +112,10 @@ export function ProjectFinishLine({
     return (
       <View key={option} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.m }}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <T size={font.control}>{row.title}</T>
+          <T size={font.control}>
+            {row.title}
+            {row.source ? <T size={font.caption} tone="text3">{` · ${row.source}`}</T> : null}
+          </T>
           <T size={font.caption} tone="text2">
             {row.help}
           </T>
@@ -123,6 +129,8 @@ export function ProjectFinishLine({
       </View>
     )
   }
+  const summary = ship?.delivery ? deliverySummary(ship.delivery, say) : null
+  const rules = ship ? repositoryRuleRows(ship, say) : []
   return (
     <Sheet open={open} onClose={onClose} title={say('Delivery · {0}', { 0: projectName })}>
       <View style={{ padding: space.m, gap: space.s }}>
@@ -152,6 +160,22 @@ export function ProjectFinishLine({
           <>
             {/* Whether Ramu delivers by itself comes first: it decides whether the rest happens without asking. */}
             {optionRow('autoShip')}
+            {summary ? (
+              <View style={{ gap: 2 }} accessibilityLiveRegion="polite">
+                <T size={font.caption} tone="text2">
+                  {say('Deliver does')}
+                </T>
+                <T size={font.control}>
+                  {summary.label}
+                  <T size={font.caption} tone="text3">{` · ${summary.source}`}</T>
+                </T>
+                {summary.held ? (
+                  <T size={font.caption} tone="need">
+                    {summary.held}
+                  </T>
+                ) : null}
+              </View>
+            ) : null}
             <FinishLinePicker
               value={picked.finishLine ?? ship.finishLine}
               marked={ship.suggested}
@@ -164,6 +188,25 @@ export function ProjectFinishLine({
             {shipOptionsFor(ship.finishLine)
               .filter((option) => option !== 'autoShip')
               .map(optionRow)}
+            {rules.length ? (
+              <View style={{ gap: space.xs }} accessibilityLabel={say('Repository rules')}>
+                <T size={font.control}>{say('Repository rules')}</T>
+                <T size={font.caption} tone="text3">
+                  {say('Set in the repository’s ramu.json, or Ramu’s defaults. Change them in ramu.json.')}
+                </T>
+                {rules.map((rule) => (
+                  <View key={rule.key}>
+                    <T size={font.caption} tone="text2">
+                      {rule.title}
+                    </T>
+                    <T size={font.caption}>
+                      {rule.value}
+                      <T size={font.caption} tone="text3">{` · ${rule.source}`}</T>
+                    </T>
+                  </View>
+                ))}
+              </View>
+            ) : null}
             {ship.finishLine === 'main' ? (
               <>
                 <T size={font.caption} tone="text2">
@@ -190,7 +233,14 @@ export function ProjectFinishLine({
                 {ship.preLandReview !== undefined ? (
                   <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.m }}>
                     <View style={{ flex: 1, minWidth: 0 }}>
-                      <T size={font.control}>{say(PRE_LAND_REVIEW_TITLE)}</T>
+                      <T size={font.control}>
+                        {say(PRE_LAND_REVIEW_TITLE)}
+                        {ship.sources ? (
+                          <T size={font.caption} tone="text3">
+                            {` · ${say(SETTING_SOURCE_LABEL[ship.sources.preLandReview])}`}
+                          </T>
+                        ) : null}
+                      </T>
                       <T size={font.caption} tone="text2">
                         {say(PRE_LAND_REVIEW_HELP)}
                       </T>

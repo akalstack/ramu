@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
 import {
   FINISH_LINE_LABEL,
+  SETTING_SOURCE_LABEL,
+  deliverySummary,
   reachableFinishLines,
+  repositoryRuleRows,
   shipExplanation,
   shipOptionRow,
   shipOptionsFor,
@@ -112,7 +115,10 @@ export function ShipSection({ projectId }: { projectId: string }) {
     return (
       <label key={option} className="flex items-start gap-3">
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="text-control">{row.title}</span>
+          <span className="text-control">
+            {row.title}
+            {row.source && <SourceTag>{row.source}</SourceTag>}
+          </span>
           <span className="text-caption text-muted-foreground">{row.help}</span>
         </span>
         <Switch
@@ -126,6 +132,8 @@ export function ShipSection({ projectId }: { projectId: string }) {
   }
   const reachable = status ? reachableFinishLines(status) : []
   const suite = status ? fullSuiteChoices(status, t, picked.fullSuite) : null
+  const summary = status?.delivery ? deliverySummary(status.delivery, t) : null
+  const rules = status ? repositoryRuleRows(status, t) : []
   return (
     <section aria-label={t('Ship')} className="flex flex-col gap-3">
       {status && (
@@ -158,6 +166,16 @@ export function ShipSection({ projectId }: { projectId: string }) {
           {/* Whether Ramu delivers by itself comes first: it decides whether the rest happens without asking. */}
           {optionRow('autoShip')}
           <div className="h-px [background:var(--line)]" />
+          {summary && (
+            <div className="flex flex-col gap-0.5" aria-live="polite" data-delivery-summary>
+              <span className="text-caption font-medium text-muted-foreground">{t('Deliver does')}</span>
+              <span className="text-control">
+                {summary.label}
+                <SourceTag>{summary.source}</SourceTag>
+              </span>
+              {summary.held && <p className="m-0 text-caption text-warn">{summary.held}</p>}
+            </div>
+          )}
           <FinishLineField
             value={picked.finishLine ?? status.finishLine}
             marked={status.suggested}
@@ -193,7 +211,10 @@ export function ShipSection({ projectId }: { projectId: string }) {
           {status.finishLine === 'main' && status.preLandReview !== undefined && (
             <label className="flex items-start gap-3">
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-control">{t(PRE_LAND_REVIEW_TITLE)}</span>
+                <span className="text-control">
+                  {t(PRE_LAND_REVIEW_TITLE)}
+                  {status.sources && <SourceTag>{t(SETTING_SOURCE_LABEL[status.sources.preLandReview])}</SourceTag>}
+                </span>
                 <span className="text-caption text-muted-foreground">{t(PRE_LAND_REVIEW_HELP)}</span>
               </span>
               <Switch
@@ -203,6 +224,25 @@ export function ShipSection({ projectId }: { projectId: string }) {
                 onCheckedChange={(on) => void setReview(on)}
               />
             </label>
+          )}
+          {rules.length > 0 && (
+            <div className="flex flex-col gap-1" aria-label={t('Repository rules')}>
+              <span className="text-control">{t('Repository rules')}</span>
+              <p className="m-0 text-caption text-muted-foreground">
+                {t('Set in the repository’s ramu.json, or Ramu’s defaults. Change them in ramu.json.')}
+              </p>
+              <dl className="m-0 grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 text-caption">
+                {rules.map((rule) => (
+                  <div key={rule.key} className="contents">
+                    <dt className="text-muted-foreground">{rule.title}</dt>
+                    <dd className="m-0 min-w-0 break-words">
+                      {rule.value}
+                      <SourceTag>{rule.source}</SourceTag>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
           )}
           {status.finishLine === 'main' && <DeliveryInsightsPanel projectId={projectId} />}
           {status.finishLine === 'main' && !!status.flakyTests?.length && (
@@ -235,4 +275,9 @@ export function ShipSection({ projectId }: { projectId: string }) {
       )}
     </section>
   )
+}
+
+/** Where a setting's value comes from, after its title: set by the person, from `ramu.json`, or the default. */
+function SourceTag({ children }: { children: string }) {
+  return <span className="ml-1.5 text-caption text-muted-foreground">· {children}</span>
 }

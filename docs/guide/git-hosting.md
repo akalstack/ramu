@@ -96,11 +96,47 @@ While a shipped pull request waits on reviewers, the thread spends no turns. Onc
 
 Ship runs up to 3 rounds of fixing checks and 5 review rounds by default, then asks whether to continue. Approving always asks you. A team sets limits in `ramu.json` on the default branch ([Repository settings](configuration.md#repository-settings)); Ramu reads it from the Git host's copy, so an agent can't raise its own limit. What Ship did without asking is listed under **Done for you** with **Undo** ([Learned and Done for you](needs-you.md#learned-and-done-for-you)).
 
+### Where each delivery setting comes from
+
+A project's delivery has one setting that applies, and **Deliver**, `thread_deliver`, the lander, agents' instructions and Ship all follow it. Your choice in **Delivery…** sets it on this host. The repository's `ramu.json`, read from the default branch, is the team's limit: it can make delivery more careful, never less. Ramu never changes `ramu.json` itself.
+
+**Delivery…** opens with **Deliver does**: what happens and why, such as **Approved pull request (you merge) · Set by you**. When you chose something `ramu.json` doesn't allow, a line under it says so: *You chose Land on main and push. This repository's ramu.json allows only Pull request (you merge), so that is what happens.* Each setting names where its value comes from (**Set by you**, **From ramu.json** or **Default**). **Repository rules** lists what only `ramu.json` sets. Thread headers, the **Ready to deliver** footer and the phone show the same words.
+
+| Setting | In the app | In `ramu.json` | What applies |
+| --- | --- | --- | --- |
+| How work is delivered (pull request, land, land and push) | Finish line, and **Push after merging** | `deliver.mode`, `ship.finishLine`, `ship.push` | The most careful of the two (see below). |
+| Finish line | **Delivery…** | `ship.finishLine` | The earlier of your choice and the limit. Where `deliver.mode` is `pr`, **Land on main** isn't offered. |
+| **Ship when a thread finishes**, **Send replies**, **Merge when approved**, **Deploy to production without asking again**, **Push after merging**, **Archive when delivered** | Switches | `ship.autoShip`, `ship.sendReplies`, `ship.autoMerge`, `ship.autoDeploy`, `ship.push`, `ship.archive` | Your switch, unless `ramu.json` sets `false`, which keeps that step with a person. `deliver.mode` `merge` or `pr` also keeps pushing with a person. `true` grants nothing. |
+| Rounds of fixing checks, review rounds | Shown under **Repository rules** | `ship.maxCiFixes`, `ship.maxReviewRounds` | `ramu.json` (lower only), else 3 and 5. |
+| Checks before landing | Shown, and the first Deliver's card | `deliver.checks`, else `stack.test` and `stack.build` | `ramu.json`. With none, Deliver asks; **Don't ask again** is yours. |
+| Where the full suite runs | **Full suite before main** | `deliver.fullSuite` | Your choice on this host, else `ramu.json`, else this host. It moves the same checks, so no limit applies. |
+| Pre-land review | Switch | none | Yours, on this host. |
+| Fix failed deliveries by itself | Shown | `deliver.autoFix` | `ramu.json`. |
+| Deploy stages after landing | Shown | `deliver.after` | `ramu.json`; production asks first unless the stage says `"approve": false`. |
+| Generated and keyed files | none | `deliver.generated`, `deliver.keyed` | `ramu.json`. |
+
+How work is delivered, from most careful to least: a pull request, landing on main here (`merge`), landing and pushing (`push`). A finish line before **Land on main** delivers through a pull request; **Land on main** lands, and pushes when **Push after merging** is on.
+
+| You chose | `ramu.json` says | Deliver does |
+| --- | --- | --- |
+| Nothing | Nothing | Pull request **· Default** |
+| Nothing | `deliver.mode` | That mode **· From ramu.json** (held to a pull request by a `ship.finishLine` before `main`, to `merge` by `"push": false`) |
+| A pull request line, such as **Approved pull request** | `push` or `merge` | That pull request **· Set by you** |
+| **Land on main**, push on | `push` or nothing | Land and push **· Set by you** |
+| **Land on main**, push on | `merge`, or `"push": false` | Land without pushing **· From ramu.json**, with the note |
+| **Land on main** | `pr`, or a `ship.finishLine` before `main` | Pull request **· From ramu.json**, with the note |
+| Any line | a later `ship.finishLine` | Your line **· Set by you** |
+| A line past the limit | an earlier `ship.finishLine` | The limit **· From ramu.json**, with the note |
+
+A project with several repositories takes the most careful of them. Picking the suggested finish line counts as your choice and follows the suggestion as it changes. Changing only a switch is not a choice of finish line.
+
+**Deliver another way** in the Deliver menu is your own choice for that thread: it may go past your setting, never past `ramu.json`. An agent's `thread_deliver` with a `mode` can only be more careful than what applies. Asked for more, it delivers the way that applies, and its reply says what applied and why.
+
 ### Deliver
 
-**Deliver** in a thread's header takes finished work along the project's `deliver.mode` in `ramu.json` ([Configuration](configuration.md)):
+**Deliver** in a thread's header takes finished work the way the project delivers ([Where each delivery setting comes from](#where-each-delivery-setting-comes-from)):
 
-- `pr` (default): the agent takes it to a pull request.
+- A pull request (the default): the agent takes it to the pull request finish line, such as an approved pull request.
 - `merge`: lands it on main on this host.
 - `push`: lands it and pushes.
 

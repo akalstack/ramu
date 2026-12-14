@@ -31,6 +31,7 @@ import {
   type NextAction,
 } from '@ramu/shared/chat/threadLifecycle'
 import { ordinal } from '@ramu/shared/i18n'
+import { deliverySummary, type EffectiveDelivery } from '@ramu/shared/ship'
 import { threadStatus } from '@ramu/shared/chat/threadStatus'
 import { reportsBackTo } from '@ramu/shared/workspace/followTargets'
 import { isConversation } from '@ramu/shared/chat/conversations'
@@ -116,6 +117,7 @@ export function ThreadInfoSheet({
   const lifecycle = chatLifecycle(chat)
   const next = viewOnly ? null : nextAction(lifecycle, chatHasChanges(chat))
   const cost = useThreadCost(chat, open)
+  const delivery = useDeliverySummary(chat, open && next === 'deliver')
   const currency = useCurrency(store.language === 'id' ? 'id-ID' : 'en-US', chat.computerId)
   const costWords = cost && threadCostShown(store.drafts[THREAD_COST_KEY]) && threadCostWords(cost, currency.local)
   // What lets the thread continue and the goal it works toward read under its state chip.
@@ -181,6 +183,9 @@ export function ThreadInfoSheet({
             key="next"
             icon={NEXT_ICONS[next]}
             title={say(NEXT_ACTION_LABELS[next])}
+            help={
+              next === 'deliver' && delivery ? [delivery.text, delivery.held].filter(Boolean).join('\n') : undefined
+            }
             onPress={then(() => act(next))}
           />
         </SheetGroup>
@@ -279,6 +284,28 @@ export function ThreadInfoSheet({
  * What the thread used over its finished turns, read each time the sheet opens so the turns since count. A host that
  * cannot say (an older one) leaves the row out.
  */
+/** What Deliver does in the thread's project and why, while its sheet offers Deliver; null on a host that can't say. */
+function useDeliverySummary(chat: Chat, asking: boolean): ReturnType<typeof deliverySummary> | null {
+  const store = useStore()
+  const say = useSay()
+  const runtime = useRef(store)
+  runtime.current = store
+  const [delivery, setDelivery] = useState<EffectiveDelivery | null>(null)
+  const online = store.isOnline(chat.computerId)
+  useEffect(() => {
+    if (!asking || !online || chat.projectId === STANDALONE) return
+    let current = true
+    runtime.current.invoke(chat.computerId, 'ship.project', chat.projectId).then(
+      (value) => current && setDelivery(value.delivery ?? null),
+      () => undefined,
+    )
+    return () => {
+      current = false
+    }
+  }, [asking, online, chat.computerId, chat.projectId])
+  return delivery ? deliverySummary(delivery, say) : null
+}
+
 function useThreadCost(chat: Chat, open: boolean): ThreadCost | null {
   const store = useStore()
   const runtime = useRef(store)

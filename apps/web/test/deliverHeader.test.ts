@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Task } from '@ramu/shared/types'
 
-const state = vi.hoisted(() => ({ tasks: [] as unknown[], changes: 0 }))
+const state = vi.hoisted(() => ({ tasks: [] as unknown[], changes: 0, ship: {} as Record<string, unknown> }))
 vi.mock('../src/ipc', () => ({ ramu: {}, invoke: vi.fn(), invokeOn: vi.fn(), invokerFor: () => vi.fn() }))
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
@@ -15,7 +15,7 @@ vi.mock('../src/i18n', () => ({
 }))
 vi.mock('@tanstack/react-query', async (original) => ({
   ...(await original<typeof import('@tanstack/react-query')>()),
-  useQuery: () => ({ data: { deliverMode: 'push' } }),
+  useQuery: () => ({ data: state.ship }),
 }))
 vi.mock('../src/workspace/workspace', () => ({
   useWorkspace: () => ({ tasks: state.tasks, bindings: { t1: [{ repoId: 'r1' }] }, setSidebar: vi.fn() }),
@@ -57,6 +57,26 @@ const progress = () =>
 beforeEach(() => {
   state.tasks = [thread()]
   state.changes = 0
+  state.ship = { deliverMode: 'push' }
+})
+
+it('names what Deliver does here and who decided it, and when ramu.json held the person’s choice back', () => {
+  state.ship = {
+    deliverMode: 'pr',
+    delivery: {
+      mode: 'pr',
+      finishLine: 'pull-request',
+      source: 'ramu.json',
+      chosen: { mode: 'push', finishLine: 'main' },
+      repository: { mode: 'pr', finishLine: null },
+      held: true,
+    },
+  }
+  const html = header()
+  expect(html).toContain('aria-label="Deliver: Pull request (you merge) · From ramu.json"')
+  expect(html).toContain(
+    'You chose Land on main and push. This repository’s ramu.json allows only Pull request (you merge), so that is what happens.',
+  )
 })
 
 it('makes Deliver the header’s main action while the branch has commits to deliver, with its other ways and Commit & Push in its menu', () => {

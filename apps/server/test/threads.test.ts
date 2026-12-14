@@ -440,6 +440,36 @@ describe('a chat', () => {
   })
 })
 
+describe('thread_deliver with a mode', () => {
+  it('delivers no less carefully than the project’s delivery and says what applied', async () => {
+    await callerIn(api)
+    const deliver = vi.fn(async () => ({
+      mode: 'pr' as const,
+      place: null,
+      held: { asked: 'push' as const, heldBy: 'you' as const },
+    }))
+    service.ship = {
+      deliver,
+      delivery: async () => ({
+        mode: 'pr',
+        finishLine: 'review',
+        source: 'you',
+        chosen: { mode: 'pr', finishLine: 'review' },
+        repository: { mode: 'push', finishLine: null },
+        held: false,
+      }),
+      deliveryLine: () => [],
+      landedWork: () => null,
+      deliveryPlace: () => null,
+      doneHold: async () => null,
+    }
+    const out = await tools('caller').call('thread_deliver', { mode: 'push' })
+    expect(out.held).toBe(
+      'Asked for mode push, delivered as pr: the person chose a more careful delivery for this project. Only the person can deliver another way; tell them if it matters.',
+    )
+  })
+})
+
 describe('Start a thread from this', () => {
   it('starts a thread in the picked project that reports back to the chat, and only from a chat', async () => {
     const { task } = await callerIn(api)

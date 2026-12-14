@@ -1,6 +1,13 @@
 import type { FlakyTest } from '../flakyTests'
 import type { FullSuitePlace } from '../landing'
-import type { DeliveryRecommendation, FinishLine, ShipLimits, ShipOptions } from '../ship'
+import type {
+  DeliveryRecommendation,
+  EffectiveDelivery,
+  FinishLine,
+  SettingSource,
+  ShipLimits,
+  ShipOptions,
+} from '../ship'
 
 /** A project's Ship settings as its menu shows them. */
 export interface ShipProjectStatus {
@@ -37,6 +44,41 @@ export interface ShipProjectStatus {
   flakyTests?: (FlakyTest & { repo: string })[]
   /** A model reviews the change about to land beside the checks, on this host; older hosts omit it. */
   preLandReview?: boolean
+  /**
+   * What Deliver, `thread_deliver`, the lander and Ship do: the most careful of the person's choice and the repositories'
+   * `ramu.json`, and who decided it; older hosts omit it.
+   */
+  delivery?: EffectiveDelivery
+  /** Where each delivery setting's value comes from, so the settings can say; older hosts omit it. */
+  sources?: DeliverySources
+  /** The delivery settings only the repositories' committed `ramu.json` sets, shown read-only; older hosts omit it. */
+  repository?: RepositoryRules
+}
+
+/** Where each delivery setting shown in a project's settings comes from. */
+export interface DeliverySources {
+  finishLine: SettingSource
+  options: Record<keyof ShipOptions, SettingSource>
+  limits: Record<keyof ShipLimits, SettingSource>
+  fullSuite: SettingSource
+  /** The pre-land review is only ever the person's, on this host. */
+  preLandReview: Exclude<SettingSource, 'ramu.json'>
+}
+
+/** What the repositories' committed `ramu.json` set for delivery that the app has no setting for. */
+export interface RepositoryRules {
+  /** The most careful committed `deliver.mode`; null when no repository sets one. */
+  mode: import('../ship').DeliveryMode | null
+  /** The checks the lander runs before main moves, as `deliver.checks` names them; empty when none are committed. */
+  checks: string[]
+  /** Where the checks come from: `deliver.checks`, the stack's test and build, or nowhere yet. */
+  checksFrom: 'deliver' | 'stack' | 'none'
+  /** The person said to deliver without checks and stop asking, on this host. */
+  checksSkipped: boolean
+  /** `deliver.autoFix`: a failed delivery goes back to the thread's agent once by itself. */
+  autoFix: boolean
+  /** `deliver.after` stages, as target and environment. */
+  stages: { target: string; env: string; approve: boolean }[]
 }
 
 /** Something Ship did without the person asking, listed in Needs you's Done with Open and Undo. */

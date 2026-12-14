@@ -1152,6 +1152,115 @@ describe('delivering every finished thread', () => {
     expect(landBatch).not.toHaveBeenCalled()
   })
 
+  describe('one delivery that Deliver, thread_deliver and Ship follow', () => {
+    beforeEach(() => {
+      vi.mocked(committedDeliverConfig).mockResolvedValue({ mode: 'push', checks: ['pnpm test'] })
+    })
+
+    it('opens a pull request when the person chose an approved pull request, though ramu.json pushes', async () => {
+      ship.setProjectFinishLine('project', 'review')
+      const status = await ship.projectStatus('project')
+      expect(status).toMatchObject({ deliverMode: 'pr', finishLine: 'review' })
+      expect(status.delivery).toMatchObject({ mode: 'pr', finishLine: 'review', source: 'you', held: false })
+      expect(await ship.deliver('task')).toMatchObject({ mode: 'pr', place: null })
+      expect(ship.shipping('session')).toBe('review')
+      expect(texts().at(-1)).toContain('The person chose Deliver')
+      expect(landBatch).not.toHaveBeenCalled()
+      expect(await ship.projectDeliveryMode('project')).toBe('pr')
+      // Work on its branch is not held from Done as if it waited to land on main.
+      expect(await ship.doneHold('task')).toBeNull()
+    })
+
+    it('counts the suggestion the person kept as their choice, and with no choice follows ramu.json', async () => {
+      expect((await ship.projectStatus('project')).delivery).toMatchObject({ mode: 'push', source: 'ramu.json' })
+      expect(await ship.doneHold('task')).toBe('undelivered')
+      viewer = 'bob'
+      ship.setProjectFinishLine('project', null)
+      const status = await ship.projectStatus('project')
+      expect(status).toMatchObject({ chosen: null, suggested: 'review', finishLine: 'review', deliverMode: 'pr' })
+      expect(status.sources?.finishLine).toBe('you')
+    })
+
+    it('holds a choice looser than ramu.json to it and says so', async () => {
+      vi.mocked(committedDeliverConfig).mockResolvedValue({ mode: 'pr' })
+      ship.setDelivery('project', { finishLine: 'main', options: { push: true } })
+      const status = await ship.projectStatus('project')
+      expect(status.delivery).toMatchObject({ mode: 'pr', finishLine: 'pull-request', source: 'ramu.json', held: true })
+      expect(status.finishLine).toBe('pull-request')
+      expect(status.forbidden).toContain('push')
+      expect(await ship.deliver('task')).toMatchObject({ mode: 'pr' })
+      expect(ship.shipping('session')).toBe('pull-request')
+      expect(landBatch).not.toHaveBeenCalled()
+    })
+
+    it('lets an agent’s mode only go more carefully, and the person’s own Deliver within ramu.json', async () => {
+      ship.setProjectFinishLine('project', 'review')
+      expect(await ship.deliver('task', 'push', 'thread')).toMatchObject({
+        mode: 'pr',
+        held: { asked: 'push', heldBy: 'you' },
+      })
+      expect(ship.shipping('session')).toBe('review')
+      ship.end('session')
+      const byPerson = await ship.deliver('task', 'push', 'person')
+      expect(byPerson.mode).toBe('push')
+      expect(byPerson.held).toBeUndefined()
+    })
+
+    it('takes the most careful repository of a project with several', async () => {
+      vi.spyOn(ws, 'listRepositories').mockReturnValue([
+        { id: 'repo', projectId: 'project', name: 'shop', root: '/repo' },
+        { id: 'api', projectId: 'project', name: 'api', root: '/api' },
+      ] as ReturnType<Workspace['listRepositories']>)
+      vi.mocked(committedDeliverConfig).mockImplementation(async (root) =>
+        root === '/api' ? { mode: 'merge' } : { mode: 'push', checks: ['pnpm test'] },
+      )
+      expect((await ship.projectStatus('project')).delivery).toMatchObject({ mode: 'merge', source: 'ramu.json' })
+      ship.setDelivery('project', { finishLine: 'main', options: { push: true } })
+      const status = await ship.projectStatus('project')
+      expect(status.delivery).toMatchObject({ mode: 'merge', held: true, chosen: { mode: 'push' } })
+      expect(status.options.push).toBe(false)
+      expect(status.sources?.options.push).toBe('ramu.json')
+    })
+
+    it('says where every setting comes from, and lists what only ramu.json sets', async () => {
+      vi.mocked(committedShipConfig).mockResolvedValue({ maxCiFixes: 2, autoMerge: false })
+      vi.mocked(committedDeliverConfig).mockResolvedValue({
+        mode: 'push',
+        checks: [{ run: 'pnpm check', label: 'Check' }],
+        autoFix: true,
+        fullSuite: 'ci',
+        after: [{ target: 'vercel', env: 'production' }],
+      })
+      ship.setProjectOptions('project', { archive: true })
+      await ship.setPreLandReview('project', true)
+      const status = await ship.projectStatus('project')
+      // Changing another setting is no choice of finish line: delivery still follows ramu.json.
+      expect(status.delivery).toMatchObject({ mode: 'push', source: 'ramu.json' })
+      expect(status.sources).toEqual({
+        finishLine: 'ramu.json',
+        options: {
+          autoShip: 'default',
+          sendReplies: 'default',
+          autoMerge: 'ramu.json',
+          push: 'default',
+          autoDeploy: 'default',
+          archive: 'you',
+        },
+        limits: { maxCiFixes: 'ramu.json', maxReviewRounds: 'default' },
+        fullSuite: 'ramu.json',
+        preLandReview: 'you',
+      })
+      expect(status.repository).toEqual({
+        mode: 'push',
+        checks: ['Check'],
+        checksFrom: 'deliver',
+        checksSkipped: false,
+        autoFix: true,
+        stages: [{ target: 'vercel', env: 'production', approve: true }],
+      })
+    })
+  })
+
   it('tells a pull-request project’s thread the steps instead of landing it', async () => {
     ship.setDelivery('project', { finishLine: 'merged', options: { autoShip: true } })
     await ship.goalCompleted('session')

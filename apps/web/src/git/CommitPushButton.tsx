@@ -16,7 +16,7 @@ import { DELIVERY_STEP_LABELS } from '@ramu/shared/chat/threadLifecycle'
 import { ordinal } from '@ramu/shared/i18n'
 import type { DeliveryMode } from '@ramu/shared/ship'
 import { deliverThread, threadDeliverable, usePendingDelivery } from '../workspace/deliverThread'
-import { deliverMenu, useDeliverMode } from '../views/agent/components/DeliverFooter'
+import { deliverMenu, deliverTitle, useDeliverMode } from '../views/agent/components/DeliverFooter'
 
 /** The commit and push report their own failures; this is for anything around them, which would otherwise end in silence. */
 const failed = (reason: unknown) => notifyError(errorText(reason), t('Commit & Push'))
@@ -43,7 +43,7 @@ export function CommitPushButton({ taskId }: { taskId: string }) {
   )
   const task = ws.tasks.find((entry) => entry.id === taskId)
   const pending = usePendingDelivery(taskId)
-  const mode = useDeliverMode(task?.projectId)
+  const { mode, summary: delivery } = useDeliverMode(task?.projectId)
   const deliverable = !!task && threadDeliverable(task)
   // Delivering: from the moment Deliver is pressed, the header says where it stands and brings its card into view.
   if ((pending && !pending.error) || task?.delivery) return <DeliveryStatus taskId={taskId} />
@@ -110,7 +110,8 @@ export function CommitPushButton({ taskId }: { taskId: string }) {
           variant="ghost"
           size="sm"
           className={`${GHOST_TEXT_BUTTON_CLASS} commit-push-chip gap-1.5 ${items.length ? 'rounded-r-none pr-2' : ''} text-foreground`}
-          title={t('Deliver this thread along the project’s delivery')}
+          title={deliverTitle(delivery)}
+          aria-label={delivery ? t('Deliver: {0}', { 0: delivery.text }) : undefined}
           onClick={() => deliver()}
         >
           <GitMerge size={13} />

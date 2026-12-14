@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import type { DeliveryMode } from '@ramu/shared/ship'
+import { deliverySummary, type DeliveryMode } from '@ramu/shared/ship'
 import type { Task } from '@ramu/shared/types'
 import { Check, CircleX, FileDiff, GitMerge, GitPullRequest, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
@@ -17,8 +17,14 @@ import {
 import { DeliveryCardView } from './DeliveryCard'
 import { LandingPreviewDialog } from '../../../live/LandingPreviewDialog'
 
-/** What Deliver does in this thread's project by default, as its host reads the committed `deliver.mode`. */
-export function useDeliverMode(projectId: string | undefined): DeliveryMode | undefined {
+/**
+ * What Deliver does in this thread's project by default and why: the mode, and the line naming it with who decided it
+ * ("Approved pull request (you merge) · Set by you"), with the note when `ramu.json` held the person's choice back.
+ */
+export function useDeliverMode(projectId: string | undefined): {
+  mode: DeliveryMode | undefined
+  summary: ReturnType<typeof deliverySummary> | null
+} {
   const host = useHost()
   const status = useQuery({
     queryKey: ipcQueryKeyOn(host.id, 'ship.project', projectId),
@@ -27,7 +33,14 @@ export function useDeliverMode(projectId: string | undefined): DeliveryMode | un
     retry: false,
     enabled: !!projectId,
   })
-  return status.data?.deliverMode
+  const delivery = status.data?.delivery
+  return { mode: status.data?.deliverMode, summary: delivery ? deliverySummary(delivery, t) : null }
+}
+
+/** Deliver's tooltip: what it does here and why, or the general words on a host that does not say. */
+export function deliverTitle(summary: ReturnType<typeof deliverySummary> | null): string {
+  if (!summary) return t('Deliver this thread along the project’s delivery')
+  return [t('Deliver: {0}', { 0: summary.text }), summary.held].filter(Boolean).join('\n')
 }
 
 /** The Deliver menu's choices, the project's own mode first and marked. */
@@ -62,7 +75,7 @@ export function DeliverFooter({
 }) {
   useLanguage()
   const { invoke } = useHost()
-  const mode = useDeliverMode(task.projectId)
+  const { mode, summary: delivery } = useDeliverMode(task.projectId)
   const [previewing, setPreviewing] = useState(false)
   if (pending && !pending.error)
     return (
@@ -88,7 +101,7 @@ export function DeliverFooter({
         ? t(commits === 1 ? '{0} commit' : '{0} commits', { 0: commits })
         : null,
     verified ? t('Checks passed') : t('Checks not run yet'),
-    t(DELIVER_MODES[mode ?? 'pr'].target),
+    delivery ? delivery.text : t(DELIVER_MODES[mode ?? 'pr'].target),
   ].filter(Boolean)
   return (
     <section
@@ -105,6 +118,7 @@ export function DeliverFooter({
           {verified && <Check size={11} className="text-ok" aria-hidden="true" />}
           {summary.join(' · ')}
         </p>
+        {delivery?.held && <p className="m-0 mt-0.5 text-caption text-warn">{delivery.held}</p>}
         {pending?.error && (
           <p className="m-0 mt-1 flex items-start gap-1.5 text-caption text-bad" role="alert">
             <CircleX size={12} className="mt-0.5 flex-none" aria-hidden="true" />
@@ -136,7 +150,7 @@ export function DeliverFooter({
       )}
       <SplitButton
         onClick={() => deliver()}
-        title={t('Deliver this thread along the project’s delivery')}
+        title={deliverTitle(delivery)}
         menuLabel={t('Deliver another way')}
         items={deliverMenu(mode, deliver)}
       >

@@ -30,11 +30,16 @@ import {
   DEFAULT_SHIP_OPTIONS,
   FINISH_LINES,
   SHIP_OPTIONS,
+  askedDelivery,
+  carefulMode,
   defaultFinishLine,
   earlierFinishLine,
+  effectiveDelivery,
   recommendDelivery,
+  repositoryDeliveryLimit,
   shipOptions,
   shipStep,
+  stageNeedsApproval,
   viaPullRequest,
   type DeliveryAction,
   type CheckName,
@@ -53,7 +58,10 @@ import {
   type DeliveryThread,
   type DeployControl,
   type DeployStageConfig,
+  type EffectiveDelivery,
   type FinishLine,
+  type RepositoryDelivery,
+  type SettingSource,
   type ShipLimits,
   type ShipOptions,
   type ShipStep,
@@ -127,6 +135,8 @@ const CHECKS_ASK = 'deliver-checks-ask:'
 const CHECKS_UNASKED = 'deliver-checks-unasked:'
 /** One command Set up checks tries may take this long; a first install of a large project is slow. */
 const SETUP_TIMEOUT = 30 * 60_000
+/** A suggested finish line is kept this long per project. */
+const SUGGESTION_TTL = 60_000
 /** A recommendation reads Git history and may ask the Git host, so it is kept this long per project. */
 const RECOMMENDATION_TTL = 10 * 60_000
 /** Commits on the default branch read to tell whether anyone else works on a repository. */
@@ -478,8 +488,9 @@ export interface SentReplies {
   commentIds: string[]
 }
 
-/** A project's saved Ship choices; `finishLine` null follows the suggestion. */
+/** A project's saved Ship choices. */
 interface ProjectChoice {
+  /** The finish line the person picked; null when they picked the suggestion, absent when they never picked one. */
   finishLine?: FinishLine | null
   options?: Partial<ShipOptions>
   /** The first production deploy was allowed by the person. */
@@ -517,6 +528,10 @@ export class ShipService implements ShipRounds {
   /** Each repository's previews run one at a time. */
   private readonly previewing = new Map<string, Promise<unknown>>()
   private readonly insightReads = new Map<string, { at: number; value: DeliveryInsights }>()
+  /** The delivery each project last worked out, for the briefs written without reading the repositories again. */
+  private readonly deliveries = new Map<string, EffectiveDelivery>()
+  /** Ramu's suggested finish line by project; it reads each repository's remote, so lists don't ask every time. */
+  private readonly suggestions = new Map<string, { at: number; value: FinishLine }>()
 
   constructor(
     private readonly workspace: Workspace,
@@ -548,12 +563,12 @@ export class ShipService implements ShipRounds {
     return this.workspace.getAppState<ProjectChoice>(projectKey(projectId), {})
   }
 
-  async projectStatus(projectId: string): Promise<ShipProjectStatus> {
-    const saved = this.choice(projectId)
-    const chosen = saved.finishLine
-    const repositories = this.workspace.listRepositories(projectId)
+  /** What Ramu suggests for each of the project's repositories, the most careful one deciding. */
+  private async suggestedLine(projectId: string, fresh = false): Promise<FinishLine> {
+    const cached = this.suggestions.get(projectId)
+    if (!fresh && cached && Date.now() - cached.at < SUGGESTION_TTL) return cached.value
     const suggestions = await Promise.all(
-      repositories.map(async (repository) => {
+      this.workspace.listRepositories(projectId).map(async (repository) => {
         const origin = await git(repository.root, ['remote', 'get-url', 'origin']).catch(() => '')
         const remote = parseForgeRemote(origin.trim())
         const viewer = this.host.viewer(repository.id)
@@ -564,24 +579,74 @@ export class ShipService implements ShipRounds {
         })
       }),
     )
-    const committed = await Promise.all(repositories.map((repository) => committedShipConfig(repository.root)))
-    const suggested = suggestions.reduce<FinishLine>((line, next) => earlierFinishLine(line, next), 'live')
-    const repositoryLimit = committed.reduce<FinishLine | null>(
-      (line, config) => (config?.finishLine ? earlierFinishLine(config.finishLine, line) : line),
-      null,
+    const value = suggestions.reduce<FinishLine>((line, next) => earlierFinishLine(line, next), 'live')
+    this.suggestions.set(projectId, { at: Date.now(), value })
+    return value
+  }
+
+  /**
+   * The person's finish line for the project: the one they picked, or the suggestion when they picked that (saved as
+   * null, so it moves with the repository). Null when they never picked one, even if they changed other settings, so
+   * the project delivers as it always did.
+   */
+  private personLine(saved: ProjectChoice, suggested: FinishLine): FinishLine | null {
+    return saved.finishLine === undefined ? null : (saved.finishLine ?? suggested)
+  }
+
+  /**
+   * **The** delivery that applies to the project, or to the repositories of one thread in it: what Deliver,
+   * `thread_deliver`, the lander, agents' briefs and Ship all follow. The most careful of the person's choice and the
+   * repositories' committed `ramu.json`; see `effectiveDelivery`.
+   */
+  async delivery(projectId: string, roots?: string[]): Promise<EffectiveDelivery> {
+    const saved = this.choice(projectId)
+    const suggested = saved.finishLine === null ? await this.suggestedLine(projectId) : 'pull-request'
+    const { repositories } = await committedDelivery(
+      roots ?? this.workspace.listRepositories(projectId).map((repository) => repository.root),
     )
-    const forbidden = forbiddenBy(committed)
-    const delivers = await Promise.all(repositories.map((repository) => committedDeliverConfig(repository.root)))
+    const value = effectiveDelivery({
+      chosen: this.personLine(saved, suggested),
+      push: shipOptions(saved.options).push,
+      repositories,
+    })
+    if (!roots) this.deliveries.set(projectId, value)
+    return value
+  }
+
+  async projectStatus(projectId: string): Promise<ShipProjectStatus> {
+    const saved = this.choice(projectId)
+    const chosen = saved.finishLine
+    const repositories = this.workspace.listRepositories(projectId)
+    const roots = repositories.map((repository) => repository.root)
+    const suggested = await this.suggestedLine(projectId, true)
+    const { delivers, committed, repositories: rules } = await committedDelivery(roots)
+    const repositoryLimit = repositoryDeliveryLimit(rules).finishLine
+    const personLine = this.personLine(saved, suggested)
+    const delivery = effectiveDelivery({
+      chosen: personLine,
+      push: shipOptions(saved.options).push,
+      repositories: rules,
+    })
+    this.deliveries.set(projectId, delivery)
+    const forbidden = forbiddenOptions(committed, delivery.repository.mode)
     const repositorySuite = delivers.find((config) => config.fullSuite)?.fullSuite ?? null
-    const deliverMode = modeWithin(delivers, repositoryLimit)
+    // With no choice, Ship goes as far as Ramu suggests unless a committed `deliver.mode` lands work on main.
+    const suggestedLine = earlierFinishLine(suggested, repositoryLimit)
+    const finishLine = personLine ? delivery.finishLine : delivery.mode !== 'pr' ? 'main' : suggestedLine
+    const options = shipOptions(saved.options, Object.fromEntries(forbidden.map((key) => [key, true])))
+    const stacks = delivers.some((config) => config.checks?.length)
+      ? []
+      : await Promise.all(
+          roots.flatMap((root) => [committedStackCommand(root, 'test'), committedStackCommand(root, 'build')]),
+        ).catch(() => [])
     return {
-      deliverMode,
+      deliverMode: delivery.mode,
       chosen: chosen ?? null,
       suggested,
       repositoryLimit,
-      finishLine: earlierFinishLine(chosen ?? suggested, repositoryLimit),
+      finishLine,
       limits: limitsOf(committed),
-      options: shipOptions(saved.options, Object.fromEntries(forbidden.map((key) => [key, true]))),
+      options,
       forbidden,
       deployedOnce: saved.deployedOnce === true,
       recommended: await this.recommendation(projectId),
@@ -599,24 +664,56 @@ export class ShipService implements ShipRounds {
         )
         .sort((a, b) => b.lastSeen - a.lastSeen),
       preLandReview: saved.preLandReview === true,
+      delivery,
+      sources: {
+        finishLine: personLine
+          ? delivery.source
+          : delivery.source === 'ramu.json' || suggestedLine !== suggested
+            ? 'ramu.json'
+            : 'default',
+        options: Object.fromEntries(
+          SHIP_OPTIONS.map((key) => [
+            key,
+            forbidden.includes(key) ? 'ramu.json' : saved.options?.[key] !== undefined ? 'you' : 'default',
+          ]),
+        ) as Record<keyof ShipOptions, SettingSource>,
+        limits: {
+          maxCiFixes: limitSource(committed, 'maxCiFixes'),
+          maxReviewRounds: limitSource(committed, 'maxReviewRounds'),
+        },
+        fullSuite: saved.fullSuite ? 'you' : repositorySuite ? 'ramu.json' : 'default',
+        preLandReview: saved.preLandReview ? 'you' : 'default',
+      },
+      repository: {
+        mode: rules.reduce<DeliveryMode | null>(
+          (mode, rule) => (rule.mode ? carefulMode(rule.mode, mode) : mode),
+          null,
+        ),
+        checks: delivers.flatMap(
+          (config) => config.checks?.map((check) => (typeof check === 'string' ? check : check.label)) ?? [],
+        ),
+        checksFrom: delivers.some((config) => config.checks?.length)
+          ? 'deliver'
+          : stacks.some(Boolean)
+            ? 'stack'
+            : 'none',
+        checksSkipped: this.workspace.getAppState<boolean>(`${CHECKS_UNASKED}${projectId}`, false),
+        autoFix: delivers.some((config) => config.autoFix === true),
+        stages: delivers.flatMap(
+          (config) =>
+            config.after?.map((stage) => ({
+              target: stage.target,
+              env: stage.env,
+              approve: stageNeedsApproval(stage),
+            })) ?? [],
+        ),
+      },
     }
   }
 
-  /**
-   * How the project delivers finished work: its committed `deliver.mode`, held to pull requests when a committed finish
-   * line stops before main. Reads only the repositories' committed config, so lists and briefs can ask cheaply.
-   */
+  /** How the project delivers finished work, as `delivery` works it out; for lists and briefs. */
   async projectDeliveryMode(projectId: string): Promise<DeliveryMode> {
-    const roots = this.workspace.listRepositories(projectId).map((repository) => repository.root)
-    const [delivers, committed] = await Promise.all([
-      Promise.all(roots.map((root) => committedDeliverConfig(root))),
-      Promise.all(roots.map((root) => committedShipConfig(root))),
-    ])
-    const limit = committed.reduce<FinishLine | null>(
-      (line, config) => (config?.finishLine ? earlierFinishLine(config.finishLine, line) : line),
-      null,
-    )
-    return modeWithin(delivers, limit)
+    return (await this.delivery(projectId)).mode
   }
 
   /** Turns the pre-land review on or off for the project on this host. */
@@ -721,7 +818,10 @@ export class ShipService implements ShipRounds {
     const saved = this.choice(projectId)
     if (!saved.decided || !shipOptions(saved.options).autoShip) return null
     if (this.host.handsOff?.(taskId)) return HANDOFF_INSTRUCTIONS
-    const line = saved.finishLine ?? null
+    // Briefs are written without waiting on Git: the delivery last worked out, read again for the next brief.
+    const known = this.deliveries.get(projectId)
+    if (!known) void this.delivery(projectId).catch(() => {})
+    const line = known ? known.finishLine : (saved.finishLine ?? null)
     return [
       'Delivery: this project ships every finished thread. When your goal is verified, Ramu delivers the work itself' +
         (line === 'main'
@@ -748,23 +848,22 @@ export class ShipService implements ShipRounds {
     if (session.parentId) throw new Error('Ship from the thread itself, not a helper.')
     const { projectId } = this.workspace.getTask(session.taskId)
     const status = await this.projectStatus(projectId)
-    const committed = await Promise.all(
-      this.workspace
-        .listRepositories(projectId)
-        .map((repository) => committedShipConfig(repository.root, { fetch: true })),
+    const { committed, repositories } = await committedDelivery(
+      this.workspace.listRepositories(projectId).map((repository) => repository.root),
+      { fetch: true },
     )
-    const limit = committed.reduce<FinishLine | null>(
-      (line, config) => (config?.finishLine ? earlierFinishLine(config.finishLine, line) : line),
-      null,
-    )
+    const repositoryLimit = repositoryDeliveryLimit(repositories)
+    const limit = repositoryLimit.finishLine
     const unpublished = await this.unpublished(sessionId)
     // A project never published has no pull request to stop at. Asked to go live, its first release is publishing it
     // and deploying it, unless the person or the repository set an earlier finish line.
     const firstRelease =
       requested === 'live' && unpublished.length > 0 && earlierFinishLine(status.chosen ?? 'live', limit) === 'live'
-    const finishLine = firstRelease
+    const line = firstRelease
       ? 'live'
       : earlierFinishLine(earlierFinishLine(chosen ?? status.finishLine, limit), requested)
+    // A committed `deliver.mode` of `pr` keeps work off main, whoever asked to land it there.
+    const finishLine = line === 'main' && repositoryLimit.mode === 'pr' ? 'pull-request' : line
     // Starting again keeps the rounds spent, so asking to ship once more never buys the agent more rounds.
     const previous = this.runOf(sessionId)
     const run: ShipRun = {
@@ -776,7 +875,7 @@ export class ShipService implements ShipRounds {
       // From the Git host's fresh copy, so a limit the team just committed applies to this run.
       options: shipOptions(
         this.choice(projectId).options,
-        Object.fromEntries(forbiddenBy(committed).map((key) => [key, true])),
+        Object.fromEntries(forbiddenOptions(committed, repositoryLimit.mode).map((key) => [key, true])),
       ),
       projectId,
       rounds: previous?.rounds ?? { checks: 0, reviews: 0 },
@@ -1005,17 +1104,23 @@ export class ShipService implements ShipRounds {
   }
 
   /**
-   * **Deliver**: takes a thread's work along the project's `deliver.mode` as committed on the default branch (`pr`
-   * unless it says `merge` or `push`), or the mode asked. `merge` and `push` join the repository's line to land on main;
-   * `pr` tells the agent the steps to a pull request. A repository whose committed `ship` limits rule out landing on
-   * main gets a pull request instead.
+   * **Deliver**: takes a thread's work along the delivery that applies (`delivery`: the person's choice held to the
+   * repositories' committed `ramu.json`), or the mode asked within what `askedDelivery` allows. `merge` and `push` join
+   * the repository's line to land on main; `pr` tells the agent the steps to its pull request finish line.
    */
   async deliver(
     taskId: string,
     asked?: DeliveryMode,
     by: DeliveryRequester = 'person',
     again?: DeliverAgain & { skip?: 'checks' },
-  ): Promise<{ mode: DeliveryMode; place: DeliveryPlace | null; deliveryId?: string; checks?: 'asking' }> {
+  ): Promise<{
+    mode: DeliveryMode
+    place: DeliveryPlace | null
+    deliveryId?: string
+    checks?: 'asking'
+    /** The mode asked for, when the person's choice or the repositories' limit held it back. */
+    held?: { asked: DeliveryMode; heldBy: SettingSource }
+  }> {
     const main = this.agents
       .list(taskId)
       .filter((session) => !session.parentId)
@@ -1028,17 +1133,16 @@ export class ShipService implements ShipRounds {
     const checkouts = this.checkouts(main.id)
     if (!checkouts.length) throw new Error('This thread has no Git checkout to deliver.')
     const roots = checkouts.map((binding) => this.workspace.getRepository(binding.repoId).root)
-    const configs = await Promise.all(roots.map((root) => committedDeliverConfig(root)))
-    const limits = await Promise.all(roots.map((root) => committedShipConfig(root)))
-    let mode = asked ?? configs.find((config) => config.mode)?.mode ?? 'pr'
-    const limit = limits.reduce<FinishLine | null>(
-      (line, config) => (config?.finishLine ? earlierFinishLine(config.finishLine, line) : line),
-      null,
-    )
-    if (mode !== 'pr' && limit && earlierFinishLine('main', limit) !== 'main') mode = 'pr'
+    const effective = await this.delivery(this.workspace.getTask(taskId).projectId, roots)
+    // The person's own Deliver may go another way within the repositories' limit; an agent only more carefully.
+    const applied = asked
+      ? askedDelivery(effective, asked, by === 'person')
+      : { mode: effective.mode, finishLine: effective.finishLine, heldBy: null }
+    const mode = applied.mode
+    const held = asked && applied.heldBy ? { asked, heldBy: applied.heldBy } : undefined
     this.workspace.setAppState(`${LAST}${taskId}`, { ...this.last(taskId), mode })
     if (mode === 'pr') {
-      const { instructions } = await this.start(main.id, 'pull-request')
+      const { instructions } = await this.start(main.id, applied.finishLine)
       const branch = (await currentBranch(checkouts[0]!.cwd)) ?? ''
       this.agents.enqueueBackground(
         main.id,
@@ -1048,13 +1152,13 @@ export class ShipService implements ShipRounds {
         false,
         LANDING,
       )
-      return { mode, place: null }
+      return { mode, place: null, ...(held ? { held } : {}) }
     }
     if (!again) {
       const asking = await this.askForChecks(taskId, main.id, mode, by)
-      if (asking) return { mode, place: null, deliveryId: asking, checks: 'asking' }
+      if (asking) return { mode, place: null, deliveryId: asking, checks: 'asking', ...(held ? { held } : {}) }
     }
-    const push = mode === 'push' && !limits.some((config) => config?.push === false)
+    const push = mode === 'push'
     const run = await this.start(main.id, 'main', false, 'main', by, again)
     if (viaPullRequest(run.finishLine)) throw new Error('This project ships through pull requests only.')
     // Starting joined the line; this delivery's mode decides whether it pushes.
@@ -1063,7 +1167,7 @@ export class ShipService implements ShipRounds {
     if (again?.skip && entry && !this.controls.has(taskId)) await this.armSkip(entry)
     this.pumpQueue()
     const deliveryId = this.entryOf(taskId)?.deliveryId
-    return { mode, place: this.deliveryPlace(taskId), ...(deliveryId ? { deliveryId } : {}) }
+    return { mode, place: this.deliveryPlace(taskId), ...(deliveryId ? { deliveryId } : {}), ...(held ? { held } : {}) }
   }
 
   // ---- A first Deliver with no checks ----
@@ -1746,14 +1850,12 @@ export class ShipService implements ShipRounds {
     } catch {
       return null
     }
-    const saved = this.choice(projectId)
-    const shipsEveryThread = saved.decided && shipOptions(saved.options).autoShip && saved.finishLine === 'main'
-    for (const binding of this.checkouts(main.id)) {
-      const root = this.workspace.getRepository(binding.repoId).root
-      const mode = (await committedDeliverConfig(root).catch(() => null))?.mode
-      if (!shipsEveryThread && mode !== 'merge' && mode !== 'push') continue
-      if (await hasWork(binding.cwd, root).catch(() => false)) return 'undelivered'
-    }
+    const checkouts = this.checkouts(main.id)
+    const roots = checkouts.map((binding) => this.workspace.getRepository(binding.repoId).root)
+    const delivery = await this.delivery(projectId, roots).catch(() => null)
+    if (!delivery || delivery.mode === 'pr') return null
+    for (const [index, binding] of checkouts.entries())
+      if (await hasWork(binding.cwd, roots[index]!).catch(() => false)) return 'undelivered'
     return null
   }
 
@@ -3761,6 +3863,21 @@ function forbiddenBy(committed: (ShipConfig | null)[]): (keyof ShipOptions)[] {
   return SHIP_OPTIONS.filter((key) => committed.some((config) => config?.[key] === false))
 }
 
+/** Those, and pushing main where a committed `deliver.mode` stops short of pushing. */
+function forbiddenOptions(committed: (ShipConfig | null)[], mode: DeliveryMode | null): (keyof ShipOptions)[] {
+  const forbidden = forbiddenBy(committed)
+  return mode && mode !== 'push' && !forbidden.includes('push')
+    ? SHIP_OPTIONS.filter((key) => key === 'push' || forbidden.includes(key))
+    : forbidden
+}
+
+/** A round limit comes from `ramu.json` when some repository sets it at or below Ramu's default. */
+function limitSource(committed: (ShipConfig | null)[], key: keyof ShipLimits): SettingSource {
+  return committed.some((config) => config?.[key] !== undefined && config[key]! <= DEFAULT_SHIP_LIMITS[key])
+    ? 'ramu.json'
+    : 'default'
+}
+
 /** A run started before options existed asks for everything, as it did. */
 const optionsOf = (run: ShipRun): ShipOptions => ({
   ...DEFAULT_SHIP_OPTIONS,
@@ -3937,8 +4054,20 @@ function editedChange(proposed: ChecksChange, checks: string[]): ChecksChange {
   return { checks, ...(test ? { test } : {}), ...(build ? { build } : {}), ...(quickCheck ? { quickCheck } : {}) }
 }
 
-/** The committed deliver mode, held to pull requests when a committed finish line stops before main. */
-function modeWithin(delivers: readonly { mode?: DeliveryMode }[], limit: FinishLine | null): DeliveryMode {
-  const mode = delivers.find((config) => config.mode)?.mode ?? 'pr'
-  return mode !== 'pr' && limit && earlierFinishLine('main', limit) !== 'main' ? 'pr' : mode
+/** The repositories' committed `deliver` and `ship` settings, and what each says about how work is delivered. */
+async function committedDelivery(
+  roots: string[],
+  options: { fetch?: boolean } = {},
+): Promise<{ delivers: DeliverConfig[]; committed: (ShipConfig | null)[]; repositories: RepositoryDelivery[] }> {
+  const committed = await Promise.all(roots.map((root) => committedShipConfig(root, options)))
+  const delivers = await Promise.all(roots.map((root) => committedDeliverConfig(root)))
+  return {
+    delivers,
+    committed,
+    repositories: roots.map((_root, index) => ({
+      ...(delivers[index]!.mode ? { mode: delivers[index]!.mode } : {}),
+      ...(committed[index]?.finishLine ? { finishLine: committed[index]!.finishLine } : {}),
+      ...(committed[index]?.push === false ? { push: false } : {}),
+    })),
+  }
 }
