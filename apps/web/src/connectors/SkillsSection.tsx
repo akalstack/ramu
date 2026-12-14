@@ -12,9 +12,10 @@ import { useHost } from '../workspace/HostProvider'
 import { errorText } from '../lib/errors'
 import { formatLocale, t, useLanguage } from '../i18n'
 import { InstalledSkills } from '../settings/InstalledSkills'
-import { SkillFiles } from './SkillFiles'
+import { bundleFiles, SkillFiles } from './SkillFiles'
 import { SkillsElsewhere } from './SkillsElsewhere'
 import type { WaitingTool } from '@ramu/shared/toolSync'
+import { skillFileText, type SkillFiles as SupportingFiles } from '@ramu/shared/skillBundle'
 import { Advanced, CatalogDetail, ToolSettingsHeader, ExtensionGrid, ExtensionItem, Quiet, SectionTitle } from './parts'
 import { AvailableOn, RemoveElsewhere, useRemoveElsewhere, useToolSync, WaitingTools } from './toolSync'
 import { SafetyCheck } from './SafetyCheck'
@@ -46,6 +47,8 @@ type Draft = {
   description: string
   content: string
   projectId: string
+  /** Supporting files another host sent with its version, saved with the skill; null removes this host's. */
+  files?: SupportingFiles | null
 }
 
 /**
@@ -171,6 +174,7 @@ export function SkillsSection({
         description: tool.description,
         content: tool.content ?? '',
         projectId: projectId ?? '',
+        files: tool.files,
       })
   }
   const all = skills ?? []
@@ -422,7 +426,7 @@ export function SkillsSection({
                 await invoke(
                   'skills.edit',
                   value.id,
-                  { description: value.description, content: value.content },
+                  { description: value.description, content: value.content, files: value.files },
                   value.revision ?? 0,
                 )
               else {
@@ -431,6 +435,7 @@ export function SkillsSection({
                   description: value.description,
                   content: value.content,
                   projectId: projectOfUse(use),
+                  files: value.files ?? undefined,
                 })
                 if (use.providers.length < AGENT_PROVIDERS.length)
                   await invoke('skills.setProviders', created.id, use.providers)
@@ -560,14 +565,7 @@ function SkillDetail({
           <div className="dialog-wide">
             <SkillFiles
               markdown={bundle?.markdown ?? skill.content}
-              files={
-                bundle
-                  ? Object.entries(bundle.files).map(([path, data]) => ({
-                      path,
-                      bytes: Math.floor((data.length * 3) / 4),
-                    }))
-                  : []
-              }
+              files={bundle ? bundleFiles(bundle) : []}
               read={read}
             />
           </div>
@@ -844,6 +842,8 @@ function SkillEditor({
   const [use, setUse] = useState<UseChoice>({ ...EVERY_USE, place: draft.projectId })
   const { invoke } = useHost()
   const chatApps = useChatApps(invoke)
+  const sent = draft.files
+  const readSent = useCallback(async (path: string) => skillFileText(sent?.files[path] ?? ''), [sent])
   return (
     <Dialog
       title={draft.id ? t('Edit {name}', { name: draft.name }) : t('Write a skill')}
@@ -876,6 +876,11 @@ function SkillEditor({
           value={value.content}
           onChange={(event) => setValue({ ...value, content: event.target.value })}
         />
+        {sent && (
+          <div className="dialog-wide">
+            <SkillFiles markdown={value.content} files={bundleFiles(sent)} read={readSent} />
+          </div>
+        )}
         {!draft.id && <UseFor value={use} onChange={setUse} projects={projects} chatApps={chatApps} disabled={busy} />}
       </div>
     </Dialog>

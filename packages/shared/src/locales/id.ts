@@ -8010,8 +8010,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Search comments, people or files': 'Cari komentar, orang, atau file',
   'No review thread matches “{0}”.': 'Tidak ada thread tinjauan yang cocok dengan “{0}”.',
   'No changed file or line matches “{0}”.': 'Tidak ada file atau baris berubah yang cocok dengan “{0}”.',
-  'A script: agents may be told to run it. Read it before you copy it.':
-    'Skrip: agen mungkin diminta menjalankannya. Baca dulu sebelum menyalinnya.',
+  'A script: agents may be told to run it. Read it first.':
+    'Skrip: agen bisa diminta menjalankannya. Baca dulu.',
   'Always allow': 'Selalu izinkan',
   'Always allow lets this tool run without asking. Change it back in Customize.':
     'Selalu izinkan membuat tool ini berjalan tanpa bertanya. Ubah kembali di Kustomisasi.',
@@ -11525,4 +11525,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Mengarsipkan skill buatan Ramu yang tidak dipakai.',
   'Shows what is safe to remove and the space freed, then asks first.':
     'Menampilkan yang aman dihapus dan ruang yang bebas, lalu bertanya dulu.',
+  'Read script, then apply': 'Baca skrip, lalu terapkan',
+  'Removes {0}': 'Menghapus {0}',
+  'Removed files': 'File yang dihapus',
 }

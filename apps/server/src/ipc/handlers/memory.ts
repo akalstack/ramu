@@ -16,6 +16,7 @@ import { need } from '../helpers'
 import { agentSettings, id, providerId } from '../schemas'
 import { SkillDirectory } from '../../memory/skillDirectory'
 import { checkedSkillHelper } from '../../memory/skillFiles'
+import { skillFilesSchema, type SkillFiles } from '@ramu/shared/skillBundle'
 
 /** One directory per host, so its popular list is fetched once a day. */
 const skillDirectory = new SkillDirectory()
@@ -70,10 +71,16 @@ export const registerMemoryHandlers: RegisterHandlers = ({
         description: z.string().min(1).max(4000),
         content: z.string().min(1).max(24_000),
         projectId: id.nullable(),
+        files: skillFilesSchema.optional(),
       }),
     ]),
-    run: (input: { name: string; description: string; content: string; projectId: string | null }) =>
-      need(externalSkills).create(input),
+    run: (input: {
+      name: string
+      description: string
+      content: string
+      projectId: string | null
+      files?: SkillFiles
+    }) => need(externalSkills).create(input),
   },
   'skills.fork': {
     args: z.tuple([id, z.string().min(1).max(64).optional()]),
@@ -82,11 +89,24 @@ export const registerMemoryHandlers: RegisterHandlers = ({
   'skills.edit': {
     args: z.tuple([
       id,
-      z.object({ description: z.string().max(4000).optional(), content: z.string().max(24_000).optional() }),
+      z.object({
+        description: z.string().max(4000).optional(),
+        content: z.string().max(24_000).optional(),
+        /** Replaces every supporting file; null removes them all. */
+        files: skillFilesSchema.nullable().optional(),
+      }),
       z.number().int().nonnegative(),
     ]),
-    run: (skillId: string, changes: { description?: string; content?: string }, revision: number) =>
-      need(externalSkills).edit(skillId, changes, revision),
+    run: (
+      skillId: string,
+      { files, ...changes }: { description?: string; content?: string; files?: SkillFiles | null },
+      revision: number,
+    ) =>
+      need(externalSkills).edit(
+        skillId,
+        { ...changes, files: files ?? undefined, replaceFiles: files !== undefined },
+        revision,
+      ),
   },
   'skills.copyUpdate': { args: z.tuple([id]), run: (skillId: string) => need(externalSkills).copyUpdate(skillId) },
   'skills.applyCopyUpdate': {

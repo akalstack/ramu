@@ -79,6 +79,8 @@ interface PluginRecord {
   extension: RamuExtension
   /** Each connector's skills' SKILL.md, by skill name, so its definition is whole without reading the folder. */
   connectorSkills: Record<string, string>
+  /** The files of those that have more than a SKILL.md. */
+  connectorSkillFiles?: ConnectorDefinition['skillFiles']
   parts: { connectors: string[]; skills: string[]; mcp: Record<string, string> }
   update: InstalledPlugin['update']
 }
@@ -226,6 +228,7 @@ export class PluginService {
               record.connectorSkills[name] ? [[name, record.connectorSkills[name]!]] : [],
             ),
           ),
+          skillFiles: record.connectorSkillFiles,
         } satisfies ConnectorDefinition,
       })),
     )
@@ -554,6 +557,11 @@ export class PluginService {
       connectorSkills: Object.fromEntries(
         contents.skills.filter((skill) => connectorSkillNames.has(skill.name)).map((s) => [s.name, s.markdown]),
       ),
+      connectorSkillFiles: Object.fromEntries(
+        contents.skills
+          .filter((skill) => connectorSkillNames.has(skill.name) && Object.keys(skill.files).length > 1)
+          .map((s) => [s.name, { files: s.files, executable: s.executable }]),
+      ),
       parts: old?.parts ?? { connectors: [], skills: [], mcp: {} },
       update: null,
     }
@@ -622,6 +630,7 @@ export class PluginService {
           cliVersion: record.version,
           markdown: plugin.markdown,
           files: plugin.files,
+          executable: plugin.executable,
         },
       }
       this.host.skills.write(skill)

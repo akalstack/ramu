@@ -40,6 +40,8 @@ export interface PluginSkill {
   markdown: string
   /** Every file of the skill by its path in the skill's folder, base64. Ramu never runs them. */
   files: Record<string, string>
+  /** Paths of `files` that keep their executable bit. */
+  executable?: string[]
 }
 
 export interface PluginContents {
@@ -63,8 +65,12 @@ async function readJson(path: string, problems: string[], root: string): Promise
 }
 
 /** The files under a folder, by relative path, refusing links and anything too large. */
-async function filesIn(folder: string, budget: { bytes: number; count: number }): Promise<Record<string, Buffer>> {
-  const out: Record<string, Buffer> = {}
+async function filesIn(
+  folder: string,
+  budget: { bytes: number; count: number },
+): Promise<{ files: Record<string, Buffer>; executable: string[] }> {
+  const out: Record<string, Buffer> = {},
+    executable: string[] = []
   const walk = async (dir: string) => {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
       if (entry.name === '.git' || entry.name === 'node_modules') continue
@@ -80,11 +86,13 @@ async function filesIn(folder: string, budget: { bytes: number; count: number })
       budget.bytes -= info.size
       budget.count -= 1
       if (budget.bytes < 0 || budget.count < 0) throw new Error('The plugin is larger than 8 MB or 400 files.')
-      out[relative(folder, path).split('\\').join('/')] = await readFile(path)
+      const name = relative(folder, path).split('\\').join('/')
+      if (info.mode & 0o111) executable.push(name)
+      out[name] = await readFile(path)
     }
   }
   await walk(folder)
-  return out
+  return { files: out, executable }
 }
 
 /** A slash command's Markdown as a skill: Claude Code reads `commands/<name>.md` as `/name`. */
@@ -130,7 +138,7 @@ export async function readPluginFolder(dir: string): Promise<PluginContents> {
       const folder = join(skillsDir, entry.name)
       if (!existsSync(join(folder, 'SKILL.md'))) continue
       try {
-        const files = await filesIn(folder, budget)
+        const { files, executable } = await filesIn(folder, budget)
         const markdown = files['SKILL.md']!.toString('utf8')
         const metadata = skillMetadata(markdown)
         skills.push({
@@ -138,6 +146,7 @@ export async function readPluginFolder(dir: string): Promise<PluginContents> {
           description: metadata.description,
           markdown,
           files: Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, bytes.toString('base64')])),
+          executable,
         })
       } catch (error) {
         problems.push(`skills/${entry.name}: ${(error as Error).message}`)

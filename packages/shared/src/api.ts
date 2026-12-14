@@ -758,13 +758,15 @@ export interface RamuMethods extends ArtifactMethods {
     description: string
     content: string
     projectId: string | null
+    /** Supporting files written beside SKILL.md. */
+    files?: import('./skillBundle').SkillFiles
   }): import('./types').ManagedSkill
   /** Edit a copy: a separate authored skill with the same instructions; the original is untouched. */
   'skills.fork'(id: string, name?: string): import('./types').ManagedSkill
   /** A new revision of an authored skill; refused when the revision is stale or the skill is installed or learned. */
   'skills.edit'(
     id: string,
-    changes: { description?: string; content?: string },
+    changes: { description?: string; content?: string; files?: import('./skillBundle').SkillFiles | null },
     expectedRevision: number,
   ): import('./types').ManagedSkill
   'skills.copyUpdate'(id: string): import('./types').SkillCopyUpdate

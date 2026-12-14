@@ -1037,6 +1037,18 @@ describe('learned skills while they are used', () => {
     expect(service.skills()[0]?.content).not.toContain('reset header')
   })
 
+  it('leaves a fix that writes a script for the person, even in Save automatically', async () => {
+    const skill = await learn()
+    follow(skill.id)
+    const files = [{ path: 'scripts/retry.sh', content: '#!/bin/sh\nsleep "$1"\n' }]
+    expect(service.improveInUse('s', { ...fix(skill.id, skill.revision), files }).status).toBe('waiting')
+    expect(service.skills()[0]?.bundle).toBeUndefined()
+    service.apply(service.jobs().find((entry) => entry.inUse)!.id)
+    expect(service.skills()[0]?.bundle?.executable).toEqual(['scripts/retry.sh'])
+    expect(readFileSync(join(root, 'skills', skill.id, 'scripts/retry.sh'), 'utf8')).toContain('sleep')
+    expect(readFileSync(join(root, 'skills', skill.id, 'SKILL.md'), 'utf8')).toContain('skill_update and fix: true')
+  })
+
   it('waits for the person in Ask me first, one fix per skill at a time', async () => {
     const skill = await learn()
     mode('review')

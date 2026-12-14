@@ -392,7 +392,7 @@ export class ConnectorService {
           skill: name,
           cliVersion: 'built-in',
           markdown,
-          files: { 'SKILL.md': Buffer.from(markdown).toString('base64') },
+          ...(definition.skillFiles?.[name] ?? { files: { 'SKILL.md': Buffer.from(markdown).toString('base64') } }),
         },
       }
       this.host.skills.write(skill)
