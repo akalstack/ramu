@@ -2738,14 +2738,13 @@ agents.setupOmissions = (session, settings) => {
   const projectId = projectOf(session)
   const omitted: SetupOmission[] = []
   try {
-    for (const connection of getMcpConnector().sessionConnections(
+    for (const connection of getMcpConnector().leftBehind(
       settings.provider,
       settings.accountId ?? 'default',
       projectId,
       threadChatApp(db, session.taskId) ?? undefined,
     ))
-      if (connection.status !== 'ready')
-        omitted.push({ kind: 'mcp-connector', name: connection.name, status: connection.status })
+      omitted.push({ kind: 'mcp-connector', ...connection })
   } catch {
     // Unreadable MCP connector configuration is reported in Settings; it must not stop a switch.
   }

@@ -183,6 +183,28 @@ export class McpConnectorService {
   }
 
   /**
+   * What a thread had that this login cannot use. A connection nobody ever approved was never there to lose, and one
+   * approved for this login but not checked since Ramu started is checked on its first use, so neither is named.
+   */
+  leftBehind(
+    provider: McpConnectorProviderAccount['provider'],
+    accountId: string,
+    projectId: string | null,
+    chatApp?: ToolPlace['chatApp'],
+  ) {
+    const approved = new Set(this.policy.snapshot().grants.map((grant) => grant.connectionId))
+    return this.sessionConnections(provider, accountId, projectId, chatApp).flatMap(
+      ({ connectionId, name, status }) => {
+        if (status === 'ready' || !approved.has(connectionId)) return []
+        if (status !== 'not-checked') return [{ name, status }]
+        return this.policy.hasReviewedAccess(provider, accountId, connectionId)
+          ? []
+          : [{ name, status: 'approval-needed' as const }]
+      },
+    )
+  }
+
+  /**
    * What a login would lack if a chat moved onto it now, for the notice that follows a switch. A connection this login
    * was already approved for but has not been checked since Ramu started is checked again here, bounded in time, so the
    * switch is not blamed on setup that is actually fine. Everything else is reported as it stands; nothing is approved.
