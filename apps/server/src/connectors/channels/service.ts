@@ -41,6 +41,7 @@ import {
 import { readImage, splitImages, type LocalImage } from './replyImages'
 import {
   ANSWER_REACTIONS,
+  ChannelNotReady,
   type ChannelTransport,
   type IncomingChoice,
   type IncomingEvent,
@@ -581,6 +582,38 @@ export class ChannelService {
       this.pending().filter((entry) => entry.channelId !== id),
     )
     this.save(this.saved().filter((channel) => channel.id !== id))
+  }
+
+  /** The WhatsApp groups a linked number can post in, by name. */
+  async groupChats(): Promise<ChannelEntry[]> {
+    const lists = await Promise.all(this.connectedWhatsApp().map((transport) => transport.groups!()))
+    return unique(lists.flat()).sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  /**
+   * Posts a message a routine sends to a group, as written. Throws `ChannelNotReady` while nothing was sent and a later
+   * try can work, and a plain error when the message cannot reach the group.
+   */
+  async post(chat: ChannelEntry, text: string): Promise<void> {
+    const linked = this.saved().filter((channel) => channel.kind === 'whatsapp')
+    if (!linked.length)
+      throw new Error('No WhatsApp number is linked. Link one in Settings → Hosts and devices → Chat apps.')
+    const connected = this.connectedWhatsApp()
+    for (const transport of connected) {
+      const groups = await transport.groups!().catch((error: unknown) => {
+        throw new ChannelNotReady(error instanceof Error ? error.message : String(error))
+      })
+      if (groups.some((group) => group.id === chat.id)) return void (await transport.send(chat.id, text))
+    }
+    if (connected.length < linked.length) throw new ChannelNotReady('WhatsApp is not connected right now.')
+    throw new Error(`WhatsApp cannot post in the group “${chat.name}”: the number left it, or only admins post there.`)
+  }
+
+  private connectedWhatsApp(): ChannelTransport[] {
+    return this.saved().flatMap((channel) => {
+      const transport = channel.kind === 'whatsapp' ? this.live.get(channel.id)?.transport : null
+      return transport?.groups ? [transport] : []
+    })
   }
 
   /** Starts reading every linked channel. */
