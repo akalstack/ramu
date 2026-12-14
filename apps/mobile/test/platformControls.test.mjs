@@ -16222,22 +16222,74 @@ test('Work → Threads says it syncs on the Threads label, never on the Chats he
 
 test('Threads’ New offers chat or thread while chats are on, and opens New thread at once while they are off', () => {
   const pushed = []
-  const newWork = (inAppChat) =>
+  const newWork = (inAppChat, hosts = ['a'], preferences = { a: { inAppChat } }) =>
     load('components/ChatsSection.tsx', 'ios', {
       react: { ...require('react'), useState: () => [false, () => {}], useCallback: (callback) => callback },
       'expo-router': { useRouter: () => ({ push: (to) => pushed.push(to) }) },
-      '../runtime/store': { useStore: () => ({ appPreferences: { a: { inAppChat } }, invoke: async () => ({}) }) },
+      '../runtime/store': {
+        useStore: () => ({
+          appPreferences: preferences,
+          invoke: async () => ({}),
+          computers: [
+            { id: 'a', name: 'Mac mini', status: 'online' },
+            { id: 'b', name: 'Server', status: 'online' },
+            { id: 'c', name: 'Laptop', status: 'offline' },
+          ].filter((computer) => hosts.includes(computer.id)),
+          isOnline: (id) => id !== 'c',
+        }),
+      },
       './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
-    }).useNewWork(['a'], 'a')
+    }).useNewWork(hosts, 'a')
+  const groups = (work) => work.sheet.props.children.props.children.filter(Boolean)
   const on = newWork(true)
   assert.equal(on.label, 'New chat or thread')
   assert.equal(on.chats, true)
-  const options = on.sheet.props.children.props.children.map((option) => option.props.title)
+  // One host: nothing to choose, so only the two kinds of work.
+  assert.equal(groups(on).length, 1)
+  const options = groups(on)[0].props.children.map((option) => option.props.title)
   assert.equal(options.join(' | '), 'New chat | New thread')
+  // Several hosts: the sheet says where the chat runs, the preferred host that keeps chats, as New thread names its host.
+  const several = newWork(true, ['a', 'b', 'c'], { a: { inAppChat: true }, b: { inAppChat: false } })
+  const runsOn = groups(several)[1]
+  assert.equal(runsOn.props.title, 'Chat runs on')
+  assert.equal(runsOn.props.children.props.title, 'Mac mini')
   const off = newWork(false)
   assert.equal(off.label, 'New thread')
   assert.equal(off.sheet, null)
   assert.equal(off.chats, false)
   off.press()
   assert.deepEqual(pushed, ['/new'])
+})
+
+test('New chat’s host list greys out away hosts and those with chats turned off', () => {
+  const states = [true, () => {}]
+  const work = load('components/ChatsSection.tsx', 'ios', {
+    // The sheet open on its host list.
+    react: { ...require('react'), useState: () => states, useCallback: (callback) => callback },
+    'expo-router': { useRouter: () => ({ push: () => {} }) },
+    '../runtime/store': {
+      useStore: () => ({
+        appPreferences: { a: { inAppChat: true }, b: { inAppChat: false }, c: { inAppChat: true } },
+        invoke: async () => ({}),
+        computers: [
+          { id: 'a', name: 'Mac mini', status: 'online' },
+          { id: 'b', name: 'Server', status: 'online' },
+          { id: 'c', name: 'Laptop', status: 'offline' },
+        ],
+        isOnline: (id) => id !== 'c',
+      }),
+    },
+    '../i18n': { useT: () => ({ online: 'Online', offline: 'Offline' }), useSay: () => (text) => text },
+    './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
+  }).useNewWork(['a', 'b', 'c'], 'a')
+  const hosts = work.sheet.props.children.props.children.map((option) => ({
+    title: option.props.title,
+    help: option.props.help,
+    disabled: option.props.disabled,
+  }))
+  assert.deepEqual(hosts, [
+    { title: 'Mac mini', help: 'Online', disabled: false },
+    { title: 'Server', help: 'Chats off', disabled: true },
+    { title: 'Laptop', help: 'Offline', disabled: true },
+  ])
 })
