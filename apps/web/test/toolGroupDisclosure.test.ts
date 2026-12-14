@@ -387,3 +387,43 @@ it('opens every tool kind with the header above its full-width detail panel and 
     expect(html, item.name).toContain(item.expected)
   }
 })
+
+it('keeps the header row above and separate from a tall opened JSON body so the trigger stays clickable to collapse', () => {
+  const tallSteps = {
+    steps: Array.from({ length: 12 }, (_, i) => ({
+      status: i === 0 ? 'in_progress' : 'pending',
+      title: `Step ${i + 1}: Investigate git history and mobile thread loading`,
+    })),
+  }
+  const openRows = new OpenMemory([['tool:tall-1', true]])
+  const html = renderToStaticMarkup(
+    createElement(
+      OpenRows.Provider,
+      { value: openRows },
+      createElement(ToolGroup, {
+        tools: [
+          {
+            kind: 'tool-use',
+            toolUseId: 'tall-1',
+            name: 'update_steps',
+            summary: JSON.stringify(tallSteps, null, 2),
+            input: JSON.stringify(tallSteps, null, 2),
+          },
+        ],
+        results: new Map<string, ToolResult>([
+          ['tall-1', { kind: 'tool-result', toolUseId: 'tall-1', summary: 'OK', isError: false }],
+        ]),
+        cwd: '',
+        active: false,
+      }),
+    ),
+  )
+  const triggerAt = html.indexOf('aria-expanded="true"')
+  const panelAt = html.indexOf('data-slot="collapsible-content"')
+  expect(triggerAt).toBeGreaterThan(-1)
+  expect(panelAt).toBeGreaterThan(triggerAt)
+  expect(html).not.toContain('basis-full')
+  expect(html).toContain('grid-cols-[minmax(0,1fr)_auto]')
+  expect(html).toContain('col-span-full min-w-0')
+  expect(html).toContain('max-h-48 overflow-auto')
+})
