@@ -21,7 +21,7 @@ import { StatusGlyph } from '@/components/status-glyph'
 import { approvalOutcome, type MatchedApproval, type SavedApprovalScope } from '@ramu/shared/chat/resolvedApprovals'
 import { knownToolFailure, toolFailure, toolFailureLine } from '@ramu/shared/chat/toolFailure'
 import { thoughtBlock, thoughtEnding, thoughtLine } from '@ramu/shared/chat/thoughtLine'
-import { describeRamuTool, ramuTool } from '@ramu/shared/chat/ramuTools'
+import { describeRamuTool, normalizeToolUse, ramuTool } from '@ramu/shared/chat/ramuTools'
 import { toolIsRunning, toolVerb } from '@ramu/shared/chat/toolStatus'
 import { queuedCall } from '@ramu/shared/chat/threadStatus'
 import { useHostTask } from '../../../workspace/workspace'
@@ -70,7 +70,8 @@ const failedResult = (tool: ToolUse, result: ToolResult | undefined) =>
  * the verb and file name, a titled call its title, and any other call its verb and what it acted on. A failed file or
  * untitled call says what it could not do ("Couldn’t run pnpm test").
  */
-function toolRow(t: ToolUse, r: ToolResult | undefined, cwd: string, active: boolean) {
+function toolRow(rawTool: ToolUse, r: ToolResult | undefined, cwd: string, active: boolean) {
+  const t = normalizeToolUse(rawTool)
   const toolRunning = toolIsRunning(r, active)
   const failed = failedResult(t, r)
   const summary = t.summary.split(`${cwd}/`).join('')
@@ -205,6 +206,7 @@ export const ToolGroup = memo(function ToolGroup({
   // While the group is still growing, an open list that is read to its end keeps its newest call in view.
   const bodyRef = useScrollFade<HTMLDivElement>(live && active)
   const primaryTool = status.current ?? (live ? tools.at(-1)! : tools[0]!)
+  const primaryNormalized = normalizeToolUse(primaryTool)
   // A settled group wears the mark of what it changed: one that also wrote files is not a terminal.
   const markTool =
     running || live ? primaryTool : (tools[groupMarkIndex(tools.map((tool) => toolKind(tool)))] ?? primaryTool)
@@ -228,7 +230,8 @@ export const ToolGroup = memo(function ToolGroup({
     : running || live
       ? // The call itself, as its row reads ("Running pnpm test"), never a count of one.
         (waitingHeadline ??
-        (primaryTool.title?.trim() || toolRow(primaryTool, results.get(primaryTool.toolUseId), cwd, active).line))
+        (primaryNormalized.title?.trim() ||
+          toolRow(primaryNormalized, results.get(primaryTool.toolUseId), cwd, active).line))
       : describeTools(tools, results, active, cwd)
   // Only a new paragraph of thought fades in. The next call, or the summary once the group settles, takes the line's
   // place at once: a fade on every call made a busy turn flicker.
@@ -390,7 +393,7 @@ export function ToolGroupSteps({
 
 /** One call's row in an open group: its line, and what opening it shows. */
 const ToolCall = memo(function ToolCall({
-  tool: t,
+  tool: rawTool,
   results,
   approvals,
   cwd,
@@ -400,6 +403,7 @@ const ToolCall = memo(function ToolCall({
   onBackground,
   onForgetApproval,
 }: CallProps & { tool: ToolUse }) {
+  const t = normalizeToolUse(rawTool)
   const r = results.get(t.toolUseId)
   const shown = toolRow(t, r, cwd, active)
   const { toolRunning, summary, row, file, line, code } = shown
@@ -429,10 +433,10 @@ const ToolCall = memo(function ToolCall({
       memoryKey={`tool:${t.toolUseId}`}
       data-tool-use-id={t.toolUseId}
       data-failed={failed || undefined}
-      className={`${failed ? `${TOOL_FAILED_EDGE_CLASS} pl-2.5` : ''} tool [&[data-open]_>_.tool-failure]:hidden [&_[data-slot='collapsible-trigger']]:flex [&_[data-slot='collapsible-trigger']]:items-center [&_[data-slot='collapsible-trigger']]:cursor-pointer [&_[data-slot='collapsible-trigger']]:[list-style:none] [&_[data-slot='collapsible-trigger']]:min-w-0 [&_[data-slot='collapsible-trigger']]:m-0 [&_[data-slot='collapsible-trigger']]:p-[4px_6px] [&_[data-slot='collapsible-trigger']]:rounded-(--radius-s) [&_[data-slot='collapsible-trigger']]:gap-2 [&_[data-slot='collapsible-trigger']::-webkit-details-marker]:hidden [&_[data-slot='collapsible-trigger']:hover]:bg-hover [&_.caret]:text-muted-foreground [&_.caret]:flex-none [&_.caret]:[transition:transform_0.15s_var(--ease)] [&[data-open]_.caret]:[transform:rotate(90deg)] [&_>_[data-slot='collapsible-trigger']_.caret]:m-0 [&_>_[data-slot='collapsible-trigger']_.caret]:opacity-0 [&_>_[data-slot='collapsible-trigger']_.caret]:[transition:opacity_0.15s_var(--ease),_transform_0.15s_var(--ease)] [&_>_[data-slot='collapsible-trigger']]:m-0 [&_>_[data-slot='collapsible-trigger']]:p-[3px_0] [&_>_[data-slot='collapsible-trigger']]:[border-radius:0] [&_>_[data-slot='collapsible-trigger']]:gap-2 [&_>_[data-slot='collapsible-trigger']]:text-muted-foreground [&_>_[data-slot='collapsible-trigger']]:text-chat [&_>_[data-slot='collapsible-trigger']:hover]:bg-transparent [&_>_[data-slot='collapsible-trigger']:hover]:text-muted-foreground flex flex-wrap items-center text-control text-muted-foreground rounded-(--radius-s)`}
+      className={`${failed ? `${TOOL_FAILED_EDGE_CLASS} pl-2.5` : ''} tool [&[data-open]_>_.tool-failure]:hidden [&_[data-slot='collapsible-trigger']]:flex [&_[data-slot='collapsible-trigger']]:items-center [&_[data-slot='collapsible-trigger']]:cursor-pointer [&_[data-slot='collapsible-trigger']]:[list-style:none] [&_[data-slot='collapsible-trigger']]:min-w-0 [&_[data-slot='collapsible-trigger']]:m-0 [&_[data-slot='collapsible-trigger']]:p-[4px_6px] [&_[data-slot='collapsible-trigger']]:rounded-(--radius-s) [&_[data-slot='collapsible-trigger']]:gap-2 [&_[data-slot='collapsible-trigger']::-webkit-details-marker]:hidden [&_[data-slot='collapsible-trigger']:hover]:bg-hover [&_.caret]:text-muted-foreground [&_.caret]:flex-none [&_.caret]:[transition:transform_0.15s_var(--ease)] [&[data-open]_.caret]:[transform:rotate(90deg)] [&_>_[data-slot='collapsible-trigger']_.caret]:m-0 [&_>_[data-slot='collapsible-trigger']_.caret]:opacity-0 [&_>_[data-slot='collapsible-trigger']_.caret]:[transition:opacity_0.15s_var(--ease),_transform_0.15s_var(--ease)] [&_>_[data-slot='collapsible-trigger']]:m-0 [&_>_[data-slot='collapsible-trigger']]:p-[3px_0] [&_>_[data-slot='collapsible-trigger']]:[border-radius:0] [&_>_[data-slot='collapsible-trigger']]:gap-2 [&_>_[data-slot='collapsible-trigger']]:text-muted-foreground [&_>_[data-slot='collapsible-trigger']]:text-chat [&_>_[data-slot='collapsible-trigger']:hover]:bg-transparent [&_>_[data-slot='collapsible-trigger']:hover]:text-muted-foreground grid grid-cols-[minmax(0,1fr)_auto] items-center text-control text-muted-foreground rounded-(--radius-s)`}
     >
       {/* Normal weight, as the group's own line: a button's default medium made each tool read bolder. */}
-      <CollapsibleTrigger render={<Button variant="ghost" className="font-normal flex-1" />}>
+      <CollapsibleTrigger render={<Button variant="ghost" className="font-normal" />}>
         {/* A failed call wears the failed status glyph in place of its tool's icon, as a thread or a check does. */}
         {model.icon === 'failed' ? (
           <WorkRowIcon icon="failed" />
@@ -485,7 +489,7 @@ const ToolCall = memo(function ToolCall({
           {translate(model.tag.label)}
         </Button>
       )}
-      <FoldPanel className={cn(TOOL_DISCLOSURE_PANEL_CLASS, 'basis-full')} holds={[t, r]}>
+      <FoldPanel className={cn(TOOL_DISCLOSURE_PANEL_CLASS, 'col-span-full min-w-0')} holds={[t, r]}>
         <ToolCallDetail
           tool={t}
           result={r}
@@ -592,7 +596,7 @@ function ToolCallDetail({
           {inputText && !imageTitle && !builtDiffs.length && !readView && (
             <div className="tool-input p-[10px_12px] space-y-1.5">
               <span className={TOOL_SECTION_LABEL_CLASS}>{translate('Input')}</span>
-              <pre className="m-0 whitespace-pre-wrap break-words max-h-48 overflow-auto scroll-fade-y font-mono text-caption text-foreground">
+              <pre className="m-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] max-h-48 overflow-auto scroll-fade-y font-mono text-caption text-foreground">
                 {toolInputText(t.input, bash) ?? (bash ? `$ ${inputText}` : inputText)}
               </pre>
             </div>

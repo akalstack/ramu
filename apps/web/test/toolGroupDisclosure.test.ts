@@ -300,3 +300,43 @@ it("offers a running command's Run in background as the row's quiet tag, outside
   expect(html.slice(html.lastIndexOf('<button', tag), tag)).toContain('border-line')
   expect(html.slice(html.lastIndexOf('<button', tag), tag)).not.toContain('aria-expanded="')
 })
+
+it('unwraps stored call_mcp_tool + tool_invoke rows and stacks opened details under the row header', () => {
+  const payload = {
+    Arguments: {
+      arguments: { platform: 'ios', reason: 'Verify scroll behavior' },
+      name: 'test_device_open',
+    },
+    ServerName: 'ramu',
+    ToolName: 'tool_invoke',
+  }
+  const wrapped = {
+    kind: 'tool-use' as const,
+    toolUseId: 'wrapped-1',
+    name: 'call_mcp_tool',
+    toolKind: 'execute' as const,
+    title: 'MCP Tool tool_invoke',
+    summary: JSON.stringify(payload),
+    input: JSON.stringify(payload),
+  }
+  const openRows = new OpenMemory()
+  openRows.set('tool:wrapped-1', true)
+  const html = renderToStaticMarkup(
+    createElement(
+      OpenRows.Provider,
+      { value: openRows },
+      createElement(ToolGroup, {
+        tools: [wrapped],
+        results: new Map<string, ToolResult>([
+          ['wrapped-1', { kind: 'tool-result', toolUseId: 'wrapped-1', summary: '{"opened":true}', isError: false }],
+        ]),
+        cwd: '',
+        active: false,
+      }),
+    ),
+  )
+  expect(html).toContain('Opened test device ios')
+  expect(html).not.toContain('MCP Tool tool_invoke')
+  expect(html).toContain('grid-cols-[minmax(0,1fr)_auto]')
+  expect(html).toContain('col-span-full')
+})

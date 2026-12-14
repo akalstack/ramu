@@ -60,3 +60,65 @@ test('an older transcript with an ability call opens, without an ability row', (
     ['user'],
   )
 })
+
+test('stored Antigravity call_mcp_tool + tool_invoke rows unwrap to the real Ramu tool and clean input', () => {
+  const payload = {
+    Arguments: {
+      arguments: {
+        platform: 'ios',
+        reason:
+          'Verify pull request files paging, Changes view, and FileViewer scroll behavior on a small and large file',
+      },
+      name: 'test_device_open',
+    },
+    ServerName: 'ramu',
+    ToolName: 'tool_invoke',
+  }
+  const rows = transcript([
+    {
+      kind: 'tool-use',
+      toolUseId: 'call_wrap',
+      name: 'call_mcp_tool',
+      toolKind: 'execute',
+      title: 'MCP Tool tool_invoke',
+      summary: JSON.stringify(payload, null, 2),
+      input: JSON.stringify(payload, null, 2),
+    },
+    done('call_wrap'),
+  ])
+  const row = rows.find((item) => item.kind === 'tool')
+  assert.equal(row.source.name, 'mcp__ramu__test_device_open')
+  assert.equal(row.source.ramu, 'test_device_open')
+  assert.equal(row.tool, 'other')
+  assert.equal(row.ramu.done, 'Opened test device')
+  assert.equal(row.ramu.subject, 'ios')
+  assert.deepEqual(row.ramu.facts, [{ label: 'Platform', value: 'ios' }])
+  assert.equal(row.input, JSON.stringify(payload.Arguments.arguments, null, 2))
+})
+
+test('stored call_mcp_tool for an external MCP server unwraps to that server and tool', () => {
+  const payload = {
+    serverName: 'linear',
+    toolName: 'list_issues',
+    arguments: { team: 'ENG' },
+  }
+  const rows = transcript([
+    {
+      kind: 'tool-use',
+      toolUseId: 'call_ext',
+      name: 'call_mcp_tool',
+      toolKind: 'execute',
+      title: 'MCP Tool list_issues',
+      summary: JSON.stringify(payload),
+      input: JSON.stringify(payload),
+    },
+    done('call_ext'),
+  ])
+  const row = rows.find((item) => item.kind === 'tool')
+  assert.equal(row.source.name, 'mcp__linear__list_issues')
+  assert.equal(row.ramu, undefined)
+  assert.equal(row.verb, 'List issues')
+  assert.equal(row.subject, '')
+  assert.equal(row.tool, 'other')
+  assert.equal(row.input, JSON.stringify({ team: 'ENG' }, null, 2))
+})

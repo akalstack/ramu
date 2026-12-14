@@ -246,7 +246,8 @@ const pickField = (obj: Record<string, unknown>, keys: readonly string[]): unkno
   for (const key of keys) if (Object.hasOwn(obj, key) && obj[key] !== undefined) return obj[key]
   return undefined
 }
-const parseRecord = (value: unknown): Record<string, unknown> => (typeof value === 'string' ? record(parse(value)) : record(value))
+const parseRecord = (value: unknown): Record<string, unknown> =>
+  typeof value === 'string' ? record(parse(value)) : record(value)
 const formatArgs = (args: Record<string, unknown>): string | undefined => {
   if (!Object.keys(args).length) return undefined
   try {
@@ -346,7 +347,7 @@ export function normalizeToolUse<
   const next: T = {
     ...tool,
     name: unwrapped.name,
-    summary: unwrapped.input ?? '',
+    summary: '',
     input: unwrapped.input,
     title,
     ...(toolKind !== undefined ? { toolKind } : {}),

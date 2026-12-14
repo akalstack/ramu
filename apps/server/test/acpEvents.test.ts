@@ -527,3 +527,54 @@ describe("Antigravity's goal markers", () => {
     expect(withoutRuntimeMarkers('Use `<!-- note -->` in HTML.')).toBe('Use `<!-- note -->` in HTML.')
   })
 })
+
+it('unwraps Antigravity call_mcp_tool + tool_invoke calls and keeps their identity across updates', () => {
+  const decoder = new AcpEvents()
+  const rawInput = {
+    Arguments: {
+      arguments: {
+        platform: 'ios',
+        reason:
+          'Verify pull request files paging, Changes view, and FileViewer scroll behavior on a small and large file',
+      },
+      name: 'test_device_open',
+    },
+    ServerName: 'ramu',
+    ToolName: 'tool_invoke',
+  }
+  const [call] = decoder.consume({
+    sessionUpdate: 'tool_call',
+    toolCallId: 'call_1',
+    name: 'call_mcp_tool',
+    kind: 'execute',
+    title: 'MCP Tool tool_invoke',
+    status: 'in_progress',
+    rawInput,
+  })
+  expect(call).toMatchObject({
+    kind: 'tool-use',
+    name: 'mcp__ramu__test_device_open',
+    toolKind: 'other',
+    input: JSON.stringify(rawInput.Arguments.arguments, null, 2),
+  })
+  expect((call as { title?: string }).title).toBeUndefined()
+
+  const [updated, result] = decoder.consume({
+    sessionUpdate: 'tool_call_update',
+    toolCallId: 'call_1',
+    name: 'call_mcp_tool',
+    kind: 'execute',
+    title: 'MCP Tool tool_invoke',
+    status: 'completed',
+    content: [{ type: 'content', content: { type: 'text', text: '{"opened":true}' } }],
+  })
+  expect(updated).toMatchObject({
+    kind: 'tool-use',
+    name: 'mcp__ramu__test_device_open',
+    toolKind: 'other',
+    status: 'completed',
+    input: JSON.stringify(rawInput.Arguments.arguments, null, 2),
+  })
+  expect((updated as { title?: string }).title).toBeUndefined()
+  expect(result).toMatchObject({ kind: 'tool-result', summary: '{"opened":true}', isError: false })
+})
