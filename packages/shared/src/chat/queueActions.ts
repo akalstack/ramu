@@ -33,3 +33,10 @@ export function queuedText(message: QueuedMessage, say: (text: string, values?: 
     return [message.from.title, message.from.detail].filter(Boolean).join(': ')
   return visibleMessage(message.text).trim()
 }
+
+/** A waiting message on one line, as its row draws it: line breaks and runs of spaces become one space. */
+export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
+
+/** The one file a waiting message's row shows, a picture if it has any; the rest are counted beside it. */
+export const glimpsedFile = <T extends { mimeType: string }>(files: readonly T[]): T | undefined =>
+  files.find((file) => file.mimeType.startsWith('image/')) ?? files[0]

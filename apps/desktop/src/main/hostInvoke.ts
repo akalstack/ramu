@@ -26,6 +26,8 @@ const DOMAINS = new Set([
   'reviews',
   'skills',
   'connectors',
+  // That host's MCP servers. It refuses every change from a device that may not administer its integrations.
+  'mcpConnectors',
   'identities',
   'settingsTransfer',
   'toolSync',
@@ -64,6 +66,12 @@ const DOMAINS = new Set([
   'channels',
   // That host's problem log: a report about one of its threads is kept, with its diagnostics, where the thread runs.
   'problems',
+  // The host's in-app chats, and starting a thread there from a window showing that host.
+  'chats',
+  'thread',
+  // Safety checks of that host's tools and skills, and what Ramu did there on its own.
+  'tools',
+  'autonomy',
 ])
 /** Methods inside an allowed domain that still open a native dialog or menu on this machine. */
 const NATIVE = new Set([
@@ -84,6 +92,9 @@ export const isHostInvokeAllowed = (method: unknown): method is string =>
     'background.status',
     'providers.status',
     'providers.accountLogins',
+    'providers.accountEmails',
+    // What that host calls itself, for Hosts and phones.
+    'host.name',
     // Keeping that host current: its own Ramu release and its provider CLIs.
     'updates.status',
     'updates.check',
@@ -91,7 +102,22 @@ export const isHostInvokeAllowed = (method: unknown): method is string =>
     'updates.apply',
     'providers.updates',
     'providers.update',
-    'mcpConnectors.status',
+    'providers.dismissUpdate',
+    // That host's plugins. Reading is open; it refuses installing, removing and switching them unless this device may
+    // administer its integrations. `plugins.dev` links a folder by its path and stays with the host's own CLI.
+    'plugins.installed',
+    'plugins.listings',
+    'plugins.suggestions',
+    'plugins.dismissSuggestion',
+    'plugins.checkUpdates',
+    'plugins.review',
+    'plugins.reviewUpdate',
+    'plugins.cancel',
+    'plugins.confirm',
+    'plugins.uninstall',
+    'plugins.turnOn',
+    'plugins.setProjectEnabled',
+    'plugins.setAutoUpdate',
     'settings.app.get',
     'settings.app.set',
     'settings.app.snapshot',

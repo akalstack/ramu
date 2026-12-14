@@ -18,6 +18,7 @@ import {
   markChannelThread,
   keepThread,
   markConversationThread,
+  openConversationThreads,
   releaseConversationThreads,
   type ConversationPlace,
 } from '../../workspace/channelThreads'
@@ -36,6 +37,34 @@ export interface Conversation {
 }
 
 const BUSY = ['starting', 'running', 'needs-input']
+
+/** A conversation's own thread as it stands: how far its transcript goes and whether it waits on the person. */
+export interface ConversationThread {
+  taskId: string
+  sessionId: string
+  place: ConversationPlace
+  /** The seq of its latest event. */
+  revision: number
+  waiting: boolean
+}
+
+/** One turn a thread finished, whatever started it. */
+export interface FinishedTurn {
+  /** The seq of the event that ended it. */
+  seq: number
+  at: number
+  failed: boolean
+  /** Someone stopped it. */
+  interrupted: boolean
+  /** The last thing the agent said in it. */
+  reply: string | null
+  /** It ended with only `(quiet)`: a report that needs nothing from the person, so nothing is sent. */
+  quiet: boolean
+  /** Inline cards it showed or changed, at their newest version. */
+  surfaces: InlineSurface[]
+  /** The messages it read, and what each chat app sender wrote in them. */
+  messages: { seq: number; from?: MessageOrigin['kind']; details: string[] }[]
+}
 
 /** What a channel needs from the rest of the host: conversation threads, read-only threads, costs and Needs you. */
 export interface ChannelHost {
@@ -68,8 +97,10 @@ export interface ChannelHost {
   withdraw(sessionId: string, detail: string): boolean
   /** Stops a thread's turn, as **Stop** in the app does. */
   stop(sessionId: string): Promise<void>
-  /** Threads on this host that a turn of this thread started after `after`. */
-  startedThreads(sessionId: string, after: number): { sessionId: string; title: string }[]
+  /** Every conversation's own thread, so a reply reaches its app whatever started the turn. */
+  conversationThreads(): ConversationThread[]
+  /** The turns the thread finished after `after`, oldest first. */
+  turns(sessionId: string, after: number): FinishedTurn[]
   /**
    * Whether the message reached the thread and how its turn came out, with its latest reply since then and the inline
    * cards it showed.
@@ -252,19 +283,56 @@ export class ChatBridge implements ChannelHost {
     await this.invoke('agent.interrupt', [sessionId])
   }
 
-  startedThreads(sessionId: string, after: number) {
+  conversationThreads(): ConversationThread[] {
+    return openConversationThreads(this.db).flatMap(({ taskId, place }) => {
+      const session = this.agents
+        .list(taskId)
+        .filter((entry) => !entry.parentId)
+        .at(-1)
+      if (!session) return []
+      const waiting = session.state === 'needs-input'
+      return [{ taskId, sessionId: session.id, place, revision: this.revision(session.id), waiting }]
+    })
+  }
+
+  turns(sessionId: string, after: number): FinishedTurn[] {
     const rows = this.db
       .prepare(
-        "SELECT event FROM agent_events WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') = 'threads-started' ORDER BY seq",
+        "SELECT seq, event FROM agent_events WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') IN ('user', 'text', 'inline-ui', 'result') AND json_extract(event, '$.agentId') IS NULL ORDER BY seq",
       )
-      .all(sessionId, after) as { event: string }[]
-    return rows.flatMap((row) => {
-      const event = JSON.parse(row.event) as Extract<AgentEvent, { kind: 'threads-started' }>
-      return event.threads.flatMap((thread) => {
-        const session = thread.host || thread.error ? undefined : this.agents.list(thread.taskId).at(-1)
-        return session ? [{ sessionId: session.id, title: thread.title }] : []
-      })
-    })
+      .all(sessionId, after) as { seq: number; event: string }[]
+    const turns: FinishedTurn[] = []
+    let reply: string | null = null
+    let shown: AgentEvent[] = []
+    let messages: FinishedTurn['messages'] = []
+    for (const row of rows) {
+      const event = JSON.parse(row.event) as AgentEvent
+      if (event.kind === 'text') reply = event.text.trim() || reply
+      else if (event.kind === 'inline-ui') shown.push(event)
+      else if (event.kind === 'user') {
+        const origins = event.from ? [event.from, ...('also' in event.from ? (event.from.also ?? []) : [])] : []
+        messages.push({
+          seq: row.seq,
+          ...(event.from ? { from: event.from.kind } : {}),
+          details: origins.flatMap((from) => (from.kind === 'channel-message' ? [from.detail] : [])),
+        })
+      } else if (event.kind === 'result') {
+        turns.push({
+          seq: row.seq,
+          at: event.at ?? 0,
+          failed: event.isError,
+          interrupted: !event.isError && event.text === 'interrupted',
+          reply,
+          quiet: !!event.quiet,
+          surfaces: [...latestSurfaces(shown).values()].filter((surface) => !surface.deleted),
+          messages,
+        })
+        reply = null
+        shown = []
+        messages = []
+      }
+    }
+    return turns
   }
 
   progress(sessionId: string, after: number) {

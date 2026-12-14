@@ -40,6 +40,7 @@ import { GoalQueueTray, type QueuedEdit } from './Composer'
 import { confirmClearGoal } from './confirmClearGoal'
 import { GoalSheet } from './GoalSheet'
 import { moveQueued } from '../runtime/queueOrder'
+import { oneLine } from '@ramu/shared/chat/queueActions'
 import { showError } from '../runtime/toast'
 import { LimitTray } from './LimitTray'
 export function ThreadActivity({
@@ -273,7 +274,11 @@ export function ThreadActivity({
             {opened === 'goal' ? (
               <ClampedText text={chat.goal?.objective ?? ''} />
             ) : (
-              <T>{queued.map((q) => q.text).join('\n\n')}</T>
+              queued.map((q) => (
+                <T key={q.id} numberOfLines={1}>
+                  {oneLine(q.text)}
+                </T>
+              ))
             )}
           </View>
         ) : null}
@@ -290,6 +295,7 @@ export function ThreadActivity({
           <GoalQueueTray
             goal={null}
             queue={queued}
+            computerId={chat.computerId}
             paused={chat.queuePaused}
             onRemove={online ? (message) => latest().removeQueued(chat.id, message) : undefined}
             // Sending, steering and editing take the message out to the thread or the message box, so the sheet steps

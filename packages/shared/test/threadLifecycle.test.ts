@@ -199,6 +199,21 @@ describe('progress line and next action', () => {
     expect(nextAction(threadLifecycle({ status: 'running', executionState: 'running' }), true)).toBeNull()
   })
 
+  it('offers a pull request for committed work until one covers it', () => {
+    const ahead: LifecycleFacts = { ahead: { repoId: 'r', commits: 2 } }
+    expect(nextAction(threadLifecycle(idle, null, ahead), true)).toBe('create-pr')
+    expect(nextAction(threadLifecycle(idle, null, { ...ahead, ...verified }), true)).toBe('create-pr')
+    // A turn still at work, and a question the person owes, come first.
+    expect(nextAction(threadLifecycle({ status: 'running', executionState: 'running' }, null, ahead), true)).toBeNull()
+    expect(nextAction(threadLifecycle(idle, { status: 'blocked' }, ahead), true)).toBe('reply')
+    expect(nextAction(threadLifecycle({ ...idle, pullRequest: pr('open') }, null, ahead), true)).toBe('open-pr')
+    expect(nextAction(threadLifecycle({ ...idle, pullRequest: pr('closed') }, null, ahead), true)).toBe('create-pr')
+    // Counted before the merge was known: the merged pull request took them.
+    expect(nextAction(threadLifecycle({ ...idle, pullRequest: pr('merged') }, null, ahead), true)).toBe('archive')
+    const after: LifecycleFacts = { ahead: { repoId: 'r', commits: 1, afterMerged: 12 } }
+    expect(nextAction(threadLifecycle({ ...idle, pullRequest: pr('merged') }, null, after), true)).toBe('create-pr')
+  })
+
   it('stands on running, verified or delivered', () => {
     expect(progressStep(finished)).toBe('running')
     expect(progressStep(threadLifecycle(idle, null, verified))).toBe('verified')

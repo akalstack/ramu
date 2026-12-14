@@ -1,6 +1,8 @@
 import { archivedByText } from '../work/archivedThreads'
 import { useViewOnly } from '../composer/useViewOnly'
+import { PullRequestReady } from './agent/components/PullRequestReady'
 import { useAsideMark } from './agent/hooks/useAsideMark'
+import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { nextMessagePoint } from '@ramu/shared/chat/nextMessage'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { McpStatusDialog } from './agent/components/McpStatusDialog'
@@ -624,6 +626,11 @@ export const AgentView = memo(function AgentView({
   const turnDates = useMemo(() => turnDatesOf(turns), [turns])
 
   const busyAgent = working || session?.state === 'needs-input'
+  // Gone in the frame a sent message appears, not when the host answers, which dropped the view and raised it again.
+  const readyRepo =
+    thread && !viewOnly && !session?.parentId && !busyAgent && !shownSubmissions.length
+      ? pullRequestRepo(threadLifecycle(thread, thread.goalState, thread.lifecycle))
+      : null
   // At a usage limit the thread is idle but not stopped: the composer queues messages and offers Try again.
   const limitView =
     providerWait && !busyAgent
@@ -699,6 +706,7 @@ export const AgentView = memo(function AgentView({
         {...(viewOnly || row.local
           ? {}
           : {
+              onSendNow: () => sendQueued(row.item.id, true),
               onQueue: () => queueSteer(row.key, row.item.id),
               onCancel: () => {
                 pendingSteers.forget(row.key)
@@ -1369,6 +1377,9 @@ export const AgentView = memo(function AgentView({
           key: `${SENT_ROW}${row.key}`,
           render: () => <div className="turn flex flex-col gap-3.5 min-w-0">{row.node}</div>,
         }))),
+    ...(readyRepo && thread
+      ? [{ key: 'pull-request-ready:', render: () => <PullRequestReady task={thread} repoId={readyRepo} /> }]
+      : []),
     // While the host is unreachable its last word may be old; the note above the message box says it is offline.
     // Also show when awaited background commands or sub-agents hold the turn after the main agent went idle.
     ...(() => {
@@ -1787,11 +1798,16 @@ export const AgentView = memo(function AgentView({
                           }}
                         />
                       )}
-                      {/* Live work and the queue are chips in one row; what needs the person stays a full row above. The goal
-                        leads: it lasts the whole thread, so it keeps its place while servers and terminals come and go. */}
+                      {/* One row of chips; what needs the person stays a full row above. Follow-ups lead: they last
+                        across turns, so they keep their place while servers and terminals come and go. */}
                       <TrayStack>
                         {(followUps.length > 0 || followUpsDone.length > 0) && (
-                          <FollowUpsSection followUps={followUps} done={followUpsDone} readOnly={viewOnly} />
+                          <FollowUpsSection
+                            key={view.sessionId}
+                            followUps={followUps}
+                            done={followUpsDone}
+                            readOnly={viewOnly}
+                          />
                         )}
                         {session && trayAgents.length > 0 && (
                           <AgentsSection

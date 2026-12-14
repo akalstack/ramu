@@ -85,7 +85,7 @@ export function ActivityItem({
   /** 2 for text the person reads whole, such as a follow-up's note; a phone has no tooltip to show the rest. */
   titleLines?: 1 | 2
   detail?: string | null
-  detailTone?: 'text2' | 'need' | 'bad'
+  detailTone?: 'text2' | 'accent' | 'need' | 'bad'
   actions?: React.ReactNode
   onPress?(): void
   accessibilityLabel?: string

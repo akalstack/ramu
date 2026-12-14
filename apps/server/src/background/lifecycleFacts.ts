@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import type { LifecycleFacts } from '@ramu/shared/chat/threadLifecycle'
-import type { AgentEvent, AgentSessionInfo, Task } from '@ramu/shared/types'
+import type { AgentEvent, AgentSessionInfo, ForgeStatus, Task } from '@ramu/shared/types'
 import { checkCallCommand, observedChecks } from '@ramu/shared/workCards'
 import type { AgentService } from '../agent'
 import { git } from '../workspace/git'
@@ -14,13 +14,16 @@ const RECHECK_MS = 10 * 60_000
 export interface LifecycleFactsHost {
   workspace: Pick<Workspace, 'listBindings'>
   agents: Pick<AgentService, 'list' | 'checkTrail' | 'eventCount'>
+  /** The pull request of a checkout's branch, as its hosting service says. */
+  pullRequest: (cwd: string) => Promise<ForgeStatus>
   /** Told once facts changed after a list was answered, so clients read the list again. */
   changed: () => void
 }
 
 /**
  * What only the host can observe about a thread's work, for its lifecycle state: the checks it saw pass after the last
- * change (`verified`), and new commits on its own branch that the remote copy of its base branch has (`delivered`). A list reads the last facts
+ * change (`verified`), new commits on its own branch that the remote copy of its base branch has (`delivered`), and
+ * ones it lacks that no pull request covers (`ahead`). A list reads the last facts
  * at once and they are refreshed after it, for threads that changed or were not looked at for a while, so listing
  * threads never waits on Git.
  */
@@ -95,7 +98,10 @@ export class LifecycleFactsService {
   ): Promise<LifecycleFacts> {
     const { verified } = verdict
     const delivered = await this.pushed(task.id)
-    return { ...(verified ? { verified } : {}), ...(delivered ? { delivered } : {}) }
+    return {
+      ...(verified ? { verified } : {}),
+      ...(delivered ? { delivered } : await this.unmerged(task.id)),
+    }
   }
 
   /**
@@ -117,18 +123,12 @@ export class LifecycleFactsService {
    * from Source Control. A push of the thread's own branch alone is not delivered.
    */
   private async pushed(taskId: string): Promise<LifecycleFacts['delivered']> {
-    for (const binding of this.host.workspace.listBindings(taskId)) {
-      if (!binding.taskBranch || !binding.baseRef || !existsSync(binding.cwd)) continue
+    for (const { cwd, baseRef, taskBranch } of this.ownBranches(taskId)) {
       try {
-        // The branch's reflog starts where the worktree was made, so its first entry is where the thread began.
-        const start = (await git(binding.cwd, ['reflog', 'show', '--format=%H', binding.taskBranch]))
-          .trim()
-          .split('\n')
-          .at(-1)
-        const head = (await git(binding.cwd, ['rev-parse', 'HEAD'])).trim()
-        if (!start || !head || start === head) continue
-        const upstream = await baseUpstream(binding.cwd, binding.baseRef)
-        const onBase = await git(binding.cwd, ['merge-base', '--is-ancestor', head, upstream]).then(
+        const head = await this.ownHead(cwd, taskBranch)
+        if (!head) continue
+        const upstream = await baseUpstream(cwd, baseRef)
+        const onBase = await git(cwd, ['merge-base', '--is-ancestor', head, upstream]).then(
           () => true,
           () => false,
         )
@@ -139,10 +139,54 @@ export class LifecycleFactsService {
             branch: upstream.replace(/^refs\/remotes\/[^/]+\//, ''),
           }
       } catch {
-        // Not readable now: not counted as delivered.
+        // No remote copy of the base, or one that cannot be read: nothing to report.
       }
     }
     return undefined
+  }
+
+  /**
+   * Committed work the base on the remote lacks, read with no fetch: the pull request it waits for, or the open one the
+   * hosting service already has for it. Nothing where the service cannot open one.
+   */
+  private async unmerged(taskId: string): Promise<Pick<LifecycleFacts, 'ahead' | 'delivered'>> {
+    for (const { cwd, baseRef, taskBranch, repoId } of this.ownBranches(taskId)) {
+      try {
+        const head = await this.ownHead(cwd, taskBranch)
+        if (!head) continue
+        const upstream = await baseUpstream(cwd, baseRef)
+        const commits = Number((await git(cwd, ['rev-list', '--count', `${upstream}..HEAD`])).trim())
+        if (!commits) continue
+        const { availability, pullRequest } = await this.host.pullRequest(cwd)
+        if (availability !== 'ready') continue
+        if (pullRequest?.state === 'open')
+          return { delivered: { via: 'pull-request', url: pullRequest.url, number: pullRequest.number } }
+        const merged = pullRequest?.state === 'merged' ? pullRequest : undefined
+        // A squash leaves the merged commits off the base; only ones made since are new work.
+        if (merged?.headCommit === head) continue
+        return { ahead: { repoId, commits, ...(merged ? { afterMerged: merged.number } : {}) } }
+      } catch {
+        // Not readable now: no pull request is offered until it is.
+      }
+    }
+    return {}
+  }
+
+  /** The repositories where the thread works on a branch of its own. */
+  private ownBranches(taskId: string): { cwd: string; baseRef: string; taskBranch: string; repoId: string }[] {
+    return this.host.workspace
+      .listBindings(taskId)
+      .flatMap(({ cwd, taskBranch, baseRef, repoId }) =>
+        taskBranch && baseRef && existsSync(cwd) ? [{ cwd, baseRef, taskBranch, repoId }] : [],
+      )
+  }
+
+  /** The checkout's head once the thread committed to it; null while it is still where it started. */
+  private async ownHead(cwd: string, taskBranch: string): Promise<string | null> {
+    // The branch's reflog starts where the worktree was made, so its first entry is where the thread began.
+    const start = (await git(cwd, ['reflog', 'show', '--format=%H', taskBranch])).trim().split('\n').at(-1)
+    const head = (await git(cwd, ['rev-parse', 'HEAD'])).trim()
+    return start && head && start !== head ? head : null
   }
 }
 

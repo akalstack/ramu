@@ -1,4 +1,4 @@
-import { ListEnd, X } from '@/icons'
+import { ListEnd, Send, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import type { QueuedMessage } from '@ramu/shared/types'
 import { queuedText } from '@ramu/shared/chat/queueActions'
@@ -15,13 +15,16 @@ import { SentMessage } from './PendingSubmission'
 export function PendingSteer({
   message,
   rise,
+  onSendNow,
   onQueue,
   onCancel,
 }: {
   message: QueuedMessage
   /** It was sent from this window, so it rises from the message box. */
   rise: boolean
-  /** Left out while the host does not have it yet, and for viewers. */
+  /** Sends it without waiting for the current step. Left out, as the others, while the host does not have it yet and
+   * for viewers. */
+  onSendNow?: () => void
   onQueue?: () => void
   onCancel?: () => void
 }) {
@@ -40,6 +43,17 @@ export function PendingSteer({
                 ? translate('Held while editing')
                 : translate('Sends after the current step')}
           </span>
+          {!message.sending && !message.held && onSendNow && (
+            <Button
+              variant="ghost"
+              size="sm"
+              title={translate('Send it now, without waiting for the running tool')}
+              onClick={onSendNow}
+            >
+              <Send size={13} />
+              {translate('Send now')}
+            </Button>
+          )}
           {!message.sending && onQueue && (
             <Button
               variant="ghost"

@@ -56,24 +56,27 @@
   display: none;
 }
 
-/* Live work and the queue are one row of chips (see TrayStack), like the project and checkout chips on the New thread box. A chip
-   opens its card above the tray, over the conversation, so opening or switching cards never moves what is being read.
-   The tray is the card's positioning box; nothing between them is positioned. */
+/* Follow-ups, live work and the queue are one row of chips (see TrayStack), like the project and checkout chips on the
+   New thread box. A chip opens its content above the row, in place: the transcript makes room, so no message is covered.
+   Slots and sections have no box of their own, which lets the open content take a whole line of the row's flex box. */
 .composer-tray-stack {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   min-width: 0;
   padding: 2px 0;
-  /* One line: chips that do not fit move into the "+N" chip. The cards are positioned against the tray, so clipping
-     this row never clips them. */
+  /* Chips that do not fit move into the "+N" chip. */
   overflow: hidden;
 }
-.composer-tray-slot {
-  flex: none;
-  min-width: 0;
+.composer-tray-slot,
+.composer-tray-chip {
+  display: contents;
 }
-/* A chip in "+N" keeps its card, which the menu opens; only the chip itself leaves the row. */
+.composer-tray-chip > .composer-tray-actions {
+  order: 1;
+  margin-left: auto;
+}
 .composer-tray-slot[data-overflow] .composer-tray-chip-trigger {
   display: none;
 }
@@ -121,76 +124,33 @@
   background: var(--ok);
 }
 .composer-tray-card {
-  position: absolute;
-  bottom: 100%;
-  inset-inline: 0;
-  z-index: 2;
+  order: -1;
   display: flex;
+  flex: 0 0 100%;
   flex-direction: column;
-  max-height: min(60vh, 520px);
-  /* Room under the rounded top, so the close button's fill never meets the curve of the corner. */
-  padding: 6px 6px 2px;
-  border-radius: var(--radius-l) var(--radius-l) 0 0;
-  background: var(--composer-tray);
-  /* A hairline on three sides and the float shadow above: it lifts over the conversation and meets the chips row flush.
-     The tray's own top line is the one between them; a fourth side here doubled it. */
-  box-shadow:
-    inset 1px 0 0 var(--line),
-    inset -1px 0 0 var(--line),
-    inset 0 1px 0 var(--line),
-    0 -8px 24px -12px rgb(0 0 0 / 0.18);
-  transition:
-    opacity var(--enter-duration) var(--ease),
-    translate var(--enter-duration) var(--ease);
+  min-width: 0;
+  max-height: min(40vh, 320px);
+  border-bottom: 1px solid var(--line);
+  transition: opacity var(--enter-duration) var(--ease);
 }
-.composer-tray-card[hidden] {
+.composer-tray-card[data-starting-style] {
+  opacity: 0;
+}
+/* It closes at once: a leaving section would stand beside the one that replaces it. */
+.composer-tray-card:is([hidden], [data-ending-style]) {
   display: none;
 }
-.composer-tray-card:is([data-starting-style], [data-ending-style]) {
-  opacity: 0;
-  translate: 0 6px;
-}
-/* It leaves quicker than it came, and the conversation under it takes clicks again at once. */
-.composer-tray-card[data-ending-style] {
-  transition-duration: var(--exit-duration);
-  pointer-events: none;
-}
-.composer-tray-card > .composer-tray-header {
-  flex: none;
-  /* One straight line from edge to edge under the title: the header's rounded corners curved its ends up, which read as
-     a second box inside the card. */
-  margin-inline: -6px;
-  padding: 0 10px 6px 6px;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-}
 .composer-tray-card > .composer-tray-details {
-  /* The card adds 2px under its content, so the rows sit the same distance from the header's line and the card's. */
-  padding-block: 6px 4px;
-  /* None of its own: the rows' 8px inset lines their glyphs up under the header's icon. */
-  padding-inline: 0;
+  min-height: 0;
+  padding: 4px 0;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.composer-tray-card-title {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  padding: 2px 8px;
-}
-.composer-tray-card-title > svg {
-  flex: none;
-  width: var(--icon-compact);
-  height: var(--icon-compact);
-  color: var(--text-2);
-}
-/* With a card open, it and the tray read as one panel: only the card's top is rounded. */
-.chat-tray:has(.composer-tray-card[data-open]) {
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
+/* A list of things at work must not move all at once: in a tray each item's running mark is a still dot beside its
+   state word. */
+.composer-tray-details .status-glyph-pulse {
+  animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .composer-tray-card,
@@ -299,7 +259,7 @@
 .message-queue-list {
   display: flex;
   flex-direction: column;
-  max-height: 112px;
+  max-height: 168px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }

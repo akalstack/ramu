@@ -17,6 +17,7 @@ import {
   GitFork,
   Hourglass,
   GitCommitHorizontal,
+  GitPullRequest,
   MessageCircle,
   MessageSquareShare,
   MessageSquareOff,
@@ -43,7 +44,7 @@ import {
   type ReportLive,
   type ReportTone,
 } from '@ramu/shared/chat/threadReport'
-import { lifecycleChip, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
+import { lifecycleChip, pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { holdWaitText, statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import type { TranslationValues } from '@ramu/shared/i18n'
 import { helperModelLabel } from '@ramu/shared/chat/helperPresentation'
@@ -63,6 +64,7 @@ import { formatLocale, t, useLanguage } from '../../../i18n'
 import { useWorkspace } from '../../../workspace/workspace'
 import { useHost } from '../../../workspace/HostProvider'
 import { openChannelPerson } from '../../../connectors/ChannelPeople'
+import { openCreatePullRequest } from '../../../git/CreatePullRequestHost'
 import { useHostWriteAccess } from '../../../composer/useHostWriteAccess'
 import { notifyError } from '../../../chat/Notifications'
 import { errorText } from '../../../lib/errors'
@@ -617,6 +619,7 @@ function ThreadReportRow({
   grouped?: boolean
 }) {
   const ws = useWorkspace()
+  const { viewOnly } = useHostWriteAccess()
   const [open, setOpen] = useState(false)
   const show = reportShow(report, { answered, grouped })
   const local = !report.host && !!report.taskId
@@ -643,6 +646,7 @@ function ThreadReportRow({
     { '0': report.title },
   )
   const ask = reportAsk(report, live)
+  const createRepo = task && !viewOnly && live ? pullRequestRepo(live.lifecycle) : null
   const meta = [report.branch, report.host ? t('on {0}', { '0': report.host }) : ''].filter(Boolean).join(' · ')
   return (
     <TranscriptCard
@@ -738,6 +742,12 @@ function ThreadReportRow({
               data-report-ask={ask}
             >
               {t(REPORT_ASK_LABELS[ask])}
+            </Button>
+          )}
+          {createRepo && (
+            <Button variant="secondary" size="xs" onClick={() => void openCreatePullRequest(report.taskId, createRepo)}>
+              <GitPullRequest data-icon="inline-start" />
+              {t('Create pull request')}
             </Button>
           )}
           {task && <ReviewChangesButton taskId={report.taskId} />}

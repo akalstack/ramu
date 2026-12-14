@@ -19,23 +19,11 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import {
-  CircleAlert,
-  CornerDownRight,
-  ListEnd,
-  ListOrdered,
-  LoaderCircle,
-  MoreHorizontal,
-  Pencil,
-  RotateCcw,
-  Send,
-  Trash2,
-} from '@/icons'
+import { CircleAlert, CornerDownRight, ListEnd, ListOrdered, Pencil, RotateCcw, Send, Trash2 } from '@/icons'
 import type { QueuedMessage } from '@ramu/shared/types'
-import { queuedText } from '@ramu/shared/chat/queueActions'
+import { oneLine, queuedText } from '@ramu/shared/chat/queueActions'
 import { parseTaskMessage } from '@ramu/shared/chat/agentTasks'
-import { Attachments } from '../../../composer/Attachments'
-import { Menu } from '../../../Menu'
+import { AttachmentGlimpse } from '../../../composer/Attachments'
 import { useHost } from '../../../workspace/HostProvider'
 import { useHeldOrder } from '../../../lib/heldOrder'
 import { outbox, type OutboxItem } from '../../../composer/outbox'
@@ -54,16 +42,25 @@ function QueuedRowActions({
   onRemove,
   editDisabled,
   onEdit,
-  onSendNow,
 }: {
-  removeDisabled: boolean
+  removeDisabled?: boolean
   onRemove: () => void
   editDisabled?: boolean
   onEdit: () => void
-  onSendNow?: () => void
 }) {
   return (
     <>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        className={ICON_BUTTON_CLASS}
+        disabled={editDisabled}
+        aria-label={translate('Edit message')}
+        title={translate('Edit message')}
+        onClick={onEdit}
+      >
+        <Pencil size={14} />
+      </Button>
       <Button
         variant="ghost"
         size="icon-xs"
@@ -75,38 +72,6 @@ function QueuedRowActions({
       >
         <Trash2 size={14} />
       </Button>
-      <Menu
-        label={translate('Queued message actions')}
-        icon={<MoreHorizontal size={14} />}
-        className={ICON_BUTTON_CLASS}
-        align="end"
-        items={[
-          ...(onSendNow
-            ? [
-                {
-                  key: 'send-now',
-                  label: (
-                    <>
-                      <Send size={14} /> {translate('Send now')}
-                    </>
-                  ),
-                  ...(editDisabled === undefined ? {} : { disabled: editDisabled }),
-                  onSelect: onSendNow,
-                },
-              ]
-            : []),
-          {
-            key: 'edit',
-            label: (
-              <>
-                <Pencil size={14} /> {translate(' Edit message')}
-              </>
-            ),
-            ...(editDisabled === undefined ? {} : { disabled: editDisabled }),
-            onSelect: onEdit,
-          },
-        ]}
-      />
     </>
   )
 }
@@ -157,21 +122,24 @@ function HostQueuedRow({
   const mode = queuedModeLabel(message, busyAgent)
   const locked = configuring || leaving || !!message.sending
   const relay = parseTaskMessage(message.text)
-  const text = relay
+  const full = relay
     ? `To ${relay.name}: ${relay.body}`
     : message.joins
       ? queuedText(message, translate)
-      : visibleText(message.text) || 'Attachments'
-  // A queued row steers in once the active tools finish; an idle chat sends it straight away, even with the queue
-  // paused.
-  const sendNow = () => onSend(message.id, false)
-  // Waiting for tools to finish is the wrong call when the turn is heading the wrong way: this steers it in at once.
-  const interruptAndSend = () => onSend(message.id, true)
+      : visibleText(message.text) || (message.attachments ?? []).map((file) => file.name).join(', ')
+  // Two ways not to wait for the turn to end: Steer joins it once the active tools finish; Send now waits for nothing.
+  // Where the agent takes input mid-turn it gets the message at once, elsewhere the host stops the turn first.
+  const steer = () => onSend(message.id, false)
+  const sendNow = () => onSend(message.id, true)
+  const unsendable = locked || editing || !!message.held
+  const steerTip = supportsSteering
+    ? translate('Send after active tools finish')
+    : translate("This provider can't steer a running turn")
   const sendTip = !busyAgent
     ? translate('Send now')
-    : !supportsSteering
-      ? translate("This provider can't steer a running turn")
-      : translate('Send after active tools finish')
+    : supportsSteering
+      ? translate('Send it now, without waiting for the running tool')
+      : translate('Stop the turn and send it now')
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: message.id,
     disabled: locked || reorderDisabled || editing,
@@ -200,36 +168,52 @@ function HostQueuedRow({
         />
       )}
       <ListEnd size={15} className="queued-icon flex-none text-muted-foreground" aria-hidden="true" />
-      <span className="queued-text" title={text}>
+      <span className="queued-text" title={full}>
         {editing ? <span className="text-primary">{translate('Open in the message box')} · </span> : null}
-        {text}
-        {message.attachments?.length ? <Attachments files={message.attachments} size="small" /> : null}
+        {oneLine(full)}
       </span>
-      <span className="queued-mode" title={mode.tip}>
-        {mode.label}
-      </span>
-      <div className="inline-flex flex-none" title={sendTip}>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={`${ICON_BUTTON_CLASS} queued-steer gap-[5px] text-muted-foreground disabled:pointer-events-none`}
-          aria-label={busyAgent ? translate('Steer') : translate('Send now')}
-          disabled={locked || editing || !!message.held || (busyAgent && !supportsSteering)}
-          onClick={sendNow}
-        >
-          {busyAgent ? <CornerDownRight size={14} /> : <Send size={14} />}
-        </Button>
+      {message.attachments?.length ? <AttachmentGlimpse files={message.attachments} /> : null}
+      <div className="ml-auto flex flex-none items-center gap-1">
+        {/* A narrow tray drops the usual state and the button words before it cuts the message to nothing. */}
+        <span className="queued-mode @max-[36rem]:hidden" title={mode.tip}>
+          {mode.label}
+        </span>
+        {busyAgent && (
+          <div className="inline-flex flex-none" title={steerTip}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="queued-steer text-muted-foreground disabled:pointer-events-none"
+              disabled={unsendable || !supportsSteering}
+              onClick={steer}
+            >
+              <CornerDownRight size={14} />
+              <span className="@max-[28rem]:sr-only">{translate('Steer')}</span>
+            </Button>
+          </div>
+        )}
+        <div className="inline-flex flex-none" title={sendTip}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground disabled:pointer-events-none"
+            disabled={unsendable}
+            onClick={sendNow}
+          >
+            <Send size={14} />
+            <span className="@max-[28rem]:sr-only">{translate('Send now')}</span>
+          </Button>
+        </div>
+        <QueuedRowActions
+          removeDisabled={locked}
+          editDisabled={locked || editing || !!relay}
+          onRemove={() => {
+            onRemoved()
+            void act(() => invoke('agent.removeQueued', sessionId, message.id))
+          }}
+          onEdit={onEdit}
+        />
       </div>
-      <QueuedRowActions
-        removeDisabled={locked}
-        editDisabled={locked || editing || !!relay}
-        onRemove={() => {
-          onRemoved()
-          void act(() => invoke('agent.removeQueued', sessionId, message.id))
-        }}
-        onEdit={onEdit}
-        {...(busyAgent && supportsSteering ? { onSendNow: interruptAndSend } : {})}
-      />
     </div>
   )
 }
@@ -252,7 +236,7 @@ function OutboxRow({
   onEdit: () => void
 }) {
   const host = useHost().id
-  const text = visibleText(item.text) || translate('Attachments')
+  const full = visibleText(item.text) || item.attachments.map((file) => file.name).join(', ')
   const sending = item.state === 'sending',
     failed = item.state === 'failed'
   const status = sending
@@ -263,22 +247,19 @@ function OutboxRow({
   return (
     <div className={QUEUED_MESSAGE_CLASS} aria-current={editing || undefined}>
       {sending ? (
-        <LoaderCircle
-          size={15}
-          className="queued-icon flex-none text-muted-foreground spin [animation:spin_0.9s_linear_infinite]"
-          aria-hidden="true"
-        />
+        <Send size={15} className="queued-icon flex-none text-(--run)" aria-hidden="true" />
       ) : failed ? (
         <CircleAlert size={15} className="queued-icon flex-none text-bad" aria-hidden="true" />
       ) : (
         <ListEnd size={15} className="queued-icon flex-none text-muted-foreground" aria-hidden="true" />
       )}
-      <span className="queued-text" title={`${text}\n\n${status}`}>
+      <span className="queued-text" title={`${full}\n\n${status}`}>
         {editing ? <span className="text-primary">{translate('Open in the message box')} · </span> : null}
-        {text}
-        {item.attachments.length ? <Attachments files={item.attachments} size="small" /> : null}
-        <span className="sr-only">{status}</span>
+        {oneLine(full)}
+        {!sending && <span className="sr-only">{status}</span>}
       </span>
+      {item.attachments.length ? <AttachmentGlimpse files={item.attachments} /> : null}
+      {sending && <span className="queued-mode">{status}</span>}
       {failed && (
         <div className="inline-flex flex-none" title={hostOffline ? status : translate('Retry')}>
           <Button
@@ -380,8 +361,7 @@ export function QueuedMessages({
       className="message-queue"
       aria-label={translate('Queued messages')}
       defaultOpen
-      title={translate('Queued messages')}
-      chip={translate('Queued')}
+      title={translate('Queued')}
       count={queued.length + pending.length}
       icon={<ListOrdered />}
       actions={
@@ -403,7 +383,7 @@ export function QueuedMessages({
         )
       }
     >
-      <div className="message-queue-list">
+      <div className="message-queue-list @container">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={reorder}>
           <SortableContext items={ids} strategy={verticalListSortingStrategy}>
             {queued.map((message) => (

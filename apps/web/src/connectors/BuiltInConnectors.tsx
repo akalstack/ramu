@@ -10,7 +10,7 @@ import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
-import { useAppSettings } from '../settings/AppSettings'
+import { useHostLogins } from './hostLogins'
 import { AccountSignIn, ConnectorCredential, startAccountSignIn } from './ConnectorCredentials'
 import {
   CatalogDetail,
@@ -22,7 +22,6 @@ import {
   ToolSettingsHeader,
 } from './parts'
 import { openToolSettings } from './openToolSettings'
-import { mcpLogins } from './toolSync'
 import { TrustBadge } from '../plugins/TrustBadge'
 
 const words = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -52,9 +51,9 @@ export function BuiltInConnectors({
   onTaken: () => void
 }) {
   useLanguage()
-  const { invoke } = useHost()
+  const { invoke, isLocal } = useHost()
   const { on } = useHostRuntime()
-  const { preferences } = useAppSettings()
+  const loginsFor = useHostLogins()
   const [installed, setInstalled] = useState<InstalledConnector[] | null>(null)
   const [listings, setListings] = useState<ConnectorListing[] | null>(null)
   const [query, setQuery] = useState('')
@@ -105,7 +104,7 @@ export function BuiltInConnectors({
       if (!part.connectionId || (only ? part.server !== only : !part.on)) continue
       const entry = status.connections.find((item) => item.connection.id === part.connectionId)
       if (!entry || entry.granted?.length) continue
-      const logins = mcpLogins(preferences, entry.connection)
+      const logins = await loginsFor(entry.connection)
       if (logins.length) await invoke('mcpConnectors.turnOn', part.connectionId, logins)
     }
     load()
@@ -125,7 +124,8 @@ export function BuiltInConnectors({
     const server = connector.mcpConnections[0]
     if (account?.connectionId) {
       setOpenId(connector.id)
-      void startAccountSignIn(invoke, account.connectionId).catch((reason) => setError(errorText(reason)))
+      // Elsewhere the card's own Sign in starts it, with the field its last page is pasted into.
+      if (isLocal) void startAccountSignIn(invoke, account.connectionId).catch((reason) => setError(errorText(reason)))
     } else if (server) openToolSettings('mcp', server.id)
   }
   // A connector being signed in to: once its key is saved, its next step follows.

@@ -1,5 +1,9 @@
-import { useEffect, useState } from 'react'
-import { CreatePullRequestDialog } from '../sidebar/scm/CreatePullRequestDialog'
+import { lazy, Suspense, useEffect, useState } from 'react'
+
+// Loaded when first asked for: what only opens it (a thread's header, its cards) stays clear of the dialog's editors.
+const CreatePullRequestDialog = lazy(() =>
+  import('../sidebar/scm/CreatePullRequestDialog').then((module) => ({ default: module.CreatePullRequestDialog })),
+)
 
 type Request = { taskId: string; repoId: string; resolve: (created: boolean) => void }
 let active: Request | null = null
@@ -26,14 +30,16 @@ export function CreatePullRequestHost() {
   }, [])
   if (!request) return null
   return (
-    <CreatePullRequestDialog
-      taskId={request.taskId}
-      repoId={request.repoId}
-      onDone={(created) => {
-        active?.resolve(created)
-        active = null
-        setRequest(null)
-      }}
-    />
+    <Suspense fallback={null}>
+      <CreatePullRequestDialog
+        taskId={request.taskId}
+        repoId={request.repoId}
+        onDone={(created) => {
+          active?.resolve(created)
+          active = null
+          setRequest(null)
+        }}
+      />
+    </Suspense>
   )
 }

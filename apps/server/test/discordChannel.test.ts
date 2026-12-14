@@ -12,7 +12,12 @@ function fakeRest(answers: Record<string, unknown> = {}) {
     calls.push({
       method,
       path,
-      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      body:
+        init?.body instanceof FormData
+          ? Object.fromEntries(init.body)
+          : init?.body
+            ? JSON.parse(String(init.body))
+            : undefined,
       auth: new Headers(init?.headers).get('authorization'),
     })
     const answer = answers[`${method} ${path}`]
@@ -228,5 +233,18 @@ describe('Discord channel', () => {
     expect(flags()).toEqual([4096, 4096])
     await transport.send('300', long)
     expect(flags()).toEqual([0, 0])
+  })
+
+  it('uploads a picture to the conversation without pinging anyone', async () => {
+    const { calls, request } = fakeRest()
+    await new DiscordTransport('t', request).sendImage(
+      '300',
+      { name: 'shot.png', mime: 'image/png', data: Buffer.from('png') },
+      { caption: 'After' },
+    )
+    expect(calls).toMatchObject([{ method: 'POST', path: '/channels/300/messages' }])
+    const body = calls[0]!.body as Record<string, unknown>
+    expect(JSON.parse(body.payload_json as string)).toEqual({ content: 'After', allowed_mentions: { parse: [] } })
+    expect((body['files[0]'] as File).name).toBe('shot.png')
   })
 })

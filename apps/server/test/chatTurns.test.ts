@@ -6,6 +6,7 @@ import { DEFAULT_AGENT_SETTINGS, DEFAULT_APP_PREFERENCES, type AgentEvent } from
 import { IN_APP_CHAT_ID } from '@ramu/shared/chat/conversations'
 import { AgentService } from '../src/agent'
 import type { AgentRunnerFactory } from '../src/agent/agentRunner'
+import { ChatBridge } from '../src/connectors/channels/chatBridge'
 import { openDb, type Db } from '../src/db'
 import { fakeQuery } from '../src/providers/fakeAgent'
 import { markConversationThread } from '../src/workspace/channelThreads'
@@ -134,6 +135,43 @@ describe('chat turns', () => {
     await svc.send(chat.id, 'four')
     await until(() => results(svc, chat.id).length === 4)
     expect(prompts[3]).not.toContain('<ramu-session-guidance>')
+    svc.stopAll()
+  })
+
+  it('reads a conversation thread’s finished turns, whatever woke them, for its chat app', async () => {
+    const svc = service()
+    const unused = null as never
+    const bridge = new ChatBridge(db, unused, svc, unused, unused, unused, unused)
+    // A chat in the app has no app to send to.
+    expect(bridge.conversationThreads()).toEqual([])
+    markConversationThread(
+      db,
+      't',
+      { id: 'wa', name: 'WhatsApp' },
+      { channelId: 'wa', conversationId: '628', thread: '' },
+      true,
+    )
+    const origin = { kind: 'channel-message' as const, channel: 'WhatsApp', sender: 'Ana', detail: 'hello' }
+    const chat = svc.start('t', { cwd, additionalDirs: [], covers: [cwd] }, 'hello', settings, undefined, origin)
+    await until(() => results(svc, chat.id).length === 1)
+    const [thread] = bridge.conversationThreads()
+    expect(thread).toMatchObject({ taskId: 't', sessionId: chat.id, waiting: false })
+    expect(bridge.turns(chat.id, 0)).toMatchObject([
+      { reply: 'hello', failed: false, quiet: false, messages: [{ from: 'channel-message', details: ['hello'] }] },
+    ])
+
+    const report = { kind: 'thread-report' as const, taskId: 't', title: 'T', outcome: 'completed' as const }
+    await svc.submit(chat.id, 'The tests pass.', 'queue', [], undefined, false, report)
+    await until(() => results(svc, chat.id).length === 2)
+    await svc.send(chat.id, '(quiet)')
+    await until(() => results(svc, chat.id).length === 3)
+    const [first] = bridge.turns(chat.id, 0)
+    const woken = bridge.turns(chat.id, first!.seq)
+    expect(woken).toMatchObject([
+      { reply: 'The tests pass.', quiet: false, messages: [{ from: 'thread-report', details: [] }] },
+      { reply: null, quiet: true },
+    ])
+    expect(bridge.conversationThreads()[0]!.revision).toBeGreaterThanOrEqual(woken.at(-1)!.seq)
     svc.stopAll()
   })
 })

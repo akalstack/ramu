@@ -258,9 +258,10 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
     'mcpConnectors.splitForIdentity': {
       args: z.tuple([id, id]),
       run: (connectionId: string, identityId: string) => {
+        const manager = admin()
         if (!ctx.identities?.settings().identities.some((identity) => identity.id === identityId))
           throw new Error('That identity is not on this host.')
-        return admin().splitFor(connectionId, identityId)
+        return manager.splitFor(connectionId, identityId)
       },
     },
     'mcpConnectors.remove': {

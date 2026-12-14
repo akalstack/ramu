@@ -672,7 +672,7 @@ export function WorkThreads() {
           large
           scrollEdge
           collapsed={edge.scrolled}
-          title={say('Threads')}
+          title={say('Work')}
           // Search and New thread sit on the right, so the list starts under the title. Android starts a thread from
           // the floating button, as Material apps do.
           right={
@@ -719,7 +719,7 @@ export function WorkThreads() {
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={pullToRefresh} tintColor={c.text2} />}
         ListHeaderComponent={
           <>
-            <LargeTitle>{say('Threads')}</LargeTitle>
+            <LargeTitle>{say('Work')}</LargeTitle>
             <WorkPinned />
             {!merged && pc?.status === 'online' ? <FirstRunCard computerId={pc.id} /> : null}
             {!merged && pc?.status === 'online' && pc.busy ? (

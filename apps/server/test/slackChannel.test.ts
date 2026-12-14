@@ -269,4 +269,26 @@ describe('Slack channel', () => {
     await transport.send('D9', 'Done.')
     expect(calls[0]!.params).toEqual(calls[1]!.params)
   })
+
+  it('uploads a picture and shares it in the thread', async () => {
+    const { calls, request } = fakeApi({
+      'files.getUploadURLExternal': { ok: true, upload_url: 'https://files.slack.test/up', file_id: 'F1' },
+    })
+    await new SlackTransport('xoxb-bot', 'xapp-app', request).sendImage(
+      'C1',
+      { name: 'shot.png', mime: 'image/png', data: Buffer.from('png') },
+      { caption: 'After', thread: '1.5' },
+    )
+    expect(calls.map((call) => call.method)).toEqual([
+      'files.getUploadURLExternal',
+      'https://files.slack.test/up',
+      'files.completeUploadExternal',
+    ])
+    expect(calls[1]!.auth).toBeNull()
+    expect(calls[2]!.params).toEqual({
+      files: '[{"id":"F1","title":"After"}]',
+      channel_id: 'C1',
+      thread_ts: '1.5',
+    })
+  })
 })

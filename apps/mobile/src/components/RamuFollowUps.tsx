@@ -1,23 +1,23 @@
 import { useState } from 'react'
 import { Alert, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { followUpSheet, followUpThreadState } from '@ramu/shared/chat/followUps'
+import { FOLLOW_UP_STATE_WORDS, followUpSheet, followUpThreadState } from '@ramu/shared/chat/followUps'
 import { Check, ChevronDown, ChevronRight, CircleCheck, Clock, Hourglass, X } from '../icons'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { font, space, useTheme } from '../theme'
 import { ActivityPill } from './ActivityPill'
-import { Spinner } from './Spinner'
-import { Card, Chip, Divider, IconButton, Row, Sheet, T, tap } from './ui'
+import { StatusGlyph } from './StatusGlyph'
+import { Card, Divider, IconButton, Row, Sheet, T, tap } from './ui'
 import { ActivityItem, ACTIVITY_ITEM_DIVIDER } from './ActivitySheets'
 
 /**
  * What a thread that started threads waits on: notes it gets back once the threads it named have all sent their final
  * report, as the desktop shows them in its tray. One quiet pill in the thread's activity row opens them in a sheet:
- * one compact row per follow-up, in the order it will fire, by its short label with a chip per thread it waits on (a
- * spinner at work, a clock waiting its turn, a check reported) and a quiet cancel that asks first, then the ones that
- * fired lately in a collapsed Done group. About six fit on a phone screen.
+ * each follow-up, in the order it will fire, by its short label (a tap shows the whole note) with a line per thread it
+ * waits on across the sheet's width, saying where that thread stands, and a quiet cancel that asks first, then the ones
+ * that fired lately in a collapsed Done group.
  */
 export function RamuFollowUps({ computerId, taskId }: { computerId: string; taskId: string | undefined }) {
   const say = useSay()
@@ -26,6 +26,7 @@ export function RamuFollowUps({ computerId, taskId }: { computerId: string; task
   const { c } = useTheme()
   const [open, setOpen] = useState(false)
   const [showDone, setShowDone] = useState(false)
+  const [noteOf, setNoteOf] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState<string | null>(null)
   const chats = store.chats.filter((chat) => chat.computerId === computerId)
   const chat = chats.find((candidate) => candidate.taskId === taskId)
@@ -68,9 +69,27 @@ export function RamuFollowUps({ computerId, taskId }: { computerId: string; task
                   {index ? <Divider inset={space.m} /> : null}
                   <View style={{ paddingVertical: space.s, paddingLeft: space.m, gap: space.xs }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-                      <T size={font.body} weight="500" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
-                        {followUp.label}
-                      </T>
+                      <Row
+                        accessibilityRole="button"
+                        accessibilityLabel={`${followUp.label}, ${say(noteOf === followUp.id ? 'Hide note' : 'Show note')}`}
+                        accessibilityState={{ expanded: noteOf === followUp.id }}
+                        onPress={() => {
+                          tap()
+                          setNoteOf((shown) => (shown === followUp.id ? null : followUp.id))
+                        }}
+                        style={{ flex: 1, minWidth: 0, gap: space.xs, paddingHorizontal: 0, minHeight: 28 }}
+                      >
+                        <T size={font.body} weight="500" style={{ flexShrink: 1 }}>
+                          {followUp.label}
+                        </T>
+                        <View style={{ flexShrink: 0 }}>
+                          {noteOf === followUp.id ? (
+                            <ChevronDown size={14} color={c.text2} />
+                          ) : (
+                            <ChevronRight size={14} color={c.text2} />
+                          )}
+                        </View>
+                      </Row>
                       <IconButton
                         icon={X}
                         label={say('Cancel follow-up')}
@@ -80,34 +99,38 @@ export function RamuFollowUps({ computerId, taskId }: { computerId: string; task
                         onPress={() => confirmCancel(followUp.id, followUp.label)}
                       />
                     </View>
-                    <View
-                      accessibilityLabel={say('Waits on')}
-                      style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, paddingRight: space.m }}
-                    >
+                    {noteOf === followUp.id ? (
+                      <T size={font.caption} tone="text2" style={{ paddingRight: space.m }}>
+                        {followUp.note}
+                      </T>
+                    ) : null}
+                    <View accessibilityLabel={say('Waits on')} style={{ paddingRight: space.m }}>
                       {followUp.threads.map((thread) => {
                         const name = titleOf(thread.id)
                         const state = followUpThreadState(thread, threadOf(thread.id))
-                        const words = say(
-                          state === 'reported' ? 'Reported' : state === 'working' ? 'Working' : 'Waiting',
-                        )
+                        const words = say(FOLLOW_UP_STATE_WORDS[state])
                         return (
-                          <Chip
+                          <Row
                             key={thread.id}
-                            small
-                            label={name}
-                            maxLabelWidth={160}
+                            accessibilityRole="button"
                             accessibilityLabel={`${name}, ${words}`}
-                            lead={
-                              state === 'reported' ? (
-                                <Check size={12} color={c.ok} strokeWidth={2.2} />
-                              ) : state === 'working' ? (
-                                <Spinner size={12} color={c.text2} />
-                              ) : (
-                                <Clock size={12} color={c.text2} />
-                              )
-                            }
                             onPress={() => openThread(thread.id)}
-                          />
+                            style={{ gap: space.s, paddingHorizontal: 0, minHeight: 36 }}
+                          >
+                            {state === 'reported' ? (
+                              <Check size={14} color={c.ok} strokeWidth={2.2} />
+                            ) : state === 'working' ? (
+                              <StatusGlyph status="running" size={14} still label={null} />
+                            ) : (
+                              <Clock size={14} color={c.text2} />
+                            )}
+                            <T size={font.caption} numberOfLines={2} style={{ flex: 1, minWidth: 0 }}>
+                              {name}
+                            </T>
+                            <T size={font.caption} tone={state === 'working' ? 'accent' : 'text2'}>
+                              {words}
+                            </T>
+                          </Row>
                         )
                       })}
                     </View>

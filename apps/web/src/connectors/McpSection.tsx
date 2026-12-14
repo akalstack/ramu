@@ -26,7 +26,8 @@ import { Dialog } from '../Menu'
 import { ramu } from '../ipc'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
-import { useAppSettings } from '../settings/AppSettings'
+import { useHostLogins, useHostPreferences } from './hostLogins'
+import { finishSignInFrom, PasteSignInAddress } from './PasteSignInAddress'
 import { ConnectionEditor, McpSettings, type Definition } from '../settings/McpSettings'
 import { errorText } from '../lib/errors'
 import { openToolSettings } from './openToolSettings'
@@ -78,10 +79,9 @@ export function McpSection({
   onTaken: () => void
 }) {
   useLanguage()
-  const { invoke } = useHost()
+  const { invoke, isLocal } = useHost()
   const { on } = useHostRuntime()
   const ws = useWorkspace()
-  const { preferences } = useAppSettings()
   const [status, setStatus] = useState<(McpConnectorManagement & { canAdminister: boolean }) | null>(null)
   const [projects, setProjects] = useState<Project[]>([])
   const [query, setQuery] = useState('')
@@ -109,11 +109,8 @@ export function McpSection({
   const load = useCallback(() => {
     void invoke('mcpConnectors.status').then(setStatus, (reason) => setError({ id: 'page', text: errorText(reason) }))
   }, [invoke])
-  /** Every signed-in login of each agent the server is offered to. */
-  const loginsFor = useCallback(
-    (connection: McpConnectorConnection) => mcpLogins(preferences, connection),
-    [preferences],
-  )
+  const loginsFor = useHostLogins()
+  const preferences = useHostPreferences()
   useEffect(() => {
     load()
     void invoke('projects.list').then(setProjects, () => {})
@@ -132,7 +129,7 @@ export function McpSection({
             entry.status !== 'insufficient-permission' &&
             !entry.granted?.length
           ) {
-            const logins = loginsFor(entry.connection)
+            const logins = await loginsFor(entry.connection)
             if (logins.length) await invoke('mcpConnectors.turnOn', entry.connection.id, logins).catch(() => {})
           }
           load()
@@ -156,7 +153,7 @@ export function McpSection({
   }
   // A server copied from another host turns on with that host's tools on: the host kept its choices.
   const turnOn = (connection: McpConnectorConnection, choices?: Record<string, McpConnectorToolChoice>) =>
-    act(connection.id, () => invoke('mcpConnectors.turnOn', connection.id, loginsFor(connection), choices))
+    act(connection.id, async () => invoke('mcpConnectors.turnOn', connection.id, await loginsFor(connection), choices))
   const signIn = (connection: McpConnectorConnection) =>
     act(connection.id, async () => {
       const started = await invoke('mcpConnectors.signIn', connection.id)
@@ -165,7 +162,7 @@ export function McpSection({
         setSigningIn(connection.id)
         await ramu.invoke('app.openExternal', started.url)
       } else {
-        const logins = loginsFor(connection)
+        const logins = await loginsFor(connection)
         if (logins.length) await invoke('mcpConnectors.turnOn', connection.id, logins).catch(() => {})
       }
     })
@@ -175,7 +172,7 @@ export function McpSection({
       setEditing(null)
       setAdding(null)
       // A server is useful only once it is on; a sign-in it needs is asked for next.
-      await invoke('mcpConnectors.turnOn', saved.id, loginsFor(saved)).catch(() => {})
+      await invoke('mcpConnectors.turnOn', saved.id, await loginsFor(saved)).catch(() => {})
       setOpenId(saved.id)
     })
   /**
@@ -190,7 +187,7 @@ export function McpSection({
         setEditing(added.connection)
         return
       }
-      const logins = loginsFor(added.connection)
+      const logins = await loginsFor(added.connection)
       if (logins.length) await invoke('mcpConnectors.turnOn', added.connection.id, logins).catch(() => {})
       setOpenId(added.connection.id)
     })
@@ -372,10 +369,15 @@ export function McpSection({
             busy={busy}
             error={error?.id === open.connection.id ? error.text : null}
             canAdminister={canAdminister}
-            logins={loginsFor(open.connection)}
+            logins={mcpLogins(preferences, open.connection)}
             onClose={() => setOpenId(null)}
             onEdit={() => setEditing(open.connection)}
             onSignIn={() => void signIn(open.connection)}
+            onPasteAddress={
+              !isLocal && signingIn === open.connection.id
+                ? (address) => void act(open.connection.id, () => finishSignInFrom(invoke, open.connection.id, address))
+                : undefined
+            }
             onApply={(choices) => void turnOn(open.connection, choices)}
             onEnabled={(enabled) => {
               const { id: _id, hostId: _host, revision: _revision, ...definition } = open.connection
@@ -398,7 +400,7 @@ export function McpSection({
                   open.connection.id,
                 )
                 // An agent just added gets the tools the others have; its own login is asked for next if it needs one.
-                const logins = loginsFor(saved)
+                const logins = await loginsFor(saved)
                 if (open.granted?.length && logins.length)
                   await invoke('mcpConnectors.turnOn', saved.id, logins).catch(() => {})
               })
@@ -608,6 +610,7 @@ function ServerDetail({
   onClose,
   onEdit,
   onSignIn,
+  onPasteAddress,
   onApply,
   onEnabled,
   onUse,
@@ -624,6 +627,8 @@ function ServerDetail({
   onClose: () => void
   onEdit: () => void
   onSignIn: () => void
+  /** Set while this server's sign-in is open here but returns to another computer. */
+  onPasteAddress?: (address: string) => void
   onApply: (choices: Record<string, McpConnectorToolChoice>) => void
   onEnabled: (enabled: boolean) => void
   onUse: (use: UseChoice) => void
@@ -784,6 +789,7 @@ function ServerDetail({
           />
         )}
       </div>
+      {onPasteAddress && <PasteSignInAddress onSubmit={onPasteAddress} />}
       {connection.transport.type === 'http' &&
         (entry.status === 'sign-in-required' || entry.status === 'insufficient-permission') && (
           <div className="flex items-center justify-between gap-3 rounded-(--radius-row) px-2.5 py-2 text-caption shadow-[inset_0_0_0_1px_var(--line)]">

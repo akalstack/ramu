@@ -107,11 +107,14 @@ function HelperRow({
   threadProvider,
   online,
   onOpen,
+  still,
 }: {
   helper: AgentTask & { agentId: string }
   threadProvider: AgentProvider
   online: boolean
   onOpen: () => void
+  /** In a list of many: nothing moves, and a working agent says so in words. */
+  still?: boolean
 }) {
   const { c } = useTheme()
   const say = useSay()
@@ -167,7 +170,7 @@ function HelperRow({
               backgroundColor: c.surface,
             }}
           >
-            <StatusGlyph status={helperGlyph(helper, helper.status, !online)} size={9} label={null} />
+            <StatusGlyph status={helperGlyph(helper, helper.status, !online)} size={9} still={still} label={null} />
           </View>
         </View>
         <T size={font.cardTitle} weight="500" numberOfLines={1} style={{ flex: 1 }}>
@@ -181,7 +184,14 @@ function HelperRow({
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingLeft: 16 + space.s }}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          {working && !waiting && doing ? (
+          {working && !waiting && still ? (
+            <T size={font.caption} tone="text2" numberOfLines={1}>
+              <T size={font.caption} tone="accent">
+                {say(helperStatusLabel(helper))}
+              </T>
+              {doing ? ` · ${doing}` : ''}
+            </T>
+          ) : working && !waiting && doing ? (
             <ActivityText active size={font.caption}>
               {doing}
             </ActivityText>
@@ -346,6 +356,7 @@ export function HelperRoster({ agents, chat }: { agents: Helper[]; chat: Chat })
             helper={task}
             online={online}
             onOpen={() => openHelper(task.agentId)}
+            still
           />
         </View>
         {helperActions(task, online).canStop && !viewOnly ? (

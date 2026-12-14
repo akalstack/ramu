@@ -157,6 +157,7 @@ import {
 } from './transcript'
 import type { Language } from './settingsModel'
 import { replyPreview } from '@ramu/shared/chat/replyPreview'
+import { readRequestRows } from './requestRows'
 import { mergeTranscript, transcriptRows, updateThreadMetadata, readTranscriptBundle } from './transcriptChanges'
 import { buildTranscript, threadFacts, withItems, type TranscriptBuild } from './transcriptBuild'
 import { STANDALONE, type Chat, type Computer, type MobileProject } from './types'
@@ -303,6 +304,11 @@ export interface Store extends State {
   caughtUp(computerId: string, sessionId: string): Promise<string | null>
   /** Reads an open thread again after its opening read failed; resolves as `caughtUp` does. */
   rereadThread(computerId: string, sessionId: string): Promise<string | null>
+  /**
+   * Reads the thread's transcript until what waits on the person is in `chat.items`. Resolves false when the thread
+   * has no such request, and rejects when the host could not be read.
+   */
+  loadRequests(chatId: string): Promise<boolean>
   /** `full` re-reads every transcript (after a reconnect); otherwise chats already streaming keep their live transcript. */
   refresh(computerId: string, depth?: RefreshDepth): Promise<void>
   /** Finished threads on each host older than every one held, read a page at a time with `loadOlderDone`. */
@@ -1276,6 +1282,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (result.reset) return refresh(id, new Set([taskId]))
     changeCursors.current.set(key, result.cursor)
     for (const row of result.events) applyEvent(id, { sessionId, seq: row.seq, event: row.event })
+  }
+  const readRequests = async (chatId: string): Promise<boolean> => {
+    const chat = ref.current.chats.find((c) => c.id === chatId)
+    if (!chat?.sessionId) return false
+    const { computerId: id, sessionId } = chat
+    const key = scoped(id, sessionId)
+    const read = await readRequestRows({
+      held: eventRows.current.get(key),
+      cursor: changeCursors.current.get(key),
+      waiting: chat.inputSummary,
+      onScreen: shownSessions.current.has(key),
+      tail: () => invoke(id, 'agent.tail', sessionId, 'later'),
+      changes: (from, lastSeq, after) => invoke(id, 'agent.changes', sessionId, from, lastSeq, true, after, 'later'),
+    })
+    eventRows.current.set(key, read.apply(eventRows.current.get(key)))
+    if (read.cursor !== undefined) changeCursors.current.set(key, read.cursor)
+    // Rows were put in from outside the live stream, so the next build starts over.
+    builds.current.delete(key)
+    written.current.delete(key)
+    rebuild(id, sessionId)
+    return read.found
   }
   /** Only these come from a pick; a full settings object here once carried the old model back in. */
   const pickedOptions = (extra?: ModelChange['settings']) =>
@@ -2269,8 +2296,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // Screens key effects on these (a card's read, a poll, a subscription). Rebuilt with every store change, which while
   // a thread streams is several times a second, they made those effects fetch and re-subscribe each time, and the phone
   // ran warm. They keep one identity and always call the current function.
-  const latestCalls = useRef({ invoke, refresh })
-  latestCalls.current = { invoke, refresh }
+  const latestCalls = useRef({ invoke, refresh, readRequests })
+  latestCalls.current = { invoke, refresh, readRequests }
   const stableCalls = useRef({
     invoke: ((...args: unknown[]) =>
       (latestCalls.current.invoke as (...a: unknown[]) => unknown)(...args)) as typeof invoke,
@@ -2621,6 +2648,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     changeChat: (id, patch, call, key) => changeRow(pending, id, patch, call, key),
     caughtUp: (id, sessionId) => catchUps.current.get(scoped(id, sessionId)) ?? Promise.resolve(null),
     rereadThread: (id, sessionId) => readOpened(id, sessionId) ?? Promise.resolve(null),
+    loadRequests: (chatId) => latestCalls.current.readRequests(chatId),
     subscribe: stableCalls.subscribe,
     isOnline: (id) => ref.current.computers.find((c) => c.id === id)?.status === 'online',
     eventsOf: (computerId, sessionId) =>

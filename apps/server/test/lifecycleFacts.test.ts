@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { AgentEvent, AgentSessionInfo, RepositoryBinding, Task } from '@ramu/shared/types'
+import type { AgentEvent, AgentSessionInfo, ForgeStatus, RepositoryBinding, Task } from '@ramu/shared/types'
 import { LifecycleFactsService } from '../src/background/lifecycleFacts'
 
 const git = (cwd: string, ...args: string[]) =>
@@ -31,10 +31,20 @@ const run = (id: string, command: string, isError = false): AgentEvent[] => [
   { kind: 'tool-result', toolUseId: id, isError, summary: 'Tests 3 passed' } as AgentEvent,
 ]
 
-function service(cwd: string, events: AgentEvent[], baseRef?: string) {
+const NO_PULL_REQUEST: ForgeStatus = { availability: 'ready', pullRequest: null }
+
+function service(
+  cwd: string,
+  events: AgentEvent[],
+  baseRef?: string,
+  forge: () => ForgeStatus = () => NO_PULL_REQUEST,
+) {
   const session = { id: 's1', taskId: 't1', state: 'idle', parentId: null } as unknown as AgentSessionInfo
   return new LifecycleFactsService({
-    workspace: { listBindings: () => [{ cwd, taskBranch: 'ramu/fix', baseRef } as RepositoryBinding] },
+    workspace: {
+      listBindings: () => [{ cwd, taskBranch: 'ramu/fix', baseRef, repoId: 'r1' } as RepositoryBinding],
+    },
+    pullRequest: async () => forge(),
     agents: {
       list: () => [session],
       checkTrail: () => events,
@@ -64,17 +74,42 @@ describe('LifecycleFactsService', () => {
     writeFileSync(join(cwd, 'b.txt'), 'b\n')
     git(cwd, 'add', '.')
     git(cwd, 'commit', '-qm', 'fix')
-    expect(await facts.observe({ id: 't1' }, session)).toEqual({})
+    expect(await facts.observe({ id: 't1' }, session)).toEqual({ ahead: { repoId: 'r1', commits: 1 } })
     // Pushing the thread's own branch is not delivering it.
     git(cwd, 'push', '-q', 'origin', 'HEAD:ramu/fix')
     git(cwd, 'fetch', '-q', 'origin')
-    expect(await facts.observe({ id: 't1' }, session)).toEqual({})
+    expect(await facts.observe({ id: 't1' }, session)).toEqual({ ahead: { repoId: 'r1', commits: 1 } })
     git(cwd, 'push', '-q', 'origin', 'HEAD:main')
     git(cwd, 'fetch', '-q', 'origin')
     const head = git(cwd, 'rev-parse', 'HEAD').trim()
     expect(await facts.observe({ id: 't1' }, session)).toEqual({
       delivered: { via: 'pushed', commit: head.slice(0, 12), branch: 'main' },
     })
+  })
+
+  it('offers a pull request only where the service can open one and none covers the commits', async () => {
+    const { cwd } = worktree()
+    writeFileSync(join(cwd, 'b.txt'), 'b\n')
+    git(cwd, 'add', '.')
+    git(cwd, 'commit', '-qm', 'fix')
+    const head = git(cwd, 'rev-parse', 'HEAD').trim()
+    const session = [{ id: 's1', parentId: null } as unknown as AgentSessionInfo]
+    const pullRequest = { url: 'https://example.test/pr/4', number: 4 }
+    const observe = (forge: unknown) =>
+      service(cwd, [], 'main', () => forge as ForgeStatus).observe({ id: 't1' }, session)
+
+    expect(await observe({ availability: 'no-remote', pullRequest: null })).toEqual({})
+    expect(await observe({ availability: 'signed-out', pullRequest: null })).toEqual({})
+    expect(await observe({ availability: 'ready', pullRequest: { ...pullRequest, state: 'open' } })).toEqual({
+      delivered: { via: 'pull-request', ...pullRequest },
+    })
+    // A squash merge leaves the commit off the base, but the pull request already took it.
+    expect(
+      await observe({ availability: 'ready', pullRequest: { ...pullRequest, state: 'merged', headCommit: head } }),
+    ).toEqual({})
+    expect(
+      await observe({ availability: 'ready', pullRequest: { ...pullRequest, state: 'merged', headCommit: 'older' } }),
+    ).toEqual({ ahead: { repoId: 'r1', commits: 1, afterMerged: 4 } })
   })
 
   it('never lists a thread at rest again with the checks verdict of the turn before', async () => {

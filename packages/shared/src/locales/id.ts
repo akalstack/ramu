@@ -2364,6 +2364,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   Queue: 'Antrekan',
   Steer: 'Arahkan',
   'Send now': 'Kirim sekarang',
+  'Send it now, without waiting for the running tool': 'Kirim sekarang, tanpa menunggu alat yang berjalan',
+  'Stop the turn and send it now': 'Hentikan giliran lalu kirim sekarang',
   'Stop turn and send now': 'Hentikan giliran dan kirim sekarang',
   'Queued messages': 'Pesan dalam antrean',
   'Queued message actions': 'Aksi pesan dalam antrean',
@@ -4733,6 +4735,9 @@ export const indonesian: Readonly<Record<string, string>> = {
     '{0} pesan sudah menunggu. Hapus satu atau tunggu {1} tersambung lagi.',
 
   'Create pull request': 'Buat pull request',
+  '{0} commit': '{0} commit',
+  '{0} commits': '{0} commit',
+  'Ready for a pull request': 'Siap untuk pull request',
   'Open on GitHub': 'Buka di GitHub',
   Closed: 'Ditutup',
   Merged: 'Di-merge',
@@ -7400,6 +7405,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'One project': 'Satu proyek',
   'Paste {label}. It stays in this computer’s credential store.':
     'Tempel {label}. Disimpan di penyimpanan kredensial komputer ini.',
+  'Paste {label}. It stays in that computer’s credential store.':
+    'Tempel {label}. Disimpan di penyimpanan kredensial komputer itu.',
+  'This sign-in can only return to the computer it is saved on. Open Customize on that computer to sign in.':
+    'Login ini hanya bisa kembali ke komputer tempatnya disimpan. Buka Kustomisasi di komputer itu untuk login.',
   'Plugin source': 'Sumber konektor',
   'Plugins listed in the indexes below. Each one shows what it adds before anything is installed.':
     'Konektor yang terdaftar di indeks di bawah. Masing-masing menunjukkan apa yang ditambahkannya sebelum dipasang.',
@@ -8263,7 +8272,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Files in {0}': 'File di {0}',
   'Play {0}': 'Putar {0}',
   'The question is still loading.': 'Pertanyaannya masih dimuat.',
-  'Open thread to answer': 'Buka thread untuk menjawab',
+  'Couldn’t load the question.': 'Pertanyaannya tidak bisa dimuat.',
   'Could not play this video': 'Video ini tidak dapat diputar',
   'This agent does not support direct messages.': 'Agent ini tidak mendukung pesan langsung.',
   'Open main thread': 'Buka thread utama',
@@ -9717,8 +9726,9 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Tulis kepada saya seperti di Ramu. Perintah:\n/clear — mulai ulang percakapan ini; yang sebelumnya disimpan di Ramu pada Diarsipkan\nberhenti — hentikan yang sedang berjalan di sini\n/help — daftar ini',
   'A reaction does not answer this one. Reply in words, or decide in the app.':
     'Reaksi tidak menjawab yang ini. Balas dengan kata-kata, atau putuskan di aplikasi.',
-  '“{0}” is done.': '“{0}” selesai.',
-  '“{0}” did not finish.': '“{0}” tidak selesai.',
+  'A reply did not reach {0}': 'Balasan tidak sampai ke {0}',
+  '{0} Open this thread to read it.': '{0} Buka thread ini untuk membacanya.',
+  'Open Ramu to see the image.': 'Buka Ramu untuk melihat gambarnya.',
   'Two parts conflict in {0}': 'Dua bagian bentrok di {0}',
   'Rebase on the other': 'Rebase ke yang lain',
   'Keep both as separate pull requests': 'Simpan keduanya sebagai pull request terpisah',
@@ -10003,6 +10013,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'a thread': 'sebuah thread',
   'Follow-ups': 'Tindak lanjut',
   'Cancel follow-up': 'Batalkan tindak lanjut',
+  'Hide note': 'Sembunyikan catatan',
+  'Show note': 'Tampilkan catatan',
   'Follow-up due: {0}': 'Saatnya tindak lanjut: {0}',
   '1 follow-up': '1 tindak lanjut',
   '{0} follow-ups': '{0} tindak lanjut',
@@ -10243,6 +10255,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open the conversation': 'Buka percakapan',
   'Open the review': 'Buka review',
   'Open thread to reply instead': 'Buka thread untuk membalas saja',
+  'Open chat to reply instead': 'Buka obrolan untuk membalas saja',
   '{0} chats': '{0} obrolan',
   'Show only this host': 'Tampilkan host ini saja',
   'Full access still asks for this.': 'Akses penuh tetap menanyakan ini.',
