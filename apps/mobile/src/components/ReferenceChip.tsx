@@ -14,6 +14,7 @@ import { REFERENCE_APPEARANCE } from '@ramu/shared/chat/presentation'
 import { useTheme } from '../theme'
 import type { Icon } from './ui'
 import { FileIcon } from './FileIcon'
+import { linkHold } from './LinkMenu'
 import { localFileLink } from '@ramu/shared/workspace/fileLinks'
 import { modelMentionProvider } from '@ramu/shared/chat/modelMention'
 import { ProviderIcon } from './Logos'
@@ -32,12 +33,22 @@ const KIND_ICON: Record<ReferenceChip['kind'], Icon> = {
 }
 
 /** Native inline counterpart of desktop ReferenceChipView: accent text with its icon, no pill, and the full link label. */
-export function ReferenceBadge({ chip, onPress }: { chip: ReferenceChip; onPress?: () => void }) {
+export function ReferenceBadge({
+  chip,
+  onPress,
+  onHold,
+}: {
+  chip: ReferenceChip
+  onPress?: () => void
+  /** A long press, for a reference that offers a menu. */
+  onHold?: () => void
+}) {
   const { c } = useTheme()
   const I = KIND_ICON[chip.kind]
   return (
     <Text
       onPress={onPress}
+      {...(onHold ? linkHold(onHold) : null)}
       accessibilityRole={onPress ? 'link' : undefined}
       accessibilityLabel={chip.title}
       suppressHighlighting

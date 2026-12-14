@@ -39,6 +39,9 @@ import { GalleryItem } from './ImageGallery'
 import { QuoteSheet } from './QuoteSheet'
 import { pullRequestChipLink, quoteLink, shortQuote } from '../runtime/nativeMarkdownSource'
 import { openPullRequestLink } from '../runtime/openPullRequest'
+import { openThreadLink } from '../runtime/openThreadLink'
+import { openLinkMenu, openWebLink } from '../runtime/linkMenu'
+import { OpenHostPage } from './LinkMenu'
 import { ToolLogPreview, ToolLogSheet, type LogTab } from './ToolLog'
 import { CommandSheet } from './CommandSheet'
 import { MessageSelectionMenuContext, TextMarkContext, nativeMarkdown } from './NativeMarkdown'
@@ -353,8 +356,16 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
   )
   // Files change while the thread is away; what a reply names is checked again as it is drawn on the next visit.
   useEffect(() => () => linkChecks?.invalidate(), [linkChecks])
-  const actions = useMemo(
-    () => ({
+  const openHostPage = useContext(OpenHostPage)
+  const viewOnly = useStoreValue(
+    (store) => store.computers.find((computer) => computer.id === computerId)?.access === 'viewer',
+  )
+  // The thread's browser is the host's: only where a chat screen can show it, and for someone who may drive it.
+  const openInRamuBrowser = taskId && !viewOnly ? (openHostPage ?? undefined) : undefined
+  const actions = useMemo(() => {
+    // Ramu's own view when the host lists the pull request, as the Pull requests page opens it; the service otherwise.
+    const openPullRequest = (url: string) => openPullRequestLink(latestStore(), router, computerId, url)
+    return {
       linkChecks,
       image: async (href: string) => {
         const store = latestStore()
@@ -373,13 +384,11 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
         return part ? latestStore().invoke(computerId, 'agent.toolText', part) : null
       },
       openFile: (href: string) => void latest.current.openLink(href),
-      openUrl: (url: string) => void openLink(url),
-      // A thread the phone does not hold (archived, or finished long ago) is read from its host as it opens; only one
-      // the host no longer has says it was deleted.
+      openUrl: (url: string) => openWebLink(url, { openPullRequest }, (web) => void openLink(web)),
+      linkMenu: (url: string) => openLinkMenu(url, { openPullRequest, openInRamuBrowser }),
       openThread: (threadId: string) =>
-        router.push({ pathname: '/chat/[id]', params: { id: latestStore().resolveChat(computerId, threadId) } }),
-      // Ramu's own view when the host lists the pull request, as the Pull requests page opens it; the service otherwise.
-      openPullRequest: (url: string) => openPullRequestLink(latestStore(), router, computerId, url),
+        openThreadLink(latestStore, router, computerId, threadId, (text) => translate(latestStore().language, text)),
+      openPullRequest,
       openSkill: (name: string) => {
         if (!taskId) return
         const store = latestStore()
@@ -397,15 +406,11 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
           () => {},
         )
       },
-    }),
-    [computerId, taskId, latestStore, linkChecks, router],
-  )
+    }
+  }, [computerId, taskId, latestStore, linkChecks, router, openInRamuBrowser])
   const openRows = openRowsOf(chat.id)
   const { sessionId } = chat
-  const writable = useStoreValue(
-    (store) => store.computers.find((computer) => computer.id === computerId)?.access !== 'viewer',
-  )
-  const movable = chat.provider === 'claude-code' && chat.status === 'running' && !!sessionId && writable
+  const movable = chat.provider === 'claude-code' && chat.status === 'running' && !!sessionId && !viewOnly
   const background = useMemo(
     () =>
       movable
@@ -2218,6 +2223,7 @@ export function UserBubble({
           key={index}
           chip={draftChip(part)}
           onPress={() => (actions.openPullRequest ?? actions.openUrl)(part.target!)}
+          onHold={() => (actions.linkMenu ?? openLinkMenu)(part.target!)}
         />
       )
     return part.kind === 'file' ? (

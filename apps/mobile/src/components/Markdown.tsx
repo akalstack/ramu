@@ -10,6 +10,8 @@ import {
 } from 'react'
 import { Image, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native'
 import { openLink } from '../runtime/feedback'
+import { openLinkMenu, openWebLink } from '../runtime/linkMenu'
+import { linkHold } from './LinkMenu'
 import { ReferenceBadge } from './ReferenceChip'
 export { ReferenceBadge } from './ReferenceChip'
 import { CodeBlock } from './Code'
@@ -40,6 +42,8 @@ export interface ReferenceActions {
   /** Shows what a skill a message names does, with a way to open its SKILL.md; absent where there is no host. */
   openSkill?(name: string): void
   openUrl(url: string): void
+  /** Offers where else a long-pressed web link opens, and copying it. */
+  linkMenu?(url: string): void
   /** Opens a thread a message names, on the host of the message; absent where there is no thread to go to. */
   openThread?(taskId: string): void
   /** Opens a pull request a message names in the app's own view, or on its service when the host does not list it. */
@@ -58,8 +62,9 @@ export interface ReferenceActions {
 }
 export const ReferenceContext = createContext<ReferenceActions>({
   openFile: () => {},
-  openUrl: (url) => void openLink(url),
+  openUrl: (url) => openWebLink(url, {}, (web) => void openLink(web)),
 })
+const holdLink = (actions: ReferenceActions, url: string) => () => (actions.linkMenu ?? openLinkMenu)(url)
 
 /**
  * The reading scale of the Markdown being drawn. A nested block (a quote) keeps its message's scale; every message
@@ -192,6 +197,7 @@ function inline(
             <Text
               key={k}
               onPress={() => actions.openUrl(url)}
+              {...linkHold(holdLink(actions, url))}
               accessibilityRole="link"
               style={{ color: c.accent, textDecorationLine: 'underline' }}
             >

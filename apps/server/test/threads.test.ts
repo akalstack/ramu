@@ -3014,6 +3014,11 @@ describe('threads this host’s agents start on another host', () => {
     })
     const status = await tools('caller').call('thread_status', { threadId: out.started[0].threadId })
     expect(status[0]).toMatchObject({ host: 'vps', state: 'completed' })
+    // The link the person can open names the thread by its id on that host, and agents may pass it back.
+    const link = status[0].link as string
+    expect(link).toMatch(/^ramu-thread:/)
+    const linked = await tools('caller').call('thread_status', { threadId: link })
+    expect(linked[0]).toMatchObject({ threadId: out.started[0].threadId, host: 'vps' })
     remoteStatus = { state: 'running', threadId: 'far-1', title: 'Remote', project: 'jobs' }
   })
 

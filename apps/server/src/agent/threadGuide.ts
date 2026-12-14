@@ -7,6 +7,7 @@ import { RESOURCES_GUIDE } from './resourceTools'
  */
 export const THREADS_GUIDE = `Managing threads
 thread_list, thread_board and project_list read where threads and projects stand (state, branch, head, pushed, pending follow-ups); read files in their folders directly instead of searching the disk.
+When you mention a thread to the person, link it as [its title](ramu-thread:<threadId>) so they can open it. A thread on another host has a remote: threadId, which is not a link: use the link thread_status gives for it once it has started.
 
 When to start one
 Start a thread with thread_start only when the person asks for a thread, or for work in another project, on another host or for a pull request. Split your own work with delegate instead, on any model: one helper by default, 3–5 at once only for wide read-only research, one writer per code area, a new delegate for each review round, and background agents through it too, never worktrees made with shell commands. Helpers cannot start agents. Leave project out for a chore with no project; otherwise project takes a name or id and defaults to this one. Give a thread with a checkable finish line (tests pass, a build succeeds) that finish line as goal. subject names what a thread is about, so a later start on the same subject continues it.

@@ -233,6 +233,10 @@ A quote, a tagged file or another reference in the message box opens when you pr
 
 To point the agent at another thread, type `@` and its title: after the matching files, the message box lists this host's other threads, most recently active first. To point it at a pull request, type `#`: the list shows the project's pull requests, open ones first, by number and title. Typing `#12` and a space does the same when the project has pull request 12. Either becomes a chip showing the thread's title or `#12 Title`, which Backspace removes whole. The agent receives a link it can pass to `thread_status` or `session_recall` for a thread, and the pull request's web address. In a sent message both stay chips on the desktop and the phone; a thread chip opens the thread, and a pull request chip opens it in Ramu's pull request view when this host lists it, otherwise on its service.
 
+A thread or chat an agent mentions is a link too, in replies, report cards and thoughts, including one it started on another host your app is paired with. It opens the thread, or says that the thread was deleted or that no host with it can be reached.
+
+On the phone, a tapped web link opens in the phone's browser and a pull request link in Ramu's pull request view when the host lists it. Long-press a link for **Open in Ramu** (a pull request) or **Open in Ramu browser** (the thread's browser on the host), **Open in browser** and **Copy link**. On the desktop, right-click a link for the same choices.
+
 **Copy link** in a chat's or thread's menu copies its title and link. Pasted into any Ramu message box it becomes the same thread chip; pasted anywhere else it reads as a Markdown link, `[Title](ramu-thread:…)`. On the phone, **Thread details** still shows the thread ID, and tapping it copies the ID alone.
 
 ## Archived chats and threads

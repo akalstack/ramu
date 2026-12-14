@@ -1,0 +1,36 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { linkChoices, linkMenuRequest, openLinkMenu, openWebLink, closeLinkMenu } from '../src/runtime/linkMenu.ts'
+
+const PULL = 'https://github.com/akalstack/ramu/pull/49'
+const places = { openPullRequest: () => {}, openInRamuBrowser: () => {} }
+const keys = (url, offered = places) => linkChoices(url, offered).map((choice) => choice.key)
+
+test('a long press offers Ramu or the browser, by what the link is and what this place can show', () => {
+  assert.deepEqual(keys(PULL), ['pull-request', 'browser', 'copy'])
+  assert.deepEqual(keys('https://example.com/a'), ['ramu-browser', 'browser', 'copy'])
+  assert.deepEqual(keys('https://example.com/a', {}), ['browser', 'copy'])
+  assert.deepEqual(keys('javascript:alert(1)'), [])
+})
+
+test('a tap opens only web addresses, a pull request in Ramu', () => {
+  const opened = []
+  const open = (url) =>
+    openWebLink(url, { openPullRequest: (link) => opened.push(['ramu', link]) }, (link) =>
+      opened.push(['browser', link]),
+    )
+  for (const url of [PULL, 'https://example.com', 'file:///etc/passwd', 'intent://x', 'ramu-pair:abc']) open(url)
+  assert.deepEqual(opened, [
+    ['ramu', PULL],
+    ['browser', 'https://example.com'],
+  ])
+})
+
+test('the menu opens for a web link alone, and closes', () => {
+  openLinkMenu('ramu-file:secret')
+  assert.equal(linkMenuRequest(), null)
+  openLinkMenu(PULL)
+  assert.equal(linkMenuRequest().url, PULL)
+  closeLinkMenu()
+  assert.equal(linkMenuRequest(), null)
+})
