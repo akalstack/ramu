@@ -162,7 +162,7 @@ export interface ResourceSources {
   room?(): HostRoom
 }
 
-/** A thread idle this long has its agent stopped while the host is low on memory; one idle a moment may be read now. */
+/** A thread idle this long has its agent stopped while the host is short of memory; one idle a moment may be read now. */
 export const AUTO_STOP_IDLE_MS = 10 * 60_000
 /**
  * While the processor stays saturated, a thread idle this long whose processes still use more than a core has the dev
@@ -184,6 +184,7 @@ export class ResourceService {
   private cached: { at: number; value: ResourceSnapshot } | null = null
   private reading: Promise<ResourceSnapshot> | null = null
   private lowChecks = 0
+  private tightChecks = 0
   private cpu: CpuLoadState = { busy: false, streak: 0 }
   private load: HostResources['load']
   private cpuSamples: { at: number; times: CpuTimes }[] = []
@@ -305,6 +306,9 @@ export class ResourceService {
   /** The person dismissed the suggestion to use Automatic; set by the host, which keeps it. */
   dismissAutomaticTip: () => void = () => {}
 
+  /** The system's memory pressure level, where it gives one. */
+  memoryLevel: () => Promise<'normal' | 'warn' | 'critical' | null> = async () => null
+
   /** Whether the service itself kept pausing over the last minute, from its loop watch. */
   servicePaused: () => boolean = () => false
 
@@ -341,6 +345,8 @@ export class ResourceService {
   async check(): Promise<void> {
     const memory = await this.readMemory()
     this.lowChecks = memory && isLowMemory(memory) ? this.lowChecks + 1 : 0
+    const level = await this.memoryLevel().catch(() => null)
+    this.tightChecks = level === 'warn' || level === 'critical' ? this.tightChecks + 1 : 0
     const perCore = this.readLoad()
     const cores = this.cores()
     // Windows reports no load average; a zero there would read as an idle processor.
@@ -369,18 +375,14 @@ export class ResourceService {
       }
     }
     let low: LowMemory | null = null
-    if (memory && this.lowChecks >= 2) {
-      let { threads } = await this.snapshot().catch(() => ({ threads: [] as ResourceSnapshot['threads'] }))
-      // Low for two minutes running: agents of threads idle a while are stopped, as the person would from Resources.
-      // Servers and terminals keep running, since something may be using them.
-      const quiet = idleAgents(
-        threads.filter((thread) => (this.sources.idleFor?.(thread.taskId) ?? 0) >= AUTO_STOP_IDLE_MS),
-      )
-      if (quiet.taskIds.length && this.sources.stopAgents) {
-        await this.stopQuiet(threads, quiet.taskIds, Date.now())
-        this.cached = null
-        threads = (await this.snapshot().catch(() => ({ threads: [] as ResourceSnapshot['threads'] }))).threads
-      }
+    const isLow = !!memory && this.lowChecks >= 2
+    // Low, or under the system's own memory pressure, for two minutes running: agents of threads idle a while are
+    // stopped, as the person would from Resources. A Mac warns long before little reads as available, and resting
+    // agents are what Ramu can give back without stopping work. Servers and terminals keep running, since something
+    // may be using them.
+    if (isLow || this.tightChecks >= 2) await this.stopRested()
+    if (memory && isLow) {
+      const { threads } = await this.snapshot().catch(() => ({ threads: [] as ResourceSnapshot['threads'] }))
       const idle = this.sources.idleThreads()
       const idleThreads = threads.filter((thread) => idle.has(thread.taskId))
       const stopped = this.stopped && Date.now() - this.stopped.at < STOPPED_SHOWN_MS ? this.stopped : undefined
@@ -415,6 +417,17 @@ export class ResourceService {
       cpu: row.cpu,
     }))
     return cpuCause(threads, ramuCpu, others)
+  }
+
+  private async stopRested(): Promise<void> {
+    if (!this.sources.stopAgents) return
+    const { threads } = await this.snapshot().catch(() => ({ threads: [] as ResourceSnapshot['threads'] }))
+    const quiet = idleAgents(
+      threads.filter((thread) => (this.sources.idleFor?.(thread.taskId) ?? 0) >= AUTO_STOP_IDLE_MS),
+    )
+    if (!quiet.taskIds.length) return
+    await this.stopQuiet(threads, quiet.taskIds, Date.now())
+    this.cached = null
   }
 
   /**
