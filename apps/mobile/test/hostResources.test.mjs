@@ -254,14 +254,14 @@ test('Room for agents shows slots in use, who is waiting and why, and Start now 
       devices: 1,
       heavyCommands: 1,
       servers: 0,
-      waiting: [{ taskId: 't-wait', title: 'Write docs', position: 1, why: 'memory' }],
+      waiting: [{ taskId: 't-wait', title: 'Write docs', position: 1, why: 'memory', since: Date.now() - 5 * 60_000 }],
     },
   }
   const { flat, texts } = draw({ computers: [host], chats, snapshots: { h1: withRoom }, calls })
   assert.ok(flat.some((node) => node.props?.accessibilityLabel?.startsWith('Room for agents 3.5 of 4, 1 waiting')))
   assert.ok(texts.includes('The host sets this limit from its memory, cores and load.'))
   assert.ok(texts.includes('Write docs'))
-  assert.ok(texts.includes('The host is low on memory'))
+  assert.ok(texts.includes('The host is low on memory · 5m'))
   const startNow = flat.find(
     (node) => node.type === 'Button' && node.props?.accessibilityLabel === 'Start now, Write docs',
   )

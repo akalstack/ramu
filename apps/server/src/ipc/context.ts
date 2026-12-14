@@ -255,6 +255,9 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     agents.goalsSettingsChanged()
     services.notices?.syncKind('model', (agents.modelNews?.notices() ?? []).map(toNeedsYouNotice))
     memory?.settingsChanged()
+    // Raising the agent or heavy-command limit wakes waiting work immediately instead of waiting for the next tick.
+    services.commandQueue?.pump()
+    services.admission?.pump()
     learning?.settingsChanged()
   }
   workspace.settingsStore?.subscribe(() => {

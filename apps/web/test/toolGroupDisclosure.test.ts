@@ -300,3 +300,130 @@ it("offers a running command's Run in background as the row's quiet tag, outside
   expect(html.slice(html.lastIndexOf('<button', tag), tag)).toContain('border-line')
   expect(html.slice(html.lastIndexOf('<button', tag), tag)).not.toContain('aria-expanded="')
 })
+
+it('unwraps stored call_mcp_tool + tool_invoke rows and stacks opened details under the row header', () => {
+  const payload = {
+    Arguments: {
+      arguments: { platform: 'ios', reason: 'Verify scroll behavior' },
+      name: 'test_device_open',
+    },
+    ServerName: 'ramu',
+    ToolName: 'tool_invoke',
+  }
+  const wrapped = {
+    kind: 'tool-use' as const,
+    toolUseId: 'wrapped-1',
+    name: 'call_mcp_tool',
+    toolKind: 'execute' as const,
+    title: 'MCP Tool tool_invoke',
+    summary: JSON.stringify(payload),
+    input: JSON.stringify(payload),
+  }
+  const openRows = new OpenMemory()
+  openRows.set('tool:wrapped-1', true)
+  const html = renderToStaticMarkup(
+    createElement(
+      OpenRows.Provider,
+      { value: openRows },
+      createElement(ToolGroup, {
+        tools: [wrapped],
+        results: new Map<string, ToolResult>([
+          ['wrapped-1', { kind: 'tool-result', toolUseId: 'wrapped-1', summary: '{"opened":true}', isError: false }],
+        ]),
+        cwd: '',
+        active: false,
+      }),
+    ),
+  )
+  expect(html).toContain('Opened test device ios')
+  expect(html).not.toContain('MCP Tool tool_invoke')
+  expect(html).toContain('grid-cols-[minmax(0,1fr)_auto]')
+  expect(html).toContain('col-span-full')
+})
+
+it('opens every tool kind with the header above its full-width detail panel and wraps long input lines', () => {
+  const cases = [
+    {
+      id: 'bash-1',
+      name: 'Bash',
+      summary: 'pnpm test',
+      input: JSON.stringify({ command: 'pnpm test --filter=@ramu/web', description: 'Run web tests' }),
+      expected: 'pnpm test --filter=@ramu/web',
+    },
+    {
+      id: 'grep-1',
+      name: 'Grep',
+      summary: 'ToolGroup',
+      input: JSON.stringify({ pattern: 'ToolGroup', path: 'apps/web/src/views/agent/components/ToolGroup.tsx' }),
+      expected: '&quot;pattern&quot;: &quot;ToolGroup&quot;',
+    },
+    {
+      id: 'fetch-1',
+      name: 'WebFetch',
+      summary: 'https://example.com/very/long/path/without/spaces/that/must/wrap/cleanly',
+      input: JSON.stringify({ url: 'https://example.com/very/long/path/without/spaces/that/must/wrap/cleanly' }),
+      expected: 'https://example.com/very/long/path/without/spaces/that/must/wrap/cleanly',
+    },
+  ]
+  for (const item of cases) {
+    const openRows = new OpenMemory([[`tool:${item.id}`, true]])
+    const html = renderToStaticMarkup(
+      createElement(
+        OpenRows.Provider,
+        { value: openRows },
+        createElement(ToolGroup, {
+          tools: [{ kind: 'tool-use', toolUseId: item.id, name: item.name, summary: item.summary, input: item.input }],
+          results: new Map<string, ToolResult>([
+            [item.id, { kind: 'tool-result', toolUseId: item.id, summary: 'ok', isError: false }],
+          ]),
+          cwd: '',
+          active: false,
+        }),
+      ),
+    )
+    expect(html, item.name).toContain('grid-cols-[minmax(0,1fr)_auto]')
+    expect(html, item.name).toContain('col-span-full min-w-0')
+    expect(html, item.name).toContain('[overflow-wrap:anywhere]')
+    expect(html, item.name).toContain(item.expected)
+  }
+})
+
+it('keeps the header row above and separate from a tall opened JSON body so the trigger stays clickable to collapse', () => {
+  const tallSteps = {
+    steps: Array.from({ length: 12 }, (_, i) => ({
+      status: i === 0 ? 'in_progress' : 'pending',
+      title: `Step ${i + 1}: Investigate git history and mobile thread loading`,
+    })),
+  }
+  const openRows = new OpenMemory([['tool:tall-1', true]])
+  const html = renderToStaticMarkup(
+    createElement(
+      OpenRows.Provider,
+      { value: openRows },
+      createElement(ToolGroup, {
+        tools: [
+          {
+            kind: 'tool-use',
+            toolUseId: 'tall-1',
+            name: 'update_steps',
+            summary: JSON.stringify(tallSteps, null, 2),
+            input: JSON.stringify(tallSteps, null, 2),
+          },
+        ],
+        results: new Map<string, ToolResult>([
+          ['tall-1', { kind: 'tool-result', toolUseId: 'tall-1', summary: 'OK', isError: false }],
+        ]),
+        cwd: '',
+        active: false,
+      }),
+    ),
+  )
+  const triggerAt = html.indexOf('aria-expanded="true"')
+  const panelAt = html.indexOf('data-slot="collapsible-content"', triggerAt)
+  expect(triggerAt).toBeGreaterThan(-1)
+  expect(panelAt).toBeGreaterThan(triggerAt)
+  expect(html).not.toContain('basis-full')
+  expect(html).toContain('grid-cols-[minmax(0,1fr)_auto]')
+  expect(html).toContain('col-span-full min-w-0')
+  expect(html).toContain('max-h-48 overflow-auto')
+})

@@ -455,7 +455,7 @@ export interface ShipHost {
   /** The lander's own worktree for a repository, kept between batches, on the same disk as `repoRoot`. */
   landerDir?(repoId: string, repoRoot: string): string
   /** Runs `work` once the host's line for heavy commands has room, holding that room until it ends. */
-  heavy?<T>(taskId: string, command: string, work: () => Promise<T>): Promise<T>
+  heavy?<T>(taskId: string, command: string, work: () => Promise<T>, signal?: AbortSignal): Promise<T>
   /** The host is under memory or processor pressure, so `auto` sends a batch's full suite to CI. */
   busy?(): boolean
   /** A short agent step for Set up checks, when detection leaves the commands open; answers with a JSON array. */
@@ -1182,7 +1182,7 @@ export class ShipService implements ShipRounds {
     this.setups.set(taskId, control)
     const run = (cwd: string, command: string, signal: AbortSignal) => {
       const work = () => this.runCheck(cwd, command, SETUP_TIMEOUT, signal)
-      return this.host.heavy ? this.host.heavy(taskId, command, work) : work()
+      return this.host.heavy ? this.host.heavy(taskId, command, work, signal) : work()
     }
     const resolve = this.host.resolveChecks
     const found: (FoundChecks & { repoId: string })[] = []
@@ -2220,7 +2220,9 @@ export class ShipService implements ShipRounds {
         run: (where, rerun) => this.runCheck(where, rerun, timeoutMs, signal),
       })
     }
-    const flaky = await (held || !this.host.heavy ? again() : this.host.heavy(taskId, command, again)).catch(() => null)
+    const flaky = await (held || !this.host.heavy ? again() : this.host.heavy(taskId, command, again, signal)).catch(
+      () => null,
+    )
     if (!flaky || signal.aborted) return first
     if (repoId) this.recordFlaky(repoId, flaky.length ? flaky : [command], !flaky.length)
     return { ok: true, output: first.output, flaky }
@@ -2591,8 +2593,15 @@ export class ShipService implements ShipRounds {
     const passed = { ok: true, command: '', output: '' }
     for (const { cwd, command } of runs) {
       if (control.skipped.has('checks') || control.stop.signal.aborted) return passed
+      const signal = AbortSignal.any([control.stop.signal, control.cut.signal])
       const run = () => this.check(input.taskIds, control, cwd, command, SUITE_TIMEOUT, input.repoId, !!this.host.heavy)
-      const result = this.host.heavy ? await this.host.heavy(input.taskIds[0] ?? '', command, run) : await run()
+      let result: CheckRun
+      try {
+        result = this.host.heavy ? await this.host.heavy(input.taskIds[0] ?? '', command, run, signal) : await run()
+      } catch {
+        if (control.skipped.has('checks') || control.stop.signal.aborted) return passed
+        throw new Error(`Stopped waiting to run ${command}.`)
+      }
       if (!result.ok) return { ok: false, command, output: redact(result.output) }
     }
     return passed

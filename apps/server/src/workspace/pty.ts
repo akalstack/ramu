@@ -280,6 +280,18 @@ export class TerminalService {
     return [...this.terms.values()].filter((entry) => entry.bg && !entry.exited).map((entry) => entry.bg!.command)
   }
 
+  /** Commands threads started in the background that still run, with their owning thread and wait state. */
+  liveBackgroundByTask(): { id: string; taskId: string; command: string; agentWaiting: boolean }[] {
+    return [...this.terms.values()]
+      .filter((entry) => entry.bg && !entry.exited)
+      .map((entry) => ({
+        id: entry.id,
+        taskId: entry.taskId,
+        command: entry.bg!.command,
+        agentWaiting: this.awaited.has(entry.id),
+      }))
+  }
+
   listBackground(taskId: string): BackgroundTerminalInfo[] {
     const records = new Map(
       [...this.history.values()].filter((record) => record.taskId === taskId).map((record) => [record.id, record]),

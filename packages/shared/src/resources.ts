@@ -152,7 +152,13 @@ export interface HostRoom extends RoomCounts {
   peaks?: import('./roomLimit').RoomPeaks
   /** Threads whose heavy commands the host holds suspended because it stayed under pressure; they resume by themselves. */
   paused?: { taskId: string; title: string; commands: number; why: 'memory' | 'processor' }[]
-  waiting: { taskId: string; title: string; position: number; why: 'agents' | 'memory' | 'processor' | 'disk' }[]
+  waiting: {
+    taskId: string
+    title: string
+    position: number
+    why: 'agents' | 'memory' | 'processor' | 'disk'
+    since?: number
+  }[]
 }
 
 /** Copy keys naming why a thread waits for room on a host, shared by desktop and phone. */

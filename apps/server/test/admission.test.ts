@@ -24,6 +24,7 @@ function host(
     loadPerCore: options.loadPerCore ?? 0.5,
     clock: 0,
     working: [] as string[],
+    deliveryActive: false,
   }
   const changed = vi.fn()
   const queue = new AdmissionQueue(
@@ -33,6 +34,7 @@ function host(
       limit: () => state.limit,
       loadPerCore: () => state.loadPerCore,
       working: () => state.working,
+      deliveryActive: () => state.deliveryActive,
     },
     changed,
     () => state.clock,
@@ -160,7 +162,7 @@ it('says why a start waits and where it is in line', () => {
   const { state, queue } = host({ running: 4, limit: 4 })
   queue.enter('a', () => {})
   queue.enter('b', () => {})
-  expect(queue.waitOf('b')).toEqual({ position: 2, why: 'agents', running: 4, limit: 4 })
+  expect(queue.waitOf('b')).toEqual({ position: 2, why: 'agents', running: 4, limit: 4, since: 0 })
   // Room on the count, but the processor stays saturated: that is the reason now.
   state.running = 1
   state.pressure = { memory: false, cpu: true }
@@ -217,7 +219,7 @@ it('holds a delegated start at the agent limit and starts a chat’s batch in th
   }
   expect(started).toEqual(['one', 'two'])
   expect(queue.queued()).toEqual(['three', 'four', 'five'])
-  expect(queue.waitOf('four')).toEqual({ position: 2, why: 'agents', running: 3, limit: 3 })
+  expect(queue.waitOf('four')).toEqual({ position: 2, why: 'agents', running: 3, limit: 3, since: 0 })
   // Still full: nothing more starts, however often the line is checked.
   state.running = 3
   state.clock += 60_000
@@ -472,4 +474,102 @@ it('remembers how the line let a turn through, and forgets it for one the person
   queue.startNow('pushed')
   expect(queue.classOf('pushed')).toBeNull()
   queue.stop()
+})
+
+it('gives landing/delivery checks priority over starting new agents and wakes waiters once delivery finishes', () => {
+  const { state, queue } = host({ running: 0, limit: 2 })
+  state.deliveryActive = true
+  const started: string[] = []
+  const enter = (taskId: string) => {
+    const go = () => {
+      if (queue.enter(taskId, go, undefined, 'delegated')) started.push(taskId)
+    }
+    go()
+  }
+  enter('a')
+  enter('b')
+  expect(started).toEqual([])
+  expect(queue.queued()).toEqual(['a', 'b'])
+  // Once delivery finishes, queued agents start in order.
+  state.deliveryActive = false
+  queue.pump()
+  expect(started).toEqual(['a', 'b'])
+  expect(queue.queued()).toEqual([])
+})
+
+it('does not double-count a newly started agent once working() reports it, and wakes the next waiter on leave()', () => {
+  const { state, queue } = host({ running: 0, limit: 2 })
+  const started: string[] = []
+  const enter = (taskId: string) => {
+    const go = () => {
+      if (queue.enter(taskId, go, undefined, 'delegated')) {
+        started.push(taskId)
+        state.running += 1
+        state.working = [...state.working, taskId]
+      }
+    }
+    go()
+  }
+  enter('a')
+  // Without pruning granted when working() already includes 'a', running() would read 2 and block 'b'.
+  enter('b')
+  expect(started).toEqual(['a', 'b'])
+  // Now full (2 of 2): 'c' waits. Leaving 'a' before a timer tick wakes 'c' if 'a' held a grant.
+  enter('c')
+  expect(queue.queued()).toEqual(['c'])
+  state.running = 1
+  state.working = ['b']
+  queue.pump()
+  expect(started).toEqual(['a', 'b', 'c'])
+})
+
+it('wakes the first waiter when room frees, and wakes two waiters in order on two simultaneous releases without skipping', () => {
+  const { state, queue } = host({ running: 3, limit: 2 })
+  const woken: string[] = []
+  for (const taskId of ['w1', 'w2', 'w3']) {
+    const go = () => {
+      if (queue.enter(taskId, go, undefined, 'delegated')) {
+        woken.push(taskId)
+        state.running += 1
+        state.working = [...state.working, taskId]
+      }
+    }
+    go()
+  }
+  expect(woken).toEqual([])
+  // Over-limit state (3 of 2) drops to 2 of 2: still full, nobody wakes yet.
+  state.running = 2
+  queue.pump()
+  expect(woken).toEqual([])
+  // Two slots free simultaneously (2 -> 0) and two pumps fire back-to-back: w1 and w2 wake in order, w3 stays 1st.
+  state.running = 0
+  queue.pump()
+  queue.pump()
+  expect(woken).toEqual(['w1', 'w2'])
+  expect(queue.queued()).toEqual(['w3'])
+  expect(queue.waitOf('w3')?.position).toBe(1)
+})
+
+it('wakes the next waiter immediately when a granted start leaves before running', () => {
+  const { state, queue } = host({ running: 1, limit: 2 })
+  expect(queue.enter('a', () => {}, undefined, 'delegated')).toBe(true)
+  const woken = vi.fn()
+  expect(queue.enter('b', woken, undefined, 'delegated')).toBe(false)
+  // 'a' leaves while holding its grant: 'b' wakes immediately without waiting for the 5s timer.
+  queue.leave('a')
+  expect(woken).toHaveBeenCalledTimes(1)
+  expect(queue.queued()).toEqual([])
+})
+
+it('does not head-of-line block a delegated start behind an overtaken unattended start held by disk pressure', () => {
+  const { state, queue } = host({ pressure: { memory: false, cpu: false, disk: true }, running: 2, limit: 2 })
+  queue.enter('routine', () => {}, undefined, 'unattended')
+  state.clock = OVERTAKEN_MS
+  const delegatedWoken = vi.fn()
+  queue.enter('asked', delegatedWoken, undefined, 'delegated')
+  // Routine sorts ahead due to OVERTAKEN_MS, yet disk pressure blocks only routine; freeing a slot wakes 'asked'.
+  state.running = 1
+  queue.pump()
+  expect(delegatedWoken).toHaveBeenCalledTimes(1)
+  expect(queue.queued()).toEqual(['routine'])
 })

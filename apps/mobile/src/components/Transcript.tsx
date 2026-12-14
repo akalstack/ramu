@@ -50,7 +50,7 @@ import { OutwardDetail } from './OutwardDetail'
 import { isModelFile, ModelTile } from './ModelViewer'
 import { translate, type Language } from '@ramu/shared/i18n'
 import { toolVerb } from '@ramu/shared/chat/toolStatus'
-import { queuedCall } from '@ramu/shared/chat/threadStatus'
+import { holdWaitText, queuedCall } from '@ramu/shared/chat/threadStatus'
 import { answerPairs, parseAnswerMessage } from '@ramu/shared/chat/questions'
 import { questionOptionRows } from '@ramu/shared/questionOptions'
 import { DiffLines } from './DiffLines'
@@ -1344,6 +1344,10 @@ function StartedThreadsCard({
       />
       {threads.map((thread, index) => {
         const live = startedLive(thread, store.chats, chat.computerId)
+        const waitHold =
+          live?.hold && (live.hold.kind === 'room' || live.hold.kind === 'command')
+            ? holdWaitText(live.hold, say)
+            : null
         const status = live ? STARTED_STATUS[live.status] : undefined
         const following = canAct && live && !unfollowed.has(live.taskId) && followsStarted(live, chat.taskId)
         const reporting = !!live && !letGo.has(live.taskId) && reportsBack(live)
@@ -1390,7 +1394,7 @@ function StartedThreadsCard({
                 <T size={font.caption} tone={thread.error ? 'bad' : 'text2'} numberOfLines={2}>
                   {thread.error ??
                     [
-                      status ? say(status.label) : '',
+                      waitHold ? waitHold.line : status ? say(status.label) : '',
                       thread.projectName,
                       thread.host ? say('on {0}', { '0': thread.host }) : '',
                       helperModelLabel({ name, model: thread.model, effort: thread.effort }, say),
@@ -4081,7 +4085,7 @@ function CommandNote({
 }) {
   const { c } = useTheme()
   const say = useSay()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useRememberedOpen(command.id ? `command:${command.id}` : `command-text:${command.text}`)
   const [output, setOutput] = useState(false)
   // Once opened the sheet stays mounted, so it can leave the screen when it closes.
   const outputOpened = useRef(false)

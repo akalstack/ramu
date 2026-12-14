@@ -160,7 +160,7 @@ import { useTranscriptArrival } from './agent/hooks/useTranscriptArrival'
 import { ChatStatus, ChatSyncStatus } from '../chat/ChatMotion'
 import { useToolCallDisplay } from '../chat/toolCallDisplay'
 import { HostNotes } from '../chat/HostNotes'
-import { holdStatus } from '@ramu/shared/chat/threadStatus'
+import { holdStatus, holdWaitText } from '@ramu/shared/chat/threadStatus'
 import { useDelayedStatus } from '../lib/useDelayedStatus'
 import { conversationLoad } from '@ramu/shared/chat/conversationLoad'
 import { ConversationState } from '../chat/ConversationState'
@@ -567,9 +567,11 @@ export const AgentView = memo(function AgentView({
   // Until the thread reports more than starting, the line keeps saying what the start is doing (setup, the agent).
   // Waiting its turn on the screen or an app says why the turn is not moving, in place of "Working".
   const turnHold = thread?.hold && thread.hold.kind !== 'room' ? holdStatus(thread.hold) : null
-  // Heavy commands waiting for room are named in full on the line above the message box, so this says it briefly.
+  // Heavy commands waiting for room show what holds the lane and how long it has waited.
   const statusLabel = turnHold
-    ? translate(thread?.hold?.kind === 'command' ? turnHold.short : turnHold.full, turnHold.values)
+    ? thread?.hold?.kind === 'command'
+      ? holdWaitText(thread.hold, translate).compact
+      : translate(turnHold.full, turnHold.values)
     : openingShown && (!session || session.state === 'starting')
       ? openingShown.status
       : activityLabel && translate(activityLabel)

@@ -182,7 +182,13 @@ describe('durable dispatch', () => {
     await service.tick(at('2026-10-10T03:00:00Z'))
     expect(start).not.toHaveBeenCalled()
     const [run] = service.runs(s.id)
-    expect(admission.waitOf(run!.taskId!)).toEqual({ position: 1, why: 'agents', running: 4, limit: 4 })
+    expect(admission.waitOf(run!.taskId!)).toEqual({
+      position: 1,
+      why: 'agents',
+      running: 4,
+      limit: 4,
+      since: expect.any(Number),
+    })
     running = 3
     admission.pump()
     await service.tick(at('2026-10-10T03:01:00Z'))

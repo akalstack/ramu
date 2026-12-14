@@ -4,10 +4,10 @@ import { expect, it, vi } from 'vitest'
 import { MARK } from '@ramu/shared/brandMark'
 import { AppSidebar, SidebarTitle } from '../src/navigation/AppSidebar'
 
-vi.mock('../src/commands', () => ({ formatKeys: (keys: string) => keys }))
-vi.mock('../src/i18n', () => ({ t: (text: string) => text, useLanguage: () => 'en' }))
+vi.mock('../src/commands', () => ({ formatKeys: (keys: string) => keys, NEW_CHAT_KEYS: 'mod+shift+n' }))
+vi.mock('../src/i18n', () => ({ t: (text: string) => text, useLanguage: () => 'en', formatLocale: () => 'en' }))
 
-const render = (collapsed = true) =>
+const render = (collapsed = true, onNewChat?: () => void) =>
   renderToStaticMarkup(
     createElement(AppSidebar, {
       collapsed,
@@ -15,6 +15,7 @@ const render = (collapsed = true) =>
       counts: { running: 0, needsYou: 0, pullRequests: 0 },
       onPlace() {},
       onNewThread() {},
+      onNewChat,
       onSearch() {},
       threads: createElement('div', { 'data-threads': true }),
       footer: null,
@@ -77,4 +78,23 @@ it('tops the folded rail with the mark alone', () => {
   const html = render()
   expect(html).toContain(`d="${MARK.stem}"`)
   expect(html).not.toMatch(/>Ramu</)
+})
+
+it('with chats on, New offers chat or thread from a menu, in the title bar and on the folded rail', () => {
+  const title = renderToStaticMarkup(createElement(SidebarTitle, { onNewThread() {}, onNewChat() {}, onSearch() {} }))
+  for (const html of [title, render(true, () => {})]) {
+    expect(html).toMatch(
+      /aria-label="New chat or thread"[^>]*aria-haspopup="menu"|aria-haspopup="menu"[^>]*aria-label="New chat or thread"/,
+    )
+    expect(html).not.toMatch(/aria-label="New thread \(mod\+n\)"/)
+  }
+})
+
+it('with chats off, New starts a thread at once, with no menu', () => {
+  const title = renderToStaticMarkup(createElement(SidebarTitle, { onNewThread() {}, onSearch() {} }))
+  for (const html of [title, render()]) {
+    expect(html).toMatch(/aria-label="New thread \(mod\+n\)"/)
+    expect(html).not.toContain('New chat')
+    expect(html).not.toContain('aria-haspopup')
+  }
 })

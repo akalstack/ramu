@@ -41,7 +41,7 @@ import {
   type ServiceResponsiveness,
   type ThreadResources,
 } from '@ramu/shared/resources'
-import { roomAction } from '@ramu/shared/chat/threadStatus'
+import { roomAction, waitDuration } from '@ramu/shared/chat/threadStatus'
 import { serverName, serverUrl, type ThreadServer } from '@ramu/shared/servers'
 import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
@@ -308,7 +308,10 @@ function RoomMeter({ hostId, room, tasks }: { hostId: string; room: HostRoom; ta
                   <span className="tabular-nums">{entry.position}.</span>
                   <StatusGlyph status="idle" size={12} label={null} />
                   <span className="min-w-0 flex-1 truncate text-control text-foreground">{entry.title}</span>
-                  <span className="min-w-0 flex-none truncate">{t(ROOM_WAIT_REASONS[entry.why])}</span>
+                  <span className="min-w-0 flex-none truncate">
+                    {t(ROOM_WAIT_REASONS[entry.why])}
+                    {waitDuration(entry.since) ? ` · ${waitDuration(entry.since)}` : ''}
+                  </span>
                   <StartNowButton taskId={entry.taskId} action={roomAction(task) ?? 'start'} />
                 </li>
               )

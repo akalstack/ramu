@@ -48,3 +48,14 @@ test('the row being read is held only away from the end, where the list follows 
   assert.equal(holdsReadingRow(400), true)
   assert.equal(holdsReadingRow(10), false)
 })
+
+test('a command note the person opened keeps its enclosing group open', () => {
+  const withCommand = {
+    kind: 'tools',
+    id: 'g2',
+    tools: [{ id: 'a' }],
+    entries: [call('a'), { kind: 'note', id: 'n1', command: { id: 'cmd-1', text: 'pnpm test', state: 'finished' } }],
+  }
+  const memory = new OpenMemory([['command:cmd-1', true]])
+  assert.equal(keepsOpen(memory, 'tools:a', openKeysOf(withCommand).slice(1)), true)
+})

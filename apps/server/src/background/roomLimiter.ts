@@ -56,6 +56,8 @@ export interface RoomLimiterSources {
   power?(): Promise<HostPower | null>
   load(): Record<string, PeakStat>
   save(peaks: Record<string, PeakStat>): void
+  /** Called when a tick changes either automatic limit, so waiting commands and threads wake promptly. */
+  changed?(): void
 }
 
 /** A measurement still being taken: the most seen so far of an agent at work or a command running. */
@@ -212,6 +214,8 @@ export class RoomLimiter {
     if (!force && !working.length && !this.sources.waiting() && !this.open.size) return
     this.busy = true
     try {
+      const beforeAgents = this.agents().limit
+      const beforeHeavy = this.heavy().limit
       const at = this.now()
       const memory = await this.sources.memory().catch(() => null)
       this.level = (await this.sources.memoryPressure?.().catch(() => null)) ?? null
@@ -222,6 +226,7 @@ export class RoomLimiter {
       if (this.ticks % LEARN_EVERY === 0 || this.open.size === 0) await this.learn(at)
       const ceiling = limitCeiling(this.reading()).limit
       this.state = nextLimit(this.state ?? { limit: ceiling, changedAt: at, why: null }, signals, ceiling, at)
+      if (this.agents().limit !== beforeAgents || this.heavy().limit !== beforeHeavy) this.sources.changed?.()
     } finally {
       this.busy = false
     }

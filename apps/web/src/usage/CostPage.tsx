@@ -26,6 +26,7 @@ import { Menu } from '../Menu'
 import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { PageHeader } from '@/components/page-header'
 import { ContentSkeleton } from '@/components/content-skeleton'
+import { MarkedBar } from '@/components/meter'
 import { SettingsGroupTitle } from '@/components/settings-row'
 import { t, useLanguage, formatLocale } from '../i18n'
 import { invokeOn } from '../ipc'
@@ -597,20 +598,13 @@ function Plans({ summary, currency, reveal }: { summary: CostSummary; currency: 
                       : t('{0} short · {1}×', { 0: money(-plan.savedUsd), 1: multiple.toFixed(1) })}
                   </div>
                 </div>
-                <div className="relative col-start-2 col-end-4 h-1 rounded-full bg-fill">
-                  <span
-                    className={cn(
-                      'absolute inset-y-0 left-0 rounded-full transition-[width] duration-300 ease-out',
-                      paid ? 'bg-ok' : 'bg-need',
-                    )}
-                    style={{ width: `${end > 0 ? (plan.valueUsd / end) * 100 : 0}%` }}
-                  />
-                  <span
-                    className="absolute -inset-y-0.5 w-0.5 bg-foreground"
-                    style={{ left: `calc(${end > 0 ? (plan.planUsd / end) * 100 : 0}% - 1px)` }}
-                    title={t('Plan price')}
-                  />
-                </div>
+                <MarkedBar
+                  value={end > 0 ? (plan.valueUsd / end) * 100 : 0}
+                  mark={end > 0 ? (plan.planUsd / end) * 100 : 0}
+                  fillClassName={paid ? 'bg-ok' : 'bg-need'}
+                  className="col-start-2 col-end-4 bg-fill"
+                  markTitle={t('Plan price')}
+                />
               </div>
             )
           })}

@@ -58,7 +58,11 @@ export function AgentGroup({
 }) {
   useLanguage()
   const { offline } = useHostConnection()
-  const [open, setOpen] = useState(() => chosenOpen.get(memoryKey) ?? helperGroupStartsOpen(tasks))
+  const [state, setState] = useState<{ key: string; open: boolean }>(() => ({
+    key: memoryKey,
+    open: chosenOpen.get(memoryKey) ?? helperGroupStartsOpen(tasks),
+  }))
+  const open = state.key === memoryKey ? state.open : (chosenOpen.get(memoryKey) ?? helperGroupStartsOpen(tasks))
   if (!tasks.length) return null
   // Without the host a working agent is only last known: it still counts as working, under a still glyph.
   const glyphs = tasks.map((task) => helperGlyph(task, effectiveStatus(task, live), false))
@@ -78,7 +82,7 @@ export function AgentGroup({
       open={open}
       onOpenChange={(next) => {
         chosenOpen.set(memoryKey, next)
-        setOpen(next)
+        setState({ key: memoryKey, open: next })
       }}
     >
       <CollapsibleTrigger

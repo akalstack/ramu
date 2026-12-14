@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeRamuTool, ramuTool, ramuToolHasOwnUi } from '../src/chat/ramuTools'
+import { describeRamuTool, normalizeToolUse, ramuTool, ramuToolHasOwnUi, unwrapMcpCall } from '../src/chat/ramuTools'
 
 const use = (name: string, input?: unknown, summary = '') => ({
   name,
@@ -338,4 +338,114 @@ it('names a guide an agent read, through either route', () => {
     input: '{"name":"tool_guide","arguments":{"topic":"browser"}}',
   })!
   expect(describeRamuTool(invoked)).toMatchObject({ running: 'Reading a tool guide', subject: 'browser' })
+})
+
+describe('MCP proxy and tool_invoke unwrapping', () => {
+  const antigravityPayload = {
+    Arguments: {
+      arguments: {
+        platform: 'ios',
+        reason:
+          'Verify pull request files paging, Changes view, and FileViewer scroll behavior on a small and large file',
+      },
+      name: 'test_device_open',
+    },
+    ServerName: 'ramu',
+    ToolName: 'tool_invoke',
+  }
+
+  it('unwraps Antigravity call_mcp_tool + tool_invoke into the real Ramu tool and clean arguments', () => {
+    const raw = {
+      name: 'call_mcp_tool',
+      title: 'MCP Tool tool_invoke',
+      toolKind: 'execute' as const,
+      summary: JSON.stringify(antigravityPayload, null, 2),
+      input: JSON.stringify(antigravityPayload, null, 2),
+    }
+    const call = ramuTool(raw)
+    expect(call).toEqual({
+      name: 'test_device_open',
+      args: antigravityPayload.Arguments.arguments,
+    })
+    expect(describeRamuTool(call!)).toMatchObject({
+      done: 'Opened test device',
+      running: 'Opening test device',
+      subject: 'ios',
+      facts: [{ label: 'Platform', value: 'ios' }],
+    })
+    const normalized = normalizeToolUse(raw)
+    expect(normalized).toMatchObject({
+      name: 'mcp__ramu__test_device_open',
+      toolKind: 'other',
+      input: JSON.stringify(antigravityPayload.Arguments.arguments, null, 2),
+    })
+    expect(normalized.title).toBeUndefined()
+  })
+
+  it('unwraps casing variants, stringified arguments, and non-Ramu MCP servers', () => {
+    const camel = unwrapMcpCall({
+      name: 'other',
+      summary: '',
+      input: JSON.stringify({
+        serverName: 'ramu',
+        toolName: 'tool_invoke',
+        arguments: JSON.stringify({ name: 'memory_search', arguments: { query: 'tabs' } }),
+      }),
+    })
+    expect(camel).toMatchObject({
+      server: 'ramu',
+      tool: 'memory_search',
+      name: 'mcp__ramu__memory_search',
+      args: { query: 'tabs' },
+    })
+
+    const snake = unwrapMcpCall({
+      name: 'call_mcp_tool',
+      summary: '',
+      input: JSON.stringify({
+        server_name: 'linear',
+        tool_name: 'list_issues',
+        args: { team: 'ENG' },
+      }),
+    })
+    expect(snake).toMatchObject({
+      server: 'linear',
+      tool: 'list_issues',
+      name: 'mcp__linear__list_issues',
+      args: { team: 'ENG' },
+      input: JSON.stringify({ team: 'ENG' }, null, 2),
+    })
+    expect(
+      ramuTool({
+        name: 'call_mcp_tool',
+        summary: '',
+        input: JSON.stringify({ server_name: 'linear', tool_name: 'list_issues', args: { team: 'ENG' } }),
+      }),
+    ).toBeNull()
+  })
+
+  it('omits empty unwrapped arguments and ignores non-wrapper objects', () => {
+    const empty = normalizeToolUse({
+      name: 'call_mcp_tool',
+      title: 'MCP Tool tool_invoke',
+      toolKind: 'execute' as const,
+      summary: '',
+      input: JSON.stringify({
+        ServerName: 'ramu',
+        ToolName: 'tool_invoke',
+        Arguments: { name: 'test_device_stop', arguments: {} },
+      }),
+    })
+    expect(empty.name).toBe('mcp__ramu__test_device_stop')
+    expect(empty.input).toBeUndefined()
+    expect(empty.title).toBeUndefined()
+
+    const normal = {
+      name: 'custom_check',
+      summary: '',
+      input: JSON.stringify({ server: 'prod', tool: 'curl', extra: true }),
+    }
+    expect(unwrapMcpCall(normal)).toBeNull()
+    expect(normalizeToolUse(normal)).toBe(normal)
+  })
 })

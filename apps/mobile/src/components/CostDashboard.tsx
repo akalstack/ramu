@@ -25,7 +25,7 @@ import { useCurrency } from '../runtime/useCurrency'
 import { useSay } from '../i18n'
 import { font, space, useTheme } from '../theme'
 import { ProviderIcon } from './Logos'
-import { Card, Divider, Row, SectionLabel, Segmented, Sheet, T, iconRowDivider } from './ui'
+import { Card, Divider, MarkedBar, Row, SectionLabel, Segmented, Sheet, T, iconRowDivider } from './ui'
 import { RowLabel } from './SettingRows'
 import { Hint } from './SettingRows'
 
@@ -303,29 +303,11 @@ export function CostDashboard() {
                             {`${(plan.planUsd > 0 ? plan.valueUsd / plan.planUsd : 0).toFixed(1)}×`}
                           </T>
                         </View>
-                        <View style={{ height: 4, borderRadius: 2, backgroundColor: c.fill }}>
-                          <View
-                            style={{
-                              position: 'absolute',
-                              left: 0,
-                              top: 0,
-                              bottom: 0,
-                              borderRadius: 2,
-                              width: `${end > 0 ? (plan.valueUsd / end) * 100 : 0}%`,
-                              backgroundColor: paid ? c.ok : c.need,
-                            }}
-                          />
-                          <View
-                            style={{
-                              position: 'absolute',
-                              top: -2,
-                              bottom: -2,
-                              width: 2,
-                              left: `${end > 0 ? (plan.planUsd / end) * 100 : 0}%`,
-                              backgroundColor: c.text,
-                            }}
-                          />
-                        </View>
+                        <MarkedBar
+                          value={end > 0 ? (plan.valueUsd / end) * 100 : 0}
+                          mark={end > 0 ? (plan.planUsd / end) * 100 : 0}
+                          color={paid ? c.ok : c.need}
+                        />
                         <T size={font.caption} style={{ color: paid ? c.ok : c.need }}>
                           {paid
                             ? say('Saved {0}', { 0: money(plan.savedUsd) })

@@ -28,7 +28,7 @@ import {
   type ThreadActivity,
   type ThreadResources,
 } from '@ramu/shared/resources'
-import { roomAction, roomActionLabel } from '@ramu/shared/chat/threadStatus'
+import { roomAction, roomActionLabel, waitDuration } from '@ramu/shared/chat/threadStatus'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import type { ThreadLeftover, ThreadServer } from '@ramu/shared/servers'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
@@ -461,6 +461,7 @@ function RoomMeter({
                   </T>
                   <T size={font.caption} tone="text2" numberOfLines={1}>
                     {say(ROOM_WAIT_REASONS[entry.why])}
+                    {waitDuration(entry.since) ? ` · ${waitDuration(entry.since)}` : ''}
                   </T>
                 </View>
                 {canAct ? (

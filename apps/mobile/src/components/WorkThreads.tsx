@@ -57,9 +57,9 @@ import {
   ChatsHead,
   chatAppFoldedKey,
   StartChatRow,
-  SyncingWord,
   useChannelKinds,
   useInAppChat,
+  useNewWork,
 } from './ChatsSection'
 
 type Position = { first?: boolean; last?: boolean; gap?: number }
@@ -216,6 +216,7 @@ export function WorkThreads() {
     () => (merged ? computers.map((computer) => computer.id) : [selected]),
     [merged, computers, selected],
   )
+  const newWork = useNewWork(shownHosts, selected)
   const identities = useHostsIdentities(shownHosts)
   const identityList = identityChoices(identities, shownHosts)
   const identityView = identityList ? (store.drafts?.[IDENTITY_VIEW_KEY] ?? 'all') : 'all'
@@ -443,16 +444,26 @@ export function WorkThreads() {
     store.notices,
     store.chats,
   ])
-  // A list read again says so on its first heading, since it covers the whole list: the Chats heading, before its +,
-  // or else the first section's label, where it covers nothing and nothing moves for it.
-  const firstLabel = rows.find((row) => row.kind === 'label' || row.kind === 'chats-head')?.key
+  // A list read again says so on the Threads label, since syncing reads the threads: never under Chats, which leads the
+  // list. Without a Threads label (only pinned or filtered threads) the first section's label says it instead.
+  const firstLabel = (rows.find((row) => row.key === 'label:open') ?? rows.find((row) => row.kind === 'label'))?.key
   const renderRow = (row: HomeRow) => {
     if (row.kind === 'label')
       return (
         <SectionLabel
           right={
             refreshing && row.key === firstLabel ? (
-              <SyncingWord on />
+              <View
+                accessible
+                accessibilityRole="text"
+                accessibilityLabel={say('Catching up on threads…')}
+                accessibilityLiveRegion="polite"
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
+              >
+                <T size={font.caption} tone="text2">
+                  {say('Syncing…')}
+                </T>
+              </View>
             ) : row.right ? (
               <T size={font.caption} tone="text2">
                 {translate(store.language, row.right)}
@@ -495,12 +506,7 @@ export function WorkThreads() {
           <Disclosure open={!row.closed} size={13} color={c.text2} />
         </Pressable>
       ) : row.kind === 'chats-head' ? (
-        <ChatsHead
-          host={row.host}
-          folded={row.folded}
-          attention={row.attention}
-          syncing={row.key === firstLabel ? !!refreshing : undefined}
-        />
+        <ChatsHead host={row.host} folded={row.folded} attention={row.attention} />
       ) : row.kind === 'chats-group' ? (
         <ChatAppHead
           group={row.group}
@@ -617,7 +623,7 @@ export function WorkThreads() {
               <HeaderButton
                 actionId="search"
                 icon={Search}
-                label={t.search}
+                label={newWork.chats ? t.search : say('Search threads')}
                 systemIcon="magnifyingglass"
                 onPress={() => router.push('/search')}
               />
@@ -625,9 +631,9 @@ export function WorkThreads() {
                 <HeaderButton
                   actionId="new-thread"
                   icon={Plus}
-                  label={t.newChat}
+                  label={newWork.label}
                   systemIcon="plus"
-                  onPress={() => router.push('/new')}
+                  onPress={newWork.press}
                 />
               )}
             </>
@@ -836,9 +842,8 @@ export function WorkThreads() {
         </SheetGroup>
       </Sheet>
 
-      {selection.on ? null : (
-        <FloatingActionButton icon={SquarePen} label={t.newChat} onPress={() => router.push('/new')} />
-      )}
+      {selection.on ? null : <FloatingActionButton icon={SquarePen} label={newWork.label} onPress={newWork.press} />}
+      {newWork.sheet}
     </Screen>
   )
 }

@@ -3,6 +3,7 @@ import {
   IN_APP_CHAT_ID,
   chatAppFoldKey,
   chatAppsToOpen,
+  chatHostOf,
   chatsAttention,
   chatsLayout,
   chatsParts,
@@ -259,5 +260,19 @@ describe('a folded chat app group opening by itself', () => {
         ['sl', true, ['y']],
       ]),
     ).toEqual(['tg'])
+  })
+})
+
+describe('chatHostOf', () => {
+  const on = (hosts: Record<string, boolean | undefined>) => (host: string) => hosts[host]
+  it('starts a chat on the preferred host when it keeps chats', () => {
+    expect(chatHostOf(['a', 'b'], on({ a: true, b: true }), 'b')).toBe('b')
+  })
+  it('falls back to another shown host that keeps chats', () => {
+    expect(chatHostOf(['a', 'b'], on({ a: true, b: false }), 'b')).toBe('a')
+  })
+  it('offers no chat while no host is known to keep them', () => {
+    expect(chatHostOf(['a', 'b'], on({ a: false, b: undefined }), 'a')).toBeNull()
+    expect(chatHostOf([], on({}), null)).toBeNull()
   })
 })

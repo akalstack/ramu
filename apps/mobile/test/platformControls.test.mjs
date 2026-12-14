@@ -531,6 +531,11 @@ function load(file, os, given = {}, globals = {}) {
           StartChatRow: 'StartChatRow',
           useInAppChat: () => () => undefined,
           useChannelKinds: () => () => undefined,
+          // Chats unknown, so New opens New thread at once; its menu is tested with ChatsSection itself.
+          useNewWork: () => {
+            const router = (overrides['expo-router'] ?? mocks['expo-router']).useRouter()
+            return { label: 'New thread', press: () => router.push('/new'), sheet: null, chats: true }
+          },
         }
       if (id === '@ramu/shared/chat/conversations') return sharedModule('chat/conversations')
       if (id === '@ramu/shared/chat/threadMenu') return sharedModule('chat/threadMenu')
@@ -16203,39 +16208,36 @@ test('a list divider ends as far in as it starts, unless its row says where its 
   assert.deepEqual(margins(ui.GROUP_ROW_DIVIDER), [14 + 32 + 12, 14])
 })
 
-test('the Chats heading says Syncing… before its +, keeping its place while the list is not read again', () => {
-  const { ChatsHead, SyncingWord } = load('components/ChatsSection.tsx', 'ios', {
-    react: { ...require('react'), useState: () => [false, () => {}], useCallback: (callback) => callback },
-    '../runtime/store': { useStore: () => ({ setDraft() {}, invoke: async () => {} }) },
-    './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
-  })
-  const head = (syncing) => ChatsHead({ host: 'a', folded: false, attention: null, syncing }).props.children
-  const indicator = (children) => {
-    const at = children.findIndex((child) => child?.type === SyncingWord)
-    return at < 0 ? null : { at, props: children[at].props }
-  }
-  const plus = (children) => children.findIndex((child) => child?.type === 'IconButton')
-  // Leading the list, the heading says it syncs just before its +.
-  let children = head(true)
-  assert.equal(indicator(children).props.on, true)
-  assert.equal(indicator(children).at, plus(children) - 1)
-  // Not syncing, the word keeps its place, invisible and unread, so the heading never shifts.
-  children = head(false)
-  assert.equal(indicator(children).props.on, false)
-  const off = SyncingWord({ on: false })
-  assert.equal(off.props.style.opacity, 0)
-  assert.equal(off.props.accessibilityElementsHidden, true)
-  assert.equal(off.props.importantForAccessibility, 'no-hide-descendants')
-  const on = SyncingWord({ on: true })
-  assert.equal(on.props.style.opacity, 1)
-  assert.equal(on.props.accessibilityLabel, 'Catching up on threads…')
-  // Another heading leads the list: this one carries no sync word at all.
-  assert.equal(indicator(head(undefined)), null)
+test('Work → Threads says it syncs on the Threads label, never on the Chats heading above it', () => {
+  const source = readFileSync(new URL('../src/components/WorkThreads.tsx', import.meta.url), 'utf8')
+  // The Threads label carries it, else the first section's label; the Chats heading takes no sync word.
+  assert.match(
+    source,
+    /rows\.find\(\(row\) => row\.key === 'label:open'\) \?\?\s+rows\.find\(\(row\) => row\.kind === 'label'\)\)\?\.key/,
+  )
+  assert.doesNotMatch(source, /<ChatsHead[^>]*syncing/)
+  const chats = readFileSync(new URL('../src/components/ChatsSection.tsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(chats, /Syncing…/)
 })
 
-test('Work → Threads says it syncs on the Chats heading, not on the Threads label below it', () => {
-  const source = readFileSync(new URL('../src/components/WorkThreads.tsx', import.meta.url), 'utf8')
-  // The first heading is the Chats one when chats lead the list, else the first section's label.
-  assert.match(source, /rows\.find\(\(row\) => row\.kind === 'label' \|\| row\.kind === 'chats-head'\)\?\.key/)
-  assert.match(source, /syncing=\{row\.key === firstLabel \? !!refreshing : undefined\}/)
+test('Threads’ New offers chat or thread while chats are on, and opens New thread at once while they are off', () => {
+  const pushed = []
+  const newWork = (inAppChat) =>
+    load('components/ChatsSection.tsx', 'ios', {
+      react: { ...require('react'), useState: () => [false, () => {}], useCallback: (callback) => callback },
+      'expo-router': { useRouter: () => ({ push: (to) => pushed.push(to) }) },
+      '../runtime/store': { useStore: () => ({ appPreferences: { a: { inAppChat } }, invoke: async () => ({}) }) },
+      './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
+    }).useNewWork(['a'], 'a')
+  const on = newWork(true)
+  assert.equal(on.label, 'New chat or thread')
+  assert.equal(on.chats, true)
+  const options = on.sheet.props.children.props.children.map((option) => option.props.title)
+  assert.equal(options.join(' | '), 'New chat | New thread')
+  const off = newWork(false)
+  assert.equal(off.label, 'New thread')
+  assert.equal(off.sheet, null)
+  assert.equal(off.chats, false)
+  off.press()
+  assert.deepEqual(pushed, ['/new'])
 })

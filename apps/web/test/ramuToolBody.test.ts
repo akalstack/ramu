@@ -29,8 +29,42 @@ it('renders Input and Output sections instead of a Details disclosure', () => {
   expect(html).not.toContain('Details')
   expect(html).toContain('>Input<')
   expect(html).toContain('>Output<')
-  expect(html).toContain('session_recall')
+  expect(html).toContain('sessionId')
+  expect(html).not.toContain('tool_invoke')
   expect(html).toContain('Found 3 matching turns')
+})
+
+it('unwraps double-wrapped call_mcp_tool + tool_invoke input on read', () => {
+  const html = render(
+    {
+      icon: 'wrench',
+      running: 'Opening test device',
+      done: 'Opened test device',
+      subject: 'ios',
+      facts: [{ label: 'Platform', value: 'ios' }],
+    },
+    { kind: 'tool-result', toolUseId: 'call-2', summary: '{"opened":true}', isError: false },
+    false,
+    {
+      kind: 'tool-use',
+      toolUseId: 'call-2',
+      name: 'call_mcp_tool',
+      title: 'MCP Tool tool_invoke',
+      toolKind: 'execute',
+      summary: '',
+      input: JSON.stringify({
+        Arguments: {
+          arguments: { platform: 'ios', reason: 'Verify scroll behavior' },
+          name: 'test_device_open',
+        },
+        ServerName: 'ramu',
+        ToolName: 'tool_invoke',
+      }),
+    },
+  )
+  expect(html).toContain('Verify scroll behavior')
+  expect(html).not.toContain('ServerName')
+  expect(html).not.toContain('tool_invoke')
 })
 
 it('shows facts above Input and Output without duplicating failed output', () => {

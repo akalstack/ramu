@@ -1,5 +1,5 @@
 import { t as translate, useLanguage } from '../../../i18n'
-import { describeRamuTool } from '@ramu/shared/chat/ramuTools'
+import { describeRamuTool, normalizeToolUse } from '@ramu/shared/chat/ramuTools'
 import { toolInputText } from '@ramu/shared/chat/toolLog'
 import { ShadowPre } from './ShadowPre'
 import { ClampedText } from '@/components/clamped-text'
@@ -19,10 +19,11 @@ export function RamuToolBody({
   running?: boolean
 }) {
   useLanguage()
+  const normalized = normalizeToolUse(tool)
   const output = result?.summary?.trim()
   const failed = !!result && (result.isError || result.status === 'failed')
   const shell = row.icon === 'terminal'
-  const inputText = (toolInputText(tool.input, shell) ?? tool.input)?.trim()
+  const inputText = (toolInputText(normalized.input, shell) ?? normalized.input)?.trim()
   return (
     <div className="tool-ramu">
       {row.facts.length > 0 && (
@@ -47,7 +48,7 @@ export function RamuToolBody({
           }
         >
           <span className={TOOL_SECTION_LABEL_CLASS}>{translate('Input')}</span>
-          <pre className="m-0 whitespace-pre-wrap break-words max-h-48 overflow-auto scroll-fade-y font-mono text-caption text-foreground">
+          <pre className="m-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] max-h-48 overflow-auto scroll-fade-y font-mono text-caption text-foreground">
             {inputText}
           </pre>
         </div>

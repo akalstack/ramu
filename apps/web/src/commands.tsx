@@ -14,13 +14,11 @@ import type { RamuBridge } from '@ramu/shared/api'
 import type { WorkspaceUiState } from '@ramu/shared/types'
 import { SECTIONS, type Section } from '@ramu/shared/sections'
 import { invoke } from './ipc'
-import { cachedData } from './dataQueries'
 import { deliverThread, threadDeliverable } from './workspace/deliverThread'
 import { withGitBusy } from './git/gitBusy'
 import { commitAndPush } from './git/commitShortcut'
 import type { PaletteMode } from './palette/sources'
 import { isPreviewable, tabOrder, type WorkspaceApi } from './workspace/workspace'
-import { NEW_CHAT } from './workspace/workspaceModel'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { sidebarThreads } from './sidebar/projects/threadLists'
 import { listedThreadIds } from './sidebar/projects/ThreadList'
@@ -32,6 +30,9 @@ import { openReportProblem } from './problems/reportProblem'
 import { FIRST_RUN_EVENT } from './onboarding/Onboarding'
 
 const isMac = navigator.userAgent.includes('Mac')
+
+/** New chat's shortcut, beside New thread's ⌘N. */
+export const NEW_CHAT_KEYS = 'mod+shift+n'
 
 /** Shortcut in a portable form: "mod" is ⌘ on macOS and Ctrl elsewhere. */
 export interface Command {
@@ -61,6 +62,8 @@ export interface ShellControls {
   showSection?(section: Section): void
   /** ⌘N in the section on screen: a new routine or thread. */
   newInSection?(): void
+  /** Opens New chat where chats are kept; absent while chats are off, so nothing offers a chat. */
+  newChat?(): void
   createRoutine(): void
   addProject?(): void
   /** Opens a project's delivery settings on the host on screen. */
@@ -212,13 +215,14 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       when: () => true,
     },
     {
-      // A chat with Ramu inside the app, under Chats; hidden while this host is known to keep chats off.
+      // A chat with Ramu inside the app, under Chats; offered only where a host keeps chats on.
       id: 'chats.new',
       title: t('New chat'),
       category: t('Chats'),
+      keys: NEW_CHAT_KEYS,
       // Its screen opens empty; the chat is made once its first message is sent.
-      run: () => ws.newTask(NEW_CHAT),
-      when: () => !!shell.invoke && cachedData('channels.list')?.inAppChat !== false,
+      run: () => shell.newChat?.(),
+      when: () => !!shell.newChat,
     },
     {
       id: 'chat.new',

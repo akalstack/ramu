@@ -55,6 +55,9 @@ it('shows a shell command as it runs, with its other options, and leaves every o
   expect(toolInputText(input, true)).toBe('cd app\npnpm test\n\ntimeout: 600000')
   expect(toolInputText('{"command":"ls"}', true)).toBe('ls')
   expect(toolInputText(input, false)).toBe(input)
+  expect(toolInputText('{"platform":"ios","reason":"Verify scroll"}', false)).toBe(
+    JSON.stringify({ platform: 'ios', reason: 'Verify scroll' }, null, 2),
+  )
   for (const other of ['ls -la', '{"command":["ls"]}', '["ls"]', '{"command":', 'null'])
     expect(toolInputText(other, true)).toBe(other)
   expect(toolInputText(undefined, true)).toBeUndefined()

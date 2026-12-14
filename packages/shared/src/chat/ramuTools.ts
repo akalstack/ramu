@@ -214,33 +214,164 @@ const clip = (value: string, n = 80) => {
 }
 const quote = (value: string | undefined) => (value ? `“${clip(value)}”` : undefined)
 
+export type UnwrappedMcpCall = {
+  server: string
+  tool: string
+  /** Canonical MCP tool name (`mcp__<server>__<tool>`), matching direct calls. */
+  name: string
+  args: Record<string, unknown>
+  /** Pretty-printed JSON of the unwrapped arguments, or undefined when empty. */
+  input?: string
+  /** True when unwrapped through Ramu's deferred `tool_invoke` catalog. */
+  fromCatalog?: true
+}
+
+const SERVER_KEYS = ['ServerName', 'serverName', 'server_name', 'server', 'mcpServer', 'mcp_server'] as const
+const TOOL_KEYS = ['ToolName', 'toolName', 'tool_name', 'tool'] as const
+const ARGS_KEYS = ['Arguments', 'arguments', 'args', 'Args', 'input', 'Input', 'params', 'Params'] as const
+const WRAPPER_KEYS = new Set<string>([...SERVER_KEYS, ...TOOL_KEYS, ...ARGS_KEYS])
+const GENERIC_WRAPPER_NAMES = new Set([
+  'call_mcp_tool',
+  'mcp_call',
+  'invoke_mcp_tool',
+  'call_tool',
+  'tool_call',
+  'other',
+  'tool',
+])
+const GENERIC_MCP_TITLE =
+  /^(?:(?:Running|Run)\s+)?(?:MCP\s+Tool\s+[\w.-]+|call_mcp_tool|mcp_call|invoke_mcp_tool|tool_invoke)\??$/i
+
+const pickField = (obj: Record<string, unknown>, keys: readonly string[]): unknown => {
+  for (const key of keys) if (Object.hasOwn(obj, key) && obj[key] !== undefined) return obj[key]
+  return undefined
+}
+const parseRecord = (value: unknown): Record<string, unknown> =>
+  typeof value === 'string' ? record(parse(value)) : record(value)
+const formatArgs = (args: Record<string, unknown>): string | undefined => {
+  if (!Object.keys(args).length) return undefined
+  try {
+    return JSON.stringify(args, null, 2)
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * The bare tool in an OpenCode name: `ramu_<tool>` for the tools it lists directly, `ramu_tools_<tool>` for the rest,
  * reached through its execute tool.
  */
 export const openCodeRamuName = (name: string): string | undefined => /^ramu_(?:tools_)?(.+)$/.exec(name)?.[1]
 
-/**
- * Which Ramu tool a call is, however the provider names it: Claude's `mcp__ramu__x`, Codex's `x` on the `ramu` server,
- * OpenCode's `ramu_x`, Antigravity's `mcp_ramu_x`.
- */
-export function ramuTool(tool: CallSource): RamuToolCall | null {
+function directRamuName(tool: Pick<CallSource, 'name' | 'summary'>): string | undefined {
   const claude = /^mcp__ramu__(.+)$/.exec(tool.name)?.[1]
   const opencode = openCodeRamuName(tool.name)
   const antigravity = /^mcp_ramu_(.+)$/.exec(tool.name)?.[1]
-  const name =
+  return (
     claude ??
     (opencode && KNOWN.has(opencode) ? opencode : undefined) ??
     (antigravity && KNOWN.has(antigravity) ? antigravity : undefined) ??
     (tool.summary === 'ramu' ? tool.name : undefined)
+  )
+}
+
+/**
+ * Unwraps generic MCP proxy calls (such as Antigravity's `call_mcp_tool` with `{ ServerName, ToolName, Arguments }`)
+ * and Ramu's deferred `tool_invoke` wrapper into the real server, tool name, and arguments. Returns null when the call
+ * is not wrapped.
+ */
+export function unwrapMcpCall(tool: CallSource): UnwrappedMcpCall | null {
+  const raw = record(parse(tool.input) ?? (tool.summary.startsWith('{') ? parse(tool.summary) : undefined))
+  const server = text(pickField(raw, SERVER_KEYS))
+  const wrappedTool = text(pickField(raw, TOOL_KEYS))
+  const keys = Object.keys(raw)
+  // Unwrap an outer MCP envelope only when it carries server+tool and no unrelated domain fields (or is a known proxy).
+  if (
+    server &&
+    wrappedTool &&
+    (keys.every((key) => WRAPPER_KEYS.has(key)) || GENERIC_WRAPPER_NAMES.has(tool.name.trim().toLowerCase()))
+  ) {
+    let targetTool = wrappedTool
+    let targetArgs = parseRecord(pickField(raw, ARGS_KEYS))
+    let fromCatalog: true | undefined
+    if (server === 'ramu' && targetTool === 'tool_invoke') {
+      const invoked = text(pickField(targetArgs, ['name', 'Name', ...TOOL_KEYS]))
+      if (invoked && invoked !== 'tool_invoke') {
+        targetTool = invoked
+        targetArgs = parseRecord(pickField(targetArgs, ARGS_KEYS))
+        fromCatalog = true
+      }
+    }
+    const input = formatArgs(targetArgs)
+    return {
+      server,
+      tool: targetTool,
+      name: `mcp__${server}__${targetTool}`,
+      args: targetArgs,
+      ...(input ? { input } : {}),
+      ...(fromCatalog ? { fromCatalog } : {}),
+    }
+  }
+
+  const direct = directRamuName(tool)
+  const bareInvoke = !direct && tool.name === 'tool_invoke'
+  if (direct === 'tool_invoke' || bareInvoke) {
+    const invoked = text(pickField(raw, ['name', 'Name', ...TOOL_KEYS]))
+    if (invoked && invoked !== 'tool_invoke' && (!bareInvoke || KNOWN.has(invoked))) {
+      const targetArgs = parseRecord(pickField(raw, ARGS_KEYS))
+      const input = formatArgs(targetArgs)
+      return {
+        server: 'ramu',
+        tool: invoked,
+        name: `mcp__ramu__${invoked}`,
+        args: targetArgs,
+        ...(input ? { input } : {}),
+        fromCatalog: true,
+      }
+    }
+  }
+  return null
+}
+
+/**
+ * Normalizes a stored or incoming tool-use event that arrived through a generic MCP or `tool_invoke` wrapper so every
+ * transcript view sees the real tool name, icon kind, title, and unwrapped arguments without migrating stored events.
+ */
+export function normalizeToolUse<
+  T extends Pick<ToolUse, 'name' | 'summary'> & Partial<Pick<ToolUse, 'input' | 'title' | 'toolKind'>>,
+>(tool: T): T {
+  const unwrapped = unwrapMcpCall(tool)
+  if (!unwrapped) return tool
+  const title = tool.title && !GENERIC_MCP_TITLE.test(tool.title.trim()) ? tool.title : undefined
+  const toolKind = tool.toolKind === 'execute' ? 'other' : tool.toolKind
+  const next: T = {
+    ...tool,
+    name: unwrapped.name,
+    summary: '',
+    input: unwrapped.input,
+    title,
+    ...(toolKind !== undefined ? { toolKind } : {}),
+  }
+  if (next.input === undefined) delete next.input
+  if (next.title === undefined) delete next.title
+  return next
+}
+
+/**
+ * Which Ramu tool a call is, however the provider names it: Claude's `mcp__ramu__x`, Codex's `x` on the `ramu` server,
+ * OpenCode's `ramu_x`, Antigravity's `mcp_ramu_x`, or wrapped through `call_mcp_tool` / `tool_invoke`.
+ */
+export function ramuTool(tool: CallSource): RamuToolCall | null {
+  const unwrapped = unwrapMcpCall(tool)
+  if (unwrapped) {
+    if (unwrapped.server !== 'ramu') return null
+    // Every tool in the catalog is Ramu's, so the call reads as the tool it ran even before this list names it.
+    if (unwrapped.fromCatalog || KNOWN.has(unwrapped.tool)) return { name: unwrapped.tool, args: unwrapped.args }
+    return null
+  }
+  const name = directRamuName(tool)
   if (!name || !KNOWN.has(name)) return null
   const args = record(parse(tool.input) ?? (tool.summary.startsWith('{') ? parse(tool.summary) : undefined))
-  // Most calls arrive through the deferred catalog as tool_invoke { name, arguments }.
-  if (name === 'tool_invoke') {
-    const inner = text(args.name)
-    // Every tool in the catalog is Ramu's, so the call reads as the tool it ran even before this list names it.
-    return inner && inner !== 'tool_invoke' ? { name: inner, args: record(args.arguments) } : { name, args }
-  }
   return { name, args }
 }
 

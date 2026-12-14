@@ -15,6 +15,7 @@ import { Button, IconButton, SectionLabel } from './ui'
 import { DetailPane, ThreadOrigin, ThreadPicker } from './paneContext'
 import { NeedsYouList } from './NeedsYouList'
 import { ListPane } from './ListPane'
+import { useNewWork } from './ChatsSection'
 
 /**
  * An item on a wide window: the list it was picked from on the left, the item on the right. A narrower window shows
@@ -73,6 +74,10 @@ function ThreadListPane({ openId }: { openId: string }) {
   const insets = useSafeAreaInsets()
   const store = useStore()
   const chats = store.chats
+  const newWork = useNewWork(
+    store.computers.map((computer) => computer.id),
+    store.selected,
+  )
   const [limit, setLimit] = useState(PAGE)
   const list = useMemo(() => paneThreads(chats, openId, limit), [chats, openId, limit])
   type PaneRow =
@@ -94,8 +99,14 @@ function ThreadListPane({ openId }: { openId: string }) {
       title={t.chats}
       right={
         <>
-          <IconButton icon={Search} label={t.search} tone="text" onPress={() => router.push('/search')} />
-          <IconButton icon={SquarePen} label={t.newChat} tone="text" onPress={() => router.push('/new')} />
+          <IconButton
+            icon={Search}
+            label={newWork.chats ? t.search : say('Search threads')}
+            tone="text"
+            onPress={() => router.push('/search')}
+          />
+          <IconButton icon={SquarePen} label={newWork.label} tone="text" onPress={newWork.press} />
+          {newWork.sheet}
         </>
       }
     >

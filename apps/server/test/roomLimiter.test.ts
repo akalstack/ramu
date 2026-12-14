@@ -173,4 +173,20 @@ describe('RoomLimiter power', () => {
     expect(limiter.agents()).toEqual({ limit: 3, reason: 'chosen' })
     expect(limiter.heavy()).toEqual({ limit: 2, reason: 'cores' })
   })
+
+  it('notifies changed() when either automatic limit moves so waiting queues wake promptly', async () => {
+    let battery = true
+    let changes = 0
+    const { tick } = host({
+      power: async () => ({ battery }),
+      changed: () => {
+        changes += 1
+      },
+    })
+    await tick()
+    const before = changes
+    battery = false
+    await tick()
+    expect(changes).toBeGreaterThan(before)
+  })
 })
