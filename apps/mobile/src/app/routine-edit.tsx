@@ -54,7 +54,7 @@ import {
   ScopeAndLimitField,
   useTriggerStates,
 } from '../components/RoutineOptions'
-import { asksWhichTimes, untimedRule } from '@ramu/shared/routineTriggers'
+import { HOLIDAY_NOTICE_HELP, asksWhichTimes, untimedRule } from '@ramu/shared/routineTriggers'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
 import { WebhookSetup } from '../components/RoutineTriggerSetup'
 import { CheckRuleFields } from '../components/CheckRuleFields'
@@ -194,7 +194,9 @@ export default function RoutineEdit() {
   // What is missing is said beside its field once the person asks to save, not while they are still writing.
   const [attempted, setAttempted] = useState(false)
   const place = attempted && problem ? problemPlace(input) : null
-  const [more, setMore] = useState(() => !!(existing?.message || existing?.steps?.length || existing?.readOnly))
+  const [more, setMore] = useState(
+    () => !!(existing?.message || existing?.holidayNotice || existing?.steps?.length || existing?.readOnly),
+  )
   const { starts, connected } = useRoutineStarts(computerId, online && !viewOnly)
   // The template in the form, with what was there before it, so it can be undone or swapped for another.
   const [applied, setApplied] = useState<AppliedStart | null>(null)
@@ -675,22 +677,34 @@ export default function RoutineEdit() {
                 onChangeText={(name) => patch({ name })}
               />
             </Field>
-            <Field label={input.deliver ? say('Message') : say('Message for you')}>
-              <TextField
-                multiline
-                value={input.message ?? ''}
-                maxLength={4000}
-                placeholder={say('Sent as written at each time, with no model call. Leave empty for work only.')}
-                onChangeText={(message) => patch({ message })}
-              />
-            </Field>
+            {input.holidayNotice ? (
+              <T size={font.control} tone="text2">
+                {say(HOLIDAY_NOTICE_HELP)}
+              </T>
+            ) : (
+              <Field label={input.deliver ? say('Message') : say('Message for you')}>
+                <TextField
+                  multiline
+                  value={input.message ?? ''}
+                  maxLength={4000}
+                  placeholder={say('Sent as written at each time, with no model call. Leave empty for work only.')}
+                  onChangeText={(message) => patch({ message })}
+                />
+              </Field>
+            )}
             {!target ? (
               <DeliveryField
                 computerId={computerId}
                 online={online && !viewOnly}
                 value={input.deliver}
-                onChange={(deliver) =>
-                  setInput(({ deliver: _old, ...rest }) => ({ ...rest, ...(deliver ? { deliver } : {}) }))
+                notice={input.holidayNotice}
+                onChange={(deliver, holidayNotice) =>
+                  setInput(({ deliver: _old, holidayNotice: _was, message, ...rest }) => ({
+                    ...rest,
+                    ...(deliver ? { deliver } : {}),
+                    // Ramu writes a heads-up, so it replaces any message.
+                    ...(holidayNotice ? { holidayNotice } : { message }),
+                  }))
                 }
               />
             ) : null}

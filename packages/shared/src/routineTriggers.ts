@@ -3,6 +3,7 @@
 import type {
   ConnectorEvent,
   ConnectorTrigger,
+  HolidayNotice,
   Routine,
   RoutineEstimate,
   RoutineInput,
@@ -183,6 +184,16 @@ export const untimedRule = (rule: RoutineRule) =>
   rule.kind === 'webhook' || rule.kind === 'forge' || rule.kind === 'connector' || rule.kind === 'checks'
 
 /** A reminder is a routine with a message for the person; the Reminders filter lists those. */
+/** What each tanggal merah heads-up is called where a person picks or reads one. */
+export const HOLIDAY_NOTICES: Record<HolidayNotice, string> = {
+  week: 'Tanggal merah, this week and next',
+  month: 'Tanggal merah, this month and next',
+}
+
+/** Said in place of the message box once Ramu writes the message. */
+export const HOLIDAY_NOTICE_HELP =
+  'Ramu writes it from Indonesia’s public holidays and cuti bersama, and posts nothing when no weekday is off.'
+
 export const isReminder = (routine: Pick<Routine, 'message'>) => !!routine.message?.trim()
 
 /** Whether a routine repeats on a clock, so changing its time asks **Just the next one** or **All from now**. */

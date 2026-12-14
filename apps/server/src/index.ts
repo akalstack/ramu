@@ -284,7 +284,9 @@ import { createDispatcher } from './ipc'
 import { OperationLog, runOnce } from './ipc/operationLog'
 import { threadHolds } from './ipc/threadOps'
 import { RoutineService, routineMatches, routineSchema } from './background/routines'
+import { HOLIDAY_NOTICES } from '@ramu/shared/routineTriggers'
 import { HolidayList, localeCountry } from './background/holidays'
+import { writeHolidayNotice } from './background/holidayNotice'
 import { signalKey } from './providers/modelSignals'
 import { tokenCost } from '@ramu/shared/usageCost'
 import { RoutineFailover } from './background/routineFailover'
@@ -300,6 +302,7 @@ import { PullRequestWatchService } from './background/pullRequestWatches'
 import { checkoutTurnEnded, checkoutTurnStarted } from './background/checkoutWork'
 import { WorkSplits } from './background/workSplits'
 import { ChannelService } from './connectors/channels/service'
+import { ChannelNotReady } from './connectors/channels/transport'
 import { ChatBridge } from './connectors/channels/chatBridge'
 import { chatClearedKey, ThreadClear } from './background/threadClear'
 import { workNote } from '@ramu/shared/chat/workNote'
@@ -1944,6 +1947,13 @@ const holidays = new HolidayList(
   () => routines.refreshTimes(),
 )
 routines.holiday = holidays.check
+routines.holidayNotice = (notice, zone, now) =>
+  writeHolidayNotice(holidays, notice, zone, now).catch((error: unknown) => {
+    // Nothing was posted and a later try can work, so the run waits and tries again.
+    throw new ChannelNotReady(
+      `Indonesia's holiday list could not be read: ${error instanceof Error ? error.message : String(error)}`,
+    )
+  })
 routines.identityOf = (projectId) => identities.forProject(projectId)?.id ?? null
 // A reminder is a notice in Needs you and a push to the phone, written by the host with no model call.
 routines.remind = (routine, { occurrence, headsUp }) => {
@@ -4150,7 +4160,7 @@ const mcpHttp = createServer(async (req, res) => {
         }
   const descriptions = {
     routine_create:
-      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. 'Tell me when X' or 'remind me if not by Y' is one wait: routine_create with once and by, with the narrowest trigger. Call routine_list first for the current time and timezone, with context false unless you need project, workspace or WhatsApp group ids. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. To post the message into a WhatsApp group instead of reminding the person, add deliver {kind:'whatsapp', chatId, name} from routine_list's whatsappGroups, with a message and no prompt. For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends and public holidays), skipHolidays, exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start a run for each CI run that fails (GitHub Actions, GitLab, Bitbucket Pipelines or Azure Pipelines) on the project's default branches and the person's open pull requests, use {kind:'checks'}; targets [{repo:'owner/repo', branch}] (branch null for the default branch) keeps it to those branches, and myPullRequests false leaves pull requests out. A run the CI host never ran (no runner) does not count as a failure. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}; for new mail from a sender or with a subject, {kind:'connector', event:'mail-received', match}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
+      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. 'Tell me when X' or 'remind me if not by Y' is one wait: routine_create with once and by, with the narrowest trigger. Call routine_list first for the current time and timezone, with context false unless you need project, workspace or WhatsApp group ids. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. To post the message into a WhatsApp group instead of reminding the person, add deliver {kind:'whatsapp', chatId, name} from routine_list's whatsappGroups, with a message and no prompt. For a tanggal merah (Indonesian holiday) heads-up there, add holidayNotice 'week' or 'month' with deliver and no message, timezone Asia/Jakarta: usually every Monday 07:00 for 'week' and day 1 of each month 08:00 for 'month', as two routines. For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends and public holidays), skipHolidays, exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start a run for each CI run that fails (GitHub Actions, GitLab, Bitbucket Pipelines or Azure Pipelines) on the project's default branches and the person's open pull requests, use {kind:'checks'}; targets [{repo:'owner/repo', branch}] (branch null for the default branch) keeps it to those branches, and myPullRequests false leaves pull requests out. A run the CI host never ran (no runner) does not count as a failure. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}; for new mail from a sender or with a subject, {kind:'connector', event:'mail-received', match}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
     routine_update:
       'Change a routine by its ID. Pass input for a full replacement ("all from now"), skipNext to skip only its next time, moveNextTo (ISO) to move only its next time (routines with only a message), paused to pause or resume, done when the person marked a reminder done, or snoozeUntil (ISO) to send its message again later. When several routines match what the person said, list them numbered and let the person pick.',
   }
@@ -4174,9 +4184,13 @@ const mcpHttp = createServer(async (req, res) => {
   // Posting to a group is heard by other people, so a new group or wording needs the person's approval, except where
   // this agent may already act without it. The group's name is the app's own, never the agent's.
   const approvePost = async (value: RoutineInput, previous?: RoutineInput): Promise<RoutineInput> => {
-    const { deliver, message } = value
+    const { deliver, message, holidayNotice } = value
     if (!deliver) return value
-    if (previous?.deliver?.chatId === deliver.chatId && previous.message === message)
+    if (
+      previous?.deliver?.chatId === deliver.chatId &&
+      previous.message === message &&
+      previous.holidayNotice === holidayNotice
+    )
       return { ...value, deliver: previous.deliver }
     const group = (await channels.groupChats()).find((entry) => entry.id === deliver.chatId)
     if (!group) throw new Error('WhatsApp cannot post in that group now. routine_list names the groups it can post in.')
@@ -4185,7 +4199,11 @@ const mcpHttp = createServer(async (req, res) => {
       !(await agents.requestPermission(
         source.id,
         'WhatsApp group message',
-        `Post to the group “${group.name}” at each of this routine’s times:\n${message ?? ''}`,
+        `Post to the group “${group.name}” at each of this routine’s times:\n${
+          holidayNotice
+            ? `${HOLIDAY_NOTICES[holidayNotice]} (written by Ramu; nothing is posted when no weekday is off)`
+            : (message ?? '')
+        }`,
       ))
     )
       throw new Error('The person declined posting to that group.')

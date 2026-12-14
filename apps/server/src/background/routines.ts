@@ -33,6 +33,7 @@ import {
   type Routine,
   type RoutineInput,
   type RoutineDelivery,
+  type HolidayNotice,
   type AgentProvider,
   type RoutineEstimate,
   type RoutineSpend,
@@ -179,6 +180,12 @@ export const routineSchema = z.object({
       name: z.string().trim().min(1).max(200),
     })
     .optional(),
+  holidayNotice: z
+    .enum(['week', 'month'])
+    .optional()
+    .describe(
+      "With deliver and no message or prompt: Ramu writes an Indonesian tanggal merah (public holiday and cuti bersama) heads-up for this week and next ('week') or this month and next ('month'), and posts nothing when no weekday is off.",
+    ),
   projectId: z.string().min(1).max(100).default(NO_PROJECT),
   workspaceId: z.string().max(100).nullable().optional(),
   sourceTaskId: z.string().max(100).nullable().optional(),
@@ -871,32 +878,39 @@ export class RoutineService {
   post: (target: RoutineDelivery, text: string) => Promise<void> = async () => {
     throw new Error('This host has no chat apps.')
   }
+  /** Writes a holiday notice as of `now`, or null when no weekday is off; the host reads its holiday list. */
+  holidayNotice: (notice: HolidayNotice, zone: string, now: number) => Promise<string | null> = async () => {
+    throw new Error('This host has no holiday list.')
+  }
   /** Queues a heads-up or snoozed message for the group as a run of its own, so one that fails is seen. */
   private queuePost(s: Routine, due: number, occurrence: number | null): void {
     const run = this.enqueue(s.id, due)
     if (occurrence !== null) this.workspace.setAppState(postKey(run.id), occurrence)
   }
   private async postRun(s: Routine, run: RoutineRun, now: number): Promise<void> {
-    const occurrence = this.workspace.getAppState<number | null>(postKey(run.id), null)
-    const text =
-      occurrence === null
-        ? s.message!
-        : `${s.message} (${DateTime.fromMillis(occurrence, { zone: s.timezone }).toFormat('ccc d LLL, HH:mm')})`
     const attempts = run.attempts + 1
-    // Marked first: a host that stops mid-send must not post it again.
-    this.db
-      .prepare("UPDATE routine_runs SET status='running', attempts=?, retry_at=NULL, error=NULL WHERE id=?")
-      .run(attempts, run.id)
-    this.changed()
     try {
-      await this.post(s.deliver!, text)
-      this.setRun(run.id, 'completed')
+      const text = s.holidayNotice ? await this.holidayNotice(s.holidayNotice, s.timezone, now) : this.postText(s, run)
+      if (text === null) {
+        this.db
+          .prepare("UPDATE routine_runs SET status='completed', attempts=?, retry_at=NULL, error=? WHERE id=?")
+          .run(attempts, 'No weekday holidays ahead, so nothing was posted.', run.id)
+        this.changed()
+      } else {
+        // Marked first: a host that stops mid-send must not post it again.
+        this.db
+          .prepare("UPDATE routine_runs SET status='running', attempts=?, retry_at=NULL, error=NULL WHERE id=?")
+          .run(attempts, run.id)
+        this.changed()
+        await this.post(s.deliver!, text)
+        this.setRun(run.id, 'completed')
+      }
     } catch (error) {
       const wait = error instanceof ChannelNotReady ? POST_RETRY_MS[attempts - 1] : undefined
       if (wait !== undefined) {
         this.db
-          .prepare("UPDATE routine_runs SET status='queued', retry_at=?, error=? WHERE id=?")
-          .run(now + wait, messageOf(error), run.id)
+          .prepare("UPDATE routine_runs SET status='queued', attempts=?, retry_at=?, error=? WHERE id=?")
+          .run(attempts, now + wait, messageOf(error), run.id)
         this.changed()
         return
       }
@@ -906,6 +920,13 @@ export class RoutineService {
       } catch {}
     }
     this.db.prepare('DELETE FROM app_state WHERE key=?').run(postKey(run.id))
+  }
+  /** The person's own message as posted: a heads-up says which time it is about. */
+  private postText(s: Routine, run: RoutineRun): string {
+    const occurrence = this.workspace.getAppState<number | null>(postKey(run.id), null)
+    return occurrence === null
+      ? s.message!
+      : `${s.message} (${DateTime.fromMillis(occurrence, { zone: s.timezone }).toFormat('ccc d LLL, HH:mm')})`
   }
   /** Called when a routine paused itself because nobody opened its results. */
   unreadPaused: (routine: Routine) => void = () => {}
@@ -986,12 +1007,14 @@ export class RoutineService {
     if (!value.name) throw new Error("A routine's name can't be empty.")
     // A wait that tells a thread needs nothing more: Ramu writes its run's message.
     const waitTellsThread = Boolean(value.once && value.targetTaskId)
-    if (!value.prompt && !value.message && !waitTellsThread)
+    if (!value.prompt && !value.message && !value.holidayNotice && !waitTellsThread)
       throw new Error('Give a routine a prompt, a message for the person, or both.')
     if (!value.prompt && (value.steps?.length || (value.targetTaskId && !waitTellsThread)))
       throw new Error('Steps and a target thread need a prompt.')
     if (!value.message) delete value.message
-    if (value.deliver && (!value.message || value.prompt || value.once || value.targetTaskId))
+    if (value.holidayNotice && (!value.deliver || value.message))
+      throw new Error('Ramu writes a holiday notice and posts it to a WhatsApp group: give deliver, and no message.')
+    if (value.deliver && (!(value.message || value.holidayNotice) || value.prompt || value.once || value.targetTaskId))
       throw new Error('Posting to a group needs a routine with a message only: no prompt, wait or target thread.')
     if (!value.readOnly) delete value.readOnly
     if (!value.alsoOn?.length) delete value.alsoOn

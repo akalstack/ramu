@@ -10,6 +10,7 @@ import {
   type RoutineRule,
   type RoutineRun,
   type RoutineDelivery,
+  type HolidayNotice,
   RoutineStep,
 } from '@ramu/shared/types'
 import { stepText } from '@ramu/shared/routineSteps'
@@ -141,13 +142,15 @@ export function saveProblem(form: {
   message?: string
   steps?: RoutineStep[]
   deliver?: RoutineDelivery
+  holidayNotice?: HolidayNotice
   /** Started by requests, new items or a connector's events rather than a clock, so there is no time to check. */
   untimed?: boolean
 }): SaveProblem | null {
   const prompt = !!form.prompt.trim()
-  if (form.deliver && (prompt || !form.message?.trim()))
+  const written = Boolean(form.message?.trim() || form.holidayNotice)
+  if (form.deliver && (prompt || !written))
     return { field: 'prompt', message: 'A group gets a message only: write the message and leave the task empty.' }
-  if (!prompt && !(form.message?.trim() && !form.steps?.length))
+  if (!prompt && !(written && !form.steps?.length))
     return { field: 'prompt', message: 'Write what the agent should do, or add a message under More options.' }
   if (!(form.steps ?? []).every((step) => stepText(step).trim()))
     return { field: 'steps', message: 'Every step needs its text.' }

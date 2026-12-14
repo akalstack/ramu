@@ -690,6 +690,57 @@ describe('reminders', () => {
     )
   })
 
+  it('posts the tanggal merah notice Ramu writes, and nothing when no weekday is off', async () => {
+    const post = vi.fn(async () => {})
+    const texts: (string | null)[] = ['Ada tanggal merah', null]
+    service.post = post
+    service.holidayNotice = vi.fn(async () => texts.shift()!)
+    const s = service.save(
+      { ...posted(timing({ limit: 2 })), message: undefined, holidayNotice: 'week' },
+      undefined,
+      at('2026-12-01T00:00:00Z'),
+    )
+    await service.tick(at('2026-12-01T02:00:00Z'))
+    expect(service.holidayNotice).toHaveBeenCalledWith('week', s.timezone, at('2026-12-01T02:00:00Z'))
+    expect(post).toHaveBeenCalledExactlyOnceWith(deliver, 'Ada tanggal merah')
+    await service.tick(at('2026-12-02T02:00:00Z'))
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(service.runs(s.id)).toMatchObject([
+      { status: 'completed', error: 'No weekday holidays ahead, so nothing was posted.' },
+      { status: 'completed', error: null },
+    ])
+    expect(startFailed).not.toHaveBeenCalled()
+  })
+
+  it('tries a tanggal merah notice again when the holiday list cannot be read', async () => {
+    const post = vi.fn(async () => {})
+    let reads = 0
+    service.post = post
+    service.holidayNotice = async () => {
+      if (!reads++) throw new ChannelNotReady('The holiday list could not be read.')
+      return 'Ada tanggal merah'
+    }
+    const s = service.save(
+      { ...posted(timing()), message: undefined, holidayNotice: 'month' },
+      undefined,
+      at('2026-12-01T00:00:00Z'),
+    )
+    await service.tick(at('2026-12-01T02:00:00Z'))
+    expect(service.runs(s.id)).toMatchObject([{ status: 'queued', error: 'The holiday list could not be read.' }])
+    await service.tick(at('2026-12-01T02:01:00Z'))
+    expect(post).toHaveBeenCalledExactlyOnceWith(deliver, 'Ada tanggal merah')
+    expect(service.runs(s.id)).toMatchObject([{ status: 'completed', error: null }])
+  })
+
+  it('takes a tanggal merah notice only for a group, with no message of its own', () => {
+    const notice = { ...posted(timing()), holidayNotice: 'week' as const }
+    expect(() => service.save(notice)).toThrow('Ramu writes a holiday notice')
+    expect(() => service.save({ ...notice, message: undefined, deliver: undefined })).toThrow(
+      'Ramu writes a holiday notice',
+    )
+    expect(() => service.save({ ...notice, message: undefined, prompt: 'Review' })).toThrow('message only')
+  })
+
   it('sends a message-only reminder at its time with no thread and no model call', async () => {
     const sent: { occurrence: number; headsUp: number | null }[] = []
     service.remind = (_s, reminderAt) => sent.push(reminderAt)

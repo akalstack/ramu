@@ -11,6 +11,12 @@ export interface RoutineDelivery {
   name: string
 }
 
+/**
+ * A tanggal merah heads-up, which Ramu writes when it posts it: Indonesia's holidays and cuti bersama on weekdays,
+ * over what is left of this week and all of next, or this month and the next.
+ */
+export type HolidayNotice = 'week' | 'month'
+
 export type RoutineRule =
   | { kind: 'once'; at: string }
   | { kind: 'daily'; time: string }
@@ -137,6 +143,11 @@ export interface RoutineInput {
    * is a run, which fails when the message does not go out.
    */
   deliver?: RoutineDelivery
+  /**
+   * Posts a tanggal merah heads-up in `deliver`'s group instead of a message of the person's; nothing is posted when
+   * no weekday is off. Set with `deliver` and no `message`.
+   */
+  holidayNotice?: HolidayNotice
   projectId: string
   workspaceId?: string | null
   sourceTaskId?: string | null

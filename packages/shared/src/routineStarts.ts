@@ -15,7 +15,7 @@ import {
   type TriggerNeed,
   type TriggerState,
 } from '@ramu/shared/routineTriggers'
-import type { ConnectorEvent, ForgeEvent, RoutineInput, RoutineRule, RoutineStep } from './types'
+import type { ConnectorEvent, ForgeEvent, HolidayNotice, RoutineInput, RoutineRule, RoutineStep } from './types'
 import { WEBHOOK_PRESETS, webhookRule } from '@ramu/shared/webhooks'
 
 /** A template as the routine form offers it: what it fills, and what must be connected before it can be used. */
@@ -229,9 +229,11 @@ export function routineNameFor(input: {
   prompt: string
   message?: string
   steps?: RoutineStep[]
+  holidayNotice?: HolidayNotice
 }): string {
   const written = input.name.trim()
   if (written) return written
+  if (input.holidayNotice) return 'Tanggal merah'
   const source =
     input.prompt.trim() || input.message?.trim() || (input.steps ?? []).map(stepText).find((x) => x.trim()) || ''
   const line = source.split('\n')[0]!.trim()

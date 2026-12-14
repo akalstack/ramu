@@ -100,7 +100,13 @@ import {
 import { ForgeTriggerFields } from './ForgeTriggerFields'
 import { CheckTriggerFields, checkStatusLine } from './CheckTriggerFields'
 import { ConnectorFields, ReminderTiming, RoutineScope, useTriggerStates } from './RoutineOptions'
-import { asksWhichTimes, filterRoutines, untimedRule } from '@ramu/shared/routineTriggers'
+import {
+  HOLIDAY_NOTICES,
+  HOLIDAY_NOTICE_HELP,
+  asksWhichTimes,
+  filterRoutines,
+  untimedRule,
+} from '@ramu/shared/routineTriggers'
 import { isWait, waitLabel } from '@ramu/shared/routineWaits'
 import { BrandIcon } from '@/components/brand-icon'
 
@@ -763,9 +769,9 @@ function RoutineDetail({
           {s.pausedReason}
         </p>
       )}
-      {(s.prompt.trim() || s.message?.trim()) && (
+      {(s.prompt.trim() || s.message?.trim() || s.holidayNotice) && (
         <p className="routine-prompt m-0 rounded-(--radius-row) bg-(--sunken) px-3 py-2.5 text-body leading-[1.55] whitespace-pre-wrap text-foreground shadow-[inset_0_0_0_1px_var(--line)] [overflow-wrap:anywhere]">
-          {s.prompt.trim() || s.message}
+          {s.holidayNotice ? t(HOLIDAY_NOTICES[s.holidayNotice]) : s.prompt.trim() || s.message}
         </p>
       )}
       <section aria-label={t('Schedule')} className="flex flex-col">
@@ -1230,6 +1236,7 @@ function RoutineEditor({
     message: input.message,
     steps: input.steps,
     deliver: input.deliver,
+    holidayNotice: input.holidayNotice,
     untimed,
   })
   const blockedByRepo =
@@ -1563,7 +1570,15 @@ function RoutineEditor({
         {problemAt('steps')}
         <Collapsible
           className="routine-wide col-span-full mt-3"
-          defaultOpen={!!(routine?.message || routine?.steps?.length || routine?.readOnly || routine?.thread === 'new')}
+          defaultOpen={
+            !!(
+              routine?.message ||
+              routine?.holidayNotice ||
+              routine?.steps?.length ||
+              routine?.readOnly ||
+              routine?.thread === 'new'
+            )
+          }
         >
           <CollapsibleTrigger render={<Button variant="ghost" size="sm" className="group/options" />}>
             {t('More options')}
@@ -1580,22 +1595,32 @@ function RoutineEditor({
                   onChange={(e) => setInput({ ...input, name: e.target.value })}
                 />
               </label>
-              <label className="routine-wide col-span-full">
-                {input.deliver ? t('Message') : t('Message for you')}
-                <Textarea
-                  rows={2}
-                  maxLength={4000}
-                  value={input.message ?? ''}
-                  placeholder={t('Sent as written at each time, with no model call. Leave empty for work only.')}
-                  onChange={(e) => setInput({ ...input, message: e.target.value })}
-                />
-              </label>
+              {input.holidayNotice ? (
+                <p className="routine-wide col-span-full m-0 text-caption text-(--text-3)">{t(HOLIDAY_NOTICE_HELP)}</p>
+              ) : (
+                <label className="routine-wide col-span-full">
+                  {input.deliver ? t('Message') : t('Message for you')}
+                  <Textarea
+                    rows={2}
+                    maxLength={4000}
+                    value={input.message ?? ''}
+                    placeholder={t('Sent as written at each time, with no model call. Leave empty for work only.')}
+                    onChange={(e) => setInput({ ...input, message: e.target.value })}
+                  />
+                </label>
+              )}
               {!target && (
                 <DeliveryField
                   hostId={runsOn}
                   value={input.deliver}
-                  onChange={(deliver) =>
-                    setInput(({ deliver: _old, ...rest }) => ({ ...rest, ...(deliver ? { deliver } : {}) }))
+                  notice={input.holidayNotice}
+                  onChange={(deliver, holidayNotice) =>
+                    setInput(({ deliver: _old, holidayNotice: _was, message, ...rest }) => ({
+                      ...rest,
+                      ...(deliver ? { deliver } : {}),
+                      // Ramu writes a heads-up, so it replaces any message.
+                      ...(holidayNotice ? { holidayNotice } : { message }),
+                    }))
                   }
                 />
               )}

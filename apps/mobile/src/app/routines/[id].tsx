@@ -1,6 +1,7 @@
 import { goBackOrHome } from '../../runtime/navigation'
 import { View } from 'react-native'
 import type { Routine } from '@ramu/shared/types'
+import { HOLIDAY_NOTICES } from '@ramu/shared/routineTriggers'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { CalendarClock, ChevronRight, Pause, Pencil, Play, Trash2, X, Zap } from '../../icons'
 import { font, space, useTheme } from '../../theme'
@@ -120,7 +121,11 @@ function Detail({
       >
         {/* Full width, as the routine list: facts and runs sit on the page, with only the controls inset. */}
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-          <Fact label={t.prompt}>{routine.prompt}</Fact>
+          {routine.holidayNotice ? (
+            <Fact label={say('What to post')}>{say(HOLIDAY_NOTICES[routine.holidayNotice])}</Fact>
+          ) : (
+            <Fact label={t.prompt}>{routine.prompt}</Fact>
+          )}
           <Fact label={t.repeat}>{describeRule(routine.rule, lang, routine.timezone, say)}</Fact>
           {routine.rule.kind === 'checks' ? (
             <Fact label={say('CI')}>
@@ -196,11 +201,15 @@ function Detail({
                           {runStepText(run.step, say)}
                         </T>
                       ) : null}
-                      {run.error ? (
+                      {!run.error ? null : run.status === 'completed' ? (
+                        <T size={font.control} tone="text2">
+                          {run.error}
+                        </T>
+                      ) : (
                         <ActionError size={font.control} numberOfLines={3}>
                           {run.error}
                         </ActionError>
-                      ) : null}
+                      )}
                     </View>
                     {run.taskId ? <ChevronRight size={16} color={c.text2} /> : null}
                   </Row>

@@ -103,6 +103,11 @@ describe('saving', () => {
     expect(saveProblem({ ...ready, steps: [{ kind: 'check', command: 'pnpm test' }] })).toBeNull()
     expect(saveProblem({ ...ready, steps: [{ kind: 'approve', question: ' ' }] })?.field).toBe('steps')
   })
+  it('saves a tanggal merah notice for a group with no message, since Ramu writes it', () => {
+    const deliver = { kind: 'whatsapp' as const, chatId: '1-2@g.us', name: 'Rumah Tangga' }
+    expect(saveProblem({ ...ready, prompt: '', message: '', deliver, holidayNotice: 'week' })).toBeNull()
+    expect(saveProblem({ ...ready, prompt: '', message: '', deliver })?.field).toBe('prompt')
+  })
   it('saves a reminder with only a message, but steps still need a prompt', () => {
     expect(saveProblem({ ...ready, prompt: '', message: 'Standup in 10' })).toBeNull()
     expect(saveProblem({ ...ready, prompt: '', message: ' ' })?.field).toBe('prompt')
