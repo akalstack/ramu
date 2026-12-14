@@ -9868,6 +9868,12 @@ for (const os of ['ios', 'android']) {
     current.current.computers[0].access = 'owner'
     await retained.invoke('a', 'tasks.rename', 'task', 'New title')
     assert.equal(calls.at(-1)[0], 'tasks.rename')
+    // Stop is the desktop's: the turn, not agent.stop, which also closes the agent.
+    await retained.stop(current.current.chats[0].id)
+    assert.equal(
+      calls.find(([method]) => method.startsWith('agent.stop') || method === 'agent.interrupt')[0],
+      'agent.interrupt',
+    )
     hooks.dispose()
   })
 
