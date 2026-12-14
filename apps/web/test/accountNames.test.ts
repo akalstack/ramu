@@ -42,11 +42,11 @@ beforeEach(() => memory.clear())
 const toggle = (place: 'usage' | 'picker' | 'accounts') =>
   renderToStaticMarkup(createElement(names.AccountNamesToggle, { place }))
 
-it('draws every place’s eye toggle as the same round icon button, offering to hide names by default', () => {
+it('draws every place’s eye toggle as the same icon button, offering to hide names by default', () => {
   for (const place of ['usage', 'picker', 'accounts'] as const) {
     const html = toggle(place)
     expect(html).toContain('aria-label="Hide account names"')
-    // Round (the control radius) and icon-only, with the eye drawn open while names show.
+    // The control corner and icon-only, with the eye drawn open while names show.
     expect(html).toContain('rounded-(--radius-control)')
     expect(html).toContain('size-6')
     expect(html).toContain('lucide-eye"')

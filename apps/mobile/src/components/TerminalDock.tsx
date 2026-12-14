@@ -237,7 +237,7 @@ export function TerminalDock({
                   paddingHorizontal: 10,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  borderRadius: radius.control,
+                  borderRadius: radius.full,
                   backgroundColor: latch === label ? c.primary : pressed ? c.pressed : 'transparent',
                 })}
               >

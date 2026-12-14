@@ -86,9 +86,10 @@
   --space-6: 24px;
   --space-8: 32px;
   /* Radii: kbd 4, badge, menu item and multi-line field 8, row 10, pane, strip and approval 12, large surfaces 20,
-     composer and multi-line toasts 24. Controls are round: a button, chip, one-line field or select with words is a
-     capsule and an icon-only button a circle (--radius-control); rows, cards, panels, menus and dialogs keep their
-     corner. Focus rings follow the control's shape. */
+     composer and multi-line toasts 24. Buttons, fields, selects and dropdown triggers take the 8px control corner
+     (--radius-control). Only what is round by identity is a capsule or circle (--radius-full): floating controls
+     and toasts, chips and status pills, the message box's round buttons and the toolbar search field. Focus rings follow the
+     control's shape. */
   --radius-xs: 4px;
   --radius-chip: 8px;
   --radius-s: 8px;
@@ -97,7 +98,7 @@
   --radius-l: 20px;
   --radius-xl: 24px;
   --radius-full: 999px;
-  --radius-control: 999px;
+  --radius-control: 8px;
   /* Row heights: navigation, content lists. A row never grows; long text ends in an ellipsis. */
   --row-nav: 30px;
   --row-content: 36px;
@@ -941,8 +942,8 @@ body {
 }
 
 /* ── Design system pass: one scale for fields, buttons, switches and pills ──────────────────────
-   Fields 32px, buttons 28px, one-line fields round (multi-line 8px, panels 12px), filled without outlines, a neutral
-   edge only on focus. */
+   Fields 32px, buttons 28px, radius 8px (panels 12px), filled without outlines, a neutral edge only on focus. The
+   toolbar search field is the one round field (search-field.tsx). */
 :is(.settings-page-content, .routine-editor, .routine-card, .changes-page, .start-page, .dialog, .model-settings)
   :is(
     input:not([type='checkbox'], [type='radio'], [data-slot='input-group-control'], [data-slot='command-input']),
@@ -1638,7 +1639,7 @@ button.ghost.danger-text {
 }
 /* A one-line toast (a title, no description or actions) is a capsule; a longer one keeps the 24px corner. */
 [data-slot='toast']:not(:has([data-slot='toast-description'], [data-slot='toast-action'], [role='progressbar'])) {
-  @apply rounded-(--radius-control);
+  @apply rounded-(--radius-full);
 }
 [data-slot='toast']:not(:has([data-slot='toast-description'], [data-slot='toast-action'], [role='progressbar']))
   [data-slot='toast-content'] {
@@ -1669,7 +1670,7 @@ button.ghost.danger-text {
 }
 [data-slot='toast-close'] {
   @apply [background:transparent];
-  @apply rounded-(--radius-control);
+  @apply rounded-(--radius-full);
   @apply text-muted-foreground;
 }
 [data-slot='toast-close']:hover:not(:disabled) {
