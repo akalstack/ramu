@@ -12,11 +12,9 @@ import { t } from '../i18n'
 const SMALL_INPUT = 'bg-hover! hover:bg-fill-hover! focus:bg-fill-hover!'
 
 /**
- * A filter field with its search mark, a clear button once it has text, and Escape to clear it. The small one is the one
- * capsule among fields, a filter among the chips beside it; the default one sits in dialogs and settings among other
- * fields and takes their corner. `size="sm"` is the
- * chip-height field that sits in a row of filter chips. `shortcut` shows the key that focuses it while it is empty, at
- * the same inset on the right as the search mark on the left; the key's corner follows the field's (see styles.css).
+ * A filter field with its search mark, a clear button once it has text, and Escape to clear it. Both sizes take the
+ * fields' corner; `size="sm"` is the chip-height field that sits in a row of filter chips. `shortcut` shows the key that
+ * focuses it while it is empty, at the same inset on the right as the search mark on the left.
  */
 export function SearchField({
   value,
@@ -59,12 +57,7 @@ export function SearchField({
         aria-label={label}
         size={size}
         // A long placeholder or query ends in an ellipsis instead of being cut mid-letter at the field's edge.
-        className={cn(
-          'truncate pl-8',
-          (value || shortcut) && 'pr-9',
-          size === 'sm' && cn(SMALL_INPUT, 'rounded-(--radius-full)!'),
-          inputClassName,
-        )}
+        className={cn('truncate pl-8', (value || shortcut) && 'pr-9', size === 'sm' && SMALL_INPUT, inputClassName)}
       />
       {shortcut && !value && (
         <Kbd className="absolute top-1/2 right-2.5 -translate-y-1/2" aria-hidden>
@@ -75,7 +68,6 @@ export function SearchField({
         <Button
           variant="ghost"
           size="icon-xs"
-          round={size === 'sm'}
           className={cn(
             'absolute top-1/2 -translate-y-1/2 text-muted-foreground',
             // Inside the small field the clear button keeps 4px clear of its edges.

@@ -750,7 +750,7 @@ export class ChannelService {
           1: APP_NAMES[channel.kind],
           2: channel.limitUsd.toFixed(2),
         }),
-        this.say('Raise it in Settings → Hosts and devices → Chats.'),
+        this.say('Raise it in Settings → Hosts and devices → Chat apps.'),
       )
       return
     }

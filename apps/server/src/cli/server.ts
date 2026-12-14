@@ -214,35 +214,51 @@ export const openCommand = leaf('open', {
 export const startCommand = leaf('start', {
   meta: { name: 'start', description: 'Start the server in the background and return once it answers' },
   run: async () => {
-    const { userData, socketPath } = config()
-    const app = bundledService(userData)
     try {
-      await startService({
-        find: () => findRunningService(userData, socketPath),
-        start: (path) => {
-          // Starting it takes back an earlier `ramu stop`, so the app looks after the service again.
-          rmSync(join(userData, 'background.stopped'), { force: true })
-          ;(app ?? detachedServer(userData))(path)
-        },
-        // A service its manager started listens in that session's temp folder, so every folder is looked in.
-        answering: async () => {
-          const seen = await findRunningService(userData, socketPath)
-          return seen?.answers ? { version: seen.version } : null
-        },
-        // The app gives its service the socket macOS hands apps; a server started here listens on this profile's own.
-        defaultSocket: app ? appServiceSocket(userData) : socketPath,
-        say: (line) => console.log(line),
-        sleep,
-        now: Date.now,
-        log: join(userData, 'background.log'),
-      })
+      await bringUp((line) => console.log(line))
     } catch (error) {
       console.error(`ramu: ${error instanceof Error ? error.message : String(error)}`)
-      if (app) console.error('ramu: ramu open opens the full app instead.')
+      if (bundledService(config().userData)) console.error('ramu: ramu open opens the full app instead.')
       process.exit(1)
     }
   },
 })
+
+async function bringUp(say: (line: string) => void): Promise<void> {
+  const { userData, socketPath } = config()
+  const app = bundledService(userData)
+  await startService({
+    find: () => findRunningService(userData, socketPath),
+    start: (path) => {
+      // Starting it takes back an earlier `ramu stop`, so the app looks after the service again.
+      rmSync(join(userData, 'background.stopped'), { force: true })
+      ;(app ?? detachedServer(userData))(path)
+    },
+    // A service its manager started listens in that session's temp folder, so every folder is looked in.
+    answering: async () => {
+      const seen = await findRunningService(userData, socketPath)
+      return seen?.answers ? { version: seen.version } : null
+    },
+    // The app gives its service the socket macOS hands apps; a server started here listens on this profile's own.
+    defaultSocket: app ? appServiceSocket(userData) : socketPath,
+    say,
+    sleep,
+    now: Date.now,
+    log: join(userData, 'background.log'),
+  })
+}
+
+/**
+ * The socket of the running service, starting it first when none runs. Progress goes to `say`, which keeps stdout
+ * clean for `ramu -p`, `ramu mcp serve` and `ramu acp`.
+ */
+export async function ensureService(say: (line: string) => void): Promise<string> {
+  const { userData, socketPath } = config()
+  const running = await findRunningService(userData, socketPath)
+  if (running?.answers) return running.socketPath ?? socketPath
+  await bringUp(say)
+  return (await findRunningService(userData, socketPath))?.socketPath ?? socketPath
+}
 
 function control(action: 'stop' | 'restart', description: string) {
   return leaf(action, {

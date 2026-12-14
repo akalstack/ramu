@@ -14,8 +14,8 @@ import { Textarea as PrimitiveTextarea } from './ui/textarea'
  * | `sm`      | 28     | 10    | Toolbars and filter rows; a default button, chip or dropdown      |
  * | `inline`  | row    | —     | Renaming in place inside a row or title: no box of its own height |
  *
- * Every field has the 8px control corner (`--radius-control`), like the buttons beside it; the toolbar search field alone is
- * a capsule (`SearchField`).
+ * Every field has the 8px control corner (`--radius-control`), like the buttons beside it, search fields included
+ * (`SearchField`).
  * A textarea is the same field, 64px tall at least, with 8px above and below. Labels stack 6px above their field in
  * caption text (styles.css); help and error text sit below in caption text, the error in `text-bad`.
  */

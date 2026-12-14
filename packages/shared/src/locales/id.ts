@@ -1209,7 +1209,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Itu melebihi batas pemakaian kanal ini bulan ini. Pemiliknya sudah kuberi tahu.',
   '{0}’s request on {1} stopped at this channel’s monthly limit (${2}).':
     'Permintaan {0} di {1} berhenti di batas bulanan kanal ini (${2}).',
-  'Raise it in Settings → Hosts and devices → Chats.': 'Naikkan di Pengaturan → Host dan perangkat → Obrolan.',
+  'Raise it in Settings → Hosts and devices → Chat apps.': 'Naikkan di Pengaturan → Host dan perangkat → Aplikasi chat.',
   'Ramu is waiting for you in the app to go on.': 'Ramu menunggumu di aplikasi untuk melanjutkan.',
   'That did not work this time.': 'Kali ini belum berhasil.',
   'Done.': 'Selesai.',
@@ -3549,7 +3549,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} usage': 'Pemakaian {0}',
   '{0} · Parent → commit': '{0} · Induk → commit',
   '{0} · Unavailable': '{0} · Belum tersedia',
-  '{0}% left': '{0}% tersisa',
   '{0}% used': '{0}% terpakai',
   '{0}Revision {1} · {2}': '{0}Versi {1} · {2}',
   'Latest ·': 'Terbaru ·',

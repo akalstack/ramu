@@ -42,13 +42,13 @@ vi.mock('../src/models/ModelSets', () => ({
 }))
 import { PlanLimitList, UsageMeter } from '../src/settings/Usage'
 
-it('shows each signed-in provider in the status bar in the app order, with the room its fullest window has left', () => {
+it('shows each signed-in provider in the status bar in the app order, filled with what its fullest window used', () => {
   const html = renderToStaticMarkup(createElement(UsageMeter))
-  // 22% used reads as the room left, its bar filled that far; a plan at its limit has an empty bar and says so.
-  expect(html).toContain('78% left')
-  expect(html).toContain('width:78%')
+  // The bar fills as the plan is used, as on the Usage page; a plan at its limit is full and says so.
+  expect(html).toContain('22% used')
+  expect(html).toContain('width:22%')
   expect(html).toContain('Limited')
-  expect(html).toContain('width:0%')
+  expect(html).toContain('width:100%')
   expect(html.indexOf('Claude')).toBeLessThan(html.indexOf('Codex'))
 })
 
