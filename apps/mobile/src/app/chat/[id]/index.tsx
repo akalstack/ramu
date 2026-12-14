@@ -1090,6 +1090,7 @@ function ChatView({
               {...(steer.local || viewOnly || offline
                 ? {}
                 : {
+                    onSendNow: () => store.sendQueuedNow(chat!.id, steer.message.id),
                     onQueue: () => {
                       releaseSteer(steers.current, steer.key)
                       store.deferQueued(chat!.id, steer.message.id)

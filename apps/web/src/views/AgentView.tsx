@@ -699,6 +699,7 @@ export const AgentView = memo(function AgentView({
         {...(viewOnly || row.local
           ? {}
           : {
+              onSendNow: () => sendQueued(row.item.id, true),
               onQueue: () => queueSteer(row.key, row.item.id),
               onCancel: () => {
                 pendingSteers.forget(row.key)

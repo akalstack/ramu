@@ -259,7 +259,7 @@
 .message-queue-list {
   display: flex;
   flex-direction: column;
-  max-height: 112px;
+  max-height: 168px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }

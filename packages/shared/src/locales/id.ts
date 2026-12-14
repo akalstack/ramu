@@ -2364,6 +2364,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   Queue: 'Antrekan',
   Steer: 'Arahkan',
   'Send now': 'Kirim sekarang',
+  'Send it now, without waiting for the running tool': 'Kirim sekarang, tanpa menunggu alat yang berjalan',
+  'Stop the turn and send it now': 'Hentikan giliran lalu kirim sekarang',
   'Stop turn and send now': 'Hentikan giliran dan kirim sekarang',
   'Queued messages': 'Pesan dalam antrean',
   'Queued message actions': 'Aksi pesan dalam antrean',
