@@ -60,7 +60,7 @@ import { Button } from '@/components/desktop-button'
 import { InlineAction } from '@/components/inline-action'
 import { MarkdownText } from '../../../chat/MarkdownText'
 import { ChatMarkdownImage } from '../../../chat/ChatImage'
-import { formatLocale, t, useLanguage } from '../../../i18n'
+import { t, useLanguage } from '../../../i18n'
 import { useWorkspace } from '../../../workspace/workspace'
 import { useHost } from '../../../workspace/HostProvider'
 import { openChannelPerson } from '../../../connectors/ChannelPeople'
@@ -224,11 +224,6 @@ export function ThreadsStartedCard({ threads, request }: { threads: StartedThrea
       : threads.length === 1
         ? t('Started a thread')
         : t('Started {0} threads', { '0': threads.length })
-  const estimate = threads.reduce((sum, thread) => sum + (thread.estimate ?? 0), 0)
-  // A cost only when every thread has one; a partial sum would read as the whole.
-  const estimateUsd = threads.every((thread) => thread.estimateUsd !== undefined)
-    ? threads.reduce((sum, thread) => sum + thread.estimateUsd!, 0)
-    : null
   return (
     <TranscriptCard label={title} data-started-threads="" {...(request ? { 'data-request': '' } : {})}>
       <CardHeader
@@ -245,21 +240,6 @@ export function ThreadsStartedCard({ threads, request }: { threads: StartedThrea
               ),
             }
           : {})}
-        meta={
-          estimate > 0 ? (
-            <span title={t('From what threads agents started on this host used over the last 30 days')}>
-              {t(estimateUsd === null ? 'about {0} tokens' : 'about {0} tokens, {1}', {
-                '0': new Intl.NumberFormat(formatLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(
-                  estimate,
-                ),
-                '1':
-                  estimateUsd === null
-                    ? ''
-                    : new Intl.NumberFormat(formatLocale(), { style: 'currency', currency: 'USD' }).format(estimateUsd),
-              })}
-            </span>
-          ) : undefined
-        }
       />
       <ul className="m-0 flex list-none flex-col px-1.5 pt-0 pb-1">
         {threads.map((thread, index) => {

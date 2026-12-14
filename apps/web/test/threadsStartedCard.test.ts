@@ -117,32 +117,6 @@ it('lists a thread on another host without an open button, with its host and wai
   expect(html).toContain('data-status="failed"')
 })
 
-it('says about how many tokens the started threads will use, from what threads here used before', () => {
-  const html = renderToStaticMarkup(
-    createElement(ThreadsStartedCard, {
-      threads: [
-        { taskId: 'local-1', title: 'API', projectName: 'ramu', estimate: 400_000 },
-        { taskId: 'local-2', title: 'Web', projectName: 'ramu', estimate: 400_000 },
-      ],
-    }),
-  )
-  expect(html).toContain('about 800K tokens')
-})
-
-it('adds the typical cost only when every started thread has one', () => {
-  const card = (second: number | undefined) =>
-    renderToStaticMarkup(
-      createElement(ThreadsStartedCard, {
-        threads: [
-          { taskId: 'local-1', title: 'API', projectName: 'ramu', estimate: 400_000, estimateUsd: 0.4 },
-          { taskId: 'local-2', title: 'Web', projectName: 'ramu', estimate: 400_000, estimateUsd: second },
-        ],
-      }),
-    )
-  expect(card(0.35)).toContain('about 800K tokens, $0.75')
-  expect(card(undefined)).toContain('about 800K tokens<')
-})
-
 it('names what holds the room, the holding thread titles, and wait duration on a waiting started thread', () => {
   const html = renderToStaticMarkup(
     createElement(ThreadsStartedCard, {

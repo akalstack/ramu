@@ -1033,10 +1033,6 @@ export interface StartedThread {
   /** The model and effort it starts on, when its settings name them rather than the provider's defaults. */
   model?: string
   effort?: ReasoningEffort | null
-  /** Tokens a thread an agent started here typically used over the last 30 days, when enough such threads finished. */
-  estimate?: number
-  /** What such a thread typically cost in US dollars, when enough of them had a known cost. */
-  estimateUsd?: number
 }
 
 /**

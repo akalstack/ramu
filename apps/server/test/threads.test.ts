@@ -790,46 +790,6 @@ describe('waitsOnOthers', () => {
 })
 
 describe('thread_start', () => {
-  it('estimates a request’s tokens from what threads agents started here used, and reports what one used', async () => {
-    const past = async (index: number, tokens: number) => {
-      const task = await ws.createTask({ projectId: NO_PROJECT, title: `Past ${index}`, mode: 'current' })
-      db.prepare(
-        'INSERT INTO thread_links (id, group_id, source_task_id, source_session_id, target_task_id, depth, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      ).run(`past-${index}`, 'g', null, null, task.id, 1, Date.now())
-      db.prepare(
-        "INSERT INTO agent_sessions (id, task_id, provider, cwd, state, created_at) VALUES (?, ?, 'claude-code', '/tmp', 'idle', 1)",
-      ).run(`past-session-${index}`, task.id)
-      db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 1, ?)').run(
-        `past-session-${index}`,
-        JSON.stringify({
-          kind: 'result',
-          isError: false,
-          text: '',
-          // Each turn's own cost, as Claude reports it now, so it counts as known.
-          costUsd: tokens / 1_000_000,
-          turnCost: true,
-          tokens: { input: tokens, output: 0, cacheRead: tokens / 2 },
-        }),
-      )
-    }
-    await callerIn(api)
-    personTurn = { seq: 3, first: false }
-    // Two threads are too few to go on.
-    await past(1, 200_000)
-    await past(2, 400_000)
-    const early = await tools('caller').call('thread_start', { threads: [{ prompt: 'First part' }] })
-    expect(early.estimate).toBeUndefined()
-    await past(3, 900_000)
-    const out = await tools('caller').call('thread_start', {
-      threads: [{ prompt: 'Second part' }, { prompt: 'Third part' }],
-    })
-    // The median of the threads that reported, for each of the request's three threads.
-    expect(out.estimate).toContain('About 1.2M tokens ($1.20) for this request so far')
-    expect(out.estimate).toContain('(400k, $0.40 each, typically)')
-    expect(out.started[0].estimate).toBe(400_000)
-    expect(out.started[0].estimateUsd).toBeCloseTo(0.4)
-  })
-
   it('starts one thread in its own project at once in Full access and links both threads', async () => {
     const { task } = await callerIn(api)
     const { call } = tools('caller')
