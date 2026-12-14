@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router'
 import { Eye, ChevronDown, ChevronRight, GitPullRequest, MessageSquare, PanelRight, Wrench } from '../icons'
 import type {
   ForgeStatus,
+  PullRequestAutomation,
   PullRequestFeedbackKind,
   PullRequestInfo,
   PullRequestSummary,
@@ -18,6 +19,7 @@ import type { Chat } from '../runtime/types'
 import { Button, Card, Sheet, T } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { CreatePullRequest } from './CreatePullRequest'
+import { WatchSwitches } from './WatchSwitches'
 import { ChecksLine, PullRequestGlyph, StageText } from './PullRequestParts'
 import { pullRequestCopy } from '../runtime/pullRequestCopy'
 
@@ -215,6 +217,17 @@ export function CurrentPullRequest({
       setWatching(false)
     }
   }
+  const setAutomation = async (kind: PullRequestAutomation, on: boolean) => {
+    setWatching(true)
+    try {
+      await store.invoke(computerId, 'forge.setWatchAutomation', taskId, repoId, pr.url, kind, on)
+      setWatch(await store.invoke(computerId, 'forge.watchStatus', taskId, repoId, pr.url))
+    } catch (error) {
+      onError(message(error))
+    } finally {
+      setWatching(false)
+    }
+  }
   const failing = pr.checks.some((check) => check.state === 'failure')
   // Checks the service refused or failed to send are said as such, never as "No checks".
   const checksProblem = problemOf(pr.problems, 'checks')
@@ -360,10 +373,13 @@ export function CurrentPullRequest({
           <T size={font.caption} tone="text2">
             {watch.sessionId
               ? say(
-                  'New failing checks and review comments return to this thread, even with the window closed. Its replies wait for you to send.',
+                  'This thread watches the pull request, even with the window closed. The switches choose what it acts on; replies to reviewers wait for you to send.',
                 )
               : say('Choose a thread to handle new failing checks and review comments automatically.')}
           </T>
+          {watch.sessionId ? (
+            <WatchSwitches status={watch} disabled={readOnly || watching} onChange={setAutomation} />
+          ) : null}
         </View>
       ) : null}
       <Sheet open={picking} onClose={() => setPicking(false)} title={say('Watch in thread')}>

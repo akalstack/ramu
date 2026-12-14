@@ -22,6 +22,7 @@ import type {
   PullRequestAction,
   PullRequestPageRequest,
   PullRequestWrite,
+  PullRequestAutomation,
   PullRequestFeedbackKind,
   PullRequestHandoff,
   PullRequestInput,
@@ -433,6 +434,13 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       run: (taskId: string, repoId: string, url: string, sessionId: string | null) => {
         if (!ctx.pullRequestWatches) throw new Error('Pull request watches are unavailable.')
         return ctx.pullRequestWatches.watch(gitCwdOf(taskId, repoId), repoId, url, sessionId)
+      },
+    },
+    'forge.setWatchAutomation': {
+      args: z.tuple([id, id, z.string().url().max(2000), z.enum(['fixChecks', 'addressReviews']), z.boolean()]),
+      run: (taskId: string, repoId: string, url: string, kind: PullRequestAutomation, on: boolean) => {
+        if (!ctx.pullRequestWatches) throw new Error('Pull request watches are unavailable.')
+        ctx.pullRequestWatches.setAutomation(gitCwdOf(taskId, repoId), url, kind, on)
       },
     },
     'forge.sendFeedback': {
