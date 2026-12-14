@@ -1097,8 +1097,6 @@ export function ComputerGrantDialog({ state }: { state: ComputerActivityState })
   const [open, setOpen] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [ready, setReady] = useState(false)
-  // A host from before computer use followed the access mode refuses a grant until it is turned on there.
-  const [turnedOff, setTurnedOff] = useState(false)
   const [locked, setLocked] = useState(false)
   const [apps, setApps] = useState<string[]>([])
   const [appHint, setAppHint] = useState('')
@@ -1124,7 +1122,6 @@ export function ComputerGrantDialog({ state }: { state: ComputerActivityState })
       const apps = appsReady ? await invoke('computer.apps').catch(() => []) : []
       if (!active) return
       setReady(!!status && (status.runtime.available || appsReady))
-      setTurnedOff(!!status && !status.enabled)
       setLocked(!!status && !status.runtime.available && status.runtime.reason === 'locked')
       setAppHint(status?.apps && !status.apps.available ? (status.apps.detail ?? '') : '')
       setApps(apps)
@@ -1138,7 +1135,6 @@ export function ComputerGrantDialog({ state }: { state: ComputerActivityState })
   // The person asked to see the computer, so once it is shared its tab opens beside the thread.
   const grant = (options: { app?: string }) =>
     void run(async () => {
-      if (turnedOff) await invoke('computer.setEnabled', true)
       return invoke('computer.grant', taskId, { observe: true, input: true, ...options })
     }).then((done) => {
       if (!done) return

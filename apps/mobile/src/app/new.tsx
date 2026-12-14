@@ -421,10 +421,6 @@ export default function NewChat() {
       repos.map((repo) =>
         store
           .invoke(selected, 'forge.issueChoices', repo.id, '')
-          // A host from before `forge.issueChoices` lists the issues alone.
-          .catch(() =>
-            store.invoke(selected, 'forge.issues', repo.id, '').then((found) => ({ issues: found, truncated: false })),
-          )
           .then((found) => ({
             issues: found.issues.map((entry) => ({ ...entry, repoId: repo.id, repoName: repo.name })),
             truncated: found.truncated ? [repo.name] : [],

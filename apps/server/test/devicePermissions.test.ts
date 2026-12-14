@@ -33,11 +33,11 @@ it('grants for a while, for good or until the device disconnects, and revokes', 
   devices.setDefaultPermissions([])
   const phone = pair(devices)
   const now = Date.now()
-  devices.setPermission(phone.id, 'computer', grantFor('hour', now), now)
+  devices.setPermission(phone.id, 'computer', { until: now + 60 * 60_000 }, now)
   expect(devices.allows(phone.id, 'computer', now + 59 * 60_000)).toBe(true)
   expect(devices.allows(phone.id, 'computer', now + 61 * 60_000)).toBe(false)
-  devices.setPermission(phone.id, 'browser', grantFor('once', now), now)
-  devices.setPermission(phone.id, 'terminal', grantFor('always', now), now)
+  devices.setPermission(phone.id, 'browser', grantFor('once'), now)
+  devices.setPermission(phone.id, 'terminal', grantFor('always'), now)
   devices.endSession(phone.id)
   expect(devices.allows(phone.id, 'browser')).toBe(false)
   expect(devices.allows(phone.id, 'terminal')).toBe(true)
@@ -69,7 +69,7 @@ it('remembers a “never” until the host allows the permission itself', () => 
   expect(devices.blocked(phone.id)).toEqual(['computer'])
   devices.setPermission(phone.id, 'computer', null)
   expect(devices.blocked(phone.id)).toEqual(['computer'])
-  devices.setPermission(phone.id, 'computer', grantFor('always', Date.now()))
+  devices.setPermission(phone.id, 'computer', grantFor('always'))
   expect(devices.blocked(phone.id)).toEqual([])
   expect(devices.allows(phone.id, 'computer')).toBe(true)
 })
@@ -79,7 +79,7 @@ it('sets a lasting state from Settings: allowed, ask first (which lifts a block)
   devices.setDefaultPermissions([])
   const phone = pair(devices)
   const now = Date.now()
-  devices.setPermission(phone.id, 'terminal', grantFor('hour', now), now)
+  devices.setPermission(phone.id, 'terminal', { until: now + 60 * 60_000 }, now)
   devices.setState(phone.id, 'terminal', 'allowed', now)
   expect(devices.permissionsOf(phone.id, now).terminal).toEqual({ until: null })
   devices.setState(phone.id, 'terminal', 'blocked')
@@ -115,7 +115,7 @@ it('asks for the Agents permission before a device can pair its agents', () => {
 it('keeps an agent code to one host pairing that follows the grant and leaves with the device', () => {
   const devices = store()
   const device = pair(devices)
-  devices.setPermission(device.id, 'agents', grantFor('always', Date.now()))
+  devices.setPermission(device.id, 'agents', grantFor('always'))
 
   const code = devices.agentPairingCode(device.id)
   expect(devices.redeem(code, 'Stolen')).toBeNull()
@@ -132,10 +132,10 @@ it('keeps an agent code to one host pairing that follows the grant and leaves wi
 
   devices.setPermission(device.id, 'agents', null)
   expect(devices.hostPairingActive(agents.device)).toBe(false)
-  devices.setPermission(device.id, 'agents', grantFor('hour', 1000), 1000)
+  devices.setPermission(device.id, 'agents', { until: 1000 + 60 * 60_000 }, 1000)
   expect(devices.hostPairingActive(agents.device, 1000 + 61 * 60_000)).toBe(false)
 
-  devices.setPermission(device.id, 'agents', grantFor('always', Date.now()))
+  devices.setPermission(device.id, 'agents', grantFor('always'))
   const again = devices.redeem(devices.agentPairingCode(device.id), 'Laptop (agents)', Date.now(), 'host')!
   expect(
     devices

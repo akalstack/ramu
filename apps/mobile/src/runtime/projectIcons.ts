@@ -6,7 +6,7 @@ type Store = ReturnType<typeof useStore>
 
 /** How long a host's icon list is trusted, so an icon added or changed in a folder shows within a minute. */
 const FRESH_MS = 60_000
-/** A host that does not know icons yet (an older Ramu) is asked again only this rarely. */
+/** A host that could not answer is asked again only this rarely. */
 const RETRY_MS = 5 * 60_000
 
 const infos = new Map<string, { at: number; data: Record<string, ProjectIconInfo>; loading?: Promise<void> }>()

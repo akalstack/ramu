@@ -241,7 +241,7 @@ import { deviceOsSchema, readHostOs } from './remote/hostOs'
 import {
   DEVICE_MANAGEMENT_METHODS,
   DEVICE_PERMISSIONS,
-  PERMISSION_ANSWERS,
+  REQUEST_ANSWERS,
   PERMISSION_SETTINGS,
   grantFor,
   isDevicePermission,
@@ -4822,14 +4822,13 @@ async function networkMethod(method: string, args: unknown[]) {
     return networkStatus()
   }
   if (method === 'network.decidePermission') {
-    const [requestId, answer] = z.tuple([z.string().min(1).max(100), z.enum(PERMISSION_ANSWERS)]).parse(args)
+    const [requestId, answer] = z.tuple([z.string().min(1).max(100), z.enum(REQUEST_ANSWERS)]).parse(args)
     const request = permissionRequests.take(requestId)
     if (!request) throw new Error('That request was already answered or expired.')
-    if (answer === 'never') devices.block(request.deviceId, request.permission)
-    else if (answer === 'deny') {
+    if (answer === 'deny') {
       permissionRequests.decline(request.deviceId, request.permission)
       if (request.permission === 'agents') devices.agentsSwitchedOff(request.deviceId)
-    } else devices.setPermission(request.deviceId, request.permission, grantFor(answer, Date.now()))
+    } else devices.setPermission(request.deviceId, request.permission, grantFor(answer))
     send('device:permissions', {})
     return networkStatus()
   }

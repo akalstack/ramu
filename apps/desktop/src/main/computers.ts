@@ -288,8 +288,6 @@ export class ComputerRegistry {
     const renewedAt = this.deps.servers.renewedAt(id)
     const binds = !!this.deps.holdsKey?.() && !this.deps.servers.keyBound(id)
     if (!binds && renewedAt !== null && renewedAt <= now && now - renewedAt < RENEW_EVERY_MS) return
-    // An older host binds nothing however often it is asked, so it is asked once a day, not at every connection.
-    if (binds && renewedAt !== null && renewedAt <= now && now - renewedAt < 24 * 60 * 60_000) return
     const endpoint = this.deps.servers.endpoint(id)
     if (!endpoint) return
     try {

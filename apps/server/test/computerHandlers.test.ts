@@ -97,7 +97,7 @@ describe('computer handlers', () => {
     owner.call('computer.setGlobalPointer', true)
     await owner.call('computer.grant', 't1', { observe: true, input: true })
     await owner.call('computer.resetDefaults')
-    expect(await owner.call('computer.status')).toMatchObject({ enabled: true, globalPointer: false })
+    expect(await owner.call('computer.status')).toMatchObject({ globalPointer: false })
     expect(owner.computer.session('t1')).toBeUndefined()
     const remote = setup('phone', false)
     await expect(remote.call('computer.resetDefaults')).rejects.toThrow(/Change settings over an encrypted connection/)
@@ -155,15 +155,6 @@ describe('computer handlers', () => {
     expect(frame).toMatchObject({ width: 100, mimeType: 'image/png' })
     expect(JSON.stringify(frame)).not.toContain('SECRET-TREE')
     expect(frame).not.toHaveProperty('text')
-  })
-
-  it('accepts and ignores the retired on/off switch older apps still send', async () => {
-    const owner = setup('local', true)
-    await owner.call('computer.grant', 't1', { observe: true, input: false })
-    owner.call('computer.setEnabled', false)
-    expect(owner.computer.session('t1')).toBeDefined()
-    expect(await owner.call('computer.status')).toMatchObject({ enabled: true })
-    expect(() => setup('phone', false).call('computer.setEnabled', true)).not.toThrow()
   })
 })
 

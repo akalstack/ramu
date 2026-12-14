@@ -20,49 +20,18 @@ export async function openPullRequestThread(
     url: string
     purpose: 'work' | 'review'
     settings: AgentSettings
-    /** Reasons in the phone's language. */
-    say: (text: string) => string
   },
 ): Promise<string> {
-  const { computerId } = input
-  try {
-    // One call: the host makes the thread from what it already knows and reads the description while it sets up.
-    const began = await invoke(
-      computerId,
-      'thread.beginPullRequest',
-      input.taskId,
-      input.repoId,
-      input.url,
-      input.purpose,
-      input.projectId,
-      input.settings,
-    )
-    return 'existing' in began ? began.existing : began.task.id
-  } catch (error) {
-    // A host on an older Ramu does it in two calls.
-    if (!/\bUnknown method\b/.test(String(error))) throw error
-  }
-  const handoff = await invoke(
-    computerId,
-    'forge.pullRequestHandoff',
+  // One call: the host makes the thread from what it already knows and reads the description while it sets up.
+  const began = await invoke(
+    input.computerId,
+    'thread.beginPullRequest',
     input.taskId,
     input.repoId,
     input.url,
     input.purpose,
-  )
-  if (handoff.existing) return handoff.existing.taskId
-  if (!handoff.checkout)
-    throw new Error(input.say('This pull request comes from a fork that cannot be checked out here.'))
-  const { task } = await invoke(
-    computerId,
-    'thread.begin',
-    { projectId: input.projectId, title: handoff.title, mode: 'worktree', checkout: handoff.checkout },
-    undefined,
-    handoff.prompt,
+    input.projectId,
     input.settings,
-    [],
-    [],
-    { repoId: input.repoId, url: input.url, purpose: input.purpose },
   )
-  return task.id
+  return 'existing' in began ? began.existing : began.task.id
 }

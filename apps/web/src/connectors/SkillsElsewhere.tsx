@@ -30,13 +30,7 @@ export function SkillsElsewhere({
   const [skills, setSkills] = useState<ImportableSkill[] | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   useEffect(() => {
-    invoke('skills.importable').then(setSkills, (reason) =>
-      setFailed(
-        errorText(reason).includes('Unknown method')
-          ? t('Update this host to bring over skills from other tools.')
-          : errorText(reason),
-      ),
-    )
+    invoke('skills.importable').then(setSkills, (reason) => setFailed(errorText(reason)))
   }, [invoke])
   const offered = skills?.filter((skill) => !have.has(skill.name))
   return (

@@ -2,9 +2,7 @@
 // meetings about to start. It calls the parts' own read tools with the signed-in account's API, so a routine sees the
 // same fields an agent would, and hands each item to the routine service, which decides what is new.
 import type { ConnectorItem, ConnectorRead } from '../../background/routines'
-import { list, record, segment, string, type SuiteApi, type SuitePart } from './suite'
-import { GMAIL } from './google'
-import { GRAPH } from './microsoft'
+import { list, record, string, type SuiteApi, type SuitePart } from './suite'
 
 /** One part that is on and signed in, as `ConnectorService.suiteParts` lists it. */
 export interface WatchedPart {

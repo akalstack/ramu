@@ -229,7 +229,7 @@ export function commandName(command: string): string | null {
     .at(-1)!
     .replace(/\.(m?[jt]s|sh|py)$/, '')
   if (SUITE_SCRIPTS.has(base.toLowerCase())) return null
-  let pieces = base.split(/[:_\-]+/).filter(Boolean)
+  let pieces = base.split(/[:_-]+/).filter(Boolean)
   if (pieces.length > 1 && pieces[0] === 'test') pieces = [...pieces.slice(1), 'test']
   const name = pieces.join(' ')
   return name ? name[0]!.toUpperCase() + name.slice(1) : null

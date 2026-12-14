@@ -39,20 +39,18 @@ export function reachOf(listen: ListenDraft, tunnel: TunnelDraft): Reach {
 
 /**
  * The listener and tunnel a choice stands for. This network opens the listener on every network unless the person
- * already picked one; Anywhere adds Ramu Link (or keeps the tunnel already chosen), and an older host that runs no
- * tunnels gets the field for one the person runs.
+ * already picked one; Anywhere adds Ramu Link (or keeps the tunnel already chosen).
  */
 export function chooseReach(
   reach: Reach,
   listen: ListenDraft,
   tunnel: TunnelDraft,
-  runsTunnels: boolean,
 ): { listen: ListenDraft; tunnel: TunnelDraft } {
   if (reach === 'computer') return { listen: { ...listen, enabled: false }, tunnel: { ...tunnel, mode: 'off' } }
   const open = { ...listen, enabled: true, host: isLoopback(listen.host) ? ALL_NETWORKS : listen.host }
   if (reach === 'network') return { listen: open, tunnel: { ...tunnel, mode: 'off' } }
   if (tunnel.mode !== 'off') return { listen: open, tunnel }
-  return { listen: open, tunnel: { ...tunnel, mode: runsTunnels ? 'link' : 'manual' } }
+  return { listen: open, tunnel: { ...tunnel, mode: 'link' } }
 }
 
 /** A row of the reachability card: what one part of the connection is doing right now. */

@@ -34,7 +34,7 @@ import type {
 } from './types/channels'
 import type { LimitRetryResult } from './chat/providerWait'
 import type { ModelViewerLabels } from './interactive'
-import type { CiPreview, CiProtection, CiSetupResult } from './ciWorkflow'
+import type { CiPreview, CiProtection } from './ciWorkflow'
 import type { VoiceBridge } from './voice/bridge'
 import type {
   McpConnectorConnection,
@@ -432,7 +432,6 @@ export interface RamuMethods extends ArtifactMethods {
   /** Installs the pinned Simlock and agent-device and starts the daemon on the host; any full-access device may. */
   'testDevices.setUp'(): void
   'computer.status'(): {
-    enabled: boolean
     runtime: import('./computerBridge').ComputerRuntimeStatus
     /** Whether a single app can be granted instead of the whole display; null on a host that cannot. */
     apps: import('./computerBridge').ComputerRuntimeStatus | null
@@ -462,7 +461,6 @@ export interface RamuMethods extends ArtifactMethods {
   'computer.openSetup'(): void
   'computer.resetDefaults'(): void
   'computer.apps'(): string[]
-  'computer.setEnabled'(enabled: boolean): void
   'computer.setGlobalPointer'(enabled: boolean): void
   'computer.grant'(
     threadId: string,
@@ -2112,11 +2110,6 @@ export interface RamuMethods extends ArtifactMethods {
   ): import('./deliveryInsights').DeliveryInsights
   /** What Set up CI checks on a repository of the project, from its last fetched default branch. */
   'ci.preview'(projectId: string, repoId: string): CiPreview
-  /**
-   * Starts an agent thread in a worktree to set up CI and open a pull request; `requireCi` queues branch protection
-   * for when that pull request opens. Kept for compatibility with older clients.
-   */
-  'ci.setup'(projectId: string, repoId: string, requireCi: boolean): CiSetupResult
   /**
    * Queues "Require CI to pass before merging" for the pull request that `taskId` opens in `repoId`.
    * Agents cannot change branch protection; the server applies it when the thread's pull request opens.

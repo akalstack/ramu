@@ -1,7 +1,7 @@
 // `ramu thread`: start and follow threads from a terminal.
 import { defineCommand } from 'citty'
 import { settledForTerminal } from '../background/terminalWait'
-import { call, callIfKnown, fail, leaf, output, sleep } from './shared'
+import { call, fail, leaf, output } from './shared'
 
 type Row = { threadId: string; title: string; project: string | null; state: string; error?: string; latest?: string }
 
@@ -82,18 +82,9 @@ function statusCommand(name: 'status' | 'list') {
       if (args.wait && !id) fail('--wait needs a thread ID: ramu thread status <id> --wait.')
       let rows = await call<Row[]>('terminalThreads.status', [id ?? null])
       if (id && !rows[0]) fail(`No thread a terminal started matches "${id}".`)
-      // The host answers as the thread settles; a host from before that answer exists is asked every two seconds.
-      let hears = true
-      while (args.wait && id && rows[0] && !settledForTerminal(rows[0].state)) {
-        const heard = hears ? await callIfKnown<Row[]>('terminalThreads.wait', [id]) : null
-        if (heard) {
-          rows = heard
-          continue
-        }
-        hears = false
-        await sleep(2000)
-        rows = await call<Row[]>('terminalThreads.status', [id])
-      }
+      // The host answers as the thread settles, or after a minute.
+      while (args.wait && id && rows[0] && !settledForTerminal(rows[0].state))
+        rows = await call<Row[]>('terminalThreads.wait', [id])
       output(args.json, id ? rows[0] : rows, () => {
         if (!rows.length)
           console.log('No threads started from a terminal here. Run ramu thread start --project <name> <prompt>.')

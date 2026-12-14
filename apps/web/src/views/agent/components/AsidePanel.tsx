@@ -189,9 +189,7 @@ export function AsidePanel({
   const retry = () => {
     if (readOnly || !continueId) return
     setError(null)
-    void invoke('aside.retry', sessionId, continueId).catch((e) =>
-      setError(errorText(e).includes('Unknown method') ? translate('Update this host to try again.') : errorText(e)),
-    )
+    void invoke('aside.retry', sessionId, continueId).catch((e) => setError(errorText(e)))
   }
   const carried = asideDraft(messages)
   return (

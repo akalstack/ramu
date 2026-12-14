@@ -10560,7 +10560,7 @@ for (const os of ['ios', 'android']) {
             ? (answers[key] ?? null)
             : method === 'computer.apps'
               ? []
-              : { enabled: true, runtime: { available: true } },
+              : { runtime: { available: true } },
       }
       const { ComputerActivity } = load(
         'components/ComputerActivity.tsx',
