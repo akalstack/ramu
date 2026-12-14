@@ -102,6 +102,7 @@ export function NextWaitingButton({ taskId }: { taskId: string }) {
     <Button
       variant="ghost"
       size="xs"
+      round
       className="flex-none [-webkit-app-region:no-drag]"
       title={t('Open the next thread that needs you. {0} in the message box sends, then moves on.', {
         0: formatKeys('mod+enter'),

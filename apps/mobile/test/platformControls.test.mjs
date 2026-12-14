@@ -11410,6 +11410,11 @@ for (const os of ['ios', 'android']) {
     assert.equal(style.height, undefined, 'fixed heights clip wrapped or enlarged labels')
     assert.ok(style.minHeight + 2 * button.props.hitSlop >= 44, 'the button reaches the touch target with its slop')
     assert.equal(label.props.style.flexShrink, 1)
+    assert.equal(style.borderRadius, theme.radius.control, 'an ordinary button takes the 8pt control corner')
+    assert.equal(theme.radius.control, 8)
+    const chip = ui.Chip({ label: 'Open', onPress() {} })
+    const chipStyle = chip.props.style({ pressed: false })
+    assert.equal(chipStyle.borderRadius, theme.radius.full, 'a filter chip stays a capsule')
     const screen = load('components/Screen.tsx', os)
     const glass = screen.GlassButton({ title: 'Pair', disabled: true })
     if (os === 'ios') {
@@ -11422,7 +11427,7 @@ for (const os of ['ios', 'android']) {
         theme.control.height.lg,
         'a glass button is as tall as a large button',
       )
-      assert.equal(surface.props.radius, theme.radius.control, 'a glass button is a capsule, like every button')
+      assert.equal(surface.props.radius, theme.radius.full, 'a floating glass button is a capsule')
     } else {
       assert.equal(glass.props.size, 'lg', 'Android draws the large shared button')
     }

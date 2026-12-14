@@ -22,8 +22,10 @@ export const SPACE = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 8: 32 } as const
 
 /** The desktop's ladder (apps/web/src/styles.css): chips 8, rows 10, panes 12, cards and sheets 20, the composer 24. */
 /**
- * Corners. `control` rounds every control to a capsule (with words) or a circle (icon only); `banner` is a phone
- * banner or toast that runs to two lines (the desktop's longer toasts take `composer`).
+ * Corners. `control` is an ordinary button's, field's or select's corner, the same 8 as a chip-sized badge or menu row.
+ * `full` makes a capsule or circle, kept for what is round by identity: floating controls, chips and status pills, the
+ * message box's round buttons, tab pills and the search field. `banner` is a phone banner or toast that runs to two
+ * lines (the desktop's longer toasts take `composer`).
  */
 export const RADIUS = {
   kbd: 4,
@@ -34,7 +36,7 @@ export const RADIUS = {
   banner: 22,
   composer: 24,
   full: 999,
-  control: 999,
+  control: 8,
 } as const
 
 /** Row heights: sidebar and other navigation, content lists, and a phone list row. */

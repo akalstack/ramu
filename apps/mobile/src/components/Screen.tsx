@@ -941,8 +941,8 @@ export function LargeTitle({ children }: { children: string }) {
 }
 
 /**
- * A floating action on glass (iOS 26 toolbar style); primary ones are tinted. It keeps a large Button's height, corner,
- * words and icon, so it reads as the same button on glass. Android falls back to the filled Button.
+ * A floating action on glass (iOS 26 toolbar style); primary ones are tinted. It keeps a large Button's height, words
+ * and icon, and is a capsule because it floats. Android falls back to the filled Button.
  */
 export function GlassButton({
   title,
@@ -983,7 +983,7 @@ export function GlassButton({
       style={[{ opacity: disabled ? control.disabledOpacity : 1 }, style]}
     >
       <Glass
-        radius={radius.control}
+        radius={radius.full}
         interactive
         tint={primary ? c.primary : undefined}
         style={{
