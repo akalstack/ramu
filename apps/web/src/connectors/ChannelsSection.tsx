@@ -4,11 +4,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, X } from '@/icons'
 import {
   CHANNEL_KINDS,
+  CHANNEL_MUTE_NOTES,
+  CHANNEL_NOTIFICATIONS,
   CHANNEL_REACTIONS,
   type ChannelEntry,
   type ChannelGroup,
   type ChannelInfo,
   type ChannelKind,
+  type ChannelNotifications,
   type ChannelReactions,
   type ChannelsSummary,
   type ChannelUpdate,
@@ -17,6 +20,7 @@ import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { Input } from '@/components/desktop-input'
 import { Badge } from '@/components/ui/badge'
+import { Switch } from '@/components/ui/switch'
 import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Dropdown } from '../Menu'
 import { t, useLanguage } from '../i18n'
@@ -498,6 +502,9 @@ function ChannelCard({
   }
   const change = (update: ChannelUpdate) =>
     run(async () => onChange(await invoke('channels.update', channel.id, update)))
+  // Any of the owner's devices may mute, unlike the changes to who may talk.
+  const mute = (muted: boolean) =>
+    run(async () => onChange(await invoke('channels.notifications', channel.id, muted ? 'muted' : 'all')))
   const ignoredSenders = new Set(channel.ignored.map((entry) => entry.id)).size
   const ignoredCount = channel.ignored.reduce((sum, entry) => sum + entry.count, 0)
   const disabled = busy || !canAdminister
@@ -602,6 +609,22 @@ function ChannelCard({
                   >
                     {t('Profile')}
                   </Button>
+                  {channel.notifications && (
+                    <NotificationsChoice
+                      label={t('Notifications in {0}', { 0: group.name })}
+                      value={group.notifications ?? 'channel'}
+                      disabled={disabled}
+                      onChange={(value) =>
+                        change({
+                          groups: channel.groups.map((entry) => {
+                            if (entry.id !== group.id) return entry
+                            const { notifications: _notifications, ...rest } = entry
+                            return value === 'channel' ? rest : { ...rest, notifications: value }
+                          }),
+                        })
+                      }
+                    />
+                  )}
                   <ReactionsChoice
                     label={t('Reactions in {0}', { 0: group.name })}
                     value={group.reactions ?? 'channel'}
@@ -657,6 +680,23 @@ function ChannelCard({
                 onChange={(value) => value !== 'channel' && change({ reactions: value })}
               />
             </div>
+            {channel.notifications && (
+              <div className="flex flex-col gap-1">
+                <div className={SETTINGS_CARD_LINE}>
+                  <span>{t('Mute notifications')}</span>
+                  <Switch
+                    aria-label={t('Mute notifications')}
+                    checked={channel.notifications === 'muted'}
+                    disabled={busy}
+                    onCheckedChange={mute}
+                  />
+                </div>
+                <span className="text-muted-foreground">
+                  {t('Only a question waiting for you and a finished answer notify.')}{' '}
+                  {t(CHANNEL_MUTE_NOTES[channel.kind])}
+                </span>
+              </div>
+            )}
             <LimitLine channel={channel} disabled={disabled} onSave={(limitUsd) => change({ limitUsd })} />
             <ChannelTools channel={channel} channels={channels} canAdminister={canAdminister} />
           </>
@@ -706,6 +746,33 @@ function ReactionsChoice({
       onChange={(next) =>
         onChange(next === 'channel' ? 'channel' : (CHANNEL_REACTIONS.find((option) => option === next) ?? 'status'))
       }
+    />
+  )
+}
+
+/** A group's own notifications, or the channel's. */
+function NotificationsChoice({
+  label,
+  value,
+  disabled,
+  onChange,
+}: {
+  label: string
+  value: ChannelNotifications | 'channel'
+  disabled: boolean
+  onChange: (value: ChannelNotifications | 'channel') => void
+}) {
+  return (
+    <Dropdown
+      label={label}
+      value={value}
+      disabled={disabled}
+      options={[
+        { value: 'channel', label: t('As the channel') },
+        { value: 'muted', label: t('Muted') },
+        { value: 'all', label: t('All notifications') },
+      ]}
+      onChange={(next) => onChange(CHANNEL_NOTIFICATIONS.find((option) => option === next) ?? 'channel')}
     />
   )
 }

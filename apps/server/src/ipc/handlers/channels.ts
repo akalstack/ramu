@@ -2,8 +2,10 @@ import { z } from 'zod'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import {
   CHANNEL_KINDS,
+  CHANNEL_NOTIFICATIONS,
   CHANNEL_REACTIONS,
   type ChannelKind,
+  type ChannelNotifications,
   type ChannelPersonUpdate,
   type ChannelUpdate,
 } from '@ramu/shared/types'
@@ -16,6 +18,7 @@ import type { RegisterHandlers } from '../types'
 const token = z.string().trim().min(8).max(4000).regex(/^\S+$/, 'Paste the token alone')
 const entry = z.object({ id: z.string().trim().min(1).max(100), name: z.string().trim().min(1).max(200) })
 const reactions = z.enum(CHANNEL_REACTIONS)
+const notifications = z.enum(CHANNEL_NOTIFICATIONS)
 const profileText = z.string().max(500)
 const accountId = z.string().trim().min(1).max(100)
 const personUpdate = z
@@ -30,12 +33,14 @@ const personUpdate = z
 const update = z
   .object({
     reactions: reactions.optional(),
+    notifications: notifications.optional(),
     limitUsd: z.number().min(0).max(1000).optional(),
     canAsk: z.array(entry).max(200).optional(),
     groups: z
       .array(
         entry.extend({
           reactions: reactions.optional(),
+          notifications: notifications.optional(),
           about: profileText.optional(),
           role: profileText.optional(),
           tone: profileText.optional(),
@@ -102,6 +107,11 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
     'channels.update': {
       args: z.tuple([z.uuid(), update]),
       run: (id: string, change: ChannelUpdate) => admin().update(id, change),
+    },
+    // Any owner device may change how loud a chat app is: it changes nothing about who may talk or what runs.
+    'channels.notifications': {
+      args: z.tuple([z.uuid(), notifications]),
+      run: (id: string, value: ChannelNotifications) => service().update(id, { notifications: value }),
     },
     // People hold the owner's private notes, so only the host itself reads or changes them.
     'channels.people': {
