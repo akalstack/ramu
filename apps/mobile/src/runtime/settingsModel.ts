@@ -304,6 +304,25 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
     },
 
     {
+      title: 'Pull request watch',
+      rows: [
+        {
+          kind: 'toggle',
+          path: 'fixChecksUntilGreen',
+          title: 'Fix checks until green',
+          help: 'When checks fail on a pull request a thread watches, the thread fixes them and pushes to its branch until they pass. It stops after 2 fixes of the same check or 5 in all, and says so.',
+          words: 'ci failing checks autofix push pull request watch build tests red green',
+        },
+        {
+          kind: 'toggle',
+          path: 'addressReviewComments',
+          title: 'Address review comments',
+          help: 'New review comments on a watched pull request go to its thread. It changes and commits code, and drafts replies for you to send; it is told not to post or push them.',
+          words: 'review comments reply reviewer feedback pull request watch automatic',
+        },
+      ],
+    },
+    {
       title: 'Commits',
       rows: [
         {
