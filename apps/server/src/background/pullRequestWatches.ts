@@ -50,9 +50,9 @@ export const REVIEW_QUIET_MS = 5 * 60_000
  */
 export const REVIEW_PUSH_QUIET_MS = 15 * 60_000
 /** Fix rounds for one run of red checks before Ramu stops and says so. */
-export const MAX_FIX_ATTEMPTS = 5
+const MAX_FIX_ATTEMPTS = 5
 /** Fixes one check gets while it keeps failing: the same failure is not retried for ever. */
-export const MAX_FIXES_PER_CHECK = 2
+const MAX_FIXES_PER_CHECK = 2
 /** Review rounds one pull request gets by itself in a day, so a bot answering every reply cannot keep a thread busy. */
 export const MAX_REVIEW_ROUNDS_PER_DAY = 10
 const DAY = 24 * 60 * 60_000
