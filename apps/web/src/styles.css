@@ -872,7 +872,7 @@ body {
 :where([data-slot='dropdown-menu-content'], [data-slot='dropdown-menu-sub-content']) {
   @apply w-[max-content];
   @apply min-w-[160px];
-  @apply max-w-[min(320px,_calc(100vw_-_16px))];
+  @apply max-w-[calc(100vw_-_16px)];
 }
 [data-slot='dropdown-menu-content'],
 [data-slot='dropdown-menu-sub-content'],
@@ -1345,11 +1345,11 @@ body {
   --fade-r: 56px;
 }
 
-/* Dropdown lists grow to fit their longest option (up to a limit) instead of cutting it off at the trigger's width; anything longer gets an ellipsis. */
+/* Dropdown lists grow to fit their longest option instead of cutting it off at the trigger's width; one wider than the window gets an ellipsis. */
 [data-slot='select-content'] {
   @apply w-[max-content];
   @apply min-w-[160px];
-  @apply max-w-[min(320px,_calc(100vw_-_16px))];
+  @apply max-w-[calc(100vw_-_16px)];
 }
 [data-slot='select-item'] > :first-child {
   @apply min-w-0;

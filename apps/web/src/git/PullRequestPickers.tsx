@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Button } from '@/components/desktop-button'
 import { CHIP_CLASS } from '@/components/button-classes'
+import { holdPopupWidth, PICKER_POPUP_CLASS } from '@/components/picker-popup'
 import { StatusGlyph } from '@/components/status-glyph'
 import type { PullRequestCandidates, PullRequestWrite } from '@ramu/shared/types'
 import {
@@ -170,14 +171,16 @@ function PickerPopover({
   return (
     <Popover open={open} onOpenChange={change}>
       <PopoverTrigger disabled={disabled} render={trigger} />
-      <PopoverContent align={align} className="w-72 gap-0 p-0">
+      <PopoverContent ref={holdPopupWidth} align={align} className={cn(PICKER_POPUP_CLASS, 'gap-0 p-0')}>
         <Command className="p-0" label={t(text.title)} shouldFilter={false} loop>
           <CommandInput placeholder={t(text.search)} value={query} onValueChange={setQuery} />
-          <ForgeProblemNote
-            problem={pickProblem(kind, candidates)}
-            recent={peopleFromRecent(kind, candidates)}
-            onRetry={retry}
-          />
+          <div className="w-0 min-w-full">
+            <ForgeProblemNote
+              problem={pickProblem(kind, candidates)}
+              recent={peopleFromRecent(kind, candidates)}
+              onRetry={retry}
+            />
+          </div>
           <CommandList className="max-h-72 px-1 pb-1">
             <CommandEmpty>{t('No matches')}</CommandEmpty>
             <div className="pt-1">

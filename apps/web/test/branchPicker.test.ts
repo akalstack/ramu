@@ -50,7 +50,8 @@ it('shows where another worktree holds a branch and keeps it from being chosen',
     ariaLabel: 'worktree-agent-a93e26e0e2c4f1b7d9aa, Checked out in agent-a93e',
   })
   expect(agent.title).toContain('Checked out in /code/ramu/.claude/worktrees/agent-a93e. Open that worktree')
-  expect(agent.label).toMatch(/^worktree-agent-.*….*d9aa$/)
+  // The whole name: the picker grows to fit it, so branches that differ only in the middle stay apart.
+  expect(agent.label).toBe('worktree-agent-a93e26e0e2c4f1b7d9aa')
   expect(options.find((option) => option.value === 'main')).toMatchObject({
     disabled: true,
     detail: 'Checked out in code/ramu',

@@ -5,7 +5,6 @@ import { AlertTriangle, CloudUpload, FolderGit2, GitBranch, RefreshCcw } from '@
 import { useEffect } from 'react'
 import type { GitBranchInfo, GitStatus, PullMode, RepositoryBinding } from '@ramu/shared/types'
 import { branchSections, worktreePlaces } from '@ramu/shared/branchSections'
-import { clipTextMiddle } from '@ramu/shared/text'
 import { Combobox, type ComboboxOption } from '@/components/combobox'
 import { BrandIcon } from '@/components/brand-icon'
 
@@ -43,9 +42,6 @@ export function BranchPicker({
   )
 }
 
-// Long enough for most names at the picker's narrowest; longer ones keep their start and end.
-const BRANCH_LABEL_MAX = 34
-
 /**
  * The branch picker's rows: the branch checked out here first, then the branches to switch to, then the ones another
  * worktree has checked out, which are shown with where they are but cannot be chosen, since Git would refuse.
@@ -62,10 +58,8 @@ export function branchOptions(
   )
   const row = (branch: GitBranchInfo, group?: string): ComboboxOption => ({
     value: branch.name,
-    label: clipTextMiddle(branch.name, BRANCH_LABEL_MAX),
-    keywords: branch.name,
+    label: branch.name,
     title: branch.name,
-    ariaLabel: branch.name,
     icon: <GitBranch size={13} className="text-muted-foreground" aria-hidden />,
     ...(group ? { group } : {}),
   })

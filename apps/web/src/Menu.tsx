@@ -20,8 +20,9 @@ import {
 import { Button } from '@/components/desktop-button'
 import { Button as NativeButton } from '@/components/ui/button'
 import { ChevronRight } from '@/icons'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { holdPopupWidth } from './components/picker-popup'
 
 export type MenuEntry =
   | { key: string; heading: string; separator?: undefined }
@@ -95,6 +96,7 @@ export function Menu({
   disabled = false,
   menuClassName = '',
   onOpen,
+  searchable = false,
 }: {
   standard?: boolean
   label: string
@@ -106,6 +108,8 @@ export function Menu({
   disabled?: boolean
   menuClassName?: string
   onOpen?: () => void
+  /** The header filters the items, so the popup keeps its width while they narrow. */
+  searchable?: boolean
 }) {
   useLanguage()
   const [open, setOpen] = useState(false)
@@ -124,6 +128,13 @@ export function Menu({
     }
   }, [])
   const popup = useRef<HTMLDivElement>(null)
+  const attachPopup = useCallback(
+    (element: HTMLDivElement | null) => {
+      popup.current = element
+      return searchable ? holdPopupWidth(element) : undefined
+    },
+    [searchable],
+  )
   const TriggerButton = standard ? NativeButton : Button
   const trigger = (
     <TriggerButton
@@ -146,7 +157,7 @@ export function Menu({
         <PopoverContent
           align={align}
           sideOffset={4}
-          className={`menu [&[data-slot='popover-content']]:relative [&[data-slot='popover-content']]:top-auto [&[data-slot='popover-content']]:left-auto [&[data-slot='popover-content']]:w-[max-content] [&[data-slot='popover-content']]:max-w-[min(420px,_calc(100vw_-_16px))] [&[data-slot='popover-content']]:z-1100 [&[data-slot='popover-content']]:[animation:none] [&[data-slot='popover-content']]:gap-0.5 [background:var(--float-bg)] [-webkit-backdrop-filter:var(--float-blur)] [backdrop-filter:var(--float-blur)] [border:0] [box-shadow:var(--shadow-float),_var(--float-highlight)] [&[data-slot='popover-content'].model-controls-menu]:w-[340px] [&[data-slot='popover-content'].model-controls-menu]:max-w-[calc(100vw_-_16px)] [&[data-slot='popover-content'].model-controls-menu]:[scale:1] [&[data-slot='popover-content'].model-controls-menu]:[transform:none] [&[data-slot='popover-content'].model-controls-menu]:[transition:opacity_150ms_var(--ease)] [&[data-slot='popover-content']_>_.menu-sep]:m-[2px_4px] fixed w-[max-content] min-w-[160px] max-w-[min(280px,_calc(100vw_-_16px))] bg-raised rounded-(--radius-m) p-1 z-60 [animation:pop_0.12s_var(--ease)] search-menu ${menuClassName}`}
+          className={`menu [&[data-slot='popover-content']]:relative [&[data-slot='popover-content']]:top-auto [&[data-slot='popover-content']]:left-auto [&[data-slot='popover-content']]:w-[max-content] [&[data-slot='popover-content']]:max-w-[calc(100vw_-_16px)] [&[data-slot='popover-content']]:z-1100 [&[data-slot='popover-content']]:[animation:none] [&[data-slot='popover-content']]:gap-0.5 [background:var(--float-bg)] [-webkit-backdrop-filter:var(--float-blur)] [backdrop-filter:var(--float-blur)] [border:0] [box-shadow:var(--shadow-float),_var(--float-highlight)] [&[data-slot='popover-content'].model-controls-menu]:w-[340px] [&[data-slot='popover-content'].model-controls-menu]:max-w-[calc(100vw_-_16px)] [&[data-slot='popover-content'].model-controls-menu]:[scale:1] [&[data-slot='popover-content'].model-controls-menu]:[transform:none] [&[data-slot='popover-content'].model-controls-menu]:[transition:opacity_150ms_var(--ease)] [&[data-slot='popover-content']_>_.menu-sep]:m-[2px_4px] fixed w-[max-content] min-w-[160px] max-w-[min(280px,_calc(100vw_-_16px))] bg-raised rounded-(--radius-m) p-1 z-60 [animation:pop_0.12s_var(--ease)] search-menu ${menuClassName}`}
           role="menu"
           aria-label={label}
           onKeyDown={navigateMenu}
@@ -154,7 +165,7 @@ export function Menu({
             popup.current?.querySelector<HTMLElement>('input, button[aria-checked="true"], button:not(:disabled)') ??
             true
           }
-          ref={popup}
+          ref={attachPopup}
         >
           {typeof header === 'function' ? header(() => setOpen(false)) : header}
           <MenuItems items={items} close={() => setOpen(false)} />
@@ -439,7 +450,7 @@ function Submenu({ items, close }: { items: MenuEntry[]; close: () => void }) {
   return (
     <div
       ref={host}
-      className="menu [&[data-slot='popover-content']]:relative [&[data-slot='popover-content']]:top-auto [&[data-slot='popover-content']]:left-auto [&[data-slot='popover-content']]:w-[max-content] [&[data-slot='popover-content']]:max-w-[min(420px,_calc(100vw_-_16px))] [&[data-slot='popover-content']]:z-1100 [&[data-slot='popover-content']]:[animation:none] [&[data-slot='popover-content']]:gap-0.5 [background:var(--float-bg)] [-webkit-backdrop-filter:var(--float-blur)] [backdrop-filter:var(--float-blur)] [border:0] [box-shadow:var(--shadow-float),_var(--float-highlight)] [&[data-slot='popover-content'].model-controls-menu]:w-[340px] [&[data-slot='popover-content'].model-controls-menu]:max-w-[calc(100vw_-_16px)] [&[data-slot='popover-content'].model-controls-menu]:[scale:1] [&[data-slot='popover-content'].model-controls-menu]:[transform:none] [&[data-slot='popover-content'].model-controls-menu]:[transition:opacity_150ms_var(--ease)] [&[data-slot='popover-content']_>_.menu-sep]:m-[2px_4px] fixed w-[max-content] min-w-[160px] max-w-[min(280px,_calc(100vw_-_16px))] bg-raised rounded-(--radius-m) p-1 z-60 [animation:pop_0.12s_var(--ease)] submenu absolute left-[calc(100%_+_6px)] top-[-4px] z-61"
+      className="menu [&[data-slot='popover-content']]:relative [&[data-slot='popover-content']]:top-auto [&[data-slot='popover-content']]:left-auto [&[data-slot='popover-content']]:w-[max-content] [&[data-slot='popover-content']]:max-w-[calc(100vw_-_16px)] [&[data-slot='popover-content']]:z-1100 [&[data-slot='popover-content']]:[animation:none] [&[data-slot='popover-content']]:gap-0.5 [background:var(--float-bg)] [-webkit-backdrop-filter:var(--float-blur)] [backdrop-filter:var(--float-blur)] [border:0] [box-shadow:var(--shadow-float),_var(--float-highlight)] [&[data-slot='popover-content'].model-controls-menu]:w-[340px] [&[data-slot='popover-content'].model-controls-menu]:max-w-[calc(100vw_-_16px)] [&[data-slot='popover-content'].model-controls-menu]:[scale:1] [&[data-slot='popover-content'].model-controls-menu]:[transform:none] [&[data-slot='popover-content'].model-controls-menu]:[transition:opacity_150ms_var(--ease)] [&[data-slot='popover-content']_>_.menu-sep]:m-[2px_4px] fixed w-[max-content] min-w-[160px] max-w-[min(280px,_calc(100vw_-_16px))] bg-raised rounded-(--radius-m) p-1 z-60 [animation:pop_0.12s_var(--ease)] submenu absolute left-[calc(100%_+_6px)] top-[-4px] z-61"
       role="menu"
       style={{ position: 'fixed', visibility: 'hidden', maxHeight: 'calc(100vh - 16px)', overflowY: 'auto' }}
     >
