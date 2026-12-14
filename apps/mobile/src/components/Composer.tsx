@@ -85,7 +85,7 @@ import {
   type QueuedMessage,
   type SkillInfo,
 } from '@ramu/shared/types'
-import { ROW_FONT_LIMIT, font, radius, space, useTheme } from '../theme'
+import { ROW_FONT_LIMIT, font, radius, slopFor, space, useTheme } from '../theme'
 import { providerNames } from '../runtime/types'
 import { beginUpload, deliverUpload, endUpload, setArrivingFiles, usePendingUpload } from '../runtime/pendingUploads'
 import { useLatestStore, useStore, useStoreFields } from '../runtime/store'
@@ -1979,7 +1979,7 @@ export function Composer({
             <NativePressable
               accessibilityRole="button"
               accessibilityLabel={t.stop}
-              hitSlop={5}
+              hitSlop={slopFor(COMPOSER_CHIP)}
               onPress={() => {
                 tap()
                 onStop?.()
@@ -1999,7 +1999,7 @@ export function Composer({
             <NativePressable
               accessibilityRole="button"
               accessibilityLabel={resumeLabel ?? say('Continue where the agent left off')}
-              hitSlop={5}
+              hitSlop={slopFor(COMPOSER_CHIP)}
               onPress={() => {
                 tap()
                 onResume()
@@ -2400,7 +2400,7 @@ function AttachmentThumb({ uri, name, remove }: { uri: string; name: string; rem
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={say('Remove {0}', { '0': name })}
-        hitSlop={8}
+        hitSlop={slopFor(20)}
         onPress={() => {
           tap()
           remove()

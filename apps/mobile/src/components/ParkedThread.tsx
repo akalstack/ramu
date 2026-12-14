@@ -8,7 +8,7 @@ import { useSay } from '../i18n'
 import { useLatestStore, useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import type { Chat } from '../runtime/types'
-import { font, space, useTheme } from '../theme'
+import { font, slopFor, space, useTheme } from '../theme'
 import { offerThreadUndo } from './ChatActions'
 import type { ModelChoice } from './Composer'
 import { useNearLimit } from './UsageLimitChip'
@@ -87,6 +87,9 @@ export function parkedSettings(parked: ParkedThread, choice: ModelChoice): Agent
   }
 }
 
+/** A button's tap area ends at its parent's edge: room the layout does not see lets a queued line's buttons be hit. */
+const ROOM = { paddingVertical: slopFor(16), marginVertical: -slopFor(16) }
+
 /**
  * In place of an empty thread, the conversation it becomes, as on the desktop: the first message as the person's
  * bubble (or, written by a chat or thread, as an incoming message) with a quiet line under it saying it sends when the
@@ -151,7 +154,11 @@ export function ParkedConversation({
       )}
       <View
         accessibilityRole="text"
-        style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}
+        pointerEvents="box-none"
+        style={[
+          { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 6 },
+          ROOM,
+        ]}
       >
         <Clock size={12} color={c.text2} />
         <T size={font.caption} tone="text2" style={{ flexShrink: 1 }}>
@@ -166,7 +173,8 @@ export function ParkedConversation({
           <Pressable
             accessibilityRole="button"
             accessibilityHint={say('Marks it done; Undo puts it back in its place.')}
-            hitSlop={{ top: 8, bottom: 8 }}
+            // Its caption is about 16pt tall.
+            hitSlop={{ top: slopFor(16), bottom: slopFor(16) }}
             onPress={() =>
               void store
                 .invoke(chat.computerId, 'tasks.done', chat.taskId, true)
@@ -192,7 +200,10 @@ export function ParkedConversation({
                 <UserBubble text={message.text} chat={chat} />
               </View>
             )}
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space.xs }}>
+            <View
+              pointerEvents="box-none"
+              style={[{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space.xs }, ROOM]}
+            >
               <Clock size={12} color={c.text2} />
               <T size={font.caption} tone="text2">
                 {say('Queued · sent after the first message')}
