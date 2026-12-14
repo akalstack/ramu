@@ -43,7 +43,7 @@ export interface DelegationHost {
 /** What `delegate` takes, bounded at the boundary. */
 export const delegateInput = {
   task: BRIEF.describe(
-    'A complete brief: the goal, what to look at or change (and what it may edit), what you already know, how to tell it is done, and what to answer with. Unless the helper forks this conversation, it has not seen it.',
+    'A complete brief: the goal, what to look at or change, what you already know, and what to answer with. Unless the helper forks this conversation, it has not seen it.',
   ),
   title: z.string().trim().min(1).max(200).optional(),
   model: z
@@ -68,7 +68,7 @@ export const delegateInput = {
 
 type DelegateArgs = z.infer<z.ZodObject<typeof delegateInput>>
 
-export const DELEGATE_DESCRIPTION = `Hand one piece of your own work to a helper: the default way to split work in this thread. Do small questions, lookups and checks yourself, and do not also do what you handed over. Write task as a complete brief. On your own model (no model, effort or worktree) it comes back for you to run with your own sub-agent tool; on another model, or where your runtime has none, Ramu starts a helper in this checkout that answers into this turn. It only reads unless writes is true; worktree true gives it its own branch. Use one helper by default, 3–5 at once only for wide read-only research, one writer per code area, and a new delegate for each review round; delegate background work too, never through worktrees or agents you start with shell commands. Helpers cannot start agents. delegate_cancel stops one. thread_start is only for a thread the person asks for, or work in another project, on another host or for a pull request.`
+export const DELEGATE_DESCRIPTION = `Hand one piece of your own work to a helper: the default way to split work in this thread. Write task as a complete brief. On your own model (no model, effort or worktree) it comes back for you to run with your own sub-agent tool; on another model, or where your runtime has none, Ramu starts a helper in this checkout that answers into this turn. It only reads unless writes is true; worktree true gives it its own branch. Use one helper by default, 3–5 at once only for wide read-only research, one writer per code area, and a new delegate for each review round; delegate background work too, never through worktrees or agents you start with shell commands. Helpers cannot start agents. delegate_cancel stops one. thread_start is only for a thread the person asks for, or work in another project, on another host or for a pull request.`
 
 /**
  * `delegate`: work a thread splits off inside itself. On the caller's own provider and settings it is the runtime's own
