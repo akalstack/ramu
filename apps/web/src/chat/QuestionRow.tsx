@@ -70,19 +70,23 @@ export function QuestionRow({
                   {q.options.length > 0 ? (
                     <CollapsibleTrigger
                       render={<Button variant="ghost" />}
-                      className="flex items-start justify-between gap-2 -mx-2 w-[calc(100%+16px)] h-auto px-2 py-1 text-left whitespace-normal font-normal"
+                      className="flex w-full items-start justify-between gap-3 h-auto px-3 py-1.5 text-left text-caption leading-5 whitespace-normal font-normal"
                     >
-                      <span>{q.question}</span>
-                      <ChevronRight className="mt-0.5 flex-none text-muted-foreground [[data-open]_>_&]:rotate-90" />
+                      <span className="min-w-0 wrap-anywhere">{q.question}</span>
+                      <ChevronRight
+                        size={14}
+                        aria-hidden
+                        className="mt-[3px] flex-none text-muted-foreground [transition:transform_0.15s_var(--ease)] [[data-open]_>_&]:rotate-90"
+                      />
                     </CollapsibleTrigger>
                   ) : (
-                    q.question
+                    <span className="block px-3 leading-5 wrap-anywhere">{q.question}</span>
                   )}
                 </dt>
                 <dd className="flex flex-col gap-2 m-0">
                   {q.options.length > 0 && (
                     <FoldPanel holds={q.options}>
-                      <ul className="flex flex-col gap-1.5 m-0 p-0 list-none">
+                      <ul className="flex flex-col gap-1.5 m-0 px-3 py-1 list-none">
                         {q.options.map((option) => (
                           <li key={option.label}>
                             <label className="flex items-start gap-2">
@@ -111,12 +115,14 @@ export function QuestionRow({
                     </FoldPanel>
                   )}
                   {answer ? (
-                    <div className="flex flex-col gap-1 mt-1 rounded-(--radius-s) bg-raised px-3 py-2">
-                      <span className="text-caption text-muted-foreground">{t('Answer')}</span>
-                      <p className="m-0 whitespace-pre-wrap wrap-anywhere font-semibold text-foreground">{answer}</p>
+                    <div className="flex flex-col gap-1 rounded-(--radius-s) bg-raised px-3 py-2.5">
+                      <span className="text-caption leading-4 text-muted-foreground">{t('Answer')}</span>
+                      <p className="m-0 whitespace-pre-wrap wrap-anywhere leading-5 font-semibold text-foreground">
+                        {answer}
+                      </p>
                     </div>
                   ) : (
-                    <p className="m-0 text-muted-foreground">{t('No answer')}</p>
+                    <p className="m-0 px-3 text-muted-foreground">{t('No answer')}</p>
                   )}
                 </dd>
               </Collapsible>
