@@ -3178,13 +3178,10 @@ const channels = new ChannelService(
 )
 /** How many times in a row the person chose Fix it, per kind of notice and place. */
 const NOTICE_FIX_STREAKS = 'notice-fix-streaks'
-// Fix it on a failing check or a live app that is down: the thread already on it, or a new one in Ramu's name.
+// Fix it on a failing check: the thread already on it, or a new one in Ramu's name.
 const noticeFixes = new NoticeFixes({
   notices: () => notices.list(),
   dismiss: (id) => notices.dismiss(id),
-  fixIncident: async (projectId) => {
-    await uptime.fix(projectId)
-  },
   threadOn: (url, repoId) => {
     for (const taskId of pullRequestIndex.threadsFor(url).reverse())
       try {
@@ -3256,9 +3253,9 @@ const noticeFixes = new NoticeFixes({
     write: (streaks) => workspace.setAppState(NOTICE_FIX_STREAKS, streaks),
   },
   asksFirst: (notice) => {
-    let projectId = notice.projectId ?? null
+    let projectId: string | null = null
     try {
-      if (!projectId && notice.repoId) projectId = workspace.getRepository(notice.repoId).projectId
+      if (notice.repoId) projectId = workspace.getRepository(notice.repoId).projectId
     } catch {
       return true
     }

@@ -11959,4 +11959,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Recent chats and threads': 'Obrolan dan thread terbaru',
   'No chats, threads or messages match.': 'Tidak ada obrolan, thread, atau pesan yang cocok.',
   'No chats or threads yet': 'Belum ada obrolan atau thread',
+  'Chats off': 'Obrolan mati',
+  'Chat runs on': 'Obrolan berjalan di',
 }
