@@ -27,31 +27,28 @@ import { useSay } from '../i18n'
 import {
   DELIVERY_STEP_LABELS,
   NEXT_ACTION_LABELS,
-  lifecycleChip,
   nextAction,
   type NextAction,
 } from '@ramu/shared/chat/threadLifecycle'
 import { ordinal } from '@ramu/shared/i18n'
-import { FINISH_LINE_LABEL } from '@ramu/shared/ship'
 import { threadStatus } from '@ramu/shared/chat/threadStatus'
 import { reportsBackTo } from '@ramu/shared/workspace/followTargets'
 import { isConversation } from '@ramu/shared/chat/conversations'
-import { startedThreads } from '@ramu/shared/chat/startedThreads'
-import type { ShipProjectStatus } from '@ramu/shared/types/ship'
+import { STARTED_WAIT_LABELS, startedCounts, startedWait } from '@ramu/shared/chat/startedThreads'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useChatCommands } from './ChatActions'
 import { useStore } from '../runtime/store'
-import { chatHasChanges, chatJourney, chatLifecycle } from '../runtime/threadJourney'
+import { chatHasChanges, chatLifecycle } from '../runtime/threadLifecycle'
 import { providerNames, STANDALONE, type Chat } from '../runtime/types'
 import { control, font, space, useTheme } from '../theme'
-import { LifecycleChip, LIFECYCLE_TONE } from './LifecycleChip'
+import { LifecycleChip } from './LifecycleChip'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { ThreadJourneySteps } from './ThreadJourney'
 import { Sheet, T, type Icon } from './ui'
 import { providerMarkIcon } from './Logos'
 import { useAccountLabel } from '../runtime/accountNames'
+import { StartedSplit, useStartedThreads } from './StartedCounts'
 import { useCurrency } from '../runtime/useCurrency'
-import { threadCostWords, type ThreadCost } from '@ramu/shared/usageCost'
+import { THREAD_COST_KEY, threadCostShown, threadCostWords, type ThreadCost } from '@ramu/shared/usageCost'
 
 /**
  * What the title of a thread opens: where it runs and works, on what, and since when, in one place. The bar under the
@@ -70,6 +67,7 @@ export function ThreadInfoSheet({
   onReview,
   onThread,
   viewOnly,
+  focus,
 }: {
   chat: Chat
   open: boolean
@@ -87,6 +85,8 @@ export function ThreadInfoSheet({
   /** Opens another thread on this host, such as one in the line to deliver. */
   onThread?: (taskId: string) => void
   viewOnly?: boolean
+  /** Opened from the header's thread count: the threads it started come first. */
+  focus?: 'threads'
 }) {
   const say = useSay()
   const store = useStore()
@@ -115,13 +115,10 @@ export function ThreadInfoSheet({
   const reportsTo = reportsBackTo(chat)
   const lifecycle = chatLifecycle(chat)
   const next = viewOnly ? null : nextAction(lifecycle, chatHasChanges(chat))
-  const ship = useProjectShip(chat, open)
   const cost = useThreadCost(chat, open)
   const currency = useCurrency(store.language === 'id' ? 'id-ID' : 'en-US', chat.computerId)
-  const costWords = cost && threadCostWords(cost, currency.local)
-  const journey = chatJourney(chat, ship)
-  const chipTone = LIFECYCLE_TONE[lifecycleChip(lifecycle).tone]
-  // What lets the thread continue and the goal it works toward read under the step it stands on, not as loose lines.
+  const costWords = cost && threadCostShown(store.drafts[THREAD_COST_KEY]) && threadCostWords(cost, currency.local)
+  // What lets the thread continue and the goal it works toward read under its state chip.
   const hint = status?.next ? say(status.next) : null
   const goalLine = chat.goal && chat.goal.status !== 'completed' ? say('Goal: {0}', { 0: chat.goal.objective }) : null
   const notes = [hint, goalLine].filter((line): line is string => !!line)
@@ -159,6 +156,9 @@ export function ThreadInfoSheet({
   const row = (icon: Icon, value: string, label: string, onPress?: () => void) => (
     <SheetOption key={label} icon={icon} title={value} help={label} onPress={onPress} />
   )
+  const started = (
+    <StartedThreadsGroup chat={chat} onThread={onThread && ((taskId) => then(() => onThread(taskId))!())} />
+  )
   return (
     <Sheet open={open} onClose={onClose} title={conversation ? say('Chat details') : say('Thread details')}>
       <View style={{ paddingHorizontal: space.l + 4, paddingTop: space.s, gap: space.xs }}>
@@ -168,21 +168,13 @@ export function ThreadInfoSheet({
         <View style={{ flexDirection: 'row' }}>
           <LifecycleChip chat={chat} />
         </View>
-        {/* Without a path to show, what lets it continue and its goal stay under the chip. */}
-        {!journey && notes.length ? (
+        {notes.length ? (
           <T size={font.caption} tone="text2" numberOfLines={4}>
             {notes.join(' · ')}
           </T>
         ) : null}
       </View>
-      {journey ? (
-        <SheetGroup
-          title={ship ? say(FINISH_LINE_LABEL[ship.finishLine]) : say('Path to done')}
-          footer={journey.rule ? say(journey.rule.label, journey.rule.values) : undefined}
-        >
-          <ThreadJourneySteps journey={journey} tone={chipTone} extra={notes} />
-        </SheetGroup>
-      ) : null}
+      {focus === 'threads' ? started : null}
       {next ? (
         <SheetGroup>
           <SheetOption
@@ -217,7 +209,7 @@ export function ThreadInfoSheet({
           />
         </SheetGroup>
       ) : null}
-      <StartedThreadsGroup chat={chat} onThread={onThread && ((taskId) => then(() => onThread(taskId))!())} />
+      {focus === 'threads' ? null : started}
       <SheetGroup>
         {row(Server, `${host.name} · ${host.status}`, say('Host'))}
         {conversation
@@ -283,7 +275,6 @@ export function ThreadInfoSheet({
   )
 }
 
-/** The project's finish line and whether it delivers by itself, read once the sheet opens; null until the host says. */
 /**
  * What the thread used over its finished turns, read each time the sheet opens so the turns since count. A host that
  * cannot say (an older one) leaves the row out.
@@ -318,33 +309,32 @@ function StartedThreadsGroup({ chat, onThread }: { chat: Chat; onThread?: (taskI
   const store = useStore()
   const { c } = useTheme()
   const [showDone, setShowDone] = useState(false)
-  const { open, done } = useMemo(
-    () =>
-      startedThreads(
-        chat.taskId,
-        store.chats.filter((other) => other.computerId === chat.computerId),
-        (other) => (other.goal ? { ...other.goal, verifying: !!other.goal.claim } : other.goalState),
-      ),
-    [store.chats, chat.computerId, chat.taskId],
-  )
+  const { open, done } = useStartedThreads(chat)
+  const counts = useMemo(() => startedCounts(open), [open])
   if (!open.length && !done.length) return null
   const projectOf = (other: Chat) =>
     other.projectId === STANDALONE
       ? undefined
       : store.projects.find((entry) => entry.computerId === other.computerId && entry.id === other.projectId)?.name
-  const threadRow = (other: Chat) => (
+  // A thread that is not at work says what it waits for: a free slot, another thread, its turn to land, or you.
+  const waitOf = (other: Chat, group: string) => {
+    if (group !== 'waiting' && group !== 'needs-you') return undefined
+    const wait = startedWait(other, other.goal ? { ...other.goal, verifying: !!other.goal.claim } : other.goalState)
+    return wait ? say(STARTED_WAIT_LABELS[wait]) : undefined
+  }
+  const threadRow = (other: Chat, group = 'done') => (
     <SheetOption
       key={other.id}
       icon={GitFork}
       title={other.title}
-      help={projectOf(other)}
+      help={[waitOf(other, group), projectOf(other)].filter(Boolean).join(' · ') || undefined}
       trailing={<LifecycleChip chat={other} />}
       onPress={onThread ? () => onThread(other.taskId) : undefined}
     />
   )
   return (
-    <SheetGroup title={say('Threads')}>
-      {open.map((entry) => threadRow(entry.task))}
+    <SheetGroup title={say('Threads')} right={<StartedSplit counts={counts} />}>
+      {open.map((entry) => threadRow(entry.task, entry.group))}
       {done.length ? (
         <SheetOption
           key="done"
@@ -360,29 +350,7 @@ function StartedThreadsGroup({ chat, onThread }: { chat: Chat; onThread?: (taskI
           onPress={() => setShowDone((shown) => !shown)}
         />
       ) : null}
-      {showDone ? done.map(threadRow) : null}
+      {showDone ? done.map((task) => threadRow(task)) : null}
     </SheetGroup>
   )
-}
-
-function useProjectShip(chat: Chat, open: boolean): ShipProjectStatus | null {
-  const store = useStore()
-  const runtime = useRef(store)
-  runtime.current = store
-  const [ship, setShip] = useState<ShipProjectStatus | null>(null)
-  const online = store.isOnline(chat.computerId)
-  const standalone = chat.projectId === STANDALONE
-  useEffect(() => {
-    if (!open || !online || standalone) return
-    let current = true
-    // A host that cannot say (an older one, or a viewer it refuses) leaves the path on the lifecycle's own steps.
-    runtime.current.invoke(chat.computerId, 'ship.project', chat.projectId).then(
-      (value) => current && setShip(value),
-      () => undefined,
-    )
-    return () => {
-      current = false
-    }
-  }, [open, online, standalone, chat.computerId, chat.projectId])
-  return standalone ? null : ship
 }

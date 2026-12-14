@@ -9,6 +9,15 @@ export interface SentText {
   text: string
   /** Taken into a running turn: several steers from one sender arrive as one message holding each of them. */
   steered?: boolean
+  /** The messages it stands for; see `messageIds`. Absent from a host too old to name them. */
+  ids?: readonly string[]
+}
+
+/** Whether `sent` is the message `id` sent with the words `text`. Only a row without ids is told by its words. */
+export function sentAs(sent: SentText, id: string, text: string, show: (text: string) => string): boolean {
+  if (sent.ids) return sent.ids.includes(id)
+  const shown = show(sent.text)
+  return shown === text || (!!sent.steered && !!text && shown.includes(text))
 }
 
 /**
@@ -60,10 +69,10 @@ export function queueRows(
   }
   for (const [id, entry] of state.leaving) {
     const text = show(entry.message.text)
-    const arrived = sent.slice(entry.since).some((message) => {
-      const shown = show(message.text)
-      return shown === text || (!!message.steered && !!text && shown.includes(text))
-    })
+    // By id a message is found wherever it sits, so history read again after a reconnect still counts.
+    const arrived =
+      sent.some((message) => message.ids?.includes(id)) ||
+      sent.slice(entry.since).some((message) => !message.ids && sentAs(message, id, text, show))
     if (arrived || now - entry.at >= QUEUE_HANDOVER_MS) state.leaving.delete(id)
   }
   return {

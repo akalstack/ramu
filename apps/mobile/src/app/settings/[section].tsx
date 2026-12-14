@@ -21,20 +21,20 @@ import { counts, useStore, type Language } from '../../runtime/store'
 import { sectionById, settingsHref, settingsRouteFor, type SettingsSection } from '../../runtime/settingsModel'
 import { useHostSettings } from '../../runtime/useHostSettings'
 import { usePageHost } from '../../runtime/settingsPageHost'
+import { formatWhen } from '../../runtime/routineModel'
 import { translate } from '@ramu/shared/i18n'
 import { catalogEntryFor } from '@ramu/shared/settingsCatalog'
 import { BUSY_MODE_DEVICE_KEY, readBusyMode, type BusyMode } from '../../runtime/busyMode'
 import { OPEN_ON_KEY, openOnOf } from '../../runtime/openOn'
 import { TOOL_CALLS_KEY } from '../../runtime/toolCallRows'
 import { TOOL_CALLS_HIDDEN, toolCallDisplayOf } from '@ramu/shared/chat/toolCallDisplay'
+import { THREAD_COST_HIDDEN, THREAD_COST_KEY, threadCostShown } from '@ramu/shared/usageCost'
 import { useScopedChoice } from '../../runtime/useScopedChoice'
 import { ScopedChoiceRow } from '../../components/ScopedChoiceRow'
 import { ago, useT, useSay } from '../../i18n'
-import { useAccountLogins } from '../../runtime/useAccountLogins'
 import { Screen, useScrolledUnderBar } from '../../components/Screen'
 import { SettingScroll } from '../../components/SettingHighlight'
-import { PlanUsageReading, PlanUsageSummary } from '../../components/PlanUsage'
-import { useAccountLabel } from '../../runtime/accountNames'
+import { PlanLimits } from '../../components/PlanUsage'
 import { ShowAccountNamesRow } from '../../components/AccountNamesToggle'
 import { Card, ConnectionDot, Divider, InsetGroup, Row, SectionLabel, T, iconRowDivider } from '../../components/ui'
 import { GroupRow } from '../../components/ListRow'
@@ -113,7 +113,7 @@ function AppearancePage() {
           onChange={(value) => setDraft(OPEN_ON_KEY, value === 'last' ? 'last' : '')}
           options={[
             { value: 'last', label: say('Where you left off') },
-            { value: 'threads', label: say('Threads') },
+            { value: 'threads', label: say('Work') },
           ]}
         />
         <Divider inset={space.l} />
@@ -141,6 +141,15 @@ function AppearancePage() {
         <CurrencyRow />
         <Divider inset={space.l} />
         <ToggleRow
+          title={say('Show cost on threads')}
+          help={say(
+            'Shows what each thread used so far in its header. The Cost page shows costs either way. Saved on this device only.',
+          )}
+          value={threadCostShown(drafts[THREAD_COST_KEY])}
+          onChange={(on) => setDraft(THREAD_COST_KEY, on ? '' : THREAD_COST_HIDDEN)}
+        />
+        <Divider inset={space.l} />
+        <ToggleRow
           title={say('Haptic feedback')}
           help={say('A light tap when you switch tabs, pick an option or copy text.')}
           value={drafts.haptics !== 'off'}
@@ -157,7 +166,8 @@ function ArchivedThreadsLink() {
   const say = useSay()
   const router = useRouter()
   return (
-    <InsetGroup style={{ marginBottom: space.l }}>
+    // The space a section label would leave above it; the next group's label spaces it from what follows.
+    <InsetGroup style={{ marginTop: space.l }}>
       <GroupRow
         icon={Archive}
         title={say('Archived')}
@@ -472,33 +482,13 @@ function About() {
   )
 }
 
+/** Every plan signed in on this host, in the same list as Usage and the usage sheets. */
 function Usage({ computer }: { computer: string }) {
-  const { usage } = useStore()
   const say = useSay()
-  const readings = usage[computer] ?? []
-  const logins = useAccountLogins([computer], readings.length > 0)[computer]
-  const label = useAccountLabel(computer, 'usage')
   return (
     <>
       <SectionLabel>{say('Plan usage')}</SectionLabel>
-      <PlanUsageSummary hostIds={[computer]} />
-      <Card style={{ marginHorizontal: space.l }}>
-        {readings.length ? (
-          readings.map((r, i) => (
-            <View key={`${r.provider}:${r.accountId ?? 'default'}:${r.window}:${r.scope ?? ''}`}>
-              {i ? <Divider inset={space.m} /> : null}
-              <PlanUsageReading
-                reading={r}
-                account={label(r.provider, r.accountId, logins?.[r.provider]?.[r.accountId ?? 'default']) ?? undefined}
-              />
-            </View>
-          ))
-        ) : (
-          <T size={font.control} tone="text2" style={{ padding: space.m }}>
-            {say('Unavailable — this computer has not reported usage.')}
-          </T>
-        )}
-      </Card>
+      <PlanLimits hosts={[computer]} active />
     </>
   )
 }
@@ -570,7 +560,13 @@ export default function SettingsSectionPage() {
         ) : null}
         {pageHost && name ? (
           <View style={{ paddingBottom: space.s }}>
-            <Hint>{translate(language, 'Changes apply only to {0}.', { 0: name })}</Hint>
+            <Hint>
+              {host.lastKnown
+                ? translate(language, 'Last known values, from {0}', {
+                    0: formatWhen(host.lastKnown.at, undefined, language),
+                  })
+                : translate(language, 'Changes apply only to {0}.', { 0: name })}
+            </Hint>
           </View>
         ) : null}
         {id === 'appearance' ? <AppearancePage /> : null}
@@ -582,15 +578,13 @@ export default function SettingsSectionPage() {
             onConnected={from === 'onboarding' ? () => router.canGoBack() && router.back() : undefined}
           />
         ) : null}
-        {id === 'account' ? (
-          <ProviderCompatibility key={`ProviderLogins:${selected}`} hostId={selected} locked={locked} view="accounts" />
-        ) : null}
         {id === 'providers' ? (
-          <ProviderCompatibility key={`Providers:${selected}`} hostId={selected} locked={locked} view="providers" />
+          <ProviderCompatibility key={`Providers:${selected}`} hostId={selected} locked={locked} />
         ) : null}
-        {id === 'account' ? <Usage computer={selected} /> : null}
-        {id === 'threads' ? <BusyBehavior key={`BusyBehavior:${shown}`} host={host} locked={locked} /> : null}
+        {id === 'providers' ? <Usage computer={selected} /> : null}
+        {/* Archived is a place, not a preference, so it stands in its own group above them. */}
         {id === 'threads' ? <ArchivedThreadsLink /> : null}
+        {id === 'threads' ? <BusyBehavior key={`BusyBehavior:${shown}`} host={host} locked={locked} /> : null}
         {id === 'computer' ? <ComputerUseSettings key={`ComputerUseSettings:${selected}`} hostId={selected} /> : null}
         {id === 'devices' ? <TestDeviceSettings key={`TestDeviceSettings:${selected}`} hostId={selected} /> : null}
         {id === 'git' ? <HostingStatus key={`HostingStatus:${selected}`} hostId={selected} /> : null}

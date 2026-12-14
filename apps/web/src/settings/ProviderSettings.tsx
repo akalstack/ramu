@@ -43,14 +43,11 @@ export function ProviderSettings({
   value,
   onChange,
   onOpenSection,
-  view,
 }: {
   value: AppPreferences
   onChange: (value: AppPreferences) => void
   /** Opens another Settings page, used by Update Ramu. */
   onOpenSection?: (section: 'about') => void
-  /** Accounts lists each provider's logins; Providers the CLIs and their updates. */
-  view: 'accounts' | 'providers'
 }) {
   const invoke = useSettingsInvoke()
   const on = useSettingsEvents()
@@ -374,35 +371,33 @@ export function ProviderSettings({
     <div className="settings-form [&_p]:m-0 [&_p]:leading-[1.55] flex flex-col gap-3 provider-settings">
       {viewOnly && <p role="status">{t(VIEW_ONLY_WRITE_NOTICE)}</p>}
       <fieldset disabled={viewOnly} className="contents">
-        {view === 'providers' && (
-          <SettingsRow setting="providerUpdateChecks" className="settings-toggle [&:not(:has(+_.settings-row))]:mb-0">
-            <span>
-              <SettingsTitle>{t('Check provider updates')}</SettingsTitle>
-              <span className="muted text-muted-foreground block small text-caption">
-                {t('Runs in the background, even while Ramu is closed.')}
-              </span>
+        <SettingsRow setting="providerUpdateChecks" className="settings-toggle [&:not(:has(+_.settings-row))]:mb-0">
+          <span>
+            <SettingsTitle>{t('Check provider updates')}</SettingsTitle>
+            <span className="muted text-muted-foreground block small text-caption">
+              {t('Runs in the background, even while Ramu is closed.')}
             </span>
-            <span className="flex flex-none items-center gap-2.5">
-              <Button variant="ghost" size="sm" disabled={busy} onClick={() => void refresh(true)}>
-                <RefreshCw size={14} className={busy ? 'spin [animation:spin_0.9s_linear_infinite]' : ''} />
-                {busy ? t('Checking providers…') : t('Check now')}
-              </Button>
-              <Switch
-                aria-label={t('Check provider updates')}
-                checked={value.providerUpdateChecks}
-                onCheckedChange={(checked) => {
-                  if (allowed()) onChange({ ...value, providerUpdateChecks: checked })
-                }}
-              />
-            </span>
-          </SettingsRow>
-        )}
+          </span>
+          <span className="flex flex-none items-center gap-2.5">
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => void refresh(true)}>
+              <RefreshCw size={14} className={busy ? 'spin [animation:spin_0.9s_linear_infinite]' : ''} />
+              {busy ? t('Checking providers…') : t('Check now')}
+            </Button>
+            <Switch
+              aria-label={t('Check provider updates')}
+              checked={value.providerUpdateChecks}
+              onCheckedChange={(checked) => {
+                if (allowed()) onChange({ ...value, providerUpdateChecks: checked })
+              }}
+            />
+          </span>
+        </SettingsRow>
         {error && (
           <p className="error text-bad small text-caption" role="alert">
             {error}
           </p>
         )}
-        {view === 'providers' && updatable.length > 1 && (
+        {updatable.length > 1 && (
           <div className="flex items-center gap-3 rounded-(--radius-m) bg-fill px-3 py-2">
             <Download size={15} className="flex-none text-muted-foreground" aria-hidden="true" />
             <span className="min-w-0 flex-1 text-caption text-muted-foreground">
@@ -424,12 +419,9 @@ export function ProviderSettings({
           // The draft decides, so the switch answers instantly; the status only catches up after the next check.
           const enabled = providerEnabled(config, provider),
             onCount = AGENT_PROVIDERS.filter((item) => providerEnabled(config, item)).length
-          // Logins belong to a provider that is on and installed; the others are set up on Providers.
-          if (view === 'accounts' && !(enabled && status?.installed)) return null
           return (
             <ProviderCard
               key={provider}
-              view={view}
               provider={provider}
               status={status}
               preferences={preferences}

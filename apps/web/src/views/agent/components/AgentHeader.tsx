@@ -25,7 +25,8 @@ import { Menu } from '../../../Menu'
 import { SessionChangesButton } from '../../../Changes'
 import { SessionCheckpointButton } from '../../../chat/SessionCheckpoint'
 import { setToolCallDisplay, useToolCallDisplay } from '../../../chat/toolCallDisplay'
-import { ThreadFollowersChip, ThreadOriginChip } from './StartedThreads'
+import { setAllRamuMessages, useAllRamuMessages } from '../../../chat/ramuMessagesDisplay'
+import { StartedThreadCounts, ThreadFollowersChip, ThreadOriginChip } from './StartedThreads'
 import { ThreadCostLine } from '../../../settings/Usage'
 import type { ThreadCost } from '@ramu/shared/usageCost'
 import { useReportBackMenu } from '../../../workspace/stopReporting'
@@ -134,6 +135,7 @@ export function AgentHeader({
   useLanguage()
   const [row, compact] = useCompactHeader()
   const toolCalls = useToolCallDisplay()
+  const ramuMessages = useAllRamuMessages()
   const host = useHost()
   const reportBack = useReportBackMenu(taskId)
   const computers = useComputers()
@@ -151,14 +153,14 @@ export function AgentHeader({
       disabled: readOnly || continuing,
       label: (
         <>
-          <GitFork size={13} /> {translate('Continue in new thread')}
+          <GitFork size={13} /> {chat ? translate('Continue in new chat') : translate('Continue in new thread')}
         </>
       ),
       onSelect: onContinue,
     },
     // One entry however many hosts there are: the best match for the latest request, with the others to pick from in
-    // the dialog it opens.
-    ...otherHosts.slice(0, 1).map(({ host: computer, suggested, low }) => ({
+    // the dialog it opens. A chat stays on its host: there it would arrive as a thread, not a chat.
+    ...otherHosts.slice(0, chat ? 0 : 1).map(({ host: computer, suggested, low }) => ({
       key: `continue:${computer.id}`,
       disabled: readOnly,
       label: (
@@ -194,7 +196,9 @@ export function AgentHeader({
         : translate('Aside')
   const agentsLabel = agentsRunning
     ? translate('Agents, {0} running', { 0: agentsRunning })
-    : translate('Agents, {0} in this thread', { 0: agentCount })
+    : chat
+      ? translate('Agents, {0} in this chat', { 0: agentCount })
+      : translate('Agents, {0} in this thread', { 0: agentCount })
   // Narrow, Aside and the agents panel move into More; what waits on the person stays in the row: the
   // questions, and an aside with an answer not yet read. The composer tray still shows agents at work.
   const asideInRow = !compact || asideMark === 'unread'
@@ -242,6 +246,7 @@ export function AgentHeader({
       {!chat && <SessionCheckpointButton sessionId={sessionId} />}
       <ThreadOriginChip taskId={taskId} />
       <ThreadFollowersChip taskId={taskId} />
+      <StartedThreadCounts taskId={taskId} />
       <span className="grow flex-1 min-w-0 text-left" />
       {!compact && <ThreadCostLine cost={cost} />}
       {pendingQuestionCount > 0 && (
@@ -268,7 +273,7 @@ export function AgentHeader({
           )}
           aria-pressed={asideOpen}
           aria-label={asideLabel}
-          title={`${translate('Side questions about this thread')} (${formatKeys('mod+shift+a')})`}
+          title={`${chat ? translate('Side questions about this chat') : translate('Side questions about this thread')} (${formatKeys('mod+shift+a')})`}
           onClick={onToggleAside}
         >
           <MessageCircleDashed size={14} />
@@ -286,7 +291,7 @@ export function AgentHeader({
           className={`${agentsRunning ? GHOST_TEXT_BUTTON_CLASS : ICON_BUTTON_CLASS} agents-chip tabular-nums aria-pressed:bg-hover aria-pressed:text-foreground`}
           aria-pressed={agentsOpen}
           aria-label={agentsLabel}
-          title={`${translate('All agents in this thread')} (${formatKeys('mod+alt+a')})`}
+          title={`${chat ? translate('All agents in this chat') : translate('All agents in this thread')} (${formatKeys('mod+alt+a')})`}
           onClick={onToggleAgents}
         >
           <Bot size={14} />
@@ -331,6 +336,20 @@ export function AgentHeader({
                 </>
               ),
             onSelect: () => setToolCallDisplay(toolCalls === 'shown' ? 'hidden' : 'shown'),
+          },
+          // Ramu's messages to the agent are written for it; the ones whose news shows elsewhere stay out unless asked.
+          {
+            key: 'ramu-messages',
+            label: ramuMessages ? (
+              <>
+                <EyeOff size={13} /> {translate('Hide Ramu’s messages')}
+              </>
+            ) : (
+              <>
+                <Eye size={13} /> {translate('Show Ramu’s messages')}
+              </>
+            ),
+            onSelect: () => setAllRamuMessages(!ramuMessages),
           },
           ...moved,
           ...reportBack.entries,

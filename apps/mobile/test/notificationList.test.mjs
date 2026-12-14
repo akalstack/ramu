@@ -72,6 +72,7 @@ test('a pull request notice is worded and opened as the desktop does', () => {
 test('each kind opens what it is about', () => {
   assert.deepEqual(noticeTarget(notice({ kind: 'input' })), { kind: 'thread', taskId: 't1' })
   assert.deepEqual(noticeTarget(notice({ id: 'usage:x', kind: 'usage', taskId: '' })), { kind: 'usage' })
+  assert.deepEqual(noticeTarget(notice({ id: 'model:codex:gpt-7', kind: 'model', taskId: '' })), { kind: 'models' })
   assert.deepEqual(noticeTarget(notice({ kind: 'artifact', taskId: '', artifactId: 'p1' })), {
     kind: 'artifact',
     artifactId: 'p1',
@@ -92,6 +93,16 @@ test('rows carry the desktop’s marks, labels and steps', () => {
         notice({ id: 'agent:2', kind: 'failed', at: 4 }),
         notice({ id: 'reminder:r1:1', kind: 'reminder', routineId: 'r1', title: 'Stand up', body: 'Stand up', at: 3 }),
         notice({ id: 'usage:x', kind: 'usage', taskId: '', at: 2 }),
+        notice({
+          id: 'model:codex:gpt-7',
+          kind: 'model',
+          provider: 'codex',
+          model: 'gpt-7',
+          title: 'GPT-7',
+          body: '',
+          taskId: '',
+          at: 1.5,
+        }),
         notice({ id: 'incident:p', kind: 'incident', projectId: 'p', at: 1 }),
       ],
     },
@@ -105,12 +116,15 @@ test('rows carry the desktop’s marks, labels and steps', () => {
       ['error', 'Open thread', false, false, 'failed'],
       ['reminder', 'Open', false, true, null],
       ['info', 'Open Usage', false, false, 'usage'],
+      ['model', 'Open Models', false, false, null],
       ['error', 'Open thread', true, false, 'incident'],
     ],
   )
   // A body that repeats the title is not shown twice.
   assert.equal(rows[2].detail, '')
   assert.equal(rows[0].detail, 'Finished')
+  assert.equal(rows[4].title, 'New model: GPT-7')
+  assert.equal(rows[4].detail, 'Codex offers it now. It is tagged New in the model list.')
 })
 
 test('muting a kind changes only the muted list, and says when nothing changes', () => {

@@ -1,4 +1,5 @@
 import { approvalInThread, approvalView } from '@ramu/shared/approvalCard'
+import { messageIds, newMessageId, recordsMessageIds } from '@ramu/shared/chat/messageIds'
 import { toolInputText, toolOutput } from '@ramu/shared/chat/toolLog'
 import { mcpToolWords } from '@ramu/shared/chat/mcpToolWords'
 import { commandLine } from '@ramu/shared/chat/commandLine'
@@ -28,6 +29,7 @@ import { providerWaitState, type ProviderWaitState } from '@ramu/shared/chat/pro
 import { foldSettingsChanges, settingsReason } from '@ramu/shared/chat/settingsChanges'
 import { foldRepeats } from '@ramu/shared/chat/repeats'
 import { foldDeliveries } from '@ramu/shared/chat/deliveryTimeline'
+import { foldThreadQuestions } from '@ramu/shared/chat/threadQuestions'
 import type { TranslationValues } from '@ramu/shared/i18n'
 
 /**
@@ -145,6 +147,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
   const lastHeld = events.findLastIndex((e) => e.kind === 'settings-waiting')
   const echoes = failureEchoes(events)
   const deliveries = foldDeliveries(events)
+  const threadQuestions = foldThreadQuestions(events)
   // A row is named by its event's sequence number on the host, not its place in the list: when earlier history loads or
   // the list is read again, places shift, and new names made the list forget every row's measured size and jump.
   const eventId = (index: number) => `event-${seqs?.[index] ?? index}`
@@ -306,6 +309,8 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         ...(e.from ? { from: e.from } : {}),
         ...(e.steered ? { steered: true as const } : {}),
         ...(e.joined ? { joined: true as const } : {}),
+        ...(e.messageId ? { messageId: e.messageId } : {}),
+        ...(e.mergedIds ? { mergedIds: e.mergedIds } : {}),
       })
     else if (e.kind === 'interactive') {
       const revision = revisions.get(e.reference.id)
@@ -342,6 +347,23 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     else if (e.kind === 'delivery') {
       const card = deliveries.get(e)
       if (card) items.push({ kind: 'delivery', id, entries: card.entries })
+    }
+    // A started thread's question is one card where it was first shown, in its newest state.
+    else if (e.kind === 'thread-question') {
+      const card = threadQuestions.get(e)
+      if (card)
+        items.push({
+          kind: 'thread-question',
+          id,
+          taskId: card.taskId,
+          title: card.title,
+          requestId: card.request.requestId,
+          questions: card.request.questions,
+          ...(card.request.responseMode ? { responseMode: card.request.responseMode } : {}),
+          ...(card.request.grouping ? { grouping: card.request.grouping } : {}),
+          open: card.open,
+          ...(card.outcome ? { outcome: card.outcome } : {}),
+        })
     } else if (e.kind === 'review-draft')
       items.push({ kind: 'review-draft', id, url: e.url, number: e.number, repoId: e.repoId, drafts: e.drafts })
     else if (e.kind === 'recording') items.push({ kind: 'recording', id, recording: e.recording })
@@ -539,7 +561,10 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
           previous: e.previous,
           held: true,
         })
-    } else if (e.kind === 'settings')
+    } else if (e.kind === 'settings' && e.handoffInfo?.cause === 'continued')
+      // The thread's session started over instead of compacting again: one line, as a compaction reads.
+      items.push({ kind: 'note', id, icon: 'compaction', ...noteTitle('Continued in a fresh session') })
+    else if (e.kind === 'settings')
       items.push({
         kind: 'note',
         id,
@@ -715,8 +740,15 @@ export function deliveryBaseline(chat: Chat, text: string) {
   }
 }
 
+/** The id a message from this phone goes to the host under: its own, or a newer one once edited after a send. */
+export const sentId = (item: Pick<OutboxItem, 'id' | 'requestId'>) => item.requestId ?? item.id
+
 export function deliveryVisible(item: OutboxItem, chat: Chat): boolean {
-  if (!item.deliveryBaseline) return false
+  const id = sentId(item)
+  const items = chat.items ?? []
+  if (items.some((row) => messageIds(row)?.includes(id)) || (chat.queue ?? []).some((row) => row.id === id)) return true
+  // Only an older host names its messages itself, so there the words have to tell.
+  if (recordsMessageIds(items) || !item.deliveryBaseline) return false
   const shown = visibleText(item.text)
   return (
     (chat.items ?? []).filter((row) => row.kind === 'user' && row.text === shown).length >
@@ -895,7 +927,7 @@ export function editOutboxItem(
     state: item.state === 'review' ? 'review' : 'waiting',
     ...(item.deliveryBaseline ? { deliveryBaseline: deliveryBaseline(chat, text) } : {}),
     // Its first words may have reached the host under the old id, which would take the new words for a repeat.
-    ...(item.failedAt !== undefined ? { requestId: `${item.id}.${Date.now().toString(36)}` } : {}),
+    ...(item.failedAt !== undefined ? { requestId: newMessageId() } : {}),
   }
   return outbox.map((entry) => (entry.id === id ? edited : entry))
 }

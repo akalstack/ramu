@@ -36,6 +36,8 @@ let transition: SelectionTransition | undefined
 let stopped: number
 let nativeContext: { used: number; max: number } | null
 let answer = ''
+/** Compactions the provider reports in each turn. */
+let compactions = 0
 
 const catalog: ProviderCatalog[] = (['codex', 'cursor'] as const).map((provider) => ({
   provider,
@@ -76,6 +78,7 @@ const factory: AgentRunnerFactory = (_scope, settings, emit) => {
       emit({ kind: 'init', providerSessionId: `${settings.provider}-${starts.length}`, model: 'fake', cwd })
     emit({ kind: 'state', state: 'running' })
     if (nativeContext) emit({ kind: 'context', ...nativeContext })
+    for (let n = 0; n < compactions; n++) emit({ kind: 'compaction', state: 'completed' })
     emit({ kind: 'thinking', text: 'PRIVATE-THOUGHT', messageId: `t${starts.length}` })
     if (limited.has(settings.provider)) {
       emit({ kind: 'result', text: "You've hit your usage limit.", isError: true, costUsd: null }, true)
@@ -145,6 +148,7 @@ beforeEach(() => {
   stopped = 0
   nativeContext = null
   answer = ''
+  compactions = 0
   services = []
   tmp = mkdtempSync(join(tmpdir(), 'ramu-handoff-'))
   cwd = realpathSync(tmp)
@@ -589,6 +593,50 @@ describe('moving a thread into another folder', () => {
     expect(sent.resume).toBeNull()
     expect(sent.prompt).toContain('ALPHA plan the work')
     expect(sent.prompt).toContain('moved into a new project folder')
+  })
+})
+
+describe('a thread that has compacted many times', () => {
+  it('continues in a fresh session seeded with a summary, once, and keeps its history', async () => {
+    const svc = make()
+    const s = svc.start('t', scopeOf(cwd), 'ALPHA always run the tests at low concurrency', codex)
+    await until(() => idle(svc, s.id))
+    await say(svc, s.id, 'BRAVO second request')
+    compactions = 4
+    await say(svc, s.id, 'CHARLIE third request')
+    compactions = 0
+    const before = stopped
+    const sent = await say(svc, s.id, 'DELTA next request')
+    // The idle provider process closed and the turn started a new session, not a resumed one.
+    expect(stopped).toBe(before + 1)
+    expect(sent.resume).toBeNull()
+    expect(sent.prompt).toContain('compacted many times')
+    // The person's standing instruction from the start reaches it through the summary.
+    expect(sent.prompt).toContain("The person's messages")
+    expect(sent.prompt).toContain('ALPHA always run the tests at low concurrency')
+    expect(sent.prompt).toContain('DELTA next request')
+    expect(settingsEvents(svc, s.id).at(-1)).toMatchObject({
+      reason: 'Continued in a fresh session',
+      handoffInfo: { cause: 'continued', mode: 'full' },
+    })
+    // The transcript keeps every earlier message.
+    expect(svc.events(s.id).filter((e) => e.kind === 'user')).toHaveLength(4)
+    // The count starts over in the new session: the next turn resumes it.
+    const next = await say(svc, s.id, 'ECHO after that')
+    expect(next.prompt).not.toContain('compacted many times')
+    expect(settingsEvents(svc, s.id).filter((e) => e.handoffInfo?.cause === 'continued')).toHaveLength(1)
+  })
+
+  it('leaves a thread with fewer compactions to compact as before', async () => {
+    const svc = make()
+    const s = svc.start('t', scopeOf(cwd), 'ALPHA plan', codex)
+    await until(() => idle(svc, s.id))
+    compactions = 3
+    await say(svc, s.id, 'BRAVO next')
+    compactions = 0
+    const sent = await say(svc, s.id, 'CHARLIE next')
+    expect(sent.prompt).not.toContain('compacted many times')
+    expect(settingsEvents(svc, s.id).some((e) => e.handoffInfo?.cause === 'continued')).toBe(false)
   })
 })
 

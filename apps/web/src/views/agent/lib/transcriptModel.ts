@@ -400,11 +400,11 @@ function sameBlock(a: Block, b: Block): boolean {
     return a.kind === 'tools' && b.kind === 'tools' && sameItems(a.tools, b.tools)
   if (a.repeats !== b.repeats) return false
   // Rows look their events up by object, so a block keeps the event it was read from. Only the cards `toBlocks` makes
-  // up (a folded settings change, a delivery's steps) are new objects on every read.
+  // up (a folded settings change, a delivery's steps, a started thread's question) are new objects on every read.
   return a.event === b.event || (SYNTHETIC.has(b.event.kind) && sameValue(a.event, b.event))
 }
 
-const SYNTHETIC = new Set<AgentEvent['kind']>(['settings', 'delivery'])
+const SYNTHETIC = new Set<AgentEvent['kind']>(['settings', 'delivery', 'thread-question'])
 
 const sameItems = <T>(a: readonly T[] | undefined, b: readonly T[] | undefined) =>
   a === b || (!!a && !!b && a.length === b.length && a.every((item, index) => item === b[index]))

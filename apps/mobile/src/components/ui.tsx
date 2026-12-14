@@ -602,6 +602,7 @@ export function Chip({
   selected,
   onPress,
   icon: I,
+  lead,
   chevron,
   small,
   maxLabelWidth,
@@ -628,6 +629,8 @@ export function Chip({
   onLongPress?: () => void
   accessibilityHint?: string
   icon?: Icon
+  /** A mark drawn where the icon goes when a still icon cannot say it, such as a spinner. */
+  lead?: ReactNode
   chevron?: boolean
   small?: boolean
   maxLabelWidth?: number
@@ -673,6 +676,7 @@ export function Chip({
       })}
     >
       {I ? <I size={markSize} color={selected ? c.accent : mark ? c[mark] : c.text2} strokeWidth={1.9} /> : null}
+      {lead}
       {status ? <ConnectionDot status={status} size={7} /> : null}
       <T
         size={small ? font.caption : control.label.sm}

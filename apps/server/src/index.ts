@@ -154,6 +154,7 @@ import { registerLiveTools } from './workspace/deploy/liveTools'
 import { setAcpTerminalService } from './providers/acpTerminals'
 import { SqliteBackgroundTerminalHistory } from './workspace/backgroundTerminalHistory'
 import { ToolRegistry, type ToolCallHooks } from './agent/toolRegistry'
+import { capToolResult, toolOutputFiles } from './agent/toolOutputCap'
 import { AutonomyActivity } from './agent/autonomyActivity'
 import { autonomyTier, cleanOverrides, stricterThanDefault } from '@ramu/shared/autonomy'
 import { ExternalSkills } from './memory/externalSkills'
@@ -266,6 +267,7 @@ import {
   type NetworkSetting,
 } from './remote/network'
 import { openDb } from './db'
+import { FreePageReturner, convertAtStop } from './dbCompaction'
 import { Workspace } from './workspace/workspace'
 import { AgentService } from './agent'
 import { ThreadTitles } from './agent/threadTitles'
@@ -419,7 +421,7 @@ const pairingRequests: PairingRequests = new PairingRequests({
       ...publicCandidates(),
       ...(network.enabled ? candidateUrls(network.host, network.port, Boolean(config.tls)) : []),
     ].map((candidate) => candidate.url),
-  // The person here can let devices signed in to this host's own Ramu account pair without asking (Settings → Accounts).
+  // The person here can let devices signed in to this host's own Ramu account pair without asking (Settings → Ramu account).
   autoApprove: (peer): DeviceRole | null =>
     account.trustFor(peer, (id: string) => devices.list().some((device) => device.id === id)),
   // Another host on the same account links itself for its agents only if the person here turned that on.
@@ -1773,6 +1775,8 @@ resources.checked = () => {
 resources.start()
 roomLimiter.start()
 storage.start()
+// Cut tool outputs of threads idle for a week; a deleted thread's go with it.
+setTimeout(() => toolOutputFiles().prune(), 60_000).unref()
 const notices = new NeedsYouNotices(
   (items) => send('notices:changed', items),
   (taskId) => {
@@ -1789,6 +1793,7 @@ const notices = new NeedsYouNotices(
       if (id.startsWith('agent:')) routines.openedSession(id.slice('agent:'.length))
       else if (id.startsWith('reminder:')) routines.opened(id.slice('reminder:'.length))
     }
+    agents.modelNews?.dismissIds(ids)
   },
   (taskId) => mobilePush.forgetTask(taskId),
   (taskId) => reportsToChat(taskId),
@@ -2126,6 +2131,7 @@ const lifecycleFacts = new LifecycleFactsService({
   changed: () => send('workspace:changed', {}),
   // Read only once lists are answered, after Ship exists.
   landed: (taskId) => ship.landedWork(taskId),
+  landsOnMain: async (taskId) => (await ship.projectDeliveryMode(workspace.getTask(taskId).projectId)) !== 'pr',
 })
 const pullRequestAlerts = new PullRequestAlerts({
   getState: (key, fallback) => workspace.getAppState(key, fallback),
@@ -2321,6 +2327,9 @@ secretFiles.start()
 routines.recover()
 const reviews = new ReviewService(db, workspace, agents, join(userData, 'reviews'), changed)
 void reviews.recover()
+// Space the review sweep and deleted threads free goes back to the disk a little at a time while no thread is running.
+const freePages = new FreePageReturner(db, () => !workspace.listTasks().some((task) => task.status === 'running'))
+freePages.start()
 agents.reviewHooks = {
   begin: (taskId, scope) => reviews.begin(taskId, scope),
   bind: (id, sessionId) => reviews.bind(id, sessionId),
@@ -3072,6 +3081,7 @@ const workSplits = new WorkSplits({
     await pullRequestWrites.request(session.id, url, { kind: 'comment', body })
   },
   owns: (deviceId, taskId) => threads.ownedByHost(deviceId, taskId),
+  deliveryMode: (projectId) => ship.projectDeliveryMode(projectId),
   changed,
 })
 threads.useSplits(workSplits)
@@ -3599,6 +3609,13 @@ async function stop(intentional = false, exitCode = 0, restart?: PreparedRestart
     remote?.close()
   } catch {}
   await readPool.close()
+  freePages.stop()
+  // Once, for a profile made before incremental vacuum: the VACUUM that converts it runs here, where nothing waits on it.
+  try {
+    if (convertAtStop(db)) console.log('Converted ramu.db to return free space in steps')
+  } catch (error) {
+    console.error('Could not convert ramu.db to incremental vacuum:', error)
+  }
   db.close()
   try {
     unlinkSync(socketPath)
@@ -4102,7 +4119,11 @@ const mcpHttp = createServer(async (req, res) => {
     target,
     connection!.toolSearch,
     subset === 'always' || subset === 'deferred' ? subset : undefined,
-    autonomyHooks(source),
+    {
+      ...autonomyHooks(source),
+      // Every provider reads Ramu's tool results the same way, so the cap is applied here rather than per runtime.
+      deliver: (name, result) => capToolResult(result, (text) => toolOutputFiles().save(source.taskId, name, text)),
+    },
   )
   const server = registry.server
   const browser = connection!.browser ?? DEFAULT_AGENT_BROWSER_PREFERENCES

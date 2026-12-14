@@ -68,6 +68,11 @@ export interface ThreadLifecycle {
   delivered?: LifecycleDelivery
   /** Commits on its own branch that its base branch on the remote does not hold yet, so Deliver has work to take. */
   undelivered?: { commits: number }
+  /**
+   * The project delivers by landing work on main (its `deliver.mode` is push or merge), so an open pull request is not
+   * delivery: only work on main is.
+   */
+  landsOnMain?: true
 }
 
 /** The parts of a task the state is read from. */
@@ -93,11 +98,14 @@ export type LifecycleGoal = Pick<ChatGoal, 'status' | 'pausedBy'> &
   }
 
 /** What only the host can observe: the checks it saw pass after the last change, and work pushed to the remote. */
-export type LifecycleFacts = Pick<ThreadLifecycle, 'verified' | 'delivered' | 'undelivered'>
+export type LifecycleFacts = Pick<ThreadLifecycle, 'verified' | 'delivered' | 'undelivered' | 'landsOnMain'>
 
-/** An open or merged pull request delivers the work; a closed one does not. */
-function pullRequestDelivery(pr: LifecycleTask['pullRequest']): LifecycleDelivery | undefined {
-  if (!pr || pr.state === 'closed') return undefined
+/**
+ * An open or merged pull request delivers the work; a closed one does not, and nor does an open one in a project that
+ * lands work on main.
+ */
+function pullRequestDelivery(pr: LifecycleTask['pullRequest'], landsOnMain: boolean): LifecycleDelivery | undefined {
+  if (!pr || pr.state === 'closed' || (landsOnMain && pr.state !== 'merged')) return undefined
   return { via: pr.state === 'merged' ? 'merged' : 'pull-request', url: pr.url, number: pr.number }
 }
 
@@ -106,20 +114,24 @@ function pullRequestDelivery(pr: LifecycleTask['pullRequest']): LifecycleDeliver
  * observed (`facts`). The priority is the sidebar's: archived, input the person owes, a hold on the host, live work, a
  * provider limit, a failure, what an unfinished goal needs, a stop the person chose, then delivered, verified or
  * finished. `verified` needs checks the host saw pass after the last change, never the agent's word; `delivered` an open
- * or merged pull request, or new commits the remote has.
+ * or merged pull request (only a merged one where the project lands work on main), or new commits the remote has.
  */
 export function threadLifecycle(
   task: LifecycleTask,
   goal?: LifecycleGoal | null,
   facts?: LifecycleFacts | null,
 ): ThreadLifecycle {
-  const delivered = pullRequestDelivery(task.pullRequest) ?? facts?.delivered
+  const landsOnMain = facts?.landsOnMain === true
+  // An older reading may have kept an open pull request as delivered; in a project that lands on main it is not.
+  const observed = landsOnMain && facts?.delivered?.via === 'pull-request' ? undefined : facts?.delivered
+  const delivered = pullRequestDelivery(task.pullRequest, landsOnMain) ?? observed
   // A merged pull request or work on the base branch leaves nothing to deliver, whatever an older reading said.
   const landed = delivered?.via === 'merged'
-  const known: Pick<ThreadLifecycle, 'verified' | 'delivered' | 'undelivered'> = {
+  const known: LifecycleFacts = {
     ...(facts?.verified ? { verified: facts.verified } : {}),
     ...(delivered ? { delivered } : {}),
     ...(facts?.undelivered && !landed ? { undelivered: facts.undelivered } : {}),
+    ...(landsOnMain ? { landsOnMain: true as const } : {}),
   }
   const with_ = (state: LifecycleState, more: Partial<ThreadLifecycle> = {}): ThreadLifecycle => ({
     state,

@@ -1,5 +1,15 @@
 import { SettingsFieldContext } from './settingsField'
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import type { AppPreferences, ModelPreferences } from '@ramu/shared/types'
 import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
 import {
@@ -25,7 +35,16 @@ import {
   type SettingWriteOutcome,
 } from '@ramu/shared/settingScopes'
 import { settingsSectionOf } from '@ramu/shared/settingsMenu'
-import { applyHeldSettings, holdSettingWrites } from './settingsQueue'
+import {
+  applyHeldSettings,
+  discardHeldSettings,
+  heldSettings,
+  heldSettingsKey,
+  holdSettingWrites,
+  subscribeHeldSettings,
+} from './settingsQueue'
+import { lastKnownHostSettings, rememberHostSettings } from './settingsLastKnown'
+import { HeldMark } from './HeldMark'
 import { SettingHosts } from './SettingHosts'
 import { ChangeMark } from './ChangeMark'
 import { recommendedSets } from '@ramu/shared/providers/modelDefaults'
@@ -55,6 +74,8 @@ interface Target {
   viewOnly?: boolean
   /** This device lacks that host's Change settings permission, so a save there would be refused. Advisory too. */
   needsPermission?: boolean
+  /** The host is offline and `snapshot` is what this device last read from it, at this time. */
+  lastKnownAt?: number
 }
 
 /** What a page is mostly about (`SECTION_SCOPES`); a `host` page edits the host picked on it. */
@@ -135,13 +156,15 @@ export function useSettingsScope(section: string, host?: string, only?: string) 
   const loadedKey = useRef<string | null>(null)
   const [stale, setStale] = useState(false)
   /** Shows newly read or written hosts in place of what was shown for them; other pages read again when shown. */
-  const replace = (entries: readonly Target[]) =>
+  const replace = (entries: readonly Target[]) => {
+    for (const entry of entries) if (entry.snapshot && !entry.error) rememberHostSettings(entry.id, entry.snapshot)
     setLoaded((previous) => {
       const next = previous.map((entry) => entries.find((fresh) => fresh.id === entry.id) ?? entry)
       lastRead.clear()
       lastRead.set(readKey, next)
       return next
     })
+  }
   useEffect(() => {
     if (dirty.current && loadedKey.current === readKey) return
     let active = true
@@ -161,10 +184,16 @@ export function useSettingsScope(section: string, host?: string, only?: string) 
     setMessage(null)
     void Promise.all(
       selected.map(async ({ id, name }): Promise<Target> => {
-        if (available.find((computer) => computer.id === id)?.status !== 'connected')
-          return { id, name, error: t('This host is offline.') }
+        if (available.find((computer) => computer.id === id)?.status !== 'connected') {
+          // A page set to one offline host shows what it last reported here, and its changes wait for it.
+          const known = single && id === target ? lastKnownHostSettings(id) : undefined
+          return known
+            ? { id, name, snapshot: known.value, lastKnownAt: known.at }
+            : { id, name, error: t('This host is offline.') }
+        }
         try {
           const snapshot = await read(id)
+          rememberHostSettings(id, snapshot)
           // This computer's own role is always full access; another host may have paired this device view-only.
           const viewOnly = id
             ? await invokeOn(id, 'background.status').then(
@@ -218,6 +247,14 @@ export function useSettingsScope(section: string, host?: string, only?: string) 
   const ready = !loading && targets.length > 0 && targets.every((entry) => entry.snapshot && connected(entry.id))
   const primary = targets.find((entry) => entry.snapshot)
   const locked = (entry: Target) => !!entry.viewOnly || !!entry.needsPermission
+  /** The page is set to one host that is offline, shown from what it last reported; changes wait for it. */
+  const offline = targets.find((entry) => entry.lastKnownAt !== undefined && !connected(entry.id))
+  /** Its settings can be changed: read from the host now, or held for the offline host the page is set to. */
+  const editable = ready || (!loading && !!offline)
+  // The changes this device holds for the page's host, applied when it connects.
+  const heldKey = useSyncExternalStore(subscribeHeldSettings, heldSettingsKey)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `heldKey` is the stored queue, which changes whenever it does
+  const held = useMemo(() => heldSettings(target), [heldKey, target])
   /**
    * Every host as the shared write planner sees it: those read now, and offline ones with what they said when last read
    * in this window. A host whose pairing was refused is left out; it takes nothing until paired again.
@@ -259,6 +296,13 @@ export function useSettingsScope(section: string, host?: string, only?: string) 
    */
   const preferences = useMemo(() => {
     const own = primary?.snapshot?.preferences ?? DEFAULT_APP_PREFERENCES
+    // An offline host shows what it last reported with the changes held for it, as it will hold them once back.
+    if (offline && primary?.snapshot) {
+      const shown = structuredClone(own) as unknown as Record<string, unknown>
+      for (const write of held)
+        if (!write.path.startsWith('$')) setSettingValue(shown, write.path, structuredClone(write.value))
+      return shown as unknown as AppPreferences
+    }
     if (!primary?.snapshot || !peers.length) return own
     const shown = structuredClone(own) as unknown as Record<string, unknown>
     for (const field of primary.snapshot.settings) {
@@ -270,15 +314,17 @@ export function useSettingsScope(section: string, host?: string, only?: string) 
     }
     return shown as unknown as AppPreferences
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the hosts' snapshots live in `loaded`; who is connected in `connections`
-  }, [loaded, connections, target])
+  }, [loaded, connections, target, heldKey])
   const snapshots = primary?.snapshot ? [primary.snapshot] : []
-  const common = ready ? commonSettings(snapshots) : []
+  const common = editable ? commonSettings(snapshots) : []
   // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [loaded] by design; the values it reads beyond these are current as of that run
   const catalogs = useMemo(() => intersectCatalogs(snapshots.map((snapshot) => snapshot.catalogs ?? [])), [loaded])
-  const models = primary?.snapshot?.models ?? recommendedSets(catalogs)
+  const heldModels = offline ? held.find((write) => write.path === '$models') : undefined
+  const models =
+    (heldModels?.value as ModelPreferences | undefined) ?? primary?.snapshot?.models ?? recommendedSets(catalogs)
   const field = (path: string) => ({
     schema: common.find((entry) => entry.path === path)?.schema,
-    disabled: !common.some((entry) => entry.path === path) || !ready || targets.some(locked),
+    disabled: !common.some((entry) => entry.path === path) || !editable || targets.some(locked),
   })
   /**
    * One setting on this host and each linked host, for its per-host popover: the value there and whether it is the
@@ -334,7 +380,7 @@ export function useSettingsScope(section: string, host?: string, only?: string) 
    * it when back), every host without an override for a `hybrid` one, the page's host or this device otherwise.
    */
   const save = async (draft: AppPreferences, modelDraft: ModelPreferences, paths: string[]) => {
-    if (!ready || stale || saving) return false
+    if (!editable || stale || saving) return false
     if (latest.current.targets.some((entry) => entry.viewOnly)) {
       setError(t(VIEW_ONLY_WRITE_NOTICE))
       return false
@@ -393,6 +439,17 @@ export function useSettingsScope(section: string, host?: string, only?: string) 
     )
     replace(results)
     holdSettingWrites(plan.queued)
+    if (offline) {
+      // A setting put back to what the offline host last reported needs nothing held for it any more.
+      const back = changes
+        .map((change) => change.path)
+        .filter((path) => !plan.queued.some((write) => write.host === target && write.path === path))
+      discardHeldSettings(target, back)
+      setEdited(new Set())
+      dirty.current = false
+      setSaving(false)
+      return true
+    }
     const failed = results.filter((entry) => entry.error)
     const refused = failed.flatMap((entry) =>
       (plan.writes.find((write) => write.host === entry.id)?.edits ?? []).map((edit) => ({
@@ -419,13 +476,28 @@ export function useSettingsScope(section: string, host?: string, only?: string) 
     setSaving(false)
     return !failed.length
   }
+  /** Drops the change held for one setting on the page's offline host; the row shows what the host last reported. */
+  const discard = (path: string) => {
+    discardHeldSettings(target, [path])
+    reload()
+  }
+  // The changes held for the page's host were applied when it connected: read it again to show them as it holds them.
+  const heldBefore = useRef(held.length)
+  useEffect(() => {
+    if (heldBefore.current && !held.length && connected(target)) reload()
+    heldBefore.current = held.length
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the held changes for this host come and go
+  }, [held.length, target])
   /** Tries again what the last save could not write: refused writes, and held ones for hosts connected again. */
   const retry = async () => {
     if (!outcome) return
     holdSettingWrites(outcome.refused)
     const hostsLeft = [...new Set([...outcome.held, ...outcome.refused].map((write) => write.host))]
     const applied = await Promise.all(
-      hostsLeft.map(async (id) => ({ id, done: connected(id) && (await applyHeldSettings(id)) })),
+      hostsLeft.map(async (id) => ({
+        id,
+        done: connected(id) && (await applyHeldSettings(id, available.find((entry) => entry.id === id)?.name)),
+      })),
     )
     const done = new Set(applied.filter((entry) => entry.done).map((entry) => entry.id))
     const name = (id: string) => available.find((computer) => computer.id === id)?.name ?? id
@@ -530,6 +602,13 @@ export function useSettingsScope(section: string, host?: string, only?: string) 
     target,
     /** The every-host page was set to `target` alone. */
     single,
+    /** The page's host is offline: when it last reported the values shown, and its name. */
+    lastKnown: offline ? { at: offline.lastKnownAt!, name: offline.name } : undefined,
+    /** The values can be changed: the host is read now, or it is offline and the changes wait for it. */
+    editable,
+    /** The change held for a setting until the page's offline host connects. */
+    held: (path: string) => (offline ? held.find((write) => write.path === path) : undefined),
+    discard,
     match,
     setOverride,
     removeOverride,
@@ -617,6 +696,7 @@ export function SettingTitleHosts({ path }: { path: string }) {
     <>
       <SettingHosts path={path} scope={scope} inline />
       <ChangeMark path={path} scope={scope} />
+      <HeldMark path={path} scope={scope} />
     </>
   ) : null
 }

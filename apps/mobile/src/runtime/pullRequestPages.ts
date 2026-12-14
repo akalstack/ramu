@@ -48,9 +48,11 @@ export function usePullRequestPages(
     return () => stops.forEach((stop) => stop())
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the store's invoke is stable
   }, [hostKey, closed])
-  // Each new first page reads the pages reached again; the same page asks nothing.
+  // Each new first page reads the pages reached again; the same page asks nothing. Skip rebasing while a refresh
+  // returned repository errors (such as a rate limit) so extra pages are not re-requested into the same limit.
   useEffect(() => {
-    for (const [host, base] of Object.entries(lists)) if (base) void pagerFor(host, closed, read).rebase(base)
+    for (const [host, base] of Object.entries(lists))
+      if (base && !base.some((repo) => repo.error)) void pagerFor(host, closed, read).rebase(base)
   })
   const state = pageState(closed)
   const states = hosts.map((host) => pagerFor(host, closed, read).getState())

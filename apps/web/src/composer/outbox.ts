@@ -1,5 +1,6 @@
 // Messages written while this window's computer is unreachable wait here, in this client's localStorage, and are
 // sent in order once it reconnects. They always go out as queued messages, so a late arrival never steers a running turn.
+import { sendOnce } from '@ramu/shared/chat/messageIds'
 import { useSyncExternalStore } from 'react'
 import { nextToSendAcross } from '@ramu/shared/outbox'
 import type { Attachment, FileContext } from '@ramu/shared/types'
@@ -253,19 +254,18 @@ export function outbox(host = ownHostId()): Outbox {
       }
     })(),
     connected: () => online,
-    // The item's own id is its operation key: a send cut off by a lost connection goes out again on reconnect, and a
-    // host that already took it answers with the first result instead of queueing the message twice.
-    submit: (item) =>
-      ramu.invokeOnce(
-        item.key ?? item.id,
-        host,
-        'agent.submit',
-        item.sessionId,
-        item.text,
-        'queue',
-        item.attachments.map((file) => file.id),
-        item.context,
-      ),
+    // The item's own id names the message and is its operation key: a send cut off by a lost connection goes out again
+    // on reconnect, and a host that already took it does not queue it twice. An edited one goes under a new id.
+    submit: (item) => {
+      const id = item.key ?? item.id
+      const files = item.attachments.map((file) => file.id)
+      return sendOnce<unknown>(
+        () =>
+          ramu.invokeOnce(id, host, 'agent.submitOnce', item.sessionId, id, item.text, 'queue', files, item.context),
+        () =>
+          ramu.invokeOnce(`${id}-older`, host, 'agent.submit', item.sessionId, item.text, 'queue', files, item.context),
+      )
+    },
   })
   shared.set(host, instance)
   setInterval(() => instance.resendDue(), RESEND_AFTER_MS / 2)

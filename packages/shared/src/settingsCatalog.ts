@@ -2,7 +2,6 @@ import { settingsSectionOf, type SettingsMenuId } from '@ramu/shared/settingsMen
 import { APP_AUTO_UPDATE } from '@ramu/shared/updates'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { PROVIDER_SWITCH_LABELS } from '@ramu/shared/startedThreads'
-import { QUIET_CHECK_HOURS } from '@ramu/shared/goneQuiet'
 import { REPORTS_TOGETHER_CHOICES } from '@ramu/shared/reportGathering'
 import { SHOW_ACCOUNT_NAMES_HELP } from '@ramu/shared/providers/accountLabel'
 
@@ -174,9 +173,9 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   { section: 'skills', title: 'Skills', words: 'installed skills your own skill install preview copy archive' },
   {
-    section: 'accounts',
+    section: 'account',
     title: 'Ramu account',
-    words: 'sign in backup restore recovery code github gist your hosts pair',
+    words: 'sign in sign out my account identity backup restore recovery code github gist your hosts pair this device',
   },
   {
     section: 'identities',
@@ -533,27 +532,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'notifications',
-    title: 'Look for what went quiet',
-    path: 'notifications.quietUntilNeeded.checkEveryHours',
-    help: 'How often the host looks for pull requests, sent mail and threads that went quiet, and tells you about new ones.',
-    words: 'gone quiet stalled follow up check how often interval hours pull request mail reply',
-    options: QUIET_CHECK_HOURS.map((hours) => ({
-      value: hours,
-      label: hours === 1 ? 'Every hour' : hours === 24 ? 'Once a day' : `Every ${hours} hours`,
-    })),
-    advanced: true,
-  },
-  {
-    section: 'notifications',
-    title: 'Gone quiet after',
-    path: 'notifications.quietUntilNeeded.afterDays',
-    help: 'A pull request waiting on review or checks, or mail you sent without a reply, shows in Needs you after this many days. A thread waiting on you shows after a day.',
-    words: 'gone quiet stalled days waiting review checks mail no reply follow up',
-    options: [1, 2, 3, 5, 7, 14].map((value) => ({ value, label: value === 1 ? '1 day' : `${value} days` })),
-    advanced: true,
-  },
-  {
-    section: 'notifications',
     title: 'Notify me about',
     path: 'notifications.muted',
     help: 'Each kind that is on sends you a notification. A kind you turn off still shows in Ramu, just silently.',
@@ -650,6 +628,12 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'appearance',
+    title: 'Show cost on threads',
+    help: 'Shows what each thread used so far in its header. The Cost page shows costs either way. Saved on this device only.',
+    words: 'money cost price spend spent usage tokens thread header hide biaya',
+  },
+  {
+    section: 'appearance',
     title: 'Show tool calls',
     help: 'Turn off to read only the conversation: your messages, the agent’s replies and what needs you. Saved on this device only.',
     words: 'hide tools steps work thinking transcript conversation only replies messages compact quiet focus',
@@ -709,12 +693,13 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'terminal tab tabs position top right side horizontal vertical layout',
   },
   {
-    section: 'accounts',
+    section: 'providers',
     title: 'Provider logins',
-    words: 'claude codex opencode cursor antigravity login sign in account api key subscription switch backup',
+    words:
+      'claude codex opencode cursor antigravity login sign in account accounts api key subscription switch backup name rename order plan usage',
   },
   {
-    section: 'accounts',
+    section: 'providers',
     title: 'Provider binaries',
     words: 'claude codex opencode cursor antigravity install setup path executable update',
   },
@@ -724,7 +709,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'env dotenv .env api key token base url proxy secret global per provider export copy paste',
   },
   {
-    section: 'accounts',
+    section: 'providers',
     title: 'Check provider updates',
     path: 'providerUpdateChecks',
     help: 'Runs in the background, even while Ramu is closed.',
@@ -958,7 +943,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'remote server use another host switch host pair address link ssh alias connect to a host',
   },
   {
-    section: 'accounts',
+    section: 'account',
     title: 'Copy settings',
     words: 'export import transfer settings copy from another host file new machine move restore',
   },
@@ -1091,7 +1076,7 @@ export const AGENT_SETTINGS: SettingsCatalogEntry[] = [
     help: 'A list of "provider:model" entries, shown first in the model picker. Send the whole new list.',
   },
   {
-    section: 'accounts',
+    section: 'providers',
     title: 'Models in the picker',
     path: 'visibleModels',
     words: 'show hide list models visible provider',

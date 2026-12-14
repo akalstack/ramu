@@ -223,3 +223,46 @@ it('keeps the service running after the app closes unless the person turned that
     rmSync(userData, { recursive: true, force: true })
   }
 })
+
+it.skipIf(process.platform === 'win32')(
+  'stops an outdated service by its process when the person agrees, then starts the bundled one',
+  async () => {
+    const { createServer } = await import('node:http')
+    const { spawn } = await import('node:child_process')
+    const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const { runtimeSocket, closeHostSockets } = await import('@ramu/client-runtime')
+    const { ensureRuntime } = await import('../src/main/runtimeLauncher')
+    const directory = mkdtempSync(join(tmpdir(), 'ramu-outdated-'))
+    const socketPath = runtimeSocket(directory)
+    // Stands in for the older release's process, which its owner lock names.
+    const older = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
+    const exited = new Promise((resolve) => older.once('exit', (_code, signal) => resolve(signal)))
+    mkdirSync(join(directory, 'runtime-owner'))
+    writeFileSync(join(directory, 'runtime-owner', 'pid'), String(older.pid))
+    writeFileSync(
+      join(directory, 'runtime-owner', 'owner.json'),
+      JSON.stringify({ pid: older.pid, version: '1.1.0-rc.2', daemonPath: '/old/daemon.js', socketPath }),
+    )
+    const server = createServer((_req, res) => res.writeHead(404).end())
+    await new Promise<void>((resolve) => server.listen(socketPath, resolve))
+    let asked = 0
+    try {
+      const start = ensureRuntime(directory, '/not-a-real-daemon.js', '/not-a-real-executable', 1000, async () => {
+        asked++
+        return true
+      })
+      // The stand-in cannot start, so the start fails after the older one is gone; what matters is that it went.
+      await expect(start).rejects.toThrow(/could not start/)
+      expect(asked).toBe(1)
+      await expect(exited).resolves.toBe('SIGTERM')
+    } finally {
+      older.kill('SIGKILL')
+      closeHostSockets()
+      server.closeAllConnections()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+      rmSync(directory, { recursive: true, force: true })
+    }
+  },
+)

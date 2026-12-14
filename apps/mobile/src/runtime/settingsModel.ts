@@ -20,7 +20,6 @@ import { PROVIDER_SWITCH_LABELS, TASK_SIZE_LABELS } from '@ramu/shared/startedTh
 import { countryChoices } from '@ramu/shared/countries'
 import { NOTICE_KINDS, type NoticeKind } from '@ramu/shared/chat/noticeRouting'
 import { REPORTS_TOGETHER_CHOICES } from '@ramu/shared/reportGathering'
-import { QUIET_CHECK_HOURS } from '@ramu/shared/goneQuiet'
 import type { AgentProvider, ProviderSwitch, TaskSize } from '@ramu/shared/types'
 import {
   defaultEdits,
@@ -32,11 +31,11 @@ import {
 
 // The phone's settings menu: the desktop's groups and sections (`@ramu/shared/settingsMenu`) under their names and in
 // their order, without the ones that only matter at the host's keyboard. The phone's own pages (its appearance, the
-// hosts it is paired with, its Ramu account, About) stand where the desktop keeps the same things.
+// hosts it is paired with, About) stand where the desktop keeps the same things.
 
 export type Language = 'en' | 'id'
 export type SettingsGroup = SettingsMenuGroup
-export type SettingsSection = PhoneSettingsMenuId | 'account' | 'providers'
+export type SettingsSection = PhoneSettingsMenuId
 
 /** Labels are English copy keys, translated where they are drawn (as the desktop does). */
 type Text = string
@@ -65,16 +64,7 @@ const menuSection = (id: SettingsSection, group: SettingsGroup, label: Text) => 
 
 /** `host` pages edit the selected computer's shared preferences; `phone` pages only touch this device. */
 export const SETTINGS_SECTIONS: { id: SettingsSection; group: SettingsGroup; scope: 'host' | 'phone'; label: Text }[] =
-  SETTINGS_MENU.filter((entry) => entry.phone).flatMap((entry) =>
-    // Accounts keeps its phone route `account`: this phone's Ramu account, then the host's provider logins. The
-    // providers themselves (on or off, version, updates) have the page after it, as the desktop's two groups.
-    entry.id === 'accounts'
-      ? [
-          menuSection('account', entry.group, text(entry.label)),
-          menuSection('providers', entry.group, text('Providers')),
-        ]
-      : [menuSection(entry.id, entry.group, text(entry.label))],
-  )
+  SETTINGS_MENU.filter((entry) => entry.phone).map((entry) => menuSection(entry.id, entry.group, text(entry.label)))
 
 /** The desktop sections the phone leaves to the host, named once under the menu. */
 export const HOST_ONLY_LABELS = HOST_ONLY_SECTIONS
@@ -85,26 +75,22 @@ export const sectionLabel = (id: SettingsSection) => sectionById(id)!.label
 /**
  * Where a link to a Settings section lands on the phone. Links (`request_action`, notices, `ramu://settings/<id>`) name
  * the desktop's section ids, read through `settingsLinkSection`: an id folded into another section (`SECTION_ALIASES`)
- * or a row that moved to another page (`target`) opens where it is now. Accounts opens the phone's `account` page,
- * unless the link names Providers or one of its rows, which have a page of their own here; Usage and limits its own screen, Customize and Skills the More tab's Customize, and a section
- * left to the computer or an unknown id the menu, which names them.
+ * or a row that moved to another page (`target`) opens where it is now. The old Accounts id opens Account, unless the
+ * link names one of the phone's provider rows, which are on Providers; Usage and limits opens its own screen, Customize
+ * and Skills the More tab's Customize, and a section left to the computer or an unknown id the menu, which names them.
  */
 export type SettingsRoute =
   { kind: 'section'; section: SettingsSection } | { kind: 'usage' } | { kind: 'customize' } | { kind: 'menu' }
 
 export function settingsRouteFor(id: string | null | undefined, target?: string): SettingsRoute {
   if (!id) return { kind: 'menu' }
-  // The phone's own route for Accounts, which its pairing and onboarding links name.
-  if (id === 'account') return { kind: 'section', section: 'account' }
-  // The desktop folds Providers into Accounts; the phone gives it its own page.
-  if (id === 'providers') return { kind: 'section', section: 'providers' }
   const desktop = settingsLinkSection(id, target)
   if (!desktop) return { kind: 'menu' }
   if (desktop === 'usage') return { kind: 'usage' }
   // Connectors, MCP servers and Skills live on the More tab's Customize; their old Settings ids still lead there.
   if ((PHONE_ELSEWHERE as readonly string[]).includes(desktop)) return { kind: 'customize' }
-  if (desktop === 'accounts')
-    return { kind: 'section', section: target && PROVIDER_PAGE_TARGETS.has(target) ? 'providers' : 'account' }
+  if (desktop === 'account' && target && PROVIDER_PAGE_TARGETS.has(target))
+    return { kind: 'section', section: 'providers' }
   const section = sectionById(desktop)?.id
   return section ? { kind: 'section', section } : { kind: 'menu' }
 }
@@ -194,8 +180,9 @@ const choice = (values: Value[], label: (value: Value) => string): Option[] =>
 const count = (n: number) => String(n)
 /** Quiet hours start and end on the hour; a time set on the desktop to the minute is still shown as it is. */
 const HOURS = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, '0')}:00`)
+const SHOWN_NOTICE_KINDS = NOTICE_KINDS.filter((kind): kind is Exclude<NoticeKind, 'quiet'> => kind !== 'quiet')
 /** Each kind of notification, in the desktop's words. */
-const NOTICE_KIND_LABELS: Readonly<Record<NoticeKind, string>> = {
+const NOTICE_KIND_LABELS: Readonly<Record<Exclude<NoticeKind, 'quiet'>, string>> = {
   input: 'Approvals and questions',
   failed: 'Threads that failed',
   done: 'Threads that finished',
@@ -205,12 +192,7 @@ const NOTICE_KIND_LABELS: Readonly<Record<NoticeKind, string>> = {
   review: 'Reviews waiting on you',
   usage: 'Plans near their limit',
   artifacts: 'Artifact notifications',
-  quiet: 'Pull requests, mail and threads that went quiet',
 }
-/** How often the host looks for what went quiet, as the desktop offers it. */
-const checkEvery = (hours: Value) =>
-  hours === 1 ? 'Every hour' : hours === 24 ? 'Once a day' : `Every ${String(hours)} hours`
-const quietDays = (n: Value) => (n === 1 ? '1 day' : `${String(n)} days`)
 const days = (n: Value) => (n === 0 ? 'Never' : n === 365 ? '1 year' : `${n} days`)
 const TASK_SIZES: TaskSize[] = ['strong', 'mid', 'small']
 /** Each task size's help, in the desktop's words. */
@@ -917,22 +899,6 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           words: 'notify notification quiet until needed urgent only important interrupt focus calm',
         },
         {
-          kind: 'choice',
-          path: 'notifications.quietUntilNeeded.checkEveryHours',
-          title: 'Look for what went quiet',
-          help: 'How often the host looks for pull requests, sent mail and threads that went quiet, and tells you about new ones.',
-          words: 'gone quiet stalled follow up check how often interval hours pull request mail reply',
-          options: choice([...QUIET_CHECK_HOURS], checkEvery),
-        },
-        {
-          kind: 'choice',
-          path: 'notifications.quietUntilNeeded.afterDays',
-          title: 'Gone quiet after',
-          help: 'A pull request waiting on review or checks, or mail you sent without a reply, shows in Needs you after this many days. A thread waiting on you shows after a day.',
-          words: 'gone quiet stalled days waiting review checks mail no reply follow up',
-          options: choice([1, 2, 3, 5, 7, 14], quietDays),
-        },
-        {
           kind: 'toggle',
           path: 'notifications.secondTry',
           title: 'Second try for approvals and questions',
@@ -945,7 +911,7 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           title: 'Notify me about',
           help: 'Each kind that is on sends you a notification. A kind you turn off still shows in Ramu, just silently.',
           words: 'notify notification mute muted silence dont tell me about this kinds',
-          options: NOTICE_KINDS.map((kind) => ({ value: kind, label: NOTICE_KIND_LABELS[kind] })),
+          options: SHOWN_NOTICE_KINDS.map((kind) => ({ value: kind, label: NOTICE_KIND_LABELS[kind] })),
         },
       ],
     },
@@ -1056,8 +1022,6 @@ const FROM_CATALOG = new Set([
   'intelligence.learning',
   'intelligence.dailyReviews',
   'intelligence.archiveSkillDays',
-  'notifications.quietUntilNeeded.checkEveryHours',
-  'notifications.quietUntilNeeded.afterDays',
   '$models.defaultBarMode',
   'goals.mode',
   'goals.maxTurns',
@@ -1081,8 +1045,8 @@ function withCatalog(row: SettingRow): SettingRow {
 }
 
 /**
- * Rows an Accounts link may name that sit on the phone's Providers page: its own rows, and the desktop's names for the
- * same group.
+ * Rows an old Accounts link may name that sit on Providers: the phone's own rows there, which the shared catalog does
+ * not list, and the desktop's names for the same group.
  */
 const PROVIDER_PAGE_TARGETS: ReadonlySet<string> = new Set([
   'Providers',
@@ -1271,7 +1235,7 @@ export function searchSettings(
   }
   const views: SearchHit[] = matches(
     say(ARCHIVED_VIEW.title),
-    'Threads',
+    'Chats & threads',
     `${ARCHIVED_VIEW.title} ${ARCHIVED_VIEW.words}`,
   )
     ? [{ view: 'archived', title: ARCHIVED_VIEW.title }]

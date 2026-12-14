@@ -47,7 +47,7 @@ describe('threads waiting for their host', () => {
     const invoke = vi.fn(async (method: string) => {
       if (method === 'projects.route') return { kind: 'unknown' }
       if (method === 'tasks.create') return { id: 'task' }
-      if (method === 'agent.start') return { id: 'session' }
+      if (method === 'agent.startOnce') return { id: 'session' }
       return null
     })
     const result = await deliverPendingThread(
@@ -59,7 +59,9 @@ describe('threads waiting for their host', () => {
       'tasks.create',
       expect.objectContaining({ projectId: NO_PROJECT, requestId: 'local-1' }),
     )
-    expect(invoke).toHaveBeenCalledWith('agent.start', 'task', 'Fix the login bug', DEFAULT_AGENT_SETTINGS, [], [])
+    // The waiting thread's own id names its first message too.
+    const started = ['task', 'local-1', 'Fix the login bug', DEFAULT_AGENT_SETTINGS, [], []]
+    expect(invoke).toHaveBeenCalledWith('agent.startOnce', ...started)
   })
 
   it('takes a waiting thread back for editing, but not one being started', () => {

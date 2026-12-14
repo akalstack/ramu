@@ -96,7 +96,7 @@ describe('what each settings group opens on', () => {
       appUpdate: '2.0.1',
     })
     expect(items.map((item) => [item.group, item.action, item.section])).toEqual([
-      ['You', 'Sign in', 'accounts'],
+      ['You', 'Sign in', 'providers'],
       ['Hosts and devices', 'Update', 'remote'],
       ['App', 'Update', 'about'],
     ])

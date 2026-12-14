@@ -3,6 +3,7 @@ import type { SettingEdit, SettingsSnapshot } from '@ramu/shared/settingsCompati
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showToast } from '../runtime/toast'
+import { catalogEntryFor } from '@ramu/shared/settingsCatalog'
 import { looseInvoke } from '../runtime/settingsModel'
 import { SETTING_QUEUE_KEY, flushQueuedWrites, hasQueuedWrites, withoutWrites } from '../runtime/settingScopeWrites'
 
@@ -35,7 +36,20 @@ export function SettingQueue() {
           const current = storeRef.current
           current.setDraft(SETTING_QUEUE_KEY, withoutWrites(current.drafts[SETTING_QUEUE_KEY], done.taken))
           const name = current.computers.find((computer) => computer.id === id)?.name ?? id
-          if (done.applied) showToast(say('Settings changed while {0} was offline are applied', { 0: name }))
+          // A held change that replaced a value someone set on the host meanwhile says so, in place of the plain line.
+          const title = done.conflicts.length === 1 ? catalogEntryFor(done.conflicts[0]!.path)?.title : undefined
+          if (title)
+            showToast(
+              say('{1} was changed on {0} while it was offline; your change replaced it.', { 0: name, 1: say(title) }),
+            )
+          else if (done.conflicts.length)
+            showToast(
+              say('{1} settings were changed on {0} while it was offline; your changes replaced them.', {
+                0: name,
+                1: done.conflicts.length,
+              }),
+            )
+          else if (done.applied) showToast(say('Settings changed while {0} was offline are applied', { 0: name }))
         })
         .catch(() => {})
         .finally(() => flushing.current.delete(id))

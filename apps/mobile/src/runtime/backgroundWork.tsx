@@ -6,10 +6,8 @@ import type { HostResources } from '@ramu/shared/resources'
 import { readFailuresSeen, readLastVisit, saveFailuresSeen, saveLastVisit } from '../storage'
 import { useStore } from './store'
 import type { NeedsYouModel } from './needsYou'
-import { quietInput, type NotUrgentRule, type QuietSnapshot } from '@ramu/shared/goneQuiet'
-import type { LaterRequest } from '@ramu/shared/needsYouLater'
 import { connectionPending } from './hostConnection'
-import { needsYouModel, quietHosts, type LaterCheck } from './needsYouItems'
+import { needsYouModel } from './needsYouItems'
 
 // What the computers keep beyond threads: what Ramu learned (learning reviews), and routines. Every online computer is read
 // at once (Needs you shows what needs you on all of them) and refreshed when the computer says its background work changed.
@@ -23,8 +21,6 @@ export interface BackgroundWork {
   routines: Routine[]
   runs: RoutineRun[]
   resources: HostResources | null
-  /** What has gone quiet, the learned rules and the Later list; null where the host refuses or predates them. */
-  quiet: QuietSnapshot | null
   loaded: boolean
   error: string | null
 }
@@ -33,7 +29,6 @@ const empty: BackgroundWork = {
   routines: [],
   runs: [],
   resources: null,
-  quiet: null,
   loaded: false,
   error: null,
 }
@@ -44,8 +39,6 @@ interface BackgroundWorkStore {
   needsYou: NeedsYouModel
   /** Needs you of one host (every host when null), built as `needsYou` is so the screen lists what the badge counts. */
   needsYouOf(host: string | null): NeedsYouModel
-  /** Whether an item is in Later on its host, for what the model does not hold (held threads, notices). */
-  later: LaterCheck
   /** The moment threads count as finished "since your last visit" from. */
   visit: number
   failureSeen: (chat: { id: string; lastActiveAt: number }) => boolean
@@ -54,12 +47,6 @@ interface BackgroundWorkStore {
   reload(computerId: string): Promise<void>
   /** Apply, dismiss or undo a learning review; resolves with how many items Undo left because they changed since. */
   actLearning(computerId: string, action: 'apply' | 'dismiss' | 'undo', jobId: string): Promise<number>
-  /** **Later** on a Needs you item; resolves with the rule it taught, when putting the same kind away again did. */
-  putLater(computerId: string, request: LaterRequest): Promise<NotUrgentRule | null>
-  /** **Bring back** in Later. */
-  bringBack(computerId: string, entryId: string): Promise<void>
-  /** **Undo** on a learned rule. */
-  forgetRule(computerId: string, ruleId: string): Promise<void>
   saveRoutine(computerId: string, input: RoutineInput, id?: string): Promise<Routine>
   pauseRoutine(computerId: string, id: string, paused: boolean): Promise<void>
   deleteRoutine(computerId: string, id: string): Promise<void>
@@ -69,10 +56,8 @@ interface BackgroundWorkStore {
 const Context = createContext<BackgroundWorkStore | null>(null)
 
 const AWAY_MS = 5 * 60_000
-/** Gone quiet changes over hours; a minute keeps a thread that started waiting from lagging behind the Brief. */
-const QUIET_MS = 60_000
 
-type Part = 'learning' | 'routines' | 'quiet'
+type Part = 'learning' | 'routines'
 
 export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
   const store = useStore()
@@ -113,18 +98,16 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
   }
 
   const load = useCallback(
-    async (id: string, what: Part[] = ['learning', 'routines', 'quiet']) => {
+    async (id: string, what: Part[] = ['learning', 'routines']) => {
       const call = storeRef.current.invoke
       try {
-        const [learning, routines, runs, quiet] = await Promise.all([
+        const [learning, routines, runs] = await Promise.all([
           what.includes('learning') ? call(id, 'learning.get').catch(() => null) : undefined,
           what.includes('routines') ? call(id, 'routines.list') : undefined,
           what.includes('routines') ? call(id, 'routines.runs') : undefined,
-          what.includes('quiet') ? call(id, 'threads.quiet').catch(() => null) : undefined,
         ])
         patch(id, {
           ...(learning !== undefined ? { learning } : {}),
-          ...(quiet !== undefined ? { quiet } : {}),
           ...(routines ? { routines } : {}),
           ...(runs ? { runs } : {}),
           loaded: true,
@@ -153,7 +136,6 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
           .catch(() => patch(id, { resources: null }))
       readResources()
       const resourceTimer = setInterval(readResources, RESOURCES_MS)
-      const quietTimer = setInterval(() => void load(id, ['quiet']), QUIET_MS)
       let timer: ReturnType<typeof setTimeout> | undefined
       // Bursts of changes (a run starting, then its updates) are read once.
       const soon = (what: Parameters<typeof load>[1]) => {
@@ -162,13 +144,11 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
       }
       const off = storeRef.current.subscribe(id, (...[channel]) => {
         if (channel === 'background:changed') soon(['routines'])
-        // A learned rule ends when its memory note is forgotten.
-        else if (channel === 'memory:changed') soon(['learning', 'quiet'])
+        else if (channel === 'memory:changed') soon(['learning'])
       })
       return () => {
         clearTimeout(timer)
         clearInterval(resourceTimer)
-        clearInterval(quietTimer)
         off()
       }
     })
@@ -177,13 +157,7 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<BackgroundWorkStore>(() => {
     const failureSeen = (chat: { id: string; lastActiveAt: number }) => failures[chat.id] === chat.lastActiveAt
-    // One moment for the badge and the screen, so Later and learned rules hide the same items in both.
     const now = Date.now()
-    // Learned rules and the Later list of every host, applied to its rows by the model and to the rest by the screen.
-    const quiet = quietInput(
-      quietHosts(store.computers, (id) => state[id]),
-      now,
-    )
     const modelOf = (host: string | null) =>
       needsYouModel({
         host,
@@ -209,7 +183,6 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
           saveFailuresSeen(next)
           return next
         }),
-      later: quiet.later,
       needsYou: modelOf(null),
       needsYouOf: (host) => (host ? modelOf(host) : api.needsYou),
       reload: (id) => load(id),
@@ -222,27 +195,6 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
           return 0
         } finally {
           void load(id, ['learning'])
-        }
-      },
-      putLater: async (id, request) => {
-        try {
-          return (await call(id, (invoke) => invoke(id, 'threads.later', request))).rule
-        } finally {
-          void load(id, ['quiet'])
-        }
-      },
-      bringBack: async (id, entryId) => {
-        try {
-          await call(id, (invoke) => invoke(id, 'threads.bringBack', entryId))
-        } finally {
-          void load(id, ['quiet'])
-        }
-      },
-      forgetRule: async (id, ruleId) => {
-        try {
-          await call(id, (invoke) => invoke(id, 'threads.forgetRule', ruleId))
-        } finally {
-          void load(id, ['quiet'])
         }
       },
       saveRoutine: async (id, input, routineId) => {

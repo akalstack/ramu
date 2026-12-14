@@ -1,5 +1,5 @@
 import { pastScrollEdge, returnHold, returnOffset } from '../runtime/scrollSurface'
-import { revealOffset } from '../runtime/revealOffset'
+import { boundedRevealOffset, type ScrollMetrics } from '../runtime/revealOffset'
 import { LegendList, type LegendListProps, type LegendListRef } from '@legendapp/list/react-native'
 import { KeyboardAwareLegendList } from '@legendapp/list/keyboard'
 import { backHistory, goBackOrHome, screenTitles } from '../runtime/navigation'
@@ -140,7 +140,7 @@ export function PageScrollView({
   const insets = useSafeAreaInsets()
   const { height } = useWindowDimensions()
   const own = useRef<ScrollViewInstance | null>(null)
-  const offset = useRef(0)
+  const metrics = useRef<ScrollMetrics>({ offset: 0, viewport: 0, content: 0, insetTop: 0, insetBottom: 0 })
   const setRef = useCallback(
     (instance: ScrollViewInstance | null) => {
       own.current = instance
@@ -152,23 +152,44 @@ export function PageScrollView({
   // Clear of the header above and of a floating action bar below.
   const reveal = useCallback(
     (top: number, size: number) => {
-      const to = revealOffset(
+      const to = boundedRevealOffset(
         { top, height: size },
         { top: insets.top + 96, bottom: height - insets.bottom - 120 },
-        offset.current,
+        metrics.current,
       )
       if (to !== null) own.current?.scrollTo({ y: to, animated: true })
     },
     [height, insets.bottom, insets.top],
   )
-  const { onScroll } = props
+  const { onScroll, onContentSizeChange } = props
   // A page scrolls when it is laid out and scrolled to a message; between scrolls the position is all that is kept.
   const tracked = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      offset.current = event.nativeEvent.contentOffset.y
+      const { contentOffset, layoutMeasurement, contentSize, contentInset } = event.nativeEvent
+      metrics.current = {
+        offset: contentOffset.y,
+        viewport: layoutMeasurement.height,
+        content: contentSize.height,
+        insetTop: contentInset?.top ?? metrics.current.insetTop,
+        insetBottom: contentInset?.bottom ?? metrics.current.insetBottom,
+      }
       onScroll?.(event)
     },
     [onScroll],
+  )
+  const trackedLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      metrics.current.viewport = event.nativeEvent.layout.height
+      readable.onLayout(event)
+    },
+    [readable],
+  )
+  const trackedContentSize = useCallback(
+    (w: number, h: number) => {
+      metrics.current.content = h
+      onContentSizeChange?.(w, h)
+    },
+    [onContentSizeChange],
   )
   // A field inside a page scrolls above the keyboard on iOS (Android resizes the window). Screens that pad their own
   // bottom composer for the keyboard pass `automaticallyAdjustKeyboardInsets={false}`.
@@ -182,6 +203,8 @@ export function PageScrollView({
       scrollEventThrottle={100}
       {...props}
       {...readable}
+      onLayout={horizontal ? readable.onLayout : trackedLayout}
+      onContentSizeChange={horizontal ? onContentSizeChange : trackedContentSize}
       onScroll={horizontal ? onScroll : tracked}
       ref={setRef}
       horizontal={horizontal}

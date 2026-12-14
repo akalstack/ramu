@@ -9,6 +9,7 @@ import {
   accessGroups,
   forgeUnavailableKey,
   groupReadFailure,
+  groupRetryAt,
   readFailureKey,
   type AccessGroup,
   type AccessRepo,
@@ -145,10 +146,22 @@ export function PullRequestListNotices({
   const errorsOf = (group: AccessGroup) => group.repos.flatMap((repo) => (repo.error ? [repo.error] : []))
   const failure = (group: AccessGroup) => groupReadFailure(errorsOf(group))
   /** What a group means in plain words: why the service could not be read, or how to connect it. */
-  const meaning = (group: AccessGroup) =>
-    group.problem === 'error'
-      ? say(readFailureKey(failure(group)), { 0: FORGE_NAMES[group.service] })
-      : say(forgeUnavailableKey(group.problem, group.service))
+  const meaning = (group: AccessGroup) => {
+    if (group.problem !== 'error') return say(forgeUnavailableKey(group.problem, group.service))
+    const kind = failure(group)
+    const retryAt = kind === 'rate-limit' ? groupRetryAt(group.repos) : null
+    if (kind === 'rate-limit' && retryAt) {
+      const minutes = Math.max(1, Math.ceil((retryAt - Date.now()) / 60_000))
+      const hasKeptRows = group.repos.some((repo) => repo.pullRequests.length > 0)
+      return say(
+        hasKeptRows
+          ? '{0} is limiting requests from this account. Showing the last list loaded. Ramu will try again in {1} min.'
+          : '{0} is limiting requests from this account. Ramu will try again in {1} min.',
+        { 0: FORGE_NAMES[group.service], 1: minutes },
+      )
+    }
+    return say(readFailureKey(kind), { 0: FORGE_NAMES[group.service] })
+  }
   /** The service's own message, when every repository in the group gave the same one. */
   const rawOf = (group: AccessGroup) => {
     const distinct = [...new Set(errorsOf(group))]

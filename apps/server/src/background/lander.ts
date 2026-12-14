@@ -93,6 +93,11 @@ export interface BatchInput {
   /** Told as each step starts, for every branch it concerns. */
   onStep?(ids: string[], step: DeliveryStep): void
   /**
+   * Told as a new try at landing starts after the first: the branches merged in it, and whether bisecting tries them
+   * to find the one at fault.
+   */
+  onAttempt?(ids: string[], bisecting: boolean): void
+  /**
    * The pre-land review of the candidate's change from `base` to `oid`, run beside the suite. Its findings, or null
    * when the project does not review or the review could not run. A blocking finding sends the branches that changed
    * its file back to their threads; the rest are checked again without them.
@@ -167,6 +172,7 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
   /** A batch that passed but found main moved before it landed, so a clean update needs only the quick check. */
   let verified: { base: string; oid: string; ids: string } | null = null
   let moves = 0
+  let tries = 0
   const step = (items: { branch: BatchBranch }[], name: DeliveryStep) =>
     input.onStep?.(
       items.map((item) => item.branch.id),
@@ -181,6 +187,11 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
       stopAll(pending)
       break
     }
+    if (tries++)
+      input.onAttempt?.(
+        pending.map((item) => item.branch.id),
+        false,
+      )
     step(pending, 'merging')
     const base = await resolveBase()
     if (typeof base !== 'string' || !base) {
@@ -302,6 +313,10 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
     let bisected: { culprit: number; passing: number }
     try {
       bisected = await bisectBatch(candidate.merged.length, async (prefix) => {
+        input.onAttempt?.(
+          candidate.merged.slice(0, prefix).map((item) => item.branch.id),
+          true,
+        )
         const part = await build(
           base,
           candidate.merged.slice(0, prefix).map(({ branch, name }) => ({ branch, name })),

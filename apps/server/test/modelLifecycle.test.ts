@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { AgentModel, ProviderCatalog } from '@ramu/shared/types'
 import { classifyLegacyCatalog, modelLegacyMetadata } from '../src/providers/modelLifecycle'
-import { CatalogService } from '../src/agent/catalogService'
+import { CATALOG_REFRESH_MS, CatalogService } from '../src/agent/catalogService'
 import * as discovery from '../src/agent/catalog'
 
 const model = (
@@ -81,6 +81,34 @@ it('publishes lifecycle metadata through the cached host catalog without removin
     expect(await service.discoverCatalog(false)).toBe(result)
     expect(discovered).toHaveBeenCalledTimes(1)
     expect(raw[0]!.models[0]!.isLegacy).toBeUndefined()
+  } finally {
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+  }
+})
+
+it('refreshes the cached catalog once it is older than CATALOG_REFRESH_MS', async () => {
+  vi.stubEnv('RAMU_FAKE_AGENT', '0')
+  let now = 10_000
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+  const first: ProviderCatalog[] = [{ provider: 'codex', models: [model('gpt-6')] }]
+  const second: ProviderCatalog[] = [{ provider: 'codex', models: [model('gpt-6'), model('gpt-7')] }]
+  const discovered = vi.spyOn(discovery, 'discoverCatalogs').mockResolvedValueOnce(first).mockResolvedValueOnce(second)
+  const service = new CatalogService({
+    catalog: async () => [],
+    preferences: () => undefined,
+    providerQuery: () => {
+      throw new Error('Should not start an agent')
+    },
+  })
+  try {
+    expect((await service.discoverCatalog(false))[0]!.models).toHaveLength(1)
+    now += CATALOG_REFRESH_MS
+    expect((await service.discoverCatalog(false))[0]!.models).toHaveLength(1)
+    expect(discovered).toHaveBeenCalledTimes(1)
+    now += 1
+    expect((await service.discoverCatalog(false))[0]!.models).toHaveLength(2)
+    expect(discovered).toHaveBeenCalledTimes(2)
   } finally {
     vi.restoreAllMocks()
     vi.unstubAllEnvs()

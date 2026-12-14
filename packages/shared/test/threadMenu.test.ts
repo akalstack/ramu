@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { IN_APP_CHAT_ID } from '../src/chat/conversations'
 import { threadMenu, threadMenuFacts, type ThreadMenuFacts } from '../src/chat/threadMenu'
+import { byNoun, threadNoun } from '../src/chat/threadNoun'
 import { indonesian } from '../src/locales/id'
 import { NO_PROJECT, type Task } from '../src/types/workspace'
 
@@ -74,7 +75,10 @@ describe('the one chat and thread menu', () => {
 
   it('gives a view-only device only what it can do: copy, and close the tab', () => {
     expect(labels(threadMenuFacts(task({}), { viewOnly: true, list: true }))).toEqual([['Copy link']])
-    expect(labels(threadMenuFacts(chat, { viewOnly: true, tabOpen: true }))).toEqual([['Copy link', 'Close workspace']])
+    expect(labels(threadMenuFacts(chat, { viewOnly: true, tabOpen: true }))).toEqual([['Copy link', 'Close tab']])
+    expect(labels(threadMenuFacts(task({}), { viewOnly: true, tabOpen: true }))).toEqual([
+      ['Copy link', 'Close workspace'],
+    ])
   })
 
   it('has an Indonesian label for every action in every state', () => {
@@ -85,5 +89,43 @@ describe('the one chat and thread menu', () => {
       threadMenuFacts(chat, owner),
     ].flatMap((facts) => threadMenu(facts).flat())
     expect(every.filter((item) => !Object.hasOwn(indonesian, item.label)).map((item) => item.label)).toEqual([])
+  })
+
+  /** Every state a chat's menu can be drawn in, on a list, in a tab, read-only, pinned or archived. */
+  const chatStates = (conversation: Task) =>
+    [{ viewOnly: false }, { viewOnly: false, list: true, tabOpen: true }, { viewOnly: true, tabOpen: true }].flatMap(
+      (device) =>
+        [conversation, { ...conversation, pinnedAt: 1 }, { ...conversation, status: 'archived' as const }].map(
+          (state) => threadMenuFacts(state, device),
+        ),
+    )
+
+  it('never says thread on a chat’s menu, in English or Indonesian', () => {
+    const unlinked = { ...telegram, channel: { id: 'tg', name: 'Telegram' } }
+    for (const conversation of [chat, telegram, unlinked])
+      for (const facts of chatStates(conversation))
+        for (const item of threadMenu(facts).flat()) {
+          expect(item.label).not.toMatch(/thread|workspace/i)
+          expect(indonesian[item.label] ?? '').not.toMatch(/thread|workspace/i)
+        }
+  })
+
+  it('keeps a thread’s menu about the thread and its workspace', () => {
+    const flat = labels(threadMenuFacts(task({}), { viewOnly: false, workspace: true, tabOpen: true })).flat()
+    expect(flat).toEqual(
+      expect.arrayContaining(['Rename workspace…', 'Close workspace', 'Mark done', 'Follow in chat…']),
+    )
+  })
+})
+
+describe('the chat or thread noun', () => {
+  it('calls Chat in Ramu and a chat app’s conversation a chat, and work a thread', () => {
+    expect(threadNoun(chat)).toBe('chat')
+    expect(threadNoun(telegram)).toBe('chat')
+    expect(threadNoun(task({}))).toBe('thread')
+    // A thread with no project is still a thread: only a conversation is a chat.
+    expect(threadNoun(task({ projectId: NO_PROJECT }))).toBe('thread')
+    expect(byNoun(threadNoun(chat), 'Delete chat', 'Delete thread')).toBe('Delete chat')
+    expect(byNoun(threadNoun(task({})), 'Delete chat', 'Delete thread')).toBe('Delete thread')
   })
 })

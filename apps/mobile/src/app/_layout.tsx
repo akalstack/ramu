@@ -11,7 +11,6 @@ import { UndoToast } from '../components/UndoToast'
 import { showError } from '../runtime/toast'
 import { Overlays } from '../components/Overlays'
 import { NeedsYouBadge } from '../components/NeedsYouBadge'
-import { ModelNewsToast } from '../components/ModelNewsToast'
 import {
   DarkTheme,
   DefaultTheme,
@@ -119,7 +118,6 @@ function Navigator() {
       <UndoToast />
       <Overlays />
       <NeedsYouBadge />
-      <ModelNewsToast />
       <PushRouting />
       <LiveActivityMonitor />
       <PhoneBackup />

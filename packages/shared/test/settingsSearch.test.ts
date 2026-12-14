@@ -10,7 +10,7 @@ it('opens the page that owns each moved setting in one step', () => {
   expect(first('emulator')).toMatchObject({ kind: 'page', section: 'devices' })
   expect(first('environment')).toMatchObject({ kind: 'page', section: 'agent-setup', title: 'Environment variables' })
   expect(first('fallback')).toMatchObject({ kind: 'page', section: 'models' })
-  expect(first('export settings')).toMatchObject({ kind: 'page', section: 'accounts', title: 'Copy settings' })
+  expect(first('export settings')).toMatchObject({ kind: 'page', section: 'account', title: 'Copy settings' })
 })
 
 it('finds archived threads as the sidebar view, not a settings page', () => {
@@ -74,7 +74,9 @@ it('finds renamed rows by the names on screen, and old names still lead to them'
   expect(first('built-in goal mode')).toMatchObject({ section: 'goals' })
   expect(first('advisor')).toMatchObject({ section: 'goals', label: 'Goals and advisor' })
   expect(first('autonomy')).toMatchObject({ section: 'agent-setup', label: 'Permissions' })
-  expect(first('provider binaries')).toMatchObject({ section: 'accounts', label: 'Accounts' })
+  expect(first('provider binaries')).toMatchObject({ section: 'providers', label: 'Providers' })
+  expect(first('provider logins')).toMatchObject({ section: 'providers', label: 'Providers' })
+  expect(first('recovery code')).toMatchObject({ section: 'account', title: 'Ramu account' })
   expect(first('heavy commands')).toMatchObject({ section: 'system', label: 'Running in background' })
   expect(first('old ramu 1 data')).toMatchObject({ section: 'about', title: 'Data from an earlier Ramu beta' })
 })

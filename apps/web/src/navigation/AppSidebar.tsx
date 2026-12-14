@@ -25,7 +25,8 @@ type Place = (typeof RAIL_SECTIONS)[number] | (typeof FOOT_PLACES)[number]
 /** The places the rail shows; a section without an entry here is not one of them. */
 const PLACES: Partial<Record<Place, { label: string; Icon: ComponentType<{ size?: number; strokeWidth?: number }> }>> =
   {
-    threads: { label: 'Threads', Icon: MessagesSquare },
+    // Its sidebar holds the chats and the threads, so the place is named for both.
+    threads: { label: 'Work', Icon: MessagesSquare },
     'needs-you': { label: 'Needs you', Icon: Inbox },
     pulls: { label: 'Pull requests', Icon: GitPullRequest },
     issues: { label: 'Issues', Icon: CircleDot },

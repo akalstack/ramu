@@ -12,7 +12,7 @@ Manage them in **Settings → Identities** on the desktop or phone. One identity
 - **Pinning** a project (**Identity** in its menu) overrides the rules. **Follow its rules** clears the pin.
 - Settings suggests rules for remote owners no rule matches yet.
 
-With two or more identities, projects and thread headers show a chip in the identity's color, and **Threads** can filter by identity.
+With two or more identities, projects and thread headers show a chip in the identity's color, and **Work** can filter by identity.
 
 ### Accounts
 
@@ -40,7 +40,7 @@ Identities belong to each host and are compared across hosts by Git author email
 
 ## Moving settings
 
-**Copy settings from…** in **Settings → Accounts** brings settings from a paired host. **Export settings** and **Import settings** use a file instead.
+**Copy settings from…** in **Settings → Ramu account** brings settings from a paired host. **Export settings** and **Import settings** use a file instead.
 
 You choose the groups: appearance, models, agent defaults, Git and commit style, notifications, rules, identities, **Everywhere notes**, and skills and MCP servers. A review lists every change before **Copy** applies them.
 

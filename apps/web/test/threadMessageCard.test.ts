@@ -275,11 +275,20 @@ it('draws every sender the person is not as the same incoming message, with its 
     renderToStaticMarkup(createElement(RamuEventRow, { from, at: 1 }))
   const notice = ramu({ kind: 'ramu', title: 'Checks failed on {0}', values: { '0': 'main' }, detail: 'Log…' })
   expect(notice).toContain('data-incoming-kind="ramu"')
-  expect(notice).toContain('>Ramu<')
-  expect(notice).toContain('Checks failed on main')
-  // What the agent read stays one Show more away.
+  expect(notice).toContain('aria-label="Ramu: Checks failed on main"')
+  // One quiet line: what the agent read is written for the agent, so it stays behind Details.
   expect(notice).not.toContain('Log…')
-  expect(notice).toContain('Show more')
+  expect(notice).toContain('Details')
+  expect(notice).not.toContain('Show more')
+  ui.open = true
+  expect(ramu({ kind: 'ramu', title: 'Checks failed on {0}', values: { '0': 'main' }, detail: 'Log…' })).toContain(
+    'Log…',
+  )
+  ui.open = false
+  // News the Deliver card already shows is left out.
+  expect(ramu({ kind: 'ramu', title: 'Merging main conflicts', detail: 'Merge main yourself…' })).toBe('')
+  // With nothing behind it, there is no Details to open.
+  expect(ramu({ kind: 'ramu', title: 'Pull request {0} was merged', values: { '0': '#4' } })).not.toContain('Details')
 
   const routine = ramu({
     kind: 'ramu',

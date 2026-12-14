@@ -37,19 +37,13 @@ const items = (input) =>
     model: buildNeedsYou({ now: NOW, ...input.model }),
   })
 
-test('Next waiting steps through the threads Needs you lists, across hosts, in Waiting order and each once', () => {
+test('Next waiting steps through the threads Needs you lists, across hosts, in Needs you order and each once', () => {
   const failed = chat({ status: 'failed', taskId: 'broke' })
   const asking = chat({ status: 'needs-input', computerId: 'mini', taskId: 'ask' })
   const order = waitingOrder(
     items({
       model: {
         chats: [failed, asking],
-        quiet: [
-          {
-            computerId: 'mini',
-            item: { id: 'q', kind: 'mail', title: 'Reply', since: NOW - 4 * 86_400_000, taskId: 'ask' },
-          },
-        ],
       },
       held: [
         {
@@ -72,8 +66,8 @@ test('Next waiting steps through the threads Needs you lists, across hosts, in W
       ],
     }),
   )
-  // Decide (question, held, reminder), then Failed; the stranded thread, the page and the reminder with no thread are
-  // left out, and the gone quiet item about the asking thread is not a second entry.
+  // Decide (question, held, reminder), then Failed; the stranded thread, the artifact notice and the reminder with no
+  // thread are left out.
   assert.deepEqual(order, [
     { host: 'mini', taskId: 'ask' },
     { host: 'mac', taskId: 'kept' },

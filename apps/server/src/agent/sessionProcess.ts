@@ -30,7 +30,8 @@ import { InputQueue } from './inputQueue'
 import { errorMessage } from './util'
 import { isConnectionError } from '../providers/connectionError'
 import { isHelperThread, isReadOnlyThread } from './readOnlyThreads'
-import { claudeHooks, createCanUseTool, readOnlyBashHooks, redactSecretsHooks } from './permissions'
+import { claudeHooks, createCanUseTool, readOnlyBashHooks, toolOutputHooks } from './permissions'
+import { toolOutputFiles } from './toolOutputCap'
 import { isChoreThread, projectRoots } from '../workspace/ramuFolder'
 import { isConversationThread, isInAppChat } from '../workspace/channelThreads'
 import { NOT_STARTED, startedWork } from '../background/threadOutcome'
@@ -48,6 +49,7 @@ import {
   usesRamuToolSearch,
 } from './nativeFeatures'
 import { buildHandoff, handoffBudgetBytes, DEFAULT_CONTEXT_TOKENS, type BuiltHandoff } from './handoff'
+import { CONTINUATION_SUMMARY_CHARS } from './freshContinuation'
 import { ProviderSessions, pendingHandoff, planHandoff } from './providerSessions'
 import { classifyLimit } from '../providers/limitClassifier'
 import { providerAdapter } from '../providers/adapters'
@@ -140,6 +142,8 @@ export interface SessionProcessHost
   runnerFactory(provider: AgentProvider): AgentRunnerFactory
   usesRunner(provider: AgentProvider): boolean
   sessionCheckpoint(): AgentService['sessionCheckpoint']
+  /** The summary a continued session starts from, within `budget` characters. */
+  continuationSummary(id: string, budget: number): string
   shutdown(): AgentService['shutdown']
   toolConnection(): AgentService['toolConnection']
   usage(): AgentService['usage']
@@ -409,7 +413,12 @@ export class SessionProcess {
     if (!delta && !(!resume && (marked || hasHistory))) return null
     const cause = undelivered ? info.cause : 'resume-unavailable'
     const saved = this.sessions.get(id, s.provider, s.settings.accountId)
-    const sameProvider = cause === 'rewind' || cause === 'resume-unavailable' || cause === 'move' || cause === 'fresh'
+    const sameProvider =
+      cause === 'rewind' ||
+      cause === 'resume-unavailable' ||
+      cause === 'move' ||
+      cause === 'fresh' ||
+      cause === 'continued'
     const contextTokens =
       (undelivered ? info?.contextWindow : null) ??
       this.host.modelContextWindow(s.settings) ??
@@ -431,10 +440,23 @@ export class SessionProcess {
     }
     const checkpoint = this.host.sessionCheckpoint()?.(id) ?? null
     let native = resume
-    // A fresh session carries the last exchanges verbatim and never an earlier summary.
+    // A fresh session carries the last exchanges verbatim and never an earlier summary; a continued one adds a summary
+    // of its record before them, kept to part of the budget so the exchanges still fit.
     const full =
-      cause === 'fresh' && undelivered
-        ? { ...common, mode: 'full' as const, fromSeq: info.fromSeq }
+      (cause === 'fresh' || cause === 'continued') && undelivered
+        ? {
+            ...common,
+            mode: 'full' as const,
+            fromSeq: info.fromSeq,
+            ...(cause === 'continued'
+              ? {
+                  seed: this.host.continuationSummary(
+                    id,
+                    Math.floor(Math.min(CONTINUATION_SUMMARY_CHARS, budgetBytes * 0.6)),
+                  ),
+                }
+              : {}),
+          }
         : { ...common, mode: 'full' as const, checkpoint }
     let built = buildHandoff(events, delta ? { ...common, mode: 'delta', fromSeq: info.fromSeq } : full)
     const fitsNative =
@@ -707,6 +729,7 @@ export class SessionProcess {
       readOnly,
       cwd: s.cwd,
       projectRoots: () => projectRoots(this.db),
+      savedOutput: (path) => toolOutputFiles().holds(s.taskId, path),
     })
     const options: Options = {
       ...claudeLaunchOptions({
@@ -720,7 +743,7 @@ export class SessionProcess {
         preferences: this.host.preferencesSource(),
         longCache: !connection?.helper && this.host.waitsOnOthers(s.taskId),
         hooks: claudeHooks(
-          redactSecretsHooks(),
+          toolOutputHooks((label, text) => toolOutputFiles().save(s.taskId, label, text)),
           readOnly ? readOnlyBashHooks() : undefined,
           ramuFileHooks(s),
           !readOnly && this.host.commandQueue()

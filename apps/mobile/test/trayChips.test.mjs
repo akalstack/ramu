@@ -27,14 +27,19 @@ test('tray sheet rows keep Stop and Cancel in view, since a phone has no hover t
   for (const [name, action] of [
     ['BackgroundTerminals.tsx', "title={t('Stop')}"],
     ['ThreadServers.tsx', "say('Stop')"],
-    ['RamuFollowUps.tsx', "say('Cancel follow-up')"],
   ]) {
     const text = source(name)
     assert.match(text, /<ActivityItem/, `${name} draws its rows with ActivityItem`)
     const row = text.slice(text.indexOf('<ActivityItem'))
     const actions = row.slice(row.indexOf('actions='), row.indexOf('</View>'))
     assert.ok(actions.includes(action), `${name} shows its action on the row`)
-  }
+  } // Follow-ups are compact rows of their own, so about six fit a screen; the cancel sits on each, beside its label.
+  const followUps = source('RamuFollowUps.tsx')
+  const row = followUps.slice(followUps.indexOf('{sheet.open.map('))
+  assert.match(
+    row.slice(0, row.indexOf("accessibilityLabel={say('Waits on')}")),
+    /<IconButton[^>]*label=\{say\('Cancel follow-up'\)\}/s,
+  )
 })
 
 test("a command's lead glyph says whether it runs, ended or is only last known", () => {

@@ -37,6 +37,8 @@ import {
   shipStep,
   viaPullRequest,
   type DeliveryAction,
+  type CheckName,
+  type DeliveryAttempt,
   type DeliveryEntry,
   type DeliveryMode,
   type DeliveryNote,
@@ -74,13 +76,19 @@ import {
   retryCi,
 } from '../workspace/forge'
 import { committedDeliverConfig, committedShipConfig, committedStackCommand } from '../workspace/projectConfig'
-import type { DeliverConfig, ShipConfig } from '@ramu/shared/projectConfig'
+import {
+  deliverCheckCommands,
+  deliverCheckLabels,
+  type DeliverConfig,
+  type ShipConfig,
+} from '@ramu/shared/projectConfig'
 import { redactKnownSecrets } from '../agent/secretGuard'
 import { hasWork, landOnMain, type CheckRun, type LandResult } from './delivery'
 import { landBatch, previewBatch, revertLanding, type SuiteRun } from './lander'
 import { ownCheckoutCommits, resolveCheckoutWork } from './checkoutWork'
 import { findChecks, saveChecks, type FoundChecks } from './checkSetup'
 import { CI_FILES, ciFirstRuns, ciOnMain, hostOutage } from './ciFirst'
+import { checkKinds } from '@ramu/shared/chat/deliveryTimeline'
 import { failingTestFiles, retryFlaky, runTestFiles } from './flakyRetry'
 import { coversPath } from '../agent/covers'
 import type { PullRequestWatchService, ShipRounds } from './pullRequestWatches'
@@ -110,6 +118,8 @@ const FAILURE = 'delivery-failure:'
 /** The last landings in a repository with the files each changed, to name the thread on a conflict's other side. */
 const LANDINGS = 'delivery-landings:'
 const LANDINGS_KEPT = 30
+/** Steps the person takes on a card while a try runs; they start no try of their own. */
+const ATTEMPT_ASIDES = new Set<DeliveryNote['step']>(['skipped', 'unskipped', 'moved', 'stopped'])
 const ARCHIVE_AFTER = 'ship-archive-after'
 /** A first Deliver in a project with no checks, waiting for the person on its card. */
 const CHECKS_ASK = 'deliver-checks-ask:'
@@ -287,6 +297,36 @@ interface LandingControl {
   skippable: boolean
   /** The batch ran CI first: only the quick check and related tests here, so CI on main runs the full suite. */
   ciAfter?: boolean
+  /** What each command the landing runs is for, by command (or folder and command), so its card names it. */
+  names?: Map<string, CheckName>
+}
+
+/**
+ * What each command a landing may run is for: generators, the quick check, and the suite's commands (installs, or a
+ * check with the label `deliver.checks` gives it). A command in two roles keeps the first: a generator stays one.
+ */
+function checkNames(
+  deliver: DeliverConfig,
+  quickCheck: string | null,
+  suite: readonly string[],
+): Map<string, CheckName> {
+  const names = new Map<string, CheckName>()
+  const labels = deliverCheckLabels(deliver)
+  const add = (command: string, name: CheckName) => {
+    if (!names.has(command)) names.set(command, name)
+  }
+  for (const generator of deliver.generated ?? []) add(generator.run, { role: 'generated' })
+  if (quickCheck) add(quickCheck, { role: 'quick' })
+  for (const command of suite) {
+    const label = labels.get(command)
+    add(
+      command,
+      !label && checkKinds(command).every((kind) => kind === 'install')
+        ? { role: 'install' }
+        : { role: 'suite', ...(label ? { label } : {}) },
+    )
+  }
+  return names
 }
 
 /** How a landing went in one of a thread's repositories. */
@@ -460,6 +500,8 @@ export class ShipService implements ShipRounds {
   private readonly landing = new Set<string>()
   /** The step of each thread landing now. */
   private readonly steps = new Map<string, DeliveryStep>()
+  /** A new try at landing a delivery, by its id: the next step noted on its card starts it. */
+  private readonly attempts = new Map<string, DeliveryAttempt>()
   private readonly landings = new Set<Promise<void>>()
   private readonly recommendations = new Map<string, { at: number; value: Promise<DeliveryRecommendation> }>()
   /** Each landing thread's control, shared by the threads of one batch. */
@@ -531,11 +573,7 @@ export class ShipService implements ShipRounds {
     const forbidden = forbiddenBy(committed)
     const delivers = await Promise.all(repositories.map((repository) => committedDeliverConfig(repository.root)))
     const repositorySuite = delivers.find((config) => config.fullSuite)?.fullSuite ?? null
-    const committedMode = delivers.find((config) => config.mode)?.mode ?? 'pr'
-    const deliverMode: DeliveryMode =
-      committedMode !== 'pr' && repositoryLimit && earlierFinishLine('main', repositoryLimit) !== 'main'
-        ? 'pr'
-        : committedMode
+    const deliverMode = modeWithin(delivers, repositoryLimit)
     return {
       deliverMode,
       chosen: chosen ?? null,
@@ -562,6 +600,23 @@ export class ShipService implements ShipRounds {
         .sort((a, b) => b.lastSeen - a.lastSeen),
       preLandReview: saved.preLandReview === true,
     }
+  }
+
+  /**
+   * How the project delivers finished work: its committed `deliver.mode`, held to pull requests when a committed finish
+   * line stops before main. Reads only the repositories' committed config, so lists and briefs can ask cheaply.
+   */
+  async projectDeliveryMode(projectId: string): Promise<DeliveryMode> {
+    const roots = this.workspace.listRepositories(projectId).map((repository) => repository.root)
+    const [delivers, committed] = await Promise.all([
+      Promise.all(roots.map((root) => committedDeliverConfig(root))),
+      Promise.all(roots.map((root) => committedShipConfig(root))),
+    ])
+    const limit = committed.reduce<FinishLine | null>(
+      (line, config) => (config?.finishLine ? earlierFinishLine(config.finishLine, line) : line),
+      null,
+    )
+    return modeWithin(delivers, limit)
   }
 
   /** Turns the pre-land review on or off for the project on this host. */
@@ -881,8 +936,15 @@ export class ShipService implements ShipRounds {
   /** Keeps a step of the delivery in the thread's transcript; an entry from before delivery ids has no card. */
   private note(entry: Pick<QueueEntry, 'sessionId' | 'deliveryId'>, step: DeliveryNote): void {
     if (!entry.deliveryId) return
+    // What the person did along the way is no step of the try, so it leaves the mark for the step that is.
+    const attempt = ATTEMPT_ASIDES.has(step.step) ? undefined : this.attempts.get(entry.deliveryId)
+    if (attempt) this.attempts.delete(entry.deliveryId)
     try {
-      this.agents.deliveryStep(entry.sessionId, entry.deliveryId, { ...step, at: Date.now() })
+      this.agents.deliveryStep(entry.sessionId, entry.deliveryId, {
+        ...step,
+        at: Date.now(),
+        ...(attempt ? { newTry: attempt } : {}),
+      })
     } catch (error) {
       console.error('Recording a delivery step:', error)
     }
@@ -1565,13 +1627,17 @@ export class ShipService implements ShipRounds {
       sessionId,
       text,
       { cwd: failure.cwd, branch: failure.branch },
-      askedMessage(
-        failure.kind === 'conflict'
-          ? 'Merging main conflicts'
-          : failure.kind === 'checks'
-            ? 'Checks failed before merging into main'
-            : 'Could not merge into main',
-      ),
+      // What the person reads for it: what happens now, in a line; the instructions above are the agent's.
+      failure.kind === 'conflict'
+        ? askedMessage('Fixing a merge conflict with {0} · {1}', {
+            0: main,
+            1: failure.files?.length
+              ? failure.files.map((file) => file.split('/').pop() ?? file).join(', ')
+              : failure.repo,
+          })
+        : failure.kind === 'checks'
+          ? askedMessage('Landing: checks failed, sent back to fix')
+          : askedMessage('Landing stopped, sent back to fix'),
       false,
       LANDING,
     )
@@ -1876,10 +1942,11 @@ export class ShipService implements ShipRounds {
     const queue = this.queue()
     // A thread in the Git host's merge queue holds no line here: the queue lands it.
     const waiting = queue.filter((entry) => !entry.returned && !entry.mergeQueue)
+    // Any session without a turn underway: one a restart stopped mid-turn still holds work the person asked to land.
     const idle = (entry: QueueEntry) => {
       try {
         const state = this.agents.get(entry.sessionId).state
-        return state === 'idle' || state === 'restored'
+        return state !== 'starting' && state !== 'running' && state !== 'needs-input'
       } catch {
         return true
       }
@@ -1919,18 +1986,12 @@ export class ShipService implements ShipRounds {
         stopped: new Set(),
         skippable: false,
       }
+      const threads = this.threadsOf(batch)
+      this.markAttempt(batch, { threads })
       for (const member of batch) {
         this.controls.set(member.taskId, control)
         this.steps.set(member.taskId, 'merging')
-        const others: DeliveryThread[] = batch
-          .filter((candidate) => candidate !== member)
-          .flatMap((candidate) => {
-            try {
-              return [{ taskId: candidate.taskId, title: this.workspace.getTask(candidate.taskId).title }]
-            } catch {
-              return []
-            }
-          })
+        const others = threads.filter((thread) => thread.taskId !== member.taskId)
         this.note(member, {
           step: 'merging',
           ...(others.length ? { with: others.map((other) => other.title), others } : {}),
@@ -1953,6 +2014,22 @@ export class ShipService implements ShipRounds {
     }
   }
 
+  /** The threads of a landing by title, for the cards that name them. */
+  private threadsOf(entries: readonly Pick<QueueEntry, 'taskId'>[]): DeliveryThread[] {
+    return entries.flatMap((entry) => {
+      try {
+        return [{ taskId: entry.taskId, title: this.workspace.getTask(entry.taskId).title }]
+      } catch {
+        return []
+      }
+    })
+  }
+
+  /** Each card's next step starts a new try at landing, so the card groups its steps by try. */
+  private markAttempt(entries: readonly Pick<QueueEntry, 'deliveryId'>[], attempt: DeliveryAttempt): void {
+    for (const entry of entries) if (entry.deliveryId) this.attempts.set(entry.deliveryId, attempt)
+  }
+
   private step(taskId: string, step: DeliveryStep): void {
     if (this.steps.get(taskId) === step) return
     this.steps.set(taskId, step)
@@ -1969,9 +2046,11 @@ export class ShipService implements ShipRounds {
     work: () => Promise<CheckRun>,
     /** The person stopped or skipped it while it ran: its end is not a result. */
     cut?: () => boolean,
+    name?: CheckName,
   ): Promise<CheckRun> {
     const entries = taskIds.flatMap((taskId) => this.entryOf(taskId) ?? [])
-    for (const entry of entries) this.note(entry, { step: 'checking', command })
+    const named = name ? { name } : {}
+    for (const entry of entries) this.note(entry, { step: 'checking', command, ...named })
     const result = await work()
     if (cut?.()) return result
     for (const entry of entries)
@@ -1981,6 +2060,7 @@ export class ShipService implements ShipRounds {
         ok: result.ok,
         ...(result.ok ? {} : { output: clipOutput(redact(result.output)) }),
         ...(result.flaky ? { flaky: result.flaky.slice(0, 50) } : {}),
+        ...named,
       })
     return result
   }
@@ -2106,6 +2186,7 @@ export class ShipService implements ShipRounds {
         command,
         () => this.retrying(taskIds[0] ?? '', cwd, command, timeoutMs, signal, repoId, held),
         () => skipped() || control.stop.signal.aborted,
+        control.names?.get(`${cwd}\n${command}`) ?? control.names?.get(command),
       ).then((result) => (skipped() ? { ok: true, output: '' } : result))
     } finally {
       control.skippable = false
@@ -2177,7 +2258,7 @@ export class ShipService implements ShipRounds {
   /** The full suite for a repository: its committed `deliver.checks`, else the stack's test and build. */
   private async fullSuite(root: string, deliver: DeliverConfig, approved?: string[]): Promise<string[]> {
     return (
-      deliver.checks ??
+      deliverCheckCommands(deliver) ??
       approved ??
       (await Promise.all([committedStackCommand(root, 'test'), committedStackCommand(root, 'build')])).filter(
         (command): command is string => !!command,
@@ -2250,6 +2331,7 @@ export class ShipService implements ShipRounds {
     const approved = batch.find((entry) => entry.checks?.[repoId]?.length)?.checks?.[repoId]
     const checks = await this.fullSuite(root, deliver, approved)
     const quickCheck = await committedStackCommand(root, 'quickCheck').catch(() => null)
+    control.names = checkNames(deliver, quickCheck, checks)
     const defaultBranch = (await commitBranchInfo(root).catch(() => ({ defaultBranch: null }))).defaultBranch
     const members: { entry: QueueEntry; run: ShipRun; title: string; cwd: string; repo: string; ref?: string }[] = []
     for (const entry of batch) {
@@ -2349,6 +2431,17 @@ export class ShipService implements ShipRounds {
         },
       },
       signal: control.stop.signal,
+      // Every card in the batch hears each try's checks, so each marks the try with the threads it merged.
+      onAttempt: (ids, bisecting) =>
+        this.markAttempt(
+          members.map((member) => member.entry),
+          {
+            threads: this.threadsOf(
+              members.filter((member) => ids.includes(member.entry.sessionId)).map((member) => member.entry),
+            ),
+            ...(bisecting ? { bisecting } : {}),
+          },
+        ),
       onStep: (ids, step) => {
         for (const id of ids) {
           const taskId = taskOf.get(id)
@@ -2364,6 +2457,8 @@ export class ShipService implements ShipRounds {
         deliver,
       }),
     })
+    // A try that noted no step of its own leaves no mark for what comes after the landing.
+    for (const member of members) if (member.entry.deliveryId) this.attempts.delete(member.entry.deliveryId)
     if (
       [...results.values()].some(
         (result) => (result.kind === 'blocked' || result.kind === 'wait') && QUEUE_REFUSAL.test(result.reason),
@@ -2458,6 +2553,9 @@ export class ShipService implements ShipRounds {
         checks: input.commands,
         quickCheck: input.quickCheck!,
       })
+      control.names ??= new Map()
+      // Related tests run the same command in each package, so they are told apart by where they run.
+      for (const run of runs) if (run.name) control.names.set(`${run.cwd}\n${run.command}`, run.name)
       return this.runAll(input, runs)
     }
     if (where === 'ci') {
@@ -2752,6 +2850,8 @@ export class ShipService implements ShipRounds {
       const root = this.workspace.getRepository(binding.repoId).root
       const deliver = await committedDeliverConfig(root)
       autoFix ||= deliver.autoFix === true
+      const suite = await this.fullSuite(root, deliver, entry.checks?.[binding.repoId])
+      control.names = checkNames(deliver, null, suite)
       const work = await this.checkoutWork(entry, binding, entry.push ?? options.push)
       const result: LandResult =
         work.kind === 'result'
@@ -2766,7 +2866,7 @@ export class ShipService implements ShipRounds {
                 root,
                 message: task.title,
                 push: entry.push ?? options.push,
-                checks: await this.fullSuite(root, deliver, entry.checks?.[binding.repoId]),
+                checks: suite,
                 run: (cwd, command) => this.check([entry.taskId], control, cwd, command, SUITE_TIMEOUT, binding.repoId),
                 settle: { generated: deliver.generated ?? [], keyed: deliver.keyed ?? [] },
                 onStep: (step) => this.step(entry.taskId, step),
@@ -2853,6 +2953,8 @@ export class ShipService implements ShipRounds {
       }
     }
     if (input.quickCheck && !input.unchecked) {
+      control.names ??= new Map()
+      control.names.set(input.quickCheck, { role: 'quick' })
       this.step(entry.taskId, 'checking')
       const checked = await this.check([entry.taskId], control, cwd, input.quickCheck, undefined, repoId)
       if (control.stop.signal.aborted) return this.stopped(entry)
@@ -3138,7 +3240,7 @@ export class ShipService implements ShipRounds {
         entry.sessionId,
         `Ramu could not land this thread’s work on main in ${failed.repo}: ${result.reason}\nTell the person in one line what is in the way. Do not merge or push main yourself.`,
         { cwd: failed.cwd, branch: failed.branch },
-        askedMessage('Could not merge into main'),
+        askedMessage('Landing stopped, sent back to fix'),
         false,
         LANDING,
       )
@@ -3170,7 +3272,7 @@ export class ShipService implements ShipRounds {
           entry.sessionId,
           `Ramu has handed this thread ${entry.returns} fix${entry.returns === 1 ? '' : 'es'} to land it on main and it still does not land in ${failed.repo}. Do not change anything now. Tell the person in one line what keeps failing; they can choose Fix with agent or deliver again when it is sorted.`,
           { cwd: failed.cwd, branch: failed.branch },
-          askedMessage('Could not merge into main'),
+          askedMessage('Landing stopped, sent back to fix'),
           false,
           LANDING,
         )
@@ -3434,10 +3536,15 @@ export class ShipService implements ShipRounds {
     await Promise.all([this.running, ...this.landings])
   }
 
+  /**
+   * Whether a run still has a thread to ship. A delivery waiting in the line outlives its agent's session: a restart or a
+   * stop ends the session, not the person's request to land the work, so only an archived or deleted thread drops it.
+   */
   private alive(run: ShipRun): boolean {
     try {
+      if (this.workspace.getTask(run.taskId).status === 'archived') return false
       const session = this.agents.get(run.sessionId)
-      return session.state !== 'stopped' && this.workspace.getTask(run.taskId).status !== 'archived'
+      return session.state !== 'stopped' || this.queue().some((entry) => entry.sessionId === run.sessionId)
     } catch {
       return false
     }
@@ -3828,4 +3935,10 @@ function editedChange(proposed: ChecksChange, checks: string[]): ChecksChange {
   const build = kept(proposed.build)
   const quickCheck = kept(proposed.quickCheck)
   return { checks, ...(test ? { test } : {}), ...(build ? { build } : {}), ...(quickCheck ? { quickCheck } : {}) }
+}
+
+/** The committed deliver mode, held to pull requests when a committed finish line stops before main. */
+function modeWithin(delivers: readonly { mode?: DeliveryMode }[], limit: FinishLine | null): DeliveryMode {
+  const mode = delivers.find((config) => config.mode)?.mode ?? 'pr'
+  return mode !== 'pr' && limit && earlierFinishLine('main', limit) !== 'main' ? 'pr' : mode
 }

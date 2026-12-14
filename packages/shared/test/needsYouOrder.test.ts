@@ -54,7 +54,7 @@ describe('Needs you order', () => {
 
   it('counts every urgent item once, whatever its kind', () => {
     expect(
-      needsYouCount({ questions: 1, approvals: 2, held: 1, stranded: 1, incidents: 1, reminders: 2, quiet: 1 }),
+      needsYouCount({ questions: 1, approvals: 2, held: 1, learning: 1, stranded: 1, incidents: 1, reminders: 2 }),
     ).toBe(9)
     expect(needsYouCount({})).toBe(0)
   })
@@ -62,14 +62,14 @@ describe('Needs you order', () => {
 
 describe('Next waiting', () => {
   const at = (host: string, taskId: string) => ({ host, taskId })
-  // Waiting draws Decide (questions, held), then Failed, then Ready for review, whatever order the items arrive in.
+  // Needs you draws Decide (questions, held), then Failed, then Ready for review, whatever order the items arrive in.
   const order = waitingThreads([
     { ...at('mac', 'review'), place: 'reviews' },
     { ...at('mac', 'broke'), place: 'failed' },
     { ...at('mac', 'ask'), place: 'questions' },
     { ...at('studio', 'held'), place: 'held' },
     // A thread listed twice counts once, under its most urgent item.
-    { ...at('mac', 'ask'), place: 'quiet' },
+    { ...at('mac', 'ask'), place: 'reviews' },
   ])
 
   it("lists each waiting thread once, in Waiting's order across hosts", () => {

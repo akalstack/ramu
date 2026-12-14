@@ -46,10 +46,11 @@ export function usePullRequestPages(
       .map((host) => pagerFor(host, includeClosed).subscribe(() => setTick((tick) => tick + 1)))
     return () => stops.forEach((stop) => stop())
   }, [hostKey, includeClosed])
-  // Each new first page reads the pages reached again; the same page asks nothing.
+  // Each new first page reads the pages reached again; the same page asks nothing. Skip rebasing while a refresh
+  // returned repository errors (such as a rate limit) so extra pages are not re-requested into the same limit.
   useEffect(() => {
     lists.forEach(({ query }, index) => {
-      if (query.data) void listed[index]!.rebase(query.data)
+      if (query.data && !query.data.some((repo) => repo.error)) void listed[index]!.rebase(query.data)
     })
   })
   const states = listed.map((pager) => pager.getState())

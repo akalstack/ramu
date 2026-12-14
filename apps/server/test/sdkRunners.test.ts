@@ -373,6 +373,14 @@ describe('OpenCode 2 helpers', () => {
     expect(openCodeServerEnv(undefined, undefined)).toEqual({})
   })
 
+  it('cuts long tool results to the Ramu budget unless the inline config chose a cut', () => {
+    const connection = { url: 'http://127.0.0.1:1/mcp', token: 't' }
+    const cut = (existing?: string) =>
+      JSON.parse(openCodeServerEnv(connection, existing).OPENCODE_CONFIG_CONTENT!).tool_output
+    expect(cut()).toEqual({ max_lines: 301, max_bytes: 25_024 })
+    expect(cut(JSON.stringify({ tool_output: { max_lines: 10 } }))).toEqual({ max_lines: 10 })
+  })
+
   it('maps Full access to OpenCode allow-all with commands still asking, and leaves Auto to approving what OpenCode asks', () => {
     expect(openCodePermissions('full')).toEqual([
       { action: '*', resource: '*', effect: 'allow' },

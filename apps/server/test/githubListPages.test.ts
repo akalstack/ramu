@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { ListCursor } from '@ramu/shared/listPages'
-import { listPullRequests, pullRequestPage } from '../src/workspace/forge/githubPulls'
+import { listPullRequests, listPullRequestsAcross, pullRequestPage } from '../src/workspace/forge/githubPulls'
 import { forgeRemoteOf, githubAvailability, githubGraphql, githubRest } from '../src/workspace/forge/github'
 import { githubRepositoryIssues } from '../src/workspace/forge/trackerIssues'
 
@@ -186,4 +186,50 @@ it("reads a repository's issues past the first page for Work → Issues", async 
   }
   expect(seen).toHaveLength(80)
   expect(new Set(seen).size).toBe(80)
+})
+
+it('batches multiple GitHub repositories into one cross-repository GraphQL search with boundary cursors', async () => {
+  vi.mocked(githubGraphql).mockResolvedValueOnce({
+    viewer: { login: 'ana' },
+    open: {
+      nodes: [
+        {
+          number: 11,
+          title: 'Repo A PR',
+          url: 'https://github.com/o/a/pull/11',
+          state: 'OPEN',
+          isDraft: false,
+          baseRefName: 'main',
+          headRefName: 'feat-a',
+          updatedAt: iso(BASE + 2_000),
+          isCrossRepository: false,
+          author: { login: 'ana' },
+          repository: { nameWithOwner: 'o/a' },
+        },
+        {
+          number: 22,
+          title: 'Repo B PR',
+          url: 'https://github.com/o/b/pull/22',
+          state: 'OPEN',
+          isDraft: false,
+          baseRefName: 'main',
+          headRefName: 'feat-b',
+          updatedAt: iso(BASE + 1_000),
+          isCrossRepository: false,
+          author: { login: 'bob' },
+          repository: { nameWithOwner: 'o/b' },
+        },
+      ],
+      pageInfo: { hasNextPage: true, endCursor: 'cursor-1' },
+    },
+    review: { nodes: [{ url: 'https://github.com/o/b/pull/22' }] },
+  })
+  const batched = await listPullRequestsAcross('/repo', ['o/a', 'o/b'], { includeClosed: false })
+  expect(githubGraphql).toHaveBeenCalledTimes(1)
+  expect(batched.get('o/a')?.pullRequests.map((pr) => pr.number)).toEqual([11])
+  expect(batched.get('o/b')?.pullRequests.map((pr) => ({ n: pr.number, g: pr.group }))).toEqual([
+    { n: 22, g: 'review' },
+  ])
+  expect(batched.get('o/a')?.more?.open).toMatchObject({ state: 'open', before: BASE + 1_000 })
+  expect(batched.get('o/b')?.more?.open).toMatchObject({ state: 'open', before: BASE + 1_000, seen: [22] })
 })

@@ -10,7 +10,9 @@ export function useReviewBranches(id: string, loadedId: string | undefined, visi
   const { invoke } = useHost()
   const { on } = useHostRuntime()
   const [branches, setBranches] = useState<ReviewBranchState[]>([]),
-    [branchError, setBranchError] = useState<string | null>(null)
+    [branchError, setBranchError] = useState<string | null>(null),
+    // Which review the branches were last answered (or refused) for.
+    [answeredFor, setAnsweredFor] = useState<string | null>(null)
   useEffect(() => {
     setBranches([])
     setBranchError(null)
@@ -26,9 +28,13 @@ export function useReviewBranches(id: string, loadedId: string | undefined, visi
         if (!disposed && seq === request) {
           setBranches(next)
           setBranchError(null)
+          setAnsweredFor(id)
         }
       } catch (reason) {
-        if (!disposed && seq === request) setBranchError(errorText(reason))
+        if (!disposed && seq === request) {
+          setBranchError(errorText(reason))
+          setAnsweredFor(id)
+        }
       }
     }
     void refresh()
@@ -46,5 +52,5 @@ export function useReviewBranches(id: string, loadedId: string | undefined, visi
       off()
     }
   }, [invoke, on, loadedId, id, visible])
-  return { branches, branchError }
+  return { branches, branchError, branchesLoaded: answeredFor === id }
 }

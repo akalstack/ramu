@@ -18,6 +18,10 @@ import { agentContent } from '@ramu/shared/chat/agentContent'
 import { toolDescription, toolInput } from './acpEvents'
 // Codex's local app-server protocol, using the user's existing CLI login.
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { TOOL_OUTPUT_TOKENS } from '../agent/toolOutputCap'
 import { providerBinary, providerEnvironment } from './providerBinaries'
 import { createInterface } from 'node:readline'
 import type {
@@ -52,6 +56,18 @@ const LIVE_TOOL_METHODS = new Set([
   'turn/diff/updated',
 ])
 
+/**
+ * Codex cuts a long tool output itself, keeping its head and tail; Ramu sets that cut to its own budget unless the
+ * person's Codex config already chose one. Codex keeps no file with the full output and its hooks cannot rewrite one.
+ */
+export function codexOutputLimit(env: NodeJS.ProcessEnv): string[] {
+  try {
+    const config = readFileSync(join(env.CODEX_HOME || join(homedir(), '.codex'), 'config.toml'), 'utf8')
+    if (/^\s*tool_output_token_limit\s*=/m.test(config)) return []
+  } catch {}
+  return [`tool_output_token_limit=${TOOL_OUTPUT_TOKENS}`]
+}
+
 export class CodexRpc {
   private readonly process: ProviderChild
   private nextId = 0
@@ -65,11 +81,13 @@ export class CodexRpc {
   readonly exited: Promise<void>
 
   constructor(connection?: McpConnection, extraConfig: string[] = [], accountId?: string, cwd?: string) {
+    const environment = providerEnvironment('codex', undefined, accountId, cwd)
     this.process = trackProcess(
       spawnProvider(
         ...startOf(providerBinary('codex'), [
           'app-server',
           '--stdio',
+          ...codexOutputLimit(environment).flatMap((entry) => ['-c', entry]),
           ...extraConfig.flatMap((entry) => ['-c', entry]),
           ...(connection
             ? [
@@ -86,7 +104,7 @@ export class CodexRpc {
           stderr: true,
           windowsHide: true,
           env: ownedEnvironment({
-            ...providerEnvironment('codex', undefined, accountId, cwd),
+            ...environment,
             ...(connection ? { RAMU_MCP_TOKEN: connection.token } : {}),
           }),
         },

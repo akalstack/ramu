@@ -2,7 +2,9 @@ import { StartingBrief, useHostStart } from '../../../components/StartingThread'
 import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
 import { ProjectIcon } from '../../../components/ProjectIcon'
 import { handOver } from '../../../runtime/sentRow'
-import { heldBehind, outboxAsQueued, outboxDelivered, visibleText } from '../../../runtime/transcript'
+import { messageIds } from '@ramu/shared/chat/messageIds'
+import { summaryAliases, turnTopRow } from '../../../runtime/turnTop'
+import { heldBehind, outboxAsQueued, outboxDelivered, sentId, visibleText } from '../../../runtime/transcript'
 import { createRowVisibility } from '../../../runtime/rowVisibility'
 import { goBackOrHome, type ThreadArrival } from '../../../runtime/navigation'
 import { rankHosts } from '@ramu/shared/continuation'
@@ -57,6 +59,7 @@ import { useDelayedStatus } from '../../../runtime/useDelayedStatus'
 import { foldTurns, rowsShowRun } from '../../../runtime/turns'
 import { conversationRows, TOOL_CALLS_KEY } from '../../../runtime/toolCallRows'
 import { TOOL_CALLS_HIDDEN, toolCallDisplayOf } from '@ramu/shared/chat/toolCallDisplay'
+import { allRamuMessagesShown, RAMU_MESSAGES_KEY, RAMU_MESSAGES_SHOWN } from '@ramu/shared/chat/ramuMessages'
 import { withChangeCards } from '../../../runtime/changeCards'
 import { withLearningLines } from '../../../runtime/learningLines'
 import { limitPlaceholderKey, limitTrayModel, limitWaitOf } from '../../../runtime/limitTray'
@@ -108,7 +111,7 @@ import { ContinueOnHostSheet } from '../../../components/ContinueOnHost'
 import { CheckpointNotice } from '../../../components/ContinueFromCheckpoint'
 import type { Chat, TranscriptItem } from '../../../runtime/types'
 import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
-import { followUpLabel } from '@ramu/shared/chat/followUps'
+import { firstSentenceTitle } from '@ramu/shared/chat/followUps'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { StartThreadSheet } from '../../../components/StartThreadSheet'
 import type { AgentSettings, QueuedMessage } from '@ramu/shared/types'
@@ -118,7 +121,6 @@ import {
   MessageMenuProvider,
   openRowsOf,
   TranscriptListRow,
-  TurnStarting,
   type ItemMeta,
 } from '../../../components/Transcript'
 import { foldAll, turnFoldStep, type TurnMark } from '@ramu/shared/chat/openFolds'
@@ -132,6 +134,8 @@ import { StatusGlyph } from '../../../components/StatusGlyph'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { waitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
+import { startedChip } from '@ramu/shared/chat/startedThreads'
+import { StartedChip, useStartedCounts } from '../../../components/StartedCounts'
 import { rowEmphasis, rowStateWord } from '@ramu/shared/chat/threadRowFact'
 import { ImageGalleryProvider } from '../../../components/ImageGallery'
 import { RunCommandProvider } from '../../../runtime/runCommand'
@@ -140,6 +144,9 @@ import { BottomFade, Glass, TopFade } from '../../../components/Glass'
 import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../components/Keyboard'
 import { useSendScroll } from '../../../components/sendScroll'
 import { OutboxFooter, outboxDelivering } from '../../../components/Outbox'
+import { PendingSteerFooter } from '../../../components/PendingSteerFooter'
+import { queuedText } from '@ramu/shared/chat/queueActions'
+import { forgetSteer, inConversation, releaseSteer, steerRows, steerTracker } from '@ramu/shared/chat/steerRows'
 import { QUEUE_HANDOVER_MS, forgetQueued, inQueueTray, queueHandover, queueRows } from '@ramu/shared/chat/queueHandover'
 import { useQueuedEdit } from '../../../components/queuedEdit'
 import { confirmClearGoal } from '../../../components/confirmClearGoal'
@@ -179,11 +186,12 @@ const RowSeparator = () => <View style={{ height: space.m + 2 }} />
 /** How near the end, as a share of the view, still counts as at the end for following new rows. */
 const FOLLOW_END_THRESHOLD = 0.02
 
-const SENT_ROW_KINDS: ReadonlySet<string> = new Set(['user', 'pending', 'opening'])
+const SENT_ROW_KINDS: ReadonlySet<string> = new Set(['user', 'pending', 'steer', 'opening'])
 
 type ListRow =
   | TranscriptItem
   | { kind: 'pending'; id: string; outbox: OutboxItem }
+  | { kind: 'steer'; id: string; key: string; message: QueuedMessage; local: boolean }
   | { kind: 'opening'; id: string; message: QueuedMessage }
 
 /**
@@ -297,6 +305,9 @@ function ChatView({
   const [startFrom, setStartFrom] = useState<string | null>(null)
   // The thread's details, opened from its title.
   const [infoOpen, setInfoOpen] = useState(false)
+  // Opened from the header's thread count, the details start at the threads the chat started.
+  const [infoFocus, setInfoFocus] = useState<'threads' | undefined>()
+  const startedCounts = useStartedCounts(chat ?? undefined, !!chat && isConversation(chat))
   const [goalOpen, setGoalOpen] = useState(false)
   const [mcpOpen, setMcpOpen] = useState(false)
   const [checkpointOpen, setCheckpointOpen] = useState(false)
@@ -331,6 +342,8 @@ function ChatView({
   // The queue tray's rows, holding one the host let go of until its message is in the transcript (see queueRows).
   const queueTray = useRef(queueHandover())
   const queueHeld = useRef(false)
+  // Steers the agent has not taken yet, drawn at the end of the conversation (see steerRows).
+  const steers = useRef(steerTracker<QueuedMessage>())
   const [, redrawQueue] = useState(0)
   useEffect(() => {
     if (!queueHeld.current) return
@@ -648,7 +661,12 @@ function ChatView({
   const chatDraftKey = chat ? `${chat.computerId}:chat:${chat.taskId || chat.id}` : ''
   // A queued message or waiting steer being changed opens in the message box, on a draft of its own. So does one still
   // on this phone, which is held and changed here, in its place, rather than on the host.
-  const waitingHere = chat ? shown.outbox.filter((o) => o.chatId === chat.id && o.kind === 'message') : []
+  // Once the host has queued one under its id, the host's entry is the one to change.
+  const waitingHere = chat
+    ? shown.outbox.filter(
+        (o) => o.chatId === chat.id && o.kind === 'message' && !chat.queue?.some((m) => m.id === sentId(o)),
+      )
+    : []
   const onPhone = (id: string) => waitingHere.some((o) => o.id === id)
   const queuedEdit = useQueuedEdit({
     draftKey: chatDraftKey,
@@ -821,6 +839,7 @@ function ChatView({
   const rowsRunning = rowsShowRun(chat?.items ?? [], chat?.status === 'running', nextSent)
   // Hidden, the rows are only the conversation, so Find searches what is shown and the status line at the end counts.
   const toolCalls = useStoreValue((store) => toolCallDisplayOf(store.drafts[TOOL_CALLS_KEY]))
+  const ramuMessages = useStoreValue((store) => allRamuMessagesShown(store.drafts[RAMU_MESSAGES_KEY]))
   // The same function while the language stays, so turns that did not change keep the rows they folded to.
   const foldSay = useCallback(
     (text: string, values?: TranslationValues) => translate(shown.language, text, values),
@@ -1021,15 +1040,24 @@ function ChatView({
     // where the message is. When the host's copy takes the row's key, React keeps every view, so the text is not drawn
     // again a beat later and the bottom of the row does not move.
     const pending = item.kind === 'pending' ? item.outbox : undefined
-    const message: TranscriptItem = pending
+    const steer = item.kind === 'steer' ? item : undefined
+    const message: TranscriptItem = steer
       ? {
           kind: 'user',
           id: item.id,
-          text: visibleText(pending.text),
-          at: pending.createdAt,
-          attachments: pending.files,
+          text: steer.message.from ? queuedText(steer.message, tr) : visibleText(steer.message.text),
+          at: 0,
+          attachments: steer.message.attachments,
         }
-      : (item as TranscriptItem)
+      : pending
+        ? {
+            kind: 'user',
+            id: item.id,
+            text: visibleText(pending.text),
+            at: pending.createdAt,
+            attachments: pending.files,
+          }
+        : (item as TranscriptItem)
     const date = pending ? (item.id === pendingDate?.id ? pendingDate.date : undefined) : itemMeta.get(item.id)?.date
     const row = (
       <TranscriptListRow
@@ -1054,7 +1082,23 @@ function ChatView({
             : undefined
         }
         userFooter={
-          pending ? (
+          steer ? (
+            <PendingSteerFooter
+              message={steer.message}
+              {...(steer.local || viewOnly || offline
+                ? {}
+                : {
+                    onQueue: () => {
+                      releaseSteer(steers.current, steer.key)
+                      store.deferQueued(chat!.id, steer.message.id)
+                    },
+                    onCancel: () => {
+                      forgetSteer(steers.current, steer.key)
+                      store.removeQueued(chat!.id, steer.message.id)
+                    },
+                  })}
+            />
+          ) : pending ? (
             <OutboxFooter item={pending} computer={computer?.name ?? 'the host'} onEdit={editPending} />
           ) : undefined
         }
@@ -1068,9 +1112,10 @@ function ChatView({
       <SentArrive
         identity={key}
         start={
-          !!pending &&
-          fresh &&
-          (pending.createdAt >= openedAt.current || (arrival === 'rise' && pending.kind === 'chat'))
+          (!!steer?.local && fresh) ||
+          (!!pending &&
+            fresh &&
+            (pending.createdAt >= openedAt.current || (arrival === 'rise' && pending.kind === 'chat')))
         }
       >
         {row}
@@ -1154,7 +1199,7 @@ function ChatView({
         size={11}
         label={null}
       />
-      <T size={font.caption} tone={headerTone} numberOfLines={1}>
+      <T size={font.caption} tone={headerTone} numberOfLines={1} style={{ flexShrink: 1, minWidth: 0 }}>
         {`${tr(headerWaits.text, headerWaits.values)} ·`}
       </T>
     </>
@@ -1165,11 +1210,20 @@ function ChatView({
         size={font.caption}
         tone={headerTone}
         numberOfLines={1}
-        style={headerEmphasis === 'held' ? { opacity: 0.7 } : undefined}
+        style={[{ flexShrink: 1, minWidth: 0 }, headerEmphasis === 'held' ? { opacity: 0.7 } : null]}
       >
         {`${tr(rowStateWord(headerStatus), headerStatus.values)} ·`}
       </T>
     </>
+  ) : null
+  const headerChip = startedChip(startedCounts) ? (
+    <StartedChip
+      counts={startedCounts}
+      onPress={() => {
+        setInfoFocus('threads')
+        setInfoOpen(true)
+      }}
+    />
   ) : null
   const identity = projectIdentity(hostIdentities, chat?.projectId)
   const projectEntry = chat.projectId === STANDALONE ? undefined : shown.projects.find((p) => p.id === chat.projectId)
@@ -1243,10 +1297,15 @@ function ChatView({
           (!item.state || item.state === 'waiting' || item.state === 'sending' || item.state === 'accepted'),
       )
     : []
+  // A steer goes straight to the end of the conversation, where it stays until the agent takes it.
+  const localSteers = queueing
+    .filter((item) => item.mode === 'steer')
+    .map((item) => ({ ...outboxAsQueued(item), id: sentId(item) }))
   const inTranscript = queueing.length ? pending.filter((item) => !queueing.includes(item)) : pending
-  // Until the host reports the new turn its top is drawn here, so the counting row arriving with the host's copy
-  // takes the same place instead of adding a row and moving the chat. It counts from the host's time for the message
-  // once that is here, as the turn's own row will; before, it says only Working, so the count does not jump back. The
+  // Until the host reports the new turn its top is a row of the list (see turnTopRow), so the counting row arriving with
+  // the host's copy takes its key and place instead of adding a row and moving the chat. It counts from the host's time
+  // for the message once that is here, as the turn's own row will; before, it says only Thinking, so the count does not
+  // jump back. The
   // line under it then only says what the agent does, as it will once the turn is in.
   const turnStart: { since?: number } | undefined =
     turnCounts || lastShowsWork
@@ -1259,54 +1318,83 @@ function ChatView({
   // A message on its way is a row of the list, not a footer: the list follows it in like any row,
   // and when the host's copy arrives that row keeps the same key. The list then sees one row whose size it already
   // knows, instead of a bubble removed from the footer and a new row it must measure, which moved the chat up and down.
-  // Every message waiting for the agent, steers included, sits in the tray above the message box until the agent takes
-  // it, then moves into the transcript at its real place in one step: nothing in the conversation moves while it waits.
+  // A paused queue keeps a steer the turn never took, to be sent from the tray.
+  const steersRun = running || !chat.queuePaused
+  const hostSteers = chat.items?.length
+    ? (chat.queue ?? []).filter((message) => inConversation(message, steersRun))
+    : []
+  for (const item of inTranscript) releaseSteer(steers.current, sentId(item))
+  const sent = pageRows.flatMap((row) =>
+    row.kind === 'user'
+      ? [{ ref: row.id, text: row.text, ids: messageIds(row), ...(row.steered ? { steered: true } : {}) }]
+      : [],
+  )
+  const steering = steerRows(steers.current, localSteers, hostSteers, sent, Date.now(), visibleText)
+  // Messages waiting for the turn to end sit in the tray above the message box until the agent takes them.
   const tray = queueRows(
     queueTray.current,
-    (chat.queue ?? []).filter(inQueueTray),
-    pageRows.flatMap((row) =>
-      row.kind === 'user' ? [{ text: row.text, ...(row.steered ? { steered: true } : {}) }] : [],
-    ),
+    (chat.queue ?? []).filter((message) => inQueueTray(message) && !inConversation(message, steersRun)),
+    sent,
     Date.now(),
     visibleText,
   )
-  queueHeld.current = tray.waiting
+  // One switched to Send now has left the tray for the conversation.
+  for (const message of hostSteers) forgetQueued(queueTray.current, message.id)
+  queueHeld.current = tray.waiting || steering.waiting
+  // A message's row is named by its id, the name it was drawn with while on its way, so the host's copy takes that row
+  // over, however often the thread is read again.
+  const named = new Set<string>()
+  for (const row of pageRows) {
+    if (row.kind !== 'user' || !row.messageId || named.has(row.messageId)) continue
+    named.add(row.messageId)
+    aliases.current.set(row.id, `pending:${row.messageId}`)
+  }
   // A row already on screen keeps its key: renaming it would lose its measured height and move the text.
   const drawn = new Set(shownKeys.current)
   const taken = (id: string) => aliases.current.has(id) || drawn.has(id)
+  // The message a steer became keeps the key the steer was drawn with.
+  for (const [row, key] of steers.current.delivered) if (!taken(row)) aliases.current.set(row, `pending:${key}`)
+  // An older host names no message, so there the words tell which row a message on its way became.
   const handover = handOver(
-    handedOver.current.filter((sent) => !pending.some((item) => item.id === sent.id)),
+    handedOver.current.filter(
+      // A steer's message is matched by the tracker above; matched here again it could name a second row the same.
+      (sent) => !pending.some((item) => sentId(item) === sent.id) && !steers.current.done.has(sent.id),
+    ),
     (chat.queue ?? []).map((message) => visibleText(message.text)),
-    pageRows,
+    pageRows.filter((row) => row.kind !== 'user' || !row.messageId),
     taken,
   )
   for (const [row, sent] of handover.arrived) aliases.current.set(row, `pending:${sent}`)
-  handedOver.current = [...handover.waiting, ...pending.map((item) => ({ id: item.id, text: visibleText(item.text) }))]
-  // A finished turn folds its steps into one summary row in their place. That row takes the key of the first step
-  // it replaces, so the list knows its size at once (both are one collapsed line) instead of laying out an unmeasured
-  // row at an estimate and moving the end when it is measured.
-  const keysNow = new Set(pageRows.map(rowKey))
-  pageRows.forEach((row, index) => {
-    if (row.kind !== 'summary' || aliases.current.has(row.id)) return
-    const before = index > 0 ? rowKey(pageRows[index - 1]!) : null
-    const at = before === null ? 0 : shownKeys.current.indexOf(before) + 1
-    const replaced = at > 0 || before === null ? shownKeys.current[at] : undefined
-    if (replaced && !keysNow.has(replaced) && !replaced.startsWith('pending:')) aliases.current.set(row.id, replaced)
-  })
+  handedOver.current = [
+    ...handover.waiting,
+    ...pending.map((item) => ({ id: sentId(item), text: visibleText(item.text) })),
+  ]
+  for (const [row, key] of summaryAliases(pageRows, shownKeys.current, rowKey, (id) => aliases.current.has(id)))
+    aliases.current.set(row, key)
   // A new thread whose first message waits on another thread in the same checkout still reads as started.
   const opening = pageRows.some((row) => row.kind === 'user')
     ? []
     : (chat.queue ?? []).filter((message) => message.mode !== 'steer')
+  const onTheWay: ListRow[] = [
+    ...opening.map((message) => ({ kind: 'opening' as const, id: `pending:${message.id}`, message })),
+    ...inTranscript.map((outbox) => ({ kind: 'pending' as const, id: `pending:${sentId(outbox)}`, outbox })),
+  ]
+  const lastSent = [...pageRows, ...onTheWay].findLast((row) => SENT_ROW_KINDS.has(row.kind))
+  // Waiting steers come last: the agent takes them after its current step, and what it does until then goes above.
+  const tail: ListRow[] = [
+    ...onTheWay,
+    ...(turnStart && lastSent ? [turnTopRow(rowKey(lastSent), tr('Thinking'), turnStart.since)] : []),
+    ...steering.rows.map((row) => ({
+      kind: 'steer' as const,
+      id: `pending:${row.key}`,
+      key: row.key,
+      message: row.item,
+      local: row.local,
+    })),
+  ]
   // The rows on their way are built anew on every render; the same list while none of them changed keeps the list from
   // taking each store update (another thread streaming) as new data and drawing those rows again.
-  const listRows: ListRow[] =
-    inTranscript.length || opening.length
-      ? shareRows(shownRows.current, [
-          ...pageRows,
-          ...opening.map((message) => ({ kind: 'opening' as const, id: `opening:${message.id}`, message })),
-          ...inTranscript.map((outbox) => ({ kind: 'pending' as const, id: `pending:${outbox.id}`, outbox })),
-        ])
-      : pageRows
+  const listRows: ListRow[] = tail.length ? shareRows(shownRows.current, [...pageRows, ...tail]) : pageRows
   shownRows.current = listRows
   sentRows.current = listRows.filter((row) => SENT_ROW_KINDS.has(row.kind)).length
   // An approval comes up as its own sheet, the same one Needs you and a notification open; a question opens in the
@@ -1324,7 +1412,7 @@ function ChatView({
   const pendingDate =
     firstPending && needsChatDate(firstPending.createdAt, lastUserAt?.kind === 'user' ? lastUserAt.at : undefined)
       ? {
-          id: `pending:${firstPending.id}`,
+          id: `pending:${sentId(firstPending)}`,
           date: formatChatDate(firstPending.createdAt, Date.now(), shown.language),
         }
       : undefined
@@ -1352,11 +1440,21 @@ function ChatView({
       setRefresh((n) => n + 1)
     }
   }
-  // As on the desktop: the host writes a hand-off of this conversation, and a new thread on the same checkout starts
-  // with it as its first message, on this thread's settings. It opens at once; the host starts its agent.
+  // As on the desktop: the host writes a hand-off of this conversation, and a new one starts with it as its first
+  // message, on this one's settings: a chat goes on in a new chat, a thread in a new thread on the same checkout.
   const continueInNewThread = () =>
     act(async () => {
       const host = chat.computerId
+      if (isConversation(chat)) {
+        const prompt = await store.invoke(host, 'agent.continuationPrompt', chat.sessionId!)
+        const { taskId } = await store.invoke(host, 'chats.start')
+        const title = `Continue: ${chat.title}`.slice(0, 60)
+        await store.invoke(host, 'tasks.rename', taskId, title)
+        await store.invoke(host, 'agent.start', taskId, prompt, chat.settings ?? undefined, [], [])
+        await store.refresh(host, true)
+        router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(host, taskId) } })
+        return tr('Continued in {0}', { 0: title })
+      }
       const projectId =
         chat.projectId === STANDALONE ? STANDALONE : chat.projectId.slice(chat.projectId.indexOf(':') + 1)
       const prompt = await store.invoke(host, 'agent.continuationPrompt', chat.sessionId!)
@@ -1401,7 +1499,7 @@ function ChatView({
         chat.sessionId,
         {
           projectId,
-          title: followUpLabel({ note: text }),
+          title: firstSentenceTitle(text),
           prompt: `The person picked this reply in their chat with Ramu and started this thread to work on it:\n\n${text}`,
         },
         chat.settings,
@@ -1539,6 +1637,14 @@ function ChatView({
       group: 'workspace' as const,
       onPress: () => store.setDraft(TOOL_CALLS_KEY, toolCalls === 'shown' ? TOOL_CALLS_HIDDEN : ''),
     },
+    // Ramu's messages to the agent are written for it; the ones whose news shows elsewhere stay out unless asked.
+    {
+      icon: ramuMessages ? EyeOff : Eye,
+      label: tr(ramuMessages ? 'Hide Ramu’s messages' : 'Show Ramu’s messages'),
+      symbol: ramuMessages ? ('eye.slash' as const) : ('eye' as const),
+      group: 'workspace' as const,
+      onPress: () => store.setDraft(RAMU_MESSAGES_KEY, ramuMessages ? '' : RAMU_MESSAGES_SHOWN),
+    },
     {
       icon: Folder,
       label: say_('Browse files'),
@@ -1562,13 +1668,15 @@ function ChatView({
       ? [
           {
             icon: MessageSquarePlus,
-            label: tr('Continue in new thread'),
+            label: isConversation(chat) ? tr('Continue in new chat') : tr('Continue in new thread'),
             symbol: 'plus.bubble' as const,
             group: 'continue' as const,
             onPress: () =>
               Alert.alert(
-                tr('Continue in a new thread?'),
-                tr('Start a new thread in this checkout using the current conversation as context.'),
+                isConversation(chat) ? tr('Continue in a new chat?') : tr('Continue in a new thread?'),
+                isConversation(chat)
+                  ? tr('Start a new chat with a summary of this one, so you can carry on with a fresh conversation.')
+                  : tr('Start a new thread in this checkout using the current conversation as context.'),
                 [
                   { text: tr('Cancel'), style: 'cancel' },
                   { text: tr('Continue'), onPress: () => void continueInNewThread() },
@@ -1733,16 +1841,27 @@ function ChatView({
                   accessibilityLabel={`${hostName} · ${hostStatus}`}
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}
                 >
-                  {headerGlyph}
-                  <Monitor size={11} color={c.text2} />
-                  <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+                  {/* A chat running threads shows one chip for them, never a sentence that crowds the title. */}
+                  {headerChip ?? headerGlyph}
+                  {/* The host's dot belongs to its icon, so a long line never pushes it into the actions. */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 }}>
+                    <Monitor size={11} color={c.text2} />
+                    <ConnectionDot status={computer?.status ?? 'offline'} size={5} />
+                  </View>
+                  <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1, minWidth: 0 }}>
                     {hostName}
                   </T>
-                  <ConnectionDot status={computer?.status ?? 'offline'} size={5} />
                 </View>
               )
             }
-            onTitlePress={chat.pending ? undefined : () => setInfoOpen(true)}
+            onTitlePress={
+              chat.pending
+                ? undefined
+                : () => {
+                    setInfoFocus(undefined)
+                    setInfoOpen(true)
+                  }
+            }
             right={
               !chat.pending ? (
                 <>
@@ -1768,7 +1887,7 @@ function ChatView({
                     />
                   )}
                   <HeaderMenu
-                    label={tr('Thread actions')}
+                    label={isConversation(chat) ? tr('Chat actions') : tr('Thread actions')}
                     onPress={() => setActions('menu')}
                     actions={[
                       // The same groups as the sheet: workspace tools, usage, then the thread itself, with Delete last.
@@ -1808,8 +1927,7 @@ function ChatView({
             hosts={[chat.computerId]}
             open={usageOpen}
             onClose={() => setUsageOpen(false)}
-            provider={chat.provider}
-            accountId={chat.settings?.accountId}
+            chosen={{ provider: chat.provider, accountId: chat.settings?.accountId }}
             context={
               <View style={{ padding: space.m }}>
                 <ContextMeter computerId={chat.computerId} sessionId={chat.sessionId} />
@@ -2033,7 +2151,7 @@ function ChatView({
                       // A tool or thought that becomes a group keeps its key; one type for all three keeps it in its place instead of
                       // moving it to another recycled container, which flashed the row as the group formed.
                       getItemType={(item) =>
-                        item.kind === 'pending'
+                        item.kind === 'pending' || item.kind === 'steer'
                           ? 'user'
                           : item.kind === 'tool' || item.kind === 'tools' || item.kind === 'thinking'
                             ? 'work'
@@ -2092,12 +2210,6 @@ function ChatView({
                         // its own. Quiet, it keeps its height, so the chat does not move as the agent turns from a step to
                         // a reply and back.
                         <View style={{ gap: space.m, paddingTop: space.m, zIndex: 2 }}>
-                          {turnStart ? (
-                            // Where the list's separator puts the turn's own top, which is 2 points taller than this gap.
-                            <View style={{ marginTop: 2 }}>
-                              <TurnStarting since={turnStart.since} computerId={chat.computerId} />
-                            </View>
-                          ) : null}
                           {lastShowsWork ? (
                             <View style={{ height: WORKING_LINE_HEIGHT }} />
                           ) : (
@@ -2123,7 +2235,13 @@ function ChatView({
                   </View>
                 ) : null}
                 {/* Covers the transcript while it settles at its end, then fades away; the composer stays above it. */}
-                <OpeningCover visible={!revealed} color={c.window} top={0} bottom={composerHeight} />
+                <OpeningCover
+                  visible={!revealed}
+                  loading={loadState === 'loading'}
+                  color={c.window}
+                  top={0}
+                  bottom={composerHeight}
+                />
                 {/* Beside the thread list the header is part of the page, and a fade from the top would wash it out. */}
                 {ios || inPane ? null : <TopFade belowBar visible={scrolled} color={c.page} />}
                 {finding ? (
@@ -2156,7 +2274,8 @@ function ChatView({
                       >
                         <Archive size={18} color={c.text2} />
                         <T tone="text2" style={{ flex: 1 }} accessibilityRole="text">
-                          {archivedBy ?? tr('This thread is archived.')}
+                          {archivedBy ??
+                            (isConversation(chat) ? tr('This chat is archived.') : tr('This thread is archived.'))}
                         </T>
                         <Button
                           kind="secondary"
@@ -2369,7 +2488,7 @@ function ChatView({
                         onStop={() => store.stop(chat.id)}
                         // The goal is pinned under the header instead of sitting in the message box's tray.
                         goal={null}
-                        queue={[...tray.rows, ...queueing.map(outboxAsQueued)]}
+                        queue={[...tray.rows, ...queueing.filter((item) => item.mode !== 'steer').map(outboxAsQueued)]}
                         queuePaused={chat.queuePaused}
                         onResumeQueue={
                           chat.sessionId
@@ -2636,6 +2755,7 @@ function ChatView({
             <ThreadInfoSheet
               chat={chat}
               open={infoOpen}
+              focus={infoFocus}
               onClose={() => setInfoOpen(false)}
               host={{ name: hostName, status: hostStatus }}
               project={project}
@@ -2678,14 +2798,17 @@ function ChatView({
   )
 }
 
-/** A plain surface with the thread's shape over a thread that is still settling, faded out once it is ready. */
+/** A plain surface with the Ramu loading mark while a cold thread loads, faded out in place once ready. */
 function OpeningCover({
   visible,
+  loading,
   color,
   top,
   bottom,
 }: {
   visible: boolean
+  /** True only while the thread has no cached items and its first read is still in flight. */
+  loading: boolean
   color: string
   /** Where the floating header ends and the composer begins, from the window's top and bottom edges. */
   top: number
@@ -2698,13 +2821,14 @@ function OpeningCover({
   const reduced = useReducedMotion()
   const opacity = useSharedValue(visible ? 1 : 0)
   const [mounted, setMounted] = useState(visible)
-  // Most threads land within a few frames; the shape appears only for one that takes longer, so opening never flashes it.
+  // Cached threads never show the mark; cold threads wait briefly so a fast load does not flash, then keep the mark
+  // until the cover fades out so it swaps into the transcript without a gap.
   const [slow, setSlow] = useState(false)
   useEffect(() => {
-    if (!visible) return
-    const timer = setTimeout(() => setSlow(true), 400)
+    if (!visible || !loading) return
+    const timer = setTimeout(() => setSlow(true), 150)
     return () => clearTimeout(timer)
-  }, [visible])
+  }, [visible, loading])
   const hide = () => {
     setMounted(false)
     setSlow(false)

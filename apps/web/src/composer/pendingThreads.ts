@@ -1,6 +1,7 @@
 // New threads started while their host is unreachable wait here, on this computer, under an id made here. Once the
 // host is back each is created there and its first message sent; the id doubles as the creation request id, so a
 // retry after a lost reply never makes a second thread.
+import { sendOnce } from '@ramu/shared/chat/messageIds'
 import { useSyncExternalStore } from 'react'
 import type { AgentSettings, FileContext } from '@ramu/shared/types'
 import { NO_PROJECT } from '@ramu/shared/types'
@@ -149,7 +150,10 @@ export async function deliverPendingThread(
     if (bindings.some((binding) => binding.setupState !== 'ready'))
       throw new Error('The worktree could not be set up. Open the thread to retry its setup.')
   }
-  const session = (await invoke('agent.start', task.id, item.prompt, item.settings, [], item.context)) as {
+  const session = (await sendOnce(
+    () => invoke('agent.startOnce', task.id, item.id, item.prompt, item.settings, [], item.context),
+    () => invoke('agent.start', task.id, item.prompt, item.settings, [], item.context),
+  )) as {
     id: string
   }
   return { taskId: task.id, sessionId: session.id }

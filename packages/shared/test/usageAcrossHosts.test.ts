@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  chosenFirst,
   hostLine,
   loginRows,
   loginsAcrossHosts,
@@ -169,4 +170,42 @@ it('lists every host of a login while there are few, and otherwise the current h
   expect(hostLine(many, 'c')).toEqual({ shown: [place('c')], hidden: [place('b', true), place('d', true), place('a')] })
   // Without a current host, a host that uses the login leads.
   expect(hostLine(many).shown).toEqual([place('b', true)])
+})
+
+it('lists every plan with the chosen one first and marked, its provider leading', () => {
+  const row = (accountId: string, inUse = false) => ({
+    inUse,
+    email: accountId === 'work' ? 'Me@Work.com' : null,
+    places: [{ hostId: 'a', accountId }],
+  })
+  const sections = [
+    { provider: 'claude-code' as const, rows: [row('main', true), row('work')] },
+    { provider: 'codex' as const, rows: [row('default', true)] },
+  ]
+  const read = (chosen: Parameters<typeof chosenFirst>[1]) =>
+    chosenFirst(sections, chosen).map((section) => [
+      section.provider,
+      section.chosen,
+      section.rows.map((entry) => `${entry.places[0]!.accountId}${entry.chosen ? '*' : ''}`),
+    ])
+  // A chosen login leads its provider, and its provider leads the list; nothing is left out.
+  expect(read({ provider: 'codex' })).toEqual([
+    ['codex', true, ['default*']],
+    ['claude-code', false, ['main', 'work']],
+  ])
+  expect(read({ provider: 'claude-code', accountId: 'work' })).toEqual([
+    ['claude-code', true, ['work*', 'main']],
+    ['codex', false, ['default']],
+  ])
+  // Usage names a login across hosts by its email.
+  expect(read({ provider: 'claude-code', accountId: '@me@work.com' })[0]![2]).toEqual(['work*', 'main'])
+  // Without an account, the provider's login in use stands for it; the provider as a whole marks no login.
+  expect(read({ provider: 'claude-code' })[0]).toEqual(['claude-code', true, ['main*', 'work']])
+  expect(read({ provider: 'claude-code', accountId: null })[0]).toEqual(['claude-code', true, ['main', 'work']])
+  // Nothing chosen, or a plan no longer listed: every plan in its own order, none marked.
+  expect(read(null)).toEqual([
+    ['claude-code', false, ['main', 'work']],
+    ['codex', false, ['default']],
+  ])
+  expect(read({ provider: 'cursor' })).toEqual(read(null))
 })

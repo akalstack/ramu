@@ -37,3 +37,20 @@ export function motionMs(ms: number, reduced: boolean): number {
   'worklet'
   return reduced ? 0 : ms
 }
+
+/**
+ * Where a looping pulse of `periodMs` stands at `nowMs`, 0 to 1, read off the clock as the desktop's `WorkingText` does:
+ * a pulse that stops (its last label left) and starts again (the next tool's label) carries on where the clock is,
+ * rather than restarting from dark at every new label.
+ */
+export function pulsePhase(nowMs: number, periodMs: number): number {
+  'worklet'
+  if (periodMs <= 0) return 0
+  return (((nowMs % periodMs) + periodMs) % periodMs) / periodMs
+}
+
+/** A pulse's brightness at `phase`: 0 at the start, 1 halfway, eased in and out like the desktop's `ease-in-out`. */
+export function pulseLevel(phase: number): number {
+  'worklet'
+  return 0.5 - 0.5 * Math.cos(2 * Math.PI * phase)
+}

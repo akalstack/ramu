@@ -36,19 +36,14 @@ import { t as translate, useLanguage } from '../i18n'
 import { Button } from '@/components/desktop-button'
 import { reportedStop } from '@ramu/shared/chat/turnResult'
 import { TranscriptList } from './agent/components/TranscriptList'
-import { SENT_ROW, savedAnchor, turnRowKey, type TranscriptRow } from './agent/lib/transcriptRows'
+import { sendOnce } from '@ramu/shared/chat/messageIds'
+import { SENT_ROW, savedAnchor, sentRowKey, turnRowKey, type TranscriptRow } from './agent/lib/transcriptRows'
 import { useSentRows } from './agent/hooks/useSentRows'
 import type { FileContext } from '@ramu/shared/types'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useHandler, useSameFields } from '../lib/steadyProps'
 import type { Attachment, AgentEvent } from '@ramu/shared/types'
-import {
-  agentActivityLabel,
-  currentStep,
-  isTurnThinking,
-  turnCalls,
-  turnStartedAt,
-} from '@ramu/shared/chat/agentActivity'
+import { agentActivityLabel, isTurnThinking, turnCalls, turnStartedAt } from '@ramu/shared/chat/agentActivity'
 import { turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { GoalLimitNote } from '../chat/GoalBar'
 import { useReviewChanges, useReviewShortcut } from './agent/reviewChanges'
@@ -141,10 +136,11 @@ import {
 import type { AgentViewDesc, MessageEdit, TranscriptContext } from './agent/types'
 import { AgentHeader } from './agent/components/AgentHeader'
 import { ContinueChatDialog } from './agent/components/ContinueChatDialog'
+import { NEW_CHAT } from '../workspace/workspaceModel'
 import { notify } from '@/components/app-toaster'
 import { MergeBackDialog } from './agent/components/MergeBackDialog'
 import { StartThreadDialog } from './agent/components/StartThreadDialog'
-import { followUpLabel } from '@ramu/shared/chat/followUps'
+import { firstSentenceTitle } from '@ramu/shared/chat/followUps'
 import { isConversation } from '@ramu/shared/chat/conversations'
 
 import { PendingQuestionsBar } from './agent/components/PendingQuestionsBar'
@@ -154,6 +150,9 @@ import { TranscriptTurn, TurnDate } from './agent/components/TranscriptTurn'
 import { OpeningTurn } from './agent/components/StartingThread'
 import { useQueueHandover } from './agent/hooks/useQueueHandover'
 import { inQueueTray } from '@ramu/shared/chat/queueHandover'
+import { inConversation } from '@ramu/shared/chat/steerRows'
+import { usePendingSteers } from './agent/hooks/usePendingSteers'
+import { PendingSteer } from './agent/components/PendingSteer'
 import { COMPOSER_DOCK_CLASS } from './agent/styles'
 import type { StartingThread } from '../workspace/startingThreads'
 import { isLiveToolGroup } from './agent/lib/toolThinking'
@@ -178,6 +177,7 @@ import { PendingSubmission } from './agent/components/PendingSubmission'
 import { sendThenNext, useNextWaiting } from '../needs-you/NextWaiting'
 import {
   placeSubmissions,
+  sentId,
   submissionEchoes,
   type PendingSubmission as Submission,
   type SubmissionPayload,
@@ -335,7 +335,7 @@ export const AgentView = memo(function AgentView({
   const root = useRef<HTMLDivElement>(null)
   const savedPosition = savedChat(view.sessionId, host.id)
   const chatKey = `${host.id}:${view.sessionId}`
-  const sentRows = useSentRows(chatKey, echoes, eventSequences)
+  const sentRows = useSentRows(chatKey, submissions, echoes, eventSequences)
   const { scroller, attach, stick, anchor } = useTranscriptScroll({ root, chat: chatKey, saved: savedPosition })
   const scrollToEnd = useRef<(() => void) | null>(null)
   const { reach, everything: reaching, pinned } = useTranscriptReach(scroller)
@@ -505,6 +505,16 @@ export const AgentView = memo(function AgentView({
         setQueueActions(({ [messageId]: _done, ...rest }) => rest)
       }
     })
+  const queueSteer = (key: string, messageId: string) =>
+    void act(async () => {
+      pendingSteers.release(key)
+      setQueueActions((current) => ({ ...current, [messageId]: 'queue' }))
+      try {
+        await invoke('agent.deferQueued', view.sessionId, messageId)
+      } finally {
+        setQueueActions(({ [messageId]: _done, ...rest }) => rest)
+      }
+    })
   const [stopping, setStopping] = useState<{ command: BackgroundCommand; force: boolean } | null>(null)
   const runStopTask = (task: AgentTask) => void act(() => invoke('agent.stopTask', view.sessionId, task.agentId))
   // Background commands are processes, so ending one is confirmed; sub-agents stop at once.
@@ -566,14 +576,6 @@ export const AgentView = memo(function AgentView({
       ? openingShown.status
       : activityLabel && translate(activityLabel)
   const turns = model.turns
-  // Every message waiting for the agent, Send now or Send when done, sits in the tray above the message box until the
-  // agent takes it; it then moves into the transcript at its real place in one step, so nothing in the conversation
-  // moves while it waits.
-  const queueTray = useQueueHandover(hostQueue.filter(inQueueTray), sourceEvents)
-  // Read only while a steer waits, so a turn with none skips the walk back over its calls on every update.
-  const steerStep = queueTray.rows.some((message) => message.mode === 'steer')
-    ? currentStep(session?.state, events)
-    : null
   // The answer is in and nothing was sent since: the host reports the thread idle a moment later, and a status line
   // drawn for that moment flashed under the answer. It shows only when the thread really stays busy (work picked up
   // again, sub-agents still running).
@@ -706,12 +708,57 @@ export const AgentView = memo(function AgentView({
   const reconnectShown =
     useDelayedStatus(view.sessionId, hostConnecting && turns.length > 0 ? 'reconnecting' : null) !== null
   const pending = useOutbox(view.sessionId, host.id)
-  // A message sent behind a running turn, to send now or when done, goes straight to the tray it will wait in, instead
-  // of showing in the transcript and jumping when the host's copy arrives.
-  const { tray: queueing, transcript: transcriptSubmissions } = placeSubmissions(shownSubmissions, busyAgent)
+  // A message sent behind a running turn goes straight where it will wait, a steer to the end of the conversation and a
+  // queued one to the tray, instead of showing as the next turn and jumping when the host's copy arrives.
+  const {
+    tray: queueing,
+    steers: steering,
+    transcript: transcriptSubmissions,
+  } = placeSubmissions(shownSubmissions, busyAgent)
+  // A paused queue keeps a steer the turn never took, to be sent from the tray.
+  const steersRun = busyAgent || !queuePaused
+  const hostSteers = hostQueue.filter((message) => inConversation(message, steersRun))
+  const pendingSteers = usePendingSteers({
+    local: steering.map((item) => ({
+      id: sentId(item),
+      text: item.payload.outgoing,
+      attachments: item.attachments,
+      mode: 'steer' as const,
+    })),
+    elsewhere: transcriptSubmissions.map(sentId),
+    host: hydrating ? [] : hostSteers,
+    events: sourceEvents,
+    sequences: eventSequences,
+  })
+  // Messages waiting for the turn to end sit in the tray above the message box until the agent takes them; each then
+  // moves into the transcript in one step.
+  const queueTray = useQueueHandover(
+    hostQueue.filter((message) => inQueueTray(message) && !inConversation(message, steersRun)),
+    sourceEvents,
+  )
+  // One switched to Send now has left the tray for the conversation.
+  for (const message of hostSteers) queueTray.forget(message.id)
+  const steerRows = pendingSteers.rows.map((row) => ({
+    key: row.key,
+    node: (
+      <PendingSteer
+        message={row.item}
+        rise={row.mine}
+        {...(viewOnly || row.local
+          ? {}
+          : {
+              onQueue: () => queueSteer(row.key, row.item.id),
+              onCancel: () => {
+                pendingSteers.forget(row.key)
+                void act(() => invoke('agent.removeQueued', view.sessionId, row.item.id))
+              },
+            })}
+      />
+    ),
+  }))
   const trayPending: OutboxItem[] = [
     ...queueing.map((item) => ({
-      id: item.id,
+      id: sentId(item),
       sessionId: view.sessionId,
       text: item.text,
       attachments: item.attachments,
@@ -720,7 +767,8 @@ export const AgentView = memo(function AgentView({
       state: 'sending' as const,
     })),
     ...pending,
-  ]
+    // Once the host lists one it queued, its own row stands for it.
+  ].filter((item) => !queueTray.rows.some((message) => message.id === (('key' in item && item.key) || item.id)))
   const supportsSteering = !!session
   const action = supportsSteering ? preferences.busyMessageAction : 'queue'
   const opposite = action === 'queue' ? 'steer' : 'queue'
@@ -757,7 +805,7 @@ export const AgentView = memo(function AgentView({
         session.id,
         {
           projectId,
-          title: followUpLabel({ note: startFrom.text }),
+          title: firstSentenceTitle(startFrom.text),
           prompt: `The person picked this reply in their chat with Ramu and started this thread to work on it:\n\n${startFrom.text}`,
         },
         session.settings,
@@ -827,9 +875,9 @@ export const AgentView = memo(function AgentView({
       focusComposer(root.current, Number.MAX_SAFE_INTEGER)
     })
   }
-  /** Opens New chat in this chat's project with `text` already in the box. Nothing is sent. */
+  /** Opens a new chat, or a new thread in this thread's project, with `text` already in the box. Nothing is sent. */
   const draftIntoNewChat = (text: string) => {
-    const project = ws.task(session?.taskId ?? '')?.projectId ?? NO_PROJECT
+    const project = inChat ? NEW_CHAT : (ws.task(session?.taskId ?? '')?.projectId ?? NO_PROJECT)
     saveDraft(draftKey.newChat(project), text, draftStore(host.id))
     ws.newTask(project)
   }
@@ -1106,35 +1154,47 @@ export const AgentView = memo(function AgentView({
         return finish({ state: 'failed', error: translate('The message before it was not sent.') })
       const payload: SubmissionPayload = item.payload
       const files = item.attachments.map((file) => file.id)
-      // An edit sends new words, so they go under a new key.
-      const key = item.key ?? id
+      // An edit sends new words, so they go under a new id, which also keys the operation.
+      const key = sentId(item)
       try {
         await applySettingsRef.current()
         // Each step has its own operation key: a host that took it before the reply was lost answers Retry with that
         // first result instead of taking it again.
         if (payload.reviews.length) {
           // Review comments go out with this message, as one request to the agent.
-          for (const [at, send] of commentSends(payload.reviews, payload.outgoing, files, payload.context).entries())
-            await bridge.invokeOnce(
-              `${key}-review-${at}`,
-              host.id,
-              'reviews.sendComments',
-              send.reviewId,
-              send.ids,
-              send.note,
-              send.attachments,
-              send.context,
-            )
+          for (const [at, send] of commentSends(payload.reviews, payload.outgoing, files, payload.context).entries()) {
+            const args = [send.reviewId, send.ids, send.note, send.attachments, send.context] as const
+            const older = () => bridge.invokeOnce(`${key}-review-${at}`, host.id, 'reviews.sendComments', ...args)
+            // The first of them is the message shown here, so it takes its id.
+            await (at
+              ? older()
+              : sendOnce(() => bridge.invokeOnce(key, host.id, 'reviews.sendCommentsOnce', key, ...args), older))
+          }
         } else
-          await bridge.invokeOnce(
-            key,
-            host.id,
-            'agent.submit',
-            view.sessionId,
-            payload.outgoing,
-            payload.mode,
-            files,
-            payload.context,
+          await sendOnce<unknown>(
+            () =>
+              bridge.invokeOnce(
+                key,
+                host.id,
+                'agent.submitOnce',
+                view.sessionId,
+                key,
+                payload.outgoing,
+                payload.mode,
+                files,
+                payload.context,
+              ),
+            () =>
+              bridge.invokeOnce(
+                `${key}-older`,
+                host.id,
+                'agent.submit',
+                view.sessionId,
+                payload.outgoing,
+                payload.mode,
+                files,
+                payload.context,
+              ),
           )
         return finish({ state: 'sent', error: undefined })
       } catch (error) {
@@ -1219,6 +1279,7 @@ export const AgentView = memo(function AgentView({
     sessionId: view.sessionId,
     cwd: session?.cwd ?? '',
     taskId: session?.taskId,
+    steerKeys: pendingSteers.keys,
     blocks,
     results,
     outcomes,
@@ -1265,12 +1326,20 @@ export const AgentView = memo(function AgentView({
   useTurnFolds(chatKey, turns, transcript, eventSequences)
 
   // Each row draws itself when the list puts it on the page; the list keeps only the rows near the view there.
+  const namedTurns = new Set<string>()
+  const turnKeys = pageTurns.map((turn) => {
+    const name = turnRowKey(turn, eventSequences)
+    const key = sentRows.get(name) ?? name
+    const unique = namedTurns.has(key) ? `${key}:${turn.key}` : key
+    namedTurns.add(unique)
+    return unique
+  })
   const transcriptRows: TranscriptRow[] = [
     // The first message, until the host's copy is read: the agent's rows that arrive live before that read came after it.
     ...(openingShown
       ? [
           {
-            key: 'opening:',
+            key: openingShown.messageId ? sentRowKey(openingShown.messageId) : 'opening:',
             render: () => (
               <OpeningTurn
                 text={openingShown.text}
@@ -1283,7 +1352,7 @@ export const AgentView = memo(function AgentView({
         ]
       : []),
     ...pageTurns.map((turn, ti) => ({
-      key: sentRows.get(turnRowKey(turn, eventSequences)) ?? turnRowKey(turn, eventSequences),
+      key: turnKeys[ti]!,
       render: () => (
         <TranscriptTurn
           turn={turn}
@@ -1294,6 +1363,7 @@ export const AgentView = memo(function AgentView({
           dateNow={dateNow}
           reviews={turnReviews.get(turn.key)}
           completedGoals={completedGoals.get(turn.key)}
+          steers={ti === pageTurns.length - 1 && steerRows.length ? steerRows : undefined}
           ctx={transcript}
         />
       ),
@@ -1345,7 +1415,7 @@ export const AgentView = memo(function AgentView({
       // pushing it down.
       const date = index === 0 ? nextTurnDate(turns, item.sentAt) : undefined
       return {
-        key: `${SENT_ROW}${item.id}`,
+        key: sentRowKey(sentId(item)),
         render: () => (
           <div className="turn flex flex-col gap-3.5 min-w-0">
             {date !== undefined && <TurnDate at={date} now={dateNow} />}
@@ -1362,6 +1432,13 @@ export const AgentView = memo(function AgentView({
         ),
       }
     }),
+    // With no turn drawn to end, a waiting steer has a row of its own.
+    ...(pageTurns.length
+      ? []
+      : steerRows.map((row) => ({
+          key: `${SENT_ROW}${row.key}`,
+          render: () => <div className="turn flex flex-col gap-3.5 min-w-0">{row.node}</div>,
+        }))),
     ...(deliverFooter && thread
       ? [
           {
@@ -1570,6 +1647,7 @@ export const AgentView = memo(function AgentView({
                 {confirmContinue && (
                   <ContinueChatDialog
                     busy={continuing}
+                    chat={inChat}
                     canUseWorktree={canUseWorktree}
                     onCancel={() => setConfirmContinue(false)}
                     onConfirm={(worktree) => void continueInNewChat(worktree)}
@@ -1680,6 +1758,7 @@ export const AgentView = memo(function AgentView({
                       <SelectionActions
                         scroller={scroller}
                         readOnly={viewOnly}
+                        chat={inChat}
                         onQuote={quoteIntoDraft}
                         onQuoteNew={quoteIntoNewChat}
                         onAside={(quote, from) => setOpenAside({ quote, from })}
@@ -1707,7 +1786,7 @@ export const AgentView = memo(function AgentView({
                       <div className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-center gap-2 px-4 text-control text-muted-foreground">
                         <CheckCircle2 size={14} className="flex-none text-muted-foreground" />
                         <span className="min-w-0 flex-1 truncate">
-                          {translate('This thread is done.')}{' '}
+                          {inChat ? translate('This chat is done.') : translate('This thread is done.')}{' '}
                           <span className="text-muted-foreground">{timeAgo(threadDoneAt)}</span>
                           {queued.length > 0 && (
                             <>
@@ -1827,7 +1906,6 @@ export const AgentView = memo(function AgentView({
                             <QueuedMessages
                               sessionId={view.sessionId}
                               queued={queueTray.rows}
-                              step={steerStep}
                               leaving={queueTray.leaving}
                               onRemoved={queueTray.forget}
                               readOnly={viewOnly}
@@ -2045,6 +2123,7 @@ export const AgentView = memo(function AgentView({
                     asides={asides}
                     readOnly={viewOnly}
                     open={openAside}
+                    chat={inChat}
                     taskId={session?.taskId}
                     settings={pendingSettings ?? session?.settings}
                     onClose={() => setOpenAside(null)}

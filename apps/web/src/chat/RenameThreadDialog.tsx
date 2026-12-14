@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { byNoun, threadNoun } from '@ramu/shared/chat/threadNoun'
 import { titleSourceNote } from '@ramu/shared/chat/threadStatus'
 import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
@@ -19,7 +20,7 @@ export function RenameThreadDialog({
   onSuggest,
   onClose,
 }: {
-  task: Pick<Task, 'title' | 'titleSource' | 'titleGenerationState'>
+  task: Pick<Task, 'title' | 'titleSource' | 'titleGenerationState' | 'projectId' | 'channel'>
   online: boolean
   onSave: (title: string) => Promise<unknown>
   /** Absent where this window's model settings do not reach the thread's host. */
@@ -38,6 +39,7 @@ export function RenameThreadDialog({
     }
   }, [])
   const trimmed = title.trim()
+  const noun = threadNoun(task)
   const pending = suggesting || task.titleGenerationState === 'pending'
   const save = () => {
     if (!online || !trimmed || pending) return
@@ -74,14 +76,14 @@ export function RenameThreadDialog({
             disabled={!online || pending}
             onClick={() => void suggest()}
           >
-            <Sparkles size={14} /> {pending ? t('Naming thread') : t('Suggest a name')}
+            <Sparkles size={14} /> {pending ? byNoun(noun, t('Naming chat'), t('Naming thread')) : t('Suggest a name')}
           </Button>
         )
       }
     >
       <Input
         autoFocus
-        aria-label={t('Thread title')}
+        aria-label={byNoun(noun, t('Chat title'), t('Thread title'))}
         value={title}
         maxLength={200}
         disabled={pending}
@@ -95,7 +97,11 @@ export function RenameThreadDialog({
         }}
       />
       {note && <p className="text-caption text-muted-foreground">{t(note)}</p>}
-      {!online && <p role="status">{t('Connect to this host to rename the thread.')}</p>}
+      {!online && (
+        <p role="status">
+          {byNoun(noun, t('Connect to this host to rename the chat.'), t('Connect to this host to rename the thread.'))}
+        </p>
+      )}
     </Dialog>
   )
 }

@@ -89,7 +89,6 @@ import type {
   AgentSettings,
   ModelPreferences,
   ProviderCatalog,
-  ModelNotice,
   AgentScope,
   ProjectAction,
   ProjectActionSettings,
@@ -1018,6 +1017,15 @@ export interface RamuMethods extends ArtifactMethods {
     attachmentIds?: string[],
     context?: FileContext[],
   ): ChangeReview
+  /** `reviews.sendComments` under the sending device's own id for the message, as `agent.submitOnce`. */
+  'reviews.sendCommentsOnce'(
+    messageId: string,
+    id: string,
+    commentIds: string[],
+    note?: string,
+    attachmentIds?: string[],
+    context?: FileContext[],
+  ): ChangeReview
   'reviews.ai'(id: string): ChangeReview
   'reviews.markReviewed'(id: string, reviewed: boolean): ChangeReview
   'reviews.undoPreview'(id: string): UndoPreview
@@ -1504,7 +1512,8 @@ export interface RamuMethods extends ArtifactMethods {
    * exists comes back as `error` with its `task` (and no session), so the caller can keep and retry it.
    */
   'thread.start'(
-    input: CreateTaskInput,
+    /** `messageId` names the first message, as `agent.startOnce` does. */
+    input: CreateTaskInput & { messageId?: string },
     plan: WorktreePlanEntry[] | undefined,
     prompt: string,
     settings?: AgentSettings,
@@ -1517,7 +1526,7 @@ export interface RamuMethods extends ArtifactMethods {
    * its agent runs. Until then `thread.pendingStart` reads its first message and how far the start got.
    */
   'thread.begin'(
-    input: CreateTaskInput,
+    input: CreateTaskInput & { messageId?: string },
     plan: WorktreePlanEntry[] | undefined,
     prompt: string,
     settings?: AgentSettings,
@@ -1601,20 +1610,6 @@ export interface RamuMethods extends ArtifactMethods {
   ): void
   /** Threads past their cleanup time that cleanup left alone because their work is not committed and pushed. */
   'threads.held'(): import('./threadCleanup').HeldThread[]
-  /** What has gone quiet on the host (pull requests, sent mail, waiting threads), its learned rules and its Later list. */
-  'threads.quiet'(): import('./goneQuiet').QuietSnapshot
-  /**
-   * **Later** on a Needs you item: puts it away until its time or until it changes. A repeat on the same kind of thing
-   * learns a rule, returned so the device can offer Undo.
-   */
-  'threads.later'(request: import('./needsYouLater').LaterRequest): {
-    entry: import('./needsYouLater').LaterEntry
-    rule: import('./goneQuiet').NotUrgentRule | null
-  }
-  /** **Bring back** in Later: the item shows on Waiting again now. */
-  'threads.bringBack'(entryId: string): void
-  /** **Undo** on a learned rule: what it hid shows again, and its memory note is archived. */
-  'threads.forgetRule'(ruleId: string): void
   /** **Keep**: cleanup never touches the thread again. */
   'threads.keep'(taskId: string): void
   /** **Push**: pushes the branches of a held thread's worktrees. */
@@ -2556,10 +2551,19 @@ export interface RamuMethods extends ArtifactMethods {
     attachments?: string[],
     context?: FileContext[],
   ): AgentSessionInfo
+  /**
+   * `agent.start` under the sending device's own id for the first message, which its transcript entry carries as
+   * `messageId`: the host starts one id once, so a repeat answers with the session the first one made.
+   */
+  'agent.startOnce'(
+    taskId: string,
+    messageId: string,
+    prompt: string,
+    settings?: AgentSettings,
+    attachments?: string[],
+    context?: FileContext[],
+  ): AgentSessionInfo
   'agent.catalog'(refresh?: boolean): ProviderCatalog[]
-  /** Models a provider started offering since the host first knew it, until a device dismisses them. */
-  'models.news'(): ModelNotice[]
-  'models.dismissNews'(provider: import('./types').AgentProvider, model: string): void
   /** Applies at once unless the provider's own sub-agents or commands are running; then it waits for them, or `now` ends them. */
   'agent.configure'(sessionId: string, settings: AgentSettings, when?: 'now'): AgentSessionInfo
   'files.all'(taskId: string): { repoId: string; path: string }[]
@@ -2596,7 +2600,8 @@ export interface RamuMethods extends ArtifactMethods {
   ): void
   /**
    * `agent.submit` under the sending device's own id for the message: the host queues one id once, so a device may send
-   * it again after a lost answer, a timeout or a restart of either side without making a second copy.
+   * it again after a lost answer, a timeout or a restart of either side without making a second copy. The id names the
+   * message from then on: its queue entry has it as `id`, its transcript entry as `messageId`.
    */
   'agent.submitOnce'(
     sessionId: string,
@@ -2607,6 +2612,8 @@ export interface RamuMethods extends ArtifactMethods {
     context?: FileContext[],
   ): void
   'agent.removeQueued'(sessionId: string, messageId: string): void
+  /** Keeps a waiting steer for when the turn is done instead. */
+  'agent.deferQueued'(sessionId: string, messageId: string): void
   'agent.reorderQueued'(sessionId: string, order: string[]): void
   'agent.resumeQueue'(sessionId: string): void
   /** Holds a queued message while the person edits it, or releases it unchanged. */
@@ -2885,8 +2892,6 @@ export type PushEvents = {
   /** The chat's transcript was cut back: events from `seq` on are gone. */
   'agent:rewound': { sessionId: string; seq: number }
   'usage:changed': UsageReading[]
-  /** The new-model notices changed: one appeared, or a device dismissed one. */
-  'models:news': ModelNotice[]
   /** A login was signed in, signed out or given a key: names, emails and usage are read again. */
   'logins:changed': Record<string, never>
   'context:changed': { sessionId: string; context: ContextUsage }

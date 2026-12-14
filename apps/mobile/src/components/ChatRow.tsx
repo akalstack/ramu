@@ -54,7 +54,8 @@ import { ProjectIcon } from './ProjectIcon'
 import { useOpenThread, useThreadPicker } from './paneContext'
 import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { waitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
-import { WaitedThreadsSheet } from './WaitedThreadsSheet'
+import { startedSplit } from '@ramu/shared/chat/startedThreads'
+import { StartedSplit, useStartedCounts } from './StartedCounts'
 
 /** A row's colour by how it reads (`rowEmphasis`), the same on its mark, its time and its word. */
 const EMPHASIS_TONE = { ongoing: 'accent', held: 'accent', 'needs-you': 'need', failed: 'bad', quiet: 'text2' } as const
@@ -139,7 +140,6 @@ export const ChatRow = memo(function ChatRow({
   const indent = Math.min(depth, MAX_DEPTH) * INDENT
   const openThread = useOpenThread()
   const [menu, setMenu] = useState(false)
-  const [waitList, setWaitList] = useState(false)
   const commands = useChatCommands(chat)
   const strings = useT()
   useMinute()
@@ -165,6 +165,10 @@ export const ChatRow = memo(function ChatRow({
   const picked = selecting && selection.ids.has(chat.id)
   // While its agent waits on threads still at work it names them or counts them, in the colour of what they ask.
   const waits = status ? waitedThreadsLine(threadLifecycle(chat, rowGoal(chat)).waiting, chat.waitingOn) : null
+  // A chat running threads says how many work, wait and need the person, rather than naming the one it waits on.
+  const conversation = isConversation(chat)
+  const started = useStartedCounts(chat, conversation)
+  const split = conversation && !selecting ? startedSplit(started) : []
   // A wait for the host names what it waits for and its place in line, so it is worded from its values.
   const [shortText, fullText] = !status
     ? []
@@ -277,23 +281,13 @@ export const ChatRow = memo(function ChatRow({
         ]
   // A chat's second line, as on the desktop: its status word, then what it asks, the step it is on or else its latest
   // message, with its host at the end. A host too old to send the preview gives the reply the phone read itself.
-  // The words of a wait on threads open the list of them; the rest of the row still opens the thread.
-  const waitListProps =
-    waits && pick === 'state' && !selecting
-      ? {
-          onPress: () => {
-            tap()
-            setWaitList(true)
-          },
-          accessibilityRole: 'button' as const,
-          accessibilityHint: say('Shows the threads it waits on'),
-        }
-      : {}
   const height = 60
   // Where it stands goes at the end of the last line, so the title keeps the width of its line.
   const badges = (
     <>
-      {word ? (
+      {split.length ? (
+        <StartedSplit counts={started} />
+      ) : word ? (
         <T
           size={font.caption}
           weight="500"
@@ -301,7 +295,6 @@ export const ChatRow = memo(function ChatRow({
           numberOfLines={1}
           // A waited thread's title gives way before the marks after it; other words keep their width.
           style={[waits ? { flexShrink: 1, minWidth: 0 } : { flexShrink: 0 }, wordSoft]}
-          {...waitListProps}
         >
           {word}
         </T>
@@ -369,6 +362,7 @@ export const ChatRow = memo(function ChatRow({
           accessibilityLabel={[
             chat.title,
             fullText ?? (chat.pending ? word : null),
+            split.map((part) => say(part.text, part.values)).join(' · '),
             !online ? strings.threadOffline : null,
             where,
             fact?.kind === 'branch' ? fact.branch : null,
@@ -446,7 +440,11 @@ export const ChatRow = memo(function ChatRow({
                 <GitFork size={12} color={c.text2} accessibilityLabel={threadOriginLabel(chat.startedFrom, say)} />
               ) : null}
               {chat.titleGenerationState === 'pending' ? (
-                <Sparkles size={12} color={c.text2} accessibilityLabel={say('Naming thread')} />
+                <Sparkles
+                  size={12}
+                  color={c.text2}
+                  accessibilityLabel={isConversation(chat) ? say('Naming chat') : say('Naming thread')}
+                />
               ) : null}
               {chat.pinnedAt !== null ? <Pin size={11} color={c.text2} /> : null}
               {/* The thread's mark, as in the desktop sidebar, just before its time. Finished and not viewed draws
@@ -554,14 +552,6 @@ export const ChatRow = memo(function ChatRow({
           </View>
         </Row>
       </SwipeRow>
-      {waits ? (
-        <WaitedThreadsSheet
-          waits={waits}
-          computerId={chat.computerId}
-          open={waitList}
-          onClose={() => setWaitList(false)}
-        />
-      ) : null}
       {chat.pending ? null : (
         <ChatActionsSheet
           chat={chat}

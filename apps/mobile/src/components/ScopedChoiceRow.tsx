@@ -6,7 +6,7 @@ import { useSay, useT, type Strings } from '../i18n'
 import type { ScopeBlock, ScopedChoiceControl } from '../runtime/useScopedChoice'
 import { deviceKind, scopeSegmentText, sourceText } from './ScopeControl'
 import { SettingHighlight } from './SettingHighlight'
-import { Hint, RowLabel } from './SettingRowContent'
+import { RowLabel } from './SettingRowContent'
 import { Row, Segmented, T } from './ui'
 
 const blockText = (t: Strings, block: ScopeBlock) =>
@@ -75,15 +75,26 @@ export function ScopedChoiceRow<V extends string>({
           options={options}
         />
       </View>
-      <Hint>{`${sourceText(t, source, kind)}: ${label(control.effective.value)}. ${t.scopeKeepsOwn}`}</Hint>
-      {block ? <Hint>{blockText(t, block)}</Hint> : null}
+      <CardNote>{`${sourceText(t, source, kind)}: ${label(control.effective.value)}. ${t.scopeKeepsOwn}`}</CardNote>
+      {block ? <CardNote>{blockText(t, block)}</CardNote> : null}
       {scope !== 'all' && own !== undefined && inherited && !block ? (
         <Row accessibilityRole="button" onPress={() => control.set(scope, null)} style={{ paddingVertical: space.s }}>
           <T tone="accent">{`${t.scopeUseInherited} (${label(inherited.value)})`}</T>
         </Row>
       ) : null}
-      {control.pending ? <Hint>{t.sharedSaving}</Hint> : null}
-      {control.error ? <Hint>{`${say('Could not save')}: ${control.error}`}</Hint> : null}
+      {control.pending ? <CardNote>{t.sharedSaving}</CardNote> : null}
+      {control.error ? <CardNote>{`${say('Could not save')}: ${control.error}`}</CardNote> : null}
+      {/* The card's bottom padding, so its last note does not run into the edge. */}
+      <View style={{ height: space.s }} />
     </SettingHighlight>
+  )
+}
+
+/** A note inside the card, lined up with the row's title and controls rather than with text under a card. */
+function CardNote({ children }: { children: string }) {
+  return (
+    <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.s, lineHeight: 18 }}>
+      {children}
+    </T>
   )
 }

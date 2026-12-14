@@ -79,7 +79,12 @@ export function readFailure(error: string): ReadFailure {
   )
     return 'signed-out'
   // GitHub's own 403 text names "rate limit or a missing permission", so only an explicit limit counts here.
-  if (/rate limit exceeded|secondary rate limit|HTTP 429|answered 429/i.test(error)) return 'rate-limit'
+  if (
+    /rate limit (already )?exceeded|rate limit for this account is used up|secondary rate limit|abuse detection mechanism|HTTP 429|answered 429/i.test(
+      error,
+    )
+  )
+    return 'rate-limit'
   if (/HTTP 5\d\d|answered 5\d\d|bad gateway|service unavailable|gateway time-?out|internal server error/i.test(error))
     return 'outage'
   if (
@@ -97,6 +102,17 @@ export function readFailure(error: string): ReadFailure {
 export function groupReadFailure(errors: string[]): ReadFailure {
   const kinds = new Set(errors.map(readFailure))
   return kinds.size === 1 ? [...kinds][0]! : 'unknown'
+}
+
+/** The latest future retry time reported by any repository in a rate-limited group, or null. */
+export function groupRetryAt(
+  repos: readonly Pick<RepositoryPullRequests, 'retryAt'>[],
+  now = Date.now(),
+): number | null {
+  let latest = 0
+  for (const repo of repos)
+    if (typeof repo.retryAt === 'number' && repo.retryAt > now && repo.retryAt > latest) latest = repo.retryAt
+  return latest > 0 ? latest : null
 }
 
 /** What a failed read means and what to do about it, as an English copy key taking the service name as `{0}`. */

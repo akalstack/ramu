@@ -2,21 +2,20 @@ import { ListSkeleton } from './Skeleton'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ProviderIcon } from './Logos'
 import { Pressable, View } from 'react-native'
-import { ChartColumn, Gauge, RefreshCw, Settings } from '../icons'
-import Svg, { Circle } from 'react-native-svg'
+import { ChartColumn, RefreshCw, Settings } from '../icons'
 import { useRouter } from 'expo-router'
-import type { AgentProvider, UsageReading } from '@ramu/shared/types'
+import type { UsageReading } from '@ramu/shared/types'
 import { AGENT_PROVIDERS, planName, providerEnabled, type AccountLogin } from '@ramu/shared/providers/providers'
-import { hostLine, loginRows, loginsWithRoom, providerLoginRows, type LoginRow } from '@ramu/shared/usageAcrossHosts'
 import {
-  summaryUsage,
-  usageLeft,
-  usagePace,
-  usagePercent,
-  usageStale,
-  usageTone,
-  usageWindow,
-} from '@ramu/shared/usage/presentation'
+  chosenFirst,
+  hostLine,
+  loginRows,
+  loginsWithRoom,
+  providerLoginRows,
+  type ChosenPlan,
+  type LoginRow,
+} from '@ramu/shared/usageAcrossHosts'
+import { usagePace, usagePercent, usageStale, usageTone, usageWindow } from '@ramu/shared/usage/presentation'
 import { useStore } from '../runtime/store'
 import { useAccountLogins } from '../runtime/useAccountLogins'
 import { useAccountLabel } from '../runtime/accountNames'
@@ -27,19 +26,8 @@ import { font, space, useTheme } from '../theme'
 import { Card, Chip, Divider, MarkedBar, Pill, SectionLabel, Sheet, T } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 
-export function PlanUsageReading({
-  reading: r,
-  offline = false,
-  compact = false,
-  account,
-}: {
-  /** The login's name as people read it; without one only the provider is named. */
-  account?: string
-  reading: UsageReading
-  offline?: boolean
-  /** Inside an account's card, which names the plan and how fresh its readings are once for all its windows. */
-  compact?: boolean
-}) {
+/** One limit window inside a login's card, which names the plan and how fresh its readings are once for all of them. */
+function PlanUsageReading({ reading: r }: { reading: UsageReading }) {
   const { c } = useTheme()
   const { language } = useStore()
   const say = useSay()
@@ -65,7 +53,6 @@ export function PlanUsageReading({
         ? say('Limit reported, usage unavailable')
         : say('Not reported')
       : say('{0}% used', { 0: Math.round(percent) })
-  const lastKnown = offline || usageStale(r, now)
   const id = language === 'id'
   const color = percent === null ? c.text2 : tone === 'bad' ? c.bad : tone === 'warn' ? c.need : c.primary
   // How long until it resets reads at a glance; the exact time stays for when it is far off.
@@ -85,15 +72,7 @@ export function PlanUsageReading({
               }),
             })
   return (
-    <View style={{ paddingHorizontal: space.m, paddingVertical: compact ? space.s : space.m, gap: space.s }}>
-      {!compact ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-          <ProviderIcon provider={r.provider} size={16} />
-          <T weight="600" style={{ flexShrink: 1 }}>
-            {account ? `${providerNames[r.provider]} · ${account}` : providerNames[r.provider]}
-          </T>
-        </View>
-      ) : null}
+    <View style={{ paddingHorizontal: space.m, paddingVertical: space.s, gap: space.s }}>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
         <T size={font.cardTitle} weight="500" style={{ flex: 1 }} numberOfLines={1}>
           {usageWindow(r, false, language)}
@@ -103,7 +82,7 @@ export function PlanUsageReading({
             {value}
           </T>
         ) : (
-          <T weight="700" size={compact ? font.body : 20} style={{ color, fontVariant: ['tabular-nums'] }}>
+          <T weight="700" size={font.body} style={{ color, fontVariant: ['tabular-nums'] }}>
             {Math.round(percent)}%
           </T>
         )}
@@ -113,22 +92,12 @@ export function PlanUsageReading({
           value={percent > 0 ? Math.max(2, percent) : 0}
           mark={pace ? pace.elapsed * 100 : null}
           color={color}
-          height={compact ? 6 : 8}
+          height={6}
           accessibilityLabel={barLabel ?? value}
         />
       ) : null}
       <T tone="text2" size={font.caption}>
-        {[
-          reset,
-          !compact && r.plan ? planName(r.plan) : null,
-          !compact
-            ? lastKnown
-              ? say('last reported {0}', { 0: relative(r.updatedAt, say, id) })
-              : say('updated {0}', { 0: relative(r.updatedAt, say, id) })
-            : null,
-        ]
-          .filter(Boolean)
-          .join(' · ')}
+        {reset}
       </T>
       {paceLabel ? (
         <T size={font.caption} style={{ color: paceColor }}>
@@ -187,19 +156,19 @@ const emailsOf = (logins: Record<string, Record<string, AccountLogin>> | undefin
 
 /**
  * Plan usage for every login on the given hosts: one section per provider, one card per login with all its windows,
- * the login threads use marked, and the week's activity. Labels and emails stay hidden until asked for, since the
- * phone may be showing its screen to others. Readings refresh only while it is shown.
+ * the login threads use marked. Opened for a thread or a choice of model, its plan leads and is marked, and every other
+ * plan follows. Labels and emails stay hidden until asked for, since the phone may be showing its screen to others.
+ * Readings refresh only while it is shown.
  */
 export function PlanLimits({
   hosts: hostList,
   active,
-  provider,
-  accountId,
+  chosen,
 }: {
   hosts: string[]
   active: boolean
-  provider?: AgentProvider
-  accountId?: string
+  /** The plan it was opened for, listed first and marked. */
+  chosen?: ChosenPlan
 }) {
   const store = useStore()
   const [accounts, setAccounts] = useState<Record<string, UsageReading[]>>({})
@@ -275,18 +244,17 @@ export function PlanLimits({
       accountKeys: accountKeysOf(logins[id]),
       config: config(id),
     })),
-  ).filter(
-    (row) =>
-      (!provider || row.provider === provider) &&
-      (!accountId || row.places.some((place) => place.accountId === accountId)),
   )
-  const sections = AGENT_PROVIDERS.flatMap((id) => {
-    const own = providerLoginRows(rows, id)
-    return own.length ? [{ provider: id, rows: own }] : []
-  })
+  const sections = chosenFirst(
+    AGENT_PROVIDERS.flatMap((id) => {
+      const own = providerLoginRows(rows, id)
+      return own.length ? [{ provider: id, rows: own }] : []
+    }),
+    chosen,
+  )
   // Claude and Codex can be asked for their usage outside a session; the others report only while they run.
   const refreshHosts = hosts.filter((id) => store.isOnline(id))
-  const canRefresh = (!provider || provider === 'claude-code' || provider === 'codex') && refreshHosts.length > 0
+  const canRefresh = refreshHosts.length > 0
   const refresh = async () => {
     if (refreshing.current !== null || !active) return
     const request = generation.current
@@ -409,16 +377,15 @@ export function PlanUsageSheet({
   hosts,
   open,
   onClose,
-  provider,
-  accountId,
+  chosen,
   context,
 }: {
   context?: ReactNode
   hosts: string[]
   open: boolean
   onClose: () => void
-  provider?: AgentProvider
-  accountId?: string
+  /** The plan it was opened for, listed first and marked, with every other plan after it. */
+  chosen?: ChosenPlan
 }) {
   const store = useStore()
   const router = useRouter()
@@ -426,7 +393,7 @@ export function PlanUsageSheet({
   return (
     <Sheet presentation="screen" open={open} onClose={onClose} title={say('Plan usage')}>
       {context}
-      <PlanLimits hosts={hosts} active={open} provider={provider} accountId={accountId} />
+      <PlanLimits hosts={hosts} active={open} chosen={chosen} />
       <View style={{ paddingTop: space.l }}>
         <SheetGroup>
           <SheetOption
@@ -443,7 +410,7 @@ export function PlanUsageSheet({
             onPress={() => {
               if (hosts.length === 1) store.select(hosts[0]!)
               onClose()
-              router.push('/settings/account')
+              router.push('/settings/providers')
             }}
           />
         </SheetGroup>
@@ -467,12 +434,12 @@ function LoginHosts({ where }: { where: LoginRow['where'] }) {
       {places.map((place) => (
         <View
           key={place.hostId}
-          accessibilityLabel={place.inUse ? say('Threads on {0} use this login', { 0: place.host }) : place.host}
+          accessibilityLabel={place.host}
           style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 1 }}
         >
-          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: place.inUse ? c.primary : c.line2 }} />
+          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.line2 }} />
           <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-            {place.inUse ? say('{0} · in use', { 0: place.host }) : place.host}
+            {place.host}
           </T>
         </View>
       ))}
@@ -493,14 +460,14 @@ function LoginHosts({ where }: { where: LoginRow['where'] }) {
   )
 }
 
-/** One login: its name, whether threads use it and its plan, where it is signed in, then each limit window. */
+/** One login: its name, whether it was chosen and its plan, where it is signed in, then each limit window. */
 function LoginCard({
   row,
   title,
   multiHost,
   offline,
 }: {
-  row: LoginRow
+  row: LoginRow & { chosen: boolean }
   title: string
   multiHost: boolean
   offline: boolean
@@ -519,9 +486,9 @@ function LoginCard({
           <T size={font.cardTitle} weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>
             {title}
           </T>
-          {row.inUse ? (
+          {row.chosen ? (
             <Pill tone="accent" wash={c.accentSoft}>
-              {say('In use')}
+              {say('Selected')}
             </Pill>
           ) : null}
           {row.plan ? <Pill>{planName(row.plan)}</Pill> : null}
@@ -541,95 +508,10 @@ function LoginCard({
             key={`${reading.window}:${reading.scope ?? ''}`}
             style={readings.length === 2 ? { flex: 1 } : undefined}
           >
-            <PlanUsageReading reading={reading} compact />
+            <PlanUsageReading reading={reading} />
           </View>
         ))}
       </View>
     </View>
-  )
-}
-
-export function PlanUsageSummary({ hostIds, actionOnly = false }: { hostIds: string[]; actionOnly?: boolean }) {
-  const store = useStore()
-  const say = useSay()
-  const { c } = useTheme()
-  const [open, setOpen] = useState(false)
-  const summary = summaryUsage(
-    hostIds.map((id) => ({
-      id,
-      online: store.isOnline(id),
-      readings: (store.usage[id] ?? []).filter((r) =>
-        providerEnabled(store.appPreferences[id]?.providerBinaries, r.provider),
-      ),
-    })),
-    Date.now(),
-  )
-  if (!hostIds.length) return null
-  const percent = summary ? usagePercent(summary.reading) : null
-  const left = summary ? usageLeft(summary.reading) : null
-  const label = say('Plan usage')
-  const value = !summary
-    ? say('Not reported')
-    : `${hostIds.length > 1 ? `${store.computers.find((h) => h.id === summary.hostId)?.name ?? summary.hostId} · ` : ''}${providerNames[summary.reading.provider]} · ${percent === null ? (summary.reading.source === 'notice' ? say('Limit reported') : say('Not reported')) : say('{0}% left', { 0: Math.round(left ?? 0) })}${summary.lastKnown ? ` · ${say('Last reported')}` : ''}`
-  return (
-    <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${label}: ${value}`}
-        onPress={() => setOpen(true)}
-        style={{
-          paddingHorizontal: actionOnly ? space.s : space.l,
-          paddingVertical: space.s,
-          // As a header action it is an icon only, so large text can never push other actions off the row.
-          minWidth: actionOnly ? 44 : undefined,
-          minHeight: actionOnly ? 44 : undefined,
-          justifyContent: actionOnly ? 'center' : undefined,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: space.s,
-          flexShrink: 1,
-        }}
-      >
-        {actionOnly && percent !== null ? (
-          <UsageRing used={percent} />
-        ) : summary && !actionOnly ? (
-          <ProviderIcon provider={summary.reading.provider} size={16} />
-        ) : (
-          <Gauge size={16} color={c.text2} />
-        )}
-        {actionOnly ? null : (
-          <T size={font.caption} style={{ flexShrink: 1 }}>
-            {label} · {value}
-          </T>
-        )}
-      </Pressable>
-      <PlanUsageSheet hosts={hostIds} open={open} onClose={() => setOpen(false)} />
-    </>
-  )
-}
-/** The header's plan usage at a glance: the ring shows the room the busiest limit has left, amber, then red, near none. */
-function UsageRing({ used: percent }: { used: number }) {
-  const { c } = useTheme()
-  const size = 20
-  const stroke = 2.4
-  const r = (size - stroke) / 2
-  const around = 2 * Math.PI * r
-  const used = Math.max(0, Math.min(100, percent))
-  const tint = used >= 90 ? c.bad : used >= 70 ? c.need : c.accent
-  return (
-    <Svg width={size} height={size} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Circle cx={size / 2} cy={size / 2} r={r} stroke={c.line2} strokeWidth={stroke} fill="none" />
-      <Circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        stroke={tint}
-        strokeWidth={stroke}
-        fill="none"
-        strokeLinecap="round"
-        strokeDasharray={`${(around * (100 - used)) / 100} ${around}`}
-        transform={`rotate(-90 ${size / 2} ${size / 2})`}
-      />
-    </Svg>
   )
 }

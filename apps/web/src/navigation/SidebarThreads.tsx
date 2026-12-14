@@ -29,6 +29,7 @@ import { showsHost } from '@ramu/shared/chat/threadRowFact'
 import { ramuHosts } from './hostGroups'
 import { chatThreadList, NESTED_THREADS_SHOWN } from './threadFold'
 import { chatThreadGroups } from '@ramu/shared/chat/chatThreads'
+import { startedCounts, startedGroup, startedSplit } from '@ramu/shared/chat/startedThreads'
 import { deviceStorage } from '../deviceStorage'
 import { SidebarThreadsSection } from './SidebarThreadsSection'
 import { setThreadFilters, useThreadFilters, type ThreadShow } from '../sidebar/threadFilters'
@@ -543,17 +544,22 @@ function ChatWithThreads({
       threads.length ? { count: live || threads.length, open, onToggle: toggle, attention: !!needingIds } : undefined,
     [threads.length, live, open, toggle, needingIds],
   )
-  const summary = open
-    ? undefined
-    : [
-        live === 1 ? t('1 thread') : t('{0} threads', { 0: live }),
-        needing.length === 1 ? t('1 needs you') : needing.length ? t('{0} need you', { 0: needing.length }) : '',
-      ]
-        .filter(Boolean)
-        .join(' · ')
+  // How its threads stand, "2 working · 6 waiting · 1 needs you": working is an agent actually running, waiting is a
+  // thread in line for room, after another thread, in the line to land or held.
+  const summary =
+    startedSplit(
+      startedCounts(
+        threads.flatMap((task) => {
+          const group = startedGroup(task, task.goalState)
+          return group === 'done' ? [] : [{ group }]
+        }),
+      ),
+    )
+      .map((part) => t(part.text, part.values))
+      .join(' · ') || undefined
   return (
     <>
-      <ThreadRow task={chat} inChats summary={live ? summary : undefined} subthreads={subthreads} {...props} />
+      <ThreadRow task={chat} inChats summary={summary} subthreads={subthreads} {...props} />
       {open && threads.length > 0 && (
         // A quiet 1px guide under the chat's leading edge, from its first thread to its last, says they belong to it.
         // It is drawn over the rows and never changes with hover or selection.

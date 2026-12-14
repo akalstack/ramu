@@ -34,6 +34,8 @@ export interface SessionStarterHost
       | 'capturing'
       | 'goalCommand'
       | 'recordSent'
+      | 'nameSent'
+      | 'sentId'
       | 'updateQueue'
       | 'wakeWorkspaceQueue'
       | 'workspaceBusy'
@@ -71,6 +73,8 @@ export interface SessionStarterHost
   shutdown(): AgentService['shutdown']
   toolConnection(): AgentService['toolConnection']
   setupOmissions(): AgentService['setupOmissions']
+  /** Moves a main thread that has compacted many times to a fresh provider session before its next turn. */
+  continueFreshIfDue(id: string): Promise<void>
   rulesInstructions(): AgentService['rulesInstructions']
   turnNote(): AgentService['turnNote']
   preferences(): import('@ramu/shared/types').AppPreferences | undefined
@@ -116,6 +120,7 @@ export class SessionStarter {
     settings: AgentSettings = DEFAULT_AGENT_SETTINGS,
     attachments: Attachment[] = [],
     from?: MessageOrigin,
+    messageId?: string,
   ): Promise<AgentSessionInfo> {
     if (this.host.shutdown()) throw new Error('Application is shutting down')
     if (supportsProviderAccounts(settings.provider)) {
@@ -135,7 +140,7 @@ export class SessionStarter {
     if (route) settings = this.host.withStep(settings, route.step)
     // Every new thread passes the same check, whoever starts it: the composer, a routine, an agent or another host.
     await this.host.validateSettings(settings)
-    const started = await this.startRouted(taskId, scope, prompt, settings, attachments, from)
+    const started = await this.startRouted(taskId, scope, prompt, settings, attachments, from, messageId)
     if (route) this.host.noteRoute(started.id, requested, settings, route.reason)
     return started
   }
@@ -147,6 +152,7 @@ export class SessionStarter {
     settings: AgentSettings,
     attachments: Attachment[],
     from?: MessageOrigin,
+    messageId?: string,
   ): Promise<AgentSessionInfo> {
     if (this.host.workspaceBusy(scope.covers)) {
       const session = this.host.createSession(taskId, scope, settings, 'idle')
@@ -154,7 +160,7 @@ export class SessionStarter {
         session.id,
         [
           {
-            id: randomUUID(),
+            id: messageId ?? randomUUID(),
             text: prompt,
             mode: 'queue',
             ...(attachments.length ? { attachments } : {}),
@@ -170,7 +176,7 @@ export class SessionStarter {
     try {
       const reviewId = await this.host.reviewHooks()?.begin(taskId, scope)
       try {
-        const session = this.start(taskId, scope, prompt, settings, attachments, from)
+        const session = this.start(taskId, scope, prompt, settings, attachments, from, messageId)
         if (reviewId) this.host.reviewHooks()?.bind(reviewId, session.id)
         return session
       } catch (error) {
@@ -191,6 +197,7 @@ export class SessionStarter {
     settings: AgentSettings = DEFAULT_AGENT_SETTINGS,
     attachments: Attachment[] = [],
     from?: MessageOrigin,
+    messageId?: string,
   ): AgentSessionInfo {
     if (scope.covers.some((cwd) => this.host.workspaceReservations.has(cwd)))
       throw new Error('Files are being updated. Try again when the workspace operation finishes.')
@@ -205,6 +212,7 @@ export class SessionStarter {
       pending && settings.provider === pending.provider && (settings.accountId ?? 'default') === pending.accountId
         ? pending
         : null
+    this.host.nameSent(session.id, fork ? fork.prompt : prompt, messageId)
     if (fork) this.host.launch(session.id, fork.prompt, fork.providerSessionId, true, attachments, from, fork.at)
     else this.host.launch(session.id, prompt, null, true, attachments, from)
     return this.host.get(session.id)
@@ -229,7 +237,7 @@ export class SessionStarter {
         [
           ...this.host.queued(id),
           {
-            id: randomUUID(),
+            id: this.host.sentId(id, text) ?? randomUUID(),
             text,
             mode: 'queue',
             ...(attachments.length ? { attachments } : {}),
@@ -252,6 +260,7 @@ export class SessionStarter {
     if (await this.host.switchBeforeSend(id)) {
       await this.host.finalizing.get(id)
     }
+    await this.host.continueFreshIfDue(id)
     await this.host.refreshProviderTools(id)
     s = this.host.get(id)
     // A person continuing a thread Ramu restored after a restart gets the same report as an automatic resume.

@@ -6,7 +6,7 @@ import { SettingsScopeContext, isCurrentEnvironmentSection } from './SettingsSco
 import { Menu } from '../Menu'
 import { ChevronDown } from '@/icons'
 import { SettingsAccountRow } from './AccountProfile'
-import { t, useLanguage } from '../i18n'
+import { formatLocale, t, useLanguage } from '../i18n'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/desktop-button'
 import { Row } from '@/components/list-row'
@@ -21,6 +21,7 @@ import {
   Brain,
   CalendarClock,
   Code,
+  Bot,
   CircleUser,
   FolderClosed,
   GitBranch,
@@ -63,7 +64,8 @@ export function isTextField(element: EventTarget | null): boolean {
 
 const SECTION_ICONS: Record<SettingsMenuId, LucideIcon> = {
   identities: UsersRound,
-  accounts: CircleUser,
+  account: CircleUser,
+  providers: Bot,
   memory: Brain,
   notifications: Bell,
   workflows: Sparkles,
@@ -100,6 +102,15 @@ export const SETTINGS_SECTIONS = SETTINGS_MENU.filter((entry) => !toolPageOf(ent
   Icon: SECTION_ICONS[entry.id],
 }))
 export type SettingsSection = SettingsMenuId
+
+/** When an offline host last reported its settings: the time today, else the date and time. */
+const lastKnownTime = (at: number) =>
+  new Intl.DateTimeFormat(
+    formatLocale(),
+    new Date(at).toDateString() === new Date().toDateString()
+      ? { timeStyle: 'short' }
+      : { dateStyle: 'medium', timeStyle: 'short' },
+  ).format(at)
 
 function ResultIcon({ result }: { result: SettingsSearchResult }) {
   const Icon = result.kind === 'page' ? SECTION_ICONS[result.section] : Archive
@@ -247,14 +258,16 @@ export function SettingsPage({
               .join(' · ')
           : scope.readOnlyHosts.length
             ? `${scope.readOnlyHosts.join(', ')}: ${t(VIEW_ONLY_WRITE_NOTICE)}`
-            : (scope.status?.text ?? scope.message ?? scopeText)
+            : scope.lastKnown
+              ? t('Last known values, from {0}', { 0: lastKnownTime(scope.lastKnown.at) })
+              : (scope.status?.text ?? scope.message ?? scopeText)
   // The dot beside that line: red when a host failed to load, amber when one may only be viewed, green otherwise.
   const statusTone =
     !scope || scope.loading
       ? 'bg-(--text-3)'
       : scope.targets.some((entry) => entry.error) || scope.status?.tone === 'bad'
         ? 'bg-bad'
-        : scope.status?.tone === 'pending'
+        : scope.status?.tone === 'pending' || scope.lastKnown
           ? 'bg-(--need)'
           : scope.readOnlyHosts.length || scope.permissionHosts.length
             ? 'bg-(--need)'
@@ -299,7 +312,7 @@ export function SettingsPage({
             }}
           />
           <span className="min-w-0 flex-1" />
-          <SettingsAccountRow disabled={navigationLocked} onOpen={() => onSection('accounts')} />
+          <SettingsAccountRow disabled={navigationLocked} onOpen={() => onSection('account')} />
           <Button
             variant="ghost"
             size="icon-sm"
@@ -447,7 +460,7 @@ export function SettingsPage({
                     reloading. A change made while a save is under way is saved after it. */}
                 <fieldset
                   className="settings-fields p-0 m-0 [border:0] min-w-0"
-                  disabled={scope?.loading || (scope && !scope.ready) || undefined}
+                  disabled={scope?.loading || (scope && !scope.editable) || undefined}
                   onBlur={(event) => {
                     if (isTextField(event.target)) onCommit()
                   }}
@@ -456,7 +469,7 @@ export function SettingsPage({
                       onCommit()
                   }}
                 >
-                  {!scope || scope.ready ? (
+                  {!scope || scope.editable ? (
                     <div key={scope?.loadKey}>{children}</div>
                   ) : scope.loading ? (
                     <ContentSkeleton variant="editor" rows={6} label={t('Loading settings…')} className="p-0" />

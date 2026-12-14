@@ -12,10 +12,15 @@ export const isNamedPipe = (path: string): boolean => /^\\\\[.?]\\pipe\\/i.test(
  * path, so the service listens on a named pipe; the profile folder is inside the person's own account, which keeps
  * the name theirs.
  */
-export function runtimeSocket(userData: string, platform: NodeJS.Platform = process.platform): string {
+export function runtimeSocket(
+  userData: string,
+  platform: NodeJS.Platform = process.platform,
+  /** The temp directory to put it in; it follows TMPDIR, so another process's may differ from this one's. */
+  dir: string = tmpdir(),
+): string {
   const profile = createHash('sha256').update(userData).digest('hex').slice(0, 20)
   if (platform === 'win32') return `\\\\.\\pipe\\ramu-${profile}`
-  return join(tmpdir(), `ramu-${process.getuid?.() ?? 'user'}-${profile}.sock`)
+  return join(dir, `ramu-${process.getuid?.() ?? 'user'}-${profile}.sock`)
 }
 
 /**

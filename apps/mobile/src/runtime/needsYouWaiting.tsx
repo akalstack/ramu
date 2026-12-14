@@ -93,20 +93,17 @@ export const useStranded = () => useContext(WaitingContext).stranded
 /** Threads cleanup held because their work is not committed and pushed, each with its host. */
 export const useHeldThreads = () => useContext(WaitingContext).held
 
-/**
- * Needs you's Waiting items, of `host` (every host when null) as the screen's host chip picked. What is in Later is
- * left out.
- */
+/** Needs you's items, of `host` (every host when null) as the screen's host chip picked. */
 export function useTriageItems(host: string | null = null) {
   return triageItems(useTriageInput(host))
 }
 
-/** Needs you's one count, as the tab's badge, the app icon and the screen's Waiting tab show it. */
+/** Needs you's one count, as the tab's badge, the app icon and the screen show it. */
 export function useNeedsYouCount() {
   return needsYouItemCount(useTriageInput(null))
 }
 
-/** What Waiting lists and the badge counts, from one model, so the two cannot disagree. */
+/** What Needs you lists and the badge counts, from one model, so the two cannot disagree. */
 function useTriageInput(host: string | null) {
   const store = useStore()
   const auto = useBackgroundWork()
@@ -117,6 +114,5 @@ function useTriageInput(host: string | null) {
     host,
     held: held.entries,
     stranded: stranded.entries,
-    later: auto.later,
   }
 }

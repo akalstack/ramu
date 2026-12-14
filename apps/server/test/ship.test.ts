@@ -629,6 +629,35 @@ describe('delivering every finished thread', () => {
     expect(archived).toEqual(['task'])
   })
 
+  it('keeps a queued push delivery through a restart that stopped the thread’s session, and lands it after', async () => {
+    vi.mocked(committedDeliverConfig).mockResolvedValue({ mode: 'push', checks: ['pnpm test'] })
+    vi.mocked(landBatch).mockResolvedValue(batch({ session: landedAs('abcdef1234', { pushed: true }) }))
+    // The thread waits on a question, so the line holds it; then the service restarts.
+    session.state = 'needs-input'
+    expect((await ship.deliver('task', undefined, 'thread')).mode).toBe('push')
+    await settle()
+    expect(landBatch).not.toHaveBeenCalled()
+    await ship.stop()
+    session.state = 'stopped'
+    ship = new ShipService(
+      ws,
+      { get: () => session, list: () => [session], enqueueBackground: enqueue, deliveryStep: steps } as never,
+      { watch, status: () => ({ sessionId: null, threads: [] }) },
+      {
+        liveAddress: () => null,
+        viewer: () => null,
+        markDone: async () => {},
+        runCheck: async () => ({ ok: true, output: '' }),
+      },
+      () => {},
+    )
+    expect(ship.deliveryPlace('task')).toMatchObject({ state: 'queued' })
+    await poll()
+    await settle()
+    expect(vi.mocked(landBatch).mock.calls[0]![0]).toMatchObject({ push: true, branches: [{ id: 'session' }] })
+    expect(ship.landedWork('task')).toMatchObject({ branch: 'main', commit: 'abcdef1234' })
+  })
+
   describe('a thread in the project’s own checkout', () => {
     beforeEach(() => {
       vi.mocked(ws.listBindings).mockReturnValue([
@@ -705,6 +734,26 @@ describe('delivering every finished thread', () => {
     expect(noted().filter((entry) => entry.step === 'checking' || entry.step === 'check')).toMatchObject([
       { step: 'checking', command: 'pnpm rpc-results' },
       { step: 'check', command: 'pnpm rpc-results', ok: true },
+    ])
+  })
+
+  it('marks where each try at landing starts on the card, with the threads it merged', async () => {
+    vi.mocked(committedDeliverConfig).mockResolvedValue({ mode: 'merge', checks: ['pnpm test'] })
+    vi.mocked(landBatch).mockImplementation(async (input) => {
+      await input.run('/lander', 'pnpm test')
+      input.onAttempt?.(['session'], true)
+      await input.run('/lander', 'pnpm test')
+      // A try that noted nothing leaves no mark for what comes after the landing.
+      input.onAttempt?.(['session'], false)
+      return batch({ session: landedAs('abc') })
+    })
+    await ship.deliver('task', undefined, 'person')
+    await settle()
+    const tried = noted().filter((entry) => entry.newTry)
+    const thread = expect.objectContaining({ taskId: 'task' })
+    expect(tried.map((entry) => [entry.step, entry.newTry])).toEqual([
+      ['merging', { threads: [thread] }],
+      ['checking', { threads: [thread], bisecting: true }],
     ])
   })
 

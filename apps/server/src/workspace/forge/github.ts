@@ -67,6 +67,8 @@ export class ForgeError extends Error {
     readonly status: number | null = null,
     /** The scopes a refused request needed and the token holds, where the service says (Bitbucket's 403 body). */
     readonly scopes: { required: string[]; granted: string[] | null } | null = null,
+    /** When the service will accept requests again after a rate limit (epoch ms), when known. */
+    readonly retryAt: number | null = null,
   ) {
     super(message)
   }
@@ -226,7 +228,10 @@ export async function githubToken(): Promise<string | null> {
 }
 
 /** `gh`'s words for a refusal because the account's rate limit is used up. */
-const GH_RATE_LIMITED = /API rate limit exceeded|secondary rate limit|HTTP 429/i
+const GH_RATE_LIMITED = /rate limit (already )?exceeded|secondary rate limit|abuse detection mechanism|HTTP 429/i
+
+const ghResourceOf = (args: readonly string[]): string =>
+  args[0] === 'pr' || (args[0] === 'api' && args[1] === 'graphql') ? 'graphql' : 'core'
 
 /**
  * The account a `gh` call runs as, keyed as the direct API keys it when its token is known, so a rate limit either path
@@ -243,28 +248,40 @@ async function ghLimitKey(cwd: string, executable: string, account: Record<strin
 }
 
 /** When the account's used-up limits reset, as `gh api rate_limit` (which costs none) says; a minute when it cannot. */
-function holdGhUntilReset(cwd: string, executable: string, env: NodeJS.ProcessEnv, key: string): Promise<void> {
+function holdGhUntilReset(
+  cwd: string,
+  executable: string,
+  env: NodeJS.ProcessEnv,
+  key: string,
+  fallbackResource: string,
+): Promise<number> {
   return new Promise((resolve) =>
     execFile(
       executable,
       ['api', 'rate_limit'],
       { cwd, env, encoding: 'utf8', timeout: 15_000, maxBuffer: 1024 * 1024 },
       (error, stdout) => {
+        const cap = (at: number) => Math.min(Math.max(at, Date.now() + 1_000), Date.now() + 60 * 60_000)
         let until = Date.now() + 60_000
+        let heldAny = false
         try {
           if (error) throw error
           const resources = (
             JSON.parse(stdout) as { resources?: Record<string, { remaining?: number; reset?: number }> }
           ).resources
-          const resets = Object.values(resources ?? {}).flatMap((entry) =>
-            entry.remaining === 0 && typeof entry.reset === 'number' ? [entry.reset * 1000] : [],
-          )
-          if (resets.length) until = Math.max(...resets)
+          for (const [name, entry] of Object.entries(resources ?? {})) {
+            if (entry.remaining === 0 && typeof entry.reset === 'number') {
+              const resetAt = cap(entry.reset * 1000)
+              holdForRateLimit(key, resetAt, name)
+              if (name === fallbackResource || !heldAny) until = resetAt
+              heldAny = true
+            }
+          }
         } catch {
           // A secondary limit leaves every count above zero; a minute is GitHub's advice for those.
         }
-        holdForRateLimit(key, Math.min(until, Date.now() + 60 * 60_000))
-        resolve()
+        if (!heldAny) holdForRateLimit(key, cap(until), fallbackResource)
+        resolve(cap(until))
       },
     ),
   )
@@ -275,8 +292,9 @@ export async function gh(cwd: string, args: string[]): Promise<string> {
   if (!executable) throw new ForgeError('Install the GitHub CLI (gh) to use pull requests and issues.', 'no-cli')
   const account = await accountEnvironment(cwd, executable)
   const limitKey = await ghLimitKey(cwd, executable, account)
-  const held = rateLimitHeld(limitKey)
-  if (held) throw new ForgeError(`gh ${args[0]} failed: ${held.message}`, null, 429)
+  const resource = ghResourceOf(args)
+  const held = rateLimitHeld(limitKey, Date.now(), resource)
+  if (held) throw new ForgeError(`gh ${args[0]} failed: ${held.message}`, null, 429, null, held.retryAt)
   const env = {
     ...process.env,
     ...account,
@@ -301,11 +319,12 @@ export async function gh(cwd: string, args: string[]): Promise<string> {
       (err, stdout, stderr) => {
         if (!err) return resolve(stdout)
         const detail = redactSecrets(stderr.trim() || err.message)
-        const failure = new ForgeError(`gh ${args[0]} failed: ${detail}`, availabilityFromError(detail))
         // Every later call would be refused the same way until the limit resets, so none is made before then.
         if (GH_RATE_LIMITED.test(detail))
-          void holdGhUntilReset(cwd, executable, env, limitKey).then(() => reject(failure))
-        else reject(failure)
+          void holdGhUntilReset(cwd, executable, env, limitKey, resource).then((retryAt) =>
+            reject(new ForgeError(`gh ${args[0]} failed: ${detail}`, null, 429, null, retryAt)),
+          )
+        else reject(new ForgeError(`gh ${args[0]} failed: ${detail}`, availabilityFromError(detail)))
       },
     )
   })
@@ -367,7 +386,10 @@ export async function githubReadToken(cwd: string): Promise<string | null> {
 
 /** A rejected saved token reads like a signed-out CLI: the availability tells the person what to fix. */
 function directFailure(error: unknown): never {
-  if (error instanceof GithubApiError && error.unauthorized) throw new ForgeError(error.message, 'signed-out')
+  if (error instanceof GithubApiError) {
+    if (error.unauthorized) throw new ForgeError(error.message, 'signed-out', 401)
+    if (error.status === 429) throw new ForgeError(error.message, null, 429, null, error.retryAt)
+  }
   throw error
 }
 
@@ -740,10 +762,14 @@ export async function pullRequestStatus(cwd: string, url?: string): Promise<Forg
       return { availability: 'ready', pullRequest: found ? parsePullRequest(found as RawPullRequest) : null }
     }
     // With `gh`, its token reads the pull request directly first. Only a found one is trusted: `gh` below also finds one
-    // opened from a fork, and answers when the direct read cannot.
+    // opened from a fork, and answers when the direct read cannot. A rate-limit refusal is never retried via `gh`.
     const borrowed = await cliAccess(cwd).catch(() => null)
     const found = borrowed
-      ? await findPullRequest(borrowed, { ...(url ? { url } : {}), branch: head }).catch(() => null)
+      ? await findPullRequest(borrowed, { ...(url ? { url } : {}), branch: head }).catch((error: unknown) => {
+          if (error instanceof GithubApiError && error.status === 429)
+            throw new ForgeError(error.message, null, 429, null, error.retryAt)
+          return null
+        })
       : null
     if (found) return { availability: 'ready', pullRequest: parsePullRequest(found as RawPullRequest) }
     const raw = JSON.parse(await gh(cwd, ['pr', 'view', head, '--json', PR_FIELDS])) as RawPullRequest
@@ -1698,8 +1724,12 @@ async function withCliToken<T>(
   } catch (error) {
     if (error instanceof GithubApiError) {
       if (error.status === 200) throw new ForgeError(error.message, null)
+      if (error.status === 429) throw new ForgeError(error.message, null, 429, null, error.retryAt)
       // `gh` would meet the same used-up limit.
-      if (rateLimitHeld(rateLimitKey(access.origin, access.token))) throw new ForgeError(error.message, null, 429)
+      const held =
+        rateLimitHeld(rateLimitKey(access.origin, access.token), Date.now(), 'graphql') ??
+        rateLimitHeld(rateLimitKey(access.origin, access.token), Date.now(), 'core')
+      if (held) throw new ForgeError(held.message, null, 429, null, held.retryAt)
       // A token `gh` has since replaced is read again on the next call.
       if (error.unauthorized) cliTokens.clear()
       return null

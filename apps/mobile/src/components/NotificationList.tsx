@@ -15,12 +15,14 @@ import {
   Info,
   MessageCircleQuestion,
   OctagonX,
+  Sparkles,
   Wrench,
   X,
 } from '../icons'
 import { ago, useSay } from '../i18n'
 import { notificationRows, withNoticeKindMuted, type NotificationRow } from '../runtime/notificationList'
 import { openPullRequestLink } from '../runtime/openPullRequest'
+import { settingsHref } from '../runtime/settingsModel'
 import { useStore } from '../runtime/store'
 import { showError, showToast } from '../runtime/toast'
 import { font, space, useTheme } from '../theme'
@@ -36,6 +38,7 @@ import { Button, Divider, Sheet, T, tap } from './ui'
 const MARKS = {
   question: MessageCircleQuestion,
   reminder: BellRing,
+  model: Sparkles,
   error: OctagonX,
   success: CircleCheck,
   info: Info,
@@ -78,7 +81,10 @@ export function NotificationList() {
     const { target, host, notice } = row
     if (target?.kind === 'pull-request') openPullRequestLink(store, router, host, target.url)
     else if (target?.kind === 'usage') router.push('/usage')
-    else if (target?.kind === 'artifact')
+    else if (target?.kind === 'models') {
+      store.select(host)
+      router.push(settingsHref('models'))
+    } else if (target?.kind === 'artifact')
       router.push({ pathname: '/artifact/[computer]/[id]', params: { computer: host, id: target.artifactId } })
     else if (target?.kind === 'thread') openThread(store.resolveChat(host, target.taskId))
     else if (target?.kind === 'routine')

@@ -34,7 +34,6 @@ import {
 import type { QueuedMessage } from '@ramu/shared/types'
 import { queuedText } from '@ramu/shared/chat/queueActions'
 import { parseTaskMessage } from '@ramu/shared/chat/agentTasks'
-import { steerWaitLine, type AgentStep } from '@ramu/shared/chat/agentActivity'
 import { Attachments } from '../../../composer/Attachments'
 import { Menu } from '../../../Menu'
 import { useHost } from '../../../workspace/HostProvider'
@@ -113,31 +112,17 @@ function QueuedRowActions({
 }
 
 /**
- * What a queued row says about when it goes: Send now steers it in after the running tools, Send when done waits for the
- * turn to end. While it is being sent or held for an edit, that instead.
+ * What a queued row says about when it goes: when the turn ends. While it is being sent or held for an edit, that
+ * instead.
  */
-export function queuedModeLabel(
-  message: QueuedMessage,
-  busyAgent: boolean,
-  step: AgentStep | null | undefined,
-): { label: string; tip?: string } {
+export function queuedModeLabel(message: QueuedMessage, busyAgent: boolean): { label: string; tip?: string } {
   if (message.sending) return { label: translate('Sending…') }
   if (message.held) return { label: translate('Held while editing') }
-  if (message.mode === 'steer') {
-    const line = steerWaitLine(step)
-    return {
-      label: translate('Send now'),
-      tip: line.detail ? translate('Waiting for {0}', { 0: line.detail }) : translate(line.text, line.values),
-    }
-  }
   if (message.joins && busyAgent) return { label: translate('Goes with the next message') }
   return { label: translate('Send when done'), ...(busyAgent ? { tip: translate('Sends when this turn ends') } : {}) }
 }
 
-/**
- * A message waiting on the host for the agent: queued for when the turn is done, or a steer for after its running
- * tools. It stays here, not in the transcript, until the agent takes it.
- */
+/** A message queued on the host for when the turn is done. It stays here until the agent takes it. */
 function HostQueuedRow({
   message,
   sessionId,
@@ -147,7 +132,6 @@ function HostQueuedRow({
   reorderDisabled,
   editing,
   leaving,
-  step,
   act,
   onSend,
   onEdit,
@@ -163,8 +147,6 @@ function HostQueuedRow({
   editing: boolean
   /** The host let it go and its message is on the way into the transcript: it can no longer be changed. */
   leaving: boolean
-  /** What the running turn is doing, named by a steer's tooltip. */
-  step: AgentStep | null
   act: Act
   /** Sends a queued message now or steers it; `interrupt` stops the running turn first. */
   onSend: (messageId: string, interrupt: boolean) => void
@@ -172,8 +154,7 @@ function HostQueuedRow({
   onRemoved: () => void
 }) {
   const { invoke } = useHost()
-  const steer = message.mode === 'steer'
-  const mode = queuedModeLabel(message, busyAgent, step)
+  const mode = queuedModeLabel(message, busyAgent)
   const locked = configuring || leaving || !!message.sending
   const relay = parseTaskMessage(message.text)
   const text = relay
@@ -182,17 +163,15 @@ function HostQueuedRow({
       ? queuedText(message, translate)
       : visibleText(message.text) || 'Attachments'
   // A queued row steers in once the active tools finish; an idle chat sends it straight away, even with the queue
-  // paused. A steer already waits for those tools, so its button sends it at once, stopping the running tool.
-  const sendNow = () => onSend(message.id, busyAgent && steer)
+  // paused.
+  const sendNow = () => onSend(message.id, false)
   // Waiting for tools to finish is the wrong call when the turn is heading the wrong way: this steers it in at once.
   const interruptAndSend = () => onSend(message.id, true)
   const sendTip = !busyAgent
     ? translate('Send now')
     : !supportsSteering
       ? translate("This provider can't steer a running turn")
-      : steer
-        ? translate('Send it now, without waiting for the running tool')
-        : translate('Send after active tools finish')
+      : translate('Send after active tools finish')
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: message.id,
     disabled: locked || reorderDisabled || editing,
@@ -220,11 +199,7 @@ function HostQueuedRow({
           {...listeners}
         />
       )}
-      {steer ? (
-        <CornerDownRight size={15} className="queued-icon flex-none text-muted-foreground" aria-hidden="true" />
-      ) : (
-        <ListEnd size={15} className="queued-icon flex-none text-muted-foreground" aria-hidden="true" />
-      )}
+      <ListEnd size={15} className="queued-icon flex-none text-muted-foreground" aria-hidden="true" />
       <span className="queued-text" title={text}>
         {editing ? <span className="text-primary">{translate('Open in the message box')} · </span> : null}
         {text}
@@ -238,11 +213,11 @@ function HostQueuedRow({
           variant="ghost"
           size="icon-xs"
           className={`${ICON_BUTTON_CLASS} queued-steer gap-[5px] text-muted-foreground disabled:pointer-events-none`}
-          aria-label={busyAgent && !steer ? translate('Steer') : translate('Send now')}
+          aria-label={busyAgent ? translate('Steer') : translate('Send now')}
           disabled={locked || editing || !!message.held || (busyAgent && !supportsSteering)}
           onClick={sendNow}
         >
-          {busyAgent && !steer ? <CornerDownRight size={14} /> : <Send size={14} />}
+          {busyAgent ? <CornerDownRight size={14} /> : <Send size={14} />}
         </Button>
       </div>
       <QueuedRowActions
@@ -253,7 +228,7 @@ function HostQueuedRow({
           void act(() => invoke('agent.removeQueued', sessionId, message.id))
         }}
         onEdit={onEdit}
-        {...(busyAgent && supportsSteering && !steer ? { onSendNow: interruptAndSend } : {})}
+        {...(busyAgent && supportsSteering ? { onSendNow: interruptAndSend } : {})}
       />
     </div>
   )
@@ -336,7 +311,6 @@ function OutboxRow({
 export function QueuedMessages({
   sessionId,
   queued: saved,
-  step = null,
   leaving = new Set(),
   onRemoved,
   pending,
@@ -356,8 +330,6 @@ export function QueuedMessages({
   sessionId: string
   /** The host's queue, with any row it just let go of still drawn until its message is in the transcript. */
   queued: QueuedMessage[]
-  /** What the running turn is doing, named by a steer's tooltip. */
-  step?: AgentStep | null
   /** Rows the host let go of, drawn until their message is in the transcript. */
   leaving?: ReadonlySet<string>
   /** The person removed a row: it leaves at once. */
@@ -445,7 +417,6 @@ export function QueuedMessages({
                 reorderDisabled={readOnly || queued.length < 2}
                 editing={editingId === message.id}
                 leaving={leaving.has(message.id)}
-                step={step}
                 act={act}
                 onSend={onSend}
                 onEdit={() => onEdit(message)}

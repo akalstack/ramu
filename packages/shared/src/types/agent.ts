@@ -105,7 +105,12 @@ export type AgentSessionState =
 
 /** Why a conversation is carried to a provider session that has not seen it. */
 /** `fresh`: a long-lived chat began a new provider session that carries only its last few exchanges. */
-export type HandoffCause = 'limit' | 'switch' | 'account' | 'resume-unavailable' | 'rewind' | 'move' | 'fresh'
+/**
+ * `continued`: a thread that had compacted many times continues in a fresh provider session, seeded with a summary of
+ * its record, instead of compacting again.
+ */
+export type HandoffCause =
+  'limit' | 'switch' | 'account' | 'resume-unavailable' | 'rewind' | 'move' | 'fresh' | 'continued'
 /**
  * The handoff recorded on a `settings` event. The cause and (for a delta) `fromSeq` are set when the switch is made; the
  * coverage fields (`toSeq`, `chars`, `omitted`, `shortened`) are filled in place when the next launch builds the prompt.
@@ -645,6 +650,26 @@ type AgentEventBody =
   | { kind: 'delivery'; deliveryId: string; entries: import('../ship').DeliveryEntry[] }
   /** A thread this one started waited for room on its host and has started by itself since. */
   | { kind: 'thread-room-started'; taskId: string; title: string }
+  /**
+   * A question a thread this one started asks the person, shown here as well so they can answer it from either place;
+   * the answer goes to that thread (`sessionId`). The newest one per request is current: `open` is false once the
+   * question no longer waits, with how it ended. It wakes no agent here.
+   */
+  | {
+      kind: 'thread-question'
+      taskId: string
+      title: string
+      sessionId: string
+      request: {
+        requestId: string
+        questions: AgentQuestion[]
+        responseMode?: 'message' | 'ramu'
+        grouping?: 'together' | 'independent'
+        dependsOn?: string
+      }
+      open: boolean
+      outcome?: string
+    }
   /** One request split across projects; the split card itself is read from the host by id. */
   | { kind: 'work-split'; splitId: string }
   /** A project's Live card as the agent read it; the card reads the project again from the host while shown. */
@@ -688,6 +713,13 @@ type AgentEventBody =
       steered?: true
       /** An update sent in one request with the message before it. Also `steered`, as it starts no turn. */
       joined?: true
+      /**
+       * Names the message from the moment it is sent: the sending device makes it, and the host makes one for a message
+       * sent without. Absent in events recorded before messages had one.
+       */
+      messageId?: string
+      /** The ids of the other messages the agent took as this one: steers sent together. */
+      mergedIds?: string[]
     }
   | { kind: 'file-restore'; userSeq: number; fileCount: number }
   /** Another thread (`taskId`) edited `path` in this checkout during the same turn; each keeps only what it wrote. */
@@ -983,6 +1015,8 @@ export interface PendingThreadStart {
   settings?: AgentSettings
   state: 'setting-up' | 'starting' | 'failed'
   error?: string
+  /** The id the first message was sent under; see the `user` event. */
+  messageId?: string
   /** When the thread was begun. */
   at: number
 }

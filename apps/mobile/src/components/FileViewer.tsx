@@ -2,7 +2,9 @@ import { ActionError } from './Screen'
 import { Spinner } from './Spinner'
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { HOST_FILES_REPO, hostFilesBinding } from '@ramu/shared/workspace/fileLinks'
-import { AccessibilityInfo, Alert, Linking, ScrollView, TextInput, View, type ScrollViewInstance } from 'react-native'
+import { AccessibilityInfo, Alert, Linking, Platform, ScrollView, TextInput, View, type ScrollViewInstance } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { clampedScrollOffset, resetToTopOffset, scrollRange, type ScrollMetrics } from '../runtime/revealOffset'
 import { SvgXml } from 'react-native-svg'
 import {
   Check,
@@ -122,6 +124,7 @@ export function FileViewer({
   composer?: NewComposerOrigin
 }) {
   const say = useSay()
+  const insets = useSafeAreaInsets()
   const store = useStore()
   const router = useRouter()
   const t = useT()
@@ -236,25 +239,55 @@ export function FileViewer({
     if (target !== undefined) setPreview(false)
   }, [identity, target])
   const list = useRef<LegendListRef>(null)
+  const initialInsetTop = Platform.OS === 'ios' ? insets.top + 44 : 0
+  const listScroll = useRef<ScrollMetrics>({
+    offset: -initialInsetTop,
+    viewport: 0,
+    content: 0,
+    insetTop: initialInsetTop,
+    insetBottom: 0,
+  })
   // A diff's rows are all one height, so its changes are found and scrolled to by row index.
   const diffFile = state.kind === 'diff' ? state.file : null
   const changes = useMemo(() => diffChanges(diffFile?.lines ?? []), [diffFile])
   const scroller = useRef<ScrollViewInstance>(null)
-  const [scroll, setScroll] = useState({ offset: 0, viewport: 0, content: 0 })
+  const [scroll, setScroll] = useState<ScrollMetrics>({
+    offset: -initialInsetTop,
+    viewport: 0,
+    content: 0,
+    insetTop: initialInsetTop,
+    insetBottom: 0,
+  })
+  const scrollRef = useRef(scroll)
+  scrollRef.current = scroll
   const [diffBox, setDiffBox] = useState<{ y: number; height: number } | null>(null)
   const lastJump = useRef<{ index: number; offset: number } | null>(null)
+  const lastReadIdentity = useRef(readIdentity)
+  useEffect(() => {
+    if (lastReadIdentity.current === readIdentity) return
+    lastReadIdentity.current = readIdentity
+    lastJump.current = null
+    setDiffBox(null)
+    const scrollerTop = resetToTopOffset(scrollRef.current)
+    if (scrollerTop !== null) scroller.current?.scrollTo({ y: scrollerTop, animated: false })
+    if (!target) {
+      const listTop = resetToTopOffset(listScroll.current)
+      if (listTop !== null) list.current?.scrollToOffset({ offset: listTop, animated: false })
+    }
+  }, [readIdentity, target])
   const rowCount = diffFile?.lines.length ?? 0
   const diffRows: DiffRows | null =
     diffBox && rowCount
       ? { top: diffBox.y + DIFF_LINES_INSET, rowHeight: (diffBox.height - 2 * DIFF_LINES_INSET) / rowCount }
       : null
-  const maxOffset = Math.max(0, scroll.content - scroll.viewport)
+  const { max: maxOffset } = scrollRange(scroll)
   const jumpTo = (index: number) => {
     const change = changes[index]
     if (!change || !diffRows) return
-    const y = changeOffset(change, diffRows, maxOffset)
-    lastJump.current = { index, offset: y }
-    scroller.current?.scrollTo({ y, animated: true })
+    const desired = changeOffset(change, diffRows, maxOffset)
+    const to = clampedScrollOffset(desired, scrollRef.current)
+    lastJump.current = { index, offset: to ?? scrollRef.current.offset }
+    if (to !== null) scroller.current?.scrollTo({ y: to, animated: true })
     // Said aloud, so stepping with a screen reader tells where each change is and how big.
     const where =
       change.firstLine === undefined
@@ -407,6 +440,7 @@ export function FileViewer({
     () => (state.kind === 'text' ? highlightLines(state.raw, grammarFor(state.raw, path)) : null),
     [state, path],
   )
+  const scrolledTarget = useRef<string | null>(null)
   useEffect(() => {
     if (
       state.kind !== 'text' ||
@@ -415,16 +449,20 @@ export function FileViewer({
       ((MARKDOWN.test(path ?? '') || SVG.test(path ?? '')) && preview)
     )
       return
-    const timer = setTimeout(
-      () =>
-        activeRead.current === readIdentity &&
-        list.current?.scrollToIndex({
-          index: Math.min(rows.length - 1, Math.max(0, target - 1)),
-          viewPosition: 0.3,
-          animated: false,
-        }),
-      60,
-    )
+    const key = `${readIdentity}:${target}`
+    if (scrolledTarget.current === key) return
+    const timer = setTimeout(() => {
+      if (activeRead.current !== readIdentity) return
+      scrolledTarget.current = key
+      const metrics = listScroll.current
+      const estimatedContent = metrics.content > 0 ? metrics.content : rows.length * 18
+      if (metrics.viewport > 0 && !scrollRange({ ...metrics, content: estimatedContent }).scrollable) return
+      list.current?.scrollToIndex({
+        index: Math.min(rows.length - 1, Math.max(0, target - 1)),
+        viewPosition: 0.3,
+        animated: false,
+      })
+    }, 60)
     return () => clearTimeout(timer)
   }, [state.kind, target, mode, preview, rows.length, path, readIdentity])
 
@@ -751,6 +789,22 @@ export function FileViewer({
           contentContainerStyle={{ padding: space.l, paddingBottom: space.xl * 2 }}
           ListHeaderComponent={head}
           estimatedItemSize={18}
+          onScroll={(event) => {
+            const { contentOffset, layoutMeasurement, contentSize, contentInset } = event.nativeEvent
+            listScroll.current = {
+              offset: contentOffset.y,
+              viewport: layoutMeasurement.height,
+              content: contentSize.height,
+              insetTop: contentInset?.top ?? listScroll.current.insetTop,
+              insetBottom: contentInset?.bottom ?? listScroll.current.insetBottom,
+            }
+          }}
+          onLayout={(event) => {
+            listScroll.current.viewport = event.nativeEvent.layout.height
+          }}
+          onContentSizeChange={(_w, h) => {
+            listScroll.current.content = h
+          }}
           // Colours arrive after the text and the line jumped to is marked, neither of which is in a line's data.
           extraData={[colored, target]}
           renderItem={({ item, index }) => (
@@ -772,8 +826,14 @@ export function FileViewer({
             contentContainerStyle={{ padding: space.l, paddingBottom: space.xl * 2, flexGrow: 1 }}
             scrollEventThrottle={32}
             onScroll={(event) => {
-              const { contentOffset, layoutMeasurement, contentSize } = event.nativeEvent
-              setScroll({ offset: contentOffset.y, viewport: layoutMeasurement.height, content: contentSize.height })
+              const { contentOffset, layoutMeasurement, contentSize, contentInset } = event.nativeEvent
+              setScroll((current) => ({
+                offset: contentOffset.y,
+                viewport: layoutMeasurement.height,
+                content: contentSize.height,
+                insetTop: contentInset?.top ?? current.insetTop,
+                insetBottom: contentInset?.bottom ?? current.insetBottom,
+              }))
             }}
             onLayout={(event) => {
               const viewport = event.nativeEvent.layout.height
@@ -904,15 +964,13 @@ export function FileViewer({
               viewport={scroll.viewport}
               onJump={jumpTo}
               onStep={step}
-              onScrollTo={(fraction) =>
-                scroller.current?.scrollTo({
-                  y: Math.min(
-                    maxOffset,
-                    Math.max(0, diffRows.top + fraction * rowCount * diffRows.rowHeight - scroll.viewport / 2),
-                  ),
-                  animated: true,
-                })
-              }
+              onScrollTo={(fraction) => {
+                const to = clampedScrollOffset(
+                  diffRows.top + fraction * rowCount * diffRows.rowHeight - scroll.viewport / 2,
+                  scrollRef.current,
+                )
+                if (to !== null) scroller.current?.scrollTo({ y: to, animated: true })
+              }}
             />
           ) : null}
         </View>

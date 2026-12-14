@@ -19,6 +19,7 @@ import { ReviewCommitDock } from './ReviewCommitDock'
 import { ReviewFileCard } from './ReviewFileCard'
 import { ReviewFileTree } from './ReviewFileTree'
 import { ReviewToolbar } from './ReviewToolbar'
+import { RemovedContents } from './RemovedContents'
 import { useReviewBranches } from './useReviewBranches'
 import { useReviewLayout } from './useReviewLayout'
 import { nextUnviewed } from '@ramu/shared/review/nextUnviewed'
@@ -96,7 +97,7 @@ export function ChangeReviewTab({
       void reload().catch(() => {})
     })
   }, [on, reload, visible])
-  const { branches, branchError } = useReviewBranches(id, review?.id, visible)
+  const { branches, branchError, branchesLoaded } = useReviewBranches(id, review?.id, visible)
   useEffect(() => {
     if (!threadTarget || review?.id !== id) return
     const frame = requestAnimationFrame(() => {
@@ -355,7 +356,7 @@ export function ChangeReviewTab({
                   className="review-main min-w-0 flex flex-col gap-2.5"
                   style={large ? ({ '--review-banner-height': '52px' } as React.CSSProperties) : undefined}
                 >
-                  {large && (
+                  {large && !review.contentsRemovedAt && (
                     // Pinned at the top so the file count and Previous/Next stay in reach; file headers pin beneath it.
                     <div className="sticky top-0 z-12 h-[52px] bg-surface pb-2">
                       <LargeDiffBanner
@@ -367,23 +368,38 @@ export function ChangeReviewTab({
                       />
                     </div>
                   )}
-                  <div className="review-file-stack flex flex-col gap-2.5">
-                    {visibleFiles.map((file) => (
-                      <DeferredReviewFile key={`${review.id}:${file.id}`} file={file} visible={visible}>
-                        <ReviewFileCard
-                          file={file}
-                          review={review}
-                          viewed={viewedFiles.has(file.id)}
-                          onViewed={(viewed) => setViewed(file.id, viewed)}
-                          comments={commentsByFile.get(file.id) ?? []}
-                          visible={visible}
-                          sideBySide={split}
-                          busy={busy}
-                          onAct={act}
-                        />
-                      </DeferredReviewFile>
-                    ))}
-                  </div>
+                  {review.contentsRemovedAt ? (
+                    <RemovedContents
+                      branches={branches}
+                      loading={!branchesLoaded}
+                      onOpenCommit={(branch) =>
+                        ws.openView(review.taskId, {
+                          kind: 'git',
+                          repoId: branch.repoId,
+                          oid: branch.recordedCommit,
+                          title: t('Commit {0}', { '0': branch.recordedCommit.slice(0, 8) }),
+                        })
+                      }
+                    />
+                  ) : (
+                    <div className="review-file-stack flex flex-col gap-2.5">
+                      {visibleFiles.map((file) => (
+                        <DeferredReviewFile key={`${review.id}:${file.id}`} file={file} visible={visible}>
+                          <ReviewFileCard
+                            file={file}
+                            review={review}
+                            viewed={viewedFiles.has(file.id)}
+                            onViewed={(viewed) => setViewed(file.id, viewed)}
+                            comments={commentsByFile.get(file.id) ?? []}
+                            visible={visible}
+                            sideBySide={split}
+                            busy={busy}
+                            onAct={act}
+                          />
+                        </DeferredReviewFile>
+                      ))}
+                    </div>
+                  )}
                   {!showTree && elsewhere}
                 </div>
               </>

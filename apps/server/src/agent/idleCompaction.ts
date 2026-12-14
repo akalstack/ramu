@@ -1,6 +1,7 @@
 import type { AgentSessionInfo, ContextUsage, MessageOrigin } from '@ramu/shared/types'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { requestOutcomes } from '@ramu/shared/chat/questions'
+import { freshContinuationDue } from './freshContinuation'
 import type { GoalManager } from './goalManager'
 import type { MessageDispatcher } from './messageDispatcher'
 import type { ProviderWaits } from './providerWait'
@@ -29,7 +30,14 @@ interface IdleCompactionHost
   extends
     Pick<
       SessionStore,
-      'get' | 'hasNativeWork' | 'isRecoveryPending' | 'latestEvent' | 'queued' | 'requestEvents' | 'threadDone'
+      | 'eventsOfKinds'
+      | 'get'
+      | 'hasNativeWork'
+      | 'isRecoveryPending'
+      | 'latestEvent'
+      | 'queued'
+      | 'requestEvents'
+      | 'threadDone'
     >,
     Pick<GoalManager, 'continuing' | 'getGoal'>,
     Pick<ProviderWaits, 'providerWait'>,
@@ -119,6 +127,8 @@ export class IdleCompaction {
     const last = this.host.latestEvent(id, 'user', 'compaction')
     // One idle spell compacts at most once.
     if (!last || last.kind === 'compaction' || last.text.trim().toLowerCase() === '/compact') return false
+    // One that has compacted many times starts its next turn in a fresh session instead; compacting now is wasted.
+    if (freshContinuationDue(this.host.eventsOfKinds(id, ['compaction', 'settings']))) return false
     const goal = this.host.getGoal(id)
     // An active goal continues by itself, and any new message counts as the input a stalled one waits for; a blocked
     // one resumes with the next message.

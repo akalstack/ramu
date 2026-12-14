@@ -26,10 +26,11 @@ export const NOTICE_KINDS = [
 export type NoticeKind = (typeof NOTICE_KINDS)[number]
 
 /**
- * The kind a notice in the app's list is, for muting it from there. A reminder is something the person asked for.
+ * The kind a notice in the app's list is, for muting it from there. A reminder is something the person asked for, and
+ * new-model notices have their own setting in Settings → Models.
  */
 export function needsYouNoticeKind(kind: NeedsYouNotice['kind']): NoticeKind | null {
-  return kind === 'reminder' ? null : kind === 'artifact' ? 'artifacts' : kind
+  return kind === 'reminder' || kind === 'model' ? null : kind === 'artifact' ? 'artifacts' : kind
 }
 
 /**
@@ -79,17 +80,14 @@ export interface NotificationPreferences {
 }
 
 /**
- * Quiet until needed: how often the host looks for what has gone quiet, after how many days a pull request or sent
- * mail counts, and whether only urgent notices (a question, an approval, a failure, a live app down, a failing check)
- * reach the person at all. What is held back still shows in Needs you.
+ * Quiet until needed: whether only urgent notices (a question, an approval, a failure, a live app down, a failing
+ * check) reach the person at all. What is held back still shows in Needs you.
  */
 export interface QuietUntilNeeded {
-  checkEveryHours: number
-  afterDays: number
   onlyUrgent: boolean
 }
 
-export const DEFAULT_QUIET_UNTIL_NEEDED: QuietUntilNeeded = { checkEveryHours: 4, afterDays: 3, onlyUrgent: false }
+export const DEFAULT_QUIET_UNTIL_NEEDED: QuietUntilNeeded = { onlyUrgent: false }
 
 export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   reachMeOn: 'phone',

@@ -224,6 +224,8 @@ export interface RepositoryPullRequests extends PullRequestList {
   repoName: string
   /** Why this repository could not be read this time; the rest of the page still shows. */
   error?: string
+  /** When Ramu will ask this repository's service again after a rate limit (epoch ms). */
+  retryAt?: number
   /** Ramu's own state per pull request URL: replies drafted, or an agent working on its feedback. */
   local: Record<string, { draftsReady?: boolean; agentWorking?: boolean }>
   /**

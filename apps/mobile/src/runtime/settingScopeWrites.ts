@@ -1,5 +1,7 @@
 import {
+  dropSettingWrites,
   parseSettingQueue,
+  queuedConflicts,
   planSettingWrites,
   queueSettingWrites,
   queuedEdits,
@@ -77,14 +79,25 @@ export function planScopedWrites(
 /** The device-storage key the phone keeps changes for offline hosts under. */
 export const SETTING_QUEUE_KEY = 'settings-queue'
 
+/** The device-storage key the phone keeps each host's last-read settings under (`rememberLastKnown`). */
+export const LAST_KNOWN_KEY = 'settings-last-known'
+
+/** The stored queue without what was held for `paths` on `host`. */
+export const discardWrites = (stored: string | undefined, host: string, paths: readonly string[]) =>
+  JSON.stringify(dropSettingWrites(parseSettingQueue(stored ?? null), host, paths))
+
+/** The changes held for `host`. */
+export const queuedFor = (stored: string | undefined, host: string) =>
+  parseSettingQueue(stored ?? null).filter((held) => held.host === host)
+
 /** The stored queue with these changes added; a newer change to a setting on a host replaces the older one. */
 export const queueWrites = (stored: string | undefined, writes: readonly QueuedSettingWrite[]) =>
   JSON.stringify(queueSettingWrites(parseSettingQueue(stored ?? null), writes))
 
 /**
  * Applies what was held for a host that is back: its fresh snapshot decides what still needs changing, and a setting it
- * already holds or no longer knows is dropped. Returns the changes it took, to remove from the queue once saved; a
- * failure leaves them queued for the next time.
+ * already holds or no longer knows is dropped. Returns the changes it took, to remove from the queue once saved, and
+ * those that replaced a value someone set on the host meanwhile; a failure leaves them queued for the next time.
  */
 export async function flushQueuedWrites(
   stored: string | undefined,
@@ -93,13 +106,14 @@ export async function flushQueuedWrites(
     snapshot(): Promise<SettingsSnapshot>
     patch(edits: SettingEdit[]): Promise<SettingsSnapshot>
   },
-): Promise<{ taken: QueuedSettingWrite[]; applied: number } | null> {
+): Promise<{ taken: QueuedSettingWrite[]; applied: number; conflicts: QueuedSettingWrite[] } | null> {
   const { writes } = takeSettingWrites(parseSettingQueue(stored ?? null), host)
   if (!writes.length) return null
   const snapshot = await call.snapshot()
   const edits = queuedEdits(writes, snapshot.settings)
+  const conflicts = queuedConflicts(writes, snapshot.settings)
   if (edits.length) await call.patch(edits)
-  return { taken: writes, applied: edits.length }
+  return { taken: writes, applied: edits.length, conflicts }
 }
 
 /** The stored queue without changes already applied; ones queued meanwhile stay. */

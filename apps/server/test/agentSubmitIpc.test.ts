@@ -37,7 +37,8 @@ describe('agent.submit, the app’s send path', () => {
     const { agents, handler } = setup()
     const args = handler.args.parse([session, 'Use cents', 'steer', [], []]) as unknown[]
     const answer: unknown = await (handler.run as (...input: unknown[]) => Promise<unknown>)(...args)
-    expect(agents.submit).toHaveBeenCalledWith(session, 'Use cents', 'steer', [], undefined, true)
+    const sent = [session, 'Use cents', 'steer', [], undefined, true, undefined, false, false, undefined]
+    expect(agents.submit).toHaveBeenCalledWith(...sent)
     // A client checks every answer against the declared result; "got string" here is what broke sending.
     expect(() => checkRpcResult(RPC_RESULTS, 'agent.submit', answer)).not.toThrow()
     expect(answer).toBeUndefined()
@@ -64,6 +65,12 @@ describe('agent.submitOnce, a phone sending a follow-up again', () => {
     // Another message is its own request.
     await call(once, [session, 'outbox-2', 'Use cents', 'queue', [], []])
     expect(agents.submit).toHaveBeenCalledTimes(2)
+  })
+
+  it('hands the request id on as the message’s own id', async () => {
+    const { agents, once } = setup(new SubmittedRequests(openDb(':memory:')))
+    await call(once, [session, 'message-1', 'Use cents', 'queue', [], []])
+    expect((agents.submit.mock.calls[0] as unknown[]).at(-1)).toBe('message-1')
   })
 
   it('remembers a taken request across a host restart', async () => {
@@ -111,5 +118,32 @@ describe('agent.interrupt, the stop button', () => {
     expect(threads.stopHelpers).toHaveBeenCalledWith('task')
     expect(order).toEqual(['interrupt', 'helpers'])
     expect(() => checkRpcResult(RPC_RESULTS, 'agent.interrupt', answer)).not.toThrow()
+  })
+})
+
+describe('agent.startOnce, a device sending a first message again', () => {
+  it('starts one id once, and answers a repeat with the session the first one made', async () => {
+    const started: { id: string }[] = []
+    const agents = {
+      startReviewed: vi.fn(async (..._args: unknown[]) => {
+        started.push({ id: `session-${started.length + 1}` })
+        return started.at(-1)!
+      }),
+      list: () => started,
+    }
+    const ctx = {
+      agents,
+      workspace: { getTask: () => ({ id: 'task', status: 'open' }), agentScope: () => ({ covers: ['/repo'] }) },
+      attachmentStore: { resolve: () => [] },
+      withContext: async (_workspace: unknown, _taskId: string, text: string) => text,
+      lock: { runMany: (_keys: string[], fn: () => Promise<unknown>) => fn() },
+      submittedRequests: new SubmittedRequests(openDb(':memory:')),
+    } as unknown as HandlerContext
+    const start = registerAgentHandlers(ctx)['agent.startOnce']!
+    const input = ['task', 'message-1', 'Use cents', undefined, [], []]
+    const first = await call(start, input)
+    expect(await call(start, input)).toEqual(first)
+    expect(agents.startReviewed).toHaveBeenCalledTimes(1)
+    expect(agents.startReviewed.mock.calls[0]!.at(-1)).toBe('message-1')
   })
 })

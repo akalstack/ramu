@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { HookInput } from '@anthropic-ai/claude-agent-sdk'
 import { redactKnownDeep, refuseSecretsIn, setKnownSecrets } from '../src/agent/secretGuard'
-import { redactSecretsHooks } from '../src/agent/permissions'
+import { toolOutputHooks } from '../src/agent/permissions'
 import { configureProviderEnvironment, providerEnvironment } from '../src/providers/providerBinaries'
 
 // Test values only: a fake GitHub token and a made-up saved secret.
@@ -49,7 +49,7 @@ describe('agent environments', () => {
 describe('tool output', () => {
   it('has saved secrets redacted before the model reads it', async () => {
     setKnownSecrets('test', [SAVED])
-    const post = redactSecretsHooks().PostToolUse![0]!.hooks[0]!
+    const post = toolOutputHooks().PostToolUse![0]!.hooks[0]!
     const run = (tool_response: unknown) =>
       post(
         {
@@ -75,7 +75,7 @@ describe('tool output', () => {
   })
 
   it('asks nothing before a tool runs', () => {
-    expect(redactSecretsHooks().PreToolUse).toBeUndefined()
+    expect(toolOutputHooks().PreToolUse).toBeUndefined()
   })
 })
 

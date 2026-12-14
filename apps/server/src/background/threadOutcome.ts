@@ -105,7 +105,8 @@ export function soundsMidWork(message: string): boolean {
 /** What a thread that ended before it did anything says, so whoever started it sends its brief again. */
 export const NOT_STARTED = 'It was interrupted before it started and did nothing. Send it a message to start it again.'
 
-function interruptedByRestart(db: Db, sessionId: string): boolean {
+/** Whether a restart cut the session's last turn short; its recovery may still finish it. */
+export function interruptedByRestart(db: Db, sessionId: string): boolean {
   return !!db.prepare('SELECT 1 FROM agent_interrupted_turns WHERE session_id = ?').get(sessionId)
 }
 

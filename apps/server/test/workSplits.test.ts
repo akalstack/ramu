@@ -43,6 +43,7 @@ let shown: { id: string; splitId: string }[]
 let interrupted: string[]
 let analyzed: number
 let starts: number
+let deliverMode: 'pr' | 'merge' | 'push'
 /** The goals given to started threads, by session, on either host. */
 let goals: { id: string; goal: string; quickCheck?: false }[]
 /** The models signed in on the laptop. */
@@ -167,6 +168,7 @@ beforeEach(async () => {
   interrupted = []
   analyzed = 0
   starts = 0
+  deliverMode = 'pr'
   goals = []
   models = []
   pulls = {}
@@ -191,6 +193,8 @@ beforeEach(async () => {
     hasMain: (taskId: string) => [...sessions.values()].some((entry) => entry.taskId === taskId && !entry.parentId),
     eventsOfKinds: (id: string, kinds: readonly AgentEvent['kind'][]) =>
       (events.get(id) ?? []).filter((event) => kinds.includes(event.kind)),
+    openQuestions: () => [],
+    threadQuestionShown: () => {},
     checkTrail: (id: string) =>
       (events.get(id) ?? []).filter((event) => event.kind === 'tool-use' || event.kind === 'tool-result'),
     personMessageThisTurn: () => null,
@@ -285,6 +289,7 @@ beforeEach(async () => {
       comments.push({ host: 'a', taskId, url, body })
     },
     owns: (deviceId, taskId) => service.ownedByHost(deviceId, taskId),
+    deliveryMode: async () => deliverMode,
   })
   service.useSplits(splits)
   // Three Git projects per test: on a busy machine (the full suite in parallel) this takes longer than the 10s default.
@@ -636,7 +641,8 @@ describe('requests across projects', () => {
         from: { kind: 'thread-message', title: 'Ramu' },
       }),
     )
-    expect(submitted.find((entry) => entry.id === 'started-2')!.text).toContain('not from the person')
+    // It comes from the thread that started this one, so it reads as more of the brief.
+    expect(submitted.find((entry) => entry.id === 'started-2')!.text).toContain('More of your brief')
   })
 
   it('adds a message for a part of a pending card to that part’s brief', async () => {
@@ -901,9 +907,11 @@ describe('requests across projects', () => {
       expect(refusal).toContain('new worktree and branch of its own')
       expect(refusal).not.toMatch(/goal|checkWith|quickCheck/)
     }
+    // A worktree is what every part gets, so asking for one is no conflict.
     await expect(start('thread_start', part({ checkout: 'worktree', subject: 'pr:491' }))).rejects.toThrow(
-      /leave out checkout, subject for the part "api"/,
+      /leave out subject for the part "api"/,
     )
+
     await expect(start('thread_start', { ...etaRequest, host: 'phone-host' })).rejects.toThrow(
       /give a part its host instead/,
     )
@@ -912,6 +920,44 @@ describe('requests across projects', () => {
       /give the part "api" a goal/,
     )
     expect(shown).toEqual([])
+    expect((await start('thread_start', part({ checkout: 'worktree' }))).parts[0]).toMatchObject({ id: 'api' })
+  })
+
+  it('names a part by its title when it has no id, and starts it in the calling thread’s project', async () => {
+    const chat = await ws.createTask({ projectId: api.id, title: 'Plan', mode: 'current' })
+    session('planner', chat.id, { access: 'full' }, 'idle')
+    const out = await tools('planner')('thread_start', {
+      request: 'Orders API: the ETA field and its docs',
+      threads: [
+        { id: 'api', title: 'Add deliveryEta to orders', prompt: 'Add a deliveryEta field to GET /orders/{id}.' },
+        { title: 'Document the ETA field', prompt: 'Document deliveryEta in openapi.yaml.', needs: ['api'] },
+      ],
+    })
+    expect(out.parts).toMatchObject([
+      { id: 'api', project: 'api' },
+      { id: 'document-the-eta-field', project: 'api', needs: ['api'] },
+    ])
+    // A chat with no project still has to name one, and is told which part.
+    await ramuChat()
+    await expect(
+      tools('chat')('thread_start', {
+        request: 'Two parts',
+        threads: [
+          { id: 'one', prompt: 'Do the first thing.', project: 'api' },
+          { title: 'Second', prompt: 'Do the second thing.' },
+        ],
+      }),
+    ).rejects.toThrow(/Name the project for the part "second"/)
+  })
+
+  it('tells each part to deliver the way its project does, not always by pull request', async () => {
+    await ramuChat()
+    deliverMode = 'push'
+    const { splitId } = await tools('chat')('thread_start', etaRequest)
+    await splits.act(splitId, { kind: 'start' })
+    const brief = briefOf(partOf(splitId, 'api').taskId!)
+    expect(brief).toContain("lands finished work on main through Ramu's Deliver")
+    expect(brief).not.toContain('open a pull request when it is done')
   })
 
   it('refuses parts that need each other in a circle or an unknown part', async () => {
@@ -1212,7 +1258,7 @@ describe('requests across projects', () => {
     await expect(splits.act(again, { kind: 'wait-for', partId: 'part-1' })).rejects.toThrow()
   })
 
-  it('starts a thread whose scope overlaps a running thread’s by glob, naming that thread and the files', async () => {
+  it('starts a thread whose scope names a file a running thread’s scope has, naming that thread and the file', async () => {
     await ramuChat()
     const running = await runningOrders()
     const out = await tools('chat')('thread_start', {
@@ -1230,7 +1276,8 @@ describe('requests across projects', () => {
           threadId: running.id,
           title: 'Add deliveryEta to orders',
           brief: 'Add a deliveryEta field to GET /orders/{id} in the API.',
-          files: ['src/orders/*.ts', 'openapi.yaml'],
+          // Both scopes also list a broad glob over src/orders, which alone says nothing about shared work.
+          files: ['openapi.yaml'],
         },
       },
     ])

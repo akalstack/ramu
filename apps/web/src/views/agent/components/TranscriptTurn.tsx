@@ -23,7 +23,7 @@ import { blockOpenKeys, summaryKey } from '../lib/openRows'
 import { groupToolThinking, isLiveToolGroup, type ToolEntry } from '../lib/toolThinking'
 import { conversationBlocks } from '../lib/conversationBlocks'
 import { sameTurnProps } from '../lib/turnProps'
-import { Fragment, memo, useLayoutEffect, useRef } from 'react'
+import { Fragment, memo, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { reducedMotion } from '../../../workspace/panelMotion'
 import { TurnLearning } from '../../../learning/TurnLearning'
 import { TurnMemory } from '../../../learning/TurnMemory'
@@ -170,6 +170,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   dateNow,
   reviews,
   completedGoals,
+  steers,
   ctx,
 }: {
   turn: Turn
@@ -179,6 +180,8 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   dateNow: number
   reviews: TurnReview[] | undefined
   completedGoals: ChatGoal[] | undefined
+  /** Steers the agent has not taken yet, each under the key it keeps once delivered. */
+  steers?: readonly { key: string; node: ReactNode }[] | undefined
   ctx: TranscriptContext
 }) {
   useLanguage()
@@ -332,6 +335,10 @@ export const TranscriptTurn = memo(function TranscriptTurn({
     })
     return at < 0 ? parts.length : at
   }
+  const steerKey = (block: Block) => {
+    const seq = block.kind === 'event' ? ctx.eventSequences.get(block.event) : undefined
+    return ctx.steerKeys?.get(String(seq)) ?? blockIndex(block, blocks)
+  }
   // Every review that ends in one part shares one card, so a long part never stacks a card per review.
   const partChanges = (index: number) => {
     const shown = shownReviews?.filter((review) => reviewPart(review) === index) ?? []
@@ -362,84 +369,85 @@ export const TranscriptTurn = memo(function TranscriptTurn({
           </span>
         </div>
       )}
-      {parts.map((part, index) => {
-        // The turn's first fold carries its whole time; each part after a steer says how long it went on from there.
-        const first = parts.findIndex((p) => p.folded.length) === index
-        const partEnd =
-          index === parts.length - 1 ? endedAt : part.items.map(blockAt).findLast((at) => at !== undefined)
-        const partStart = part.steer ? blockAt(part.steer) : startedAt
-        const partDuration =
-          partStart !== undefined && partEnd !== undefined ? Math.max(0, partEnd - partStart) : undefined
-        const settled = finished && outcome === 'worked' && !resumed
-        const waitingOnPerson = isLast && !finished && needsInput
-        // The turn's whole time, from its message to its end, through every steer and every time the agent carried it on
-        // by itself; each later part says how long it went on from there ("Continued for").
-        const elapsed =
-          duration === undefined
-            ? undefined
-            : settled || stopped || failed
-              ? formatDuration(duration)
-              : elapsedText(duration)
-        const label = first
-          ? settled
-            ? outcomeHeadline('worked', translate, elapsed)
-            : failed
-              ? outcomeHeadline('failed', translate, elapsed)
-              : stopped
-                ? outcomeHeadline('stopped', translate, elapsed)
-                : waitingOnPerson
-                  ? translate('Waiting for you')
-                  : ctx.offline
-                    ? `${translate('Last known')} · ${workingHeadline(calls, translate, workingOpts)}`
-                    : workingHeadline(calls, translate, { ...workingOpts, elapsed })
-          : waitingOnPerson && index === parts.length - 1
-            ? translate('Waiting for you')
-            : partDuration !== undefined
-              ? translate(settled || index < parts.length - 1 ? 'Continued for {0}' : 'Continuing for {0}', {
-                  '0': settled || index < parts.length - 1 ? formatDuration(partDuration) : elapsedText(partDuration),
-                })
-              : translate(settled || index < parts.length - 1 ? 'Continued' : 'Continuing')
-        return (
-          <Fragment
-            key={
-              part.steer
-                ? blockIndex(part.steer, blocks)
-                : index > 0
-                  ? `resume-${blockIndex(part.items[0]!, blocks)}`
-                  : 'start'
-            }
-          >
-            {partChanges(index)}
-            {part.steer && renderBlock(part.steer)}
-            {/* With the work hidden a finished turn keeps only its summary line, with nothing to open. */}
-            {workHidden && first && (settled || stopped || failed) && (
-              <div className="turn-working text-muted-foreground tabular-nums">
-                <span>{label}</span>
-              </div>
-            )}
-            {!workHidden && part.folded.length > 0 && (
-              <TurnSummary
-                label={label}
-                memoryKey={summaryKey(part.folded[0]!, ctx.eventSequences)}
-                inside={part.folded.flatMap((block) => blockOpenKeys(block, ctx.eventSequences))}
-                sourceIndex={ctx.hasSourceSeq ? blockIndex(part.folded[0]!, blocks) : undefined}
-              >
-                {renderList(part.folded)}
-              </TurnSummary>
-            )}
-            {/* One list, so a reply keeps its place as it becomes the answer when the turn ends. In a list of its own it
+      {/* One list, so a waiting steer and the part it starts once delivered are siblings under the same key. */}
+      {parts
+        .map((part, index) => {
+          // The turn's first fold carries its whole time; each part after a steer says how long it went on from there.
+          const first = parts.findIndex((p) => p.folded.length) === index
+          const partEnd =
+            index === parts.length - 1 ? endedAt : part.items.map(blockAt).findLast((at) => at !== undefined)
+          const partStart = part.steer ? blockAt(part.steer) : startedAt
+          const partDuration =
+            partStart !== undefined && partEnd !== undefined ? Math.max(0, partEnd - partStart) : undefined
+          const settled = finished && outcome === 'worked' && !resumed
+          const waitingOnPerson = isLast && !finished && needsInput
+          // The turn's whole time, from its message to its end, through every steer and every time the agent carried it on
+          // by itself; each later part says how long it went on from there ("Continued for").
+          const elapsed =
+            duration === undefined
+              ? undefined
+              : settled || stopped || failed
+                ? formatDuration(duration)
+                : elapsedText(duration)
+          const label = first
+            ? settled
+              ? outcomeHeadline('worked', translate, elapsed)
+              : failed
+                ? outcomeHeadline('failed', translate, elapsed)
+                : stopped
+                  ? outcomeHeadline('stopped', translate, elapsed)
+                  : waitingOnPerson
+                    ? translate('Waiting for you')
+                    : ctx.offline
+                      ? `${translate('Last known')} · ${workingHeadline(calls, translate, workingOpts)}`
+                      : workingHeadline(calls, translate, { ...workingOpts, elapsed })
+            : waitingOnPerson && index === parts.length - 1
+              ? translate('Waiting for you')
+              : partDuration !== undefined
+                ? translate(settled || index < parts.length - 1 ? 'Continued for {0}' : 'Continuing for {0}', {
+                    '0': settled || index < parts.length - 1 ? formatDuration(partDuration) : elapsedText(partDuration),
+                  })
+                : translate(settled || index < parts.length - 1 ? 'Continued' : 'Continuing')
+          return (
+            <Fragment
+              key={
+                part.steer ? steerKey(part.steer) : index > 0 ? `resume-${blockIndex(part.items[0]!, blocks)}` : 'start'
+              }
+            >
+              {partChanges(index)}
+              {part.steer && renderBlock(part.steer)}
+              {/* With the work hidden a finished turn keeps only its summary line, with nothing to open. */}
+              {workHidden && first && (settled || stopped || failed) && (
+                <div className="turn-working text-muted-foreground tabular-nums">
+                  <span>{label}</span>
+                </div>
+              )}
+              {!workHidden && part.folded.length > 0 && (
+                <TurnSummary
+                  label={label}
+                  memoryKey={summaryKey(part.folded[0]!, ctx.eventSequences)}
+                  inside={part.folded.flatMap((block) => blockOpenKeys(block, ctx.eventSequences))}
+                  sourceIndex={ctx.hasSourceSeq ? blockIndex(part.folded[0]!, blocks) : undefined}
+                >
+                  {renderList(part.folded)}
+                </TurnSummary>
+              )}
+              {/* One list, so a reply keeps its place as it becomes the answer when the turn ends. In a list of its own it
                 was mounted again, and its whole Markdown parsed and painted over. */}
-            {workHidden
-              ? renderList(conversationBlocks(part.items, ctx.results, 'hidden'), true)
-              : [
-                  ...renderList(part.kept),
-                  ...part.answer.map((b) => renderBlock(b, b === ctx.latestAssistant)),
-                  ...renderList(part.after),
-                ]}
-          </Fragment>
-        )
-      })}
-      {partChanges(parts.length)}
+              {workHidden
+                ? renderList(conversationBlocks(part.items, ctx.results, 'hidden'), true)
+                : [
+                    ...renderList(part.kept),
+                    ...part.answer.map((b) => renderBlock(b, b === ctx.latestAssistant)),
+                    ...renderList(part.after),
+                  ]}
+            </Fragment>
+          )
+        })
+        .concat(
+          <Fragment key="changes">{partChanges(parts.length)}</Fragment>,
+          ...(steers ?? []).map((steer) => <Fragment key={steer.key}>{steer.node}</Fragment>),
+        )}
       {/* After the turn's answer, once its work is done: while it runs, more notes may still be read or saved. */}
       {finished && !resumed && (
         <TurnMemory user={turn.user} items={turn.items} results={ctx.results} readOnly={ctx.readOnly} />

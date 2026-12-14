@@ -20,6 +20,15 @@ interface Row {
   label: string | null
 }
 
+/** What `add` did: made a follow-up, took the place of one on the same threads, or replaced ones it covers. */
+export interface AddedFollowUp {
+  followUp: ChatFollowUp
+  /** The follow-up on the same threads that now carries the new note, as it was. */
+  updated?: ChatFollowUp
+  /** Follow-ups still waiting on some of these threads that this one replaced. */
+  replaced: ChatFollowUp[]
+}
+
 const followUpOf = (row: Row): ChatFollowUp => ({
   id: row.id,
   note: row.note,
@@ -77,11 +86,31 @@ export class FollowUps {
       .prepare(
         'INSERT OR REPLACE INTO chat_follow_ups_done (id, task_id, label, thread_ids, created_at, fired_at) VALUES (?, ?, ?, ?, ?, ?)',
       )
-      .run(followUp.id, taskId, followUpLabel(followUp), JSON.stringify(followUp.threadIds), followUp.createdAt, now)
+      .run(
+        followUp.id,
+        taskId,
+        followUpLabel(followUp, this.titles(followUp.threadIds)),
+        JSON.stringify(followUp.threadIds),
+        followUp.createdAt,
+        now,
+      )
   }
 
-  /** `reported` names the threads whose final report this chat already has, so they count from the start. */
-  add(taskId: string, note: string, threadIds: string[], reported: string[], label?: string): ChatFollowUp {
+  /** The titles of the threads a follow-up waits on, so its kept label never only restates one. */
+  private titles(threadIds: readonly string[]): string[] {
+    if (!threadIds.length) return []
+    const rows = this.db
+      .prepare(`SELECT title FROM tasks WHERE id IN (${threadIds.map(() => '?').join(', ')})`)
+      .all(...threadIds) as { title: string }[]
+    return rows.map((row) => row.title)
+  }
+
+  /**
+   * `reported` names the threads whose final report this chat already has, so they count from the start. A follow-up on
+   * the same threads as one still waiting takes its place (new note, label and time), and one whose threads cover those
+   * of others still waiting replaces them, so the chat keeps one follow-up per set of threads.
+   */
+  add(taskId: string, note: string, threadIds: string[], reported: string[], label?: string): AddedFollowUp {
     const text = note.trim()
     const short = label?.trim().slice(0, FOLLOW_UP_LABEL_MAX)
     if (!text) throw new Error('Write the note the follow-up wakes you with.')
@@ -90,36 +119,52 @@ export class FollowUps {
     if (!threads.length) throw new Error('Name the threads to wait for.')
     if (threads.length > FOLLOW_UP_THREADS_MAX)
       throw new Error(`A follow-up waits for at most ${FOLLOW_UP_THREADS_MAX} threads.`)
-    if (this.list(taskId).length >= FOLLOW_UPS_MAX)
+    const waiting = this.list(taskId)
+    const same = waiting.find(
+      (followUp) =>
+        followUp.threadIds.length === threads.length && followUp.threadIds.every((id) => threads.includes(id)),
+    )
+    const covered = same ? [] : waiting.filter((followUp) => followUp.threadIds.every((id) => threads.includes(id)))
+    if (!same && !covered.length && waiting.length >= FOLLOW_UPS_MAX)
       throw new Error(`This thread already waits on ${FOLLOW_UPS_MAX} follow-ups. Cancel one first.`)
-    const done = threads.filter((id) => reported.includes(id))
+    const known = new Set([...reported, ...(same?.reported ?? []), ...covered.flatMap((followUp) => followUp.reported)])
+    const done = threads.filter((id) => known.has(id))
     if (done.length === threads.length)
       throw new Error('Each of these threads has already sent its final report. Act on the reports now.')
+    const createdAt = Date.now()
+    if (same) {
+      const followUp: ChatFollowUp = {
+        id: same.id,
+        note: text,
+        ...(short ? { label: short } : {}),
+        threadIds: same.threadIds,
+        reported: same.threadIds.filter((id) => known.has(id)),
+        createdAt,
+      }
+      this.db
+        .prepare('UPDATE chat_follow_ups SET note = ?, label = ?, reported = ?, created_at = ? WHERE id = ?')
+        .run(text, short ?? null, JSON.stringify(followUp.reported), createdAt, same.id)
+      this.changed()
+      return { followUp, updated: same, replaced: [] }
+    }
     // A new plan in a chat with nothing left waiting replaces the ticked steps of the last one.
-    if (!this.list(taskId).length) this.db.prepare('DELETE FROM chat_follow_ups_done WHERE task_id = ?').run(taskId)
+    if (!waiting.length) this.db.prepare('DELETE FROM chat_follow_ups_done WHERE task_id = ?').run(taskId)
+    for (const followUp of covered) this.db.prepare('DELETE FROM chat_follow_ups WHERE id = ?').run(followUp.id)
     const followUp: ChatFollowUp = {
       id: randomUUID(),
       note: text,
       ...(short ? { label: short } : {}),
       threadIds: threads,
       reported: done,
-      createdAt: Date.now(),
+      createdAt,
     }
     this.db
       .prepare(
         'INSERT INTO chat_follow_ups (id, task_id, note, thread_ids, reported, created_at, label) VALUES (?, ?, ?, ?, ?, ?, ?)',
       )
-      .run(
-        followUp.id,
-        taskId,
-        followUp.note,
-        JSON.stringify(threads),
-        JSON.stringify(done),
-        followUp.createdAt,
-        short ?? null,
-      )
+      .run(followUp.id, taskId, followUp.note, JSON.stringify(threads), JSON.stringify(done), createdAt, short ?? null)
     this.changed()
-    return followUp
+    return { followUp, replaced: covered }
   }
 
   /** Cancels a follow-up, only from the chat it belongs to when `taskId` is given. */

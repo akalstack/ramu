@@ -2,12 +2,12 @@ import type { QueuedMessage } from '../types'
 import { parseTaskReport } from './agentTasks'
 import { visibleMessage } from './visibleMessage'
 
-/** What the person just did with a queued message: steer it into the turn, or send it now. */
-export type QueueAction = 'steer' | 'send'
+/** What the person just did with a queued message: steer it into the turn, send it now, or keep it for after the turn. */
+export type QueueAction = 'steer' | 'send' | 'queue'
 
 /**
- * The queue with the person's taps applied before the host answers: each such message is already in the conversation
- * rather than waiting in the queue. Once the host refuses, its action is dropped and it is back where it was.
+ * The queue with the person's taps applied before the host answers: each such message is already where it is going, the
+ * conversation or the queue. Once the host refuses, its action is dropped and it is back where it was.
  */
 export function withQueueActions(
   queue: QueuedMessage[],
@@ -17,6 +17,7 @@ export function withQueueActions(
   return queue.map((message) => {
     const action = actions[message.id]
     if (!action) return message
+    if (action === 'queue') return { ...message, mode: 'queue' }
     const { held: _held, ...rest } = message
     return { ...rest, mode: 'steer', ...(action === 'send' ? { sending: true as const } : {}) }
   })

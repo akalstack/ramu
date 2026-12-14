@@ -61,8 +61,7 @@ export function UsageLimitChip({
         hosts={[computerId]}
         open={open}
         onClose={() => setOpen(false)}
-        provider={choice.provider}
-        accountId={choice.settings?.accountId}
+        chosen={{ provider: choice.provider, accountId: choice.settings?.accountId }}
       />
     </>
   )

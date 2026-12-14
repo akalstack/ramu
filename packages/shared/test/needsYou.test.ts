@@ -3,14 +3,11 @@ import {
   blockerTally,
   blockerTallyLine,
   briefRowHost,
-  briefRowLater,
   briefRowLook,
   briefRows,
-  canPutAway,
   buildNeedsYou,
   finishedSince,
   needsYouBlocker,
-  needsYouTabOf,
   type NeedsYouChat,
   isHostRow,
 } from '../src/needsYou'
@@ -407,11 +404,6 @@ it('orders the Brief: requests, failures, then limits, and counts failures until
   expect(seen.completed.map((entry) => entry.taskId)).toContain('failed')
 })
 
-it('opens unknown tabs on the Brief', () => {
-  expect(needsYouTabOf('all')).toBe('brief')
-  expect(needsYouTabOf('completed')).toBe('completed')
-})
-
 it('counts finished threads since the last visit', () => {
   const finished = { ...chat('a', 'done'), status: 'ready-for-review' as const, lastActiveAt: now - 10 }
   const model = buildNeedsYou({ chats: [finished], now })
@@ -479,7 +471,7 @@ it('marks each Brief row by how serious it is, the same on every device', () => 
   expect(look({ kind: 'blocker', chat: chat('host'), blocker: { kind: 'turn-limit' } }).tone).toBe('warn')
 })
 
-it('leads Learned with reviews waiting for Apply on the hosts in scope, and counts them on the tab', () => {
+it('lists learning reviews waiting for Apply on the online hosts in scope', () => {
   const proposal = JSON.stringify({ memories: [{ title: 'Note' }], skills: [], archive: [] })
   const job = (id: string, status: 'pending' | 'applied', createdAt: number) => ({
     id,
@@ -499,57 +491,14 @@ it('leads Learned with reviews waiting for Apply on the hosts in scope, and coun
   ]
   const all = buildNeedsYou({ chats: [], reviews, now })
   expect(all.learningReviews.map((review) => review.job.id)).toEqual(['elsewhere', 'new', 'old'])
-  expect(all.learnedCount).toBe(3)
   expect(all.empty).toBe(false)
   const scoped = buildNeedsYou({ chats: [], reviews, computerId: 'a', now })
   expect(scoped.learningReviews.map((review) => review.job.id)).toEqual(['new', 'old'])
-  expect(buildNeedsYou({ chats: [], now }).learnedCount).toBe(0)
+  const offline = buildNeedsYou({ chats: [], reviews, online: (id) => id === 'a', now })
+  expect(offline.learningReviews.map((review) => review.job.id)).toEqual(['new', 'old'])
 })
 
-it('counts a waiting thread once when its pull request has also gone quiet, folding the quiet item into its row', () => {
-  const waiting = { ...chat('mac', 'billing'), pullRequest: { ...openPr('ready'), url: 'https://x/pull/9' } }
-  const prQuiet = {
-    computerId: 'mac',
-    item: {
-      id: 'pr:https://x/pull/9',
-      kind: 'pull-request' as const,
-      reason: 'review' as const,
-      title: 'Billing',
-      since: 1,
-      url: 'https://x/pull/9',
-    },
-  }
-  const otherQuiet = {
-    computerId: 'mac',
-    item: {
-      id: 'pr:https://x/pull/10',
-      kind: 'pull-request' as const,
-      reason: 'review' as const,
-      title: 'Docs',
-      since: 1,
-      url: 'https://x/pull/10',
-    },
-  }
-  const model = buildNeedsYou({ chats: [waiting], quiet: [prQuiet, otherQuiet], now })
-  expect(model.needsYou).toBe(2)
-  expect(model.quiet.map((entry) => entry.item.id)).toEqual(['pr:https://x/pull/10'])
-  expect(model.quietOnRows.get('mac:billing')?.id).toBe('pr:https://x/pull/9')
-  // The same address on another host is another pull request.
-  expect(buildNeedsYou({ chats: [waiting], quiet: [{ ...prQuiet, computerId: 'server' }], now }).needsYou).toBe(2)
-})
-
-it('offers Later for everything except what an agent is stopped on until the person answers', () => {
-  const row = (kind: 'approval' | 'question' | 'connector' | 'goal-blocked' | 'turn-limit') =>
-    ({ kind: 'blocker', chat: chat('host'), blocker: { kind } }) as const
-  expect(canPutAway(row('approval'))).toBe(false)
-  expect(canPutAway(row('question'))).toBe(false)
-  expect(canPutAway(row('connector'))).toBe(false)
-  expect(canPutAway(row('goal-blocked'))).toBe(true)
-  expect(canPutAway(row('turn-limit'))).toBe(true)
-  expect(canPutAway({ kind: 'failure', chat: chat('host') })).toBe(true)
-})
-
-it('says which thread keeps an overloaded host busy, and a Later holds only while that thread stays the busiest', () => {
+it('says which thread keeps an overloaded host busy, and omits unreachable hosts', () => {
   const thread = {
     taskId: 't9',
     cpu: 640,
@@ -564,16 +513,6 @@ it('says which thread keeps an overloaded host busy, and a Later holds only whil
   expect(isHostRow(row!)).toBe(true)
   expect(briefRowLook(row!)).toEqual({ mark: 'processor', tone: 'warn' })
   expect(briefRowHost(row!)).toBe('a')
-  expect(briefRowLater(row!)).toEqual({ key: 'processor', fingerprint: 't9' })
-  // Put away for this thread, it stays away; another thread slowing the host asks again.
-  const later = (_host: string, key: string, fingerprint: string) => key === 'processor' && fingerprint === 't9'
-  expect(buildNeedsYou({ chats: [], overloaded, later, now: 0 }).overloaded).toEqual([])
-  const other = [{ computerId: 'a', overload: { ...overload, thread: { ...thread, taskId: 't2' } }, title: '' }]
-  expect(buildNeedsYou({ chats: [], overloaded: other, later, now: 0 }).overloaded).toHaveLength(1)
-  // Other apps keeping the host busy is a different cause from a thread doing it, and has its own Later.
-  const apps = [{ computerId: 'a', overload: { kind: 'apps' as const, ramu: 10, apps: ['VMware Fusion'] }, title: '' }]
-  const [appsRow] = briefRows(buildNeedsYou({ chats: [], overloaded: apps, later, now: 0 }))
-  expect(briefRowLater(appsRow!)).toEqual({ key: 'processor', fingerprint: 'apps' })
   // An unreachable host's reading is not current.
   expect(buildNeedsYou({ chats: [], overloaded, online: () => false, now: 0 }).overloaded).toEqual([])
 })

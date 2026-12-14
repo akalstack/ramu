@@ -6,6 +6,7 @@ import { threadStatus } from '@ramu/shared/chat/threadStatus'
 const state = vi.hoisted(() => ({
   host: 'host-a',
   queries: [] as { queryKey: unknown[]; enabled: boolean }[],
+  bindings: [] as Record<string, unknown>[],
   openTask: vi.fn(),
   openView: vi.fn(),
   buttons: [] as React.ComponentProps<'button'>[],
@@ -41,7 +42,7 @@ vi.mock('../src/git/hostQuery', () => ({
 vi.mock('@tanstack/react-query', () => ({
   useQuery: (options: { queryKey: unknown[]; enabled: boolean }) => {
     state.queries.push(options)
-    return { data: [], isPending: false, isError: false }
+    return { data: state.bindings, isPending: false, isError: false }
   },
   useQueries: () => [],
 }))
@@ -82,6 +83,7 @@ const render = (value = task, offline = false) =>
   )
 beforeEach(() => {
   state.queries = []
+  state.bindings = []
   state.host = 'host-a'
   state.buttons = []
   state.openTask.mockClear()
@@ -160,9 +162,71 @@ it('lists what the row leaves out as named facts, each label beside its value', 
       offline: true,
     }),
   )
-  expect(markup).toContain('<dt class="text-muted-foreground">Host</dt>')
-  expect(markup).toMatch(/<dt[^>]*>Host<\/dt><dd[^>]*>Studio<\/dd>/)
-  expect(markup).toMatch(/<dt[^>]*>Where<\/dt><dd[^>]*>Current checkout<\/dd>/)
+  expect(markup).toMatch(
+    /<dt[^>]*title="Host"[^>]*>Host<\/dt><dd[^>]*><span[^>]*title="Studio"[^>]*>Studio<\/span><\/dd>/,
+  )
+  expect(markup).toMatch(
+    /<dt[^>]*>Where<\/dt><dd[^>]*><span[^>]*title="Current checkout"[^>]*>Current checkout<\/span><\/dd>/,
+  )
   expect(markup).toMatch(/<dt[^>]*>Branch<\/dt><dd[^>]*>Branch unavailable while offline<\/dd>/)
   expect(markup).toMatch(/<dt[^>]*>Agents<\/dt>/)
+})
+
+it('stacks the pull request stage chip under the title and bounds worst-case fact values', () => {
+  const prTitle = 'feat(retention): user data retention policy with_an_extremely_long_unbreakable_identifier_segment'
+  const branch = 'feat/user-data-retention-policy-with-long-branch-name'
+  const repoA = 'organization-monorepo-super-long-backend-service-name'
+  state.bindings = [
+    {
+      repoId: 'r1',
+      repoName: repoA,
+      cwd: '/Users/safar/worktrees/organization-monorepo-super-long-backend-service-name',
+      taskBranch: branch,
+      setupState: 'ready',
+    },
+    {
+      repoId: 'r2',
+      repoName: 'bop-spec-frontend',
+      cwd: '/Users/safar/worktrees/bop-spec-frontend',
+      taskBranch: 'main',
+      setupState: 'ready',
+    },
+  ]
+  const markup = renderToStaticMarkup(
+    createElement(ThreadHoverCard, {
+      task: {
+        ...task,
+        mode: 'worktree',
+        inputSummary: undefined,
+        providers: ['claude-code', 'codex', 'opencode', 'cursor', 'antigravity'],
+        pullRequest: {
+          repoId: 'r1',
+          number: 94,
+          title: prTitle,
+          url: 'https://example.com/pr/94',
+          state: 'open',
+          draft: false,
+          stage: 'review-required',
+        },
+      },
+      status: threadStatus(task, false),
+      hostName: 'Ahmads-very-long-mac-mini-m4-hostname-on-tailscale',
+      workspaceName: 'Review #94: feat(retention): user data retention policy',
+      sharedWorkspace: false,
+      offline: false,
+    }),
+  )
+  // Pull request stacks the chip under the title (flex-col), never squeezing the title beside ml-auto flex-none.
+  expect(markup).toContain('flex min-w-0 flex-col items-start gap-1')
+  expect(markup).not.toContain('ml-auto flex-none')
+  expect(markup).toContain(`title="#94 ${prTitle}"`)
+  expect(markup).toContain('line-clamp-2 min-w-0 max-w-full break-words')
+  expect(markup).toContain('Waiting on review')
+  // Long repository label is bounded so the value column keeps its width.
+  expect(markup).toContain(`max-w-[108px] truncate text-muted-foreground" title="${repoA}"`)
+  // Many agents wrap and clamp with full text on hover.
+  expect(markup).toContain('Claude, Codex, OpenCode, Cursor, Antigravity')
+  // Long branch middle-truncates (prefix + 12-char tail) with full title on hover.
+  expect(markup).toContain(`title="${branch}"`)
+  expect(markup).toContain(`>${branch.slice(-12)}</span>`)
 })

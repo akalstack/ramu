@@ -57,7 +57,6 @@ const icons: Record<SettingsSection, LucideIcon> = {
   identities: UsersRound,
   account: CircleUserRound,
   providers: Cpu,
-  accounts: CircleUserRound,
   workflows: Sparkles,
   memory: Brain,
   system: Laptop,

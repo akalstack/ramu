@@ -1,12 +1,12 @@
-// The order a thread's Next waiting steps through: the threads Waiting's items are about, from the same items the tab's
-// badge counts. No React Native in here, so it is unit tested.
+// The order a thread's Next waiting steps through: the threads Needs you's items are about, from the same items the
+// tab's badge counts. No React Native in here, so it is unit tested.
 import { isHostRow } from '@ramu/shared/needsYou'
 import { waitingThreads, type NeedsYouPlace, type WaitingThread } from '@ramu/shared/needsYouOrder'
 import type { TriageItem } from './needsYouItems'
 
 /**
- * The thread each item is about, with its place. A host's memory or disk, a pinned page, a notice or gone quiet item
- * with no thread, and a thread stranded on an offline host (opened by continuing it elsewhere) are left out.
+ * The thread each item is about, with its place. A host's memory or disk, a learning review, a notice with no thread,
+ * and a thread stranded on an offline host (opened by continuing it elsewhere) are left out.
  */
 function waitingEntry(item: TriageItem): (WaitingThread & { place: NeedsYouPlace }) | null {
   const at = (taskId: string | undefined) => (taskId ? { host: item.host, taskId, place: item.place } : null)
@@ -18,14 +18,13 @@ function waitingEntry(item: TriageItem): (WaitingThread & { place: NeedsYouPlace
     case 'held':
       return at(item.held.taskId)
     case 'notice':
-      return item.place === 'pages' ? null : at(item.notice.taskId)
-    case 'quiet':
-      return at(item.item.taskId)
+      return at(item.notice.taskId)
+    case 'learning':
     case 'stranded':
       return null
   }
 }
 
-/** The threads waiting on the person, across hosts, in Waiting's order and each once. */
+/** The threads waiting on the person, across hosts, in Needs you's order and each once. */
 export const waitingOrder = (items: readonly TriageItem[]): WaitingThread[] =>
   waitingThreads(items.flatMap((item) => waitingEntry(item) ?? []))

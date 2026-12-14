@@ -1,9 +1,11 @@
 import { keepReading, lastReading } from '../lib/lastReading'
 import {
+  chosenFirst,
   hostLine,
   loginRows,
   loginsWithRoom,
   providerLoginRows,
+  type ChosenPlan,
   type HostLogins as SharedHostLogins,
   type LoginRow as SharedLoginRow,
 } from '@ramu/shared/usageAcrossHosts'
@@ -26,6 +28,7 @@ import { cn } from 'cn'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { AgentProvider, ContextUsage, UsageReading } from '@ramu/shared/types'
 import { threadCostWords, type ThreadCost } from '@ramu/shared/usageCost'
+import { useThreadCostShown } from '../usage/threadCostDisplay'
 import { providerEnabled, providerName, type AccountLogin } from '@ramu/shared/providers/providers'
 import { bridge, invokeOn, invokerFor, ramu } from '../ipc'
 import { ownHostId } from '../hosts'
@@ -372,16 +375,9 @@ function LoginHosts({ where }: { where: LoginRow['where'] }) {
   return (
     <span className="flex min-w-0 flex-col gap-0.5">
       {places.map((place) => (
-        <span
-          key={place.hostId}
-          className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground"
-          title={place.inUse ? t('Threads on {0} use this login', { 0: place.host }) : undefined}
-        >
-          <span
-            aria-hidden
-            className={cn('size-1.5 flex-none rounded-full', place.inUse ? 'bg-brand' : 'bg-foreground/25')}
-          />
-          <span className="truncate">{place.inUse ? t('{0} · in use', { 0: place.host }) : place.host}</span>
+        <span key={place.hostId} className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
+          <span aria-hidden className="size-1.5 flex-none rounded-full bg-foreground/25" />
+          <span className="truncate">{place.host}</span>
         </span>
       ))}
       {hidden.length > 0 && (
@@ -413,10 +409,13 @@ const OWN_USAGE_PAGE: Partial<Record<AgentProvider, string>> = { cursor: 'https:
 function ProviderLogins({
   provider,
   rows,
+  chosen,
   multiHost,
 }: {
   provider: AgentProvider
-  rows: LoginRow[]
+  rows: (LoginRow & { chosen: boolean })[]
+  /** The provider was chosen: its section leads the list and says so. */
+  chosen: boolean
   multiHost: boolean
 }) {
   useLanguage()
@@ -426,6 +425,7 @@ function ProviderLogins({
       <header className="flex items-center gap-2">
         <ProviderIcon provider={provider} size={16} />
         <h3 className="m-0 text-control font-semibold">{providerName(provider)}</h3>
+        {chosen && !rows.some((row) => row.chosen) && <span className="text-caption text-brand">{t('Selected')}</span>}
         {rows.length > 1 && (
           <span className="ml-auto text-caption text-muted-foreground">
             {t('{0} logins · {1} with room', { 0: rows.length, 1: withRoom })}
@@ -447,12 +447,12 @@ function ProviderLogins({
                 <span className="truncate text-control" title={row.name}>
                   {row.name}
                 </span>
-                {/* The plan and whether this host uses it, as one quiet line rather than a pair of badges. */}
-                {(row.inUse || row.plan) && (
+                {/* The plan and whether it was chosen, as one quiet line rather than a pair of badges. */}
+                {(row.chosen || row.plan) && (
                   <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
                     {row.plan && <span className="truncate">{capitalize(row.plan)}</span>}
-                    {row.plan && row.inUse && <span aria-hidden="true">·</span>}
-                    {row.inUse && <span className="flex-none text-brand">{t('In use')}</span>}
+                    {row.plan && row.chosen && <span aria-hidden="true">·</span>}
+                    {row.chosen && <span className="flex-none text-brand">{t('Selected')}</span>}
                   </span>
                 )}
                 {multiHost && <LoginHosts where={row.where} />}
@@ -501,7 +501,7 @@ function ProviderLogins({
 
 /**
  * Plan usage for every login on every connected host: one section per provider, one row per login with all its
- * windows, the login this host uses marked.
+ * windows.
  */
 export function usePlanLimits(enabled: boolean) {
   const host = useHost()
@@ -517,7 +517,7 @@ export function usePlanLimits(enabled: boolean) {
   // "This host" is this computer, whichever host's threads are being worked on; another host goes by its name.
   const own = ownHostId()
   // Read from this computer's side whichever host is on screen, as Resources is: the same logins, under the same
-  // names and in the same order. The login marked in use is this computer's; each other host says its own beside it.
+  // names and in the same order.
   const rows = known ? loginRows(known, own) : []
   const sections = ORDER.flatMap((provider) => {
     // A provider turned off here still shows when another host has it on.
@@ -546,8 +546,17 @@ export function usePlanLimits(enabled: boolean) {
   return { hosts, sections, multiHost, reveal }
 }
 
-/** The plan limits `usePlanLimits` read, or what stands in for them while reading or before any provider ran. */
-export function PlanLimitList({ limits }: { limits: ReturnType<typeof usePlanLimits> }) {
+/**
+ * The plan limits `usePlanLimits` read, every plan, or what stands in for them while reading or before any provider
+ * ran. A chosen provider or login leads the list and is marked; the others follow it.
+ */
+export function PlanLimitList({
+  limits,
+  chosen,
+}: {
+  limits: ReturnType<typeof usePlanLimits>
+  chosen?: ChosenPlan | null
+}) {
   useLanguage()
   // A first reading only: once read, the limits stay on screen while they are read again.
   if (!limits.hosts) return <ContentSkeleton variant="cards" rows={2} label={t('Reading usage…')} className="p-0" />
@@ -559,7 +568,7 @@ export function PlanLimitList({ limits }: { limits: ReturnType<typeof usePlanLim
     )
   return (
     <>
-      {limits.sections.map((section) => (
+      {chosenFirst(limits.sections, chosen).map((section) => (
         <ProviderLogins key={section.provider} {...section} multiHost={limits.multiHost} />
       ))}
     </>
@@ -712,7 +721,8 @@ export function useThreadCost(sessionId: string, lastTurn: unknown): ThreadCost 
 export function ThreadCostLine({ cost }: { cost: ThreadCost | null }) {
   useLanguage()
   const currency = useCurrency(useHost().id)
-  if (!cost) return null
+  const shown = useThreadCostShown()
+  if (!cost || !shown) return null
   const words = threadCostWords(cost, currency.local)
   const line = t(words.line.key, words.line.values)
   return (

@@ -61,7 +61,7 @@ function conversationState() {
   const mocks = {
     'react-native': { View: 'View' },
     '../icons': named,
-    './Skeleton': { ChatSkeleton: 'ChatSkeleton' },
+    './AnimatedMark': { LoadingMark: 'LoadingMark' },
     '../i18n': {
       useSay:
         () =>
@@ -82,7 +82,7 @@ function conversationState() {
     module,
     require: (id) => mocks[id] ?? require(id),
   })
-  return module.exports.ConversationState
+  return module.exports
 }
 const textOf = (node) =>
   node == null || typeof node === 'boolean'
@@ -100,9 +100,13 @@ const find = (node, type) =>
       : [...(node.type === type ? [node] : []), ...find(node.props?.children, type)]
 
 test('the state view says the same as the desktop for each state, with Retry only after a failure', () => {
-  const ConversationState = conversationState()
+  const { ConversationLoading, ConversationState } = conversationState()
   assert.equal(ConversationState({ state: 'ready', hostName: 'Studio' }), null)
   assert.equal(ConversationState({ state: 'loading', hostName: 'Studio' }).type.name, 'ConversationLoading')
+  const loading = ConversationLoading()
+  const marks = find(loading, 'LoadingMark')
+  assert.equal(marks.length, 1)
+  assert.equal(marks[0].props.label, 'Loading conversation')
   const retry = () => {}
   const failed = ConversationState({ state: 'error', error: 'Permission denied', hostName: 'Studio', onRetry: retry })
   assert.match(textOf(failed), /This conversation could not load/)

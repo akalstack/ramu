@@ -19,6 +19,7 @@ import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { ToggleRow, type DraftProps } from './ToggleRow'
 import { Switch } from '@/components/ui/switch'
 import { setToolCallDisplay, useToolCallDisplay } from '../chat/toolCallDisplay'
+import { setThreadCostShown, useThreadCostShown } from '../usage/threadCostDisplay'
 
 /** Ramu Default's primary colours, each with the dot its choice and the preview show. */
 const ACCENTS: { value: AppPreferences['accent']; label: string; color: string }[] = [
@@ -50,6 +51,7 @@ export function AppearanceSettings({
   const [stagedOpenOn, stageOpenOn] = useStagedValue('openOn', openOn(), setOpenOn)
   const toolCalls = useToolCallDisplay()
   const [stagedToolCalls, stageToolCalls] = useStagedValue('toolCalls', toolCalls, setToolCallDisplay)
+  const [stagedThreadCost, stageThreadCost] = useStagedValue('threadCost', useThreadCostShown(), setThreadCostShown)
   useEffect(
     () => previewAppearance(stagedAppearance === appearance ? null : stagedAppearance),
     [stagedAppearance, appearance],
@@ -108,12 +110,21 @@ export function AppearanceSettings({
           value={stagedOpenOn}
           options={[
             { value: 'last', label: t('Where you left off') },
-            { value: 'threads', label: t('Threads') },
+            { value: 'threads', label: t('Work') },
           ]}
           onChange={(value) => stageOpenOn(value as OpenOn)}
         />
       </SettingsRow>
       <CurrencyRow />
+      <SettingsRow>
+        <SettingsLabel
+          title={t('Show cost on threads')}
+          help={t(
+            'Shows what each thread used so far in its header. The Cost page shows costs either way. Saved on this device only.',
+          )}
+        />
+        <Switch aria-label={t('Show cost on threads')} checked={stagedThreadCost} onCheckedChange={stageThreadCost} />
+      </SettingsRow>
       <SettingsRow>
         <SettingsLabel
           title={t('Show tool calls')}
