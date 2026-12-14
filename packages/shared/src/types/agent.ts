@@ -696,9 +696,9 @@ type AgentEventBody =
   /**
    * A settings change held while the provider's own sub-agents or background commands run, since applying it restarts
    * the provider's process and would end them. The latest one is current; `settings` is null once it was applied or
-   * cancelled.
+   * cancelled. `turn` marks one held because the turn waits on the person's answer or approval.
    */
-  | { kind: 'settings-waiting'; settings: AgentSettings | null; previous?: AgentSettings }
+  | { kind: 'settings-waiting'; settings: AgentSettings | null; previous?: AgentSettings; turn?: true }
   | {
       kind: 'queue'
       messages: QueuedMessage[]
