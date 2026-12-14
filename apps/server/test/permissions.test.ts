@@ -207,6 +207,8 @@ it('lets a read-only reviewer run commands that only read, anywhere, and refuses
     'cat package.json | head -50',
     'ls apps packages 2>/dev/null',
     'grep -rn TODO /abs/repo/src',
+    'git -C /abs/repo log --oneline -5',
+    `cd /abs/repo && git diff a b --stat | tail -40; git show a -s; git show b:x.env.example | grep -i retention; ls docs; git ls-tree -r --name-only b | grep -i retention`,
   ])
     expect((await decide(command)).permissionDecision, command).toBe('allow')
   for (const command of [
@@ -217,6 +219,8 @@ it('lets a read-only reviewer run commands that only read, anywhere, and refuses
     'echo hi > notes.md',
     'cat .env',
     'bash -c "ls"',
+    'git -C /abs/repo commit -m x',
+    'env | grep TOKEN',
   ]) {
     const decision = await decide(command)
     expect(decision.permissionDecision, command).toBe('deny')

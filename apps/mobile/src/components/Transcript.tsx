@@ -160,7 +160,7 @@ import {
   requestProgress,
   requestSections,
 } from '@ramu/shared/chat/requestReport'
-import { knownToolFailure, toolFailureLine } from '@ramu/shared/chat/toolFailure'
+import { knownToolFailure } from '@ramu/shared/chat/toolFailure'
 import { settledGroupRow, toolMark } from '../runtime/toolGroupLine'
 import { earlierWorkRow } from '@ramu/shared/chat/earlierWork'
 import { LoadingLine } from './LoadingLine'
@@ -233,7 +233,7 @@ import { Option } from './ChoiceOption'
 import { InlineUiCard } from './InlineUiCard'
 
 /** The icon for each mark a row of work can wear (see `workRowIcon`): the same icons the desktop draws. */
-const workIcons: Record<Exclude<WorkRowMark, 'ramu' | 'failed'>, Icon> = {
+const workIcons: Record<Exclude<WorkRowMark, 'ramu'>, Icon> = {
   read: BookOpen,
   edit: FilePenLine,
   delete: FileMinus2,
@@ -247,12 +247,18 @@ const workIcons: Record<Exclude<WorkRowMark, 'ramu' | 'failed'>, Icon> = {
   image: ImageIcon,
 }
 
-/** The mark of a row of work: a failed call wears the failed status glyph, and Ramu's own tools its mark. */
+/** The mark of a row of work: its tool's kind, or Ramu's own. A failed call only tints it, and says so. */
 function WorkRowIcon({ icon, color, failedLabel }: { icon: WorkRowMark; color: string; failedLabel?: string }) {
-  if (icon === 'failed') return <StatusGlyph status="failed" size={14} label={failedLabel ?? null} />
-  if (icon === 'ramu') return <RamuGlyph size={14} color={color} />
-  const I = workIcons[icon]
-  return <I size={14} color={color} strokeWidth={1.8} />
+  const { c } = useTheme()
+  const tint = failedLabel ? c.bad : color
+  const I = icon === 'ramu' ? null : workIcons[icon]
+  const mark = I ? <I size={14} color={tint} strokeWidth={1.8} /> : <RamuGlyph size={14} color={tint} />
+  if (!failedLabel) return mark
+  return (
+    <View accessible accessibilityLabel={failedLabel} style={{ opacity: 0.6 }}>
+      {mark}
+    </View>
+  )
 }
 
 import { messagePreview } from '@ramu/shared/chat/messagePreview'
@@ -2453,14 +2459,11 @@ function ToolGroup({
         ? `${words?.verb ?? ''} ${words?.subject ?? ''}`.trim()
         : // A settled group reads as the desktop's does: "Ran pnpm test, Read 3 files".
           settled.title
-  const lastFailed = item.tools.findLast((tool) => tool.status === 'failed')
-  const lastFailedWords = lastFailed ? toolWords(lastFailed, language, false) : { verb: '', subject: '' }
-  const lastFailedLine = lastFailed ? toolFailureLine(lastFailed.detail, say) : null
   // While it works the group wears its newest call's mark; settled, its own (see `settledGroupRow`).
   const markIcon: WorkRowMark = live || running ? (shown ? toolMark(shown) : 'other') : settled.icon
-  // While working, only the words shimmer; the icon stays still, as on the desktop. A failure is the status glyph's to
-  // show, so the icon keeps its quiet tone.
+  // While working, only the words shimmer; the icon stays still, as on the desktop.
   const tint = c.text2
+  const failedLabel = failed > 1 ? say('{0} failed', { 0: failed }) : failed ? say('Failed') : undefined
   return (
     <View style={{ gap: space.xs }}>
       <Pressable
@@ -2472,51 +2475,18 @@ function ToolGroup({
         }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: WORK_ROW }}
       >
-        <WorkRowIcon icon={thought ? 'think' : markIcon} color={tint} />
+        <WorkRowIcon icon={thought ? 'think' : markIcon} color={tint} failedLabel={thought ? undefined : failedLabel} />
         <View style={{ flex: 1, minWidth: 0 }}>
           {/* The line changes in place: the next call, a new paragraph of thought or the summary once the group settles
               takes its place at once, so the row never seems to jump between tools. */}
           <ActivityText active={(running > 0 || live) && !queued}>{headline}</ActivityText>
         </View>
-        {failed > 0 ? (
-          // The status glyph every thread and check fails with, and how many calls failed when more than one did.
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <StatusGlyph
-              status="failed"
-              size={14}
-              label={failed > 1 ? say('{0} failed', { 0: failed }) : say('Failed')}
-            />
-            {failed > 1 ? (
-              <T size={font.caption} tone="bad" accessibilityElementsHidden importantForAccessibility="no">
-                {failed}
-              </T>
-            ) : null}
-          </View>
-        ) : null}
         <Disclosure open={open} color={c.text2} />
       </Pressable>
-      {/* One line under the headline: why the latest step failed, or while the group is live its latest thought. The
-          live group keeps that line even when it is empty, so the end of the chat does not move as thoughts and steps
-          come and go; it leaves with the newer row that ends the group's turn. */}
-      {open ? null : !running && lastFailed && lastFailedLine ? (
-        // The failed edge down its side; its words still line up with the headline's.
-        <T
-          size={font.caption}
-          tone="text2"
-          numberOfLines={1}
-          style={{ marginLeft: 6, paddingLeft: 14, borderLeftWidth: 2, borderLeftColor: c.bad }}
-        >
-          {/* The failed step is named only when the headline does not already name it; then what it said. */}
-          {headline.includes(`${lastFailedWords.verb} ${lastFailedWords.subject}`.trim())
-            ? ''
-            : `${`${lastFailedWords.verb} ${lastFailedWords.subject}`.trim()}: `}
-          <T size={font.caption} tone="bad" mono>
-            {lastFailedLine}
-          </T>
-        </T>
-      ) : live ? (
-        <LiveLine thought={lastThoughtLine} />
-      ) : null}
+      {/* While the group is live its latest thought stays under the headline. The line is kept even when empty, so the
+          end of the chat does not move as thoughts and steps come and go; it leaves with the newer row that ends the
+          group's turn. */}
+      {!open && live ? <LiveLine thought={lastThoughtLine} /> : null}
       <Collapse open={open}>
         <View style={{ gap: space.xs }}>
           {item.entries.map((entry, index) =>
@@ -2586,23 +2556,13 @@ function PlanCard({ item }: { item: Extract<TranscriptItem, { kind: 'plan' }> })
   )
 }
 
-/**
- * What a failed call said, under its closed row, as on the desktop: its exit code and the line that names the error,
- * never the call's own title again. Opening the row shows the rest.
- */
-function ToolFailureLines({ output }: { output: string | undefined }) {
+/** A refusal by Ramu's own tools in the person's words, under its closed row, as on the desktop. */
+function ToolRefusal({ output }: { output: string | undefined }) {
   const say = useSay()
-  const line = toolFailureLine(output, say)
+  const line = knownToolFailure(output, say)
   if (!line) return null
   return (
-    // A refusal said in the person's words reads as words; what a command printed stays in the terminal's face.
-    <T
-      size={font.caption}
-      mono={knownToolFailure(output, say) === null}
-      tone="bad"
-      numberOfLines={2}
-      style={{ marginLeft: 22, marginBottom: 4 }}
-    >
+    <T size={font.caption} tone="text2" numberOfLines={2} style={{ marginLeft: 22, marginBottom: 4 }}>
       {line}
     </T>
   )
@@ -2693,8 +2653,7 @@ function ToolRow({
     code: words.code,
   })
   return (
-    // A failed call carries the failed tone down its leading edge, so it stands out in a column of quiet rows.
-    <View style={failed ? { borderLeftWidth: 2, borderLeftColor: c.bad, paddingLeft: space.s } : undefined}>
+    <View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
         <Pressable
           accessibilityRole="button"
@@ -2715,9 +2674,8 @@ function ToolRow({
             ...(alone ? { minHeight: WORK_ROW } : { paddingVertical: 4 }),
           }}
         >
-          {/* The call's own mark, running or done, as on the desktop: only its words shimmer while it runs. A failed one
-            wears the failed glyph, as a thread or a check does. */}
-          <WorkRowIcon icon={model.icon} color={c.text2} failedLabel={say('Failed')} />
+          {/* The call's own mark, running or done, as on the desktop: only its words shimmer while it runs. */}
+          <WorkRowIcon icon={model.icon} color={c.text2} failedLabel={failed ? say('Failed') : undefined} />
           {/* One line in one quiet colour, as the desktop's tool rows read: the verb in the chat's sans, then what it ran
             or touched in the code face, cut at the end. */}
           <View accessible accessibilityLabel={title} style={{ flex: 1, minWidth: 0 }}>
@@ -2781,7 +2739,7 @@ function ToolRow({
         ) : null}
       </View>
       {open ? null : failed ? (
-        <ToolFailureLines output={item.detail} />
+        <ToolRefusal output={item.detail} />
       ) : alone && live ? (
         <View style={{ marginTop: space.xs }}>
           <LiveLine />
@@ -2860,7 +2818,6 @@ function ToolRow({
           title={title}
           input={item.input}
           output={output}
-          failed={failed}
           read={references.toolText ?? noToolText}
         />
       ) : null}

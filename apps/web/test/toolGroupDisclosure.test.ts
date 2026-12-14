@@ -94,8 +94,8 @@ it('headlines the latest live step and keeps a failure marker visible while deta
     }),
   )
   expect(html).toContain('Run focused checks')
-  expect(html).toContain('data-status="failed"')
-  expect(html).toContain('aria-label="Failed"')
+  expect(html).toContain('text-bad/60')
+  expect(html).toContain('>Failed</span>')
   expect(html).not.toContain('Read earlier file')
   expect(html).toContain('aria-expanded="false"')
 })
@@ -250,7 +250,7 @@ it('shows an Allowed or Denied mark on a tool row with a folded approval and ren
   expect(expanded).toContain('Forget')
 })
 
-it('marks a failed call with the failed glyph, a failed edge and words that say what it could not do', () => {
+it('marks a failed call only by its words and a faint tint on its icon', () => {
   const bash = { kind: 'tool-use' as const, toolUseId: 'test', name: 'Bash', summary: 'pnpm test' }
   const html = renderToStaticMarkup(
     createElement(ToolGroup, {
@@ -269,10 +269,10 @@ it('marks a failed call with the failed glyph, a failed edge and words that say 
   expect(html).toMatch(/Couldn’t run <span class="tool-code [^"]*font-mono[^"]*">pnpm test<\/span>/)
   expect(html).not.toContain('Ran pnpm test')
   expect(html).toContain('data-failed="true"')
-  expect(html).toContain('before:bg-bad')
-  expect(html).toContain('data-status="failed"')
-  expect(html).not.toContain('lucide-circle-x')
-  expect(html).toContain('Error: 2 tests failed')
+  expect(html).toContain('text-bad/60')
+  expect(html).not.toContain('before:bg-bad')
+  // What the command printed reads in the opened row, not in red along the closed one.
+  expect(html).not.toContain('Error: 2 tests failed')
 })
 
 it('opens rows with a right arrow that turns down when open', () => {

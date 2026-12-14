@@ -74,6 +74,22 @@ describe('what becomes of a message sent to a thread', () => {
     expect(await dispatcher.submit('session', 'Deliver it now', 'queue', [], undefined, false, asked)).toBe('started')
   })
 
+  it('does nothing when a chat is deleted while its gathered report waits', () => {
+    vi.useFakeTimers()
+    const host = (dispatcher as unknown as { host: MessageDispatcherHost }).host
+    messages = [{ id: 'report', text: 'Done', brief: 'Done' } as unknown as QueuedMessage]
+    dispatcher.gather('session', 1_000)
+    // Deleting a chat takes its queue with it, and reading the session throws from then on.
+    messages = []
+    host.get = () => {
+      throw new Error('Unknown agent session session')
+    }
+    const dispatched = vi.spyOn(dispatcher, 'dispatchQueued')
+    vi.advanceTimersByTime(1_000)
+    expect(dispatched).not.toHaveBeenCalled()
+    vi.useRealTimers()
+  })
+
   it('gathers finished reports for an idle thread and wakes it once with all of them', async () => {
     vi.useFakeTimers()
     try {

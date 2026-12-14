@@ -372,7 +372,7 @@ export class MessageDispatcher {
     const timer = setTimeout(
       () => {
         this.gathering.delete(id)
-        void this.dispatchQueued(id)
+        this.dispatchLater(id)
       },
       Math.max(0, delayMs),
     )
@@ -437,7 +437,7 @@ export class MessageDispatcher {
     if (this.branchRechecks.has(id)) return
     const timer = setTimeout(() => {
       this.branchRechecks.delete(id)
-      void this.dispatchQueued(id)
+      this.dispatchLater(id)
     }, BRANCH_RECHECK_MS)
     timer.unref?.()
     this.branchRechecks.set(id, timer)
@@ -620,6 +620,11 @@ export class MessageDispatcher {
       // A failed or stopped chat that is waiting on the workspace queue (e.g. a late answer) was refused while this flag was held.
       else if (state && !WRITING_STATES.includes(state) && this.workspaceQueue.has(id)) this.wakeWorkspaceQueue()
     }
+  }
+
+  /** A wait that ends. Its chat may have been deleted meanwhile, which leaves nothing queued and no session to read. */
+  private dispatchLater(id: string): void {
+    if (this.host.queued(id).length) void this.dispatchQueued(id)
   }
 
   async dispatchQueued(id: string, resumeStopped = false): Promise<void> {

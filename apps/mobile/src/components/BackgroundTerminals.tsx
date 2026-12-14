@@ -445,7 +445,6 @@ export function BackgroundTerminals({
           input={shown ? `${shown.command}\n\n${t('Folder')}: ${shown.cwd}` : undefined}
           output={output}
           complete={!!shown}
-          failed={shown?.state === 'failed'}
           follow={!!shown && live(shown)}
           empty={shown ? t(live(shown) ? 'No output to show yet.' : 'No output') : ''}
           onLink={(kind, text) => void openTerminalLink(kind, text, shown?.cwd)}
