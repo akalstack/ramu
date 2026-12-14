@@ -16,7 +16,6 @@ vi.mock('@legendapp/list/react', () => ({
 }))
 vi.mock('../src/views/agent/components/ScrollToLatestButton', () => ({
   LATEST_BUTTON_BAND_CLASS: '',
-  LATEST_BUTTON_INSET: { thread: '', panel: '' },
   ScrollToLatestButton: () => null,
 }))
 
