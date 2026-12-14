@@ -313,3 +313,23 @@ test('A chat with many threads shows what needs the person and keeps the rest be
     '  5 working, 1 finished:open',
   ])
 })
+
+test('a thread a chat started on another host sits under it and says so', () => {
+  const from = { kind: 'thread', taskId: 'plan', sessionId: 's', title: '', host: 'A' }
+  const { rows, rest } = rowsFor(
+    [
+      thread('there', 'b', { startedFrom: from }),
+      thread('here', 'a', { reportsTo: 'plan' }),
+      inApp('plan', 'a', { startedElsewhere: ['there'] }),
+    ],
+    { hosts: ['a', 'b'], allOpen: () => true },
+  )
+  assert.deepEqual(
+    rows.filter((row) => row.depth > 0).map((row) => [row.chat.taskId, row.otherHost]),
+    [
+      ['there', true],
+      ['here', false],
+    ],
+  )
+  assert.deepEqual(rest, [])
+})

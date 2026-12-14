@@ -19,7 +19,9 @@ import {
 import { isQuietReply } from '../src/chat/quietReply'
 import { NO_PROJECT, type Task } from '../src/types/workspace'
 
-type Listed = Pick<Task, 'id' | 'projectId' | 'channel' | 'reportsTo' | 'startedFrom'> & { host: string }
+type Listed = Pick<Task, 'id' | 'projectId' | 'channel' | 'reportsTo' | 'startedFrom' | 'startedElsewhere'> & {
+  host: string
+}
 
 const thread = (id: string, own: Partial<Listed> = {}): Listed => ({ id, projectId: 'p', host: 'a', ...own })
 const chat = (id: string, own: Partial<Listed> = {}) =>
@@ -99,6 +101,39 @@ describe('the threads a chat’s threads started', () => {
       'plan',
       'fix',
     ])
+  })
+})
+
+describe('a thread started on another host', () => {
+  const from = (taskId: string, host: string) => ({ kind: 'thread' as const, taskId, sessionId: 's', title: '', host })
+  const own = (taskId: string) => ({ kind: 'thread' as const, taskId, sessionId: 's', title: '' })
+  const tasks = [
+    // The other host's threads come first: the order the hosts arrive in must not matter.
+    thread('there', { host: 'b', startedFrom: from('plan', 'A') }),
+    thread('there-helper', { host: 'b', startedFrom: own('there') }),
+    thread('by-helper', { host: 'b', startedFrom: from('helper', 'A') }),
+    thread('unrelated', { host: 'b' }),
+    chat('plan', { startedElsewhere: ['there', 'gone'] }),
+    thread('helper', { reportsTo: 'plan', startedElsewhere: ['by-helper'] }),
+  ]
+
+  it('lists under the chat that started it, with what it and the chat’s own threads started', () => {
+    const { groups, rest } = chatsSection(tasks, (task) => task.host)
+    expect(ids(groups[0]!.work['plan']!)).toEqual(['there', 'there-helper', 'by-helper', 'helper'])
+    expect(ids(rest)).toEqual(['unrelated'])
+  })
+
+  it('brings its chat and the threads between into a narrowed list', () => {
+    expect(ids(withTheirChats(tasks, (task) => task.id === 'there-helper'))).toEqual(['there', 'there-helper', 'plan'])
+    expect(ids(withTheirChats(tasks, (task) => task.id === 'by-helper'))).toEqual(['by-helper', 'plan', 'helper'])
+  })
+
+  it('stays among the threads when the chat’s host is not listed', () => {
+    const { rest } = chatsSection(
+      tasks.filter((task) => task.host === 'b'),
+      (task) => task.host,
+    )
+    expect(ids(rest)).toEqual(['there', 'there-helper', 'by-helper', 'unrelated'])
   })
 })
 

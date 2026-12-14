@@ -104,6 +104,7 @@ export function TaskRow({
   inChats = false,
   underChat = false,
   namesProject = false,
+  otherHost = false,
 }: {
   task: Task
   projectName?: string
@@ -151,6 +152,8 @@ export function TaskRow({
   underChat?: boolean
   /** Under a chat whose threads span projects, so the row says which is its own. */
   namesProject?: boolean
+  /** Under a chat on another host than its own, so the row says which it runs on. */
+  otherHost?: boolean
 }) {
   useLanguage()
   // The row reads only its own facts from its store, so another thread changing there leaves it alone.
@@ -542,6 +545,9 @@ export function TaskRow({
   // A thread under a chat says in one word at its end why it is not simply working or finished; a working one shows how
   // long its turn has run.
   const endWord = compact && (waits || state?.tone !== 'run') ? reason : null
+  // One quiet word beside the title: the host when the thread runs elsewhere than its chat, else its project when the
+  // chat's threads span several.
+  const beside = otherHost ? hostName && shortHostName(hostName) : namesProject ? chip : undefined
   const compactContent = (
     <TaskEnd
       task={task}
@@ -577,8 +583,8 @@ export function TaskRow({
               aria-label={t('Unread')}
             />
           )}
-          {namesProject && chip && (
-            <span className="task-place max-w-16 flex-none truncate text-caption text-(--text-3)">{chip}</span>
+          {beside && (
+            <span className="task-place max-w-16 flex-none truncate text-caption text-(--text-3)">{beside}</span>
           )}
           {waitingMark}
           {time}

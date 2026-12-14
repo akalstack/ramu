@@ -109,7 +109,10 @@ export interface ChatThreadsUnder<T> {
   live: ChatThreadRow<T>[]
   /** The row for the ones held back; null with nothing to hold back. */
   more: ChatThreadsMore | null
-  /** Whether the threads span several projects, so each row has to say which is its own. */
+  /**
+   * Whether the chat's own host's threads span several projects, so each row has to say which is its own. A thread on
+   * another host says its host instead.
+   */
   namesProject: boolean
   /** Every done thread, which the chat's own "N done" row counts. */
   doneCount: number
@@ -182,7 +185,9 @@ export function chatThreadsUnder<
       task: row.thread,
       depth: row.depth + 1,
     }))
-  const projects = new Set([...list.live, ...list.done].map((task) => task.projectId))
+  const projects = new Set(
+    [...list.live, ...list.done].filter((task) => !task.startedFrom?.host).map((task) => task.projectId),
+  )
   return {
     open,
     live: open ? nest(shown.map((entry) => entry.task)) : [],

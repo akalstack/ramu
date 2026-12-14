@@ -270,21 +270,23 @@ function ThreadList({
   const selected = showsThread(ws.ui, !!ws.composing) ? ws.ui.activeTaskId : null
   const sourceOf = new Map<string, HostThreads>()
   const listed: Task[] = []
-  for (const source of sources) {
-    const kept = withTheirChats(
+  for (const source of sources) for (const task of source.tasks) sourceOf.set(task.id, source)
+  // All hosts at once: a chat keeps the threads it started on another host.
+  listed.push(
+    ...withTheirChats(
       // Archived threads list nowhere here; the Archived page holds them.
-      source.tasks.filter((task) => !isArchivedThread(task)),
-      (task) =>
-        matches(task, source.projects, query) &&
-        (!project || source.projects.find((entry) => entry.id === task.projectId)?.name === project) &&
-        (!identity || identityOf(source.host, task) === identity) &&
-        (show === 'all' || workGroup(task, task.goalState) === show),
-    )
-    for (const task of kept) {
-      sourceOf.set(task.id, source)
-      listed.push(task)
-    }
-  }
+      sources.flatMap((source) => source.tasks.filter((task) => !isArchivedThread(task))),
+      (task) => {
+        const source = sourceOf.get(task.id)!
+        return (
+          matches(task, source.projects, query) &&
+          (!project || source.projects.find((entry) => entry.id === task.projectId)?.name === project) &&
+          (!identity || identityOf(source.host, task) === identity) &&
+          (show === 'all' || workGroup(task, task.goalState) === show)
+        )
+      },
+    ),
+  )
   const hosts = sources.map((source) => source.host)
   const inAppOn = useInAppChatHosts(hosts)
   const chats = chatsSection(listed, (task) => sourceOf.get(task.id)!.host)
@@ -349,6 +351,7 @@ function ThreadRow({
   inChats = false,
   underChat = false,
   namesProject,
+  otherHost,
   sourceOf,
   many,
   selected,
@@ -362,6 +365,8 @@ function ThreadRow({
   underChat?: boolean
   /** Under a chat whose threads span projects, so the row says which is its own. */
   namesProject?: boolean
+  /** Under a chat on another host than its own, so the row says which it runs on. */
+  otherHost?: boolean
   summary?: string
   subthreads?: { count: number; open: boolean; onToggle: () => void; attention?: boolean }
   sourceOf: Map<string, HostThreads>
@@ -399,6 +404,7 @@ function ThreadRow({
         inChats={inChats}
         underChat={underChat}
         namesProject={namesProject}
+        otherHost={otherHost}
       />
     </HostScope>
   )
@@ -583,6 +589,7 @@ function ChatWithThreads({
       depth={entry.depth}
       underChat
       namesProject={under.namesProject}
+      otherHost={props.sourceOf.get(entry.task.id)?.host !== host}
       {...props}
     />
   )
@@ -594,7 +601,7 @@ function ChatWithThreads({
         // A quiet 1px guide under the middle of the chat's mark, from its first thread to its last, says they belong to it.
         // It is drawn over the rows and never changes with hover or selection.
         // Space after them says where they end.
-        <div className="chat-threads relative mb-2 flex flex-col gap-0.5">
+        <div className="chat-threads relative mb-1 flex flex-col gap-0.5">
           {under.live.map(row)}
           {under.more && (
             <QuietRow

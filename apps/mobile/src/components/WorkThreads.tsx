@@ -82,6 +82,7 @@ type HomeRow = { key: string } & Position &
         underChat?: boolean
         threads?: ChatRowThreads
         namesProject?: boolean
+        otherHost?: boolean
       }
     // The quieter threads under a chat, behind one row.
     | { kind: 'chat-more'; chat: Chat; more: ChatThreadsMore }
@@ -137,7 +138,7 @@ function ChatThreadsToggle({ label, open, onPress }: { label: string; open: bool
         gap: space.s,
         paddingLeft: space.l + CHAT_THREAD_INDENT,
         paddingRight: space.l,
-        minHeight: 44,
+        minHeight: 36,
         backgroundColor: pressed ? c.pressed : 'transparent',
       })}
     >
@@ -364,7 +365,7 @@ export function WorkThreads() {
     for (const row of chatsPart.rows) {
       const child =
         row.kind === 'chat-more' || row.kind === 'chat-done' || (row.kind === 'conversation' && row.depth > 0)
-      const gap = under && !child ? space.s : 0
+      const gap = under && !child ? space.xs : 0
       under = child
       out.push(
         row.kind === 'conversation'
@@ -378,6 +379,7 @@ export function WorkThreads() {
               underChat: row.depth > 0,
               ...(row.threads ? { threads: row.threads } : {}),
               ...(row.namesProject ? { namesProject: true } : {}),
+              ...(row.otherHost ? { otherHost: true } : {}),
             }
           : row.kind === 'chat-more'
             ? { ...row, key: `chats-more:${row.chat.id}` }
@@ -556,6 +558,7 @@ export function WorkThreads() {
           inChats={row.inChats}
           underChat={row.underChat}
           namesProject={row.namesProject}
+          otherHost={row.otherHost}
           threads={row.threads}
           queued={queued.get(row.chat.id)}
           oneHost={!merged}

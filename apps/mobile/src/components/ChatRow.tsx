@@ -84,8 +84,8 @@ const SHORT = {
 const INDENT = 16
 const MAX_DEPTH = 3
 
-/** A thread under a chat keeps to one line at a touch target's height, so many of them still scan. */
-const COMPACT_HEIGHT = 44
+/** A thread under a chat keeps to one short line, so many of them still scan. */
+const COMPACT_HEIGHT = 36
 
 /** The round chat mark that leads a chat's row and no thread's, which is how the two are told apart at a glance. */
 const CHAT_MARK = 32
@@ -143,6 +143,8 @@ type ChatRowProps = {
   underChat?: boolean
   /** Under a chat whose threads span projects, so the row says which is its own. */
   namesProject?: boolean
+  /** Under a chat on another host than its own, so the row says which it runs on. */
+  otherHost?: boolean
 }
 
 /** The list makes its rows' props again on every change, so a row compares what it draws, not the objects. */
@@ -154,6 +156,7 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   a.inChats === b.inChats &&
   a.underChat === b.underChat &&
   a.namesProject === b.namesProject &&
+  a.otherHost === b.otherHost &&
   a.threads?.count === b.threads?.count &&
   a.threads?.open === b.threads?.open &&
   a.threads?.attention === b.threads?.attention &&
@@ -183,6 +186,7 @@ export const ChatRow = memo(function ChatRow({
   threads,
   underChat = false,
   namesProject = false,
+  otherHost = false,
 }: ChatRowProps) {
   const say = useSay()
   const { c, textSize } = useTheme()
@@ -299,6 +303,9 @@ export const ChatRow = memo(function ChatRow({
     inChats,
   })
   const hostPart = [hostName ? shortHostName(hostName) : '', online ? '' : strings.offline].filter(Boolean).join(' · ')
+  // One quiet word beside a one-line row's title: the host when the thread runs elsewhere than its chat, else its
+  // project when the chat's threads span several.
+  const beside = otherHost ? hostName && shortHostName(hostName) : namesProject ? projectName : undefined
   const where = [projectName ?? (inChats ? '' : say('No project')), hostPart].filter(Boolean).join(' · ')
   // Every agent that has worked here, named to VoiceOver only: the desktop's thread list draws no agent marks, and the
   // same mark on every row said nothing.
@@ -498,7 +505,9 @@ export const ChatRow = memo(function ChatRow({
           style={[
             {
               ...(stacked ? { minHeight: height } : { height }),
-              paddingVertical: 8,
+              // A one-line row is shorter than a list row's least height.
+              ...(underChat ? { minHeight: height } : null),
+              paddingVertical: underChat ? 2 : 8,
               ...(indent ? { paddingLeft: space.l + indent } : null),
             },
             open ? { backgroundColor: c.accentSoft } : null,
@@ -556,9 +565,9 @@ export const ChatRow = memo(function ChatRow({
               {/* The state leads, in a column of its own, so a run of rows is read down one edge. */}
               <View style={{ width: 14, alignItems: 'center' }}>{statusMark}</View>
               {titleLine}
-              {namesProject && projectName ? (
+              {beside ? (
                 <T size={font.caption} tone="text2" numberOfLines={1} style={{ maxWidth: '30%' }}>
-                  {projectName}
+                  {beside}
                 </T>
               ) : null}
               {queued ? (

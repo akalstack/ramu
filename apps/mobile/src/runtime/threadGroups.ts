@@ -91,6 +91,8 @@ export type ChatsRow<T> =
       threads?: ChatRowThreads
       /** On a thread under a chat: whether it says its project, which the chat's threads don't all share. */
       namesProject?: boolean
+      /** On a thread under a chat: it runs on another host than the chat, so it says which. */
+      otherHost?: boolean
     }
   /** The row under a chat's threads that opens the quieter ones ("7 waiting · 2 finished"). */
   | { kind: 'chat-more'; chat: T; more: ChatThreadsMore }
@@ -125,7 +127,10 @@ export const chatThreadsFoldedKey = (host: string, chatId: string) => `pref-devi
  */
 export function chatsRows<
   T extends ChatThreadTask &
-    Pick<Task, 'projectId' | 'channel' | 'reportsTo' | 'startedFrom' | 'createdAt' | 'step' | 'waitingOn'> & {
+    Pick<
+      Task,
+      'projectId' | 'channel' | 'reportsTo' | 'startedElsewhere' | 'startedFrom' | 'createdAt' | 'step' | 'waitingOn'
+    > & {
       /** The thread's id on its host; `id` also names the host. */
       taskId: string
     },
@@ -225,6 +230,7 @@ export function chatsRows<
           first: false,
           depth: row.depth,
           namesProject: under.namesProject,
+          otherHost: options.hostOf(row.task) !== host,
         })
       under.live.forEach(child)
       if (under.more) rows.push({ kind: 'chat-more', chat, more: under.more })
