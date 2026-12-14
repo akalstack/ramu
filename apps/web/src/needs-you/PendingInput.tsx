@@ -1,5 +1,8 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import type { ApprovalKeys } from '@/components/approval-card'
+import { Button } from '@/components/desktop-button'
+import { LoadingLine } from '@/components/loading-line'
+import { t, useLanguage } from '../i18n'
 import { useAgentStream } from '../views/agent/hooks/useAgentStream'
 import { outcomesOf, questionStatesOf } from '../views/agent/lib/derive'
 import { QuestionDock } from '../chat/QuestionCard'
@@ -8,9 +11,16 @@ import { ElicitationCard } from '../chat/ElicitationCard'
 
 /** A thread's open approvals, questions and forms, answered in place from Needs you. */
 export function PendingInput({ sessionId, taskId }: { sessionId: string; taskId?: string }) {
-  const { events } = useAgentStream(sessionId)
+  useLanguage()
+  const { events, hydrating, loadError, error, setError, retry } = useAgentStream(sessionId)
   const outcomes = useMemo(() => outcomesOf(events), [events])
   const states = useMemo(() => questionStatesOf(events), [events])
+  const failed = loadError ?? error
+  const waiting = events.some(
+    (event) =>
+      (event.kind === 'question' || event.kind === 'permission-request' || event.kind === 'elicitation') &&
+      !outcomes.has(event.requestId),
+  )
   const [open, setOpen] = useState(true)
   const questions = events.filter(
     (event): event is Extract<typeof event, { kind: 'question' }> =>
@@ -18,6 +28,23 @@ export function PendingInput({ sessionId, taskId }: { sessionId: string; taskId?
   )
   return (
     <div className="flex flex-col gap-2">
+      {failed ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="alert">
+          <span title={failed}>{t('Couldn’t load the question.')}</span>
+          <Button
+            variant="secondary"
+            size="xs"
+            onClick={() => {
+              setError(null)
+              retry()
+            }}
+          >
+            {t('Retry')}
+          </Button>
+        </div>
+      ) : hydrating && !waiting ? (
+        <LoadingLine />
+      ) : null}
       {events
         .filter(
           (event): event is Extract<typeof event, { kind: 'permission-request' }> =>
