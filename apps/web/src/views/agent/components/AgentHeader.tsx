@@ -73,6 +73,7 @@ function useCompactHeader() {
  */
 export function AgentHeader({
   history,
+  goal,
   sessionId,
   cost = null,
   pendingQuestionCount,
@@ -99,6 +100,8 @@ export function AgentHeader({
   chat = false,
 }: {
   history?: React.ReactNode
+  /** The thread's goal chip, while it has one to show. */
+  goal?: React.ReactNode
   sessionId: string
   /** What the thread used so far, shown quietly while the row has room. */
   cost?: ThreadCost | null
@@ -241,6 +244,7 @@ export function AgentHeader({
       data-compact={compact || undefined}
     >
       {history}
+      {goal}
       {!chat && <SessionChangesButton sessionId={sessionId} taskId={taskId} />}
       {!chat && taskId && !readOnly && <CommitPushButton taskId={taskId} />}
       {!chat && <SessionCheckpointButton sessionId={sessionId} />}

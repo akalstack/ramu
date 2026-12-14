@@ -45,8 +45,8 @@ export const SETTINGS_MENU = [
   { id: 'remote', label: 'Hosts and phones', group: 'Hosts and devices', phone: true },
   { id: 'system', label: 'Running in background', group: 'Hosts and devices', phone: true },
   // Chat in Ramu, then the linked chat apps. Linking one pastes a token and copies an app manifest, work for the host's
-  // own keyboard, so the phone's page holds only Chat in Ramu. Named Chats; links still name its old id.
-  { id: 'chat-apps', label: 'Chats', group: 'Hosts and devices', phone: true },
+  // own keyboard, so the phone's page holds only Chat in Ramu. Named Chat apps, apart from the Chats & threads page.
+  { id: 'chat-apps', label: 'Chat apps', group: 'Hosts and devices', phone: true },
   { id: 'appearance', label: 'Appearance', group: 'App', phone: true },
   { id: 'editor', label: 'Editor and terminal', group: 'App', phone: false },
   { id: 'shortcuts', label: 'Keyboard shortcuts', group: 'App', phone: false },

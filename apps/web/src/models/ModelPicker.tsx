@@ -132,7 +132,7 @@ export function ModelPicker({
                 title={t('{0} usage', { '0': windowLabel(peak) })}
               >
                 {' '}
-                · {peak.status === 'limited' ? t('limited') : t('{0}% left', { '0': 100 - peak.usedPercent })}
+                · {peak.status === 'limited' ? t('limited') : t('{0}% used', { '0': Math.round(peak.usedPercent) })}
               </span>
             ) : null,
           ]

@@ -1,4 +1,4 @@
-import { createElement, type ComponentProps } from 'react'
+import { cloneElement, createElement, type ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import type { ChatGoal } from '@ramu/shared/types'
@@ -25,7 +25,14 @@ vi.mock('../src/git/useGitChangeCount', () => ({
 }))
 
 const { GoalPanel } = await import('../src/chat/GoalBar')
-const { GoalStrip, goalStripReason } = await import('../src/chat/GoalStrip')
+vi.mock('@/components/ui/popover', () => ({
+  Popover: ({ children }: { children: React.ReactNode }) => children,
+  PopoverTrigger: ({ render, children }: { render: React.ReactElement; children: React.ReactNode }) =>
+    cloneElement(render, {}, children),
+  PopoverContent: () => null,
+}))
+
+const { GoalChip, goalChipReason } = await import('../src/chat/GoalChip')
 
 const goal = (patch: Partial<ChatGoal> = {}): ChatGoal => ({
   id: 'g1',
@@ -82,36 +89,28 @@ it('shows a long objective and reason whole but clamped, with line breaks kept, 
   expect(html).not.toContain('continuation turns')
 })
 
-it('shows the goal as a strip: its objective, its state with why, and its turn of its limit', () => {
+it('shows the goal as a header chip: its state and its turn of its limit, with the objective on hover', () => {
   const props = {
     open: false,
-    onToggle: vi.fn(),
+    onOpenChange: vi.fn(),
     onControl: vi.fn(),
     onLimit: vi.fn(),
   }
-  const running = renderToStaticMarkup(createElement(GoalStrip, { ...props, goal: goal({ turns: 3 }) }))
-  expect(running.replace(/<[^>]*>/g, '')).toBe('GoalLogin worksActiveturn 3 of 10')
-  expect(running).toContain('aria-expanded="false"')
-  // Folded, it holds no controls.
-  expect(running).not.toContain('Pause goal')
+  const running = renderToStaticMarkup(createElement(GoalChip, { ...props, goal: goal({ turns: 3 }) }))
+  expect(running.replace(/<[^>]*>/g, '')).toBe('GoalActiveturn 3 of 10')
+  expect(running).toContain('title="Login works"')
 
   const blocked = renderToStaticMarkup(
-    createElement(GoalStrip, {
+    createElement(GoalChip, {
       ...props,
       goal: goal({ turns: 20, status: 'blocked', reason: 'Needs the API key\nsecond line' }),
     }),
   )
-  expect(blocked.replace(/<[^>]*>/g, '')).toContain('Blocked (Needs the API key)')
+  expect(blocked).toContain('Needs the API key')
   expect(blocked).not.toContain('second line')
-
-  const open = renderToStaticMarkup(createElement(GoalStrip, { ...props, open: true, goal: goal({ turns: 3 }) }))
-  expect(open).toContain('aria-expanded="true"')
-  expect(open).toContain('Pause goal')
-  expect(open).toContain('Clear goal')
-  expect(open).toContain('3 of 10 turns used · 7 left')
 })
 
-it('keeps a strip reason to one short line', () => {
-  expect(goalStripReason({ reason: `${'x'.repeat(200)}\nmore` })).toHaveLength(80)
-  expect(goalStripReason({ reason: '' })).toBe('')
+it('keeps a chip reason to one short line', () => {
+  expect(goalChipReason({ reason: `${'x'.repeat(200)}\nmore` })).toHaveLength(80)
+  expect(goalChipReason({ reason: '' })).toBe('')
 })

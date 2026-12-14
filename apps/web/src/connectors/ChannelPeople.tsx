@@ -35,7 +35,7 @@ function takeRequested(): string | null {
   }
 }
 
-/** Opens Settings → Hosts and devices → Chats at one person's entry in People. */
+/** Opens Settings → Hosts and devices → Chat apps at one person's entry in People. */
 export function openChannelPerson(personId: string, host?: string) {
   requested = personId
   window.dispatchEvent(

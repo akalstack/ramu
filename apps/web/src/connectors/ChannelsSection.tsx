@@ -164,7 +164,7 @@ const SLACK_MANIFEST = JSON.stringify(
 )
 
 /**
- * Settings → Hosts and devices → Chats: Chat in Ramu, then the chat apps linked to this host's Ramu chat, each with who may talk there (the
+ * Settings → Hosts and devices → Chat apps: Chat in Ramu, then the chat apps linked to this host's Ramu chat, each with who may talk there (the
  * owner, Can ask senders and groups), what it ignored, its reactions and its monthly limit.
  */
 export function ChannelsSection({ draft }: { draft?: DraftProps } = {}) {
@@ -181,7 +181,7 @@ export function ChannelsSection({ draft }: { draft?: DraftProps } = {}) {
   const summary = channels.data
   const put = (next: ChannelsSummary) => queries.setQueryData(key, next)
   return (
-    <section className="@container flex flex-col" aria-label={t('Chats')}>
+    <section className="@container flex flex-col" aria-label={t('Chat apps')}>
       {draft && (
         <ToggleRow
           {...draft}
