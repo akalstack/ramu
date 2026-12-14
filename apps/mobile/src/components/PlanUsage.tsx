@@ -35,15 +35,6 @@ function PlanUsageReading({ reading: r }: { reading: UsageReading }) {
   const percent = usagePercent(r)
   const tone = usageTone(r)
   const pace = usagePace(r, now)
-  const paceLabel =
-    pace?.state === 'under'
-      ? say('Under pace · room to use')
-      : pace?.state === 'ahead'
-        ? say('Ahead of pace')
-        : pace
-          ? say('On pace')
-          : null
-  const paceColor = pace?.state === 'under' ? c.ok : pace?.state === 'ahead' ? c.need : c.text2
   const barLabel = pace
     ? say('{0}% of the window passed, {1}% used', { 0: pace.elapsedPercent, 1: pace.usedPercent })
     : undefined
@@ -99,11 +90,6 @@ function PlanUsageReading({ reading: r }: { reading: UsageReading }) {
       <T tone="text2" size={font.caption}>
         {reset}
       </T>
-      {paceLabel ? (
-        <T size={font.caption} style={{ color: paceColor }}>
-          {paceLabel}
-        </T>
-      ) : null}
     </View>
   )
 }

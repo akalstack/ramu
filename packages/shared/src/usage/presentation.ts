@@ -18,7 +18,7 @@ export const usageLeft = (reading: UsageReading): number | null => {
   return reading.status === 'limited' ? 0 : used === null ? null : 100 - used
 }
 
-export type UsagePaceState = 'under' | 'on' | 'ahead'
+type UsagePaceState = 'under' | 'on' | 'ahead'
 
 export interface UsagePace {
   /** Fraction of the window that has elapsed, 0 to 1. */

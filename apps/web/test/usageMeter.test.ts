@@ -99,7 +99,9 @@ it('draws a pace tick, label and accessible summary on plan usage windows with a
     }),
   )
   expect(html).toContain('62% of the window passed, 40% used')
-  expect(html).toContain('Under pace · room to use')
+  expect(html).not.toContain('Under pace')
+  expect(html).not.toContain('Ahead of pace')
+  expect(html).not.toContain('On pace')
   expect(html).toMatch(/clamp\(0px, calc\(62(?:\.\d+)?% - 1px\), calc\(100% - 2px\)\)/)
   // Quota window has unknown length: bar renders, but no pace tick or label for 30% used.
   expect(html).toContain('30% used')

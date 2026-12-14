@@ -642,6 +642,7 @@ function DailyCostCard({
                     height: '100%',
                     flexDirection: 'column-reverse',
                     justifyContent: 'flex-start',
+                    overflow: 'hidden',
                     opacity: dimmed ? 0.45 : 1,
                     backgroundColor: isSelected && selectedIndex >= 0 ? c.hover : 'transparent',
                     borderTopLeftRadius: 3,

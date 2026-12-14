@@ -577,7 +577,7 @@ function DailyCost({ summary, currency }: { summary: CostSummary; currency: Curr
                 role="img"
                 tabIndex={0}
                 className={cn(
-                  'relative flex h-full min-w-0 flex-1 flex-col-reverse justify-start rounded-t-[2px] outline-none transition-opacity duration-150 focus-visible:bg-hover',
+                  'relative flex h-full min-w-0 flex-1 flex-col-reverse justify-start overflow-hidden rounded-t-[2px] outline-none transition-opacity duration-150 focus-visible:bg-hover',
                   hover === index && 'bg-hover/70',
                   dimmed ? 'opacity-45' : 'opacity-95',
                 )}
@@ -588,6 +588,7 @@ function DailyCost({ summary, currency }: { summary: CostSummary; currency: Curr
                 }
                 onMouseEnter={() => setHover(index)}
                 onFocus={() => setHover(index)}
+                onBlur={() => setHover(null)}
               >
                 {mode === 'provider' ? (
                   visibleProviders.map((entry, segmentIndex) => (

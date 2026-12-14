@@ -17,7 +17,6 @@ import {
   usageOnlyAtLimit,
   usagePace,
   type UsagePace,
-  type UsagePaceState,
 } from '@ramu/shared/usage/presentation'
 export { usageTone } from '@ramu/shared/usage/presentation'
 import { t, useLanguage, formatLocale } from '../i18n'
@@ -226,15 +225,6 @@ function ageText(at: number, now = Date.now()): string {
 const toneText: Record<UsageTone, string> = { ok: 'text-muted-foreground', warn: 'text-need', bad: 'text-bad' }
 const toneBar: Record<UsageTone, string> = { ok: 'bg-brand', warn: 'bg-need', bad: 'bg-bad' }
 const toneStroke: Record<UsageTone, string> = { ok: 'stroke-brand', warn: 'stroke-need', bad: 'stroke-bad' }
-const paceTone: Record<UsagePaceState, string> = {
-  under: 'text-ok',
-  on: 'text-muted-foreground',
-  ahead: 'text-need',
-}
-
-function paceText(state: UsagePaceState): string {
-  return state === 'under' ? t('Under pace · room to use') : state === 'ahead' ? t('Ahead of pace') : t('On pace')
-}
 
 function paceSummary(pace: UsagePace): string {
   return t('{0}% of the window passed, {1}% used', { 0: pace.elapsedPercent, 1: pace.usedPercent })
@@ -295,12 +285,7 @@ function WindowMeter({ reading }: { reading: UsageReading }) {
         <span className={cn('flex-none tabular-nums', toneText[tone])}>{usageStatusText(reading)}</span>
       </div>
       {usagePercent(reading) !== null && <UsageBar reading={reading} tone={tone} pace={pace} />}
-      {(reset || pace) && (
-        <div className="flex items-baseline justify-between gap-2 text-micro leading-4">
-          {reset ? <span className="truncate text-muted-foreground">{reset}</span> : <span />}
-          {pace && <span className={cn('flex-none', paceTone[pace.state])}>{paceText(pace.state)}</span>}
-        </div>
-      )}
+      {reset && <span className="truncate text-micro leading-4 text-muted-foreground">{reset}</span>}
     </div>
   )
 }
@@ -626,7 +611,7 @@ export function UsageMeter() {
                 providerName(provider),
                 windowLabel(peak),
                 usageStatusText(peak),
-                pace ? `${paceSummary(pace)} (${paceText(pace.state)})` : null,
+                pace ? paceSummary(pace) : null,
                 resetText(peak.resetsAt),
               ]
                 .filter(Boolean)
