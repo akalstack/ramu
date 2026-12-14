@@ -4,7 +4,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0}': '{0}',
   'Waits on': 'Menunggu',
   Reported: 'Sudah melapor',
-  'binary': 'biner',
+  binary: 'biner',
   'onto {0} at {1}': 'ke {0} di {1}',
   '{0} more lines': '{0} baris lagi',
   Inherit: 'Ikuti thread',
@@ -12,7 +12,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Writing @ and this skill’s name runs it as a helper. Inherit follows the thread that asks.':
     'Menulis @ dan nama skill ini menjalankannya sebagai helper. Ikuti thread memakai pengaturan thread yang meminta.',
   'Only reads': 'Hanya membaca',
-  'The helper reads the thread’s checkout and changes nothing.': 'Helper membaca checkout thread dan tidak mengubah apa pun.',
+  'The helper reads the thread’s checkout and changes nothing.':
+    'Helper membaca checkout thread dan tidak mengubah apa pun.',
   'Runs as a helper on the thread’s model': 'Berjalan sebagai helper pada model thread',
   'Runs as a helper on {0}': 'Berjalan sebagai helper pada {0}',
   'Read-only helper': 'Helper hanya baca',
@@ -21,7 +22,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'New on {0}': 'Baru di {0}',
   'New…': 'Baru…',
   'Unattended starts wait for room': 'Mulai tanpa pengawasan menunggu ruang',
-  'Safe items are pre-checked; unsaved work never is.': 'Item aman sudah dicentang; kerja yang belum disimpan tidak pernah.',
+  'Safe items are pre-checked; unsaved work never is.':
+    'Item aman sudah dicentang; kerja yang belum disimpan tidak pernah.',
   'By what it undoes': 'Menurut cara mengembalikannya',
   'Checking one asks you to confirm again; its changes stay in Git.':
     'Mencentang salah satunya meminta konfirmasi lagi; perubahannya tetap ada di Git.',
@@ -117,7 +119,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Agent host lain menulis apa yang dilakukan thread ini. Jika host itu dibobol, agent-nya bisa menjalankan perintah di sini tanpa bertanya ke kamu.',
   'Working days': 'Hari kerja',
   'Holiday country': 'Negara hari libur',
-  'Routines that run on working days skip this country’s public holidays.': 'Rutinitas yang berjalan di hari kerja melewati hari libur nasional negara ini.',
+  'Routines that run on working days skip this country’s public holidays.':
+    'Rutinitas yang berjalan di hari kerja melewati hari libur nasional negara ini.',
   'Automatic (from this computer’s region)': 'Otomatis (dari wilayah komputer ini)',
   'Search countries…': 'Cari negara…',
   '{0} turns': '{0} giliran',
@@ -853,28 +856,36 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Connect a provider': 'Hubungkan provider',
   'Add projects': 'Tambahkan proyek',
   'Start your first thread': 'Mulai thread pertama Anda',
-  'Ramu runs the agents you already use, with your own accounts. Agents signed in on this computer are connected already.': 'Ramu menjalankan agent yang sudah Anda pakai, dengan akun Anda sendiri. Agent yang sudah masuk di komputer ini langsung terhubung.',
-  'Add the repositories you work in. The ones you used lately are listed first.': 'Tambahkan repositori tempat Anda bekerja. Yang baru-baru ini dipakai ada di urutan teratas.',
-  'Start a thread in one of your projects. The suggested first task only reads the code, so it is safe to try.': 'Mulai thread di salah satu proyek Anda. Tugas pertama yang disarankan hanya membaca kode, jadi aman untuk dicoba.',
-  'Explain this repository: what it does, how it is laid out, how to build and test it, and where a newcomer should start reading.': 'Jelaskan repositori ini: apa fungsinya, bagaimana susunannya, cara build dan mengujinya, dan dari mana pendatang baru sebaiknya mulai membaca.',
+  'Ramu runs the agents you already use, with your own accounts. Agents signed in on this computer are connected already.':
+    'Ramu menjalankan agent yang sudah Anda pakai, dengan akun Anda sendiri. Agent yang sudah masuk di komputer ini langsung terhubung.',
+  'Add the repositories you work in. The ones you used lately are listed first.':
+    'Tambahkan repositori tempat Anda bekerja. Yang baru-baru ini dipakai ada di urutan teratas.',
+  'Start a thread in one of your projects. The suggested first task only reads the code, so it is safe to try.':
+    'Mulai thread di salah satu proyek Anda. Tugas pertama yang disarankan hanya membaca kode, jadi aman untuk dicoba.',
+  'Explain this repository: what it does, how it is laid out, how to build and test it, and where a newcomer should start reading.':
+    'Jelaskan repositori ini: apa fungsinya, bagaimana susunannya, cara build dan mengujinya, dan dari mana pendatang baru sebaiknya mulai membaca.',
   'Explain this repository': 'Jelaskan repositori ini',
   'About five minutes': 'Sekitar lima menit',
-  'Add a project first, or skip this step and start a thread without one.': 'Tambahkan proyek dulu, atau lewati langkah ini dan mulai thread tanpa proyek.',
+  'Add a project first, or skip this step and start a thread without one.':
+    'Tambahkan proyek dulu, atau lewati langkah ini dan mulai thread tanpa proyek.',
   'Add folder…': 'Tambah folder…',
   'Clone…': 'Clone…',
   'Done in {0}': 'Selesai dalam {0}',
   'Getting started': 'Memulai',
   'Looking for repositories…': 'Mencari repositori…',
-  'No repositories found in your home folder or code folders. Add a folder or clone one.': 'Tidak ada repositori di folder home atau folder kode Anda. Tambahkan folder atau clone salah satunya.',
+  'No repositories found in your home folder or code folders. Add a folder or clone one.':
+    'Tidak ada repositori di folder home atau folder kode Anda. Tambahkan folder atau clone salah satunya.',
   'Pair your phone': 'Pasangkan ponsel Anda',
   'Recent repositories on this computer': 'Repositori terbaru di komputer ini',
   'Set up in {0}, under five minutes.': 'Selesai disiapkan dalam {0}, kurang dari lima menit.',
   'Set up in {0}.': 'Selesai disiapkan dalam {0}.',
   'Skip setup': 'Lewati penyiapan',
   'Skip this step': 'Lewati langkah ini',
-  'Step times stay on this computer. Open these steps again from Help › Getting started.': 'Waktu tiap langkah hanya disimpan di komputer ini. Buka langkah-langkah ini lagi dari Bantuan › Memulai.',
+  'Step times stay on this computer. Open these steps again from Help › Getting started.':
+    'Waktu tiap langkah hanya disimpan di komputer ini. Buka langkah-langkah ini lagi dari Bantuan › Memulai.',
   'Two more things, both optional.': 'Dua hal lagi, keduanya opsional.',
-  'Your first thread is working. Two more things, both optional.': 'Thread pertama Anda sedang bekerja. Dua hal lagi, keduanya opsional.',
+  'Your first thread is working. Two more things, both optional.':
+    'Thread pertama Anda sedang bekerja. Dua hal lagi, keduanya opsional.',
   'Your projects': 'Proyek Anda',
   'You’re set up': 'Semua sudah siap',
   '{0} of {1} steps done': '{0} dari {1} langkah selesai',
@@ -885,10 +896,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Default agent': 'Agent default',
   'Choose your default agent': 'Pilih agent default-mu',
   'Sign in to your agents': 'Masuk ke agent-mu',
-  'Ramu runs the agents you already use, signed in with your own accounts. Each starts on its recommended model; change it later in Settings → Models.': 'Ramu menjalankan agent yang sudah kamu pakai, dengan login akunmu sendiri. Masing-masing mulai dengan model yang disarankan; ubah nanti di Pengaturan → Model.',
+  'Ramu runs the agents you already use, signed in with your own accounts. Each starts on its recommended model; change it later in Settings → Models.':
+    'Ramu menjalankan agent yang sudah kamu pakai, dengan login akunmu sendiri. Masing-masing mulai dengan model yang disarankan; ubah nanti di Pengaturan → Model.',
   'A second look': 'Pemeriksaan kedua',
   'Get a second look': 'Dapatkan pemeriksaan kedua',
-  'Another model can read your changes before they go out. Change it later in Settings → Review before pull requests.': 'Model lain bisa membaca perubahanmu sebelum dikirim. Ubah nanti di Pengaturan → Tinjau sebelum pull request.',
+  'Another model can read your changes before they go out. Change it later in Settings → Review before pull requests.':
+    'Model lain bisa membaca perubahanmu sebelum dikirim. Ubah nanti di Pengaturan → Tinjau sebelum pull request.',
   'While you’re away': 'Saat kamu pergi',
   'Agents on this host': 'Agent di host ini',
   'Sign in to an agent to choose your default': 'Login ke agent untuk memilih default-mu',
@@ -941,15 +954,19 @@ export const indonesian: Readonly<Record<string, string>> = {
   '1 result': '1 hasil',
   '{0} results': '{0} hasil',
   'Review my changes before pull requests': 'Tinjau perubahanku sebelum pull request',
-  'Before a pull request opens, a read-only thread checks the branch on your other provider and reports problems back.': 'Sebelum pull request dibuka, thread baca-saja memeriksa branch dengan provider kamu yang lain dan melaporkan masalahnya.',
-  'Before a pull request opens, a read-only thread checks the branch and reports problems back. Sign in to a second provider for a look from a different model.': 'Sebelum pull request dibuka, thread baca-saja memeriksa branch dan melaporkan masalahnya. Masuk ke provider kedua agar diperiksa oleh model yang berbeda.',
+  'Before a pull request opens, a read-only thread checks the branch on your other provider and reports problems back.':
+    'Sebelum pull request dibuka, thread baca-saja memeriksa branch dengan provider kamu yang lain dan melaporkan masalahnya.',
+  'Before a pull request opens, a read-only thread checks the branch and reports problems back. Sign in to a second provider for a look from a different model.':
+    'Sebelum pull request dibuka, thread baca-saja memeriksa branch dan melaporkan masalahnya. Masuk ke provider kedua agar diperiksa oleh model yang berbeda.',
   'Keep working while I’m away': 'Tetap bekerja saat aku pergi',
-  'Ramu starts at login and keeps this computer awake while it is plugged in, so threads and routines go on when the app is closed.': 'Ramu mulai saat login dan menjaga komputer ini tetap menyala selama tersambung ke listrik, jadi thread dan rutinitas tetap berjalan saat aplikasi ditutup.',
+  'Ramu starts at login and keeps this computer awake while it is plugged in, so threads and routines go on when the app is closed.':
+    'Ramu mulai saat login dan menjaga komputer ini tetap menyala selama tersambung ke listrik, jadi thread dan rutinitas tetap berjalan saat aplikasi ditutup.',
   'Keeps this host awake while it is plugged in, and on battery while agents work, so threads and routines go on. The display can still turn off.':
     'Menjaga host ini tetap menyala selama tersambung ke listrik, dan saat memakai baterai selama agent bekerja, jadi thread dan rutinitas tetap berjalan. Layar tetap bisa mati.',
   'Start the background service when you sign in. The first time, Keep working while I’m away turns on too.':
     'Jalankan layanan latar belakang saat kamu masuk. Pertama kali, Tetap bekerja saat aku pergi juga ikut menyala.',
-  'Tell me when an agent finishes, needs input or fails.': 'Beri tahu aku saat agent selesai, butuh masukan, atau gagal.',
+  'Tell me when an agent finishes, needs input or fails.':
+    'Beri tahu aku saat agent selesai, butuh masukan, atau gagal.',
   'Using the fewest tokens': 'Memakai token paling sedikit',
   'Use the fewest tokens': 'Pakai token paling sedikit',
   'Checking this host…': 'Memeriksa host ini…',
@@ -1125,15 +1142,17 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Linked chat apps': 'Aplikasi chat yang ditautkan',
   'Link a chat app': 'Tautkan aplikasi chat',
   'Loading chat apps…': 'Memuat aplikasi chat…',
-  'Each one is an app or number of your own, kept on this host.': 'Masing-masing adalah aplikasi atau nomor milik kamu sendiri, disimpan di host ini.',
+  'Each one is an app or number of your own, kept on this host.':
+    'Masing-masing adalah aplikasi atau nomor milik kamu sendiri, disimpan di host ini.',
   'A bot you make with @BotFather': 'Bot yang kamu buat dengan @BotFather',
   'A bot you add to your server': 'Bot yang kamu tambahkan ke server kamu',
   'An app in your Slack workspace': 'Aplikasi di workspace Slack kamu',
   'A separate number, linked as a device': 'Nomor terpisah, ditautkan sebagai perangkat',
   'Editor and terminal': 'Editor dan terminal',
-  'Connectors': 'Konektor',
-  'Channels': 'Kanal',
-  'Talk to Ramu on this host from a chat app; each conversation there gets its own thread. Ramu acts only for people on each channel’s list.': 'Bicara dengan Ramu di host ini dari aplikasi chat; setiap percakapan di sana punya thread sendiri. Ramu hanya bertindak untuk orang di daftar tiap kanal.',
+  Connectors: 'Konektor',
+  Channels: 'Kanal',
+  'Talk to Ramu on this host from a chat app; each conversation there gets its own thread. Ramu acts only for people on each channel’s list.':
+    'Bicara dengan Ramu di host ini dari aplikasi chat; setiap percakapan di sana punya thread sendiri. Ramu hanya bertindak untuk orang di daftar tiap kanal.',
   'Link Telegram': 'Tautkan Telegram',
   'Link chat apps in Ramu on the machine running this host.':
     'Tautkan aplikasi chat di Ramu pada mesin yang menjalankan host ini.',
@@ -1185,21 +1204,22 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Token langsung masuk ke penyimpanan kredensial host, diperiksa dengan Telegram, dan tidak pernah ditampilkan lagi.',
   'Linked to {0}': 'Tertaut ke {0}',
   'Not linked to your account yet': 'Belum tertaut ke akunmu',
-  'Unlink': 'Lepas tautan',
+  Unlink: 'Lepas tautan',
   'Send this code to {0} from your own Telegram account:': 'Kirim kode ini ke {0} dari akun Telegram-mu sendiri:',
   'Open in Telegram': 'Buka di Telegram',
-  'Owner: {0}. Each of their conversations has its own thread.': 'Pemilik: {0}. Setiap percakapannya punya thread sendiri.',
+  'Owner: {0}. Each of their conversations has its own thread.':
+    'Pemilik: {0}. Setiap percakapannya punya thread sendiri.',
   'Link another account': 'Tautkan akun lain',
   'Can ask': 'Boleh bertanya',
   'Their questions are answered; their requests run read-only, and changes wait for you.':
     'Pertanyaannya dijawab; permintaannya berjalan hanya-baca, dan perubahan menunggumu.',
   'Telegram user ID': 'ID pengguna Telegram',
-  'Groups': 'Grup',
+  Groups: 'Grup',
   'Ramu answers there only when an allowed sender mentions it or replies to it.':
     'Ramu menjawab di sana hanya saat pengirim yang diizinkan menyebutnya atau membalas pesannya.',
   'Ignored this week: {0} from {1}': 'Diabaikan minggu ini: {0} dari {1}',
   'Group {0}': 'Grup {0}',
-  'Reactions': 'Reaksi',
+  Reactions: 'Reaksi',
   'Status only': 'Hanya status',
   'Monthly limit for Can ask': 'Batas bulanan untuk Boleh bertanya',
   '${0} used this month': '${0} terpakai bulan ini',
@@ -1209,17 +1229,18 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Itu melebihi batas pemakaian kanal ini bulan ini. Pemiliknya sudah kuberi tahu.',
   '{0}’s request on {1} stopped at this channel’s monthly limit (${2}).':
     'Permintaan {0} di {1} berhenti di batas bulanan kanal ini (${2}).',
-  'Raise it in Settings → Hosts and devices → Chat apps.': 'Naikkan di Pengaturan → Host dan perangkat → Aplikasi chat.',
+  'Raise it in Settings → Hosts and devices → Chat apps.':
+    'Naikkan di Pengaturan → Host dan perangkat → Aplikasi chat.',
   'Ramu is waiting for you in the app to go on.': 'Ramu menunggumu di aplikasi untuk melanjutkan.',
   'That did not work this time.': 'Kali ini belum berhasil.',
   'Done.': 'Selesai.',
   'I asked the owner about the change.': 'Aku sudah menanyakan perubahannya ke pemilik.',
   '{0} asked for a change on {1}': '{0} meminta perubahan di {1}',
   'Run it': 'Jalankan',
-  'Ignore': 'Abaikan',
+  Ignore: 'Abaikan',
   'That request was already handled.': 'Permintaan itu sudah ditangani.',
   'Ignored.': 'Diabaikan.',
-  'People': 'Orang',
+  People: 'Orang',
   Owner: 'Pemilik',
   'One entry per person, on every chat app and in groups. Ramu fills it in when someone introduces themselves.':
     'Satu entri per orang, di semua aplikasi chat dan di grup. Ramu mengisinya sendiri saat seseorang berkenalan.',
@@ -1227,21 +1248,20 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Loading threads…': 'Memuat thread…',
   'People Ramu talks to show here, with the owner first.':
     'Orang yang diajak bicara Ramu muncul di sini, dengan pemilik paling atas.',
-  'Called': 'Dipanggil',
+  Called: 'Dipanggil',
   'What Ramu calls them, such as “Pak Andi” or “Kak Sarah”.':
     'Panggilan Ramu untuknya, misalnya “Pak Andi” atau “Kak Sarah”.',
   'About them': 'Tentang dia',
   'Private. Ramu acts on it and never repeats it, and it never goes to a group.':
     'Pribadi. Ramu memakainya tanpa pernah mengulanginya, dan catatan ini tidak pernah dibawa ke grup.',
   'How to talk to them': 'Cara bicara dengannya',
-  'Language and tone. Empty matches how they write.':
-    'Bahasa dan gaya. Kalau kosong, Ramu mengikuti cara dia menulis.',
+  'Language and tone. Empty matches how they write.': 'Bahasa dan gaya. Kalau kosong, Ramu mengikuti cara dia menulis.',
   'Match how they write': 'Ikuti cara dia menulis',
   'They said': 'Katanya',
   'Their own words from an introduction. It never changes their access.':
     'Kata-katanya sendiri saat berkenalan. Tidak pernah mengubah aksesnya.',
   'Their accounts': 'Akunnya',
-  'Separate': 'Pisahkan',
+  Separate: 'Pisahkan',
   'The same person on another app': 'Orang yang sama di aplikasi lain',
   'Link an account': 'Tautkan akun',
   'Link an account…': 'Tautkan akun…',
@@ -1253,20 +1273,19 @@ export const indonesian: Readonly<Record<string, string>> = {
   'What the group is': 'Grup apa ini',
   'Such as “Billing team standup”.': 'Misalnya “Standup tim billing”.',
   'Ramu’s role there': 'Peran Ramu di sana',
-  'Such as “helps with deploy questions, otherwise quiet”.':
-    'Misalnya “bantu soal deploy, selebihnya diam”.',
+  'Such as “helps with deploy questions, otherwise quiet”.': 'Misalnya “bantu soal deploy, selebihnya diam”.',
   'Language and tone': 'Bahasa dan gaya',
   'Empty matches the group’s language.': 'Kalau kosong, Ramu mengikuti bahasa grup.',
   'Can ask: {0}. Change who may ask in People below.':
     'Boleh bertanya: {0}. Ubah siapa yang boleh bertanya di Orang di bawah.',
-  'Profile': 'Profil',
+  Profile: 'Profil',
   'People Ramu got to know': 'Orang yang baru dikenal Ramu',
   'Met {0}': 'Kenalan dengan {0}',
   '{0} is now called {1}': '{0} sekarang dipanggil {1}',
   '{0} said who they are': '{0} memperkenalkan diri',
   'They said: {0}': 'Katanya: {0}',
   'Open {0} in People': 'Buka {0} di Orang',
-  'Routines': 'Rutinitas',
+  Routines: 'Rutinitas',
   'Background & updates': 'Latar belakang & pembaruan',
   'Restore model sets': 'Pulihkan set model',
   'Let the agent continue independent work while it waits for your answer or for an MCP connector call you approve. Applies when a thread starts or restarts.':
@@ -1655,7 +1674,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Follow system': 'Ikuti sistem',
   'Choose the language Ramu uses.': 'Pilih bahasa yang dipakai Ramu.',
   'Preferred nickname': 'Nama panggilan',
-  'What Ramu calls you in chats and replies. Leave empty to use your full name.': 'Nama yang dipakai Ramu saat memanggil Anda di chat dan balasan. Kosongkan untuk memakai nama lengkap.',
+  'What Ramu calls you in chats and replies. Leave empty to use your full name.':
+    'Nama yang dipakai Ramu saat memanggil Anda di chat dan balasan. Kosongkan untuk memakai nama lengkap.',
   'For example: Andi': 'Contoh: Andi',
   Appearance: 'Tampilan',
   'Turn limit': 'Batas giliran',
@@ -1869,7 +1889,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Search repositories': 'Cari repositori',
   'Offline · last known': 'Offline · terakhir diketahui',
   'Ramu on {0}': 'Ramu di {0}',
-  'Chats': 'Obrolan',
+  Chats: 'Obrolan',
   'All states': 'Semua status',
   '{0} pull requests': '{0} pull request',
   'Settings → Git': 'Pengaturan → Git',
@@ -1916,14 +1936,18 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Preview of your primary accent': 'Pratinjau warna utama kamu',
   'Archived chats and threads': 'Obrolan dan thread yang diarsipkan',
   'Chats and threads you archived': 'Obrolan dan thread yang kamu arsipkan',
-  'Chats and threads you archived. Open, unarchive or delete them here.': 'Obrolan dan thread yang kamu arsipkan. Buka, keluarkan dari arsip, atau hapus di sini.',
+  'Chats and threads you archived. Open, unarchive or delete them here.':
+    'Obrolan dan thread yang kamu arsipkan. Buka, keluarkan dari arsip, atau hapus di sini.',
   'Loading archived chats and threads': 'Memuat obrolan dan thread yang diarsipkan',
   'Loading archived chats and threads…': 'Memuat obrolan dan thread yang diarsipkan…',
-  'Archived chats and threads show once a host is connected.': 'Obrolan dan thread yang diarsipkan muncul setelah host terhubung.',
+  'Archived chats and threads show once a host is connected.':
+    'Obrolan dan thread yang diarsipkan muncul setelah host terhubung.',
   'Archived chats and threads could not be read.': 'Obrolan dan thread yang diarsipkan tidak bisa dibaca.',
-  'Nothing archived. Archiving a chat or thread takes it out of every list; it waits here.': 'Tidak ada yang diarsipkan. Mengarsipkan obrolan atau thread mengeluarkannya dari semua daftar; ia menunggu di sini.',
+  'Nothing archived. Archiving a chat or thread takes it out of every list; it waits here.':
+    'Tidak ada yang diarsipkan. Mengarsipkan obrolan atau thread mengeluarkannya dari semua daftar; ia menunggu di sini.',
   'Connect to a host to see what is archived on it.': 'Hubungkan ke host untuk melihat yang diarsipkan di sana.',
-  'Couldn’t read archived chats and threads. This host may need an update.': 'Tidak bisa membaca obrolan dan thread yang diarsipkan. Host ini mungkin perlu diperbarui.',
+  'Couldn’t read archived chats and threads. This host may need an update.':
+    'Tidak bisa membaca obrolan dan thread yang diarsipkan. Host ini mungkin perlu diperbarui.',
   'Reset {0} to defaults?': 'Kembalikan {0} ke bawaan?',
   'Restore defaults': 'Kembalikan ke bawaan',
   'Starting Ramu': 'Memulai Ramu',
@@ -2335,7 +2359,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Message the agent': 'Kirim pesan ke agent',
   'Ask Ramu': 'Tanya Ramu',
   'Open Ramu on': 'Buka Ramu di',
-  'Choose what Ramu shows when it starts. Saved on this device only.': 'Pilih yang ditampilkan Ramu saat dibuka. Disimpan di perangkat ini saja.',
+  'Choose what Ramu shows when it starts. Saved on this device only.':
+    'Pilih yang ditampilkan Ramu saat dibuka. Disimpan di perangkat ini saja.',
   'Show tool calls': 'Tampilkan pemanggilan alat',
   'Show Ramu’s messages': 'Tampilkan pesan Ramu',
   'Hide Ramu’s messages': 'Sembunyikan pesan Ramu',
@@ -3029,7 +3054,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Started {0} threads': 'Memulai {0} thread',
   'Let threads start threads': 'Izinkan thread memulai thread',
   'Keep a helper ready': 'Siapkan satu helper',
-  "Threads can start threads in any project, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: a thread then asks you to start that work yourself.": 'Thread bisa memulai thread di proyek mana pun, di sini atau di host yang ditautkan, dan thread dari host yang ditautkan bisa memulainya di sini. Matikan agar hanya kamu yang memulai thread: thread lalu memintamu memulai pekerjaan itu sendiri.',
+  "Threads can start threads in any project, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: a thread then asks you to start that work yourself.":
+    'Thread bisa memulai thread di proyek mana pun, di sini atau di host yang ditautkan, dan thread dari host yang ditautkan bisa memulainya di sini. Matikan agar hanya kamu yang memulai thread: thread lalu memintamu memulai pekerjaan itu sendiri.',
   'Most access for its threads': 'Akses maksimal untuk thread-nya',
   'Threads this host’s agents start here never get more access, whatever they ask for.':
     'Thread yang dimulai agent host ini di sini tidak pernah mendapat akses lebih, apa pun permintaannya.',
@@ -4615,7 +4641,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Your limit is {0} · now {1} ({2})': 'Batasmu {0} · sekarang {1} ({2})',
   'Builds and tests: {0} at once ({1})': 'Build dan tes: {0} sekaligus ({1})',
   'Waiting on CI or a cloud build, taking no room: {0}': 'Menunggu CI atau build cloud, tidak memakai ruang: {0}',
-  'Plans for {0} GB an agent and {1} GB a build or test run, from what ran here.': 'Memperkirakan {0} GB per agen dan {1} GB per build atau tes, dari yang pernah berjalan di sini.',
+  'Plans for {0} GB an agent and {1} GB a build or test run, from what ran here.':
+    'Memperkirakan {0} GB per agen dan {1} GB per build atau tes, dari yang pernah berjalan di sini.',
   cores: 'inti prosesor',
   'processor busy': 'prosesor sibuk',
   swapping: 'memakai swap',
@@ -4632,7 +4659,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Waiting for CI to finish. It holds no agent slot.': 'Menunggu CI selesai. Tidak memakai slot agen.',
   'Waiting for EAS build': 'Menunggu build EAS',
   'Waiting for EAS build · {0}': 'Menunggu build EAS · {0}',
-  'Waiting for the EAS build to finish. It holds no agent slot.': 'Menunggu build EAS selesai. Tidak memakai slot agen.',
+  'Waiting for the EAS build to finish. It holds no agent slot.':
+    'Menunggu build EAS selesai. Tidak memakai slot agen.',
   'Waiting for deploy': 'Menunggu deploy',
   'Waiting for deploy · {0}': 'Menunggu deploy · {0}',
   'Waiting for the deploy to finish. It holds no agent slot.': 'Menunggu deploy selesai. Tidak memakai slot agen.',
@@ -4644,14 +4672,16 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Host sibuk · menyusul. Ini yang terakhir dikirimnya; host akan merespons lagi dengan sendirinya.',
   'on battery': 'memakai baterai',
   'running hot': 'sedang panas',
-  'Watchman': 'Watchman',
-  'Container': 'Kontainer',
+  Watchman: 'Watchman',
+  Container: 'Kontainer',
   'Room for agents': 'Ruang untuk agen',
-  'The host sets this limit from its memory, cores and load.': 'Host menetapkan batas ini dari memori, core, dan bebannya.',
+  'The host sets this limit from its memory, cores and load.':
+    'Host menetapkan batas ini dari memori, core, dan bebannya.',
   'You chose this limit.': 'Kamu yang memilih batas ini.',
   'Every agent slot is in use': 'Semua slot agen terpakai',
   'The host is low on memory': 'Memori host hampir habis',
-  'The processor is busy, so waiting threads start one at a time': 'Prosesor sibuk, jadi thread yang menunggu mulai satu per satu',
+  'The processor is busy, so waiting threads start one at a time':
+    'Prosesor sibuk, jadi thread yang menunggu mulai satu per satu',
   '{0} waiting on other hosts': '{0} menunggu di host lain',
   '{0} working': '{0} berjalan',
   '{0} working on other hosts': '{0} berjalan di host lain',
@@ -7901,7 +7931,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Add a service to every agent in one install: its skills, MCP servers, sign-in and safe commands.':
     'Tambahkan layanan ke setiap agent dalam sekali pasang: skill, server MCP, login, dan perintah amannya.',
   'Add a skill from its source': 'Tambahkan skill dari sumbernya',
-  'Add the key each one asks for and it is ready.': 'Tambahkan kunci yang diminta tiap konektor dan konektor siap dipakai.',
+  'Add the key each one asks for and it is ready.':
+    'Tambahkan kunci yang diminta tiap konektor dan konektor siap dipakai.',
   'Add {name}': 'Tambahkan {name}',
   'Agents do not get it': 'Agent tidak mendapatkannya',
   'Agents lose its tools, and its saved sign-in is deleted from this host.':
@@ -8010,8 +8041,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Search comments, people or files': 'Cari komentar, orang, atau file',
   'No review thread matches “{0}”.': 'Tidak ada thread tinjauan yang cocok dengan “{0}”.',
   'No changed file or line matches “{0}”.': 'Tidak ada file atau baris berubah yang cocok dengan “{0}”.',
-  'A script: agents may be told to run it. Read it first.':
-    'Skrip: agen bisa diminta menjalankannya. Baca dulu.',
+  'A script: agents may be told to run it. Read it first.': 'Skrip: agen bisa diminta menjalankannya. Baca dulu.',
   'Always allow': 'Selalu izinkan',
   'Always allow lets this tool run without asking. Change it back in Customize.':
     'Selalu izinkan membuat tool ini berjalan tanpa bertanya. Ubah kembali di Kustomisasi.',
@@ -8019,7 +8049,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Choose which tools ask before they run': 'Pilih tool mana yang bertanya sebelum berjalan',
   'Its MCP servers': 'Server MCP-nya',
   'No file changes': 'Tidak ada perubahan file',
-  'Connector': 'Konektor',
+  Connector: 'Konektor',
   'Show formatted': 'Tampilkan terformat',
   'Show source': 'Tampilkan sumber',
   'Show what it tells agents': 'Tampilkan apa yang diberitahukan ke agen',
@@ -8984,15 +9014,22 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Not used yet': 'Belum pernah dipakai',
   'Help improve Ramu?': 'Bantu kembangkan Ramu?',
   'Usage sharing': 'Berbagi penggunaan',
-  'Ramu can send anonymous counts of which options and features you use, so we know what to improve. Your choice; nothing is chosen for you.': 'Ramu dapat mengirim hitungan anonim tentang opsi dan fitur yang kamu pakai, supaya kami tahu apa yang perlu diperbaiki. Pilihanmu; tidak ada yang dipilihkan untukmu.',
-  'Sent once a day: which options you chose and how often features are used.': 'Dikirim sekali sehari: opsi yang kamu pilih dan seberapa sering fitur dipakai.',
-  'Never sent: names, paths, prompts, code, messages or your account.': 'Tidak pernah dikirim: nama, path, prompt, kode, pesan, atau akunmu.',
-  'A random ID made for this install, not linked to you. Change your answer anytime in Settings › About.': 'ID acak yang dibuat untuk instalasi ini, tidak terhubung denganmu. Ubah jawabanmu kapan saja di Pengaturan › Tentang.',
+  'Ramu can send anonymous counts of which options and features you use, so we know what to improve. Your choice; nothing is chosen for you.':
+    'Ramu dapat mengirim hitungan anonim tentang opsi dan fitur yang kamu pakai, supaya kami tahu apa yang perlu diperbaiki. Pilihanmu; tidak ada yang dipilihkan untukmu.',
+  'Sent once a day: which options you chose and how often features are used.':
+    'Dikirim sekali sehari: opsi yang kamu pilih dan seberapa sering fitur dipakai.',
+  'Never sent: names, paths, prompts, code, messages or your account.':
+    'Tidak pernah dikirim: nama, path, prompt, kode, pesan, atau akunmu.',
+  'A random ID made for this install, not linked to you. Change your answer anytime in Settings › About.':
+    'ID acak yang dibuat untuk instalasi ini, tidak terhubung denganmu. Ubah jawabanmu kapan saja di Pengaturan › Tentang.',
   'Share anonymous usage': 'Bagikan penggunaan anonim',
   'Don’t share': 'Jangan bagikan',
-  'Once a day, Ramu can send which options and features you use, as counts and choices. Never names, addresses, messages, code or your account. Change it anytime in Settings › About.': 'Sekali sehari, Ramu dapat mengirim opsi dan fitur yang kamu pakai, berupa hitungan dan pilihan. Tidak pernah nama, alamat, pesan, kode, atau akunmu. Ubah kapan saja di Pengaturan › Tentang.',
-  'Once a day, sends which options and features are used, as counts and choices, to help improve Ramu. Never names, paths, prompts, code or your account.': 'Sekali sehari, mengirim opsi dan fitur yang dipakai, berupa hitungan dan pilihan, untuk membantu mengembangkan Ramu. Tidak pernah nama, path, prompt, kode, atau akunmu.',
-  'Once a day, this phone sends its appearance, text size, language and number of hosts. Never names, addresses, messages or your account.': 'Sekali sehari, ponsel ini mengirim tampilan, ukuran teks, bahasa, dan jumlah host-nya. Tidak pernah nama, alamat, pesan, atau akunmu.',
+  'Once a day, Ramu can send which options and features you use, as counts and choices. Never names, addresses, messages, code or your account. Change it anytime in Settings › About.':
+    'Sekali sehari, Ramu dapat mengirim opsi dan fitur yang kamu pakai, berupa hitungan dan pilihan. Tidak pernah nama, alamat, pesan, kode, atau akunmu. Ubah kapan saja di Pengaturan › Tentang.',
+  'Once a day, sends which options and features are used, as counts and choices, to help improve Ramu. Never names, paths, prompts, code or your account.':
+    'Sekali sehari, mengirim opsi dan fitur yang dipakai, berupa hitungan dan pilihan, untuk membantu mengembangkan Ramu. Tidak pernah nama, path, prompt, kode, atau akunmu.',
+  'Once a day, this phone sends its appearance, text size, language and number of hosts. Never names, addresses, messages or your account.':
+    'Sekali sehari, ponsel ini mengirim tampilan, ukuran teks, bahasa, dan jumlah host-nya. Tidak pernah nama, alamat, pesan, atau akunmu.',
   'Devices that connect from anywhere use an encrypted HTTPS link.':
     'Perangkat yang terhubung dari mana saja memakai tautan HTTPS terenkripsi.',
   'Devices that connect directly on your network aren’t encrypted. Use that on a VPN or a network you trust.':
@@ -9416,8 +9453,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Add another set before removing this one.': 'Tambahkan set lain sebelum menghapus yang ini.',
   'Choose a host in the Host filter to import into.': 'Pilih host di filter Host sebagai tujuan impor.',
   'Choose at least one file to commit.': 'Pilih setidaknya satu file untuk di-commit.',
-  'Commit your changes first, then publish them to GitHub.':
-    'Commit perubahanmu dulu, lalu publikasikan ke GitHub.',
+  'Commit your changes first, then publish them to GitHub.': 'Commit perubahanmu dulu, lalu publikasikan ke GitHub.',
   'Enable this server first.': 'Aktifkan server ini dulu.',
   'Keep at least one identity. Add another before removing this one.':
     'Sisakan setidaknya satu identitas. Tambahkan yang lain sebelum menghapus yang ini.',
@@ -9463,7 +9499,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Secret in your message': 'Rahasia di pesan kamu',
   '{0} in your message': '{0} di pesan kamu',
   '{0} possible secrets in your message: {1}': '{0} kemungkinan rahasia di pesan kamu: {1}',
-  'Agents and the AI provider would see it. Save it securely and the message names a private file instead.': 'Agent dan penyedia AI akan melihatnya. Simpan dengan aman, dan pesan akan menyebut file pribadi sebagai gantinya.',
+  'Agents and the AI provider would see it. Save it securely and the message names a private file instead.':
+    'Agent dan penyedia AI akan melihatnya. Simpan dengan aman, dan pesan akan menyebut file pribadi sebagai gantinya.',
   'Save securely': 'Simpan dengan aman',
   'Anthropic or OpenAI key': 'Kunci Anthropic atau OpenAI',
   'GitHub token': 'Token GitHub',
@@ -9478,7 +9515,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Private key': 'Kunci privat',
   'Bearer token': 'Bearer token',
   'Password in a URL': 'Kata sandi di URL',
-  'Password': 'Kata sandi',
+  Password: 'Kata sandi',
   // Agents button in a thread's toolbar.
   'Agents, {0} running': 'Agent, {0} berjalan',
   'Agents, {0} in this thread': 'Agent, {0} di thread ini',
@@ -9487,7 +9524,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Couldn’t open {0}': 'Tidak bisa membuka {0}',
   'It isn’t in this thread’s folders. It may have been moved or deleted.':
     'File ini tidak ada di folder thread ini. Mungkin sudah dipindahkan atau dihapus.',
-  'It matches more than one file in this thread’s folders.': 'Path ini cocok dengan lebih dari satu file di folder thread ini.',
+  'It matches more than one file in this thread’s folders.':
+    'Path ini cocok dengan lebih dari satu file di folder thread ini.',
   'Choose a file to open': 'Pilih file yang akan dibuka',
   'Outside this thread’s folders': 'Di luar folder thread ini',
   '{0} is in more than one place. Choose which to open.': '{0} ada di lebih dari satu tempat. Pilih yang akan dibuka.',
@@ -9531,19 +9569,22 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{count} hours': '{count} jam',
   '{count} minutes': '{count} menit',
   'Review before pull requests': 'Tinjau sebelum pull request',
-  'Before a pull request opens, a read-only thread checks the branch on another model and reports problems back to the thread.': 'Sebelum pull request dibuka, thread baca-saja memeriksa branch dengan model lain dan melaporkan masalah ke thread tersebut.',
+  'Before a pull request opens, a read-only thread checks the branch on another model and reports problems back to the thread.':
+    'Sebelum pull request dibuka, thread baca-saja memeriksa branch dengan model lain dan melaporkan masalah ke thread tersebut.',
   'Review model': 'Model peninjau',
-  'Empty uses a model from a second signed-in provider, else the thread’s own model.': 'Jika kosong, memakai model dari penyedia lain yang sudah masuk, atau model thread itu sendiri.',
-  'Routine': 'Rutinitas',
+  'Empty uses a model from a second signed-in provider, else the thread’s own model.':
+    'Jika kosong, memakai model dari penyedia lain yang sudah masuk, atau model thread itu sendiri.',
+  Routine: 'Rutinitas',
   'No threads running': 'Tidak ada thread yang berjalan',
   'Threads you, Ramu, your routines and your channels start are listed here.':
     'Thread yang dimulai olehmu, Ramu, rutinitasmu, dan kanalmu tampil di sini.',
   'No finished threads': 'Belum ada thread yang selesai',
-  'Threads marked done are listed here, newest first.': 'Thread yang ditandai selesai tampil di sini, yang terbaru dulu.',
-  'State': 'Status',
+  'Threads marked done are listed here, newest first.':
+    'Thread yang ditandai selesai tampil di sini, yang terbaru dulu.',
+  State: 'Status',
   'Choose host': 'Pilih host',
-  'Reminders': 'Pengingat',
-  'Snooze': 'Tunda',
+  Reminders: 'Pengingat',
+  Snooze: 'Tunda',
   'In 1 hour': 'Dalam 1 jam',
   'Tomorrow at 9:00': 'Besok pukul 9.00',
   'Snooze 1 hour': 'Tunda 1 jam',
@@ -9575,8 +9616,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Sign in to Linear': 'Masuk ke Linear',
   'To list Jira or Linear issues here, sign in to them in Customize → Connectors on the computer running Ramu.':
     'Untuk menampilkan issue Jira atau Linear di sini, masuk ke keduanya di Kustomisasi → Konektor pada komputer yang menjalankan Ramu.',
-  'Down': 'Mati',
-  'Up': 'Aktif',
+  Down: 'Mati',
+  Up: 'Aktif',
   'Not checked yet': 'Belum diperiksa',
   'Read resources': 'Membaca sumber daya',
   'Reading resources': 'Sedang membaca sumber daya',
@@ -9604,7 +9645,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'When a thread finishes, fails or needs you': 'Saat thread selesai, gagal, atau membutuhkanmu',
   'None connected': 'Belum ada yang terhubung',
   '{0} needs sign-in': '{0} perlu masuk',
-  'Talk to Ramu from Slack, Discord, Telegram or WhatsApp': 'Bicara dengan Ramu dari Slack, Discord, Telegram, atau WhatsApp',
+  'Talk to Ramu from Slack, Discord, Telegram or WhatsApp':
+    'Bicara dengan Ramu dari Slack, Discord, Telegram, atau WhatsApp',
   'Linked to you': 'Tertaut ke akunmu',
   'Waiting for your link code': 'Menunggu kode tautanmu',
   '{0} is signed out': '{0} sudah keluar',
@@ -9613,7 +9655,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} turned on': '{0} dinyalakan',
   '{0} turned off': '{0} dimatikan',
   'Needs you in {0}': 'Perlu kamu di {0}',
-  'Match': 'Samakan',
+  Match: 'Samakan',
   'Host these settings apply to': 'Host tempat pengaturan ini berlaku',
   'Changes apply to this host.': 'Perubahan berlaku untuk host ini.',
   'Settings saved.': 'Pengaturan tersimpan.',
@@ -9635,13 +9677,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Change which times?': 'Ubah waktu yang mana?',
   'Any mail': 'Email apa saja',
   'Connected, but this host cannot watch it yet': 'Terhubung, tetapi host ini belum bisa memantaunya',
-  'Connected, but this host cannot watch it yet. Nothing runs until it can.': 'Terhubung, tetapi host ini belum bisa memantaunya. Tidak ada yang berjalan sampai bisa.',
+  'Connected, but this host cannot watch it yet. Nothing runs until it can.':
+    'Terhubung, tetapi host ini belum bisa memantaunya. Tidak ada yang berjalan sampai bisa.',
   "Each project's own": 'Milik tiap proyek',
-  'Emoji': 'Emoji',
-  'Every 30 minutes until I mark it done (24 hours at most)': 'Setiap 30 menit sampai saya tandai selesai (paling lama 24 jam)',
+  Emoji: 'Emoji',
+  'Every 30 minutes until I mark it done (24 hours at most)':
+    'Setiap 30 menit sampai saya tandai selesai (paling lama 24 jam)',
   'From or subject contains': 'Pengirim atau subjek memuat',
   'Heads-up': 'Pengingat awal',
-  'Its threads can read but not change files or run commands that write.': 'Thread-nya bisa membaca, tetapi tidak bisa mengubah file atau menjalankan perintah yang menulis.',
+  'Its threads can read but not change files or run commands that write.':
+    'Thread-nya bisa membaca, tetapi tidak bisa mengubah file atau menjalankan perintah yang menulis.',
   'Message for you': 'Pesan untuk kamu',
   'Send to': 'Kirim ke',
   'Me': 'Saya',
@@ -9650,9 +9695,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   "Monthly limit (% of the plan's weekly limit)": 'Batas bulanan (% dari batas mingguan paket)',
   'Monthly limit (US$)': 'Batas bulanan (US$)',
   'New thread every run': 'Thread baru setiap kali jalan',
-  'No reminders. Say "remind me…" in a chat, or give a routine a message for you.': 'Tidak ada pengingat. Ucapkan "ingatkan saya…" di chat, atau beri rutinitas pesan untuk kamu.',
+  'No reminders. Say "remind me…" in a chat, or give a routine a message for you.':
+    'Tidak ada pengingat. Ucapkan "ingatkan saya…" di chat, atau beri rutinitas pesan untuk kamu.',
   'Read only': 'Hanya baca',
-  'Sent as written at each time, with no model call. Leave empty for work only.': 'Dikirim apa adanya pada setiap waktu, tanpa panggilan model. Kosongkan jika hanya pekerjaan.',
+  'Sent as written at each time, with no model call. Leave empty for work only.':
+    'Dikirim apa adanya pada setiap waktu, tanpa panggilan model. Kosongkan jika hanya pekerjaan.',
   'Custom timing': 'Waktu khusus',
   'Issue assigned to me': 'Issue yang ditugaskan ke saya',
   'Review requested from me': 'Review yang diminta dari saya',
@@ -9662,7 +9709,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Slack message reacted to with an emoji': 'Pesan Slack yang diberi reaksi emoji',
   'New Sentry error': 'Error Sentry baru',
   'PagerDuty incident': 'Insiden PagerDuty',
-  'PagerDuty opened an incident. Add the address as a generic webhook (v3) in PagerDuty.': 'PagerDuty membuka insiden. Tambahkan alamat ini sebagai generic webhook (v3) di PagerDuty.',
+  'PagerDuty opened an incident. Add the address as a generic webhook (v3) in PagerDuty.':
+    'PagerDuty membuka insiden. Tambahkan alamat ini sebagai generic webhook (v3) di PagerDuty.',
   'Work on issues assigned to me': 'Kerjakan issue yang ditugaskan ke saya',
   'Review pull requests I am asked to review': 'Review pull request yang diminta untuk saya review',
   'Summarize new mail': 'Ringkas email baru',
@@ -9673,7 +9721,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Needs Jira, Linear, GitHub or GitLab': 'Perlu Jira, Linear, GitHub, atau GitLab',
   'Needs a GitHub or GitLab sign-in on this host': 'Perlu masuk ke GitHub atau GitLab di host ini',
   'Needs the Google or Microsoft connector with mail on': 'Perlu konektor Google atau Microsoft dengan email aktif',
-  'Needs the Google or Microsoft connector with the calendar on': 'Perlu konektor Google atau Microsoft dengan kalender aktif',
+  'Needs the Google or Microsoft connector with the calendar on':
+    'Perlu konektor Google atau Microsoft dengan kalender aktif',
   'Needs the Slack connector': 'Perlu konektor Slack',
   'Any tracker': 'Pelacak mana pun',
   'When an issue is assigned to me': 'Saat issue ditugaskan ke saya',
@@ -9682,7 +9731,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'When new mail arrives': 'Saat email baru masuk',
   'When a Slack message gets my reaction': 'Saat pesan Slack mendapat reaksi saya',
   'A message alone makes no model call.': 'Pesan saja tidak memanggil model.',
-  'Runs when the event happens; the cost shows once it has run.': 'Berjalan saat peristiwanya terjadi; biayanya tampil setelah pernah berjalan.',
+  'Runs when the event happens; the cost shows once it has run.':
+    'Berjalan saat peristiwanya terjadi; biayanya tampil setelah pernah berjalan.',
   'About ${usd} a run.': 'Sekitar ${usd} sekali jalan.',
   "About {percent}% of the plan's weekly limit a run.": 'Sekitar {percent}% dari batas mingguan paket sekali jalan.',
   'About {count} runs a month.': 'Sekitar {count} kali jalan sebulan.',
@@ -9718,11 +9768,15 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Mute notifications': 'Bisukan notifikasi',
   'Mute {0} notifications': 'Bisukan notifikasi {0}',
   'Notifications in {0}': 'Notifikasi di {0}',
-  'Only a question waiting for you and a finished answer notify.': 'Hanya pertanyaan yang menunggu Anda dan jawaban yang sudah selesai yang memberi notifikasi.',
+  'Only a question waiting for you and a finished answer notify.':
+    'Hanya pertanyaan yang menunggu Anda dan jawaban yang sudah selesai yang memberi notifikasi.',
   'Telegram still shows other messages, without sound.': 'Pesan lainnya tetap tampil di Telegram, tanpa suara.',
-  'Discord sends no push or desktop notification for other messages.': 'Discord tidak mengirim notifikasi push atau desktop untuk pesan lainnya.',
-  'Slack can’t send silently, so Ramu only sends fewer messages. Mute the conversation in Slack to silence it.': 'Slack tidak bisa mengirim tanpa suara, jadi Ramu hanya mengirim lebih sedikit pesan. Bisukan percakapan di Slack agar senyap.',
-  'WhatsApp can’t send silently, so Ramu only sends fewer messages and no reactions. Mute the chat in WhatsApp to silence it.': 'WhatsApp tidak bisa mengirim tanpa suara, jadi Ramu hanya mengirim lebih sedikit pesan dan tanpa reaksi. Bisukan chat di WhatsApp agar senyap.',
+  'Discord sends no push or desktop notification for other messages.':
+    'Discord tidak mengirim notifikasi push atau desktop untuk pesan lainnya.',
+  'Slack can’t send silently, so Ramu only sends fewer messages. Mute the conversation in Slack to silence it.':
+    'Slack tidak bisa mengirim tanpa suara, jadi Ramu hanya mengirim lebih sedikit pesan. Bisukan percakapan di Slack agar senyap.',
+  'WhatsApp can’t send silently, so Ramu only sends fewer messages and no reactions. Mute the chat in WhatsApp to silence it.':
+    'WhatsApp tidak bisa mengirim tanpa suara, jadi Ramu hanya mengirim lebih sedikit pesan dan tanpa reaksi. Bisukan chat di WhatsApp agar senyap.',
   'Stopped.': 'Dihentikan.',
   'Nothing from here is running.': 'Tidak ada yang berjalan dari sini.',
   'Cleared. We start over here; the earlier conversation is kept in Ramu under Archived.':
@@ -9766,7 +9820,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} skills from turned-off connectors are hidden.': '{0} skill dari konektor yang dimatikan disembunyikan.',
   'From {0} · review it in Skills on the host': 'Dari {0} · tinjau di Skill di host',
   'No services signed in yet': 'Belum ada layanan yang masuk',
-  'Services are signed in to on the host, which keeps the sign-in.': 'Login ke layanan dilakukan di host, yang menyimpan loginnya.',
+  'Services are signed in to on the host, which keeps the sign-in.':
+    'Login ke layanan dilakukan di host, yang menyimpan loginnya.',
   'Sign in to Jira, Linear, Google or Microsoft in Customize → Connectors on the host.':
     'Masuk ke Jira, Linear, Google, atau Microsoft di Kustomisasi → Konektor di host.',
   'Enter to send · Tab to edit': 'Enter untuk mengirim · Tab untuk menyunting',
@@ -9775,7 +9830,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Choose its project next': 'Pilih proyeknya berikutnya',
   'Puts it in the message box to change before sending.': 'Memasukkannya ke kotak pesan untuk diubah sebelum dikirim.',
   // Archiving, finishing and reopening threads
-  'Archive this topic; its threads keep running and the main chat gets a summary.': 'Arsipkan topik ini; thread-nya tetap berjalan dan chat utama mendapat ringkasannya.',
+  'Archive this topic; its threads keep running and the main chat gets a summary.':
+    'Arsipkan topik ini; thread-nya tetap berjalan dan chat utama mendapat ringkasannya.',
   'Archived “{0}”.': '“{0}” diarsipkan.',
   'Archives “{0}” when this turn ends.': '“{0}” diarsipkan saat giliran ini selesai.',
   'Kept “{0}” open.': '“{0}” tetap terbuka.',
@@ -9800,7 +9856,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   Chat: 'Obrolan',
   'Rename topic': 'Ganti nama topik',
   'Start a topic on this': 'Mulai topik tentang ini',
-  'Topic': 'Topik',
+  Topic: 'Topik',
   'Mark read': 'Tandai sudah dibaca',
   'Move to front': 'Pindah ke depan',
   '{0} {1} limit reached, resets {2}': 'Batas {1} {0} tercapai, reset {2}',
@@ -9817,7 +9873,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Files go with a message once its agent starts.': 'Berkas dikirim bersama pesan setelah agennya mulai.',
   'Waiting for room · {2}': 'Menunggu tempat · ke-{2}',
   'Next turn waits · {2}': 'Giliran berikutnya menunggu · ke-{2}',
-  'Waiting for room · {2} in line · {0} of {1} agents running': 'Menunggu tempat · urutan ke-{2} · {0} dari {1} agen berjalan',
+  'Waiting for room · {2} in line · {0} of {1} agents running':
+    'Menunggu tempat · urutan ke-{2} · {0} dari {1} agen berjalan',
   'Waiting for room · {2} in line · low on memory': 'Menunggu tempat · urutan ke-{2} · memori hampir habis',
   'Waiting for room · {2} in line · processor busy': 'Menunggu tempat · urutan ke-{2} · prosesor sibuk',
   'Next turn waits · {2} in line · {0} of {1} agents running':
@@ -9919,15 +9976,17 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Other open': 'Terbuka lainnya',
   'Open pull requests': 'Pull request terbuka',
   'Choose a routine': 'Pilih rutinitas',
-  'It opens here with its next run, its recent runs and its actions.': 'Rutinitas terbuka di sini dengan jadwal berikutnya, run terbaru, dan aksinya.',
+  'It opens here with its next run, its recent runs and its actions.':
+    'Rutinitas terbuka di sini dengan jadwal berikutnya, run terbaru, dan aksinya.',
   '{0} · offline': '{0} · offline',
 
   'Move to a topic': 'Pindahkan ke topik',
   'All threads': 'Semua thread',
   'Filter by project and host, see done and archived': 'Saring per proyek dan host, lihat yang selesai dan diarsipkan',
   'All {0} in Threads': 'Semua {0} di Thread',
-  'Topics': 'Topik',
-  'A topic is its own chat with Ramu, with its own threads, beside the main chat.': 'Topik adalah obrolan tersendiri dengan Ramu, dengan thread-nya sendiri, di samping chat utama.',
+  Topics: 'Topik',
+  'A topic is its own chat with Ramu, with its own threads, beside the main chat.':
+    'Topik adalah obrolan tersendiri dengan Ramu, dengan thread-nya sendiri, di samping chat utama.',
   'Topic name': 'Nama topik',
   'Same as the main chat': 'Sama seperti chat utama',
   'No projects on this host yet': 'Belum ada proyek di host ini',
@@ -9937,19 +9996,27 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Tools from other servers': 'Alat dari server lain',
   'Skills and servers in one install': 'Skill dan server dalam satu instalasi',
   'Instructions for a kind of task': 'Instruksi untuk jenis tugas tertentu',
-  'A skill from skills.sh. Install shows its files and a safety check before anything is added.': 'Skill dari skills.sh. Instal menampilkan berkasnya dan pemeriksaan keamanan sebelum apa pun ditambahkan.',
-  'From': 'Dari',
-  'Installs': 'Instalasi',
+  'A skill from skills.sh. Install shows its files and a safety check before anything is added.':
+    'Skill dari skills.sh. Instal menampilkan berkasnya dan pemeriksaan keamanan sebelum apa pun ditambahkan.',
+  From: 'Dari',
+  Installs: 'Instalasi',
   'Stage resolved ({0})': 'Stage yang selesai ({0})',
-  '{0}: no conflicts left. Stage it to mark it resolved.': '{0}: tidak ada konflik lagi. Stage untuk menandainya selesai.',
+  '{0}: no conflicts left. Stage it to mark it resolved.':
+    '{0}: tidak ada konflik lagi. Stage untuk menandainya selesai.',
   'Stage as resolved': 'Stage sebagai selesai',
   'No conflicts left': 'Tidak ada konflik lagi',
-  'Rebasing. Every conflict is resolved, so the rebase can go on.': 'Rebase berjalan. Semua konflik sudah selesai, jadi rebase bisa dilanjutkan.',
-  'Merging. Every conflict is resolved, so the merge can be finished.': 'Merge berjalan. Semua konflik sudah selesai, jadi merge bisa diselesaikan.',
-  'Merging. Every conflict is resolved; stage the files to finish.': 'Merge berjalan. Semua konflik sudah selesai; stage berkasnya untuk menyelesaikan.',
-  'Rebasing. Every conflict is resolved; stage the files to go on.': 'Rebase berjalan. Semua konflik sudah selesai; stage berkasnya untuk melanjutkan.',
-  '1 file still has conflicts. Open it to choose a side, or let AI resolve it.': '1 berkas masih berkonflik. Buka untuk memilih sisi, atau biarkan AI menyelesaikannya.',
-  '{0} files still have conflicts. Open each to choose a side, or let AI resolve them.': '{0} berkas masih berkonflik. Buka masing-masing untuk memilih sisi, atau biarkan AI menyelesaikannya.',
+  'Rebasing. Every conflict is resolved, so the rebase can go on.':
+    'Rebase berjalan. Semua konflik sudah selesai, jadi rebase bisa dilanjutkan.',
+  'Merging. Every conflict is resolved, so the merge can be finished.':
+    'Merge berjalan. Semua konflik sudah selesai, jadi merge bisa diselesaikan.',
+  'Merging. Every conflict is resolved; stage the files to finish.':
+    'Merge berjalan. Semua konflik sudah selesai; stage berkasnya untuk menyelesaikan.',
+  'Rebasing. Every conflict is resolved; stage the files to go on.':
+    'Rebase berjalan. Semua konflik sudah selesai; stage berkasnya untuk melanjutkan.',
+  '1 file still has conflicts. Open it to choose a side, or let AI resolve it.':
+    '1 berkas masih berkonflik. Buka untuk memilih sisi, atau biarkan AI menyelesaikannya.',
+  '{0} files still have conflicts. Open each to choose a side, or let AI resolve them.':
+    '{0} berkas masih berkonflik. Buka masing-masing untuk memilih sisi, atau biarkan AI menyelesaikannya.',
   'Continue rebase': 'Lanjutkan rebase',
   'Finish merge': 'Selesaikan merge',
   'Start a thread to ': 'Mulai thread untuk ',
@@ -10012,7 +10079,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Port {0} dipakai oleh salinan pengembangan Ramu ({1}, proses {2}) di {3}.',
   'Port {0} is held by an older version of Ramu ({1}, process {2}) at {3}.':
     'Port {0} dipakai oleh Ramu versi lama ({1}, proses {2}) di {3}.',
-  'Port {0} is held by another Ramu ({1}, process {2}) at {3}.': 'Port {0} dipakai oleh Ramu lain ({1}, proses {2}) di {3}.',
+  'Port {0} is held by another Ramu ({1}, process {2}) at {3}.':
+    'Port {0} dipakai oleh Ramu lain ({1}, proses {2}) di {3}.',
   'Stop it so this Ramu can listen.': 'Hentikan agar Ramu ini bisa listen.',
   'Quit it, or choose another port in Reachable from.': 'Tutup, atau pilih port lain di Bisa dijangkau dari.',
   'Stop it': 'Hentikan',
@@ -10024,12 +10092,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Follow-up due: {0}': 'Saatnya tindak lanjut: {0}',
   '1 follow-up': '1 tindak lanjut',
   '{0} follow-ups': '{0} tindak lanjut',
-  'Breadcrumb': 'Jejak navigasi',
+  Breadcrumb: 'Jejak navigasi',
   'Go back': 'Kembali',
   'Go forward': 'Maju',
   'Mail and calendar': 'Email dan kalender',
-  'today': 'hari ini',
-  'yesterday': 'kemarin',
+  today: 'hari ini',
+  yesterday: 'kemarin',
   '(no subject)': '(tanpa subjek)',
   'Delivered · PR #{0}': 'Terkirim · PR #{0}',
   'Delivered · merged': 'Terkirim · di-merge',
@@ -10046,58 +10114,67 @@ export const indonesian: Readonly<Record<string, string>> = {
   'All {0} in Pull requests': 'Semua {0} di Pull request',
   'Clear {0} filter': 'Hapus filter {0}',
   'Close worktree details': 'Tutup detail worktree',
-  'Filters': 'Filter',
+  Filters: 'Filter',
   'No threads match these filters': 'Tidak ada thread yang cocok dengan filter ini',
-  'Nothing is running or waiting. Threads you, Ramu, your routines and your channels start show in the list.': 'Tidak ada yang berjalan atau menunggu. Thread yang dimulai olehmu, Ramu, rutinitas, dan channel-mu tampil di daftar.',
+  'Nothing is running or waiting. Threads you, Ramu, your routines and your channels start show in the list.':
+    'Tidak ada yang berjalan atau menunggu. Thread yang dimulai olehmu, Ramu, rutinitas, dan channel-mu tampil di daftar.',
   'Pull requests waiting on you': 'Pull request yang menunggumu',
   'Worktree details': 'Detail worktree',
   'Worktree details…': 'Detail worktree…',
   'Sends a message': 'Mengirim pesan',
   'Posts a comment': 'Mengirim komentar',
   'Pushes commits': 'Push commit',
-  'Publishes': 'Menerbitkan',
+  Publishes: 'Menerbitkan',
   'Makes a payment': 'Melakukan pembayaran',
-  'Deletes': 'Menghapus',
+  Deletes: 'Menghapus',
   'card number': 'nomor kartu',
   'government ID number': 'nomor identitas',
-  'password': 'kata sandi',
-  'token': 'token',
+  password: 'kata sandi',
+  token: 'token',
   'private key': 'kunci privat',
   'Sends to {0} recipients': 'Mengirim ke {0} penerima',
-  'Sends to a recipient never mentioned in this thread: {0}': 'Mengirim ke penerima yang tidak pernah disebut di thread ini: {0}',
+  'Sends to a recipient never mentioned in this thread: {0}':
+    'Mengirim ke penerima yang tidak pernah disebut di thread ini: {0}',
   'Goes to a place never mentioned in this thread: {0}': 'Menuju tempat yang tidak pernah disebut di thread ini: {0}',
   'This amount was never mentioned in this thread: {0}': 'Jumlah ini tidak pernah disebut di thread ini: {0}',
-  'Deletes something never mentioned in this thread: {0}': 'Menghapus sesuatu yang tidak pernah disebut di thread ini: {0}',
+  'Deletes something never mentioned in this thread: {0}':
+    'Menghapus sesuatu yang tidak pernah disebut di thread ini: {0}',
   'Outside this thread’s folder: {0}': 'Di luar folder thread ini: {0}',
   'Pushes to {0}, which this thread never asked for': 'Push ke {0}, yang tidak pernah diminta di thread ini',
-  'Contains sensitive data: {0}. The values are hidden here and in the thread’s record; allowing sends them as they are.': 'Berisi data sensitif: {0}. Nilainya disembunyikan di sini dan di catatan thread; mengizinkan berarti mengirimnya apa adanya.',
+  'Contains sensitive data: {0}. The values are hidden here and in the thread’s record; allowing sends them as they are.':
+    'Berisi data sensitif: {0}. Nilainya disembunyikan di sini dan di catatan thread; mengizinkan berarti mengirimnya apa adanya.',
   'I checked it and want to send this data': 'Saya sudah memeriksanya dan ingin mengirim data ini',
-  'Action': 'Tindakan',
-  'To': 'Ke',
+  Action: 'Tindakan',
+  To: 'Ke',
   'Recipients ({0})': 'Penerima ({0})',
-  'Recipients': 'Penerima',
-  'Subject': 'Subjek',
-  'Amount': 'Jumlah',
-  'Removes': 'Yang dihapus',
+  Recipients: 'Penerima',
+  Subject: 'Subjek',
+  Amount: 'Jumlah',
+  Removes: 'Yang dihapus',
   'Force push': 'Push paksa',
   'Exact content': 'Isi persisnya',
   '(empty)': '(kosong)',
-  'Only the first {0} characters are shown; the rest is sent too.': 'Hanya {0} karakter pertama yang ditampilkan; sisanya ikut terkirim.',
+  'Only the first {0} characters are shown; the rest is sent too.':
+    'Hanya {0} karakter pertama yang ditampilkan; sisanya ikut terkirim.',
   'Ramu’s check': 'Pemeriksaan Ramu',
   'Nothing here differs from your messages in this thread': 'Tidak ada yang berbeda dari pesan kamu di thread ini',
-  'Checked by Ramu against your messages in this thread, without a model.': 'Diperiksa oleh Ramu terhadap pesan kamu di thread ini, tanpa model.',
+  'Checked by Ramu against your messages in this thread, without a model.':
+    'Diperiksa oleh Ramu terhadap pesan kamu di thread ini, tanpa model.',
   'Always allow this destination': 'Selalu izinkan tujuan ini',
   'Allowed for this destination': 'Diizinkan untuk tujuan ini',
   'Allowed · destination approval forgotten': 'Diizinkan · izin tujuan dilupakan',
-  'Sensitive data is never allowed in advance; each send asks.': 'Data sensitif tidak pernah diizinkan di muka; setiap pengiriman akan ditanyakan.',
-  'Always allow this destination covers only this place and these recipients. Remove it under Saved approvals in Settings.': 'Selalu izinkan tujuan ini hanya berlaku untuk tempat dan penerima ini. Hapus di Izin tersimpan di Pengaturan.',
+  'Sensitive data is never allowed in advance; each send asks.':
+    'Data sensitif tidak pernah diizinkan di muka; setiap pengiriman akan ditanyakan.',
+  'Always allow this destination covers only this place and these recipients. Remove it under Saved approvals in Settings.':
+    'Selalu izinkan tujuan ini hanya berlaku untuk tempat dan penerima ini. Hapus di Izin tersimpan di Pengaturan.',
   'Destination — every provider': 'Tujuan — semua penyedia',
   '{0} ran after approval': '{0} dijalankan setelah disetujui',
   '{0} failed after approval': '{0} gagal setelah disetujui',
   '{0} was declined': '{0} ditolak',
   '{0} did not run': '{0} tidak dijalankan',
   'Quiet until needed': 'Senyap sampai diperlukan',
-  'Only urgent notices reach you: a question, an approval, a failure or a failing check. Everything else waits in Needs you.': 'Hanya pemberitahuan mendesak yang sampai ke kamu: pertanyaan, persetujuan, kegagalan, atau pemeriksaan yang gagal. Sisanya menunggu di Perlu tindakanmu.',
+  'Only urgent notices reach you: a question, an approval, a failure or a failing check. Everything else waits in Needs you.':
+    'Hanya pemberitahuan mendesak yang sampai ke kamu: pertanyaan, persetujuan, kegagalan, atau pemeriksaan yang gagal. Sisanya menunggu di Perlu tindakanmu.',
   'Every {0} hours': 'Setiap {0} jam',
   'Every 4 hours': 'Setiap 4 jam',
   'Every 12 hours': 'Setiap 12 jam',
@@ -10108,11 +10185,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   '14 days': '14 hari',
   '1 waiting for days': '1 menunggu berhari-hari',
   '{0} waiting for days': '{0} menunggu berhari-hari',
-  'Questions': 'Pertanyaan',
-  'Approvals': 'Persetujuan',
+  Questions: 'Pertanyaan',
+  Approvals: 'Persetujuan',
   'Held by cleanup': 'Ditahan pembersihan',
   'Reviews waiting': 'Review menunggu',
-  'Questions, approvals and anything else that needs you show up here.': 'Pertanyaan, persetujuan, dan apa pun yang butuh kamu muncul di sini.',
+  'Questions, approvals and anything else that needs you show up here.':
+    'Pertanyaan, persetujuan, dan apa pun yang butuh kamu muncul di sini.',
   'Reads your mail, read-only: {purpose}. It sees senders, subjects and snippets, and a message’s text when it opens one; it never sends.':
     'Membaca emailmu, hanya baca: {purpose}. Ia melihat pengirim, subjek dan cuplikan, serta isi pesan saat membukanya; ia tidak pernah mengirim.',
   'Reads your calendar events, read-only: {purpose}': 'Membaca acara kalendermu, hanya baca: {purpose}',
@@ -10127,15 +10205,18 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Pinned pages': 'Halaman yang disematkan',
   'On CI': 'Di CI',
   'Open PR': 'Buka PR',
-  'It delivers by itself when the threads ahead of it are done.': 'Terkirim sendiri setelah thread di depannya selesai.',
+  'It delivers by itself when the threads ahead of it are done.':
+    'Terkirim sendiri setelah thread di depannya selesai.',
   'Ramu delivers one thread at a time per repository.': 'Ramu mengirim satu thread sekaligus per repositori.',
   'Read the board': 'Membaca papan',
   'Reading the board': 'Sedang membaca papan',
-  'Board': 'Papan',
+  Board: 'Papan',
   List: 'Daftar',
-  'Every open thread newest first, each saying what it needs': 'Semua thread terbuka, terbaru dulu, masing-masing dengan kebutuhannya',
+  'Every open thread newest first, each saying what it needs':
+    'Semua thread terbuka, terbaru dulu, masing-masing dengan kebutuhannya',
   'Progress: {0}': 'Kemajuan: {0}',
-  'Queued, Running, Waiting, Verified and Delivered, with what each does now': 'Antre, Berjalan, Menunggu, Terverifikasi dan Terkirim, dengan apa yang sedang dikerjakan tiap thread',
+  'Queued, Running, Waiting, Verified and Delivered, with what each does now':
+    'Antre, Berjalan, Menunggu, Terverifikasi dan Terkirim, dengan apa yang sedang dikerjakan tiap thread',
   'Stops its turn so you write the next message': 'Menghentikan gilirannya supaya kamu menulis pesan berikutnya',
   'Watch its browser': 'Lihat browsernya',
   'Used first': 'Dipakai pertama',
@@ -10144,7 +10225,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   Order: 'Urutan',
   'New threads use the first login that is on; when it reaches its limit, the next one.':
     'Thread baru memakai login pertama yang aktif; saat mencapai batasnya, login berikutnya.',
-  'This is the only login turned on. Turn on another first.': 'Ini satu-satunya login yang aktif. Aktifkan yang lain dulu.',
+  'This is the only login turned on. Turn on another first.':
+    'Ini satu-satunya login yang aktif. Aktifkan yang lain dulu.',
   'Rename account': 'Ganti nama akun',
   'Only how Ramu shows this account; its sign-in stays the same. Leave it empty to use the default name.':
     'Hanya cara Ramu menampilkan akun ini; login-nya tetap sama. Kosongkan untuk memakai nama bawaan.',
@@ -10159,39 +10241,52 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Localhost and public browsing': 'Localhost dan penjelajahan publik',
   'Backups, trash and disk space': 'Cadangan, tempat sampah, dan ruang disk',
   'Run a routine now': 'Jalankan rutinitas sekarang',
-  'Lookups': 'Pencarian',
+  Lookups: 'Pencarian',
   'Create and change routines': 'Membuat dan mengubah rutinitas',
   'Catalog skills': 'Skill dari katalog',
   'New projects': 'Proyek baru',
   'Messages and comments to people': 'Pesan dan komentar untuk orang lain',
   'Public publishing': 'Publikasi publik',
   'Deleting remote or lasting data': 'Menghapus data jarak jauh atau permanen',
-  'Only shows the person a question or tracks the thread’s own goal.': 'Hanya menampilkan pertanyaan kepada orang itu atau melacak tujuan thread itu sendiri.',
-  'Threads the person owns, in the line for room, with Stop and Undo on the start card. Never more access than the thread that starts them.': 'Thread milik orang itu, dalam antrean ruang, dengan Hentikan dan Undo di kartu mulai. Aksesnya tidak pernah melebihi thread yang memulainya.',
-  'The project’s own dev, test and build commands in the thread’s own checkout, in Auto and Full access. Any other command, and a production deploy, asks.': 'Perintah dev, tes, dan build milik proyek di checkout thread itu sendiri, dalam akses Otomatis dan Penuh. Perintah lain, dan deploy produksi, tetap bertanya.',
+  'Only shows the person a question or tracks the thread’s own goal.':
+    'Hanya menampilkan pertanyaan kepada orang itu atau melacak tujuan thread itu sendiri.',
+  'Threads the person owns, in the line for room, with Stop and Undo on the start card. Never more access than the thread that starts them.':
+    'Thread milik orang itu, dalam antrean ruang, dengan Hentikan dan Undo di kartu mulai. Aksesnya tidak pernah melebihi thread yang memulainya.',
+  'The project’s own dev, test and build commands in the thread’s own checkout, in Auto and Full access. Any other command, and a production deploy, asks.':
+    'Perintah dev, tes, dan build milik proyek di checkout thread itu sendiri, dalam akses Otomatis dan Penuh. Perintah lain, dan deploy produksi, tetap bertanya.',
   'A simulator or emulator only this thread uses.': 'Simulator atau emulator yang hanya dipakai thread ini.',
-  'Ramu’s browser asks itself before sign-ins, downloads and sites the person has not allowed.': 'Browser Ramu bertanya sendiri sebelum login, unduhan, dan situs yang belum diizinkan orang itu.',
-  'Pages and docs kept in Ramu. Publishing one asks.': 'Halaman dan dokumen yang disimpan di Ramu. Memublikasikannya tetap bertanya.',
-  'Notes agents keep for later threads; each can be edited or forgotten in Settings.': 'Catatan yang disimpan agent untuk thread berikutnya; masing-masing bisa diubah atau dilupakan di Pengaturan.',
+  'Ramu’s browser asks itself before sign-ins, downloads and sites the person has not allowed.':
+    'Browser Ramu bertanya sendiri sebelum login, unduhan, dan situs yang belum diizinkan orang itu.',
+  'Pages and docs kept in Ramu. Publishing one asks.':
+    'Halaman dan dokumen yang disimpan di Ramu. Memublikasikannya tetap bertanya.',
+  'Notes agents keep for later threads; each can be edited or forgotten in Settings.':
+    'Catatan yang disimpan agent untuk thread berikutnya; masing-masing bisa diubah atau dilupakan di Pengaturan.',
   'Moves files to Ramu’s trash or backs them up; Undo restores them. Frees safe disk space; anything with unsaved work asks you.':
     'Memindahkan file ke tempat sampah Ramu atau mencadangkannya; Undo memulihkannya. Mengosongkan ruang disk yang aman; apa pun yang berisi pekerjaan belum tersimpan akan menanyakan kamu dulu.',
   'Runs one of the person’s routines once, as it is.': 'Menjalankan salah satu rutinitas orang itu sekali, apa adanya.',
   'Reads Ramu’s own records: projects, models, settings, skills, tools, pull requests, disk use and the problem log.':
     'Membaca catatan Ramu sendiri: proyek, model, pengaturan, skill, alat, pull request, pemakaian disk, dan log masalah.',
-  'A new routine starts paused unless the person asked for it to run.': 'Rutinitas baru dimulai dalam keadaan dijeda kecuali orang itu memintanya berjalan.',
-  'Applies at once with Undo on its card. Access, security and accounts only the person changes.': 'Langsung diterapkan dengan Undo di kartunya. Akses, keamanan, dan akun hanya diubah oleh orang itu.',
+  'A new routine starts paused unless the person asked for it to run.':
+    'Rutinitas baru dimulai dalam keadaan dijeda kecuali orang itu memintanya berjalan.',
+  'Applies at once with Undo on its card. Access, security and accounts only the person changes.':
+    'Langsung diterapkan dengan Undo di kartunya. Akses, keamanan, dan akun hanya diubah oleh orang itu.',
   'Installs from Ramu’s catalog; anything else asks.': 'Memasang dari katalog Ramu; selain itu tetap bertanya.',
-  'A new folder with the framework’s own generator, or an existing folder added as a project.': 'Folder baru dengan generator framework itu sendiri, atau folder yang sudah ada ditambahkan sebagai proyek.',
-  'Adds a CI workflow to the project, listed under Done by agents lately.': 'Menambahkan alur kerja CI ke proyek, tercantum di Dikerjakan agent baru-baru ini.',
-  'A thread archives another only when the person asks to tidy up. With force, it asks.': 'Thread mengarsipkan thread lain hanya jika orang itu meminta merapikan. Dengan force, tetap bertanya.',
+  'A new folder with the framework’s own generator, or an existing folder added as a project.':
+    'Folder baru dengan generator framework itu sendiri, atau folder yang sudah ada ditambahkan sebagai proyek.',
+  'Adds a CI workflow to the project, listed under Done by agents lately.':
+    'Menambahkan alur kerja CI ke proyek, tercantum di Dikerjakan agent baru-baru ini.',
+  'A thread archives another only when the person asks to tidy up. With force, it asks.':
+    'Thread mengarsipkan thread lain hanya jika orang itu meminta merapikan. Dengan force, tetap bertanya.',
   'Reaches someone other than the person: replies, reviews and comments on others’ pull requests, and deleting a comment.':
     'Menjangkau orang lain selain kamu: balasan, review, dan komentar di pull request milik orang lain, serta menghapus komentar.',
   'Anything anyone with the link can see.': 'Apa pun yang bisa dilihat siapa saja yang punya tautannya.',
   'Deletes what Ramu cannot restore.': 'Menghapus apa yang tidak bisa dipulihkan Ramu.',
-  'The person’s own apps; each app is allowed by the person on its own card.': 'Aplikasi milik orang itu sendiri; setiap aplikasi diizinkan orang itu di kartunya sendiri.',
+  'The person’s own apps; each app is allowed by the person on its own card.':
+    'Aplikasi milik orang itu sendiri; setiap aplikasi diizinkan orang itu di kartunya sendiri.',
   'What agents do by themselves': 'Yang dikerjakan agent sendiri',
-  'Autonomy': 'Otonomi',
-  'Agents do the thread’s own work by themselves, show an Undo for lasting changes, and always ask before reaching other people, spending money, publishing or deleting what cannot come back. A project can ask more.': 'Agent mengerjakan pekerjaan thread itu sendiri, menampilkan Undo untuk perubahan yang bertahan, dan selalu bertanya sebelum menjangkau orang lain, mengeluarkan uang, memublikasikan, atau menghapus yang tidak bisa kembali. Sebuah proyek bisa meminta lebih sering bertanya.',
+  Autonomy: 'Otonomi',
+  'Agents do the thread’s own work by themselves, show an Undo for lasting changes, and always ask before reaching other people, spending money, publishing or deleting what cannot come back. A project can ask more.':
+    'Agent mengerjakan pekerjaan thread itu sendiri, menampilkan Undo untuk perubahan yang bertahan, dan selalu bertanya sebelum menjangkau orang lain, mengeluarkan uang, memublikasikan, atau menghapus yang tidak bisa kembali. Sebuah proyek bisa meminta lebih sering bertanya.',
   'By itself': 'Sendiri',
   'By itself, with Undo': 'Sendiri, dengan Undo',
   'Ask me': 'Tanya saya',
@@ -10207,7 +10302,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Agents start threads for one message of yours by themselves up to this many, then ask before starting more.':
     'Agen memulai thread untuk satu pesan kamu dengan sendirinya hingga sebanyak ini, lalu bertanya sebelum memulai lebih banyak.',
   "Pick a model for each thread's task": 'Pilih model untuk tugas tiap thread',
-  "Threads an agent starts without naming a model run on one sized to their task: the strongest for design, security and debugging, a mid-tier model for routine changes, a small one for renames, docs and lookups. The start card says which.":
+  'Threads an agent starts without naming a model run on one sized to their task: the strongest for design, security and debugging, a mid-tier model for routine changes, a small one for renames, docs and lookups. The start card says which.':
     'Thread yang dimulai agen tanpa menyebut model berjalan pada model yang sesuai ukuran tugasnya: yang terkuat untuk desain, keamanan, dan debugging, model menengah untuk perubahan rutin, model kecil untuk penggantian nama, dokumentasi, dan pencarian. Kartu mulai menyebutkan model mana.',
   'Balance across providers': 'Seimbangkan antar penyedia',
   'That model may come from another signed-in provider whose plan has clearly more room before its window resets, so one plan does not run out while others sit unused. A thread stays on its provider once started.':
@@ -10247,10 +10342,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Show Docs': 'Tampilkan Dokumen',
   'Answer in the thread': 'Jawab di thread',
   'Waiting for you below': 'Menunggu kamu di bawah',
-  'Decide': 'Putuskan',
+  Decide: 'Putuskan',
   'Nothing selected': 'Belum ada yang dipilih',
   'Choose a row to see it here.': 'Pilih baris untuk melihatnya di sini.',
-  'move': 'pindah',
+  move: 'pindah',
   'allow or answer': 'izinkan atau jawab',
   'deny or dismiss': 'tolak atau abaikan',
   'open thread': 'buka thread',
@@ -10261,8 +10356,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} chats': '{0} obrolan',
   'Show only this host': 'Tampilkan host ini saja',
   'Full access still asks for this.': 'Akses penuh tetap menanyakan ini.',
-  'Biggest': 'Terbesar',
-  'Checked items are removed. Safe ones are checked for you; anything with unsaved work never is.': 'Item yang dicentang akan dihapus. Yang aman sudah dicentang untukmu; apa pun yang berisi pekerjaan belum tersimpan tidak pernah dicentang.',
+  Biggest: 'Terbesar',
+  'Checked items are removed. Safe ones are checked for you; anything with unsaved work never is.':
+    'Item yang dicentang akan dihapus. Yang aman sudah dicentang untukmu; apa pun yang berisi pekerjaan belum tersimpan tidak pernah dicentang.',
   'Disk nearly full': 'Disk hampir penuh',
   'Free up space': 'Kosongkan ruang',
   'Freed {0}': '{0} dikosongkan',
@@ -10274,34 +10370,41 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Measuring…': 'Mengukur…',
   'Not checked for you': 'Tidak dicentang untukmu',
   'Not committed': 'Belum di-commit',
-  'Nothing Ramu can remove here yet. Worktrees of open threads stay until they are done or archived.': 'Belum ada yang bisa dihapus Ramu di sini. Worktree thread yang masih terbuka tetap ada sampai selesai atau diarsipkan.',
+  'Nothing Ramu can remove here yet. Worktrees of open threads stay until they are done or archived.':
+    'Belum ada yang bisa dihapus Ramu di sini. Worktree thread yang masih terbuka tetap ada sampai selesai atau diarsipkan.',
   'Nothing checked': 'Belum ada yang dicentang',
   'Other apps and files': 'Aplikasi dan file lain',
   'Ramu {0}, other {1}, free {2}': 'Ramu {0}, lainnya {1}, kosong {2}',
-  'Remove 1 worktree with work that is not pushed. Its changes are kept in Git, but the folder goes.': 'Hapus 1 worktree yang berisi pekerjaan belum di-push. Perubahannya disimpan di Git, tapi foldernya dihapus.',
-  'Remove {0} worktrees with work that is not pushed. Their changes are kept in Git, but the folders go.': 'Hapus {0} worktree yang berisi pekerjaan belum di-push. Perubahannya disimpan di Git, tapi foldernya dihapus.',
-  'Storage': 'Penyimpanan',
+  'Remove 1 worktree with work that is not pushed. Its changes are kept in Git, but the folder goes.':
+    'Hapus 1 worktree yang berisi pekerjaan belum di-push. Perubahannya disimpan di Git, tapi foldernya dihapus.',
+  'Remove {0} worktrees with work that is not pushed. Their changes are kept in Git, but the folders go.':
+    'Hapus {0} worktree yang berisi pekerjaan belum di-push. Perubahannya disimpan di Git, tapi foldernya dihapus.',
+  Storage: 'Penyimpanan',
   'This host cannot measure its disk use.': 'Host ini tidak bisa mengukur pemakaian disknya.',
-  'Unreadable': 'Tidak terbaca',
+  Unreadable: 'Tidak terbaca',
   'Working now': 'Sedang bekerja',
   '{0} can be freed safely': '{0} bisa dikosongkan dengan aman',
   '{0} free': '{0} kosong',
   '{0} free of {1}': '{0} kosong dari {1}',
   '{0} is almost out of disk space': 'Disk {0} hampir penuh',
   '{0} left as they were: {1}': '{0} dibiarkan apa adanya: {1}',
-  'Landed': 'Sudah di main',
+  Landed: 'Sudah di main',
   'No thread': 'Tanpa thread',
   'Build caches and node_modules': 'Cache build dan node_modules',
-  'Recordings': 'Rekaman',
+  Recordings: 'Rekaman',
   'Screenshots and pictures': 'Screenshot dan gambar',
   'Other attachments': 'Lampiran lain',
   'Ramu’s trash': 'Tempat sampah Ramu',
   'Old app updates': 'Pembaruan aplikasi lama',
   'Other Ramu caches': 'Cache Ramu lainnya',
-  'Can’t be undone; the next install or build makes it again': 'Tidak bisa dibatalkan; install atau build berikutnya membuatnya lagi',
-  'Can’t be undone; Ramu downloads the update again if needed': 'Tidak bisa dibatalkan; Ramu mengunduh pembaruan lagi kalau perlu',
-  'Can’t be undone here; its commits stay on the remote or the default branch': 'Tidak bisa dibatalkan di sini; commit-nya tetap ada di remote atau branch utama',
-  'Its changes are kept in Git, so a thread can bring them back': 'Perubahannya disimpan di Git, jadi thread bisa mengembalikannya',
+  'Can’t be undone; the next install or build makes it again':
+    'Tidak bisa dibatalkan; install atau build berikutnya membuatnya lagi',
+  'Can’t be undone; Ramu downloads the update again if needed':
+    'Tidak bisa dibatalkan; Ramu mengunduh pembaruan lagi kalau perlu',
+  'Can’t be undone here; its commits stay on the remote or the default branch':
+    'Tidak bisa dibatalkan di sini; commit-nya tetap ada di remote atau branch utama',
+  'Its changes are kept in Git, so a thread can bring them back':
+    'Perubahannya disimpan di Git, jadi thread bisa mengembalikannya',
   'Can’t be undone': 'Tidak bisa dibatalkan',
   'The disk is nearly full': 'Disk hampir penuh',
   'Waiting for room · {2} in line · disk nearly full': 'Menunggu tempat · urutan ke-{2} · disk hampir penuh',
@@ -10320,7 +10423,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Its thread is gone; measure again.': 'Thread-nya sudah tidak ada; ukur lagi.',
   'Its thread is working now.': 'Thread-nya sedang bekerja.',
   'Its thread is still open.': 'Thread-nya masih terbuka.',
-  'It has work that is not pushed; confirm to remove it.': 'Ada pekerjaan yang belum di-push; konfirmasi dulu untuk menghapusnya.',
+  'It has work that is not pushed; confirm to remove it.':
+    'Ada pekerjaan yang belum di-push; konfirmasi dulu untuk menghapusnya.',
   'Git cannot read it, so Ramu leaves it.': 'Git tidak bisa membacanya, jadi Ramu membiarkannya.',
   'Another thread shares this worktree, or Git refused.': 'Thread lain memakai worktree ini, atau Git menolak.',
   'Git does not know this worktree.': 'Git tidak mengenal worktree ini.',
@@ -10338,7 +10442,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} of {1} memory': '{0} dari {1} memori',
   'Removes {0} that Ramu can make again or no longer needs. Work that is not pushed stays.':
     'Menghapus {0} yang bisa dibuat ulang oleh Ramu atau tidak lagi diperlukan. Pekerjaan yang belum di-push tetap ada.',
-  'Apps, docs and diagrams agents made for you to keep': 'Aplikasi, dokumen, dan diagram yang dibuat agent untuk kamu simpan',
+  'Apps, docs and diagrams agents made for you to keep':
+    'Aplikasi, dokumen, dan diagram yang dibuat agent untuk kamu simpan',
   'Search docs': 'Cari dokumen',
   'Open live site': 'Buka situs live',
   Schedule: 'Jadwal',
@@ -10384,14 +10489,15 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Mulai thread membuka thread baru di proyeknya dengan ringkasan issue yang sudah ditulis.',
   '{0} closed': '{0} ditutup',
   '{0} issues': '{0} issue',
-  'search': 'cari',
+  search: 'cari',
   'Close details': 'Tutup detail',
   'Ask asks before each call, Allow runs without asking, Off hides it.':
     'Tanya dulu meminta izin sebelum tiap panggilan, Izinkan berjalan tanpa bertanya, Mati menyembunyikannya.',
   'Goal: {0}': 'Goal: {0}',
   'Goal needs you': 'Goal perlu tindakanmu',
   'It stopped at its turn limit before it was finished': 'Goal berhenti di batas giliran sebelum selesai',
-  'Its host is offline; act on it once it reconnects': 'Host-nya sedang offline; tindak lanjuti setelah tersambung lagi',
+  'Its host is offline; act on it once it reconnects':
+    'Host-nya sedang offline; tindak lanjuti setelah tersambung lagi',
   // Phone polish (simpler lists, goal chip, composer).
   'Raise the turn limit, then resume': 'Naikkan batas giliran, lalu lanjutkan',
   // Issues grouped like pull requests.
@@ -10401,13 +10507,17 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} on {1} hosts': '{0} di {1} host',
   'Restart service…': 'Mulai ulang layanan…',
   'Restart the service on {0}?': 'Mulai ulang layanan di {0}?',
-  'This stops the agents working in {0} there. Unfinished threads resume after the restart.': 'Ini menghentikan agen yang sedang bekerja di {0} di sana. Thread yang belum selesai berlanjut setelah dimulai ulang.',
-  'No agents are working there. Unfinished threads resume after the restart.': 'Tidak ada agen yang sedang bekerja di sana. Thread yang belum selesai berlanjut setelah dimulai ulang.',
-  'The service comes back on the newest Ramu installed on that host.': 'Layanan kembali berjalan dengan Ramu terbaru yang terpasang di host itu.',
+  'This stops the agents working in {0} there. Unfinished threads resume after the restart.':
+    'Ini menghentikan agen yang sedang bekerja di {0} di sana. Thread yang belum selesai berlanjut setelah dimulai ulang.',
+  'No agents are working there. Unfinished threads resume after the restart.':
+    'Tidak ada agen yang sedang bekerja di sana. Thread yang belum selesai berlanjut setelah dimulai ulang.',
+  'The service comes back on the newest Ramu installed on that host.':
+    'Layanan kembali berjalan dengan Ramu terbaru yang terpasang di host itu.',
   'The service restarted on Ramu {0}.': 'Layanan dimulai ulang dengan Ramu {0}.',
   'The service restarted.': 'Layanan dimulai ulang.',
-  'Its service still runs Ramu {0}; Ramu {1} is installed.': 'Layanannya masih menjalankan Ramu {0}; Ramu {1} sudah terpasang.',
-  'Restart': 'Mulai ulang',
+  'Its service still runs Ramu {0}; Ramu {1} is installed.':
+    'Layanannya masih menjalankan Ramu {0}; Ramu {1} sudah terpasang.',
+  Restart: 'Mulai ulang',
   // Project icons
   'Change icon': 'Ganti ikon',
   ' Icon': ' Ikon',
@@ -10478,18 +10588,23 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Clear identity filter': 'Hapus filter identitas',
   'Open pull request actions': 'Buka aksi pull request',
   'Models for started threads': 'Model untuk thread yang dimulai',
-  'Rules for the threads agents start with thread_start. The host enforces them: a model from a provider you do not allow is refused.': 'Aturan untuk thread yang dimulai agen dengan thread_start. Host menegakkannya: model dari penyedia yang tidak kamu izinkan ditolak.',
+  'Rules for the threads agents start with thread_start. The host enforces them: a model from a provider you do not allow is refused.':
+    'Aturan untuk thread yang dimulai agen dengan thread_start. Host menegakkannya: model dari penyedia yang tidak kamu izinkan ditolak.',
   'Providers for started threads': 'Penyedia untuk thread yang dimulai',
   'When an agent starts a thread, it can use only the providers switched on here. Ramu refuses a model from any other provider.':
     'Saat agen memulai thread, agen hanya bisa memakai penyedia yang dinyalakan di sini. Ramu menolak model dari penyedia lain.',
   'Large tasks: design, security, debugging': 'Tugas besar: desain, keamanan, debugging',
   'Routine changes': 'Perubahan rutin',
   'Small tasks: renames, docs, lookups': 'Tugas kecil: ganti nama, dokumentasi, pencarian',
-  'The model and effort for large tasks. Automatic picks the strongest model on a provider with room.': 'Model dan effort untuk tugas besar. Otomatis memilih model terkuat di penyedia yang masih lega.',
-  'The model and effort for routine changes. Automatic picks a mid-tier model on a provider with room.': 'Model dan effort untuk perubahan rutin. Otomatis memilih model menengah di penyedia yang masih lega.',
-  'The model and effort for small tasks. Automatic picks a small model on a provider with room.': 'Model dan effort untuk tugas kecil. Otomatis memilih model kecil di penyedia yang masih lega.',
+  'The model and effort for large tasks. Automatic picks the strongest model on a provider with room.':
+    'Model dan effort untuk tugas besar. Otomatis memilih model terkuat di penyedia yang masih lega.',
+  'The model and effort for routine changes. Automatic picks a mid-tier model on a provider with room.':
+    'Model dan effort untuk perubahan rutin. Otomatis memilih model menengah di penyedia yang masih lega.',
+  'The model and effort for small tasks. Automatic picks a small model on a provider with room.':
+    'Model dan effort untuk tugas kecil. Otomatis memilih model kecil di penyedia yang masih lega.',
   'Switch providers': 'Pindah penyedia',
-  'Whether a started thread may go to another allowed provider than the thread that starts it: when another has clearly more room before its reset, only when one is at its limit, or never.': 'Apakah thread yang dimulai boleh pindah ke penyedia lain yang diizinkan selain penyedia thread yang memulainya: saat penyedia lain jelas lebih lega sebelum direset, hanya saat satu penyedia mencapai batasnya, atau tidak pernah.',
+  'Whether a started thread may go to another allowed provider than the thread that starts it: when another has clearly more room before its reset, only when one is at its limit, or never.':
+    'Apakah thread yang dimulai boleh pindah ke penyedia lain yang diizinkan selain penyedia thread yang memulainya: saat penyedia lain jelas lebih lega sebelum direset, hanya saat satu penyedia mencapai batasnya, atau tidak pernah.',
   'Only when one is at its limit': 'Hanya saat satu penyedia mencapai batasnya',
   'your model for this size': 'model pilihanmu untuk ukuran ini',
   'on a provider you allow': 'di penyedia yang kamu izinkan',
@@ -10552,34 +10667,44 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open this thread to continue.': 'Buka thread ini untuk melanjutkan.',
   'Could not open {0}': 'Tidak bisa membuka {0}',
   'This tab was closed.': 'Tab ini sudah ditutup.',
-  'Your control of this page ended. Take over to keep using it.': 'Kendalimu atas halaman ini berakhir. Ambil alih untuk terus memakainya.',
-  'Lost the connection to the browser. Reconnect to see the page again.': 'Koneksi ke browser terputus. Sambungkan lagi untuk melihat halamannya.',
+  'Your control of this page ended. Take over to keep using it.':
+    'Kendalimu atas halaman ini berakhir. Ambil alih untuk terus memakainya.',
+  'Lost the connection to the browser. Reconnect to see the page again.':
+    'Koneksi ke browser terputus. Sambungkan lagi untuk melihat halamannya.',
   'This page was set aside to save memory.': 'Halaman ini disisihkan untuk menghemat memori.',
-  'The page may have changed. Check it before acting again.': 'Halaman mungkin sudah berubah. Periksa dulu sebelum bertindak lagi.',
+  'The page may have changed. Check it before acting again.':
+    'Halaman mungkin sudah berubah. Periksa dulu sebelum bertindak lagi.',
   'The page did not load. Try again.': 'Halaman tidak termuat. Coba lagi.',
   'The browser is busy. Try again in a moment.': 'Browser sedang sibuk. Coba lagi sebentar lagi.',
   'The browser could not do that. Try again.': 'Browser tidak bisa melakukannya. Coba lagi.',
   'Open again': 'Buka lagi',
   'Lower quality while the page is busy': 'Kualitas diturunkan selama halaman sibuk',
-  'Ramu needs Screen Recording on the host. Allow it in System Settings → Privacy & Security.': 'Ramu butuh izin Perekaman Layar di host. Izinkan di Pengaturan Sistem → Privasi & Keamanan.',
-  'Ramu needs Accessibility on the host to click and type. Allow it in System Settings → Privacy & Security.': 'Ramu butuh izin Aksesibilitas di host untuk mengklik dan mengetik. Izinkan di Pengaturan Sistem → Privasi & Keamanan.',
+  'Ramu needs Screen Recording on the host. Allow it in System Settings → Privacy & Security.':
+    'Ramu butuh izin Perekaman Layar di host. Izinkan di Pengaturan Sistem → Privasi & Keamanan.',
+  'Ramu needs Accessibility on the host to click and type. Allow it in System Settings → Privacy & Security.':
+    'Ramu butuh izin Aksesibilitas di host untuk mengklik dan mengetik. Izinkan di Pengaturan Sistem → Privasi & Keamanan.',
   'The screen could not be captured. Try again.': 'Layar tidak bisa ditangkap. Coba lagi.',
-  'Your last input may not have reached the screen. Check the screen before trying again.': 'Input terakhir Anda mungkin tidak sampai ke layar. Periksa layar sebelum mencoba lagi.',
-  'Can’t reach the host. Reconnect to see the screen again.': 'Host tidak terjangkau. Sambungkan kembali untuk melihat layar lagi.',
-  'This Mac is at its login window. Sign in there, then retry.': 'Mac ini sedang di jendela masuk. Masuk di sana, lalu coba lagi.',
+  'Your last input may not have reached the screen. Check the screen before trying again.':
+    'Input terakhir Anda mungkin tidak sampai ke layar. Periksa layar sebelum mencoba lagi.',
+  'Can’t reach the host. Reconnect to see the screen again.':
+    'Host tidak terjangkau. Sambungkan kembali untuk melihat layar lagi.',
+  'This Mac is at its login window. Sign in there, then retry.':
+    'Mac ini sedang di jendela masuk. Masuk di sana, lalu coba lagi.',
   'This Mac is locked. Unlock it, then retry.': 'Mac ini terkunci. Buka kuncinya, lalu coba lagi.',
-  'This test device was given back. The agent opens a new one when it needs it.': 'Perangkat uji ini sudah dikembalikan. Agen membuka yang baru saat membutuhkannya.',
+  'This test device was given back. The agent opens a new one when it needs it.':
+    'Perangkat uji ini sudah dikembalikan. Agen membuka yang baru saat membutuhkannya.',
   'This test device is no longer open in this thread.': 'Perangkat uji ini tidak lagi terbuka di thread ini.',
   'This screen is no longer shared with this thread.': 'Layar ini tidak lagi dibagikan dengan thread ini.',
   'Test devices are not set up on this host.': 'Perangkat uji belum disiapkan di host ini.',
   'Test devices are turned off on this host.': 'Perangkat uji dimatikan di host ini.',
   'Computer use is turned off on this host.': 'Penggunaan komputer dimatikan di host ini.',
-  'Too many viewers are watching this screen. Close one elsewhere, then retry.': 'Terlalu banyak yang menonton layar ini. Tutup salah satunya di tempat lain, lalu coba lagi.',
+  'Too many viewers are watching this screen. Close one elsewhere, then retry.':
+    'Terlalu banyak yang menonton layar ini. Tutup salah satunya di tempat lain, lalu coba lagi.',
   'The screen could not be shown. Try again.': 'Layar tidak bisa ditampilkan. Coba lagi.',
   'Still connecting…': 'Masih menyambung…',
   'The picture stopped updating.': 'Gambar berhenti diperbarui.',
   'The screen is taking longer than usual to appear.': 'Layar butuh waktu lebih lama dari biasanya untuk muncul.',
-  'Device': 'Perangkat',
+  Device: 'Perangkat',
   'Device buttons': 'Tombol perangkat',
   'Home screen': 'Layar utama',
   'App switcher': 'Pengalih aplikasi',
@@ -10597,10 +10722,14 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Duplicated as {0}': 'Diduplikasi sebagai {0}',
   'Duplicating…': 'Menduplikasi…',
   'Hidden secret': 'Secret tersembunyi',
-  'It moves with its state and runs there from now on. It is removed from this host.': 'Routine pindah bersama state-nya dan mulai sekarang berjalan di sana. Routine dihapus dari host ini.',
-  'It runs there again from now on, and is removed from this host.': 'Mulai sekarang routine berjalan lagi di sana, dan dihapus dari host ini.',
-  'Its filters are chosen on a computer. Give the sender the address and secret below.': 'Filternya dipilih di komputer. Berikan alamat dan secret di bawah ke pengirim.',
-  'Its filters are chosen on a computer. Once saved, its page shows the address and secret to give the sender.': 'Filternya dipilih di komputer. Setelah disimpan, halamannya menampilkan alamat dan secret untuk diberikan ke pengirim.',
+  'It moves with its state and runs there from now on. It is removed from this host.':
+    'Routine pindah bersama state-nya dan mulai sekarang berjalan di sana. Routine dihapus dari host ini.',
+  'It runs there again from now on, and is removed from this host.':
+    'Mulai sekarang routine berjalan lagi di sana, dan dihapus dari host ini.',
+  'Its filters are chosen on a computer. Give the sender the address and secret below.':
+    'Filternya dipilih di komputer. Berikan alamat dan secret di bawah ke pengirim.',
+  'Its filters are chosen on a computer. Once saved, its page shows the address and secret to give the sender.':
+    'Filternya dipilih di komputer. Setelah disimpan, halamannya menampilkan alamat dan secret untuk diberikan ke pengirim.',
   'Make a new address and secret?': 'Buat alamat dan secret baru?',
   'Move to another host…': 'Pindahkan ke host lain…',
   'Move {0} back to {1}?': 'Kembalikan {0} ke {1}?',
@@ -10610,9 +10739,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Repository: {0}': 'Repositori: {0}',
   'Set a secret…': 'Atur secret…',
   'Stays awake to run routines': 'Tetap menyala untuk menjalankan routine',
-  'The sender signs each request with it. It replaces the one saved now.': 'Pengirim menandatangani setiap request dengannya. Ini menggantikan secret yang tersimpan sekarang.',
-  'The sender stops reaching this routine until you update it.': 'Pengirim tidak bisa menjangkau routine ini sampai kamu memperbaruinya.',
-  'The site is public: anyone with its address can open it, without Ramu.': 'Situs ini publik: siapa pun yang punya alamatnya bisa membukanya, tanpa Ramu.',
+  'The sender signs each request with it. It replaces the one saved now.':
+    'Pengirim menandatangani setiap request dengannya. Ini menggantikan secret yang tersimpan sekarang.',
+  'The sender stops reaching this routine until you update it.':
+    'Pengirim tidak bisa menjangkau routine ini sampai kamu memperbaruinya.',
+  'The site is public: anyone with its address can open it, without Ramu.':
+    'Situs ini publik: siapa pun yang punya alamatnya bisa membukanya, tanpa Ramu.',
   'Use at least {0} characters.': 'Gunakan minimal {0} karakter.',
   'Use at most {0} characters.': 'Gunakan maksimal {0} karakter.',
   'Webhook secret': 'Secret webhook',
@@ -10620,28 +10752,34 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This key is too long.': 'Key ini terlalu panjang.',
   'Value hidden': 'Nilai disembunyikan',
   'No variables': 'Tidak ada variabel',
-  'Agents Ramu starts on this host no longer get it.': 'Agen yang dijalankan Ramu di host ini tidak lagi mendapatkannya.',
+  'Agents Ramu starts on this host no longer get it.':
+    'Agen yang dijalankan Ramu di host ini tidak lagi mendapatkannya.',
   'Use at most {0} variables per provider': 'Gunakan paling banyak {0} variabel per penyedia',
   'Name the set.': 'Beri nama set ini.',
   'New set': 'Set baru',
-  'Speed': 'Kecepatan',
+  Speed: 'Kecepatan',
   'Step {0}': 'Langkah {0}',
   'Updates automatically from active providers': 'Diperbarui otomatis dari penyedia yang aktif',
-  'Your model sets are replaced by the ones Ramu recommends for your providers.': 'Set model Anda diganti dengan yang direkomendasikan Ramu untuk penyedia Anda.',
+  'Your model sets are replaced by the ones Ramu recommends for your providers.':
+    'Set model Anda diganti dengan yang direkomendasikan Ramu untuk penyedia Anda.',
   '{0} steps': '{0} langkah',
   '{0} steps · up to {1}': '{0} langkah · maksimal {1}',
   'Add GitHub account': 'Tambahkan akun GitHub',
   'GitHub CLI': 'GitHub CLI',
   'Connect Bitbucket Cloud': 'Hubungkan Bitbucket Cloud',
   'Connect Azure DevOps': 'Hubungkan Azure DevOps',
-  'Ramu deletes its saved token from the host. To revoke the token itself, delete it on the service’s own settings page.': 'Ramu menghapus token yang tersimpan di host. Untuk mencabut tokennya sendiri, hapus di halaman pengaturan layanan tersebut.',
-  'Add, replace or remove tokens on the host, or from a device with full access and Change settings over an encrypted connection.': 'Tambahkan, ganti, atau hapus token di host, atau dari perangkat dengan akses penuh dan izin Ubah pengaturan melalui koneksi terenkripsi.',
+  'Ramu deletes its saved token from the host. To revoke the token itself, delete it on the service’s own settings page.':
+    'Ramu menghapus token yang tersimpan di host. Untuk mencabut tokennya sendiri, hapus di halaman pengaturan layanan tersebut.',
+  'Add, replace or remove tokens on the host, or from a device with full access and Change settings over an encrypted connection.':
+    'Tambahkan, ganti, atau hapus token di host, atau dari perangkat dengan akses penuh dan izin Ubah pengaturan melalui koneksi terenkripsi.',
   'Executable paths are set in Ramu on the host.': 'Path executable diatur di Ramu pada host.',
   'Add memory': 'Tambah memori',
-  'Agents save them as they work, or you can add one.': 'Agen menyimpannya saat bekerja, atau Anda bisa menambahkannya.',
+  'Agents save them as they work, or you can add one.':
+    'Agen menyimpannya saat bekerja, atau Anda bisa menambahkannya.',
   'Changes in this turn': 'Perubahan di giliran ini',
   'Discard drafts?': 'Buang draf?',
-  'Edit here, or ask in the thread to change the review. The agent sees your edits.': 'Edit di sini, atau minta di thread untuk mengubah review. Agen melihat suntingan Anda.',
+  'Edit here, or ask in the thread to change the review. The agent sees your edits.':
+    'Edit di sini, atau minta di thread untuk mengubah review. Agen melihat suntingan Anda.',
   'Its reports no longer come to this thread': 'Laporannya tidak lagi dikirim ke thread ini',
   'No changes yet': 'Belum ada perubahan',
   'No matching memories': 'Tidak ada memori yang cocok',
@@ -10654,73 +10792,99 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Undo this?': 'Batalkan ini?',
   'Undo {0} threads?': 'Batalkan {0} thread?',
   'Undo: {0}': 'Batalkan: {0}',
-  'Unfollow': 'Berhenti ikuti',
-  'What Ship and agents did without asking, which you can undo while nothing came after it.': 'Yang dilakukan Ship dan agen tanpa bertanya, yang bisa Anda batalkan selama belum ada yang menyusul.',
+  Unfollow: 'Berhenti ikuti',
+  'What Ship and agents did without asking, which you can undo while nothing came after it.':
+    'Yang dilakukan Ship dan agen tanpa bertanya, yang bisa Anda batalkan selama belum ada yang menyusul.',
   'and {0} more': 'dan {0} lainnya',
   '{0} more files changed in this turn': '{0} file lain berubah di giliran ini',
-  '{0} more may hold work or be in use. Storage on the desktop asks about each.': '{0} lainnya mungkin berisi kerja atau sedang dipakai. Penyimpanan di desktop menanyakan masing-masing.',
+  '{0} more may hold work or be in use. Storage on the desktop asks about each.':
+    '{0} lainnya mungkin berisi kerja atau sedang dipakai. Penyimpanan di desktop menanyakan masing-masing.',
   'Give it a title': 'Beri judul',
   'Write what agents should remember': 'Tulis yang perlu diingat agen',
   'The title is too long': 'Judulnya terlalu panjang',
   'The memory is too long': 'Memorinya terlalu panjang',
-  'Its thread uses it. Delete the thread to remove it.': 'Thread-nya masih memakainya. Hapus thread itu untuk menghapusnya.',
-  'Its files leave this host. The branch {0} is kept, so commits not pushed yet stay on it. A worktree with uncommitted changes is not removed.': 'Berkasnya dihapus dari host ini. Branch {0} tetap disimpan, jadi commit yang belum di-push tetap ada di sana. Worktree dengan perubahan yang belum di-commit tidak dihapus.',
-  'Its files leave this host and its branch is kept. A worktree with uncommitted changes is not removed.': 'Berkasnya dihapus dari host ini dan branch-nya tetap disimpan. Worktree dengan perubahan yang belum di-commit tidak dihapus.',
-  'A server on the web. If it asks you to sign in, you do that next.': 'Server di web. Jika server meminta masuk, kamu melakukannya setelah ini.',
+  'Its thread uses it. Delete the thread to remove it.':
+    'Thread-nya masih memakainya. Hapus thread itu untuk menghapusnya.',
+  'Its files leave this host. The branch {0} is kept, so commits not pushed yet stay on it. A worktree with uncommitted changes is not removed.':
+    'Berkasnya dihapus dari host ini. Branch {0} tetap disimpan, jadi commit yang belum di-push tetap ada di sana. Worktree dengan perubahan yang belum di-commit tidak dihapus.',
+  'Its files leave this host and its branch is kept. A worktree with uncommitted changes is not removed.':
+    'Berkasnya dihapus dari host ini dan branch-nya tetap disimpan. Worktree dengan perubahan yang belum di-commit tidak dihapus.',
+  'A server on the web. If it asks you to sign in, you do that next.':
+    'Server di web. Jika server meminta masuk, kamu melakukannya setelah ini.',
   'Add an API key or token the server asks for.': 'Tambahkan API key atau token yang diminta server.',
   'Add argument': 'Tambah argumen',
   'Add header': 'Tambah header',
-  'Add one by its command or address, paste its JSON config, or pick one below.': 'Tambahkan lewat perintah atau alamatnya, tempel konfigurasi JSON-nya, atau pilih salah satu di bawah.',
+  'Add one by its command or address, paste its JSON config, or pick one below.':
+    'Tambahkan lewat perintah atau alamatnya, tempel konfigurasi JSON-nya, atau pilih salah satu di bawah.',
   'Argument {0}': 'Argumen {0}',
-  'Arguments': 'Argumen',
+  Arguments: 'Argumen',
   'Could not reach skills.sh': 'Tidak dapat menjangkau skills.sh',
-  'Environment': 'Environment',
-  'Every agent gets it in every project. Change that on the host.': 'Setiap agen mendapatkannya di setiap proyek. Ubah itu di host.',
-  'Every agent gets it in every project. Learning never changes it.': 'Setiap agen mendapatkannya di setiap proyek. Pembelajaran tidak pernah mengubahnya.',
+  Environment: 'Environment',
+  'Every agent gets it in every project. Change that on the host.':
+    'Setiap agen mendapatkannya di setiap proyek. Ubah itu di host.',
+  'Every agent gets it in every project. Learning never changes it.':
+    'Setiap agen mendapatkannya di setiap proyek. Pembelajaran tidak pernah mengubahnya.',
   'Fills the form from a config you copied': 'Mengisi formulir dari konfigurasi yang kamu salin',
-  'Headers': 'Header',
-  'Install shows what a skill tells agents and the files it brings before anything is added.': 'Pasang menampilkan apa yang diberitahukan skill kepada agen dan berkas yang dibawanya sebelum apa pun ditambahkan.',
-  'It is offered to every agent and turned on for each signed-in login.': 'Server ditawarkan ke setiap agen dan diaktifkan untuk setiap login yang sudah masuk.',
+  Headers: 'Header',
+  'Install shows what a skill tells agents and the files it brings before anything is added.':
+    'Pasang menampilkan apa yang diberitahukan skill kepada agen dan berkas yang dibawanya sebelum apa pun ditambahkan.',
+  'It is offered to every agent and turned on for each signed-in login.':
+    'Server ditawarkan ke setiap agen dan diaktifkan untuk setiap login yang sudah masuk.',
   'Its full path on the host.': 'Path lengkapnya di host.',
   'Learning never changes the skills you write.': 'Pembelajaran tidak pernah mengubah skill yang kamu tulis.',
   'Name {0}': 'Nama {0}',
   'No MCP servers yet': 'Belum ada server MCP',
   'No headers': 'Tidak ada header',
   'None written yet': 'Belum ada yang ditulis',
-  'One sign-in covers every part; turning one off takes only its tools.': 'Satu kali masuk mencakup semua bagian; mematikan satu bagian hanya menghapus tool-nya.',
+  'One sign-in covers every part; turning one off takes only its tools.':
+    'Satu kali masuk mencakup semua bagian; mematikan satu bagian hanya menghapus tool-nya.',
   'Opens its sign-in and keys': 'Membuka login dan kuncinya',
   'Opens its sign-in, tools and keys': 'Membuka login, tool, dan kuncinya',
   'Paste JSON config': 'Tempel konfigurasi JSON',
-  'Paste it here. It is stored on the host and never shown again.': 'Tempel di sini. Nilainya disimpan di host dan tidak pernah ditampilkan lagi.',
-  'Paste {label}. It stays in the host’s credential store.': 'Tempel {label}. Nilainya tetap di penyimpanan kredensial host.',
+  'Paste it here. It is stored on the host and never shown again.':
+    'Tempel di sini. Nilainya disimpan di host dan tidak pernah ditampilkan lagi.',
+  'Paste {label}. It stays in the host’s credential store.':
+    'Tempel {label}. Nilainya tetap di penyimpanan kredensial host.',
   'Remove argument {0}': 'Hapus argumen {0}',
   'Replace {0}': 'Ganti {0}',
   'Runs in': 'Berjalan di',
   'Saved on the host': 'Tersimpan di host',
   'Search skills.sh': 'Cari di skills.sh',
   'Server {0} of {1} from your config': 'Server {0} dari {1} dari konfigurasimu',
-  'Short, lowercase, with hyphens. Writing @ and its name runs it as a helper.': 'Pendek, huruf kecil, dengan tanda hubung. Menulis @ dan namanya menjalankannya sebagai helper.',
+  'Short, lowercase, with hyphens. Writing @ and its name runs it as a helper.':
+    'Pendek, huruf kecil, dengan tanda hubung. Menulis @ dan namanya menjalankannya sebagai helper.',
   'Sign in to {label}': 'Masuk ke {label}',
-  'That address does not finish this sign-in. Sign in again and paste the new one.': 'Alamat itu tidak menyelesaikan proses masuk ini. Masuk lagi dan tempel alamat yang baru.',
+  'That address does not finish this sign-in. Sign in again and paste the new one.':
+    'Alamat itu tidak menyelesaikan proses masuk ini. Masuk lagi dan tempel alamat yang baru.',
   'The body of its SKILL.md, in Markdown.': 'Isi SKILL.md-nya, dalam Markdown.',
-  'The copy is yours to change; this one keeps updating from its source.': 'Salinannya bisa kamu ubah; yang ini tetap diperbarui dari sumbernya.',
-  'The service returns to the host to finish. If its page does not load on this phone, sign in on the host.': 'Layanan kembali ke host untuk menyelesaikan. Jika halamannya tidak termuat di ponsel ini, masuk di host.',
+  'The copy is yours to change; this one keeps updating from its source.':
+    'Salinannya bisa kamu ubah; yang ini tetap diperbarui dari sumbernya.',
+  'The service returns to the host to finish. If its page does not load on this phone, sign in on the host.':
+    'Layanan kembali ke host untuk menyelesaikan. Jika halamannya tidak termuat di ponsel ini, masuk di host.',
   'Turning on…': 'Mengaktifkan…',
-  'Values are stored on the host as secrets and never shown again.': 'Nilainya disimpan di host sebagai rahasia dan tidak pernah ditampilkan lagi.',
+  'Values are stored on the host as secrets and never shown again.':
+    'Nilainya disimpan di host sebagai rahasia dan tidak pernah ditampilkan lagi.',
   'What it tells agents': 'Yang diberitahukan kepada agen',
   '{0} installed': '{0} terpasang',
   'Name the server.': 'Beri nama server.',
   'Enter the server’s address, starting with https://.': 'Masukkan alamat server, diawali https://.',
-  'Leave keys out of the address and add them as headers below.': 'Jangan taruh kunci di alamat; tambahkan sebagai header di bawah.',
+  'Leave keys out of the address and add them as headers below.':
+    'Jangan taruh kunci di alamat; tambahkan sebagai header di bawah.',
   'Enter the command that starts the server.': 'Masukkan perintah yang menjalankan server.',
-  'Use the command’s full path on the host, such as /usr/local/bin/npx.': 'Gunakan path lengkap perintah di host, seperti /usr/local/bin/npx.',
-  'Enter the folder it runs in by its full path on the host.': 'Masukkan folder tempat server berjalan dengan path lengkapnya di host.',
-  'A name starts with a letter and uses letters, digits, - and _.': 'Nama diawali huruf dan memakai huruf, angka, - dan _.',
+  'Use the command’s full path on the host, such as /usr/local/bin/npx.':
+    'Gunakan path lengkap perintah di host, seperti /usr/local/bin/npx.',
+  'Enter the folder it runs in by its full path on the host.':
+    'Masukkan folder tempat server berjalan dengan path lengkapnya di host.',
+  'A name starts with a letter and uses letters, digits, - and _.':
+    'Nama diawali huruf dan memakai huruf, angka, - dan _.',
   'Use each name once.': 'Gunakan setiap nama sekali saja.',
   'Enter a value for each name, or remove its row.': 'Masukkan nilai untuk setiap nama, atau hapus barisnya.',
-  'That is not a JSON config. Copy the whole block from the server’s instructions.': 'Itu bukan konfigurasi JSON. Salin seluruh bloknya dari petunjuk server.',
-  'No MCP server in that config. It needs a command or a url.': 'Tidak ada server MCP di konfigurasi itu. Server memerlukan command atau url.',
-  'Name it in lowercase with hyphens, like review-checklist.': 'Beri nama dengan huruf kecil dan tanda hubung, seperti review-checklist.',
+  'That is not a JSON config. Copy the whole block from the server’s instructions.':
+    'Itu bukan konfigurasi JSON. Salin seluruh bloknya dari petunjuk server.',
+  'No MCP server in that config. It needs a command or a url.':
+    'Tidak ada server MCP di konfigurasi itu. Server memerlukan command atau url.',
+  'Name it in lowercase with hyphens, like review-checklist.':
+    'Beri nama dengan huruf kecil dan tanda hubung, seperti review-checklist.',
   'Say when an agent should use it.': 'Jelaskan kapan agen sebaiknya memakainya.',
   'Keep when to use it under 4,000 characters.': 'Tulis kapan memakainya dalam kurang dari 4.000 karakter.',
   'Write the instructions an agent follows.': 'Tulis instruksi yang diikuti agen.',
@@ -10763,48 +10927,65 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Add another preset before removing this one.': 'Tambahkan preset lain sebelum menghapus yang ini.',
   'Add model': 'Tambah model',
   'Add preset': 'Tambah preset',
-  'Adds Ramu’s extra tools only when the agent needs them. Saves tokens on Antigravity and Cursor.': 'Menambahkan alat tambahan Ramu hanya saat agent membutuhkannya. Menghemat token di Antigravity dan Cursor.',
-  'After a reply, suggests what you might send next. Enter sends, Tab edits.': 'Setelah balasan, menyarankan pesan yang mungkin kamu kirim berikutnya. Enter mengirim, Tab mengedit.',
-  'Agents on every provider read and save the same notes, including during threads. Learning also saves lasting lessons after threads.': 'Agent di semua provider membaca dan menyimpan catatan yang sama, termasuk selama thread berjalan. Pembelajaran juga menyimpan pelajaran penting setelah thread.',
+  'Adds Ramu’s extra tools only when the agent needs them. Saves tokens on Antigravity and Cursor.':
+    'Menambahkan alat tambahan Ramu hanya saat agent membutuhkannya. Menghemat token di Antigravity dan Cursor.',
+  'After a reply, suggests what you might send next. Enter sends, Tab edits.':
+    'Setelah balasan, menyarankan pesan yang mungkin kamu kirim berikutnya. Enter mengirim, Tab mengedit.',
+  'Agents on every provider read and save the same notes, including during threads. Learning also saves lasting lessons after threads.':
+    'Agent di semua provider membaca dan menyimpan catatan yang sama, termasuk selama thread berjalan. Pembelajaran juga menyimpan pelajaran penting setelah thread.',
   'Agent’s own browser': 'Browser milik agent',
-  'Archived threads older than {0} days are deleted, with their worktrees once everything in them is pushed. Deleted threads cannot be restored.': 'Thread diarsipkan yang lebih lama dari {0} hari dihapus, beserta worktree-nya setelah semua isinya di-push. Thread yang dihapus tidak bisa dipulihkan.',
+  'Archived threads older than {0} days are deleted, with their worktrees once everything in them is pushed. Deleted threads cannot be restored.':
+    'Thread diarsipkan yang lebih lama dari {0} hari dihapus, beserta worktree-nya setelah semua isinya di-push. Thread yang dihapus tidak bisa dipulihkan.',
   'Automatic ({0} on this computer)': 'Otomatis ({0} di komputer ini)',
-  'Builds, installs and full test runs take turns so the computer stays responsive. Your own commands never wait.': 'Build, instalasi, dan tes lengkap bergantian agar komputer tetap responsif. Perintahmu sendiri tidak pernah menunggu.',
-  'Choose an account’s identity where you connect it: Accounts, Git, MCP, Connectors or Browser profiles. Until then it works for every identity.': 'Pilih identitas akun di tempat kamu menghubungkannya: Akun, Git, MCP, Konektor, atau Profil browser. Sampai saat itu, akun berlaku untuk semua identitas.',
+  'Builds, installs and full test runs take turns so the computer stays responsive. Your own commands never wait.':
+    'Build, instalasi, dan tes lengkap bergantian agar komputer tetap responsif. Perintahmu sendiri tidak pernah menunggu.',
+  'Choose an account’s identity where you connect it: Accounts, Git, MCP, Connectors or Browser profiles. Until then it works for every identity.':
+    'Pilih identitas akun di tempat kamu menghubungkannya: Akun, Git, MCP, Konektor, atau Profil browser. Sampai saat itu, akun berlaku untuk semua identitas.',
   'Copy default model list': 'Salin daftar model bawaan',
   'Default (on)': 'Bawaan (aktif)',
-  'Default follows the built-in goal mode setting; On or Off decides for this provider alone.': 'Bawaan mengikuti setelan mode goal bawaan agent; Aktif atau Mati berlaku hanya untuk provider ini.',
+  'Default follows the built-in goal mode setting; On or Off decides for this provider alone.':
+    'Bawaan mengikuti setelan mode goal bawaan agent; Aktif atau Mati berlaku hanya untuk provider ini.',
   'Default preset': 'Preset bawaan',
-  'Default updates automatically from active providers. Add a custom preset to edit model and effort choices.': 'Bawaan diperbarui otomatis dari provider yang aktif. Tambahkan preset kustom untuk mengubah pilihan model dan effort.',
+  'Default updates automatically from active providers. Add a custom preset to edit model and effort choices.':
+    'Bawaan diperbarui otomatis dari provider yang aktif. Tambahkan preset kustom untuk mengubah pilihan model dan effort.',
   'Delete archived threads sooner?': 'Hapus thread diarsipkan lebih cepat?',
   'Delete the earlier beta’s data': 'Hapus data beta sebelumnya',
   'Delete the earlier beta’s data?': 'Hapus data beta sebelumnya?',
   'Delete sooner': 'Hapus lebih cepat',
   'Edit model preset': 'Ubah preset model',
-  'Every setting on this page goes back to its default at once. Undo puts them back for a few seconds.': 'Semua pengaturan di halaman ini langsung kembali ke bawaan. Urungkan bisa mengembalikannya selama beberapa detik.',
+  'Every setting on this page goes back to its default at once. Undo puts them back for a few seconds.':
+    'Semua pengaturan di halaman ini langsung kembali ke bawaan. Urungkan bisa mengembalikannya selama beberapa detik.',
   'Goals and advisor': 'Goal dan advisor',
-  'Hold notifications from the start time to the end time. A reminder you set for a time inside them still arrives on time.': 'Tahan notifikasi dari jam mulai sampai jam selesai. Pengingat yang kamu atur pada jam di dalamnya tetap datang tepat waktu.',
+  'Hold notifications from the start time to the end time. A reminder you set for a time inside them still arrives on time.':
+    'Tahan notifikasi dari jam mulai sampai jam selesai. Pengingat yang kamu atur pada jam di dalamnya tetap datang tepat waktu.',
   'How many times the agent keeps going without you.': 'Berapa kali agent terus bekerja tanpa kamu.',
-  'Kept when Ramu converted this computer’s threads and settings from an earlier beta. Delete it once everything looks right.': 'Disimpan saat Ramu mengonversi thread dan pengaturan komputer ini dari beta sebelumnya. Hapus setelah semuanya terlihat benar.',
+  'Kept when Ramu converted this computer’s threads and settings from an earlier beta. Delete it once everything looks right.':
+    'Disimpan saat Ramu mengonversi thread dan pengaturan komputer ini dari beta sebelumnya. Hapus setelah semuanya terlihat benar.',
   'Leave it empty for no limit.': 'Kosongkan untuk tanpa batas.',
-  'Let agents search earlier threads across providers. Turning this off keeps your history and same-thread recall.': 'Izinkan agent mencari thread sebelumnya lintas provider. Jika dimatikan, riwayat dan ingatan dalam thread yang sama tetap ada.',
-  'Let the agent set a goal for longer tasks. When off, start one with /goal.': 'Biarkan agent membuat goal untuk tugas panjang. Jika mati, mulai dengan /goal.',
-  'Limits how many agents run in the background. Threads you start always start. Automatic fits this computer’s memory.': 'Membatasi berapa agent yang berjalan di latar belakang. Thread yang kamu mulai selalu dimulai. Otomatis menyesuaikan memori komputer ini.',
+  'Let agents search earlier threads across providers. Turning this off keeps your history and same-thread recall.':
+    'Izinkan agent mencari thread sebelumnya lintas provider. Jika dimatikan, riwayat dan ingatan dalam thread yang sama tetap ada.',
+  'Let the agent set a goal for longer tasks. When off, start one with /goal.':
+    'Biarkan agent membuat goal untuk tugas panjang. Jika mati, mulai dengan /goal.',
+  'Limits how many agents run in the background. Threads you start always start. Automatic fits this computer’s memory.':
+    'Membatasi berapa agent yang berjalan di latar belakang. Thread yang kamu mulai selalu dimulai. Otomatis menyesuaikan memori komputer ini.',
   'Model picker style on phones and tablets': 'Gaya pemilih model di ponsel dan tablet',
   'Model picker style': 'Gaya pemilih model',
   'Model presets': 'Preset model',
   'Model, then effort': 'Model, lalu effort',
   'Models in the automatic preset': 'Model di preset otomatis',
   'Name each preset before saving.': 'Beri nama setiap preset sebelum menyimpan.',
-  'Names threads and writes commits, pull requests and branch names. Same as thread uses that thread’s model.': 'Memberi nama thread dan menulis commit, pull request, dan nama branch. Sama dengan thread memakai model thread itu.',
+  'Names threads and writes commits, pull requests and branch names. Same as thread uses that thread’s model.':
+    'Memberi nama thread dan menulis commit, pull request, dan nama branch. Sama dengan thread memakai model thread itu.',
   'New preset': 'Preset baru',
   'New threads start with': 'Thread baru dimulai dengan',
   'New threads': 'Thread baru',
   'Data from an earlier Ramu beta': 'Data dari beta Ramu sebelumnya',
-  'Pick from your presets, or pick a model and then its effort.': 'Pilih dari preset-mu, atau pilih model lalu effort-nya.',
+  'Pick from your presets, or pick a model and then its effort.':
+    'Pilih dari preset-mu, atau pilih model lalu effort-nya.',
   'Preset name': 'Nama preset',
-  'Presets': 'Preset',
-  'Ramu 1.1.0-beta.23 and earlier can no longer open this computer’s data afterwards. Your threads and settings stay.': 'Setelah itu Ramu 1.1.0-beta.23 dan sebelumnya tidak bisa lagi membuka data komputer ini. Thread dan pengaturanmu tetap ada.',
+  Presets: 'Preset',
+  'Ramu 1.1.0-beta.23 and earlier can no longer open this computer’s data afterwards. Your threads and settings stay.':
+    'Setelah itu Ramu 1.1.0-beta.23 dan sebelumnya tidak bisa lagi membuka data komputer ini. Thread dan pengaturanmu tetap ada.',
   'Ramu’s browser': 'Browser Ramu',
   'Remove model preset': 'Hapus preset model',
   'Remove preset': 'Hapus preset',
@@ -10812,24 +10993,33 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Reset {0} to its default': 'Kembalikan {0} ke bawaan',
   'Restore model presets': 'Pulihkan preset model',
   'Running in background': 'Berjalan di latar belakang',
-  'Send now adds your message after the current tools finish. Send when done waits for the whole turn. Cmd/Ctrl+Enter does the other one.': 'Kirim sekarang menambahkan pesanmu setelah alat yang sedang berjalan selesai. Kirim setelah selesai menunggu seluruh giliran. Cmd/Ctrl+Enter melakukan yang lainnya.',
+  'Send now adds your message after the current tools finish. Send when done waits for the whole turn. Cmd/Ctrl+Enter does the other one.':
+    'Kirim sekarang menambahkan pesanmu setelah alat yang sedang berjalan selesai. Kirim setelah selesai menunggu seluruh giliran. Cmd/Ctrl+Enter melakukan yang lainnya.',
   'Send when done': 'Kirim setelah selesai',
-  'Sends the thread transcript to the advisor model and uses model tokens.': 'Mengirim transkrip thread ke model advisor dan memakai token model.',
+  'Sends the thread transcript to the advisor model and uses model tokens.':
+    'Mengirim transkrip thread ke model advisor dan memakai token model.',
   'Steps a goal can take on its own': 'Langkah goal tanpa kamu',
-  'The agent keeps working on other parts while it waits for your answer.': 'Agent tetap mengerjakan bagian lain sambil menunggu jawabanmu.',
-  'The automatic preset follows your providers and cannot be removed.': 'Preset otomatis mengikuti provider-mu dan tidak bisa dihapus.',
+  'The agent keeps working on other parts while it waits for your answer.':
+    'Agent tetap mengerjakan bagian lain sambil menunggu jawabanmu.',
+  'The automatic preset follows your providers and cannot be removed.':
+    'Preset otomatis mengikuti provider-mu dan tidak bisa dihapus.',
   'The model in that preset a new thread starts on.': 'Model di preset itu yang dipakai thread baru saat dimulai.',
-  'Threads won’t move to an API-key login that bills per token.': 'Thread tidak akan pindah ke login kunci API yang menagih per token.',
-  'Tidies memory and reviews skills between threads. Default: your default model.': 'Merapikan memori dan meninjau skill di antara thread. Bawaan: model bawaanmu.',
+  'Threads won’t move to an API-key login that bills per token.':
+    'Thread tidak akan pindah ke login kunci API yang menagih per token.',
+  'Tidies memory and reviews skills between threads. Default: your default model.':
+    'Merapikan memori dan meninjau skill di antara thread. Bawaan: model bawaanmu.',
   'Unnamed preset': 'Preset tanpa nama',
   'Up to {0} presets. Remove one to add another.': 'Maksimal {0} preset. Hapus satu untuk menambah yang lain.',
   'Use the agent’s built-in goal mode': 'Pakai mode goal bawaan agent',
-  'Whether a started thread may move to another allowed provider: when another has more room left before its reset, only when one is at its limit, or never.': 'Apakah thread yang dimulai boleh pindah ke provider lain yang diizinkan: saat provider lain punya sisa kuota lebih banyak sebelum direset, hanya saat satu provider mencapai batasnya, atau tidak pernah.',
-  'Which browser agents use on this computer. Ramu must stay open there.': 'Browser yang dipakai agent di komputer ini. Ramu harus tetap terbuka di sana.',
+  'Whether a started thread may move to another allowed provider: when another has more room left before its reset, only when one is at its limit, or never.':
+    'Apakah thread yang dimulai boleh pindah ke provider lain yang diizinkan: saat provider lain punya sisa kuota lebih banyak sebelum direset, hanya saat satu provider mencapai batasnya, atau tidak pernah.',
+  'Which browser agents use on this computer. Ramu must stay open there.':
+    'Browser yang dipakai agent di komputer ini. Ramu harus tetap terbuka di sana.',
   '{0} of {1} models': '{0} dari {1} model',
   'When another has more room left': 'Saat provider lain punya sisa kuota lebih banyak',
   'This computer offers no settings here.': 'Komputer ini tidak punya pengaturan di sini.',
-  '“{0}” no longer exists. It may have been moved or deleted.': '“{0}” sudah tidak ada. Mungkin sudah dipindahkan atau dihapus.',
+  '“{0}” no longer exists. It may have been moved or deleted.':
+    '“{0}” sudah tidak ada. Mungkin sudah dipindahkan atau dihapus.',
   'That file or folder no longer exists.': 'File atau folder itu sudah tidak ada.',
   'Ramu doesn’t have permission to use “{0}” on the host.': 'Ramu tidak punya izin untuk memakai “{0}” di host.',
   'Ramu doesn’t have permission to do that on the host.': 'Ramu tidak punya izin untuk melakukan itu di host.',
@@ -10837,17 +11027,23 @@ export const indonesian: Readonly<Record<string, string>> = {
   'That is a folder, not a file.': 'Itu folder, bukan file.',
   '“{0}” already exists.': '“{0}” sudah ada.',
   'That file or folder already exists.': 'File atau folder itu sudah ada.',
-  '“{0}” is in use by another program. Try again in a moment.': '“{0}” sedang dipakai program lain. Coba lagi sebentar lagi.',
-  'A file is in use by another program. Try again in a moment.': 'Sebuah file sedang dipakai program lain. Coba lagi sebentar lagi.',
-  'The host’s disk is full. Free some space, then try again.': 'Disk host penuh. Kosongkan sebagian ruang, lalu coba lagi.',
+  '“{0}” is in use by another program. Try again in a moment.':
+    '“{0}” sedang dipakai program lain. Coba lagi sebentar lagi.',
+  'A file is in use by another program. Try again in a moment.':
+    'Sebuah file sedang dipakai program lain. Coba lagi sebentar lagi.',
+  'The host’s disk is full. Free some space, then try again.':
+    'Disk host penuh. Kosongkan sebagian ruang, lalu coba lagi.',
   '“{0}” is too large.': '“{0}” terlalu besar.',
   'That file is too large.': 'File itu terlalu besar.',
-  'Can’t reach the host. Check that it’s online, then try again.': 'Host tidak bisa dihubungi. Pastikan host online, lalu coba lagi.',
+  'Can’t reach the host. Check that it’s online, then try again.':
+    'Host tidak bisa dihubungi. Pastikan host online, lalu coba lagi.',
   'Something went wrong on the host.': 'Terjadi masalah di host.',
   'This file was deleted': 'File ini sudah dihapus',
-  'It was moved or deleted. It opens again here if it comes back.': 'File ini dipindahkan atau dihapus. File akan terbuka lagi di sini jika kembali.',
+  'It was moved or deleted. It opens again here if it comes back.':
+    'File ini dipindahkan atau dihapus. File akan terbuka lagi di sini jika kembali.',
   'Ramu can’t read this file': 'Ramu tidak bisa membaca file ini',
-  'The host doesn’t give Ramu permission to open it. Change its permissions there, then retry.': 'Host tidak memberi Ramu izin untuk membukanya. Ubah izinnya di sana, lalu coba lagi.',
+  'The host doesn’t give Ramu permission to open it. Change its permissions there, then retry.':
+    'Host tidak memberi Ramu izin untuk membukanya. Ubah izinnya di sana, lalu coba lagi.',
   'This is a folder': 'Ini folder',
   'Folders open in the file tree.': 'Folder dibuka di pohon file.',
   'This file is too large to open here': 'File ini terlalu besar untuk dibuka di sini',
@@ -10891,7 +11087,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Could not clear the chat': 'Tidak bisa membersihkan obrolan',
   'Keep chat history for': 'Simpan riwayat obrolan selama',
   'Clear tool details after': 'Hapus detail alat setelah',
-  'Forever': 'Selamanya',
+  Forever: 'Selamanya',
   'Following a thread': 'Mengikuti satu thread',
   'Following {0} threads': 'Mengikuti {0} thread',
   'Details cleared after {0} days': 'Detail dihapus setelah {0} hari',
@@ -10926,11 +11122,14 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} is used by {1}. Use it here instead?': '{0} dipakai oleh {1}. Pakai di sini saja?',
   'No matching shortcuts': 'Tidak ada pintasan yang cocok',
   'Change this message?': 'Ubah pesan ini?',
-  'The agent stops and the thread goes back to just before this message, which returns to the message box for you to change and send again.': 'Agen berhenti dan utas kembali ke tepat sebelum pesan ini, yang kembali ke kotak pesan untuk Anda ubah dan kirim lagi.',
-  'The thread goes back to just before this message, which returns to the message box for you to change and send again.': 'Utas kembali ke tepat sebelum pesan ini, yang kembali ke kotak pesan untuk Anda ubah dan kirim lagi.',
+  'The agent stops and the thread goes back to just before this message, which returns to the message box for you to change and send again.':
+    'Agen berhenti dan utas kembali ke tepat sebelum pesan ini, yang kembali ke kotak pesan untuk Anda ubah dan kirim lagi.',
+  'The thread goes back to just before this message, which returns to the message box for you to change and send again.':
+    'Utas kembali ke tepat sebelum pesan ini, yang kembali ke kotak pesan untuk Anda ubah dan kirim lagi.',
   'Also undo the agent’s change to 1 file': 'Juga batalkan perubahan agen pada 1 file',
   'Also undo the agent’s changes to {0} files': 'Juga batalkan perubahan agen pada {0} file',
-  'What the agent changed from this message on goes back to how it was.': 'Yang diubah agen sejak pesan ini dikembalikan seperti semula.',
+  'What the agent changed from this message on goes back to how it was.':
+    'Yang diubah agen sejak pesan ini dikembalikan seperti semula.',
   'Change message': 'Ubah pesan',
   'Change this message and send it again': 'Ubah pesan ini dan kirim lagi',
   'Reconnect to {0} to change this message.': 'Sambungkan lagi ke {0} untuk mengubah pesan ini.',
@@ -10940,8 +11139,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'What needs doing in': 'Apa yang perlu dikerjakan di',
   'What needs doing in {0}?': 'Apa yang perlu dikerjakan di {0}?',
   'Edits files on its own. Asks before every command.': 'Mengedit file sendiri. Bertanya sebelum setiap perintah.',
-  'Handles routine steps on its own where the provider can tell them apart. Asks before anything else.': 'Menangani langkah rutin sendiri jika provider bisa membedakannya. Bertanya sebelum hal lainnya.',
-  'Edits and runs commands without stopping to ask.': 'Mengedit dan menjalankan perintah tanpa berhenti untuk bertanya.',
+  'Handles routine steps on its own where the provider can tell them apart. Asks before anything else.':
+    'Menangani langkah rutin sendiri jika provider bisa membedakannya. Bertanya sebelum hal lainnya.',
+  'Edits and runs commands without stopping to ask.':
+    'Mengedit dan menjalankan perintah tanpa berhenti untuk bertanya.',
   Servers: 'Server',
   'Reaches the agent once its turn ends': 'Sampai ke agen setelah gilirannya selesai',
   'Reaches the agent as soon as its current step is done': 'Sampai ke agen begitu langkahnya saat ini selesai',
@@ -10965,8 +11166,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   Continuing: 'Berlanjut',
   'Running {0} commands': 'Menjalankan {0} perintah',
   'Don’t pair': 'Jangan pasangkan',
-  '{2} agents running · limit {1} · {3} you started yourself':
-    '{2} agen berjalan · batas {1} · {3} Anda mulai sendiri',
+  '{2} agents running · limit {1} · {3} you started yourself': '{2} agen berjalan · batas {1} · {3} Anda mulai sendiri',
   '{0} in use · limit {1}': '{0} terpakai · batas {1}',
   'Threads you start yourself or push with Start now start right away. Threads agents start wait for room.':
     'Thread yang Anda mulai sendiri atau dorong dengan Mulai sekarang langsung berjalan. Thread yang dimulai agen menunggu tempat.',
@@ -10990,14 +11190,17 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Paused a heavy command · low on memory': 'Satu perintah berat dijeda · memori hampir habis',
   'Paused {0} heavy commands · processor busy': '{0} perintah berat dijeda · prosesor sibuk',
   'Paused a heavy command · processor busy': 'Satu perintah berat dijeda · prosesor sibuk',
-  'It resumes by itself when the host has room, or choose Resume now.': 'Berlanjut sendiri saat host punya ruang, atau pilih Lanjutkan sekarang.',
+  'It resumes by itself when the host has room, or choose Resume now.':
+    'Berlanjut sendiri saat host punya ruang, atau pilih Lanjutkan sekarang.',
   'Resume now': 'Lanjutkan sekarang',
-  'Lets its commands go on now, even though this host is busy.': 'Melanjutkan perintahnya sekarang, meskipun host ini sibuk.',
+  'Lets its commands go on now, even though this host is busy.':
+    'Melanjutkan perintahnya sekarang, meskipun host ini sibuk.',
   'Paused · low on memory': 'Dijeda · memori hampir habis',
   'Paused · processor busy': 'Dijeda · prosesor sibuk',
   'Start a thread from this': 'Mulai thread dari ini',
   'Fork chat': 'Cabangkan chat',
-  'The thread works on this reply in the project you pick, and reports back to this chat.': 'Thread mengerjakan balasan ini di proyek yang Anda pilih, lalu melapor ke chat ini.',
+  'The thread works on this reply in the project you pick, and reports back to this chat.':
+    'Thread mengerjakan balasan ini di proyek yang Anda pilih, lalu melapor ke chat ini.',
   'Add a project first: a thread works in one.': 'Tambahkan proyek dulu: thread bekerja di dalam proyek.',
   'Thread started': 'Thread dimulai',
   'Next: 1 thread needs you': 'Berikutnya: 1 thread perlu tindakanmu',
@@ -11009,16 +11212,20 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Start work in {0}': 'Mulai kerja di {0}',
   'Start a thread in {0} to': 'Mulai thread di {0} untuk',
   'What can you do?': 'Kamu bisa bantu apa saja?',
-  'What can you help me with, and where should I start?': 'Kamu bisa bantu apa saja, dan sebaiknya aku mulai dari mana?',
+  'What can you help me with, and where should I start?':
+    'Kamu bisa bantu apa saja, dan sebaiknya aku mulai dari mana?',
   'Review my open pull requests': 'Tinjau pull request-ku yang terbuka',
-  'Review my open pull requests and tell me which need my attention first.': 'Tinjau pull request-ku yang terbuka dan beri tahu mana yang perlu kuperhatikan lebih dulu.',
+  'Review my open pull requests and tell me which need my attention first.':
+    'Tinjau pull request-ku yang terbuka dan beri tahu mana yang perlu kuperhatikan lebih dulu.',
   "What's running now?": 'Apa yang sedang berjalan?',
   "What's running now? ({0})": 'Apa yang sedang berjalan? ({0})',
-  'What are my threads doing right now, and does any of them need me?': 'Thread-ku sedang mengerjakan apa sekarang, dan adakah yang perlu tindakanku?',
+  'What are my threads doing right now, and does any of them need me?':
+    'Thread-ku sedang mengerjakan apa sekarang, dan adakah yang perlu tindakanku?',
   'Good morning': 'Selamat pagi',
   'Good afternoon': 'Selamat siang',
   'Good evening': 'Selamat malam',
-  'Ask a question, start work in a project, review pull requests or check on your threads.': 'Tanyakan sesuatu, mulai kerja di proyek, tinjau pull request, atau cek thread-mu.',
+  'Ask a question, start work in a project, review pull requests or check on your threads.':
+    'Tanyakan sesuatu, mulai kerja di proyek, tinjau pull request, atau cek thread-mu.',
   'Ask Ramu anything': 'Tanya Ramu apa saja',
   'A thread is working': 'Ada thread yang sedang berjalan',
   'No chats match these filters': 'Tidak ada obrolan yang cocok dengan filter ini',
@@ -11027,8 +11234,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   '1 new reply': '1 balasan baru',
   '{0} new replies': '{0} balasan baru',
   'Re-review requested': 'Tinjauan ulang diminta',
-  'Started beside this one and may change the same files: {0}': 'Dimulai di samping thread ini dan bisa mengubah file yang sama: {0}',
-  'Runs beside this one and may change the same files: {0}': 'Berjalan di samping thread ini dan bisa mengubah file yang sama: {0}',
+  'Started beside this one and may change the same files: {0}':
+    'Dimulai di samping thread ini dan bisa mengubah file yang sama: {0}',
+  'Runs beside this one and may change the same files: {0}':
+    'Berjalan di samping thread ini dan bisa mengubah file yang sama: {0}',
   'Ramu started this thread': 'Ramu memulai thread ini',
   'Moved into the new project {0}': 'Dipindahkan ke proyek baru {0}',
   'Review the pull request {0}': 'Tinjau pull request {0}',
@@ -11046,9 +11255,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'You stopped the helper {0}': 'Kamu menghentikan helper {0}',
   'Report from {0}': 'Laporan dari {0}',
   'Routine · {0}': 'Rutinitas · {0}',
-  'Message this thread. It reads it after the first message when it starts.': 'Kirim pesan ke thread ini. Ia membacanya setelah pesan pertama saat mulai.',
+  'Message this thread. It reads it after the first message when it starts.':
+    'Kirim pesan ke thread ini. Ia membacanya setelah pesan pertama saat mulai.',
   'Sends when it starts': 'Terkirim saat mulai',
-  'after': 'setelah',
+  after: 'setelah',
   'waiting for room': 'menunggu ruang',
   'Sends when it starts · waiting for room': 'Terkirim saat mulai · menunggu ruang',
   'Sends when it starts · after {0}': 'Terkirim saat mulai · setelah {0}',
@@ -11073,29 +11283,31 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Starting threads from issues': 'Memulai thread dari issue',
   'Adding or changing workflow files': 'Menambah atau mengubah file workflow',
   'Couldn’t load': 'Tidak bisa dimuat',
-  'Can’t list everyone in {place}: your {host} token is missing {scope}': 'Tidak bisa menampilkan semua orang di {place}: token {host} kamu tidak punya {scope}',
+  'Can’t list everyone in {place}: your {host} token is missing {scope}':
+    'Tidak bisa menampilkan semua orang di {place}: token {host} kamu tidak punya {scope}',
   'Your {host} token is missing {scope}': 'Token {host} kamu tidak punya {scope}',
   'The {host} token for {account} is missing {scope}': 'Token {host} untuk {account} tidak punya {scope}',
   'Showing people from recent pull requests.': 'Menampilkan orang dari pull request terbaru.',
   'New token': 'Token baru',
-  'Needed for: {what}. Make a token with it, then replace this one in Settings → Git.': 'Dibutuhkan untuk: {what}. Buat token dengan cakupan itu, lalu ganti token ini di Pengaturan → Git.',
+  'Needed for: {what}. Make a token with it, then replace this one in Settings → Git.':
+    'Dibutuhkan untuk: {what}. Buat token dengan cakupan itu, lalu ganti token ini di Pengaturan → Git.',
   'Needed for: {what}.': 'Dibutuhkan untuk: {what}.',
   'Permissions Ramu uses': 'Izin yang dipakai Ramu',
-  'Needed': 'Wajib',
+  Needed: 'Wajib',
   'Make a token with them and use Replace credential.': 'Buat token dengan cakupan itu lalu pakai Ganti kredensial.',
   'Missing {scope}': 'Tidak punya {scope}',
   'Couldn’t load checks': 'Check tidak bisa dimuat',
   'Stuck thread': 'Thread macet',
   'Wrong limit': 'Batas salah',
   'Unexpected prompt': 'Permintaan tak terduga',
-  'Disk': 'Disk',
+  Disk: 'Disk',
   'Lost report': 'Laporan hilang',
-  'Crash': 'Crash',
-  'Slow': 'Lambat',
-  'Problem': 'Masalah',
-  'Problems': 'Masalah',
-  'Help': 'Bantuan',
-  'Category': 'Kategori',
+  Crash: 'Crash',
+  Slow: 'Lambat',
+  Problem: 'Masalah',
+  Problems: 'Masalah',
+  Help: 'Bantuan',
+  Category: 'Kategori',
   'Report a problem…': 'Laporkan masalah…',
   'Questions and feedback': 'Pertanyaan dan masukan',
   'What went wrong?': 'Apa yang salah?',
@@ -11108,24 +11320,31 @@ export const indonesian: Readonly<Record<string, string>> = {
   'thread “{0}”': 'thread “{0}”',
   'Copy for an agent': 'Salin untuk agen',
   'Problem reported': 'Masalah dilaporkan',
-  'Kept on this host with its diagnostics, in Settings › About › Diagnostics.': 'Disimpan di host ini beserta diagnostiknya, di Pengaturan › Tentang › Diagnostik.',
-  'Versions, logs, resources, disk use and running threads are attached, with secrets removed. It stays on this host; nothing is uploaded.': 'Versi, log, sumber daya, pemakaian disk, dan thread yang berjalan dilampirkan, dengan rahasia dihapus. Semuanya tetap di host ini; tidak ada yang diunggah.',
-  'Connect to a host you own to report a problem; it keeps the log.': 'Sambungkan ke host milik Anda untuk melaporkan masalah; host itu menyimpan lognya.',
+  'Kept on this host with its diagnostics, in Settings › About › Diagnostics.':
+    'Disimpan di host ini beserta diagnostiknya, di Pengaturan › Tentang › Diagnostik.',
+  'Versions, logs, resources, disk use and running threads are attached, with secrets removed. It stays on this host; nothing is uploaded.':
+    'Versi, log, sumber daya, pemakaian disk, dan thread yang berjalan dilampirkan, dengan rahasia dihapus. Semuanya tetap di host ini; tidak ada yang diunggah.',
+  'Connect to a host you own to report a problem; it keeps the log.':
+    'Sambungkan ke host milik Anda untuk melaporkan masalah; host itu menyimpan lognya.',
   'Connect to a host you own to see its problem log.': 'Sambungkan ke host milik Anda untuk melihat log masalahnya.',
-  'Couldn’t read the problem log. This host may need an update.': 'Log masalah tidak bisa dibaca. Host ini mungkin perlu diperbarui.',
-  'Nothing reported yet. Report a problem whenever you work around Ramu; crashes are added by themselves.': 'Belum ada laporan. Laporkan masalah setiap kali Anda harus mengakali Ramu; crash ditambahkan dengan sendirinya.',
-  'Reported problems and caught crashes, kept on the host': 'Masalah yang dilaporkan dan crash yang tertangkap, disimpan di host',
+  'Couldn’t read the problem log. This host may need an update.':
+    'Log masalah tidak bisa dibaca. Host ini mungkin perlu diperbarui.',
+  'Nothing reported yet. Report a problem whenever you work around Ramu; crashes are added by themselves.':
+    'Belum ada laporan. Laporkan masalah setiap kali Anda harus mengakali Ramu; crash ditambahkan dengan sendirinya.',
+  'Reported problems and caught crashes, kept on the host':
+    'Masalah yang dilaporkan dan crash yang tertangkap, disimpan di host',
   'Loading problems…': 'Memuat masalah…',
   'Loading problem…': 'Memuat masalah…',
   'Fixed in (commit or link)': 'Diperbaiki di (commit atau tautan)',
   'Mark fixed': 'Tandai sudah diperbaiki',
-  'fixed': 'sudah diperbaiki',
+  fixed: 'sudah diperbaiki',
   'fixed in {0}': 'diperbaiki di {0}',
   'happened {0} times, last {1}': 'terjadi {0} kali, terakhir {1}',
   'Service log ({0} lines)': 'Log layanan ({0} baris)',
   'The window when it was reported': 'Jendela saat dilaporkan',
   'Open an issue': 'Buka issue',
-  'Opens an issue on GitHub with this version and system filled in. Copy diagnostics below to attach them.': 'Membuka issue di GitHub dengan versi dan sistem ini sudah terisi. Salin diagnostik di bawah untuk melampirkannya.',
+  'Opens an issue on GitHub with this version and system filled in. Copy diagnostics below to attach them.':
+    'Membuka issue di GitHub dengan versi dan sistem ini sudah terisi. Salin diagnostik di bawah untuk melampirkannya.',
   '{0} threads settled · {1} need you': '{0} thread selesai berjalan · {1} perlu tindakanmu',
   '{0} threads settled · 1 needs you': '{0} thread selesai berjalan · 1 perlu tindakanmu',
   'All {0} threads finished': 'Semua {0} thread selesai',
@@ -11133,8 +11352,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'All {1} settled · 1 needs you': 'Semua {1} selesai berjalan · 1 perlu tindakanmu',
   'All {1} settled': 'Semua {1} selesai berjalan',
   '{0} of {1} settled · {2} need you': '{0} dari {1} selesai berjalan · {2} perlu tindakanmu',
+  '{0} of {1} settled · one report when all are':
+    '{0} dari {1} selesai berjalan · satu laporan setelah semuanya selesai',
   '{0} of {1} settled · 1 needs you': '{0} dari {1} selesai berjalan · 1 perlu tindakanmu',
-  '{0} of {1} settled · one report when all are': '{0} dari {1} selesai berjalan · satu laporan setelah semuanya selesai',
   '{0} threads · one report when all settle': '{0} thread · satu laporan setelah semuanya selesai',
   'Connection lost': 'Koneksi terputus',
   'trying again by itself, every few minutes': 'mencoba lagi sendiri, setiap beberapa menit',
@@ -11159,11 +11379,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Could not load more: {0}': 'Tidak bisa memuat lagi: {0}',
   'Showing the first {0} pull requests of {1}': 'Menampilkan {0} pull request pertama dari {1}',
   'Showing only the first issues from {0}': 'Hanya menampilkan issue pertama dari {0}',
-  'Showing the {0} most recently updated open issues of {1}': 'Menampilkan {0} issue terbuka yang terakhir diperbarui dari {1}',
+  'Showing the {0} most recently updated open issues of {1}':
+    'Menampilkan {0} issue terbuka yang terakhir diperbarui dari {1}',
   'Archived by {0}': 'Diarsipkan oleh {0}',
   'Archived by you': 'Diarsipkan oleh kamu',
   'Archived by Ramu': 'Diarsipkan oleh Ramu',
-  'Unarchived': 'Batal diarsipkan',
+  Unarchived: 'Batal diarsipkan',
   'Deleted “{0}”': '“{0}” dihapus',
   'Include archived': 'Sertakan yang diarsipkan',
   'Open in Ramu': 'Buka di Ramu',
@@ -11176,9 +11397,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Got the element you picked': 'Menerima elemen yang Anda pilih',
   'Waiting for you to pick an element': 'Menunggu Anda memilih elemen',
   'Picked element, {0}': 'Elemen yang dipilih, {0}',
-  'Selector': 'Selector',
-  'Component': 'Komponen',
-  'Size': 'Ukuran',
+  Selector: 'Selector',
+  Component: 'Komponen',
+  Size: 'Ukuran',
   'Copy selector': 'Salin selector',
   'Pick element': 'Pilih elemen',
   'Stop picking': 'Berhenti memilih',
@@ -11186,9 +11407,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Added to the message box.': 'Ditambahkan ke kotak pesan.',
   "Open this thread's chat, then pick the element again.": 'Buka chat thread ini, lalu pilih elemennya lagi.',
   'The agent asks you to pick: {0}': 'Agen meminta Anda memilih: {0}',
-  'Point at an element to see its box, then click it. Esc cancels.': 'Arahkan ke elemen untuk melihat kotaknya, lalu klik. Esc untuk membatalkan.',
+  'Point at an element to see its box, then click it. Esc cancels.':
+    'Arahkan ke elemen untuk melihat kotaknya, lalu klik. Esc untuk membatalkan.',
   'Shows the page element sent with this message': 'Menampilkan elemen halaman yang dikirim bersama pesan ini',
-  'When a check fails on the default branch or my pull requests': 'Saat pemeriksaan gagal di branch default atau pull request saya',
+  'When a check fails on the default branch or my pull requests':
+    'Saat pemeriksaan gagal di branch default atau pull request saya',
   'When a check fails on the default branch': 'Saat pemeriksaan gagal di branch default',
   'When a check fails on {0} or my pull requests': 'Saat pemeriksaan gagal di {0} atau pull request saya',
   'When a check fails on {0}': 'Saat pemeriksaan gagal di {0}',
@@ -11196,37 +11419,47 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Watching CI on {0}.': 'Memantau CI di {0}.',
   'No branch to watch yet.': 'Belum ada branch untuk dipantau.',
   'The Git host refused to show its CI runs.': 'Host Git menolak menampilkan run CI-nya.',
-  'Ramu asks again in an hour or when you save the routine.': 'Ramu bertanya lagi dalam satu jam atau saat Anda menyimpan rutinitas ini.',
-  'The Git host asked Ramu to slow down; it looks less often for a while.': 'Host Git meminta Ramu memperlambat; Ramu memeriksa lebih jarang untuk sementara.',
+  'Ramu asks again in an hour or when you save the routine.':
+    'Ramu bertanya lagi dalam satu jam atau saat Anda menyimpan rutinitas ini.',
+  'The Git host asked Ramu to slow down; it looks less often for a while.':
+    'Host Git meminta Ramu memperlambat; Ramu memeriksa lebih jarang untuk sementara.',
   'The Git host did not answer; Ramu tries again later.': 'Host Git tidak menjawab; Ramu mencoba lagi nanti.',
   'Waiting while this computer is under heavy load.': 'Menunggu selagi komputer ini sedang berat bebannya.',
-  'This project has no repository on GitHub, GitLab, Bitbucket or Azure DevOps, so nothing can start this routine.': 'Proyek ini tidak punya repositori di GitHub, GitLab, Bitbucket, atau Azure DevOps, jadi tidak ada yang bisa memulai rutinitas ini.',
+  'This project has no repository on GitHub, GitLab, Bitbucket or Azure DevOps, so nothing can start this routine.':
+    'Proyek ini tidak punya repositori di GitHub, GitLab, Bitbucket, atau Azure DevOps, jadi tidak ada yang bisa memulai rutinitas ini.',
   'Fix failed checks': 'Perbaiki pemeriksaan yang gagal',
   'Looks at CI within a few minutes.': 'Memeriksa CI dalam beberapa menit.',
-  'Choose a project whose repository is on GitHub, GitLab, Bitbucket or Azure DevOps.': 'Pilih proyek yang repositorinya ada di GitHub, GitLab, Bitbucket, atau Azure DevOps.',
+  'Choose a project whose repository is on GitHub, GitLab, Bitbucket or Azure DevOps.':
+    'Pilih proyek yang repositorinya ada di GitHub, GitLab, Bitbucket, atau Azure DevOps.',
   'Branches to watch': 'Branch yang dipantau',
   'Couldn’t read this project’s repositories.': 'Tidak bisa membaca repositori proyek ini.',
   '{repo} · default branch ({branch}) on {host}': '{repo} · branch default ({branch}) di {host}',
-  'unknown': 'tidak diketahui',
+  unknown: 'tidak diketahui',
   'Stop watching {0}': 'Berhenti memantau {0}',
   'Also the branches of my open pull requests': 'Juga branch dari pull request saya yang terbuka',
   'Another branch, such as release': 'Branch lain, misalnya release',
   'Another branch to watch': 'Branch lain untuk dipantau',
   'Add branch': 'Tambah branch',
-  'Ramu reads CI every few minutes, less often while nothing changes. Runs that finished before you save never start a run, and a run no runner picked up is not a failure.': 'Ramu membaca CI setiap beberapa menit, lebih jarang selama tidak ada perubahan. Run yang selesai sebelum Anda menyimpan tidak pernah memulai rutinitas, dan run yang tidak diambil runner tidak dihitung gagal.',
+  'Ramu reads CI every few minutes, less often while nothing changes. Runs that finished before you save never start a run, and a run no runner picked up is not a failure.':
+    'Ramu membaca CI setiap beberapa menit, lebih jarang selama tidak ada perubahan. Run yang selesai sebelum Anda menyimpan tidak pernah memulai rutinitas, dan run yang tidak diambil runner tidak dihitung gagal.',
   'Connect to this computer to choose its branches.': 'Hubungkan ke komputer ini untuk memilih branch-nya.',
   'Switches which repository the branch below is added to': 'Mengganti repositori tempat branch di bawah ditambahkan',
   'Stack · {0} of {1}': 'Stack · {0} dari {1}',
   'Stack {0}/{1}': 'Stack {0}/{1}',
-  'Rebases each layer onto the one below and force-pushes it': 'Me-rebase setiap lapisan ke lapisan di bawahnya lalu melakukan force-push',
+  'Rebases each layer onto the one below and force-pushes it':
+    'Me-rebase setiap lapisan ke lapisan di bawahnya lalu melakukan force-push',
   'Rebase stack': 'Rebase stack',
-  'Merges the layers bottom-up, each once its checks pass': 'Menggabungkan lapisan dari bawah ke atas, masing-masing setelah pemeriksaannya lulus',
+  'Merges the layers bottom-up, each once its checks pass':
+    'Menggabungkan lapisan dari bawah ke atas, masing-masing setelah pemeriksaannya lulus',
   'Merge stack': 'Merge stack',
   'Needs rebase': 'Perlu rebase',
-  'The bottom layer targets {0}, which has no open pull request.': 'Lapisan terbawah menargetkan {0}, yang tidak punya pull request terbuka.',
-  '{0} pull requests build on the top layer; open one to see its line.': '{0} pull request dibangun di atas lapisan teratas; buka salah satunya untuk melihat alurnya.',
+  'The bottom layer targets {0}, which has no open pull request.':
+    'Lapisan terbawah menargetkan {0}, yang tidak punya pull request terbuka.',
+  '{0} pull requests build on the top layer; open one to see its line.':
+    '{0} pull request dibangun di atas lapisan teratas; buka salah satunya untuk melihat alurnya.',
   'Merge {0} pull requests?': 'Merge {0} pull request?',
-  'Each layer merges in turn, bottom first. After a merge the next layer is retargeted to {0} and waits for its checks, then merges. It stops at the first one that fails.': 'Setiap lapisan di-merge bergiliran, mulai dari bawah. Setelah merge, lapisan berikutnya ditargetkan ulang ke {0} dan menunggu pemeriksaannya, lalu di-merge. Proses berhenti pada lapisan pertama yang gagal.',
+  'Each layer merges in turn, bottom first. After a merge the next layer is retargeted to {0} and waits for its checks, then merges. It stops at the first one that fails.':
+    'Setiap lapisan di-merge bergiliran, mulai dari bawah. Setelah merge, lapisan berikutnya ditargetkan ulang ke {0} dan menunggu pemeriksaannya, lalu di-merge. Proses berhenti pada lapisan pertama yang gagal.',
   'Merged {0} pull requests of the stack.': '{0} pull request dari stack sudah di-merge.',
   'Every layer is already on the one below.': 'Setiap lapisan sudah berada di atas lapisan di bawahnya.',
   'Rebased and pushed {0} layers of the stack.': '{0} lapisan stack sudah di-rebase dan di-push.',
@@ -11239,12 +11472,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   '#{0} conflicts with {1}. Rebase the stack first.': '#{0} berkonflik dengan {1}. Rebase stack terlebih dahulu.',
   '#{0} can’t be merged yet: {1}': '#{0} belum bisa di-merge: {1}',
   '#{0} conflicts with the layer below in {1} files.': '#{0} berkonflik dengan lapisan di bawahnya di {1} file.',
-  '#{0} conflicts with the layer below in {1} files. A new thread resolves them; then rebase the stack again.': '#{0} berkonflik dengan lapisan di bawahnya di {1} file. Thread baru menyelesaikannya; lalu rebase stack lagi.',
+  '#{0} conflicts with the layer below in {1} files. A new thread resolves them; then rebase the stack again.':
+    '#{0} berkonflik dengan lapisan di bawahnya di {1} file. Thread baru menyelesaikannya; lalu rebase stack lagi.',
   'The stack rebase stopped: {0}': 'Rebase stack berhenti: {0}',
   'The stack merge stopped: {0}': 'Merge stack berhenti: {0}',
   'Waiting for checks…': 'Menunggu pemeriksaan…',
   'In the merge queue…': 'Dalam antrean merge…',
-  'Rebased': 'Sudah di-rebase',
+  Rebased: 'Sudah di-rebase',
   'Stopped here': 'Berhenti di sini',
   'Read pull request stack': 'Membaca stack pull request',
   'Reading pull request stack': 'Membaca stack pull request',
@@ -11266,25 +11500,29 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{project} has no remote to clone it from, so it can’t run on {host}. Push it to a Git server first.':
     '{project} tidak punya remote untuk di-clone, jadi tidak bisa berjalan di {host}. Push dulu ke server Git.',
   '{count} comments': '{count} komentar',
-  'Shows the comments and lets you remove them from this message': 'Menampilkan komentar dan memungkinkan Anda menghapusnya dari pesan ini',
+  'Shows the comments and lets you remove them from this message':
+    'Menampilkan komentar dan memungkinkan Anda menghapusnya dari pesan ini',
   'Comments on the changes': 'Komentar pada perubahan',
-  'The agent reads these with your next message, with the lines they point at.': 'Agen membaca komentar ini bersama pesan Anda berikutnya, beserta baris yang dirujuknya.',
-  'Review comments need the host. Reconnect it to send them.': 'Komentar review memerlukan host. Sambungkan lagi untuk mengirimnya.',
+  'The agent reads these with your next message, with the lines they point at.':
+    'Agen membaca komentar ini bersama pesan Anda berikutnya, beserta baris yang dirujuknya.',
+  'Review comments need the host. Reconnect it to send them.':
+    'Komentar review memerlukan host. Sambungkan lagi untuk mengirimnya.',
   'A folder on this host, reloaded when it changes.': 'Folder di host ini, dimuat ulang saat berubah.',
   'Added by plugins you installed in Browse.': 'Ditambahkan oleh plugin yang Anda pasang di Jelajahi.',
   'Asked to install a plugin': 'Meminta memasang plugin',
   'Asking to install a plugin': 'Meminta memasang plugin',
   'Catalog skills and plugins': 'Skill dan plugin katalog',
-  'Catalogue': 'Katalog',
-  'Changelog': 'Catatan perubahan',
+  Catalogue: 'Katalog',
+  Changelog: 'Catatan perubahan',
   'Command-line tool': 'Alat baris perintah',
   'Command-line tools': 'Alat baris perintah',
   'Commands it runs without asking': 'Perintah yang dijalankan tanpa bertanya',
-  'Community': 'Komunitas',
+  Community: 'Komunitas',
   'Daily Jira worklog from my pull request activity': 'Worklog Jira harian dari aktivitas pull request saya',
   'Deploy and hosting': 'Deploy dan hosting',
-  'Development': 'Pengembangan',
-  'Each weekday evening, drafts Jira worklogs from the pull requests you authored, reviewed or approved that day, and logs them once you confirm.': 'Setiap sore hari kerja, menyusun draf worklog Jira dari pull request yang Anda buat, tinjau, atau setujui hari itu, lalu mencatatnya setelah Anda konfirmasi.',
+  Development: 'Pengembangan',
+  'Each weekday evening, drafts Jira worklogs from the pull requests you authored, reviewed or approved that day, and logs them once you confirm.':
+    'Setiap sore hari kerja, menyusun draf worklog Jira dari pull request yang Anda buat, tinjau, atau setujui hari itu, lalu mencatatnya setelah Anda konfirmasi.',
   'Every category': 'Semua kategori',
   'From plugin {name}': 'Dari plugin {name}',
   'From plugins': 'Dari plugin',
@@ -11293,32 +11531,41 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Installed plugins': 'Plugin terpasang',
   'Issues and projects': 'Issue dan proyek',
   'It adds nothing Ramu runs.': 'Plugin ini tidak menambahkan apa pun yang dijalankan Ramu.',
-  'It asks for more than before; review what changes.': 'Plugin ini meminta lebih banyak dari sebelumnya; tinjau apa yang berubah.',
-  'Its connectors, skills, MCP servers and routine templates are removed, with the keys it saved.': 'Konektor, skill, server MCP, dan template rutinnya dihapus, beserta kunci yang disimpannya.',
-  'Its tools still ask before they run, as any connector or server does, until you let them.': 'Alatnya tetap bertanya sebelum berjalan, seperti konektor atau server lain, sampai Anda mengizinkannya.',
-  'Listed but not reviewed. Read what it adds before you install it.': 'Terdaftar tetapi belum ditinjau. Baca apa yang ditambahkannya sebelum Anda memasangnya.',
+  'It asks for more than before; review what changes.':
+    'Plugin ini meminta lebih banyak dari sebelumnya; tinjau apa yang berubah.',
+  'Its connectors, skills, MCP servers and routine templates are removed, with the keys it saved.':
+    'Konektor, skill, server MCP, dan template rutinnya dihapus, beserta kunci yang disimpannya.',
+  'Its tools still ask before they run, as any connector or server does, until you let them.':
+    'Alatnya tetap bertanya sebelum berjalan, seperti konektor atau server lain, sampai Anda mengizinkannya.',
+  'Listed but not reviewed. Read what it adds before you install it.':
+    'Terdaftar tetapi belum ditinjau. Baca apa yang ditambahkannya sebelum Anda memasangnya.',
   'Loading the catalogue…': 'Memuat katalog…',
   'MCP servers it starts or calls': 'Server MCP yang dijalankan atau dipanggil',
   'Made by Akalstack and signed with its key.': 'Dibuat oleh Akalstack dan ditandatangani dengan kuncinya.',
-  'Monitoring': 'Pemantauan',
+  Monitoring: 'Pemantauan',
   'Network domains': 'Domain jaringan',
-  'Nobody has reviewed {name}. Its author signed it, but Ramu has not checked what it does. Install it only if you trust {author}.': 'Belum ada yang meninjau {name}. Pembuatnya sudah menandatanganinya, tetapi Ramu belum memeriksa apa yang dilakukannya. Pasang hanya jika Anda memercayai {author}.',
+  'Nobody has reviewed {name}. Its author signed it, but Ramu has not checked what it does. Install it only if you trust {author}.':
+    'Belum ada yang meninjau {name}. Pembuatnya sudah menandatanganinya, tetapi Ramu belum memeriksa apa yang dilakukannya. Pasang hanya jika Anda memercayai {author}.',
   'Nothing in this category yet.': 'Belum ada apa pun di kategori ini.',
   'Nothing it may do changes.': 'Tidak ada izin yang berubah.',
-  'Off hides everything it adds from every thread.': 'Jika mati, semua yang ditambahkannya disembunyikan dari setiap thread.',
-  'Only updates that ask for nothing new. Others still wait for you.': 'Hanya pembaruan yang tidak meminta izin baru. Yang lain tetap menunggu Anda.',
+  'Off hides everything it adds from every thread.':
+    'Jika mati, semua yang ditambahkannya disembunyikan dari setiap thread.',
+  'Only updates that ask for nothing new. Others still wait for you.':
+    'Hanya pembaruan yang tidak meminta izin baru. Yang lain tetap menunggu Anda.',
   'Paid services and fallbacks': 'Layanan berbayar dan cadangan',
   'Platform CLI': 'CLI platform',
-  'Plugin': 'Plugin',
-  'Plugins': 'Plugin',
-  'Plugins, connectors, MCP servers and skills in one place. Install once and choose where each applies.': 'Plugin, konektor, server MCP, dan skill di satu tempat. Pasang sekali dan pilih di mana masing-masing berlaku.',
-  'Productivity': 'Produktivitas',
+  Plugin: 'Plugin',
+  Plugins: 'Plugin',
+  'Plugins, connectors, MCP servers and skills in one place. Install once and choose where each applies.':
+    'Plugin, konektor, server MCP, dan skill di satu tempat. Pasang sekali dan pilih di mana masing-masing berlaku.',
+  Productivity: 'Produktivitas',
   'Ramu does not run these parts: {0}.': 'Ramu tidak menjalankan bagian ini: {0}.',
   'Ramu official': 'Resmi Ramu',
   'Ran a platform command': 'Menjalankan perintah platform',
   'Read pull request activity': 'Membaca aktivitas pull request',
   'Reading pull request activity': 'Membaca aktivitas pull request',
-  'Review its permissions in Customize → Browse on the desktop.': 'Tinjau izinnya di Kustomisasi → Jelajahi di desktop.',
+  'Review its permissions in Customize → Browse on the desktop.':
+    'Tinjau izinnya di Kustomisasi → Jelajahi di desktop.',
   'Review plugin': 'Tinjau plugin',
   'Review what changes, then update.': 'Tinjau apa yang berubah, lalu perbarui.',
   'Routine template': 'Template rutin',
@@ -11328,13 +11575,15 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Searched plugins': 'Mencari plugin',
   'Searching plugins': 'Mencari plugin',
   'Secrets it stores': 'Rahasia yang disimpannya',
-  'Signed by its author and reviewed before it was listed.': 'Ditandatangani pembuatnya dan ditinjau sebelum didaftarkan.',
-  'Spends money: plugin CLIs that may bill an account, and paid overage.': 'Mengeluarkan uang: CLI plugin yang bisa menagih akun, dan kelebihan pemakaian berbayar.',
+  'Signed by its author and reviewed before it was listed.':
+    'Ditandatangani pembuatnya dan ditinjau sebelum didaftarkan.',
+  'Spends money: plugin CLIs that may bill an account, and paid overage.':
+    'Mengeluarkan uang: CLI plugin yang bisa menagih akun, dan kelebihan pemakaian berbayar.',
   'Suggested for your projects': 'Disarankan untuk proyek Anda',
-  'Templates': 'Template',
+  Templates: 'Template',
   'This project has {0}.': 'Proyek ini punya {0}.',
   'This update lets it do more': 'Pembaruan ini mengizinkannya melakukan lebih banyak',
-  'Uninstall': 'Copot',
+  Uninstall: 'Copot',
   'Uninstall {name}?': 'Copot {name}?',
   'Update by itself': 'Perbarui sendiri',
   'Use in projects': 'Gunakan di proyek',
@@ -11354,25 +11603,31 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} threads failed': '{0} thread gagal',
   'Models Ramu may pick': 'Model yang boleh dipilih Ramu',
   '{0} of {1} models Ramu may pick': '{0} dari {1} model boleh dipilih Ramu',
-  'Ramu picks only from these when an agent starts a thread without naming a model.': 'Ramu hanya memilih dari model ini saat agen memulai thread tanpa menyebut model.',
-  'When an agent starts a thread without naming a model, Ramu sizes one to the task from the checked models only. Models you turn off in Providers never appear here. A model an agent or you name is still used.': 'Saat agen memulai thread tanpa menyebut model, Ramu memilih model sesuai ukuran tugas hanya dari model yang dicentang. Model yang kamu matikan di Penyedia tidak pernah muncul di sini. Model yang disebut agen atau kamu tetap dipakai.',
-  'Ramu picks only from these when an agent starts a thread without naming a model. Models you turn off in Providers never appear here. A model an agent or you name is still used.': 'Ramu hanya memilih dari model ini saat agen memulai thread tanpa menyebut model. Model yang kamu matikan di Penyedia tidak pernah muncul di sini. Model yang disebut agen atau kamu tetap dipakai.',
+  'Ramu picks only from these when an agent starts a thread without naming a model.':
+    'Ramu hanya memilih dari model ini saat agen memulai thread tanpa menyebut model.',
+  'When an agent starts a thread without naming a model, Ramu sizes one to the task from the checked models only. Models you turn off in Providers never appear here. A model an agent or you name is still used.':
+    'Saat agen memulai thread tanpa menyebut model, Ramu memilih model sesuai ukuran tugas hanya dari model yang dicentang. Model yang kamu matikan di Penyedia tidak pernah muncul di sini. Model yang disebut agen atau kamu tetap dipakai.',
+  'Ramu picks only from these when an agent starts a thread without naming a model. Models you turn off in Providers never appear here. A model an agent or you name is still used.':
+    'Ramu hanya memilih dari model ini saat agen memulai thread tanpa menyebut model. Model yang kamu matikan di Penyedia tidak pernah muncul di sini. Model yang disebut agen atau kamu tetap dipakai.',
   'Only cheaper models': 'Hanya model yang lebih murah',
   'Hide models': 'Sembunyikan model',
   'Strongest · costs the most': 'Terkuat · paling mahal',
   'Mid-tier · moderate cost': 'Menengah · biaya sedang',
   'Small · cheapest': 'Kecil · paling murah',
   'from Models Ramu may pick': 'dari Model yang boleh dipilih Ramu',
-  'nothing in Models Ramu may pick fits, so it stays on this thread’s model': 'tidak ada yang cocok di Model yang boleh dipilih Ramu, jadi tetap memakai model thread ini',
-  'The models Ramu may not pick by itself for threads agents start, as "provider:model" entries; every other model listed in Providers stays allowed, including new ones. A model an agent or the person names is still used. Send the whole new list.': 'Model yang tidak boleh dipilih Ramu sendiri untuk thread yang dimulai agen, sebagai entri "provider:model"; model lain yang tercantum di Penyedia tetap diizinkan, termasuk model baru. Model yang disebut agen atau orangnya tetap dipakai. Kirim seluruh daftar baru.',
+  'nothing in Models Ramu may pick fits, so it stays on this thread’s model':
+    'tidak ada yang cocok di Model yang boleh dipilih Ramu, jadi tetap memakai model thread ini',
+  'The models Ramu may not pick by itself for threads agents start, as "provider:model" entries; every other model listed in Providers stays allowed, including new ones. A model an agent or the person names is still used. Send the whole new list.':
+    'Model yang tidak boleh dipilih Ramu sendiri untuk thread yang dimulai agen, sebagai entri "provider:model"; model lain yang tercantum di Penyedia tetap diizinkan, termasuk model baru. Model yang disebut agen atau orangnya tetap dipakai. Kirim seluruh daftar baru.',
   '{0} est. · {1} tokens': '{0} (perkiraan) · {1} token',
   '{0} · {1} tokens': '{0} · {1} token',
   'No published price for some of its models': 'Beberapa modelnya tidak punya harga resmi',
   'Estimated at API prices from this thread’s tokens': 'Diperkirakan dengan harga API dari token thread ini',
   'This thread used {0}. {1}': 'Thread ini memakai {0}. {1}',
-  'Cost': 'Biaya',
+  Cost: 'Biaya',
   'Automatic (from region): {0}': 'Otomatis (dari wilayah): {0}',
-  'Costs show in this currency where a host has today’s rate, else in US dollars. Saved on this device only.': 'Biaya ditampilkan dalam mata uang ini jika host punya kurs hari ini, selain itu dalam dolar AS. Disimpan di perangkat ini saja.',
+  'Costs show in this currency where a host has today’s rate, else in US dollars. Saved on this device only.':
+    'Biaya ditampilkan dalam mata uang ini jika host punya kurs hari ini, selain itu dalam dolar AS. Disimpan di perangkat ini saja.',
   'Trying again': 'Mencoba lagi',
   'Waiting for the message above': 'Menunggu pesan di atas',
   'The host did not confirm it yet. Ramu sends it again by itself, and the host never takes it twice.':
@@ -11394,20 +11649,26 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} heavy commands waiting for room: {1}': '{0} perintah berat menunggu tempat: {1}',
   '{0} in line': 'urutan ke-{0}',
   'File contents no longer kept': 'Isi file tidak lagi disimpan',
-  'Ramu keeps the files of recent runs in open threads. This run’s files, line counts and comments are still here, but its diffs can’t be shown or undone.': 'Ramu menyimpan file dari run terbaru di thread yang masih terbuka. File, jumlah baris, dan komentar run ini masih ada, tetapi diff-nya tidak dapat ditampilkan atau dibatalkan.',
+  'Ramu keeps the files of recent runs in open threads. This run’s files, line counts and comments are still here, but its diffs can’t be shown or undone.':
+    'Ramu menyimpan file dari run terbaru di thread yang masih terbuka. File, jumlah baris, dan komentar run ini masih ada, tetapi diff-nya tidak dapat ditampilkan atau dibatalkan.',
   'Open {0} commit {1}': 'Buka commit {1} di {0}',
   'Open commit {0}': 'Buka commit {0}',
-  'The commit this run ended on is no longer in the repository.': 'Commit tempat run ini berakhir sudah tidak ada di repositori.',
+  'The commit this run ended on is no longer in the repository.':
+    'Commit tempat run ini berakhir sudah tidak ada di repositori.',
   'Last known values, from {0}': 'Nilai terakhir yang diketahui, dari {0}',
   'Will apply when {0} connects': 'Akan diterapkan saat {0} terhubung',
-  '{1} was changed on {0} while it was offline; your change replaced it.': '{1} diubah di {0} saat offline; perubahan Anda menggantikannya.',
-  '{1} settings were changed on {0} while it was offline; your changes replaced them.': '{1} pengaturan diubah di {0} saat offline; perubahan Anda menggantikannya.',
+  '{1} was changed on {0} while it was offline; your change replaced it.':
+    '{1} diubah di {0} saat offline; perubahan Anda menggantikannya.',
+  '{1} settings were changed on {0} while it was offline; your changes replaced them.':
+    '{1} pengaturan diubah di {0} saat offline; perubahan Anda menggantikannya.',
   'Chats & threads': 'Obrolan & thread',
   'Continue in new chat': 'Lanjutkan di obrolan baru',
   'Continue in a new chat?': 'Lanjutkan di obrolan baru?',
   'Continue in a new chat': 'Lanjutkan di obrolan baru',
-  'Start a new chat with a summary of this one, so you can carry on with a fresh conversation.': 'Mulai obrolan baru dengan ringkasan obrolan ini, supaya kamu bisa lanjut dengan percakapan yang segar.',
-  'Continue in a new chat. The aside stays here, and nothing is sent until you send it.': 'Lanjutkan di obrolan baru. Pertanyaan sampingan tetap di sini, dan tidak ada yang dikirim sampai kamu mengirimnya.',
+  'Start a new chat with a summary of this one, so you can carry on with a fresh conversation.':
+    'Mulai obrolan baru dengan ringkasan obrolan ini, supaya kamu bisa lanjut dengan percakapan yang segar.',
+  'Continue in a new chat. The aside stays here, and nothing is sent until you send it.':
+    'Lanjutkan di obrolan baru. Pertanyaan sampingan tetap di sini, dan tidak ada yang dikirim sampai kamu mengirimnya.',
   'Agents, {0} in this chat': 'Agent, {0} di obrolan ini',
   'Side questions about this chat': 'Pertanyaan sampingan soal obrolan ini',
   'All agents in this chat': 'Semua agent di obrolan ini',
@@ -11415,32 +11676,41 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This chat is archived.': 'Obrolan ini diarsipkan.',
   'Quote in new chat': 'Kutip di obrolan baru',
   'Start a new chat with this quoted': 'Mulai obrolan baru dengan kutipan ini',
-  'Ask a side question without interrupting the chat ({0})': 'Ajukan pertanyaan sampingan tanpa mengganggu obrolan ({0})',
+  'Ask a side question without interrupting the chat ({0})':
+    'Ajukan pertanyaan sampingan tanpa mengganggu obrolan ({0})',
   'Ask a side question without interrupting the chat': 'Ajukan pertanyaan sampingan tanpa mengganggu obrolan',
   'Same as /aside: ask without interrupting the chat': 'Sama seperti /aside: bertanya tanpa mengganggu obrolan',
-  'Ask without interrupting the chat. Replies stay in this aside.': 'Bertanya tanpa mengganggu obrolan. Balasan tetap di pertanyaan sampingan ini.',
-  'Adds this question and answer to your message in the chat. Nothing is sent.': 'Menambahkan pertanyaan dan jawaban ini ke pesanmu di obrolan. Tidak ada yang dikirim.',
+  'Ask without interrupting the chat. Replies stay in this aside.':
+    'Bertanya tanpa mengganggu obrolan. Balasan tetap di pertanyaan sampingan ini.',
+  'Adds this question and answer to your message in the chat. Nothing is sent.':
+    'Menambahkan pertanyaan dan jawaban ini ke pesanmu di obrolan. Tidak ada yang dikirim.',
   'From the chat': 'Dari obrolan',
   'Start a new chat': 'Mulai obrolan baru',
-  'Start this chat over; the earlier conversation is kept under Archived': 'Mulai ulang obrolan ini; percakapan sebelumnya disimpan di Arsip',
+  'Start this chat over; the earlier conversation is kept under Archived':
+    'Mulai ulang obrolan ini; percakapan sebelumnya disimpan di Arsip',
   'Link this chat': 'Tautkan obrolan ini',
   'Chat actions': 'Tindakan obrolan',
   'Chat title': 'Judul obrolan',
   'Naming chat': 'Menamai obrolan',
   'Open chat': 'Buka obrolan',
   'Connect to this host to rename the chat.': 'Hubungkan ke host ini untuk mengganti nama obrolan.',
-  'Closes the tab. The chat stays and nothing is deleted.': 'Menutup tab. Obrolan tetap ada dan tidak ada yang dihapus.',
-  'Select several chats to act on at once. Cmd/Ctrl-click or Shift-click also works.': 'Pilih beberapa obrolan untuk ditindaklanjuti sekaligus. Cmd/Ctrl-klik atau Shift-klik juga bisa.',
+  'Closes the tab. The chat stays and nothing is deleted.':
+    'Menutup tab. Obrolan tetap ada dan tidak ada yang dihapus.',
+  'Select several chats to act on at once. Cmd/Ctrl-click or Shift-click also works.':
+    'Pilih beberapa obrolan untuk ditindaklanjuti sekaligus. Cmd/Ctrl-klik atau Shift-klik juga bisa.',
   'Delete chat': 'Hapus obrolan',
   'Delete chat?': 'Hapus obrolan?',
   'Delete chat and forget records': 'Hapus obrolan dan catatan perintah',
   'Stop commands and delete chat': 'Hentikan perintah dan hapus obrolan',
   'Stop known commands and delete chat': 'Hentikan perintah yang diketahui dan hapus obrolan',
-  'This removes the chat and its agent transcripts. Its running agents are stopped.': 'Ini menghapus obrolan dan transkrip agent-nya. Agent yang sedang berjalan dihentikan.',
+  'This removes the chat and its agent transcripts. Its running agents are stopped.':
+    'Ini menghapus obrolan dan transkrip agent-nya. Agent yang sedang berjalan dihentikan.',
   'This removes the chat from the host.': 'Ini menghapus obrolan dari host.',
   'Reconnect to this host before deleting the chat.': 'Hubungkan ulang ke host ini sebelum menghapus obrolan.',
-  'Background commands must stop before the chat is deleted. If one keeps running, the chat stays so you can inspect or force stop it.': 'Perintah latar belakang harus berhenti sebelum obrolan dihapus. Jika ada yang terus berjalan, obrolan tetap ada supaya kamu bisa memeriksa atau memaksanya berhenti.',
-  'Shared files, terminals, and other chats and threads stay open.': 'File bersama, terminal, serta obrolan dan thread lain tetap terbuka.',
+  'Background commands must stop before the chat is deleted. If one keeps running, the chat stays so you can inspect or force stop it.':
+    'Perintah latar belakang harus berhenti sebelum obrolan dihapus. Jika ada yang terus berjalan, obrolan tetap ada supaya kamu bisa memeriksa atau memaksanya berhenti.',
+  'Shared files, terminals, and other chats and threads stay open.':
+    'File bersama, terminal, serta obrolan dan thread lain tetap terbuka.',
   'Could not update chat': 'Tidak bisa memperbarui obrolan',
   'Search chats and threads': 'Cari obrolan dan thread',
   'Search chats, threads and messages…': 'Cari obrolan, thread, dan pesan…',
@@ -11463,7 +11733,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No template matches.': 'Tidak ada template yang cocok.',
   'Template applied': 'Template diterapkan',
   'Replace what you wrote?': 'Ganti tulisan kamu?',
-  '{0} fills the task with its own text. You can undo it afterwards.': '{0} mengisi tugas dengan teksnya sendiri. Kamu bisa membatalkannya setelahnya.',
+  '{0} fills the task with its own text. You can undo it afterwards.':
+    '{0} mengisi tugas dengan teksnya sendiri. Kamu bisa membatalkannya setelahnya.',
   'On a schedule': 'Sesuai jadwal',
   'When something happens': 'Saat sesuatu terjadi',
   Event: 'Peristiwa',
@@ -11472,7 +11743,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'New issue opened': 'Issue baru dibuka',
   'New pull request opened': 'Pull request baru dibuka',
   'Create routine': 'Buat rutinitas',
-  'Write what the agent should do, or add a message under More options.': 'Tulis apa yang harus dikerjakan agen, atau tambahkan pesan di Opsi lainnya.',
+  'Write what the agent should do, or add a message under More options.':
+    'Tulis apa yang harus dikerjakan agen, atau tambahkan pesan di Opsi lainnya.',
   'Every step needs its text.': 'Setiap langkah perlu teks.',
   'Production database…': 'Database production…',
   'Rerun checks and reviews': 'Jalankan ulang check dan review',
@@ -11485,30 +11757,18 @@ export const indonesian: Readonly<Record<string, string>> = {
   Reviewing: 'Meninjau',
   'Review sent': 'Review terkirim',
   'Updated since your review': 'Diperbarui sejak tinjauanmu',
-  'Archive done threads after':
-    'Arsipkan thread selesai setelah',
-  'Clean up now':
-    'Bersihkan sekarang',
-  'Remove finished worktrees after':
-    'Hapus worktree selesai setelah',
-  'Clear build caches after':
-    'Hapus cache build setelah',
-  'Delete merged branches':
-    'Hapus branch yang sudah digabung',
-  'Delete old screenshots and recordings after':
-    'Hapus tangkapan layar dan rekaman lama setelah',
-  'Delete old app files after':
-    'Hapus file aplikasi lama setelah',
-  'Empty Ramu’s trash after':
-    'Kosongkan sampah Ramu setelah',
-  '1 hour':
-    '1 jam',
-  'Old recordings':
-    'Rekaman lama',
-  'Old screenshots and pictures':
-    'Tangkapan layar dan gambar lama',
-  'Review…':
-    'Tinjau…',
+  'Archive done threads after': 'Arsipkan thread selesai setelah',
+  'Clean up now': 'Bersihkan sekarang',
+  'Remove finished worktrees after': 'Hapus worktree selesai setelah',
+  'Clear build caches after': 'Hapus cache build setelah',
+  'Delete merged branches': 'Hapus branch yang sudah digabung',
+  'Delete old screenshots and recordings after': 'Hapus tangkapan layar dan rekaman lama setelah',
+  'Delete old app files after': 'Hapus file aplikasi lama setelah',
+  'Empty Ramu’s trash after': 'Kosongkan sampah Ramu setelah',
+  '1 hour': '1 jam',
+  'Old recordings': 'Rekaman lama',
+  'Old screenshots and pictures': 'Tangkapan layar dan gambar lama',
+  'Review…': 'Tinjau…',
   'Shows what can be removed and the space freed, then asks first.':
     'Menampilkan yang bisa dihapus dan ruang yang bebas, lalu bertanya dulu.',
   'Moves done threads you haven’t opened to Archived. Nothing is deleted.':
@@ -11523,18 +11783,14 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Menghapus node_modules dan folder build; build berikutnya membuatnya lagi.',
   'Deletes Ramu’s local branches already merged into the default branch.':
     'Menghapus branch lokal Ramu yang sudah digabung ke branch default.',
-  'Deletes older chat messages. Can’t be undone.':
-    'Menghapus pesan obrolan lama. Permanen.',
+  'Deletes older chat messages. Can’t be undone.': 'Menghapus pesan obrolan lama. Permanen.',
   'Deletes media in done and archived threads. Can’t be undone.':
     'Menghapus media di thread selesai dan arsip. Permanen.',
-  'Deletes old updates, runtimes and logs. Can’t be undone.':
-    'Menghapus pembaruan, runtime, dan log lama. Permanen.',
-  'Removes files in Ramu’s trash for good. Can’t be undone.':
-    'Menghapus file di sampah Ramu secara permanen.',
+  'Deletes old updates, runtimes and logs. Can’t be undone.': 'Menghapus pembaruan, runtime, dan log lama. Permanen.',
+  'Removes files in Ramu’s trash for good. Can’t be undone.': 'Menghapus file di sampah Ramu secara permanen.',
   'Archives never-used project notes; you can restore them.':
     'Mengarsipkan catatan proyek yang tak pernah dipakai; bisa dipulihkan.',
-  'Archives unused skills Ramu created.':
-    'Mengarsipkan skill buatan Ramu yang tidak dipakai.',
+  'Archives unused skills Ramu created.': 'Mengarsipkan skill buatan Ramu yang tidak dipakai.',
   'Shows what is safe to remove and the space freed, then asks first.':
     'Menampilkan yang aman dihapus dan ruang yang bebas, lalu bertanya dulu.',
   'Read script, then apply': 'Baca skrip, lalu terapkan',
@@ -11543,6 +11799,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Scripts its skills bring': 'Skrip bawaan skill-nya',
   'Use in {name}': 'Pakai di {name}',
   'Sign in for its tools': 'Masuk untuk memakai tool-nya',
+  'All files': 'Semua file',
+  'Back to file': 'Kembali ke file',
+  'Close review': 'Tutup review',
+  'Review files': 'Review file',
+  'Continue review': 'Lanjutkan review',
+  'Top level': 'Folder utama',
+  '{0} viewed': '{0} sudah dilihat',
+  'Mark viewed': 'Tandai dilihat',
+  'Mark as viewed and go to the next file': 'Tandai sudah dilihat dan lanjut ke file berikutnya',
+  'Mark file as viewed': 'Tandai file sudah dilihat',
   'Fix checks until green': 'Perbaiki pemeriksaan sampai lolos',
   'Pull request watch': 'Pantauan pull request',
   'When checks fail on a pull request a thread watches, the thread fixes them and pushes to its branch until they pass. It stops after 2 fixes of the same check or 5 in all, and says so.': 'Saat pemeriksaan gagal pada pull request yang dipantau sebuah thread, thread itu memperbaikinya dan push ke branch-nya sampai lolos. Berhenti setelah 2 perbaikan untuk pemeriksaan yang sama atau 5 seluruhnya, dan memberi tahu Anda.',

@@ -14,8 +14,7 @@ import { PullRequestTimeline } from '../../../components/PullRequestTimeline'
 import { PullRequestFilesList } from '../../../components/PullRequestFilesList'
 import { ReviewGuideCard } from '../../../components/ReviewGuideCard'
 import { PullRequestMarkdown } from '../../../components/PullRequestMarkdown'
-import { Alert, Platform, RefreshControl, useWindowDimensions, View, type ScrollViewInstance } from 'react-native'
-import { boundedRevealOffset, type ScrollMetrics } from '../../../runtime/revealOffset'
+import { Alert, RefreshControl, View } from 'react-native'
 import { diffAnchorFile, forgeRepoOf, parseForgeLink, sameForgeRepo } from '@ramu/shared/forgeLinks'
 import { ReferenceContext, type ReferenceActions } from '../../../components/Markdown'
 import { useLocalSearchParams, useRouter } from 'expo-router'
@@ -82,6 +81,8 @@ import {
 import { OUTSIDE_REVIEW_NOTE, READINESS_ACTION, readinessStep } from '@ramu/shared/pullRequestReadiness'
 import { font, radius, space, useTheme } from '../../../theme'
 import { useChat, useStore, useLatestStore } from '../../../runtime/store'
+import { useViewedFiles } from '../../../runtime/viewedFiles'
+import { viewedKey } from '@ramu/shared/review/viewed'
 import { canWriteHost } from '../../../runtime/viewerAccess'
 import { openPullRequestThread } from '../../../runtime/pullRequestThread'
 import { revertOutcomeText } from '@ramu/shared/pullRequestRevert'
@@ -132,7 +133,7 @@ import {
   PULL_REQUEST_WORK_DIVIDER,
 } from '../../../components/PullRequestOverview'
 import { readReviewDraft, reviewDraftKey, writeReviewDraft } from '../../../runtime/pullRequestReviewDraft'
-import { FinishReviewSheet, LineCommentSheet, type PendingComment } from '../../../components/PullRequestReview'
+import { FinishReviewSheet, LineCommentComposer, type PendingComment } from '../../../components/PullRequestReview'
 import { ReviewDrafts } from '../../../components/ReviewDrafts'
 import { CommentField, PullRequestComments, ReactionRow } from '../../../components/PullRequestComments'
 import { PullRequestPeopleCard } from '../../../components/PullRequestPickers'
@@ -198,7 +199,6 @@ const rawId = (id: string) => id.slice(id.indexOf(':') + 1)
 export default function PullRequestScreen() {
   const say = useSay()
   const insets = useSafeAreaInsets()
-  const { height: windowHeight } = useWindowDimensions()
   const router = useRouter()
   const latestStore = useLatestStore()
   const { c } = useTheme()
@@ -282,15 +282,6 @@ export default function PullRequestScreen() {
   useEffect(() => {
     if (tab !== 'files') setFocusFile(null)
   }, [tab])
-  const scroll = useRef<ScrollViewInstance>(null)
-  const initialInsetTop = Platform.OS === 'ios' ? insets.top + 44 : 0
-  const scrollMetrics = useRef<ScrollMetrics>({
-    offset: -initialInsetTop,
-    viewport: 0,
-    content: 0,
-    insetTop: initialInsetTop,
-    insetBottom: 0,
-  })
   const [timeline, setTimeline] = useState<PullRequestTimelineEvent[] | null>(kept?.timeline ?? null)
   // Kept data shows at once; only a pull request this phone never read waits on the spinner.
   const [loaded, setLoaded] = useState(!!kept)
@@ -493,8 +484,13 @@ export default function PullRequestScreen() {
       else next.set(path, viewed)
       return { read: files, choices: next }
     })
-  const viewedSynced = !!files && viewedOnService(files.files) && canWrite
+  // Elsewhere than GitHub (and on a device that may only view it there), the host keeps the ticks.
+  const onService = !!files && viewedOnService(files.files)
+  const { viewedMarks, markViewed } = useViewedFiles(computerId, `pull-request:${url}`)
+  const fileViewed = (file: PullRequestFile) =>
+    onService ? viewedNow(file, choicesNow) : viewedMarks.has(viewedKey(file))
   const setFileViewed = (file: PullRequestFile, viewed: boolean) => {
+    if (!onService) return markViewed(viewedKey(file), viewed)
     chooseViewed(file.path, viewed)
     store.invoke(computerId, 'forge.setFileViewed', taskId, repoId, url, file.path, viewed).catch((e: unknown) => {
       chooseViewed(file.path, null)
@@ -1146,24 +1142,6 @@ export default function PullRequestScreen() {
       />
       <ReferenceContext.Provider value={references}>
         <ScrollView
-          ref={scroll}
-          onScroll={(event) => {
-            const { contentOffset, layoutMeasurement, contentSize, contentInset } = event.nativeEvent
-            scrollMetrics.current = {
-              offset: contentOffset.y,
-              viewport: layoutMeasurement.height,
-              content: contentSize.height,
-              insetTop: contentInset?.top ?? scrollMetrics.current.insetTop,
-              insetBottom: contentInset?.bottom ?? scrollMetrics.current.insetBottom,
-            }
-          }}
-          onLayout={(event) => {
-            scrollMetrics.current.viewport = event.nativeEvent.layout.height
-          }}
-          onContentSizeChange={(_w, h) => {
-            scrollMetrics.current.content = h
-          }}
-          scrollEventThrottle={32}
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={{
             padding: space.l,
@@ -1741,16 +1719,43 @@ export default function PullRequestScreen() {
                       }
                       onEditPending={canReview ? (comment) => setCommenting(comment) : undefined}
                       focus={focusFile}
-                      isViewed={viewedSynced ? (file) => viewedNow(file, choicesNow) : undefined}
-                      onViewed={viewedSynced ? setFileViewed : undefined}
-                      onReveal={(y, height) => {
-                        const to = boundedRevealOffset(
-                          { top: y, height },
-                          { top: insets.top + 96, bottom: windowHeight - insets.bottom - ACTION_BAR_SPACE - space.l },
-                          scrollMetrics.current,
-                        )
-                        if (to !== null) scroll.current?.scrollTo({ y: to, animated: true })
-                      }}
+                      composer={
+                        commenting ? (
+                          <LineCommentComposer
+                            key={commenting.id ?? `${commenting.path}:${commenting.line}`}
+                            line={commenting.line}
+                            startLine={commenting.startLine}
+                            initial={commenting.body}
+                            onClose={() => setCommenting(null)}
+                            onAdd={(body) => {
+                              const { id, path, line, startLine } = commenting
+                              setPending((current) =>
+                                id
+                                  ? current.map((comment) => (comment.id === id ? { ...comment, body } : comment))
+                                  : [
+                                      ...current,
+                                      {
+                                        id: `${path}:${line}:${Date.now()}`,
+                                        path,
+                                        line,
+                                        ...(startLine ? { startLine } : {}),
+                                        body,
+                                      },
+                                    ],
+                              )
+                            }}
+                            onRemove={
+                              commenting.id
+                                ? () =>
+                                    setPending((current) => current.filter((comment) => comment.id !== commenting.id))
+                                : undefined
+                            }
+                          />
+                        ) : undefined
+                      }
+                      onClose={() => setCommenting(null)}
+                      isViewed={fileViewed}
+                      onViewed={onService && !canWrite ? undefined : setFileViewed}
                     />
                   ) : null}
                 </View>
@@ -1784,31 +1789,6 @@ export default function PullRequestScreen() {
               : !canWrite
                 ? { icon: Eye, text: say('View only') }
                 : null
-          }
-        />
-      ) : null}
-      {commenting ? (
-        <LineCommentSheet
-          path={commenting.path}
-          line={commenting.line}
-          startLine={commenting.startLine}
-          initial={commenting.body}
-          onClose={() => setCommenting(null)}
-          onAdd={(body) => {
-            const { id, path, line, startLine } = commenting
-            setPending((current) =>
-              id
-                ? current.map((comment) => (comment.id === id ? { ...comment, body } : comment))
-                : [
-                    ...current,
-                    { id: `${path}:${line}:${Date.now()}`, path, line, ...(startLine ? { startLine } : {}), body },
-                  ],
-            )
-          }}
-          onRemove={
-            commenting.id
-              ? () => setPending((current) => current.filter((comment) => comment.id !== commenting.id))
-              : undefined
           }
         />
       ) : null}

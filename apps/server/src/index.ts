@@ -337,7 +337,7 @@ import { RemoteThreads } from './background/remoteThreads'
 import { AgentHostService } from './remote/agentHosts'
 import { runtimeBuild, runtimeVersion, startFailurePath } from './build'
 import { claimSocketPath } from './socketClaim'
-import { watchParent } from './parentWatch'
+import { endTestService, watchParent } from './parentWatch'
 import { ownerIsLive } from './runtimeOwner'
 import { ReviewService } from './review/reviews'
 import { MemoryService, registerMemoryTools } from './memory/memory'
@@ -1595,12 +1595,8 @@ const agentLimit = () =>
   chosenAgentLimit() ??
   automaticAgentLimit(totalmem(), availableParallelism(), resources.busyLoadPerCore())
 /** Removes a worktree whose changes are already kept in Git, keeping its branch and the commits on it. */
-const removeKeptWorktree = async (repoRoot: string, cwd: string) => {
-  await git(repoRoot, ['worktree', 'remove', '--force', '--', cwd])
-}
-const removeCleanWorktree = async (root: string, cwd: string) => {
-  await git(root, ['worktree', 'remove', '--', cwd])
-}
+const removeKeptWorktree = (repoRoot: string, cwd: string) => workspace.removeCheckout(repoRoot, cwd, true)
+const removeCleanWorktree = (root: string, cwd: string) => workspace.removeCheckout(root, cwd)
 /** Removes a thread's own worktrees, and moves its agent to read the project's checkout; false when they stay. */
 const releaseThreadWorktrees = async (taskId: string, force: boolean) => {
   if (!(await workspace.releaseWorktrees(taskId, force ? removeKeptWorktree : removeCleanWorktree, force))) return false
@@ -3336,7 +3332,13 @@ channels.start()
 const startedAt = Date.now()
 let stopping = false
 async function stop(reason: string, intentional = false, exitCode = 0, restart?: PreparedRestart) {
-  if (intentional) writeFileSync(stoppedPath, String(Date.now()))
+  // A profile that cannot be written, being deleted or on a full disk, must not keep the service running.
+  if (intentional)
+    try {
+      writeFileSync(stoppedPath, String(Date.now()))
+    } catch (error) {
+      console.error('Could not record that the service was stopped:', error)
+    }
   if (stopping) return
   stopping = true
   // Every ending says why, or a restart nobody asked for cannot be told from one somebody did.
@@ -4991,7 +4993,7 @@ process.on('SIGTERM', () => void stop('SIGTERM'))
 process.on('SIGINT', () => void stop('SIGINT'))
 watchParent(() => {
   console.error('The run that started this test service has ended; stopping.')
-  void stop('the run that started this test service ended', true)
+  endTestService(() => stop('the run that started this test service ended', true))
 })
 
 /** test_device_* tools for one session. Opening a device follows computer use's approval and then grants it as the thread's computer. */
