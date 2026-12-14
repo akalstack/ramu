@@ -8062,7 +8062,7 @@ for (const os of ['ios', 'android']) {
     const waiting = {
       ...placed,
       inputSummary: undefined,
-      followUps: [{ id: 'f', note: 'Check them', threadIds: ['x', 'y'], reported: [], createdAt: 1 }],
+      waitsOn: { threadId: 'x' },
       lastMessagePreview: { by: 'agent', text: 'Started two threads.' },
     }
     const waitWords = (text) => nodes(tree).find((node) => node.type === 'T' && node.props.children === text)
@@ -9868,6 +9868,12 @@ for (const os of ['ios', 'android']) {
     current.current.computers[0].access = 'owner'
     await retained.invoke('a', 'tasks.rename', 'task', 'New title')
     assert.equal(calls.at(-1)[0], 'tasks.rename')
+    // Stop is the desktop's: the turn, not agent.stop, which also closes the agent.
+    await retained.stop(current.current.chats[0].id)
+    assert.equal(
+      calls.find(([method]) => method.startsWith('agent.stop') || method === 'agent.interrupt')[0],
+      'agent.interrupt',
+    )
     hooks.dispose()
   })
 
@@ -12119,6 +12125,7 @@ function deliveryStoreHarness(client, missing = [], outbox = [], echo = false) {
       '@ramu/shared/chat/agentActivity': {
         agentActivityLabel: () => null,
         currentStep: () => null,
+        latestCall: () => null,
         turnSteps: () => [],
         turnStartedAt: () => null,
       },

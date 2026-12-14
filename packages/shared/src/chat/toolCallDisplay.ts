@@ -17,7 +17,7 @@ export type TranscriptRowRole =
   | 'message'
   /** Approvals, questions, secret requests and forms, waiting or answered. */
   | 'request'
-  /** Errors, a failed result, and a tool call, sub-agent or command that failed. */
+  /** Errors, a failed result, and a sub-agent that failed. */
   | 'failure'
   /** What a turn changed. */
   | 'changes'
@@ -25,7 +25,7 @@ export type TranscriptRowRole =
   | 'summary'
   /** Anything else put in the thread for the person: cards, plans, goals and status notes. */
   | 'other'
-  /** A tool call or a group of them, a command that ended well, and earlier work left on the host. */
+  /** A tool call or a group of them and a command, however they ended, and earlier work left on the host. */
   | 'tool'
   /** The line at the top of a running turn counting how long it has worked. */
   | 'working'
@@ -38,9 +38,9 @@ export type TranscriptRowRole =
 const WORK: ReadonlySet<TranscriptRowRole> = new Set(['tool', 'working', 'helper', 'thinking'])
 
 /**
- * Whether a row is drawn. With tool calls hidden only the agent's work goes; what needs the person and what went wrong
- * always stay, so the apps sort a failed call as a failure, not as a tool. While a turn runs with its work hidden, the
- * thread's one live status line still says the agent is at work.
+ * Whether a row is drawn. With tool calls hidden only the agent's work goes, failed calls with it, since the agent deals
+ * with those itself; what needs the person and errors stay. While a turn runs with its work hidden, the thread's one live
+ * status line names its latest call.
  */
 export const transcriptRowShown = (role: TranscriptRowRole, display: ToolCallDisplay): boolean =>
   display === 'shown' || !WORK.has(role)

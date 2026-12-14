@@ -1,3 +1,4 @@
+import { isChatId } from '@ramu/shared/chat/chatTargets'
 import type { AgentSettings, Routine, RoutineInput, RoutineRule, RoutineRun } from '@ramu/shared/types'
 import { SOURCE_DEFAULTS, WEBHOOK_PRESETS, webhookRule } from '@ramu/shared/webhooks'
 import { connectorRule, describeConnector } from '@ramu/shared/routineTriggers'
@@ -269,8 +270,10 @@ export function validateInput(input: RoutineInput, now = Date.now(), lang: Lang 
   const id = lang === 'id'
   if (input.deliver && (input.prompt.trim() || !input.message?.trim()))
     return id
-      ? 'Grup hanya menerima pesan: tulis pesannya dan kosongkan tugasnya.'
-      : 'A group gets a message only: write the message and leave the task empty.'
+      ? 'Chat hanya menerima pesan: tulis pesannya dan kosongkan tugasnya.'
+      : 'A chat gets a message only: write the message and leave the task empty.'
+  if (input.deliver && !isChatId(input.deliver))
+    return id ? 'Isi id chatnya, atau pilih chat di Kirim ke.' : 'Enter the chat’s id, or choose a chat from Send to.'
   if (!input.prompt.trim() && !input.message?.trim())
     return id
       ? 'Tulis apa yang harus dikerjakan agen, atau pesan untuk kamu.'
@@ -312,7 +315,7 @@ export function validateInput(input: RoutineInput, now = Date.now(), lang: Lang 
 
 /** The field a `validateInput` message is about, so the editor says it there. */
 export function problemPlace(input: RoutineInput, now = Date.now()): 'prompt' | 'steps' | 'when' {
-  if (input.deliver && (input.prompt.trim() || !input.message?.trim())) return 'prompt'
+  if (input.deliver && (input.prompt.trim() || !input.message?.trim() || !isChatId(input.deliver))) return 'prompt'
   if (!input.prompt.trim() && (!input.message?.trim() || input.steps?.length)) return 'prompt'
   return validateInput({ ...input, steps: [] }, now) ? 'when' : 'steps'
 }

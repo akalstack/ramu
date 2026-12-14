@@ -189,8 +189,10 @@ export class AgentService {
   onProviderTitle?: (sessionId: string, title: string) => void
   /** Where turns nobody started just now (goal continuations) wait while the host is under pressure. */
   admission?: Pick<import('./background/admission').AdmissionQueue, 'enter'>
-  /** Whether a thread starts threads or waits on follow-ups; set by the host once threads exist. */
+  /** Whether a thread has started threads; set by the host once threads exist. */
   waitsOnOthers?: (taskId: string) => boolean
+  /** Whether a report a thread waits for is still to come; set by the host once threads exist. */
+  awaitsReports?: (taskId: string) => boolean
   /** Ramu's own commands a turn said it waits on, which hold the thread and wake it when they end; set by the host. */
   commandWakes?: CommandWakes
   /** Where agents' heavy commands (installs, test suites, builds) wait for room on the host; set by the host. */
@@ -320,6 +322,7 @@ export class AgentService {
       preferences: () => this.preferences?.(),
       preferencesSource: () => this.preferences,
       waitsOnOthers: (taskId) => this.waitsOnOthers?.(taskId) ?? false,
+      awaitsReports: (taskId) => this.awaitsReports?.(taskId) ?? false,
       providerQuery: (args) => this.providerQuery(args),
       providerPrewarm: () => {
         const prewarm = this.prewarm
@@ -421,6 +424,7 @@ export class AgentService {
         return parts.registry.transitioning
       },
       updateQueue: (...a) => parts.dispatcher.updateQueue(...a),
+      resumeQueue: (...a) => parts.dispatcher.resumeQueue(...a),
       updateTask: (...a) => parts.tasks.updateTask(...a),
       usage: () => this.usage,
       providerTitle: () => this.providerTitle,
@@ -1039,8 +1043,9 @@ export class AgentService {
 
   /** Whether the session rests after a turn the person stopped, which the thread lists show as stopped, not finished. */
   stoppedByPerson(sessionId: string): boolean {
+    // A Stop that closed the agent's process leaves no result saying so, only the state.
     const result = this.parts.store.latestEvent(sessionId, 'result')
-    return !!result && reportedStop(result)
+    return this.get(sessionId).state === 'stopped' || (!!result && reportedStop(result))
   }
 
   currentStep(...args: Parameters<SessionStore['currentStep']>) {
@@ -1198,6 +1203,7 @@ export class AgentService {
 
   /** Stops an agent for Ramu's own reasons, such as freeing memory: its thread reads as interrupted. */
   async stopForResources(id: string): Promise<void> {
+    const goal = this.getGoal(id)
     if (WRITING_STATES.includes(this.get(id).state)) {
       // Marked before anything is awaited, so it is never read as a stop by the person.
       this.parts.process.stop(id)
@@ -1205,6 +1211,15 @@ export class AgentService {
       this.parts.recovery.markInterrupted([id])
     }
     await this.stopAndWait(id)
+    // Ramu's stop, not the person's: the goal waits for a message instead of reading as paused by them.
+    if (goal && goalContinues(goal))
+      this.parts.goals.saveGoal(id, {
+        ...goal,
+        status: 'blocked',
+        pausedBy: undefined,
+        reason: 'Ramu stopped this agent to free resources. Reply to continue.',
+        updatedAt: Date.now(),
+      })
   }
 
   sendQueuedNow(...args: Parameters<MessageDispatcher['sendQueuedNow']>) {

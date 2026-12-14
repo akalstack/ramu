@@ -373,12 +373,7 @@ export class SessionStore {
    */
   currentStep(id: string, state: AgentSessionState): AgentStep | null {
     if (state !== 'running') return currentStep(state, [])
-    const rows = this.db
-      .prepare(
-        `SELECT event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.agentId') IS NULL
-         AND json_extract(event, '$.kind') IN ('tool-use', 'tool-result', 'user', 'result') ORDER BY seq DESC LIMIT 40`,
-      )
-      .all(id) as { event: string }[]
+    const rows = this.newest(id, ['tool-use', 'tool-result', 'user', 'result'], 40, true)
     return currentStep(
       state,
       rows.reverse().map((row) => JSON.parse(row.event) as AgentEvent),
@@ -390,22 +385,26 @@ export class SessionStore {
    * index, so a thread list can show it without loading the transcript.
    */
   lastMessagePreview(id: string): LastMessagePreview | null {
-    const rows = this.db
-      .prepare(
-        `SELECT event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.agentId') IS NULL
-         AND json_extract(event, '$.kind') IN (${PREVIEW_EVENT_KINDS.map(() => '?').join(',')}) ORDER BY seq DESC LIMIT 12`,
-      )
-      .all(id, ...PREVIEW_EVENT_KINDS) as { event: string }[]
+    const rows = this.newest(id, PREVIEW_EVENT_KINDS, 12, true)
     return newestPreview(rows.map((row) => JSON.parse(row.event) as AgentEvent))
+  }
+
+  /**
+   * The newest events of these kinds, newest first. Each kind is read backwards from the kind index and stops at the
+   * limit: one query over all of them sorts every such event of a long transcript.
+   */
+  private newest(id: string, kinds: readonly AgentEvent['kind'][], limit: number, own: boolean): { event: string }[] {
+    const one = `SELECT * FROM (SELECT seq, event FROM agent_events WHERE session_id = ?
+      AND json_extract(event, '$.kind') = ? ${own ? "AND json_extract(event, '$.agentId') IS NULL" : ''}
+      ORDER BY seq DESC LIMIT ?)`
+    return this.db
+      .prepare(`${kinds.map(() => one).join(' UNION ALL ')} ORDER BY seq DESC LIMIT ?`)
+      .all(...kinds.flatMap((kind) => [id, kind, limit]), limit) as { event: string }[]
   }
 
   /** The newest event of these kinds, read without parsing the transcript. */
   latestEvent<K extends AgentEvent['kind']>(id: string, ...kinds: K[]): Extract<AgentEvent, { kind: K }> | undefined {
-    const row = this.db
-      .prepare(
-        `SELECT event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') IN (${kinds.map(() => '?').join(',')}) ORDER BY seq DESC LIMIT 1`,
-      )
-      .get(id, ...kinds) as { event: string } | undefined
+    const row = this.newest(id, kinds, 1, false)[0]
     return row ? (JSON.parse(row.event) as Extract<AgentEvent, { kind: K }>) : undefined
   }
 

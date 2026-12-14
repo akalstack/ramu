@@ -100,9 +100,9 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
         return { cleared: (await ctx.threadClear.clear(taskId)).cleared }
       },
     },
-    'channels.groupChats': {
+    'channels.chatTargets': {
       args: z.tuple([]),
-      run: () => ctx.channels?.groupChats() ?? [],
+      run: () => ctx.channels?.chatTargets() ?? [],
     },
     'channels.add': {
       args: z.tuple([z.enum(CHANNEL_KINDS), token.optional(), token.optional()]),

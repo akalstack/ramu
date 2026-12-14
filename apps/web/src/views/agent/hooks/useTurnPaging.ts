@@ -1,20 +1,30 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { jumpGoneText, jumpStep, jumpUnreadableText, trimMarker, type JumpStage } from '@ramu/shared/chat/messageJump'
+import { quoteSource } from '@ramu/shared/chat/quoteSource'
 import { turnPageStart } from '@ramu/shared/chat/turnPage'
 import { highlightSource } from '@ramu/shared/workspace/sourceNavigation'
 import type { AgentEvent } from '@ramu/shared/types'
 import type { ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
+import { notifyError } from '../../../chat/Notifications'
+import { unfoldAround } from '../../../chat/unfold'
+import { t as translate } from '../../../i18n'
+import { quoteRange } from '../../../lib/quoteRange'
+import { revealFound, revealQuote } from '../../../lib/revealFound'
 import { useWorkspaceActions } from '../../../workspace/workspace'
 import { scrollMotion } from '../../../workspace/panelMotion'
 import { TURN_PAGE } from '../constants'
-import { sourceEvent } from '../lib/sourceEvent'
+import { blockOf, quotedEvent, sourceEvent } from '../lib/sourceEvent'
 import { turnRowKey } from '../lib/transcriptRows'
 import type { TranscriptReach } from './useTranscriptReach'
 import type { AgentViewDesc, Turn } from '../types'
 
+/** A quote being led back to: it came from before `before`, the block that quotes it, at sequence `beforeSeq`. */
+type QuoteAsked = { id: number; quote: string; before: number; beforeSeq: number | undefined }
+
 /**
  * A long chat draws its latest turns first; scrolling up toward its first turn, or "Show earlier turns" for the keyboard,
- * brings back the previous page (the transcript keeps the reader where they were). A request to open a message from
- * elsewhere (view.sourceSeq) scrolls to it, drawing every turn if needed.
+ * brings back the previous page (the transcript keeps the reader where they were). Going to a message, from a quote or
+ * a link elsewhere (view.sourceSeq), reads and draws whatever it needs first.
  */
 export function useTurnPaging({
   view,
@@ -28,6 +38,9 @@ export function useTurnPaging({
   scroller,
   stick,
   reach,
+  readHistory,
+  readEarlierWork,
+  hostName,
 }: {
   view: AgentViewDesc
   visible: boolean
@@ -40,6 +53,10 @@ export function useTurnPaging({
   scroller: RefObject<HTMLDivElement | null>
   stick: RefObject<boolean>
   reach: TranscriptReach
+  /** Reads what this client does not yet hold of the thread; rejects when its host cannot be read. */
+  readHistory: () => Promise<void>
+  readEarlierWork: () => Promise<void>
+  hostName: string
 }) {
   const ws = useWorkspaceActions()
   // Settled while drawing, so a turn never leaves the page for a frame and comes back.
@@ -54,52 +71,166 @@ export function useTurnPaging({
   if (page !== saved || first !== page.first) setPage({ ...page, first })
   const pageTurns = hiddenTurns ? turns.slice(hiddenTurns) : turns
   const showTurns = (shown: number) => setPage({ ...page, first, shown })
-  const handledSource = useRef<string | null>(null)
+
+  const [asked, setAsked] = useState<QuoteAsked | null>(null)
+  const [progress, setProgress] = useState<{ request: string; stage: JumpStage; reading?: boolean } | null>(null)
+  /** What folds draw their hidden part for, so a message inside one is in the page to be scrolled to. */
+  const [jumpNeedle, setJumpNeedle] = useState('')
+  const linked =
+    view.sourceSeq || view.focusRequestId
+      ? (view.sourceRequestId ?? `${view.sessionId}:${view.sourceSeq}:${view.focusRequestId}`)
+      : null
+  // A link followed after a quote was asked for takes its place.
+  const [seenLink, setSeenLink] = useState(linked)
+  if (linked !== seenLink) {
+    setSeenLink(linked)
+    if (linked) setAsked(null)
+  }
+  const request = asked ? `quote:${asked.id}` : linked
+  const handled = useRef<string | null>(null)
+  const cancel = useRef<() => void>(undefined)
+  useEffect(
+    () => () => {
+      cancel.current?.()
+      handled.current = null
+    },
+    [view.sessionId],
+  )
   useEffect(() => {
-    if (!visible || (!view.sourceSeq && !view.focusRequestId) || !events.length) return
-    const request = view.sourceRequestId ?? `${view.sessionId}:${view.sourceSeq}:${view.focusRequestId}`
-    if (handledSource.current === request) return
-    const source = sourceEvent(events, eventSequences, view)
-    const index = blocks.findIndex((b) =>
-      b.kind === 'event'
-        ? b.event === source
-        : b.tools.some((t) => t === source || (source?.kind === 'tool-result' && t.toolUseId === source.toolUseId)),
-    )
-    if (index < 0) return
-    const find = () => scroller.current?.querySelector<HTMLElement>(`[data-block-index="${index}"]`) ?? null
-    // The message may live in a turn that is not on the page yet: bring every turn back, then this runs again.
-    if (!find() && hiddenTurns) {
-      showTurns(Number.MAX_SAFE_INTEGER)
+    if (!visible || !request || handled.current === request) return
+    const at = progress?.request === request ? progress : null
+    if (at?.reading) return
+    const source = asked
+      ? quotedEvent(events, eventSequences, asked.quote, asked.beforeSeq)
+      : sourceEvent(events, eventSequences, view)
+    const index = source ? blockOf(blocks, eventSequences, source) : -1
+    const blockAt = (at: number) => scroller.current?.querySelector<HTMLElement>(`[data-block-index="${at}"]`) ?? null
+    const go = (find: () => HTMLElement | null, needle: string, everywhere: boolean, missing?: () => void) => {
+      handled.current = request
+      cancel.current?.()
+      setJumpNeedle(needle.trim().toLowerCase())
+      // Its turn can still be off screen, where the transcript does not draw it.
+      cancel.current = reach({
+        everywhere,
+        find,
+        missing: () => {
+          setJumpNeedle('')
+          missing?.()
+        },
+        reveal: (node) => {
+          stick.current = false
+          unfoldAround(node)
+          setJumpNeedle('')
+          if (asked) {
+            const range = quoteRange(node, asked.quote)
+            if (range) revealQuote(range)
+            else revealFound(node)
+            return
+          }
+          if (source?.kind === 'question') onOpenQuestion(source.requestId)
+          // A nearby message glides into view, as on the phone; a far one jumps, since a long glide over turns not
+          // laid out yet lands on estimated heights.
+          const viewport = scroller.current
+          const distance = viewport
+            ? Math.abs(node.getBoundingClientRect().top - viewport.getBoundingClientRect().top)
+            : 0
+          node.scrollIntoView({
+            block: 'center',
+            behavior: viewport && distance <= viewport.clientHeight * 3 ? scrollMotion() : 'auto',
+          })
+          return highlightSource(node, () => {
+            if (taskId) ws.consumeSourceNavigation(taskId, view.id, view.sourceRequestId)
+          })
+        },
+      })
+    }
+    if (index >= 0) {
+      // The message may live in a turn that is not on the page yet: bring every turn back, then this runs again.
+      if (!blockAt(index) && hiddenTurns) return showTurns(Number.MAX_SAFE_INTEGER)
+      const text = source && 'text' in source && typeof source.text === 'string' ? source.text : ''
+      go(() => blockAt(index), text, false)
       return
     }
-    // Its turn can still be off screen, where the transcript does not draw it; the request counts as handled once shown.
-    return reach({
-      find,
-      reveal: (node) => {
-        handledSource.current = request
-        if (source?.kind === 'question') onOpenQuestion(source.requestId)
-        stick.current = false
-        // A nearby message glides into view, as on the phone; a far one jumps, since a long glide over turns not laid
-        // out yet lands on estimated heights.
-        const viewport = scroller.current
-        const distance = viewport
-          ? Math.abs(node.getBoundingClientRect().top - viewport.getBoundingClientRect().top)
-          : 0
-        node.scrollIntoView({
-          block: 'center',
-          behavior: viewport && distance <= viewport.clientHeight * 3 ? scrollMotion() : 'auto',
-        })
-        return highlightSource(node, () => {
-          if (taskId) ws.consumeSourceNavigation(taskId, view.id, view.sourceRequestId)
-        })
+    // A request for an answer arrives with the live thread; it is waited for, never reported missing.
+    if (!asked && view.focusRequestId) return
+    // Given up on: the link is dropped, so it is not tried again when the thread is next drawn.
+    const done = () => {
+      handled.current = request
+      setProgress(null)
+      if (!asked && taskId) ws.consumeSourceNavigation(taskId, view.id, view.sourceRequestId)
+    }
+    const unreadable = () => {
+      done()
+      notifyError(jumpUnreadableText(translate, hostName), translate('Show in conversation'))
+    }
+    const step = jumpStep(
+      false,
+      at?.stage ?? 'held',
+      events.some((event) => event.kind === 'earlier-work'),
+    )
+    if (step === 'read' || step === 'read-work') {
+      setProgress({ request, stage: at?.stage ?? 'held', reading: true })
+      const stage = step === 'read' ? 'read' : 'work'
+      void (step === 'read' ? readHistory() : readEarlierWork()).then(
+        () => setProgress((current) => (current?.request === request ? { request, stage } : current)),
+        unreadable,
+      )
+      return
+    }
+    const gone = () => notifyError(jumpGoneText(translate, goneDays()), translate('Show in conversation'))
+    // A cleared row's number is below the note's: only then was it the setting that took it.
+    const goneDays = () => {
+      const note = trimMarker(events)
+      const noteSeq = note && eventSequences.get(note.event)
+      return note && (asked || (noteSeq ?? 0) >= (view.sourceSeq ?? 0)) ? note.days : undefined
+    }
+    if (!asked) {
+      done()
+      gone()
+      return
+    }
+    // Words quoted from something other than a message (a plan, a step's output) are looked for as they are drawn.
+    if (hiddenTurns) return showTurns(Number.MAX_SAFE_INTEGER)
+    const { quote, before } = asked
+    go(
+      () => {
+        const drawn = [...(scroller.current?.querySelectorAll<HTMLElement>('[data-block-index]') ?? [])]
+          .filter((element) => Number(element.dataset.blockIndex) < before)
+          .map((element) => {
+            const quoted = [...element.querySelectorAll<HTMLElement>('[data-sent-quote]')]
+            return { element, text: quoted.reduce((text, part) => text.replace(part.innerText, ''), element.innerText) }
+          })
+        return quoteSource(drawn, quote)?.element ?? null
       },
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [view.sourceSeq, view.sourceRequestId, view.focusRequestId, events, ...] by design; the values it reads beyond these are current as of that run
-  }, [view.sourceSeq, view.sourceRequestId, view.focusRequestId, events, eventSequences, visible, taskId, hiddenTurns])
+      quote.split('\n').find((line) => line.trim()) ?? '',
+      true,
+      gone,
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the request, what has been read or the rows drawn change; the values it reads beyond these are current as of that run
+  }, [request, progress, events, eventSequences, visible, taskId, hiddenTurns])
+
+  /**
+   * Leads a quote back to where it was said. A quote in a sent message (`from`) came from before it, and what other
+   * messages quote is not where it was said.
+   */
+  const showQuote = (quote: string, from: Element | null = null) => {
+    const holder = scroller.current?.contains(from) ? from?.closest<HTMLElement>('[data-block-index]') : null
+    const before = holder ? Number(holder.dataset.blockIndex) : Infinity
+    const block = blocks[before]
+    const event = block && (block.kind === 'tools' ? block.tools[0] : block.event)
+    setAsked({ id: Date.now(), quote, before, beforeSeq: event && eventSequences.get(event) })
+  }
   // The transcript keeps the reader where they were while earlier turns are added above.
   const showEarlierTurns = () => {
     stick.current = false
     showTurns(pageTurns.length + TURN_PAGE)
   }
-  return { hiddenTurns, pageTurns, showEarlierTurns }
+  return {
+    hiddenTurns,
+    pageTurns,
+    showEarlierTurns,
+    showQuote,
+    jumpNeedle,
+    jumping: !!progress?.reading && progress.request === request,
+  }
 }

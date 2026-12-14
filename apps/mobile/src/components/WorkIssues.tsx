@@ -1,7 +1,7 @@
 import { useLoadState } from '../runtime/useLoadState'
 import { LoadingLine } from './LoadingLine'
 import { useMemo, useState } from 'react'
-import { Linking, RefreshControl, View } from 'react-native'
+import { Linking, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { CircleDot, ExternalLink, MessageSquare, SquarePen } from '../icons'
 import { issuesByOwner, mergedIssueRows, type IssueRow, type IssueState } from '@ramu/shared/issues'
@@ -21,6 +21,7 @@ import { BrandIcon } from './Logos'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { LoadMoreRow } from './LoadMoreRow'
 import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
+import { PullRefresh } from './PullRefresh'
 import { afterDismissals } from '../runtime/presentation'
 
 const ALL = ''
@@ -31,7 +32,6 @@ const rawId = (id: string) => id.slice(id.indexOf(':') + 1)
  * (assigned to you, then mentioning you or in your projects), each with its tracker's mark and New thread on each.
  */
 export function WorkIssues() {
-  const { c } = useTheme()
   const say = useSay()
   const router = useRouter()
   const store = useStore()
@@ -118,9 +118,8 @@ export function WorkIssues() {
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
         refreshControl={
-          <RefreshControl
+          <PullRefresh
             refreshing={refreshing}
-            tintColor={c.text2}
             onRefresh={() => {
               setRefreshing(true)
               void reload().finally(() => setRefreshing(false))

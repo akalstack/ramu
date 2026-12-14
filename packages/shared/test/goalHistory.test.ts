@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { goalChanges, isStallBlock, waitsOnThreads } from '../src/chat/goalHistory'
+import { goalChanges, goalNoteCopy, isStallBlock, waitsOnThreads } from '../src/chat/goalHistory'
 import type { AgentEvent, ChatGoal } from '../src/types'
 
 const goal = (patch: Partial<ChatGoal> = {}): ChatGoal => ({
@@ -156,4 +156,14 @@ it('leaves a line for a goal closed without verification with its done thread, a
   expect([...goalChanges(closed).values()].map((change) => change.type)).toEqual(['set', 'closed'])
   const verified = [event(goal()), work, event(goal({ status: 'completed', closed: { at: 2, verified: true } }))]
   expect([...goalChanges(verified).values()].map((change) => change.type)).toEqual(['set'])
+})
+
+it('shows who resumed a goal, however brief the pause', () => {
+  const resumedBy = { taskId: 't1', title: 'Orchestrator' }
+  const changes = [...goalChanges([goal(), goal({ status: 'paused' }), goal({ resumedBy })].map(event)).values()]
+  expect(changes.map(goalNoteCopy)).toEqual([
+    ['Goal set'],
+    ['Goal paused'],
+    ['Goal resumed by “{0}”', { 0: 'Orchestrator' }],
+  ])
 })

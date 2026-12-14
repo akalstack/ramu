@@ -15,11 +15,11 @@ import { missingThread, openThreadLoad } from '../../../runtime/conversationOpen
 import { useThreadLookup } from '../../../runtime/useThreadLookup'
 import { archivedByText } from '../../../runtime/archivedThreads'
 import { shareRows } from '../../../runtime/shareRows'
-import { quoteRow } from '../../../runtime/quoteRow'
+import { quoteRow, turnsToReach } from '../../../runtime/quoteRow'
 import { threadChoice } from '../../../runtime/modelPick'
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../runtime/viewerAccess'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
-import { Alert, AppState, Platform, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { Alert, AppState, Platform, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Pressable as NativePressable } from 'react-native-gesture-handler'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
@@ -61,7 +61,6 @@ import { rowsShowRun } from '../../../runtime/turns'
 import { threadRows } from '../../../runtime/threadRows'
 import { TOOL_CALLS_KEY } from '../../../runtime/toolCallRows'
 import { TOOL_CALLS_HIDDEN, toolCallDisplayOf } from '@ramu/shared/chat/toolCallDisplay'
-import { allRamuMessagesShown, RAMU_MESSAGES_KEY, RAMU_MESSAGES_SHOWN } from '@ramu/shared/chat/ramuMessages'
 import { limitPlaceholderKey, limitTrayModel, limitWaitOf } from '../../../runtime/limitTray'
 import { fill, useT, useSay } from '../../../i18n'
 import { McpStatusSheet } from '../../../components/McpStatusSheet'
@@ -79,7 +78,6 @@ import type { LegendListRef } from '@legendapp/list/react-native'
 import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
-import { RamuFollowUps } from '../../../components/RamuFollowUps'
 import { ThreadActivity } from '../../../components/ThreadActivity'
 import { SyncLine, WORKING_LINE_HEIGHT, WorkingLine } from '../../../components/WorkingLine'
 import { endLine, holdsReadingRow, openedShift } from '../../../runtime/chatViewport'
@@ -100,6 +98,14 @@ import { translate, type TranslationValues } from '@ramu/shared/i18n'
 import { commentSends, pendingComments } from '@ramu/shared/review/pendingComments'
 import { PendingReviewComments } from '../../../components/PendingReviewComments'
 import { turnPageStart } from '@ramu/shared/chat/turnPage'
+import {
+  jumpGoneText,
+  jumpLoadingText,
+  jumpStep,
+  jumpUnreadableText,
+  trimMarker,
+  type JumpStage,
+} from '@ramu/shared/chat/messageJump'
 import { showToast } from '../../../runtime/toast'
 import { Composer, type QueuedEdit } from '../../../components/Composer'
 import {
@@ -113,7 +119,7 @@ import { ContinueOnHostSheet } from '../../../components/ContinueOnHost'
 import { CheckpointNotice } from '../../../components/ContinueFromCheckpoint'
 import type { Chat, TranscriptItem } from '../../../runtime/types'
 import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
-import { firstSentenceTitle } from '@ramu/shared/chat/followUps'
+import { firstSentenceTitle } from '@ramu/shared/text'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { StartThreadSheet } from '../../../components/StartThreadSheet'
 import type { AgentSettings, QueuedMessage } from '@ramu/shared/types'
@@ -175,6 +181,7 @@ import { composerDraftKey } from '../../../runtime/composerDrafts'
 import { chatScreenFields } from '../../../runtime/storeFields'
 import { messageWithTerminal, readTerminalDraft, terminalDraftKey } from '../../../runtime/terminalChat'
 import { replyFooters } from '../../../runtime/replyFooters'
+import { PullRefresh } from '../../../components/PullRefresh'
 
 /** Turns drawn at a time; a chat can have hundreds. */
 const TURN_PAGE = 15
@@ -859,7 +866,6 @@ function ChatView({
   const rowsRunning = rowsShowRun(chat?.items ?? [], chat?.status === 'running', nextSent)
   // Hidden, the rows are only the conversation, so Find searches what is shown and the status line at the end counts.
   const toolCalls = useStoreValue((store) => toolCallDisplayOf(store.drafts[TOOL_CALLS_KEY]))
-  const ramuMessages = useStoreValue((store) => allRamuMessagesShown(store.drafts[RAMU_MESSAGES_KEY]))
   // The same function while the language stays, so turns that did not change keep the rows they folded to.
   const foldSay = useCallback(
     (text: string, values?: TranslationValues) => translate(shown.language, text, values),
@@ -917,7 +923,7 @@ function ChatView({
   // A long chat draws its latest turns; "Earlier turns" brings back the previous page without moving what you are reading.
   const [turnsShown, setTurnsShown] = useState(TURN_PAGE)
   const firstTurn = useRef<string>(undefined)
-  const { pageRows, hiddenTurns } = useMemo(() => {
+  const { pageRows, hiddenTurns, turnStarts } = useMemo(() => {
     const users = rows.flatMap((row, index) => (row.kind === 'user' ? [{ id: row.id, index }] : []))
     const hidden = turnPageStart(
       users.map((user) => user.id),
@@ -951,7 +957,7 @@ function ChatView({
           },
         ]
       : shown
-    return { pageRows, hiddenTurns: hidden }
+    return { pageRows, hiddenTurns: hidden, turnStarts: users.map((user) => user.index) }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [rows, turnsShown, staged, chat?.id, chat?.provider, chat?.settings] by design; the values it reads beyond these are current as of that run
   }, [rows, turnsShown, staged, chat?.id, chat?.provider, chat?.settings])
   // A quote in the composer leads back to the message it came from: that row scrolls to the top and the quoted words
@@ -980,18 +986,67 @@ function ChatView({
       })
     } catch {}
   }
-  const findQuote = (quote: string, before?: string) => {
-    const source = quoteRow(pageRows, quote, before)
-    if (!source) {
-      showToast(translate(shown.language, 'The quoted message is not in the loaded turns.'))
-      return
+  // A quote's source can be older than the turns drawn, or than what this phone has read: what is missing is read
+  // first, and only a thread read in full says the message is gone.
+  const [jump, setJump] = useState<{
+    chat: string
+    quote: string
+    before?: string
+    at: number
+    stage: JumpStage
+    reading?: boolean
+    /** Rows were added for it, so where it landed is corrected once they have their real heights. */
+    drawn?: boolean
+  } | null>(null)
+  const findQuote = (quote: string, before?: string) =>
+    setJump({ chat: id, quote, before, at: Date.now(), stage: 'held' })
+  useEffect(() => {
+    if (!jump || jump.reading || jump.chat !== id || !chat) return
+    const say = (text: string, values?: Record<string, string>) => translate(shown.language, text, values)
+    const source = quoteRow(rows, jump.quote, jump.before)
+    const step = jumpStep(!!source, jump.stage, !!chat.items?.some((item) => item.kind === 'earlier-work'))
+    if (source && step === 'show') {
+      const index = source.index - (hiddenTurns ? turnStarts[hiddenTurns]! : 0)
+      // Its turn is above the ones drawn: draw down to it, and this runs again with the row on the list.
+      if (index < 0) {
+        setTurnsShown(turnsToReach(turnStarts, source.index))
+        return setJump({ ...jump, drawn: true })
+      }
+      for (const fold of source.folds) openRowsOf(chat.id).set(fold, true)
+      const at = jump.at
+      setFound({ id: source.id, at, mark: quoteNeedles(jump.quote) })
+      // A frame for rows just added to be on the list.
+      requestAnimationFrame(() => toTop(index, finding))
+      if (jump.drawn || jump.stage !== 'held') setTimeout(() => toTop(index, finding), 350)
+      // A quote's highlight is a pointer, not a state: it fades back to plain text once the reader has seen it.
+      setTimeout(() => setFound((current) => (current?.at === at ? null : current)), 2600)
+      return setJump(null)
     }
-    toTop(source.index, finding)
-    const at = Date.now()
-    setFound({ id: source.id, at, mark: quoteNeedles(quote) })
-    // A quote's highlight is a pointer, not a state: it fades back to plain text once the reader has seen it.
-    setTimeout(() => setFound((current) => (current?.at === at ? null : current)), 2600)
-  }
+    const unreadable = () => {
+      setJump((current) => (current?.at === jump.at ? null : current))
+      showToast(jumpUnreadableText(say, computer?.name ?? say('Host unavailable')))
+    }
+    if (step === 'gone' || !chat.sessionId) {
+      setJump(null)
+      const trimmed = chat.sessionId ? trimMarker(store.eventsOf(chat.computerId, chat.sessionId)) : undefined
+      return showToast(jumpGoneText(say, trimmed?.days))
+    }
+    if (!store.isOnline(chat.computerId)) return unreadable()
+    setJump({ ...jump, reading: true })
+    const stage = step === 'read' ? 'read' : 'work'
+    const read =
+      step === 'read'
+        ? latestStore.current.rereadThread(chat.computerId, chat.sessionId)
+        : latestStore.current.loadEarlierWork(chat.computerId, chat.sessionId).then(() => null)
+    void read.then(
+      (failed) =>
+        failed
+          ? unreadable()
+          : setJump((current) => (current?.at === jump.at ? { ...current, stage, reading: false } : current)),
+      unreadable,
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- steps on when the request or the rows change; the rest is read as it is then
+  }, [jump, rows, hiddenTurns])
   // Find in the loaded turns: a match scrolls into view and lights up, as a quote's source does.
   // Its folds open first, outermost first, as the person would open them; they can fold them again.
   const jumpToMatch = (match: { id: string; index: number; folds: readonly string[] }, query: string) => {
@@ -1250,7 +1305,7 @@ function ChatView({
   const turnCounts = rows.some((row) => row.kind === 'summary' && !!row.running)
   // The newest row says what the agent is doing and keeps a line of its own for it (a live tool group, or a thought), so
   // the end of the chat needs no status line too: both left two empty lines under a running step.
-  const lastShowsWork = endLine(rowsRunning, rows.at(-1)?.kind) === 'quiet'
+  const lastShowsWork = toolCalls === 'shown' && endLine(rowsRunning, rows.at(-1)?.kind) === 'quiet'
   // Stopped by you or failed since the last message: the empty send button becomes Continue.
   const lastUser = chat.items.findLastIndex((item) => item.kind === 'user')
   const stopped =
@@ -1342,8 +1397,9 @@ function ChatView({
   // for the message once that is here, as the turn's own row will; before, it says only Thinking, so the count does not
   // jump back. The
   // line under it then only says what the agent does, as it will once the turn is in.
+  // With tool calls hidden no turn has a row at its top, so none is drawn to go again at the first report.
   const turnStart: { since?: number } | undefined =
-    turnCounts || lastShowsWork
+    toolCalls === 'hidden' || turnCounts || lastShowsWork
       ? undefined
       : going.length
         ? {}
@@ -1646,14 +1702,6 @@ function ChatView({
       symbol: toolCalls === 'shown' ? ('eye.slash' as const) : ('eye' as const),
       group: 'workspace' as const,
       onPress: () => store.setDraft(TOOL_CALLS_KEY, toolCalls === 'shown' ? TOOL_CALLS_HIDDEN : ''),
-    },
-    // Ramu's messages to the agent are written for it; the ones whose news shows elsewhere stay out unless asked.
-    {
-      icon: ramuMessages ? EyeOff : Eye,
-      label: tr(ramuMessages ? 'Hide Ramu’s messages' : 'Show Ramu’s messages'),
-      symbol: ramuMessages ? ('eye.slash' as const) : ('eye' as const),
-      group: 'workspace' as const,
-      onPress: () => store.setDraft(RAMU_MESSAGES_KEY, ramuMessages ? '' : RAMU_MESSAGES_SHOWN),
     },
     {
       icon: Folder,
@@ -2194,7 +2242,11 @@ function ChatView({
                         ItemSeparatorComponent={RowSeparator}
                         refreshControl={
                           chat?.taskId ? (
-                            <RefreshControl refreshing={pulling} onRefresh={pullToRefresh} tintColor={c.text2} />
+                            // A thread not started yet has no history to wait for: a pull reads its place again without spinning.
+                            <PullRefresh
+                              refreshing={pulling && !parked.data && !hostStart.data}
+                              onRefresh={pullToRefresh}
+                            />
                           ) : undefined
                         }
                         style={{ flex: 1 }}
@@ -2239,6 +2291,7 @@ function ChatView({
                               <WorkingLine
                                 inline
                                 timed={!turnCounts && !turnStart}
+                                callShown={toolCalls === 'hidden'}
                                 chat={chat}
                                 // Only a message going out now: one in doubt or waiting for a host says so on its own row.
                                 sending={going.length > 0}
@@ -2252,9 +2305,12 @@ function ChatView({
                   </ImageGalleryProvider>
                   {/* A quiet line under the header while the thread catches up, over the list rather than in it, so the
                     conversation does not move when it goes. */}
-                  {syncShown || reconnectShown ? (
+                  {(jump?.chat === id && jump.reading) || syncShown || reconnectShown ? (
                     <View pointerEvents="none" style={{ position: 'absolute', top: space.xs, left: 0, right: 0 }}>
-                      <SyncLine reconnecting={reconnectShown ? (computer?.name ?? '') : undefined} />
+                      <SyncLine
+                        label={jump?.chat === id && jump.reading ? jumpLoadingText(tr) : undefined}
+                        reconnecting={reconnectShown ? (computer?.name ?? '') : undefined}
+                      />
                     </View>
                   ) : null}
                   {/* Covers the transcript while it settles at its end, then fades away; the composer stays above it. */}
@@ -2344,7 +2400,6 @@ function ChatView({
                                 onEditQueued={offline ? undefined : editQueued}
                                 leading={
                                   <>
-                                    <RamuFollowUps computerId={chat.computerId} taskId={chat.taskId} />
                                     <AsideNotice
                                       chat={chat}
                                       onOpen={() =>

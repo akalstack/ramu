@@ -220,6 +220,7 @@ function SendsWhenStarted({
   const { invoke } = useHost()
   const { waiting } = parked
   const after = waiting.kind === 'thread' ? waiting : null
+  const stopped = waiting.kind === 'stopped'
   const openable = !!after && ws.tasks.some((entry) => entry.id === after.taskId)
   return (
     <p
@@ -228,7 +229,7 @@ function SendsWhenStarted({
       data-parked-status={waiting.kind}
     >
       <Clock size={12} className="flex-none" aria-hidden="true" />
-      <span>{t('Sends when it starts')}</span>
+      <span>{stopped ? t('Stopped before it started') : t('Sends when it starts')}</span>
       <span aria-hidden="true">·</span>
       {after ? (
         <span>
@@ -242,7 +243,7 @@ function SendsWhenStarted({
           )}
         </span>
       ) : (
-        <span>{t('waiting for room')}</span>
+        <span>{stopped ? t('not in the waiting line') : t('waiting for room')}</span>
       )}
       {onEdit && (
         <Button
@@ -257,7 +258,21 @@ function SendsWhenStarted({
           <PenLine size={13} />
         </Button>
       )}
-      {after && (
+      {stopped && (
+        <Button
+          size="xs"
+          variant="ghost"
+          disabled={busy}
+          onClick={() =>
+            void invoke('threads.startNow', task.id).catch((error: unknown) =>
+              notifyError(errorText(error), t('Start now')),
+            )
+          }
+        >
+          {t('Start now')}
+        </Button>
+      )}
+      {(after || stopped) && (
         <Button
           size="xs"
           variant="ghost"

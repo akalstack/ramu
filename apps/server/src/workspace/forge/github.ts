@@ -1,6 +1,5 @@
 // GitHub pull requests and issues through the `gh` CLI, which brings the user's own sign-in.
 // Like git.ts, every call uses an argument array (never a shell string) and an explicit working directory.
-import * as view from './githubView'
 import { existsSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
@@ -36,7 +35,7 @@ import {
   type ForgeRemote,
 } from '@ramu/shared/forgeRemote'
 import type { ForgeAccountStore } from '../forgeAccounts'
-import { registerForgeAdapter, type CiRun } from './adapter'
+import type { CiRun } from './adapter'
 import { findExecutable } from '../../providers/providerBinaries'
 import { branchExists, commitBranchInfo, currentBranch, git, headOid, publishRemote } from '../git'
 import {
@@ -55,7 +54,6 @@ import {
   type ApiAccess,
 } from './githubApi'
 import { forgeProblem, problemSentence } from './problems'
-import * as pulls from './githubPulls'
 import { brokenBranchPrompt, FAILED_STEPS } from './buildLogs'
 import { sealedBox } from './sealedBox'
 
@@ -1525,55 +1523,6 @@ export async function issueDetails(
       ) as RawIssue)
   return { title: raw.title, url: raw.url, prompt: issuePrompt(raw) }
 }
-
-/** GitHub behind the shared adapter boundary: `gh` when it is signed in, otherwise the direct API with a saved token. */
-registerForgeAdapter({
-  id: 'github',
-  listPullRequests: pulls.listPullRequests,
-  pullRequestPage: pulls.pullRequestPage,
-  mergeOptions: pulls.mergeOptions,
-  pullRequestAction: pulls.pullRequestAction,
-  mergedPullRequest: pulls.mergedPullRequest,
-  pullRequestBody: view.pullRequestBody,
-  pullRequestFiles: pulls.pullRequestFiles,
-  pullRequestTimeline: view.pullRequestTimeline,
-  reviewThreads: view.reviewThreads,
-  replyToThread: pulls.replyToThread,
-  replyBatch: pulls.replyBatch,
-  resolveThread: pulls.resolveThread,
-  requestReviews: pulls.requestReviews,
-  submitReview: pulls.submitReview,
-  conversation: pulls.conversation,
-  pullRequestCandidates: pulls.pullRequestCandidates,
-  searchPeople: pulls.searchPeople,
-  comment: pulls.comment,
-  lineComment: pulls.lineComment,
-  editComment: pulls.editComment,
-  deleteComment: pulls.deleteComment,
-  setThreadStatus: pulls.setThreadStatus,
-  react: pulls.react,
-  removeReviewers: pulls.removeReviewers,
-  withdrawReview: pulls.withdrawReview,
-  updatePullRequest: pulls.updatePullRequest,
-  rerunChecks: pulls.rerunChecks,
-  mergeQueueRemoval: pulls.mergeQueueRemoval,
-  commitsBetween: pulls.commitsBetween,
-  setFileViewed: pulls.setFileViewed,
-  repositoryAccount,
-  checkAccess,
-  pullRequestStatus,
-  pullRequestDraft,
-  createPullRequest,
-  checksFeedback,
-  commitChecks,
-  commitChecksFeedback,
-  branchCiRuns,
-  ciRunLogs,
-  listIssues,
-  issueDetails,
-  publishRepository,
-  searchRepositories,
-})
 
 /** A repository webhook Ramu created for a routine, so it can update or remove it later. */
 export interface RepoHook {

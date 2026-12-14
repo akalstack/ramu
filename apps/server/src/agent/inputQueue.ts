@@ -50,7 +50,7 @@ export function splitReports<M extends Reported>(updates: M[]): { reports: M[]; 
 
 /**
  * One entry a thread for reports that waited together: the latest, with the text of an earlier one that asked
- * something, failed or completed a follow-up. A request's combined report is left as it is.
+ * something or failed. A request's combined report is left as it is.
  */
 function oneReportEach<M extends Reported>(messages: M[]): M[] {
   const out: M[] = []
@@ -68,7 +68,7 @@ function oneReportEach<M extends Reported>(messages: M[]): M[] {
     }
     const before = out[index]!
     const origin = before.from as typeof from
-    const carries = origin.outcome === 'needs-input' || origin.outcome === 'failed' || !!origin.followUps?.length
+    const carries = origin.outcome === 'needs-input' || origin.outcome === 'failed'
     out[index] = {
       ...message,
       from: collapseReports([origin, from])[0]! as MessageOrigin,

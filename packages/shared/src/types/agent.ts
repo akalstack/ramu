@@ -405,8 +405,6 @@ export interface ThreadReportOrigin {
   landed?: string
   /** Where its committed work stands, read from Git when it reported; absent from older hosts. */
   delivery?: ReportDelivery
-  /** The follow-up notes this report completed: every thread they waited for has now reported. */
-  followUps?: string[]
   /**
    * Questions and failures the same thread reported before this one, while these reports waited to be read; each is
    * kept when the reports are shown as one.

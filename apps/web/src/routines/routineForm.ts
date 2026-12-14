@@ -1,3 +1,4 @@
+import { isChatId } from '@ramu/shared/chat/chatTargets'
 import { DateTime } from 'luxon'
 import { describeTiming } from '@ramu/shared/timingWords'
 import type { TranslationValues } from '@ramu/shared/i18n'
@@ -9,7 +10,7 @@ import {
   type RoutineInput,
   type RoutineRule,
   type RoutineRun,
-  type RoutineDelivery,
+  type ChatTarget,
   RoutineStep,
 } from '@ramu/shared/types'
 import { stepText } from '@ramu/shared/routineSteps'
@@ -140,13 +141,15 @@ export function saveProblem(form: {
   prompt: string
   message?: string
   steps?: RoutineStep[]
-  deliver?: RoutineDelivery
+  deliver?: ChatTarget
   /** Started by requests, new items or a connector's events rather than a clock, so there is no time to check. */
   untimed?: boolean
 }): SaveProblem | null {
   const prompt = !!form.prompt.trim()
   if (form.deliver && (prompt || !form.message?.trim()))
-    return { field: 'prompt', message: 'A group gets a message only: write the message and leave the task empty.' }
+    return { field: 'prompt', message: 'A chat gets a message only: write the message and leave the task empty.' }
+  if (form.deliver && !isChatId(form.deliver))
+    return { field: 'prompt', message: 'Enter the chat’s id, or choose a chat from Send to.' }
   if (!prompt && !(form.message?.trim() && !form.steps?.length))
     return { field: 'prompt', message: 'Write what the agent should do, or add a message under More options.' }
   if (!(form.steps ?? []).every((step) => stepText(step).trim()))

@@ -1,12 +1,12 @@
 import { useLoadState } from '../runtime/useLoadState'
 import { LoadingLine } from './LoadingLine'
 import { useCallback, useMemo, useState } from 'react'
-import { Platform, RefreshControl, View } from 'react-native'
+import { Platform, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { CalendarClock, Plus } from '../icons'
 import type { Routine } from '@ramu/shared/types'
 import { shortHostName } from '@ramu/shared/hostLabel'
-import { font, space, useTheme } from '../theme'
+import { font, space } from '../theme'
 import { useStore } from '../runtime/store'
 import { useBackgroundWork } from '../runtime/backgroundWork'
 import { runsOf, sortRoutines, VIEW_ONLY_ROUTINE_NOTICE } from '../runtime/routineModel'
@@ -20,11 +20,11 @@ import { HostChip } from './HostChip'
 import { RoutineRow } from './RoutineRow'
 import { Chip, T } from './ui'
 import { filterRoutines, isReminder } from '@ramu/shared/routineTriggers'
+import { PullRefresh } from './PullRefresh'
 
 /** More → Routines: every host's routines, with New routine. */
 export function WorkRoutines() {
   const say = useSay()
-  const { c } = useTheme()
   const t = useT()
   const router = useRouter()
   const store = useStore()
@@ -98,7 +98,7 @@ export function WorkRoutines() {
         contentContainerStyle={{ paddingBottom: Platform.OS === 'android' ? 96 : space.xl * 2 }}
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c.text2} />}
+        refreshControl={<PullRefresh refreshing={refreshing} onRefresh={() => void refresh()} />}
       >
         <LargeTitle>{say('Routines')}</LargeTitle>
         {/* The host chip only once there is a host to choose; Reminders only once there are reminders to narrow to. */}

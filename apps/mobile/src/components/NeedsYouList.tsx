@@ -1,5 +1,5 @@
 import { useCallback, useState, type ReactNode } from 'react'
-import { Platform, RefreshControl, ScrollView, View } from 'react-native'
+import { Platform, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { briefRowHost, briefRows, isHostRow, type BriefRow } from '@ramu/shared/needsYou'
 import { learningLine } from '@ramu/shared/learningReviews'
@@ -28,6 +28,7 @@ import { useTabActions } from './Overlays'
 import { Sheet, T, type Tone } from './ui'
 import { ListPane } from './ListPane'
 import { ThreadOrigin } from './paneContext'
+import { PullRefresh } from './PullRefresh'
 
 /**
  * Needs you: one triage list across every host for things the person must decide or answer, grouped into
@@ -35,7 +36,6 @@ import { ThreadOrigin } from './paneContext'
  * bar's badge. As a pane (`pane`) it sits beside a thread opened from it on a wide window.
  */
 export function NeedsYouList({ pane }: { pane?: boolean }) {
-  const { c } = useTheme()
   const t = useT()
   const say = useSay()
   const store = useStore()
@@ -129,7 +129,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
       </Sheet>
     </>
   )
-  const refreshControl = <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c.text2} />
+  const refreshControl = <PullRefresh refreshing={refreshing} onRefresh={() => void refresh()} />
 
   if (pane)
     return (

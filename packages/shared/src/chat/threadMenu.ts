@@ -1,4 +1,5 @@
 import { NO_PROJECT, type Task } from '../types/workspace'
+import { parentThreadId } from '../workThreads'
 import { isConversation, isInAppChat } from './conversations'
 import { shownDone } from './threadDone'
 
@@ -18,6 +19,8 @@ export type ThreadMenuAction =
   | 'schedule'
   | 'follow'
   | 'clear-chat'
+  | 'stop'
+  | 'stop-started'
   | 'done'
   | 'archive'
   | 'close'
@@ -45,6 +48,10 @@ export interface ThreadMenuFacts {
   workspace?: boolean
   /** It is open in a tab that can be closed without stopping it (desktop). */
   tabOpen?: boolean
+  /** Another thread started it and it has a turn to stop. */
+  stoppable?: boolean
+  /** How many threads it started, and theirs, have a turn to stop. */
+  startedRunning?: number
 }
 
 /** The icon each platform draws for an action, by name. */
@@ -59,6 +66,7 @@ export type ThreadMenuIcon =
   | 'schedule'
   | 'follow'
   | 'clear'
+  | 'stop'
   | 'done'
   | 'reopen'
   | 'archive'
@@ -71,6 +79,7 @@ export interface ThreadMenuItem {
   action: ThreadMenuAction
   /** English source text; each platform translates it. */
   label: string
+  values?: { 0: number }
   icon: ThreadMenuIcon
   /** Destroys something the person cannot get back by another tap: drawn in the danger tone, and asks first. */
   danger?: boolean
@@ -82,7 +91,7 @@ export const threadMenuKind = (task: Pick<Task, 'projectId' | 'channel'>): Threa
 /** The facts the menu reads from a task, the same on every device; `device` adds what only the surface knows. */
 export function threadMenuFacts(
   task: Pick<Task, 'projectId' | 'channel' | 'status' | 'doneAt' | 'pinnedAt' | 'pullRequest'>,
-  device: Pick<ThreadMenuFacts, 'viewOnly' | 'list' | 'workspace' | 'tabOpen'>,
+  device: Pick<ThreadMenuFacts, 'viewOnly' | 'list' | 'workspace' | 'tabOpen' | 'stoppable' | 'startedRunning'>,
 ): ThreadMenuFacts {
   const archived = task.status === 'archived'
   const done = shownDone(task)
@@ -117,6 +126,10 @@ function item(action: ThreadMenuAction, facts: ThreadMenuFacts): ThreadMenuItem 
       return { action, label: 'Follow in chat…', icon: 'follow' }
     case 'clear-chat':
       return { action, label: 'Clear chat…', icon: 'clear', danger: true }
+    case 'stop':
+      return { action, label: 'Stop thread', icon: 'stop' }
+    case 'stop-started':
+      return { action, label: 'Stop all started threads ({0})', values: { 0: facts.startedRunning! }, icon: 'stop' }
     case 'done':
       return facts.done ? { action, label: 'Reopen', icon: 'reopen' } : { action, label: 'Mark done', icon: 'done' }
     case 'archive':
@@ -139,12 +152,18 @@ function groups(facts: ThreadMenuFacts): ThreadMenuAction[][] {
   // Archived, it is out of the way: bring it back or remove it for good.
   if (facts.archived) return [['archive', ...close], ['delete']]
   const select: ThreadMenuAction[][] = facts.list ? [['select']] : []
+  const stops: ThreadMenuAction[] = [
+    ...(facts.stoppable ? ['stop' as const] : []),
+    ...(facts.startedRunning ? ['stop-started' as const] : []),
+  ]
+  const stop = stops.length ? [stops] : []
   if (facts.kind !== 'thread') {
     // A conversation is kept and talked to, never finished: no Mark done, pull requests or reports to another chat.
     const leave: ThreadMenuAction[] = facts.kept ? [] : ['archive']
     return [
       ...select,
       ['rename', 'pin', 'schedule', 'copy'],
+      ...stop,
       ['clear-chat', ...leave, ...close],
       ...(facts.kept ? [] : [['delete' as const]]),
     ]
@@ -160,6 +179,7 @@ function groups(facts: ThreadMenuFacts): ThreadMenuAction[][] {
       'schedule',
       'follow',
     ],
+    ...stop,
     // Reports name the thread and attach its state; the problem log is the host owner's.
     ['done', 'archive', ...close, 'report-problem'],
     ['delete'],
@@ -169,4 +189,42 @@ function groups(facts: ThreadMenuFacts): ThreadMenuAction[][] {
 /** The menu's groups, each set apart from the next by a divider, in order. */
 export function threadMenu(facts: ThreadMenuFacts): ThreadMenuItem[][] {
   return groups(facts).map((group) => group.map((action) => item(action, facts)))
+}
+
+type StopFacts = Pick<Task, 'status' | 'doneAt' | 'hold' | 'waitsOn' | 'executionState'>
+
+/** Whether a thread has a turn to stop: at work, asking, or held before one. */
+export const hasTurnToStop = (task: StopFacts) =>
+  !task.doneAt &&
+  (task.status === 'running' ||
+    task.status === 'needs-input' ||
+    !!task.hold ||
+    // Never started, and starts by itself after another thread.
+    (!!task.waitsOn && !task.executionState))
+
+/** How many threads "Stop all started threads" stops: those `parentTaskId` started, and theirs, with a turn to stop. */
+export function stoppableStarted(
+  parentTaskId: string,
+  tasks: readonly (StopFacts & Pick<Task, 'id' | 'startedFrom'>)[],
+): number {
+  const under = new Set([parentTaskId])
+  let count = 0
+  for (const parent of under)
+    for (const task of tasks)
+      if (parentThreadId(task) === parent && !under.has(task.id)) {
+        under.add(task.id)
+        if (task.status !== 'archived' && hasTurnToStop(task)) count++
+      }
+  return count
+}
+
+/** What the thread menu offers to stop: the thread itself when another started it, and the threads under it. */
+export function threadStopFacts(
+  task: StopFacts & Pick<Task, 'id' | 'startedFrom'>,
+  tasks: readonly (StopFacts & Pick<Task, 'id' | 'startedFrom'>)[],
+) {
+  return {
+    stoppable: !!parentThreadId(task) && hasTurnToStop(task),
+    startedRunning: stoppableStarted(task.id, tasks),
+  }
 }

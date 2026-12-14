@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native'
 import { WrapText } from '../icons'
 import type { PullRequestFile, PullRequestThread } from '@ramu/shared/types'
 import { patchRows } from '@ramu/shared/pullRequests'
-import { font, radius, space, useTheme } from '../theme'
+import { font, radius, slopFor, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { Button, T, tap } from './ui'
 import { FileReview, ReviewListRow, ReviewProgress, reviewRows, type ReviewFile } from './ReviewFiles'
@@ -271,7 +271,8 @@ export function PullRequestFilesList({
             accessibilityRole="switch"
             accessibilityLabel={say('Wrap long lines')}
             accessibilityState={{ checked: wrap }}
-            hitSlop={8}
+            // A 16pt icon in its padding.
+            hitSlop={slopFor(16 + space.xs * 2)}
             onPress={() => {
               tap()
               store.setDraft(WRAP_KEY, wrap ? '' : '1')

@@ -308,8 +308,8 @@ export class RemoteThreads {
     } catch {
       return
     }
-    // A starting thread the person stopped is not woken up by the threads it started.
-    if (['stopped', 'failed', 'restored'].includes(source.state)) return
+    // A stopped starting thread keeps the report in its paused queue, which does not wake it.
+    if (['failed', 'restored'].includes(source.state)) return
     const host = this.hosts.list().find((entry) => entry.id === row.host_id)?.name ?? 'another host'
     // One line, as for a thread on this host: the report stays with the thread, and thread_status reads it on demand.
     const text = `Thread "${row.title}" on ${host} (threadId ${remoteThreadId(row.id)}): ${[

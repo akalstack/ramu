@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { threadWaitOver, waitedThreadState, waitedThreadsLine, type WaitedThread } from '../src/chat/waitedThreads'
-import type { LifecycleWait } from '../src/chat/threadLifecycle'
+import {
+  threadWaitOver,
+  waitedOnThread,
+  waitedThreadState,
+  waitedThreadsLine,
+  type WaitedThread,
+} from '../src/chat/waitedThreads'
+import {
+  threadLifecycle,
+  type LifecycleFacts,
+  type LifecycleTask,
+  type LifecycleWait,
+  type ThreadLifecycle,
+} from '../src/chat/threadLifecycle'
 
 const onThread: LifecycleWait = { on: 'thread', threadId: 'a' }
 const thread = (threadId: string, title: string, state: WaitedThread['state'] = 'working'): WaitedThread => ({
@@ -99,5 +111,74 @@ describe('waitedThreadState', () => {
     expect(waitedThreadState({ state: 'running', outcome: 'finished' })).toBe('finished')
     expect(waitedThreadState({ state: 'queued' })).toBe('waiting')
     expect(waitedThreadState({ state: 'delivered' })).toBe('finished')
+  })
+})
+
+describe('waitedOnThread', () => {
+  const working: ThreadLifecycle = { state: 'running' }
+  const finished: ThreadLifecycle = { state: 'running', outcome: 'finished' }
+  const of = (lifecycle: ThreadLifecycle, extra: { reported?: boolean; done?: boolean } = {}) =>
+    waitedOnThread({ threadId: 'a', title: 'A', lifecycle, reported: false, done: false, ...extra })
+
+  it('counts only threads queued, working, failed or needing the person', () => {
+    expect(of(working)?.state).toBe('working')
+    expect(of({ state: 'queued' })?.state).toBe('waiting')
+    expect(of({ state: 'waiting', waiting: { on: 'person', why: 'approval' } })?.state).toBe('needs-you')
+    expect(of({ state: 'running', outcome: 'failed' })?.state).toBe('failed')
+  })
+
+  it('never counts one that finished, delivered, stopped, was archived or done, or has reported', () => {
+    expect(of(finished)).toBeNull()
+    expect(of({ state: 'delivered' })).toBeNull()
+    expect(of({ state: 'running', outcome: 'stopped' })).toBeNull()
+    expect(of({ state: 'archived' })).toBeNull()
+    expect(of(working, { done: true })).toBeNull()
+    expect(of(working, { reported: true })).toBeNull()
+    expect(of({ state: 'waiting', waiting: { on: 'person', why: 'goal-paused' } })).toBeNull()
+  })
+
+  it('leaves no “3 threads working” once every one of seven threads finished or delivered', () => {
+    const lifecycles = [working, working, working, finished, finished, { state: 'delivered' as const }, finished]
+    const read = (list: ThreadLifecycle[]) =>
+      list.flatMap(
+        (lifecycle, index) =>
+          waitedOnThread({ threadId: `${index}`, title: `T${index}`, lifecycle, reported: false, done: false }) ?? [],
+      )
+    const line = (waitingOn: WaitedThread[]) => {
+      const lifecycle = threadLifecycle({ status: 'idle', executionState: 'idle', waitingOn }, null)
+      return waitedThreadsLine(lifecycle.waiting, waitingOn)
+    }
+    expect(line(read(lifecycles))).toMatchObject({ text: '{0} threads working', values: { 0: 3 } })
+    const settled = read(lifecycles.map((lifecycle) => (lifecycle === working ? finished : lifecycle)))
+    expect(settled).toEqual([])
+    expect(line(settled)).toBeNull()
+  })
+})
+
+describe('a done thread whose started threads still work', () => {
+  const waitingOn = [thread('child', 'Weekday holidays')]
+  const idle: LifecycleTask = { status: 'idle', executionState: 'idle', waitingOn }
+  const pullRequest: NonNullable<LifecycleTask['pullRequest']> = {
+    repoId: 'repo',
+    number: 1,
+    url: 'https://example.test/pr/1',
+    title: 'Holidays',
+    state: 'open',
+    draft: false,
+    stage: 'replies-ready',
+  }
+
+  it.each<[string, LifecycleTask, LifecycleFacts | null]>([
+    ['marked done', { ...idle, doneAt: 1 }, null],
+    ['delivered in a pull request', { ...idle, pullRequest }, null],
+    ['landed by a push the host saw', idle, { delivered: { via: 'pushed' as const, branch: 'main' } }],
+  ])('%s: it reads as settled, with no line', (_name, task, facts) => {
+    const lifecycle = threadLifecycle(task, null, facts)
+    expect(lifecycle.state).not.toBe('waiting')
+    expect(waitedThreadsLine(lifecycle.waiting, waitingOn)).toBeNull()
+  })
+
+  it('still counts the child for a parent that is not done', () => {
+    expect(threadLifecycle(idle, null).waiting).toMatchObject({ on: 'thread', threadId: 'child' })
   })
 })

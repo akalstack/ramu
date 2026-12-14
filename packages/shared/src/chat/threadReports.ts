@@ -31,7 +31,7 @@ export function reportsHeadline(reports: readonly ThreadReportOrigin[]): {
 
 /**
  * One report a thread, where its first one stood: the latest, keeping what only an earlier one carried, such as a
- * question, a failure or the follow-up it completed. A thread can finish several turns before anyone reads it.
+ * question or a failure. A thread can finish several turns before anyone reads it.
  */
 export function collapseReports(reports: readonly ThreadReportOrigin[]): ThreadReportOrigin[] {
   const byThread = new Map<string, ThreadReportOrigin>()
@@ -50,12 +50,10 @@ function laterReport(before: ThreadReportOrigin, next: ThreadReportOrigin): Thre
       ? [{ outcome: before.outcome, ...(said ? { words: clipText(said, 500) } : {}) }]
       : []),
   ]
-  const followUps = [...new Set([...(before.followUps ?? []), ...(next.followUps ?? [])])]
   const detail = next.detail ?? before.detail
   return {
     ...next,
     ...(detail ? { detail } : {}),
-    ...(followUps.length ? { followUps } : {}),
     ...(earlier.length ? { earlier } : {}),
   }
 }

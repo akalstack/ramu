@@ -1,7 +1,6 @@
 import { mkdir, rm } from 'node:fs/promises'
 import type { WAMessage } from '@whiskeysockets/baileys'
 import { translate } from '@ramu/shared/i18n'
-import type { ChannelEntry } from '@ramu/shared/types'
 import { messageParts } from './telegram'
 import type {
   ChannelImage,
@@ -9,6 +8,7 @@ import type {
   ChannelTransport,
   IncomingEvent,
   IncomingMessage,
+  ListedChat,
   OutgoingOptions,
 } from './transport'
 
@@ -452,7 +452,7 @@ export class WhatsAppTransport implements ChannelTransport {
     return next
   }
 
-  async groups(): Promise<ChannelEntry[]> {
+  async chats(): Promise<ListedChat[]> {
     const mine = (id: string | undefined) => Boolean(id) && this.ids.has(userOf(id!))
     return (await this.linked().groups())
       .filter(
@@ -463,7 +463,7 @@ export class WhatsAppTransport implements ChannelTransport {
               (member) => member.admin && [member.id, member.lid, member.phoneNumber].some(mine),
             )),
       )
-      .map((group) => ({ id: group.id, name: group.subject }))
+      .map((group) => ({ id: group.id, name: group.subject, kind: 'group' as const }))
   }
 
   async typing(conversationId: string): Promise<void> {

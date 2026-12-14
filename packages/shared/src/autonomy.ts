@@ -96,8 +96,6 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
       'thread_status',
       'thread_board',
       'resources_free',
-      'follow_up',
-      'follow_up_cancel',
       'card_update',
       'card_cancel',
       'branches_combine',
