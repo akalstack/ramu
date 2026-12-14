@@ -311,8 +311,9 @@ export function SettingsPanel({
    * every refresh; the next change, or leaving a text field, tries again.
    */
   const failedDrafts = useRef<string | null>(null)
-  const currentDrafts = () =>
-    draftKey(appDraft, draft, [...paths, ...scope.edited, ...(modelsChanged ? ['$models'] : [])], staged.entries())
+  const drafts = hasChanges
+    ? draftKey(appDraft, draft, [...paths, ...scope.edited, ...(modelsChanged ? ['$models'] : [])], staged.entries())
+    : ''
   /**
    * Every change applies at once, as on the phone. A field being typed in waits until it loses focus or Enter is
    * pressed (`commit`), so a half-typed value is never saved; a change made while a save runs is saved after it.
@@ -320,7 +321,6 @@ export function SettingsPanel({
   useEffect(() => {
     if (!hasChanges || busy || scope.saving || scope.loading || scope.stale || !scope.editable || !drafted) return
     if (askShorter !== null) return
-    const drafts = currentDrafts()
     const step = autoSaveStep({
       typing: isTextField(document.activeElement) && !!document.activeElement?.closest('.settings-page-content'),
       committing: committing.current,
@@ -336,6 +336,7 @@ export function SettingsPanel({
       failedDrafts.current = saved ? null : drafts
     })
   }, [
+    drafts,
     hasChanges,
     unsaved,
     appDraft,
@@ -356,7 +357,6 @@ export function SettingsPanel({
   const close = () => {
     if (busy) return
     if (!hasChanges) return onClose()
-    const drafts = currentDrafts()
     // These changes could not be saved already: closing again leaves them unsaved rather than trapping the person.
     if (failedDrafts.current === drafts) {
       notify.add({ timeout: TOAST_MS.info, title: t('Settings closed without saving your last changes') })

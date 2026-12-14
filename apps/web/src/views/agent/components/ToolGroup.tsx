@@ -17,7 +17,6 @@ import { FoldPanel } from '../../../chat/FoldPanel'
 import { blockOpenKeys, EventSequences, useKeptOpen, useRememberedOpen } from '../lib/openRows'
 import { Button } from '@/components/desktop-button'
 import { Check, ChevronRight, Lightbulb, X } from '@/icons'
-import { StatusGlyph } from '@/components/status-glyph'
 import { approvalOutcome, type MatchedApproval, type SavedApprovalScope } from '@ramu/shared/chat/resolvedApprovals'
 import { knownToolFailure } from '@ramu/shared/chat/toolFailure'
 import { thoughtBlock, thoughtEnding, thoughtLine } from '@ramu/shared/chat/thoughtLine'
@@ -466,7 +465,6 @@ const ToolCall = memo(function ToolCall({
           tool={t}
           result={r}
           shown={shown}
-          failed={failed}
           approval={approval}
           taskId={taskId}
           onForgetApproval={onForgetApproval}
@@ -500,7 +498,6 @@ function ToolCallDetail({
   tool: t,
   result: r,
   shown: { toolRunning, summary, row, sent, details, file, imageTitle, humanTitle },
-  failed,
   approval,
   taskId,
   onForgetApproval,
@@ -508,7 +505,6 @@ function ToolCallDetail({
   tool: ToolUse
   result: ToolResult | undefined
   shown: ReturnType<typeof toolRow>
-  failed: boolean
   approval: MatchedApproval | undefined
 }) {
   const bash = toolKind(t) === 'execute'

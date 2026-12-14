@@ -3688,7 +3688,12 @@ for (const os of ['ios', 'android']) {
         modelSearchText: ({ name }) => name,
         shortModelName: (name) => name,
       },
-      '@ramu/shared/providers/routing': { choosesSpeed: () => speeds, loginReadings: () => [], peakFor: () => undefined, isOver: () => false },
+      '@ramu/shared/providers/routing': {
+        choosesSpeed: () => speeds,
+        loginReadings: () => [],
+        peakFor: () => undefined,
+        isOver: () => false,
+      },
       '@ramu/shared/providers/providers': { effortName: (effort) => effort },
     })
     let keyboard = 0
