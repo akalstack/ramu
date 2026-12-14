@@ -106,18 +106,6 @@ export function BriefMarkIcon({ mark, tone }: { mark: BriefMark; tone: BriefTone
   )
 }
 
-/** Rows of one tab or section, in a single flat card. */
-export function NeedsYouList({ children, label }: { children: ReactNode; label?: string }) {
-  return (
-    <div
-      aria-label={label}
-      className="@container flex flex-col divide-y divide-(--line) overflow-hidden rounded-(--radius-m) bg-card"
-    >
-      {children}
-    </div>
-  )
-}
-
 /**
  * Set by Needs you's detail pane: a row drawn inside it is the selected item's step (its details, its actions and any
  * answer form, always open) rather than a row of a list, since the list beside it already names the item.
@@ -236,36 +224,5 @@ export function NeedsYouRow({
       </div>
       {children && <div className={`px-3 pb-3${mark ? ' pl-14' : ''}`}>{children}</div>}
     </article>
-  )
-}
-
-/** One heading style for every block on Needs you, so what needs you reads first and the rest quietly. */
-export function FeedSection({
-  title,
-  count,
-  label,
-  className = '',
-  action,
-  children,
-}: {
-  title: string
-  count?: number
-  label?: string
-  className?: string
-  /** Shown at the end of the heading row, such as "See all". */
-  action?: ReactNode
-  children: ReactNode
-}) {
-  return (
-    <section className={`feed-section flex flex-col gap-2 ${className}`} aria-label={label ?? title}>
-      <div className="flex min-h-6 items-center justify-between gap-2">
-        <h2 className="text-control font-medium text-muted-foreground">
-          {title}
-          {count !== undefined && <span className="tabular-nums"> · {count}</span>}
-        </h2>
-        {action}
-      </div>
-      {children}
-    </section>
   )
 }

@@ -13,6 +13,8 @@ const require = createRequire(import.meta.url)
 function harness(reduced = false) {
   const screen = { covered: false }
   const loops = []
+  // The shared clocks Motion.tsx keeps, such as the working label's pulse phase.
+  const clocks = []
   const slots = []
   let cursor = 0
   let effects = []
@@ -94,7 +96,11 @@ function harness(reduced = false) {
       bezier: (...values) => values,
     },
     useSharedValue: (value) => react.useRef({ value }).current,
-    makeMutable: (value) => ({ value }),
+    makeMutable: (value) => {
+      const clock = { value }
+      clocks.push(clock)
+      return clock
+    },
     withRepeat: (value) => {
       loops.push(value)
       return value
@@ -149,6 +155,7 @@ function harness(reduced = false) {
     ...module.exports,
     screen,
     loops,
+    clocks,
     timings,
     finish() {
       for (const callback of completions.splice(0)) callback({ finished: true })
@@ -280,6 +287,8 @@ test('a working label under another screen rests on its plain text', () => {
   h.screen.covered = false
   lit()
   assert.equal(h.loops.length, 1)
+  // Uncovered, it follows the clock: brightest halfway through a breath.
+  h.clocks[0].value = 0.5
   assert.equal(lit(), 1)
 })
 

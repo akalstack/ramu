@@ -551,7 +551,7 @@ it('wakes the first waiter when room frees, and wakes two waiters in order on tw
 })
 
 it('wakes the next waiter immediately when a granted start leaves before running', () => {
-  const { state, queue } = host({ running: 1, limit: 2 })
+  const { queue } = host({ running: 1, limit: 2 })
   expect(queue.enter('a', () => {}, undefined, 'delegated')).toBe(true)
   const woken = vi.fn()
   expect(queue.enter('b', woken, undefined, 'delegated')).toBe(false)

@@ -1479,7 +1479,7 @@ const threadIdleSince = (taskId: string): number | null => {
   const sessions = agents.list(taskId)
   if (sessions.some((session) => ['starting', 'running'].includes(session.state))) return null
   const main = sessions.filter((session) => !session.parentId).at(-1)
-  let task: ReturnType<Workspace['getTask']> | null = null
+  let task: ReturnType<Workspace['getTask']>
   try {
     task = workspace.getTask(taskId)
   } catch {
