@@ -223,6 +223,8 @@ export function ChangeReviewTab({
     markViewed(changeViewedKey(file), viewed)
     const next = viewed ? nextUnviewed(files, viewedFiles, fileId) : null
     if (!next) return
+    // Focus stays with the review, not on the file just left, so the next shortcut acts on the file now in view.
+    root.current?.focus({ preventScroll: true })
     if (oneAtATime) return pickFile(next)
     window.dispatchEvent(new CustomEvent('ramu:review-file', { detail: { fileId: next } }))
     // Once the viewed file has folded: before that its height is still in the way. At once rather than gliding, since
@@ -331,6 +333,7 @@ export function ChangeReviewTab({
             className="min-h-0 flex-1"
             viewportClassName="changes-page pair-review changes-tab h-full"
             viewportRef={root}
+            viewportProps={{ tabIndex: -1 }}
             contentClassName="flex flex-col gap-2.5 p-[12px_16px] min-h-full"
           >
             {empty}

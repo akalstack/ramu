@@ -659,6 +659,8 @@ export function PullRequestFiles({
       file.path,
     )
     if (next === null) return
+    // Focus stays with the review, not on the file just left, so the next shortcut acts on the file now in view.
+    page.current?.focus({ preventScroll: true })
     setClosed((current) => {
       const folded = new Set(current ?? list.filter((_, at) => startsClosed(at)).map((each) => each.path))
       folded.delete(next)
@@ -702,7 +704,7 @@ export function PullRequestFiles({
       return !value
     })
   return (
-    <div ref={page} className="flex flex-col gap-3">
+    <div ref={page} tabIndex={-1} className="flex flex-col gap-3 outline-none">
       {/* Pinned under the tabs (36px) at a fixed 48px, so the totals and Finish review stay in reach through a long diff
           and the file headers pin flush beneath it. */}
       <div
