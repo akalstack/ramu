@@ -30,7 +30,7 @@ import { ago, useSay } from '../../../i18n'
 import { plainErrorText } from '../../../runtime/plainError'
 import { contentStorage } from '../../../storage'
 import { Header, HeaderButton, Screen } from '../../../components/Screen'
-import { Button, Card, Row, SHEET_SETTLE_MS, Sheet, SheetScrollView, T, TextField } from '../../../components/ui'
+import { Button, Card, Row, Sheet, SheetScrollView, T, TextField } from '../../../components/ui'
 import InteractiveFrame from '../../../components/InteractiveFrame'
 import { ArtifactSettings } from '../../../components/ArtifactSettings'
 import { MakeProjectSheet } from '../../../components/MakeProjectSheet'
@@ -49,6 +49,7 @@ import {
   syncCalls,
   type QueuedCall,
 } from '../../../runtime/artifacts'
+import { afterDismissals } from '../../../runtime/presentation'
 
 type FrameMessage = { ramuInteractive?: number; instance?: string; type?: string; value?: unknown; requestId?: string }
 /** A share link this screen opened: whether it adds records, and the person it lets edit the text, by name. */
@@ -112,12 +113,12 @@ export default function PageScreen() {
   const [savingEdit, setSavingEdit] = useState(false)
   // A row that opens a sheet or the share sheet waits for the menu to leave the screen: on iOS a sheet presented while
   // another is still closing never appears.
-  const menuTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useEffect(() => () => clearTimeout(menuTimer.current), [])
+  const cancelNext = useRef<() => void>(undefined)
+  useEffect(() => () => cancelNext.current?.(), [])
   const afterMenu = (run: () => void) => {
     setMenu(false)
-    clearTimeout(menuTimer.current)
-    menuTimer.current = setTimeout(run, SHEET_SETTLE_MS)
+    cancelNext.current?.()
+    cancelNext.current = afterDismissals(run)
   }
   const [frameError, setFrameError] = useState('')
   const [generation, setGeneration] = useState(0)
@@ -307,7 +308,9 @@ export default function PageScreen() {
     try {
       const started = await invoke(computerId, 'artifacts.startThread', artifactId, prompt, selector)
       await store.refresh(computerId, new Set([started.taskId])).catch(() => {})
-      router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, started.taskId) } })
+      afterDismissals(() =>
+        router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, started.taskId) } }),
+      )
     } catch (failure) {
       Alert.alert(say('That didn’t work'), reason(failure))
     }
@@ -790,10 +793,12 @@ export default function PageScreen() {
                   invoke(computerId, 'artifacts.duplicate', artifactId)
                     .then((copy) => {
                       showToast(say('Duplicated as {0}', { 0: copy.title }), undefined, { success: true })
-                      router.push({
-                        pathname: '/artifact/[computer]/[id]',
-                        params: { computer: computerId, id: copy.id },
-                      })
+                      afterDismissals(() =>
+                        router.push({
+                          pathname: '/artifact/[computer]/[id]',
+                          params: { computer: computerId, id: copy.id },
+                        }),
+                      )
                     })
                     .catch((failure: unknown) => showError(reason(failure), { again: true }))
                     .finally(() => setDuplicating(false))

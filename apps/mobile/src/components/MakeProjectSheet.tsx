@@ -9,7 +9,8 @@ import { useSay } from '../i18n'
 import { pickFolder } from '../runtime/folderPick'
 import { useStore } from '../runtime/store'
 import { font, space, useTheme } from '../theme'
-import { Button, Card, Row, SHEET_SETTLE_MS, Segmented, Sheet, SheetScrollView, T, TextField, Toggle } from './ui'
+import { Button, Card, Row, Segmented, Sheet, SheetScrollView, T, TextField, Toggle } from './ui'
+import { afterDismissals } from '../runtime/presentation'
 
 /**
  * The phone's Make it a project, as on the desktop: the artifact's sources and records go into a folder of one of the
@@ -53,7 +54,7 @@ export function MakeProjectSheet({
   const valid = mode === 'project' ? !!projectId && isProjectFolder(folder) : PROJECT_NAME.test(folder)
   const changeParent = () => {
     setPicking(true)
-    setTimeout(() => {
+    afterDismissals(() => {
       void pickFolder(() =>
         router.push({
           pathname: '/folders',
@@ -63,7 +64,7 @@ export function MakeProjectSheet({
         if (path) setParent({ path, chosen: true })
         setPicking(false)
       })
-    }, SHEET_SETTLE_MS)
+    })
   }
   const confirm = async () => {
     setBusy(true)
@@ -78,9 +79,12 @@ export function MakeProjectSheet({
       )
       await store.refresh(computerId).catch(() => {})
       onClose()
-      if (made.thread)
-        router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, made.thread.taskId) } })
-      else Alert.alert(say('Exported to {0}', { 0: made.folder }))
+      const { thread, folder: exported } = made
+      afterDismissals(() => {
+        if (thread)
+          router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, thread.taskId) } })
+        else Alert.alert(say('Exported to {0}', { 0: exported }))
+      })
     } catch (failure) {
       Alert.alert(say('That didn’t work'), failure instanceof Error ? failure.message : String(failure))
     } finally {

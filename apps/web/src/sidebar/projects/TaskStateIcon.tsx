@@ -61,6 +61,7 @@ export function TaskEnd({
   unread,
   done,
   timeOnly = false,
+  word,
   children,
 }: {
   task: Task
@@ -68,11 +69,13 @@ export function TaskEnd({
   done: boolean
   /** The row's own line says what the thread waits for, so the end shows its time rather than saying it twice. */
   timeOnly?: boolean
+  /** A word that takes the age's place, on a one-line row with no other room to say it. */
+  word?: ReactNode
   /**
    * The row's content after the mark. As a function it is handed the mark and the age together to place them, so a
    * row of several lines can end its first line with them.
    */
-  children?: ReactNode | ((end: ReactNode) => ReactNode)
+  children?: ReactNode | ((end: ReactNode, parts: { mark: ReactNode; time: ReactNode }) => ReactNode)
 }) {
   useLanguage()
   const status = threadStatus(task, unread, task.goalState)
@@ -99,22 +102,25 @@ export function TaskEnd({
   const time = (
     <span className="task-trailing inline-flex min-w-5 flex-none items-center justify-center">
       {/* A working thread says how long its turn has run, as the phone does, instead of a "now" that never moves. */}
-      {!timeOnly && waits ? (
-        <span className={`task-time text-caption whitespace-nowrap ${TEXT[tone]}`}>{t(waits.text, waits.values)}</span>
-      ) : !timeOnly && (status?.kind === 'waiting' || status?.kind === 'checks') ? (
-        // What it waits for says more than its age; the place in line or the commands are on the mark and hover card.
-        <span className={`task-time text-caption whitespace-nowrap ${TEXT[tone]}`}>
-          {t(rowStateWord(status), status.values)}
-        </span>
-      ) : (held || isWorking(status)) && task.turnStartedAt ? (
-        <RunTime
-          since={task.turnStartedAt}
-          goal={status?.kind === 'goal'}
-          className={`task-time text-caption tabular-nums ${TEXT[tone]}`}
-        />
-      ) : (
-        <span className={`task-time text-caption tabular-nums ${TEXT[tone]}`}>{timeAgo(task.lastActiveAt)}</span>
-      )}
+      {word ??
+        (!timeOnly && waits ? (
+          <span className={`task-time text-caption whitespace-nowrap ${TEXT[tone]}`}>
+            {t(waits.text, waits.values)}
+          </span>
+        ) : !timeOnly && (status?.kind === 'waiting' || status?.kind === 'checks') ? (
+          // What it waits for says more than its age; the place in line or the commands are on the mark and hover card.
+          <span className={`task-time text-caption whitespace-nowrap ${TEXT[tone]}`}>
+            {t(rowStateWord(status), status.values)}
+          </span>
+        ) : (held || isWorking(status)) && task.turnStartedAt ? (
+          <RunTime
+            since={task.turnStartedAt}
+            goal={status?.kind === 'goal'}
+            className={`task-time text-caption tabular-nums ${TEXT[tone]}`}
+          />
+        ) : (
+          <span className={`task-time text-caption tabular-nums ${TEXT[tone]}`}>{timeAgo(task.lastActiveAt)}</span>
+        ))}
     </span>
   )
   const markSpan = mark && <span className="task-mark inline-flex flex-none items-center">{mark}</span>
@@ -124,6 +130,7 @@ export function TaskEnd({
         {markSpan}
         {time}
       </>,
+      { mark: markSpan, time },
     )
   return (
     <>

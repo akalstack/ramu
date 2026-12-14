@@ -14,6 +14,7 @@ import { space } from '../theme'
 import { Field } from './RoutineFields'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Button, Chip, Sheet, T, TextField } from './ui'
+import { afterDismissals } from '../runtime/presentation'
 
 /** How many templates sit beside **Blank** before the rest wait behind **All templates**. */
 const QUICK = 3
@@ -128,7 +129,9 @@ export function TemplateField({
                 onPress={() => {
                   close()
                   if (standing.state === 'connect')
-                    router.push({ pathname: '/settings/[section]', params: { section: 'connectors' } })
+                    afterDismissals(() =>
+                      router.push({ pathname: '/settings/[section]', params: { section: 'connectors' } }),
+                    )
                   else onPick(start)
                 }}
               />

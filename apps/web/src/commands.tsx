@@ -25,7 +25,7 @@ import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { sidebarThreads } from './sidebar/projects/threadLists'
 import { listedThreadIds } from './sidebar/projects/ThreadList'
 import { threadAtPlace } from './navigation/threadPlace'
-import { DIFF_STEP_KEYS, canStepDiff, stepDiff } from './git/diffSteps'
+import { DIFF_STEP_KEYS, VIEWED_KEYS, canMarkViewed, canStepDiff, markDiffViewed, stepDiff } from './git/diffSteps'
 import { formatKeys, REVIEW_KEYS, SYMBOL_CODES } from './shortcutOverrides'
 import { setShowAccountNames, showAccountNames } from './settings/accountNames'
 import { openReportProblem } from './problems/reportProblem'
@@ -302,6 +302,14 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       run: () => stepDiff(direction),
       when: canStepDiff,
     })),
+    {
+      id: 'diff.toggleViewed',
+      title: t('Mark file as viewed'),
+      category: t('Changes'),
+      keys: VIEWED_KEYS,
+      run: () => markDiffViewed(),
+      when: canMarkViewed,
+    },
     {
       id: 'chat.agents',
       title: t('Show agents'),

@@ -25,6 +25,7 @@ import { providerNames } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
 import { Card, Chip, MarkedBar, Pill, SectionLabel, Sheet, T } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
+import { afterDismissals } from '../runtime/presentation'
 
 /** One limit window inside a login's card, which names the plan and how fresh its readings are once for all of them. */
 function PlanUsageReading({ reading: r }: { reading: UsageReading }) {
@@ -387,7 +388,7 @@ export function PlanUsageSheet({
             title={say('Cost & tokens')}
             onPress={() => {
               onClose()
-              router.push({ pathname: '/usage', params: { tab: 'cost' } })
+              afterDismissals(() => router.push({ pathname: '/usage', params: { tab: 'cost' } }))
             }}
           />
           <SheetOption
@@ -396,7 +397,7 @@ export function PlanUsageSheet({
             onPress={() => {
               if (hosts.length === 1) store.select(hosts[0]!)
               onClose()
-              router.push('/settings/providers')
+              afterDismissals(() => router.push('/settings/providers'))
             }}
           />
         </SheetGroup>

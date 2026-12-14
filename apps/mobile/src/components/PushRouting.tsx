@@ -6,6 +6,7 @@ import { useStore } from '../runtime/store'
 import { pushHref, pushTarget } from '../runtime/pushTarget'
 import { focusedStack, threadOpening } from '../runtime/threadOpening'
 import { useAppPresence } from '../runtime/threadViewing'
+import { afterDismissals, closeSurfaces } from '../runtime/presentation'
 /**
  * Refresh the originating computer before opening a push deep link. Foreground SSE supplies the toast, and while the app
  * is open its hosts hear so, sending no push and leaving desktops without system notifications.
@@ -53,9 +54,14 @@ export function PushRouting() {
           // Bound session memory without losing deduplication of recent taps.
           if (handled.current.size > 100) handled.current.delete(handled.current.keys().next().value!)
           store.select(target.computerId)
+          // A screen opened under a sheet or viewer would look like the tap did nothing, so those close first.
+          const leave = (go: () => void) => {
+            closeSurfaces()
+            afterDismissals(go)
+          }
           // A tab is gone to; an artifact opens over whatever is on screen.
-          if (target.kind === 'artifact') return router.push(pushHref(target))
-          if (target.kind !== 'thread') return router.navigate(pushHref(target))
+          if (target.kind === 'artifact') return leave(() => router.push(pushHref(target)))
+          if (target.kind !== 'thread') return leave(() => router.navigate(pushHref(target)))
           await store.refresh(target.computerId).catch(() => {})
           if (!alive) return
           const id = store.resolveChat(target.computerId, target.taskId)
@@ -64,8 +70,8 @@ export function PushRouting() {
           const opening = threadOpening(focusedStack(navigation.isReady() ? navigation.getRootState() : undefined), id)
           // A thread waiting on an approval opens with its sheet up, the command and why first.
           const approve = chat?.inputSummary?.approvals ? { approve: '1' } : {}
-          if (opening === 'back') router.back()
-          else if (opening === 'open') router.push({ pathname: '/chat/[id]', params: { id, ...approve } })
+          if (opening === 'back') leave(() => router.back())
+          else if (opening === 'open') leave(() => router.push({ pathname: '/chat/[id]', params: { id, ...approve } }))
         }
         const listener = module.addNotificationResponseReceivedListener((response) => void route(response))
         remove = () => listener.remove()

@@ -57,11 +57,13 @@ import {
   readThreadScreens,
   testDeviceScreen,
   LOCAL_INPUT_LIMIT,
+  screenTakenByUse,
   screenWords,
   showsLocalInputLimit,
   streamsVideo,
 } from '@ramu/shared/computerStatus'
 import { SmoothImage } from './SmoothImage'
+import { afterDismissals } from '../runtime/presentation'
 
 type Frame = { uri: string; width: number; height: number; capturedAt: number; generation: number }
 
@@ -157,8 +159,8 @@ function ComputerViewer({
   const inControl =
     !viewOnly && current.controller.kind === 'human' && current.controlledHere !== false && !current.paused
   // Control follows use: a screen nobody drives takes this phone's touches, and the host makes it the person's at the
-  // first one, so there is no Take control step.
-  const free = !viewOnly && current.controller.kind === 'none' && store.mayUse(chat.computerId, 'computer')
+  // first one, so there is no Take control step. One they handed back waits for Take over.
+  const free = !viewOnly && screenTakenByUse(current) && store.mayUse(chat.computerId, 'computer')
   const human = inControl || free
   // A tap on a screen that isn't the person's to use says why and offers Take over, instead of doing nothing.
   const [blocked, setBlocked] = useState(false)
@@ -292,7 +294,7 @@ function ComputerViewer({
     if (action.kind === 'close') return onStopped()
     // Settings open under this full-screen viewer, so it closes first.
     onClose()
-    router.push({ pathname: '/settings/[section]', params: { section: action.section } })
+    afterDismissals(() => router.push({ pathname: '/settings/[section]', params: { section: action.section } }))
   }
   const surface = live && video.streamURL && webrtc() ? video : frame
   const act = async (work: () => Promise<unknown>) => {
@@ -426,7 +428,7 @@ function ComputerViewer({
         const { human, surface, area, view, send } = latest.current
         if (!human && current.mode === 'pending') return latest.current.showBlocked()
         if (!human || !surface || current.mode === 'pinch' || current.mode === 'pan') return
-        const rect = screenRect(area, surface, view.zoom, view.pan)
+        const rect = screenRect(area, surface, view.zoom, clampPan(area, surface, view.zoom, view.pan))
         const from = screenPoint(current.start, rect, surface)
         if (!from) return
         if (current.mode === 'scroll') return flushScroll(current)
@@ -461,7 +463,7 @@ function ComputerViewer({
   function flushScroll(current: Touch) {
     const { surface, area, view, send } = latest.current
     if (!surface) return
-    const rect = screenRect(area, surface, view.zoom, view.pan)
+    const rect = screenRect(area, surface, view.zoom, clampPan(area, surface, view.zoom, view.pan))
     const at = screenPoint(current.start, rect, surface)
     const scale = surface.width / Math.max(1, rect.width)
     const dx = Math.round(-(current.moved.dx - current.sent.dx) * scale)
@@ -526,7 +528,8 @@ function ComputerViewer({
           },
         ]),
   ]
-  const rect = surface ? screenRect(area, surface, zoom, pan) : null
+  // Clamped as drawn: the viewer shrinking under a zoomed screen, as the keyboard rises, would leave it off to a side.
+  const rect = surface ? screenRect(area, surface, zoom, clampPan(area, surface, zoom, pan)) : null
   const allowed = store.mayUse(chat.computerId, 'computer')
   const toggle = controlToggle({ viewOnly, allowed, free, inControl, asked })
   const failureText = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason))

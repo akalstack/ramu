@@ -18,6 +18,8 @@ export interface NativeSheetProps {
   search?: SheetSearchProps
   /** One level down inside the sheet: a back arrow leads the header, and Close moves to its far side. */
   onBack?: () => void
+  /** The system says the closed sheet has left the screen. */
+  onDismiss?: () => void
 }
 
 /** iOS resolves NativeSheet.ios.tsx; other platforms use their own sheet implementation. */

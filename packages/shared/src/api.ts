@@ -247,6 +247,8 @@ export interface ComputerSessionSummary {
   handoffRequest?: string | null
   /** Whether the person in control is using the device that asked. False means another of their devices has it. */
   controlledHere?: boolean
+  /** A person handed the screen back and nobody drives it: their input does not take it until they take it over. */
+  released?: boolean
   /** False when mouse and keyboard use on the computer cannot be noticed, so the person must take control explicitly. */
   detectsLocalInput?: boolean
 }
@@ -1001,6 +1003,9 @@ export interface RamuMethods extends ArtifactMethods {
   /** One side of a changed 3D model in the host's model viewer, or null when the run kept no copy of it. */
   'reviews.modelViewer'(id: string, fileId: string, side: 'old' | 'new', labels: ModelViewerLabels): string | null
   'reviews.locate'(id: string, fileId: string, path: string): void
+  /** The files ticked Viewed in one review (see `review/viewed.ts`), the same for every device of this host. */
+  'reviews.viewed'(list: string): string[]
+  'reviews.setViewed'(list: string, marks: string[], viewed: boolean): void
   'reviews.comment'(
     id: string,
     comment: Pick<ReviewComment, 'fileId' | 'side' | 'line' | 'endLine' | 'text' | 'scope'>,
@@ -2681,6 +2686,8 @@ export type PushEvents = {
   /** An artifact was installed as an app on this desktop, or removed. */
   'artifact-apps:changed': Record<string, never>
   'background:changed': Record<string, never>
+  /** A review's Viewed ticks changed, from any device. */
+  'reviews:viewed': { id: string }
   /**
    * Projects, repositories, chats or sessions were created, renamed, moved or removed (by any client). `scope: 'threads'`
    * says only threads' own fields changed (done, pinned, archived, renamed), so re-reading the thread list is enough.
