@@ -24,18 +24,29 @@ const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(val
 const MB = 1024 * 1024
 
 /**
- * Loads the Resources sheet with a fake store and React, then draws it to plain elements. `snapshots` stand in for what
- * the hosts answered; `open` draws every thread opened.
+ * Loads the Resources page with a fake store and React, then draws it to plain elements for one host, the first unless
+ * named. `snapshots` stand in for what the hosts answered; `open` draws every thread opened; `poll` runs its reads.
  */
-function draw({ computers, chats = [], snapshots = {}, servers = {}, open = false, calls = [], alerts = [] }) {
+function draw({
+  computers,
+  shown = computers[0]?.id ?? '',
+  chats = [],
+  snapshots = {},
+  servers = {},
+  open = false,
+  calls = [],
+  alerts = [],
+  poll = false,
+}) {
   const module = { exports: {} }
   const source = readFileSync(new URL('../src/components/HostResources.tsx', import.meta.url), 'utf8')
-  const answers = [snapshots, servers]
+  const answers = [snapshots[shown] ?? null, servers[shown] ?? null]
   const store = {
     computers,
     chats,
     invoke: async (...args) => {
       calls.push(args)
+      if (args[1] === 'servers.list') return []
       if (args[1] === 'agent.list') return [{ id: `session-of-${args[2]}`, createdAt: 1 }]
     },
   }
@@ -45,6 +56,8 @@ function draw({ computers, chats = [], snapshots = {}, servers = {}, open = fals
     }).outputText,
     {
       exports: module.exports,
+      setInterval: () => 0,
+      clearInterval() {},
       require: (id) => {
         if (id === 'react/jsx-runtime') return require(id)
         if (id === 'react')
@@ -54,7 +67,9 @@ function draw({ computers, chats = [], snapshots = {}, servers = {}, open = fals
               typeof initial === 'object' && answers.length ? answers.shift() : initial === false ? open : initial,
               () => {},
             ],
-            useEffect() {},
+            useEffect(effect) {
+              if (poll) effect()
+            },
           }
         if (id === 'react-native')
           return { Alert: { alert: (...args) => alerts.push(args) }, Pressable: 'Pressable', View: 'View' }
@@ -91,7 +106,7 @@ function draw({ computers, chats = [], snapshots = {}, servers = {}, open = fals
     walk(node.props?.children)
   }
   const onClose = () => calls.push(['close'])
-  walk(HostResources({ host: computers[0]?.id ?? null, onClose }))
+  walk(HostResources({ host: shown, onClose }))
   const text = (node) =>
     [node.props?.children]
       .flat(Infinity)
@@ -281,21 +296,98 @@ test('a limit the person chose reads as its own sentence under Room for agents',
   assert.ok(!texts.some((text) => /^limit /.test(text)))
 })
 
-test('several hosts switch with the segmented control, by short name and thread count', () => {
-  const other = { id: 'h2', name: 'build-box.eu-west-1.compute.internal', status: 'online' }
+const other = { id: 'h2', name: 'Build box', status: 'online' }
+
+test('with a second linked host every read and action goes to the host shown', async () => {
+  const calls = []
+  const alerts = []
   const { flat, texts } = draw({
     computers: [host, other],
-    snapshots: { h1: snapshot, h2: { ...snapshot, threads: [] } },
+    shown: 'h2',
+    snapshots: { h1: snapshot, h2: snapshot },
+    calls,
+    alerts,
+    poll: true,
   })
-  const tabs = flat.find((node) => node.type === 'Segmented')
-  assert.deepEqual(
-    tabs.props.options.map(({ key, label, count }) => ({ key, label, count })),
-    [
-      { key: 'h1', label: 'Studio', count: 2 },
-      { key: 'h2', label: 'build-box', count: undefined },
-    ],
+  // The header names the host, so the page does not repeat it.
+  assert.ok(!texts.includes('Studio') && !texts.includes('Build box'))
+  assert.equal(flat.find((node) => node.type === 'HostStorage').props.hostId, 'h2')
+  flat.find((node) => node.type === 'IconButton').props.onPress()
+  alerts[0][2].find((button) => button.style === 'destructive').onPress()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.ok(calls.some((call) => call[1] === 'resources.snapshot'))
+  assert.ok(calls.some((call) => call[1] === 'agent.stop'))
+  assert.deepEqual([...new Set(calls.map((call) => call[0]))], ['h2'])
+})
+
+test('an offline host shown says so and is not read, whatever the other hosts answer', () => {
+  const calls = []
+  const { texts } = draw({
+    computers: [host, { ...other, status: 'offline' }],
+    shown: 'h2',
+    snapshots: { h1: snapshot, h2: snapshot },
+    calls,
+    poll: true,
+  })
+  assert.deepEqual(texts, ['Host is offline'])
+  assert.deepEqual(calls, [])
+})
+
+/** The header's host choice, with React's state kept between calls so a choice can be followed. */
+function hostChoice(store, asked) {
+  const module = { exports: {} }
+  const source = readFileSync(new URL('../src/components/SettingsChrome.tsx', import.meta.url), 'utf8')
+  const state = []
+  let slot = 0
+  runInNewContext(
+    ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } })
+      .outputText,
+    {
+      exports: module.exports,
+      require: (id) => {
+        if (id === 'react/jsx-runtime') return require(id)
+        if (id === 'react')
+          return {
+            useState: (initial) => {
+              const at = slot++
+              if (at >= state.length) state.push(typeof initial === 'function' ? initial() : initial)
+              return [state[at], (value) => (state[at] = value)]
+            },
+          }
+        if (id === '../runtime/store') return { useStoreFields: (select) => select(store) }
+        if (id === '../i18n') return { useT: () => ({ offline: 'Offline' }), useSay: () => fill }
+        return new Proxy({}, { get: (_, key) => key })
+      },
+    },
   )
-  assert.ok(!texts.includes('Studio'))
+  return () => {
+    slot = 0
+    return module.exports.useHostChoice(asked)
+  }
+}
+
+test('the header switcher starts on the browsing host, chooses without moving it, and labels an offline host', () => {
+  const store = { computers: [host, other], selected: 'h2' }
+  const choose = hostChoice(store)
+  assert.equal(choose().host, 'h2')
+  assert.equal(choose().subtitle.props.label, 'Build box')
+  choose().sheet.props.onChoose('h1')
+  assert.equal(choose().host, 'h1')
+  assert.equal(choose().sheet.props.value, 'h1')
+  assert.equal(store.selected, 'h2')
+  // It stays on the chosen host when that one drops offline, rather than moving its actions to another.
+  store.computers = [{ ...host, status: 'offline' }, other]
+  assert.equal(choose().host, 'h1')
+  assert.equal(choose().subtitle.props.label, 'Studio · Offline')
+})
+
+test('a link’s host wins, an offline browsing host is passed over, and one linked host has no switcher', () => {
+  const offline = { ...other, status: 'offline' }
+  assert.equal(hostChoice({ computers: [host, offline], selected: 'h2' })().host, 'h1')
+  assert.equal(hostChoice({ computers: [host, offline], selected: 'h1' }, 'h2')().host, 'h2')
+  const alone = hostChoice({ computers: [host, { ...other, status: 'revoked' }], selected: 'h1' })()
+  assert.equal(alone.subtitle, undefined)
+  assert.equal(alone.sheet, null)
 })
 
 test('a thread without a title is named by what it runs, and an empty host says so', () => {

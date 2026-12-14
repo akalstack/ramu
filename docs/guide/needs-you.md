@@ -147,4 +147,6 @@ Each host decides where every notice goes, with no model call:
 
 ### Running and Resources
 
-On the phone, **Resources** at the top of **Work** shows owner devices what working threads use: memory per host, threads heaviest first with memory and CPU, and **Service responsiveness**. Expand a thread to see its agent, terminals, commands, test devices and servers, each with **Stop**. Ramu never stops work by itself. The host's own work (such as learning) shows under **On the host**.
+On the desktop, **Resources** opens on the host of the thread you opened last, or else this computer; its host menu shows another until you close the page, and the sidebar’s host filter doesn’t change it.
+
+On the phone, **Resources** under **More** shows owner devices what working threads use on one host: its memory, threads heaviest first with memory and CPU, and **Service responsiveness**. It starts on the host of the thread you opened last, or else the host you browse threads on. With more than one linked host, tap the host name under the title to see another; an offline one says so, and the host you browse threads on stays as it is. Expand a thread to see its agent, terminals, commands, test devices and servers, each with **Stop**. Ramu never stops work by itself. The host's own work (such as learning) shows under **On the host**.
