@@ -1,3 +1,4 @@
+import { chatTargetTitle } from '@ramu/shared/chat/chatTargets'
 import { cn } from 'cn'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input, Textarea } from '@/components/desktop-input'
@@ -490,7 +491,7 @@ function RoutineRow({
   ) : isWait(s) ? (
     waitLabel(s, t, formatLocale())
   ) : s.deliver ? (
-    `WhatsApp · ${s.deliver.name}`
+    chatTargetTitle(s.deliver)
   ) : s.message?.trim() && !s.prompt.trim() ? (
     t('Message for you')
   ) : (

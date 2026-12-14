@@ -1,10 +1,10 @@
-import { ChannelNotReady } from '../src/connectors/channels/transport'
+import { ChannelNotReady, type ListedChat } from '../src/connectors/channels/transport'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { applyInlineUi, type InlineUiActionEvent } from '@ramu/shared/chat/inlineUi'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { MessageOrigin } from '@ramu/shared/types'
+import type { ChannelKind, ChatTarget, MessageOrigin } from '@ramu/shared/types'
 import { HostCredentialStore } from '../src/credentials/store'
 import { ChannelService, type TransportFactory } from '../src/connectors/channels/service'
 import type {
@@ -28,10 +28,7 @@ const NOW = Date.UTC(2026, 11, 5, 12)
 
 class FakeTransport implements ChannelTransport {
   readMessage?: ChannelTransport['readMessage']
-  joined: { id: string; name: string }[] = []
-  async groups() {
-    return this.joined
-  }
+  chats?: ChannelTransport['chats']
   sent: { conversationId: string; text: string; options?: OutgoingOptions }[] = []
   marks: { messageId: string; mark: ChannelMark | null }[] = []
   async connect() {
@@ -239,26 +236,62 @@ async function linkOwner(service: ChannelService, channelId: string, code: strin
   await service.receive(channelId, { kind: 'message', message: message({ text: `/start ${code}` }) }, NOW)
 }
 
-describe('posting to a group', () => {
-  const group = { id: '1203@g.us', name: 'Rumah Tangga' }
-  async function linked(groups: (typeof group)[]) {
+describe('posting to a chat', () => {
+  const group: ChatTarget = { channel: 'whatsapp', chatId: '1203@g.us', kind: 'group', name: 'Rumah Tangga' }
+  const listed = { id: group.chatId, name: group.name, kind: group.kind }
+  async function linked(kind: ChannelKind, chats?: ListedChat[]) {
     const transport = new FakeTransport()
-    transport.joined = groups
+    if (chats) transport.chats = async () => chats
     const made = makeService(() => transport)
-    await made.service.add('whatsapp')
+    const channel = await made.service.add(
+      kind,
+      kind === 'whatsapp' ? '' : kind === 'slack' ? 'xoxb-token-value' : '123456:token-value',
+      kind === 'slack' ? 'xapp-token-value' : '',
+    )
     await new Promise((resolve) => setTimeout(resolve, 0))
-    return { ...made, transport }
+    return { ...made, transport, channel }
   }
 
-  it('sends the text as written to a group the number is in', async () => {
-    const { service, transport } = await linked([group])
-    expect(await service.groupChats()).toEqual([group])
-    await service.post(group, 'Buang sampah')
-    expect(transport.sent).toMatchObject([{ conversationId: group.id, text: 'Buang sampah' }])
+  it.each<[ChannelKind, ListedChat[]]>([
+    ['whatsapp', [listed]],
+    [
+      'slack',
+      [
+        { id: 'C0123', name: '#team', kind: 'group' },
+        { id: 'U0456', name: 'Budi', kind: 'direct' },
+      ],
+    ],
+    ['discord', [{ id: '300400500', name: '#general', kind: 'group' }]],
+    ['telegram', []],
+  ])('lists and sends to the chats of %s, with those that wrote to it', async (kind, chats) => {
+    const { service, transport, channel } = await linked(kind, kind === 'telegram' ? undefined : chats)
+    const wrote = { id: kind === 'whatsapp' ? '628@s.whatsapp.net' : 'D77', kind: 'direct' as const, name: 'Citra' }
+    await service.receive(channel.id, { kind: 'message', message: message({ conversation: wrote }) }, NOW)
+    const targets = await service.chatTargets()
+    expect(targets).toEqual([wrote, ...chats].map(({ id, ...chat }) => ({ channel: kind, chatId: id, ...chat })))
+    transport.sent = []
+    for (const target of targets) await service.post(target, 'Buang sampah')
+    expect(transport.sent).toEqual(targets.map(({ chatId }) => ({ conversationId: chatId, text: 'Buang sampah' })))
   })
 
-  it('fails for a group the number cannot post in, and asks to retry while not connected', async () => {
-    const { service, transport } = await linked([])
+  it('keeps offering known chats when the app cannot be asked, and forgets them once unlinked', async () => {
+    const { service, transport, channel } = await linked('slack')
+    transport.chats = async () => {
+      throw new Error('missing_scope')
+    }
+    const conversation = { id: 'C9', kind: 'group' as const, name: '#ops' }
+    await service.receive(channel.id, { kind: 'message', message: message({ conversation }) }, NOW)
+    expect(await service.chatTargets()).toEqual([{ channel: 'slack', chatId: 'C9', kind: 'group', name: '#ops' }])
+    await service.remove(channel.id)
+    expect(await service.chatTargets()).toEqual([])
+  })
+
+  it('drops a WhatsApp group the number left and fails a post to it, retrying only while away', async () => {
+    const { service, transport, channel } = await linked('whatsapp', [])
+    const conversation = { id: group.chatId, kind: group.kind, name: group.name }
+    await service.receive(channel.id, { kind: 'message', message: message({ conversation }) }, NOW)
+    transport.sent = []
+    expect(await service.chatTargets()).toEqual([])
     await expect(service.post(group, 'x')).rejects.toThrow(/cannot post/)
     await expect(service.post(group, 'x')).rejects.not.toBeInstanceOf(ChannelNotReady)
     await service.stop()
@@ -266,9 +299,19 @@ describe('posting to a group', () => {
     expect(transport.sent).toEqual([])
   })
 
-  it('fails without a linked number', async () => {
+  it('passes on what the app refuses, so the run fails and is not sent again', async () => {
+    const { service, transport } = await linked('telegram')
+    transport.send = async () => {
+      throw new Error('Telegram refused sendMessage: chat not found')
+    }
+    const target: ChatTarget = { channel: 'telegram', chatId: '42', kind: 'direct', name: 'Ibu' }
+    await expect(service.post(target, 'x')).rejects.toThrow(/chat not found/)
+    await expect(service.post(target, 'x')).rejects.not.toBeInstanceOf(ChannelNotReady)
+  })
+
+  it('fails without a linked account', async () => {
     const { service } = makeService(() => new FakeTransport())
-    await expect(service.post(group, 'x')).rejects.toThrow(/No WhatsApp number/)
+    await expect(service.post(group, 'x')).rejects.toThrow(/No WhatsApp account/)
   })
 })
 
