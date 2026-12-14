@@ -10617,6 +10617,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} waiting for room': '{0} menunggu tempat',
   'View: list': 'Tampilan: daftar',
   'View: board': 'Tampilan: papan',
+  'Filter threads': 'Saring thread',
   'Filter chats and threads': 'Saring obrolan dan thread',
   'Stop idle agents': 'Hentikan agent yang diam',
   '{0} free · Free up': '{0} kosong · Kosongkan',

@@ -72,6 +72,10 @@ export function SidebarThreads({ onNewThread }: { onNewThread: () => void }) {
   // A host that is no longer paired cannot narrow the list.
   const onlyHost = hosts.some((host) => host.id === only) ? only : null
   const sources = useHostThreads(onlyHost ? hosts.filter((host) => host.id === onlyHost) : hosts)
+  // The field filters Chats too while a shown host keeps them, so it names both only then.
+  const shownHosts = sources.map((source) => source.host)
+  const inAppOn = useInAppChatHosts(shownHosts)
+  const chatsOn = shownHosts.some((id) => inAppOn(id) === true)
   const projectNames = [
     ...new Set(sources.flatMap((source) => source.projects.map((entry) => entry.name)).filter(Boolean)),
   ].sort((a, b) => a.localeCompare(b))
@@ -177,7 +181,7 @@ export function SidebarThreads({ onNewThread }: { onNewThread: () => void }) {
         <SearchField
           value={query}
           onChange={setQuery}
-          label={t('Filter chats and threads')}
+          label={chatsOn ? t('Filter chats and threads') : t('Filter threads')}
           size="sm"
           className="min-w-0 flex-1"
         />

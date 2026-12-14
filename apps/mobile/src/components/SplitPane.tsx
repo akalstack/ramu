@@ -99,7 +99,12 @@ function ThreadListPane({ openId }: { openId: string }) {
       title={t.chats}
       right={
         <>
-          <IconButton icon={Search} label={t.search} tone="text" onPress={() => router.push('/search')} />
+          <IconButton
+            icon={Search}
+            label={newWork.chats ? t.search : say('Search threads')}
+            tone="text"
+            onPress={() => router.push('/search')}
+          />
           <IconButton icon={SquarePen} label={newWork.label} tone="text" onPress={newWork.press} />
           {newWork.sheet}
         </>

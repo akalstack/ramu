@@ -623,7 +623,7 @@ export function WorkThreads() {
               <HeaderButton
                 actionId="search"
                 icon={Search}
-                label={t.search}
+                label={newWork.chats ? t.search : say('Search threads')}
                 systemIcon="magnifyingglass"
                 onPress={() => router.push('/search')}
               />

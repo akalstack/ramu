@@ -88,20 +88,21 @@ function useStartChat() {
 export function useNewWork(
   hosts: readonly string[],
   preferred: string,
-): { label: string; press: () => void; sheet: ReactNode } {
+): { label: string; press: () => void; sheet: ReactNode; chats: boolean } {
   const say = useSay()
   const router = useRouter()
   const start = useStartChat()
   const [open, setOpen] = useState(false)
   const chatHost = chatHostOf(hosts, useInAppChat(), preferred)
   const thread = () => router.push('/new')
-  if (!chatHost) return { label: say('New thread'), press: thread, sheet: null }
+  if (!chatHost) return { label: say('New thread'), press: thread, sheet: null, chats: false }
   const pick = (run: () => void) => () => {
     setOpen(false)
     run()
   }
   return {
     label: say('New chat or thread'),
+    chats: true,
     press: () => setOpen(true),
     sheet: (
       <Sheet open={open} onClose={() => setOpen(false)} title={say('New chat or thread')}>

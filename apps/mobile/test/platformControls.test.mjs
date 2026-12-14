@@ -534,7 +534,7 @@ function load(file, os, given = {}, globals = {}) {
           // Chats unknown, so New opens New thread at once; its menu is tested with ChatsSection itself.
           useNewWork: () => {
             const router = (overrides['expo-router'] ?? mocks['expo-router']).useRouter()
-            return { label: 'New thread', press: () => router.push('/new'), sheet: null }
+            return { label: 'New thread', press: () => router.push('/new'), sheet: null, chats: true }
           },
         }
       if (id === '@ramu/shared/chat/conversations') return sharedModule('chat/conversations')
@@ -16231,11 +16231,13 @@ test('Threads’ New offers chat or thread while chats are on, and opens New thr
     }).useNewWork(['a'], 'a')
   const on = newWork(true)
   assert.equal(on.label, 'New chat or thread')
+  assert.equal(on.chats, true)
   const options = on.sheet.props.children.props.children.map((option) => option.props.title)
   assert.equal(options.join(' | '), 'New chat | New thread')
   const off = newWork(false)
   assert.equal(off.label, 'New thread')
   assert.equal(off.sheet, null)
+  assert.equal(off.chats, false)
   off.press()
   assert.deepEqual(pushed, ['/new'])
 })
