@@ -39,7 +39,7 @@ import { MessageActions } from './MessageActions'
 import { FoldedText } from '../../../chat/FoldedText'
 import { AnsweredNote } from './AnsweredNote'
 import { useSentRise } from '../../../chat/ChatMotion'
-import { CARET_CLASS, ICON_BUTTON_CLASS } from '../styles'
+import { CARET_CLASS, ICON_BUTTON_CLASS, SENT_MESSAGE_CLASS } from '../styles'
 
 /** Soft line breaks stay as typed; the spacing around blocks comes from Markdown instead of the bubble's pre-wrap. */
 export const USER_MARKDOWN_CLASS = 'whitespace-normal [&_p]:whitespace-pre-wrap'
@@ -71,7 +71,7 @@ function SentComments({ comments }: { comments: ReturnType<typeof sentComments> 
   )
 }
 
-/** What sits beside a sent message, at its lower left: time, copy and (when editable) change. */
+/** The row under a sent message: time, copy and (when editable) change. */
 function UserMessageActions({
   event: e,
   text,
@@ -105,7 +105,7 @@ function UserMessageActions({
 
 /**
  * The user's side of the conversation: a right-aligned shadcn message with an optional caption and attachments above its
- * bubble, and its time and actions beside it at the lower left, so a sent message adds no row of its own below.
+ * bubble, and its time and actions in a row below it.
  */
 function UserShell({
   header,
@@ -122,13 +122,13 @@ function UserShell({
   // The host's copy of a message sent from here finishes the rise its pending copy began.
   const rise = useSentRise<HTMLDivElement>(false)
   return (
-    <Message align="end" className={`mt-3.5 items-end gap-1 ${className ?? ''}`} {...props}>
+    <Message align="end" className={`${SENT_MESSAGE_CLASS} ${className ?? ''}`} {...props}>
       <MessageContent ref={rise} className="w-auto max-w-[80%] origin-bottom-right items-end gap-2">
         {header && <MessageHeader className="gap-1 px-0">{header}</MessageHeader>}
         {attachments?.length ? <Attachments files={attachments} className="justify-end" /> : null}
         {children}
       </MessageContent>
-      {actions && <div className="mb-0.5 flex-none">{actions}</div>}
+      {actions}
     </Message>
   )
 }

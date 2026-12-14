@@ -147,3 +147,9 @@ export const DISCLOSURE_ROW_CLASS =
  */
 export const WORK_ROW_TAG_CLASS =
   'tool-state h-auto flex-none rounded-(--radius-s) border border-line px-1.5 py-px text-caption font-normal text-muted-foreground hover:bg-hover hover:text-foreground'
+
+/**
+ * A sent message and its row of time and actions, stacked at the right. The row keeps its height while hidden, so
+ * showing it on hover moves nothing. The host's copy and the pending one share this, so neither shifts on the swap.
+ */
+export const SENT_MESSAGE_CLASS = 'mt-3.5 data-[align=end]:flex-col items-end gap-1'
