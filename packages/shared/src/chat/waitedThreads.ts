@@ -4,8 +4,7 @@ import { asksPerson, type LifecycleWait, type ThreadLifecycle } from './threadLi
 export type WaitedThreadState = 'working' | 'waiting' | 'needs-you' | 'failed' | 'stopped' | 'finished'
 
 /**
- * A thread another one waits on: one it started and asked to report back (a follow-up), or one whose delivery it waits
- * for. The task list sends them with each thread, so a row names them without reading those threads itself.
+ * A thread another one waits on: one whose delivery it waits for, before it starts or reads a held message. The task list sends them with each thread, so a row names them without reading those threads itself.
  */
 export interface WaitedThread {
   threadId: string

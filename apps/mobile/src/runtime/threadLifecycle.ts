@@ -12,7 +12,6 @@ type LifecycleChat = Pick<
   | 'helperSummary'
   | 'hold'
   | 'pullRequest'
-  | 'followUps'
   | 'waitsOn'
   | 'doneAt'
   | 'lifecycle'

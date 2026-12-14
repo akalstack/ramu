@@ -91,7 +91,7 @@ const CAUSES: Record<HandoffCause, string> = {
   fresh:
     'This long-lived chat started a fresh session. Only its last few exchanges are below; find anything earlier with session_recall or session_search.',
   continued:
-    "This thread had compacted many times, so it continues in a fresh session to keep each turn small. A summary of its record (goal, open threads, follow-ups, the work so far and the person's own messages) stands in for the earlier conversation, followed by its last few exchanges; find anything else with session_recall or session_search.",
+    "This thread had compacted many times, so it continues in a fresh session to keep each turn small. A summary of its record (goal, open threads, the work so far and the person's own messages) stands in for the earlier conversation, followed by its last few exchanges; find anything else with session_recall or session_search.",
 }
 
 type Kind = 'keep' | 'assistant' | 'tool-use' | 'tool-result'

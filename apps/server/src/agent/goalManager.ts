@@ -37,9 +37,12 @@ export function takesGoals(session: { parentId?: string | null }): boolean {
   return !session.parentId
 }
 
+/** How often a goal that waits for other threads' reports is looked at again. */
+const AWAIT_REPORTS_MS = 5000
+
 /** What a chat is told when it or the person asks it for a goal. */
 export const CHAT_GOAL_REFUSAL =
-  'A chat takes no goal: goals belong to threads. Start a thread for the work with thread_start and give it the goal there, then call follow_up to be woken when it reports.'
+  'A chat takes no goal: goals belong to threads. Start a thread for the work with thread_start and give it the goal there, its report wakes you.'
 
 /** A provider's own /goal loop in one running process, as GoalManager drives it. */
 export interface GoalDriver {
@@ -63,6 +66,8 @@ export interface GoalManagerHost
     Pick<SessionStarter, 'send'>,
     Pick<SessionStore, 'get' | 'hasRunningTasks' | 'isRecoveryPending' | 'queuePaused' | 'queued' | 'threadDone'> {
   catalog(refresh?: boolean): Promise<ProviderCatalog[]>
+  /** Whether a report the thread waits for is still to come; see ThreadService.awaitsReports. */
+  awaitsReports(taskId: string): boolean
   goalProbes(): GoalProbes
   preferences(): AppPreferences | undefined
   shutdown(): AgentService['shutdown']
@@ -731,9 +736,12 @@ export class GoalManager {
     if (this.goalDispatching.has(id)) return
     const session = this.host.get(id)
     if (WRITING_STATES.includes(session.state)) return // The next terminal state re-arms the goal.
-    // A thread that left itself a follow-up waits for the threads it named: the report that completes the set wakes it,
-    // and that turn's end re-arms the goal, so a continuation meanwhile would only spend a turn checking on them.
-    if (this.db.prepare('SELECT 1 FROM chat_follow_ups WHERE task_id = ? LIMIT 1').get(session.taskId)) return
+    // A report it waits for wakes it, so a continuation meanwhile would only spend a turn checking. Looked at again
+    // rather than left to that report: a thread the person stops or takes over sends none.
+    if (this.host.awaitsReports(session.taskId)) {
+      this.scheduleGoal(id, AWAIT_REPORTS_MS)
+      return
+    }
     // A continuation that made no tool calls left the goal waiting: only new input since then starts another turn.
     if (goal.stall?.idle && !this.inputSince(id, goal.stall.seq)) return
     if (

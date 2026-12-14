@@ -147,11 +147,6 @@ export const registerThreadCardHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, id]),
       run: (threadId: string, followerTaskId: string) => ramuThreads().followThread(threadId, followerTaskId),
     },
-    // The person cancels a follow-up a thread waits on.
-    'threads.cancelFollowUp': {
-      args: z.tuple([z.string().uuid()]),
-      run: (followUpId: string) => ({ cancelled: ramuThreads().followUps.cancel(followUpId) }),
-    },
     'threads.changeCard': {
       args: z.tuple([id, z.object({ projectId: id.optional(), settings: agentSettings.optional() }).strict()]),
       run: (threadId: string, change: { projectId?: string; settings?: AgentSettings }) =>

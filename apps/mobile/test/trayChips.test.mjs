@@ -15,7 +15,7 @@ test('a chip shows its count, the green dot alone for live work, or the amber ba
 })
 
 test('the phone pills pass a fixed name and leave the count to the chip rule', () => {
-  for (const name of ['ThreadServers.tsx', 'BackgroundTerminals.tsx', 'RamuFollowUps.tsx', 'BrowserNotice.tsx']) {
+  for (const name of ['ThreadServers.tsx', 'BackgroundTerminals.tsx', 'BrowserNotice.tsx']) {
     const text = source(name)
     assert.doesNotMatch(text, /label=\{`\$\{[^}]+\} · \$\{/, `${name} builds "Name · N" itself`)
   }
@@ -33,13 +33,7 @@ test('tray sheet rows keep Stop and Cancel in view, since a phone has no hover t
     const row = text.slice(text.indexOf('<ActivityItem'))
     const actions = row.slice(row.indexOf('actions='), row.indexOf('</View>'))
     assert.ok(actions.includes(action), `${name} shows its action on the row`)
-  } // Follow-ups are compact rows of their own, so about six fit a screen; the cancel sits on each, beside its label.
-  const followUps = source('RamuFollowUps.tsx')
-  const row = followUps.slice(followUps.indexOf('{sheet.open.map('))
-  assert.match(
-    row.slice(0, row.indexOf("accessibilityLabel={say('Waits on')}")),
-    /<IconButton[^>]*label=\{say\('Cancel follow-up'\)\}/s,
-  )
+  }
 })
 
 test("a command's lead glyph says whether it runs, ended or is only last known", () => {

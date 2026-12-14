@@ -56,3 +56,15 @@ export function visibleName(name: string): string {
     (character) => `‹U+${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}›`,
   )
 }
+
+const TITLE_MAX = 80
+
+/** The first sentence of a text, cut to a line: a title for something started from it. */
+export function firstSentenceTitle(text: string): string {
+  const flat = text.trim().replace(/\s+/g, ' ')
+  const sentence = (/^(.+?[.!?])(?:\s|$)/.exec(flat)?.[1] ?? flat).replace(/[.]$/, '')
+  if (sentence.length <= TITLE_MAX) return sentence
+  const cut = clipText(sentence, TITLE_MAX - 1)
+  const space = cut.lastIndexOf(' ')
+  return `${(space > TITLE_MAX / 2 ? cut.slice(0, space) : cut).trimEnd()}…`
+}

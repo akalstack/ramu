@@ -324,18 +324,16 @@ describe('Ramu goals', () => {
     expect(prompts).toHaveLength(4)
   })
 
-  it('spends no continuation while the thread waits on a follow-up, and continues once it fired', async () => {
+  it('spends no continuation while a report is still to come, and continues once none is', async () => {
+    let awaiting = true
+    service.awaitsReports = () => awaiting
     service.setGoal(id, 'Migrate both apps')
-    db.exec('PRAGMA foreign_keys = OFF')
-    db.prepare(
-      "INSERT INTO chat_follow_ups (id, task_id, note, thread_ids, reported, created_at) VALUES ('f', 't', 'Merge them.', '[\"a\"]', '[]', 0)",
-    ).run()
     done()
     await tick()
     expect(prompts).toHaveLength(1)
-    db.prepare("DELETE FROM chat_follow_ups WHERE id = 'f'").run()
-    done()
-    await tick()
+    // It looks again by itself: a thread the person stops sends nothing that would.
+    awaiting = false
+    await tick(5000)
     expect(prompts).toHaveLength(2)
   })
 

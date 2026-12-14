@@ -15,7 +15,6 @@ import {
   ExternalLink,
   Eye,
   GitFork,
-  Hourglass,
   GitCommitHorizontal,
   GitPullRequest,
   MessageCircle,
@@ -692,11 +691,6 @@ function ThreadReportRow({
           {earlierReportLines(report).map((line, index) => (
             <CardLine key={`earlier-${index}`} icon={<CircleAlert />} tone="muted" data-report-earlier="">
               <span className="min-w-0 truncate">{t(line.text, line.values)}</span>
-            </CardLine>
-          ))}
-          {report.followUps?.map((note, index) => (
-            <CardLine key={index} icon={<Hourglass />}>
-              <span className="min-w-0 truncate">{t('Follow-up due: {0}', { '0': note })}</span>
             </CardLine>
           ))}
           {message && (

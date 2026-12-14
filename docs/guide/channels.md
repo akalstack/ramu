@@ -144,7 +144,7 @@ If **Reach me on** is the phone, a chat app's answer still replaces the phone pu
 
 ## Replies
 
-What the conversation's agent says at the end of a turn goes back to the app once, whatever started the turn: your message, a report from a thread it started, a follow-up, a routine, or something you typed in that conversation in Ramu. A report itself is not forwarded, only what the agent says about it.
+What the conversation's agent says at the end of a turn goes back to the app once, whatever started the turn: your message, a report from a thread it started, a routine, or something you typed in that conversation in Ramu. A report itself is not forwarded, only what the agent says about it.
 
 A picture the reply shows from a file on the host goes as an attachment, in your conversations only (a **Can ask** sender never gets files from your computer). A picture that can't be sent is left out.
 

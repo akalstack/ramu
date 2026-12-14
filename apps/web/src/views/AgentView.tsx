@@ -45,7 +45,6 @@ import { GoalLimitNote } from '../chat/GoalBar'
 import { useReviewChanges, useReviewShortcut } from './agent/reviewChanges'
 import { GoalChip, useShownGoal } from '../chat/GoalChip'
 import { PermissionRequestCard } from './agent/components/PermissionRequestCard'
-import { FollowUpsSection } from '../ramu/FollowUps'
 import { waitsOnThreads } from '@ramu/shared/chat/goalHistory'
 import { AgentControls } from '../chat/AgentControls'
 import { useAppSettings } from '../settings/AppSettings'
@@ -136,7 +135,7 @@ import { NEW_CHAT } from '../workspace/workspaceModel'
 import { notify } from '@/components/app-toaster'
 import { MergeBackDialog } from './agent/components/MergeBackDialog'
 import { StartThreadDialog } from './agent/components/StartThreadDialog'
-import { firstSentenceTitle } from '@ramu/shared/chat/followUps'
+import { firstSentenceTitle } from '@ramu/shared/text'
 import { isConversation } from '@ramu/shared/chat/conversations'
 
 import { PendingQuestionsBar } from './agent/components/PendingQuestionsBar'
@@ -420,10 +419,7 @@ export const AgentView = memo(function AgentView({
   const providerWait = threadDoneAt ? null : eventsWait
   // A done thread's goal is paused with it; its bar shows again when the thread is reopened.
   const doneNote = !!threadDoneAt && !viewOnly && !threadArchived
-  // A thread that waits on threads it started shows its follow-ups beside its goal.
   const liveGoal = goal && goal.status !== 'completed' && !threadDoneAt ? goal : null
-  const followUps = thread?.followUps ?? []
-  const followUpsDone = thread?.followUpsDone ?? []
   // The header's goal chip: an open goal, or one that just completed, for a moment.
   const shownGoal = useShownGoal(goal, !!threadDoneAt)
   const [goalOpen, setGoalOpen] = useState(false)
@@ -1765,8 +1761,6 @@ export const AgentView = memo(function AgentView({
                   !!computerActivity.device ||
                   providerWait ||
                   liveGoal ||
-                  followUps.length > 0 ||
-                  followUpsDone.length > 0 ||
                   queueTray.rows.length > 0 ||
                   trayPending.length > 0 ||
                   (!!session && trayAgents.length > 0) ||
@@ -1802,17 +1796,8 @@ export const AgentView = memo(function AgentView({
                           }}
                         />
                       )}
-                      {/* One row of chips; what needs the person stays a full row above. Follow-ups lead: they last
-                        across turns, so they keep their place while servers and terminals come and go. */}
+                      {/* One row of chips; what needs the person stays a full row above. */}
                       <TrayStack>
-                        {(followUps.length > 0 || followUpsDone.length > 0) && (
-                          <FollowUpsSection
-                            key={view.sessionId}
-                            followUps={followUps}
-                            done={followUpsDone}
-                            readOnly={viewOnly}
-                          />
-                        )}
                         {session && trayAgents.length > 0 && (
                           <AgentsSection
                             agents={tasks}

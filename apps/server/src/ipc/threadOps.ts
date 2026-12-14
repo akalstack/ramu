@@ -287,17 +287,14 @@ export function threadOps({
     }
     return summaries.map((summary) => {
       if (summary.lifecycle.waiting?.on !== 'thread') return summary
-      const ids = new Set([
-        ...(summary.waitsOn ? [summary.waitsOn.threadId] : []),
-        ...(summary.followUps ?? []).flatMap((followUp) =>
-          followUp.threadIds.filter((threadId) => !followUp.reported.includes(threadId)),
-        ),
-      ])
-      const waitingOn = [...ids].flatMap((threadId) => {
-        const waited = summaryOf(threadId)
-        return waited ? [{ threadId, title: waited.title, state: waitedThreadState(waited.lifecycle) }] : []
-      })
-      return waitingOn.length ? { ...summary, waitingOn } : summary
+      const threadId = summary.waitsOn?.threadId
+      const waited = threadId ? summaryOf(threadId) : null
+      return waited
+        ? {
+            ...summary,
+            waitingOn: [{ threadId: threadId!, title: waited.title, state: waitedThreadState(waited.lifecycle) }],
+          }
+        : summary
     })
   }
   /**

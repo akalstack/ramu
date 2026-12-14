@@ -56,7 +56,7 @@
   display: none;
 }
 
-/* Follow-ups, live work and the queue are one row of chips (see TrayStack), like the project and checkout chips on the
+/* Live work and the queue are one row of chips (see TrayStack), like the project and checkout chips on the
    New thread box. A chip opens its content above the row, in place: the transcript makes room, so no message is covered.
    Slots and sections have no box of their own, which lets the open content take a whole line of the row's flex box. */
 .composer-tray-stack {

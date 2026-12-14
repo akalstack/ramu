@@ -275,10 +275,6 @@ export interface Task {
    * person asked to follow it. Absent when there are none.
    */
   followedBy?: { taskId: string; title: string }[]
-  /** The follow-ups this thread waits on, oldest first; empty when it waits on none. */
-  followUps?: ChatFollowUp[]
-  /** Follow-ups that fired lately, shown ticked in the checklist under the chat. */
-  followUpsDone?: FiredFollowUp[]
   /**
    * The thread this one reports its outcome to (the chat or thread that started or follows it), while that one is still
    * live to take the report. Its finish and failure reach the person through that chat, not on their own. Absent
@@ -298,34 +294,10 @@ export interface Task {
    */
   lastMessagePreview?: import('../chat/lastMessagePreview').LastMessagePreview | null
   /**
-   * The threads this one waits on (the ones a follow-up still waits to hear from, and the one whose delivery it waits
-   * for), with their titles and where they stand, so its row names them. Only the task list sets it; absent from older
+   * The thread this one waits to see delivered, with its title and where it stands, so its row names it. Only the task list sets it; absent from older
    * hosts and when it waits on none.
    */
   waitingOn?: import('../chat/waitedThreads').WaitedThread[]
-}
-
-/**
- * A note a thread left itself for when each of `threadIds` has sent its final report; the report that completes the
- * set carries it, waking the thread once. `reported` lists the threads that already have.
- */
-export interface ChatFollowUp {
-  id: string
-  note: string
-  /** A few words for the person, such as "Verify on main, then push"; the note is the agent's own instruction. */
-  label?: string
-  threadIds: string[]
-  reported: string[]
-  createdAt: number
-}
-
-/** A follow-up that fired, kept while the checklist it belongs to is still worth showing. */
-export interface FiredFollowUp {
-  id: string
-  label: string
-  threadIds: string[]
-  createdAt: number
-  firedAt: number
 }
 
 /** A linked channel by its id on the thread's host and the name it had then, such as "Telegram @ramu_bot". */
