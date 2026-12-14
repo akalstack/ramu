@@ -340,3 +340,50 @@ it('unwraps stored call_mcp_tool + tool_invoke rows and stacks opened details un
   expect(html).toContain('grid-cols-[minmax(0,1fr)_auto]')
   expect(html).toContain('col-span-full')
 })
+
+it('opens every tool kind with the header above its full-width detail panel and wraps long input lines', () => {
+  const cases = [
+    {
+      id: 'bash-1',
+      name: 'Bash',
+      summary: 'pnpm test',
+      input: JSON.stringify({ command: 'pnpm test --filter=@ramu/web', description: 'Run web tests' }),
+      expected: 'pnpm test --filter=@ramu/web',
+    },
+    {
+      id: 'grep-1',
+      name: 'Grep',
+      summary: 'ToolGroup',
+      input: JSON.stringify({ pattern: 'ToolGroup', path: 'apps/web/src/views/agent/components/ToolGroup.tsx' }),
+      expected: '&quot;pattern&quot;: &quot;ToolGroup&quot;',
+    },
+    {
+      id: 'fetch-1',
+      name: 'WebFetch',
+      summary: 'https://example.com/very/long/path/without/spaces/that/must/wrap/cleanly',
+      input: JSON.stringify({ url: 'https://example.com/very/long/path/without/spaces/that/must/wrap/cleanly' }),
+      expected: 'https://example.com/very/long/path/without/spaces/that/must/wrap/cleanly',
+    },
+  ]
+  for (const item of cases) {
+    const openRows = new OpenMemory([[`tool:${item.id}`, true]])
+    const html = renderToStaticMarkup(
+      createElement(
+        OpenRows.Provider,
+        { value: openRows },
+        createElement(ToolGroup, {
+          tools: [{ kind: 'tool-use', toolUseId: item.id, name: item.name, summary: item.summary, input: item.input }],
+          results: new Map<string, ToolResult>([
+            [item.id, { kind: 'tool-result', toolUseId: item.id, summary: 'ok', isError: false }],
+          ]),
+          cwd: '',
+          active: false,
+        }),
+      ),
+    )
+    expect(html, item.name).toContain('grid-cols-[minmax(0,1fr)_auto]')
+    expect(html, item.name).toContain('col-span-full min-w-0')
+    expect(html, item.name).toContain('[overflow-wrap:anywhere]')
+    expect(html, item.name).toContain(item.expected)
+  }
+})

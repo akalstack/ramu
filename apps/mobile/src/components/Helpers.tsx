@@ -222,10 +222,14 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
   // As on the desktop: several agents start as one line saying how they stand, so they do not push the conversation
   // away, and the person's choice is remembered while the app runs, through rows being recycled.
   const memory = `${chat.id}:${item.id}`
-  const [open, setOpenState] = useState(() => chosenOpen.get(memory) ?? helperGroupStartsOpen(agents))
+  const [state, setState] = useState<{ key: string; open: boolean }>(() => ({
+    key: memory,
+    open: chosenOpen.get(memory) ?? helperGroupStartsOpen(agents),
+  }))
+  const open = state.key === memory ? state.open : (chosenOpen.get(memory) ?? helperGroupStartsOpen(agents))
   const setOpen = (next: boolean) => {
     chosenOpen.set(memory, next)
-    setOpenState(next)
+    setState({ key: memory, open: next })
   }
   const names = [
     counts.active ? say('{0} active', { 0: counts.active }) : '',

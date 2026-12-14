@@ -224,7 +224,7 @@ export function AgentContentView({
   )
   const drawText = (text: string) =>
     plainText ? (
-      <pre className="agent-content-text m-0 font-mono whitespace-pre-wrap break-words max-h-64 overflow-auto text-caption">
+      <pre className="agent-content-text m-0 font-mono whitespace-pre-wrap break-words [overflow-wrap:anywhere] max-h-64 overflow-auto text-caption">
         {text}
       </pre>
     ) : (
@@ -246,7 +246,7 @@ export function AgentContentView({
   return (
     <div className="agent-content flex flex-col gap-3 min-w-0 text-control text-muted-foreground">
       {content.map((item, index) => (
-        <div key={index} data-content-type={item.type}>
+        <div key={index} className="min-w-0" data-content-type={item.type}>
           {item.type === 'text' ? (
             item.more ? (
               <FullText text={item.text} more={item.more}>
@@ -277,7 +277,7 @@ export function AgentContentView({
                 <SquareTerminal size={14} />
                 {t('Terminal')} {item.terminalId}
               </span>
-              <pre className="m-0 whitespace-pre-wrap break-words font-mono text-caption">
+              <pre className="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-mono text-caption">
                 {item.output ?? t('The provider sent a terminal reference with no output.')}
               </pre>
             </div>
@@ -289,7 +289,7 @@ export function AgentContentView({
               </span>
               {item.description && <p className="m-0 text-muted-foreground">{item.description}</p>}
               {item.text !== undefined && (
-                <pre className="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-caption">
+                <pre className="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-mono text-caption">
                   {item.text}
                 </pre>
               )}

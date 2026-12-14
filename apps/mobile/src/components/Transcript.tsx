@@ -4026,7 +4026,7 @@ function CommandNote({
 }) {
   const { c } = useTheme()
   const say = useSay()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useRememberedOpen(command.id ? `command:${command.id}` : `command-text:${command.text}`)
   const [output, setOutput] = useState(false)
   // Once opened the sheet stays mounted, so it can leave the screen when it closes.
   const outputOpened = useRef(false)

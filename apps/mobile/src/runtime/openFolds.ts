@@ -14,6 +14,8 @@ export function openKeysOf(row: Row): string[] {
       return [`tool:${item.id}`]
     case 'thinking':
       return [`thinking:${item.id}`]
+    case 'note':
+      return item.command?.id ? [`command:${item.command.id}`] : []
     case 'tools':
       return [`tools:${item.tools[0]?.id ?? item.id}`, ...item.entries.flatMap((entry) => openKeysOf(entry as Row))]
     case 'summary':

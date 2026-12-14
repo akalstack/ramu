@@ -50,7 +50,7 @@ export function ThinkingRow({ text, event, active = false }: { text: string; eve
       el.removeEventListener('scroll', scrolled)
       el.removeEventListener('wheel', wheeled)
     }
-  })
+  }, [open, body, follow])
   useLayoutEffect(() => {
     const el = body.current
     if (active && el && follow.following) el.scrollTo({ top: el.scrollHeight, behavior: scrollMotion() })
