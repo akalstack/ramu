@@ -64,6 +64,12 @@ const DOMAINS = new Set([
   'channels',
   // That host's problem log: a report about one of its threads is kept, with its diagnostics, where the thread runs.
   'problems',
+  // The host's in-app chats, and starting a thread there from a window showing that host.
+  'chats',
+  'thread',
+  // Safety checks of that host's tools and skills, and what Ramu did there on its own.
+  'tools',
+  'autonomy',
 ])
 /** Methods inside an allowed domain that still open a native dialog or menu on this machine. */
 const NATIVE = new Set([
@@ -84,6 +90,9 @@ export const isHostInvokeAllowed = (method: unknown): method is string =>
     'background.status',
     'providers.status',
     'providers.accountLogins',
+    'providers.accountEmails',
+    // What that host calls itself, for Hosts and phones.
+    'host.name',
     // Keeping that host current: its own Ramu release and its provider CLIs.
     'updates.status',
     'updates.check',
@@ -91,7 +100,14 @@ export const isHostInvokeAllowed = (method: unknown): method is string =>
     'updates.apply',
     'providers.updates',
     'providers.update',
+    'providers.dismissUpdate',
     'mcpConnectors.status',
+    // What that host has and could add, for its Plugins & connectors screen. Installing and removing are not here.
+    'plugins.installed',
+    'plugins.listings',
+    'plugins.suggestions',
+    'plugins.dismissSuggestion',
+    'plugins.checkUpdates',
     'settings.app.get',
     'settings.app.set',
     'settings.app.snapshot',

@@ -239,7 +239,50 @@ DELETE FROM app_state WHERE key IN ('ship-runs', 'ship-activity', 'ship-delivery
   OR key LIKE 'thread-landing-report:%'`,
     )
   },
+  // Deliver's removal also took away values that saved data still holds, which every app refuses to read: the `queued`
+  // delivery of a thread report, its wait in the line to deliver, and the `ship` group of the activity list.
+  (db, path) => {
+    dropDeliveryLine(db, 'agent_events', 'event')
+    dropDeliveryLine(db, 'app_state', 'value')
+    if (existsSync(bodiesPathOf(path))) {
+      const bodies = new DatabaseSync(bodiesPathOf(path))
+      try {
+        dropDeliveryLine(bodies, 'event_bodies', 'body')
+      } finally {
+        bodies.close()
+      }
+    }
+    db.exec(
+      `UPDATE app_state SET value = (SELECT json_group_array(json(CASE json_extract(value, '$.group') WHEN 'ship' THEN json_set(value, '$.group', NULL) ELSE value END)) FROM json_each(app_state.value)) WHERE key = 'autonomy-activity' AND instr(value, '"group":"ship"')`,
+    )
+  },
 ]
+
+/** Takes the line to deliver out of every thread report saved in `column`, however deep it sits. */
+function dropDeliveryLine(db: Db, table: string, column: string): void {
+  const rows = db
+    .prepare(
+      `SELECT rowid AS id, ${column} AS json FROM ${table} WHERE (instr(${column}, '"delivery":"queued"') OR instr(${column}, '"on":"delivery"')) AND json_valid(${column})`,
+    )
+    .all() as { id: number; json: string }[]
+  const update = db.prepare(`UPDATE ${table} SET ${column} = ? WHERE rowid = ?`)
+  for (const row of rows) {
+    let changed = false
+    const value = JSON.parse(row.json, (_key, entry) => {
+      if (entry?.kind !== 'thread-report') return entry
+      if (entry.delivery === 'queued') {
+        delete entry.delivery
+        changed = true
+      }
+      if (entry.lifecycle?.waiting?.on === 'delivery') {
+        delete entry.lifecycle.waiting
+        changed = true
+      }
+      return entry
+    })
+    if (changed) update.run(JSON.stringify(value), row.id)
+  }
+}
 
 /** The titles of Ramu's delivery messages that were queued without saying they were about landing. */
 const DELIVERY_MESSAGE_TITLES = [
