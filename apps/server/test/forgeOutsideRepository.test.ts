@@ -53,6 +53,7 @@ const setup = () =>
       threadsFor: () => [],
       viewer: () => 'me',
       known: () => [],
+      recordReview: () => {},
     },
   } as never)
 

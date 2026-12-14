@@ -11907,4 +11907,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Create routine': 'Buat rutinitas',
   'Write what the agent should do, or add a message under More options.': 'Tulis apa yang harus dikerjakan agen, atau tambahkan pesan di Opsi lainnya.',
   'Every step needs its text.': 'Setiap langkah perlu teks.',
+  Reviewing: 'Meninjau',
+  'Review sent': 'Review terkirim',
+  'Updated since your review': 'Diperbarui sejak tinjauanmu',
 }

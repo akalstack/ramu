@@ -13,8 +13,9 @@ import {
   MessageSquareReply,
   TriangleAlert,
 } from '../icons'
-import type { PullRequestStage, PullRequestSummary } from '@ramu/shared/types'
+import type { PullRequestReviewStage, PullRequestStage, PullRequestSummary } from '@ramu/shared/types'
 import {
+  PULL_REQUEST_REVIEW_STAGE_TONE,
   PULL_REQUEST_STAGE_TONE,
   pullRequestGlyph,
   pullRequestReviewFollowUp,
@@ -49,11 +50,13 @@ const GLYPH_TONE: Record<keyof typeof GLYPHS, PullRequestTone> = {
 export function PullRequestGlyph({
   pr,
   stage,
+  reviewStage,
   size = 13,
   color,
 }: {
   pr: Pick<PullRequestSummary, 'state' | 'draft'>
   stage?: PullRequestStage
+  reviewStage?: PullRequestReviewStage
   size?: number
   /** Draws the shape in this colour (a list row's, tinted by its stage) instead of its state's, with no dot. */
   color?: string
@@ -61,8 +64,12 @@ export function PullRequestGlyph({
   const { c } = useTheme()
   const glyph = pullRequestGlyph(pr)
   const Icon = GLYPHS[glyph]
-  const tone = stage ? PULL_REQUEST_STAGE_TONE[stage] : null
-  const dot = !color && pr.state === 'open' && tone && (tone === 'bad' || tone === 'warn' || stage === 'agent-working')
+  const tone = reviewStage ? PULL_REQUEST_REVIEW_STAGE_TONE[reviewStage] : stage ? PULL_REQUEST_STAGE_TONE[stage] : null
+  const dot =
+    !color &&
+    pr.state === 'open' &&
+    tone &&
+    (tone === 'bad' || tone === 'warn' || (!reviewStage && stage === 'agent-working'))
   return (
     <View style={{ width: size, height: size }}>
       <Icon size={size} color={color ?? c[paletteTone(GLYPH_TONE[glyph])]} strokeWidth={size <= 14 ? 1.85 : 2} />

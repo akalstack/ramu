@@ -4,11 +4,14 @@ import type {
   PullRequestChecksState,
   PullRequestFile,
   PullRequestGroup,
+  PullRequestReviewStage,
   PullRequestStage,
   PullRequestSummary,
   PullRequestThread,
+  PullRequestViewerReview,
   PullRequestWaiting,
   RepositoryPullRequests,
+  ReviewVerdict,
   TaskPullRequest,
 } from './types'
 
@@ -156,6 +159,14 @@ export const PULL_REQUEST_STAGE_TONE: Record<PullRequestStage, PullRequestTone> 
   closed: 'bad',
 }
 
+export const PULL_REQUEST_REVIEW_STAGE_TONE: Record<PullRequestReviewStage, PullRequestTone> = {
+  reviewing: 'accent',
+  'review-sent': 'muted',
+  approved: 'ok',
+  'changes-requested': 'warn',
+  'updated-since-review': 'warn',
+}
+
 /** English source strings for `t()`; both apps translate them through their own catalogs. */
 export const PULL_REQUEST_STAGE_LABEL: Record<PullRequestStage, string> = {
   'replies-ready': 'Replies ready',
@@ -169,6 +180,66 @@ export const PULL_REQUEST_STAGE_LABEL: Record<PullRequestStage, string> = {
   ready: 'Ready to merge',
   merged: 'Merged',
   closed: 'Closed',
+}
+
+/** English source strings for `t()` on a thread reviewing someone else's pull request. */
+export const PULL_REQUEST_REVIEW_STAGE_LABEL: Record<PullRequestReviewStage, string> = {
+  reviewing: 'Reviewing',
+  'review-sent': 'Review sent',
+  approved: 'Approved',
+  'changes-requested': 'Changes requested',
+  'updated-since-review': 'Updated since your review',
+}
+
+export interface PullRequestReviewStageInput {
+  state: PullRequestSummary['state']
+  headCommit?: string
+  viewerReview?: Pick<PullRequestViewerReview, 'verdict' | 'current' | 'reviewedAt' | 'latestCommitAt'>
+  /** Commit SHA at the time a review was sent from Ramu, before the service's next read catches up. */
+  reviewedCommit?: string
+  /** Verdict sent from Ramu, before the service's next read catches up. */
+  reviewedVerdict?: ReviewVerdict
+  /** When the review was sent from Ramu (ms since epoch). */
+  reviewedAt?: number
+}
+
+export interface PullRequestReviewLocalState extends PullRequestLocalState {
+  /** A review draft batch exists for this pull request and has not been sent yet. */
+  hasReviewDraft?: boolean
+}
+
+/**
+ * Where the person's review stands on a pull request this thread is reviewing rather than authoring.
+ * Returns undefined for merged or closed pull requests so they keep their terminal stage.
+ */
+export function pullRequestReviewStage(
+  pr: PullRequestReviewStageInput,
+  local: PullRequestReviewLocalState = {},
+): PullRequestReviewStage | undefined {
+  if (pr.state !== 'open') return undefined
+  if (local.agentWorking || local.draftsReady || local.hasReviewDraft) return 'reviewing'
+  const hasLocalReview =
+    pr.reviewedVerdict !== undefined || pr.reviewedCommit !== undefined || pr.reviewedAt !== undefined
+  const viewerReview = pr.viewerReview
+  if (!hasLocalReview && !viewerReview) return 'reviewing'
+  const forgeNewer =
+    !!viewerReview &&
+    (pr.reviewedAt === undefined ||
+      (typeof viewerReview.reviewedAt === 'number' && viewerReview.reviewedAt > pr.reviewedAt))
+  if (!forgeNewer && pr.reviewedCommit && pr.headCommit) {
+    if (pr.headCommit !== pr.reviewedCommit) return 'updated-since-review'
+  } else if (viewerReview) {
+    const newCommits =
+      !viewerReview.current ||
+      (typeof viewerReview.latestCommitAt === 'number' &&
+        typeof viewerReview.reviewedAt === 'number' &&
+        viewerReview.latestCommitAt > viewerReview.reviewedAt)
+    if (newCommits) return 'updated-since-review'
+  }
+  const verdict = forgeNewer ? viewerReview?.verdict : (pr.reviewedVerdict ?? viewerReview?.verdict)
+  if (verdict === 'approve' || verdict === 'approve-with-suggestions') return 'approved'
+  if (verdict === 'request-changes' || verdict === 'reject') return 'changes-requested'
+  return 'review-sent'
 }
 
 /**
@@ -311,14 +382,20 @@ export function pullRequestWaitingDetail(
   return pullRequestWaitingLine(waiting, t) || null
 }
 
+/** Tone of a thread's pull request stage, using the reviewer's stage when this thread is reviewing it. */
+export function pullRequestStageTone(pr: Pick<TaskPullRequest, 'stage' | 'reviewStage'>): PullRequestTone {
+  return pr.reviewStage ? PULL_REQUEST_REVIEW_STAGE_TONE[pr.reviewStage] : PULL_REQUEST_STAGE_TONE[pr.stage]
+}
+
 /**
  * A stage in words, with the reason in its place when the pull request waits on people and the service said for what:
- * "needs 1 more approval from @ana" instead of "Waiting on review".
+ * "needs 1 more approval from @ana" instead of "Waiting on review". Review threads show where the person's review stands.
  */
 export function pullRequestStageDetail(
-  pr: Pick<TaskPullRequest, 'stage' | 'waiting'>,
+  pr: Pick<TaskPullRequest, 'stage' | 'waiting' | 'reviewStage'>,
   t: (key: string, values?: Record<string, string | number>) => string,
 ): string {
+  if (pr.reviewStage) return t(PULL_REQUEST_REVIEW_STAGE_LABEL[pr.reviewStage])
   return pullRequestWaitingDetail(pr.stage, pr.waiting, t) ?? t(PULL_REQUEST_STAGE_LABEL[pr.stage])
 }
 
@@ -327,7 +404,7 @@ export function pullRequestStageDetail(
  * something, otherwise its stage. Both apps pass their own `t`.
  */
 export function pullRequestRowDetail(
-  pr: Pick<TaskPullRequest, 'number' | 'stage' | 'prepared' | 'waiting'>,
+  pr: Pick<TaskPullRequest, 'number' | 'stage' | 'prepared' | 'waiting' | 'reviewStage'>,
   t: (key: string, values?: Record<string, string | number>) => string,
 ): string {
   const what =
@@ -345,7 +422,10 @@ export function stageNeedsYou(stage: PullRequestStage): boolean {
 }
 
 /** Ready for review with nobody asked to review it: the wait cannot end until the person asks someone. */
-export function pullRequestNeedsReviewer(pr: Pick<TaskPullRequest, 'stage' | 'waiting'>): boolean {
+export function pullRequestNeedsReviewer(
+  pr: Pick<TaskPullRequest, 'stage' | 'waiting' | 'role' | 'reviewStage'>,
+): boolean {
+  if (pr.role === 'reviewer' || pr.reviewStage) return false
   return pr.stage === 'review-required' && !!pr.waiting && pr.waiting.approvals !== 0 && pr.waiting.from.length === 0
 }
 

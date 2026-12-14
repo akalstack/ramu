@@ -80,7 +80,7 @@ export function ThreadPullRequestsDialog({
           <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-label={t('Linked pull requests')}>
             {[...linked].reverse().map((pr) => (
               <li key={pr.url} className="flex min-w-0 items-center gap-2 rounded-(--radius-s) px-1 py-1">
-                <PullRequestIcon pr={pr} stage={pr.stage} size={14} />
+                <PullRequestIcon pr={pr} stage={pr.stage} reviewStage={pr.reviewStage} size={14} />
                 <Button
                   variant="link"
                   className="min-w-0 flex-1 justify-start truncate text-left text-foreground"
@@ -91,7 +91,7 @@ export function ThreadPullRequestsDialog({
                     #{pr.number} {pr.title}
                   </span>
                 </Button>
-                <StageChip stage={pr.stage} />
+                <StageChip stage={pr.stage} reviewStage={pr.reviewStage} />
                 <Button
                   variant="ghost"
                   size="icon-sm"

@@ -12,8 +12,10 @@ import {
   MessageSquareReply,
   TriangleAlert,
 } from '@/icons'
-import type { PullRequestStage, PullRequestSummary } from '@ramu/shared/types'
+import type { PullRequestReviewStage, PullRequestStage, PullRequestSummary } from '@ramu/shared/types'
 import {
+  PULL_REQUEST_REVIEW_STAGE_LABEL,
+  PULL_REQUEST_REVIEW_STAGE_TONE,
   PULL_REQUEST_STAGE_LABEL,
   PULL_REQUEST_STAGE_TONE,
   pullRequestGlyph,
@@ -65,6 +67,14 @@ const STAGE_ICON: Record<PullRequestStage, typeof CircleX> = {
   closed: GitPullRequestClosed,
 }
 
+const REVIEW_STAGE_ICON: Record<PullRequestReviewStage, typeof CircleX> = {
+  reviewing: Eye,
+  'review-sent': MessageSquare,
+  approved: CircleCheck,
+  'changes-requested': MessageSquare,
+  'updated-since-review': CircleDot,
+}
+
 const GLYPHS = {
   open: GitPullRequest,
   draft: GitPullRequestDraft,
@@ -91,18 +101,20 @@ export const stageLabel = (stage: PullRequestStage) => t(PULL_REQUEST_STAGE_LABE
 export function PullRequestIcon({
   pr,
   stage,
+  reviewStage,
   size = 13,
   className,
 }: {
   pr: Pick<PullRequestSummary, 'state' | 'draft'>
   stage?: PullRequestStage
+  reviewStage?: PullRequestReviewStage
   size?: number
   className?: string
 }) {
   const glyph = pullRequestGlyph(pr)
   const Icon = GLYPHS[glyph]
-  const tone = stage ? PULL_REQUEST_STAGE_TONE[stage] : null
-  const working = stage === 'agent-working'
+  const tone = reviewStage ? PULL_REQUEST_REVIEW_STAGE_TONE[reviewStage] : stage ? PULL_REQUEST_STAGE_TONE[stage] : null
+  const working = !reviewStage && stage === 'agent-working'
   const dot = pr.state === 'open' && tone && (tone === 'bad' || tone === 'warn' || working) ? tone : null
   // The dot scales with the icon and hangs one pixel past its corner; the gap around it is a fixed 1.5px.
   const diameter = Math.max(5, Math.round(size * 0.42))
@@ -179,14 +191,29 @@ export function StageWord({
 /** The stage as a small tinted pill with its mark, the one place a list row or header says where a pull request stands. */
 export function StageChip({
   stage,
+  reviewStage,
   reviewed = false,
   className,
 }: {
   stage: PullRequestStage
+  /** Where the person's review stands on a pull request this thread is reviewing rather than authoring. */
+  reviewStage?: PullRequestReviewStage
   /** The person has reviewed it as it stands (`reviewedByYou`). */
   reviewed?: boolean
   className?: string
 }) {
+  if (reviewStage) {
+    const Icon = REVIEW_STAGE_ICON[reviewStage]
+    return (
+      <Pill
+        tone={APP_TONE[PULL_REQUEST_REVIEW_STAGE_TONE[reviewStage]]}
+        icon={<Icon strokeWidth={2.2} />}
+        className={className}
+      >
+        {t(PULL_REQUEST_REVIEW_STAGE_LABEL[reviewStage])}
+      </Pill>
+    )
+  }
   const Icon = STAGE_ICON[stage]
   return (
     <Pill tone={APP_TONE[PULL_REQUEST_STAGE_TONE[stage]]} icon={<Icon strokeWidth={2.2} />} className={className}>

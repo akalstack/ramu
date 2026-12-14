@@ -230,3 +230,42 @@ it('stacks the pull request stage chip under the title and bounds worst-case fac
   expect(markup).toContain(`title="${branch}"`)
   expect(markup).toContain(`>${branch.slice(-12)}</span>`)
 })
+
+it('shows review stages on ThreadHoverCard for review threads instead of Waiting on review', () => {
+  for (const [reviewStage, label] of [
+    ['reviewing', 'Reviewing'],
+    ['review-sent', 'Review sent'],
+    ['approved', 'Approved'],
+    ['changes-requested', 'Changes requested'],
+    ['updated-since-review', 'Updated since your review'],
+  ] as const) {
+    const markup = renderToStaticMarkup(
+      ThreadHoverCard({
+        task: {
+          ...task,
+          inputSummary: undefined,
+          pullRequest: {
+            repoId: 'r1',
+            number: 119,
+            title: 'feat(retention): user data retention policy',
+            url: 'https://example.com/pr/119',
+            state: 'open',
+            draft: false,
+            stage: 'review-required',
+            role: 'reviewer',
+            reviewStage,
+            waiting: { approvals: 1, from: ['bob'], codeOwner: false, conversations: 0, changesBy: [], queue: false },
+          },
+        },
+        status: threadStatus(task, false),
+        hostName: 'mac-mini',
+        workspaceName: 'Review PR 119',
+        sharedWorkspace: false,
+        offline: false,
+      }),
+    )
+    expect(markup).toContain(label)
+    expect(markup).not.toContain('Waiting on review')
+    expect(markup).not.toContain('@bob')
+  }
+})

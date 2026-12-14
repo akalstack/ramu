@@ -124,6 +124,7 @@ import type {
   PairingOffer,
   PortHolder,
   PullRequestDraft,
+  ReviewVerdict,
   TunnelChoice,
 } from '@ramu/shared/types'
 import type { InstalledApp } from '@ramu/shared/updates'
@@ -2197,7 +2198,12 @@ pullRequestWrites.linked = (taskId) =>
 pullRequestDrafts.locate = (sessionId, reference) => pullRequestWrites.place(sessionId, reference)
 // After a review goes out, the thread that wrote it hears the author's answers and later pushes, unless another
 // thread already follows that pull request or its branch is not checked out there.
-const followReview = (sessionId: string, cwd: string, repoId: string, url: string) => {
+const followReview = (sessionId: string, cwd: string, repoId: string, url: string, verdict?: ReviewVerdict) => {
+  try {
+    pullRequestIndex.recordReview(url, { verdict, taskId: agents.get(sessionId).taskId })
+  } catch {
+    pullRequestIndex.recordReview(url, { verdict })
+  }
   if (pullRequestWatches.following(cwd, url)) return
   void pullRequestWatches.watch(cwd, repoId, url, sessionId, 'reviewer').catch(() => {})
 }

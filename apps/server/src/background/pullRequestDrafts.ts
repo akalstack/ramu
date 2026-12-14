@@ -109,7 +109,7 @@ export class PullRequestDrafts {
     Promise.reject(new Error('Pull requests are unavailable on this host.'))
 
   /** Set by the server: a review went out from a thread, which then follows the author's answers. */
-  reviewed: (sessionId: string, cwd: string, repoId: string, url: string) => void = () => {}
+  reviewed: (sessionId: string, cwd: string, repoId: string, url: string, verdict?: ReviewVerdict) => void = () => {}
 
   /** People to ask for review again: everyone trusted who commented in the round, except the person and bots. */
   reviewersOf(repoId: string, threads: PullRequestThread[]): string[] {
@@ -771,7 +771,7 @@ export class PullRequestDrafts {
         comments: review.comments.map((comment) => ({ ...comment, id: randomUUID() })),
       })
     this.discard(batch.id)
-    this.reviewed(batch.sessionId, cwd, batch.repoId, batch.url)
+    this.reviewed(batch.sessionId, cwd, batch.repoId, batch.url, review.verdict)
   }
 
   /** Batches whose thread is gone go with it. */

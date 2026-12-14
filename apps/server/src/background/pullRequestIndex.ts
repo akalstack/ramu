@@ -4,10 +4,13 @@ import type {
   PullRequestList,
   PullRequestPage,
   PullRequestPageRequest,
+  PullRequestRole,
   PullRequestSummary,
+  PullRequestViewerReview,
   PullRequestWaiting,
   RepositoryBinding,
   RepositoryPullRequests,
+  ReviewVerdict,
   Task,
   TaskPullRequest,
 } from '@ramu/shared/types'
@@ -20,6 +23,7 @@ import {
   outsidePlace,
   outsideRepoId,
   outsideRepository,
+  pullRequestReviewStage,
   pullRequestStage,
 } from '@ramu/shared/pullRequests'
 import type { Workspace } from '../workspace/workspace'
@@ -66,7 +70,14 @@ interface Link {
   snapshot: Pick<
     PullRequestSummary,
     'title' | 'state' | 'draft' | 'checks' | 'reviewDecision' | 'mergeable' | 'openThreads' | 'waiting' | 'approvedBy'
-  >
+  > & {
+    role?: PullRequestRole
+    headCommit?: string
+    viewerReview?: Pick<PullRequestViewerReview, 'verdict' | 'current' | 'reviewedAt' | 'latestCommitAt'>
+    reviewedCommit?: string
+    reviewedVerdict?: ReviewVerdict
+    reviewedAt?: number
+  }
 }
 
 interface Entry {
@@ -164,7 +175,17 @@ export class PullRequestIndex {
   }
 
   private rowOf(task: Task, entry: Link): TaskPullRequest {
-    const { draftsReady, agentWorking, prepared } = this.localState(entry.url, [task.id])
+    const { draftsReady, agentWorking, prepared, hasReviewDraft } = this.localState(entry.url, [task.id])
+    const role: PullRequestRole | undefined = hasReviewDraft
+      ? 'reviewer'
+      : (entry.snapshot.role ??
+        (entry.snapshot.reviewedVerdict || entry.snapshot.reviewedCommit || entry.snapshot.viewerReview
+          ? 'reviewer'
+          : undefined))
+    const reviewStage =
+      role === 'reviewer'
+        ? pullRequestReviewStage(entry.snapshot, { draftsReady, agentWorking, hasReviewDraft })
+        : undefined
     return {
       repoId: entry.repoId,
       number: entry.number,
@@ -173,8 +194,10 @@ export class PullRequestIndex {
       state: entry.snapshot.state,
       draft: entry.snapshot.draft,
       stage: pullRequestStage(entry.snapshot, { draftsReady, agentWorking }),
+      ...(role ? { role } : {}),
+      ...(reviewStage ? { reviewStage } : {}),
       ...(draftsReady && prepared ? { prepared } : {}),
-      ...(entry.snapshot.waiting ? { waiting: entry.snapshot.waiting } : {}),
+      ...(role !== 'reviewer' && entry.snapshot.waiting ? { waiting: entry.snapshot.waiting } : {}),
     }
   }
 
@@ -187,6 +210,11 @@ export class PullRequestIndex {
     const all = this.links()
     const current = all[taskId] ?? []
     const previous = current.find((entry) => entry.url === pr.url)
+    const known = this.known().find((entry) => entry.pr.url === pr.url)?.pr
+    const role =
+      pr.role ?? previous?.snapshot.role ?? (known ? (known.group === 'mine' ? 'author' : 'reviewer') : undefined)
+    const headCommit = pr.headCommit ?? previous?.snapshot.headCommit ?? known?.headCommit
+    const viewerReview = pr.viewerReview ?? previous?.snapshot.viewerReview ?? viewerReviewOf(known?.viewerReview)
     const snapshot: Link['snapshot'] = {
       title: pr.title ?? previous?.snapshot.title ?? '',
       state: pr.state ?? previous?.snapshot.state ?? 'open',
@@ -198,6 +226,12 @@ export class PullRequestIndex {
       // A look that does not say (a watch reads less than the list) keeps what the list last said.
       ...((pr.waiting ?? previous?.snapshot.waiting) ? { waiting: pr.waiting ?? previous?.snapshot.waiting } : {}),
       ...(previous?.snapshot.approvedBy ? { approvedBy: previous.snapshot.approvedBy } : {}),
+      ...(role ? { role } : {}),
+      ...(headCommit ? { headCommit } : {}),
+      ...(viewerReview ? { viewerReview } : {}),
+      ...(previous?.snapshot.reviewedCommit ? { reviewedCommit: previous.snapshot.reviewedCommit } : {}),
+      ...(previous?.snapshot.reviewedVerdict ? { reviewedVerdict: previous.snapshot.reviewedVerdict } : {}),
+      ...(previous?.snapshot.reviewedAt !== undefined ? { reviewedAt: previous.snapshot.reviewedAt } : {}),
     }
     const next = [
       ...current.filter((entry) => entry.url !== pr.url),
@@ -209,6 +243,40 @@ export class PullRequestIndex {
     }
     if (this.saveLinks({ ...all, [taskId]: next })) this.changed()
     this.tell(taskId, next)
+  }
+
+  /**
+   * Records that the person sent a review on this pull request so linked review threads immediately show the
+   * submitted state and can detect later pushes by comparing `headCommit` with `reviewedCommit`.
+   */
+  recordReview(url: string, review: { verdict?: ReviewVerdict; commit?: string; taskId?: string }): void {
+    const all = this.links()
+    const knownHead = this.known().find((entry) => entry.pr.url === url)?.pr.headCommit
+    const at = Date.now()
+    let updated = false
+    const next: Record<string, Link[]> = {}
+    for (const [taskId, links] of Object.entries(all)) {
+      if (review.taskId && taskId !== review.taskId) {
+        next[taskId] = links
+        continue
+      }
+      next[taskId] = links.map((entry) => {
+        if (entry.url !== url) return entry
+        updated = true
+        const commit = review.commit ?? entry.snapshot.headCommit ?? knownHead
+        return {
+          ...entry,
+          snapshot: {
+            ...entry.snapshot,
+            role: 'reviewer',
+            ...(commit ? { headCommit: entry.snapshot.headCommit ?? commit, reviewedCommit: commit } : {}),
+            ...(review.verdict ? { reviewedVerdict: review.verdict } : {}),
+            reviewedAt: at,
+          },
+        }
+      })
+    }
+    if (updated && this.saveLinks(next)) this.changed()
   }
 
   /**
@@ -263,9 +331,14 @@ export class PullRequestIndex {
   private localState(
     url: string,
     taskIds: string[],
-  ): { draftsReady: boolean; agentWorking: boolean; prepared?: TaskPullRequest['prepared'] } {
+  ): {
+    draftsReady: boolean
+    agentWorking: boolean
+    prepared?: TaskPullRequest['prepared']
+    hasReviewDraft: boolean
+  } {
     const batch = this.drafts().find((entry) => entry.url === url)
-    if (!batch) return { draftsReady: false, agentWorking: false }
+    if (!batch) return { draftsReady: false, agentWorking: false, hasReviewDraft: false }
     const waiting = unsentReplies(batch).length
     const drafted = draftsReady(batch)
     const working = taskIds.some((taskId) =>
@@ -275,6 +348,7 @@ export class PullRequestIndex {
       draftsReady: drafted && !working,
       agentWorking: working,
       prepared: batch.kind === 'review' ? { kind: 'review' } : { kind: 'replies', count: waiting },
+      hasReviewDraft: batch.kind === 'review',
     }
   }
 
@@ -966,6 +1040,16 @@ export class PullRequestIndex {
   }
 }
 
+function viewerReviewOf(review: PullRequestViewerReview | undefined): Link['snapshot']['viewerReview'] | undefined {
+  if (!review) return undefined
+  return {
+    verdict: review.verdict,
+    current: review.current,
+    ...(review.reviewedAt !== undefined ? { reviewedAt: review.reviewedAt } : {}),
+    ...(review.latestCommitAt !== undefined ? { latestCommitAt: review.latestCommitAt } : {}),
+  }
+}
+
 /** What a look found, with the approvals the look before had and this one lost named on what it waits for. */
 function snapshotOf(pr: PullRequestSummary, previous?: Link['snapshot']): Link['snapshot'] {
   const dismissed = dismissedApprovals(
@@ -973,6 +1057,11 @@ function snapshotOf(pr: PullRequestSummary, previous?: Link['snapshot']): Link['
     pr,
   )
   const waiting = pr.waiting && dismissed.length ? { ...pr.waiting, dismissed } : pr.waiting
+  const role: PullRequestRole = pr.group === 'mine' ? 'author' : 'reviewer'
+  const headCommit = pr.headCommit ?? previous?.headCommit
+  const viewerReview = viewerReviewOf(pr.viewerReview)
+  const forgeNewer =
+    !!viewerReview?.reviewedAt && previous?.reviewedAt !== undefined && viewerReview.reviewedAt > previous.reviewedAt
   return {
     title: pr.title,
     state: pr.state,
@@ -981,6 +1070,12 @@ function snapshotOf(pr: PullRequestSummary, previous?: Link['snapshot']): Link['
     reviewDecision: pr.reviewDecision,
     mergeable: pr.mergeable,
     openThreads: pr.openThreads,
+    role,
+    ...(headCommit ? { headCommit } : {}),
+    ...(viewerReview ? { viewerReview } : {}),
+    ...(!forgeNewer && previous?.reviewedCommit ? { reviewedCommit: previous.reviewedCommit } : {}),
+    ...(!forgeNewer && previous?.reviewedVerdict ? { reviewedVerdict: previous.reviewedVerdict } : {}),
+    ...(!forgeNewer && previous?.reviewedAt !== undefined ? { reviewedAt: previous.reviewedAt } : {}),
     ...(waiting ? { waiting } : {}),
     ...(pr.approvedBy ? { approvedBy: pr.approvedBy } : {}),
   }
