@@ -2,6 +2,9 @@
 export const ICON_BUTTON_CLASS =
   'ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)'
 
+/** Where a chat's title starts, past its 20px mark: the threads under a chat start there too. */
+export const CHAT_THREAD_PADDING = 36
+
 /** Shared look of the inline error line under a row. */
 export const ROW_ERROR_CLASS = 'error text-bad small text-caption row-error p-[1px_10px_2px_26px]'
 

@@ -1,5 +1,6 @@
 // The order a thread's Next waiting steps through: the threads Needs you's items are about, from the same items the
 // tab's badge counts. No React Native in here, so it is unit tested.
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { isHostRow } from '@ramu/shared/needsYou'
 import { waitingThreads, type NeedsYouPlace, type WaitingThread } from '@ramu/shared/needsYouOrder'
 import type { TriageItem } from './needsYouItems'
@@ -25,6 +26,19 @@ function waitingEntry(item: TriageItem): (WaitingThread & { place: NeedsYouPlace
   }
 }
 
-/** The threads waiting on the person, across hosts, in Needs you's order and each once. */
-export const waitingOrder = (items: readonly TriageItem[]): WaitingThread[] =>
-  waitingThreads(items.flatMap((item) => waitingEntry(item) ?? []))
+/**
+ * The threads waiting on the person, across hosts, in Needs you's order and each once, each marked when it is a chat
+ * among `threads` (the phone's list).
+ */
+export function waitingOrder(
+  items: readonly TriageItem[],
+  threads: readonly (Parameters<typeof isConversation>[0] & { computerId: string; taskId: string })[] = [],
+): WaitingThread[] {
+  const chats = new Set(threads.filter(isConversation).map((thread) => `${thread.computerId}:${thread.taskId}`))
+  return waitingThreads(
+    items.flatMap((item) => {
+      const entry = waitingEntry(item)
+      return entry ? { ...entry, chat: chats.has(`${entry.host}:${entry.taskId}`) } : []
+    }),
+  )
+}

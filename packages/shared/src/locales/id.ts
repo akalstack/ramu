@@ -9629,6 +9629,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Heads-up': 'Pengingat awal',
   'Its threads can read but not change files or run commands that write.': 'Thread-nya bisa membaca, tetapi tidak bisa mengubah file atau menjalankan perintah yang menulis.',
   'Message for you': 'Pesan untuk kamu',
+  'Send to': 'Kirim ke',
+  'Me': 'Saya',
+  'A group gets a message only: write the message and leave the task empty.': 'Grup hanya menerima pesan: tulis pesannya dan kosongkan tugasnya.',
   'Minutes before it starts': 'Menit sebelum dimulai',
   "Monthly limit (% of the plan's weekly limit)": 'Batas bulanan (% dari batas mingguan paket)',
   'Monthly limit (US$)': 'Batas bulanan (US$)',
@@ -10839,6 +10842,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Bring back the last committed version': 'Kembalikan versi commit terakhir',
   'Open the next thread that needs you. {0} in the message box sends, then moves on.':
     'Buka thread berikutnya yang membutuhkanmu. {0} di kotak pesan mengirim, lalu lanjut.',
+  'Open the next chat that needs you. {0} in the message box sends, then moves on.':
+    'Buka obrolan berikutnya yang membutuhkanmu. {0} di kotak pesan mengirim, lalu lanjut.',
   'Send and open the next waiting thread': 'Kirim dan buka thread berikutnya yang menunggu',
   'New chat': 'Obrolan baru',
   'New chat or thread': 'Obrolan atau thread baru',
@@ -10975,6 +10980,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Thread started': 'Thread dimulai',
   'Next: 1 thread needs you': 'Berikutnya: 1 thread perlu tindakanmu',
   'Next: {0} threads need you': 'Berikutnya: {0} thread perlu tindakanmu',
+  'Next: 1 chat needs you': 'Berikutnya: 1 obrolan perlu tindakanmu',
+  'Next: {0} chats need you': 'Berikutnya: {0} obrolan perlu tindakanmu',
+  'Next: {0} chats and threads need you': 'Berikutnya: {0} obrolan dan thread perlu tindakanmu',
   'Started {0}': '{0} dimulai',
   'Start work in {0}': 'Mulai kerja di {0}',
   'Start a thread in {0} to': 'Mulai thread di {0} untuk',
