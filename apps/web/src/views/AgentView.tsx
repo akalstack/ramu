@@ -649,6 +649,8 @@ export const AgentView = memo(function AgentView({
     !session?.parentId &&
     (!!pendingDelivery ||
       (!busyAgent &&
+        // Gone in the frame a sent message appears, not when the host answers, which dropped the view and raised it again.
+        !shownSubmissions.length &&
         !thread.delivery &&
         threadDeliverable(thread) &&
         !['running', 'failed', 'blocked', 'returned', 'checks', 'proposed'].includes(latestDelivery?.outcome ?? '')))
