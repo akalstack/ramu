@@ -17,20 +17,9 @@ import { clipText } from '@ramu/shared/text'
 import { settingsNames, useModelSets } from './models/ModelSets'
 import { useUsage } from './settings/Usage'
 import { providerName } from '@ramu/shared/providers/providers'
-import {
-  ChevronRight,
-  CircleDot,
-  FolderClosed,
-  GitBranch,
-  Laptop,
-  Monitor,
-  Network,
-  Settings,
-  Sparkles,
-  X,
-} from '@/icons'
+import { ChevronRight, CircleDot, FolderClosed, GitBranch, Laptop, Network, Settings, Sparkles, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
-import { CHIP_CLASS } from '@/components/button-classes'
+import { START_CHIP_CLASS } from '@/components/button-classes'
 import { Spinner } from '@/components/ui/spinner'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
@@ -63,6 +52,7 @@ import { ComposerStack } from './composer/ComposerStack'
 import { ramu } from './ipc'
 import { ownHostId } from './hosts'
 import { Menu } from './Menu'
+import { RunOnMenu } from './workspace/RunOnMenu'
 import { Combobox } from '@/components/combobox'
 import { StartMark } from '@/components/start-mark'
 import { startMark } from '@ramu/shared/startMark'
@@ -97,7 +87,7 @@ import { useHost } from './workspace/HostProvider'
 import { useAddProject } from './workspace/addProject'
 import { askDelivery } from './live/DeliveryDialogs'
 import { useHostSelection } from './workspace/HostSelection'
-import { StatusDot, useComputers } from './workspace/computers'
+import { useComputers } from './workspace/computers'
 import { clearDraftDestination, rememberDraftDestination } from './startProject'
 import { partPrompt, routingLabels, type RoutingOutcome } from '@ramu/shared/workspace/projectRouting'
 import { useOtherHostTargets } from './workspace/otherHostTargets'
@@ -214,7 +204,7 @@ function useProjectIssues(repos: Repository[]) {
 }
 
 // The tray's chips are quiet like the message box's own controls: no outline and no fill until pointed at or open.
-const CHIP = `chip-btn ${CHIP_CLASS} rounded-(--radius-full)! bg-transparent! shadow-none hover:bg-hover! aria-expanded:bg-hover! [&.on]:bg-hover! [&.on]:text-foreground [&.on]:shadow-none [&_svg]:text-muted-foreground`
+const CHIP = START_CHIP_CLASS
 
 const MODES: { id: CheckoutMode; label: string; hint: string; Icon: typeof Laptop }[] = [
   {
@@ -1090,23 +1080,8 @@ export function NewThread({
         : current,
     )
   }, [host.id, projectId, activeHost])
-  const currentComputer = computers?.computers.find((c) => c.id === activeHost)
   const hostIds = (computers?.computers ?? []).map((c) => c.id)
   const hostStores = useWorkspacesOf(hostIds)
-  // Switching hosts opens New thread on that host's projects, so the chat starts there.
-  const computerItems = (computers?.computers ?? []).map((c) => ({
-    key: c.id,
-    selected: c.id === activeHost,
-    // An away host still opens: the new thread waits on this device and starts there once it is back.
-    disabled: !c.local && c.id !== activeHost && c.status !== 'connected' && !canOpenOffline(c.status),
-    label: (
-      <span className="flex min-w-0 grow items-center gap-2">
-        <StatusDot status={c.status} />
-        <span className="truncate">{c.name}</span>
-      </span>
-    ),
-    onSelect: () => void runOn(c),
-  }))
   /**
    * The same work on the other host: Auto and No project mean the same everywhere, and a project is the one there with
    * the same repository or name. A connected host without it gets a clone of it first, so the thread runs there.
@@ -1412,19 +1387,16 @@ export function NewThread({
               </div>
               <div className="start-chips-row flex min-w-0 items-start gap-0.5">
                 <div className="start-context flex min-w-0 flex-1 flex-wrap items-center gap-0.5">
-                  {computerItems.length + sshItems.length > 1 && (
-                    <Menu
-                      label={t('Run on')}
-                      className={CHIP}
-                      icon={
-                        <>
-                          {currentComputer?.local ? <Monitor size={13} /> : <Network size={13} />}{' '}
-                          <span className="chip-label">{currentComputer?.name}</span>
-                        </>
-                      }
-                      items={[...computerItems, ...sshItems]}
-                    />
-                  )}
+                  {/* Switching hosts opens New thread on that host's projects, so the thread starts there. An away
+                      host still opens: the new thread waits on this device and starts there once it is back. */}
+                  <RunOnMenu
+                    className={CHIP}
+                    onPick={(c) => void runOn(c)}
+                    unavailable={(c) =>
+                      !c.local && c.status !== 'connected' && !canOpenOffline(c.status) ? t('Offline') : null
+                    }
+                    extra={sshItems}
+                  />
                   <Combobox
                     label={t('Project')}
                     searchPlaceholder={t('Search projects…')}
