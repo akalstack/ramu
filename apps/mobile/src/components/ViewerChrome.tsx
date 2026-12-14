@@ -1,4 +1,4 @@
-import { useImperativeHandle, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react'
 import {
   KeyboardAvoidingView,
   Modal,
@@ -13,6 +13,8 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { X } from '../icons'
 import type { BrowserFieldFocus } from '@ramu/shared/browserBridge'
 import { KEYBOARD_SENTINEL, keyboardFor, remoteKeys, type RemoteKey } from '../runtime/remoteKeyboard'
+import { afterDismissals } from '../runtime/presentation'
+import { usePresentation } from '../runtime/usePresentation'
 import { TOUCH_TARGET, control, font, radius, space, useTheme } from '../theme'
 import { Glass } from './Glass'
 import { IconButton, T, tap, type Icon } from './ui'
@@ -177,9 +179,6 @@ export function ViewerBanner({
   )
 }
 
-/** How long the menu takes to fade out before its action may open a sheet. */
-const MENU_SETTLE_MS = 350
-
 export type ViewerMenuItem = {
   key: string
   title: string
@@ -215,9 +214,11 @@ export function ViewerMenu({
   header?: { title: string; detail?: string }
 }) {
   const { c } = useTheme()
+  const dismissed = usePresentation('screen', !!at, onClose)
   return (
     <Modal
       visible={!!at}
+      onDismiss={dismissed}
       transparent
       animationType="fade"
       onRequestClose={onClose}
@@ -265,7 +266,7 @@ export function ViewerMenu({
                       tap()
                       onClose()
                       // iOS cannot present a sheet or picker while this menu is still fading out.
-                      setTimeout(item.onPress, MENU_SETTLE_MS)
+                      afterDismissals(item.onPress)
                     }}
                     style={({ pressed }) => ({
                       flexDirection: 'row',
@@ -397,9 +398,18 @@ export function ViewerScreen({
   children: ReactNode
   landscape?: boolean
 }) {
+  // Presented only once any sheet it was asked from has left.
+  const [clear, setClear] = useState(false)
+  useEffect(() => {
+    if (!open) return setClear(false)
+    return afterDismissals(() => setClear(true))
+  }, [open])
+  const visible = open && clear
+  const dismissed = usePresentation('screen', visible, onClose)
   return (
     <Modal
-      visible={open}
+      visible={visible}
+      onDismiss={dismissed}
       presentationStyle="fullScreen"
       animationType="slide"
       onRequestClose={onClose}

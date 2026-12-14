@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useCallback, useState } from 'react'
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { isConversation } from '@ramu/shared/chat/conversations'
@@ -9,8 +9,9 @@ import { useSay } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
 import { RequestLoading, useRequestLoad } from './InputRequests'
 import { StatusGlyph } from './StatusGlyph'
-import { ApprovalsAboveComposer, InlineRequests, TranscriptItemView } from './Transcript'
+import { ApprovalsAboveComposer, InlineRequests, StepAside, TranscriptItemView } from './Transcript'
 import { Button, Sheet, T } from './ui'
+import { afterDismissals } from '../runtime/presentation'
 
 /**
  * One approval as a bottom sheet, the same from the thread, Needs you and a notification: where it runs, the question,
@@ -37,6 +38,12 @@ export function ApprovalSheet({
   const online = store.isOnline(chat.computerId)
   const host = store.computers.find((pc) => pc.id === chat.computerId)?.name ?? ''
   const load = useRequestLoad(chat, open && !item)
+  // Picking a folder is a screen of its own, which would open unseen under this sheet.
+  const [away, setAway] = useState(false)
+  const stepAside = useCallback((step: () => Promise<void>) => {
+    setAway(true)
+    afterDismissals(() => void step().finally(() => setAway(false)))
+  }, [])
   // Answered here or elsewhere (the desktop, another phone): the sheet has nothing left to ask.
   const seen = useRef(false)
   if (item) seen.current = true
@@ -47,7 +54,7 @@ export function ApprovalSheet({
     onOpenThread ??
     (() => {
       onClose()
-      router.push({ pathname: '/chat/[id]', params: { id: chat.id } })
+      afterDismissals(() => router.push({ pathname: '/chat/[id]', params: { id: chat.id } }))
     })
   const decide = (decision: 'allow' | 'deny', scope?: 'thread') => {
     if (!item) return
@@ -60,7 +67,7 @@ export function ApprovalSheet({
   // A summary that only repeats the command adds nothing under it.
   const why = told && told.trim() !== command?.trim() ? told : null
   return (
-    <Sheet open={open} onClose={onClose}>
+    <Sheet open={open && !away} onClose={onClose}>
       <View style={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.m }}>
         <T size={font.control} tone="text2" numberOfLines={1}>
           {[chat.title, host].filter(Boolean).join(' · ')}
@@ -72,7 +79,9 @@ export function ApprovalSheet({
           // here must not be left out with them.
           <ApprovalsAboveComposer.Provider value={false}>
             <InlineRequests.Provider value>
-              <TranscriptItemView item={item} chat={chat} />
+              <StepAside.Provider value={stepAside}>
+                <TranscriptItemView item={item} chat={chat} />
+              </StepAside.Provider>
             </InlineRequests.Provider>
           </ApprovalsAboveComposer.Provider>
         ) : (

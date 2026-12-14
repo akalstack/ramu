@@ -113,7 +113,6 @@ import {
   Pill,
   Segmented,
   Sheet,
-  SHEET_SETTLE_MS,
   T,
   Toggle,
   IconButton,
@@ -148,6 +147,7 @@ import { BrandIcon } from '../../../components/Logos'
 import { forgeBrand } from '@ramu/shared/brands'
 import { LoadingLine } from '../../../components/LoadingLine'
 import { PullRequestStackCard } from '../../../components/PullRequestStack'
+import { afterDismissals } from '../../../runtime/presentation'
 
 const METHOD_LABEL: Record<MergeMethod, string> = {
   squash: 'Squash and merge',
@@ -1827,10 +1827,12 @@ export default function PullRequestScreen() {
                   onPress={() => {
                     setChoosingHost(false)
                     if (choice.host === computerId) return
-                    router.replace({
-                      pathname: '/pull-request',
-                      params: { computer: choice.host, project: choice.projectId, repoId: choice.repoId, url },
-                    })
+                    afterDismissals(() =>
+                      router.replace({
+                        pathname: '/pull-request',
+                        params: { computer: choice.host, project: choice.projectId, repoId: choice.repoId, url },
+                      }),
+                    )
                   }}
                 />
               )
@@ -1867,7 +1869,7 @@ export default function PullRequestScreen() {
                     setMore(false)
                     // iOS presents the next sheet or alert only once this one has gone; a picker sheet asked for
                     // sooner is dismissed as it opens.
-                    setTimeout(entry.run, SHEET_SETTLE_MS)
+                    afterDismissals(entry.run)
                   }}
                 />
               ))}

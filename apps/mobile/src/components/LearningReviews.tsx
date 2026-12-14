@@ -14,6 +14,7 @@ import { showError, showToast } from '../runtime/toast'
 import { useOpenThread } from './paneContext'
 import { Markdown } from './Markdown'
 import { Button, SectionLabel, Sheet, T, tap } from './ui'
+import { afterDismissals } from '../runtime/presentation'
 
 type Action = 'apply' | 'dismiss' | 'undo'
 
@@ -235,7 +236,7 @@ export function LearningReviewActions({
           onPress={() => {
             tap()
             acted()
-            openThread(chat.id)
+            afterDismissals(() => openThread(chat.id))
           }}
           style={{ alignSelf: 'center' }}
         />
