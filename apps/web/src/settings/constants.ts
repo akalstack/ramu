@@ -16,7 +16,16 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
   system: ['keepAwake', 'agentsAtOnce', 'heavyCommandsAtOnce', 'reportsTogetherSeconds'],
   about: ['appUpdateChecks', 'updateWait', 'appAutoUpdate', 'localCrashReports', 'shareUsage'],
   providers: ['providerBinaries', 'providerUpdateChecks'],
-  appearance: ['language', 'accent', 'fontFamily', 'fontSize', 'fontSmoothing', 'reduceMotion', 'sidebarWidth'],
+  appearance: [
+    'language',
+    'nickname',
+    'accent',
+    'fontFamily',
+    'fontSize',
+    'fontSmoothing',
+    'reduceMotion',
+    'sidebarWidth',
+  ],
   editor: [
     'defaultMarkdownView',
     'previewTabs',

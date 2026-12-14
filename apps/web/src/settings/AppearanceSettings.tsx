@@ -1,5 +1,6 @@
 import { SettingsLabel, SettingsRow, SettingsTitle } from '@/components/settings-row'
 import { Button } from '@/components/desktop-button'
+import { Input } from '@/components/desktop-input'
 import type { AppPreferences } from '@ramu/shared/types'
 import { t, useLanguage } from '../i18n'
 import { PasteTheme, ThemeEditor } from '../theme/ThemeEditor'
@@ -98,6 +99,19 @@ export function AppearanceSettings({
             { value: 'en', label: 'English' },
           ]}
           onChange={(value) => onChange({ ...draft, language: value as AppPreferences['language'] })}
+        />
+      </SettingsRow>
+      <SettingsRow setting="nickname">
+        <SettingsLabel
+          title={t('Preferred nickname')}
+          help={t('What Ramu calls you in chats and replies. Leave empty to use your full name.')}
+        />
+        <Input
+          maxLength={40}
+          value={draft.nickname}
+          aria-label={t('Preferred nickname')}
+          placeholder={t('For example: Andi')}
+          onChange={(event) => onChange({ ...draft, nickname: event.target.value })}
         />
       </SettingsRow>
       <SettingsRow>

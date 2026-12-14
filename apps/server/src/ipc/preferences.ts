@@ -135,6 +135,7 @@ export const appPreferences = z.object({
   worktreeBranchInstructions: branchInstructionsSchema.default(''),
   intelligence: intelligenceSchema.default(() => intelligenceSchema.parse({})),
   language: z.enum(['system', 'en', 'id']).default('system'),
+  nickname: z.string().trim().max(40).default(''),
   accent: z.enum(['blue', 'violet', 'teal']).default(DEFAULT_APP_PREFERENCES.accent),
   fontFamily: z.enum(['theme', 'system', 'geist']).default(DEFAULT_APP_PREFERENCES.fontFamily),
   fontSize: z.number().int().min(12).max(18).default(DEFAULT_APP_PREFERENCES.fontSize),

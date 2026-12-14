@@ -20,6 +20,7 @@ import {
   type ChannelPerson,
   type ChannelPersonUpdate,
   type ChannelReactions,
+  type AppPreferences,
   type ChannelUpdate,
   type MessageOrigin,
 } from '@ramu/shared/types'
@@ -869,6 +870,7 @@ export class ChannelService {
     const ownerAccount = channel.owner ?? this.saved().find((saved) => saved.owner)?.owner
     const ownerChannel = channel.owner ? channel : this.saved().find((saved) => saved.owner)
     const owner = ownerAccount && ownerChannel ? this.people.find(ownerChannel.id, ownerAccount.id) : undefined
+    const nickname = this.getState<Partial<AppPreferences>>('app-preferences', {}).nickname?.trim() ?? ''
     return {
       recent,
       chain: this.chain(channel.id, message),
@@ -878,7 +880,8 @@ export class ChannelService {
       person: {
         person,
         first,
-        ownerCalled: owner?.called ?? null,
+        ownerCalled: nickname || (owner?.called ?? null),
+        nickname: nickname || null,
         isOwner: channel.owner?.id === message.sender.id,
       },
     }
