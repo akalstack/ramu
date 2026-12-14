@@ -177,7 +177,7 @@ export function SidebarThreads({ onNewThread }: { onNewThread: () => void }) {
         <SearchField
           value={query}
           onChange={setQuery}
-          label={t('Filter threads')}
+          label={t('Filter chats and threads')}
           size="sm"
           className="min-w-0 flex-1"
         />

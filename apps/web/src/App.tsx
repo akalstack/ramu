@@ -51,6 +51,9 @@ import { buildCommands, formatKeys, useKeybindings } from './commands'
 import { applyShortcutOverrides, useShortcutOverrides } from './shortcutOverrides'
 import { useThreadMenu } from './workspace/threadMenu'
 import { AppSidebar, SidebarTitle } from './navigation/AppSidebar'
+import { useChatHost } from './navigation/SidebarChats'
+import { ramuHosts } from './navigation/hostGroups'
+import { ownHostId } from './hosts'
 import { HostsFooter } from './navigation/HostsFooter'
 import { PairDialog } from './settings/access/ConnectDevice'
 import { Palette } from './palette/Palette'
@@ -462,6 +465,24 @@ function Shell() {
       ws.newTask()
     }
   }
+  // Where New chat starts, among the hosts the sidebar lists; null with chats off there, so only threads are offered.
+  const chatHost = useChatHost(
+    computers?.scope
+      ? [computers.scope]
+      : (() => {
+          const only = listHost()
+          if (only) return [only]
+          const all = ramuHosts(computers?.computers ?? [], ownHostId()).map((computer) => computer.id)
+          return all.length ? all : [shownHost]
+        })(),
+    shownHost,
+  )
+  const startChat = chatHost
+    ? () => {
+        closeResources()
+        select(chatHost, { kind: 'new', projectId: NEW_CHAT })
+      }
+    : undefined
   const builtCommands = useMemo(
     () => [
       ...buildCommands(
@@ -487,6 +508,7 @@ function Shell() {
             ws.setSidebar('routines')
           },
           showSection,
+          newChat: startChat,
           newInSection: () => {
             if (newActionOf(section) === 'routine') setCreateRoutineRequested(true)
             else startThread()
@@ -564,6 +586,7 @@ function Shell() {
       projectActions,
       addProject.busy,
       preferences.defaultTerminalDock,
+      chatHost,
     ],
   )
   // The person's own keys, set in Settings › Shortcuts, replace the defaults everywhere a key is matched or shown.
@@ -905,6 +928,7 @@ function Shell() {
         showSection(place)
       }}
       onNewThread={newThread}
+      onNewChat={startChat}
       onSearch={searchEverywhere}
       threads={<SidebarThreads onNewThread={newThread} />}
       footer={
@@ -961,7 +985,9 @@ function Shell() {
                 width: sidebarCollapsed ? 'calc(var(--window-controls-inset, 0px) + 52px)' : 'var(--nav-width)',
               }}
             >
-              {!sidebarCollapsed && <SidebarTitle onNewThread={newThread} onSearch={searchEverywhere} />}
+              {!sidebarCollapsed && (
+                <SidebarTitle onNewThread={newThread} onNewChat={startChat} onSearch={searchEverywhere} />
+              )}
               <div className="ml-auto flex items-center">{sidebarToggle}</div>
             </div>
             {pageShown ? (

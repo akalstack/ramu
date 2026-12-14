@@ -211,6 +211,19 @@ export interface ChatsLayout<T> {
 }
 
 /**
+ * Where a new chat starts: the preferred host when it keeps chats in the app, else the first shown host that does; null
+ * while none is known to, so New chat is offered nowhere.
+ */
+export function chatHostOf(
+  hosts: readonly string[],
+  inAppOn: (host: string) => boolean | undefined,
+  preferred: string | null,
+): string | null {
+  const on = hosts.filter((host) => inAppOn(host) === true)
+  return preferred && on.includes(preferred) ? preferred : (on[0] ?? null)
+}
+
+/**
  * The Chats section's layout. `inAppOn` says whether a host keeps chats in the app: undefined while unknown, when a
  * host's own chats still show as the host listed them.
  */
@@ -221,8 +234,7 @@ export function chatsLayout<T>(
   preferred: string | null,
 ): ChatsLayout<T> {
   const shownGroups = groups.filter((group) => group.kind !== 'in-app' || inAppOn(group.host) !== false)
-  const on = hosts.filter((host) => inAppOn(host) === true)
-  const chatHost = preferred && on.includes(preferred) ? preferred : (on[0] ?? null)
+  const chatHost = chatHostOf(hosts, inAppOn, preferred)
   const heading = chatHost !== null
   const startRow = heading && !shownGroups.some((group) => group.kind === 'in-app')
   return { shown: heading || shownGroups.length > 0, heading, chatHost, startRow, groups: shownGroups }

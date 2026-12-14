@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { chatAppFoldKey, type ConversationGroup } from '@ramu/shared/chat/conversations'
+import { chatAppFoldKey, chatHostOf, type ConversationGroup } from '@ramu/shared/chat/conversations'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import type { ChannelKind } from '@ramu/shared/types/channels'
 import { useSay } from '../i18n'
-import { MessagesSquare, Plus, Power } from '../icons'
+import { MessagesSquare, Plus, Power, SquarePen } from '../icons'
 import { useLatestStore, useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import type { Chat } from '../runtime/types'
@@ -15,29 +15,6 @@ import { Disclosure } from './Motion'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { StatusGlyph } from './StatusGlyph'
 import { IconButton, Row, Sheet, T } from './ui'
-
-/**
- * "Syncing…" while the list is read again. Off, it keeps its place but is invisible and hidden from screen readers, so
- * the heading it sits in never shifts when it comes and goes.
- */
-export function SyncingWord({ on }: { on: boolean }) {
-  const say = useSay()
-  return (
-    <View
-      accessible={on}
-      accessibilityRole="text"
-      accessibilityLabel={on ? say('Catching up on threads…') : undefined}
-      accessibilityLiveRegion="polite"
-      accessibilityElementsHidden={!on}
-      importantForAccessibility={on ? 'yes' : 'no-hide-descendants'}
-      style={{ flexDirection: 'row', alignItems: 'center', opacity: on ? 1 : 0 }}
-    >
-      <T size={font.caption} tone="text2" numberOfLines={1}>
-        {say('Syncing…')}
-      </T>
-    </View>
-  )
-}
 
 /** Whether the Chats section is folded, remembered on this phone. */
 export const CHATS_FOLDED_KEY = 'pref-device:chatsFolded'
@@ -105,6 +82,39 @@ function useStartChat() {
 }
 
 /**
+ * New, where the Threads tab starts work: with chats on for one of `hosts`, its press opens a sheet offering New chat
+ * and New thread, so the person picks each time, as on the desktop; with chats off it opens New thread at once.
+ */
+export function useNewWork(
+  hosts: readonly string[],
+  preferred: string,
+): { label: string; press: () => void; sheet: ReactNode } {
+  const say = useSay()
+  const router = useRouter()
+  const start = useStartChat()
+  const [open, setOpen] = useState(false)
+  const chatHost = chatHostOf(hosts, useInAppChat(), preferred)
+  const thread = () => router.push('/new')
+  if (!chatHost) return { label: say('New thread'), press: thread, sheet: null }
+  const pick = (run: () => void) => () => {
+    setOpen(false)
+    run()
+  }
+  return {
+    label: say('New chat or thread'),
+    press: () => setOpen(true),
+    sheet: (
+      <Sheet open={open} onClose={() => setOpen(false)} title={say('New chat or thread')}>
+        <SheetGroup>
+          <SheetOption icon={MessagesSquare} title={say('New chat')} onPress={pick(() => start(chatHost))} />
+          <SheetOption icon={SquarePen} title={say('New thread')} onPress={pick(thread)} />
+        </SheetGroup>
+      </Sheet>
+    ),
+  }
+}
+
+/**
  * The "Chats" heading that leads the Threads tab: a tap folds it, and folded it carries the mark of a chat that needs
  * the person or works. "+" starts a chat; a long press on the heading (or VoiceOver's actions) offers turning chats
  * off on that host, which is rare enough not to need a button of its own.
@@ -113,13 +123,10 @@ export function ChatsHead({
   host,
   folded,
   attention,
-  syncing,
 }: {
   host: string
   folded: boolean
   attention: 'needs-you' | 'running' | null
-  /** Whether the list is being read again, said before "+"; undefined when another heading leads the list. */
-  syncing?: boolean
 }) {
   const { c } = useTheme()
   const say = useSay()
@@ -171,7 +178,6 @@ export function ChatsHead({
           />
         ) : null}
       </Pressable>
-      {syncing === undefined ? null : <SyncingWord on={syncing} />}
       <IconButton icon={Plus} size={32} label={say('New chat')} onPress={() => start(host)} />
       <Sheet open={menu} onClose={() => setMenu(false)} title={say('Chats')}>
         <SheetGroup>

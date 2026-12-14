@@ -15,8 +15,9 @@ import {
   SquarePen,
 } from '@/icons'
 import { RamuLogo, RamuMark } from '../Brand'
-import { formatKeys } from '../commands'
+import { formatKeys, NEW_CHAT_KEYS } from '../commands'
 import { t, useLanguage } from '../i18n'
+import { Menu } from '../Menu'
 
 /** Customize sits at the rail's foot, above Usage and the hosts, since it sets up the work rather than holding it. */
 const FOOT_PLACES = ['customize'] as const
@@ -54,6 +55,7 @@ export function AppSidebar({
   counts,
   onPlace,
   onNewThread,
+  onNewChat,
   onSearch,
   threads,
   footer,
@@ -65,6 +67,8 @@ export function AppSidebar({
   onPlace: (place: Place) => void
   /** Opens New thread, as ⌘N does. */
   onNewThread: () => void
+  /** Opens New chat; absent while chats are off, when New starts a thread with no menu. */
+  onNewChat?: () => void
   /** Opens the search across every host, as ⌘K does. */
   onSearch: () => void
   /** Every host's threads. */
@@ -75,7 +79,7 @@ export function AppSidebar({
   return (
     <nav className="app-sidebar flex h-full min-h-0 min-w-0" aria-label={t('Sidebar')}>
       <div className="flex w-[52px] flex-none flex-col items-center gap-1 pt-0.5 pb-2">
-        {collapsed && <RailTop onNewThread={onNewThread} onSearch={onSearch} />}
+        {collapsed && <RailTop onNewThread={onNewThread} onNewChat={onNewChat} onSearch={onSearch} />}
         <PlaceIcons places={RAIL_SECTIONS} label={t('Places')} current={current} counts={counts} onPlace={onPlace} />
         <span className="flex-1" />
         <PlaceIcons places={FOOT_PLACES} label={t('Setup')} current={current} counts={counts} onPlace={onPlace} />
@@ -91,14 +95,21 @@ export function AppSidebar({
 }
 
 /**
- * The open sidebar's part of the title bar, beside the window's controls: Ramu's logo, then Search and New thread with
- * their shortcuts in their tooltips. The logo leaves the bar draggable; the buttons opt out. A narrow sidebar keeps the
+ * The open sidebar's part of the title bar, beside the window's controls: Ramu's logo, then Search and New (`NewButton`)
+ * with their shortcuts. The logo leaves the bar draggable; the buttons opt out. A narrow sidebar keeps the
  * mark and drops the name.
  */
-export function SidebarTitle({ onNewThread, onSearch }: { onNewThread: () => void; onSearch: () => void }) {
+export function SidebarTitle({
+  onNewThread,
+  onNewChat,
+  onSearch,
+}: {
+  onNewThread: () => void
+  onNewChat?: () => void
+  onSearch: () => void
+}) {
   useLanguage()
   const search = `${t('Search')} (${formatKeys('mod+k')})`
-  const create = `${t('New thread')} (${formatKeys('mod+n')})`
   return (
     <div className="sidebar-title flex min-w-0 flex-1 items-center gap-1">
       <span className="flex min-w-0 flex-1 items-center pl-0.5">
@@ -107,10 +118,55 @@ export function SidebarTitle({ onNewThread, onSearch }: { onNewThread: () => voi
       <TitleButton label={search} onClick={onSearch}>
         <Search size={15} strokeWidth={1.6} />
       </TitleButton>
-      <TitleButton label={create} onClick={onNewThread} className="sidebar-new-thread">
-        <SquarePen size={15} strokeWidth={1.6} />
-      </TitleButton>
+      <NewButton
+        onNewThread={onNewThread}
+        onNewChat={onNewChat}
+        className={cn(TITLE_BUTTON_CLASS, 'sidebar-new-thread')}
+        icon={<SquarePen size={15} strokeWidth={1.6} />}
+      />
     </div>
+  )
+}
+
+const TITLE_BUTTON_CLASS =
+  'size-(--action-size) flex-none justify-center rounded-(--radius-row) border-transparent bg-transparent p-0 text-muted-foreground [-webkit-app-region:no-drag] hover:bg-hover hover:text-foreground'
+
+const RAIL_BUTTON_CLASS =
+  'relative size-9 flex-none justify-center overflow-visible rounded-(--radius-row) border-transparent bg-transparent p-0 text-muted-foreground hover:bg-(--row-hover) hover:text-foreground'
+
+/**
+ * New, where the title bar and the folded rail start work: with chats on, a menu of New chat and New thread with their
+ * shortcuts, so the person picks each time; with chats off, a plain button that starts a thread.
+ */
+function NewButton({
+  onNewThread,
+  onNewChat,
+  className,
+  icon,
+}: {
+  onNewThread: () => void
+  onNewChat?: () => void
+  className: string
+  icon: ReactNode
+}) {
+  useLanguage()
+  const thread = `${t('New thread')} (${formatKeys('mod+n')})`
+  if (!onNewChat)
+    return (
+      <Button variant="ghost" size="icon-sm" className={className} aria-label={thread} onClick={onNewThread}>
+        {icon}
+      </Button>
+    )
+  return (
+    <Menu
+      label={t('New chat or thread')}
+      icon={icon}
+      className={cn(className, 'aria-expanded:bg-hover aria-expanded:text-foreground')}
+      items={[
+        { key: 'chat', label: t('New chat'), keys: formatKeys(NEW_CHAT_KEYS), onSelect: onNewChat },
+        { key: 'thread', label: t('New thread'), keys: formatKeys('mod+n'), onSelect: onNewThread },
+      ]}
+    />
   )
 }
 
@@ -129,10 +185,7 @@ function TitleButton({
     <Button
       variant="ghost"
       size="icon-sm"
-      className={cn(
-        'size-(--action-size) flex-none justify-center rounded-(--radius-row) border-transparent bg-transparent p-0 text-muted-foreground [-webkit-app-region:no-drag] hover:bg-hover hover:text-foreground',
-        className,
-      )}
+      className={cn(TITLE_BUTTON_CLASS, className)}
       aria-label={label}
       onClick={onClick}
     >
@@ -142,19 +195,30 @@ function TitleButton({
 }
 
 /**
- * The folded rail's top: Ramu's mark, then New thread and Search, the two ways to start from anywhere, with their shortcuts in
- * their tooltips.
+ * The folded rail's top: Ramu's mark, then New (`NewButton`) and Search, the two ways to start from anywhere, with their
+ * shortcuts.
  */
-function RailTop({ onNewThread, onSearch }: { onNewThread: () => void; onSearch: () => void }) {
+function RailTop({
+  onNewThread,
+  onNewChat,
+  onSearch,
+}: {
+  onNewThread: () => void
+  onNewChat?: () => void
+  onSearch: () => void
+}) {
   useLanguage()
   return (
     <div className="flex flex-col items-center gap-1 pb-1">
       <span className="grid size-9 place-items-center" role="img" aria-label="Ramu">
         <RamuMark size={18} />
       </span>
-      <RailButton label={`${t('New thread')} (${formatKeys('mod+n')})`} onClick={onNewThread}>
-        <SquarePen size={16} strokeWidth={1.6} />
-      </RailButton>
+      <NewButton
+        onNewThread={onNewThread}
+        onNewChat={onNewChat}
+        className={RAIL_BUTTON_CLASS}
+        icon={<SquarePen size={16} strokeWidth={1.6} />}
+      />
       <RailButton label={`${t('Search')} (${formatKeys('mod+k')})`} onClick={onSearch}>
         <Search size={16} strokeWidth={1.6} />
       </RailButton>
@@ -255,7 +319,7 @@ function RailButton({
       size="icon-sm"
       className={cn(
         place && 'sidebar-place',
-        'relative size-9 flex-none justify-center overflow-visible rounded-(--radius-row) border-transparent bg-transparent p-0 text-muted-foreground hover:bg-(--row-hover) hover:text-foreground',
+        RAIL_BUTTON_CLASS,
         pressed && 'bg-(--selected) text-foreground hover:bg-(--selected)',
       )}
       aria-label={label}

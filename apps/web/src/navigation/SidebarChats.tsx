@@ -3,6 +3,7 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ChannelKind } from '@ramu/shared/types/channels'
 import type { Task } from '@ramu/shared/types'
 import {
+  chatHostOf,
   chatsAttention,
   chatsLayout,
   chatAppFoldKey,
@@ -67,6 +68,14 @@ export function useInAppChatHosts(hosts: readonly string[]): (host: string) => b
     const summary = on.get(host)
     return summary ? summary.inAppChat === true : undefined
   }
+}
+
+/**
+ * Where New chat starts among `hosts`: `preferred` when it keeps chats in the app, else the first that does; null while
+ * none is known to, so no new-chat entry is offered.
+ */
+export function useChatHost(hosts: readonly string[], preferred: string): string | null {
+  return chatHostOf(hosts, useInAppChatHosts(hosts), preferred)
 }
 
 /**
