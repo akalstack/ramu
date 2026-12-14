@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { Platform, RefreshControl } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
+import { lastThreadHost } from '@ramu/shared/resources'
 import { useSay } from '../i18n'
 import { space, useTheme } from '../theme'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from '../components/Screen'
@@ -23,7 +24,7 @@ export default function ResourcesScreen() {
     setRefreshKey((value) => value + 1)
   }, [])
   const onRefreshed = useCallback(() => setRefreshing(false), [])
-  const { host, subtitle, sheet } = useHostChoice(params.host)
+  const { host, subtitle, sheet } = useHostChoice(params.host ?? lastThreadHost())
   return (
     <Screen>
       <Header large scrollEdge collapsed={edge.scrolled} title={say('Resources')} subtitle={subtitle} />

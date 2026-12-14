@@ -174,7 +174,7 @@ function ChooserLine({ label, onPress }: { label: string; onPress: () => void })
 
 /**
  * The one host a screen about a single host shows, and its switcher, offered with more than one linked host. It starts
- * on the host `asked` for, else the browsing host, else one that can answer, and then stays put: a host dropping
+ * on the host `asked` for (Resources asks for the last opened thread's), else the browsing host, else one that can answer, and then stays put: a host dropping
  * offline must not move the screen's actions to another. Choosing here leaves the browsing host as it is. `subtitle`
  * goes in the header and `sheet` in the screen's body.
  */
