@@ -8029,6 +8029,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This file is binary or too large to show here.': 'File ini biner atau terlalu besar untuk ditampilkan di sini.',
   '{0} added': '{0} ditambahkan',
   '{0} changed': '{0} diubah',
+  'You can’t send yet, because this conversation didn’t load: {error}':
+    'Anda belum bisa mengirim karena percakapan ini gagal dimuat: {error}',
   'Settings closed without saving your last changes': 'Pengaturan ditutup tanpa menyimpan perubahan terakhir Anda',
   '{0} removed': '{0} dihapus',
   'Allow production deploys in this thread': 'Izinkan deploy produksi di thread ini',

@@ -256,6 +256,7 @@ export const AgentView = memo(function AgentView({
     error,
     setError,
     loadError,
+    sessionError,
     retry: retryLoad,
   } = useAgentStream(view.sessionId, visible)
   useThreadViewing(host.id, view.sessionId, visible)
@@ -1697,6 +1698,22 @@ export const AgentView = memo(function AgentView({
                     }}
                   />
                   {!doneNote && <HostNotes task={thread} readOnly={viewOnly} />}
+                  {/* A pane that already says why the conversation did not load is not repeated here. */}
+                  {!session && sessionError && loadState !== 'error' && (
+                    <div
+                      role="status"
+                      className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-center gap-2 px-4 text-control text-muted-foreground"
+                    >
+                      <span className="min-w-0 flex-1">
+                        {translate('You can’t send yet, because this conversation didn’t load: {error}', {
+                          error: sessionError,
+                        })}
+                      </span>
+                      <Button size="sm" variant="ghost" onClick={retryLoad}>
+                        {translate('Retry')}
+                      </Button>
+                    </div>
+                  )}
                   {/* Above the tray, which sits on the message box: between the two it was drawn over. */}
                   {doneNote && (
                     // A done thread holds automatic turns; sending a message or Reopen continues it.
@@ -2006,7 +2023,7 @@ export const AgentView = memo(function AgentView({
                             : 'Send and open the next waiting thread'
                         }
                         placeholder={
-                          !session && loadState === 'loading'
+                          !session
                             ? translate('You can write once the conversation loads')
                             : hostOffline
                               ? translate('Message · sends when {0} is back', { 0: hostName })
