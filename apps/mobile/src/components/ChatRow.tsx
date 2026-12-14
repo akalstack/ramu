@@ -1,5 +1,5 @@
 import { memo, useEffect, useState, type ReactNode } from 'react'
-import { View, useWindowDimensions } from 'react-native'
+import { Pressable, View, useWindowDimensions } from 'react-native'
 import {
   Archive,
   ArchiveRestore,
@@ -18,7 +18,7 @@ import { isConversation } from '@ramu/shared/chat/conversations'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { shortHostName } from '@ramu/shared/hostLabel'
-import { TEXT_SCALE, font, space, useTheme } from '../theme'
+import { ROW_FONT_LIMIT, TEXT_SCALE, font, space, useTheme } from '../theme'
 import { providerNames, type Chat } from '../runtime/types'
 import { ago, useT, type Strings, useSay } from '../i18n'
 import { isTestDevice, screenWords } from '@ramu/shared/computerStatus'
@@ -30,7 +30,9 @@ import { ChatActionsSheet, useChatCommands } from './ChatActions'
 import { SwipeRow } from './SwipeRow'
 import { useComputerUse } from '../runtime/computerUse'
 import { Laptop, Monitor, Server, Smartphone } from '../icons'
-import { useStoreValue } from '../runtime/store'
+import { useStore, useStoreValue } from '../runtime/store'
+import { chatThreadsFoldedKey, type ChatRowThreads } from '../runtime/threadGroups'
+import { Disclosure } from './Motion'
 import { sameThread } from '../runtime/shareRows'
 import { useMinute } from '../runtime/useMinute'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
@@ -83,6 +85,23 @@ const SHORT = {
 const INDENT = 16
 const MAX_DEPTH = 3
 
+/** How far a chat's threads sit in under it, for rows of that list that are not thread rows. */
+export const CHAT_THREAD_INDENT = INDENT
+
+/**
+ * The quiet hairline under a chat's leading edge, beside every row listed under it, which says they belong to it, as
+ * on the desktop. It never changes with a press or selection.
+ */
+export function ChatThreadGuide() {
+  const { c } = useTheme()
+  return (
+    <View
+      pointerEvents="none"
+      style={{ position: 'absolute', left: space.l + 2, top: 0, bottom: 0, width: 1, backgroundColor: c.line }}
+    />
+  )
+}
+
 type ChatRowProps = {
   chat: Chat
   divider?: boolean
@@ -101,6 +120,13 @@ type ChatRowProps = {
    * and its second line previews the latest message, as a messaging app's list does.
    */
   inChats?: boolean
+  /**
+   * A chat's threads listed under it: how many, whether they show and whether one needs the person. The chevron with
+   * the count folds them away, remembered per chat on this phone.
+   */
+  threads?: ChatRowThreads
+  /** Listed under a chat in the Chats section, so the chat's guide runs beside it. */
+  underChat?: boolean
 }
 
 /** The list makes its rows' props again on every change, so a row compares what it draws, not the objects. */
@@ -111,6 +137,13 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   a.depth === b.depth &&
   a.oneHost === b.oneHost &&
   a.inChats === b.inChats &&
+  a.underChat === b.underChat &&
+  a.threads?.count === b.threads?.count &&
+  a.threads?.open === b.threads?.open &&
+  a.threads?.attention === b.threads?.attention &&
+  a.threads?.counts.working === b.threads?.counts.working &&
+  a.threads?.counts.waiting === b.threads?.counts.waiting &&
+  a.threads?.counts.needsYou === b.threads?.counts.needsYou &&
   a.queued?.count === b.queued?.count &&
   a.queued?.attention === b.queued?.attention &&
   sameThread(a.chat, b.chat)
@@ -131,6 +164,8 @@ export const ChatRow = memo(function ChatRow({
   depth = 0,
   oneHost,
   inChats = false,
+  threads,
+  underChat = false,
 }: ChatRowProps) {
   const say = useSay()
   const { c, textSize } = useTheme()
@@ -168,7 +203,15 @@ export const ChatRow = memo(function ChatRow({
   // A chat running threads says how many work, wait and need the person, rather than naming the one it waits on.
   const conversation = isConversation(chat)
   const started = useStartedCounts(chat, conversation)
-  const split = conversation && !selecting ? startedSplit(started) : []
+  // The threads listed under the row are what it counts, as on the desktop.
+  const counts = threads?.counts ?? started
+  const split = conversation && !selecting ? startedSplit(counts) : []
+  const store = useStore()
+  const threadsLabel = threads
+    ? say(threads.open ? 'Hide {0} threads it started' : 'Show {0} threads it started', { 0: threads.count })
+    : null
+  const toggleThreads = () =>
+    threads && store.setDraft(chatThreadsFoldedKey(chat.computerId, chat.taskId), threads.open ? '1' : '0')
   // A wait for the host names what it waits for and its place in line, so it is worded from its values.
   const [shortText, fullText] = !status
     ? []
@@ -286,7 +329,7 @@ export const ChatRow = memo(function ChatRow({
   const badges = (
     <>
       {split.length ? (
-        <StartedSplit counts={started} />
+        <StartedSplit counts={counts} />
       ) : word ? (
         <T
           size={font.caption}
@@ -328,6 +371,35 @@ export const ChatRow = memo(function ChatRow({
           {String(queued.count)}
         </Fact>
       ) : null}
+      {threads && !selecting ? (
+        // Its own target at the end of the row, so a tap on the rest of the row still opens the chat.
+        <Pressable
+          accessible={false}
+          onPress={() => {
+            tap()
+            toggleThreads()
+          }}
+          hitSlop={{ top: 14, bottom: 14, left: 8, right: 12 }}
+          style={({ pressed }) => ({
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 3,
+            flexShrink: 0,
+            opacity: pressed ? 0.6 : 1,
+          })}
+        >
+          <Disclosure open={threads.open} size={12} color={threads.attention ? c.need : c.text2} />
+          <T
+            size={font.caption}
+            tone={threads.attention ? 'need' : 'text2'}
+            style={{ fontVariant: ['tabular-nums'] }}
+            maxFontSizeMultiplier={ROW_FONT_LIMIT}
+          >
+            {String(threads.count)}
+          </T>
+          {threads.attention ? <StatusGlyph status="needs-you" size={8} label={null} /> : null}
+        </Pressable>
+      ) : null}
     </>
   )
   return (
@@ -350,7 +422,17 @@ export const ChatRow = memo(function ChatRow({
             tap()
             threadSelection.toggle(chat.id)
           }}
-          accessibilityState={selecting ? { selected: picked } : open ? { selected: true } : undefined}
+          accessibilityState={
+            selecting
+              ? { selected: picked }
+              : { ...(open ? { selected: true } : null), ...(threads ? { expanded: threads.open } : null) }
+          }
+          accessibilityActions={
+            threadsLabel && !selecting ? [{ name: 'toggleThreads', label: threadsLabel }] : undefined
+          }
+          onAccessibilityAction={(event) => {
+            if (event.nativeEvent.actionName === 'toggleThreads') toggleThreads()
+          }}
           style={[
             {
               ...(stacked ? { minHeight: height } : { height }),
@@ -552,6 +634,7 @@ export const ChatRow = memo(function ChatRow({
           </View>
         </Row>
       </SwipeRow>
+      {underChat ? <ChatThreadGuide /> : null}
       {chat.pending ? null : (
         <ChatActionsSheet
           chat={chat}

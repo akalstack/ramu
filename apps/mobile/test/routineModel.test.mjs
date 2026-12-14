@@ -13,6 +13,7 @@ import {
   sortRoutines,
   toggleWeekday,
   validateInput,
+  problemPlace,
 } from '../src/runtime/routineModel.ts'
 
 const settings = { provider: 'claude-code', model: '', effort: null, access: 'full', autoFallback: true }
@@ -75,7 +76,11 @@ test('a once-rule is an ISO instant with an explicit offset', () => {
 test('the form reports what is missing before it is sent', () => {
   const now = Date.UTC(2026, 9, 17)
   assert.equal(validateInput(valid(), now), null)
-  assert.match(validateInput({ ...valid(), name: '  ' }, now), /name/)
+  // A routine without a name is named from its task when saved.
+  assert.equal(validateInput({ ...valid(), name: '  ' }, now), null)
+  assert.equal(problemPlace({ ...valid(), prompt: '' }, now), 'prompt')
+  assert.equal(problemPlace({ ...valid(), rule: { kind: 'weekly', time: '09:00', weekdays: [] } }, now), 'when')
+  assert.equal(problemPlace({ ...valid(), steps: [{ kind: 'approve', question: ' ' }] }, now), 'steps')
   assert.match(validateInput({ ...valid(), prompt: '' }, now), /agent should do/)
   assert.match(validateInput({ ...valid(), rule: { kind: 'daily', time: '25:00' } }, now), /valid time/)
   assert.match(validateInput({ ...valid(), rule: { kind: 'weekly', time: '09:00', weekdays: [] } }, now), /weekday/)

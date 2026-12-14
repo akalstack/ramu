@@ -69,10 +69,13 @@ const iconOf = (connection: McpConnectorConnection) =>
 export function McpSection({
   open: requested,
   add: addAsked,
+  onTaken,
 }: {
   open?: { id: string } | null
   /** A recommended server asked for from Browse, opened on its add screen. A new object each time. */
   add?: { name: string } | null
+  /** Called once `open` or `add` is on screen, so closing it is final. */
+  onTaken: () => void
 }) {
   useLanguage()
   const { invoke } = useHost()
@@ -93,12 +96,16 @@ export function McpSection({
   const [adding, setAdding] = useState<RecommendedMcpServer | null>(null)
   const chatApps = useChatApps(invoke)
   useEffect(() => {
-    if (requested) setOpenId(requested.id)
-  }, [requested])
+    if (!requested) return
+    setOpenId(requested.id)
+    onTaken()
+  }, [requested, onTaken])
   useEffect(() => {
-    const server = addAsked && RECOMMENDED_MCP_SERVERS.find((entry) => entry.name === addAsked.name)
+    if (!addAsked) return
+    const server = RECOMMENDED_MCP_SERVERS.find((entry) => entry.name === addAsked.name)
     if (server) setAdding(server)
-  }, [addAsked])
+    onTaken()
+  }, [addAsked, onTaken])
   const load = useCallback(() => {
     void invoke('mcpConnectors.status').then(setStatus, (reason) => setError({ id: 'page', text: errorText(reason) }))
   }, [invoke])

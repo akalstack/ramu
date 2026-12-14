@@ -23,7 +23,6 @@ import type { AppUpdateStatus } from './updates'
 import type { NearbyHostsState } from './discovery/tracker'
 import type { AgentSetupSnapshot } from './agentSetup'
 import type { AccountLogin, ProviderConfiguration, ProviderStatus } from './providers/providers'
-import type { LiveCard, UptimeStatus, LocalAppStatus } from './types/deploy'
 import type {
   ChannelInfo,
   ChannelKind,
@@ -31,6 +30,7 @@ import type {
   ChannelPersonUpdate,
   ChannelsSummary,
   ChannelUpdate,
+  ChannelNotifications,
 } from './types/channels'
 import type { LimitRetryResult } from './chat/providerWait'
 import type { ModelViewerLabels } from './interactive'
@@ -1075,7 +1075,7 @@ export interface RamuMethods extends ArtifactMethods {
   'notices.clear'(): void
   /**
    * **Fix it** on a notice: a failing check on the person's pull request goes to the thread already on it, or starts one
-   * on its branch; a live app that is down asks its incident thread. Returns the thread doing it.
+   * on its branch. Returns the thread doing it.
    */
   'notices.fix'(id: string): { taskId: string | null }
   'notifications.register'(token: string, computerId: string, categories?: string[]): void
@@ -1940,36 +1940,6 @@ export interface RamuMethods extends ArtifactMethods {
   /** Removes the first saved GitLab account. */
   'forge.removeGitlab'(): import('./types').GitlabSummary
   /** Bitbucket Cloud's credential on this host; `check` asks Bitbucket whose it is. */
-  /**
-   * A project's Live card from host state: the live address watch and any incident, the latest deploy's checks on each
-   * repository's newest default-branch commit, the app on this computer and the daily check routine.
-   */
-  'deploy.card'(projectId: string): LiveCard
-  /** The Live card of every project here that has a live address, a deploy, an app on this computer or a daily check. */
-  'deploy.cards'(): LiveCard[]
-  /** Fix it: asks the open incident's thread to fix the app, once per incident. */
-  'deploy.fixIncident'(projectId: string): LiveCard
-  /** Check it daily: a routine on the project that smoke-tests the live address each morning, read-only. */
-  'deploy.checkDaily'(projectId: string): LiveCard
-  /** The app published from this computer, if any: its state and its own public address. */
-  'deploy.localStatus'(projectId: string): LocalAppStatus
-  /**
-   * Builds the repository's app into a container on this computer (or, with `process`, runs a Node app as a program
-   * with the person's own permissions) and publishes it through a tunnel of its own.
-   */
-  'deploy.localPublish'(projectId: string, repoId: string, mode?: import('./types/deploy').LocalAppMode): LocalAppStatus
-  /** Gives the app a lasting hostname through a Cloudflare Tunnel on the person's account; host only. */
-  'deploy.localAddress'(projectId: string, hostname: string, token: string): LocalAppStatus
-  /** Removes the lasting hostname's tunnel and DNS record; host only. */
-  'deploy.removeLocalAddress'(projectId: string): LocalAppStatus
-  /** Takes the app off the internet, then stops its container. */
-  'deploy.localStop'(projectId: string): void
-  /** The live address watch: the address checked, the last check, any unknown span and the open incident. */
-  'deploy.uptime'(projectId: string): UptimeStatus
-  /** Turns the live address watch on or off; off forgets its checks and closes an open incident without a recap. */
-  'deploy.setUptime'(projectId: string, enabled: boolean): UptimeStatus
-  /** Saves the project's live address, which the uptime watch checks; null forgets it. */
-  'deploy.setLiveAddress'(projectId: string, address: string | null): UptimeStatus
   /** A thread's card in the chat that started it, from host state; a thread on another host says where it lives. */
   'threads.card'(threadId: string): import('./workCards').WorkCardAnswer
   /** A request a thread split across projects, as its card shows it, from host state. */
@@ -2038,6 +2008,7 @@ export interface RamuMethods extends ArtifactMethods {
   'channels.add'(kind: ChannelKind, token?: string, appToken?: string): ChannelInfo
   /** Changes who may talk on a channel, its reactions or its limit. */
   'channels.update'(id: string, update: ChannelUpdate): ChannelInfo
+  'channels.notifications'(id: string, notifications: ChannelNotifications): ChannelInfo
   /** Unlinks a channel and deletes its token, or signs WhatsApp's linked device out and deletes its keys. */
   'channels.remove'(id: string): ChannelsSummary
   /** People on the host's chat apps and what introductions taught Ramu this week; empty on a device that is not the host. */

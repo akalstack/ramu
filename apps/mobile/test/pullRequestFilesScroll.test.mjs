@@ -137,7 +137,7 @@ test('paging to a small file does not scroll when content fits, while paging to 
 
   // Stepping backwards at index 0 is a no-op: no reveal scheduled.
   bar.props.onStep(-1)
-  tree = render(props)
+  render(props)
   flushTimers()
   assert.deepEqual(scrolls, [])
 

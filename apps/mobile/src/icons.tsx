@@ -38,6 +38,7 @@ import {
   ChevronLeft as BaseChevronLeft,
   ChevronRight as BaseChevronRight,
   ChevronUp as BaseChevronUp,
+  ChevronsDownUp as BaseChevronsDownUp,
   ChevronsUp as BaseChevronsUp,
   ChevronsUpDown as BaseChevronsUpDown,
   CircleAlert as BaseCircleAlert,
@@ -282,6 +283,7 @@ export const ChevronDown = themed('ChevronDown', BaseChevronDown)
 export const ChevronLeft = themed('ChevronLeft', BaseChevronLeft)
 export const ChevronRight = themed('ChevronRight', BaseChevronRight)
 export const ChevronUp = themed('ChevronUp', BaseChevronUp)
+export const ChevronsDownUp = themed('ChevronsDownUp', BaseChevronsDownUp)
 export const ChevronsUp = themed('ChevronsUp', BaseChevronsUp)
 export const ChevronsUpDown = themed('ChevronsUpDown', BaseChevronsUpDown)
 export const CircleAlert = themed('CircleAlert', BaseCircleAlert)

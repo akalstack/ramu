@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Task } from '@ramu/shared/types'
-import { chatThreadList, NESTED_THREADS_SHOWN } from '../src/navigation/threadFold'
+import type { Task } from '../src/types/workspace'
+import { chatThreadList, chatThreadsUnder } from '../src/chat/threadFold'
 
 const task = (id: string, extra: Partial<Task> = {}): Task => ({
   id,
@@ -16,7 +16,7 @@ const task = (id: string, extra: Partial<Task> = {}): Task => ({
   ...extra,
 })
 
-const rest = { query: '', selected: null, moreLive: false, doneOpen: false, moreDone: false }
+const rest = { filtering: false, selected: null, moreLive: false, doneOpen: false, moreDone: false }
 const ids = (tasks: Task[]) => tasks.map((entry) => entry.id)
 const done = (id: string, at: number) => task(id, { doneAt: at, lastActiveAt: at })
 
@@ -60,7 +60,7 @@ describe('chatThreadList', () => {
   })
 
   it('lists every match while filtering, done ones included', () => {
-    const list = chatThreadList([done('a', 10), task('b', { status: 'running' })], { ...rest, query: 'x' })
+    const list = chatThreadList([done('a', 10), task('b', { status: 'running' })], { ...rest, filtering: true })
     expect(list.doneOpen).toBe(true)
     expect(ids(list.done)).toEqual(['a'])
     expect(list.liveFolds).toBe(false)
@@ -77,29 +77,67 @@ describe('chatThreadList', () => {
     const list = chatThreadList([task('gone', { status: 'archived' }), done('a', 1)], rest)
     expect(list.doneCount).toBe(1)
   })
+})
 
-  it('shows three threads under a chat, needs you first, then running, then finished work waiting to land', () => {
-    const threads = [
-      task('ready', {
-        executionState: 'idle',
-        lastActiveAt: 5000,
-        lifecycle: { state: 'running', outcome: 'finished', undelivered: { commits: 1 } },
-      }),
-      task('working', { status: 'running', lastActiveAt: 4000 }),
-      task('waiting', {
-        waitsOn: { threadId: 'other', title: 'Other' },
-        executionState: undefined,
-        lastActiveAt: 3000,
-      }),
-      task('question', { status: 'needs-input', lastActiveAt: 2000 }),
-      done('landed', 6000),
-    ]
-    const list = chatThreadList(threads, { ...rest, shown: NESTED_THREADS_SHOWN })
-    expect(ids(list.live)).toEqual(['question', 'working', 'waiting'])
-    expect(list.liveHidden).toBe(1)
+describe('chatThreadsUnder', () => {
+  const under = { folded: false, filtering: false, selected: null, doneOpen: false }
+  const threads = [
+    task('ready', {
+      executionState: 'idle',
+      lastActiveAt: 5000,
+      lifecycle: { state: 'running', outcome: 'finished', undelivered: { commits: 1 } },
+    }),
+    task('working', { status: 'running', lastActiveAt: 4000 }),
+    task('waiting', { waitsOn: { threadId: 'other', title: 'Other' }, executionState: undefined, lastActiveAt: 3000 }),
+    task('question', { status: 'needs-input', lastActiveAt: 2000 }),
+    task('helper', {
+      status: 'running',
+      lastActiveAt: 1500,
+      startedFrom: { groupId: 'g', taskId: 'question', title: null },
+    }),
+    ...Array.from({ length: 4 }, (_, index) => task(`more${index}`, { status: 'running', lastActiveAt: 100 + index })),
+    done('landed', 6000),
+  ]
+  const rows = (list: { task: Task; depth: number }[]) => list.map((row) => `${row.task.id}@${row.depth}`)
+
+  it('lists every live thread under its chat, needs you first, with no Show more', () => {
+    const list = chatThreadsUnder(threads, under)
+    expect(list.open).toBe(true)
+    expect(list.live).toHaveLength(9)
+    expect(rows(list.live).slice(0, 3)).toEqual(['question@1', 'helper@2', 'working@1'])
     expect(list.doneCount).toBe(1)
-    const all = chatThreadList(threads, { ...rest, shown: NESTED_THREADS_SHOWN, moreLive: true })
-    expect(ids(all.live)).toEqual(['question', 'working', 'waiting', 'ready'])
-    expect(all.liveFolds).toBe(true)
+    expect(list.done).toEqual([])
+    expect(list.count).toBe(9)
+    expect(list.attention).toBe(true)
+    expect(list.needing).toEqual(['question'])
+    expect(list.counts.needsYou).toBe(1)
+  })
+
+  it('folded, shows none and keeps the count and the needs-you mark for the chat row', () => {
+    const list = chatThreadsUnder(threads, { ...under, folded: true })
+    expect(list.open).toBe(false)
+    expect(list.live).toEqual([])
+    expect(list.count).toBe(9)
+    expect(list.attention).toBe(true)
+  })
+
+  it('a filter shows the matches of a folded chat, done ones included', () => {
+    const list = chatThreadsUnder([done('a', 10), task('b', { status: 'running' })], {
+      ...under,
+      folded: true,
+      filtering: true,
+    })
+    expect(list.open).toBe(true)
+    expect(rows(list.done)).toEqual(['a@1'])
+  })
+
+  it('opens every done thread behind its row', () => {
+    const list = chatThreadsUnder(
+      Array.from({ length: 8 }, (_, index) => done(`d${index}`, index + 1)),
+      { ...under, doneOpen: true },
+    )
+    expect(list.done).toHaveLength(8)
+    expect(list.count).toBe(8)
+    expect(list.attention).toBe(false)
   })
 })

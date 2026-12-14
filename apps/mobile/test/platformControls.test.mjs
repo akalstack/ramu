@@ -47,8 +47,8 @@ import * as computerGestures from '../src/runtime/computerGestures.ts'
 import * as sharedViewerAccess from '../../../packages/shared/src/viewerAccess.ts'
 import * as viewerAccess from '../src/runtime/viewerAccess.ts'
 import * as routineModel from '../src/runtime/routineModel.ts'
-import * as forgeTriggers from '../../../packages/shared/src/forgeTriggers.ts'
 import * as routineTriggers from '../../../packages/shared/src/routineTriggers.ts'
+import * as routineStarts from '../../../packages/shared/src/routineStarts.ts'
 import * as branchActions from '../src/runtime/branchActions.ts'
 import * as navigation from '../src/runtime/navigation.ts'
 import * as usageAcrossHosts from '../../../packages/shared/src/usageAcrossHosts.ts'
@@ -9100,9 +9100,13 @@ for (const os of ['ios', 'android']) {
       '../runtime/store': { useStore: () => store, scoped: (host, id) => `${host}:${id}` },
       '../runtime/backgroundWork': { useBackgroundWork: () => ({}) },
       '../runtime/routineModel': routineModel,
-      '@ramu/shared/forgeTriggers': forgeTriggers,
       '@ramu/shared/routineTriggers': routineTriggers,
-      // The trigger presets, scope and limit ask the host; this test is about the form keeping its draft.
+      '@ramu/shared/routineStarts': routineStarts,
+      // The templates, scope and limit ask the host; this test is about the form keeping its draft.
+      '../components/RoutineTemplateField': {
+        TemplateField: 'TemplateField',
+        useRoutineStarts: () => ({ starts: [], connected: null }),
+      },
       '../components/RoutineOptions': new Proxy(
         { useTriggerStates: () => null },
         { get: (target, key) => (key in target ? target[key] : String(key)) },
@@ -9112,7 +9116,7 @@ for (const os of ['ios', 'android']) {
     })
     const render = () => hooks.render(() => RoutineEdit())
     nodes(render())
-      .find((node) => node.type === 'TextField' && node.props.maxLength === 200)
+      .find((node) => node.type === 'TextField' && node.props.maxLength === 100_000)
       .props.onChangeText('Keep my draft')
     computer.access = 'viewer'
     const readOnly = render()
@@ -9121,7 +9125,7 @@ for (const os of ['ios', 'android']) {
     assert.ok(nodes(readOnly).some((node) => node.props.children === routineModel.VIEW_ONLY_ROUTINE_NOTICE.en))
     computer.access = 'owner'
     assert.equal(
-      nodes(render()).find((node) => node.type === 'TextField' && node.props.maxLength === 200).props.value,
+      nodes(render()).find((node) => node.type === 'TextField' && node.props.maxLength === 100_000).props.value,
       'Keep my draft',
     )
     hooks.dispose()
@@ -16246,22 +16250,74 @@ test('Work → Threads says it syncs on the Threads label, never on the Chats he
 
 test('Threads’ New offers chat or thread while chats are on, and opens New thread at once while they are off', () => {
   const pushed = []
-  const newWork = (inAppChat) =>
+  const newWork = (inAppChat, hosts = ['a'], preferences = { a: { inAppChat } }) =>
     load('components/ChatsSection.tsx', 'ios', {
       react: { ...require('react'), useState: () => [false, () => {}], useCallback: (callback) => callback },
       'expo-router': { useRouter: () => ({ push: (to) => pushed.push(to) }) },
-      '../runtime/store': { useStore: () => ({ appPreferences: { a: { inAppChat } }, invoke: async () => ({}) }) },
+      '../runtime/store': {
+        useStore: () => ({
+          appPreferences: preferences,
+          invoke: async () => ({}),
+          computers: [
+            { id: 'a', name: 'Mac mini', status: 'online' },
+            { id: 'b', name: 'Server', status: 'online' },
+            { id: 'c', name: 'Laptop', status: 'offline' },
+          ].filter((computer) => hosts.includes(computer.id)),
+          isOnline: (id) => id !== 'c',
+        }),
+      },
       './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
-    }).useNewWork(['a'], 'a')
+    }).useNewWork(hosts, 'a')
+  const groups = (work) => work.sheet.props.children.props.children.filter(Boolean)
   const on = newWork(true)
   assert.equal(on.label, 'New chat or thread')
   assert.equal(on.chats, true)
-  const options = on.sheet.props.children.props.children.map((option) => option.props.title)
+  // One host: nothing to choose, so only the two kinds of work.
+  assert.equal(groups(on).length, 1)
+  const options = groups(on)[0].props.children.map((option) => option.props.title)
   assert.equal(options.join(' | '), 'New chat | New thread')
+  // Several hosts: the sheet says where the chat runs, the preferred host that keeps chats, as New thread names its host.
+  const several = newWork(true, ['a', 'b', 'c'], { a: { inAppChat: true }, b: { inAppChat: false } })
+  const runsOn = groups(several)[1]
+  assert.equal(runsOn.props.title, 'Chat runs on')
+  assert.equal(runsOn.props.children.props.title, 'Mac mini')
   const off = newWork(false)
   assert.equal(off.label, 'New thread')
   assert.equal(off.sheet, null)
   assert.equal(off.chats, false)
   off.press()
   assert.deepEqual(pushed, ['/new'])
+})
+
+test('New chat’s host list greys out away hosts and those with chats turned off', () => {
+  const states = [true, () => {}]
+  const work = load('components/ChatsSection.tsx', 'ios', {
+    // The sheet open on its host list.
+    react: { ...require('react'), useState: () => states, useCallback: (callback) => callback },
+    'expo-router': { useRouter: () => ({ push: () => {} }) },
+    '../runtime/store': {
+      useStore: () => ({
+        appPreferences: { a: { inAppChat: true }, b: { inAppChat: false }, c: { inAppChat: true } },
+        invoke: async () => ({}),
+        computers: [
+          { id: 'a', name: 'Mac mini', status: 'online' },
+          { id: 'b', name: 'Server', status: 'online' },
+          { id: 'c', name: 'Laptop', status: 'offline' },
+        ],
+        isOnline: (id) => id !== 'c',
+      }),
+    },
+    '../i18n': { useT: () => ({ online: 'Online', offline: 'Offline' }), useSay: () => (text) => text },
+    './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
+  }).useNewWork(['a', 'b', 'c'], 'a')
+  const hosts = work.sheet.props.children.props.children.map((option) => ({
+    title: option.props.title,
+    help: option.props.help,
+    disabled: option.props.disabled,
+  }))
+  assert.deepEqual(hosts, [
+    { title: 'Mac mini', help: 'Online', disabled: false },
+    { title: 'Server', help: 'Chats off', disabled: true },
+    { title: 'Laptop', help: 'Offline', disabled: true },
+  ])
 })

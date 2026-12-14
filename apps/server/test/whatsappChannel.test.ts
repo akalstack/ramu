@@ -341,4 +341,12 @@ describe('WhatsApp channel', () => {
     stop.abort()
     await done
   })
+
+  it('sends one message whether or not it should notify, having no silent send', async () => {
+    const { link, transport, stop, done } = await listening()
+    await transport.send('1203@g.us', 'Done.', { notify: 'never' })
+    expect(link.sent).toEqual([{ jid: '1203@g.us', text: 'Done.' }])
+    stop.abort()
+    await done
+  })
 })

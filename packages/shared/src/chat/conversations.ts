@@ -1,3 +1,4 @@
+import { parentThreadId } from '../workThreads'
 import { NO_PROJECT, type Task } from '../types/workspace'
 
 /**
@@ -7,7 +8,7 @@ import { NO_PROJECT, type Task } from '../types/workspace'
 export const IN_APP_CHAT_ID = 'ramu-chat'
 
 type ConversationTask = Pick<Task, 'projectId' | 'channel'>
-type ListedTask = ConversationTask & Pick<Task, 'id' | 'reportsTo'> & Partial<Pick<Task, 'providers'>>
+type ListedTask = ConversationTask & Pick<Task, 'id' | 'reportsTo'> & Partial<Pick<Task, 'providers' | 'startedFrom'>>
 
 /** A chat with Ramu inside the app, as the host marks it; never read from a title. */
 export const isInAppChat = (task: ConversationTask) => task.projectId === NO_PROJECT && task.channel?.inApp === true
@@ -48,16 +49,19 @@ export const groupRows = <T extends Pick<Task, 'id'>>(group: ConversationGroup<T
  * The Chats section that leads the thread list, and the threads below it: each host's chats inside the app first, then
  * each chat app's conversations under that app, in the order the list meets them. A conversation stays in its group
  * whatever it is doing, so it is never listed twice; a chat nobody has written in is not listed at all. A thread
- * reporting back to a chat on its host (`reportsTo`, from the task list) is listed under that chat instead of below.
+ * reporting back to a chat on its host (`reportsTo`, from the task list) is listed under that chat instead of below, as
+ * are the threads it started itself.
  */
 export function chatsSection<T extends ListedTask>(
   tasks: readonly T[],
   hostOf: (task: T) => string,
+  /** A thread's id as its host names it, which `reportsTo` and `startedFrom` use; a phone's rows carry it apart. */
+  idOf: (task: T) => string = (task) => task.id,
 ): { groups: ConversationGroup<T>[]; rest: T[] } {
   const inApp = new Map<string, ConversationGroup<T>>()
   const apps = new Map<string, ConversationGroup<T>>()
-  /** Each chat's group, by `<host>:<task id>`. */
-  const chats = new Map<string, ConversationGroup<T>>()
+  /** Each chat's group and row id, by `<host>:<task id on the host>`. */
+  const chats = new Map<string, { group: ConversationGroup<T>; id: string }>()
   const others: T[] = []
   for (const task of tasks) {
     if (isUnwrittenChat(task)) continue
@@ -80,13 +84,35 @@ export function chatsSection<T extends ListedTask>(
     }
     group.tasks.push(task)
     groups.set(key, group)
-    chats.set(`${host}:${task.id}`, group)
+    chats.set(`${host}:${idOf(task)}`, { group, id: task.id })
   }
-  const rest: T[] = []
+  // Each listed thread's chat, by `<host>:<task id on the host>`, so what such a thread started lists under the same chat.
+  const under = new Map<string, string>()
+  let waiting = others
+  for (let found = true; found;) {
+    found = false
+    waiting = waiting.filter((task) => {
+      const host = hostOf(task)
+      const parent = parentThreadId(task)
+      const chat =
+        task.reportsTo && chats.has(`${host}:${task.reportsTo}`)
+          ? task.reportsTo
+          : parent
+            ? under.get(`${host}:${parent}`)
+            : undefined
+      if (!chat) return true
+      under.set(`${host}:${idOf(task)}`, chat)
+      found = true
+      return false
+    })
+  }
+  const rest = waiting
+  // Filled in the list's own order, not the order their chats were found in.
   for (const task of others) {
-    const group = task.reportsTo ? chats.get(`${hostOf(task)}:${task.reportsTo}`) : undefined
-    if (group && task.reportsTo) (group.work[task.reportsTo] ??= []).push(task)
-    else rest.push(task)
+    const chatId = under.get(`${hostOf(task)}:${idOf(task)}`)
+    if (!chatId) continue
+    const chat = chats.get(`${hostOf(task)}:${chatId}`)!
+    ;(chat.group.work[chat.id] ??= []).push(task)
   }
   return { groups: [...inApp.values(), ...apps.values()], rest }
 }
@@ -168,19 +194,32 @@ export function chatAppsToOpen(
 }
 
 /**
- * What a narrowed list keeps of one host's threads: every match, and the chat a match reports to even when the chat
- * itself does not match, so a thread a chat started stays under that chat instead of moving to the threads below.
- * `tasks` are the host's threads that may list at all (archived ones apart), so a chat that is gone brings nothing back.
+ * What a narrowed list keeps of one host's threads: every match, and the chat a match lists under even when the chat
+ * itself does not match, with the threads between them, so it stays under that chat instead of moving to the threads
+ * below. `tasks` are the host's threads that may list at all (archived ones apart), so a chat that is gone brings
+ * nothing back.
  */
 export function withTheirChats<T extends ListedTask>(tasks: readonly T[], matches: (task: T) => boolean): T[] {
-  const matched = new Set<T>()
-  const wanted = new Set<string>()
-  for (const task of tasks)
-    if (matches(task)) {
-      matched.add(task)
-      if (task.reportsTo) wanted.add(task.reportsTo)
+  const byId = new Map(tasks.map((task) => [task.id, task]))
+  const kept = new Set<T>()
+  for (const task of tasks) {
+    if (!matches(task)) continue
+    kept.add(task)
+    const above = new Set<T>()
+    let current: T | undefined = task
+    while (current && !above.has(current)) {
+      above.add(current)
+      const reports: T | undefined = current.reportsTo ? byId.get(current.reportsTo) : undefined
+      if (reports && isConversation(reports)) {
+        for (const entry of above) kept.add(entry)
+        kept.add(reports)
+        break
+      }
+      const parent = parentThreadId({ startedFrom: current.startedFrom })
+      current = parent ? byId.get(parent) : undefined
     }
-  return tasks.filter((task) => matched.has(task) || (wanted.has(task.id) && isConversation(task)))
+  }
+  return tasks.filter((task) => kept.has(task))
 }
 
 /** What a thread needs, as `workGroup` (`@ramu/shared/workGroups`) reads it. */
@@ -221,6 +260,15 @@ export function chatHostOf(
 ): string | null {
   const on = hosts.filter((host) => inAppOn(host) === true)
   return preferred && on.includes(preferred) ? preferred : (on[0] ?? null)
+}
+
+/**
+ * Why a host cannot take a new chat, for the host choice on New chat: away, or chats turned off there; null when it
+ * can. A host whose chat setting is not read yet counts as able, and says otherwise when the chat starts.
+ */
+export function chatHostBlock(online: boolean, inAppOn: boolean | undefined): 'offline' | 'chats-off' | null {
+  if (!online) return 'offline'
+  return inAppOn === false ? 'chats-off' : null
 }
 
 /**

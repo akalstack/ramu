@@ -26,7 +26,7 @@ export function PendingQuestionsBar({
   useLanguage()
   return (
     <div
-      className="pending-questions [&_button]:whitespace-normal [&_button]:text-left flex flex-wrap gap-1 p-[6px_12px] [border-bottom:1px_solid_var(--line)] max-h-[130px] overflow-auto"
+      className="pending-questions flex flex-wrap gap-1 p-[6px_12px] [border-bottom:1px_solid_var(--line)] max-h-[130px] overflow-auto"
       aria-label={translate('Pending questions')}
     >
       {questions.map((question) => (
@@ -34,7 +34,8 @@ export function PendingQuestionsBar({
           variant="ghost"
           size="sm"
           key={question.requestId}
-          className={GHOST_TEXT_BUTTON_CLASS}
+          // A long question wraps, so the button takes the row corner rather than a capsule (desktop-button.tsx).
+          className={`${GHOST_TEXT_BUTTON_CLASS} max-w-full whitespace-normal text-left`}
           onClick={() => {
             if (question.kind === 'question') return onOpenQuestion(question.requestId)
             reach({

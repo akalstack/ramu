@@ -370,8 +370,7 @@ describe('delivery priority, idle reclamation, and simultaneous releases', () =>
 
   it('wakes waiters in order on two simultaneous releases without skipping even with re-entrant changed() reads', async () => {
     const acquiredDuringChange: number[] = []
-    let queue!: CommandQueue
-    queue = new CommandQueue(
+    const queue: CommandQueue = new CommandQueue(
       () => 2,
       () => {
         acquiredDuringChange.push(queue.runningCount())
@@ -408,7 +407,6 @@ describe('delivery priority, idle reclamation, and simultaneous releases', () =>
     const working = new Set<string>(['agent-a', 'agent-b'])
     const idleSince = new Map<string, number>([['limit-reached-thread', 0]])
     const stoppedTerminals: string[] = []
-    let admission!: AdmissionQueue
     const commandQueue = new CommandQueue(
       () => 1,
       () => {},
@@ -425,7 +423,7 @@ describe('delivery priority, idle reclamation, and simultaneous releases', () =>
         onSlotFreed: () => admission.pump(),
       },
     )
-    admission = new AdmissionQueue(
+    const admission = new AdmissionQueue(
       {
         pressure: () => null,
         running: () =>

@@ -264,7 +264,6 @@ import { RecordingCard } from './Recording'
 import { playableMedia } from '@ramu/shared/playableMedia'
 import { MemoryTurnLine } from './MemoryTurnLine'
 import { LearningTurnLine } from './LearningReviews'
-import { LiveChatCard } from './LiveCard'
 import { SplitCard } from './SplitCard'
 import { ActionPlaceButton, actionAnswerLabel } from './ActionPlaceButton'
 import { SmoothImage } from './SmoothImage'
@@ -1076,8 +1075,6 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       return <InlineUiCard surface={item.surface} chat={chat} />
     case 'threads':
       return <StartedThreadsCard threads={item.threads} request={item.request} chat={chat} />
-    case 'live':
-      return <LiveChatCard host={chat.computerId} card={item.card} />
     case 'pull-request-writes':
       return <PullRequestWritesCard computerId={chat.computerId} cardId={item.cardId} />
     case 'work-split':

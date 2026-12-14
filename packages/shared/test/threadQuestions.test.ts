@@ -7,7 +7,10 @@ const asked = (open: boolean, outcome?: string): AgentEvent => ({
   taskId: 't1',
   title: 'Fix login',
   sessionId: 's1',
-  request: { requestId: 'q1', questions: [{ question: 'Which provider?', header: 'Provider', multiSelect: false, options: [] }] },
+  request: {
+    requestId: 'q1',
+    questions: [{ question: 'Which provider?', header: 'Provider', multiSelect: false, options: [] }],
+  },
   open,
   ...(outcome ? { outcome } : {}),
 })

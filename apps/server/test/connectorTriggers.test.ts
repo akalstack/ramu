@@ -14,7 +14,8 @@ import {
   type Routine,
   type RoutineInput,
 } from '@ramu/shared/types'
-import { TRIGGER_PRESETS, applyPreset, withLimit, type TriggerNeed } from '@ramu/shared/routineTriggers'
+import { withLimit, type TriggerNeed } from '@ramu/shared/routineTriggers'
+import { applyStart, routineStarts } from '@ramu/shared/routineStarts'
 import { registerRoutineHandlers } from '../src/ipc/handlers/routines'
 import type { HandlerContext } from '../src/ipc/types'
 import { isReadOnlyThread } from '../src/agent/readOnlyThreads'
@@ -497,10 +498,10 @@ describe('a routine made in Work → Routines, with no tool call', () => {
     } as unknown as HandlerContext)
     // The editor offers the preset because an issue tracker is connected here.
     expect(((await methods['routines.triggers']!.run()) as Record<string, string>).issues).toBe('ready')
-    // What the editor sends: the preset applied to a new routine, Read only ticked and a limit typed in dollars.
+    // What the editor sends: the template applied to a new routine, Read only ticked and a limit typed in dollars.
     const { readOnly: _readOnly, limit: _limit, ...fresh } = { ...input(), name: '', prompt: '' }
-    const preset = TRIGGER_PRESETS.find((entry) => entry.id === 'issue-assigned')!
-    const form = withLimit({ ...applyPreset(fresh, preset), readOnly: true }, '25', true)
+    const template = routineStarts([]).find((entry) => entry.id === 'issue-assigned')!
+    const form = withLimit({ ...applyStart(fresh, template, null).input, readOnly: true }, '25', true)
     const [sent] = methods['routines.save']!.args.parse([form]) as [RoutineInput]
     const saved = (await methods['routines.save']!.run(sent)) as Routine
     expect(saved).toMatchObject({

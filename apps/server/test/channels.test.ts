@@ -204,7 +204,11 @@ describe('channels', () => {
     expect(transport.sent).toHaveLength(1)
     host.outcome['chat-session'] = { delivered: true, status: 'completed', reply: '192.0.2.1' }
     await service.tick(NOW)
-    expect(transport.sent.at(-1)).toEqual({ conversationId: '500', text: '192.0.2.1', options: { replyTo: '2' } })
+    expect(transport.sent.at(-1)).toEqual({
+      conversationId: '500',
+      text: '192.0.2.1',
+      options: { replyTo: '2', notify: 'once' },
+    })
     expect(transport.marks.at(-1)).toEqual({ messageId: '2', mark: 'done' })
     await service.tick(NOW)
     expect(transport.sent).toHaveLength(2)
@@ -331,45 +335,6 @@ describe('channels', () => {
     )
     expect(host.actionAnswers).toHaveLength(1)
     expect(transport.sent.at(-1)!.text).toBe('That was already answered.')
-  })
-
-  it('writes a Live card the chat showed under its answer, from the same host data', async () => {
-    const { service, transport, host, channel } = await setup()
-    await linkOwner(service, channel.id, channel.linkCode!)
-    await service.receive(channel.id, { kind: 'message', message: message({ id: '2', text: 'is the shop up?' }) }, NOW)
-    host.outcome['chat-session'] = {
-      delivered: true,
-      status: 'completed',
-      reply: 'The shop is down; Ramu is on it.',
-      cards: [
-        {
-          projectId: 'p1',
-          projectName: 'shop',
-          uptime: {
-            enabled: true,
-            address: 'https://shop.example',
-            source: 'saved',
-            url: 'https://shop.example/',
-            last: null,
-            downSince: NOW,
-            gap: null,
-            incident: { taskId: 't1', openedAt: NOW, fixAskedAt: null },
-            deployedAt: null,
-          },
-          incidentTitle: 'Down: shop.example',
-          deploys: [],
-          local: null,
-          dailyCheck: null,
-          autoDeploy: true,
-        },
-      ],
-    }
-    await service.tick(NOW)
-    const text = transport.sent.at(-1)!.text.split('\n')
-    expect(text[0]).toBe('The shop is down; Ramu is on it.')
-    expect(text).toContain('shop · Down')
-    expect(text).toContain('https://shop.example')
-    expect(text).toContain('Ramu is looking into it in Down: shop.example.')
   })
 
   it('a wrong code links nobody and gets no reply', async () => {
@@ -590,7 +555,7 @@ describe('notices in the owner’s direct messages', () => {
     expect(transport.sent.at(-1)).toEqual({
       conversationId: '500',
       text: 'Delivery ETA\nAgent work finished.',
-      options: {},
+      options: { notify: 'once' },
     })
     await service.handled((key) => key === 'agent:other')
     expect(transport.edits).toEqual([])
@@ -877,7 +842,7 @@ describe('channels like a person in the chat', () => {
     expect(transport.sent.at(-1)).toEqual({
       conversationId: '500',
       text: '“Fix the login bug” is done.\n\nFixed; #14 is open.',
-      options: { replyTo: 'm2' },
+      options: { replyTo: 'm2', notify: 'once' },
     })
     expect(service.originOf('fix-session')).toBeUndefined()
   })
@@ -1124,5 +1089,130 @@ describe('people', () => {
     // Taking an account back out makes it an entry of its own.
     service.unlinkAccount(person!.id, two.id, '9001')
     expect(service.peopleList().people).toHaveLength(2)
+  })
+})
+
+describe('muted chat apps', () => {
+  const card = (surfaceId: string) => {
+    const shown = applyInlineUi(new Map(), [
+      {
+        version: '1.0',
+        createSurface: {
+          surfaceId,
+          components: [
+            { id: 'root', component: 'Column', children: ['title', 'ok'] },
+            { id: 'title', component: 'Text', text: `Card ${surfaceId}` },
+            { id: 'ok_label', component: 'Text', text: 'OK' },
+            { id: 'ok', component: 'Button', child: 'ok_label', action: { event: { name: 'ok' } } },
+          ],
+        },
+      },
+    ])
+    if (!shown.ok) throw new Error(shown.error)
+    return shown.surfaces
+  }
+  const twoCards = () => [...card('one'), ...card('two')]
+
+  async function linked(kind: 'telegram' | 'slack' | 'whatsapp') {
+    const transport = new FakeTransport()
+    const made = makeService(() => transport)
+    const channel =
+      kind === 'whatsapp'
+        ? await made.service.add('whatsapp')
+        : await made.service.add(kind, kind === 'slack' ? 'xoxb-123-abc' : '123456:token-value', 'xapp-1-abc')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await linkOwner(made.service, channel.id, channel.linkCode!)
+    transport.sent.length = 0
+    const ask = async (id: string, text = 'go') =>
+      made.service.receive(channel.id, { kind: 'message', message: message({ id, text }) }, NOW)
+    const finish = async (surfaces: ReturnType<typeof twoCards>, reply: string | null = 'All done.') => {
+      made.host.outcome['chat-session'] = {
+        delivered: true,
+        status: 'completed',
+        reply,
+        surfaces,
+      }
+      await made.service.tick(NOW)
+    }
+    return { ...made, transport, channel, ask, finish }
+  }
+
+  it('is muted by default, for a channel linked before muting too', async () => {
+    const { service, state, channel } = await setup()
+    expect(channel.notifications).toBe('muted')
+    for (const value of state.values())
+      if (Array.isArray(value)) for (const entry of value) delete (entry as { notifications?: string }).notifications
+    expect(service.list()[0]!.notifications).toBe('muted')
+  })
+
+  it('notifies once for the final answer and not for its cards or the person’s own commands', async () => {
+    const { transport, ask, finish } = await linked('telegram')
+    await ask('2', '/help')
+    expect(transport.sent.at(-1)!.options).toMatchObject({ notify: 'never' })
+    await ask('3')
+    transport.sent.length = 0
+    await finish(twoCards())
+    expect(transport.sent.map((entry) => entry.options?.notify)).toEqual(['once', 'never', 'never'])
+  })
+
+  it('leaves every message loud with All, and lets a group choose for itself', async () => {
+    const { service, transport, channel, ask, finish } = await linked('telegram')
+    service.update(channel.id, { notifications: 'all' })
+    await ask('2')
+    await finish(card('one'))
+    expect(transport.sent.map((entry) => entry.options?.notify)).toEqual([undefined, undefined])
+
+    service.update(channel.id, { groups: [{ id: '-100', name: 'Team', notifications: 'muted' }] })
+    transport.sent.length = 0
+    await service.receive(
+      channel.id,
+      {
+        kind: 'message',
+        message: message({
+          id: '9',
+          text: '@ramu_bot /help',
+          mentionsBot: true,
+          conversation: { id: '-100', kind: 'group', name: 'Team' },
+        }),
+      },
+      NOW,
+    )
+    expect(transport.sent.at(-1)!.options).toMatchObject({ notify: 'never' })
+  })
+
+  it('sends a turn as one message with its cards on apps that can’t send silently', async () => {
+    const { transport, ask, finish, host } = await linked('slack')
+    await ask('2')
+    await finish(twoCards())
+    expect(transport.sent).toHaveLength(1)
+    expect(transport.sent[0]!.text).toBe('All done.\n\nCard one\n\nCard two')
+    const choices = transport.sent[0]!.options!.choices!
+    expect(choices).toHaveLength(2)
+    await ask('3')
+    expect(host.chat).toHaveLength(2)
+  })
+
+  it('merges a turn that only showed cards into one message there too', async () => {
+    const { transport, ask, finish } = await linked('slack')
+    await ask('2')
+    await finish(twoCards(), null)
+    expect(transport.sent.map((entry) => entry.text)).toEqual(['Card one\n\nCard two'])
+  })
+
+  it('sets no status reactions on a muted WhatsApp chat, which would notify', async () => {
+    const { service, transport, channel, ask, finish } = await linked('whatsapp')
+    await ask('2')
+    await finish([])
+    expect(transport.marks).toEqual([])
+    service.update(channel.id, { notifications: 'all' })
+    await ask('3')
+    expect(transport.marks).toEqual([{ messageId: '3', mark: 'working' }])
+  })
+
+  it('sends only-to-read notices without notifying', async () => {
+    const { service, transport, channel } = await linked('telegram')
+    await service.notify(channel.id, [{ kind: 'usage', body: 'Near the limit.' }])
+    await service.notify(channel.id, [{ kind: 'input', body: 'A thread needs you.' }])
+    expect(transport.sent.map((entry) => entry.options?.notify)).toEqual(['never', 'once'])
   })
 })

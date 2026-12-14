@@ -49,11 +49,6 @@ export interface Services {
   pages?: import('../interactive/pages').PageStore
   /** PDF and Word files made from a version and kept with it. */
   artifactExports?: import('../interactive/exports').ArtifactExports
-  /** Each project's live address watch. */
-  uptime?: import('../workspace/deploy/uptime').UptimeWatches
-  /** Each project's Live card, from host state. */
-  liveCards?: import('../workspace/deploy/liveCards').LiveCards
-  localApps?: import('../workspace/deploy/localApp').LocalApps
   /** Each project's production database address, which a production deploy's migrations run against. */
   migrations?: import('../workspace/deploy/migrations').ProductionMigrations
   pageAi?: import('../interactive/pageAi').PageAi
@@ -133,7 +128,7 @@ export interface Services {
   ruleFiles?: RuleFiles
   reviews: ReviewService
   notices?: NeedsYouNotices
-  /** **Fix it** on a notice about a failing check or a live app that is down. */
+  /** **Fix it** on a notice about a failing check. */
   noticeFixes?: import('../background/noticeFixes').NoticeFixes
   /** Sends something the host saw for itself (what has gone quiet) to paired phones, as its failing checks go. */
   notifyAlert?: (alert: {

@@ -170,8 +170,7 @@ export type TranscriptItem = (
       threads: import('@ramu/shared/types').StartedThread[]
       request?: import('@ramu/shared/types').ReportRequest
     }
-  /** A project's Live card the agent showed. */
-  | { kind: 'live'; id: string; card: import('@ramu/shared/types/deploy').LiveCard }
+  /** Pull request writes the agent asked for in one turn; the card is read from the host by id. */
   | { kind: 'pull-request-writes'; id: string; cardId: string }
   /** A request a thread split across projects; the card is read from the host by id. */
   | { kind: 'work-split'; id: string; splitId: string }

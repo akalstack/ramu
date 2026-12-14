@@ -266,7 +266,7 @@ export const projectConfigSchema = z
           .max(200)
           .regex(/^\/(?!\/)[^\s\\#]*$/, 'A path on the live address, starting with one /')
           .optional()
-          .describe('The path the uptime watch checks on the live address.')
+          .describe('The path Ramu checks on the live address after a production deploy.')
           .meta({ default: '/', examples: ['/api/health'] }),
       })
       .optional()

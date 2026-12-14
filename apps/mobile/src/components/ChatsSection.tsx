@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { chatAppFoldKey, chatHostOf, type ConversationGroup } from '@ramu/shared/chat/conversations'
+import { chatAppFoldKey, chatHostBlock, chatHostOf, type ConversationGroup } from '@ramu/shared/chat/conversations'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import type { ChannelKind } from '@ramu/shared/types/channels'
-import { useSay } from '../i18n'
-import { MessagesSquare, Plus, Power, SquarePen } from '../icons'
+import { useSay, useT } from '../i18n'
+import { ChevronsDownUp, ChevronsUpDown, MessagesSquare, Monitor, Plus, Power, SquarePen } from '../icons'
 import { useLatestStore, useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
+import type { WatchedChatApp } from '../runtime/threadGroups'
 import type { Chat } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
 import { BrandIcon } from './Logos'
@@ -83,33 +84,82 @@ function useStartChat() {
 
 /**
  * New, where the Threads tab starts work: with chats on for one of `hosts`, its press opens a sheet offering New chat
- * and New thread, so the person picks each time, as on the desktop; with chats off it opens New thread at once.
+ * and New thread, so the person picks each time, as on the desktop; with chats off it opens New thread at once. With
+ * more than one host the sheet also says where the chat runs, and lets the person pick another host, as New thread
+ * does: away hosts and those with chats turned off cannot be picked.
  */
 export function useNewWork(
   hosts: readonly string[],
   preferred: string,
 ): { label: string; press: () => void; sheet: ReactNode; chats: boolean } {
   const say = useSay()
+  const t = useT()
   const router = useRouter()
+  const store = useStore()
   const start = useStartChat()
   const [open, setOpen] = useState(false)
-  const chatHost = chatHostOf(hosts, useInAppChat(), preferred)
+  const [choosing, setChoosing] = useState(false)
+  const [chosen, setChosen] = useState<string | null>(null)
+  const inAppOn = useInAppChat()
+  const chatHost = chatHostOf(hosts, inAppOn, preferred)
   const thread = () => router.push('/new')
   if (!chatHost) return { label: say('New thread'), press: thread, sheet: null, chats: false }
-  const pick = (run: () => void) => () => {
+  const blocked = (host: string) => chatHostBlock(store.isOnline(host), inAppOn(host))
+  const runsOn = chosen && hosts.includes(chosen) && !blocked(chosen) ? chosen : chatHost
+  const choices = store.computers.filter((computer) => hosts.includes(computer.id))
+  const close = () => {
     setOpen(false)
+    setChoosing(false)
+  }
+  const pick = (run: () => void) => () => {
+    close()
     run()
   }
+  const nameOf = (host: string) => choices.find((computer) => computer.id === host)?.name ?? host
   return {
     label: say('New chat or thread'),
     chats: true,
     press: () => setOpen(true),
     sheet: (
-      <Sheet open={open} onClose={() => setOpen(false)} title={say('New chat or thread')}>
-        <SheetGroup>
-          <SheetOption icon={MessagesSquare} title={say('New chat')} onPress={pick(() => start(chatHost))} />
-          <SheetOption icon={SquarePen} title={say('New thread')} onPress={pick(thread)} />
-        </SheetGroup>
+      <Sheet open={open} onClose={close} title={choosing ? t.computers : say('New chat or thread')}>
+        {choosing ? (
+          <SheetGroup>
+            {choices.map((computer) => {
+              const block = computer.id === runsOn ? null : blocked(computer.id)
+              return (
+                <SheetOption
+                  key={computer.id}
+                  icon={Monitor}
+                  title={computer.name}
+                  help={block === 'chats-off' ? say('Chats off') : t[computer.status]}
+                  selected={computer.id === runsOn}
+                  disabled={!!block}
+                  onPress={() => {
+                    setChosen(computer.id)
+                    setChoosing(false)
+                  }}
+                />
+              )
+            })}
+          </SheetGroup>
+        ) : (
+          <>
+            <SheetGroup>
+              <SheetOption icon={MessagesSquare} title={say('New chat')} onPress={pick(() => start(runsOn))} />
+              <SheetOption icon={SquarePen} title={say('New thread')} onPress={pick(thread)} />
+            </SheetGroup>
+            {choices.length > 1 && (
+              <SheetGroup title={say('Chat runs on')}>
+                <SheetOption
+                  icon={Monitor}
+                  title={nameOf(runsOn)}
+                  help={t[choices.find((computer) => computer.id === runsOn)?.status ?? 'offline']}
+                  onPress={() => setChoosing(true)}
+                />
+              </SheetGroup>
+            )}
+          </>
+        )}
       </Sheet>
     ),
   }
@@ -117,23 +167,33 @@ export function useNewWork(
 
 /**
  * The "Chats" heading that leads the Threads tab: a tap folds it, and folded it carries the mark of a chat that needs
- * the person or works. "+" starts a chat; a long press on the heading (or VoiceOver's actions) offers turning chats
- * off on that host, which is rare enough not to need a button of its own.
+ * the person or works. "+" starts a chat; a long press on the heading (or VoiceOver's actions) offers Collapse all or
+ * Expand all for the chats with threads under them, and turning chats off on that host, which are rare enough not to
+ * need buttons of their own.
  */
 export function ChatsHead({
   host,
   folded,
   attention,
+  chatsWithThreads,
 }: {
   host: string
   folded: boolean
   attention: 'needs-you' | 'running' | null
+  /** The chats listed with threads under them, by the key each keeps its fold under. */
+  chatsWithThreads: readonly WatchedChatApp[]
 }) {
   const { c } = useTheme()
   const say = useSay()
   const store = useStore()
   const start = useStartChat()
   const [menu, setMenu] = useState(false)
+  // Collapse all while any chat shows its threads, Expand all once every one is folded.
+  const collapse = chatsWithThreads.some((chat) => !chat.folded)
+  const foldAll = () => {
+    setMenu(false)
+    for (const chat of chatsWithThreads) store.setDraft(chat.key, collapse ? '1' : '0')
+  }
   const turnOff = () => {
     setMenu(false)
     store
@@ -181,6 +241,15 @@ export function ChatsHead({
       </Pressable>
       <IconButton icon={Plus} size={32} label={say('New chat')} onPress={() => start(host)} />
       <Sheet open={menu} onClose={() => setMenu(false)} title={say('Chats')}>
+        {chatsWithThreads.length ? (
+          <SheetGroup>
+            <SheetOption
+              icon={collapse ? ChevronsDownUp : ChevronsUpDown}
+              title={collapse ? say("Collapse all chats' threads") : say("Expand all chats' threads")}
+              onPress={foldAll}
+            />
+          </SheetGroup>
+        ) : null}
         <SheetGroup>
           <SheetOption icon={Power} title={say('Turn off chat in Ramu')} onPress={turnOff} />
         </SheetGroup>

@@ -79,6 +79,7 @@ export function socketFor(address: string, token: string): HostSocket {
       onState: (state) => {
         for (const listener of [...listeners]) listener.state?.(state)
       },
+      onDrop: (reason) => console.debug(`[ramu] host connection lost, reconnecting: ${reason}`),
       onLate: (late) => {
         for (const listener of [...listeners]) listener.late?.(late)
       },

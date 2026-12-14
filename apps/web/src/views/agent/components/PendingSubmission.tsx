@@ -13,7 +13,7 @@ import { useSentRise } from '../../../chat/ChatMotion'
 import { MessageActions } from './MessageActions'
 import { MessageTime } from './MessageTime'
 import { CopyButton } from './CopyButton'
-import { ICON_BUTTON_CLASS } from '../styles'
+import { ICON_BUTTON_CLASS, SENT_MESSAGE_CLASS } from '../styles'
 
 /**
  * A message shown the moment it is sent; the host's copy replaces it without a second one. A send that failed stays in
@@ -104,15 +104,15 @@ export function SentMessage({
   at?: number
   start: boolean
   failed?: boolean
-  /** Drawn beside the bubble in place of the time and copy, while the message waits on something. */
+  /** The row under the bubble in place of the time and copy, while the message waits on something. */
   aside?: React.ReactNode
-  /** The row under the bubble of a send that failed, in place of the time and copy beside it. */
+  /** What a send that failed shows under the bubble, in place of the time and copy. */
   children?: React.ReactNode
 }) {
   const rise = useSentRise<HTMLDivElement>(start)
   return (
     // Spaced and sized as the host's copy is (UserShell), so the bubble neither moves nor re-wraps when it takes over.
-    <Message align="end" className="mt-3.5 items-end gap-1" aria-busy={!failed}>
+    <Message align="end" className={SENT_MESSAGE_CLASS} aria-busy={!failed}>
       <MessageContent ref={rise} className="w-auto max-w-[80%] origin-bottom-right items-end gap-2">
         <div className={`flex max-w-full min-w-0 flex-col items-end gap-2 ${failed ? 'opacity-60' : ''}`}>
           {attachments.length > 0 && <Attachments files={attachments} />}
@@ -124,10 +124,8 @@ export function SentMessage({
         </div>
         {children}
       </MessageContent>
-      {aside ? (
-        <div className="mb-0.5 min-w-0">{aside}</div>
-      ) : !children && !failed ? (
-        <div className="mb-0.5 flex-none">
+      {aside ??
+        (!children && !failed ? (
           <MessageActions latest>
             <MessageTime at={at} />
             <CopyButton text={text} />
@@ -141,8 +139,7 @@ export function SentMessage({
               <PenLine size={14} />
             </Button>
           </MessageActions>
-        </div>
-      ) : null}
+        ) : null)}
     </Message>
   )
 }

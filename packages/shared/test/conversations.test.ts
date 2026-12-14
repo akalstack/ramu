@@ -3,6 +3,7 @@ import {
   IN_APP_CHAT_ID,
   chatAppFoldKey,
   chatAppsToOpen,
+  chatHostBlock,
   chatHostOf,
   chatsAttention,
   chatsLayout,
@@ -18,7 +19,7 @@ import {
 import { isQuietReply } from '../src/chat/quietReply'
 import { NO_PROJECT, type Task } from '../src/types/workspace'
 
-type Listed = Pick<Task, 'id' | 'projectId' | 'channel' | 'reportsTo'> & { host: string }
+type Listed = Pick<Task, 'id' | 'projectId' | 'channel' | 'reportsTo' | 'startedFrom'> & { host: string }
 
 const thread = (id: string, own: Partial<Listed> = {}): Listed => ({ id, projectId: 'p', host: 'a', ...own })
 const chat = (id: string, own: Partial<Listed> = {}) =>
@@ -71,6 +72,53 @@ describe('chatsSection', () => {
       ['asked', 1],
     ])
     expect(ids(rest)).toEqual(['review', 'remote'])
+  })
+})
+
+describe('the threads a chat’s threads started', () => {
+  const by = (taskId: string) => ({ startedFrom: { groupId: 'g', taskId, title: null }, reportsTo: taskId })
+  const tasks = [
+    thread('helper-of-helper', by('helper')),
+    thread('helper', by('fix')),
+    chat('plan'),
+    thread('fix', { reportsTo: 'plan' }),
+    thread('lead'),
+    thread('own', by('lead')),
+  ]
+
+  it('list under the same chat, however deep, and other threads’ stay below', () => {
+    const { groups, rest } = chatsSection(tasks, (task) => task.host)
+    expect(ids(groups[0]!.work.plan!)).toEqual(['helper-of-helper', 'helper', 'fix'])
+    expect(ids(rest)).toEqual(['lead', 'own'])
+  })
+
+  it('bring the chat and the threads between into a narrowed list, so they stay under it', () => {
+    expect(ids(withTheirChats(tasks, (task) => task.id === 'helper-of-helper'))).toEqual([
+      'helper-of-helper',
+      'helper',
+      'plan',
+      'fix',
+    ])
+  })
+})
+
+describe('rows whose ids name their host', () => {
+  // A phone keeps `<host>:<id>`; the host's links between threads keep its own ids.
+  const row = (hostId: string, own: Partial<Listed> = {}) => thread(`a:${hostId}`, own)
+
+  it('still list under their chat, matched by the id the host knows them by', () => {
+    const tasks = [
+      chat('a:plan'),
+      row('fix', { reportsTo: 'plan' }),
+      row('sub', { reportsTo: 'fix', startedFrom: { groupId: 'g', taskId: 'fix', title: null } }),
+    ]
+    const { groups, rest } = chatsSection(
+      tasks,
+      (task) => task.host,
+      (task) => task.id.slice(2),
+    )
+    expect(ids(groups[0]!.work['a:plan']!)).toEqual(['a:fix', 'a:sub'])
+    expect(rest).toEqual([])
   })
 })
 
@@ -274,5 +322,17 @@ describe('chatHostOf', () => {
   it('offers no chat while no host is known to keep them', () => {
     expect(chatHostOf(['a', 'b'], on({ a: false, b: undefined }), 'a')).toBeNull()
     expect(chatHostOf([], on({}), null)).toBeNull()
+  })
+})
+
+describe('chatHostBlock', () => {
+  it('offers an online host with chats on or not yet known', () => {
+    expect(chatHostBlock(true, true)).toBeNull()
+    expect(chatHostBlock(true, undefined)).toBeNull()
+  })
+  it('says why a host cannot take a new chat, away before chats off', () => {
+    expect(chatHostBlock(true, false)).toBe('chats-off')
+    expect(chatHostBlock(false, true)).toBe('offline')
+    expect(chatHostBlock(false, false)).toBe('offline')
   })
 })

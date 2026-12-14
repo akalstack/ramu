@@ -142,9 +142,9 @@ describe('isHostInvokeAllowed', () => {
       'projects.list',
       // Import reads a share from another connected host.
       'artifacts.openShare',
-      // A project's Live card and CI setup run on the host that owns the project.
-      'deploy.card',
-      'deploy.setLiveAddress',
+      // A project's production database setting is kept on the host that owns the project.
+      'deploy.migrations',
+      'deploy.setProductionDatabase',
       'toolSuggestions.get',
       'toolSuggestions.dismiss',
       'testDevices.status',

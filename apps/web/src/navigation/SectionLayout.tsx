@@ -12,6 +12,9 @@ const ColumnCtx = createContext<HTMLElement | null>(null)
 /** Whether the section around a list is the one on screen. */
 const ActiveCtx = createContext(true)
 
+/** Whether the section this is in is the one on screen; a section left stays mounted, hidden. */
+export const useSectionActive = () => useContext(ActiveCtx)
+
 /** The list column's element; sections portal their lists into it. */
 export function ListColumnProvider({ column, children }: { column: HTMLElement | null; children: ReactNode }) {
   return <ColumnCtx.Provider value={column}>{children}</ColumnCtx.Provider>

@@ -1,19 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
+import { chatHostBlock } from '@ramu/shared/chat/conversations'
 import { flushSync } from 'react-dom'
 import type { AgentSettings, Attachment, FileContext } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { CHIP_CLASS } from '@/components/button-classes'
+import { CHIP_CLASS, START_CHIP_CLASS } from '@/components/button-classes'
 import { StartMark } from '@/components/start-mark'
 import { Composer } from '../composer/Composer'
 import { focusComposer } from '../composer/ComposerInput'
 import { ComposerStack } from '../composer/ComposerStack'
-import { draftKey, draftStore, loadDraft, useDraftPersistence } from '../composer/drafts'
+import { draftKey, draftStore, loadDraft, saveDraft, useDraftPersistence } from '../composer/drafts'
+import { withRecalled } from '../composer/pendingThreads'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { useModelSets } from '../models/ModelSets'
+import { useInAppChatHosts } from '../navigation/SidebarChats'
 import { openThread } from '../navigation/openThread'
 import { StartingThreadView } from '../views/agent/components/StartingThread'
+import { useComputers } from '../workspace/computers'
 import { useHost } from '../workspace/HostProvider'
+import { useHostSelection } from '../workspace/HostSelection'
+import { RunOnMenu } from '../workspace/RunOnMenu'
 import { reducedMotion } from '../workspace/panelMotion'
 import { startingThreads, type StartingThread } from '../workspace/startingThreads'
 import { useWorkspace } from '../workspace/workspace'
@@ -79,6 +85,19 @@ export function ChatStart() {
   const [error, setError] = useState<string | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const starters = chatStarters(ws.tasks, ws.projects, t)
+  const { select } = useHostSelection()
+  const inAppOn = useInAppChatHosts((useComputers()?.computers ?? []).map((computer) => computer.id))
+
+  /** Starts the chat on another host instead: its screen opens there with the message being written. */
+  const runOn = (target: string) => {
+    if (target === host.id) return
+    if (prompt.trim()) {
+      consumeDraft()
+      const store = draftStore(target)
+      saveDraft(DRAFT_KEY, withRecalled(loadDraft(DRAFT_KEY, store), prompt), store)
+    }
+    select(target, { kind: 'new', projectId: NEW_CHAT })
+  }
 
   const fill = (text: string) => {
     setPrompt(text)
@@ -154,6 +173,15 @@ export function ChatStart() {
                 submitLabel="Send"
               />
             </ComposerStack>
+            {/* Like New thread's: the host the chat runs on, offline hosts and those with chats turned off greyed. */}
+            <RunOnMenu
+              className={`${START_CHIP_CLASS} -mt-2 self-start`}
+              onPick={(computer) => runOn(computer.id)}
+              unavailable={(computer) => {
+                const block = chatHostBlock(computer.status === 'connected', inAppOn(computer.id))
+                return block === 'offline' ? t('Offline') : block === 'chats-off' ? t('Chats off') : null
+              }}
+            />
             {error && (
               <p role="alert" className="m-0 text-control text-bad">
                 {error}

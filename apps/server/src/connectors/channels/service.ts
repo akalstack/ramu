@@ -1,7 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { translate } from '@ramu/shared/i18n'
 import { clipText } from '@ramu/shared/text'
-import { liveCardText } from '@ramu/shared/liveCard'
 import type { InlineUiActionEvent } from '@ramu/shared/chat/inlineUi'
 import { inlineUiChannelCard } from '@ramu/shared/chat/inlineUiText'
 import { ACTION_CANT, ACTION_DONE } from '@ramu/shared/chat/questions'
@@ -15,6 +14,8 @@ import {
   type ChannelIgnored,
   type ChannelInfo,
   type ChannelKind,
+  type ChannelNotifications,
+  CHANNEL_SILENT_SEND,
   type ChannelPeople,
   type ChannelPerson,
   type ChannelPersonUpdate,
@@ -88,6 +89,10 @@ const IRREVERSIBLE =
 /** The line a Can ask sender's thread ends with when the request needs something changed. */
 const OWNER_LINE = /^\s*NEEDS OWNER:\s*(.+)$/im
 const APP_NAMES = CHANNEL_APP_NAMES
+/** Notices that are only for reading later, which a muted chat app sends without notifying. */
+const FYI: ReadonlySet<NoticeKind> = new Set(['usage', 'artifacts', 'quiet'])
+/** The most card buttons one reply carries; every app takes this many in a row. */
+const MERGED_CHOICES = 5
 /** WhatsApp links a separate number as a device by QR code; its keys live in a folder the transport owns, not a token. */
 const TOKENLESS: ReadonlySet<ChannelKind> = new Set(['whatsapp'])
 
@@ -106,6 +111,8 @@ interface SavedChannel {
   canAsk: ChannelEntry[]
   groups: ChannelGroup[]
   reactions: ChannelReactions
+  /** Absent on channels linked before muting, which are muted. */
+  notifications?: ChannelNotifications
   limitUsd: number
   ignored: ChannelIgnored[]
   /** Can ask senders' threads, for the monthly limit. */
@@ -352,6 +359,7 @@ export class ChannelService {
       canAsk: channel.canAsk,
       groups: channel.groups,
       reactions: channel.reactions,
+      notifications: channel.notifications ?? 'muted',
       limitUsd: channel.limitUsd,
       spentUsd: this.host.spentUsd(
         channel.asked.filter((entry) => entry.at >= since).map((entry) => entry.sessionId),
@@ -402,6 +410,7 @@ export class ChannelService {
       canAsk: [],
       groups: [],
       reactions: 'status',
+      notifications: 'muted',
       limitUsd: DEFAULT_LIMIT_USD,
       ignored: [],
       asked: [],
@@ -413,6 +422,7 @@ export class ChannelService {
       const changed: SavedChannel = {
         ...channel,
         ...(update.reactions ? { reactions: update.reactions } : {}),
+        ...(update.notifications ? { notifications: update.notifications } : {}),
         ...(update.limitUsd !== undefined ? { limitUsd: update.limitUsd } : {}),
         ...(update.canAsk ? { canAsk: unique(update.canAsk) } : {}),
         ...(update.groups ? { groups: unique(update.groups) } : {}),
@@ -653,6 +663,7 @@ export class ChannelService {
         await this.transport(channelId).send(
           message.conversation.id,
           this.say('Linked. What you write here goes to its own thread on this host.'),
+          loudness(this.channel(channelId), message.conversation.id, 'never'),
         )
         return
       }
@@ -682,12 +693,16 @@ export class ChannelService {
     if (role === 'owner' && STOP.test(command)) return this.stopHere(channel, message)
     if (role === 'owner' && CLEAR.test(command)) return this.clearHere(channel, message)
     if (role === 'owner' && HELP.test(command))
-      return void (await transport.send(message.conversation.id, this.say(COMMANDS_HELP), { replyTo: message.id }))
+      return void (await transport.send(message.conversation.id, this.say(COMMANDS_HELP), {
+        replyTo: message.id,
+        ...loudness(channel, message.conversation.id, 'never'),
+      }))
     if (role === 'can-ask' && this.atLimit(channel, now)) {
       await transport.send(
         message.conversation.id,
         this.say('That is past what this channel may use this month. I let the owner know.'),
-        { replyTo: message.id },
+        // The only answer the sender gets to their request.
+        { replyTo: message.id, ...loudness(channel, message.conversation.id, 'once') },
       )
       await this.tellOwner(
         channel,
@@ -701,8 +716,8 @@ export class ChannelService {
       )
       return
     }
-    const reactions = reactionsIn(channel, message.conversation.id)
-    if (reactions !== 'off') await transport.mark(message.conversation.id, message.id, 'working').catch(logFailure)
+    if (marksStatus(channel, message.conversation.id))
+      await transport.mark(message.conversation.id, message.id, 'working').catch(logFailure)
     await this.showTyping(channelId, message.conversation.id, message.conversation.thread, now)
     const context = this.promptContext(channel, message, now, first)
     const app = APP_NAMES[channel.kind]
@@ -752,6 +767,14 @@ export class ChannelService {
       },
       now,
     )
+  }
+
+  /** A short answer to the person's own tap, which they are there to see. */
+  private async acknowledge(channelId: string, conversationId: string, text: string, thread?: string) {
+    await this.transport(channelId).send(conversationId, text, {
+      ...(thread ? { thread } : {}),
+      ...loudness(this.channel(channelId), conversationId, 'never'),
+    })
   }
 
   /** Shows "typing…" where the app allows it, at most every few seconds per conversation. */
@@ -838,7 +861,7 @@ export class ChannelService {
       cleared
         ? this.say('Cleared. We start over here; the earlier conversation is kept in Ramu under Archived.')
         : this.say('Nothing to clear here yet.'),
-      { replyTo: message.id },
+      { replyTo: message.id, ...loudness(channel, message.conversation.id, 'never') },
     )
   }
 
@@ -852,14 +875,14 @@ export class ChannelService {
     )
     for (const sessionId of new Set(stopped.map((entry) => entry.sessionId)))
       await this.host.stop(sessionId).catch(logFailure)
-    if (reactionsIn(channel, message.conversation.id) !== 'off')
+    if (marksStatus(channel, message.conversation.id))
       for (const entry of stopped)
         if (entry.messageId && !entry.byReaction && !entry.thread && !entry.deleted)
           await transport.mark(entry.conversationId, entry.messageId, null).catch(logFailure)
     await transport.send(
       message.conversation.id,
       stopped.length ? this.say('Stopped.') : this.say('Nothing from here is running.'),
-      { replyTo: message.id },
+      { replyTo: message.id, ...loudness(channel, message.conversation.id, 'never') },
     )
   }
 
@@ -1196,6 +1219,8 @@ export class ChannelService {
     const quote = {
       ...(entry.messageId && !entry.deleted ? { replyTo: entry.messageId } : {}),
       ...(entry.chatThread ? { thread: entry.chatThread } : {}),
+      // A question waiting for the person and a turn's result are what may notify, once each.
+      ...loudness(channel, entry.conversationId, 'once'),
     }
     if (progress.status === 'needs-input' && !entry.askedBy) {
       if (!entry.waiting) {
@@ -1216,10 +1241,23 @@ export class ChannelService {
     const answer = introduced ?? progress.reply
     const reactions = reactionsIn(channel, entry.conversationId)
     // Marks go on the person's own message: a reaction answer sits on Ramu's, and a followed thread's comes later.
-    const markable = reactions !== 'off' && entry.messageId && !entry.deleted && !entry.byReaction && !entry.thread
+    const markable =
+      marksStatus(channel, entry.conversationId) &&
+      entry.messageId &&
+      !entry.deleted &&
+      !entry.byReaction &&
+      !entry.thread
     // Like a person: an answer that is only an acknowledgement goes out as that reaction on their message.
     const reaction = ANSWER_REACTIONS[plainEmoji(answer ?? '') as keyof typeof ANSWER_REACTIONS]
-    if (reactions === 'person' && markable && !failed && reaction && !progress.cards?.length) {
+    if (
+      reactions === 'person' &&
+      entry.messageId &&
+      !entry.deleted &&
+      !entry.byReaction &&
+      !entry.thread &&
+      !failed &&
+      reaction
+    ) {
       await live.mark(entry.conversationId, entry.messageId, reaction)
       return true
     }
@@ -1241,16 +1279,22 @@ export class ChannelService {
       await this.askOwner(channel, entry.askedBy, change[1]!.trim())
     }
     const question = !change && answer ? lastQuestion(answer) : null
-    // Cards the chat showed travel as text, written from the same host data the app draws them from.
-    const cards = (progress.cards ?? []).map((card) =>
-      liveCardText(
-        card,
-        (text, values) => this.say(text, values),
-        (at) => new Date(at).toLocaleString(this.language()),
-      ),
-    )
-    if (cards.length) reply = [reply, ...cards].join('\n\n')
-    const sentId = reply ? await live.send(entry.conversationId, reply, quote) : undefined
+    // An app that can't send silently gets the turn as one message where its cards fit in it.
+    const merged =
+      surfaces.length && muted(channel, entry.conversationId) && !CHANNEL_SILENT_SEND[channel.kind]
+        ? this.writeCards(entry, surfaces, now)
+        : null
+    const fits = merged && merged.choices.length <= MERGED_CHOICES ? merged : null
+    const body = fits
+      ? [reply, ...fits.texts].filter(Boolean).join('\n\n') || (fits.choices.length ? this.say('Choose:') : '')
+      : reply
+    if (fits) this.keepCardChoices(fits.saved)
+    const sentId = body
+      ? await live.send(entry.conversationId, body, {
+          ...quote,
+          ...(fits?.choices.length ? { choices: fits.choices } : {}),
+        })
+      : undefined
     if (markable) await live.mark(entry.conversationId, entry.messageId, failed ? 'failed' : 'done').catch(logFailure)
     if (sentId) {
       this.note({
@@ -1259,54 +1303,76 @@ export class ChannelService {
         conversationId: entry.conversationId,
         sender: 'Ramu',
         fromBot: true,
-        text: reply,
+        text: body,
         ...(entry.messageId ? { replyTo: entry.messageId } : {}),
         at: now,
       })
       if (question && entry.senderId) this.asked(entry, sentId, question, now)
     }
-    for (const surface of surfaces) await this.sendCard(live, entry, surface, now)
+    if (!fits) {
+      // A turn that only showed cards still notifies once, with the first of them.
+      let notify: 'once' | 'never' = body ? 'never' : 'once'
+      for (const surface of surfaces) {
+        const card = this.writeCards(entry, [surface], now)
+        if (!card.texts.length && !card.choices.length) continue
+        this.keepCardChoices(card.saved)
+        await live.send(entry.conversationId, card.texts[0] || this.say('Choose:'), {
+          ...(entry.chatThread ? { thread: entry.chatThread } : {}),
+          ...(card.choices.length ? { choices: card.choices } : {}),
+          ...loudness(channel, entry.conversationId, notify),
+        })
+        notify = 'never'
+      }
+    }
     if (!entry.askedBy && !entry.thread) this.followThreads(entry, now)
     return true
   }
 
   /**
-   * An inline card the thread showed, written out for the chat app with one button per action it offers. Only the
+   * Inline cards the thread showed, written out for the chat app with one button per action they offer. Only the
    * owner's own threads get buttons: a Can ask sender's thread is read-only, so its cards travel as text.
    */
-  private async sendCard(
-    live: ChannelTransport,
+  private writeCards(
     entry: Pending,
-    surface: NonNullable<ReturnType<ChannelHost['progress']>['surfaces']>[number],
+    surfaces: NonNullable<ReturnType<ChannelHost['progress']>['surfaces']>,
     now: number,
   ) {
-    const card = inlineUiChannelCard(surface, this.language() === 'id' ? 'id-ID' : 'en-US', (text, values) =>
-      this.say(text, values && Object.fromEntries(Object.entries(values).map(([key, value]) => [key, String(value)]))),
-    )
-    const buttons = entry.askedBy ? [] : card.choices
-    if (!card.text && !buttons.length) return
-    const choices: CardChoice[] = buttons.map((choice) => ({
-      // Short, so the button's data fits every app (Telegram allows 64 bytes).
-      id: randomUUID().slice(0, 8),
-      channelId: entry.channelId,
-      conversationId: entry.conversationId,
-      sessionId: entry.sessionId,
-      action: choice.action,
-      ...(entry.place ? { place: entry.place } : {}),
-      ...(entry.chatThread ? { chatThread: entry.chatThread } : {}),
-      at: now,
-    }))
+    const texts: string[] = []
+    const choices: { label: string; data: string }[] = []
+    const saved: CardChoice[] = []
+    for (const surface of surfaces) {
+      const card = inlineUiChannelCard(surface, this.language() === 'id' ? 'id-ID' : 'en-US', (text, values) =>
+        this.say(
+          text,
+          values && Object.fromEntries(Object.entries(values).map(([key, value]) => [key, String(value)])),
+        ),
+      )
+      if (card.text) texts.push(card.text)
+      for (const choice of entry.askedBy ? [] : card.choices) {
+        // Short, so the button's data fits every app (Telegram allows 64 bytes).
+        const id = randomUUID().slice(0, 8)
+        choices.push({ label: choice.label, data: `ui:${id}` })
+        saved.push({
+          id,
+          channelId: entry.channelId,
+          conversationId: entry.conversationId,
+          sessionId: entry.sessionId,
+          action: choice.action,
+          ...(entry.place ? { place: entry.place } : {}),
+          ...(entry.chatThread ? { chatThread: entry.chatThread } : {}),
+          at: now,
+        })
+      }
+    }
+    return { texts, choices, saved }
+  }
+
+  private keepCardChoices(choices: CardChoice[]) {
     if (choices.length)
       this.setState(
         CARD_CHOICES,
         [...this.getState<CardChoice[]>(CARD_CHOICES, []), ...choices].slice(-CARD_CHOICES_KEPT),
       )
-    await live.send(entry.conversationId, card.text || this.say('Choose:'), {
-      ...(entry.chatThread ? { thread: entry.chatThread } : {}),
-      ...(choices.length
-        ? { choices: choices.map((choice, index) => ({ label: buttons[index]!.label, data: `ui:${choice.id}` })) }
-        : {}),
-    })
   }
 
   /**
@@ -1349,7 +1415,6 @@ ${where}`,
   private async answerAction(channelId: string, choice: IncomingChoice, id: string) {
     const all = this.getState<ActionChoice[]>(ACTION_CHOICES, [])
     const picked = all.find((entry) => entry.id === id && entry.channelId === channelId)
-    const transport = this.transport(channelId)
     this.setState(
       ACTION_CHOICES,
       all.filter((entry) => entry.requestId !== picked?.requestId),
@@ -1358,7 +1423,7 @@ ${where}`,
       if (!picked || !this.host.answerAction) throw new Error('gone')
       this.host.answerAction(picked.sessionId, picked.requestId, { [picked.key]: picked.answer })
     } catch {
-      await transport.send(choice.conversationId, this.say('That was already answered.'))
+      await this.acknowledge(channelId, choice.conversationId, this.say('That was already answered.'))
     }
   }
 
@@ -1366,9 +1431,8 @@ ${where}`,
   private async answerCard(channelId: string, choice: IncomingChoice, id: string) {
     const all = this.getState<CardChoice[]>(CARD_CHOICES, [])
     const card = all.find((entry) => entry.id === id && entry.channelId === channelId)
-    const transport = this.transport(channelId)
     if (!card) {
-      await transport.send(choice.conversationId, this.say('That card was already answered.'))
+      await this.acknowledge(channelId, choice.conversationId, this.say('That card was already answered.'))
       return
     }
     // One answer per card as it was sent: its other buttons are spent too, and the agent sends the card again if needed.
@@ -1383,10 +1447,11 @@ ${where}`,
       sent = await this.host.pressCard(card.sessionId, { ...card.action, timestamp: new Date().toISOString() })
     } catch {
       // The agent changed or removed the card since; Ramu shows what it offers now.
-      await transport.send(
+      await this.acknowledge(
+        channelId,
         card.conversationId,
         this.say('That card changed since. Open Ramu to see it.'),
-        card.chatThread ? { thread: card.chatThread } : undefined,
+        card.chatThread,
       )
       return
     }
@@ -1485,6 +1550,7 @@ ${where}`,
           { label: this.say('Run it'), data: `run:${request.id}` },
           { label: this.say('Ignore'), data: `skip:${request.id}` },
         ],
+        ...loudness(channel, channel.ownerChat, 'once'),
       })
   }
 
@@ -1521,11 +1587,10 @@ ${where}`,
         : this.say(mergedNoticeText(notices.map((notice) => notice.kind)))
     const id = randomUUID().slice(0, 8)
     const fixable = notices.length === 1 && only?.key && this.host.canFix?.(only.key)
-    const messageId = await transport.send(
-      channel.ownerChat,
-      text,
-      fixable ? { choices: [{ label: this.say('Fix it'), data: `fix:${id}` }] } : {},
-    )
+    const messageId = await transport.send(channel.ownerChat, text, {
+      ...(fixable ? { choices: [{ label: this.say('Fix it'), data: `fix:${id}` }] } : {}),
+      ...loudness(channel, channel.ownerChat, notices.every((notice) => FYI.has(notice.kind)) ? 'never' : 'once'),
+    })
     const about = notices.flatMap((notice) => (notice.key ? [{ key: notice.key, taskId: notice.taskId ?? '' }] : []))
     if (!messageId || !about.length) return
     const sent: SentNotice = {
@@ -1566,15 +1631,14 @@ ${where}`,
 
   /** **Fix it** under a notice: the owner's tap starts the fix, once. */
   private async fixNotice(channel: SavedChannel, choice: IncomingChoice, id: string): Promise<void> {
-    const transport = this.transport(channel.id)
     const entry = this.sentNotices().find((item) => item.id === id && item.channelId === channel.id)
     const key = entry?.about[0]?.key
     if (!entry || !key || !this.host.fix || !this.host.canFix?.(key)) {
-      await transport.send(choice.conversationId, this.say('That was already dealt with.'))
+      await this.acknowledge(channel.id, choice.conversationId, this.say('That was already dealt with.'))
       return
     }
     await this.host.fix(key)
-    await transport.send(choice.conversationId, this.say('Ramu started on a fix. Its thread is in Work.'))
+    await this.acknowledge(channel.id, choice.conversationId, this.say('Ramu started on a fix. Its thread is in Work.'))
   }
 
   /**
@@ -1587,7 +1651,11 @@ ${where}`,
       this.conversationAt(channel, { channelId: channel.id, conversationId: channel.ownerChat, thread: '' }),
     )
     this.host.needsOwner({ id, taskId, title, body })
-    await this.transport(channel.id).send(channel.ownerChat, `${title} ${body}`)
+    await this.transport(channel.id).send(
+      channel.ownerChat,
+      `${title} ${body}`,
+      loudness(channel, channel.ownerChat, 'once'),
+    )
   }
 
   /** The conversation a tracked request came from, whose thread an edit of it goes to. */
@@ -1608,9 +1676,8 @@ ${where}`,
     const [action, requestId] = choice.data.split(':')
     const requests = this.getState<OwnerRequest[]>(REQUESTS, [])
     const request = requests.find((entry) => entry.id === requestId && entry.channelId === channelId)
-    const transport = this.transport(channelId)
     if (!request) {
-      await transport.send(choice.conversationId, this.say('That request was already handled.'))
+      await this.acknowledge(channelId, choice.conversationId, this.say('That request was already handled.'))
       return
     }
     this.setState(
@@ -1619,7 +1686,7 @@ ${where}`,
     )
     this.host.resolved(`channel-request:${request.id}`)
     if (action !== 'run') {
-      await transport.send(choice.conversationId, this.say('Ignored.'))
+      await this.acknowledge(channelId, choice.conversationId, this.say('Ignored.'))
       return
     }
     const app = APP_NAMES[channel.kind]
@@ -1700,6 +1767,26 @@ function roleOf(channel: SavedChannel, senderId: string): 'owner' | 'can-ask' | 
 /** A group's own reactions choice, else the channel's. */
 function reactionsIn(channel: SavedChannel, conversationId: string): ChannelReactions {
   return channel.groups.find((group) => group.id === conversationId)?.reactions ?? channel.reactions
+}
+
+function muted(channel: SavedChannel, conversationId: string): boolean {
+  const own = channel.groups.find((group) => group.id === conversationId)?.notifications
+  return (own ?? channel.notifications ?? 'muted') === 'muted'
+}
+
+/** How a message notifies: as asked while the conversation is muted, and every time otherwise. */
+function loudness(
+  channel: SavedChannel,
+  conversationId: string,
+  notify: 'once' | 'never',
+): Pick<OutgoingOptions, 'notify'> {
+  return muted(channel, conversationId) ? { notify } : {}
+}
+
+/** WhatsApp notifies for reactions and can't silence them, so a muted chat there gets no status marks. */
+function marksStatus(channel: SavedChannel, conversationId: string): boolean {
+  if (reactionsIn(channel, conversationId) === 'off') return false
+  return channel.kind !== 'whatsapp' || !muted(channel, conversationId)
 }
 
 function channelOrigin(app: string, message: IncomingMessage, personId?: string): ChannelOrigin {

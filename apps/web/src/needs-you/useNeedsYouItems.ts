@@ -13,8 +13,8 @@ import { useNeedsYouModel } from './useNeedsYou'
 
 /**
  * Everything that waits on the person across every host, in Needs you's one order: thread rows (questions, approvals,
- * failures, pull requests, host resource actions), held threads, waiting learning reviews, stranded threads, live apps
- * down and due reminders, and their one count. The rail's badge, a thread's Next waiting and the Needs you page all
+ * failures, pull requests, host resource actions), held threads, waiting learning reviews, stranded threads
+ * and due reminders, and their one count. The rail's badge, a thread's Next waiting and the Needs you page all
  * read it, so they always agree.
  */
 export function useNeedsYouItems() {
@@ -47,7 +47,6 @@ export function useNeedsYouItems() {
         (noticeReads[index]?.data ?? []).filter((notice) => notice.kind === kind).map((notice) => ({ host, notice })),
       )
       .sort((a, b) => b.notice.at - a.notice.at)
-  const incidents = notices('incident')
   const reminders = notices('reminder')
   const counts: Record<NeedsYouPlace, number> = {
     questions: groups.questions.length,
@@ -56,7 +55,6 @@ export function useNeedsYouItems() {
     held: held.length,
     learning: model.learningReviews.length,
     stranded: stranded.length,
-    incidents: incidents.length,
     failed: groups.failed.length,
     reviews: groups.reviews.length,
     other: groups.other.length,
@@ -71,7 +69,6 @@ export function useNeedsYouItems() {
     groups,
     held,
     stranded,
-    incidents,
     reminders,
     counts,
     count: needsYouCount(counts),
