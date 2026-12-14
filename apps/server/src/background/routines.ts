@@ -2,6 +2,7 @@ import { systemTimezone } from '@ramu/shared/workspace/timezone'
 import { withUsableLogin } from '../providers/providerBinaries'
 import { cleanLabel, clipText } from '@ramu/shared/text'
 import { randomBytes, randomUUID } from 'node:crypto'
+import { ChannelNotReady } from '../connectors/channels/transport'
 import { DateTime } from 'luxon'
 import { nextTiming, nextTimingEvent, timingRuleSchema, upcomingTimings, type HolidayCheck } from './timing'
 import { describeTiming, english } from '@ramu/shared/timingWords'
@@ -31,6 +32,7 @@ import {
   type ForgeEvent,
   type Routine,
   type RoutineInput,
+  type RoutineDelivery,
   type AgentProvider,
   type RoutineEstimate,
   type RoutineSpend,
@@ -167,6 +169,16 @@ export const routineSchema = z.object({
   name: z.string().trim().min(1).max(200),
   prompt: z.string().trim().max(100000).default(''),
   message: z.string().trim().max(4000).optional(),
+  deliver: z
+    .object({
+      kind: z.literal('whatsapp'),
+      chatId: z
+        .string()
+        .max(100)
+        .regex(/^[\d-]+@g\.us$/, 'Use a WhatsApp group id, which ends in @g.us.'),
+      name: z.string().trim().min(1).max(200),
+    })
+    .optional(),
   projectId: z.string().min(1).max(100).default(NO_PROJECT),
   workspaceId: z.string().max(100).nullable().optional(),
   sourceTaskId: z.string().max(100).nullable().optional(),
@@ -522,6 +534,10 @@ const subjectKey = (runId: string) => `routine-run-subject:${runId}`
 /** Which trigger started a run: a webhook or an event; a run without one came from the clock or Run now. */
 const triggerKey = (runId: string) => `routine-run-trigger:${runId}`
 const stepsKey = (runId: string) => `routine-run-steps:${runId}`
+/** The time a heads-up posted to a group is about. */
+const postKey = (runId: string) => `routine-run-post:${runId}`
+/** How long a group post waits for the chat app to connect, such as just after the host wakes. */
+const POST_RETRY_MS = [1, 2, 4, 8].map((minutes) => minutes * 60_000)
 /** The run lists read each run's steps beside it, so the list shows which step a run is on. */
 const RUNS_WITH_STEPS = `SELECT ${RUN_COLUMNS}, app_state.value AS stepState, trigger_state.value AS triggerState FROM routine_runs LEFT JOIN app_state ON app_state.key = 'routine-run-steps:' || routine_runs.id LEFT JOIN app_state AS trigger_state ON trigger_state.key = 'routine-run-trigger:' || routine_runs.id`
 
@@ -851,12 +867,53 @@ export class RoutineService {
     const use = this.workspace.getAppState<RunPlanUse | null>(planKey(runId), null)
     if (use && use.used === undefined) this.workspace.setAppState(planKey(runId), { ...use, used: this.planDelta(use) })
   }
+  /** Posts a routine's message to its group; the host sends it through the linked chat app. */
+  post: (target: RoutineDelivery, text: string) => Promise<void> = async () => {
+    throw new Error('This host has no chat apps.')
+  }
+  /** Queues a heads-up or snoozed message for the group as a run of its own, so one that fails is seen. */
+  private queuePost(s: Routine, due: number, occurrence: number | null): void {
+    const run = this.enqueue(s.id, due)
+    if (occurrence !== null) this.workspace.setAppState(postKey(run.id), occurrence)
+  }
+  private async postRun(s: Routine, run: RoutineRun, now: number): Promise<void> {
+    const occurrence = this.workspace.getAppState<number | null>(postKey(run.id), null)
+    const text =
+      occurrence === null
+        ? s.message!
+        : `${s.message} (${DateTime.fromMillis(occurrence, { zone: s.timezone }).toFormat('ccc d LLL, HH:mm')})`
+    const attempts = run.attempts + 1
+    // Marked first: a host that stops mid-send must not post it again.
+    this.db
+      .prepare("UPDATE routine_runs SET status='running', attempts=?, retry_at=NULL, error=NULL WHERE id=?")
+      .run(attempts, run.id)
+    this.changed()
+    try {
+      await this.post(s.deliver!, text)
+      this.setRun(run.id, 'completed')
+    } catch (error) {
+      const wait = error instanceof ChannelNotReady ? POST_RETRY_MS[attempts - 1] : undefined
+      if (wait !== undefined) {
+        this.db
+          .prepare("UPDATE routine_runs SET status='queued', retry_at=?, error=? WHERE id=?")
+          .run(now + wait, messageOf(error), run.id)
+        this.changed()
+        return
+      }
+      this.setRun(run.id, 'failed', messageOf(error))
+      try {
+        this.startFailed?.({ ...run, attempts, status: 'failed', error: messageOf(error) })
+      } catch {}
+    }
+    this.db.prepare('DELETE FROM app_state WHERE key=?').run(postKey(run.id))
+  }
   /** Called when a routine paused itself because nobody opened its results. */
   unreadPaused: (routine: Routine) => void = () => {}
   /** Pauses active routines whose runs have gone unopened for `UNREAD_PAUSE_MS`; a new or resumed one starts counting afresh. */
   private pauseUnread(now: number): void {
     for (const s of this.list()) {
-      if (s.state !== 'active') continue
+      // A group reads what is posted to it, so nobody needs to open these results.
+      if (s.state !== 'active' || s.deliver) continue
       const seen = s.seenAt ?? s.createdAt
       if (now - seen < UNREAD_PAUSE_MS) continue
       const ran = this.db
@@ -934,6 +991,8 @@ export class RoutineService {
     if (!value.prompt && (value.steps?.length || (value.targetTaskId && !waitTellsThread)))
       throw new Error('Steps and a target thread need a prompt.')
     if (!value.message) delete value.message
+    if (value.deliver && (!value.message || value.prompt || value.once || value.targetTaskId))
+      throw new Error('Posting to a group needs a routine with a message only: no prompt, wait or target thread.')
     if (!value.readOnly) delete value.readOnly
     if (!value.alsoOn?.length) delete value.alsoOn
     if (value.once) {
@@ -1213,7 +1272,9 @@ export class RoutineService {
     const runs = this.db.prepare('SELECT id FROM routine_runs WHERE routine_id=?').all(id) as { id: string }[]
     for (const run of runs) {
       this.closeApproval(run.id)
-      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?)').run(promptKey(run.id), stepsKey(run.id))
+      this.db
+        .prepare('DELETE FROM app_state WHERE key IN (?, ?, ?)')
+        .run(promptKey(run.id), stepsKey(run.id), postKey(run.id))
     }
     this.db.prepare('DELETE FROM app_state WHERE key=?').run(logKey(id))
     this.db.prepare('DELETE FROM routines WHERE id=?').run(id)
@@ -1761,6 +1822,12 @@ export class RoutineService {
       )
         this.saveSteps(run.id, { ...state, phase: 'ended' })
     }
+    // A run with no thread was posting to a group: whether it arrived is unknown, so it is not sent again.
+    this.db
+      .prepare(
+        "UPDATE routine_runs SET status='failed', error='Ramu stopped while posting, so the message may not have been sent.' WHERE status='running' AND session_id IS NULL",
+      )
+      .run()
     this.db
       .prepare(
         "UPDATE routine_runs SET status='interrupted', error='Background service restarted. Open the thread to inspect and continue; actions were not replayed.' WHERE status IN ('running','needs-input') AND NOT EXISTS (SELECT 1 FROM agent_recovery WHERE agent_recovery.session_id = routine_runs.session_id) AND NOT EXISTS (SELECT 1 FROM app_state WHERE app_state.key = 'routine-run-steps:' || routine_runs.id)",
@@ -1982,8 +2049,10 @@ export class RoutineService {
           const occurrence = due.kind === 'heads-up' ? due.occurrence : s.nextRunAt
           if (due.kind === 'snooze') this.patchData(s.id, { snoozedUntil: undefined })
           // A heads-up that a downtime pushed past its time is dropped; the time itself still fires.
-          if (due.kind === 'snooze' || occurrence > now)
-            this.sendMessage(s, occurrence, due.kind === 'heads-up' ? due.minutes : null)
+          if (due.kind === 'snooze' || occurrence > now) {
+            if (s.deliver) this.queuePost(s, s.nextRunAt, due.kind === 'heads-up' ? occurrence : null)
+            else this.sendMessage(s, occurrence, due.kind === 'heads-up' ? due.minutes : null)
+          }
           const next = this.nextDue(
             { ...s, snoozedUntil: undefined },
             due.kind === 'heads-up' && occurrence <= now ? occurrence - 1 : s.nextRunAt,
@@ -2021,9 +2090,10 @@ export class RoutineService {
               .prepare("UPDATE routine_runs SET status='missed', error='Skipped missed occurrence' WHERE id=?")
               .run(run.id)
           // A message alone is the whole run: it is sent as written, with no thread and no model call.
-          else if (!s.prompt)
+          else if (!s.prompt && !s.deliver)
             this.db.prepare("UPDATE routine_runs SET status='completed', attempts=1 WHERE id=?").run(run.id)
-          if (!skipped) this.sendMessage(s, latest, null)
+          // A group post goes out with the queued runs below, which record whether it arrived.
+          if (!skipped && !s.deliver) this.sendMessage(s, latest, null)
           const next = this.nextDue(s, now)
           this.db
             .prepare('UPDATE routines SET next_run_at=?, state=? WHERE id=?')
@@ -2058,6 +2128,10 @@ export class RoutineService {
           // Refused before any spend; the message, if the routine has one, already went out at its time.
           this.setRun(run.id, 'missed', 'Monthly limit reached')
           this.pauseAtLimit(s)
+          continue
+        }
+        if (s.deliver) {
+          await this.postRun(s, run, now)
           continue
         }
         if (!s.prompt && !(s.once && s.targetTaskId)) {

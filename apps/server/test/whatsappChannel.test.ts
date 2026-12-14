@@ -6,6 +6,7 @@ import type { ChannelImage, IncomingEvent } from '../src/connectors/channels/tra
 import {
   WhatsAppTransport,
   type WhatsAppConnection,
+  type WhatsAppGroup,
   type WhatsAppLink,
   type WhatsAppMessage,
 } from '../src/connectors/channels/whatsapp'
@@ -47,6 +48,10 @@ class FakeLink implements WhatsAppLink {
   }
   async groupName() {
     return 'Team'
+  }
+  joined: WhatsAppGroup[] = []
+  async groups() {
+    return this.joined
   }
   async logout() {
     this.loggedOut = true
@@ -146,6 +151,28 @@ describe('WhatsApp channel', () => {
       l.update({ state: 'close', code: 408 })
     })
     await expect(transport.connect()).rejects.toThrow(/expired/)
+  })
+
+  it('lists only the groups the number can post in', async () => {
+    const { transport, link, stop, done } = await listening()
+    const group = (id: string, over: Partial<WhatsAppGroup> = {}): WhatsAppGroup => ({
+      id: `${id}@g.us`,
+      subject: id,
+      participants: [{ id: '99887766@lid', admin: null }],
+      ...over,
+    })
+    link.joined = [
+      group('family'),
+      group('community', { isCommunity: true }),
+      group('announcements', { announce: true }),
+      group('mine', { announce: true, participants: [{ id: '99887766@lid', admin: 'admin' }] }),
+    ]
+    expect(await transport.groups()).toEqual([
+      { id: 'family@g.us', name: 'family' },
+      { id: 'mine@g.us', name: 'mine' },
+    ])
+    stop.abort()
+    await done
   })
 
   it('deletes the device keys when WhatsApp signs the host out', async () => {
