@@ -9261,6 +9261,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'You are using it. The agent picks it up again when it needs it and you have stopped.':
     'Kamu sedang memakainya. Agent mengambilnya lagi saat membutuhkannya dan kamu sudah berhenti.',
   'The agent is using it': 'Agent sedang memakainya',
+  'You handed this page back. Take over to use it yourself.':
+    'Kamu sudah menyerahkan kembali halaman ini. Ambil alih untuk memakainya sendiri.',
+  'You handed this computer back. Take over to use it yourself.':
+    'Kamu sudah menyerahkan kembali komputer ini. Ambil alih untuk memakainya sendiri.',
+  'You handed this test device back. Take over to use it yourself.':
+    'Kamu sudah menyerahkan kembali perangkat uji ini. Ambil alih untuk memakainya sendiri.',
+  'Handed back. Take over to use it again.': 'Sudah diserahkan kembali. Ambil alih untuk memakainya lagi.',
   Billed: 'Ditagih',
   'Billed to API keys': 'Ditagih ke kunci API',
   'By model': 'Per model',

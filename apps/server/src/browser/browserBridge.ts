@@ -143,9 +143,7 @@ async function executeViewer(
     case 'take':
       return runtime.takeControl(tabId, device)
     case 'release':
-      return operation.runId
-        ? runtime.giveToAgent(tabId, device, operation.runId)
-        : runtime.releaseForNextRun(tabId, device)
+      return runtime.handBack(tabId, device, operation.runId)
     case 'input':
       return runtime.inputAsHuman(tabId, device, operation.generation, owner, operation.input)
     case 'navigate':

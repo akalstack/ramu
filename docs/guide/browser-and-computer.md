@@ -8,9 +8,9 @@ On the desktop each opens as a workspace tab beside the thread: **Browser**, **C
 
 **Control follows use** everywhere, on the desktop and the phone:
 
-- A tab or screen nobody is driving is yours as soon as you click, type or tap.
+- A tab or screen nobody is driving is yours as soon as you click, type or tap. Opening it, or moving the pointer over it, takes nothing.
 - The agent takes it back after you leave it alone for 15 seconds; while you use it, the agent waits.
-- **Take over** stops the agent; **Let the agent continue** hands it back.
+- **Take over** stops the agent; **Let the agent continue** hands it back. Once you hand it back, by that button or by closing it while in control, your clicks and taps leave it alone until you choose **Take over** again.
 - Someone at the computer itself always wins: using its mouse or keyboard pauses the agent.
 
 ## Browser

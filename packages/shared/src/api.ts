@@ -245,6 +245,8 @@ export interface ComputerSessionSummary {
   handoffRequest?: string | null
   /** Whether the person in control is using the device that asked. False means another of their devices has it. */
   controlledHere?: boolean
+  /** A person handed the screen back and nobody drives it: their input does not take it until they take it over. */
+  released?: boolean
   /** False when mouse and keyboard use on the computer cannot be noticed, so the person must take control explicitly. */
   detectsLocalInput?: boolean
 }

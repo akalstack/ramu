@@ -41,10 +41,15 @@ export const CONTROL_TEXT: Record<ControlState, string> = {
   settling: 'Waiting for the current browser action to finish',
 }
 
-/** What a tap on a page the person can't use right now says; other states take the tap or already explain why not. */
-export const BLOCKED_TEXT: Partial<Record<ControlState, string>> = {
+const BLOCKED_TEXT: Partial<Record<ControlState, string>> = {
   agent: 'The agent is using this page. Take over to use it yourself.',
   elsewhere: 'Another of your devices is using this page. Take over to use it here.',
+}
+
+/** What a tap on a page the person can't use right now says; other states take the tap or already explain why not. */
+export function blockedText(state: ControlState, released?: boolean): string | undefined {
+  if (state === 'viewing' && released) return 'You handed this page back. Take over to use it yourself.'
+  return BLOCKED_TEXT[state]
 }
 
 /** Turns the host's refusal into the next step for the person. */

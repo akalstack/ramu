@@ -69,7 +69,7 @@ import PhoneBrowser from './PhoneBrowser'
 import {
   CONTROL_TEXT,
   browserMenu,
-  BLOCKED_TEXT,
+  blockedText,
   controlAction,
   controlState,
   fitSize,
@@ -217,6 +217,11 @@ export function BrowserViewer({
   const controlKey = tab ? `${tab.id}:${tab.generation}` : ''
   if (tab?.inputReady) readyGeneration.current = controlKey
   const own = controlled && readyGeneration.current === controlKey && frameReady
+  // Control follows use: a tab nobody drives takes this phone's presses, and the host makes it the person's at the
+  // first one. Looking at it takes nothing, and a tab they handed back is not free until they take it over.
+  const free = !viewOnly && !!tab?.free && store.mayUse(chat.computerId, 'browser') && active && online
+  const driving = controlled || free
+  const usable = own || (free && frameReady)
   const state = tab
     ? controlState(tab, { online: store.isOnline(chat.computerId), active, ownedGeneration: owned })
     : null
@@ -316,7 +321,7 @@ export function BrowserViewer({
     })
   }, [chat.computerId, chat.taskId, tabId, active, phonePage, online, viewOnly, allowed, attempt])
   useEffect(() => {
-    if (!controlled || !frameReady || !tabId || generation === undefined || !chat.taskId) return
+    if (!driving || !frameReady || !tabId || generation === undefined || !chat.taskId) return
     const taskId = chat.taskId
     const queue = new BrowserViewerInput(generation, {
       send: async (current, input) => {
@@ -334,7 +339,7 @@ export function BrowserViewer({
     }
     // A new generation goes to the open queue below, so input typed meanwhile is kept.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chat.computerId, chat.taskId, tabId, controlled, frameReady, allowed])
+  }, [chat.computerId, chat.taskId, tabId, driving, frameReady, allowed])
   useEffect(() => {
     if (generation !== undefined) inputQueue.current?.sync(generation)
   }, [generation])
@@ -402,7 +407,7 @@ export function BrowserViewer({
     if (tap === lastTap.current) keyboard.current?.close()
   }
   const input = (input: BrowserHumanInput) => {
-    if (!allowed() || !own || busy || (input.kind === 'scroll' && !input.x && !input.y)) return
+    if (!allowed() || !usable || busy || (input.kind === 'scroll' && !input.x && !input.y)) return
     void inputQueue.current
       ?.push(input)
       .then(() => {
@@ -437,7 +442,7 @@ export function BrowserViewer({
     clearTimeout(blockedTimer.current)
     blockedTimer.current = setTimeout(() => setBlocked(false), BLOCKED_NOTICE_MS)
   }
-  const blockedText = !viewOnly && state ? BLOCKED_TEXT[state] : undefined
+  const whyBlocked = !viewOnly && state ? blockedText(state, tab?.released) : undefined
   const gestureState = useRef({
     input,
     width,
@@ -452,8 +457,8 @@ export function BrowserViewer({
     width,
     aspect,
     pageWidth: frameSize.width,
-    enabled: own && !busy && width > 0,
-    blocked: !!blockedText,
+    enabled: usable && !busy && width > 0,
+    blocked: !!whyBlocked,
     showBlocked,
   }
   const gestureFrame = useRef({ width: 0, aspect: 0, pageWidth: 0 })
@@ -623,22 +628,10 @@ export function BrowserViewer({
         chat.taskId!,
         tab.id,
       )
+      // Shown from this answer: the list read before it would still say this phone has, or lacks, control.
+      setTabs((list) => list.map((entry) => (entry.id === next.id ? next : entry)))
       setOwned(controlled ? null : next.generation)
     })
-  // Control follows use: with the viewer open on a tab nobody drives, this phone takes it at once, so there is no Take
-  // control step. The agent picks it up again by itself once the page has been left alone for a few seconds.
-  const autoTaken = useRef('')
-  const mayDrive = !viewOnly && store.mayUse(chat.computerId, 'browser')
-  useEffect(() => {
-    if (!tab?.free || !mayDrive || !active || !online || !chat.taskId || busy) return
-    const key = `${tab.id}:${tab.generation}`
-    if (autoTaken.current === key) return
-    autoTaken.current = key
-    void io.current.invoke(chat.computerId, 'hostBrowser.take', chat.taskId, tab.id).then(
-      (next) => setOwned(next.generation),
-      () => {},
-    )
-  }, [tab?.id, tab?.generation, tab?.free, mayDrive, active, online, chat.computerId, chat.taskId, busy])
   // Zoom and appearance stay with the tab for everyone who views it; the host answers with the updated tab.
   const adjust = (change: BrowserTabAdjust) =>
     tab &&
@@ -740,7 +733,7 @@ export function BrowserViewer({
   }
   const menuItems = browserMenu({
     hasTab: !!tab,
-    own,
+    own: usable,
     hostManaged,
     phonePage: !!phoneUrl,
   }).map((key) => ({
@@ -786,7 +779,7 @@ export function BrowserViewer({
         }
       />
     )
-  const editable = own || !tab || newTab
+  const editable = usable || !tab || newTab
   // The domain stands in for the address until the person edits it or types one.
   const showDomain = !addressFocused && draft === null && !newTab && !!addressLabel(tab?.url)
   const nextControl = state ? controlAction(state) : null
@@ -823,7 +816,7 @@ export function BrowserViewer({
           label={t('Back')}
           size={TOOLBAR_PILL}
           solid
-          disabled={!own || busy}
+          disabled={!usable || busy}
           onPress={() =>
             tab && void act(() => invoke(chat.computerId, 'hostBrowser.history', chat.taskId!, tab.id, 'back'))
           }
@@ -892,7 +885,7 @@ export function BrowserViewer({
               icon={RotateCw}
               label={t('Reload')}
               size={TOOLBAR_PILL - 4}
-              disabled={!own || busy}
+              disabled={!usable || busy}
               onPress={() =>
                 tab && void act(() => invoke(chat.computerId, 'hostBrowser.history', chat.taskId!, tab.id, 'reload'))
               }
@@ -938,9 +931,9 @@ export function BrowserViewer({
           {t(CONTROL_TEXT[state])}
         </T>
       ) : null}
-      {blocked && blockedText ? (
+      {blocked && whyBlocked ? (
         <ViewerBanner onDismiss={() => setBlocked(false)} dismissLabel={t('Dismiss')}>
-          <T size={font.control}>{t(blockedText)}</T>
+          <T size={font.control}>{t(whyBlocked)}</T>
           {browserAllowed ? (
             <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
               <Button

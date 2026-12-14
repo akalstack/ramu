@@ -57,6 +57,7 @@ import {
   readThreadScreens,
   testDeviceScreen,
   LOCAL_INPUT_LIMIT,
+  screenTakenByUse,
   screenWords,
   showsLocalInputLimit,
   streamsVideo,
@@ -157,8 +158,8 @@ function ComputerViewer({
   const inControl =
     !viewOnly && current.controller.kind === 'human' && current.controlledHere !== false && !current.paused
   // Control follows use: a screen nobody drives takes this phone's touches, and the host makes it the person's at the
-  // first one, so there is no Take control step.
-  const free = !viewOnly && current.controller.kind === 'none' && store.mayUse(chat.computerId, 'computer')
+  // first one, so there is no Take control step. One they handed back waits for Take over.
+  const free = !viewOnly && screenTakenByUse(current) && store.mayUse(chat.computerId, 'computer')
   const human = inControl || free
   // A tap on a screen that isn't the person's to use says why and offers Take over, instead of doing nothing.
   const [blocked, setBlocked] = useState(false)

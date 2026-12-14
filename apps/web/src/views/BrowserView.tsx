@@ -40,7 +40,9 @@ const controllerText = (tab: BrowserTabInfo) =>
       ? mine(tab)
         ? t('You are using this page. The agent picks it up again when it needs it and you have stopped.')
         : t('Another of your devices has control. Take over to use it here.')
-      : ''
+      : tab.released
+        ? t('You handed this page back. Take over to use it yourself.')
+        : ''
 const BLOCKED_NOTICE_MS = 5000
 
 /**
