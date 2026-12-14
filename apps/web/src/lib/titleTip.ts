@@ -1,5 +1,17 @@
 const plain = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase()
 
+const POPUPS =
+  '[data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"], .menu'
+
+/**
+ * The picker or menu row `target` is in. Those lists keep their width and cut long names, so a cut row shows all of
+ * itself in a card beside the list, as a thread row does, with or without a `title` of its own.
+ */
+export function popupRow(target: Element): HTMLElement | null {
+  const row = target.closest<HTMLElement>('[role="option"], [role^="menuitem"]')
+  return row?.closest(POPUPS) ? row : null
+}
+
 /** Whether the element or anything in it is cut off: an ellipsis, a fade or a line clamp hides some of its text. */
 export function isTruncated(element: Element): boolean {
   return [element, ...Array.from(element.querySelectorAll('*'))].some(

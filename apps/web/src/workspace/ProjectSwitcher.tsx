@@ -149,7 +149,6 @@ export function CheckoutSwitcher({ taskId, isolated, path }: { taskId: string; i
       <Menu
         label={t('Switch checkout')}
         onOpen={() => setQuery('')}
-        searchable
         // A project gathers a worktree for every thread that asked for one, so the list is searched like branches are.
         header={
           <div className="sticky top-[-4px] z-2 m-[-4px_-4px_4px] p-2 [border-radius:var(--radius-row)_var(--radius-row)_0_0] [background:color-mix(in_srgb,_var(--raised)_50%,_transparent)] [-webkit-backdrop-filter:blur(20px)] [backdrop-filter:blur(20px)] [&_.search-input_>_input]:h-[30px] [&_.search-input_>_input]:min-h-[30px]">
@@ -163,7 +162,7 @@ export function CheckoutSwitcher({ taskId, isolated, path }: { taskId: string; i
           </div>
         }
         className="status-checkout flex-none gap-1 rounded-(--radius-s) border-0 bg-transparent text-caption text-muted-foreground hover:bg-hover hover:text-muted-foreground"
-        menuClassName="max-h-[min(420px,_calc(100vh_-_16px))] overflow-y-auto p-1"
+        menuClassName="w-[300px] max-w-[calc(100vw_-_16px)] max-h-[min(420px,_calc(100vh_-_16px))] overflow-y-auto p-1"
         align="start"
         icon={
           <span className="flex items-center gap-1" title={path}>

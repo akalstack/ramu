@@ -821,6 +821,14 @@ kbd,
 [data-slot='tooltip-content'] svg {
   @apply hidden;
 }
+/* A cut picker row's full text: a card beside the list, lifted like the thread row's card. */
+[data-slot='tooltip-content'][data-row-tip] {
+  padding: 8px 12px;
+  border-radius: var(--radius-m);
+  box-shadow: var(--shadow-float);
+  font-size: var(--ui-font-size);
+  max-width: min(420px, calc(100vw - 24px));
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -872,7 +880,7 @@ body {
 :where([data-slot='dropdown-menu-content'], [data-slot='dropdown-menu-sub-content']) {
   @apply w-[max-content];
   @apply min-w-[160px];
-  @apply max-w-[calc(100vw_-_16px)];
+  @apply max-w-[min(320px,_calc(100vw_-_16px))];
 }
 [data-slot='dropdown-menu-content'],
 [data-slot='dropdown-menu-sub-content'],
@@ -1345,11 +1353,11 @@ body {
   --fade-r: 56px;
 }
 
-/* Dropdown lists grow to fit their longest option instead of cutting it off at the trigger's width; one wider than the window gets an ellipsis. */
+/* Dropdown lists grow to fit their longest option (up to a limit) instead of cutting it off at the trigger's width; anything longer gets an ellipsis. */
 [data-slot='select-content'] {
   @apply w-[max-content];
   @apply min-w-[160px];
-  @apply max-w-[calc(100vw_-_16px)];
+  @apply max-w-[min(320px,_calc(100vw_-_16px))];
 }
 [data-slot='select-item'] > :first-child {
   @apply min-w-0;

@@ -7,7 +7,6 @@ import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@
 import { t, useLanguage } from '../i18n'
 import { useSettingsField } from '../settings/settingsField'
 import { filterComboboxOptions, type ComboboxOption } from './combobox-options'
-import { holdPopupWidth, PICKER_POPUP_CLASS } from './picker-popup'
 
 export type { ComboboxOption }
 
@@ -97,7 +96,10 @@ export function Combobox({
         </span>
         <ChevronDown />
       </PopoverTrigger>
-      <PopoverContent ref={holdPopupWidth} align="start" className={cn(PICKER_POPUP_CLASS, 'gap-0 p-0')}>
+      <PopoverContent
+        align="start"
+        className="w-(--anchor-width) min-w-64 max-w-[min(26rem,calc(100vw-16px))] gap-0 p-0"
+      >
         <Command className="p-0" label={label} shouldFilter={false} loop defaultValue={itemValue(value)}>
           <CommandInput placeholder={searchPlaceholder} value={query} onValueChange={setQuery} />
           <CommandList ref={list} className="max-h-80 px-1 pb-1">
@@ -122,11 +124,11 @@ export function Combobox({
               ),
             )}
             {hidden > 0 && (
-              <p className="m-0 w-0 min-w-full px-2 py-1.5 text-caption text-muted-foreground" role="status">
+              <p className="m-0 px-2 py-1.5 text-caption text-muted-foreground" role="status">
                 {t('{0} more. Type to narrow the list.', { '0': hidden })}
               </p>
             )}
-            {note && <p className="m-0 w-0 min-w-full px-2 py-1.5 text-caption text-muted-foreground">{note}</p>}
+            {note && <p className="m-0 px-2 py-1.5 text-caption text-muted-foreground">{note}</p>}
           </CommandList>
         </Command>
       </PopoverContent>
@@ -140,7 +142,8 @@ function Row({ option, chosen, pick }: { option: ComboboxOption; chosen: boolean
       value={itemValue(option.value)}
       disabled={option.disabled}
       data-checked={chosen}
-      title={option.title}
+      // Also what a cut row's card shows, without the icon's own letters; `tipText` keeps it quiet while all of it fits.
+      title={option.title ?? [option.label, option.detail].filter(Boolean).join('\n')}
       aria-label={option.ariaLabel}
       className={cn(
         // A disabled row still shows its tooltip, which says why it cannot be chosen.
