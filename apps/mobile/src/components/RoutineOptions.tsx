@@ -20,6 +20,7 @@ import {
   type TriggerNeed,
   type TriggerState,
 } from '@ramu/shared/routineTriggers'
+import { routineNameFor } from '@ramu/shared/routineStarts'
 import type { RoutineEstimate, RoutineInput, RoutineRule } from '@ramu/shared/types'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -238,7 +239,9 @@ export function ScopeAndLimitField({
     if (!online) return
     let alive = true
     const timer = setTimeout(() => {
-      store.invoke(computerId, 'routines.estimate', input, routineId).then(
+      // The estimate is read before a name is written, which the host requires of a routine.
+      const named = { ...input, name: routineNameFor(input) || 'Routine' }
+      store.invoke(computerId, 'routines.estimate', named, routineId).then(
         (next) => alive && setEstimate(next),
         () => alive && setEstimate(null),
       )

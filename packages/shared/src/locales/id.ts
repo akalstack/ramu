@@ -3147,8 +3147,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'What should the agent do?': 'Apa yang perlu dikerjakan agent?',
   'Optional: named from the task if empty': 'Opsional: diberi nama dari tugas jika kosong',
   'More options': 'Opsi lainnya',
-  'Show fewer triggers': 'Tampilkan lebih sedikit pemicu',
-  '{0} more triggers need a connector': '{0} pemicu lain memerlukan konektor',
   'Review unfinished work and identify the next useful action.':
     'Tinjau pekerjaan yang belum selesai dan tentukan langkah berikutnya.',
   Frequency: 'Frekuensi',
@@ -6421,7 +6419,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Work on new issues': 'Kerjakan issue baru',
   'Review new pull requests': 'Tinjau pull request baru',
   'On GitHub': 'Di GitHub',
-  'Or start from GitHub': 'Atau mulai dari GitHub',
   'Ramu looks at {0} every minute or two. Items opened before you save never start a run.':
     'Ramu memeriksa {0} setiap satu atau dua menit. Item yang dibuka sebelum kamu menyimpan tidak pernah memulai run.',
   'This project has no repository on GitHub, so nothing can start this routine.':
@@ -9876,7 +9873,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No reminders. Say "remind me…" in a chat, or give a routine a message for you.': 'Tidak ada pengingat. Ucapkan "ingatkan saya…" di chat, atau beri rutinitas pesan untuk kamu.',
   'Read only': 'Hanya baca',
   'Sent as written at each time, with no model call. Leave empty for work only.': 'Dikirim apa adanya pada setiap waktu, tanpa panggilan model. Kosongkan jika hanya pekerjaan.',
-  'Start from a trigger': 'Mulai dari pemicu',
   'Custom timing': 'Waktu khusus',
   'Issue assigned to me': 'Issue yang ditugaskan ke saya',
   'Review requested from me': 'Review yang diminta dari saya',
@@ -11750,7 +11746,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The agent reads these with your next message, with the lines they point at.': 'Agen membaca komentar ini bersama pesan Anda berikutnya, beserta baris yang dirujuknya.',
   'Review comments need the host. Reconnect it to send them.': 'Komentar review memerlukan host. Sambungkan lagi untuk mengirimnya.',
   'A folder on this host, reloaded when it changes.': 'Folder di host ini, dimuat ulang saat berubah.',
-  'Add one and change its schedule, project or agent afterwards.': 'Tambahkan satu, lalu ubah jadwal, proyek, atau agennya setelahnya.',
   'Added by plugins you installed in Browse.': 'Ditambahkan oleh plugin yang Anda pasang di Jelajahi.',
   'Asked to install a plugin': 'Meminta memasang plugin',
   'Asking to install a plugin': 'Meminta memasang plugin',
@@ -11793,9 +11788,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'MCP servers it starts or calls': 'Server MCP yang dijalankan atau dipanggil',
   'Made by Akalstack and signed with its key.': 'Dibuat oleh Akalstack dan ditandatangani dengan kuncinya.',
   'Monitoring': 'Pemantauan',
-  'Needs {0}': 'Butuh {0}',
   'Network domains': 'Domain jaringan',
-  'No templates yet. Plugins you install in Customize → Browse can add some.': 'Belum ada template. Plugin yang Anda pasang di Kustomisasi → Jelajahi bisa menambahkannya.',
   'Nobody has reviewed {name}. Its author signed it, but Ramu has not checked what it does. Install it only if you trust {author}.': 'Belum ada yang meninjau {name}. Pembuatnya sudah menandatanganinya, tetapi Ramu belum memeriksa apa yang dilakukannya. Pasang hanya jika Anda memercayai {author}.',
   'Nothing in this category yet.': 'Belum ada apa pun di kategori ini.',
   'Nothing it may do changes.': 'Tidak ada izin yang berubah.',

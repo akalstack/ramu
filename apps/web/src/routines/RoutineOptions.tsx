@@ -28,6 +28,7 @@ import {
   type TriggerNeed,
   type TriggerState,
 } from '@ramu/shared/routineTriggers'
+import { routineNameFor } from '@ramu/shared/routineStarts'
 import type { RoutineEstimate, RoutineInput, RoutineRule } from '@ramu/shared/types'
 
 export type TriggerStates = Record<TriggerNeed, TriggerState> | null
@@ -236,7 +237,9 @@ export function RoutineScope({
   useEffect(() => {
     let disposed = false
     const timer = setTimeout(() => {
-      void invokerFor(hostId)('routines.estimate', input, routineId).then(
+      // The estimate is read before a name is written, which the host requires of a routine.
+      const named = { ...input, name: routineNameFor(input) || 'Routine' }
+      void invokerFor(hostId)('routines.estimate', named, routineId).then(
         (next) => !disposed && setEstimate(next),
         () => !disposed && setEstimate(null),
       )

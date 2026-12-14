@@ -231,6 +231,8 @@ export function RoutinesPage({
   })
   const none = load.state === 'empty'
   const copies = (showOwn && filter === 'all' && data[own]?.failover?.copies) || []
+  // With nothing to list, the editor takes the page instead of sitting beside an empty column.
+  const alone = !!editing && none && !copies.length
   // The list's order, which the arrow keys walk; with nothing chosen the first routine is the one shown.
   const order = listed.flatMap((host) => host.routines.map((routine) => ({ host: host.id, id: routine.id })))
   const shown =
@@ -343,6 +345,7 @@ export function RoutinesPage({
         }
       />
       <ListDetail
+        listClassName={alone ? 'hidden' : undefined}
         onClose={editing ? () => setEditing(null) : undefined}
         list={
           <div
@@ -391,7 +394,7 @@ export function RoutinesPage({
         }
         detail={
           editing || (shownRoutine && shown && shownData) ? (
-            <div className="flex w-full max-w-[820px] flex-col gap-4 px-7 pt-5 pb-10">
+            <div className={cn('flex w-full max-w-[820px] flex-col gap-4 px-7 pt-5 pb-10', alone && 'mx-auto')}>
               {editing ? (
                 <HostProvider hostId={editing.host}>
                   <RoutineEditor
@@ -1363,12 +1366,17 @@ function RoutineEditor({
           <div className="col-span-full flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <span className="text-caption">{t('When')}</span>
             <SegmentedControl
+              className="max-w-full"
               aria-label={t('When')}
               value={[whenKind(rule)]}
               onValueChange={(values) => values[0] && setWhen(values[0] as WhenKind)}
             >
-              <SegmentedItem value="schedule">{t('On a schedule')}</SegmentedItem>
-              <SegmentedItem value="event">{t('When something happens')}</SegmentedItem>
+              <SegmentedItem value="schedule" className="h-auto min-w-0 shrink whitespace-normal">
+                {t('On a schedule')}
+              </SegmentedItem>
+              <SegmentedItem value="event" className="h-auto min-w-0 shrink whitespace-normal">
+                {t('When something happens')}
+              </SegmentedItem>
             </SegmentedControl>
           </div>
           {whenKind(rule) === 'schedule' ? (

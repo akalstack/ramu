@@ -1,6 +1,6 @@
 // The routine form's first step: start blank or from a template. A short row of the usable ones, and the whole list with
 // a search behind **All templates**, where one still missing a connector offers to connect it.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { InstalledConnector } from '@ramu/shared/builtInConnectors'
 import {
   CONNECT_LABELS,
@@ -74,6 +74,11 @@ export function TemplatePicker({
   onPick: (start: RoutineStart | null) => void
 }) {
   const [query, setQuery] = useState('')
+  // **Templates** at the top of the page can open the list while the form is scrolled past it.
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (open) list.current?.scrollIntoView({ block: 'nearest' })
+  }, [open])
   const standing = starts.map((start) => ({ start, standing: startStanding(start, states, connected) }))
   const ready = standing.filter((entry) => entry.standing.state === 'ready').map((entry) => entry.start)
   const quick = ready.slice(0, QUICK)
@@ -122,6 +127,7 @@ export function TemplatePicker({
       </div>
       {open && (
         <div
+          ref={list}
           className="grid min-w-0 gap-2 rounded-(--radius-m) border border-(--line) p-2"
           onKeyDown={(event) => {
             if (event.key !== 'Escape') return
@@ -132,8 +138,11 @@ export function TemplatePicker({
           <SearchField value={query} onChange={setQuery} label={t('Search templates')} />
           <ul className="m-0 grid max-h-72 list-none gap-0.5 overflow-auto p-0">
             {found.map(({ start, standing }) => (
-              <li key={start.id} className="flex min-w-0 items-center gap-2 rounded-(--radius-s) px-2 py-1.5">
-                <span className={`grid min-w-0 flex-1 ${standing.state === 'ready' ? '' : 'text-muted-foreground'}`}>
+              <li
+                key={start.id}
+                className="flex min-w-0 flex-wrap items-center justify-end gap-2 rounded-(--radius-s) px-2 py-1.5"
+              >
+                <span className={`grid min-w-24 flex-1 ${standing.state === 'ready' ? '' : 'text-muted-foreground'}`}>
                   <span className="flex min-w-0 items-center gap-1.5 text-control">
                     <span className="truncate" title={startLabel(start)}>
                       {startLabel(start)}
