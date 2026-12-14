@@ -57,9 +57,11 @@ const LINK =
  * | `icon-sm`     | 28     | —     | —              | 16   | —   |
  * | `icon-xs`     | 24     | —     | —              | 14   | —   |
  *
- * Every button is round: a capsule with words, a circle when it is icon-only (`--radius-control`). A full-width button
- * or one whose words wrap (`whitespace-normal`) is a row and keeps the 8px row corner, as does the `tree` variant. Icon sizes pair with the text size
- * of the same height. An icon-only button must have an `aria-label`, which also becomes its tooltip unless it sets a
+ * Every button has the 8px control corner (`--radius-control`), in cards, dialogs, forms, rows and toolbars alike.
+ * `round` makes it a capsule, or a circle when it is icon-only, for a control that is round by identity: one floating
+ * over content (go to latest, an overlay's arrows, a header's next step) or a pill among chips. A round button that
+ * runs full width or whose words wrap (`whitespace-normal`) is a row and keeps the corner. Icon sizes pair with the
+ * text size of the same height. An icon-only button must have an `aria-label`, which also becomes its tooltip unless it sets a
  * `title`. A button that is working stays in place, disabled, with its label ending in "…" (Saving…).
  */
 const SIZES: Record<string, string> = {
@@ -112,7 +114,7 @@ function stillOnPress(className: unknown) {
 
 /**
  * A full-width button lays out as a row (a disclosure, a list entry), and one whose words wrap can run to several lines,
- * where a capsule's ends would cut into the text; both keep the row corner instead.
+ * where a capsule's ends would cut into the text; both keep the corner even when asked to be round.
  */
 function isRow(className: unknown) {
   return typeof className === 'string' && /(^|\s)(w-full|whitespace-normal)(\s|$)/.test(className)
@@ -120,17 +122,19 @@ function isRow(className: unknown) {
 
 type NativeProps = ComponentProps<typeof NativeButton>
 type IconSize = 'icon' | 'icon-xs' | 'icon-sm' | 'icon-lg'
+/** A capsule (or circle) instead of the control corner, for a floating control or a pill among chips. */
+type Shape = { round?: boolean }
 type ButtonProps =
-  | (NativeProps & { size?: Exclude<NativeProps['size'], IconSize> })
+  | (NativeProps & Shape & { size?: Exclude<NativeProps['size'], IconSize> })
   // An icon-only button has no visible words, so it has to be named.
-  | (NativeProps & ({ 'aria-label': string } | { 'aria-labelledby': string }))
+  | (NativeProps & Shape & ({ 'aria-label': string } | { 'aria-labelledby': string }))
 
 /**
  * Keep desktop density and the user's font size while composing the registry Button. A press neither moves nor shrinks
  * a button: the registry nudges every button but a menu trigger down a pixel, and a scaled press made wide controls such
  * as the goal bar visibly shrink under the pointer. A full-width row takes the pressed fill instead (`RowButton`).
  */
-export function Button({ className, size, variant: asked = 'secondary', ...props }: ButtonProps) {
+export function Button({ className, size, variant: asked = 'secondary', round = false, ...props }: ButtonProps) {
   // Buttons are marked by role, and by fill, never by outline. An outlined button reads as secondary.
   const variant = asked === 'outline' ? 'secondary' : asked
   const field = useSettingsField()
@@ -143,7 +147,11 @@ export function Button({ className, size, variant: asked = 'secondary', ...props
       variant={variant}
       size={size}
       className={cn(
-        variant === 'tree' || isRow(className) ? 'rounded-(--radius-s)' : 'rounded-(--radius-control)',
+        variant === 'tree'
+          ? 'rounded-(--radius-s)'
+          : round && !isRow(className)
+            ? 'rounded-(--radius-full)'
+            : 'rounded-(--radius-control)',
         'text-[length:var(--font-control)] whitespace-inherit disabled:opacity-40',
         stillOnPress(className),
         variant === 'tree' ? 'font-normal' : 'font-medium',

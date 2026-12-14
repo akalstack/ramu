@@ -178,22 +178,35 @@ it('gives every size a fixed height, sides, label and icon size', () => {
     const list = classesOf({ size: size as keyof typeof icons, 'aria-label': 'Close' })
     expect(list).toContain(box)
     expect(list).toContain('p-0')
-    // Icon-only is a circle: the same round token on a square box.
+    // Icon-only takes the same control corner unless it floats (`round`).
     expect(list).toContain('rounded-(--radius-control)')
+    expect(classesOf({ size: size as keyof typeof icons, 'aria-label': 'Close', round: true })).toContain(
+      'rounded-(--radius-full)',
+    )
   }
 })
 
-it('keeps the row corner on a full-width button, which lays out as a row', () => {
-  const row = classesOf({ variant: 'ghost', className: 'w-full min-w-0' })
-  expect(row).toContain('rounded-(--radius-s)')
-  expect(row).not.toContain('rounded-(--radius-control)')
-  expect(classesOf({ variant: 'ghost', className: 'max-w-full' })).toContain('rounded-(--radius-control)')
+it('is a capsule only when asked to be round, as a floating control or a pill among chips is', () => {
+  expect(classesOf({ variant: 'ghost' })).not.toContain('rounded-(--radius-full)')
+  const pill = classesOf({ variant: 'ghost', round: true })
+  expect(pill).toContain('rounded-(--radius-full)')
+  expect(pill).not.toContain('rounded-(--radius-control)')
+  // The tree variant keeps its row corner either way.
+  expect(classesOf({ variant: 'tree', round: true })).toContain('rounded-(--radius-s)')
 })
 
-it('keeps the row corner on a button whose words wrap, so a capsule never cuts into several lines', () => {
-  const wrapping = classesOf({ variant: 'ghost', className: 'w-[calc(100%+16px)] whitespace-normal text-left' })
-  expect(wrapping).toContain('rounded-(--radius-s)')
-  expect(wrapping).not.toContain('rounded-(--radius-control)')
+it('keeps the corner on a round button that lays out as a row or whose words wrap', () => {
+  const row = classesOf({ variant: 'ghost', round: true, className: 'w-full min-w-0' })
+  expect(row).toContain('rounded-(--radius-control)')
+  expect(row).not.toContain('rounded-(--radius-full)')
+  expect(classesOf({ variant: 'ghost', round: true, className: 'max-w-full' })).toContain('rounded-(--radius-full)')
+  const wrapping = classesOf({
+    variant: 'ghost',
+    round: true,
+    className: 'w-[calc(100%+16px)] whitespace-normal text-left',
+  })
+  expect(wrapping).toContain('rounded-(--radius-control)')
+  expect(wrapping).not.toContain('rounded-(--radius-full)')
 })
 
 it('names an icon-only button, and shows that name as its tooltip unless it has its own', () => {

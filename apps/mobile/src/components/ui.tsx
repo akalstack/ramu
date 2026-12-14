@@ -237,7 +237,7 @@ export function IconButton({
           opacity: disabled ? control.disabledOpacity : 1,
           width: size,
           height: size,
-          borderRadius: radius.control,
+          borderRadius: radius.full,
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor: pressed ? c.pressed : filled ? c.fill : 'transparent',
@@ -256,7 +256,7 @@ export type ButtonKind = 'primary' | 'secondary' | 'ghost' | 'destructive' | 'li
 export type ButtonSize = keyof typeof control.height
 
 /**
- * The phone's one button, built on the desktop's (desktop-button.tsx): the same roles, size steps, capsule, 16pt icon
+ * The phone's one button, built on the desktop's (desktop-button.tsx): the same roles, size steps, 8pt corner, 16pt icon
  * 6pt from its words and medium weight. A smaller button reaches the 44pt touch target with slop. Pressed, a filled
  * button dims and a quiet one takes the pressed fill; neither moves. Disabled, a primary button drops to the quiet
  * raised fill and the rest fade. A `busy` button is working: it stays in place, disabled, and its caller ends its
@@ -558,7 +558,7 @@ export function TextField({
 }
 
 /**
- * What a picker shows for its current choice, as the desktop's dropdown trigger: the field fill, a capsule, a
+ * What a picker shows for its current choice, as the desktop's dropdown trigger: the field fill, the 8pt control corner, a
  * small button's height, control words and the up-down mark. It is drawn inside the row or control that opens the
  * choices, so it is never a press of its own.
  */
@@ -592,7 +592,7 @@ export function SelectValue({ label, style }: { label: string; style?: StyleProp
 
 /**
  * The app's one chip: filters, scopes, set pickers, dropdowns. Like the search field it sits beside, filled with no border
- * and the desktop's capsule: a small button's 32pt with 13pt words and a 14pt mark (`small`, inside cards and rows: 28pt,
+ * and the desktop's chip capsule: a small button's 32pt with 13pt words and a 14pt mark (`small`, inside cards and rows: 28pt,
  * 12pt words, 12pt mark), reaching the touch target with slop.
  * Selected it takes the quiet violet fill, with the same weight so its width never changes.
  */
@@ -667,7 +667,7 @@ export function Chip({
         gap: small ? control.gap.sm : 6,
         minHeight: height,
         paddingHorizontal: small ? 10 : space.m,
-        borderRadius: radius.control,
+        borderRadius: radius.full,
         backgroundColor: selected ? c.accentSoft : pressed ? c.pressed : c.fill,
         opacity: selected && pressed ? 0.8 : 1,
         // A long host or project name stays inside the screen and keeps its count, badge and chevron in view.
