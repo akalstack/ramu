@@ -2324,13 +2324,16 @@ describe('related threads', () => {
     expect(submitted).toHaveLength(1)
   })
 
-  it('does not wake a starting thread the person stopped', async () => {
+  it('hands a stopped starting thread its reports to hold, and leaves the threads it started at work', async () => {
     await callerIn(api)
     await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
     sessions.get('caller')!.state = 'stopped'
     sessions.get('started-1')!.state = 'idle'
+    says('started-1', 2, 'Migration written.')
     await service.tick()
-    expect(submitted).toEqual([])
+    // The dispatcher keeps it in the paused queue; see the delivery and agent tests.
+    expect(submitted).toEqual([expect.objectContaining({ id: 'caller', mode: 'queue' })])
+    expect(interrupted).toEqual([])
   })
 
   it('keeps the started thread’s group when the starting thread is deleted', async () => {
@@ -2397,7 +2400,7 @@ describe('a thread and threads it did not start', () => {
     expect(again).toMatchObject({ sent: true, threadId: other.id, mode: 'queue', following: true })
   })
 
-  it('still reports to a conversation’s thread after a restart left it restored, but not to a stopped one', async () => {
+  it('still reports to a conversation’s thread after a restart left it restored, and to a stopped one', async () => {
     const { chat, other } = await setup()
     inConversation(chat.id)
     await tools('chat').call('thread_message', { threadId: other.id, text: 'Here is the brief.', mode: 'queue' })
@@ -2412,7 +2415,9 @@ describe('a thread and threads it did not start', () => {
     takes('other', 4)
     says('other', 5, 'Header done.')
     await service.tick()
-    expect(submitted).toHaveLength(3)
+    // Handed to the stopped thread, whose paused queue holds it until the person writes there.
+    expect(submitted).toHaveLength(4)
+    expect(submitted[3]).toMatchObject({ id: 'chat', from: { kind: 'thread-report', taskId: other.id } })
     expect(ws.getTask(other.id).followedBy).toBeUndefined()
   })
 

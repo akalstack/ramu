@@ -3532,6 +3532,20 @@ describe('thread continuation after restart', () => {
     expect(svc.getGoal(chat.id)?.pausedBy).toBeUndefined()
     svc.stopAll()
   })
+  it('keeps a started thread’s report waiting after Stop, and sends it when the goal is resumed', async () => {
+    const svc = new AgentService(db, () => {}, fakeQuery([]))
+    const chat = svc.start('t', scopeOf(cwd), 'Run the edit', { ...DEFAULT_AGENT_SETTINGS, access: 'edits' })
+    await until(() => svc.get(chat.id).state === 'needs-input')
+    svc.setGoal(chat.id, 'Run the edit')
+    await svc.stopAndWait(chat.id)
+    const report = { kind: 'thread-report' as const, taskId: 'a', title: 'A', outcome: 'completed' as const }
+    expect(await svc.submit(chat.id, 'A finished', 'queue', [], undefined, false, report, true)).toBe('queued')
+    expect(svc.get(chat.id).state).toBe('stopped')
+    expect(svc.queuePaused(chat.id)).toBe(true)
+    svc.controlGoal(chat.id, 'resume')
+    await until(() => svc.queued(chat.id).length === 0)
+    svc.stopAll()
+  })
   it('reads a turn cut by stopping the service as interrupted, never as stopped by the person', async () => {
     const original = new AgentService(db, () => {}, fakeQuery([]))
     const chat = original.start('t', scopeOf(cwd), 'Run the edit', { ...DEFAULT_AGENT_SETTINGS, access: 'edits' })

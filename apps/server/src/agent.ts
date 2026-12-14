@@ -424,6 +424,7 @@ export class AgentService {
         return parts.registry.transitioning
       },
       updateQueue: (...a) => parts.dispatcher.updateQueue(...a),
+      resumeQueue: (...a) => parts.dispatcher.resumeQueue(...a),
       updateTask: (...a) => parts.tasks.updateTask(...a),
       usage: () => this.usage,
       providerTitle: () => this.providerTitle,
@@ -1042,8 +1043,9 @@ export class AgentService {
 
   /** Whether the session rests after a turn the person stopped, which the thread lists show as stopped, not finished. */
   stoppedByPerson(sessionId: string): boolean {
+    // A Stop that closed the agent's process leaves no result saying so, only the state.
     const result = this.parts.store.latestEvent(sessionId, 'result')
-    return !!result && reportedStop(result)
+    return this.get(sessionId).state === 'stopped' || (!!result && reportedStop(result))
   }
 
   currentStep(...args: Parameters<SessionStore['currentStep']>) {

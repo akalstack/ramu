@@ -579,8 +579,8 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         ctx.pullRequestWatches?.stopForSession(s)
         const taskId = agents.get(s).taskId
         const result = await agents.stopAndWait(s)
-        // Threads it started stop with it.
-        await ctx.threads?.stopChildren(taskId).catch(() => {})
+        // Only its helpers stop with it, as with agent.interrupt: threads it started work on and report to it later.
+        await ctx.threads?.stopHelpers(taskId).catch(() => {})
         return result
       },
     },

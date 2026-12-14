@@ -1451,8 +1451,8 @@ export class ThreadService {
   }
 
   /**
-   * Stopping a thread for good stops the threads it started, and theirs, so nothing it set going keeps running without
-   * it. Threads started with reportBack false are not linked to it, so they go on as the person's own work.
+   * The person's "Stop all started threads": the threads this one started, and theirs. Stop on the thread itself leaves
+   * them working. Threads started with reportBack false are not linked to it, so they go on as the person's own work.
    */
   async stopChildren(taskId: string): Promise<{ stopped: number }> {
     const children: string[] = []
@@ -1939,7 +1939,7 @@ export class ThreadService {
             .literal(false)
             .optional()
             .describe(
-              "false: let a thread you started go as the person's own. It stops reporting here and keeps running if this thread stops. Tell the person it is theirs to follow.",
+              "false: let a thread you started go as the person's own. It stops reporting here. Tell the person it is theirs to follow.",
             ),
           follow: z
             .string()
@@ -6732,11 +6732,12 @@ With continue (the default), a thread with no project moves into this project wh
         row.save(signature)
         continue
       }
-      // A starting thread the person stopped or that failed is not woken up by the threads it started. One restored after
-      // a restart is: it ended its turn to wait for them, and a report that already went out is never sent again.
+      // A starting thread that failed is not woken up by the threads it started. One the person stopped keeps their
+      // reports in its paused queue until their next message there (see `messageDecision`). One restored after a restart
+      // takes them: it ended its turn to wait for them, and a report that already went out is never sent again.
       const keeps = isConversationThread(this.db, source.taskId)
       const pair = `${source.taskId}:${row.targetTaskId}:${signature}`
-      if (reporting.has(pair) || ['stopped', 'failed'].includes(source.state)) {
+      if (reporting.has(pair) || source.state === 'failed') {
         row.save(signature)
         ended()
         // A chat that takes no report now takes no combined one either: the rest go as they would alone.
@@ -7510,7 +7511,7 @@ With continue (the default), a thread with no project moves into this project wh
     const session = this.mainSession(taskId)
     // As with reports: a thread the person stopped is not woken.
     if (!session || ['stopped', 'failed'].includes(session.state)) return
-    const text = `Ramu: the person took over the thread "${task.title}" (threadId ${task.id}). It is their own thread now: it sends no report here and keeps running if this thread stops, so do not wait for it.`
+    const text = `Ramu: the person took over the thread "${task.title}" (threadId ${task.id}). It is their own thread now: it sends no report here, so do not wait for it.`
     await this.agents
       .submit(
         session.id,

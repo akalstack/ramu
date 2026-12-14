@@ -1969,6 +1969,8 @@ export interface RamuMethods extends ArtifactMethods {
   'threads.takeOver'(threadId: string): { stopped: boolean }
   /** Stop on an automatic start's card ends what those threads are doing; Undo also marks them done. */
   'threads.stopStarted'(threadIds: string[], undo: boolean): { stopped: number }
+  /** Stops the threads this one started, and theirs; `agent.stop` on the thread itself leaves them working. */
+  'threads.stopChildren'(threadId: string): { stopped: number }
   /** A thread whose agent has not started yet, waiting for room or for the thread it starts after; null otherwise. */
   'threads.parked'(threadId: string): import('./types').ParkedThread | null
   /** Changes a parked thread's brief, or the model, effort and access its agent starts with. */

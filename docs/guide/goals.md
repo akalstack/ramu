@@ -9,7 +9,7 @@ A goal keeps a thread working toward an objective across turns, even when the pr
 /goal clear
 ```
 
-The goal bar shows the turn it is on against its limit, such as **turn 3 of 10**. Its details, like the goal's sheet on the phone, say **3 of 10 turns used · 7 left** and have **Pause goal** (or **Resume goal**), **Clear goal** and **Turn limit for this goal**. **Stop** interrupts the turn and pauses the goal. On the phone and in the live view, **Stop** also stops every thread this one started, which pauses their goals too. A met goal shows in the transcript as **Goal completed**.
+The goal bar shows the turn it is on against its limit, such as **turn 3 of 10**. Its details, like the goal's sheet on the phone, say **3 of 10 turns used · 7 left** and have **Pause goal** (or **Resume goal**), **Clear goal** and **Turn limit for this goal**. **Stop** interrupts the turn and pauses the goal. Threads it started keep working; see [waiting for started threads](working-with-agents.md#waiting-for-started-threads). A met goal shows in the transcript as **Goal completed**.
 
 ## Settings
 

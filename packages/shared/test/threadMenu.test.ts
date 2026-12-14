@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { IN_APP_CHAT_ID } from '../src/chat/conversations'
-import { threadMenu, threadMenuFacts, type ThreadMenuFacts } from '../src/chat/threadMenu'
+import {
+  stoppableStarted,
+  threadMenu,
+  threadMenuFacts,
+  threadStopFacts,
+  type ThreadMenuFacts,
+} from '../src/chat/threadMenu'
 import { byNoun, threadNoun } from '../src/chat/threadNoun'
 import { indonesian } from '../src/locales/id'
 import { NO_PROJECT, type Task } from '../src/types/workspace'
@@ -128,4 +134,37 @@ describe('the chat or thread noun', () => {
     expect(byNoun(threadNoun(chat), 'Delete chat', 'Delete thread')).toBe('Delete chat')
     expect(byNoun(threadNoun(task({})), 'Delete chat', 'Delete thread')).toBe('Delete thread')
   })
+})
+
+it('offers Stop for a running started thread and Stop all with its count', () => {
+  const facts = threadMenuFacts(task({}), { viewOnly: false, stoppable: true, startedRunning: 3 })
+  const stops = threadMenu(facts)
+    .flat()
+    .filter((item) => item.icon === 'stop')
+  expect(stops.map((item) => [item.action, item.label, item.values])).toEqual([
+    ['stop', 'Stop thread', undefined],
+    ['stop-started', 'Stop all started threads ({0})', { 0: 3 }],
+  ])
+  expect(stops.every((item) => item.label in indonesian)).toBe(true)
+})
+
+it('counts what Stop all stops: the whole tree with a turn to stop, and offers one thread its own Stop', () => {
+  const at = (id: string, parent: string | null, status: Task['status'], patch: Partial<Task> = {}) =>
+    ({
+      id,
+      status,
+      doneAt: null,
+      ...(parent ? { startedFrom: { taskId: parent, title: parent } } : {}),
+      ...patch,
+    }) as Task
+  const tasks = [
+    at('chat', null, 'idle'),
+    at('a', 'chat', 'running'),
+    at('b', 'chat', 'idle'),
+    at('b1', 'b', 'needs-input'),
+    at('c', 'chat', 'running', { doneAt: 1 }),
+  ]
+  expect(stoppableStarted('chat', tasks)).toBe(2)
+  expect(threadStopFacts(tasks[1]!, tasks)).toEqual({ stoppable: true, startedRunning: 0 })
+  expect(threadStopFacts(tasks[0]!, tasks)).toEqual({ stoppable: false, startedRunning: 2 })
 })

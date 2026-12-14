@@ -100,6 +100,13 @@ export const registerThreadCardHandlers: RegisterHandlers = (ctx) => {
       },
     },
     // Stop and Undo on the card of threads an agent started by itself.
+    'threads.stopChildren': {
+      args: z.tuple([id]),
+      run: (threadId: string) => {
+        ctx.workspace.getTask(threadId)
+        return ramuThreads().stopChildren(threadId)
+      },
+    },
     'threads.stopStarted': {
       args: z.tuple([z.array(id).min(1).max(8), z.boolean()]),
       run: (threadIds: string[], undo: boolean) => ramuThreads().stopStarted(threadIds, undo),

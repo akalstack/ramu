@@ -57,7 +57,7 @@ export interface GoalDriver {
 /** What GoalManager needs from the rest of the service. */
 export interface GoalManagerHost
   extends
-    Pick<MessageDispatcher, 'steering' | 'updateQueue' | 'workspaceBusy'>,
+    Pick<MessageDispatcher, 'resumeQueue' | 'steering' | 'updateQueue' | 'workspaceBusy'>,
     Pick<ProviderWaits, 'providerWait' | 'scheduleProvider'>,
     Pick<SessionRecorder, 'record'>,
     Pick<SessionRegistry, 'finalizing' | 'revisions' | 'transitioning'>,
@@ -636,7 +636,8 @@ export class GoalManager {
     if (!goal) throw new Error('This thread has no goal.')
     if (action === 'resume' && goal.status === 'completed')
       throw new Error('This goal is already complete. Start a new goal.')
-    if (action === 'resume') this.host.updateQueue(id, this.host.queued(id), false)
+    // Sent, not only unpaused: a goal takes no turn while messages wait, such as reports held since a Stop.
+    if (action === 'resume' && this.host.queued(id).length) this.host.resumeQueue(id)
     return this.saveGoal(id, {
       ...goal,
       status: action === 'pause' ? 'paused' : 'active',
