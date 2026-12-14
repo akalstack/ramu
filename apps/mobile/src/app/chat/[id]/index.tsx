@@ -2235,7 +2235,13 @@ function ChatView({
                   </View>
                 ) : null}
                 {/* Covers the transcript while it settles at its end, then fades away; the composer stays above it. */}
-                <OpeningCover visible={!revealed} color={c.window} top={0} bottom={composerHeight} />
+                <OpeningCover
+                  visible={!revealed}
+                  loading={loadState === 'loading'}
+                  color={c.window}
+                  top={0}
+                  bottom={composerHeight}
+                />
                 {/* Beside the thread list the header is part of the page, and a fade from the top would wash it out. */}
                 {ios || inPane ? null : <TopFade belowBar visible={scrolled} color={c.page} />}
                 {finding ? (
@@ -2792,14 +2798,17 @@ function ChatView({
   )
 }
 
-/** A plain surface with the thread's shape over a thread that is still settling, faded out once it is ready. */
+/** A plain surface with the Ramu loading mark while a cold thread loads, faded out in place once ready. */
 function OpeningCover({
   visible,
+  loading,
   color,
   top,
   bottom,
 }: {
   visible: boolean
+  /** True only while the thread has no cached items and its first read is still in flight. */
+  loading: boolean
   color: string
   /** Where the floating header ends and the composer begins, from the window's top and bottom edges. */
   top: number
@@ -2812,13 +2821,14 @@ function OpeningCover({
   const reduced = useReducedMotion()
   const opacity = useSharedValue(visible ? 1 : 0)
   const [mounted, setMounted] = useState(visible)
-  // Most threads land within a few frames; the shape appears only for one that takes longer, so opening never flashes it.
+  // Cached threads never show the mark; cold threads wait briefly so a fast load does not flash, then keep the mark
+  // until the cover fades out so it swaps into the transcript without a gap.
   const [slow, setSlow] = useState(false)
   useEffect(() => {
-    if (!visible) return
-    const timer = setTimeout(() => setSlow(true), 400)
+    if (!visible || !loading) return
+    const timer = setTimeout(() => setSlow(true), 150)
     return () => clearTimeout(timer)
-  }, [visible])
+  }, [visible, loading])
   const hide = () => {
     setMounted(false)
     setSlow(false)
