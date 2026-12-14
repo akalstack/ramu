@@ -268,6 +268,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       items.push({
         kind: 'note',
         id,
+        thread: e,
         ...(e.afterTurn
           ? noteTitle('Archives “{0}” when this turn ends.', { 0: e.title })
           : noteTitle('Archived “{0}”.', { 0: e.title })),
@@ -276,6 +277,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       items.push({
         kind: 'note',
         id,
+        thread: e,
         ...(e.afterTurn
           ? noteTitle('Marks “{0}” done when this turn ends.', { 0: e.title })
           : e.reason === 'delivered'
@@ -283,7 +285,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
             : noteTitle('Marked “{0}” done.', { 0: e.title })),
       })
     else if (e.kind === 'thread-room-started')
-      items.push({ kind: 'note', id, ...noteTitle('“{0}” started.', { 0: e.title }) })
+      items.push({ kind: 'note', id, thread: e, ...noteTitle('“{0}” started.', { 0: e.title }) })
     else if (e.kind === 'host-slept')
       items.push({
         kind: 'note',

@@ -547,6 +547,7 @@ const routed = (entry: Planned, settings: AgentSettings) => {
   const own = entry.settings ?? settings
   return {
     ...(entry.routing ? { routing: entry.routing } : {}),
+    provider: own.provider,
     ...(own.model ? { model: own.model } : {}),
     ...(own.effort ? { effort: own.effort } : {}),
   }
@@ -5571,7 +5572,7 @@ With continue (the default), a thread with no project moves into this project wh
         .prepare('SELECT target_session_id FROM thread_links WHERE target_task_id = ?')
         .get(task.id) as { target_session_id: string | null } | undefined
       if (existing?.target_session_id) {
-        started.push({ taskId: task.id, title, projectName: entry.projectName })
+        started.push({ taskId: task.id, title, projectName: entry.projectName, ...routed(entry, options.settings) })
         continue
       }
       this.db

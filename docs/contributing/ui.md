@@ -16,6 +16,7 @@ The UI is calm, dense and fast. At a glance a person sees what is running, what 
 - **Colour has a job.** Violet is for running and the primary action. Amber is only for what needs the person. A pull request's stage is one coloured word, coloured only while it needs someone.
 - **Lists over cards.** Cards are for live things (a running thread, an approval); static content is a plain list whose rows are parted by space, never by a hairline. A hairline sits only between the rows of a grouped card (settings), or between really different content.
 - **Where it runs is visible** on every live strip, thread header, approval and phone section.
+- **A card about a thread reads the same on both apps** (`packages/shared/src/chat/threadCard.ts`): the status glyph, the title, the state word in its status colour, and the thread's provider mark beside the model or provider name. A line about a thread with no status glyph (a message from it, Done, Archived) is led by its mark.
 - **Chips** are 28px capsules with caption text; a chip's filters, pickers and fields change only their fill on hover.
 - **Toasts:** at most two at once; newer ones wait.
 - **Icons:** emoji for things the person names, line icons for Ramu's own places and actions.

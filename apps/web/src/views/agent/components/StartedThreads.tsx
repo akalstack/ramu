@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { startedCounts, startedSplit, startedThreads } from '@ramu/shared/chat/startedThreads'
 import { collapseReports, earlierReportLines, reportsHeadline } from '@ramu/shared/chat/threadReports'
 import {
@@ -9,7 +9,6 @@ import {
 } from '@ramu/shared/chat/requestReport'
 import { Row } from '@/components/list-row'
 import { StatusGlyph } from '@/components/status-glyph'
-import type { StatusKind } from '@ramu/shared/tokens'
 import {
   CircleAlert,
   ExternalLink,
@@ -45,15 +44,16 @@ import {
   type ReportLive,
   type ReportTone,
 } from '@ramu/shared/chat/threadReport'
-import { lifecycleChip, pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
-import { holdWaitText, statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
-import type { TranslationValues } from '@ramu/shared/i18n'
-import { helperModelLabel } from '@ramu/shared/chat/helperPresentation'
+import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
+import { holdWaitText } from '@ramu/shared/chat/threadStatus'
+import { leadProvider, startedState, threadModelWords } from '@ramu/shared/chat/threadCard'
+import { providerName } from '@ramu/shared/providers/providers'
+import { ProviderIcon } from '../../../models/ProviderIcon'
 import type {
+  AgentProvider,
   MessageOrigin,
   ReportRequest,
   StartedThread,
-  Task,
   ThreadReportOrigin,
   ThreadReportOutcome,
 } from '@ramu/shared/types'
@@ -245,7 +245,7 @@ export function ThreadsStartedCard({ threads, request }: { threads: StartedThrea
       <ul className="m-0 flex list-none flex-col px-1.5 pt-0 pb-1">
         {threads.map((thread, index) => {
           const task = thread.taskId && !thread.host ? ws.tasks.find((each) => each.id === thread.taskId) : undefined
-          const status = task ? startedState(task) : null
+          const state = startedState(thread, task, task?.goalState)
           const waitHold =
             task?.hold && (task.hold.kind === 'room' || task.hold.kind === 'command')
               ? holdWaitText(task.hold, t)
@@ -269,39 +269,38 @@ export function ThreadsStartedCard({ threads, request }: { threads: StartedThrea
                 .join(' · ')
             : ''
           const name = task?.title || thread.title
-          const where = [
+          const provider = leadProvider(task, thread.provider)
+          const model = threadModelWords({ name, model: thread.model, effort: thread.effort, provider }, t)
+          // One line: where it runs and on what, then what is left to say; the state word stands at the end.
+          const details: ReactNode[] = [
             thread.projectName,
             thread.host ? t('on {0}', { '0': thread.host }) : '',
-            helperModelLabel({ name, model: thread.model, effort: thread.effort }, t),
-          ]
-            .filter(Boolean)
-            .join(' · ')
-          // One line: what it is doing (or what went wrong), then where it runs and on what; why that model is on hover.
+            model && provider ? <ProviderMark key="model" provider={provider} words={model} /> : model,
+            waitHold?.line ?? '',
+            thread.pending ? t('Waiting for {0}', { '0': thread.host ?? '' }) : '',
+            task && !parentThreadId(task) ? t("Doesn't report back") : '',
+          ].filter(Boolean)
           const reason = thread.error ? (
             <span className="text-bad">{thread.error}</span>
           ) : (
-            [
-              waitHold ? waitHold.line : status ? t(status.label, status.values) : '',
-              thread.pending ? t('Waiting for {0}', { '0': thread.host ?? '' }) : '',
-              task && !parentThreadId(task) ? t("Doesn't report back") : '',
-            ]
-              .filter(Boolean)
-              .join(' · ')
+            details.map((detail, at) => (
+              <Fragment key={at}>
+                {at ? ' · ' : ''}
+                {detail}
+              </Fragment>
+            ))
           )
           const reporting = !!task && !viewOnly && !!parentThreadId(task)
           return (
             <li key={thread.taskId || index} className="group/started flex min-w-0 items-center">
               <Row
                 className="min-w-0 flex-1"
-                lead={
-                  <StatusGlyph
-                    status={thread.error ? 'failed' : (status?.glyph ?? (thread.pending ? 'idle' : 'running'))}
-                    label={null}
-                  />
-                }
+                lead={<StatusGlyph status={state.glyph} label={null} />}
                 title={name}
-                reason={reason || undefined}
-                meta={where || undefined}
+                reason={reason}
+                meta={
+                  state.label ? <span className={TONE[state.tone]}>{t(state.label, state.values)}</span> : undefined
+                }
                 tooltip={[waitHold?.line ?? '', routing, thread.error ?? ''].filter(Boolean).join('\n')}
                 {...(task ? { onClick: () => ws.openTask(task.id) } : {})}
               />
@@ -440,21 +439,14 @@ export function StartedThreadsActions({
   )
 }
 
-/**
- * How a started thread is doing now, so the starting thread shows progress without opening each one: the same state
- * its sidebar row reads (`threadStatus`), so a thread waiting on another reads as waiting here too, never as working or
- * finished.
- */
-function startedState(task: Task): { label: string; values?: TranslationValues; glyph: StatusKind } | null {
-  if (task.status === 'archived') return { label: 'Archived', glyph: 'idle' }
-  const status = threadStatus(task, false, task.goalState)
-  if (status) return { label: status.short, values: status.values, glyph: statusKind(status) }
-  const lifecycle = threadLifecycle(task, task.goalState, task.lifecycle)
-  if (lifecycle.state === 'delivered' || lifecycle.state === 'verified' || lifecycle.outcome === 'finished') {
-    const chip = lifecycleChip(lifecycle)
-    return { label: chip.label, values: chip.values, glyph: 'done' }
-  }
-  return null
+/** A thread's provider mark beside the words that name its model or provider. */
+function ProviderMark({ provider, words }: { provider: AgentProvider; words: string }) {
+  return (
+    <span title={providerName(provider)}>
+      <ProviderIcon provider={provider} size={12} className="mr-1 inline-block align-[-2px]" />
+      {words}
+    </span>
+  )
 }
 
 const REPORT_TITLES: Record<ThreadReportOutcome, string> = {
@@ -630,7 +622,21 @@ function ThreadReportRow({
   )
   const ask = reportAsk(report, live)
   const createRepo = task && !viewOnly && live ? pullRequestRepo(live.lifecycle) : null
-  const meta = [report.branch, report.host ? t('on {0}', { '0': report.host }) : ''].filter(Boolean).join(' · ')
+  const provider = leadProvider(task)
+  const host = report.host ? t('on {0}', { '0': report.host }) : ''
+  const meta =
+    provider || report.branch || host ? (
+      <>
+        {provider && <ProviderMark provider={provider} words={providerName(provider)} />}
+        {report.branch && (
+          <>
+            {provider ? ' · ' : ''}
+            <span className="font-mono">{report.branch}</span>
+          </>
+        )}
+        {host && (provider || report.branch ? ` · ${host}` : host)}
+      </>
+    ) : undefined
   return (
     <TranscriptCard
       label={title}
@@ -641,7 +647,7 @@ function ThreadReportRow({
       <CardHeader
         icon={<StatusGlyph status={REPORT_GLYPHS[stateKey]} label={null} />}
         title={<ThreadLink taskId={report.taskId} host={report.host} title={report.title} />}
-        meta={meta ? <span className="font-mono">{meta}</span> : undefined}
+        meta={meta}
         trailing={
           <span className={`flex-none text-caption ${TONE[state.tone]}`} data-report-state="">
             {t(reportStateLabel(report, stateKey))}
@@ -783,14 +789,28 @@ function SenderLink({ label, sender, personId }: { label: string; sender: string
  * Show more when long. The person's own messages keep the message bubble.
  */
 function MessageFrom({ from, at }: { from: Exclude<MessageOrigin, { kind: 'ramu' | 'thread-report' }>; at?: number }) {
+  const ws = useWorkspace()
   const thread = from.kind === 'thread-message' ? from : null
+  const provider = leadProvider(
+    thread?.taskId && !thread.host ? ws.tasks.find((task) => task.id === thread.taskId) : undefined,
+  )
   const sender = messageSender(from)
   const label = senderLabel(sender as Exclude<typeof sender, { kind: 'person' }>, t)
   const detail = from.detail ?? ''
   return (
     <IncomingMessage
       label={label}
-      icon={from.kind === 'channel-message' ? <MessageCircle /> : <MessageSquareShare />}
+      icon={
+        from.kind === 'channel-message' ? (
+          <MessageCircle />
+        ) : provider ? (
+          <span title={providerName(provider)}>
+            <ProviderIcon provider={provider} size={14} />
+          </span>
+        ) : (
+          <MessageSquareShare />
+        )
+      }
       sender={
         thread && !thread.ramuChat ? (
           <span className="flex min-w-0 items-center gap-1">

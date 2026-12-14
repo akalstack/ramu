@@ -352,7 +352,7 @@ export function EventRow({
     case 'content':
       return <AgentContentView content={e.content} taskId={taskId} />
     case 'plan':
-      return <PlanCard entries={e.entries} />
+      return <PlanCard id={e.messageId} entries={e.entries} />
     case 'elicitation':
       return (
         <ElicitationCard
