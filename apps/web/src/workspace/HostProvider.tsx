@@ -23,6 +23,11 @@ export function HostProvider({ hostId, children }: { hostId?: string; children: 
   return <Context.Provider value={hostId ?? ownHostId()}>{children}</Context.Provider>
 }
 
+/** The host of the nearest `HostProvider`, without reading the host list. */
+export function useHostId(): string {
+  return useContext(Context) ?? ownHostId()
+}
+
 /** The host of the nearest `HostProvider`: each host's workspace store provides its own (see workspace.tsx). */
 export function useHost(): HostApi {
   const id = useContext(Context) ?? ownHostId()

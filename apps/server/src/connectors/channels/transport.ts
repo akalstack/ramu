@@ -67,6 +67,13 @@ export interface OutgoingOptions {
   notify?: 'once' | 'never'
 }
 
+/** A picture from a reply, sent as an attachment. */
+export interface ChannelImage {
+  name: string
+  mime: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp'
+  data: Buffer
+}
+
 export const isSilent = (notify: OutgoingOptions['notify'], lastPart: boolean): boolean =>
   notify === 'never' || (notify === 'once' && !lastPart)
 
@@ -81,6 +88,12 @@ export interface ChannelTransport {
   listen(on: (event: IncomingEvent) => void, signal: AbortSignal): Promise<void>
   /** Resolves to the id of the message's last part, where the app gives one. */
   send(conversationId: string, text: string, options?: OutgoingOptions): Promise<string | void>
+  /** Sends a picture to the conversation, for apps that take attachments from a bot. */
+  sendImage?(
+    conversationId: string,
+    image: ChannelImage,
+    options?: Pick<OutgoingOptions, 'thread' | 'notify'> & { caption?: string },
+  ): Promise<void>
   /** Reads one message by its id, for apps that let a bot read history (Slack). */
   readMessage?(conversationId: string, messageId: string): Promise<{ sender: string; text: string } | null>
   /** Rewrites a message Ramu sent, for apps that allow it (WhatsApp only for 15 minutes after sending). */

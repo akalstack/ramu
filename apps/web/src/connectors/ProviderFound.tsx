@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Globe, SquareTerminal, WandSparkles } from '@/icons'
-import { DEFAULT_APP_PREFERENCES, type AgentProvider } from '@ramu/shared/types'
-import { mcpLogins } from '@ramu/shared/toolSync'
+import type { AgentProvider } from '@ramu/shared/types'
 import {
   setupFromText,
   setupReachText,
@@ -24,7 +23,7 @@ import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { ramu } from '../ipc'
 import { ProviderIcon } from '../models/ProviderIcon'
-import { useOptionalAppSettings } from '../settings/AppSettings'
+import { useHostLogins } from './hostLogins'
 import { SettingsCard, SettingsCardList, SettingsSectionHead, usePaged } from '../settings/cards'
 import { useViewOnly } from '../composer/useViewOnly'
 import { useComputers } from '../workspace/computers'
@@ -293,7 +292,7 @@ function Skills({
 export function ProviderFound({ kind }: { kind: 'mcp' | 'skills' }) {
   useLanguage()
   const { id: host, invoke } = useHost()
-  const app = useOptionalAppSettings()
+  const loginsFor = useHostLogins()
   const viewOnly = useViewOnly()
   const hostName = useComputers()?.computers.find((computer) => computer.id === host)?.name ?? t('This host')
   const projects = useQuery({ queryKey: ['mcp-projects', host], queryFn: () => invoke('projects.list') })
@@ -555,7 +554,7 @@ export function ProviderFound({ kind }: { kind: 'mcp' | 'skills' }) {
           onImport={(providers) =>
             void share(importing.key, async () => {
               const created = await invoke('mcpConnectors.import', importing.key, projectId, providers)
-              const logins = mcpLogins(app?.preferences ?? DEFAULT_APP_PREFERENCES, created)
+              const logins = await loginsFor(created)
               if (logins.length) await invoke('mcpConnectors.turnOn', created.id, logins).catch(() => {})
               setImporting(null)
             })

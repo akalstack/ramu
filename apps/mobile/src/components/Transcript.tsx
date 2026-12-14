@@ -19,7 +19,7 @@ import {
   shortReport,
   type ReportLive,
 } from '@ramu/shared/chat/threadReport'
-import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
+import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { parseToolPicture } from '@ramu/shared/chat/toolPictures'
 import { copyText, openLink } from '../runtime/feedback'
 import { hasScheme, transcript } from '../runtime/transcript'
@@ -38,7 +38,8 @@ import { ContinuedCard } from './ContinueOnHost'
 import { CheckoutClashCard } from './CheckoutClashCard'
 import { toolActivity } from '@ramu/shared/chat/toolActivity'
 import { toolRowWords } from '@ramu/shared/chat/toolSummary'
-import { ATTACHMENT_SIZE, attachmentPreview, attachmentTile } from '../runtime/attachmentPreviews'
+import { ATTACHMENT_SIZE, attachmentTile } from '../runtime/attachmentPreviews'
+import { useAttachmentThumbnail } from './useAttachmentThumbnail'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { GOAL_NOTE_LABELS } from '@ramu/shared/chat/goalHistory'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
@@ -148,6 +149,7 @@ import { TEXT_SCALE, control, font, radius, space, useTheme } from '../theme'
 import { phoneProse } from '../runtime/prose'
 import { useSay } from '../i18n'
 import { ReviewChanges } from './ReviewChanges'
+import { CreatePullRequest } from './CreatePullRequest'
 import { helperModelLabel } from '@ramu/shared/chat/helperPresentation'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
 import { reportsHeadline } from '@ramu/shared/chat/threadReports'
@@ -611,33 +613,9 @@ function ImageBlock({ uri: source, alt, size }: { uri: string; alt?: string; siz
 /** A file you attached: images show as thumbnails (fetched from the computer), other files as a chip. */
 function AttachmentTile({ file, computerId }: { file: Attachment; computerId: string }) {
   const { c } = useTheme()
-  const store = useStore()
   const say = useSay()
   const [reading, setReading] = useState(false)
-  const image = file.mimeType.startsWith('image/')
-  // A picture this phone just sent shows from its own copy, without waiting for the host's thumbnail.
-  const [uri, setUri] = useState<string | null>(() => attachmentPreview(file.id))
-  // The host has no thumbnail to give: only then does a picture show as a file chip.
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    if (!image || uri || !store.isOnline(computerId)) return
-    let alive = true
-    setFailed(false)
-    void store.invoke(computerId, 'attachments.preview', file.id).then(
-      (value) => {
-        if (!alive) return
-        setUri(value)
-        setFailed(!value)
-      },
-      () => {
-        if (alive) setFailed(true)
-      },
-    )
-    return () => {
-      alive = false
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [file.id, image, computerId] by design; the values it reads beyond these are current as of that run
-  }, [file.id, image, computerId])
+  const { image, uri, failed } = useAttachmentThumbnail(file, computerId)
   const tile = attachmentTile(image, uri, failed)
   if (tile === 'picture') return <ImageBlock uri={uri!} alt={file.name} size={ATTACHMENT_SIZE} />
   // The frame the thumbnail will fill, so the conversation does not move when it arrives from the host.
@@ -1653,6 +1631,9 @@ function ThreadReportCard({
   const longMessage = message.length > LONG_REPORT_WORDS || message.split('\n').length > 3
   const expandable = folded || longMessage
   const ask = reportAsk(report, live)
+  const [creating, setCreating] = useState(false)
+  const writable = store.computers.find((computer) => computer.id === chat.computerId)?.access !== 'viewer'
+  const createRepo = writable && lifecycle ? pullRequestRepo(lifecycle) : null
   const title = say(
     report.unconfirmed
       ? 'Can’t confirm {0} is still running'
@@ -1746,9 +1727,23 @@ function ThreadReportCard({
       ) : null}
       <CardActions more={expandable ? { open, onToggle: () => setOpen((value) => !value) } : undefined}>
         {ask && go ? <CardAction label={say(REPORT_ASK_LABELS[ask])} onPress={go} tone="need" /> : null}
+        {createRepo ? <CardAction label={say('Create pull request')} onPress={() => setCreating(true)} /> : null}
         {thread ? <ReviewChanges thread={thread} /> : null}
         {go && !ask ? <CardAction label={say('Open thread')} onPress={go} /> : null}
       </CardActions>
+      {createRepo && thread ? (
+        <CreatePullRequest
+          computerId={thread.computerId}
+          taskId={thread.taskId}
+          repoId={createRepo}
+          open={creating}
+          onClose={() => setCreating(false)}
+          onCreated={() => {
+            setCreating(false)
+            void store.refresh(thread.computerId, new Set([thread.taskId]))
+          }}
+        />
+      ) : null}
     </TranscriptCard>
   )
 }

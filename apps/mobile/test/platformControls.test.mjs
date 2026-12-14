@@ -2215,6 +2215,7 @@ test('the approval sheet shows the full card of an approval the thread screen le
     '../runtime/store': {
       useStore: () => ({ language: 'en', isOnline: () => true, computers: [{ id: 'a', name: 'Laptop' }] }),
     },
+    './InputRequests': { useRequestLoad: () => ({}), RequestLoading: 'RequestLoading' },
     '../runtime/approvals': { pendingApproval, approvalCommand },
     './Transcript': {
       ApprovalsAboveComposer: { Provider: 'ApprovalsAboveComposer' },
@@ -2242,14 +2243,21 @@ test('the approval sheet shows the full card of an approval the thread screen le
 test('Needs you request cards retain their host and request identity and become read-only offline', async () => {
   const { pendingRequest } = await import('../src/runtime/threadActivity.ts')
   let online = true
-  const refreshed = []
+  const read = []
   const { InputRequests } = load('components/InputRequests.tsx', 'ios', {
-    react: { useState: () => [true, () => {}], useRef: (current) => ({ current }), useEffect: (run) => run() },
+    react: {
+      useState: (initial) => [initial, () => {}],
+      useRef: (current) => ({ current }),
+      useEffect: (run) => run(),
+    },
     '../runtime/store': {
       useStore: () => ({
         language: 'en',
         isOnline: () => online,
-        refresh: async (host, depth) => refreshed.push([host, [...depth]]),
+        loadRequests: (chatId) => {
+          read.push(chatId)
+          return new Promise(() => {})
+        },
       }),
     },
     '../runtime/threadActivity': { pendingRequest },
@@ -2267,11 +2275,12 @@ test('Needs you request cards retain their host and request identity and become 
   const card = find(waiting, 'TranscriptItemView')
   assert.equal(card.props.item.id, 'approval')
   assert.equal(card.props.chat.computerId, 'remote')
-  // A question the phone has not read yet: this thread alone is read in full, so the form comes up here.
-  assert.deepEqual(refreshed, [])
-  online = true
-  InputRequests({ chat: { ...chat, taskId: 'task-c', items: [] } })
-  assert.deepEqual(refreshed, [['remote', ['task-c']]])
+  assert.deepEqual(read, [])
+  // A question the phone has not read, alone or beside one it has: this thread is read, so its form comes up here.
+  const inputSummary = { count: 2, requests: [{ requestId: 'approval' }, { requestId: 'older' }] }
+  InputRequests({ chat: { ...chat, inputSummary } })
+  InputRequests({ chat: { ...chat, items: [] } })
+  assert.deepEqual(read, ['remote:c', 'remote:c'])
   online = false
   assert.equal(find(InputRequests({ chat }), 'TranscriptItemView'), undefined)
 })
@@ -12654,7 +12663,7 @@ test('Work → Threads uses native toolbar buttons, with New thread alone in the
   assert.ok(JSON.stringify(footer(render())).includes('No threads yet'))
   const header = nodes(tree).find((node) => node.type === screen.Header)
   assert.equal(header.props.scrollEdge, true)
-  assert.equal(header.props.title, 'Threads')
+  assert.equal(header.props.title, 'Work')
   assert.equal(header.props.left, undefined)
   const native = screen.Header(header.props)
   const buttons = nodes(native).filter((node) => node.type === 'ToolbarButton')

@@ -6,18 +6,24 @@ import { expect, it, vi } from 'vitest'
 import type { McpConnectorManagement } from '@ramu/shared/mcp'
 import { McpSettings } from '../src/settings/McpSettings'
 
+vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local', invoke: vi.fn() }) }))
 vi.mock('../src/i18n', () => ({ useLanguage: () => {}, t: (text: string) => text }))
 vi.mock('../src/settings/SettingsScope', async () => {
   const { createContext } = await import('react')
   return {
     SettingsScopeContext: createContext(null),
     useSettingsInvoke: () => vi.fn(),
-    useSettingsEvents: () => () => () => {},
   }
 })
-vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => ({ composing: 'project' }) }))
+vi.mock('../src/workspace/workspace', () => ({
+  useWorkspace: () => ({ composing: 'project' }),
+  useHostRuntime: () => ({ on: () => () => {} }),
+}))
 vi.mock('../src/models/ModelSets', () => ({ useModelSets: () => ({ preferences: { sets: [], defaultStepId: '' } }) }))
-vi.mock('../src/settings/AppSettings', () => ({ useAppSettings: () => ({ preferences: { providerBinaries: {} } }) }))
+vi.mock('../src/settings/AppSettings', () => ({
+  useAppSettings: () => ({ preferences: { providerBinaries: {} } }),
+  useOptionalAppSettings: () => ({ preferences: { providerBinaries: {} } }),
+}))
 vi.mock('../src/ipc', () => ({ ramu: { invoke: vi.fn() } }))
 vi.mock('../src/Menu', () => ({ Dialog: () => null, Dropdown: () => null }))
 // Identities are their own concern, read from the host's identity store; these settings render without them.
@@ -62,8 +68,8 @@ const snapshot: McpConnectorManagement = {
 }
 function render(canAdminister: boolean, state = snapshot, viewer = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  client.setQueryData(['mcp-settings', ''], { ...state, canAdminister })
-  client.setQueryData(['mcp-projects', ''], [{ id: 'project', name: 'Selected project' }])
+  client.setQueryData(['mcp-settings', 'local'], { ...state, canAdminister })
+  client.setQueryData(['mcp-projects', 'local'], [{ id: 'project', name: 'Selected project' }])
   try {
     return renderToStaticMarkup(
       createElement(

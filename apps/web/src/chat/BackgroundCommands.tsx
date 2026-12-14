@@ -3,7 +3,6 @@ import { StatusGlyph } from '@/components/status-glyph'
 import { useEffect, useRef, useState } from 'react'
 import type { BackgroundTerminalInfo } from '@ramu/shared/api'
 import {
-  commandAwaited,
   commandState,
   commandStatus,
   type BackgroundCommand,
@@ -120,8 +119,7 @@ export function BackgroundCommandsSection({
   return (
     <ComposerTraySection
       aria-label={t('Background commands')}
-      title={t('Background commands')}
-      chip={t('Commands')}
+      title={t('Commands')}
       count={commands.length}
       icon={<SquareTerminal />}
     >
@@ -135,7 +133,7 @@ export function BackgroundCommandsSection({
               lead={<StatusGlyph status={commandStatus(command, stale)} size={12} label={null} />}
               title={command.name}
               detail={
-                <span className={commandAwaited(command) ? 'text-foreground' : undefined}>
+                <span className={commandStatus(command, stale) === 'running' ? 'text-(--run)' : undefined}>
                   {commandStateText(command)}
                 </span>
               }

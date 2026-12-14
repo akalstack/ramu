@@ -406,10 +406,12 @@ export function BackgroundTerminals({
                 <View key={`${entry.kind}:${entry.id}`}>
                   {index ? <Divider {...ACTIVITY_ITEM_DIVIDER} /> : null}
                   <ActivityItem
-                    lead={<StatusGlyph status={commandStatus(entry, !online)} size={12} label={null} />}
+                    lead={<StatusGlyph status={commandStatus(entry, !online)} size={12} still label={null} />}
                     title={entry.name}
                     detail={stateOf(entry)}
-                    detailTone={commandAwaited(entry) ? 'need' : 'text2'}
+                    detailTone={
+                      commandAwaited(entry) ? 'need' : commandStatus(entry, !online) === 'running' ? 'accent' : 'text2'
+                    }
                     accessibilityLabel={`${entry.name} · ${stateOf(entry)}`}
                     onPress={() => openCommand(entry)}
                     actions={

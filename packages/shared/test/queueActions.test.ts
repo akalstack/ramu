@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { queuedText, withQueueActions } from '../src/chat/queueActions'
+import { glimpsedFile, oneLine, queuedText, withQueueActions } from '../src/chat/queueActions'
 import { sideChat, withPendingQuestion } from '../src/chat/sideChat'
 import type { Aside, QueuedMessage } from '../src/types'
 
@@ -52,4 +52,13 @@ it('names a waiting update as its card will, without the wording the agent reads
     text({ from: { kind: 'channel-message', channel: 'Telegram', sender: 'Budi', detail: 'fix the login' } }),
   ).toBe('Budi: fix the login')
   expect(text({})).toBe('For the agent')
+})
+
+it('puts a waiting message on one line and shows a picture before other files', () => {
+  expect(oneLine('  First line\n\n\tsecond   line \n')).toBe('First line second line')
+  const text = { mimeType: 'text/plain' },
+    picture = { mimeType: 'image/png' }
+  expect(glimpsedFile([text, picture])).toBe(picture)
+  expect(glimpsedFile([text])).toBe(text)
+  expect(glimpsedFile([])).toBeUndefined()
 })

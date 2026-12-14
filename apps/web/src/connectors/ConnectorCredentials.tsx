@@ -8,6 +8,8 @@ import { t } from '../i18n'
 import { invoke as onThisComputer } from '../ipc'
 import { errorText } from '../lib/errors'
 import { useSettingsInvoke } from '../settings/SettingsScope'
+import { useHost } from '../workspace/HostProvider'
+import { finishSignInFrom, PasteSignInAddress } from './PasteSignInAddress'
 import { IdentityDropdown, IdentityName, useAccountIdentities } from '../settings/AccountIdentity'
 
 const open = (url: string) => void onThisComputer('app.openExternal', url)
@@ -42,6 +44,7 @@ export function AccountSignIn({
   onChanged: () => void
 }) {
   const invoke = useSettingsInvoke()
+  const { isLocal } = useHost()
   const [busy, setBusy] = useState(false)
   const [waiting, setWaiting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -89,6 +92,9 @@ export function AccountSignIn({
           </Button>
         )}
       </div>
+      {!isLocal && waiting && !account.signedIn && (
+        <PasteSignInAddress onSubmit={(address) => void act(() => finishSignInFrom(invoke, connectionId, address))} />
+      )}
       {error && <Problem>{error}</Problem>}
     </div>
   )
@@ -111,6 +117,7 @@ export function ConnectorCredential({
   onSignInStarted: () => void
 }) {
   const invoke = useSettingsInvoke()
+  const { isLocal } = useHost()
   // With two or more identities, a value can be kept for one of them, splitting the slot.
   const { identities, identity } = useAccountIdentities()
   const declared = connector.slots.find((entry) => entry.id === slot.id)
@@ -232,12 +239,21 @@ export function ConnectorCredential({
           ).then(() => setForIdentity(''))
       }}
     >
+      {declared.kind === 'sign-in' && !isLocal && (
+        <p role="note" className="m-0 text-caption text-muted-foreground">
+          {t(
+            'This sign-in can only return to the computer it is saved on. Open Customize on that computer to sign in.',
+          )}
+        </p>
+      )}
       <p className="m-0 text-caption text-muted-foreground">
         {declared.kind === 'sign-in'
           ? declared.clientSecret
             ? t('Sign in with your own client: paste its client id and secret, then finish in the browser.')
             : t('Sign in with your own client: paste its client id, then finish in the browser.')
-          : t('Paste {label}. It stays in this computer’s credential store.', { label: declared.label })}
+          : isLocal
+            ? t('Paste {label}. It stays in this computer’s credential store.', { label: declared.label })
+            : t('Paste {label}. It stays in that computer’s credential store.', { label: declared.label })}
         {declared.scope ? ` ${t('Scope: {scope}', { scope: declared.scope })}` : ''}
         {declared.page && (
           <>
@@ -311,7 +327,12 @@ export function ConnectorCredential({
           <Button
             size="sm"
             type="submit"
-            disabled={busy || !token.trim() || (!!declared.clientSecret && !clientSecret.trim())}
+            disabled={
+              busy ||
+              (declared.kind === 'sign-in' && !isLocal) ||
+              !token.trim() ||
+              (!!declared.clientSecret && !clientSecret.trim())
+            }
           >
             {declared.kind === 'sign-in' ? t('Sign in') : busy ? t('Checking…') : t('Save')}
           </Button>

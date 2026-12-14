@@ -119,18 +119,20 @@ describe('isHostInvokeAllowed', () => {
     for (const method of ['issues.list', 'issues.brief', 'issues.attach'])
       expect(isHostInvokeAllowed(method)).toBe(true)
   })
-  it('allows MCP connector status while keeping administration on its execution host', () => {
-    expect(isHostInvokeAllowed('mcpConnectors.status')).toBe(true)
+  it('allows managing MCP connectors and plugins on their host, which checks permission itself', () => {
     for (const method of [
+      'mcpConnectors.status',
       'mcpConnectors.save',
-      'mcpConnectors.check',
-      'mcpConnectors.account',
-      'mcpConnectors.approve',
-      'mcpConnectors.disconnect',
+      'mcpConnectors.turnOn',
       'mcpConnectors.remove',
-      'mcpConnectors.checkCredentialStore',
+      'plugins.review',
+      'plugins.confirm',
+      'plugins.uninstall',
+      'plugins.turnOn',
     ])
-      expect(isHostInvokeAllowed(method)).toBe(false)
+      expect(isHostInvokeAllowed(method), method).toBe(true)
+    // Linking a plugin folder by its path is for the host's own CLI.
+    expect(isHostInvokeAllowed('plugins.dev')).toBe(false)
   })
   it('allows server-only domains and blocks native ones', () => {
     for (const method of [

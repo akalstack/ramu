@@ -1,9 +1,17 @@
 import { useState } from 'react'
-import { followUpSheet, followUpThreadState, type FollowUpThread, type OpenFollowUp } from '@ramu/shared/chat/followUps'
+import {
+  FOLLOW_UP_STATE_WORDS,
+  followUpSheet,
+  followUpThreadState,
+  type FollowUpThread,
+  type OpenFollowUp,
+} from '@ramu/shared/chat/followUps'
 import type { ChatFollowUp, FiredFollowUp } from '@ramu/shared/types'
-import { Check, Circle, CircleCheck, Clock, Hourglass, Loader2, X } from '@/icons'
+import { Check, Circle, CircleCheck, Clock, Hourglass, X } from '@/icons'
+import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { ExpandRow } from '@/components/expand-row'
+import { StatusGlyph } from '@/components/status-glyph'
 import { notifyError } from '../chat/Notifications'
 import { ComposerTraySection, TRAY_LIST_CLASS, TrayRow } from '../composer/ComposerTraySection'
 import { t, useLanguage } from '../i18n'
@@ -14,9 +22,8 @@ import { Dialog as ConfirmDialog } from '../Menu'
 
 /**
  * What a thread that started threads does once they report: each follow-up still waiting, in the order it will fire, by
- * its short label, with a chip per thread it waits on (a spinner while it works, a clock while it waits its turn, a check
- * once it reported) and a quiet cancel that asks first; the ones that fired lately sit in a collapsed Done group at the
- * bottom. A quiet chip in the tray, counting the ones still waiting.
+ * its short label (a press shows the whole note), with a chip per thread it waits on and where that thread stands, and a
+ * quiet cancel that asks first; the ones that fired lately sit in a collapsed Done group at the bottom.
  */
 export function FollowUpsSection({
   followUps,
@@ -36,7 +43,7 @@ export function FollowUpsSection({
     <ComposerTraySection aria-label={title} title={title} count={followUps.length} icon={<Hourglass />}>
       <div className="flex max-h-60 flex-col gap-1 overflow-x-hidden overflow-y-auto overscroll-contain">
         {sheet.open.length > 0 && (
-          <ol className="m-0 flex list-none flex-col gap-1 p-0">
+          <ol className="m-0 flex list-none flex-col p-0">
             {sheet.open.map((followUp) => (
               <OpenItem key={followUp.id} followUp={followUp} readOnly={readOnly} />
             ))}
@@ -69,6 +76,7 @@ function OpenItem({ followUp, readOnly }: { followUp: OpenFollowUp; readOnly: bo
   const { invoke } = useHost()
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const [showNote, setShowNote] = useState(false)
   const cancel = () => {
     setConfirming(false)
     setBusy(true)
@@ -77,36 +85,46 @@ function OpenItem({ followUp, readOnly }: { followUp: OpenFollowUp; readOnly: bo
       .finally(() => setBusy(false))
   }
   return (
-    <li className="flex flex-col gap-1 pb-1">
-      <ol className="m-0 list-none p-0">
-        <TrayRow
-          lead={<Circle size={14} />}
-          title={followUp.label}
-          tooltip={followUp.note}
-          actions={
-            !readOnly && (
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                className="text-muted-foreground"
-                disabled={busy}
-                aria-label={t('Cancel follow-up')}
-                title={t('Cancel follow-up')}
-                onClick={() => setConfirming(true)}
-              >
-                <X size={12} />
-              </Button>
-            )
-          }
-        />
-      </ol>
-      <ul aria-label={t('Waits on')} className="m-0 flex list-none flex-wrap gap-1 p-0 pl-8">
-        {followUp.threads.map((thread) => (
-          <li key={thread.id} className="min-w-0">
-            <ThreadChip thread={thread} />
-          </li>
-        ))}
-      </ul>
+    <li className="flex min-w-0 items-start gap-2 rounded-(--radius-s) py-0.5 pr-1.5 pl-2">
+      <Circle aria-hidden size={14} className="mt-[5px] flex-none text-muted-foreground" />
+      <div className="min-w-0 flex-1">
+        {/* The threads follow the label on its line and wrap under it when they need the width. */}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+          <Button
+            variant="ghost"
+            size="xs"
+            className="-ml-1.5 h-auto min-h-6 max-w-full justify-start px-1.5 text-left font-medium whitespace-normal"
+            aria-expanded={showNote}
+            title={showNote ? t('Hide note') : t('Show note')}
+            onClick={() => setShowNote((shown) => !shown)}
+          >
+            {followUp.label}
+          </Button>
+          <ul aria-label={t('Waits on')} className="m-0 flex max-w-full min-w-0 list-none flex-wrap gap-1 p-0">
+            {followUp.threads.map((thread) => (
+              <li key={thread.id} className="max-w-full min-w-0">
+                <ThreadChip thread={thread} />
+              </li>
+            ))}
+          </ul>
+        </div>
+        {showNote && (
+          <p className="m-0 py-1 text-caption break-words whitespace-pre-wrap text-muted-foreground">{followUp.note}</p>
+        )}
+      </div>
+      {!readOnly && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="flex-none text-muted-foreground"
+          disabled={busy}
+          aria-label={t('Cancel follow-up')}
+          title={t('Cancel follow-up')}
+          onClick={() => setConfirming(true)}
+        >
+          <X size={12} />
+        </Button>
+      )}
       {confirming && (
         <ConfirmDialog
           title={t('Cancel “{0}”?', { 0: followUp.label })}
@@ -124,18 +142,18 @@ function OpenItem({ followUp, readOnly }: { followUp: OpenFollowUp; readOnly: bo
   )
 }
 
-/** One thread a follow-up waits on, as a capsule that opens it: a spinner at work, a clock waiting its turn, a check reported. */
+/** One thread a follow-up waits on, as a capsule that opens it: its name, then a glyph and word for where it stands. */
 function ThreadChip({ thread }: { thread: FollowUpThread }) {
   const ws = useWorkspace()
   const task = ws.tasks.find((entry) => entry.id === thread.id)
   const name = task?.title || t('a thread')
   const state = followUpThreadState(thread, task)
-  const words = t(state === 'reported' ? 'Reported' : state === 'working' ? 'Working' : 'Waiting')
+  const words = t(FOLLOW_UP_STATE_WORDS[state])
   return (
     <Button
       variant="secondary"
       size="xs"
-      className="max-w-56"
+      className="max-w-full"
       aria-label={`${name}: ${words}`}
       title={`${name} · ${words}`}
       onClick={() => ws.openTask(thread.id)}
@@ -143,14 +161,14 @@ function ThreadChip({ thread }: { thread: FollowUpThread }) {
       {state === 'reported' ? (
         <Check aria-hidden className="size-3 flex-none text-(--good)" />
       ) : state === 'working' ? (
-        <Loader2
-          aria-hidden
-          className="size-3 flex-none animate-spin text-muted-foreground motion-reduce:animate-none"
-        />
+        <StatusGlyph status="running" size={12} label={null} />
       ) : (
         <Clock aria-hidden className="size-3 flex-none text-muted-foreground" />
       )}
       <span className="truncate">{name}</span>
+      <span className={cn('flex-none font-normal', state === 'working' ? 'text-(--run)' : 'text-muted-foreground')}>
+        · {words}
+      </span>
     </Button>
   )
 }

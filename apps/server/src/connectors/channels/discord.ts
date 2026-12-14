@@ -1,6 +1,7 @@
 import { messageParts } from './telegram'
 import {
   isSilent,
+  type ChannelImage,
   type ChannelMark,
   type ChannelTransport,
   type IncomingEvent,
@@ -99,9 +100,10 @@ export class DiscordTransport implements ChannelTransport {
         method,
         headers: {
           authorization: `Bot ${this.token}`,
-          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+          // A file goes as a form, which names its own content type.
+          ...(body === undefined || body instanceof FormData ? {} : { 'content-type': 'application/json' }),
         },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(body === undefined ? {} : { body: body instanceof FormData ? body : JSON.stringify(body) }),
         signal: signal ?? AbortSignal.timeout(30_000),
       })
     } catch (error) {
@@ -282,6 +284,24 @@ export class DiscordTransport implements ChannelTransport {
     )
     this.channelNames.set(id, name)
     return name
+  }
+
+  async sendImage(
+    conversationId: string,
+    image: ChannelImage,
+    options: Pick<OutgoingOptions, 'thread' | 'notify'> & { caption?: string } = {},
+  ): Promise<void> {
+    const form = new FormData()
+    form.set(
+      'payload_json',
+      JSON.stringify({
+        ...(options.caption ? { content: options.caption.slice(0, MESSAGE_LIMIT) } : {}),
+        ...(isSilent(options.notify, true) ? { flags: SUPPRESS_NOTIFICATIONS } : {}),
+        allowed_mentions: { parse: [] },
+      }),
+    )
+    form.set('files[0]', new Blob([new Uint8Array(image.data)], { type: image.mime }), image.name)
+    await this.call('POST', `/channels/${conversationId}/messages`, form)
   }
 
   async send(conversationId: string, text: string, options: OutgoingOptions = {}): Promise<string | void> {

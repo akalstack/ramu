@@ -132,7 +132,9 @@ import { pendingApproval } from '../../../runtime/approvals'
 import { ThreadGoal } from '../../../components/ThreadGoal'
 import { StatusGlyph } from '../../../components/StatusGlyph'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
-import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
+import { nextAction, pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
+import { chatLifecycle } from '../../../runtime/threadLifecycle'
+import { PullRequestOpen, PullRequestReady } from '../../../components/PullRequestReady'
 import { waitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
 import { startedChip } from '@ramu/shared/chat/startedThreads'
 import { StartedChip, useStartedCounts } from '../../../components/StartedCounts'
@@ -1090,6 +1092,7 @@ function ChatView({
               {...(steer.local || viewOnly || offline
                 ? {}
                 : {
+                    onSendNow: () => store.sendQueuedNow(chat!.id, steer.message.id),
                     onQueue: () => {
                       releaseSteer(steers.current, steer.key)
                       store.deferQueued(chat!.id, steer.message.id)
@@ -1306,6 +1309,10 @@ function ChatView({
     newest?.kind === 'user' &&
     (Date.now() - newest.at < STARTING_GRACE_MS || Date.now() - handedAt.current < STARTING_GRACE_MS)
   const going = pending.filter((item) => outboxDelivering(item, !offline, viewOnly, !!heldBehind(shown.outbox, item)))
+  // As on the desktop, gone in the frame a message goes out.
+  const resting = !chat.pending && !pending.length ? chatLifecycle(chat) : null
+  const readyRepo = resting && !viewOnly ? pullRequestRepo(resting) : null
+  const openRequest = !!resting && nextAction(resting, false) === 'open-pr'
   // A message sent while the agent works, to send now or when done, belongs in the queue tray from the moment it is sent,
   // as the host's copy will be, rather than at the end of the transcript and then jumping into the tray.
   const queueing = running
@@ -2204,6 +2211,8 @@ function ChatView({
                         // its own. Quiet, it keeps its height, so the chat does not move as the agent turns from a step to
                         // a reply and back.
                         <View style={{ gap: space.m, paddingTop: space.m, zIndex: 2 }}>
+                          {readyRepo ? <PullRequestReady chat={chat} repoId={readyRepo} /> : null}
+                          {openRequest ? <PullRequestOpen chat={chat} /> : null}
                           {lastShowsWork ? (
                             <View style={{ height: WORKING_LINE_HEIGHT }} />
                           ) : (
@@ -2495,6 +2504,7 @@ function ChatView({
                         }
                         onToggleGoal={() => store.toggleGoal(chat.id)}
                         onClearGoal={() => confirmClearGoal(tr, () => store.clearGoal(chat.id))}
+                        isQueuedOnPhone={onPhone}
                         onRemoveQueued={(q) => {
                           if (onPhone(q)) return store.cancelOutbox(q)
                           forgetQueued(queueTray.current, q)

@@ -1,11 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { approvalCommand, pendingApproval } from '../runtime/approvals'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { useSay } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
+import { RequestLoading, useRequestLoad } from './InputRequests'
 import { StatusGlyph } from './StatusGlyph'
 import { ApprovalsAboveComposer, InlineRequests, TranscriptItemView } from './Transcript'
 import { Button, Sheet, T } from './ui'
@@ -34,14 +36,7 @@ export function ApprovalSheet({
   const item = pendingApproval(chat)
   const online = store.isOnline(chat.computerId)
   const host = store.computers.find((pc) => pc.id === chat.computerId)?.name ?? ''
-  // A thread that is not open keeps only its last messages, and the approval may be older than those. Read it in full.
-  const latest = useRef(store)
-  latest.current = store
-  const waiting = open && !item
-  useEffect(() => {
-    if (!waiting || !online || !chat.taskId) return
-    void latest.current.refresh(chat.computerId, new Set([chat.taskId])).catch(() => {})
-  }, [waiting, online, chat.computerId, chat.taskId])
+  const load = useRequestLoad(chat, open && !item)
   // Answered here or elsewhere (the desktop, another phone): the sheet has nothing left to ask.
   const seen = useRef(false)
   if (item) seen.current = true
@@ -71,12 +66,7 @@ export function ApprovalSheet({
           {[chat.title, host].filter(Boolean).join(' · ')}
         </T>
         {!item ? (
-          <View style={{ gap: space.m, alignItems: 'flex-start' }}>
-            <T tone="text2">
-              {online ? say('The question is still loading.') : say('Reconnect to answer this request.')}
-            </T>
-            <Button kind="secondary" title={say('Open thread to answer')} onPress={openThread} />
-          </View>
+          <RequestLoading load={load} />
         ) : full ? (
           // The thread screen leaves waiting approvals out of its transcript, as this sheet answers them; its card
           // here must not be left out with them.
@@ -155,7 +145,15 @@ export function ApprovalSheet({
             )}
           </>
         )}
-        {item ? <Button kind="ghost" title={say('Open thread to reply instead')} onPress={openThread} /> : null}
+        <Button
+          kind="ghost"
+          title={
+            item
+              ? say(isConversation(chat) ? 'Open chat to reply instead' : 'Open thread to reply instead')
+              : say(isConversation(chat) ? 'Open chat' : 'Open thread')
+          }
+          onPress={openThread}
+        />
       </View>
     </Sheet>
   )

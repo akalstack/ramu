@@ -1,5 +1,6 @@
 import { pullRequestNeedsReviewer, pullRequestRowDetail } from '@ramu/shared/pullRequests'
 import { shortHostName } from '@ramu/shared/hostLabel'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Alert, ScrollView, View } from 'react-native'
@@ -351,6 +352,7 @@ export function BriefRowSheet({ row, acted }: { row: BriefRow; acted: () => void
     go()
   }
   const asking = !!request && !!chat && !(request.kind === 'approval' && plain && !viewOnly)
+  const conversation = !!chat && isConversation(chat)
   const context = [permission ? title : asking ? '' : detail, row.more ? say('+{0} more', { 0: row.more }) : '']
     .filter(Boolean)
     .join(' · ')
@@ -430,10 +432,10 @@ export function BriefRowSheet({ row, acted }: { row: BriefRow; acted: () => void
           size="sm"
           title={
             request?.kind === 'approval'
-              ? say('Open thread to reply instead')
+              ? say(conversation ? 'Open chat to reply instead' : 'Open thread to reply instead')
               : row.kind === 'pull-request'
                 ? say('Open the review')
-                : say('Open thread')
+                : say(conversation ? 'Open chat' : 'Open thread')
           }
           onPress={open}
           style={{ alignSelf: 'center' }}

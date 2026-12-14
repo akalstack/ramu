@@ -10,7 +10,11 @@ function fakeTelegram(answers: Record<string, unknown>, updates: unknown[] = [],
   let polled = false
   const request = (async (url: string | URL | Request, init?: RequestInit) => {
     const method = String(url).split('/').at(-1)!
-    calls.push({ method, body: JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown> })
+    const body =
+      init?.body instanceof FormData
+        ? Object.fromEntries(init.body)
+        : (JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>)
+    calls.push({ method, body })
     if (method === 'getUpdates') {
       if (polled) stop?.abort()
       const batch = polled ? [] : updates
@@ -216,5 +220,22 @@ describe('Telegram channel', () => {
     expect(silent()).toEqual([true, true])
     await transport.send('500', long)
     expect(silent()).toEqual([false, false])
+  })
+
+  it('uploads a picture to the chat, silently when asked', async () => {
+    const { calls, request } = fakeTelegram({})
+    const data = Buffer.from('png')
+    await new TelegramTransport('t', request).sendImage(
+      '600',
+      { name: 'shot.png', mime: 'image/png', data },
+      { caption: 'After', thread: '7', notify: 'never' },
+    )
+    expect(calls).toMatchObject([
+      {
+        method: 'sendPhoto',
+        body: { chat_id: '600', caption: 'After', message_thread_id: '7', disable_notification: 'true' },
+      },
+    ])
+    expect((calls[0]!.body.photo as File).name).toBe('shot.png')
   })
 })

@@ -17,7 +17,7 @@ import { cn } from 'cn'
 import { Menu } from '../Menu'
 import { t } from '../i18n'
 
-/** Which of a stack's sections is open: one at a time, so only one card covers the conversation. */
+/** Which of a stack's sections is open: one at a time, so the tray takes one section's height at most. */
 const OpenSection = createContext<{ open: string | null; setOpen: Dispatch<SetStateAction<string | null>> } | null>(
   null,
 )
@@ -41,13 +41,18 @@ const GAP = 2
 /** Room kept for the "+N" chip whenever something does not fit. */
 const MORE_WIDTH = 56
 
-/** How many chips fit in `available` pixels, leaving room for the "+N" chip when some must move into it. */
+/**
+ * How many leading slots fit in `available` pixels, leaving room for the "+N" chip when some must move into it. A slot
+ * whose section draws nothing has no width and takes no room.
+ */
 export function chipsThatFit(widths: number[], available: number): number {
-  const total = widths.reduce((sum, width, index) => sum + width + (index ? GAP : 0), 0)
+  const chips = widths.filter(Boolean)
+  const total = chips.reduce((sum, width) => sum + width, 0) + GAP * Math.max(0, chips.length - 1)
   if (total <= available) return widths.length
   let used = 0
   for (let index = 0; index < widths.length; index++) {
-    used += widths[index]! + (index ? GAP : 0)
+    if (!widths[index]) continue
+    used += widths[index]! + (used ? GAP : 0)
     if (used > available - MORE_WIDTH - GAP) return index
   }
   return widths.length
@@ -59,9 +64,10 @@ const triggersIn = (row: HTMLElement) =>
   )
 
 /**
- * Live work and the message queue as one row of chips, like the project and checkout chips on the New thread box and the activity
- * chips on the phone. Everything running stays named in a single line, and a chip opens its card above the row.
- * Chips that do not fit move into a "+N" chip whose menu opens them the same way, so the row never wraps or scrolls.
+ * Follow-ups, live work and the message queue as one row of chips, like the project and checkout chips on the New
+ * thread box and the activity chips on the phone. Everything stays named in a single line, and a chip opens its content
+ * above the row. Chips that do not fit move into a "+N" chip whose menu opens them the same way, so the chips never
+ * wrap or scroll.
  */
 export function TrayStack({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState<string | null>(null)
@@ -76,10 +82,12 @@ export function TrayStack({ children }: { children: ReactNode }) {
     const measure = () => {
       const triggers = triggersIn(element)
       triggers.forEach((trigger, index) => {
-        if (trigger?.offsetWidth) widths.current[index] = trigger.offsetWidth
+        widths.current[index] = trigger ? trigger.offsetWidth || widths.current[index] || 0 : 0
       })
       widths.current.length = triggers.length
-      const shown = chipsThatFit(widths.current, element.clientWidth)
+      // The open section's actions sit at the end of the row.
+      const actions = element.querySelector<HTMLElement>('.composer-tray-actions')
+      const shown = chipsThatFit(widths.current, element.clientWidth - (actions ? actions.offsetWidth + GAP : 0))
       const labels = triggers.map((trigger) => (trigger?.textContent ?? '').replace(/·/g, ' · '))
       const hiddenOpen = triggers.some((trigger, index) => index >= shown && trigger?.hasAttribute('data-panel-open'))
       setFit((current) =>
@@ -93,37 +101,29 @@ export function TrayStack({ children }: { children: ReactNode }) {
     observer.observe(element)
     return () => observer.disconnect()
   })
-  // An open card closes on a click anywhere outside the row and its cards, or on Escape, as a popover does. A menu or
-  // dialog the card opened is drawn outside the row, so a click in one leaves the card open.
+  // Escape closes the open section from anywhere. A click elsewhere leaves it: it covers nothing, and closing it would
+  // move the conversation under the pointer.
   const anyOpen = open !== null
   useEffect(() => {
     if (!anyOpen) return
-    const outside = (event: PointerEvent) => {
-      const target = event.target instanceof Element ? event.target : null
-      if (!target || row.current?.contains(target)) return
-      if (
-        target.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-base-ui-portal]')
-      )
-        return
+    const escape = (event: KeyboardEvent) => {
+      // A section whose content has gone leaves its key behind: Escape is only taken while one is on screen.
+      if (event.key !== 'Escape' || event.defaultPrevented || !row.current?.querySelector('[data-panel-open]')) return
+      // Claimed, so the same press does not also leave the thread.
+      event.preventDefault()
       setOpen(null)
     }
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) setOpen(null)
-    }
-    document.addEventListener('pointerdown', outside, true)
     document.addEventListener('keydown', escape)
-    return () => {
-      document.removeEventListener('pointerdown', outside, true)
-      document.removeEventListener('keydown', escape)
-    }
+    return () => document.removeEventListener('keydown', escape)
   }, [anyOpen])
   if (!sections.length) return null
-  const hidden = sections.map((_, index) => index).filter((index) => index >= fit.shown)
+  // Only slots with a chip have a label; an empty one is nothing to offer in the menu.
+  const hidden = sections.map((_, index) => index).filter((index) => index >= fit.shown && fit.labels[index])
   return (
     <OpenSection.Provider value={{ open, setOpen }}>
       <div ref={row} className="composer-tray-stack">
         {sections.map((section, index) => (
-          // The section's own key, so a chip leaving the row does not remount the cards after it.
+          // The section's own key, so a chip leaving the row does not remount the sections after it.
           <div
             key={isValidElement(section) && section.key !== null ? section.key : index}
             className="composer-tray-slot"
