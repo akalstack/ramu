@@ -50,10 +50,13 @@ type Suggestion = PluginListing & { file: string; projectId: string; projectName
  */
 export function BrowseSection({
   plugin: asked,
+  onTaken,
   onOpen,
 }: {
   /** A plugin a link asked for: its details when installed, else its permission screen. */
   plugin: string | null
+  /** Called once `plugin` is answered, so closing what it opened is final. */
+  onTaken: () => void
   onOpen: (section: ToolSettingsSection) => void
 }) {
   useLanguage()
@@ -162,11 +165,14 @@ export function BrowseSection({
   }
   const answered = useRef<string | null>(null)
   useEffect(() => {
+    // Forgotten once answered, so asking for the same plugin again opens it again.
+    if (!asked) answered.current = null
     if (!asked || listings === null || answered.current === asked) return
     answered.current = asked
     const have = installed.find((entry) => entry.name === asked)
     if (have) setOpenId(have.id)
     else startInstall(asked)
+    onTaken()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- answers each link once, after the lists are read
   }, [asked, listings, installed])
   const openItem = (item: BrowseItem) => {

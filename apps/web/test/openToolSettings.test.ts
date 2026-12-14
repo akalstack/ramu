@@ -35,6 +35,6 @@ it('closes Settings and opens the Customize place on the asked section', () => {
 
 it('hands a target asked before Customize was shown to the place as it first opens', () => {
   openToolSettings('skills')
-  const Probe = () => createElement('span', null, useToolSettingsTarget(['connectors', 'mcp', 'skills'])?.section)
+  const Probe = () => createElement('span', null, useToolSettingsTarget(['connectors', 'mcp', 'skills'])[0]?.section)
   expect(renderToStaticMarkup(createElement(Probe))).toBe('<span>skills</span>')
 })

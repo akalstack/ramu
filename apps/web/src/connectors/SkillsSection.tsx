@@ -56,12 +56,15 @@ export function SkillsSection({
   onOpenConnectors,
   open: shown,
   install: requested,
+  onTaken,
 }: {
   onOpenConnectors: () => void
   /** A skill whose details open on arrival, such as one a connector's card links to. */
   open?: { id: string } | null
   /** A directory skill whose install review opens on arrival, such as one a thread suggested. */
   install?: { source: string; skill: string; projectId?: string } | null
+  /** Called once `open` or `install` is answered, so closing it is final. */
+  onTaken: () => void
 }) {
   useLanguage()
   const { invoke } = useHost()
@@ -79,8 +82,10 @@ export function SkillsSection({
   const [looking, setLooking] = useState<DirectorySkill | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   useEffect(() => {
-    if (shown) setOpenId(shown.id)
-  }, [shown])
+    if (!shown) return
+    setOpenId(shown.id)
+    onTaken()
+  }, [shown, onTaken])
   const [draft, setDraft] = useState<Draft | null>(null)
   const [adding, setAdding] = useState(false)
   const [elsewhere, setElsewhere] = useState(false)
@@ -139,14 +144,15 @@ export function SkillsSection({
       setPreview(await invoke('skills.stage', { source, skill, projectId, ...(updatingId ? { updatingId } : {}) })),
     )
   useEffect(() => {
-    if (requested)
-      void install(
-        `directory:${requested.source}/${requested.skill}`,
-        requested.source,
-        requested.skill,
-        undefined,
-        requested.projectId ?? null,
-      )
+    if (!requested) return
+    void install(
+      `directory:${requested.source}/${requested.skill}`,
+      requested.source,
+      requested.skill,
+      undefined,
+      requested.projectId ?? null,
+    )
+    onTaken()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- opens once for each request
   }, [requested])
   /** A skill another host sent: an installed one is fetched from its source again, a written one opens in the editor. */

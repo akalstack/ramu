@@ -86,7 +86,7 @@ function render<P extends object>(component: (props: P) => ReactNode, props: P) 
 }
 
 it('a failed install from a skill source keeps the dialog open with the reason', async () => {
-  const section = () => render(SkillsSection, { onOpenConnectors() {} })
+  const section = () => render(SkillsSection, { onOpenConnectors() {}, onTaken() {} })
   state.invoke.mockImplementation(async (method: string) => {
     if (method === 'skills.stage') throw new Error('Repository not found')
     if (method === 'learning.get') return { skills: [] }
@@ -116,7 +116,7 @@ const linear = (credentials: { id: string; state: string }[] = []) => ({
   skills: [],
   accounts: [],
 })
-const page = () => render(BuiltInConnectors, {})
+const page = () => render(BuiltInConnectors, { onTaken() {} })
 
 /** The card of one added connector, opened from its row as a click would. */
 function openCard(credentials: { id: string; state: string }[]) {
