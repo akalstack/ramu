@@ -1,10 +1,9 @@
 import { useMemo, useState } from 'react'
-import { FlatList, View } from 'react-native'
-import { ChevronLeft, ChevronRight, Info, ListTree } from '../icons'
-import { font, radius, space, useTheme } from '../theme'
+import { FlatList } from 'react-native'
+import { font, space } from '../theme'
 import { useSay } from '../i18n'
 import { SheetOption } from './SheetOptions'
-import { Button, IconButton, Sheet, T } from './ui'
+import { Sheet, T } from './ui'
 
 export interface JumpFile {
   path: string
@@ -85,73 +84,5 @@ export function FileJumpSheet({
         }}
       />
     </Sheet>
-  )
-}
-
-/**
- * The desktop's large-diff banner: a large change shows one file at a time, stepped with the arrows, and can show
- * every file instead. Jump to file is beside it, as the desktop's file tree is.
- */
-export function LargeDiffBar({
-  oneAtATime,
-  index,
-  count,
-  onStep,
-  onToggleAll,
-  onJump,
-}: {
-  oneAtATime: boolean
-  index: number
-  count: number
-  onStep: (delta: -1 | 1) => void
-  onToggleAll: () => void
-  onJump: () => void
-}) {
-  const say = useSay()
-  const { c } = useTheme()
-  return (
-    <View
-      accessibilityRole="summary"
-      style={{
-        gap: space.xs,
-        padding: space.s,
-        paddingLeft: space.m,
-        borderRadius: radius.m,
-        backgroundColor: c.raised2,
-      }}
-    >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <Info size={15} color={c.accent} />
-        <T size={font.control} tone="text2" style={{ flex: 1 }}>
-          {oneAtATime ? say('This diff is large, showing one file at a time') : say('This diff is large')}
-        </T>
-      </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-        {oneAtATime ? (
-          <>
-            <IconButton
-              icon={ChevronLeft}
-              label={say('Previous file')}
-              size={36}
-              disabled={index <= 0}
-              onPress={() => onStep(-1)}
-            />
-            <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
-              {`${index + 1} / ${count}`}
-            </T>
-            <IconButton
-              icon={ChevronRight}
-              label={say('Next file')}
-              size={36}
-              disabled={index >= count - 1}
-              onPress={() => onStep(1)}
-            />
-          </>
-        ) : null}
-        <View style={{ flex: 1 }} />
-        <IconButton icon={ListTree} label={say('Jump to file')} size={36} onPress={onJump} />
-        <Button kind="ghost" title={say(oneAtATime ? 'Show all files' : 'One file at a time')} onPress={onToggleAll} />
-      </View>
-    </View>
   )
 }

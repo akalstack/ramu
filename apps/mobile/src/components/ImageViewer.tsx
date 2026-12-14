@@ -43,6 +43,7 @@ import { showToast } from '../runtime/toast'
 import { T, succeeded, tap } from './ui'
 import { UndoToast } from './UndoToast'
 import { SmoothImage } from './SmoothImage'
+import { usePresentation } from '../runtime/usePresentation'
 
 /** Eases to a stop without going past it. */
 const SETTLE = { duration: 200, easing: Easing.out(Easing.cubic) }
@@ -88,6 +89,7 @@ export function ImageViewer({
   const [busy, setBusy] = useState(false)
   const [sizes, setSizes] = useState<Record<string, Size | null>>({})
   const current = images[page] ?? images[0]
+  usePresentation('screen', !!current, onClose)
   // Hiding the status bar takes its inset away on some phones; the room for it stays, so the image does not move.
   const [edges, setEdges] = useState({ width, top: insets.top, bottom: insets.bottom })
   if (edges.width !== width) setEdges({ width, top: insets.top, bottom: insets.bottom })

@@ -1,4 +1,12 @@
 import { threadQuestionEnd } from '@ramu/shared/chat/threadQuestions'
+import { PLAN_STEPS, planDone } from '@ramu/shared/chat/planSteps'
+import {
+  leadProvider,
+  startedState,
+  threadModelWords,
+  threadNote,
+  type ThreadNoteEvent,
+} from '@ramu/shared/chat/threadCard'
 import { allRamuMessagesShown, RAMU_MESSAGES_KEY, ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
@@ -134,6 +142,9 @@ import {
   ListChecks,
   FolderGit2,
   type LucideIcon,
+  Archive,
+  Square,
+  Undo2,
 } from '../icons'
 import { TRANSLATED_FACTS, type ApprovalIcon } from '@ramu/shared/approvalCard'
 import {
@@ -151,8 +162,8 @@ import { phoneProse } from '../runtime/prose'
 import { useSay } from '../i18n'
 import { ReviewChanges } from './ReviewChanges'
 import { CreatePullRequest } from './CreatePullRequest'
-import { helperModelLabel } from '@ramu/shared/chat/helperPresentation'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
+import { reportsHere } from '@ramu/shared/workspace/followTargets'
 import { collapseReports, earlierReportLines, reportsHeadline } from '@ramu/shared/chat/threadReports'
 import {
   REQUEST_SECTION_LABELS,
@@ -210,10 +221,10 @@ import {
 import type { ElicitationField } from '@ramu/shared/types'
 import { ActivityText, Arrive, Collapse, Disclosure } from './Motion'
 import { StatusGlyph } from './StatusGlyph'
-import type { StatusKind } from '@ramu/shared/tokens'
 import {
   CardAction,
   CardActions,
+  ThreadDetails,
   CardBody,
   CardFold,
   CardHeader,
@@ -273,7 +284,9 @@ import { playableMedia } from '@ramu/shared/playableMedia'
 import { MemoryTurnLine } from './MemoryTurnLine'
 import { LearningTurnLine } from './LearningReviews'
 import { SplitCard } from './SplitCard'
-import { ActionPlaceButton, actionAnswerLabel } from './ActionPlaceButton'
+import { ActionPlaceButton, actionAnswerLabel, OpenThreadViewer } from './ActionPlaceButton'
+import { useOpenThread } from './paneContext'
+import { afterDismissals, whenUncovered } from '../runtime/presentation'
 import { SmoothImage } from './SmoothImage'
 
 /** Drops the model change waiting for the next send; set by the chat screen that holds it. */
@@ -1119,7 +1132,9 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
     case 'note':
       // As on the desktop, the limit tray above the composer says when the thread resumes; a line here would repeat it.
       if (item.wait && item.limit) return null
-      return item.goalNote ? (
+      return item.thread ? (
+        <ThreadNoteRow event={item.thread} chat={chat} />
+      ) : item.goalNote ? (
         <GoalNote item={item} />
       ) : item.command ? (
         <CommandNote command={item.command} repeats={item.repeats} chat={chat} />
@@ -1173,13 +1188,41 @@ function ReviewDraftCard({ item, chat }: { item: Extract<TranscriptItem, { kind:
   )
 }
 
-/** How a started thread is doing, as the thread list's glyph and word. */
-const STARTED_STATUS: Partial<Record<import('@ramu/shared/types').TaskStatus, { label: string; glyph: StatusKind }>> = {
-  running: { label: 'Working', glyph: 'running' },
-  'needs-input': { label: 'Needs input', glyph: 'needs-you' },
-  'ready-for-review': { label: 'Ready for review', glyph: 'done' },
-  failed: { label: 'Failed', glyph: 'failed' },
-  archived: { label: 'Archived', glyph: 'idle' },
+/**
+ * Don't report back on a started thread's row and on its report: asked first, then gone here before the host's list
+ * says so; a refusal brings it back.
+ */
+function useStopReporting(computerId: string) {
+  const say = useSay()
+  const store = useStore()
+  const [letGo, setLetGo] = useState<ReadonlySet<string>>(new Set())
+  const stopReporting = (taskId: string) => {
+    setLetGo((current) => new Set(current).add(taskId))
+    void store.invoke(computerId, 'threads.stopReporting', taskId).catch((reason: unknown) => {
+      setLetGo((current) => {
+        const next = new Set(current)
+        next.delete(taskId)
+        return next
+      })
+      showError(reason instanceof Error ? reason.message : String(reason), { again: true })
+    })
+  }
+  const offerStopReporting = (taskId: string, name: string) => {
+    tap()
+    const label = say("Don't report back")
+    const hint = say('It becomes your own thread and keeps running if this thread stops')
+    if (Platform.OS === 'ios')
+      ActionSheetIOS.showActionSheetWithOptions(
+        { title: name, message: hint, options: [label, say('Cancel')], cancelButtonIndex: 1 },
+        (index) => index === 0 && stopReporting(taskId),
+      )
+    else
+      Alert.alert(name, hint, [
+        { text: say('Cancel'), style: 'cancel' },
+        { text: label, onPress: () => stopReporting(taskId) },
+      ])
+  }
+  return { letGo, offerStopReporting }
 }
 
 /**
@@ -1206,8 +1249,7 @@ function StartedThreadsCard({
   const [undone, setUndone] = useState(false)
   // Unfollowed here before the host's list says so; a refusal takes the entry out again.
   const [unfollowed, setUnfollowed] = useState<ReadonlySet<string>>(new Set())
-  // Let go here before the host's list says so; a refusal takes the entry out again.
-  const [letGo, setLetGo] = useState<ReadonlySet<string>>(new Set())
+  const { letGo, offerStopReporting } = useStopReporting(chat.computerId)
   const followed = threads.every((thread) => thread.followed)
   // Threads started together for one request are headed by it, with how many have settled, in one line that changes
   // in place; their one combined report follows when the last settles.
@@ -1267,32 +1309,6 @@ function StartedThreadsCard({
       failed(reason)
     })
   }
-  const stopReporting = (taskId: string) => {
-    setLetGo((current) => new Set(current).add(taskId))
-    void store.invoke(chat.computerId, 'threads.stopReporting', taskId).catch((reason: unknown) => {
-      setLetGo((current) => {
-        const next = new Set(current)
-        next.delete(taskId)
-        return next
-      })
-      failed(reason)
-    })
-  }
-  const offerStopReporting = (taskId: string, name: string) => {
-    tap()
-    const label = say("Don't report back")
-    const hint = say('It becomes your own thread and keeps running if this thread stops')
-    if (Platform.OS === 'ios')
-      ActionSheetIOS.showActionSheetWithOptions(
-        { title: name, message: hint, options: [label, say('Cancel')], cancelButtonIndex: 1 },
-        (index) => index === 0 && stopReporting(taskId),
-      )
-    else
-      Alert.alert(name, hint, [
-        { text: say('Cancel'), style: 'cancel' },
-        { text: label, onPress: () => stopReporting(taskId) },
-      ])
-  }
   return (
     <TranscriptCard label={title}>
       <CardHeader
@@ -1312,7 +1328,7 @@ function StartedThreadsCard({
           live?.hold && (live.hold.kind === 'room' || live.hold.kind === 'command')
             ? holdWaitText(live.hold, say)
             : null
-        const status = live ? STARTED_STATUS[live.status] : undefined
+        const state = startedState(thread, live, live ? (live.goal ?? live.goalState) : undefined)
         const following = canAct && live && !unfollowed.has(live.taskId) && followsStarted(live, chat.taskId)
         const reporting = !!live && !letGo.has(live.taskId) && reportsBack(live)
         const go = live
@@ -1325,6 +1341,14 @@ function StartedThreadsCard({
           : undefined
         const name = live?.title || thread.title
         const offer = canAct && live && reporting ? () => offerStopReporting(live.taskId, name) : undefined
+        const provider = leadProvider(live, thread.provider)
+        const model = threadModelWords({ name, model: thread.model, effort: thread.effort, provider }, say)
+        const rest = [
+          thread.host ? say('on {0}', { '0': thread.host }) : '',
+          waitHold?.line ?? '',
+          thread.pending ? say('Waiting for {0}', { '0': thread.host ?? '' }) : '',
+          live && !reporting ? say("Doesn't report back") : '',
+        ]
         return (
           <View key={thread.taskId || index}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -1347,30 +1371,31 @@ function StartedThreadsCard({
                 }}
               >
                 <View style={{ width: 16, alignItems: 'center' }}>
-                  <StatusGlyph
-                    status={thread.error ? 'failed' : (status?.glyph ?? (thread.pending ? 'idle' : 'running'))}
-                    label={null}
-                  />
+                  <StatusGlyph status={state.glyph} label={null} />
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <T size={font.control} numberOfLines={1}>
-                    {name}
-                  </T>
-                  <T size={font.caption} tone={thread.error ? 'bad' : 'text2'} numberOfLines={2}>
-                    {thread.error ??
-                      [
-                        waitHold ? waitHold.line : status ? say(status.label) : '',
-                        thread.projectName,
-                        thread.host ? say('on {0}', { '0': thread.host }) : '',
-                        helperModelLabel({ name, model: thread.model, effort: thread.effort }, say),
-                        thread.pending ? say('Waiting for {0}', { '0': thread.host ?? '' }) : '',
-                        live && !reporting ? say("Doesn't report back") : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                  </T>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+                    <T size={font.control} numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
+                      {name}
+                    </T>
+                    {state.label ? (
+                      <T size={font.caption} tone={cardTone(state.tone)}>
+                        {say(state.label, state.values)}
+                      </T>
+                    ) : null}
+                  </View>
+                  {thread.error ? (
+                    <T size={font.caption} tone="bad" numberOfLines={2}>
+                      {thread.error}
+                    </T>
+                  ) : (
+                    <ThreadDetails
+                      before={thread.projectName}
+                      provider={model ? provider : undefined}
+                      words={[model, ...rest].filter(Boolean).join(' · ')}
+                    />
+                  )}
                 </View>
-                {go && !following ? <ChevronRight size={16} color={c.text3} /> : null}
               </Pressable>
               {following ? (
                 <Button
@@ -1400,9 +1425,9 @@ function StartedThreadsCard({
           ) : (
             <>
               {anyStoppable(threads, store.chats, chat.computerId) ? (
-                <CardAction label={say('Stop')} onPress={() => act(false)} busy={busy} />
+                <CardAction label={say('Stop')} icon={Square} onPress={() => act(false)} busy={busy} />
               ) : null}
-              <CardAction label={say('Undo')} onPress={confirmUndo} busy={busy} />
+              <CardAction label={say('Undo')} icon={Undo2} onPress={confirmUndo} busy={busy} />
             </>
           )}
         </CardActions>
@@ -1572,10 +1597,25 @@ function MessageCard({
         }
       : undefined
   const Icon = from.kind === 'channel-message' ? MessageCircle : MessageSquareShare
+  const provider = useStoreValue((store) =>
+    leadProvider(
+      taskId && !thread?.host
+        ? store.chats.find((other) => other.computerId === chat.computerId && other.taskId === taskId)
+        : undefined,
+    ),
+  )
   return (
     <IncomingCard
       label={label}
-      icon={<Icon size={14} color={c.text2} />}
+      icon={
+        provider ? (
+          <View accessible accessibilityLabel={providerNames[provider]}>
+            <ProviderIcon provider={provider} size={14} />
+          </View>
+        ) : (
+          <Icon size={14} color={c.text2} />
+        )
+      }
       sender={label}
       meta={
         thread?.host
@@ -1643,6 +1683,8 @@ function ThreadReportCard({
   const [creating, setCreating] = useState(false)
   const writable = store.computers.find((computer) => computer.id === chat.computerId)?.access !== 'viewer'
   const createRepo = writable && lifecycle ? pullRequestRepo(lifecycle) : null
+  const { letGo, offerStopReporting } = useStopReporting(chat.computerId)
+  const reporting = writable && !!thread && !letGo.has(report.taskId) && reportsHere(thread, chat.taskId)
   const title = say(
     report.unconfirmed
       ? 'Can’t confirm {0} is still running'
@@ -1659,13 +1701,21 @@ function ThreadReportCard({
         })
       }
     : undefined
-  const meta = [report.branch, report.host ? say('on {0}', { '0': report.host }) : ''].filter(Boolean).join(' · ')
+  const provider = leadProvider(thread)
+  const meta = [
+    provider ? providerNames[provider] : '',
+    report.branch,
+    report.host ? say('on {0}', { '0': report.host }) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <TranscriptCard label={title} style={grouped ? { marginVertical: 0 } : undefined}>
       <CardHeader
         icon={<StatusGlyph status={REPORT_GLYPHS[stateKey]} label={null} />}
         title={report.title}
         meta={meta || undefined}
+        mark={provider}
         trailing={
           <T size={font.caption} tone={cardTone(state.tone)}>
             {say(reportStateLabel(report, stateKey))}
@@ -1740,10 +1790,18 @@ function ThreadReportCard({
         </CardBody>
       ) : null}
       <CardActions more={expandable ? { open, onToggle: () => setOpen((value) => !value) } : undefined}>
-        {ask && go ? <CardAction label={say(REPORT_ASK_LABELS[ask])} onPress={go} tone="need" /> : null}
-        {createRepo ? <CardAction label={say('Create pull request')} onPress={() => setCreating(true)} /> : null}
+        {ask && go ? <CardAction label={say(REPORT_ASK_LABELS[ask])} onPress={go} tone="need" primary /> : null}
+        {createRepo ? (
+          <CardAction label={say('Create pull request')} onPress={() => setCreating(true)} primary />
+        ) : null}
         {thread ? <ReviewChanges thread={thread} /> : null}
         {go && !ask ? <CardAction label={say('Open thread')} onPress={go} /> : null}
+        {reporting ? (
+          <CardAction
+            label={say("Don't report back")}
+            onPress={() => offerStopReporting(report.taskId, report.title)}
+          />
+        ) : null}
       </CardActions>
       {createRepo && thread ? (
         <CreatePullRequest
@@ -1772,6 +1830,46 @@ const NOTE_ICONS: Record<NoteIcon, LucideIcon> = {
   message: Send,
   answers: MessageSquareReply,
   card: MousePointerClick,
+}
+
+/** A thread an agent marked done, archived or saw start, as on the desktop: one line with Undo where it applies. */
+function ThreadNoteRow({ event, chat }: { event: ThreadNoteEvent; chat: Chat }) {
+  const say = useSay()
+  const { c } = useTheme()
+  const store = useStore()
+  const [busy, setBusy] = useState(false)
+  const [undone, setUndone] = useState(false)
+  const thread = store.chats.find((other) => other.computerId === chat.computerId && other.taskId === event.taskId)
+  const note = threadNote(event, thread, undone)
+  const provider = leadProvider(thread)
+  const Icon = event.kind === 'thread-done' ? CircleCheck : event.kind === 'thread-archived' ? Archive : Play
+  const viewer = store.computers.some((pc) => pc.id === chat.computerId && pc.access === 'viewer')
+  const undo = () => {
+    setBusy(true)
+    const method = event.kind === 'thread-done' ? 'tasks.done' : 'tasks.archive'
+    void store
+      .invoke(chat.computerId, method, event.taskId, false)
+      .then(() => setUndone(true))
+      .catch((error: unknown) => showError(error instanceof Error ? error.message : String(error), { again: true }))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: WORK_ROW }}>
+      {provider ? (
+        <View accessible accessibilityLabel={providerNames[provider]}>
+          <ProviderIcon provider={provider} size={14} />
+        </View>
+      ) : (
+        <Icon size={14} color={c.text2} />
+      )}
+      <T size={font.caption} tone="text2" numberOfLines={2} style={{ flex: 1, minWidth: 0 }}>
+        {say(note.text, note.values)}
+      </T>
+      {note.undoable ? (
+        <Button kind="secondary" size="sm" title={say('Undo')} disabled={busy || viewer} onPress={undo} />
+      ) : null}
+    </View>
+  )
 }
 
 function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' }>; chat: Chat }) {
@@ -2241,7 +2339,7 @@ export function UserBubble({
           quote={quoteOpen}
           onClose={() => setQuoteOpen(undefined)}
           // Once the sheet has closed: going there can take this row, and its sheet, off the page.
-          onFind={menu ? (quote) => void setTimeout(() => menu.showQuote(quote, row), SHEET_SETTLE_MS) : undefined}
+          onFind={menu ? (quote) => void afterDismissals(() => menu.showQuote(quote, row)) : undefined}
         />
       ) : null}
     </View>
@@ -2513,7 +2611,6 @@ function PlanCard({ item }: { item: Extract<TranscriptItem, { kind: 'plan' }> })
   const { c } = useTheme()
   const language = useAppLanguage()
   const [open, setOpen] = useState(true)
-  const completed = item.entries.filter((entry) => entry.status === 'completed').length
   return (
     <View style={{ gap: space.s }}>
       <Pressable
@@ -2526,7 +2623,7 @@ function PlanCard({ item }: { item: Extract<TranscriptItem, { kind: 'plan' }> })
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
       >
         <T weight="600" size={font.control} style={{ flex: 1 }}>
-          {translate(language, 'Plan')} · {completed}/{item.entries.length}
+          {translate(language, 'Plan')} · {planDone(item.entries)}/{item.entries.length}
         </T>
         <Disclosure open={open} color={c.text2} />
       </Pressable>
@@ -2535,16 +2632,13 @@ function PlanCard({ item }: { item: Extract<TranscriptItem, { kind: 'plan' }> })
           {item.entries.map((entry, index) => (
             <View key={index} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.s }}>
               <View style={{ paddingTop: 1 }}>
-                <StatusGlyph
-                  status={entry.status === 'completed' ? 'done' : entry.status === 'in_progress' ? 'running' : 'idle'}
-                  label={null}
-                />
+                <StatusGlyph status={PLAN_STEPS[entry.status].glyph} label={null} />
               </View>
               <T
                 size={font.control}
-                tone={entry.status === 'completed' ? 'text2' : 'text2'}
+                tone="text2"
                 style={{ flex: 1 }}
-                accessibilityLabel={`${entry.content}, ${translate(language, entry.status === 'completed' ? 'Completed' : entry.status === 'in_progress' ? 'Running' : 'Pending')}`}
+                accessibilityLabel={`${entry.content}, ${translate(language, PLAN_STEPS[entry.status].label)}`}
               >
                 {entry.content}
               </T>
@@ -3000,6 +3094,11 @@ export const InlineRequests = createContext(false)
  */
 export const ApprovalsAboveComposer = createContext(false)
 
+/** Runs a step that needs its own screen; a sheet holding the card steps aside meanwhile and comes back. */
+export const StepAside = createContext<(step: () => Promise<void>) => void>((step) => void step())
+/** A project folder picked for a waiting request, kept while the sheet holding its card steps aside. */
+const pickedParents = new Map<string, string>()
+
 function PermissionSlot({ item, chatId }: { item: Extract<TranscriptItem, { kind: 'permission' }>; chatId: string }) {
   const above = useContext(ApprovalsAboveComposer)
   if (above && item.decision === undefined) return null
@@ -3048,17 +3147,20 @@ function ThreadQuestionCard({
   const asking = useStoreValue((store) =>
     store.chats.find((other) => other.computerId === chat.computerId && other.taskId === item.taskId),
   )
+  const openThread = useOpenThread()
   const go = () =>
     router.push({ pathname: '/chat/[id]', params: { id: latestStore().resolveChat(chat.computerId, item.taskId) } })
   const first = questionPreview(item.questions[0]?.question ?? '')
+  const provider = leadProvider(asking)
   return (
     <TranscriptCard label={say('{0} asks', { 0: item.title })}>
       <CardHeader
         icon={<MessageCircleQuestion size={14} color={c.text2} />}
         title={item.title}
-        meta={item.open ? undefined : first}
+        meta={item.open ? (provider ? providerNames[provider] : undefined) : first}
+        mark={item.open ? provider : undefined}
         trailing={
-          <T size={font.caption} tone={item.open ? 'accent' : 'text2'}>
+          <T size={font.caption} tone={item.open ? 'need' : 'text2'}>
             {say(item.open ? 'Waiting for your answer' : threadQuestionEnd(item.outcome))}
           </T>
         }
@@ -3068,16 +3170,19 @@ function ThreadQuestionCard({
       {item.open && asking ? (
         <CardBody>
           <InlineRequests.Provider value>
-            <QuestionCard
-              item={{
-                kind: 'question',
-                id: item.requestId,
-                questions: item.questions,
-                ...(item.responseMode ? { responseMode: item.responseMode } : {}),
-                ...(item.grouping ? { grouping: item.grouping } : {}),
-              }}
-              chatId={asking.id}
-            />
+            {/* A place it asks the person to go is the asking thread's browser or screen, not this thread's. */}
+            <OpenThreadViewer.Provider value={(viewer, tabId) => openThread(asking.id, { viewer, tabId })}>
+              <QuestionCard
+                item={{
+                  kind: 'question',
+                  id: item.requestId,
+                  questions: item.questions,
+                  ...(item.responseMode ? { responseMode: item.responseMode } : {}),
+                  ...(item.grouping ? { grouping: item.grouping } : {}),
+                }}
+                chatId={asking.id}
+              />
+            </OpenThreadViewer.Provider>
           </InlineRequests.Provider>
         </CardBody>
       ) : null}
@@ -3202,12 +3307,16 @@ function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }
     const shown = Keyboard.addListener('keyboardDidShow', () => form.current?.scrollToEnd({ animated: true }))
     return () => shown.remove()
   }, [open])
-  // A question waiting while its thread is on screen opens once by itself, so answering takes no extra tap.
+  // A question waiting while its thread is on screen opens once by itself, so answering takes no extra tap. Never
+  // over a viewer or another sheet, or while one is leaving: it waits until the screen is clear.
   useEffect(() => {
-    // Read live: questions arriving together run this in the same commit, and the first one takes the sheet.
     if (!focused || openQuestion !== null || autoOpenedQuestions.has(autoKey)) return
-    autoOpenedQuestions.add(autoKey)
-    show()
+    return whenUncovered(() => {
+      // Read live: questions arriving together wait side by side, and the first one takes the sheet.
+      if (openQuestion !== null || autoOpenedQuestions.has(autoKey)) return
+      autoOpenedQuestions.add(autoKey)
+      show()
+    }, SHEET_SETTLE_MS)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- show reads only autoKey; openNow re-runs it when a sheet closes
   }, [focused, openNow, autoKey])
   const [first, ...rest] = item.questions
@@ -3596,7 +3705,8 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
   const router = useRouter()
   const [open, setOpen] = useRememberedOpen(`approval:${item.id}`)
   // A new project's folder: what the host proposed until the person picks another.
-  const [parent, setParent] = useState(item.projectLocation?.parent ?? null)
+  const [parent, setParent] = useState(pickedParents.get(item.id) ?? item.projectLocation?.parent ?? null)
+  const stepAside = useContext(StepAside)
   const chat = store.chats.find((entry) => entry.id === chatId)
   const viewer = store.computers?.find((host) => host.id === chat?.computerId)?.access === 'viewer'
   const [problem, setProblem] = useState<string | null>(null)
@@ -3835,12 +3945,17 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
               title={say('Change…')}
               accessibilityLabel={say('Change where the project goes')}
               onPress={() =>
-                void pickFolder(() =>
-                  router.push({
-                    pathname: '/folders',
-                    params: { purpose: 'parent', computer: chat.computerId, start: parent },
-                  }),
-                ).then((path) => path && setParent(path))
+                stepAside(async () => {
+                  const path = await pickFolder(() =>
+                    router.push({
+                      pathname: '/folders',
+                      params: { purpose: 'parent', computer: chat.computerId, start: parent },
+                    }),
+                  )
+                  if (!path) return
+                  pickedParents.set(item.id, path)
+                  setParent(path)
+                })
               }
             />
           ) : null}

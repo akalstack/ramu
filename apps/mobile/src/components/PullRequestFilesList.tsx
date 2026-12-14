@@ -1,13 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
-import { ChevronDown, ChevronRight, Circle, CircleCheck, ListTree, MessageSquare, WrapText } from '../icons'
+import { WrapText } from '../icons'
 import type { PullRequestFile, PullRequestThread } from '@ramu/shared/types'
 import { patchRows } from '@ramu/shared/pullRequests'
 import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
-import { Button, Card, Divider, IconButton, Pill, T, tap } from './ui'
-import { FileJumpSheet, LargeDiffBar } from './LargeDiff'
-import { isLargeDiff } from '@ramu/shared/largeDiff'
+import { Button, T, tap } from './ui'
+import { FileReview, ReviewListRow, ReviewProgress, reviewRows, type ReviewFile } from './ReviewFiles'
 import { DiffLines } from './DiffLines'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { patchDiffLines } from '../runtime/diff'
@@ -17,9 +16,6 @@ import { useStore } from '../runtime/store'
 
 /** The phone's choice to wrap long diff lines, kept on this device as the desktop keeps its own. */
 const WRAP_KEY = 'pr-diff-wrap'
-
-/** Files that start open; a larger pull request starts folded so its list reads first. */
-const OPEN_AT_FIRST = 5
 
 function FilePatch({
   file,
@@ -170,7 +166,7 @@ function FilePatch({
 }
 
 /** The status letter the thread's changes show beside a file. */
-const STATUS_LETTER: Record<PullRequestFile['status'], 'M' | 'A' | 'D' | 'R'> = {
+const STATUS_LETTER: Record<PullRequestFile['status'], ReviewFile['status']> = {
   added: 'A',
   copied: 'A',
   removed: 'D',
@@ -182,7 +178,7 @@ const STATUS_LETTER: Record<PullRequestFile['status'], 'M' | 'A' | 'D' | 'R'> = 
 
 /**
  * Files changed, as on the desktop and the services: each file with its counts and the review comments on it, opening
- * to its diff with the comments under the lines they are on.
+ * full screen to its diff with the comments under the lines they are on.
  */
 export function PullRequestFilesList({
   files,
@@ -191,16 +187,14 @@ export function PullRequestFilesList({
   pending = [],
   onComment,
   onEditPending,
+  composer,
+  onClose,
   focus,
-  onReveal,
   isViewed,
   onViewed,
-  foldedAtFirst,
 }: {
   files: PullRequestFile[]
-  /** Files that start folded however few there are, such as generated files and lockfiles. */
-  foldedAtFirst?: (file: PullRequestFile) => boolean
-  /** With both, each file has a Viewed tick: the account's own on the service (GitHub). */
+  /** With `onViewed`, each file has a Viewed tick. */
   isViewed?: (file: PullRequestFile) => boolean
   onViewed?: (file: PullRequestFile, viewed: boolean) => void
   more: boolean
@@ -211,63 +205,26 @@ export function PullRequestFilesList({
   onComment?: (path: string, line: number, startLine?: number) => void
   /** With it, a pending comment opens to be edited or removed. */
   onEditPending?: (comment: PendingComment) => void
-  /** A file a link led to: it opens, and `onReveal` scrolls the page to it (`key` changes for each new request). */
+  /** The comment being written, shown under the open file. */
+  composer?: ReactNode
+  /** The open file was left, so a comment being written goes with it. */
+  onClose?: () => void
+  /** A file a link led to: it opens (`key` changes for each new request). */
   focus?: { path: string; key: number } | null
-  /** Scrolls the page so a file measured at `y` (window coordinates, `height` tall) sits in view when needed. */
-  onReveal?: (y: number, height: number) => void
 }) {
-  const { c } = useTheme()
   const say = useSay()
+  const { c } = useTheme()
   const store = useStore()
   const wrap = store.drafts[WRAP_KEY] === '1'
   const added = files.reduce((sum, file) => sum + file.additions, 0)
   const removed = files.reduce((sum, file) => sum + file.deletions, 0)
-  // A large change shows one file at a time, as on the desktop, so hundreds of files never mount their diffs at once.
-  const large = isLargeDiff(files.length, added + removed)
-  const [showAll, setShowAll] = useState(false)
-  const oneAtATime = large && !showAll
-  const [active, setActive] = useState(0)
-  const [jumping, setJumping] = useState(false)
-  // Diffs draw only for open files; a large change starts with every file folded.
-  const [open, setOpen] = useState<Set<string>>(
-    () =>
-      new Set(
-        large
-          ? []
-          : files
-              .slice(0, OPEN_AT_FIRST)
-              .filter((file) => !foldedAtFirst?.(file))
-              .map((file) => file.path),
-      ),
-  )
-  const allOpen = files.every((file) => open.has(file.path))
-  const [target, setTarget] = useState<{ path: string; key: number } | null>(null)
-  const jumpKey = useRef(0)
+  const [current, setCurrent] = useState<string | null>(null)
   const lastFocusKey = useRef<number | null>(null)
-  const focused = useRef<ComponentRef<typeof View>>(null)
-  const goTo = (path: string) => {
-    const index = files.findIndex((file) => file.path === path)
-    if (index < 0) return
-    if (oneAtATime) setActive(index)
-    else setOpen((current) => new Set(current).add(path))
-    setTarget({ path, key: ++jumpKey.current })
-  }
   useEffect(() => {
-    if (!focus || focus.key === lastFocusKey.current) return
+    if (!focus || focus.key === lastFocusKey.current || !files.some((file) => file.path === focus.path)) return
     lastFocusKey.current = focus.key
-    goTo(focus.path)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per new link (`focus.key`)
-  }, [focus?.key])
-  useEffect(() => {
-    if (!target) return
-    // Measured once the opened diff has laid out, as a found setting is.
-    const timer = setTimeout(
-      () => focused.current?.measureInWindow((_x, y, _width, height) => onReveal?.(y, height)),
-      250,
-    )
-    return () => clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs for each new jump (`target.key`)
-  }, [target?.key])
+    setCurrent(focus.path)
+  }, [focus, files])
   const counts = useMemo(() => {
     const found = new Map<string, number>()
     for (const thread of threads)
@@ -275,184 +232,100 @@ export function PullRequestFilesList({
     for (const comment of pending) found.set(comment.path, (found.get(comment.path) ?? 0) + 1)
     return found
   }, [threads, pending])
-  const current = oneAtATime ? files[Math.min(active, files.length - 1)] : undefined
-  const shownFiles = current ? [current] : files
+  const listed: ReviewFile[] = files.map((file) => ({
+    key: file.path,
+    path: file.path,
+    status: STATUS_LETTER[file.status],
+    additions: file.additions,
+    deletions: file.deletions,
+    comments: counts.get(file.path) ?? 0,
+    viewed: isViewed?.(file) ?? false,
+  }))
+  const setViewed =
+    isViewed && onViewed
+      ? (path: string, viewed: boolean) => {
+          const file = files.find((each) => each.path === path)
+          if (file) onViewed(file, viewed)
+        }
+      : undefined
+  const open = (path: string | null) => {
+    setCurrent(path)
+    onClose?.()
+  }
+  const renderFile = (path: string) => {
+    const file = files.find((each) => each.path === path)
+    if (!file) return null
+    return (
+      <View style={{ gap: space.s }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.s }}>
+          <T size={font.control} mono tone="ok">
+            +{file.additions}
+          </T>
+          <T size={font.control} mono tone="bad">
+            −{file.deletions}
+          </T>
+          <T size={font.caption} tone="text2" numberOfLines={1} ellipsizeMode="head" style={{ flex: 1 }}>
+            {file.previousPath && file.previousPath !== file.path ? `${file.previousPath} →` : ''}
+          </T>
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityLabel={say('Wrap long lines')}
+            accessibilityState={{ checked: wrap }}
+            hitSlop={8}
+            onPress={() => {
+              tap()
+              store.setDraft(WRAP_KEY, wrap ? '' : '1')
+            }}
+            style={({ pressed }) => ({
+              padding: space.xs,
+              borderRadius: radius.s,
+              backgroundColor: wrap ? c.accentSoft : pressed ? c.pressed : 'transparent',
+            })}
+          >
+            <WrapText size={16} color={wrap ? c.accent : c.text2} />
+          </Pressable>
+        </View>
+        <FilePatch
+          key={file.path}
+          file={file}
+          threads={threads.filter((thread) => thread.path === file.path && !thread.outdated && thread.line)}
+          pending={pending.filter((comment) => comment.path === file.path)}
+          onComment={onComment ? (line, startLine) => onComment(file.path, line, startLine) : undefined}
+          onEditPending={onEditPending}
+          wrap={wrap}
+        />
+      </View>
+    )
+  }
   return (
     <View style={{ gap: space.s }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <T size={font.control} tone="text2" style={{ flex: 1 }}>
-          {`${say('{0} files', { 0: `${files.length}${more ? '+' : ''}` })} · `}
-          <T size={font.control} tone="ok">{`+${added}`}</T> <T size={font.control} tone="bad">{`−${removed}`}</T>
-        </T>
-        <Pressable
-          accessibilityRole="switch"
-          accessibilityLabel={say('Wrap long lines')}
-          accessibilityState={{ checked: wrap }}
-          hitSlop={8}
-          onPress={() => {
-            tap()
-            store.setDraft(WRAP_KEY, wrap ? '' : '1')
-          }}
-          style={({ pressed }) => ({
-            padding: space.xs,
-            borderRadius: radius.s,
-            backgroundColor: wrap ? c.accentSoft : pressed ? c.pressed : 'transparent',
-          })}
-        >
-          <WrapText size={16} color={wrap ? c.accent : c.text2} />
-        </Pressable>
-        {!large && files.length > OPEN_AT_FIRST ? (
-          <IconButton
-            icon={ListTree}
-            label={say('Jump to file')}
-            size={32}
-            tone="text2"
-            onPress={() => setJumping(true)}
-          />
-        ) : null}
-        {!oneAtATime ? (
-          <Button
-            kind="ghost"
-            title={say(allOpen ? 'Collapse all' : 'Expand all')}
-            onPress={() => setOpen(allOpen ? new Set() : new Set(files.map((file) => file.path)))}
-          />
-        ) : null}
-      </View>
-      {large ? (
-        <LargeDiffBar
-          oneAtATime={oneAtATime}
-          index={Math.min(active, files.length - 1)}
-          count={files.length}
-          onStep={(delta) => {
-            const next = Math.max(0, Math.min(files.length - 1, active + delta))
-            if (next === active) return
-            setActive(next)
-            setTarget({ path: files[next]!.path, key: ++jumpKey.current })
-          }}
-          onToggleAll={() => setShowAll((value) => !value)}
-          onJump={() => setJumping(true)}
+      <T size={font.control} tone="text2">
+        {`${say('{0} files', { 0: `${files.length}${more ? '+' : ''}` })} · `}
+        <T size={font.control} tone="ok">{`+${added}`}</T> <T size={font.control} tone="bad">{`−${removed}`}</T>
+      </T>
+      {setViewed ? (
+        <ReviewProgress files={listed} onOpen={open} />
+      ) : (
+        <Button
+          kind="secondary"
+          size="lg"
+          title={say('Review files')}
+          onPress={() => open(reviewRows(listed).find((row) => row.file)?.file?.key ?? null)}
         />
-      ) : null}
-      <FileJumpSheet
-        open={jumping}
-        files={files}
-        counts={counts}
-        current={current?.path}
-        onPick={(path) => setTimeout(() => goTo(path), 300)}
-        onClose={() => setJumping(false)}
+      )}
+      <View style={{ marginHorizontal: -space.s }}>
+        {reviewRows(listed).map((row) => (
+          <ReviewListRow key={row.file?.key ?? `folder:${row.folder}`} row={row} onOpen={open} onViewed={setViewed} />
+        ))}
+      </View>
+      <FileReview
+        files={listed}
+        current={current}
+        onCurrent={open}
+        onViewed={setViewed}
+        renderFile={renderFile}
+        composer={composer}
       />
-      {shownFiles.map((file) => {
-        // One file at a time always shows its diff.
-        const expanded = oneAtATime || open.has(file.path)
-        const fileThreads = threads.filter((thread) => thread.path === file.path && !thread.outdated && thread.line)
-        const filePending = pending.filter((comment) => comment.path === file.path)
-        const dir = file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/') + 1) : ''
-        const name = file.path.slice(dir.length)
-        const letter = STATUS_LETTER[file.status]
-        const [tone, wash] =
-          letter === 'A'
-            ? (['ok', c.okWash] as const)
-            : letter === 'D'
-              ? (['bad', c.badWash] as const)
-              : (['need', c.needWash] as const)
-        return (
-          <View
-            key={file.path}
-            ref={target?.path === file.path || oneAtATime ? focused : undefined}
-            collapsable={false}
-          >
-            <Card>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ expanded }}
-                accessibilityLabel={`${file.path}, +${file.additions} −${file.deletions}`}
-                disabled={oneAtATime}
-                onPress={() => {
-                  tap()
-                  setOpen((current) => {
-                    const next = new Set(current)
-                    if (next.has(file.path)) next.delete(file.path)
-                    else next.add(file.path)
-                    return next
-                  })
-                }}
-                style={({ pressed }) => ({
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: space.s,
-                  padding: space.m,
-                  backgroundColor: pressed ? c.pressed : 'transparent',
-                })}
-              >
-                {expanded ? <ChevronDown size={15} color={c.text2} /> : <ChevronRight size={15} color={c.text2} />}
-                <Pill tone={tone} wash={wash}>
-                  {letter}
-                </Pill>
-                <View style={{ flex: 1 }}>
-                  <T size={font.body} weight="500" numberOfLines={1}>
-                    {name}
-                  </T>
-                  {dir || file.previousPath ? (
-                    <T size={font.caption} tone="text2" numberOfLines={1}>
-                      {file.previousPath && file.previousPath !== file.path ? `${file.previousPath} → ` : ''}
-                      {dir}
-                    </T>
-                  ) : null}
-                </View>
-                {fileThreads.length + filePending.length ? (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-                    <MessageSquare size={11} color={c.text2} />
-                    <T size={font.caption} tone="text2">
-                      {String(fileThreads.length + filePending.length)}
-                    </T>
-                  </View>
-                ) : null}
-                <T size={font.control} mono tone="ok">
-                  +{file.additions}
-                </T>
-                <T size={font.control} mono tone="bad">
-                  −{file.deletions}
-                </T>
-                {isViewed && onViewed ? (
-                  <Pressable
-                    accessibilityRole="checkbox"
-                    accessibilityLabel={say('Viewed')}
-                    accessibilityState={{ checked: isViewed(file) }}
-                    hitSlop={10}
-                    onPress={() => {
-                      tap()
-                      const viewed = !isViewed(file)
-                      onViewed(file, viewed)
-                      // A file just read folds away, as on the desktop.
-                      if (viewed && !oneAtATime)
-                        setOpen((current) => {
-                          const next = new Set(current)
-                          next.delete(file.path)
-                          return next
-                        })
-                    }}
-                  >
-                    {isViewed(file) ? <CircleCheck size={20} color={c.accent} /> : <Circle size={20} color={c.text2} />}
-                  </Pressable>
-                ) : null}
-              </Pressable>
-              {expanded ? (
-                <>
-                  <Divider />
-                  <FilePatch
-                    file={file}
-                    threads={fileThreads}
-                    pending={filePending}
-                    onComment={onComment ? (line, startLine) => onComment(file.path, line, startLine) : undefined}
-                    onEditPending={onEditPending}
-                    wrap={wrap}
-                  />
-                </>
-              ) : null}
-            </Card>
-          </View>
-        )
-      })}
       {more ? (
         <T size={font.caption} tone="text2">
           {say('Showing the first {0} files. Open it on the hosting service for the rest.', { 0: files.length })}

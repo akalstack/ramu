@@ -109,6 +109,8 @@ export function rowsByPlace(rows: readonly BriefRow[]): Record<NeedsYouPlace, Br
 export interface WaitingThread {
   host: string
   taskId: string
+  /** It is a chat (`isConversation`), so what leads to it calls it one. */
+  chat?: boolean
 }
 
 const threadKey = (thread: WaitingThread) => `${thread.host}:${thread.taskId}`
@@ -124,27 +126,45 @@ export function waitingThreads(items: readonly (WaitingThread & { place: NeedsYo
   const seen = new Set<string>()
   return [...items]
     .sort((a, b) => rank(a.place) - rank(b.place))
-    .flatMap(({ host, taskId }) => {
+    .flatMap(({ host, taskId, chat }) => {
       const key = threadKey({ host, taskId })
       if (seen.has(key)) return []
       seen.add(key)
-      return [{ host, taskId }]
+      return [{ host, taskId, ...(chat ? { chat } : {}) }]
     })
 }
 
 /**
  * The step from the thread on screen to the next one that waits on the person: whether the one on screen still waits,
- * how many others do, and which of them comes next. Next is the one after it in Waiting's order, or, once it was dealt
+ * how many others do (and how many of those are chats), and which of them comes next. Next is the one after it in Waiting's order, or, once it was dealt
  * with, the one that moved up into its place (`lastIndex`, where it was last seen in `order`).
  */
 export function nextWaiting(
   order: readonly WaitingThread[],
   current: WaitingThread | null,
   lastIndex: number | null = null,
-): { waits: boolean; others: number; next: WaitingThread | null } {
+): { waits: boolean; others: number; chats: number; next: WaitingThread | null } {
   const key = current ? threadKey(current) : null
   const at = key === null ? -1 : order.findIndex((thread) => threadKey(thread) === key)
   const others = order.filter((_, index) => index !== at)
   const id = adjacentItem(others.map(threadKey), key, 1, at >= 0 ? at : lastIndex)
-  return { waits: at >= 0, others: others.length, next: others.find((thread) => threadKey(thread) === id) ?? null }
+  return {
+    waits: at >= 0,
+    others: others.length,
+    chats: others.filter((thread) => thread.chat).length,
+    next: others.find((thread) => threadKey(thread) === id) ?? null,
+  }
+}
+
+/** What Next says: how many others wait on the person, named threads, chats or both, as they are. */
+export function nextWaitingPhrase(others: number, chats: number): { text: string; values?: Record<string, number> } {
+  if (chats === 0)
+    return others === 1
+      ? { text: 'Next: 1 thread needs you' }
+      : { text: 'Next: {0} threads need you', values: { 0: others } }
+  if (chats === others)
+    return others === 1
+      ? { text: 'Next: 1 chat needs you' }
+      : { text: 'Next: {0} chats need you', values: { 0: others } }
+  return { text: 'Next: {0} chats and threads need you', values: { 0: others } }
 }

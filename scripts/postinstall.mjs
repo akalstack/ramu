@@ -30,3 +30,8 @@ if (process.platform === 'darwin') {
       execFileSync('/usr/bin/plutil', ['-replace', key, '-string', 'Ramu', plist])
     }
 }
+
+// Imported by the server and every client, and not committed.
+execFileSync(process.execPath, [join(import.meta.dirname, '..', 'packages', 'shared', 'scripts', 'rpcResults.ts')], {
+  stdio: 'inherit',
+})

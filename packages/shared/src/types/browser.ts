@@ -34,7 +34,10 @@ export interface BrowserTabInfo {
   /** Human input waits for an old agent action to settle after takeover. */
   inputReady: boolean
   paused: boolean
-  /** The person handed this tab back while no agent run was active; the thread's next run takes it over. */
+  /**
+   * The person handed this tab back and nobody drives it: the thread's next run takes it, and the person's input does
+   * not until they take it over.
+   */
   released?: boolean
   /** When the person at the computer showing the page last clicked it while it was not theirs to use. */
   blockedAt?: number

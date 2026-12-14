@@ -2,6 +2,10 @@ import { useMemo, useState } from 'react'
 import { questionPreview, type QuestionRequest } from '@ramu/shared/chat/questions'
 import { threadQuestionEnd, type ThreadQuestionEvent } from '@ramu/shared/chat/threadQuestions'
 import { ShieldQuestion } from '@/icons'
+import { leadProvider } from '@ramu/shared/chat/threadCard'
+import { providerName } from '@ramu/shared/providers/providers'
+import { ProviderIcon } from '../../../models/ProviderIcon'
+import { useWorkspace } from '../../../workspace/workspace'
 import { QuestionDock } from '../../../chat/QuestionCard'
 import { QuestionMarkdown } from '../../../chat/QuestionMarkdown'
 import { CardBody, CardHeader, TranscriptCard } from '../../../chat/TranscriptCard'
@@ -18,12 +22,22 @@ import { ThreadLink } from './StartedThreads'
 export function ThreadQuestionCard({ event }: { event: ThreadQuestionEvent }) {
   useLanguage()
   const first = questionPreview(event.request.dependsOn || event.request.questions[0]?.question || '')
+  const provider = leadProvider(useWorkspace().task(event.taskId))
   return (
     <TranscriptCard label={t('{0} asks', { 0: event.title })} data-thread-question={event.open ? 'open' : 'closed'}>
       <CardHeader
         icon={<ShieldQuestion />}
         title={<ThreadLink taskId={event.taskId} title={event.title} />}
-        meta={event.open ? undefined : first}
+        meta={
+          event.open
+            ? provider && (
+                <>
+                  <ProviderIcon provider={provider} size={12} className="mr-1 inline-block align-[-2px]" />
+                  {providerName(provider)}
+                </>
+              )
+            : first
+        }
         trailing={
           <span className={`flex-none text-caption ${event.open ? 'text-need' : 'text-muted-foreground'}`}>
             {event.open ? t('Waiting for your answer') : t(threadQuestionEnd(event.outcome))}

@@ -8,7 +8,9 @@ import { NO_PROJECT, type Task } from '../types/workspace'
 export const IN_APP_CHAT_ID = 'ramu-chat'
 
 type ConversationTask = Pick<Task, 'projectId' | 'channel'>
-type ListedTask = ConversationTask & Pick<Task, 'id' | 'reportsTo'> & Partial<Pick<Task, 'providers' | 'startedFrom'>>
+type ListedTask = ConversationTask &
+  Pick<Task, 'id' | 'reportsTo'> &
+  Partial<Pick<Task, 'providers' | 'startedFrom' | 'startedElsewhere'>>
 
 /** A chat with Ramu inside the app, as the host marks it; never read from a title. */
 export const isInAppChat = (task: ConversationTask) => task.projectId === NO_PROJECT && task.channel?.inApp === true
@@ -50,7 +52,7 @@ export const groupRows = <T extends Pick<Task, 'id'>>(group: ConversationGroup<T
  * each chat app's conversations under that app, in the order the list meets them. A conversation stays in its group
  * whatever it is doing, so it is never listed twice; a chat nobody has written in is not listed at all. A thread
  * reporting back to a chat on its host (`reportsTo`, from the task list) is listed under that chat instead of below, as
- * are the threads it started itself.
+ * are the threads it started itself, including those on another host (`startedElsewhere`).
  */
 export function chatsSection<T extends ListedTask>(
   tasks: readonly T[],
@@ -86,6 +88,10 @@ export function chatsSection<T extends ListedTask>(
     groups.set(key, group)
     chats.set(`${host}:${idOf(task)}`, { group, id: task.id })
   }
+  // Which thread started each one that runs on another host, by its id there, which no other thread shares.
+  const elsewhere = new Map(
+    tasks.flatMap((task) => (task.startedElsewhere ?? []).map((id) => [id, `${hostOf(task)}:${idOf(task)}`] as const)),
+  )
   // Each listed thread's chat, by `<host>:<task id on the host>`, so what such a thread started lists under the same chat.
   const under = new Map<string, string>()
   let waiting = others
@@ -94,12 +100,15 @@ export function chatsSection<T extends ListedTask>(
     waiting = waiting.filter((task) => {
       const host = hostOf(task)
       const parent = parentThreadId(task)
+      const starter = elsewhere.get(idOf(task))
       const chat =
         task.reportsTo && chats.has(`${host}:${task.reportsTo}`)
-          ? task.reportsTo
+          ? `${host}:${task.reportsTo}`
           : parent
             ? under.get(`${host}:${parent}`)
-            : undefined
+            : starter && chats.has(starter)
+              ? starter
+              : starter && under.get(starter)
       if (!chat) return true
       under.set(`${host}:${idOf(task)}`, chat)
       found = true
@@ -109,9 +118,9 @@ export function chatsSection<T extends ListedTask>(
   const rest = waiting
   // Filled in the list's own order, not the order their chats were found in.
   for (const task of others) {
-    const chatId = under.get(`${hostOf(task)}:${idOf(task)}`)
-    if (!chatId) continue
-    const chat = chats.get(`${hostOf(task)}:${chatId}`)!
+    const key = under.get(`${hostOf(task)}:${idOf(task)}`)
+    if (!key) continue
+    const chat = chats.get(key)!
     ;(chat.group.work[chat.id] ??= []).push(task)
   }
   return { groups: [...inApp.values(), ...apps.values()], rest }
@@ -196,11 +205,12 @@ export function chatAppsToOpen(
 /**
  * What a narrowed list keeps of one host's threads: every match, and the chat a match lists under even when the chat
  * itself does not match, with the threads between them, so it stays under that chat instead of moving to the threads
- * below. `tasks` are the host's threads that may list at all (archived ones apart), so a chat that is gone brings
- * nothing back.
+ * below. `tasks` are the listed hosts' threads that may list at all (archived ones apart), so a chat that is gone brings
+ * nothing back; all hosts' together, since a chat keeps the threads it started on another one.
  */
 export function withTheirChats<T extends ListedTask>(tasks: readonly T[], matches: (task: T) => boolean): T[] {
   const byId = new Map(tasks.map((task) => [task.id, task]))
+  const startedOn = new Map(tasks.flatMap((task) => (task.startedElsewhere ?? []).map((id) => [id, task] as const)))
   const kept = new Set<T>()
   for (const task of tasks) {
     if (!matches(task)) continue
@@ -216,7 +226,13 @@ export function withTheirChats<T extends ListedTask>(tasks: readonly T[], matche
         break
       }
       const parent = parentThreadId({ startedFrom: current.startedFrom })
-      current = parent ? byId.get(parent) : undefined
+      const starter: T | undefined = startedOn.get(current.id)
+      if (starter && isConversation(starter)) {
+        for (const entry of above) kept.add(entry)
+        kept.add(starter)
+        break
+      }
+      current = parent ? byId.get(parent) : starter
     }
   }
   return tasks.filter((task) => kept.has(task))

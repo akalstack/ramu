@@ -520,7 +520,7 @@ export class HostBrowser implements HostedBrowserBackend {
     const runtime = this.authorized(device, thread)
     if (!runtime.list({ hostId: HOST, threadId: thread }).some((tab) => tab.id === tabId))
       throw new Error('That tab belongs to another thread.')
-    return runId ? runtime.giveToAgent(tabId, device, runId) : runtime.releaseForNextRun(tabId, device)
+    return runtime.handBack(tabId, device, runId)
   }
   async input(device: string, thread: string, tabId: string, generation: number, input: BrowserHumanInput) {
     const runtime = this.authorized(device, thread)

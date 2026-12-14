@@ -4,12 +4,14 @@ import {
   humanInputReady,
   controllerDisconnected,
   giveToAgent,
+  handBack,
   initialLease,
   observed,
   admitHumanInput,
   revokeAgent,
   settleAgentAction,
   takeControl,
+  takenByUse,
   type Controller,
   type LeaseRefusal,
   type LeaseState,
@@ -173,7 +175,6 @@ export class BrowserError extends Error {
   }
 }
 
-const RELEASED_RUN = 'released-for-next-run'
 /**
  * How long a person must have left a tab alone before an agent that needs it takes it back by itself. Shorter would
  * pull a page from under someone reading it; longer would leave the agent waiting on a page nobody is using.
@@ -203,7 +204,6 @@ interface Tab {
   humanAt?: number
   /** When the person at this computer last clicked the page while it was not theirs to use. */
   blockedAt?: number
-  released?: boolean
   /** The controlling device asked for its screen size; dropped as soon as that device stops controlling the tab. */
   fit?: { deviceId: string; width: number; height: number }
   zoom?: number
@@ -307,7 +307,7 @@ export class BrowserRuntime {
       inputReady: humanInputReady(tab.lease) && !tab.replacing && !tab.respondingDialog,
       paused: tab.lease.paused,
       ...(this.isFree(tab) ? { free: true } : {}),
-      ...(tab.released ? { released: true } : {}),
+      ...(tab.lease.released && controller.kind === 'none' ? { released: true } : {}),
       ...(tab.blockedAt ? { blockedAt: tab.blockedAt } : {}),
       ...(tab.resting ? { resting: true } : {}),
       ...(tab.fit ? { fitted: true } : {}),
@@ -435,7 +435,7 @@ export class BrowserRuntime {
         const tab = this.tabs.get(id)
         if (!tab) return
         const controller = tab.lease.controller
-        if (controller.kind === 'none' && !tab.lease.paused) this.takeControl(id, LOCAL_DEVICE)
+        if (takenByUse(tab.lease)) this.takeControl(id, LOCAL_DEVICE)
         else if (controller.kind === 'human' && controller.deviceId === LOCAL_DEVICE) tab.humanAt = this.now()
       },
       onBlockedInput: () => {
@@ -512,9 +512,11 @@ export class BrowserRuntime {
       const opened = await this.open(from.owner, url, from.profileId, from.lease.controller)
       // A popup follows the person's takeover, rather than silently handing its new page back to the agent.
       if (from.lease.controller.kind === 'human') this.takeControl(opened.tab.id, from.lease.controller.deviceId)
-      else if (from.lease.controller.kind === 'none') {
+      else {
         const popup = this.tab(opened.tab.id)
-        if (popup.lease.controller.kind === 'agent')
+        // A popup of a handed-back tab is handed back too, so a late press cannot take it.
+        popup.lease = { ...popup.lease, released: from.lease.released }
+        if (from.lease.controller.kind === 'none' && popup.lease.controller.kind === 'agent')
           popup.lease = revokeAgent(popup.lease, popup.lease.controller.runId)
         this.syncInput(popup)
         this.changed()
@@ -634,7 +636,7 @@ export class BrowserRuntime {
   /** Nobody drives the tab and nothing is settling, so a person can use it straight away. */
   private isFree(tab: Tab): boolean {
     return (
-      tab.lease.controller.kind === 'none' &&
+      takenByUse(tab.lease) &&
       !tab.lease.paused &&
       !tab.lease.inFlight &&
       !tab.lease.draining &&
@@ -852,7 +854,6 @@ export class BrowserRuntime {
     if (!result.ok) throw new BrowserError(result.refused, 'This tab is controlled by another device.')
     this.downloads?.revoke(id)
     tab.lease = result.state
-    tab.released = false
     tab.owner = { ...tab.owner, runId }
     this.invalidate(tab)
     this.syncInput(tab)
@@ -861,16 +862,16 @@ export class BrowserRuntime {
   }
 
   /**
-   * The person hands a tab back while no agent run is active. Nobody drives it meanwhile; the thread's next run takes
-   * it over at its first browser command, so the release is not lost when the agent is not running yet.
+   * The person hands a tab back, to the thread's active run or, without one, to nobody until the next run's first
+   * browser command takes it. Their input does not take it again; only Take over does.
    */
-  releaseForNextRun(id: string, deviceId: string): TabInfo {
+  handBack(id: string, deviceId: string, runId?: string): TabInfo {
     const tab = this.tab(id)
-    const handed = giveToAgent(tab.lease, deviceId, RELEASED_RUN)
-    if (!handed.ok) throw new BrowserError(handed.refused, 'This tab is controlled by another device.')
+    const result = handBack(tab.lease, deviceId, runId ?? null)
+    if (!result.ok) throw new BrowserError(result.refused, 'This tab is controlled by another device.')
     this.downloads?.revoke(id)
-    tab.lease = revokeAgent(handed.state, RELEASED_RUN)
-    tab.released = true
+    tab.lease = result.state
+    if (runId) tab.owner = { ...tab.owner, runId }
     this.invalidate(tab)
     this.syncInput(tab)
     this.changed()
@@ -903,20 +904,16 @@ export class BrowserRuntime {
   }
 
   /**
-   * A person using a tab nobody drives, or one they held from a device that went away, takes it at once, so viewing and
-   * using are the same step. A tab an agent is driving is left to it. Returns the new generation when it took the tab
-   * just now, which the input that took it carries, or null when control did not change.
+   * A person using a tab nobody drives, or one held by a device that went away, takes it at once, so viewing and using
+   * are the same step. A tab an agent or a connected device drives is left to it, as is one the person handed back.
+   * Returns the new generation when it took the tab just now, which the input that took it carries, or null when
+   * control did not change.
    */
   claimForHuman(id: string, deviceId: string, owner: Pick<BrowserOwner, 'hostId' | 'threadId'>): number | null {
     const tab = this.tab(id)
     this.assertOwner(tab, owner)
     const controller = tab.lease.controller
-    const free = controller.kind === 'none' || (controller.kind === 'human' && tab.lease.paused)
-    const otherDevice =
-      controller.kind === 'human' &&
-      controller.deviceId !== deviceId &&
-      this.now() - (tab.humanAt ?? 0) >= HUMAN_IDLE_MS
-    if (free || otherDevice) {
+    if (takenByUse(tab.lease) || (controller.kind === 'human' && tab.lease.paused)) {
       this.takeControl(id, deviceId)
       return this.tab(id).lease.generation
     }
@@ -930,7 +927,6 @@ export class BrowserRuntime {
     if (!result.ok) throw new BrowserError(result.refused, 'Another device controls this tab. Ask it to hand over.')
     this.downloads?.revoke(id)
     tab.lease = result.state
-    tab.released = false
     tab.humanAt = this.now()
     this.invalidate(tab)
     this.syncInput(tab)

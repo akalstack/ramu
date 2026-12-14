@@ -178,8 +178,20 @@ function load(file, os, given = {}, globals = {}) {
     },
   }
   const routerOf = () => overrides['expo-router'] ?? mocks['expo-router']
+  // Nothing is on screen here, so what waits for a sheet to leave runs at once; a test that holds its own timers
+  // releases it with them. test/presentation.test.mjs covers the waiting.
+  const presentation = {
+    afterDismissals: (run) => (globals.setTimeout ? void globals.setTimeout(run, 0) : run(), () => {}),
+    whenUncovered: (run) => (run(), () => {}),
+    presentSurface: () => ({ closing() {}, dismissed() {} }),
+    closeSurfaces() {},
+  }
   const mocks = {
     '../runtime/scrollSurface': scrollSurface,
+    '../runtime/presentation': presentation,
+    '../../../runtime/presentation': presentation,
+    '../../../../runtime/presentation': presentation,
+    '../runtime/usePresentation': { usePresentation: () => () => {} },
     '../runtime/revealOffset': revealOffset,
     '../../../runtime/revealOffset': revealOffset,
     '../runtime/turns': turnsModule,
@@ -2212,7 +2224,12 @@ test('the find bar sits at the top of the transcript it searches, not a header h
 test('the approval sheet shows the full card of an approval the thread screen leaves out of its transcript', async () => {
   const { pendingApproval, approvalCommand } = await import('../src/runtime/approvals.ts')
   const { ApprovalSheet } = load('components/ApprovalSheet.tsx', 'ios', {
-    react: { useRef: (current) => ({ current }), useEffect: () => {} },
+    react: {
+      useRef: (current) => ({ current }),
+      useEffect: () => {},
+      useState: (initial) => [initial, () => {}],
+      useCallback: (run) => run,
+    },
     '../runtime/store': {
       useStore: () => ({ language: 'en', isOnline: () => true, computers: [{ id: 'a', name: 'Laptop' }] }),
     },
@@ -2221,6 +2238,7 @@ test('the approval sheet shows the full card of an approval the thread screen le
     './Transcript': {
       ApprovalsAboveComposer: { Provider: 'ApprovalsAboveComposer' },
       InlineRequests: { Provider: 'InlineRequests' },
+      StepAside: { Provider: 'StepAside' },
       TranscriptItemView: 'TranscriptItemView',
     },
   })
@@ -7920,7 +7938,7 @@ for (const os of ['ios', 'android']) {
     assert.ok(!says('No replies yet'))
     // Every row is the same height, whatever it carries; its pull request is the one fact after the project.
     const height = () => [find(tree, 'Row').props.style].flat(Infinity).find((style) => style?.height)?.height
-    assert.equal(height(), 68)
+    assert.equal(height(), 60)
     tree = ChatRow({
       chat: {
         ...placed,
@@ -7928,7 +7946,7 @@ for (const os of ['ios', 'android']) {
         pullRequest: { number: 231, stage: 'review-required' },
       },
     })
-    assert.equal(height(), 68)
+    assert.equal(height(), 60)
     // The fact names the pull request; its stage is the row's one status word when nothing else is.
     assert.ok(says('#231'))
     assert.equal(nodes(tree).filter((node) => node.props?.weight === '500').length, 1)
@@ -7958,13 +7976,16 @@ for (const os of ['ios', 'android']) {
     const ownChat = { ...telegram, channel: { id: 'ramu-chat', name: 'Chat', inApp: true } }
     for (const conversation of [telegram, ownChat]) {
       tree = ChatRow({ chat: conversation, inChats: true })
-      assert.equal(height(), 68)
+      assert.equal(height(), 60)
       assert.ok(!says('Telegram') && !says('Chat'))
       assert.ok(says('mac-mini'))
-      assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Build, mac-mini')
+      assert.ok(find(tree, 'MessagesSquare'))
+      assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Chat, Build, mac-mini')
     }
+    // Only a chat leads with the mark, so it and a thread read apart.
+    assert.ok(!find(ChatRow({ chat: placed }), 'MessagesSquare'))
     tree = ChatRow({ chat: telegram })
-    assert.equal(height(), 68)
+    assert.equal(height(), 60)
     assert.ok(says('Telegram'))
     // The latest message is read in the chat, never on its row, whoever wrote it.
     tree = ChatRow({
@@ -7978,7 +7999,7 @@ for (const os of ['ios', 'android']) {
       chat: { ...telegram, status: 'needs-input', lastMessagePreview: { by: 'agent', text: 'Which branch?' } },
       inChats: true,
     })
-    assert.equal(height(), 68)
+    assert.equal(height(), 60)
     const drawn = nodes(tree)
     const stateWord = drawn.findIndex((node) => node.props?.tone === 'need' && node.props.children === 'Needs input')
     assert.ok(stateWord > drawn.findIndex((node) => node.props?.children === 'mac-mini'))
@@ -7986,7 +8007,7 @@ for (const os of ['ios', 'android']) {
     // With two hosts or more the chat still names only its own host.
     hosts = [{ id: 'b', name: 'MacBook', status: 'online' }]
     tree = ChatRow({ chat: ownChat, inChats: true })
-    assert.equal(height(), 68)
+    assert.equal(height(), 60)
     assert.ok(says('mac-mini') && !says('Chat · mac-mini'))
     hosts = []
     // A title is bright while its thread is not done and dim once it ended; unread only makes it heavier.
@@ -9512,7 +9533,6 @@ for (const os of ['ios', 'android']) {
     sheet.props.onFind(sheet.props.quote)
     assert.equal(find(render(text), 'QuoteSheet').props.quote, undefined)
     assert.deepEqual(shown, [])
-    assert.equal(waits[0][1], 400)
     waits[0][0]()
     assert.equal(shown[0][0], 'The passage\nin full')
     hooks.dispose()
@@ -11237,11 +11257,13 @@ for (const os of ['ios', 'android']) {
     await settle()
     render()
     assert.equal(pan.onStartShouldSetPanResponder(), true)
-    pan.onPanResponderGrant({ nativeEvent: { locationX: 40, locationY: 40 } })
-    pan.onPanResponderMove({}, { dx: 0, dy: -20 })
+    // The touch surface is the whole 200×400 area; the 400×300 frame sits letterboxed 125 points down it.
+    pan.onPanResponderGrant({ nativeEvent: { locationX: 40, locationY: 165 } })
+    const oneFinger = { nativeEvent: { touches: [] } }
+    pan.onPanResponderMove(oneFinger, { dx: 0, dy: -20 })
     assert.equal(calls.filter((call) => call[1] === 'hostBrowser.input').length, 1, 'scroll is sent before release')
-    pan.onPanResponderMove({}, { dx: 0, dy: -35 })
-    pan.onPanResponderRelease({ nativeEvent: { locationX: 40, locationY: 40 } }, { dx: 0, dy: -50 })
+    pan.onPanResponderMove(oneFinger, { dx: 0, dy: -35 })
+    pan.onPanResponderRelease({ nativeEvent: { locationX: 40, locationY: 165 } }, { dx: 0, dy: -50 })
     finish()
     await settle()
     const inputs = calls.filter((call) => call[1] === 'hostBrowser.input').map((call) => call.at(-1))
@@ -11261,7 +11283,7 @@ for (const os of ['ios', 'android']) {
     const image = nodes(tree).find((node) => node.type === 'SmoothImage' && node.props.uri.includes('frame'))
     assert.equal(image.props.pointerEvents, 'none')
     assert.ok(nodes(tree).some((node) => node.props.pointerEvents === 'box-only' && node.props.collapsable === false))
-    pan.onPanResponderGrant({ nativeEvent: { locationX: 50, locationY: 60 } })
+    pan.onPanResponderGrant({ nativeEvent: { locationX: 50, locationY: 185 } })
     pan.onPanResponderRelease({ nativeEvent: { locationX: 999, locationY: 999 } }, { dx: 0, dy: 0 })
     const click = calls
       .filter((call) => call[1] === 'hostBrowser.input')
@@ -11272,7 +11294,7 @@ for (const os of ['ios', 'android']) {
     assert.equal(click.y, 0.4)
     finish()
     await settle()
-    pan.onPanResponderGrant({ nativeEvent: { locationX: 150, locationY: 60 } })
+    pan.onPanResponderGrant({ nativeEvent: { locationX: 150, locationY: 185 } })
     pan.onPanResponderRelease({ nativeEvent: { locationX: 0, locationY: 0 } }, { dx: 0, dy: 0 })
     const nextClick = calls
       .filter((call) => call[1] === 'hostBrowser.input')
@@ -11283,12 +11305,12 @@ for (const os of ['ios', 'android']) {
     finish()
     await settle()
     const count = calls.filter((call) => call[1] === 'hostBrowser.input').length
-    pan.onPanResponderGrant({ nativeEvent: { locationX: 50, locationY: 60 } })
+    pan.onPanResponderGrant({ nativeEvent: { locationX: 50, locationY: 185 } })
     nodes(tree)
       .find((node) => node.props.onLayout)
       .props.onLayout({ nativeEvent: { layout: { width: 300, height: 400 } } })
     render()
-    pan.onPanResponderRelease({ nativeEvent: { locationX: 50, locationY: 60 } }, { dx: 0, dy: 0 })
+    pan.onPanResponderRelease({ nativeEvent: { locationX: 50, locationY: 185 } }, { dx: 0, dy: 0 })
     assert.equal(
       calls.filter((call) => call[1] === 'hostBrowser.input').length,
       count,
@@ -15839,8 +15861,10 @@ test('phone pull request screen exposes a one-tap Finish review shortcut from Ov
     },
     '../../../components/PullRequestReview': {
       FinishReviewSheet: 'FinishReviewSheet',
-      LineCommentSheet: 'LineCommentSheet',
+      LineCommentComposer: 'LineCommentComposer',
     },
+    '../../../runtime/viewedFiles': { useViewedFiles: () => ({ viewedMarks: new Set(), markViewed: () => {} }) },
+    '@ramu/shared/review/viewed': { viewedKey: (file) => file.path },
   }).default
   const render = () => hooks.render(() => PullRequestScreen())
   const bar = () => find(render(), 'PullRequestActionBar')

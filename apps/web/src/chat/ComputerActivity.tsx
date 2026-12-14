@@ -39,6 +39,7 @@ import {
   blockedInputNotice,
   readThreadScreens,
   isTestDevice,
+  screenTakenByUse,
   LOCAL_INPUT_LIMIT,
   screenWords,
   showsLocalInputLimit,
@@ -157,8 +158,8 @@ function Viewer({
   // Control on another of the person's devices shows that device has it; Take control moves it here.
   const inControl = !viewOnly && current.controller.kind === 'human' && current.controlledHere !== false
   // Control follows use: a screen nobody drives takes this computer's clicks and keys, and the host makes it the
-  // person's at the first one, so there is no Take control step.
-  const free = !viewOnly && current.controller.kind === 'none'
+  // person's at the first one, so there is no Take control step. One they handed back waits for Take over.
+  const free = !viewOnly && screenTakenByUse(current)
   const human = inControl || free
   // Keys go to the computer while the screen has focus and this device is in control, whichever of the two came first.
   const capturing = focused && human
@@ -443,7 +444,8 @@ function Viewer({
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         onPointerMove={(event) => {
-          if (!human || press.current) return
+          // Passing over a free screen is not using it: the pointer follows only once it is theirs.
+          if (!inControl || press.current) return
           const at = point(event)
           if (at) follow(at)
         }}
@@ -1048,7 +1050,7 @@ function ScreenActivity({
                 {t(words.view)}
               </Button>
               {!viewOnly &&
-                session.controller.kind !== 'none' &&
+                !screenTakenByUse(session) &&
                 (session.controller.kind === 'human' ? (
                   <Button
                     size="sm"

@@ -100,6 +100,10 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
         return { cleared: (await ctx.threadClear.clear(taskId)).cleared }
       },
     },
+    'channels.groupChats': {
+      args: z.tuple([]),
+      run: () => ctx.channels?.groupChats() ?? [],
+    },
     'channels.add': {
       args: z.tuple([z.enum(CHANNEL_KINDS), token.optional(), token.optional()]),
       run: (kind: ChannelKind, botToken?: string, appToken?: string) => admin().add(kind, botToken, appToken),

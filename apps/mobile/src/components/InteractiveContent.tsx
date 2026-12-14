@@ -27,6 +27,7 @@ import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { Button, Card, IconButton, Row, Sheet, T } from './ui'
 import InteractiveFrame from './InteractiveFrame'
+import { afterDismissals } from '../runtime/presentation'
 /** An action in the content menu, drawn as a settings row. */
 function ContentAction({ title, disabled, onPress }: Parameters<typeof Button>[0]) {
   return (
@@ -134,7 +135,9 @@ export function InteractiveDocumentCard({
   }, [actionsOpen, kept, invoke, chat.computerId, reference.id])
   const openPage = () => {
     setActionsOpen(false)
-    router.push({ pathname: '/artifact/[computer]/[id]', params: { computer: chat.computerId, id: reference.id } })
+    afterDismissals(() =>
+      router.push({ pathname: '/artifact/[computer]/[id]', params: { computer: chat.computerId, id: reference.id } }),
+    )
   }
   const [expanded, setExpanded] = useState(false)
   const live = !!document && (visible || expanded) && foreground && !failed && !evicted && mode === 'preview'

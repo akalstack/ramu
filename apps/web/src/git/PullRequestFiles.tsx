@@ -40,7 +40,10 @@ import { ReviewFileTree } from '../changes/ReviewFileTree'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { useNearViewport } from '../lib/useNearViewport'
 import { useViewedFiles } from '../changes/useViewedFiles'
-import { viewedKey } from './viewedFiles'
+import { viewedKey } from '@ramu/shared/review/viewed'
+import { nextUnviewed } from '@ramu/shared/review/nextUnviewed'
+import { VIEWED_KEYS, fileInView, useDiffViewed } from './diffSteps'
+import { formatKeys } from '../commands'
 import { queryInvokerFor } from './hostQuery'
 import { scrollMotion } from '../workspace/panelMotion'
 
@@ -539,9 +542,14 @@ export function PullRequestFiles({
   // Files opened one at a time stay mounted, hidden, so a comment being written survives moving to another file.
   const [visited, setVisited] = useState<Set<string>>(() => new Set())
   const banner = useRef<HTMLDivElement>(null)
+  const page = useRef<HTMLDivElement>(null),
+    toolbar = useRef<HTMLDivElement>(null)
+  // Set below, once the files are in.
+  const toggleViewedInView = useRef(() => {})
+  useDiffViewed(page, () => toggleViewedInView.current())
   const [query, setQuery] = useState('')
   // Files ticked as read, kept on this device as the Changes tab keeps its own; a file that changed is unticked.
-  const { viewedFiles, markViewed } = useViewedFiles(`pull-request:${url}`)
+  const { viewedMarks, markViewed } = useViewedFiles(`pull-request:${url}`)
   const data = given ?? files.data
   const focusKey = focus?.key
   useEffect(() => {
@@ -580,7 +588,7 @@ export function PullRequestFiles({
   })
   const choices = sent.read === data ? sent.choices : NO_CHOICES
   const onService = !!data && viewedOnService(data.files)
-  const isViewed = (file: PullRequestFile) => (onService ? viewedNow(file, choices) : viewedFiles.has(viewedKey(file)))
+  const isViewed = (file: PullRequestFile) => (onService ? viewedNow(file, choices) : viewedMarks.has(viewedKey(file)))
   const choose = (path: string, viewed: boolean | null) =>
     setSent((current) => {
       const next = new Map(current.read === data ? current.choices : NO_CHOICES)
@@ -639,6 +647,38 @@ export function PullRequestFiles({
         .getElementById(`pull-request-file-${encodeURIComponent(path)}`)
         ?.scrollIntoView({ block: 'start', behavior: scrollMotion() })
   }
+  // A tick folds the file away and goes on to the next one not viewed yet, opened at its own top.
+  const tickViewed = (file: PullRequestFile, viewed: boolean) => {
+    setViewed(file, viewed)
+    const index = list.indexOf(file)
+    if (viewed === !isClosed(file.path, index)) toggle(file.path, index)
+    if (!viewed) return
+    const next = nextUnviewed(
+      list.map((each) => ({ id: each.path })),
+      new Set(list.filter(isViewed).map((each) => each.path)),
+      file.path,
+    )
+    if (next === null) return
+    // Focus stays with the review, not on the file just left, so the next shortcut acts on the file now in view.
+    page.current?.focus({ preventScroll: true })
+    setClosed((current) => {
+      const folded = new Set(current ?? list.filter((_, at) => startsClosed(at)).map((each) => each.path))
+      folded.delete(next)
+      return folded
+    })
+    if (oneAtATime) return pick(next)
+    // At once rather than gliding, since the fold has already moved everything below it.
+    requestAnimationFrame(() =>
+      document.getElementById(`pull-request-file-${encodeURIComponent(next)}`)?.scrollIntoView({ block: 'start' }),
+    )
+  }
+  toggleViewedInView.current = () => {
+    const pinned = banner.current ?? toolbar.current
+    if (!page.current || !pinned) return
+    const shown = fileInView(page.current, '[data-review-path]', pinned.getBoundingClientRect().bottom)
+    const file = list.find((each) => each.path === shown?.dataset.reviewPath)
+    if (file) tickViewed(file, !isViewed(file))
+  }
   const counts = new Map<string, number>()
   for (const thread of threads)
     if (thread.path && !thread.outdated && thread.line) counts.set(thread.path, (counts.get(thread.path) ?? 0) + 1)
@@ -664,10 +704,13 @@ export function PullRequestFiles({
       return !value
     })
   return (
-    <div className="flex flex-col gap-3">
+    <div ref={page} tabIndex={-1} className="flex flex-col gap-3 outline-none">
       {/* Pinned under the tabs (36px) at a fixed 48px, so the totals and Finish review stay in reach through a long diff
           and the file headers pin flush beneath it. */}
-      <div className="sticky top-9 z-15 -mx-1 flex h-12 items-center gap-2 overflow-x-auto bg-surface px-1">
+      <div
+        ref={toolbar}
+        className="sticky top-9 z-15 -mx-1 flex h-12 items-center gap-2 overflow-x-auto bg-surface px-1"
+      >
         <span className="text-control text-muted-foreground tabular-nums">
           {query.trim()
             ? t('{0} of {1} files', { '0': list.length, '1': `${data.files.length}${data.more ? '+' : ''}` })
@@ -769,6 +812,7 @@ export function PullRequestFiles({
                 <section
                   key={file.path}
                   id={`pull-request-file-${encodeURIComponent(file.path)}`}
+                  data-review-path={file.path}
                   hidden={!shown}
                   className={large ? 'scroll-mt-[136px]' : 'scroll-mt-[84px]'}
                 >
@@ -809,11 +853,8 @@ export function PullRequestFiles({
                     <label className="flex flex-none cursor-pointer items-center gap-1.5 border-l border-line px-3 text-caption text-muted-foreground hover:text-foreground">
                       <Checkbox
                         checked={isViewed(file)}
-                        onCheckedChange={(checked) => {
-                          setViewed(file, checked === true)
-                          // A file just read folds away, so the next one is at the top.
-                          if ((checked === true) === open) toggle(file.path, index)
-                        }}
+                        title={`${t('Mark as viewed and go to the next file')} (${formatKeys(VIEWED_KEYS)})`}
+                        onCheckedChange={(checked) => tickViewed(file, checked === true)}
                       />
                       {t('Viewed')}
                     </label>
