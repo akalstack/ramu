@@ -82,8 +82,15 @@ export function ModelBar({
   }
   const applied = current ?? value
   const appliedKey = `${applied.provider}:${applied.model}:${applied.effort ?? ''}`
+  const seen = useRef({ appliedKey, disabled })
   useEffect(() => {
+    const next = pendingRef.current
+    const unchanged = seen.current.appliedKey === appliedKey && seen.current.disabled === disabled
+    seen.current = { appliedKey, disabled }
     clearPending()
+    // The turn ended or stopped to ask during the countdown: the choice is kept for what comes next, not dropped.
+    if (next && unchanged && !running && !disabled)
+      latest.current.onChange(withOwnLogin(latest.current.value, { ...latest.current.value, ...next.choice }))
   }, [running, disabled, appliedKey])
   useEffect(() => {
     if (!pending || !running || disabled) return

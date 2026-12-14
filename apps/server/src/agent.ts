@@ -7,7 +7,6 @@ import { mcpRequest, mcpServerDetails } from './agent/mcpStatus'
 import { latestTasks } from '@ramu/shared/chat/agentTasks'
 import { agentModelList } from '@ramu/shared/chat/modelChoice'
 import type { ActivityRow } from '@ramu/shared/usageAcrossHosts'
-import type { LiveCard } from '@ramu/shared/types/deploy'
 import type { DeliveryEntry } from '@ramu/shared/ship'
 import { PermissionApprovals } from './agent/permissionApprovals'
 import {
@@ -338,6 +337,7 @@ export class AgentService {
         return prewarm && ((options) => prewarm({ ...options, pathToClaudeCodeExecutable: claudeExecutable() }))
       },
       providerWait: (...a) => parts.providerWaits.providerWait(...a),
+      retryLimitNow: (...a) => parts.providerWaits.retryLimitNow(...a),
       pump: (...a) => parts.pump.pump(...a),
       questionStatus: (...a) => parts.requests.questionStatus(...a),
       queuePaused: (...a) => parts.store.queuePaused(...a),
@@ -613,11 +613,6 @@ export class AgentService {
   /** A tool suggested from what the thread did, shown where it was noticed. */
   toolSuggestionShown(sessionId: string, cardId: string): void {
     this.record(sessionId, { kind: 'tool-suggestion', cardId })
-  }
-
-  /** A project's Live card the agent asked for, shown where it asked. */
-  liveShown(sessionId: string, card: LiveCard): void {
-    this.record(sessionId, { kind: 'live', card })
   }
 
   /** A started thread's question, or its end, shown in the thread that started it; it wakes nobody. */

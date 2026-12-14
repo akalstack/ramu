@@ -279,7 +279,7 @@ export function useProjectMenu(
         ]
       : []),
     {
-      // Every project delivers its threads' work somehow, live app or not, so it stays here as well as on the Live card.
+      // Every project delivers its threads' work somehow, so its delivery settings are always here.
       key: 'delivery',
       label: (
         <>

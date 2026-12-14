@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { briefRowHost, briefRows, isHostRow, type BriefRow } from '@ramu/shared/needsYou'
 import { learningLine } from '@ramu/shared/learningReviews'
 import { NEEDS_YOU_PLACE_TITLES, TRIAGE_TITLES } from '@ramu/shared/needsYouOrder'
-import { Bell, BellRing, CircleCheck, CloudOff, GitBranch, Rocket, Sparkles } from '../icons'
+import { Bell, BellRing, CircleCheck, CloudOff, GitBranch, Sparkles } from '../icons'
 import { ago, useSay, useT } from '../i18n'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
@@ -19,7 +19,6 @@ import { TopFade } from './Glass'
 import { BriefRowSheet, useBriefRow } from './NeedsYouBrief'
 import { LearningReviewActions } from './LearningReviews'
 import { ReminderActions } from './Reminders'
-import { IncidentActions } from './LiveIncidents'
 import { ContinueActions, useLost } from './ContinueFromCheckpoint'
 import { HeldActions } from './HeldThreads'
 import { Nothing, Section } from './NeedsYouParts'
@@ -277,14 +276,12 @@ function otherLook(
         tone: 'bad',
       }
     case 'notice':
-      return item.notice.kind === 'incident'
-        ? { mark: Rocket, title: item.notice.title, detail: item.notice.body, tone: 'bad' }
-        : {
-            mark: BellRing,
-            title: item.notice.title,
-            detail: item.notice.body !== item.notice.title ? item.notice.body : '',
-            tone: 'need',
-          }
+      return {
+        mark: BellRing,
+        title: item.notice.title,
+        detail: item.notice.body !== item.notice.title ? item.notice.body : '',
+        tone: 'need',
+      }
   }
 }
 
@@ -357,11 +354,7 @@ function ItemSheet({
       where = hostName(item.host) ?? ''
       body = (
         <SheetText title={item.notice.title} detail={item.notice.body !== item.notice.title ? item.notice.body : ''}>
-          {item.notice.kind === 'incident' ? (
-            <IncidentActions host={item.host} notice={item.notice} acted={close} />
-          ) : (
-            <ReminderActions host={item.host} notice={item.notice} acted={close} />
-          )}
+          <ReminderActions host={item.host} notice={item.notice} acted={close} />
         </SheetText>
       )
       break

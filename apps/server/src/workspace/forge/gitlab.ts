@@ -793,15 +793,6 @@ export async function commitChecks(cwd: string, sha: string): Promise<ForgeCheck
   return pipelineJobs(await access(cwd), sha)
 }
 
-/** The external address GitLab keeps for the project's production environment, which a deploy job sets. */
-export async function productionAddress(cwd: string): Promise<string | null> {
-  const environments = (await projectApi(await access(cwd), '/environments?name=production&states=available').catch(
-    () => [],
-  )) as { external_url?: string | null }[]
-  const url = environments[0]?.external_url
-  return url && /^https?:\/\//.test(url) ? url : null
-}
-
 const latestPipeline = async (a: Access, sha: string) =>
   ((await projectApi(a, `/pipelines?sha=${encode(sha)}&per_page=1`)) as { id: number; status?: string }[])[0] ?? null
 
@@ -2426,7 +2417,6 @@ registerForgeAdapter({
   branchCiRuns,
   ciRunLogs,
   retryCi,
-  productionAddress,
   listPullRequests,
   pullRequestPage,
   mergeOptions,

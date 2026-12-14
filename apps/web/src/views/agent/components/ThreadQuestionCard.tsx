@@ -19,10 +19,7 @@ export function ThreadQuestionCard({ event }: { event: ThreadQuestionEvent }) {
   useLanguage()
   const first = event.request.dependsOn || event.request.questions[0]?.question
   return (
-    <TranscriptCard
-      label={t('{0} asks', { 0: event.title })}
-      data-thread-question={event.open ? 'open' : 'closed'}
-    >
+    <TranscriptCard label={t('{0} asks', { 0: event.title })} data-thread-question={event.open ? 'open' : 'closed'}>
       <CardHeader
         icon={<ShieldQuestion />}
         title={<ThreadLink taskId={event.taskId} title={event.title} />}
@@ -51,9 +48,14 @@ function OpenQuestion({ event }: { event: ThreadQuestionEvent }) {
   const request = events.find(
     (entry): entry is QuestionRequest => entry.kind === 'question' && entry.requestId === event.request.requestId,
   )
-  if (!request) return <MarkdownText>{event.request.questions.map((question) => question.question).join('\n\n')}</MarkdownText>
+  if (!request)
+    return <MarkdownText>{event.request.questions.map((question) => question.question).join('\n\n')}</MarkdownText>
   if (outcomes.has(request.requestId))
-    return <span className="text-caption text-muted-foreground">{t(threadQuestionEnd(outcomes.get(request.requestId)))}</span>
+    return (
+      <span className="text-caption text-muted-foreground">
+        {t(threadQuestionEnd(outcomes.get(request.requestId)))}
+      </span>
+    )
   return (
     <QuestionDock
       sessionId={event.sessionId}

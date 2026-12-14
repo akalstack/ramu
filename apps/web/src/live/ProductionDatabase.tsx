@@ -6,8 +6,9 @@ import { errorText } from '../lib/errors'
 import { useHost } from '../workspace/HostProvider'
 
 /**
- * The Live card's production database: the address a production deploy's migrations run against, saved on the
- * host and never shown again. It can be replaced or forgotten, and it says which migrate command runs.
+ * A project's production database, in its delivery settings: the address a production deploy's migrations run
+ * against, saved on the host and never shown again. It can be replaced or forgotten, and it says which migrate command
+ * runs.
  */
 export function ProductionDatabaseSection({ projectId }: { projectId: string }) {
   useLanguage()
@@ -44,6 +45,7 @@ export function ProductionDatabaseSection({ projectId }: { projectId: string }) 
   if (!plan && !error) return null
   return (
     <section aria-label={t('Production database')} className="flex flex-col gap-2">
+      <span className="text-control">{t('Production database')}</span>
       {plan && (
         <p className="m-0 text-caption text-muted-foreground" role="status">
           {plan.command

@@ -102,8 +102,6 @@ export interface ForgeAdapter {
   ciRunLogs?(cwd: string, run: CiRun): Promise<string[]>
   /** Runs a commit's CI again after the host failed to run it. */
   retryCi?(cwd: string, sha: string): Promise<void>
-  /** The live address of the newest successful production deployment the service recorded; null when it has none. */
-  productionAddress?(cwd: string): Promise<string | null>
   /** The repository's open pull requests, and the latest closed and merged ones when asked. */
   listPullRequests(cwd: string, options: { includeClosed: boolean }): Promise<PullRequestList>
   /**

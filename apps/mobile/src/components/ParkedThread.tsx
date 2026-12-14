@@ -51,6 +51,7 @@ export function useParkedThread(chat: Chat | undefined) {
       return true
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error))
+      setVersion((n) => n + 1)
       return false
     }
   }, [])
@@ -59,8 +60,12 @@ export function useParkedThread(chat: Chat | undefined) {
   return {
     data: wanted ? data : null,
     queue: (text: string) => call((h, id) => store.invoke(h, 'threads.queueParked', id, text)),
-    edit: (edit: { prompt?: string; settings?: AgentSettings }) =>
-      call((h, id) => store.invoke(h, 'threads.editParked', id, edit)),
+    edit: (edit: { prompt?: string; settings?: AgentSettings }) => {
+      // The model control names a pick at once; a refusal reads the start again.
+      const { settings } = edit
+      if (settings) setData((current) => current && { ...current, settings })
+      return call((h, id) => store.invoke(h, 'threads.editParked', id, edit))
+    },
     unqueue: (index: number) => call((h, id) => store.invoke(h, 'threads.unqueueParked', id, index)),
   }
 }

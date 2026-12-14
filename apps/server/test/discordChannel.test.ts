@@ -216,4 +216,17 @@ describe('Discord channel', () => {
       'PUT /channels/300/messages/11/reactions/✅/@me',
     ])
   })
+
+  it('suppresses notifications when asked, notifying once for a reply in parts', async () => {
+    const { calls, request } = fakeRest()
+    const transport = new DiscordTransport('bot-secret', request)
+    const long = 'x'.repeat(2500)
+    const flags = () => calls.splice(0).map((call) => (call.body as { flags?: number }).flags ?? 0)
+    await transport.send('300', long, { notify: 'once' })
+    expect(flags()).toEqual([4096, 0])
+    await transport.send('300', long, { notify: 'never' })
+    expect(flags()).toEqual([4096, 4096])
+    await transport.send('300', long)
+    expect(flags()).toEqual([0, 0])
+  })
 })

@@ -234,7 +234,12 @@ export const appPreferences = z.object({
         })
         .default(DEFAULT_NOTIFICATION_PREFERENCES.quietHours),
       secondTry: z.boolean().default(true),
-      muted: z.array(z.enum(NOTICE_KINDS)).max(NOTICE_KINDS.length).default([]),
+      // A kind Ramu no longer sends, saved before or sent by an older phone, is dropped rather than refused.
+      muted: z
+        .array(z.string().max(40))
+        .max(20)
+        .transform((kinds) => NOTICE_KINDS.filter((kind) => kinds.includes(kind)))
+        .default([]),
       quietUntilNeeded: z
         .object({
           onlyUrgent: z.boolean().default(false),

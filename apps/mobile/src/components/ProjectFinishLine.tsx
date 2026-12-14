@@ -25,7 +25,7 @@ import { Button, Chip, Sheet, T, Toggle } from './ui'
 /**
  * A project's delivery settings on the phone, from its project menu: how far shipping carries a thread's change, whether
  * Ramu ships each finished thread by itself, and what it may do on the way. Only the options the chosen finish line
- * reaches are shown. Every project has one, live app or not.
+ * reaches are shown. Every project has one.
  */
 export function ProjectFinishLine({
   hostId,

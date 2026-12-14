@@ -10,7 +10,7 @@ import {
   type NeedsYouPlace,
   type TriageGroup,
 } from '@ramu/shared/needsYouOrder'
-import { BellRing, CloudOff, Cpu, GitBranch, GitPullRequest, HardDrive, MemoryStick, Rocket, Sparkles } from '@/icons'
+import { BellRing, CloudOff, Cpu, GitBranch, GitPullRequest, HardDrive, MemoryStick, Sparkles } from '@/icons'
 import { StatusGlyph } from '@/components/status-glyph'
 import { t } from '../i18n'
 import { invokeOn } from '../ipc'
@@ -21,7 +21,6 @@ import { BriefDetail, useBriefRows } from './Brief'
 import { HeldThreads } from './HeldThreads'
 import { LearningReviewDetail } from './LearningReviews'
 import { StrandedThreads } from './StrandedThreads'
-import { LiveIncidents } from './LiveIncidents'
 import { Reminders } from './Reminders'
 import { useNeedsYouItems } from './useNeedsYouItems'
 
@@ -199,19 +198,6 @@ export function useTriageItems() {
         detail: <StrandedThreads only={`${copy.hostId}:${copy.taskId}`} />,
       } satisfies TriageItem
     }),
-    incidents: items.incidents.map(({ host, notice }) => ({
-      id: `incident:${host}:${notice.id}`,
-      group: 'failed',
-      host,
-      lead: <Rocket size={16} />,
-      title: notice.title,
-      reason: notice.body,
-      at: notice.at,
-      where: hostName(host),
-      online: online(host),
-      open: () => notice.taskId && openThread(host, notice.taskId),
-      detail: <LiveIncidents only={`${host}:${notice.id}`} />,
-    })),
     reminders: items.reminders.map(({ host, notice }) => ({
       id: `reminder:${host}:${notice.id}`,
       group: 'decide',

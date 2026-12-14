@@ -83,9 +83,10 @@ type CardProps = {
   offline: boolean
 }
 
-export function ThreadHoverCard(props: CardProps) {
+export function ThreadHoverCard({ instant, ...props }: CardProps & { instant?: boolean }) {
   return (
     <HoverCardContent
+      data-warm={instant || undefined}
       side="right"
       align="start"
       sideOffset={6}
