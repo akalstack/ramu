@@ -3,12 +3,14 @@ import {
   NEXT_ACTION_LABELS,
   nextAction,
   progressStep,
+  pullRequestRepo,
   threadLifecycle,
   type NextAction,
 } from '@ramu/shared/chat/threadLifecycle'
 import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { notifyError } from '../chat/Notifications'
+import { openCreatePullRequest } from '../git/CreatePullRequestHost'
 import { showPullRequest } from '../git/PullRequestsPage'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
@@ -29,7 +31,7 @@ function focusAnswer() {
 
 /**
  * The header's one next action beside the lifecycle chip, which already names the step: **Answer**, **Reply**,
- * **Continue**, **Resume goal**, **Review changes**, **Open PR** or **Archive**.
+ * **Continue**, **Resume goal**, **Create pull request**, **Review changes**, **Open PR** or **Archive**.
  */
 export function ThreadProgress({ task, readOnly }: { task: Task; readOnly: boolean }) {
   useLanguage()
@@ -62,6 +64,11 @@ export function ThreadProgress({ task, readOnly }: { task: Task; readOnly: boole
       return run(label, () => invoke('agent.goal.control', view.sessionId, 'resume'))
     }
     if (next === 'review') return ws.setSidebar('scm')
+    if (next === 'create-pr') {
+      const repoId = pullRequestRepo(lifecycle)
+      if (repoId) void openCreatePullRequest(task.id, repoId)
+      return
+    }
     if (next === 'open-pr') {
       const url = lifecycle.delivered?.url
       if (url) showPullRequest(ws, url, false)
