@@ -12,6 +12,18 @@ test('a report from another thread keeps its sender, so it draws as that threadâ
   assert.equal(own.from, undefined)
 })
 
+test('a thread marked done, archived or started late keeps its event, so its line shows the provider and Undo', () => {
+  const events = [
+    { kind: 'thread-done', taskId: 't-1', title: 'A', at: 1 },
+    { kind: 'thread-archived', taskId: 't-2', title: 'B', at: 2 },
+    { kind: 'thread-room-started', taskId: 't-3', title: 'C', at: 3 },
+  ]
+  assert.deepEqual(
+    transcript(events).map((note) => note.thread),
+    events,
+  )
+})
+
 test('a settings change the agent asked for draws as its card, read from the host by id', () => {
   const [card] = transcript([{ kind: 'settings-change', cardId: 'card-1', at: 1 }])
   assert.equal(card.kind, 'settings-change')
