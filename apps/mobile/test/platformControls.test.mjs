@@ -7827,9 +7827,8 @@ for (const os of ['ios', 'android']) {
     // Like the desktop's thread list, a row draws no agent marks, even for a thread handed from Claude to Codex.
     tree = ChatRow({ chat: { ...chat, providers: ['claude-code', 'codex'] } })
     assert.ok(!nodes(tree).some((node) => node.props?.agents))
-    // Its divider spans its content: from the title, further in under the thread that started it, to its end padding.
-    const divider = (depth) => find(ChatRow({ chat, divider: true, depth }), 'Divider').props
-    assert.deepEqual([divider(0).inset, divider(0).end, divider(1).inset, divider(1).end], [16, 16, 32, 16])
+    // Rows are told apart by space, never by a line between them.
+    assert.ok(!nodes(ChatRow({ chat, depth: 1, underChat: true })).some((node) => node.type === 'Divider'))
     tree = ChatRow({ chat: { ...chat, status: 'needs-input', inputSummary: undefined } })
     assert.match(find(tree, 'Row').props.accessibilityLabel, /Waiting for your input/)
     assert.ok(!nodes(tree).some((node) => node.props?.tone === 'need' && node.props.children === 'Approval'))
@@ -12654,7 +12653,7 @@ test('Work → Threads uses native toolbar buttons, with New thread alone in the
   assert.ok(JSON.stringify(footer(render())).includes('No threads yet'))
   const header = nodes(tree).find((node) => node.type === screen.Header)
   assert.equal(header.props.scrollEdge, true)
-  assert.equal(header.props.title, 'Threads')
+  assert.equal(header.props.title, 'Work')
   assert.equal(header.props.left, undefined)
   const native = screen.Header(header.props)
   const buttons = nodes(native).filter((node) => node.type === 'ToolbarButton')

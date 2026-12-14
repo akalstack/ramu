@@ -115,11 +115,7 @@ function ThreadListPane({ openId }: { openId: string }) {
         keyExtractor={(row) => row.key}
         contentContainerStyle={{ paddingBottom: insets.bottom + space.l }}
         renderItem={({ item }) =>
-          item.kind === 'label' ? (
-            <SectionLabel>{item.text}</SectionLabel>
-          ) : (
-            <ChatRow chat={item.chat} divider={!item.first} />
-          )
+          item.kind === 'label' ? <SectionLabel>{item.text}</SectionLabel> : <ChatRow chat={item.chat} />
         }
         ListEmptyComponent={<Nothing icon={MessagesSquare} title={say('No threads yet')} detail="" />}
         ListFooterComponent={

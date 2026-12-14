@@ -546,7 +546,7 @@ export function PageSettings({ page, onClose }: { page: ArtifactInfo; onClose():
           <section>
             <h4 className="m-0 mb-1.5 text-body font-medium text-foreground">{t('History')}</h4>
             {runs.slice(0, 20).map((run) => (
-              <div key={run.id} className="border-b border-border py-1.5 text-caption last:border-0">
+              <div key={run.id} className="py-1.5 text-caption">
                 <div className="flex items-center gap-1.5">
                   <Button
                     variant="ghost"

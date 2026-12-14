@@ -25,7 +25,7 @@ import { isTestDevice, screenWords } from '@ramu/shared/computerStatus'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import { rowGoal } from '../runtime/rowGoal'
 import { StatusGlyph } from './StatusGlyph'
-import { Divider, Row, T, paletteTone, tap } from './ui'
+import { Row, T, paletteTone, tap } from './ui'
 import { ChatActionsSheet, useChatCommands } from './ChatActions'
 import { SwipeRow } from './SwipeRow'
 import { useComputerUse } from '../runtime/computerUse'
@@ -95,14 +95,13 @@ export function ChatThreadGuide() {
   return (
     <View
       pointerEvents="none"
-      style={{ position: 'absolute', left: space.l + 2, top: 0, bottom: 0, width: 1, backgroundColor: c.line }}
+      style={{ position: 'absolute', left: space.l, top: 0, bottom: 0, width: 1, backgroundColor: c.line }}
     />
   )
 }
 
 type ChatRowProps = {
   chat: Chat
-  divider?: boolean
   /** A recurring routine's older runs folded into this, its newest run. */
   earlierRuns?: number
   /** The list offers Select: while selecting, a tap picks the row instead of opening it. */
@@ -129,7 +128,6 @@ type ChatRowProps = {
 
 /** The list makes its rows' props again on every change, so a row compares what it draws, not the objects. */
 const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
-  a.divider === b.divider &&
   a.earlierRuns === b.earlierRuns &&
   a.selectable === b.selectable &&
   a.depth === b.depth &&
@@ -151,11 +149,9 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
  * its title, then its status glyph and age in one colour; under it its project and host, then its pull request or else
  * its branch, with where it stands as a coloured word (Working, Needs input…) and its small marks at the end. Nothing
  * leads the row, so the title has its whole width. What the agent is on and what it said are read in the thread.
- * `divider` draws the inset hairline above it.
  */
 export const ChatRow = memo(function ChatRow({
   chat,
-  divider,
   selectable,
   earlierRuns,
   queued,
@@ -389,8 +385,6 @@ export const ChatRow = memo(function ChatRow({
   )
   return (
     <>
-      {/* From the title, past an indent or the selection circle, to the row's end padding. */}
-      {divider ? <Divider inset={space.l + indent + (selecting ? 16 + space.m : 0)} end={space.l} /> : null}
       <SwipeRow actions={actions} background={c.window} fullSwipe>
         <Row
           onLongPress={

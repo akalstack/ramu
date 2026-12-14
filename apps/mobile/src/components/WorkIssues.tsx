@@ -16,7 +16,7 @@ import { ago, useSay } from '../i18n'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from './Screen'
 import { Nothing } from './NeedsYouParts'
 import { useTabActions } from './Overlays'
-import { Chip, Divider, GroupLabel, Row, Sheet, T } from './ui'
+import { Chip, GroupLabel, Row, Sheet, T } from './ui'
 import { BrandIcon } from './Logos'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { LoadMoreRow } from './LoadMoreRow'
@@ -182,9 +182,8 @@ export function WorkIssues() {
           {issuesByOwner(shown).map((group) => (
             <View key={group.group}>
               <GroupLabel count={group.rows.length}>{say(ISSUE_GROUP_LABEL[group.group])}</GroupLabel>
-              {group.rows.map((row, index) => (
+              {group.rows.map((row) => (
                 <View key={row.issue.url}>
-                  {index ? <Divider inset={space.l} /> : null}
                   <Row
                     accessibilityLabel={`${row.issue.key}: ${row.issue.title}`}
                     onPress={() => setMenu(row)}

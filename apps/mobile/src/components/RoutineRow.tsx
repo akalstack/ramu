@@ -8,7 +8,7 @@ import { useStore } from '../runtime/store'
 import { RUN_LABELS, describeRule, nextRunText, runTone, routineWriteProblem } from '../runtime/routineModel'
 import { ago, useSay, useT } from '../i18n'
 import { isWait, waitLabel } from '@ramu/shared/routineWaits'
-import { Divider, Row, T, paletteTone, ROW_DIVIDER } from './ui'
+import { Row, T, paletteTone } from './ui'
 import { SwipeRow } from './SwipeRow'
 
 export function useRoutineCommands(computerId: string, routine: Routine) {
@@ -56,13 +56,11 @@ export function RoutineRow({
   computerId,
   routine,
   lastRun,
-  divider,
   host,
 }: {
   computerId: string
   routine: Routine
   lastRun?: RoutineRun
-  divider?: boolean
   /** The host that fires it, named when the list mixes hosts. */
   host?: string
 }) {
@@ -79,7 +77,6 @@ export function RoutineRow({
   const wait = isWait(routine)
   return (
     <>
-      {divider ? <Divider {...ROW_DIVIDER} /> : null}
       <SwipeRow
         background={c.window}
         // A full swipe on a wait would call it off with no way back.

@@ -880,8 +880,6 @@ export const iconRowDivider = (mark: number, padding: number = space.l, gap: num
   inset: padding + mark + gap,
   end: padding,
 })
-/** Rows with a 16pt leading icon. */
-export const ROW_DIVIDER = iconRowDivider(16)
 
 /** A hairline between rows, spanning their content: `inset` from the start and, unless `end` differs, from the end. */
 export function Divider({ inset = 0, end = inset }: { inset?: number; end?: number }) {

@@ -27,13 +27,13 @@ import { useStore } from '../runtime/store'
 import { showError, showToast } from '../runtime/toast'
 import { font, space, useTheme } from '../theme'
 import { TopFade } from './Glass'
-import { LIST_ROW_DIVIDER, ListRow } from './ListRow'
+import { ListRow } from './ListRow'
 import { Nothing } from './NeedsYouParts'
 import { useOpenThread } from './paneContext'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from './Screen'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { SwipeRow } from './SwipeRow'
-import { Button, Divider, Sheet, T, tap } from './ui'
+import { Button, Sheet, T, tap } from './ui'
 
 const MARKS = {
   question: MessageCircleQuestion,
@@ -159,12 +159,11 @@ export function NotificationList() {
               </T>
               {clearable ? <Button kind="secondary" size="sm" title={say('Clear all')} onPress={clearAll} /> : null}
             </View>
-            {rows.map((row, index) => {
+            {rows.map((row) => {
               const Mark = MARKS[row.mark]
               const owner = writable(row.host)
               return (
                 <View key={row.key}>
-                  {index ? <Divider {...LIST_ROW_DIVIDER} /> : null}
                   <SwipeRow
                     background={c.window}
                     fullSwipe
