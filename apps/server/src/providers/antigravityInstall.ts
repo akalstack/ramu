@@ -1,11 +1,10 @@
 // Downloads Google's Antigravity CLI so nobody has to install it by hand.
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createReadStream, createWriteStream, existsSync, lstatSync, statSync } from 'node:fs'
-import { chmod, copyFile, mkdir, mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { createReadStream, existsSync, lstatSync, statSync } from 'node:fs'
+import { chmod, copyFile, mkdir, mkdtemp, open, readdir, rename, rm, truncate, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { recordOutput } from './exitReason'
 import { antigravityArgs, antigravityCliName } from './adapters/antigravity'
@@ -62,28 +61,34 @@ export async function downloadResumable(
       timer = setTimeout(() => stall.abort(new Error('The download stalled')), stallMs)
     }
     try {
-      const response = await fetch(url, {
-        signal: AbortSignal.any([stall.signal, ...(signal ? [signal] : [])]),
-        headers: { 'User-Agent': 'Ramu-provider-install', ...(have ? { Range: `bytes=${have}-` } : {}) },
-      })
-      // Everything is already here; the checksum decides whether it is right.
-      if (response.status === 416 && have) return
-      if (!response.ok || !response.body) throw new Error(`Download failed (HTTP ${response.status})`)
-      const resumed = response.status === 206
-      const total = resumed ? have : 0
-      if (total + Number(response.headers.get('content-length') ?? 0) > MAX_DOWNLOAD_BYTES)
-        throw new Error('The CLI download is larger than expected')
-      let received = total
-      const body = Readable.fromWeb(response.body as never)
-      body.on('data', (chunk: Buffer) => {
-        touch()
-        received += chunk.length
-        if (received > MAX_DOWNLOAD_BYTES) body.destroy(new Error('The CLI download is larger than expected'))
-      })
-      await pipeline(body, createWriteStream(file, { flags: resumed ? 'a' : 'w', mode: 0o600 }), {
-        signal: AbortSignal.any([stall.signal, ...(signal ? [signal] : [])]),
-      })
-      return
+      // Opened before the request: a connection can drop as soon as it answers, and whatever has arrived by then must
+      // already have somewhere to go, or the retry starts over.
+      const out = await open(file, 'a', 0o600)
+      try {
+        const response = await fetch(url, {
+          signal: AbortSignal.any([stall.signal, ...(signal ? [signal] : [])]),
+          headers: { 'User-Agent': 'Ramu-provider-install', ...(have ? { Range: `bytes=${have}-` } : {}) },
+        })
+        // Everything is already here; the checksum decides whether it is right.
+        if (response.status === 416 && have) return
+        if (!response.ok || !response.body) throw new Error(`Download failed (HTTP ${response.status})`)
+        const resumed = response.status === 206
+        let received = resumed ? have : 0
+        if (received + Number(response.headers.get('content-length') ?? 0) > MAX_DOWNLOAD_BYTES)
+          throw new Error('The CLI download is larger than expected')
+        // The server sent the whole file again, so what is here goes.
+        if (!resumed && have) await truncate(file)
+        // Each chunk is written before the next is read, so a drop never discards what was already taken.
+        for await (const chunk of response.body as AsyncIterable<Uint8Array>) {
+          touch()
+          received += chunk.length
+          if (received > MAX_DOWNLOAD_BYTES) throw new Error('The CLI download is larger than expected')
+          await out.writeFile(chunk)
+        }
+        return
+      } finally {
+        await out.close()
+      }
     } catch (error) {
       if (signal?.aborted) throw signal.reason
       if ((error as Error).message === 'The CLI download is larger than expected') throw error
