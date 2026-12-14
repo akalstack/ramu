@@ -1,6 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CONTROL_TEXT, controlState, profileLabel, viewerMessage } from '../src/runtime/browserViewerState.ts'
+import {
+  CONTROL_TEXT,
+  controlState,
+  frameLayout,
+  pagePoint,
+  pageRect,
+  panView,
+  pinchView,
+  profileLabel,
+  readableView,
+  revealView,
+  viewerMessage,
+} from '../src/runtime/browserViewerState.ts'
 
 const tab = (over = {}) => ({ controller: 'human', paused: false, generation: 3, inputReady: true, ...over })
 const context = (over = {}) => ({ online: true, active: true, ownedGeneration: 3, ...over })
@@ -189,4 +201,58 @@ test('a browser failure shows the phone’s wording or a short message with one 
   assert.equal(viewerProblem('That browser tab is closed.').next, 'reopen')
   assert.equal(viewerProblem('The browser viewer disconnected.').next, 'reconnect')
   assert.doesNotMatch(viewerProblem('TypeError: x is undefined').text, /TypeError/)
+})
+
+test('a touch maps to the page point under it, zoomed or not, and the bars around it to nothing', () => {
+  const area = { width: 400, height: 600 }
+  // A 1280×800 page on a phone: letterboxed, centred.
+  const base = frameLayout(area, { width: 1280, height: 800 }, false)
+  const fitted = pageRect(area, base, null)
+  assert.deepEqual(fitted, { left: 0, top: 175, width: 400, height: 250 })
+  assert.deepEqual(pagePoint({ x: 100, y: 300 }, fitted), { x: 0.25, y: 0.5 })
+  assert.equal(pagePoint({ x: 100, y: 100 }, fitted), null)
+  // Spread three times around a point: that page point stays between the fingers.
+  const view = pinchView(base, fitted, { x: 100, y: 300 }, { x: 100, y: 300 }, 3)
+  const zoomed = pageRect(area, base, view)
+  assert.equal(zoomed.width, 1200)
+  assert.deepEqual(pagePoint({ x: 100, y: 300 }, zoomed), { x: 0.25, y: 0.5 })
+  // A finger's width on screen covers a third as much of the page.
+  assert.ok(Math.abs(pagePoint({ x: 112, y: 300 }, zoomed).x - 0.26) < 1e-9)
+})
+
+test('zoom stops at five times, gives itself up at actual size, and never leaves a gap beside the page', () => {
+  const area = { width: 400, height: 600 }
+  const base = { width: 400, height: 250, top: 175 }
+  const start = pageRect(area, base, null)
+  const centre = { x: 200, y: 300 }
+  assert.equal(pinchView(base, start, centre, centre, 20).zoom, 5)
+  assert.equal(pinchView(base, start, centre, centre, 0.5), null)
+  const far = pageRect(area, base, { zoom: 4, left: 500, top: -5000 })
+  assert.deepEqual(far, { left: 0, top: -400, width: 1600, height: 1000 })
+  const moved = panView(area, base, far, 50, 30)
+  assert.deepEqual(moved.rest, { x: 50, y: 0 })
+  assert.equal(moved.view.top, -370)
+})
+
+test('the field tapped stays in sight when the keyboard takes half the viewer', () => {
+  const area = { width: 400, height: 600 }
+  const base = { width: 400, height: 250, top: 175 }
+  const view = { zoom: 3, left: -400, top: -75 }
+  const point = { x: 0.5, y: 0.6 }
+  const low = { width: 400, height: 300 }
+  const revealed = revealView(low, base, view, point)
+  const rect = pageRect(low, base, revealed)
+  assert.equal(rect.top + point.y * rect.height, 252)
+  // Already in sight: left where the person put it.
+  assert.equal(revealView(area, base, view, { x: 0.5, y: 0.5 }), view)
+})
+
+test('typing into a small field on a desktop-width page zooms to it; a page laid out for the phone stays', () => {
+  const area = { width: 400, height: 500 }
+  const base = { width: 400, height: 250, top: 125 }
+  const view = readableView(area, base, 1280, { x: 0.5, y: 0.5 })
+  assert.equal(view.zoom, 3.2)
+  const rect = pageRect(area, base, view)
+  assert.deepEqual([rect.left + rect.width / 2, rect.top + rect.height / 2], [200, 250])
+  assert.equal(readableView(area, base, 390, { x: 0.5, y: 0.5 }), null)
 })

@@ -38,6 +38,7 @@ import { CHIP_CLASS } from '@/components/button-classes'
 import { runGlyph, runTone } from '@ramu/shared/routineRuns'
 import { runStepText } from '@ramu/shared/routineSteps'
 import { RoutineStepsEditor } from './RoutineSteps'
+import { DeliveryField } from './DeliveryField'
 import { TemplatePicker, startLabel, useRoutineStarts } from './RoutineTemplates'
 import {
   applyStart,
@@ -488,6 +489,8 @@ function RoutineRow({
     )
   ) : isWait(s) ? (
     waitLabel(s, t, formatLocale())
+  ) : s.deliver ? (
+    `WhatsApp · ${s.deliver.name}`
   ) : s.message?.trim() && !s.prompt.trim() ? (
     t('Message for you')
   ) : (
@@ -1226,6 +1229,7 @@ function RoutineEditor({
     prompt: input.prompt,
     message: input.message,
     steps: input.steps,
+    deliver: input.deliver,
     untimed,
   })
   const blockedByRepo =
@@ -1577,7 +1581,7 @@ function RoutineEditor({
                 />
               </label>
               <label className="routine-wide col-span-full">
-                {t('Message for you')}
+                {input.deliver ? t('Message') : t('Message for you')}
                 <Textarea
                   rows={2}
                   maxLength={4000}
@@ -1586,6 +1590,15 @@ function RoutineEditor({
                   onChange={(e) => setInput({ ...input, message: e.target.value })}
                 />
               </label>
+              {!target && (
+                <DeliveryField
+                  hostId={runsOn}
+                  value={input.deliver}
+                  onChange={(deliver) =>
+                    setInput(({ deliver: _old, ...rest }) => ({ ...rest, ...(deliver ? { deliver } : {}) }))
+                  }
+                />
+              )}
               <RoutineStepsEditor steps={input.steps ?? []} onChange={(steps) => setInput({ ...input, steps })} />
               {!untimed && (
                 <label className="routine-wide col-span-full">

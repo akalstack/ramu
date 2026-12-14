@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { watchParent } from '../src/parentWatch'
+import { endTestService, watchParent } from '../src/parentWatch'
 
 it('does nothing outside a test run', () => {
   expect(watchParent(() => {}, { env: {} })).toBeNull()
@@ -41,4 +41,21 @@ it('follows the process a script names in RAMU_EXIT_WITH_PID', () => {
 
 it('has nothing to follow when it started already orphaned', () => {
   expect(watchParent(() => {}, { env: { RAMU_E2E_HEADLESS: '1' }, ppid: () => 1 })).toBeNull()
+})
+
+it('exits a test service whose stop fails or never finishes', async () => {
+  vi.useFakeTimers()
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const failed = vi.fn()
+  endTestService(() => Promise.reject(new Error('profile is gone')), failed, 100)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(failed).toHaveBeenCalledWith(1)
+  const hung = vi.fn()
+  endTestService(() => new Promise(() => {}), hung, 100)
+  await vi.advanceTimersByTimeAsync(99)
+  expect(hung).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(hung).toHaveBeenCalledWith(1)
+  vi.restoreAllMocks()
+  vi.useRealTimers()
 })

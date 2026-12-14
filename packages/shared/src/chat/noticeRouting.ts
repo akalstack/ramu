@@ -176,10 +176,14 @@ export function quietUntil(quiet: QuietHours, now: number, chosen?: number): num
   return until.getTime()
 }
 
-const PHRASES: Record<NoticeKind, [one: string, many: string]> = {
-  input: ['thread needs you', 'threads need you'],
-  failed: ['thread stopped with an error', 'threads stopped with an error'],
-  done: ['thread finished', 'threads finished'],
+/** What follows the noun for a kind about threads and chats, alone or several. */
+const ABOUT_THREADS: Partial<Record<NoticeKind, [one: string, many: string]>> = {
+  input: ['needs you', 'need you'],
+  failed: ['stopped with an error', 'stopped with an error'],
+  done: ['finished', 'finished'],
+}
+
+const PHRASES: Record<Exclude<NoticeKind, 'input' | 'failed' | 'done'>, [one: string, many: string]> = {
   scheduled: ['routine update', 'routine updates'],
   check: ['pull request has failing checks', 'pull requests have failing checks'],
   review: ['review is waiting on you', 'reviews are waiting on you'],
@@ -189,12 +193,20 @@ const PHRASES: Record<NoticeKind, [one: string, many: string]> = {
 }
 
 /**
- * One line for notices that arrive together, most urgent kind first: "3 threads finished", or "2 threads need you, 1
- * thread finished". Host-made push text, the same for every phone.
+ * One line for notices that arrive together, most urgent kind first: "3 threads finished", or "2 chats need you, 1
+ * thread finished". A kind about both says "chats and threads". Host-made push text, the same for every phone.
  */
-export function mergedNoticeText(kinds: readonly NoticeKind[]): string {
+export function mergedNoticeText(notices: readonly { kind: NoticeKind; chat?: boolean }[]): string {
   return NOTICE_KINDS.flatMap((kind) => {
-    const count = kinds.filter((entry) => entry === kind).length
-    return count ? [`${count} ${PHRASES[kind][count === 1 ? 0 : 1]}`] : []
+    const about = notices.filter((notice) => notice.kind === kind)
+    const count = about.length
+    if (!count) return []
+    const many = count === 1 ? 0 : 1
+    const verb = ABOUT_THREADS[kind]
+    if (!verb) return [`${count} ${PHRASES[kind as keyof typeof PHRASES][many]}`]
+    const chats = about.filter((notice) => notice.chat).length
+    const noun =
+      chats === 0 ? ['thread', 'threads'][many] : chats === count ? ['chat', 'chats'][many] : 'chats and threads'
+    return [`${count} ${noun} ${verb[many]}`]
   }).join(', ')
 }

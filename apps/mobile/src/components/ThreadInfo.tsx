@@ -42,6 +42,7 @@ import { useAccountLabel } from '../runtime/accountNames'
 import { StartedSplit, useStartedThreads } from './StartedCounts'
 import { useCurrency } from '../runtime/useCurrency'
 import { THREAD_COST_KEY, threadCostShown, threadCostWords, type ThreadCost } from '@ramu/shared/usageCost'
+import { afterDismissals } from '../runtime/presentation'
 
 /**
  * What the title of a thread opens: where it runs and works, on what, and since when, in one place. The bar under the
@@ -101,7 +102,7 @@ export function ThreadInfoSheet({
     act
       ? () => {
           onClose()
-          setTimeout(act, 300)
+          afterDismissals(act)
         }
       : undefined
   const commands = useChatCommands(chat)

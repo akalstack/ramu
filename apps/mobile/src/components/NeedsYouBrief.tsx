@@ -33,6 +33,7 @@ import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChan
 import { useOpenThread } from './paneContext'
 import { Button, T, TextField } from './ui'
 import { showError } from '../runtime/toast'
+import { afterDismissals } from '../runtime/presentation'
 
 const MARK: Record<BriefMark, typeof CircleAlert> = {
   failed: CircleAlert,
@@ -96,6 +97,12 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
   }
   // A pull request whose next step is yours opens in its review, where that step is; everything else opens its thread.
   const go = () => {
+    if (!chat) return
+    // A sheet holding the button closes first: a screen opened under it would look like nothing happened.
+    acted?.()
+    afterDismissals(leave)
+  }
+  const leave = () => {
     if (!chat) return
     if (row.kind === 'pull-request' && row.chat.pullRequest)
       router.push({
@@ -347,10 +354,6 @@ export function BriefRowSheet({ row, acted }: { row: BriefRow; acted: () => void
   const shown = permission
     ? approvalSheetText(permission, store.computers.find((entry) => entry.id === briefRowHost(row))?.name ?? '')
     : null
-  const open = () => {
-    acted()
-    go()
-  }
   const asking = !!request && !!chat && !(request.kind === 'approval' && plain && !viewOnly)
   const conversation = !!chat && isConversation(chat)
   const context = [permission ? title : asking ? '' : detail, row.more ? say('+{0} more', { 0: row.more }) : '']
@@ -437,7 +440,7 @@ export function BriefRowSheet({ row, acted }: { row: BriefRow; acted: () => void
                 ? say('Open the review')
                 : say(conversation ? 'Open chat' : 'Open thread')
           }
-          onPress={open}
+          onPress={go}
           style={{ alignSelf: 'center' }}
         />
       ) : null}

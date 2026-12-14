@@ -2,6 +2,8 @@ import { expect, it, vi, type Mock } from 'vitest'
 import { executeBrowserBridge } from '../src/browser/browserBridge'
 import type { BrowserRuntime } from '../src/browser/browserRuntime'
 import type { BrowserViewerOperation } from '@ramu/shared/browserBridge'
+import { DesktopBrowserViewer } from '../src/browser/desktopViewer'
+import type { DesktopBrowserBroker } from '../src/browser/desktopBroker'
 
 const TAB = 'tab-1'
 type Mocked = Record<
@@ -13,7 +15,8 @@ type Mocked = Record<
   | 'closeForViewer'
   | 'inspectForViewer'
   | 'controllerDisconnected'
-  | 'wake',
+  | 'wake'
+  | 'fitToViewer',
   Mock
 >
 const runtime = () =>
@@ -38,6 +41,7 @@ const runtime = () =>
     })),
     close: vi.fn(),
     closeForViewer: vi.fn(),
+    fitToViewer: vi.fn(async (_tab, _device, size) => ({ fitted: !!size })),
   }) as unknown as BrowserRuntime & Mocked
 const run = (r: BrowserRuntime, operation: BrowserViewerOperation) =>
   executeBrowserBridge(r, 'desktop', {
@@ -89,4 +93,28 @@ it('routes viewer read to inspectForViewer instead of mutating agent snapshots',
   const page = await run(r, { op: 'read', tabId: TAB })
   expect(r.inspectForViewer).toHaveBeenCalledWith(TAB, { hostId: 'desktop', threadId: 'thread' })
   expect(page).toMatchObject({ text: 'hi', snapshot: 1 })
+})
+
+/** The service's view of the desktop's browser: what it asks goes through the real bridge to the desktop's runtime. */
+const desktopViewer = (r: BrowserRuntime) =>
+  new DesktopBrowserViewer({
+    view: (_thread: string, command: { kind: 'viewer'; operation: BrowserViewerOperation }) =>
+      run(r, command.operation),
+  } as unknown as DesktopBrowserBroker)
+
+it('lays the desktop’s own page out at the size the phone asks for, and restores it', async () => {
+  const r = runtime()
+  const viewer = desktopViewer(r)
+  const owner = { hostId: 'desktop', threadId: 'thread' }
+  await expect(viewer.fit('phone', 'thread', TAB, { width: 390, height: 700 })).resolves.toEqual({ fitted: true })
+  expect(r.fitToViewer).toHaveBeenLastCalledWith(TAB, 'phone', { width: 390, height: 700 }, owner)
+  await expect(viewer.fit('phone', 'thread', TAB, null)).resolves.toEqual({ fitted: false })
+  expect(r.fitToViewer).toHaveBeenLastCalledWith(TAB, 'phone', null, owner)
+  viewer.disconnect('phone')
+})
+
+it('reports no phone layout from a desktop app that does not know the request', async () => {
+  const viewer = new DesktopBrowserViewer({ view: async () => undefined } as unknown as DesktopBrowserBroker)
+  await expect(viewer.fit('phone', 'thread', TAB, { width: 390, height: 700 })).resolves.toEqual({ fitted: false })
+  viewer.disconnect('phone')
 })

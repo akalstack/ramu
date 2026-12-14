@@ -285,6 +285,11 @@ export interface Task {
    * otherwise.
    */
   reportsTo?: string
+  /**
+   * Ids of the threads this one's agent started on other hosts, as those hosts know them, so a list showing several
+   * hosts keeps them under this thread. Absent when there are none.
+   */
+  startedElsewhere?: string[]
   /** The pull request for the thread's branch, from the host's last look; absent when there is none or it is unknown. */
   pullRequest?: import('./forge').TaskPullRequest | null
   /**

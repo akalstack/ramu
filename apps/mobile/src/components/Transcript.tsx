@@ -284,7 +284,9 @@ import { playableMedia } from '@ramu/shared/playableMedia'
 import { MemoryTurnLine } from './MemoryTurnLine'
 import { LearningTurnLine } from './LearningReviews'
 import { SplitCard } from './SplitCard'
-import { ActionPlaceButton, actionAnswerLabel } from './ActionPlaceButton'
+import { ActionPlaceButton, actionAnswerLabel, OpenThreadViewer } from './ActionPlaceButton'
+import { useOpenThread } from './paneContext'
+import { afterDismissals, whenUncovered } from '../runtime/presentation'
 import { SmoothImage } from './SmoothImage'
 
 /** Drops the model change waiting for the next send; set by the chat screen that holds it. */
@@ -2337,7 +2339,7 @@ export function UserBubble({
           quote={quoteOpen}
           onClose={() => setQuoteOpen(undefined)}
           // Once the sheet has closed: going there can take this row, and its sheet, off the page.
-          onFind={menu ? (quote) => void setTimeout(() => menu.showQuote(quote, row), SHEET_SETTLE_MS) : undefined}
+          onFind={menu ? (quote) => void afterDismissals(() => menu.showQuote(quote, row)) : undefined}
         />
       ) : null}
     </View>
@@ -3092,6 +3094,11 @@ export const InlineRequests = createContext(false)
  */
 export const ApprovalsAboveComposer = createContext(false)
 
+/** Runs a step that needs its own screen; a sheet holding the card steps aside meanwhile and comes back. */
+export const StepAside = createContext<(step: () => Promise<void>) => void>((step) => void step())
+/** A project folder picked for a waiting request, kept while the sheet holding its card steps aside. */
+const pickedParents = new Map<string, string>()
+
 function PermissionSlot({ item, chatId }: { item: Extract<TranscriptItem, { kind: 'permission' }>; chatId: string }) {
   const above = useContext(ApprovalsAboveComposer)
   if (above && item.decision === undefined) return null
@@ -3140,6 +3147,7 @@ function ThreadQuestionCard({
   const asking = useStoreValue((store) =>
     store.chats.find((other) => other.computerId === chat.computerId && other.taskId === item.taskId),
   )
+  const openThread = useOpenThread()
   const go = () =>
     router.push({ pathname: '/chat/[id]', params: { id: latestStore().resolveChat(chat.computerId, item.taskId) } })
   const first = questionPreview(item.questions[0]?.question ?? '')
@@ -3162,16 +3170,19 @@ function ThreadQuestionCard({
       {item.open && asking ? (
         <CardBody>
           <InlineRequests.Provider value>
-            <QuestionCard
-              item={{
-                kind: 'question',
-                id: item.requestId,
-                questions: item.questions,
-                ...(item.responseMode ? { responseMode: item.responseMode } : {}),
-                ...(item.grouping ? { grouping: item.grouping } : {}),
-              }}
-              chatId={asking.id}
-            />
+            {/* A place it asks the person to go is the asking thread's browser or screen, not this thread's. */}
+            <OpenThreadViewer.Provider value={(viewer, tabId) => openThread(asking.id, { viewer, tabId })}>
+              <QuestionCard
+                item={{
+                  kind: 'question',
+                  id: item.requestId,
+                  questions: item.questions,
+                  ...(item.responseMode ? { responseMode: item.responseMode } : {}),
+                  ...(item.grouping ? { grouping: item.grouping } : {}),
+                }}
+                chatId={asking.id}
+              />
+            </OpenThreadViewer.Provider>
           </InlineRequests.Provider>
         </CardBody>
       ) : null}
@@ -3296,12 +3307,16 @@ function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }
     const shown = Keyboard.addListener('keyboardDidShow', () => form.current?.scrollToEnd({ animated: true }))
     return () => shown.remove()
   }, [open])
-  // A question waiting while its thread is on screen opens once by itself, so answering takes no extra tap.
+  // A question waiting while its thread is on screen opens once by itself, so answering takes no extra tap. Never
+  // over a viewer or another sheet, or while one is leaving: it waits until the screen is clear.
   useEffect(() => {
-    // Read live: questions arriving together run this in the same commit, and the first one takes the sheet.
     if (!focused || openQuestion !== null || autoOpenedQuestions.has(autoKey)) return
-    autoOpenedQuestions.add(autoKey)
-    show()
+    return whenUncovered(() => {
+      // Read live: questions arriving together wait side by side, and the first one takes the sheet.
+      if (openQuestion !== null || autoOpenedQuestions.has(autoKey)) return
+      autoOpenedQuestions.add(autoKey)
+      show()
+    }, SHEET_SETTLE_MS)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- show reads only autoKey; openNow re-runs it when a sheet closes
   }, [focused, openNow, autoKey])
   const [first, ...rest] = item.questions
@@ -3690,7 +3705,8 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
   const router = useRouter()
   const [open, setOpen] = useRememberedOpen(`approval:${item.id}`)
   // A new project's folder: what the host proposed until the person picks another.
-  const [parent, setParent] = useState(item.projectLocation?.parent ?? null)
+  const [parent, setParent] = useState(pickedParents.get(item.id) ?? item.projectLocation?.parent ?? null)
+  const stepAside = useContext(StepAside)
   const chat = store.chats.find((entry) => entry.id === chatId)
   const viewer = store.computers?.find((host) => host.id === chat?.computerId)?.access === 'viewer'
   const [problem, setProblem] = useState<string | null>(null)
@@ -3929,12 +3945,17 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
               title={say('Change…')}
               accessibilityLabel={say('Change where the project goes')}
               onPress={() =>
-                void pickFolder(() =>
-                  router.push({
-                    pathname: '/folders',
-                    params: { purpose: 'parent', computer: chat.computerId, start: parent },
-                  }),
-                ).then((path) => path && setParent(path))
+                stepAside(async () => {
+                  const path = await pickFolder(() =>
+                    router.push({
+                      pathname: '/folders',
+                      params: { purpose: 'parent', computer: chat.computerId, start: parent },
+                    }),
+                  )
+                  if (!path) return
+                  pickedParents.set(item.id, path)
+                  setParent(path)
+                })
               }
             />
           ) : null}

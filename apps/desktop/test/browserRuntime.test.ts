@@ -214,7 +214,7 @@ describe('ownership and agent actions', () => {
     const { runtime } = setup()
     const { tab } = await runtime.open(user, 'https://a.test')
     runtime.takeControl(tab.id, 'local')
-    const handed = runtime.releaseForNextRun(tab.id, 'local')
+    const handed = runtime.handBack(tab.id, 'local')
     expect(handed).toMatchObject({ controller: 'none', released: true })
     // Another thread's run cannot claim it.
     expect(() => runtime.adoptReleased(tab.id, 'r2', { hostId: 'h', threadId: 'another' })).toThrow(BrowserError)
@@ -285,6 +285,54 @@ describe('ownership and agent actions', () => {
     now += HUMAN_IDLE_MS
     runtime.adoptReleased(tab.id, 'r2', user)
     expect(runtime.list(user)[0]!.controller).toBe('agent')
+  })
+
+  it('a tab the person handed back stays handed back until they take it, and the agent can still use it', async () => {
+    let now = 1_000_000
+    const { runtime, created } = setup(
+      ['work'],
+      () => true,
+      () => now,
+    )
+    const { tab } = await runtime.open(user, 'https://a.test')
+    runtime.handBack(tab.id, 'local')
+    const released = runtime.list(user, 'phone')[0]!
+    expect(released).toMatchObject({ controller: 'none', released: true })
+    expect(released.free).toBeUndefined()
+    // A scroll still on its way, or a press on the page, takes nothing.
+    expect(runtime.claimForHuman(tab.id, 'phone', user)).toBeNull()
+    created[0]!.handlers.onHumanInput?.()
+    expect(created[0]!.page.setHumanInput).toHaveBeenLastCalledWith(false, false)
+    expect(runtime.list(user)[0]!.controller).toBe('none')
+    // The agent carries on; after its run the tab is still not taken by use.
+    runtime.adoptReleased(tab.id, 'r1', user)
+    expect(runtime.list(user)[0]!.controller).toBe('agent')
+    runtime.endRun({ ...user, runId: 'r1' })
+    expect(runtime.claimForHuman(tab.id, 'phone', user)).toBeNull()
+    expect(runtime.list(user)[0]!.controller).toBe('none')
+    // Taking over is the person's own step, and ends the hand-back.
+    expect(runtime.takeControl(tab.id, 'phone').released).toBeUndefined()
+
+    // Handed to a running agent, it is not the person's again when that run ends either.
+    runtime.handBack(tab.id, 'phone', 'r2')
+    runtime.endRun({ ...user, runId: 'r2' })
+    expect(runtime.claimForHuman(tab.id, 'phone', user)).toBeNull()
+    now += HUMAN_IDLE_MS
+    expect(runtime.claimForHuman(tab.id, 'local', user)).toBeNull()
+  })
+
+  it('input from a second device never takes a tab the first one holds, however long it sat still', async () => {
+    let now = 1_000_000
+    const { runtime } = setup(
+      ['work'],
+      () => true,
+      () => now,
+    )
+    const { tab } = await runtime.open(user, 'https://a.test')
+    runtime.takeControl(tab.id, 'phone')
+    now += HUMAN_IDLE_MS * 4
+    expect(runtime.claimForHuman(tab.id, 'desktop-b', user)).toBeNull()
+    expect(runtime.list(user, 'phone')[0]!.controlledHere).toBe(true)
   })
 
   it('another device takes the tab at a new generation, and a disconnect pauses it', async () => {
@@ -1131,7 +1179,7 @@ describe('recording frames', () => {
   it('never takes up a tab the person handed back', async () => {
     const { runtime, id, request } = await recording()
     runtime.takeControl(id, 'phone')
-    runtime.releaseForNextRun(id, 'phone')
+    runtime.handBack(id, 'phone')
     await expect(request()).rejects.toThrow(/does not control/)
     expect(runtime.list(owner).find((tab) => tab.id === id)?.controller).not.toBe('agent')
   })

@@ -1,3 +1,5 @@
+import type { ChannelEntry } from '@ramu/shared/types'
+
 /** One message someone wrote in a linked chat app, as the app's transport reads it. */
 export interface IncomingMessage {
   id: string
@@ -78,6 +80,9 @@ export const isSilent = (notify: OutgoingOptions['notify'], lastPart: boolean): 
   notify === 'never' || (notify === 'once' && !lastPart)
 
 /** The part of a channel that speaks one app's API. Everything else (who may talk, what runs) is the app's business. */
+/** Nothing was sent because the app is not reachable yet, so trying again cannot post twice. */
+export class ChannelNotReady extends Error {}
+
 export interface ChannelTransport {
   /**
    * Checks the token with the app and names the bot account, with where a person opens it when the app gives such a
@@ -88,6 +93,8 @@ export interface ChannelTransport {
   listen(on: (event: IncomingEvent) => void, signal: AbortSignal): Promise<void>
   /** Resolves to the id of the message's last part, where the app gives one. */
   send(conversationId: string, text: string, options?: OutgoingOptions): Promise<string | void>
+  /** The groups the account can post in, for apps that can list them (WhatsApp). */
+  groups?(): Promise<ChannelEntry[]>
   /** Sends a picture to the conversation, for apps that take attachments from a bot. */
   sendImage?(
     conversationId: string,
