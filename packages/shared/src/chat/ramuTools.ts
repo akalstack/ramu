@@ -36,7 +36,6 @@ const KNOWN = new Set([
   'skill_create',
   'skill_remove',
   'ci_setup',
-  'live_status',
   'ship',
   'skill_update',
   'session_recall',
@@ -600,8 +599,6 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
       return reply('Freed up space', 'Freeing up space', 'wrench', undefined, [
         { label: 'Why', value: text(args.why) ?? '' },
       ])
-    case 'live_status':
-      return reply('Read the live app', 'Reading the live app', 'search', text(args.project))
     case 'ci_setup':
       return reply(
         data.written === false ? 'Read the CI workflow' : 'Wrote the CI workflow',

@@ -261,4 +261,12 @@ describe('Slack channel', () => {
       'reactions.add white_check_mark',
     ])
   })
+
+  it('posts the same message whether or not it should notify, having no silent send', async () => {
+    const { calls, request } = fakeApi(ANSWERS)
+    const transport = new SlackTransport('xoxb-bot', 'xapp-app', request, new FakeSocket().factory)
+    await transport.send('D9', 'Done.', { notify: 'never' })
+    await transport.send('D9', 'Done.')
+    expect(calls[0]!.params).toEqual(calls[1]!.params)
+  })
 })

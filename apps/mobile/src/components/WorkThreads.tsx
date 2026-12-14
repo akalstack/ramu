@@ -33,7 +33,6 @@ import { useT } from '../i18n'
 import { Header, HeaderButton, LargeTitle, Screen, useScrolledUnderBar, PageLegendList } from './Screen'
 
 import { HostActivity } from './HostActivity'
-import { WorkLive } from './LiveCard'
 import { WorkPinned } from './WorkPinned'
 import { FloatingActionButton } from './FloatingActionButton'
 import { ChatRow } from './ChatRow'
@@ -785,7 +784,6 @@ export function WorkThreads() {
                   ))}
                 </HScroll>
               ) : null}
-              <WorkLive host={merged ? null : selected} />
               <HostActivity host={merged ? null : selected} />
             </>
           </>

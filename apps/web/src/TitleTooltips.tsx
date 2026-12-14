@@ -1,7 +1,8 @@
 import { useEffect, useId, useState } from 'react'
 import { Tooltip } from '@/components/ui/tooltip'
 import { AnchoredTooltip } from '@/components/anchored-tooltip'
-import { TIP_OPEN_DELAY_MS, TIP_WARM_MS, tipText } from '@/lib/titleTip'
+import { HOVER_OPEN_DELAY_MS, HOVER_WARM_MS } from '@/lib/hoverIntent'
+import { tipText } from '@/lib/titleTip'
 import { cn } from 'cn'
 
 interface Tip {
@@ -69,7 +70,7 @@ export function TitleTooltips() {
       description = null
     }
     const leave = () => {
-      if (shown) warmUntil = Date.now() + TIP_WARM_MS
+      if (shown) warmUntil = Date.now() + HOVER_WARM_MS
       hide()
     }
     const show = (element: HTMLElement, delay: number, instant: boolean) => {
@@ -97,7 +98,7 @@ export function TitleTooltips() {
       hovered = titled
       if (!titled) return
       cover(titled)
-      show(titled, warm ? 0 : TIP_OPEN_DELAY_MS, warm)
+      show(titled, warm ? 0 : HOVER_OPEN_DELAY_MS, warm)
     }
     const out = (event: MouseEvent) => {
       // Leaving the window: the next mouseover handles every move inside it.

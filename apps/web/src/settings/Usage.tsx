@@ -29,7 +29,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { AgentProvider, ContextUsage, UsageReading } from '@ramu/shared/types'
 import { threadCostWords, type ThreadCost } from '@ramu/shared/usageCost'
 import { useThreadCostShown } from '../usage/threadCostDisplay'
-import { providerEnabled, providerName, type AccountLogin } from '@ramu/shared/providers/providers'
+import { planName, providerEnabled, providerName, type AccountLogin } from '@ramu/shared/providers/providers'
 import { bridge, invokeOn, invokerFor, ramu } from '../ipc'
 import { ownHostId } from '../hosts'
 import { showUsage } from '../usage/showUsage'
@@ -168,8 +168,6 @@ export function useAccountLogins(enabled = true): Record<string, Record<string, 
   }, [enabled, invoke, on])
   return logins
 }
-
-const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /** Readings older than this are shown with their age; providers only report while they run. */
 const STALE_MS = 10 * 60_000
@@ -450,7 +448,7 @@ function ProviderLogins({
                 {/* The plan and whether it was chosen, as one quiet line rather than a pair of badges. */}
                 {(row.chosen || row.plan) && (
                   <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
-                    {row.plan && <span className="truncate">{capitalize(row.plan)}</span>}
+                    {row.plan && <span className="truncate">{planName(row.plan)}</span>}
                     {row.plan && row.chosen && <span aria-hidden="true">·</span>}
                     {row.chosen && <span className="flex-none text-brand">{t('Selected')}</span>}
                   </span>

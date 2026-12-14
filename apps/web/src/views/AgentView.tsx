@@ -649,6 +649,8 @@ export const AgentView = memo(function AgentView({
     !session?.parentId &&
     (!!pendingDelivery ||
       (!busyAgent &&
+        // Gone in the frame a sent message appears, not when the host answers, which dropped the view and raised it again.
+        !shownSubmissions.length &&
         !thread.delivery &&
         threadDeliverable(thread) &&
         !['running', 'failed', 'blocked', 'returned', 'checks', 'proposed'].includes(latestDelivery?.outcome ?? '')))
@@ -1349,6 +1351,7 @@ export const AgentView = memo(function AgentView({
             render: () => (
               <PendingSettingsChange
                 next={heldSettings}
+                turn={model.held?.turn}
                 previous={session.settings}
                 onCancel={() => void act(() => invoke('agent.configure', view.sessionId, session.settings))}
                 onApplyNow={() =>
@@ -2023,7 +2026,8 @@ export const AgentView = memo(function AgentView({
                           controls={
                             session && (
                               <AgentControls
-                                settings={pendingSettings ?? session.settings}
+                                // A change the host still holds is the person's choice, so the picker keeps naming it.
+                                settings={pendingSettings ?? heldSettings ?? session.settings}
                                 current={session.settings}
                                 onChange={changeSettings}
                                 disabled={viewOnly}

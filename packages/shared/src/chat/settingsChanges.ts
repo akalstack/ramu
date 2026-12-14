@@ -17,6 +17,8 @@ export function sameAgentSettings(a: AgentSettings, b: AgentSettings): boolean {
 
 /** Reasons the host gives an ordinary change, which the line itself already shows. */
 const PLAIN_REASONS = ['Changed conversation settings', 'Changed settings — continuing the current request']
+/** The line for a change that sends a thread held at a usage limit straight back to work. */
+export const RETRY_ON_CHOICE = 'Trying again on your new choice'
 /** Why settings changed, when that says more than that they did. */
 export const settingsReason = (reason: string): string => (PLAIN_REASONS.includes(reason) ? '' : reason)
 

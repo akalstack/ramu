@@ -5,7 +5,7 @@ import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { invokeUncachedOn } from '../ipc'
 import { useHostRuntime } from '../workspace/workspace'
-import { ListRow, SectionList } from '../navigation/SectionLayout'
+import { ListRow, SectionList, useSectionActive } from '../navigation/SectionLayout'
 import { McpSection } from './McpSection'
 import { BuiltInConnectors } from './BuiltInConnectors'
 import { SkillsSection } from './SkillsSection'
@@ -86,15 +86,20 @@ function useTabCounts(page: ToolSettingsSection) {
  */
 export function CustomizePage() {
   useLanguage()
-  const target = useToolSettingsTarget(ALL)
+  const [target, taken] = useToolSettingsTarget(ALL)
   const [page, setPage] = useState<ToolSettingsSection>(() => target?.section ?? 'browse')
   useEffect(() => {
     if (target) setPage(target.section)
   }, [target])
   const counts = useTabCounts(page)
+  // A link still waiting on its lists is dropped on leaving, so it never opens over another place later.
+  const active = useSectionActive()
+  useEffect(() => {
+    if (!active) taken()
+  }, [active, taken])
   // A link's target applies only on the section it named; choosing another from the list starts that one clean.
   const asked = target?.section === page ? target : null
-  const item = asked?.item ? { id: asked.item } : null
+  const item = useMemo(() => (asked?.item ? { id: asked.item } : null), [asked])
   const add = useMemo(() => (asked?.addConnector ? { name: asked.addConnector } : null), [asked])
   const addServer = useMemo(() => (asked?.addServer ? { name: asked.addServer } : null), [asked])
   return (
@@ -111,22 +116,26 @@ export function CustomizePage() {
               )
             }
             selected={page === id}
-            onClick={() => setPage(id)}
+            onClick={() => {
+              taken()
+              setPage(id)
+            }}
           />
         ))}
       </SectionList>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto scroll-fade-y">
           <div className="@container mx-auto flex w-full max-w-[920px] min-w-0 flex-col px-8 pt-6 pb-10">
-            {page === 'browse' && <BrowseSection plugin={asked?.plugin ?? null} onOpen={setPage} />}
-            {page === 'connectors' && <BuiltInConnectors open={item} add={add} />}
-            {page === 'mcp' && <McpSection open={item} add={addServer} />}
+            {page === 'browse' && <BrowseSection plugin={asked?.plugin ?? null} onTaken={taken} onOpen={setPage} />}
+            {page === 'connectors' && <BuiltInConnectors open={item} add={add} onTaken={taken} />}
+            {page === 'mcp' && <McpSection open={item} add={addServer} onTaken={taken} />}
             {page === 'skills' && (
               <>
                 <SkillsSection
                   onOpenConnectors={() => setPage('connectors')}
                   open={item}
                   install={asked?.installSkill ?? null}
+                  onTaken={taken}
                 />
                 <ProviderFound kind="skills" />
               </>

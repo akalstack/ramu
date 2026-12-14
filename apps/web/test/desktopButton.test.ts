@@ -190,6 +190,12 @@ it('keeps the row corner on a full-width button, which lays out as a row', () =>
   expect(classesOf({ variant: 'ghost', className: 'max-w-full' })).toContain('rounded-(--radius-control)')
 })
 
+it('keeps the row corner on a button whose words wrap, so a capsule never cuts into several lines', () => {
+  const wrapping = classesOf({ variant: 'ghost', className: 'w-[calc(100%+16px)] whitespace-normal text-left' })
+  expect(wrapping).toContain('rounded-(--radius-s)')
+  expect(wrapping).not.toContain('rounded-(--radius-control)')
+})
+
 it('names an icon-only button, and shows that name as its tooltip unless it has its own', () => {
   const html = renderToStaticMarkup(createElement(Button, { size: 'icon-xs', 'aria-label': 'Close tab' }))
   expect(html).toContain('aria-label="Close tab"')

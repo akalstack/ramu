@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 export type ToolSettingsSection = 'browse' | 'connectors' | 'skills' | 'mcp'
 
@@ -47,10 +47,14 @@ function show(target: ToolSettingsTarget) {
 }
 
 /**
- * The latest target asked for one of `sections` while the place is mounted: the one waiting when it first opened,
- * then each one asked for after. A new object each time, so asking for the same one again reopens it.
+ * The target asked for one of `sections` that has not been answered yet: the one waiting when the place first opened,
+ * or the latest asked for after. A new object each time, so asking for the same one again reopens it. Call `taken`
+ * once it is showing: the place stays mounted while the person is elsewhere, so a target kept here would open again
+ * what they closed.
  */
-export function useToolSettingsTarget(sections: readonly ToolSettingsSection[]): ToolSettingsTarget | null {
+export function useToolSettingsTarget(
+  sections: readonly ToolSettingsSection[],
+): [target: ToolSettingsTarget | null, taken: () => void] {
   const [target, setTarget] = useState<ToolSettingsTarget | null>(() =>
     pending && sections.includes(pending.section) ? { ...pending } : null,
   )
@@ -67,7 +71,8 @@ export function useToolSettingsTarget(sections: readonly ToolSettingsSection[]):
     window.addEventListener(IN_CUSTOMIZE_EVENT, take)
     return () => window.removeEventListener(IN_CUSTOMIZE_EVENT, take)
   }, [key])
-  return target
+  const taken = useCallback(() => setTarget(null), [])
+  return [target, taken]
 }
 
 /** Opens Connectors on a built-in connector's sign-in, adding it first when it is not added yet. */

@@ -672,8 +672,6 @@ type AgentEventBody =
     }
   /** One request split across projects; the split card itself is read from the host by id. */
   | { kind: 'work-split'; splitId: string }
-  /** A project's Live card as the agent read it; the card reads the project again from the host while shown. */
-  | { kind: 'live'; card: import('./deploy').LiveCard }
   /**
    * Older threads waited for a test device with a card in the transcript; a device now opens like the browser and the
    * computer, through its tool row, so clients show nothing for this.
@@ -696,9 +694,9 @@ type AgentEventBody =
   /**
    * A settings change held while the provider's own sub-agents or background commands run, since applying it restarts
    * the provider's process and would end them. The latest one is current; `settings` is null once it was applied or
-   * cancelled.
+   * cancelled. `turn` marks one held because the turn waits on the person's answer or approval.
    */
-  | { kind: 'settings-waiting'; settings: AgentSettings | null; previous?: AgentSettings }
+  | { kind: 'settings-waiting'; settings: AgentSettings | null; previous?: AgentSettings; turn?: true }
   | {
       kind: 'queue'
       messages: QueuedMessage[]

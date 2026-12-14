@@ -1,18 +1,31 @@
 import { Spinner } from '../components/Spinner'
 import { goBackOrHome } from '../runtime/navigation'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, Platform, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
-import { Check, CircleDot, Folder, GitPullRequest, MessagesSquare } from '../icons'
+import { Check, Folder, MessagesSquare } from '../icons'
 import type { RoutineInput } from '@ramu/shared/types'
 import { font, radius, space, useTheme } from '../theme'
 import { scoped, useStore } from '../runtime/store'
 import { STANDALONE } from '../runtime/types'
 import { useBackgroundWork } from '../runtime/backgroundWork'
-import { FORGE_EVENTS, FORGE_STARTERS, forgeRule } from '@ramu/shared/forgeTriggers'
 import {
-  FORGE_LABELS,
+  applyStart,
+  eventChoices,
+  eventRule,
+  eventValue,
+  filledFields,
+  replacesTyped,
+  routineNameFor,
+  undoStart,
+  whenKind,
+  type AppliedStart,
+  type FilledField,
+  type RoutineStart,
+  type WhenKind,
+} from '@ramu/shared/routineStarts'
+import {
   NO_PROJECT,
   VIEW_ONLY_ROUTINE_NOTICE,
   RULE_KINDS,
@@ -23,6 +36,7 @@ import {
   describeRule,
   formatWhen,
   onceInstant,
+  problemPlace,
   ruleOfKind,
   toggleWeekday,
   validateInput,
@@ -33,17 +47,18 @@ import { ReadableColumn } from '../components/ReadableColumn'
 import { ModelChip, type ModelChoice } from '../components/Composer'
 import { Field, Stepper, StepsField, TimeField, WeekdayPicker } from '../components/RoutineFields'
 import { Button, Row, Segmented, Sheet, T, TextField, Toggle } from '../components/ui'
+import { Disclosure } from '../components/Motion'
 import {
   ConnectorRuleFields,
   ReminderTimingField,
   ScopeAndLimitField,
-  TriggerPresetsField,
   useTriggerStates,
 } from '../components/RoutineOptions'
-import { applyPreset, asksWhichTimes, untimedRule } from '@ramu/shared/routineTriggers'
+import { asksWhichTimes, untimedRule } from '@ramu/shared/routineTriggers'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
 import { WebhookSetup } from '../components/RoutineTriggerSetup'
 import { CheckRuleFields } from '../components/CheckRuleFields'
+import { TemplateField, useRoutineStarts } from '../components/RoutineTemplateField'
 
 const UNITS = [
   { key: 'minutes', label: 'min', factor: 1 },
@@ -175,10 +190,77 @@ export default function RoutineEdit() {
 
   const triggerStates = useTriggerStates(computerId, online && !viewOnly)
   const problem = validateInput(input, Date.now(), lang)
+  // What is missing is said beside its field once the person asks to save, not while they are still writing.
+  const [attempted, setAttempted] = useState(false)
+  const place = attempted && problem ? problemPlace(input) : null
+  const [more, setMore] = useState(() => !!(existing?.message || existing?.steps?.length || existing?.readOnly))
+  const { starts, connected } = useRoutineStarts(computerId, online && !viewOnly)
+  // The template in the form, with what was there before it, so it can be undone or swapped for another.
+  const [applied, setApplied] = useState<AppliedStart | null>(null)
+  // The fields just filled, marked for a moment so the change is seen where it happened.
+  const [flash, setFlash] = useState<FilledField[]>([])
+  useEffect(() => {
+    if (!flash.length) return
+    const timer = setTimeout(() => setFlash([]), 1600)
+    return () => clearTimeout(timer)
+  }, [flash])
+  // The controls that keep their own copy of a rule's parts follow a rule set from outside them.
+  const follow = (next: RoutineInput['rule']) => {
+    if (next.kind === 'interval') setUnit(unitOf(next.minutes))
+    if (next.kind === 'once') setOnceDay(new Date(next.at))
+    if (next.kind === 'forge') setLabelText(next.labels.join(', '))
+  }
+  const undo = () => {
+    if (!applied) return
+    const next = undoStart(input, applied)
+    setInput(next)
+    follow(next.rule)
+    setApplied(null)
+    setFlash([])
+  }
+  const apply = (start: RoutineStart) => {
+    // Ramu's own names are translated; the task stays as written, since the agent reads it.
+    const next = applyStart(input, { ...start, name: start.plugin ? start.name : say(start.name) }, applied)
+    setInput(next.input)
+    follow(next.input.rule)
+    setApplied(next.applied)
+    setFlash(filledFields(next.input, next.applied))
+  }
+  const pickTemplate = (start: RoutineStart | null) => {
+    if (!start) return undo()
+    if (!replacesTyped(input, start, applied)) return apply(start)
+    Alert.alert(
+      say('Replace what you wrote?'),
+      say('{0} fills the task with its own text. You can undo it afterwards.', {
+        0: start.plugin ? start.label : say(start.label),
+      }),
+      [
+        { text: say('Cancel'), style: 'cancel' },
+        { text: say('Replace'), style: 'destructive', onPress: () => apply(start) },
+      ],
+    )
+  }
+  // Switching between the two halves of When keeps what each half had.
+  const lastRule = useRef<Partial<Record<WhenKind, RoutineInput['rule']>>>({})
+  const setWhen = (kind: WhenKind) => {
+    if (kind === whenKind(rule)) return
+    lastRule.current[whenKind(rule)] = rule
+    const next =
+      lastRule.current[kind] ?? (kind === 'event' ? eventRule('connector:issue-assigned') : ruleOfKind('daily', rule))
+    patch({ rule: next })
+    follow(next)
+  }
+  const setEvent = (value: string) => {
+    if (value === eventValue(rule)) return
+    const next = eventRule(value)
+    patch({ rule: next })
+    follow(next)
+  }
   const save = async (scope: 'ask' | 'next' | 'all' = 'ask') => {
     if (viewOnly || !online) return
     if (problem) {
-      setError(problem)
+      setAttempted(true)
+      if (problemPlace(input) === 'steps') setMore(true)
       return
     }
     if (scope === 'ask' && computerId === ownerId && asksWhichTimes(existing, input)) {
@@ -191,17 +273,18 @@ export default function RoutineEdit() {
     }
     setBusy(true)
     setError(null)
+    const named = { ...input, name: routineNameFor(input) }
     try {
       if (scope === 'next' && existing && preview[0] !== undefined) {
         // Only the next time moves; everything else edited is kept, on the times it had.
-        await auto.saveRoutine(computerId, { ...input, rule: existing.rule }, existing.id)
+        await auto.saveRoutine(computerId, { ...named, rule: existing.rule }, existing.id)
         await store.invoke(computerId, 'routines.moveNext', existing.id, preview[0])
         await auto.reload(computerId)
         goBackOrHome(router)
         return
       }
       const moving = !!existing && computerId !== ownerId
-      await auto.saveRoutine(computerId, input, moving ? undefined : existing?.id)
+      await auto.saveRoutine(computerId, named, moving ? undefined : existing?.id)
       if (moving && existing) {
         const from = store.computers.find((pc) => pc.id === ownerId)?.name ?? ''
         const to = store.computers.find((pc) => pc.id === computerId)?.name ?? ''
@@ -251,6 +334,7 @@ export default function RoutineEdit() {
       },
     })
 
+  const submitLabel = existing ? t.save : say('Create routine')
   if (viewOnly)
     return (
       <Screen bg="canvas">
@@ -279,6 +363,248 @@ export default function RoutineEdit() {
           paddingBottom: Platform.OS === 'ios' ? space.xl : insets.bottom + 96,
         }}
       >
+        {!existing && !target ? (
+          <>
+            <TemplateField
+              starts={starts}
+              states={triggerStates}
+              connected={connected}
+              selected={applied?.id ?? null}
+              onPick={pickTemplate}
+            />
+            {applied && filledFields(input, applied).length > 0 ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+                <T size={font.caption} tone="text2" accessibilityRole="alert">
+                  {say('Template applied')}
+                </T>
+                <Button kind="link" title={say('Undo')} onPress={undo} />
+              </View>
+            ) : null}
+          </>
+        ) : null}
+        <Filled on={flash.includes('prompt')}>
+          <Field label={t.prompt}>
+            <TextField
+              multiline
+              value={input.prompt}
+              maxLength={100_000}
+              placeholder={t.promptPlaceholder}
+              onChangeText={(prompt) => patch({ prompt })}
+            />
+          </Field>
+        </Filled>
+        {place === 'prompt' ? (
+          <Revealed when={problem}>
+            <T tone="bad" size={font.control} accessibilityRole="alert">
+              {problem}
+            </T>
+          </Revealed>
+        ) : null}
+        <Filled on={flash.includes('rule')}>
+          <Field label={say('When')}>
+            <Segmented
+              value={whenKind(rule)}
+              onChange={setWhen}
+              options={[
+                { key: 'schedule', label: say('On a schedule') },
+                { key: 'event', label: say('When something happens') },
+              ]}
+            />
+          </Field>
+          {whenKind(rule) === 'event' ? (
+            <SheetGroup
+              footer={
+                repoSlugs === null
+                  ? undefined
+                  : repoSlugs.length
+                    ? say('Ramu looks at {0} every minute or two. Items opened before you save never start a run.', {
+                        0: repoSlugs.join(', '),
+                      })
+                    : say('Choose a project with a repository on GitHub to start from its new issues or pull requests.')
+              }
+            >
+              {eventChoices(repoSlugs === null || repoSlugs.length > 0).map((choice) => (
+                <SheetOption
+                  key={choice.value}
+                  title={say(choice.label)}
+                  selected={eventValue(rule) === choice.value}
+                  disabled={choice.disabled}
+                  onPress={() => setEvent(choice.value)}
+                />
+              ))}
+            </SheetGroup>
+          ) : rule.kind === 'timing' ? (
+            <View>
+              <T tone="text2">{describeRule(rule, lang, input.timezone, say)}</T>
+              <Button
+                kind="link"
+                title={say('Run on a clock instead')}
+                onPress={() => patch({ rule: ruleOfKind('daily', rule) })}
+                style={{ alignSelf: 'flex-start', paddingVertical: space.xs }}
+              />
+            </View>
+          ) : (
+            <Field label={t.repeat}>
+              <Segmented
+                value={rule.kind}
+                onChange={(kind) => patch({ rule: ruleOfKind(kind, rule) })}
+                options={RULE_KINDS.map((kind) => ({ key: kind, label: RULE_LABELS[kind][lang] }))}
+              />
+            </Field>
+          )}
+          {rule.kind === 'webhook' ? (
+            <T size={font.caption} tone="text2">
+              {existing && computerId === ownerId
+                ? say('Its filters are chosen on a computer. Give the sender the address and secret below.')
+                : say(
+                    'Its filters are chosen on a computer. Once saved, its page shows the address and secret to give the sender.',
+                  )}
+            </T>
+          ) : null}
+          {rule.kind === 'webhook' && existing && computerId === ownerId ? (
+            // The setup draws its own inset, as on the routine's page.
+            <View style={{ marginHorizontal: -space.l }}>
+              <WebhookSetup computer={ownerId} routine={existing} />
+            </View>
+          ) : null}
+          {rule.kind === 'checks' && input.projectId !== NO_PROJECT ? (
+            <CheckRuleFields
+              computerId={computerId}
+              online={online && !viewOnly}
+              projectId={input.projectId}
+              rule={rule}
+              onRule={(next) => patch({ rule: next })}
+              status={existing?.rule.kind === 'checks' && computerId === ownerId ? existing.checkStatus : undefined}
+            />
+          ) : null}
+          {rule.kind === 'connector' ? (
+            <ConnectorRuleFields
+              computerId={computerId}
+              online={online && !viewOnly}
+              rule={rule}
+              states={triggerStates}
+              onRule={(next) => patch({ rule: next })}
+            />
+          ) : null}
+          {rule.kind === 'forge' ? (
+            <Field label={say('Only with one of these labels')}>
+              <TextField
+                value={labelText}
+                maxLength={2000}
+                placeholder={say('Any label')}
+                onChangeText={(text) => {
+                  setLabelText(text)
+                  patch({
+                    rule: {
+                      ...rule,
+                      labels: text
+                        .split(',')
+                        .map((label) => label.trim())
+                        .filter(Boolean)
+                        .slice(0, 20),
+                    },
+                  })
+                }}
+              />
+              <ToggleLine
+                label={rule.event === 'issue-opened' ? say('Skip issues I opened') : say('Skip pull requests I opened')}
+                value={rule.skipOwn}
+                onChange={(skipOwn) => patch({ rule: { ...rule, skipOwn } })}
+              />
+              {rule.event === 'pull-request-opened' ? (
+                <ToggleLine
+                  label={say('Skip draft pull requests')}
+                  value={rule.skipDrafts}
+                  onChange={(skipDrafts) => patch({ rule: { ...rule, skipDrafts } })}
+                />
+              ) : null}
+            </Field>
+          ) : null}
+
+          {rule.kind === 'weekly' ? (
+            <Field label={t.days}>
+              <WeekdayPicker
+                lang={lang}
+                value={rule.weekdays}
+                onToggle={(day) => patch({ rule: { ...rule, weekdays: toggleWeekday(rule.weekdays, day) } })}
+              />
+            </Field>
+          ) : null}
+          {rule.kind === 'monthly' ? (
+            <Field label={t.dayOfMonth}>
+              <Stepper value={rule.day} min={1} max={31} onChange={(day) => patch({ rule: { ...rule, day } })} />
+            </Field>
+          ) : null}
+          {rule.kind === 'interval' ? (
+            <Field label={t.every}>
+              <View style={{ gap: space.m }}>
+                <Stepper
+                  value={Math.max(1, Math.round(rule.minutes / factor(unit)))}
+                  min={unit === 'minutes' ? 5 : 1}
+                  max={unit === 'minutes' ? 600 : unit === 'hours' ? 168 : 365}
+                  step={unit === 'minutes' ? 5 : 1}
+                  onChange={(n) => patch({ rule: { ...rule, minutes: n * factor(unit) } })}
+                />
+                <Segmented
+                  value={unit}
+                  onChange={(next) => {
+                    setUnit(next)
+                    patch({
+                      rule: { ...rule, minutes: Math.max(5, Math.round(rule.minutes / factor(unit)) * factor(next)) },
+                    })
+                  }}
+                  options={UNITS.map((u) => ({ key: u.key, label: u.label }))}
+                />
+              </View>
+            </Field>
+          ) : null}
+          {rule.kind === 'once' ? (
+            <Field label={t.date}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
+                <Stepper
+                  value={0}
+                  min={-1}
+                  max={1}
+                  format={() =>
+                    onceDay.toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', {
+                      weekday: 'short',
+                      month: 'short',
+                      day: 'numeric',
+                    })
+                  }
+                  onChange={(delta) => {
+                    const next = addDays(onceDay, delta)
+                    setOnceDay(next)
+                    patch({ rule: { kind: 'once', at: onceInstant(next, hhmm(rule.at)) } })
+                  }}
+                />
+              </View>
+            </Field>
+          ) : null}
+          {rule.kind !== 'interval' && !untimedRule(rule) && rule.kind !== 'timing' ? (
+            <Field label={t.time}>
+              <TimeField
+                value={rule.kind === 'once' ? hhmm(rule.at) : rule.time}
+                onChange={(time) =>
+                  patch({
+                    rule: rule.kind === 'once' ? { kind: 'once', at: onceInstant(onceDay, time) } : { ...rule, time },
+                  })
+                }
+              />
+            </Field>
+          ) : null}
+
+          {input.message?.trim() ? (
+            <ReminderTimingField rule={rule} firstTime={preview[0] ?? null} onRule={(next) => patch({ rule: next })} />
+          ) : null}
+          {place === 'when' ? (
+            <Revealed when={problem}>
+              <T tone="bad" size={font.control} accessibilityRole="alert">
+                {problem}
+              </T>
+            </Revealed>
+          ) : null}
+        </Filled>
         {hosts.length > 1 && !target ? (
           <Field label={say('Runs on')}>
             <Segmented
@@ -292,33 +618,6 @@ export default function RoutineEdit() {
             />
           </Field>
         ) : null}
-        <Field label={t.name}>
-          <TextField
-            value={input.name}
-            maxLength={200}
-            placeholder={t.namePlaceholder}
-            onChangeText={(name) => patch({ name })}
-          />
-        </Field>
-        <Field label={t.prompt}>
-          <TextField
-            multiline
-            value={input.prompt}
-            maxLength={100_000}
-            placeholder={t.promptPlaceholder}
-            onChangeText={(prompt) => patch({ prompt })}
-          />
-        </Field>
-        <Field label={say('Message for you')}>
-          <TextField
-            multiline
-            value={input.message ?? ''}
-            maxLength={4000}
-            placeholder={say('Sent as written at each time, with no model call. Leave empty for work only.')}
-            onChangeText={(message) => patch({ message })}
-          />
-        </Field>
-        <StepsField steps={input.steps ?? []} onChange={(steps) => patch({ steps })} />
         {target ? (
           <Field label={t.scope}>
             <T tone="text2">
@@ -354,238 +653,67 @@ export default function RoutineEdit() {
           </Field>
         )}
 
-        {rule.kind === 'webhook' ? (
-          <Field label={t.repeat}>
-            <T tone="text2">{describeRule(rule, lang, undefined, say)}</T>
-            <T size={font.caption} tone="text2">
-              {existing && computerId === ownerId
-                ? say('Its filters are chosen on a computer. Give the sender the address and secret below.')
-                : say(
-                    'Its filters are chosen on a computer. Once saved, its page shows the address and secret to give the sender.',
-                  )}
-            </T>
-          </Field>
-        ) : null}
-        {rule.kind === 'webhook' ? (
-          existing && computerId === ownerId ? (
-            // The setup draws its own inset, as on the routine's page.
-            <View style={{ marginHorizontal: -space.l }}>
-              <WebhookSetup computer={ownerId} routine={existing} />
-            </View>
-          ) : null
-        ) : rule.kind === 'connector' || rule.kind === 'timing' || rule.kind === 'checks' ? (
-          <Field label={t.repeat}>
-            <T tone="text2">{describeRule(rule, lang, input.timezone, say)}</T>
-            <Button
-              kind="link"
-              title={say('Run on a clock instead')}
-              onPress={() => patch({ rule: ruleOfKind('daily', rule) })}
-              style={{ alignSelf: 'flex-start', paddingVertical: space.xs }}
-            />
-          </Field>
-        ) : (
-          <Field label={t.repeat}>
-            <Segmented
-              value={rule.kind}
-              onChange={(kind) => patch({ rule: ruleOfKind(kind, rule) })}
-              options={RULE_KINDS.map((kind) => ({ key: kind, label: RULE_LABELS[kind][lang] }))}
-            />
-          </Field>
-        )}
-
-        {!target ? (
-          <TriggerPresetsField
-            states={triggerStates}
-            onUse={(preset) => setInput((current) => applyPreset(current, preset))}
-          />
-        ) : null}
-        {rule.kind === 'checks' && input.projectId !== NO_PROJECT ? (
-          <CheckRuleFields
-            computerId={computerId}
-            online={online && !viewOnly}
-            projectId={input.projectId}
-            rule={rule}
-            onRule={(next) => patch({ rule: next })}
-            status={existing?.rule.kind === 'checks' && computerId === ownerId ? existing.checkStatus : undefined}
-          />
-        ) : null}
-        {rule.kind === 'connector' ? (
-          <ConnectorRuleFields
-            computerId={computerId}
-            online={online && !viewOnly}
-            rule={rule}
-            states={triggerStates}
-            onRule={(next) => patch({ rule: next })}
-          />
-        ) : null}
-        {rule.kind !== 'webhook' && !target ? (
-          <Field label={say('Or start from GitHub')}>
-            <SheetGroup
-              footer={
-                repoSlugs === null
-                  ? undefined
-                  : repoSlugs.length
-                    ? say('Ramu looks at {0} every minute or two. Items opened before you save never start a run.', {
-                        0: repoSlugs.join(', '),
-                      })
-                    : say('Choose a project with a repository on GitHub to start from its new issues or pull requests.')
-              }
-            >
-              {FORGE_EVENTS.map((event) => (
-                <SheetOption
-                  key={event}
-                  icon={event === 'issue-opened' ? CircleDot : GitPullRequest}
-                  title={FORGE_LABELS[event][lang]}
-                  selected={rule.kind === 'forge' && rule.event === event}
-                  disabled={!repoSlugs?.length}
-                  onPress={() => {
-                    setLabelText('')
-                    setInput((current) => ({
-                      ...current,
-                      rule: forgeRule(event),
-                      // A starting name and prompt fill only what the person has not written yet.
-                      name: current.name.trim() ? current.name : say(FORGE_STARTERS[event].name),
-                      prompt: current.prompt.trim() ? current.prompt : FORGE_STARTERS[event].prompt,
-                    }))
-                  }}
-                />
-              ))}
-            </SheetGroup>
-          </Field>
-        ) : null}
-        {rule.kind === 'forge' ? (
-          <Field label={say('Only with one of these labels')}>
-            <TextField
-              value={labelText}
-              maxLength={2000}
-              placeholder={say('Any label')}
-              onChangeText={(text) => {
-                setLabelText(text)
-                patch({
-                  rule: {
-                    ...rule,
-                    labels: text
-                      .split(',')
-                      .map((label) => label.trim())
-                      .filter(Boolean)
-                      .slice(0, 20),
-                  },
-                })
-              }}
-            />
-            <ToggleLine
-              label={rule.event === 'issue-opened' ? say('Skip issues I opened') : say('Skip pull requests I opened')}
-              value={rule.skipOwn}
-              onChange={(skipOwn) => patch({ rule: { ...rule, skipOwn } })}
-            />
-            {rule.event === 'pull-request-opened' ? (
-              <ToggleLine
-                label={say('Skip draft pull requests')}
-                value={rule.skipDrafts}
-                onChange={(skipDrafts) => patch({ rule: { ...rule, skipDrafts } })}
+        <Row
+          accessibilityRole="button"
+          accessibilityState={{ expanded: more }}
+          onPress={() => setMore(!more)}
+          style={{ minHeight: 0, paddingHorizontal: 0, gap: space.s }}
+        >
+          <Disclosure open={more} color={c.text2} />
+          <T weight="500" tone="text2">
+            {say('More options')}
+          </T>
+        </Row>
+        {more ? (
+          <>
+            <Field label={t.name}>
+              <TextField
+                value={input.name}
+                maxLength={200}
+                placeholder={say('Optional: named from the task if empty')}
+                onChangeText={(name) => patch({ name })}
               />
+            </Field>
+            <Field label={say('Message for you')}>
+              <TextField
+                multiline
+                value={input.message ?? ''}
+                maxLength={4000}
+                placeholder={say('Sent as written at each time, with no model call. Leave empty for work only.')}
+                onChangeText={(message) => patch({ message })}
+              />
+            </Field>
+            <StepsField steps={input.steps ?? []} onChange={(steps) => patch({ steps })} />
+            {place === 'steps' ? (
+              <Revealed when={problem}>
+                <T tone="bad" size={font.control} accessibilityRole="alert">
+                  {problem}
+                </T>
+              </Revealed>
             ) : null}
-          </Field>
-        ) : null}
+            {!untimedRule(rule) ? (
+              <Field label={t.missedPolicy}>
+                <Segmented
+                  value={input.missedPolicy}
+                  onChange={(missedPolicy) => patch({ missedPolicy })}
+                  options={[
+                    { key: 'latest', label: t.runLatest },
+                    { key: 'skip', label: t.skipIt },
+                  ]}
+                />
+              </Field>
+            ) : null}
 
-        {rule.kind === 'weekly' ? (
-          <Field label={t.days}>
-            <WeekdayPicker
-              lang={lang}
-              value={rule.weekdays}
-              onToggle={(day) => patch({ rule: { ...rule, weekdays: toggleWeekday(rule.weekdays, day) } })}
+            <ScopeAndLimitField
+              computerId={computerId}
+              online={online && !viewOnly}
+              input={input}
+              routineId={computerId === ownerId ? existing?.id : undefined}
+              sendsIntoThread={!!target}
+              onChange={setInput}
             />
-          </Field>
+          </>
         ) : null}
-        {rule.kind === 'monthly' ? (
-          <Field label={t.dayOfMonth}>
-            <Stepper value={rule.day} min={1} max={31} onChange={(day) => patch({ rule: { ...rule, day } })} />
-          </Field>
-        ) : null}
-        {rule.kind === 'interval' ? (
-          <Field label={t.every}>
-            <View style={{ gap: space.m }}>
-              <Stepper
-                value={Math.max(1, Math.round(rule.minutes / factor(unit)))}
-                min={unit === 'minutes' ? 5 : 1}
-                max={unit === 'minutes' ? 600 : unit === 'hours' ? 168 : 365}
-                step={unit === 'minutes' ? 5 : 1}
-                onChange={(n) => patch({ rule: { ...rule, minutes: n * factor(unit) } })}
-              />
-              <Segmented
-                value={unit}
-                onChange={(next) => {
-                  setUnit(next)
-                  patch({
-                    rule: { ...rule, minutes: Math.max(5, Math.round(rule.minutes / factor(unit)) * factor(next)) },
-                  })
-                }}
-                options={UNITS.map((u) => ({ key: u.key, label: u.label }))}
-              />
-            </View>
-          </Field>
-        ) : null}
-        {rule.kind === 'once' ? (
-          <Field label={t.date}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
-              <Stepper
-                value={0}
-                min={-1}
-                max={1}
-                format={() =>
-                  onceDay.toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', {
-                    weekday: 'short',
-                    month: 'short',
-                    day: 'numeric',
-                  })
-                }
-                onChange={(delta) => {
-                  const next = addDays(onceDay, delta)
-                  setOnceDay(next)
-                  patch({ rule: { kind: 'once', at: onceInstant(next, hhmm(rule.at)) } })
-                }}
-              />
-            </View>
-          </Field>
-        ) : null}
-        {rule.kind !== 'interval' && !untimedRule(rule) && rule.kind !== 'timing' ? (
-          <Field label={t.time}>
-            <TimeField
-              value={rule.kind === 'once' ? hhmm(rule.at) : rule.time}
-              onChange={(time) =>
-                patch({
-                  rule: rule.kind === 'once' ? { kind: 'once', at: onceInstant(onceDay, time) } : { ...rule, time },
-                })
-              }
-            />
-          </Field>
-        ) : null}
-
-        {input.message?.trim() ? (
-          <ReminderTimingField rule={rule} firstTime={preview[0] ?? null} onRule={(next) => patch({ rule: next })} />
-        ) : null}
-        <ScopeAndLimitField
-          computerId={computerId}
-          online={online && !viewOnly}
-          input={input}
-          routineId={computerId === ownerId ? existing?.id : undefined}
-          sendsIntoThread={!!target}
-          onChange={setInput}
-        />
-
-        {!untimedRule(rule) ? (
-          <Field label={t.missedPolicy}>
-            <Segmented
-              value={input.missedPolicy}
-              onChange={(missedPolicy) => patch({ missedPolicy })}
-              options={[
-                { key: 'latest', label: t.runLatest },
-                { key: 'skip', label: t.skipIt },
-              ]}
-            />
-          </Field>
-        ) : null}
-
         {!untimedRule(rule) ? (
           <Field label={t.upcoming}>
             <View style={{ gap: 4 }}>
@@ -624,10 +752,10 @@ export default function RoutineEdit() {
             tintColor={c.primary}
             // Save itself says what is missing, so it stays pressable while something is.
             disabled={busy || !online}
-            accessibilityLabel={t.save}
+            accessibilityLabel={submitLabel}
             onPress={() => void save()}
           >
-            {busy ? '…' : t.save}
+            {busy ? '…' : submitLabel}
           </Stack.Toolbar.Button>
           <Stack.Toolbar.Spacer />
         </Stack.Toolbar>
@@ -636,7 +764,7 @@ export default function RoutineEdit() {
           <ReadableColumn style={{ paddingHorizontal: space.l }}>
             <GlassButton
               primary
-              title={busy ? '…' : t.save}
+              title={busy ? '…' : submitLabel}
               icon={busy ? undefined : Check}
               disabled={busy || !online}
               onPress={() => void save()}
@@ -666,6 +794,24 @@ export default function RoutineEdit() {
         </SheetGroup>
       </Sheet>
     </Screen>
+  )
+}
+
+/** Tints what a template just filled. The inset is always there, so nothing moves when the tint comes and goes. */
+function Filled({ on, children }: { on: boolean; children: ReactNode }) {
+  const { c } = useTheme()
+  return (
+    <View
+      style={{
+        margin: -space.s,
+        padding: space.s,
+        gap: space.l,
+        borderRadius: radius.row,
+        backgroundColor: on ? c.accentSoft : 'transparent',
+      }}
+    >
+      {children}
+    </View>
   )
 }
 

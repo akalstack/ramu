@@ -1244,12 +1244,29 @@ function ChatView({
   // Held at a usage limit: the tray, queue label and play button follow limitTrayModel, never a failed turn.
   const limitWait = limitWaitOf(chat.items, chat.doneAt)
   const limit = limitWait ? limitTrayModel(limitWait, chat.settings, shown.preferences?.fallback) : null
-  const currentModel = parked.data ? parkedChoice(parked.data) : threadChoice(chat)
+  // A change the host still holds is the person's choice, so the picker keeps naming it.
+  const held = chat.items.findLast((item) => item.kind === 'note' && item.held)
+  const heldSettings = held?.kind === 'note' ? held.settings : undefined
+  const currentModel = parked.data
+    ? parkedChoice(parked.data)
+    : threadChoice(
+        heldSettings
+          ? {
+              ...chat,
+              provider: heldSettings.provider,
+              model: heldSettings.model,
+              effort: heldSettings.effort ?? '',
+              settings: heldSettings,
+            }
+          : chat,
+      )
   const changeModel = (m: import('../../../components/Composer').ModelChoice) => {
     if (parked.data) return void parked.edit({ settings: parkedSettings(parked.data, m) })
     // As on the desktop: while the agent works, or is held at a usage limit (a change made to get unblocked, which the
     // next try or automatic resume must use), the change applies now; otherwise it waits for the next message.
-    if (running || limitWait || !chat.sessionId) {
+    // A thread the host is still starting has no settings to change yet: the pick is kept here and goes with the next
+    // message, and the chat says so.
+    if (running || limitWait || chat.pending) {
       setStaged(null)
       void store.setModel(chat.id, m.provider, m.model, m.effort, m.settings)
     } else setStaged(keepsSettings(chat, m) ? null : { chatId: chat.id, model: m })

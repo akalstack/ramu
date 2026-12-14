@@ -224,6 +224,15 @@ export function chatHostOf(
 }
 
 /**
+ * Why a host cannot take a new chat, for the host choice on New chat: away, or chats turned off there; null when it
+ * can. A host whose chat setting is not read yet counts as able, and says otherwise when the chat starts.
+ */
+export function chatHostBlock(online: boolean, inAppOn: boolean | undefined): 'offline' | 'chats-off' | null {
+  if (!online) return 'offline'
+  return inAppOn === false ? 'chats-off' : null
+}
+
+/**
  * The Chats section's layout. `inAppOn` says whether a host keeps chats in the app: undefined while unknown, when a
  * host's own chats still show as the host listed them.
  */
