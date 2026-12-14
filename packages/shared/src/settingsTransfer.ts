@@ -79,6 +79,8 @@ export const TRANSFER_GROUPS = [
       'pullMode',
       'autoPull',
       'removeAgentCredits',
+      'fixChecksUntilGreen',
+      'addressReviewComments',
       'commitStyle',
       'commitInstructions',
       'defaultCommitAction',

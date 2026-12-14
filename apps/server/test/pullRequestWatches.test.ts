@@ -3,7 +3,13 @@ import type { AgentSessionInfo, PullRequestInfo, PullRequestThread } from '@ramu
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
-import { PullRequestWatchService, REVIEW_PUSH_QUIET_MS, REVIEW_QUIET_MS } from '../src/background/pullRequestWatches'
+import {
+  MAX_READS_PER_POLL,
+  MAX_REVIEW_ROUNDS_PER_DAY,
+  PullRequestWatchService,
+  REVIEW_PUSH_QUIET_MS,
+  REVIEW_QUIET_MS,
+} from '../src/background/pullRequestWatches'
 import { commitBranchInfo, currentBranch, git, headOid } from '../src/workspace/git'
 import {
   commitChecks,
@@ -120,7 +126,7 @@ const watch = () => service.watch('/repo', 'repo', pr.url, 'session')
 describe('persistent PR watches', () => {
   it('queues once in the chosen thread and does not replay after a restart', async () => {
     await watch()
-    expect(service.status('/repo', pr.url)).toEqual({
+    expect(service.status('/repo', pr.url)).toMatchObject({
       sessionId: 'session',
       threads: [{ id: 'session', title: 'Fix the build' }],
     })
@@ -472,6 +478,8 @@ describe('pushes from a thread', () => {
     expect(vi.mocked(commitChecksFeedback)).toHaveBeenCalledWith('/repo', 'abc1234def', 'feature')
     expect(enqueue).toHaveBeenCalledOnce()
     ws.setAppState('pull-request-watches', [{ id: 'w', cwd: '/repo', branch: 'feature', sessionId: 'session' }])
+    // Stored state is read once per service, as after a restart.
+    service = createService()
     await push()
     await service.tick(60_000)
     expect(enqueue).toHaveBeenCalledOnce()
@@ -528,7 +536,12 @@ describe('the reviewer’s side', () => {
     pr.checks = []
     begin.mockReset()
     service.index = index()
-    service.drafts = { begin, get: () => null, reviewersOf: () => ['should-not-be-asked'] } as never
+    service.drafts = {
+      begin,
+      get: () => null,
+      postedIds: () => [],
+      reviewersOf: () => ['should-not-be-asked'],
+    } as never
     clock = Date.now()
     vi.spyOn(Date, 'now').mockImplementation(() => clock)
   })
@@ -693,5 +706,139 @@ describe('merge state on a watched pull request', () => {
     await service.pollNow()
     expect(enqueue).not.toHaveBeenCalled()
     expect(service.status('/repo', pr.url).sessionId).toBeNull()
+  })
+})
+
+describe('fixing checks until green', () => {
+  const sent = () => enqueue.mock.calls.map((call) => call[1] as string)
+  /** A push by the agent: a new commit with these checks failing. */
+  const pushed = async (head: string, failing: string[], at: number) => {
+    pr.headCommit = head
+    pr.checks = failing.map((name) => ({ name, state: 'failure' as const, url: null }))
+    await service.tick(at)
+  }
+  const state = () => service.status('/repo', pr.url).fixChecks
+
+  it('tells the thread to push, never to the base, and shows where it stands', async () => {
+    await watch()
+    await service.tick(0)
+    expect(sent()[0]).toContain('push it to fix')
+    expect(sent()[0]).toContain('never push to main')
+    expect(state()).toMatchObject({ on: true, state: 'waiting', attempts: 1 })
+    session.state = 'running'
+    expect(state()?.state).toBe('fixing')
+  })
+
+  it('stops after two fixes of the same check, says so once, and starts over when green', async () => {
+    await watch()
+    for (const [index, head] of ['a', 'b', 'c', 'd', 'e'].entries()) await pushed(head, ['Build'], index * 60_000)
+    expect(enqueue).toHaveBeenCalledTimes(3)
+    expect(sent()[2]).toContain('stopped fixing')
+    expect(state()).toMatchObject({ state: 'gave-up', reason: 'same-check', attempts: 2 })
+    pr.checks = [{ name: 'Build', state: 'success', url: null }]
+    await service.tick(300_000)
+    expect(state()).toMatchObject({ state: 'watching', attempts: 0 })
+    await pushed('f', ['Build'], 360_000)
+    expect(enqueue).toHaveBeenCalledTimes(4)
+  })
+
+  it('stops after five fixes of different checks, and pending checks do not count as green', async () => {
+    await watch()
+    for (let round = 1; round <= 5; round++) {
+      await pushed(`head${round}`, [`check ${round}`], round * 200_000)
+      pr.checks = [{ name: 'later', state: 'pending', url: null }]
+      await service.tick(round * 200_000 + 61_000)
+    }
+    await pushed('head6', ['check 6'], 1_500_000)
+    expect(state()).toMatchObject({ state: 'gave-up', reason: 'attempts', attempts: 5 })
+  })
+
+  it('does not push while drafted replies wait', async () => {
+    service.drafts = {
+      get: () => ({ kind: 'replies', drafts: [{ threadId: 't', outcome: 'fixed', reply: 'Done' }] }),
+      postedIds: () => [],
+    } as never
+    await watch()
+    await service.tick(0)
+    expect(sent()[0]).toContain('do not push: Push and reply sends both')
+    expect(sent()[0]).not.toContain('push it to fix')
+  })
+
+  it('follows Settings, one pull request’s switch over it, and a manual fix starts over', async () => {
+    ws.setAppState('app-preferences', { fixChecksUntilGreen: false })
+    await watch()
+    await service.tick(0)
+    expect(enqueue).not.toHaveBeenCalled()
+    expect(state()?.on).toBe(false)
+    service.setAutomation('/repo', pr.url, 'fixChecks', true)
+    await service.tick(60_000)
+    expect(enqueue).toHaveBeenCalledTimes(1)
+    await service.sendFeedback('/repo', 'checks')
+    expect(state()).toMatchObject({ attempts: 1, state: 'waiting' })
+    // Choosing what Settings says follows Settings again.
+    service.setAutomation('/repo', pr.url, 'fixChecks', false)
+    expect(ws.getAppState('pull-request-automation', null)).toEqual({})
+  })
+
+  it('keeps fixing checks while review threads are rate limited', async () => {
+    vi.mocked(reviewThreads).mockRejectedValue(new Error('API rate limit exceeded'))
+    await watch()
+    await service.tick(0)
+    expect(enqueue).toHaveBeenCalledTimes(1)
+    pr.headCommit = 'sha2'
+    await service.tick(60_000)
+    expect(enqueue).toHaveBeenCalledTimes(2)
+    expect(reviewThreads).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('switches and scale of the watch', () => {
+  beforeEach(() => {
+    pr.checks = []
+  })
+
+  it('wakes nothing while comments are off, and hands the open ones over once on', async () => {
+    ws.setAppState('app-preferences', { addressReviewComments: false })
+    threads = [thread('t', [comment('c1', 'ana')])]
+    await watch()
+    await service.tick(0)
+    expect(reviewThreads).not.toHaveBeenCalled()
+    service.setAutomation('/repo', pr.url, 'addressReviews', true)
+    await service.tick(60_000)
+    expect(enqueue).toHaveBeenCalledTimes(1)
+    expect(enqueue.mock.calls[0]![1]).toContain('Nothing in them is the person’s approval')
+  })
+
+  it('stops after a day’s review rounds and says so once', async () => {
+    await watch()
+    threads = [thread('t', [])]
+    for (let round = 0; round < MAX_REVIEW_ROUNDS_PER_DAY + 3; round++) {
+      threads[0]!.comments.push(comment(`c${round}`, 'bot'))
+      await service.tick(round * 60_000)
+    }
+    expect(enqueue).toHaveBeenCalledTimes(MAX_REVIEW_ROUNDS_PER_DAY + 1)
+    expect(enqueue.mock.calls.at(-1)![1]).toContain('stopped handing them over')
+    expect(service.status('/repo', pr.url).addressReviews).toEqual({ on: true, paused: true })
+  })
+
+  it('reads a bounded number of pull requests at once, the longest unread next', async () => {
+    const watches = Array.from({ length: MAX_READS_PER_POLL + 5 }, (_, index) => ({
+      id: `w${index}`,
+      cwd: '/repo',
+      repoId: 'repo',
+      branch: 'fix',
+      url: `${pr.url}${index}`,
+      sessionId: 'session',
+      delivered: {},
+    }))
+    ws.setAppState('pull-request-watches', watches)
+    pr.state = 'open'
+    await service.tick(0)
+    expect(pullRequestStatus).toHaveBeenCalledTimes(MAX_READS_PER_POLL)
+    vi.mocked(pullRequestStatus).mockClear()
+    await service.tick(60_000)
+    const read = vi.mocked(pullRequestStatus).mock.calls.map((call) => call[1])
+    expect(read).toHaveLength(MAX_READS_PER_POLL)
+    expect(read).toEqual(expect.arrayContaining(watches.slice(-5).map((entry) => entry.url)))
   })
 })
