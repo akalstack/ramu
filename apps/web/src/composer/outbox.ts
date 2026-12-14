@@ -1,6 +1,5 @@
 // Messages written while this window's computer is unreachable wait here, in this client's localStorage, and are
 // sent in order once it reconnects. They always go out as queued messages, so a late arrival never steers a running turn.
-import { sendOnce } from '@ramu/shared/chat/messageIds'
 import { useSyncExternalStore } from 'react'
 import { nextToSendAcross } from '@ramu/shared/outbox'
 import type { Attachment, FileContext } from '@ramu/shared/types'
@@ -259,12 +258,7 @@ export function outbox(host = ownHostId()): Outbox {
     submit: (item) => {
       const id = item.key ?? item.id
       const files = item.attachments.map((file) => file.id)
-      return sendOnce<unknown>(
-        () =>
-          ramu.invokeOnce(id, host, 'agent.submitOnce', item.sessionId, id, item.text, 'queue', files, item.context),
-        () =>
-          ramu.invokeOnce(`${id}-older`, host, 'agent.submit', item.sessionId, item.text, 'queue', files, item.context),
-      )
+      return ramu.invokeOnce(id, host, 'agent.submit', item.sessionId, item.text, 'queue', files, item.context, id)
     },
   })
   shared.set(host, instance)

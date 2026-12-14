@@ -11,7 +11,7 @@ import { agentSettings } from '../schemas'
 import type { MethodTable } from '../types'
 
 const id = z.string().min(1).max(100)
-/** The id a device sent the first message under; older devices send none. */
+/** The id a device sent the first message under. */
 const sentAs = id.optional()
 
 /** What `tasks.setup` answered: each repository's setup state. */
@@ -63,8 +63,11 @@ export function registerThreadStartHandlers(table: MethodTable, changed: () => v
   }
   /** Starts the thread's agent, under the sending device's id for the first message when it gave one. */
   const startAgent = async (taskId: string, start: unknown[], messageId?: string) => {
-    const begin = part(messageId ? 'agent.startOnce' : 'agent.start')
-    return begin.run(...begin.args.parse(messageId ? [taskId, messageId, ...start] : [taskId, ...start]))
+    const begin = part('agent.start')
+    // `agent.start` takes the message id after its start arguments and who started it.
+    const [prompt, settings, attachments, context, from] = start
+    const args = messageId ? [taskId, prompt, settings, attachments, context, from, messageId] : [taskId, ...start]
+    return begin.run(...begin.args.parse(args))
   }
   /** Sets the thread up where it needs it and starts its agent; the entry keeps what failed. */
   const finish = (taskId: string, entry: Pending, setup: boolean): Promise<void> => {

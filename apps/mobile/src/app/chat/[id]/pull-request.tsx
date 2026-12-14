@@ -623,7 +623,6 @@ export default function PullRequestScreen() {
           purpose,
           // A new thread starts on the host's default model step, as New thread does.
           settings: store.defaults[computerId] ?? DEFAULT_AGENT_SETTINGS,
-          say,
         })
         // Only the new thread is read: the rest of the host has not changed.
         await store.refresh(computerId, new Set([started])).catch(() => {})
@@ -852,7 +851,6 @@ export default function PullRequestScreen() {
         url,
         purpose: 'review',
         settings: { ...(store.defaults[computerId] ?? DEFAULT_AGENT_SETTINGS), access: 'edits' },
-        say,
       })
       await store.refresh(computerId, new Set([started])).catch(() => {})
       openTask(started)

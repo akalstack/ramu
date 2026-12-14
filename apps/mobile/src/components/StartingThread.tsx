@@ -38,7 +38,6 @@ export function useHostStart(chat: Chat | undefined) {
           // Its agent runs now: the host's list carries the session.
           else if (!pending) void store.refresh(host).catch(() => {})
         })
-        // An older host starts threads itself before answering; nothing waits here.
         .catch(() => current && setData(null))
     read()
     return () => {

@@ -579,7 +579,7 @@ function ReviewSwitch({ hostId, projectId }: { hostId: string; projectId: string
   useEffect(() => {
     let current = true
     runtime.current.invoke(hostId, 'ship.project', projectId).then(
-      (status) => current && setOn(status.preLandReview ?? null),
+      (status) => current && setOn(status.preLandReview),
       () => undefined,
     )
     return () => {
@@ -601,7 +601,7 @@ function ReviewSwitch({ hostId, projectId }: { hostId: string; projectId: string
           setOn(next)
           void runtime.current
             .invoke(hostId, 'ship.setPreLandReview', projectId, next)
-            .then((status) => setOn(status.preLandReview ?? next))
+            .then((status) => setOn(status.preLandReview))
             .catch((error: unknown) => {
               setOn(!next)
               showError(error as string)

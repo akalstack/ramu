@@ -92,7 +92,7 @@ export function Onboarding() {
           setOpen(true)
           void refresh()
         })
-        // A host from before first-run steps answers neither; setup stays closed there.
+        // A host that cannot answer leaves setup closed.
         .catch(() => {}),
     [refresh],
   )

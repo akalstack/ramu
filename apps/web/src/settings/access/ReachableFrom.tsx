@@ -142,7 +142,7 @@ export function ReachableFrom({
   const reach = reachOf(listen, tunnel)
   const portValid = validPort(Number(listen.port))
   const apply = (next: Reach) => {
-    const chosen = chooseReach(next, listen, tunnel, !!status.tunnel)
+    const chosen = chooseReach(next, listen, tunnel)
     stageListen(chosen.listen)
     stageTunnel(chosen.tunnel)
     // Opening the host is when it has to stay up for the devices that use it; the switches under Advanced undo it.

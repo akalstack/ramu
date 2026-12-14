@@ -198,12 +198,11 @@ describe('Set up CI', () => {
     })
   })
 
-  it('keeps ci.preview, ci.requireOnPullRequest, and legacy ci.setup RPCs working through the agent thread flow', async () => {
+  it('previews CI and queues branch protection for the thread that sets it up', async () => {
     const { here } = repository()
     const state = appState()
     noteCreatedRepository(state, 'repo-1')
 
-    const startReviewed = vi.fn(async () => ({ id: 'sess-1' }))
     const deleteTask = vi.fn(async () => {})
     const handlers = registerCiHandlers({
       workspace: {
@@ -211,14 +210,8 @@ describe('Set up CI', () => {
         getRepository: (id: string) => ({ id, projectId: 'proj-1', name: 'shop', root: here }),
         listRepositories: () => [{ id: 'repo-1', projectId: 'proj-1', name: 'shop', root: here }],
         getTask: (id: string) => ({ id, projectId: 'proj-1' }),
-        createTask: vi.fn(async () => ({ id: 'task-legacy' })),
-        setupTask: vi.fn(async () => [{ setupState: 'ready' }]),
-        agentScope: () => ({ cwd: here, covers: [here] }),
         deleteTask,
       },
-      agents: { startReviewed },
-      host: { send: vi.fn() },
-      lock: { run: (_key: string, fn: () => unknown) => fn() },
     } as unknown as HandlerContext)
 
     const preview = await handlers['ci.preview']!.run('proj-1', 'repo-1')
@@ -231,22 +224,8 @@ describe('Set up CI', () => {
     })
     expect(state.getAppState<string[]>(CREATED_REPOSITORIES, [])).toEqual(['repo-1'])
 
-    const result = await handlers['ci.setup']!.run('proj-1', 'repo-1', true)
-    expect(result).toEqual({
-      url: null,
-      path: '.github/workflows/ci.yml',
-      protection: null,
-    })
-    expect(startReviewed).toHaveBeenCalledWith(
-      'task-legacy',
-      expect.objectContaining({ cwd: here }),
-      expect.stringContaining('Look up and use the latest stable versions'),
-      undefined,
-      [],
-      // Ramu wrote the setup request, so the thread shows it as Ramu's message.
-      expect.objectContaining({ kind: 'ramu', title: 'Set up checks for {0}' }),
-    )
-    expect(await applyPendingCiProtection(state, 'task-legacy', 'repo-1', here)).toEqual({ state: 'required' })
+    await handlers['ci.requireOnPullRequest']!.run('task-1', 'proj-1', 'repo-1')
+    expect(await applyPendingCiProtection(state, 'task-1', 'repo-1', here)).toEqual({ state: 'required' })
     expect(deleteTask).not.toHaveBeenCalled()
   })
 })

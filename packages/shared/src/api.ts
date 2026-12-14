@@ -34,7 +34,7 @@ import type {
 } from './types/channels'
 import type { LimitRetryResult } from './chat/providerWait'
 import type { ModelViewerLabels } from './interactive'
-import type { CiPreview, CiProtection, CiSetupResult } from './ciWorkflow'
+import type { CiPreview, CiProtection } from './ciWorkflow'
 import type { VoiceBridge } from './voice/bridge'
 import type {
   McpConnectorConnection,
@@ -432,7 +432,6 @@ export interface RamuMethods extends ArtifactMethods {
   /** Installs the pinned Simlock and agent-device and starts the daemon on the host; any full-access device may. */
   'testDevices.setUp'(): void
   'computer.status'(): {
-    enabled: boolean
     runtime: import('./computerBridge').ComputerRuntimeStatus
     /** Whether a single app can be granted instead of the whole display; null on a host that cannot. */
     apps: import('./computerBridge').ComputerRuntimeStatus | null
@@ -462,7 +461,6 @@ export interface RamuMethods extends ArtifactMethods {
   'computer.openSetup'(): void
   'computer.resetDefaults'(): void
   'computer.apps'(): string[]
-  'computer.setEnabled'(enabled: boolean): void
   'computer.setGlobalPointer'(enabled: boolean): void
   'computer.grant'(
     threadId: string,
@@ -1010,21 +1008,14 @@ export interface RamuMethods extends ArtifactMethods {
   'reviews.removeReply'(id: string, commentId: string, replyId: string): ChangeReview
   'reviews.removeComment'(id: string, commentId: string): ChangeReview
   'reviews.resolveComment'(id: string, commentId: string): ChangeReview
+  /** `messageId` is the sending device's own id for the message, as for `agent.submit`. */
   'reviews.sendComments'(
     id: string,
     commentIds: string[],
     note?: string,
     attachmentIds?: string[],
     context?: FileContext[],
-  ): ChangeReview
-  /** `reviews.sendComments` under the sending device's own id for the message, as `agent.submitOnce`. */
-  'reviews.sendCommentsOnce'(
-    messageId: string,
-    id: string,
-    commentIds: string[],
-    note?: string,
-    attachmentIds?: string[],
-    context?: FileContext[],
+    messageId?: string,
   ): ChangeReview
   'reviews.ai'(id: string): ChangeReview
   'reviews.markReviewed'(id: string, reviewed: boolean): ChangeReview
@@ -1512,7 +1503,7 @@ export interface RamuMethods extends ArtifactMethods {
    * exists comes back as `error` with its `task` (and no session), so the caller can keep and retry it.
    */
   'thread.start'(
-    /** `messageId` names the first message, as `agent.startOnce` does. */
+    /** `messageId` names the first message, as in `agent.start`. */
     input: CreateTaskInput & { messageId?: string },
     plan: WorktreePlanEntry[] | undefined,
     prompt: string,
@@ -2120,11 +2111,6 @@ export interface RamuMethods extends ArtifactMethods {
   /** What Set up CI checks on a repository of the project, from its last fetched default branch. */
   'ci.preview'(projectId: string, repoId: string): CiPreview
   /**
-   * Starts an agent thread in a worktree to set up CI and open a pull request; `requireCi` queues branch protection
-   * for when that pull request opens. Kept for compatibility with older clients.
-   */
-  'ci.setup'(projectId: string, repoId: string, requireCi: boolean): CiSetupResult
-  /**
    * Queues "Require CI to pass before merging" for the pull request that `taskId` opens in `repoId`.
    * Agents cannot change branch protection; the server applies it when the thread's pull request opens.
    */
@@ -2544,24 +2530,19 @@ export interface RamuMethods extends ArtifactMethods {
   /** Saves a picture given as a `data:` address, such as one in a reply; false when they cancel. */
   'attachments.saveImage'(name: string, dataUrl: string): boolean
   'attachments.reveal'(id: string): void
+  /**
+   * `messageId` is the sending device's own id for the first message, which its transcript entry carries as
+   * `messageId`: the host starts one id once, so a repeat answers with the session the first one made. `startedBy` is
+   * set only by the host itself, for a message another thread or a chat app sent.
+   */
   'agent.start'(
     taskId: string,
     prompt: string,
     settings?: AgentSettings,
     attachments?: string[],
     context?: FileContext[],
-  ): AgentSessionInfo
-  /**
-   * `agent.start` under the sending device's own id for the first message, which its transcript entry carries as
-   * `messageId`: the host starts one id once, so a repeat answers with the session the first one made.
-   */
-  'agent.startOnce'(
-    taskId: string,
-    messageId: string,
-    prompt: string,
-    settings?: AgentSettings,
-    attachments?: string[],
-    context?: FileContext[],
+    startedBy?: undefined,
+    messageId?: string,
   ): AgentSessionInfo
   'agent.catalog'(refresh?: boolean): ProviderCatalog[]
   /** Applies at once unless the provider's own sub-agents or commands are running; then it waits for them, or `now` ends them. */
@@ -2591,25 +2572,19 @@ export interface RamuMethods extends ArtifactMethods {
     kind?: 'file' | 'folder'
   }[][]
   'agent.send'(sessionId: string, text: string): void
+  /**
+   * `messageId` is the sending device's own id for the message: the host queues one id once, so a device may send it
+   * again after a lost answer, a timeout or a restart of either side without making a second copy. The id names the
+   * message from then on: its queue entry has it as `id`, its transcript entry as `messageId`. Without one the host
+   * names the message.
+   */
   'agent.submit'(
     sessionId: string,
     text: string,
     mode: 'queue' | 'steer',
     attachments?: string[],
     context?: FileContext[],
-  ): void
-  /**
-   * `agent.submit` under the sending device's own id for the message: the host queues one id once, so a device may send
-   * it again after a lost answer, a timeout or a restart of either side without making a second copy. The id names the
-   * message from then on: its queue entry has it as `id`, its transcript entry as `messageId`.
-   */
-  'agent.submitOnce'(
-    sessionId: string,
-    requestId: string,
-    text: string,
-    mode: 'queue' | 'steer',
-    attachments?: string[],
-    context?: FileContext[],
+    messageId?: string,
   ): void
   'agent.removeQueued'(sessionId: string, messageId: string): void
   /** Keeps a waiting steer for when the turn is done instead. */

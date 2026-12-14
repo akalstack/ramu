@@ -49,23 +49,22 @@ describe('choosing where this host is reachable from', () => {
     ] as const
     for (const [from, via] of starts)
       for (const reach of REACHES) {
-        const chosen = chooseReach(reach, from, via, true)
+        const chosen = chooseReach(reach, from, via)
         expect(reachOf(chosen.listen, chosen.tunnel)).toBe(reach)
       }
   })
 
   it('opens every network for This network unless a network was already picked, and stops any tunnel', () => {
-    const fromLoopback = chooseReach('network', listen({ host: '127.0.0.1' }), tunnel({ mode: 'link' }), true)
+    const fromLoopback = chooseReach('network', listen({ host: '127.0.0.1' }), tunnel({ mode: 'link' }))
     expect(fromLoopback.listen).toMatchObject({ enabled: true, host: '0.0.0.0' })
     expect(fromLoopback.tunnel.mode).toBe('off')
-    expect(chooseReach('network', listen({ host: '100.64.0.7' }), tunnel(), true).listen.host).toBe('100.64.0.7')
+    expect(chooseReach('network', listen({ host: '100.64.0.7' }), tunnel()).listen.host).toBe('100.64.0.7')
   })
 
   it('adds Ramu Link for Anywhere, keeps a tunnel already chosen, and asks for an address on a host without tunnels', () => {
-    expect(chooseReach('anywhere', listen(), tunnel(), true).tunnel.mode).toBe('link')
-    expect(chooseReach('anywhere', listen(), tunnel(), false).tunnel.mode).toBe('manual')
+    expect(chooseReach('anywhere', listen(), tunnel()).tunnel.mode).toBe('link')
     const ngrok = tunnel({ mode: 'ngrok', domain: 'me.ngrok-free.app' })
-    expect(chooseReach('anywhere', listen({ enabled: true }), ngrok, true).tunnel).toEqual(ngrok)
+    expect(chooseReach('anywhere', listen({ enabled: true }), ngrok).tunnel).toEqual(ngrok)
   })
 
   it('closes the listener and the tunnel for This computer, keeping the port and discoverability', () => {
@@ -73,7 +72,6 @@ describe('choosing where this host is reachable from', () => {
       'computer',
       listen({ enabled: true, port: '7790', discoverable: true }),
       tunnel({ mode: 'link' }),
-      true,
     )
     expect(chosen.listen).toEqual(listen({ enabled: false, port: '7790', discoverable: true }))
     expect(chosen.tunnel.mode).toBe('off')

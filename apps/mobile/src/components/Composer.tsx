@@ -2285,14 +2285,7 @@ export async function uploadFile(
   // A file too large for one request (a video, mostly) goes to the host in parts, as it reads it from storage.
   if (!asset.base64 && !asset.file && (asset.size ?? 0) > PART_BYTES) {
     const size = asset.size!
-    let token: string
-    try {
-      token = await store.invoke(computerId, 'attachments.begin', asset.name, size)
-    } catch (error) {
-      if (String(error).includes('Unknown method'))
-        throw new Error(say('Update this host to send files larger than 10 MB.'), { cause: error })
-      throw error
-    }
+    const token = await store.invoke(computerId, 'attachments.begin', asset.name, size)
     const handle = new File(asset.uri).open()
     try {
       for (let index = 0, sent = 0; sent < size; index++) {

@@ -26,7 +26,7 @@ const setup = (submittedRequests?: SubmittedRequests) => {
     submittedRequests,
   } as unknown as HandlerContext
   const handlers = registerAgentHandlers(ctx)
-  return { agents, handler: handlers['agent.submit']!, once: handlers['agent.submitOnce']! }
+  return { agents, handler: handlers['agent.submit']!, once: handlers['agent.submit']! }
 }
 
 const call = (handler: { args: { parse(input: unknown): unknown }; run: unknown }, input: unknown[]) =>
@@ -45,7 +45,7 @@ describe('agent.submit, the app’s send path', () => {
   })
 })
 
-describe('agent.submitOnce, a phone sending a follow-up again', () => {
+describe('agent.submit under a message id, a phone sending a follow-up again', () => {
   it('queues one request id once, even when the repeat arrives while the first is still running', async () => {
     const db = openDb(':memory:')
     const { agents, once } = setup(new SubmittedRequests(db))
@@ -53,23 +53,23 @@ describe('agent.submitOnce, a phone sending a follow-up again', () => {
     agents.submit.mockImplementationOnce(
       () => new Promise<'steered'>((resolve) => (release = () => resolve('steered'))),
     )
-    const first = call(once, [session, 'outbox-1', 'Use cents', 'queue', [], []])
-    const repeat = call(once, [session, 'outbox-1', 'Use cents', 'queue', [], []])
+    const first = call(once, [session, 'Use cents', 'queue', [], [], 'outbox-1'])
+    const repeat = call(once, [session, 'Use cents', 'queue', [], [], 'outbox-1'])
     await new Promise((resolve) => setTimeout(resolve, 0))
     release()
     const answers = await Promise.all([first, repeat])
     expect(answers).toEqual([undefined, undefined])
-    await call(once, [session, 'outbox-1', 'Use cents', 'queue', [], []])
+    await call(once, [session, 'Use cents', 'queue', [], [], 'outbox-1'])
     expect(agents.submit).toHaveBeenCalledTimes(1)
-    expect(() => checkRpcResult(RPC_RESULTS, 'agent.submitOnce', answers[0])).not.toThrow()
+    expect(() => checkRpcResult(RPC_RESULTS, 'agent.submit', answers[0])).not.toThrow()
     // Another message is its own request.
-    await call(once, [session, 'outbox-2', 'Use cents', 'queue', [], []])
+    await call(once, [session, 'Use cents', 'queue', [], [], 'outbox-2'])
     expect(agents.submit).toHaveBeenCalledTimes(2)
   })
 
   it('hands the request id on as the message’s own id', async () => {
     const { agents, once } = setup(new SubmittedRequests(openDb(':memory:')))
-    await call(once, [session, 'message-1', 'Use cents', 'queue', [], []])
+    await call(once, [session, 'Use cents', 'queue', [], [], 'message-1'])
     expect((agents.submit.mock.calls[0] as unknown[]).at(-1)).toBe('message-1')
   })
 
@@ -79,11 +79,11 @@ describe('agent.submitOnce, a phone sending a follow-up again', () => {
       const path = join(dir, 'ramu.db')
       const before = openDb(path)
       const first = setup(new SubmittedRequests(before))
-      await call(first.once, [session, 'outbox-1', 'Use cents', 'steer', [], []])
+      await call(first.once, [session, 'Use cents', 'steer', [], [], 'outbox-1'])
       before.close()
       const after = openDb(path)
       const restarted = setup(new SubmittedRequests(after))
-      await call(restarted.once, [session, 'outbox-1', 'Use cents', 'steer', [], []])
+      await call(restarted.once, [session, 'Use cents', 'steer', [], [], 'outbox-1'])
       expect(restarted.agents.submit).not.toHaveBeenCalled()
       after.close()
     } finally {
@@ -94,8 +94,8 @@ describe('agent.submitOnce, a phone sending a follow-up again', () => {
   it('lets a request the host turned down be sent again', async () => {
     const { agents, once } = setup(new SubmittedRequests(openDb(':memory:')))
     agents.submit.mockRejectedValueOnce(new Error('Provider switch in progress. Try again in a moment.'))
-    await expect(call(once, [session, 'outbox-1', 'Go', 'queue', [], []])).rejects.toThrow('Provider switch')
-    await call(once, [session, 'outbox-1', 'Go', 'queue', [], []])
+    await expect(call(once, [session, 'Go', 'queue', [], [], 'outbox-1'])).rejects.toThrow('Provider switch')
+    await call(once, [session, 'Go', 'queue', [], [], 'outbox-1'])
     expect(agents.submit).toHaveBeenCalledTimes(2)
   })
 })
@@ -121,7 +121,7 @@ describe('agent.interrupt, the stop button', () => {
   })
 })
 
-describe('agent.startOnce, a device sending a first message again', () => {
+describe('agent.start under a message id, a device sending a first message again', () => {
   it('starts one id once, and answers a repeat with the session the first one made', async () => {
     const started: { id: string }[] = []
     const agents = {
@@ -139,8 +139,8 @@ describe('agent.startOnce, a device sending a first message again', () => {
       lock: { runMany: (_keys: string[], fn: () => Promise<unknown>) => fn() },
       submittedRequests: new SubmittedRequests(openDb(':memory:')),
     } as unknown as HandlerContext
-    const start = registerAgentHandlers(ctx)['agent.startOnce']!
-    const input = ['task', 'message-1', 'Use cents', undefined, [], []]
+    const start = registerAgentHandlers(ctx)['agent.start']!
+    const input = ['task', 'Use cents', undefined, [], [], undefined, 'message-1']
     const first = await call(start, input)
     expect(await call(start, input)).toEqual(first)
     expect(agents.startReviewed).toHaveBeenCalledTimes(1)

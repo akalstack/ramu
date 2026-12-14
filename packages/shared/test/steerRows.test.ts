@@ -4,7 +4,7 @@ import { forgetSteer, inConversation, releaseSteer, steerRows, steerTracker, typ
 import type { QueuedMessage } from '../src/types/agent'
 
 const steer = (id: string, text: string): QueuedMessage => ({ id, text, mode: 'steer' })
-const opening: SentRow = { ref: '1', text: 'Start' }
+const opening: SentRow = { ref: '1', ids: ['start'] }
 
 describe('steerRows', () => {
   it('keeps one key from the send, through the host queue, to the delivered message', () => {
@@ -12,20 +12,20 @@ describe('steerRows', () => {
     const keys = (rows: { key: string }[]) => rows.map((row) => row.key)
     const sent = [opening]
     expect(keys(steerRows(state, [steer('send', 'Use the other file')], [], sent, 0).rows)).toEqual(['send'])
-    const hosted = steerRows(state, [], [steer('q1', 'Use the other file')], sent, 10)
-    expect(hosted.rows).toEqual([{ key: 'send', item: steer('q1', 'Use the other file'), local: false, mine: true }])
+    const hosted = steerRows(state, [], [steer('send', 'Use the other file')], sent, 10)
+    expect(hosted.rows).toEqual([{ key: 'send', item: steer('send', 'Use the other file'), local: false, mine: true }])
     // The queue lets go a moment before the transcript has the message.
     const between = steerRows(state, [], [], sent, 20)
     expect(keys(between.rows)).toEqual(['send'])
     expect(between.waiting).toBe(true)
-    const delivered = [...sent, { ref: '7', text: 'Use the other file', steered: true }]
+    const delivered = [...sent, { ref: '7', ids: ['send'] }]
     expect(steerRows(state, [], [], delivered, 30).rows).toEqual([])
     expect(state.delivered.get('7')).toBe('send')
   })
 
-  it('does not take an earlier message with the same words for the one on its way', () => {
+  it('does not take an earlier message for the one on its way', () => {
     const state = steerTracker<QueuedMessage>()
-    const before = [{ ref: '1', text: 'continue' }]
+    const before = [{ ref: '1', ids: ['earlier'] }]
     expect(steerRows(state, [], [steer('a', 'continue')], before, 0).rows).toHaveLength(1)
     expect(steerRows(state, [], [steer('a', 'continue')], before, 10).rows).toHaveLength(1)
   })
@@ -34,7 +34,7 @@ describe('steerRows', () => {
     const state = steerTracker<QueuedMessage>()
     const host = [steer('a', 'One'), steer('b', 'Two')]
     steerRows(state, [], host, [opening], 0)
-    const joined = [opening, { ref: '9', text: 'One\n\nTwo', steered: true }]
+    const joined = [opening, { ref: '9', ids: ['a', 'b'] }]
     expect(steerRows(state, [], host, joined, 10).rows).toEqual([])
     expect(state.delivered.get('9')).toBe('a')
   })
@@ -67,7 +67,7 @@ it('puts a steer in the conversation while the turn runs, and leaves queued and 
 })
 
 describe('messages named by id', () => {
-  const named: SentRow = { ref: '1', text: 'continue', ids: ['start'] }
+  const named: SentRow = { ref: '1', ids: ['start'] }
 
   it('keeps two identical steers apart and hands each to its own message', () => {
     const state = steerTracker<QueuedMessage>()
@@ -75,7 +75,7 @@ describe('messages named by id', () => {
     steerRows(state, both, [], [named], 0)
     // The host lists the second first: nothing is told by its words.
     expect(steerRows(state, [both[0]!], [both[1]!], [named], 10).rows.map((row) => row.key)).toEqual(['a', 'b'])
-    const delivered = [named, { ref: '5', text: 'continue', steered: true, ids: ['b'] }]
+    const delivered = [named, { ref: '5', ids: ['b'] }]
     expect(steerRows(state, [], both, delivered, 20).rows.map((row) => row.key)).toEqual(['a'])
     expect(state.delivered.get('5')).toBe('b')
   })
@@ -89,7 +89,7 @@ describe('messages named by id', () => {
 
   it('finds a delivered steer by id in history read again after a reconnect', () => {
     const state = steerTracker<QueuedMessage>()
-    const delivered: SentRow = { ref: '3', text: 'continue', steered: true, ids: ['first', 'a'] }
+    const delivered: SentRow = { ref: '3', ids: ['first', 'a'] }
     // Drawn with the message already among the rows it first saw.
     expect(steerRows(state, [steer('a', 'continue')], [], [delivered], 0).rows).toEqual([])
   })
@@ -98,8 +98,8 @@ describe('messages named by id', () => {
     const state = queueHandover()
     const queued: QueuedMessage = { id: 'b', text: 'continue', mode: 'queue' }
     queueRows(state, [queued], [named], 0)
-    const other = [named, { text: 'continue', ids: ['a'] }]
+    const other = [named, { ids: ['a'] }]
     expect(queueRows(state, [], other, 10).rows).toEqual([queued])
-    expect(queueRows(state, [], [...other, { text: 'continue', ids: ['b'] }], 20).rows).toEqual([])
+    expect(queueRows(state, [], [...other, { ids: ['b'] }], 20).rows).toEqual([])
   })
 })

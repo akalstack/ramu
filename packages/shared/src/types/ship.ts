@@ -28,15 +28,15 @@ export interface ShipProjectStatus {
    * `deliver.fullSuite`, and the place that applies (the choice, else the repository's, else this host).
    */
   fullSuite: { chosen: FullSuitePlace | null; repository: FullSuitePlace | null; place: FullSuitePlace }
-  /** What Deliver does by default: the repositories' committed `deliver.mode`, held to their limits; older hosts omit it. */
-  deliverMode?: import('../ship').DeliveryMode
+  /** What Deliver does by default: the repositories' committed `deliver.mode`, held to their limits. */
+  deliverMode: import('../ship').DeliveryMode
   /**
    * Tests that failed while Deliver landed this project's threads and passed when run again, by repository, the most
-   * recently seen first; older hosts omit it.
+   * recently seen first.
    */
-  flakyTests?: (FlakyTest & { repo: string })[]
-  /** A model reviews the change about to land beside the checks, on this host; older hosts omit it. */
-  preLandReview?: boolean
+  flakyTests: (FlakyTest & { repo: string })[]
+  /** A model reviews the change about to land beside the checks, on this host. */
+  preLandReview: boolean
 }
 
 /** Something Ship did without the person asking, listed in Needs you's Done with Open and Undo. */

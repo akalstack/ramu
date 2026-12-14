@@ -44,8 +44,7 @@ export function DeliveryQueueDialog({
   })
   const deploys = useQuery({
     queryKey: ipcQueryKeyOn(host.id, 'threads.deployStages'),
-    // An older host has no deploy stages: the queue reads as it always did.
-    queryFn: () => host.invoke('threads.deployStages').catch(() => [] as DeployPipelineView[]),
+    queryFn: () => host.invoke('threads.deployStages'),
     enabled: open,
     refetchInterval: open ? 3_000 : false,
   })

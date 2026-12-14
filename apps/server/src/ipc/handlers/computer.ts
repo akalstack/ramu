@@ -213,8 +213,6 @@ export const registerComputerHandlers: RegisterHandlers = ({
       args: z.tuple([]),
       run: async () => ({
         appPermissions: await ocuPermissions(),
-        // Computer use has no on/off: the thread's access mode decides. Older apps still read this.
-        enabled: true,
         runtime: computer ? computer.status() : ({ available: false, reason: 'unsupported' } as const),
         apps: computer?.backend instanceof ComputerRouter ? computer.backend.appStatus() : null,
         // The host's own Keep awake setting decides whether it can sleep while an agent works on it.
@@ -232,8 +230,6 @@ export const registerComputerHandlers: RegisterHandlers = ({
         workspace.setAppState('computer:globalPointer', value)
       },
     },
-    // Released apps still turn computer use on before a grant; there is nothing to turn on, so it is accepted and ignored.
-    'computer.setEnabled': { args: z.tuple([z.boolean()]), run: () => {} },
     // Working through a locked screen installs macOS sign-in components, so it is started on the host itself; any device
     // that may change settings can turn it off, and a paired owner device sees whether it is on.
     'computer.lockedUse': { args: z.tuple([]), run: () => (owner(), lockedUse.status()) },

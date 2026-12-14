@@ -198,14 +198,6 @@ export function call<T>(method: string, args: unknown[] = []): Promise<T> {
   return invoke(method, args) as Promise<T>
 }
 
-/** The same call, or null from a running server older than the method. */
-export function callIfKnown<T>(method: string, args: unknown[] = []): Promise<T | null> {
-  return runtimeInvoke(config().socketPath, method, args).then(
-    (value) => value as T,
-    (error: unknown) => (/Unknown method/.test(String(error)) ? null : failed(error)),
-  )
-}
-
 /** Calls the running server, or gives null when it is not running or refuses, for commands that also work offline. */
 export function tryInvoke<M extends string>(method: M, args: unknown[] = []): Promise<RuntimeResult<M> | null> {
   return runtimeInvoke(config().socketPath, method, args).catch(() => null)

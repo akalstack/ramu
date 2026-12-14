@@ -1,5 +1,4 @@
 import { ThreadProvider } from '../views/agent/lib/threadAgents'
-import { sendOnce } from '@ramu/shared/chat/messageIds'
 import { HostNotes } from '../chat/HostNotes'
 import { ChatGreeting, START_COMPOSER_CLASS } from '../chat/ChatStart'
 import { isInAppChat } from '@ramu/shared/chat/conversations'
@@ -753,12 +752,7 @@ function NewChat({ taskId, onStarted }: { taskId: string; onStarted: (s: AgentSe
       const files = attachments.map((file) => file.id)
       // Kept until the start succeeds, so sending again after a lost answer starts no second agent.
       const messageId = (sending.current ??= crypto.randomUUID())
-      onStarted(
-        await sendOnce(
-          () => invoke('agent.startOnce', taskId, messageId, prompt, settings, files, context),
-          () => invoke('agent.start', taskId, prompt, settings, files, context),
-        ),
-      )
+      onStarted(await invoke('agent.start', taskId, prompt, settings, files, context, undefined, messageId))
       sending.current = null
       setPrompt('')
       setAttachments([])

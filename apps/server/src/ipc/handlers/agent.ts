@@ -126,7 +126,7 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
     return lockSession(ctx, s, async () => {
       workspace.getTask(taskId)
       ctx.terminals?.assertTaskAvailable(taskId)
-      // How the message reached the thread stays on the server; the API answers nothing, as older apps expect.
+      // How the message reached the thread stays on the server; the API answers nothing.
       await agents.submit(
         s,
         t,
@@ -465,39 +465,29 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
       run: async (attachmentId: string, labels: ModelViewerLabels) =>
         modelViewerHtml(await attachmentStore.model(attachmentId), labels),
     },
+    // A message sent under the device's own id is taken once per id: sent again after a lost answer, it neither starts
+    // a second agent nor queues a second copy.
     'agent.start': {
-      args: z.tuple([id, z.string().max(1_000_000), agentSettings.optional(), attachmentIds, fileContext, startedBy]),
-      run: (
-        taskId: string,
-        prompt: string,
-        settings?: AgentSettings,
-        attachmentIds?: string[],
-        context?: FileContext[],
-        from?: z.infer<typeof startedBy>,
-      ) => start(taskId, prompt, settings, attachmentIds, context, from),
-    },
-    // The same start under the device's own id for the first message: sent again, it starts no second agent.
-    'agent.startOnce': {
       args: z.tuple([
-        id,
         id,
         z.string().max(1_000_000),
         agentSettings.optional(),
         attachmentIds,
         fileContext,
         startedBy,
+        id.optional(),
       ]),
       run: async (
         taskId: string,
-        messageId: string,
         prompt: string,
         settings?: AgentSettings,
         attachmentIds?: string[],
         context?: FileContext[],
         from?: z.infer<typeof startedBy>,
+        messageId?: string,
       ) => {
         const run = () => start(taskId, prompt, settings, attachmentIds, context, from, messageId)
-        if (!submittedRequests) return run()
+        if (!submittedRequests || !messageId) return run()
         let started: Awaited<ReturnType<typeof run>> | undefined
         await submittedRequests.once(taskId, messageId, async () => {
           started = await run()
@@ -507,23 +497,25 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
       },
     },
     'agent.submit': {
-      args: z.tuple([id, z.string().max(1_000_000), z.enum(['queue', 'steer']), attachmentIds, fileContext]),
-      run: submit,
-    },
-    // The same send under the device's own id for the message: sent again after a lost answer, it is not queued twice.
-    'agent.submitOnce': {
-      args: z.tuple([id, id, z.string().max(1_000_000), z.enum(['queue', 'steer']), attachmentIds, fileContext]),
+      args: z.tuple([
+        id,
+        z.string().max(1_000_000),
+        z.enum(['queue', 'steer']),
+        attachmentIds,
+        fileContext,
+        id.optional(),
+      ]),
       run: (
         s: string,
-        requestId: string,
         t: string,
         mode: 'queue' | 'steer',
         attachmentIds?: string[],
         context?: FileContext[],
-      ) => {
-        if (!submittedRequests) throw new Error('Update this host to send messages from this device.')
-        return submittedRequests.once(s, requestId, () => submit(s, t, mode, attachmentIds, context, requestId))
-      },
+        messageId?: string,
+      ) =>
+        submittedRequests && messageId
+          ? submittedRequests.once(s, messageId, () => submit(s, t, mode, attachmentIds, context, messageId))
+          : submit(s, t, mode, attachmentIds, context, messageId),
     },
     'agent.removeQueued': {
       args: z.tuple([id, id]),

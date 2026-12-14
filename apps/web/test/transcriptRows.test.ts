@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { AgentEvent } from '@ramu/shared/types'
-import { rowType, savedAnchor, sentRowKey, transcriptOpening, turnRowKey } from '../src/views/agent/lib/transcriptRows'
+import { rowType, sentRowKey, transcriptOpening, turnRowKey } from '../src/views/agent/lib/transcriptRows'
 import { awayFromEnd, gestured, newFollowIntent, scrolled } from '../src/views/agent/lib/followIntent'
 
 const rows = [{ key: 'turn:1' }, { key: 'turn:2' }, { key: 'status:' }]
@@ -55,14 +55,6 @@ it('names a turn by its message on the host, so earlier history loading above do
 it('gives each sent message a size estimate of its own, since its row grows into a whole turn', () => {
   expect(rowType('turn:1')).toBe(rowType('turn:2'))
   expect(rowType('pending-submission:a')).not.toBe(rowType('pending-submission:b'))
-})
-
-it('looks for a saved position on a sent message as its turn once that row is no longer drawn', () => {
-  const sent = new Map([['turn:9', 'pending-submission:a']])
-  const anchor = { key: 'pending-submission:a', offset: 5 }
-  expect(savedAnchor(rows, anchor, sent)).toEqual({ key: 'turn:9', offset: 5 })
-  expect(savedAnchor([{ key: 'pending-submission:a' }], anchor, sent)).toBe(anchor)
-  expect(savedAnchor(rows, anchor, new Map())).toBe(anchor)
 })
 
 it('names a message’s row by its id from the send through every reading of the thread', () => {

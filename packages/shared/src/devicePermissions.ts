@@ -51,28 +51,21 @@ export interface PermissionGrant {
 }
 
 /** How long the host allows a request it is answering. Only a request asks this; Settings sets a lasting state. */
-export const PERMISSION_DURATIONS = ['once', 'hour', 'always'] as const
-export type PermissionDuration = (typeof PERMISSION_DURATIONS)[number]
-/**
- * Every answer the host accepts: a duration, deny, or never (block further requests). Older devices still send `hour`
- * and `never`; the person here chooses from `REQUEST_ANSWERS`.
- */
-export const PERMISSION_ANSWERS = [...PERMISSION_DURATIONS, 'deny', 'never'] as const
-export type PermissionAnswer = (typeof PERMISSION_ANSWERS)[number]
+type PermissionDuration = 'once' | 'always'
 /**
  * The answers a request offers: Allow keeps it on until turned off, Allow once ends it when
  * the device's last connection closes, and Deny keeps the device from asking for it again for a while.
  */
-export const REQUEST_ANSWERS = ['always', 'once', 'deny'] as const satisfies readonly PermissionAnswer[]
+export const REQUEST_ANSWERS = ['always', 'once', 'deny'] as const
+export type PermissionAnswer = (typeof REQUEST_ANSWERS)[number]
 export const REQUEST_ANSWER_LABEL: Record<(typeof REQUEST_ANSWERS)[number], string> = {
   always: 'Allow',
   once: 'Allow once',
   deny: 'Deny',
 }
 
-export function grantFor(duration: PermissionDuration, now: number): PermissionGrant {
+export function grantFor(duration: PermissionDuration): PermissionGrant {
   if (duration === 'once') return { until: null, session: true }
-  if (duration === 'hour') return { until: now + 60 * 60_000 }
   return { until: null }
 }
 

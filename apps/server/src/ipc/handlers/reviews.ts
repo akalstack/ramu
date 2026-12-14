@@ -21,18 +21,16 @@ const withoutContent = <F extends { oldContent: string; newContent: string }>(fi
   newContent: '',
 })
 
-const sendCommentsArgs = [id, idList, z.string().max(100_000).optional(), attachmentIds, fileContext] as const
-
 /** Code reviews, their comments, and undo of reviewed or chat changes. */
 export const registerReviewHandlers: RegisterHandlers = (ctx) => {
   const { workspace, reviews, agents, attachmentStore, withContext } = ctx
   const sendComments = async (
-    messageId: string | undefined,
     reviewId: string,
     comments: string[],
     note?: string,
     attachmentIds?: string[],
     context?: FileContext[],
+    messageId?: string,
   ) => {
     const review = reviews.get(reviewId)
     const prompt = await withContext(
@@ -107,25 +105,20 @@ export const registerReviewHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, id]),
       run: (reviewId: string, commentId: string) => reviews.resolveComment(reviewId, commentId),
     },
+    // Under the device's own id for the message, sending it again does not queue it twice.
     'reviews.sendComments': {
-      args: z.tuple([...sendCommentsArgs]),
-      run: (reviewId: string, comments: string[], note?: string, attachmentIds?: string[], context?: FileContext[]) =>
-        sendComments(undefined, reviewId, comments, note, attachmentIds, context),
-    },
-    // The same send under the device's own id for the message, so sending it again does not queue it twice.
-    'reviews.sendCommentsOnce': {
-      args: z.tuple([id, ...sendCommentsArgs]),
+      args: z.tuple([id, idList, z.string().max(100_000).optional(), attachmentIds, fileContext, id.optional()]),
       run: (
-        messageId: string,
         reviewId: string,
         comments: string[],
         note?: string,
         attachmentIds?: string[],
         context?: FileContext[],
+        messageId?: string,
       ) => {
-        const send = () => sendComments(messageId, reviewId, comments, note, attachmentIds, context)
+        const send = () => sendComments(reviewId, comments, note, attachmentIds, context, messageId)
         const sessionId = reviews.get(reviewId).sessionId
-        if (!ctx.submittedRequests || !sessionId) return send()
+        if (!ctx.submittedRequests || !sessionId || !messageId) return send()
         let sent: ReturnType<typeof send> | undefined
         return ctx.submittedRequests
           .once(sessionId, messageId, async () => {

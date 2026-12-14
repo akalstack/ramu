@@ -892,7 +892,6 @@ export function ComputerActivity({
     setBusy(true)
     setStatus('')
     try {
-      if (!runtime?.enabled) await latest().invoke(chat.computerId, 'computer.setEnabled', true)
       if (latest().computers.find((host) => host.id === chat.computerId)?.access === 'viewer') return
       const granted = await latest().invoke(chat.computerId, 'computer.grant', chat.taskId!, {
         observe: true,
