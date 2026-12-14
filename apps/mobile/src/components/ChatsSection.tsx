@@ -5,9 +5,10 @@ import { chatAppFoldKey, chatHostBlock, chatHostOf, type ConversationGroup } fro
 import { shortHostName } from '@ramu/shared/hostLabel'
 import type { ChannelKind } from '@ramu/shared/types/channels'
 import { useSay, useT } from '../i18n'
-import { MessagesSquare, Monitor, Plus, Power, SquarePen } from '../icons'
+import { ChevronsDownUp, ChevronsUpDown, MessagesSquare, Monitor, Plus, Power, SquarePen } from '../icons'
 import { useLatestStore, useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
+import type { WatchedChatApp } from '../runtime/threadGroups'
 import type { Chat } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
 import { BrandIcon } from './Logos'
@@ -166,23 +167,33 @@ export function useNewWork(
 
 /**
  * The "Chats" heading that leads the Threads tab: a tap folds it, and folded it carries the mark of a chat that needs
- * the person or works. "+" starts a chat; a long press on the heading (or VoiceOver's actions) offers turning chats
- * off on that host, which is rare enough not to need a button of its own.
+ * the person or works. "+" starts a chat; a long press on the heading (or VoiceOver's actions) offers Collapse all or
+ * Expand all for the chats with threads under them, and turning chats off on that host, which are rare enough not to
+ * need buttons of their own.
  */
 export function ChatsHead({
   host,
   folded,
   attention,
+  chatsWithThreads,
 }: {
   host: string
   folded: boolean
   attention: 'needs-you' | 'running' | null
+  /** The chats listed with threads under them, by the key each keeps its fold under. */
+  chatsWithThreads: readonly WatchedChatApp[]
 }) {
   const { c } = useTheme()
   const say = useSay()
   const store = useStore()
   const start = useStartChat()
   const [menu, setMenu] = useState(false)
+  // Collapse all while any chat shows its threads, Expand all once every one is folded.
+  const collapse = chatsWithThreads.some((chat) => !chat.folded)
+  const foldAll = () => {
+    setMenu(false)
+    for (const chat of chatsWithThreads) store.setDraft(chat.key, collapse ? '1' : '0')
+  }
   const turnOff = () => {
     setMenu(false)
     store
@@ -230,6 +241,15 @@ export function ChatsHead({
       </Pressable>
       <IconButton icon={Plus} size={32} label={say('New chat')} onPress={() => start(host)} />
       <Sheet open={menu} onClose={() => setMenu(false)} title={say('Chats')}>
+        {chatsWithThreads.length ? (
+          <SheetGroup>
+            <SheetOption
+              icon={collapse ? ChevronsDownUp : ChevronsUpDown}
+              title={collapse ? say("Collapse all chats' threads") : say("Expand all chats' threads")}
+              onPress={foldAll}
+            />
+          </SheetGroup>
+        ) : null}
         <SheetGroup>
           <SheetOption icon={Power} title={say('Turn off chat in Ramu')} onPress={turnOff} />
         </SheetGroup>

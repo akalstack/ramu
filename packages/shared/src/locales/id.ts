@@ -10025,6 +10025,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Connector request': 'Permintaan konektor',
   'Show {0} threads it started': 'Tampilkan {0} thread yang dimulainya',
   'Hide {0} threads it started': 'Sembunyikan {0} thread yang dimulainya',
+  "Collapse all chats' threads": 'Ciutkan thread semua obrolan',
+  "Expand all chats' threads": 'Bentangkan thread semua obrolan',
   'Always allow…': 'Selalu izinkan…',
   'Always allow {0}': 'Selalu izinkan {0}',
   'Not answered': 'Tidak dijawab',
