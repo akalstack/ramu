@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Platform, RefreshControl, View } from 'react-native'
+import { Platform, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { NoticeKind } from '@ramu/shared/chat/noticeRouting'
 import { shortHostName } from '@ramu/shared/hostLabel'
@@ -34,6 +34,7 @@ import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from 
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { SwipeRow } from './SwipeRow'
 import { Button, Sheet, T, tap } from './ui'
+import { PullRefresh } from './PullRefresh'
 
 const MARKS = {
   question: MessageCircleQuestion,
@@ -140,7 +141,7 @@ export function NotificationList() {
         contentContainerStyle={{ paddingBottom: Platform.OS === 'android' ? 96 : space.xl * 2 }}
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c.text2} />}
+        refreshControl={<PullRefresh refreshing={refreshing} onRefresh={() => void refresh()} />}
       >
         <LargeTitle>{say('Notifications')}</LargeTitle>
         {rows.length ? (

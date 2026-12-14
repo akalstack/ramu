@@ -94,7 +94,7 @@ export function TerminalTabs({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={say('Close shell {0}', { 0: index + 1 })}
-                hitSlop={6}
+                hitSlop={slopFor(30)}
                 onPress={() => onClose(tab)}
                 style={{ width: 30, height: control.height.sm, alignItems: 'center', justifyContent: 'center' }}
               >

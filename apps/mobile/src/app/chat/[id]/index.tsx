@@ -19,7 +19,7 @@ import { quoteRow } from '../../../runtime/quoteRow'
 import { threadChoice } from '../../../runtime/modelPick'
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../runtime/viewerAccess'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
-import { Alert, AppState, Platform, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { Alert, AppState, Platform, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Pressable as NativePressable } from 'react-native-gesture-handler'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
@@ -172,6 +172,7 @@ import { composerDraftKey } from '../../../runtime/composerDrafts'
 import { chatScreenFields } from '../../../runtime/storeFields'
 import { messageWithTerminal, readTerminalDraft, terminalDraftKey } from '../../../runtime/terminalChat'
 import { replyFooters } from '../../../runtime/replyFooters'
+import { PullRefresh } from '../../../components/PullRefresh'
 
 /** Turns drawn at a time; a chat can have hundreds. */
 const TURN_PAGE = 15
@@ -2177,7 +2178,11 @@ function ChatView({
                       ItemSeparatorComponent={RowSeparator}
                       refreshControl={
                         chat?.taskId ? (
-                          <RefreshControl refreshing={pulling} onRefresh={pullToRefresh} tintColor={c.text2} />
+                          // A thread not started yet has no history to wait for: a pull reads its place again without spinning.
+                          <PullRefresh
+                            refreshing={pulling && !parked.data && !hostStart.data}
+                            onRefresh={pullToRefresh}
+                          />
                         ) : undefined
                       }
                       style={{ flex: 1 }}

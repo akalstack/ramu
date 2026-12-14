@@ -57,7 +57,7 @@ export function FolderCrumbs({
           />
         </View>
       ))}
-      {busy ? <Spinner size="small" color={c.text2} style={{ marginLeft: space.xs }} /> : null}
+      {busy ? <Spinner color={c.text2} style={{ marginLeft: space.xs }} /> : null}
     </ScrollView>
   )
 }
