@@ -2,7 +2,6 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { transcript } from '../src/runtime/transcript.ts'
 import { foldTurns, rowsShowRun } from '../src/runtime/turns.ts'
-import { handOver } from '../src/runtime/sentRow.ts'
 import { sameRowChat } from '../src/runtime/rowRedraw.ts'
 import { shareRows } from '../src/runtime/shareRows.ts'
 
@@ -76,13 +75,6 @@ test('sending, the thread turning busy and the host copy arriving redraw no row 
     ],
   )
   assert.deepEqual(started.rows.slice(0, idle.rows.length), idle.rows)
-})
-
-test('the host copy of a sent message takes the row it was drawn in, so it keeps its key', () => {
-  const echoed = transcript([...history, { kind: 'user', text: 'next', at: 30_000 }])
-  const drawn = new Set(foldTurns(transcript(history), false, false).map((row) => row.id))
-  const { arrived } = handOver([{ id: 'out-1', text: 'next' }], [], echoed, (id) => drawn.has(id))
-  assert.deepEqual([...arrived], [[echoed.at(-1).id, 'out-1']])
 })
 
 test('the clock of the counting row is not in the rows, so its ticks redraw none of them', () => {

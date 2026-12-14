@@ -190,7 +190,7 @@ export function ShipSection({ projectId }: { projectId: string }) {
               <p className="m-0">{suite.help}</p>
             </ChoiceField>
           )}
-          {status.finishLine === 'main' && status.preLandReview !== undefined && (
+          {status.finishLine === 'main' && (
             <label className="flex items-start gap-3">
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="text-control">{t(PRE_LAND_REVIEW_TITLE)}</span>
@@ -205,7 +205,7 @@ export function ShipSection({ projectId }: { projectId: string }) {
             </label>
           )}
           {status.finishLine === 'main' && <DeliveryInsightsPanel projectId={projectId} />}
-          {status.finishLine === 'main' && !!status.flakyTests?.length && (
+          {status.finishLine === 'main' && !!status.flakyTests.length && (
             <div className="flex flex-col gap-1" aria-label={t('Flaky tests')}>
               <span className="text-control">{t('Flaky tests')}</span>
               <p className="m-0 text-caption text-muted-foreground">

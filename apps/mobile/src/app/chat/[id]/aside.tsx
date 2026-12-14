@@ -131,12 +131,7 @@ export default function AsideScreen() {
     void latestStore.current
       .invoke(chat.computerId, 'aside.retry', sessionId, continueId)
       .then(load)
-      .catch((error) =>
-        Alert.alert(
-          say('Could not try again'),
-          String(error).includes('Unknown method') ? say('Update this host to try again.') : String(error),
-        ),
-      )
+      .catch((error) => Alert.alert(say('Could not try again'), String(error)))
   }
   // The model waiting in the thread's composer for its next message, as the desktop's aside follows the thread's pick.
   const pending = (() => {

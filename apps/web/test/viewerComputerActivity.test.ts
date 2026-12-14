@@ -145,7 +145,7 @@ beforeEach(() => {
   state.viewer = true
   state.invoke.mockReset().mockImplementation(async (method) => {
     if (method === 'computer.session') return session
-    if (method === 'computer.status') return { enabled: true, runtime: { available: true } }
+    if (method === 'computer.status') return { runtime: { available: true } }
     if (method === 'computer.frame')
       return { data: 'AA', mimeType: 'image/png', width: 10, height: 10, capturedAt: Date.now(), generation: 1 }
   })
@@ -208,7 +208,7 @@ it('stays out of the tray while the thread has no computer, and opens the grant 
   state.viewer = false
   state.invoke.mockImplementation(async (method) => {
     if (method === 'computer.session') return null
-    if (method === 'computer.status') return { enabled: true, runtime: { available: true }, apps: { available: false } }
+    if (method === 'computer.status') return { runtime: { available: true }, apps: { available: false } }
   })
   Render()
   await flush()
@@ -244,7 +244,7 @@ const device = {
 const onHost = (screens: Record<string, unknown>) =>
   state.invoke.mockImplementation(async (method, screen) => {
     if (method === 'computer.session') return screens[screen] ?? null
-    if (method === 'computer.status') return { enabled: true, runtime: { available: true } }
+    if (method === 'computer.status') return { runtime: { available: true } }
   })
 
 it('shows the computer and the test device at once, each with a Stop that names only its own screen', async () => {
@@ -331,7 +331,7 @@ it('sends a click refused for a stale picture once more while this device contro
   const sent: number[] = []
   state.invoke.mockImplementation(async (method, _screen, at) => {
     if (method === 'computer.session') return { ...controlled, generation }
-    if (method === 'computer.status') return { enabled: true, runtime: { available: true } }
+    if (method === 'computer.status') return { runtime: { available: true } }
     if (method === 'computer.frame')
       return { data: 'AA', mimeType: 'image/png', width: 10, height: 10, capturedAt: Date.now(), generation: 1 }
     if (method === 'computer.input') {

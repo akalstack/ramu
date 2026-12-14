@@ -24,16 +24,18 @@ const TONE: Record<StartedCountPart['kind'], 'need' | 'text' | 'text2'> = {
 /** The threads `chat` started on its host, still open, read from the live list the phone keeps. */
 export function useStartedThreads(chat: Chat | undefined) {
   const store = useStore()
+  const computerId = chat?.computerId
+  const taskId = chat?.taskId
   return useMemo(
     () =>
-      chat
+      computerId !== undefined && taskId !== undefined
         ? startedThreads(
-            chat.taskId,
-            store.chats.filter((other) => other.computerId === chat.computerId),
+            taskId,
+            store.chats.filter((other) => other.computerId === computerId),
             (other) => (other.goal ? { ...other.goal, verifying: !!other.goal.claim } : other.goalState),
           )
         : { open: [], done: [] },
-    [store.chats, chat?.computerId, chat?.taskId],
+    [store.chats, computerId, taskId],
   )
 }
 

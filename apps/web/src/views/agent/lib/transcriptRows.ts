@@ -42,20 +42,6 @@ export function turnRowKey(turn: Pick<Turn, 'key' | 'user' | 'items'>, sequences
  */
 export const rowType = (key: string) => (key.startsWith(SENT_ROW) || sentHere.has(key) ? key : key.split(':')[0]!)
 
-/**
- * Where a saved position is looked for. A sent message's row that is no longer drawn is an earlier turn under its
- * other name, so it is looked for as that turn. `sent` maps each turn's name to the sent row it took over.
- */
-export function savedAnchor(
-  rows: readonly { key: string }[],
-  anchor: TranscriptAnchor | undefined,
-  sent: ReadonlyMap<string, string>,
-): TranscriptAnchor | undefined {
-  if (!anchor || rows.some((row) => row.key === anchor.key)) return anchor
-  const turn = [...sent].find(([, key]) => key === anchor.key)?.[0]
-  return turn ? { ...anchor, key: turn } : anchor
-}
-
 /** Where a transcript opens: at its end, or at the row the reader left it on. */
 export type TranscriptOpening = { end: true } | { end: false; index: number; viewOffset: number }
 

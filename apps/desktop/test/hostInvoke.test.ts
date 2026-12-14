@@ -145,7 +145,6 @@ describe('isHostInvokeAllowed', () => {
       // A project's Live card and CI setup run on the host that owns the project.
       'deploy.card',
       'deploy.setLiveAddress',
-      'ci.setup',
       'toolSuggestions.get',
       'toolSuggestions.dismiss',
       'testDevices.status',
@@ -259,7 +258,6 @@ describe('isSettingsActionAllowed', () => {
       'forge.livePullRequests',
       'forge.setLivePullRequests',
       'computer.status',
-      'computer.setEnabled',
     ])
       expect(isSettingsActionAllowed(operation)).toBe(true)
     for (const operation of ['forge.createPullRequest', 'computer.grant', 'computer.input'])

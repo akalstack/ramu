@@ -19,12 +19,6 @@ export interface CiPreview {
 export type CiProtection =
   { state: 'required' | 'already' | 'protected' | 'unsupported' } | { state: 'failed'; message: string }
 
-export interface CiSetupResult {
-  url: string | null
-  path: string
-  protection: CiProtection | null
-}
-
 /** The check name the job reports, which branch protection requires. */
 export const CI_CHECK = 'CI'
 

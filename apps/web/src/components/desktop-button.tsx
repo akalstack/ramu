@@ -58,7 +58,7 @@ const LINK =
  * | `icon-xs`     | 24     | —     | —              | 14   | —   |
  *
  * Every button is round: a capsule with words, a circle when it is icon-only (`--radius-control`). A full-width button
- * is a row and keeps the 8px row corner, as does the `tree` variant. Icon sizes pair with the text size
+ * or one whose words wrap (`whitespace-normal`) is a row and keeps the 8px row corner, as does the `tree` variant. Icon sizes pair with the text size
  * of the same height. An icon-only button must have an `aria-label`, which also becomes its tooltip unless it sets a
  * `title`. A button that is working stays in place, disabled, with its label ending in "…" (Saving…).
  */
@@ -110,9 +110,12 @@ function stillOnPress(className: unknown) {
     : 'active:not-aria-[haspopup]:translate-y-0'
 }
 
-/** A full-width button lays out as a row (a disclosure, a list entry), so it keeps the row corner instead of a capsule. */
+/**
+ * A full-width button lays out as a row (a disclosure, a list entry), and one whose words wrap can run to several lines,
+ * where a capsule's ends would cut into the text; both keep the row corner instead.
+ */
 function isRow(className: unknown) {
-  return typeof className === 'string' && /(^|\s)w-full(\s|$)/.test(className)
+  return typeof className === 'string' && /(^|\s)(w-full|whitespace-normal)(\s|$)/.test(className)
 }
 
 type NativeProps = ComponentProps<typeof NativeButton>

@@ -24,8 +24,6 @@ const send = (id: string, state: PendingSubmission['state']): PendingSubmission 
   id,
   text: `message ${id}`,
   attachments: [],
-  afterEvent: 4,
-  queuedIds: [],
   sentAt: 1,
   state,
   ...(state === 'failed' ? { error: 'Connection lost' } : {}),

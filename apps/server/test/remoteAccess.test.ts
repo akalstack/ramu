@@ -197,7 +197,6 @@ it('lets a viewer device read whether a thread has a computer, never its screen,
     'computer.rtcOffer',
     'computer.input',
     'computer.takeControl',
-    'computer.setEnabled',
     'computer.revoke',
   ])
     expect(deviceMayInvoke(viewer, method)).toBe(false)

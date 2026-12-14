@@ -14,8 +14,7 @@ import { useSettingsInvoke } from './SettingsScope'
 const EVERYWHERE = 'everywhere'
 const NOWHERE = 'nowhere'
 
-const failure = (reason: unknown) =>
-  errorText(reason).includes('Unknown method') ? t('Update this host to import memories.') : errorText(reason)
+const failure = errorText
 
 type SettingsInvoke = ReturnType<typeof useSettingsInvoke>
 

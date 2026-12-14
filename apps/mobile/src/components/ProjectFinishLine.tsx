@@ -187,24 +187,22 @@ export function ProjectFinishLine({
                 <T size={font.caption} tone="text2">
                   {fullSuiteChoices(ship, say, picked.fullSuite).help}
                 </T>
-                {ship.preLandReview !== undefined ? (
-                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.m }}>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <T size={font.control}>{say(PRE_LAND_REVIEW_TITLE)}</T>
-                      <T size={font.caption} tone="text2">
-                        {say(PRE_LAND_REVIEW_HELP)}
-                      </T>
-                    </View>
-                    <Toggle
-                      accessibilityLabel={say(PRE_LAND_REVIEW_TITLE)}
-                      value={ship.preLandReview}
-                      disabled={!writable}
-                      onValueChange={setReview}
-                    />
+                <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.m }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <T size={font.control}>{say(PRE_LAND_REVIEW_TITLE)}</T>
+                    <T size={font.caption} tone="text2">
+                      {say(PRE_LAND_REVIEW_HELP)}
+                    </T>
                   </View>
-                ) : null}
+                  <Toggle
+                    accessibilityLabel={say(PRE_LAND_REVIEW_TITLE)}
+                    value={ship.preLandReview}
+                    disabled={!writable}
+                    onValueChange={setReview}
+                  />
+                </View>
                 {open && online ? <DeliveryInsightsView hostId={hostId} projectId={projectId} /> : null}
-                {ship.flakyTests?.length ? (
+                {ship.flakyTests.length ? (
                   <View style={{ gap: space.xs }} accessibilityLabel={say('Flaky tests')}>
                     <T size={font.caption} tone="text2">
                       {say('Flaky tests')}

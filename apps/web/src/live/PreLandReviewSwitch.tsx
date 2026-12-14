@@ -24,8 +24,7 @@ export function PreLandReviewSwitch({ projectId }: { projectId: string }) {
     retry: false,
   })
   const [busy, setBusy] = useState(false)
-  // An older host has no review to switch.
-  if (status.data?.preLandReview === undefined) return null
+  if (!status.data) return null
   return (
     // In a narrow chat pane it wraps onto its own line and its words wrap before the switch, so it stays in the card.
     <label

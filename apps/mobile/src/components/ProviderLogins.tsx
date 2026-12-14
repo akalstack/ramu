@@ -46,15 +46,13 @@ export function loginEdits(
 ): [path: string, value: unknown][] {
   const base = `providerBinaries.${provider}`
   const next = changeLogins(config, provider, change)
-  // The default login's name is written only when it changes, so a host from before it had one is not sent it.
-  const named = next.defaultAccountName !== accountCustomName(config, provider, 'default')
   return [
     [`${base}.accounts`, next.accounts],
     [`${base}.accountOrder`, next.accountOrder],
     [`${base}.defaultAccountEnabled`, next.defaultAccountEnabled],
     [`${base}.defaultAccountRemoved`, next.defaultAccountRemoved],
     [`${base}.accountId`, next.accountId],
-    ...(named ? [[`${base}.defaultAccountName`, next.defaultAccountName ?? ''] as [string, unknown]] : []),
+    [`${base}.defaultAccountName`, next.defaultAccountName ?? ''],
   ]
 }
 
@@ -107,11 +105,6 @@ export function ProviderLogins({
       defaultAccountName: (settings.read(`${base}.defaultAccountName`) as string | undefined) || undefined,
     },
   }
-  // A host from before the default login could be named has nowhere to keep its name.
-  const canName = (id: string) =>
-    id !== 'default' ||
-    (settings.state.status === 'ready' &&
-      settings.state.settings.some((setting) => setting.path === `${base}.defaultAccountName`))
   /** What a login is called without a name of the person's own, shown as the rename field's placeholder. */
   const unnamed: ProviderConfiguration = {
     [provider]: {
@@ -322,20 +315,18 @@ export function ProviderLogins({
                   }}
                 />
               ) : null}
-              {canName(acting) ? (
-                <SheetOption
-                  icon={Pencil}
-                  title={say('Rename…')}
-                  disabled={!editable}
-                  onPress={() => {
-                    const id = acting
-                    after(() => {
-                      setName(accountCustomName(config, provider, id) ?? '')
-                      setRenaming(id)
-                    })
-                  }}
-                />
-              ) : null}
+              <SheetOption
+                icon={Pencil}
+                title={say('Rename…')}
+                disabled={!editable}
+                onPress={() => {
+                  const id = acting
+                  after(() => {
+                    setName(accountCustomName(config, provider, id) ?? '')
+                    setRenaming(id)
+                  })
+                }}
+              />
             </SheetGroup>
             {ids.length > 1 ? (
               <SheetGroup

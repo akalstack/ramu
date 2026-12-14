@@ -37,7 +37,6 @@ export function useParkedThread(chat: Chat | undefined) {
     void store
       .invoke(host, 'threads.parked', taskId)
       .then((parked) => current && setData(parked))
-      // An older host has no parked starts; the thread then opens as before.
       .catch(() => current && setData(null))
     return () => {
       current = false
