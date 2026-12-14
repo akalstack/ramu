@@ -6,6 +6,7 @@ import { mountFake } from './fakeDom'
 const state = vi.hoisted(() => ({ list: {} as Record<string, unknown> }))
 vi.mock('../src/workspace/workspace', () => ({ useWorkspaceActions: () => ({ consumeSourceNavigation() {} }) }))
 vi.mock('../src/workspace/panelMotion', () => ({ scrollMotion: () => 'auto' }))
+vi.mock('../src/chat/Notifications', () => ({ notifyError() {} }))
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
 // The virtualized list itself needs a real page; what the transcript asks of it is what is checked here.
 vi.mock('@legendapp/list/react', () => ({
@@ -54,6 +55,9 @@ function Paged({ events, view, out }: { events: AgentEvent[]; view: View; out: {
     scroller,
     stick,
     reach: () => () => {},
+    readHistory: async () => {},
+    readEarlierWork: async () => {},
+    hostName: 'Studio',
   })
   return null
 }
