@@ -57,7 +57,18 @@ export function HostChipButton({
   )
 }
 
-export function HostSheet({ open, onClose, all = false, onAll }: AllHosts & { open: boolean; onClose: () => void }) {
+/**
+ * The hosts to switch between. A screen with a host choice of its own passes it as `value` and `onChoose`: the sheet
+ * then marks and changes that, leaving the browsing host as it is, and drops hosts that no longer accept this phone.
+ */
+export function HostSheet({
+  open,
+  onClose,
+  all = false,
+  onAll,
+  value,
+  onChoose,
+}: AllHosts & { open: boolean; onClose: () => void; value?: string; onChoose?: (host: string) => void }) {
   const t = useT()
   const router = useRouter()
   const store = useStore()
@@ -72,31 +83,34 @@ export function HostSheet({ open, onClose, all = false, onAll }: AllHosts & { op
         {onAll ? (
           <SheetOption icon={Network} title={t.allHosts} selected={merged} onPress={() => choose(() => onAll(true))} />
         ) : null}
-        {store.computers.map((x) => {
-          const n = counts(store.chats, x.id)
-          return (
-            <SheetOption
-              key={x.id}
-              icon={Network}
-              title={x.name}
-              help={[
-                x.status === 'online' || !x.lastSeen ? t[x.status] : `${t[x.status]} · ${ago(x.lastSeen)}`,
-                n.running ? `${n.running} ${t.running}` : '',
-                n.waiting ? `${n.waiting} ${t.waiting}` : '',
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-              trailing={<ConnectionDot status={x.status} />}
-              selected={!merged && x.id === store.selected}
-              onPress={() =>
-                choose(() => {
-                  store.select(x.id)
-                  onAll?.(false)
-                })
-              }
-            />
-          )
-        })}
+        {store.computers
+          .filter((x) => !onChoose || x.status !== 'revoked')
+          .map((x) => {
+            const n = counts(store.chats, x.id)
+            return (
+              <SheetOption
+                key={x.id}
+                icon={Network}
+                title={x.name}
+                help={[
+                  x.status === 'online' || !x.lastSeen ? t[x.status] : `${t[x.status]} · ${ago(x.lastSeen)}`,
+                  n.running ? `${n.running} ${t.running}` : '',
+                  n.waiting ? `${n.waiting} ${t.waiting}` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+                trailing={<ConnectionDot status={x.status} />}
+                selected={onChoose ? x.id === value : !merged && x.id === store.selected}
+                onPress={() =>
+                  choose(() => {
+                    if (onChoose) return onChoose(x.id)
+                    store.select(x.id)
+                    onAll?.(false)
+                  })
+                }
+              />
+            )
+          })}
       </SheetGroup>
       <SheetGroup>
         <SheetOption icon={Plus} title={t.pair} onPress={() => choose(() => router.push('/pair'))} />

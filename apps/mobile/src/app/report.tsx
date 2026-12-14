@@ -22,6 +22,7 @@ import { lastScreenshot, type Screenshot } from '../components/lastScreenshot'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from '../components/Screen'
 import { Chips } from '../components/NeedsYouParts'
 import { Button, InsetGroup, T, TextField, Toggle } from '../components/ui'
+import { useHostChoice } from '../components/SettingsChrome'
 
 /**
  * Report a problem on the phone, as on the desktop: a one-line note sent with the keyboard's Send, a category, and the
@@ -34,15 +35,18 @@ export default function ReportScreen() {
   const router = useRouter()
   const edge = useScrolledUnderBar()
   const params = useLocalSearchParams<{ host?: string; thread?: string; title?: string }>()
-  const { computers, selected, invoke, outbox, chats } = useStoreFields((store) => ({
+  const { computers, invoke, outbox, chats } = useStoreFields((store) => ({
     computers: store.computers,
-    selected: store.selected,
     invoke: store.invoke,
     outbox: store.outbox,
     chats: store.chats,
   }))
-  const owners = computers.filter((pc) => pc.status === 'online' && pc.access !== 'viewer')
-  const host = params.host ?? (owners.find((pc) => pc.id === selected) ?? owners[0])?.id
+  const choice = useHostChoice(params.host)
+  const computer = computers.find((pc) => pc.id === choice.host)
+  const viewerOnly = computer?.access === 'viewer'
+  const host = computer?.status === 'online' && !viewerOnly ? computer.id : undefined
+  // A report about a thread goes to the host that runs it.
+  const fixed = !!params.thread
   const [note, setNote] = useState('')
   const [category, setCategory] = useState<ProblemCategory>(params.thread ? 'stuck-thread' : 'other')
   const [attachThread, setAttachThread] = useState(true)
@@ -96,7 +100,13 @@ export default function ReportScreen() {
 
   return (
     <Screen>
-      <Header large scrollEdge collapsed={edge.scrolled} title={say('Report a problem')} />
+      <Header
+        large
+        scrollEdge
+        collapsed={edge.scrolled}
+        title={say('Report a problem')}
+        subtitle={fixed ? undefined : choice.subtitle}
+      />
       <PageScrollView
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
@@ -119,6 +129,11 @@ export default function ReportScreen() {
             error={error ?? undefined}
           />
         </View>
+        {computer && !host ? (
+          <T tone="text2" style={{ paddingHorizontal: space.l }}>
+            {viewerOnly ? say('This phone has view-only access to this host.') : say('Host is offline')}
+          </T>
+        ) : null}
         <Chips<ProblemCategory>
           value={category}
           onChange={setCategory}
@@ -172,6 +187,7 @@ export default function ReportScreen() {
           <Button title={say('Report')} disabled={!ready} busy={busy} onPress={() => void send()} />
         </View>
       </PageScrollView>
+      {fixed ? null : choice.sheet}
     </Screen>
   )
 }

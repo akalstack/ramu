@@ -29,7 +29,6 @@ import {
   type ThreadResources,
 } from '@ramu/shared/resources'
 import { roomAction, roomActionLabel, waitDuration } from '@ramu/shared/chat/threadStatus'
-import { shortHostName } from '@ramu/shared/hostLabel'
 import type { ThreadLeftover, ThreadServer } from '@ramu/shared/servers'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { failed } from '../runtime/feedback'
@@ -38,8 +37,8 @@ import { useStore } from '../runtime/store'
 import { canWriteHost } from '../runtime/viewerAccess'
 import { control, font, radius, space, useTheme } from '../theme'
 import { DeviceIcon } from './DeviceIcon'
-import { Button, IconButton, Segmented, T, tap } from './ui'
-import { Chips, Group } from './NeedsYouParts'
+import { Button, IconButton, T, tap } from './ui'
+import { Group } from './NeedsYouParts'
 import { useOpenThread } from './paneContext'
 import { StatusGlyph } from './StatusGlyph'
 import { HostStorage } from './WorkHosts'
@@ -48,20 +47,14 @@ import type { StatusKind } from '@ramu/shared/tokens'
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 const POLL_MS = 5000
 
-/**
- * Figures for each online owner host, read only while the Resources sheet is open. The host being browsed comes first;
- * the others stay, since what a machine holds matters whichever host's threads are on screen.
- */
-function useSnapshots(host: string | null, refreshKey = 0, onRefreshed?: () => void) {
+/** Figures for the host on screen, read only while the Resources page is open. */
+function useSnapshot(hostId: string, refreshKey = 0, onRefreshed?: () => void) {
   const store = useStore()
-  const ids = store.computers
-    .filter((pc) => pc.status === 'online' && pc.access !== 'viewer')
-    .map((pc) => pc.id)
-    .sort((a, b) => Number(b === host) - Number(a === host))
-  const viewerOnly = !ids.length && store.computers.some((pc) => pc.status === 'online' && pc.access === 'viewer')
-  const key = ids.join(',')
-  const [snapshots, setSnapshots] = useState<Record<string, ResourceSnapshot>>({})
-  const [servers, setServers] = useState<Record<string, ThreadServer[]>>({})
+  const computer = store.computers.find((pc) => pc.id === hostId)
+  const viewerOnly = computer?.status === 'online' && computer.access === 'viewer'
+  const readable = computer?.status === 'online' && !viewerOnly
+  const [snapshot, setSnapshot] = useState<ResourceSnapshot | null>(null)
+  const [servers, setServers] = useState<ThreadServer[] | null>(null)
   const [round, setRound] = useState(0)
   useEffect(() => {
     // A read a busy host has not answered by the next poll is left to finish rather than asked for again.
@@ -71,39 +64,35 @@ function useSnapshots(host: string | null, refreshKey = 0, onRefreshed?: () => v
       reading.add(name)
       return work().finally(() => reading.delete(name))
     }
-    const read = () => {
-      const list = key ? key.split(',') : []
-      const pending: Promise<unknown>[] = []
-      for (const id of list)
-        pending.push(
-          once(`snapshot:${id}`, () =>
-            store
-              .invoke(id, 'resources.snapshot')
-              .then((snapshot) => setSnapshots((current) => ({ ...current, [id]: snapshot })))
-              .catch(() => setSnapshots(({ [id]: _gone, ...rest }) => rest)),
-          ),
-        )
-      for (const id of list)
-        pending.push(
-          once(`servers:${id}`, () =>
-            store
-              .invoke(id, 'servers.list')
-              .then((list) => setServers((current) => ({ ...current, [id]: list })))
-              .catch(() => setServers(({ [id]: _gone, ...rest }) => rest)),
-          ),
-        )
-      return Promise.all(pending)
-    }
+    const read = () =>
+      readable
+        ? Promise.all([
+            once('snapshot', () =>
+              store
+                .invoke(hostId, 'resources.snapshot')
+                .then(setSnapshot)
+                .catch(() => setSnapshot(null)),
+            ),
+            once('servers', () =>
+              store
+                .invoke(hostId, 'servers.list')
+                .then(setServers)
+                .catch(() => setServers(null)),
+            ),
+          ])
+        : Promise.resolve()
     void read().finally(() => onRefreshed?.())
     const timer = setInterval(() => void read(), POLL_MS)
     return () => clearInterval(timer)
-  }, [key, round, refreshKey, store.invoke]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is the only part of the store read here
+  }, [hostId, readable, round, refreshKey, store.invoke]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is the only part of the store read here
   return {
-    hosts: ids.length,
+    computer,
+    readable,
     viewerOnly,
     /** Reads again now, so a row that was just stopped leaves without waiting for the next poll. */
     refresh: () => setRound((value) => value + 1),
-    snapshots: ids.flatMap((id) => (snapshots[id] ? [{ id, data: snapshots[id], servers: servers[id] ?? [] }] : [])),
+    data: readable ? snapshot : null,
+    servers: servers ?? [],
   }
 }
 
@@ -847,16 +836,16 @@ function StopIdleAgents({
 }
 
 /**
- * The desktop's Resources panel on the phone: a host switcher when several are connected, Ramu's total, the host's
- * memory, CPU and room for agents, then what each thread holds, heaviest first, and Ramu's own share last.
+ * The desktop's Resources panel on the phone, for the one host named: Ramu's total, the host's memory, CPU and room for
+ * agents, then what each thread holds, heaviest first, and Ramu's own share last.
  */
 export function HostResources({
-  host,
+  host: id,
   refreshKey = 0,
   onRefreshed,
   onClose,
 }: {
-  host: string | null
+  host: string
   refreshKey?: number
   onRefreshed?: () => void
   onClose?: () => void
@@ -865,12 +854,11 @@ export function HostResources({
   const store = useStore()
   const { c } = useTheme()
   const openThread = useOpenThread()
-  const { hosts, viewerOnly, snapshots, refresh } = useSnapshots(host, refreshKey, onRefreshed)
-  const [selected, setSelected] = useState('')
-  if (!snapshots.length) {
+  const { computer, readable, viewerOnly, data, servers, refresh } = useSnapshot(id, refreshKey, onRefreshed)
+  if (!data) {
     return (
       <T tone="text2" style={{ paddingHorizontal: space.l, paddingVertical: space.l }}>
-        {hosts
+        {readable
           ? say('Reading resources…')
           : viewerOnly
             ? say('This device is view-only. Host resources require full access.')
@@ -878,32 +866,18 @@ export function HostResources({
       </T>
     )
   }
-  const active = snapshots.find((entry) => entry.id === selected) ?? snapshots[0]!
-  const { id, data, servers } = active
-  const computer = store.computers.find((pc) => pc.id === id)
   const canAct = canWriteHost(computer)
+  // With several linked hosts the header names the one shown.
+  const alone = store.computers.filter((pc) => pc.status !== 'revoked').length < 2
   const cores = Math.max(1, data.cores ?? 1)
   const totals = ramuTotalUsage(data)
-  const options = snapshots.map((entry) => ({
-    key: entry.id,
-    label: shortHostName(store.computers.find((pc) => pc.id === entry.id)?.name ?? '') || say('This host'),
-    count: entry.data.threads.length || undefined,
-  }))
   const onOpenThread = (chatId: string) => {
     onClose?.()
     openThread(chatId)
   }
   return (
     <View style={{ paddingBottom: space.l }}>
-      {snapshots.length > 1 ? (
-        snapshots.length <= 3 ? (
-          <View style={{ paddingHorizontal: space.l, paddingBottom: space.m }}>
-            <Segmented small value={active.id} onChange={setSelected} options={options} />
-          </View>
-        ) : (
-          <Chips value={active.id} onChange={setSelected} options={options} />
-        )
-      ) : (
+      {alone ? (
         <View
           style={{
             flexDirection: 'row',
@@ -918,7 +892,7 @@ export function HostResources({
             {computer?.name || say('This host')}
           </T>
         </View>
-      )}
+      ) : null}
       <View style={{ paddingHorizontal: space.l, gap: space.m }}>
         <View
           accessible

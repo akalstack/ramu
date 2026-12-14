@@ -34,8 +34,8 @@ import { HostSheet } from './HostChip'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { grantPreferences, useHostGrants } from './GrantSettings'
 import { ConnectionDot, Sheet, T } from './ui'
-import { useSay } from '../i18n'
-import { useStore } from '../runtime/store'
+import { useSay, useT } from '../i18n'
+import { useStore, useStoreFields } from '../runtime/store'
 import { useHostSettings } from '../runtime/useHostSettings'
 import type { SettingsSection } from '../runtime/settingsModel'
 import { sectionScope } from '../runtime/settingsPageHost'
@@ -130,7 +130,6 @@ function PageScope({
   onChoose: () => void
 }) {
   const say = useSay()
-  const { c } = useTheme()
   const { computers, selected } = useStore()
   const scope = section ? sectionScope(section) : 'host'
   const name = (id: string) => computers.find((computer) => computer.id === id)?.name ?? say('This host')
@@ -145,11 +144,24 @@ function PageScope({
       ? computers.filter((computer) => computer.status === 'online').length > 1
       : scope === 'everywhere' && chooser && computers.length > 1
   return switchable ? (
+    <ChooserLine label={label} onPress={onChoose} />
+  ) : (
+    <T size={font.caption} tone="text2" numberOfLines={1}>
+      {label}
+    </T>
+  )
+}
+
+/** The bar's second line when it names a host that can be switched: tap for the others. */
+function ChooserLine({ label, onPress }: { label: string; onPress: () => void }) {
+  const say = useSay()
+  const { c } = useTheme()
+  return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={say('On {0}. Choose another host', { 0: label })}
       hitSlop={8}
-      onPress={onChoose}
+      onPress={onPress}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}
     >
       <T size={font.caption} tone="text2" weight="500" numberOfLines={1}>
@@ -157,11 +169,48 @@ function PageScope({
       </T>
       <ChevronDown size={12} color={c.text2} />
     </Pressable>
-  ) : (
-    <T size={font.caption} tone="text2" numberOfLines={1}>
-      {label}
-    </T>
   )
+}
+
+/**
+ * The one host a screen about a single host shows, and its switcher, offered with more than one linked host. It starts
+ * on the host `asked` for, else the browsing host, else one that can answer, and then stays put: a host dropping
+ * offline must not move the screen's actions to another. Choosing here leaves the browsing host as it is. `subtitle`
+ * goes in the header and `sheet` in the screen's body.
+ */
+export function useHostChoice(asked?: string) {
+  const t = useT()
+  const { computers, selected } = useStoreFields((store) => ({
+    computers: store.computers,
+    selected: store.selected,
+  }))
+  const [open, setOpen] = useState(false)
+  const linked = computers.filter((computer) => computer.status !== 'revoked')
+  const answers = linked.filter((computer) => computer.status === 'online' && computer.access !== 'viewer')
+  const fallback = () =>
+    (
+      linked.find((computer) => computer.id === asked) ??
+      answers.find((computer) => computer.id === selected) ??
+      answers[0] ??
+      linked.find((computer) => computer.id === selected) ??
+      linked[0]
+    )?.id ?? ''
+  const [chosen, setChosen] = useState(fallback)
+  const computer = linked.find((entry) => entry.id === chosen) ?? linked.find((entry) => entry.id === fallback())
+  const several = linked.length > 1
+  return {
+    host: computer?.id ?? '',
+    subtitle:
+      several && computer ? (
+        <ChooserLine
+          label={computer.status === 'online' ? computer.name : `${computer.name} · ${t[computer.status]}`}
+          onPress={() => setOpen(true)}
+        />
+      ) : undefined,
+    sheet: several ? (
+      <HostSheet open={open} onClose={() => setOpen(false)} value={computer?.id} onChoose={setChosen} />
+    ) : null,
+  }
 }
 
 /** Where an every-host page's changes go: every host, or one host alone, offline ones included. */
