@@ -11346,7 +11346,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} of {1} settled · one report when all are':
     '{0} dari {1} selesai berjalan · satu laporan setelah semuanya selesai',
   '{0} of {1} settled · 1 needs you': '{0} dari {1} selesai berjalan · 1 perlu tindakanmu',
-  '{0} of {1} settled · one report when all are': '{0} dari {1} selesai berjalan · satu laporan setelah semuanya selesai',
   '{0} threads · one report when all settle': '{0} thread · satu laporan setelah semuanya selesai',
   'Connection lost': 'Koneksi terputus',
   'trying again by itself, every few minutes': 'mencoba lagi sendiri, setiap beberapa menit',
