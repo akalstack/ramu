@@ -5,9 +5,11 @@ import {
   costAccounts,
   costSummary,
   dayRange,
+  defaultSelectedDay,
   filterCostReports,
   localCurrency,
   modelTitle,
+  providerChartColor,
   threadCost,
   chosenCurrency,
   localMoney,
@@ -378,4 +380,76 @@ it('shows each thread’s cost until the device hides it', () => {
   expect(threadCostShown(null)).toBe(true)
   expect(threadCostShown('')).toBe(true)
   expect(threadCostShown(THREAD_COST_HIDDEN)).toBe(false)
+})
+
+it('breaks daily and period cost down per provider in consistent order, keeping billed apart from plan work', () => {
+  const report: CostReport = {
+    since: new Date(2026, 11, 1).getTime(),
+    days: 3,
+    logins: [
+      { provider: 'claude-code', accountId: 'default', billed: false, plan: 'ultra' },
+      { provider: 'claude-code', accountId: 'key', billed: true, plan: null },
+      { provider: 'codex', accountId: 'default', billed: false, plan: 'plus' },
+      { provider: 'antigravity', accountId: 'default', billed: false, plan: 'Google AI Pro' },
+      { provider: 'opencode', accountId: 'default', billed: true, plan: null },
+    ],
+    rows: [
+      row({ day: '2026-12-01', provider: 'codex', turns: 4, input: 1000, output: 100, estimatedUsd: 12 }),
+      row({ day: '2026-12-01', provider: 'claude-code', turns: 2, input: 2000, output: 200, estimatedUsd: 20 }),
+      row({
+        day: '2026-12-01',
+        provider: 'claude-code',
+        accountId: 'key',
+        billed: true,
+        turns: 1,
+        estimatedUsd: 5,
+        reportedUsd: 4,
+      }),
+      row({ day: '2026-12-02', provider: 'antigravity', turns: 3, estimatedUsd: 15 }),
+      row({ day: '2026-12-02', provider: 'opencode', billed: true, turns: 2, estimatedUsd: 6, reportedUsd: 6 }),
+      row({ day: '2026-12-02', provider: 'claude-code', turns: 5, estimatedUsd: 18 }),
+    ],
+  }
+  const summary = costSummary([report])
+  // Period providers are ranked by total plotted cost: Claude (42) > Antigravity (15) > Codex (12) > OpenCode (6).
+  expect(
+    summary.providers.map((entry) => [entry.provider, entry.estimatedUsd, entry.billedUsd, entry.totalUsd]),
+  ).toEqual([
+    ['claude-code', 38, 4, 42],
+    ['antigravity', 15, 0, 15],
+    ['codex', 12, 0, 12],
+    ['opencode', 0, 6, 6],
+  ])
+  // Every day's providers follow the exact same order, and sum to the day's billed and estimated totals.
+  expect(
+    summary.days[0]!.providers.map((entry) => [entry.provider, entry.estimatedUsd, entry.billedUsd, entry.totalUsd]),
+  ).toEqual([
+    ['claude-code', 20, 4, 24],
+    ['codex', 12, 0, 12],
+  ])
+  expect(
+    summary.days[1]!.providers.map((entry) => [entry.provider, entry.estimatedUsd, entry.billedUsd, entry.totalUsd]),
+  ).toEqual([
+    ['claude-code', 18, 0, 18],
+    ['antigravity', 15, 0, 15],
+    ['opencode', 0, 6, 6],
+  ])
+  // Quiet final day has no providers; defaultSelectedDay chooses the latest active day (index 1).
+  expect(summary.days[2]!.providers).toEqual([])
+  expect(defaultSelectedDay(summary.days)).toBe(1)
+
+  // Narrowing by provider keeps only that provider in both period and daily breakdowns.
+  const onlyCodex = costSummary(filterCostReports([report], { provider: 'codex', accountId: null }))
+  expect(onlyCodex.providers.map((entry) => entry.provider)).toEqual(['codex'])
+  expect(onlyCodex.days[0]!.providers).toEqual([
+    { provider: 'codex', billedUsd: 0, estimatedUsd: 12, totalUsd: 12, turns: 4 },
+  ])
+  expect(defaultSelectedDay(onlyCodex.days)).toBe(0)
+
+  // Distinct provider colors on both dark and light surfaces, plus a neutral fallback.
+  const darkColors = new Set(
+    (['claude-code', 'codex', 'antigravity', 'opencode', 'cursor'] as const).map((p) => providerChartColor(p, true)),
+  )
+  expect(darkColors.size).toBe(5)
+  expect(providerChartColor('unknown' as never, false)).toBe('#666670')
 })

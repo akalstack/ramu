@@ -9,10 +9,12 @@ import {
   costAccounts,
   costSummary,
   dayRange,
+  defaultSelectedDay,
   filterCostReports,
   formatMoney,
   modelTitle,
   OWN_WORK_LABELS,
+  providerChartColor,
   type CostFilter,
   type CostReport,
   type CostSummary,
@@ -29,6 +31,7 @@ import { ContentSkeleton } from '@/components/content-skeleton'
 import { MarkedBar } from '@/components/meter'
 import { SettingsGroupTitle } from '@/components/settings-row'
 import { t, useLanguage, formatLocale } from '../i18n'
+import { useResolvedAppearance } from '../appearance'
 import { invokeOn } from '../ipc'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { useComputers } from '../workspace/computers'
@@ -222,7 +225,7 @@ export function CostPage({ usage, onClose }: { usage: CostView; onClose?: () => 
       <div className="min-h-0 flex-1 overflow-y-auto scroll-fade-y">
         <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-6 px-8 pt-5 pb-10">
           {view.tab === 'limits' ? (
-            <section aria-label={t('Plan limits')} className="flex flex-col gap-3">
+            <section aria-label={t('Plan limits')} className="flex flex-col gap-5">
               <h2 className="m-0 text-control font-semibold text-foreground">{t('Plan limits now')}</h2>
               {/* Every plan, with the provider or login chosen in the list first and marked. */}
               <PlanLimitList
@@ -298,16 +301,18 @@ export function CostPage({ usage, onClose }: { usage: CostView; onClose?: () => 
               ) : (
                 <>
                   <Totals summary={summary} currency={currency} />
-                  {/* Two columns: what the period cost by day and by model on the left, plans, tokens and Ramu's
-                    own work beside them; one column on a narrow window. */}
-                  <div className="grid grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] gap-x-10 gap-y-8 max-[900px]:grid-cols-1">
-                    {days > 1 && <DailyCost summary={summary} currency={currency} />}
-                    <div className="flex min-w-0 flex-col gap-7">
+                  {/* Two balanced columns: daily cost and models on the wider left, plans, tokens and Ramu's own work
+                    beside them; one column on a narrow window. */}
+                  <div className="grid grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] items-start gap-x-10 gap-y-8 max-[900px]:grid-cols-1">
+                    <div className="flex min-w-0 flex-col gap-8">
+                      {days > 1 && <DailyCost summary={summary} currency={currency} />}
+                      <ByModel summary={summary} name={name} currency={currency} />
+                    </div>
+                    <div className="flex min-w-0 flex-col gap-8">
                       <Plans summary={summary} currency={currency} reveal={limits.reveal} />
                       <Tokens summary={summary} />
+                      {summary.own.turns > 0 && <ByWork summary={summary} currency={currency} />}
                     </div>
-                    <ByModel summary={summary} name={name} currency={currency} />
-                    {summary.own.turns > 0 && <ByWork summary={summary} currency={currency} />}
                   </div>
                   <Notes summary={summary} missing={read?.missing ?? []} />
                 </>
@@ -435,18 +440,18 @@ function Totals({ summary, currency }: { summary: CostSummary; currency: Currenc
   ].filter((cell) => !!cell)
   return (
     <div
-      className="grid border-y border-line"
+      className="grid gap-3 max-[760px]:grid-cols-2!"
       style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}
     >
-      {cells.map((cell, index) => (
-        <div key={cell.label} className={cn('py-4 pr-5', index > 0 && 'border-l border-line pl-5')}>
+      {cells.map((cell) => (
+        <div key={cell.label} className="rounded-(--radius-m) bg-fill px-4 py-3.5">
           <div className="text-caption text-muted-foreground">{cell.label}</div>
           <div className={cn('mt-1 text-[26px] font-semibold tabular-nums tracking-tight', cell.tone)}>
             {cell.value}
             {cell.extra && <span className="ml-1.5 text-control font-medium">{cell.extra}</span>}
           </div>
           {cell.local && <div className="text-control tabular-nums text-muted-foreground">{cell.local}</div>}
-          <div className="text-caption text-muted-foreground">{cell.foot}</div>
+          <div className="mt-0.5 text-caption text-muted-foreground">{cell.foot}</div>
         </div>
       ))}
     </div>
@@ -460,10 +465,20 @@ function scaleTop(max: number) {
   return [1, 2, 5, 10].map((step) => step * power).find((top) => top >= max)!
 }
 
+type DailyChartMode = 'provider' | 'billing'
+
 function DailyCost({ summary, currency }: { summary: CostSummary; currency: Currency }) {
+  const dark = useResolvedAppearance() === 'dark'
   const [hover, setHover] = useState<number | null>(null)
+  const [chartMode, setChartMode] = useState<DailyChartMode>('provider')
+  const hasBilled = summary.billedUsd > 0
+  const mode: DailyChartMode = hasBilled ? chartMode : 'provider'
   const top = scaleTop(Math.max(...summary.days.map((day) => day.billedUsd + day.estimatedUsd)))
-  const shown = summary.days[hover ?? summary.days.length - 1]
+  const activeIndex = hover !== null && hover < summary.days.length ? hover : defaultSelectedDay(summary.days)
+  const shown = summary.days[activeIndex]
+  const shownTotal = shown ? shown.estimatedUsd + shown.billedUsd : 0
+  const shownLocal = shown ? currency.local(shownTotal) : null
+  const planEstimatedTotal = summary.days.reduce((sum, day) => sum + day.estimatedUsd, 0)
   const date = (day: string, style: 'short' | 'long') =>
     new Date(`${day}T12:00:00`).toLocaleDateString(formatLocale(), {
       ...(style === 'long' ? { weekday: 'short' } : {}),
@@ -473,66 +488,143 @@ function DailyCost({ summary, currency }: { summary: CostSummary; currency: Curr
   const ticks = [0, Math.floor((summary.days.length - 1) / 2), summary.days.length - 1]
   return (
     <section aria-label={t('Daily cost')}>
-      <div className="mb-3 flex items-baseline gap-3">
-        <SettingsGroupTitle className="m-0 flex-none text-control whitespace-nowrap text-foreground">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <SettingsGroupTitle className="m-0 mr-auto flex-none text-control whitespace-nowrap text-foreground">
           {t('Daily cost')}
         </SettingsGroupTitle>
-        <span className="min-w-0 flex-1 truncate text-caption text-muted-foreground" aria-live="polite">
-          {shown &&
-            `${date(shown.day, 'long')} · ${money(shown.estimatedUsd + shown.billedUsd)}${
-              currency.local(shown.estimatedUsd + shown.billedUsd)
-                ? ` (${currency.local(shown.estimatedUsd + shown.billedUsd)})`
-                : ''
-            } · ${t('{0} estimated, {1} billed, {2} turns', {
-              0: money(shown.estimatedUsd),
-              1: money(shown.billedUsd),
-              2: shown.turns,
-            })}`}
-        </span>
-        <span className="flex flex-none items-center gap-3 text-caption text-muted-foreground">
-          <span className="flex items-center gap-1.5">
-            <i className="size-2 rounded-[2px] bg-foreground" />
-            {t('Billed')}
-          </span>
-          <span className="flex items-center gap-1.5">
-            <i className="size-2 rounded-[2px] bg-brand/60" />
-            {t('Estimated')}
-          </span>
-        </span>
+        {hasBilled && (
+          <SegmentedControl
+            size="sm"
+            aria-label={t('Daily cost breakdown')}
+            value={[mode]}
+            onValueChange={(values) => {
+              if (values[0] === 'provider' || values[0] === 'billing') setChartMode(values[0])
+            }}
+          >
+            <SegmentedItem value="provider" className="px-2">
+              {t('By provider')}
+            </SegmentedItem>
+            <SegmentedItem value="billing" className="px-2">
+              {t('Billed & estimated')}
+            </SegmentedItem>
+          </SegmentedControl>
+        )}
       </div>
-      <div className="grid grid-cols-[44px_minmax(0,1fr)] gap-2">
+      {shown && (
+        <div className="mb-4 flex min-h-[38px] flex-col gap-1" aria-live="polite">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-caption text-muted-foreground tabular-nums">
+            <span className="font-medium text-foreground">{date(shown.day, 'long')}</span>
+            <span className="font-semibold text-foreground">
+              {money(shownTotal)}
+              {shownLocal ? ` (${shownLocal})` : ''}
+            </span>
+            <span>
+              {shown.turns > 0
+                ? t('{0} estimated, {1} billed, {2} turns', {
+                    0: money(shown.estimatedUsd),
+                    1: money(shown.billedUsd),
+                    2: shown.turns,
+                  })
+                : t('No activity')}
+            </span>
+          </div>
+          <div className="flex min-h-[16px] flex-wrap items-center gap-x-3.5 gap-y-1 text-caption tabular-nums">
+            {shown.providers.map((entry) => {
+              const billedTag =
+                entry.billedUsd > 0
+                  ? entry.estimatedUsd > 0
+                    ? ` (${t('{0} billed', { 0: money(entry.billedUsd) })})`
+                    : ` · ${t('Billed')}`
+                  : ''
+              return (
+                <span key={entry.provider} className="inline-flex items-center gap-1.5">
+                  <i
+                    className="size-2 flex-none rounded-[2px]"
+                    style={{ backgroundColor: providerChartColor(entry.provider, dark) }}
+                  />
+                  <span className="text-muted-foreground">{providerName(entry.provider)}</span>
+                  <span className="text-foreground" title={currency.local(entry.totalUsd) ?? undefined}>
+                    {money(entry.totalUsd)}
+                  </span>
+                  {billedTag && <span className="text-muted-foreground">{billedTag}</span>}
+                </span>
+              )
+            })}
+          </div>
+        </div>
+      )}
+      <div className="mt-1 grid grid-cols-[44px_minmax(0,1fr)] gap-2">
         <div className="flex h-[180px] flex-col justify-between text-right text-[11px] text-muted-foreground tabular-nums">
           <span className="-mt-1.5">{money(top, true)}</span>
           <span>{money(top / 2, true)}</span>
           <span className="-mb-1.5">{money(0, true)}</span>
         </div>
         <div
-          className="relative flex h-[180px] items-end gap-[3px] border-b border-line bg-[linear-gradient(to_bottom,var(--line)_1px,transparent_1px)] bg-size-[100%_90px]"
+          className="relative flex h-[180px] items-end gap-[3px] border-b border-line/60"
           onMouseLeave={() => setHover(null)}
         >
-          {summary.days.map((day, index) => (
-            <div
-              key={day.day}
-              role="img"
-              tabIndex={0}
-              className="flex h-full min-w-0 flex-1 flex-col justify-end outline-none focus-visible:bg-hover"
-              aria-label={`${date(day.day, 'long')}: ${money(day.estimatedUsd + day.billedUsd)}`}
-              onMouseEnter={() => setHover(index)}
-              onFocus={() => setHover(index)}
-            >
-              <span
+          <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-line/40" />
+          {summary.days.map((day, index) => {
+            const total = day.estimatedUsd + day.billedUsd
+            const visibleProviders = day.providers.filter((entry) => entry.totalUsd > 0)
+            const dimmed = hover !== null && hover !== index
+            const providerSummary = visibleProviders
+              .map((entry) => `${providerName(entry.provider)} ${money(entry.totalUsd)}`)
+              .join(', ')
+            return (
+              <div
+                key={day.day}
+                role="img"
+                tabIndex={0}
                 className={cn(
-                  'block w-full rounded-t-[2px] bg-brand transition-[height,opacity] duration-300 ease-out',
-                  hover === index ? 'opacity-100' : 'opacity-60',
+                  'relative flex h-full min-w-0 flex-1 flex-col-reverse justify-start rounded-t-[2px] outline-none transition-opacity duration-150 focus-visible:bg-hover',
+                  hover === index && 'bg-hover/70',
+                  dimmed ? 'opacity-45' : 'opacity-95',
                 )}
-                style={{ height: `${(day.estimatedUsd / top) * 100}%` }}
-              />
-              <span
-                className="block w-full bg-foreground transition-[height] duration-300 ease-out"
-                style={{ height: `${(day.billedUsd / top) * 100}%` }}
-              />
-            </div>
-          ))}
+                aria-label={
+                  providerSummary
+                    ? `${date(day.day, 'long')}: ${money(total)} (${providerSummary})`
+                    : `${date(day.day, 'long')}: ${money(total)}`
+                }
+                onMouseEnter={() => setHover(index)}
+                onFocus={() => setHover(index)}
+              >
+                {mode === 'provider' ? (
+                  visibleProviders.map((entry, segmentIndex) => (
+                    <span
+                      key={entry.provider}
+                      className={cn(
+                        'block w-full min-h-[2px] transition-[height] duration-300 ease-out',
+                        segmentIndex === visibleProviders.length - 1 && 'rounded-t-[2px]',
+                      )}
+                      style={{
+                        height: `${(entry.totalUsd / top) * 100}%`,
+                        backgroundColor: providerChartColor(entry.provider, dark),
+                      }}
+                    />
+                  ))
+                ) : (
+                  <>
+                    {day.billedUsd > 0 && (
+                      <span
+                        className={cn(
+                          'block w-full min-h-[2px] bg-foreground transition-[height] duration-300 ease-out',
+                          day.estimatedUsd <= 0 && 'rounded-t-[2px]',
+                        )}
+                        style={{ height: `${(day.billedUsd / top) * 100}%` }}
+                      />
+                    )}
+                    {day.estimatedUsd > 0 && (
+                      <span
+                        className="block w-full min-h-[2px] rounded-t-[2px] bg-brand/75 transition-[height] duration-300 ease-out"
+                        style={{ height: `${(day.estimatedUsd / top) * 100}%` }}
+                      />
+                    )}
+                  </>
+                )}
+              </div>
+            )
+          })}
         </div>
         <span />
         <div className="flex justify-between text-[11px] text-muted-foreground">
@@ -540,6 +632,35 @@ function DailyCost({ summary, currency }: { summary: CostSummary; currency: Curr
             <span key={index}>{summary.days[index] ? date(summary.days[index].day, 'short') : ''}</span>
           ))}
         </div>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 pl-[52px] text-caption text-muted-foreground tabular-nums">
+        {mode === 'provider' ? (
+          summary.providers.map((entry) => (
+            <span key={entry.provider} className="inline-flex items-center gap-1.5">
+              <i
+                className="size-2 flex-none rounded-[2px]"
+                style={{ backgroundColor: providerChartColor(entry.provider, dark) }}
+              />
+              <span>{providerName(entry.provider)}</span>
+              <span className="text-foreground" title={currency.local(entry.totalUsd) ?? undefined}>
+                {money(entry.totalUsd)}
+              </span>
+            </span>
+          ))
+        ) : (
+          <>
+            <span className="inline-flex items-center gap-1.5">
+              <i className="size-2 flex-none rounded-[2px] bg-foreground" />
+              <span>{t('Billed')}</span>
+              <span className="text-foreground">{money(summary.billedUsd)}</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <i className="size-2 flex-none rounded-[2px] bg-brand/75" />
+              <span>{t('Estimated')}</span>
+              <span className="text-foreground">{money(planEstimatedTotal)}</span>
+            </span>
+          </>
+        )}
       </div>
     </section>
   )
@@ -562,53 +683,55 @@ function Plans({ summary, currency, reveal }: { summary: CostSummary; currency: 
       </div>
       {summary.plans.length ? (
         <>
-          {summary.plans.map((plan) => {
-            const multiple = plan.planUsd > 0 ? plan.valueUsd / plan.planUsd : 0
-            const paid = plan.savedUsd >= 0
-            // The bar runs to the larger of the two; the mark is the plan's price.
-            const end = Math.max(plan.valueUsd, plan.planUsd)
-            return (
-              <div
-                key={`${plan.provider}:${plan.accountId}`}
-                className="grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-t border-line py-3 first-of-type:border-t-0"
-              >
-                <ProviderIcon provider={plan.provider} size={15} />
-                <div className="min-w-0">
-                  <div className="truncate text-control">
-                    {providerName(plan.provider)} {planName(plan.plan)}
+          <div className="mt-3 flex flex-col gap-4">
+            {summary.plans.map((plan) => {
+              const multiple = plan.planUsd > 0 ? plan.valueUsd / plan.planUsd : 0
+              const paid = plan.savedUsd >= 0
+              // The bar runs to the larger of the two; the mark is the plan's price.
+              const end = Math.max(plan.valueUsd, plan.planUsd)
+              return (
+                <div
+                  key={`${plan.provider}:${plan.accountId}`}
+                  className="grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2"
+                >
+                  <ProviderIcon provider={plan.provider} size={15} />
+                  <div className="min-w-0">
+                    <div className="truncate text-control">
+                      {providerName(plan.provider)} {planName(plan.plan)}
+                    </div>
+                    <div className="truncate text-caption text-muted-foreground">
+                      {[
+                        named(plan),
+                        dayRange(plan.from, plan.to, formatLocale()),
+                        t('{0}/mo', { 0: money(plan.monthlyUsd) }),
+                        assumesStandardSeat(plan.provider, plan.plan) ? t('Standard seat assumed') : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </div>
                   </div>
-                  <div className="truncate text-caption text-muted-foreground">
-                    {[
-                      named(plan),
-                      dayRange(plan.from, plan.to, formatLocale()),
-                      t('{0}/mo', { 0: money(plan.monthlyUsd) }),
-                      assumesStandardSeat(plan.provider, plan.plan) ? t('Standard seat assumed') : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
+                  <div className="text-right tabular-nums">
+                    <div className="text-control" title={currency.local(plan.valueUsd) ?? undefined}>
+                      {money(plan.valueUsd)}
+                    </div>
+                    <div className={cn('text-caption', paid ? 'text-ok' : 'text-need')}>
+                      {paid
+                        ? t('Saved {0} · {1}×', { 0: money(plan.savedUsd), 1: multiple.toFixed(1) })
+                        : t('{0} short · {1}×', { 0: money(-plan.savedUsd), 1: multiple.toFixed(1) })}
+                    </div>
                   </div>
+                  <MarkedBar
+                    value={end > 0 ? (plan.valueUsd / end) * 100 : 0}
+                    mark={end > 0 ? (plan.planUsd / end) * 100 : 0}
+                    fillClassName={paid ? 'bg-ok' : 'bg-need'}
+                    className="col-start-2 col-end-4 bg-fill"
+                    markTitle={t('Plan price')}
+                  />
                 </div>
-                <div className="text-right tabular-nums">
-                  <div className="text-control" title={currency.local(plan.valueUsd) ?? undefined}>
-                    {money(plan.valueUsd)}
-                  </div>
-                  <div className={cn('text-caption', paid ? 'text-ok' : 'text-need')}>
-                    {paid
-                      ? t('Saved {0} · {1}×', { 0: money(plan.savedUsd), 1: multiple.toFixed(1) })
-                      : t('{0} short · {1}×', { 0: money(-plan.savedUsd), 1: multiple.toFixed(1) })}
-                  </div>
-                </div>
-                <MarkedBar
-                  value={end > 0 ? (plan.valueUsd / end) * 100 : 0}
-                  mark={end > 0 ? (plan.planUsd / end) * 100 : 0}
-                  fillClassName={paid ? 'bg-ok' : 'bg-need'}
-                  className="col-start-2 col-end-4 bg-fill"
-                  markTitle={t('Plan price')}
-                />
-              </div>
-            )
-          })}
-          <p className="mt-1 mb-0 text-caption text-muted-foreground">
+              )
+            })}
+          </div>
+          <p className="mt-3 mb-0 text-caption text-muted-foreground">
             {t('The mark on each line is the plan’s price; past it, the plan has paid for itself.')}
           </p>
         </>
@@ -620,25 +743,29 @@ function Plans({ summary, currency, reveal }: { summary: CostSummary; currency: 
         )
       )}
       {/* Work on a plan with no known price is in the value at API prices but in no saving, so it is named here. */}
-      {summary.unpricedPlans.map((plan) => (
-        <div
-          key={`${plan.provider}:${plan.accountId}`}
-          className="grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-3 border-t border-line py-3"
-        >
-          <ProviderIcon provider={plan.provider} size={15} />
-          <div className="min-w-0">
-            <div className="truncate text-control">
-              {providerName(plan.provider)} {plan.plan ? planName(plan.plan) : t('Subscription')}
+      {summary.unpricedPlans.length > 0 && (
+        <div className="mt-4 flex flex-col gap-3">
+          {summary.unpricedPlans.map((plan) => (
+            <div
+              key={`${plan.provider}:${plan.accountId}`}
+              className="grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-3"
+            >
+              <ProviderIcon provider={plan.provider} size={15} />
+              <div className="min-w-0">
+                <div className="truncate text-control">
+                  {providerName(plan.provider)} {plan.plan ? planName(plan.plan) : t('Subscription')}
+                </div>
+                <div className="truncate text-caption text-muted-foreground">
+                  {[named(plan), t('No known plan price')].filter(Boolean).join(' · ')}
+                </div>
+              </div>
+              <div className="text-right text-control tabular-nums" title={currency.local(plan.valueUsd) ?? undefined}>
+                {money(plan.valueUsd)}
+              </div>
             </div>
-            <div className="truncate text-caption text-muted-foreground">
-              {[named(plan), t('No known plan price')].filter(Boolean).join(' · ')}
-            </div>
-          </div>
-          <div className="text-right text-control tabular-nums" title={currency.local(plan.valueUsd) ?? undefined}>
-            {money(plan.valueUsd)}
-          </div>
+          ))}
         </div>
-      ))}
+      )}
     </section>
   )
 }
@@ -677,17 +804,19 @@ function Tokens({ summary }: { summary: CostSummary }) {
             />
           ))}
       </div>
-      {parts.map((part) => (
-        <div
-          key={part.label}
-          className="grid grid-cols-[12px_minmax(0,1fr)_auto_44px] items-center gap-2 border-t border-line py-2 text-control first:border-t-0"
-        >
-          <i className={cn('size-2 rounded-[2px]', part.color)} />
-          <span>{part.label}</span>
-          <span className="tabular-nums">{compact(part.value)}</span>
-          <span className="text-right text-caption text-muted-foreground">{shareText(part.value, total)}</span>
-        </div>
-      ))}
+      <div className="flex flex-col gap-2">
+        {parts.map((part) => (
+          <div
+            key={part.label}
+            className="grid grid-cols-[12px_minmax(0,1fr)_auto_44px] items-center gap-2 py-0.5 text-control"
+          >
+            <i className={cn('size-2 rounded-[2px]', part.color)} />
+            <span>{part.label}</span>
+            <span className="tabular-nums">{compact(part.value)}</span>
+            <span className="text-right text-caption text-muted-foreground">{shareText(part.value, total)}</span>
+          </div>
+        ))}
+      </div>
       {cacheRead > 0 && (
         <p className="mt-2 mb-0 text-caption text-muted-foreground">
           {t('Cache reads cost about a tenth of fresh input: most of the tokens, little of the cost.')}
@@ -713,6 +842,7 @@ function ByModel({
   name: (provider: AgentProvider, model: string) => string
   currency: Currency
 }) {
+  const dark = useResolvedAppearance() === 'dark'
   const top = summary.models[0]?.estimatedUsd ?? 0
   const login = (entry: CostSummary['models'][number]) =>
     entry.logins
@@ -729,42 +859,42 @@ function ByModel({
       </div>
       <table className="w-full border-collapse text-control">
         <thead>
-          <tr className="border-b border-line text-left text-caption text-muted-foreground">
-            <th className="py-2 pr-3 font-normal">{t('Model')}</th>
-            <th className="py-2 pr-3 font-normal">{t('Login')}</th>
-            <th className="py-2 pr-3 text-right font-normal">{t('Turns')}</th>
-            <th className="py-2 pr-3 text-right font-normal">{t('Tokens')}</th>
-            <th className="py-2 pr-3 text-right font-normal">{t('Estimated')}</th>
-            <th className="py-2 pr-3 text-right font-normal">{t('Billed')}</th>
-            <th className="w-[110px] py-2" />
+          <tr className="text-left text-caption text-(--text-3)">
+            <th className="pt-1 pb-2.5 pr-3 font-normal">{t('Model')}</th>
+            <th className="pt-1 pb-2.5 pr-3 font-normal">{t('Login')}</th>
+            <th className="pt-1 pb-2.5 pr-3 text-right font-normal">{t('Turns')}</th>
+            <th className="pt-1 pb-2.5 pr-3 text-right font-normal">{t('Tokens')}</th>
+            <th className="pt-1 pb-2.5 pr-3 text-right font-normal">{t('Estimated')}</th>
+            <th className="pt-1 pb-2.5 pr-3 text-right font-normal">{t('Billed')}</th>
+            <th className="w-[110px] pt-1 pb-2.5" />
           </tr>
         </thead>
         <tbody>
           {summary.models.map((entry) => (
-            <tr key={`${entry.provider}:${entry.model}`} className="border-b border-line last:border-b-0">
-              <td className="py-2.5 pr-3">
+            <tr key={`${entry.provider}:${entry.model}`}>
+              <td className="py-2 pr-3">
                 <span className="flex min-w-0 items-center gap-2">
                   <ProviderIcon provider={entry.provider} size={13} />
                   <span className="truncate">{name(entry.provider, entry.model)}</span>
                 </span>
               </td>
-              <td className="py-2.5 pr-3 text-muted-foreground">{login(entry)}</td>
-              <td className="py-2.5 pr-3 text-right tabular-nums">{entry.turns}</td>
-              <td className="py-2.5 pr-3 text-right tabular-nums">{compact(entry.tokens)}</td>
-              <td
-                className="py-2.5 pr-3 text-right tabular-nums"
-                title={currency.local(entry.estimatedUsd) ?? undefined}
-              >
+              <td className="py-2 pr-3 text-muted-foreground">{login(entry)}</td>
+              <td className="py-2 pr-3 text-right tabular-nums">{entry.turns}</td>
+              <td className="py-2 pr-3 text-right tabular-nums">{compact(entry.tokens)}</td>
+              <td className="py-2 pr-3 text-right tabular-nums" title={currency.local(entry.estimatedUsd) ?? undefined}>
                 {entry.unpriced === entry.turns ? '—' : money(entry.estimatedUsd)}
               </td>
-              <td className="py-2.5 pr-3 text-right tabular-nums text-muted-foreground">
+              <td className="py-2 pr-3 text-right tabular-nums text-muted-foreground">
                 {entry.billedUsd > 0 ? money(entry.billedUsd) : '—'}
               </td>
-              <td className="py-2.5">
+              <td className="py-2">
                 <span className="block h-1 w-full overflow-hidden rounded-full bg-fill">
                   <span
-                    className="block h-full rounded-full bg-brand transition-[width] duration-300 ease-out"
-                    style={{ width: `${share(entry.estimatedUsd, top)}%` }}
+                    className="block h-full rounded-full transition-[width] duration-300 ease-out"
+                    style={{
+                      width: `${share(entry.estimatedUsd, top)}%`,
+                      backgroundColor: providerChartColor(entry.provider, dark),
+                    }}
                   />
                 </span>
               </td>
@@ -801,30 +931,27 @@ function ByWork({ summary, currency }: { summary: CostSummary; currency: Currenc
       </div>
       <table className="w-full border-collapse text-control">
         <thead>
-          <tr className="border-b border-line text-left text-caption text-muted-foreground">
-            <th className="py-2 pr-3 font-normal">{t('Work')}</th>
-            <th className="py-2 pr-3 text-right font-normal">{t('Turns')}</th>
-            <th className="py-2 pr-3 text-right font-normal">{t('Tokens')}</th>
-            <th className="py-2 pr-3 text-right font-normal">{t('Estimated')}</th>
-            <th className="w-[110px] py-2" />
+          <tr className="text-left text-caption text-(--text-3)">
+            <th className="pt-1 pb-2.5 pr-3 font-normal">{t('Work')}</th>
+            <th className="pt-1 pb-2.5 pr-3 text-right font-normal">{t('Turns')}</th>
+            <th className="pt-1 pb-2.5 pr-3 text-right font-normal">{t('Tokens')}</th>
+            <th className="pt-1 pb-2.5 pr-3 text-right font-normal">{t('Estimated')}</th>
+            <th className="w-[110px] pt-1 pb-2.5" />
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr
-              key={row.key}
-              className={cn('border-b border-line last:border-b-0', row.nested && 'text-muted-foreground')}
-            >
-              <td className={cn('py-2.5 pr-3', row.nested && 'pl-5')}>{row.label}</td>
-              <td className="py-2.5 pr-3 text-right tabular-nums">{row.work.turns}</td>
-              <td className="py-2.5 pr-3 text-right tabular-nums">{compact(row.work.tokens)}</td>
+            <tr key={row.key} className={cn(row.nested && 'text-muted-foreground')}>
+              <td className={cn('py-2 pr-3', row.nested && 'pl-5')}>{row.label}</td>
+              <td className="py-2 pr-3 text-right tabular-nums">{row.work.turns}</td>
+              <td className="py-2 pr-3 text-right tabular-nums">{compact(row.work.tokens)}</td>
               <td
-                className="py-2.5 pr-3 text-right tabular-nums"
+                className="py-2 pr-3 text-right tabular-nums"
                 title={currency.local(row.work.estimatedUsd) ?? undefined}
               >
                 {money(row.work.estimatedUsd)}
               </td>
-              <td className="py-2.5">
+              <td className="py-2">
                 {!row.nested && (
                   <span className="block h-1 w-full overflow-hidden rounded-full bg-fill">
                     <span

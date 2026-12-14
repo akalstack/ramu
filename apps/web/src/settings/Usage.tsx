@@ -430,16 +430,13 @@ function ProviderLogins({
           </span>
         )}
       </header>
-      <div className="flex flex-col overflow-hidden rounded-(--radius-l) bg-fill">
-        {rows.map((row, index) => {
+      <div className="flex flex-col gap-2">
+        {rows.map((row) => {
           const readings = [...row.readings].sort((a, b) => windowOrder(a) - windowOrder(b))
           return (
             <div
               key={`${row.email ?? ''}:${row.places.map((place) => `${place.hostId}/${place.accountId}`).join(',')}`}
-              className={cn(
-                'grid items-start gap-x-6 gap-y-2.5 px-4 py-3 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]',
-                index > 0 && 'border-t border-line',
-              )}
+              className="grid items-start gap-x-6 gap-y-2.5 rounded-(--radius-m) bg-fill px-4 py-3.5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]"
             >
               <div className="flex min-w-0 flex-col gap-1">
                 <span className="truncate text-control" title={row.name}>
