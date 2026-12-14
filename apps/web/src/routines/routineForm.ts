@@ -9,7 +9,8 @@ import {
   type RoutineInput,
   type RoutineRule,
   type RoutineRun,
-  type RoutineStep,
+  type RoutineDelivery,
+  RoutineStep,
 } from '@ramu/shared/types'
 import { stepText } from '@ramu/shared/routineSteps'
 import { SOURCE_DEFAULTS, WEBHOOK_PRESETS, type WebhookPreset, type WebhookTrigger } from '@ramu/shared/webhooks'
@@ -139,10 +140,13 @@ export function saveProblem(form: {
   prompt: string
   message?: string
   steps?: RoutineStep[]
+  deliver?: RoutineDelivery
   /** Started by requests, new items or a connector's events rather than a clock, so there is no time to check. */
   untimed?: boolean
 }): SaveProblem | null {
   const prompt = !!form.prompt.trim()
+  if (form.deliver && (prompt || !form.message?.trim()))
+    return { field: 'prompt', message: 'A group gets a message only: write the message and leave the task empty.' }
   if (!prompt && !(form.message?.trim() && !form.steps?.length))
     return { field: 'prompt', message: 'Write what the agent should do, or add a message under More options.' }
   if (!(form.steps ?? []).every((step) => stepText(step).trim()))

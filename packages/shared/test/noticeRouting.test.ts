@@ -63,8 +63,8 @@ it('sends a reminder on time when the person set its time inside quiet hours', (
 })
 
 it('merges notices into one line, most urgent first', () => {
-  expect(mergedNoticeText(['done', 'done', 'done'])).toBe('3 threads finished')
-  expect(mergedNoticeText(['done', 'input', 'input', 'check'])).toBe(
+  expect(mergedNoticeText([{ kind: 'done' }, { kind: 'done' }, { kind: 'done' }])).toBe('3 threads finished')
+  expect(mergedNoticeText([{ kind: 'done' }, { kind: 'input' }, { kind: 'input' }, { kind: 'check' }])).toBe(
     '2 threads need you, 1 thread finished, 1 pull request has failing checks',
   )
 })

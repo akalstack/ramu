@@ -374,7 +374,7 @@ export class MobilePush {
         }
       return {
         title: 'Ramu',
-        body: mergedNoticeText(wanted.map((notice) => notice.kind)),
+        body: mergedNoticeText(wanted),
         data: {
           kind: CATEGORY[only.kind],
           target: 'needs-you' satisfies PushTarget,

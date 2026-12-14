@@ -857,7 +857,8 @@ const noticeRouter = new NoticeRouter({
   remembered: () => workspace.getAppState<string[]>('notice-events', []),
   remember: (ids) => workspace.setAppState('notice-events', ids),
 })
-mobilePush.route = (notice) => noticeRouter.notify(notice)
+mobilePush.route = (notice) =>
+  noticeRouter.notify({ ...notice, chat: !!notice.taskId && isConversationThread(db, notice.taskId) })
 mobilePush.reported = (taskId) => reportsToChat(taskId)
 mobilePush.dealtWith = (matches) => {
   noticeRouter.settle(matches)
@@ -3330,6 +3331,7 @@ const dispatcher = createDispatcher(
   },
 )
 // After the dispatcher exists: a message that arrives at once goes through it.
+routines.post = (target, text) => channels.post({ id: target.chatId, name: target.name }, text)
 channels.start()
 const startedAt = Date.now()
 let stopping = false
@@ -4149,7 +4151,7 @@ const mcpHttp = createServer(async (req, res) => {
         }
   const descriptions = {
     routine_create:
-      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. 'Tell me when X' or 'remind me if not by Y' is one wait: routine_create with once and by, with the narrowest trigger. Call routine_list first for the current time and timezone, with context false unless you need project or workspace ids. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends and public holidays), skipHolidays, exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start a run for each CI run that fails (GitHub Actions, GitLab, Bitbucket Pipelines or Azure Pipelines) on the project's default branches and the person's open pull requests, use {kind:'checks'}; targets [{repo:'owner/repo', branch}] (branch null for the default branch) keeps it to those branches, and myPullRequests false leaves pull requests out. A run the CI host never ran (no runner) does not count as a failure. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}; for new mail from a sender or with a subject, {kind:'connector', event:'mail-received', match}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
+      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. 'Tell me when X' or 'remind me if not by Y' is one wait: routine_create with once and by, with the narrowest trigger. Call routine_list first for the current time and timezone, with context false unless you need project, workspace or WhatsApp group ids. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. To post the message into a WhatsApp group instead of reminding the person, add deliver {kind:'whatsapp', chatId, name} from routine_list's whatsappGroups, with a message and no prompt. For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends and public holidays), skipHolidays, exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start a run for each CI run that fails (GitHub Actions, GitLab, Bitbucket Pipelines or Azure Pipelines) on the project's default branches and the person's open pull requests, use {kind:'checks'}; targets [{repo:'owner/repo', branch}] (branch null for the default branch) keeps it to those branches, and myPullRequests false leaves pull requests out. A run the CI host never ran (no runner) does not count as a failure. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}; for new mail from a sender or with a subject, {kind:'connector', event:'mail-received', match}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
     routine_update:
       'Change a routine by its ID. Pass input for a full replacement ("all from now"), skipNext to skip only its next time, moveNextTo (ISO) to move only its next time (routines with only a message), paused to pause or resume, done when the person marked a reminder done, or snoozeUntil (ISO) to send its message again later. When several routines match what the person said, list them numbered and let the person pick.',
   }
@@ -4169,6 +4171,26 @@ const mcpHttp = createServer(async (req, res) => {
       `Run on each run of this routine, without asking:\n${added.join('\n')}`,
     )
     if (!allowed) throw new Error('The person declined the check command. Save the routine without it.')
+  }
+  // Posting to a group is heard by other people, so a new group or wording needs the person's approval, except where
+  // this agent may already act without it. The group's name is the app's own, never the agent's.
+  const approvePost = async (value: RoutineInput, previous?: RoutineInput): Promise<RoutineInput> => {
+    const { deliver, message } = value
+    if (!deliver) return value
+    if (previous?.deliver?.chatId === deliver.chatId && previous.message === message)
+      return { ...value, deliver: previous.deliver }
+    const group = (await channels.groupChats()).find((entry) => entry.id === deliver.chatId)
+    if (!group) throw new Error('WhatsApp cannot post in that group now. routine_list names the groups it can post in.')
+    if (
+      agents.get(source.id).settings.access !== 'full' &&
+      !(await agents.requestPermission(
+        source.id,
+        'WhatsApp group message',
+        `Post to the group “${group.name}” at each of this routine’s times:\n${message ?? ''}`,
+      ))
+    )
+      throw new Error('The person declined posting to that group.')
+    return { ...value, deliver: { ...deliver, name: group.name } }
   }
   const checkReview = (reviewId: string) => {
     const review = reviews.get(reviewId)
@@ -4197,7 +4219,7 @@ const mcpHttp = createServer(async (req, res) => {
     { description: descriptions.routine_create + stepsHelp, inputSchema: createInput.shape },
     async ({ startPaused, ...value }) => {
       await approveChecks(value.steps)
-      let saved = routines.save(resolve(value))
+      let saved = routines.save(await approvePost(resolve(value)))
       // Something Ramu noticed and the person did not ask for waits for them to turn it on.
       if (startPaused) saved = routines.pause(saved.id, true)
       agents.routineSaved(source.id, saved)
@@ -4226,7 +4248,8 @@ const mcpHttp = createServer(async (req, res) => {
       }
       if (replacement) {
         await approveChecks(replacement.steps, routines.get(id).steps)
-        agents.routineSaved(source.id, routines.save(resolve(replacement), id))
+        const next = await approvePost(resolve(replacement), routines.get(id))
+        agents.routineSaved(source.id, routines.save(next, id))
       }
       if (moveNextTo) routines.moveNext(id, at(moveNextTo))
       else if (skipNext) routines.skipNext(id)
@@ -4262,7 +4285,7 @@ const mcpHttp = createServer(async (req, res) => {
     'routine_list',
     {
       description:
-        "List routines and reminders with their timing in words and next times, plus the current time, timezone, this thread's project and settings, and the projects and workspaces a routine can use.",
+        "List routines and reminders with their timing in words and next times, plus the current time, timezone, this thread's project and settings, and the projects, workspaces and WhatsApp groups a routine can use.",
       inputSchema: {
         query: z.string().trim().min(1).max(200).optional().describe('Words in the name, prompt or message.'),
         project: z.string().min(1).max(200).optional().describe('A project id or name.'),
@@ -4297,6 +4320,7 @@ const mcpHttp = createServer(async (req, res) => {
               currentSettings: source.settings,
               projects: workspace.listProjects(),
               workspaces: workspace.listWorkspaces(),
+              whatsappGroups: await channels.groupChats().catch(() => []),
               routines: listed,
             }
           : { ...time, routines: listed },
