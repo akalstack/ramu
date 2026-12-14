@@ -36,7 +36,7 @@ import {
   filterBrowse,
   type BrowseItem,
   type BrowseKind,
-} from './browseCatalog'
+} from '@ramu/shared/browseCatalog'
 import { PluginDetail } from './PluginDetail'
 import { PluginReviewDialog } from './PluginReviewDialog'
 import { TrustBadge } from './TrustBadge'

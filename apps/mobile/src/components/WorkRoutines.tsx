@@ -132,14 +132,13 @@ export function WorkRoutines() {
         ))}
         {entries.length ? (
           <View>
-            {entries.map(({ routine, computerId }, i) => (
+            {entries.map(({ routine, computerId }) => (
               <RoutineRow
                 key={`${computerId}:${routine.id}`}
                 computerId={computerId}
                 routine={routine}
                 host={merged ? shortHostName(store.computers.find((x) => x.id === computerId)?.name ?? '') : undefined}
                 lastRun={runsOf(auto.of(computerId).runs, routine.id)[0]}
-                divider={i > 0}
               />
             ))}
           </View>

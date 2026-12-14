@@ -450,14 +450,18 @@ export function Toggle({
 }) {
   const { c } = useTheme()
   return (
-    <Switch
-      accessibilityLabel={accessibilityLabel}
-      disabled={disabled}
-      value={value}
-      onValueChange={onValueChange}
-      trackColor={{ false: c.line2, true: c.primary }}
-      thumbColor={Platform.OS === 'android' ? (value ? c.primaryInk : c.text2) : undefined}
-    />
+    // iOS gives its switch `alignSelf: 'flex-start'`, which pins it to the top of any row. The wrapper takes the row's
+    // own alignment, so the switch sits where the row puts everything else.
+    <View>
+      <Switch
+        accessibilityLabel={accessibilityLabel}
+        disabled={disabled}
+        value={value}
+        onValueChange={onValueChange}
+        trackColor={{ false: c.line2, true: c.primary }}
+        thumbColor={Platform.OS === 'android' ? (value ? c.primaryInk : c.text2) : undefined}
+      />
+    </View>
   )
 }
 
@@ -880,8 +884,6 @@ export const iconRowDivider = (mark: number, padding: number = space.l, gap: num
   inset: padding + mark + gap,
   end: padding,
 })
-/** Rows with a 16pt leading icon. */
-export const ROW_DIVIDER = iconRowDivider(16)
 
 /** A hairline between rows, spanning their content: `inset` from the start and, unless `end` differs, from the end. */
 export function Divider({ inset = 0, end = inset }: { inset?: number; end?: number }) {
@@ -1440,7 +1442,8 @@ export function Segmented<K extends string>({
               }
             }}
             style={{
-              flex: 1,
+              // Four equal quarters cut words like "Connectors" short, so then each takes its word's width and a share.
+              ...(options.length > 3 ? { flexGrow: 1, flexShrink: 1 } : { flex: 1 }),
               minHeight: height,
               paddingVertical: 2,
               paddingHorizontal: space.s,

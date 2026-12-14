@@ -16,13 +16,16 @@ export function continueOptions(input: {
 }): FallbackStep[] {
   const { settings, order, catalogs, usage, now = Date.now() } = input
   const steps = new Map<string, FallbackStep>()
+  // A provider's first model with room: limits can cover one group of its models and leave the others free.
   const add = (step: FallbackStep | null) => {
-    if (step && step.provider !== settings.provider && !steps.has(step.provider)) steps.set(step.provider, step)
+    if (!step || step.provider === settings.provider || steps.has(step.provider)) return
+    if (!isOver(peakFor(usage, step.provider, step.model, now), null)) steps.set(step.provider, step)
   }
   for (const entry of order) add(resolveStep(entry, catalogs))
   for (const catalog of catalogs) {
-    const model = catalog.models.find((entry) => entry.isDefault) ?? catalog.models[0]
-    if (!catalog.error && model)
+    if (catalog.error) continue
+    const models = [...catalog.models].sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
+    for (const model of models.filter((entry) => !entry.isLegacy))
       add(
         resolveStep(
           {
@@ -35,7 +38,7 @@ export function continueOptions(input: {
         ),
       )
   }
-  return [...steps.values()].filter((step) => !isOver(peakFor(usage, step.provider, step.model, now), null))
+  return [...steps.values()]
 }
 
 /** The settings that move a thread onto `step`: the new model and effort, everything else (access, fallback, auto-resume) kept. */

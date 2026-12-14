@@ -13,7 +13,7 @@ import { invoke } from '../ipc'
 import { timeAgo } from '../Menu'
 import { AccountAvatar, useOwnAccount } from '../settings/AccountProfile'
 import { useVisibleUsage } from '../settings/Usage'
-import { providerPeaks } from '../usage/UsageSection'
+import { useProviderPeaks } from '../usage/UsageSection'
 import { activityText, hostRoute, StatusDot, statusText, useComputers } from '../workspace/computers'
 
 const openSettings = (section: string) =>
@@ -157,7 +157,7 @@ export function HostsFooter({
 
 /** The rail's gauge for Usage and limits, with a warning dot while any provider is close to or at its limit. */
 function UsageShortcut({ open, onClick }: { open: boolean; onClick: () => void }) {
-  const nearLimit = providerPeaks(useVisibleUsage()).some(({ peak }) => usageTone(peak) !== 'ok')
+  const nearLimit = useProviderPeaks(useVisibleUsage()).some(({ peak }) => usageTone(peak) !== 'ok')
   const label = t('Usage and limits')
   return (
     <Button

@@ -57,12 +57,11 @@ import { useChat, useLatestStore, useStoreFields, useStoreValue, type OutboxItem
 import { scrollBusy } from '../../../runtime/scrollBusy'
 import { useDelayedStatus } from '../../../runtime/useDelayedStatus'
 
-import { foldTurns, rowsShowRun } from '../../../runtime/turns'
-import { conversationRows, TOOL_CALLS_KEY } from '../../../runtime/toolCallRows'
+import { rowsShowRun } from '../../../runtime/turns'
+import { threadRows } from '../../../runtime/threadRows'
+import { TOOL_CALLS_KEY } from '../../../runtime/toolCallRows'
 import { TOOL_CALLS_HIDDEN, toolCallDisplayOf } from '@ramu/shared/chat/toolCallDisplay'
 import { allRamuMessagesShown, RAMU_MESSAGES_KEY, RAMU_MESSAGES_SHOWN } from '@ramu/shared/chat/ramuMessages'
-import { withChangeCards } from '../../../runtime/changeCards'
-import { withLearningLines } from '../../../runtime/learningLines'
 import { limitPlaceholderKey, limitTrayModel, limitWaitOf } from '../../../runtime/limitTray'
 import { fill, useT, useSay } from '../../../i18n'
 import { McpStatusSheet } from '../../../components/McpStatusSheet'
@@ -854,26 +853,19 @@ function ChatView({
   const rows = useMemo(() => {
     const next = shareRows(
       previousRows.current,
-      conversationRows(
-        withLearningLines(
-          withChangeCards(
-            foldTurns(
-              chat?.items ?? [],
-              chat?.status === 'running',
-              chat?.status === 'needs-input',
-              foldSay,
-              chat?.awaited,
-              nextSent,
-              chat?.executionState ?? (chat?.status === 'failed' ? 'failed' : undefined),
-            ),
-            reviews,
-            chat?.sessionId,
-            chat?.status === 'running',
-          ),
-          learningJobs ?? [],
-          chat?.sessionId,
-        ),
+      threadRows(
+        {
+          items: chat?.items ?? [],
+          status: chat?.status,
+          executionState: chat?.executionState,
+          awaited: chat?.awaited,
+          sessionId: chat?.sessionId,
+        },
+        nextSent,
+        reviews,
+        learningJobs ?? [],
         toolCalls,
+        foldSay,
       ),
     )
     previousRows.current = next

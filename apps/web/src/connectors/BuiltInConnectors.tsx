@@ -1,7 +1,13 @@
 import { LoadingLine } from '@/components/loading-line'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, RefreshCw, Server } from '@/icons'
-import { connectorWaitsForKey, type ConnectorListing, type InstalledConnector } from '@ramu/shared/builtInConnectors'
+import {
+  connectorIsOn,
+  connectorNeedsSetup,
+  connectorWaitsForKey,
+  type ConnectorListing,
+  type InstalledConnector,
+} from '@ramu/shared/builtInConnectors'
 import { Button } from '@/components/desktop-button'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
@@ -26,10 +32,6 @@ import { TrustBadge } from '../plugins/TrustBadge'
 
 const words = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean)
 const matches = (text: string, query: string) => words(query).every((word) => text.toLowerCase().includes(word))
-
-const needsSetup = (connector: InstalledConnector) =>
-  connector.credentials.some((slot) => slot.state !== 'saved') ||
-  connector.accounts.some((account) => !account.signedIn)
 
 /**
  * Customize → Connectors: the services built into Ramu (Jira, Linear, Google, Microsoft), signed
@@ -173,8 +175,8 @@ export function BuiltInConnectors({
   const shown = (installed ?? []).filter(
     (connector) => connector.id !== trial && matches(`${connector.label} ${connector.description}`, query),
   )
-  const setup = shown.filter(needsSetup)
-  const ready = shown.filter((connector) => !needsSetup(connector))
+  const setup = shown.filter(connectorNeedsSetup)
+  const ready = shown.filter((connector) => !connectorNeedsSetup(connector))
   const available = (listings ?? []).filter(
     (listing) =>
       (!listing.added || listing.name === trying) &&
@@ -364,6 +366,7 @@ function ConnectorDetail({
       </Dialog>
     )
   const waitingForKey = connectorWaitsForKey(connector)
+  const isOn = connectorIsOn(connector)
   return (
     <Dialog
       title={connector.label}
@@ -411,8 +414,8 @@ function ConnectorDetail({
           </span>
           <Switch
             aria-label={t('Use {name}', { name: connector.label })}
-            checked={connector.enabled}
-            disabled={busy !== null}
+            checked={isOn}
+            disabled={busy !== null || waitingForKey}
             onCheckedChange={onToggle}
           />
         </div>
@@ -453,8 +456,8 @@ function ConnectorDetail({
                   )}
                   <Switch
                     aria-label={t('Use {name}', { name: part.label })}
-                    checked={part.on}
-                    disabled={busy !== null || !connector.enabled}
+                    checked={isOn && part.on}
+                    disabled={busy !== null || !isOn}
                     onCheckedChange={(on) => onPart(part.server, on)}
                   />
                 </span>

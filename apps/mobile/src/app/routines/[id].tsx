@@ -21,7 +21,7 @@ import { ago, useT, useSay } from '../../i18n'
 import { ActionError, Header, HeaderButton, PageScrollView, Screen } from '../../components/Screen'
 import { Nothing } from '../../components/NeedsYouParts'
 import { useRoutineCommands } from '../../components/RoutineRow'
-import { Button, Divider, Row, SectionLabel, T, paletteTone, tap } from '../../components/ui'
+import { Button, Row, SectionLabel, T, paletteTone, tap } from '../../components/ui'
 import { WebhookDeliveries } from '../../components/WebhookDeliveries'
 import { useCheckStatusLine } from '../../components/CheckRuleFields'
 import { RoutineHosting, WebhookSetup } from '../../components/RoutineTriggerSetup'
@@ -174,9 +174,8 @@ function Detail({
           <SectionLabel>{t.recentRuns}</SectionLabel>
           {runs.length ? (
             <View>
-              {runs.map((run, i) => (
+              {runs.map((run) => (
                 <View key={run.id}>
-                  {i ? <Divider inset={space.l} /> : null}
                   <Row
                     disabled={!run.taskId}
                     onPress={() => {

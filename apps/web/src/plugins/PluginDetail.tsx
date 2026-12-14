@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { displayName, installedParts } from '@ramu/shared/browseCatalog'
 import { pluginAppliesIn, type InstalledPlugin, type PluginReview } from '@ramu/shared/plugins'
 import type { Project } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
@@ -7,7 +8,7 @@ import { Dialog } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
-import { displayName, ExtensionIcon } from '../connectors/parts'
+import { ExtensionIcon } from '../connectors/parts'
 import { TrustBadge } from './TrustBadge'
 
 /** One labelled switch line, the same shape for the plugin, each project and auto-update. */
@@ -94,13 +95,7 @@ export function PluginDetail({
         </p>
       </Dialog>
     )
-  const parts = [
-    ...plugin.parts.connectors.map((part) => ({ kind: t('Connector'), name: part.label })),
-    ...plugin.parts.skills.map((part) => ({ kind: t('Skill'), name: part.name })),
-    ...plugin.parts.mcp.map((part) => ({ kind: t('MCP server'), name: part.name })),
-    ...plugin.parts.routines.map((part) => ({ kind: t('Routine template'), name: part.name })),
-    ...(plugin.parts.cli ? [{ kind: t('Command-line tool'), name: plugin.parts.cli }] : []),
-  ]
+  const parts = installedParts(plugin)
   return (
     <Dialog
       title={displayName(plugin.name)}
@@ -200,7 +195,7 @@ export function PluginDetail({
             <ul className="m-0 flex list-none flex-col p-0">
               {parts.map((part) => (
                 <li key={`${part.kind}:${part.name}`} className="flex h-7 items-center gap-2 text-control">
-                  <span className="w-36 flex-none truncate text-muted-foreground">{part.kind}</span>
+                  <span className="w-36 flex-none truncate text-muted-foreground">{t(part.kind)}</span>
                   <span className="min-w-0 truncate text-foreground">{part.name}</span>
                 </li>
               ))}

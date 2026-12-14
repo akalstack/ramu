@@ -34,7 +34,7 @@ import { t as translate, useLanguage } from '../i18n'
 import { Button } from '@/components/desktop-button'
 import { reportedStop } from '@ramu/shared/chat/turnResult'
 import { TranscriptList } from './agent/components/TranscriptList'
-import { SENT_ROW, sentRowKey, turnRowKey, type TranscriptRow } from './agent/lib/transcriptRows'
+import { SENT_ROW, sentRowKey, turnRowKey, withStatusRow, type TranscriptRow } from './agent/lib/transcriptRows'
 import type { FileContext } from '@ramu/shared/types'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useHandler, useSameFields } from '../lib/steadyProps'
@@ -149,7 +149,7 @@ import { inQueueTray } from '@ramu/shared/chat/queueHandover'
 import { inConversation } from '@ramu/shared/chat/steerRows'
 import { usePendingSteers } from './agent/hooks/usePendingSteers'
 import { PendingSteer } from './agent/components/PendingSteer'
-import { COMPOSER_DOCK_CLASS } from './agent/styles'
+import { COMPOSER_DOCK_CLASS, WORKING_CLASS } from './agent/styles'
 import type { StartingThread } from '../workspace/startingThreads'
 import { isLiveToolGroup } from './agent/lib/toolThinking'
 import { useTranscriptArrival } from './agent/hooks/useTranscriptArrival'
@@ -1271,7 +1271,70 @@ export const AgentView = memo(function AgentView({
     namedTurns.add(unique)
     return unique
   })
-  const transcriptRows: TranscriptRow[] = [
+  // While the host is unreachable its last word may be old; the note above the message box says it is offline.
+  // Also show when awaited background commands or sub-agents hold the turn after the main agent went idle.
+  const turnStatus = (() => {
+    const waitingStatus =
+      !statusLabel && !stopped && session?.state !== 'failed' && session?.state !== 'needs-input' && !!waitingOn?.length
+    // One slot from Send to the end of the turn: it stays below a live tool group rather than giving way to it, and
+    // after the result it stays until the agent stops working, so it leaves in the same frame the finished turn folds.
+    // Either way it never leaves the end and comes back, which moved everything above it.
+    if (!(((statusLabel && (!afterResult || stayedBusy || working)) || waitingStatus) && !hostOffline)) return null
+    const lastTurn = turns.at(-1)
+    const lastTurnHasWork = !!lastTurn?.items.some(
+      (block) => block.kind === 'tools' || block.event.kind === 'thinking' || block.event.kind === 'earlier-work',
+    )
+    const lastTurnFinished = !!lastTurn && (lastTurn.ended || (!working && session?.state !== 'needs-input'))
+    const lastTurnOutcome = lastTurn
+      ? turnOutcome({
+          resultFailed: lastTurn.ended && !!lastTurn.failed,
+          resultInterrupted: lastTurn.ended && !!lastTurn.interrupted,
+          endedFailed: !lastTurn.ended && !!lastTurn.failed,
+          endedStopped: !lastTurn.ended && !!lastTurn.interrupted,
+          isLast: true,
+          threadStopped: stopped,
+          threadFailed: session?.state === 'failed',
+        })
+      : 'worked'
+    const topCounts =
+      toolCalls !== 'hidden' &&
+      !!lastTurn &&
+      ((!lastTurnFinished && working && session?.state !== 'needs-input') ||
+        (lastTurnFinished &&
+          lastTurnOutcome === 'worked' &&
+          session?.state !== 'needs-input' &&
+          (working || !!waitingOn?.length) &&
+          lastTurnHasWork))
+    const liveWorking = !turnHold && !compacting && !openingShown && (activityLabel === 'Working' || waitingStatus)
+    const statusCalls = waitingStatus || liveGroup ? [] : activeCalls
+    const statusWaiting = lastTurn?.ended || waitingStatus ? waitingOn : undefined
+    const statusThinking = thinking && !lastTurn?.ended && !waitingStatus
+    const liveLabel = liveWorking
+      ? workingHeadline(statusCalls, translate, {
+          goal: liveGoal?.status === 'active',
+          starting: session?.state === 'starting',
+          thinking: statusThinking,
+          waitingOn: statusWaiting,
+        })
+      : (statusLabel ?? '')
+    return () => (
+      <ChatStatus
+        label={liveLabel}
+        compacting={compacting}
+        // A running turn counts at its own top; this line then only says what the agent is doing. With tool
+        // calls hidden (or when no top summary counts) this line counts instead.
+        since={liveWorking && !topCounts ? liveTurnStart : null}
+        calls={statusCalls}
+        goal={liveGoal?.status === 'active'}
+        starting={session?.state === 'starting'}
+        thinking={statusThinking}
+        waitingOn={statusWaiting}
+        // The starting thread's view drew this line already; it stays rather than fading in again.
+        enter={!openingShown}
+      />
+    )
+  })()
+  const turnRows: TranscriptRow[] = [
     // The first message, until the host's copy is read: the agent's rows that arrive live before that read came after it.
     ...(openingShown
       ? [
@@ -1380,79 +1443,8 @@ export const AgentView = memo(function AgentView({
     ...(readyRepo && thread
       ? [{ key: 'pull-request-ready:', render: () => <PullRequestReady task={thread} repoId={readyRepo} /> }]
       : []),
-    // While the host is unreachable its last word may be old; the note above the message box says it is offline.
-    // Also show when awaited background commands or sub-agents hold the turn after the main agent went idle.
-    ...(() => {
-      const waitingStatus =
-        !statusLabel &&
-        !stopped &&
-        session?.state !== 'failed' &&
-        session?.state !== 'needs-input' &&
-        !!waitingOn?.length
-      // One slot from Send to the end of the turn: it stays below a live tool group rather than giving way to it, and
-      // after the result it stays until the agent stops working, so it leaves in the same frame the finished turn folds.
-      // Either way it never leaves the end and comes back, which moved everything above it.
-      if (!(((statusLabel && (!afterResult || stayedBusy || working)) || waitingStatus) && !hostOffline)) return []
-      const lastTurn = turns.at(-1)
-      const lastTurnHasWork = !!lastTurn?.items.some(
-        (block) => block.kind === 'tools' || block.event.kind === 'thinking' || block.event.kind === 'earlier-work',
-      )
-      const lastTurnFinished = !!lastTurn && (lastTurn.ended || (!working && session?.state !== 'needs-input'))
-      const lastTurnOutcome = lastTurn
-        ? turnOutcome({
-            resultFailed: lastTurn.ended && !!lastTurn.failed,
-            resultInterrupted: lastTurn.ended && !!lastTurn.interrupted,
-            endedFailed: !lastTurn.ended && !!lastTurn.failed,
-            endedStopped: !lastTurn.ended && !!lastTurn.interrupted,
-            isLast: true,
-            threadStopped: stopped,
-            threadFailed: session?.state === 'failed',
-          })
-        : 'worked'
-      const topCounts =
-        toolCalls !== 'hidden' &&
-        !!lastTurn &&
-        ((!lastTurnFinished && working && session?.state !== 'needs-input') ||
-          (lastTurnFinished &&
-            lastTurnOutcome === 'worked' &&
-            session?.state !== 'needs-input' &&
-            (working || !!waitingOn?.length) &&
-            lastTurnHasWork))
-      const liveWorking = !turnHold && !compacting && !openingShown && (activityLabel === 'Working' || waitingStatus)
-      const statusCalls = waitingStatus || liveGroup ? [] : activeCalls
-      const statusWaiting = lastTurn?.ended || waitingStatus ? waitingOn : undefined
-      const statusThinking = thinking && !lastTurn?.ended && !waitingStatus
-      const liveLabel = liveWorking
-        ? workingHeadline(statusCalls, translate, {
-            goal: liveGoal?.status === 'active',
-            starting: session?.state === 'starting',
-            thinking: statusThinking,
-            waitingOn: statusWaiting,
-          })
-        : (statusLabel ?? '')
-      return [
-        {
-          key: 'status:',
-          render: () => (
-            <ChatStatus
-              label={liveLabel}
-              compacting={compacting}
-              // A running turn counts at its own top; this line then only says what the agent is doing. With tool
-              // calls hidden (or when no top summary counts) this line counts instead.
-              since={liveWorking && !topCounts ? liveTurnStart : null}
-              calls={statusCalls}
-              goal={liveGoal?.status === 'active'}
-              starting={session?.state === 'starting'}
-              thinking={statusThinking}
-              waitingOn={statusWaiting}
-              // The starting thread's view drew this line already; it stays rather than fading in again.
-              enter={!openingShown}
-            />
-          ),
-        },
-      ]
-    })(),
   ]
+  const transcriptRows = withStatusRow(turnRows, turnStatus, () => <div className={WORKING_CLASS} aria-hidden />)
   // With nothing of the chat to draw, the pane shows the chat's shape while it loads, why it failed, or that its host is
   // away; never an empty column.
   const loadState = conversationLoad({

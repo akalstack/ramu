@@ -13,6 +13,8 @@ import {
   type McpConnectorInspection,
   type McpConnectorManagement,
   type McpConnectorToolChoice,
+  mcpServerIsOn,
+  mcpSwitchStep,
 } from '@ramu/shared/mcp'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { ProviderIcon } from '../models/ProviderIcon'
@@ -37,16 +39,8 @@ import { SafetyCheck } from './SafetyCheck'
 import { EVERY_USE, UseFor, useChatApps, type ChatAppChoice, type UseChoice } from './UseFor'
 import { placeOfScope, scopeForPlace } from '@ramu/shared/chatAppTools'
 import { brandOf } from '@ramu/shared/brands'
-import {
-  Advanced,
-  ToolSettingsHeader,
-  displayName,
-  ExtensionGrid,
-  ExtensionIcon,
-  ExtensionItem,
-  Quiet,
-  SectionTitle,
-} from './parts'
+import { displayName } from '@ramu/shared/browseCatalog'
+import { Advanced, ToolSettingsHeader, ExtensionGrid, ExtensionIcon, ExtensionItem, Quiet, SectionTitle } from './parts'
 import { ProviderFound } from './ProviderFound'
 import { cn } from 'cn'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
@@ -380,10 +374,14 @@ export function McpSection({
             }
             onApply={(choices) => void turnOn(open.connection, choices)}
             onEnabled={(enabled) => {
-              const { id: _id, hostId: _host, revision: _revision, ...definition } = open.connection
-              void act(open.connection.id, () =>
-                invoke('mcpConnectors.save', { ...definition, enabled }, open.connection.id),
-              )
+              const { id, hostId: _host, revision: _revision, ...definition } = open.connection
+              const step = mcpSwitchStep(open, enabled)
+              if (step === 'sign-in') return void signIn(open.connection)
+              void act(id, async () => {
+                if (step === 'save' || !open.connection.enabled)
+                  await invoke('mcpConnectors.save', { ...definition, enabled }, id)
+                if (step === 'turn-on') await invoke('mcpConnectors.turnOn', id, await loginsFor(open.connection))
+              })
             }}
             onUse={(use) => {
               const { id: _id, hostId: _host, revision: _revision, ...definition } = open.connection
@@ -764,7 +762,7 @@ function ServerDetail({
           </span>
           <Switch
             aria-label={t('Use {name}', { name: connection.name })}
-            checked={connection.enabled}
+            checked={mcpServerIsOn(entry)}
             disabled={!canAdminister || busy !== null}
             onCheckedChange={onEnabled}
           />
@@ -822,7 +820,7 @@ function ServerDetail({
         <>
           <ul className="m-0 flex max-h-[420px] list-none flex-col overflow-auto p-0" aria-label={t('Tools')}>
             {tools.map((tool) => (
-              <li key={tool.name} className="flex h-[30px] flex-none items-center gap-2 border-t border-line">
+              <li key={tool.name} className="flex h-[30px] flex-none items-center gap-2">
                 <span
                   className="min-w-0 flex-1 truncate font-mono text-caption text-foreground"
                   title={tool.description || undefined}

@@ -6,16 +6,18 @@ import { ChartColumn } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { ListRow, SectionList } from '../navigation/SectionLayout'
 import { ProviderIcon } from '../models/ProviderIcon'
-import { peakUsage, usageStatusText, useVisibleUsage, windowLabel } from '../settings/Usage'
+import { useModelLimits } from '../settings/modelLimits'
+import { usageStatusText, useVisibleUsage, windowLabel } from '../settings/Usage'
 import { CostPage, money, useCostView } from './CostPage'
 
 /** The providers in the order every usage view uses, the subscription providers first. */
 const ORDER: AgentProvider[] = ['claude-code', 'codex', 'opencode', 'cursor', 'antigravity']
 
-/** Each provider's fullest window, in provider order. */
-export function providerPeaks(all: UsageReading[]) {
+/** The limit each provider stands at, in provider order. */
+export function useProviderPeaks(all: UsageReading[]) {
+  const limits = useModelLimits()
   return ORDER.flatMap((provider) => {
-    const peak = peakUsage(all, provider)
+    const peak = limits.provider(all, provider)
     return peak ? [{ provider, peak }] : []
   })
 }
@@ -34,7 +36,7 @@ export function UsageSection({ onClose }: { onClose?: () => void } = {}) {
   useLanguage()
   const usage = useCostView()
   const { limits, accounts, filter, change, view } = usage
-  const peaks = providerPeaks(useVisibleUsage())
+  const peaks = useProviderPeaks(useVisibleUsage())
   const providers = [
     ...new Set([
       ...limits.sections.map((section) => section.provider),

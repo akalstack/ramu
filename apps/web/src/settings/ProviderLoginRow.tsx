@@ -26,7 +26,8 @@ import type { McpConnectorAccountReadiness } from '@ramu/shared/mcp'
 import { t } from '../i18n'
 import { ramu } from '../ipc'
 import { SettingsField } from './SettingsScope'
-import { peakUsage, usageTone, type useAccountUsage } from './Usage'
+import { useModelLimits } from './modelLimits'
+import { limitLines, usageTone, type useAccountUsage } from './Usage'
 import { timeAgo } from '../Menu'
 import { readinessLine, readinessTone } from './mcpReadinessView'
 import { AccountIdentityPicker } from './AccountIdentity'
@@ -85,12 +86,9 @@ export function ProviderLoginRow({
   })
   const [renaming, setRenaming] = useState(false),
     [removing, setRemoving] = useState(false)
-  const peak = state?.signedIn
-    ? peakUsage(
-        accountUsage.filter((reading) => (reading.accountId ?? 'default') === row.id),
-        provider,
-      )
-    : undefined
+  const own = accountUsage.filter((r) => r.provider === provider && (r.accountId ?? 'default') === row.id)
+  const limits = useModelLimits()
+  const peak = state?.signedIn ? limits.provider(own, provider) : undefined
   const off = row.enabled === false
   // The sign-in detail may be the login's email, masked with the names while they are hidden.
   const namesShown = useAccountNamesShown('accounts')
@@ -212,7 +210,7 @@ export function ProviderLoginRow({
         {peak && (
           <span
             className={`min-w-9 flex-none whitespace-nowrap text-right tabular-nums text-caption ${usageTone(peak) === 'bad' ? 'text-bad' : usageTone(peak) === 'warn' ? 'text-need' : 'text-muted-foreground'}`}
-            title={t('Highest usage window for {0}', { '0': row.name })}
+            title={limitLines(own)}
           >
             {peak.status === 'limited' ? t('Limited') : `${peak.usedPercent}%`}
           </span>

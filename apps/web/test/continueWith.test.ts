@@ -82,3 +82,8 @@ it('moves a thread onto the step and keeps everything else, including its own au
     autoResume: false,
   })
 })
+
+it('offers a provider on a model with room when only its default model’s group is at its limit', () => {
+  const group = limited('claude-code', { scope: 'Sonnet', window: 'weekly' })
+  expect(options('codex', [group])).toEqual(['claude-code:opus', 'opencode:oc'])
+})

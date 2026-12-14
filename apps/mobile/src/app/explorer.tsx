@@ -61,7 +61,7 @@ import {
 import { control, font, space, useTheme } from '../theme'
 import { ActionError, Header, HeaderButton, PageLegendList, Screen } from '../components/Screen'
 import type { LegendListRef } from '@legendapp/list/react-native'
-import { Button, Divider, IconButton, Row, Segmented, Sheet, T, TextField, ROW_DIVIDER } from '../components/ui'
+import { Button, IconButton, Row, Segmented, Sheet, T, TextField } from '../components/ui'
 import { worktreeRemoval } from '../runtime/worktreeRemoval'
 import { showError } from '../runtime/toast'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
@@ -946,8 +946,7 @@ export default function Explorer() {
                 </View>
               ) : undefined
             }
-            renderItem={({ item: row, index }) => {
-              const divider = index ? <Divider {...ROW_DIVIDER} /> : null
+            renderItem={({ item: row }) => {
               if (row.kind === 'parent')
                 return (
                   <Row
@@ -968,7 +967,6 @@ export default function Explorer() {
                 const changed = (marks[binding.repoId]?.files.size ?? 0) > 0
                 return (
                   <View>
-                    {divider}
                     <Row
                       onPress={() => void openFolder({ repoId: binding.repoId, path: '' })}
                       accessibilityLabel={changed ? `${binding.repoName}, ${say('Modified')}` : binding.repoName}
@@ -1009,7 +1007,6 @@ export default function Explorer() {
                 : ''
               return (
                 <View>
-                  {divider}
                   <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                     <Row
                       accessibilityLabel={[
