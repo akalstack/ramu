@@ -11474,4 +11474,40 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Pesan lama di obrolanmu dan percakapan aplikasi obrolan dihapus. 50 pesan terbaru, apa pun yang menunggumu, dan yang belum diringkas atau dipelajari Ramu selalu disimpan.',
   'Archives project notes that were never used; you can restore them. Notes you wrote and essential memories are kept.':
     'Mengarsipkan catatan proyek yang tidak pernah dipakai; kamu bisa memulihkannya. Catatan yang kamu tulis dan memori penting tetap disimpan.',
+  'Clean up now':
+    'Bersihkan sekarang',
+  'Lists what Ramu can remove on this computer and how much space that frees, then removes what you check after you confirm.':
+    'Menampilkan apa yang bisa dihapus Ramu di komputer ini dan berapa ruang yang dibebaskan, lalu menghapus yang kamu centang setelah kamu konfirmasi.',
+  'Remove finished worktrees after':
+    'Hapus worktree selesai setelah',
+  'Removes the worktree folder of a done, archived or merged thread once nobody wrote in it this long, only when everything is committed and pushed or merged. The branch stays, and pinned, running and Kept threads are left alone.':
+    'Menghapus folder worktree dari thread yang selesai, diarsipkan, atau sudah digabung setelah tidak ada yang menulis di sana selama ini, hanya jika semuanya sudah di-commit dan di-push atau digabung. Branch tetap ada, dan thread yang disematkan, sedang berjalan, atau disimpan tidak disentuh.',
+  'Clear build caches after':
+    'Hapus cache build setelah',
+  'Deletes node_modules, dist and other build folders Git ignores in finished threads; the next install or build makes them again. When the disk is low it happens within an hour, and idle open threads lose theirs too. Never stops both.':
+    'Menghapus node_modules, dist, dan folder build lain yang diabaikan Git di thread yang sudah selesai; install atau build berikutnya membuatnya lagi. Saat disk hampir penuh, ini terjadi dalam satu jam, dan thread terbuka yang menganggur juga kehilangan cache-nya. Tidak pernah menghentikan keduanya.',
+  'Delete merged branches':
+    'Hapus branch yang sudah digabung',
+  'Deletes Ramu’s own local branches once the default branch holds their commits. Checked-out branches, your other branches, branches of pinned and Kept threads and remote branches stay.':
+    'Menghapus branch lokal milik Ramu setelah branch default memuat commit-nya. Branch yang sedang di-checkout, branch kamu yang lain, branch dari thread yang disematkan atau disimpan, dan branch remote tetap ada.',
+  'Delete old screenshots and recordings after':
+    'Hapus tangkapan layar dan rekaman lama setelah',
+  'Deletes pictures and videos in done and archived threads once they are this old; their messages then show them as unavailable. Open, pinned, running and Kept threads keep theirs. This cannot be undone.':
+    'Menghapus gambar dan video di thread selesai dan arsip setelah umurnya selama ini; pesannya lalu menampilkannya sebagai tidak tersedia. Thread yang terbuka, disematkan, sedang berjalan, atau disimpan tetap menyimpannya. Ini tidak bisa dibatalkan.',
+  'Delete old app files after':
+    'Hapus file aplikasi lama setelah',
+  'Deletes old app updates, earlier background runtimes and rotated logs once they are this old. The running version and the current log stay.':
+    'Menghapus pembaruan aplikasi lama, runtime latar belakang sebelumnya, dan log yang sudah dirotasi setelah umurnya selama ini. Versi yang sedang berjalan dan log saat ini tetap ada.',
+  'Empty Ramu’s trash after':
+    'Kosongkan sampah Ramu setelah',
+  'Files agents moved to Ramu’s trash are removed for good after this long, so Undo can no longer bring them back. Never keeps them until you empty the trash.':
+    'File yang dipindahkan agen ke sampah Ramu dihapus permanen setelah selama ini, sehingga Urungkan tidak bisa lagi mengembalikannya. Tidak pernah menyimpannya sampai kamu mengosongkan sampah.',
+  '1 hour':
+    '1 jam',
+  'Old recordings':
+    'Rekaman lama',
+  'Old screenshots and pictures':
+    'Tangkapan layar dan gambar lama',
+  'Review…':
+    'Tinjau…',
 }

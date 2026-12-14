@@ -2,6 +2,7 @@ import { access, statfs } from 'node:fs/promises'
 import { z } from 'zod'
 import { removalCommands, removalReview } from '@ramu/shared/chat/taskRemoval'
 import { ThreadCleanup } from '../../background/threadCleanup'
+import { deleteMergedBranches } from '../../background/mergedBranches'
 import * as gitCli from '../../workspace/git'
 import { conversationThreadKey } from '../../workspace/channelThreads'
 import { threadOps } from '../threadOps'
@@ -82,12 +83,33 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
     setState: (key, value) => workspace.setAppState(key, value),
     changed: () => host.send('workspace:changed', {}),
   })
+  /** When the person turned it on, Ramu's merged thread branches go from every project's repositories. */
+  const deleteBranches = async () => {
+    const { deleteMergedBranches: enabled, worktreeBranchPrefix } = loadPreferences()
+    if (!enabled) return
+    const kept = new Set(workspace.getAppState<{ kept?: string[] }>('thread-cleanup', {}).kept)
+    const keep = new Set(
+      workspace
+        .listTasks()
+        .filter((task) => task.pinnedAt !== null || kept.has(task.id))
+        .flatMap((task) => workspace.listBindings(task.id).flatMap((binding) => binding.taskBranch ?? [])),
+    )
+    for (const project of workspace.listProjects())
+      for (const repo of workspace.listRepositories(project.id))
+        await deleteMergedBranches(repo.root, worktreeBranchPrefix, keep).then(
+          (names) => {
+            if (names.length) console.warn(`Cleanup: deleted merged branches ${names.join(', ')} in ${repo.root}.`)
+          },
+          (error: unknown) => console.error(`Deleting merged branches in ${repo.root}:`, error),
+        )
+  }
   const sweep = () =>
     void activity
       .run('Cleaning up threads', undefined, async () => {
         await cleanup.run()
         const { toolDetailsDays, chatHistoryDays } = loadPreferences()
         await ctx.historyTrim?.run({ toolDetailsDays, chatHistoryDays })
+        await deleteBranches()
       })
       .catch((error: unknown) => console.error('Cleaning up threads:', error))
   setTimeout(sweep, 30_000).unref()

@@ -6,6 +6,7 @@ import { SETTINGS_FORM_CLASS } from './constants'
 import { ToggleRow, type DraftProps } from './ToggleRow'
 import { Button } from '@/components/desktop-button'
 import { showArchivedThreads } from '../work/showArchivedThreads'
+import { CleanUpNow } from './CleanUpNow'
 
 /**
  * Settings → Threads: sending messages, how threads start other threads, and what happens while agents work. Autonomy
@@ -56,7 +57,7 @@ export function ThreadsSettings({ draft, onChange, busy }: DraftProps) {
         title="Include open tabs as context"
         description="Send the active file or selection with each message, plus the paths of other open tabs. Unsaved edits are included."
       />
-      <CleanupSettings draft={draft} onChange={onChange} />
+      <CleanupSettings {...toggleProps} />
       <SettingsGroupTitle>{t('While agents work')}</SettingsGroupTitle>
       <ToggleRow
         {...toggleProps}
@@ -128,7 +129,7 @@ const dayOptions = (values: readonly number[], never = t('Never')) =>
   }))
 
 /** Everything Ramu removes or archives by itself after a while, in one place. */
-function CleanupSettings({ draft, onChange }: Pick<DraftProps, 'draft' | 'onChange'>) {
+function CleanupSettings({ draft, onChange, busy }: DraftProps) {
   const row = (
     setting: string,
     title: string,
@@ -147,6 +148,15 @@ function CleanupSettings({ draft, onChange }: Pick<DraftProps, 'draft' | 'onChan
   return (
     <>
       <SettingsGroupTitle>{t('Cleanup')}</SettingsGroupTitle>
+      <SettingsRow>
+        <SettingsLabel
+          title={t('Clean up now')}
+          help={t(
+            'Lists what Ramu can remove on this computer and how much space that frees, then removes what you check after you confirm.',
+          )}
+        />
+        <CleanUpNow />
+      </SettingsRow>
       {row(
         'doneArchiveDays',
         t('Archive done threads after'),
@@ -178,6 +188,46 @@ function CleanupSettings({ draft, onChange }: Pick<DraftProps, 'draft' | 'onChan
         (days) => onChange({ ...draft, toolDetailsDays: days }),
       )}
       {row(
+        'worktreeCleanupDays',
+        t('Remove finished worktrees after'),
+        t(
+          'Removes the worktree folder of a done, archived or merged thread once nobody wrote in it this long, only when everything is committed and pushed or merged. The branch stays, and pinned, running and Kept threads are left alone.',
+        ),
+        draft.worktreeCleanupDays,
+        [
+          { value: '1', label: t('1 day') },
+          { value: '3', label: t('3 days') },
+          { value: '7', label: t('7 days') },
+          { value: '30', label: t('30 days') },
+          { value: '0', label: t('Never') },
+        ],
+        (value) => onChange({ ...draft, worktreeCleanupDays: value }),
+      )}
+      {row(
+        'cacheCleanupHours',
+        t('Clear build caches after'),
+        t(
+          'Deletes node_modules, dist and other build folders Git ignores in finished threads; the next install or build makes them again. When the disk is low it happens within an hour, and idle open threads lose theirs too. Never stops both.',
+        ),
+        draft.cacheCleanupHours,
+        [
+          { value: '1', label: t('1 hour') },
+          { value: '24', label: t('1 day') },
+          { value: '168', label: t('7 days') },
+          { value: '720', label: t('30 days') },
+          { value: '0', label: t('Never') },
+        ],
+        (value) => onChange({ ...draft, cacheCleanupHours: value }),
+      )}
+      <ToggleRow
+        draft={draft}
+        onChange={onChange}
+        busy={busy}
+        setting="deleteMergedBranches"
+        title="Delete merged branches"
+        description="Deletes Ramu’s own local branches once the default branch holds their commits. Checked-out branches, your other branches, branches of pinned and Kept threads and remote branches stay."
+      />
+      {row(
         'chatHistoryDays',
         t('Keep chat history for'),
         t(
@@ -186,6 +236,51 @@ function CleanupSettings({ draft, onChange }: Pick<DraftProps, 'draft' | 'onChan
         draft.chatHistoryDays,
         dayOptions([30, 7, 90, 0], t('Forever')),
         (days) => onChange({ ...draft, chatHistoryDays: days }),
+      )}
+      {row(
+        'mediaCleanupDays',
+        t('Delete old screenshots and recordings after'),
+        t(
+          'Deletes pictures and videos in done and archived threads once they are this old; their messages then show them as unavailable. Open, pinned, running and Kept threads keep theirs. This cannot be undone.',
+        ),
+        draft.mediaCleanupDays,
+        [
+          { value: '30', label: t('30 days') },
+          { value: '90', label: t('90 days') },
+          { value: '365', label: t('1 year') },
+          { value: '0', label: t('Never') },
+        ],
+        (value) => onChange({ ...draft, mediaCleanupDays: value }),
+      )}
+      {row(
+        'appFilesCleanupDays',
+        t('Delete old app files after'),
+        t(
+          'Deletes old app updates, earlier background runtimes and rotated logs once they are this old. The running version and the current log stay.',
+        ),
+        draft.appFilesCleanupDays,
+        [
+          { value: '7', label: t('7 days') },
+          { value: '30', label: t('30 days') },
+          { value: '90', label: t('90 days') },
+          { value: '0', label: t('Never') },
+        ],
+        (value) => onChange({ ...draft, appFilesCleanupDays: value }),
+      )}
+      {row(
+        'trashDays',
+        t('Empty Ramu’s trash after'),
+        t(
+          'Files agents moved to Ramu’s trash are removed for good after this long, so Undo can no longer bring them back. Never keeps them until you empty the trash.',
+        ),
+        draft.trashDays,
+        [
+          { value: '7', label: t('7 days') },
+          { value: '30', label: t('30 days') },
+          { value: '90', label: t('90 days') },
+          { value: '0', label: t('Never') },
+        ],
+        (value) => onChange({ ...draft, trashDays: value }),
       )}
       {draft.memory.enabled &&
         row(

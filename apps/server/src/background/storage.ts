@@ -13,6 +13,7 @@ import {
   selectedBytes,
   STORAGE_CATEGORY_LABEL,
   type LowDisk,
+  type ReclaimLimits,
   type StorageCategory,
   type StorageDisk,
   type StorageFreeResult,
@@ -43,6 +44,8 @@ export interface StorageThread {
   /** When someone last wrote in it, so reclaim waits for a thread that just finished. */
   lastActiveAt: number
   pinned: boolean
+  /** The person chose Keep for it. */
+  kept: boolean
   worktrees: { cwd: string }[]
 }
 
@@ -59,6 +62,9 @@ export interface StorageHost {
   /** Removes the thread's worktrees and keeps the thread; `force` removes them with changes, already kept in Git. */
   releaseWorktrees(taskId: string, force: boolean): Promise<boolean>
   emptyTrash(): Promise<void>
+  limits(): ReclaimLimits
+  /** Attachments a thread that is not finished, or is pinned, kept or working, still shows. */
+  attachmentsInUse(): Promise<Set<string>>
   /** Told after each measurement, so Needs you and the line for room follow the disk. */
   changed?(): void
 }
@@ -353,6 +359,7 @@ export class StorageService {
         projectName: thread.projectName,
         thread: state,
         ...(thread.busy ? { busy: true } : {}),
+        ...(thread.pinned || thread.kept ? { held: true } : {}),
       }
       items.push({
         ...base,
@@ -426,10 +433,21 @@ export class StorageService {
       const bytes = (await lstat(path).catch(() => null))?.size ?? 0
       add('logs', bytes)
       if (ROTATED_LOG.test(name))
-        items.push({ id: `log:${name}`, category: 'logs', label: name, path, bytes, removable: true, undo: 'none' })
+        items.push({
+          id: `log:${name}`,
+          category: 'logs',
+          label: name,
+          path,
+          bytes,
+          modifiedAt: (await lstat(path).catch(() => null))?.mtimeMs,
+          removable: true,
+          undo: 'none',
+        })
     }
 
-    // Recordings and screenshots are attachments of a message; they stay with it, so they are only counted.
+    // Recordings and screenshots are attachments of a message and stay with it, unless the person chose an age after
+    // which those of finished threads go.
+    const old = await this.oldMedia()
     const attachmentRoot = join(data, 'attachments')
     const media: Record<'recordings' | 'screenshots' | 'attachments', number> = {
       recordings: 0,
@@ -444,9 +462,23 @@ export class StorageService {
         media[VIDEO.has(ext) ? 'recordings' : PICTURE.has(ext) ? 'screenshots' : 'attachments'] += bytes
       }
     }
-    for (const [category, bytes] of Object.entries(media) as [keyof typeof media, number][]) {
+    for (const [category, total] of Object.entries(media) as [keyof typeof media, number][]) {
+      if (!total) continue
+      add(category, total)
+      const aged = category === 'attachments' ? [] : old.filter((entry) => entry.category === category)
+      const agedBytes = aged.reduce((sum, entry) => sum + entry.bytes, 0)
+      if (agedBytes)
+        items.push({
+          id: `old:${category}`,
+          category,
+          label: category === 'recordings' ? 'Old recordings' : 'Old screenshots and pictures',
+          path: attachmentRoot,
+          bytes: agedBytes,
+          removable: true,
+          undo: 'none',
+        })
+      const bytes = total - agedBytes
       if (!bytes) continue
-      add(category, bytes)
       items.push({
         id: `kept:${category}`,
         category,
@@ -476,8 +508,21 @@ export class StorageService {
         label: name,
         path,
         bytes,
+        modifiedAt: info?.mtimeMs,
         removable: true,
         undo: 'downloaded',
+      })
+    }
+
+    for (const runtime of await this.oldRuntimes()) {
+      add('updates', runtime.bytes)
+      items.push({
+        id: `runtime:${basename(runtime.path)}`,
+        category: 'updates',
+        label: `Background runtime ${basename(runtime.path).slice(0, 8)}`,
+        ...runtime,
+        removable: true,
+        undo: 'none',
       })
     }
 
@@ -518,6 +563,45 @@ export class StorageService {
     items.sort((a, b) => b.bytes - a.bytes)
     const ramuBytes = Object.values(totals).reduce((sum, bytes) => sum + (bytes ?? 0), 0)
     return { ramuBytes, totals, items, measuredAt: this.now() }
+  }
+
+  /** Screenshots and recordings older than the chosen age that no unfinished or held thread shows. */
+  private async oldMedia() {
+    const days = this.host.limits().mediaDays
+    if (!days) return []
+    const inUse = await this.host.attachmentsInUse()
+    const root = join(this.host.userData, 'attachments')
+    const found: { path: string; category: 'recordings' | 'screenshots'; bytes: number }[] = []
+    for (const id of await readdir(root).catch(() => [] as string[])) {
+      if (inUse.has(id)) continue
+      for (const file of await readdir(join(root, id)).catch(() => [] as string[])) {
+        const ext = extname(file).toLowerCase()
+        const category = VIDEO.has(ext) ? 'recordings' : PICTURE.has(ext) ? 'screenshots' : null
+        if (!category) continue
+        const info = await lstat(join(root, id, file)).catch(() => null)
+        if (info && this.now() - info.mtimeMs >= days * 86_400_000)
+          found.push({ path: join(root, id), category, bytes: info.size })
+      }
+    }
+    return found
+  }
+
+  /** Copies of earlier builds the service ran from. The newest and the one running now stay. */
+  private async oldRuntimes() {
+    const root = join(this.host.userData, 'background-runtimes')
+    const folders = await Promise.all(
+      (await readdir(root).catch(() => [] as string[])).map(async (name) => {
+        const path = join(root, name)
+        return { path, modifiedAt: (await lstat(path).catch(() => null))?.mtimeMs ?? 0 }
+      }),
+    )
+    const running = [process.execPath, process.argv[1] ?? '']
+    const old = folders
+      .sort((a, b) => b.modifiedAt - a.modifiedAt)
+      .slice(1)
+      .filter((folder) => !running.some((file) => strictlyInside(file, folder.path)))
+    const measured = await this.measureSizes(old.map((folder) => folder.path))
+    return old.map((folder) => ({ ...folder, bytes: measured.get(folder.path) ?? 0 }))
   }
 
   /** A thread's worktrees in all, and the build caches Git ignores inside them. */
@@ -647,7 +731,13 @@ export class StorageService {
       }
       case 'logs':
       case 'updates':
-        await rm(item.path, { force: true })
+        await rm(item.path, { recursive: true, force: true })
+        return null
+      case 'screenshots':
+      case 'recordings':
+        // Read again: a message since the measurement may show one of them now.
+        for (const entry of await this.oldMedia())
+          if (entry.category === item.category) await rm(entry.path, { recursive: true, force: true })
         return null
       case 'trash':
         await this.host.emptyTrash()
@@ -658,9 +748,9 @@ export class StorageService {
   }
 
   /**
-   * Frees by itself what `reclaimable` allows, from a fresh measurement: finished threads' build caches and, once all
-   * their work is pushed or merged, their worktrees. Work not committed and pushed is never removed here; it stays for
-   * the person's Free up space, which asks. A reclaim already under way is joined.
+   * Frees by itself what `reclaimable` allows, from a fresh measurement and after the person's waits. Work not committed
+   * and pushed is never removed here; it stays for the person's Free up space, which asks. A reclaim already under way is
+   * joined.
    */
   reclaim(): Promise<StorageFreeResult | null> {
     this.reclaiming ??= this.reclaimNow().finally(() => (this.reclaiming = null))
@@ -675,9 +765,15 @@ export class StorageService {
       this.host
         .threads()
         .filter((thread) => !thread.busy)
-        .map((thread) => [thread.taskId, { lastActiveAt: thread.lastActiveAt, pinned: thread.pinned }]),
+        .map((thread) => [thread.taskId, { lastActiveAt: thread.lastActiveAt, held: thread.pinned || thread.kept }]),
     )
-    const ids = reclaimable(this.last.items, threads, isLowDisk(await this.currentDisk()), this.now())
+    const ids = reclaimable(
+      this.last.items,
+      threads,
+      isLowDisk(await this.currentDisk()),
+      this.now(),
+      this.host.limits(),
+    )
     if (!ids.length) return null
     const result = await this.free(ids)
     if (result.removed.length)

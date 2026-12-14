@@ -9,10 +9,13 @@ function intelligenceKeys(section: SettingsSection): readonly (keyof AppPreferen
   return section === 'models' ? MODELS_INTELLIGENCE_KEYS : []
 }
 
+const THREADS_MEMORY_KEY = 'memory.staleAfterDays'
+
 // Whether a setting path belongs to the section being reset.
 export function inResetSection(section: SettingsSection, path: string) {
   const keys = RESET_KEYS[section] ?? []
   return (
+    (section === 'threads' && path === THREADS_MEMORY_KEY) ||
     keys.some((key) => path === key || path.startsWith(`${key}.`)) ||
     intelligenceKeys(section).some((key) => path === `intelligence.${key}`)
   )
@@ -25,6 +28,10 @@ export function resetSection(current: AppPreferences, section: SettingsSection):
   return {
     ...current,
     ...Object.fromEntries(keys.map((key) => [key, DEFAULT_APP_PREFERENCES[key]])),
+    // The one memory preference drawn on the Threads page, in its Cleanup group.
+    ...(section === 'threads'
+      ? { memory: { ...current.memory, staleAfterDays: DEFAULT_APP_PREFERENCES.memory.staleAfterDays } }
+      : {}),
     intelligence: owned.length
       ? { ...current.intelligence, ...Object.fromEntries(owned.map((key) => [key, D[key]])) }
       : current.intelligence,

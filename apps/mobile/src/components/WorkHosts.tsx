@@ -10,6 +10,7 @@ import {
   type StorageSnapshot,
 } from '@ramu/shared/storage'
 import { failed } from '../runtime/feedback'
+import { showToast } from '../runtime/toast'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { font, space, useTheme } from '../theme'
@@ -20,6 +21,47 @@ import { safeToFree } from '../runtime/storageFree'
 
 /** Hosts reads its disk less often than the Resources sheet, since the tab can stay open all day. */
 const POLL_MS = 15_000
+
+/** Removing cannot be taken back, so it asks once with how much goes. */
+function confirmFree(say: ReturnType<typeof useSay>, bytes: number, onConfirm: () => void) {
+  Alert.alert(
+    say('Free up space'),
+    say('Removes {0} that Ramu can make again or no longer needs. Work that is not pushed stays.', {
+      0: memorySize(bytes),
+    }),
+    [
+      { text: say('Cancel'), style: 'cancel' },
+      { text: say('Remove {0}', { 0: memorySize(bytes) }), style: 'destructive', onPress: onConfirm },
+    ],
+  )
+}
+
+/** Settings → Cleanup's Clean up now: the same preview as Free up space, on the page's host. */
+export function CleanUpNow({ hostId, disabled }: { hostId: string; disabled?: boolean }) {
+  const say = useSay()
+  const store = useStore()
+  const [open, setOpen] = useState(false)
+  const free = (ids: string[], bytes: number) =>
+    confirmFree(say, bytes, () => {
+      setOpen(false)
+      void store
+        .invoke(hostId, 'storage.free', ids, [])
+        .then(() => showToast(say('Freed {0}', { 0: memorySize(bytes) })), failed)
+    })
+  return (
+    <View style={{ paddingHorizontal: space.l, paddingTop: space.m, gap: space.s }}>
+      <Button kind="secondary" title={say('Clean up now')} disabled={disabled} onPress={() => setOpen(true)} />
+      <T size={font.caption} tone="text2">
+        {say(
+          'Lists what Ramu can remove on this computer and how much space that frees, then removes what you check after you confirm.',
+        )}
+      </T>
+      <Sheet open={open} onClose={() => setOpen(false)} title={say('Clean up now')}>
+        {open ? <FreeSpace hostId={hostId} onFree={free} /> : null}
+      </Sheet>
+    </View>
+  )
+}
 
 /** A thin bar of coloured parts, each a share of the whole. */
 function Track({ parts }: { parts: { share: number; color: string }[] }) {
@@ -82,27 +124,14 @@ export function HostStorage({
   const safe = preselected(data.items)
   const safeBytes = selectedBytes(data.items, safe)
   const free = (ids: string[], bytes: number) =>
-    Alert.alert(
-      say('Free up space'),
-      say('Removes {0} that Ramu can make again or no longer needs. Work that is not pushed stays.', {
-        0: memorySize(bytes),
-      }),
-      [
-        { text: say('Cancel'), style: 'cancel' },
-        {
-          text: say('Remove {0}', { 0: memorySize(bytes) }),
-          style: 'destructive',
-          onPress: () => {
-            setSizing(false)
-            setFreeing(true)
-            void store
-              .invoke(hostId, 'storage.free', ids, [])
-              .then(() => setRound((value) => value + 1), failed)
-              .finally(() => setFreeing(false))
-          },
-        },
-      ],
-    )
+    confirmFree(say, bytes, () => {
+      setSizing(false)
+      setFreeing(true)
+      void store
+        .invoke(hostId, 'storage.free', ids, [])
+        .then(() => setRound((value) => value + 1), failed)
+        .finally(() => setFreeing(false))
+    })
   return (
     <View style={{ gap: space.s }}>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>

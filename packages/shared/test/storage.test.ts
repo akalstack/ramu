@@ -177,7 +177,8 @@ it('raises one low-disk row per host in Needs you, as bad once critical', () => 
 it('reclaims finished threads’ caches after an hour and saved worktrees after a day, open ones only when low', () => {
   const HOUR = 3_600_000
   const now = 100 * HOUR
-  const at = (hoursAgo: number, pinned = false) => ({ lastActiveAt: now - hoursAgo * HOUR, pinned })
+  const at = (hoursAgo: number, held = false) => ({ lastActiveAt: now - hoursAgo * HOUR, held })
+  const limits = { worktreeDays: 1, cacheHours: 1, appFilesDays: 0, mediaDays: 0 }
   const tree = (taskId: string, over: Partial<StorageItem> = {}) =>
     worktree({ taskId, path: `/w/${taskId}`, ...over, id: `worktree:${taskId}` })
   const cacheOf = (taskId: string, over: Partial<StorageItem> = {}) =>
@@ -204,8 +205,8 @@ it('reclaims finished threads’ caches after an hour and saved worktrees after 
     ['busy', at(30)],
   ])
   // The done thread's worktree takes its cache with it; unsaved work keeps its worktree, losing only the cache.
-  expect(reclaimable(items, threads, false, now)).toEqual(['worktree:done', 'cache:unsaved', 'cache:recent'])
-  expect(reclaimable(items, threads, true, now)).toEqual([
+  expect(reclaimable(items, threads, false, now, limits)).toEqual(['worktree:done', 'cache:unsaved', 'cache:recent'])
+  expect(reclaimable(items, threads, true, now, limits)).toEqual([
     'worktree:done',
     'cache:unsaved',
     'cache:recent',
@@ -213,7 +214,25 @@ it('reclaims finished threads’ caches after an hour and saved worktrees after 
     'cache:/w/left/dist',
   ])
   // Within the hour nothing of a finished thread goes, and a thread gone from the list keeps everything.
-  expect(reclaimable(items, new Map([['done', at(0.5)]]), true, now)).toEqual(['cache:/w/left/dist'])
+  expect(reclaimable(items, new Map([['done', at(0.5)]]), true, now, limits)).toEqual(['cache:/w/left/dist'])
+  // Never removes nothing of that kind, low disk or not; a longer wait is kept to.
+  const never = { ...limits, worktreeDays: 0, cacheHours: 0 }
+  expect(reclaimable(items, threads, true, now, never)).toEqual([])
+  expect(reclaimable(items, threads, false, now, { ...limits, worktreeDays: 7, cacheHours: 48 })).toEqual([])
+  // Old files go only when an age is set and they are past it, and held items never.
+  const file = (id: string, category: 'updates' | 'logs' | 'screenshots', over: Partial<StorageItem> = {}) =>
+    cache({ id, category, path: `/d/${id}`, taskId: undefined, thread: undefined, ...over })
+  const files = [
+    file('old-update', 'updates', { modifiedAt: now - 8 * 24 * HOUR }),
+    file('new-log', 'logs', { modifiedAt: now - HOUR }),
+    file('old-shots', 'screenshots'),
+    file('held', 'updates', { modifiedAt: 0, held: true }),
+  ]
+  expect(reclaimable(files, threads, true, now, limits)).toEqual([])
+  expect(reclaimable(files, threads, false, now, { ...limits, appFilesDays: 7, mediaDays: 30 })).toEqual([
+    'old-update',
+    'old-shots',
+  ])
 })
 
 it('keeps the checked items in step with a fresh measurement, on top of what the person changed', () => {

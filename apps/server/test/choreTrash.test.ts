@@ -109,3 +109,18 @@ it('empties trash older than 30 days and forgets its steps', async () => {
   expect(readdirSync(join(ramu, '.trash'))).toEqual([])
   await expect(trash.undo(recent.id)).rejects.toThrow('no longer in the trash')
 })
+
+it('keeps trash for the days the person chose, and for good when set to never', async () => {
+  const one = file('a.txt')
+  const step = await trash.trash('t1', [one], 'Old file', never)
+  const later = Date.now() + 10 * 86_400_000
+  trash.keepDays = () => 0
+  await trash.sweep(later + 1000 * 86_400_000)
+  expect(trash.steps('t1')).toHaveLength(1)
+  trash.keepDays = () => 30
+  await trash.sweep(later)
+  expect(trash.steps('t1')).toEqual([{ ...step }])
+  trash.keepDays = () => 7
+  await trash.sweep(later)
+  expect(trash.steps('t1')).toEqual([])
+})

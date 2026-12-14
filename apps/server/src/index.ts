@@ -312,6 +312,7 @@ import { WhatsAppTransport } from './connectors/channels/whatsapp'
 import { registerChoreTools } from './background/choreTrash'
 import { isChoreThread, profileRamuFolder, ramuFolder } from './workspace/ramuFolder'
 import { StorageService } from './background/storage'
+import { attachmentsInUse } from './background/attachmentsInUse'
 import { registerStorageTools } from './background/storageTools'
 import { removalCommands } from '@ramu/shared/chat/taskRemoval'
 import { isReadOnlyThread } from './agent/readOnlyThreads'
@@ -1589,22 +1590,8 @@ const agentLimit = () =>
 const removeKeptWorktree = async (repoRoot: string, cwd: string) => {
   await git(repoRoot, ['worktree', 'remove', '--force', '--', cwd])
 }
-/** Removes a clean worktree, and its branch when another branch or the Git host already has every commit on it. */
-const removeCleanWorktree = async (root: string, cwd: string, branch: string | null) => {
+const removeCleanWorktree = async (root: string, cwd: string) => {
   await git(root, ['worktree', 'remove', '--', cwd])
-  if (!branch) return
-  const kept = await git(root, [
-    'rev-list',
-    '--count',
-    `refs/heads/${branch}`,
-    '--not',
-    `--exclude=refs/heads/${branch}`,
-    '--branches',
-    '--remotes',
-  ])
-    .then((out) => Number(out.trim()) || 0)
-    .catch(() => 1)
-  if (!kept) await git(root, ['branch', '-D', '--', branch]).catch(() => {})
 }
 /** Removes a thread's own worktrees, and moves its agent to read the project's checkout; false when they stay. */
 const releaseThreadWorktrees = async (taskId: string, force: boolean) => {
@@ -1618,6 +1605,17 @@ const releaseThreadWorktrees = async (taskId: string, force: boolean) => {
   send('workspace:changed', {})
   return true
 }
+const cleanupPreferences = () => ({
+  ...DEFAULT_APP_PREFERENCES,
+  ...workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}),
+})
+const keptThreads = () => new Set(workspace.getAppState<{ kept?: string[] }>('thread-cleanup', {}).kept)
+const threadBusy = (taskId: string) =>
+  agents
+    .list(taskId)
+    .some((session) => ['starting', 'running', 'needs-input'].includes(session.state) || admission.waiting(taskId)) ||
+  removalCommands(terminals.listBackground(taskId)).length > 0
+workspace.trash.keepDays = () => cleanupPreferences().trashDays
 /** What Ramu holds on this host's disk, measured in the background, and Free up space. */
 const storage = new StorageService({
   userData,
@@ -1628,6 +1626,7 @@ const storage = new StorageService({
   threads: () => {
     const tasks = workspace.listTasks()
     const projects = new Map(workspace.listProjects().map((project) => [project.id, project.name]))
+    const kept = keptThreads()
     return tasks.flatMap((task) => {
       if (!task.workspaceId) return []
       const worktrees = workspace
@@ -1635,12 +1634,6 @@ const storage = new StorageService({
         .filter((binding) => binding.mode === 'worktree')
         .map((binding) => ({ cwd: binding.cwd }))
       if (!worktrees.length) return []
-      const busy =
-        agents
-          .list(task.id)
-          .some(
-            (session) => ['starting', 'running', 'needs-input'].includes(session.state) || admission.waiting(task.id),
-          ) || removalCommands(terminals.listBackground(task.id)).length > 0
       return [
         {
           taskId: task.id,
@@ -1649,17 +1642,43 @@ const storage = new StorageService({
           projectName: projects.get(task.projectId) ?? '',
           archived: task.status === 'archived',
           done: task.doneAt != null,
-          busy,
+          busy: threadBusy(task.id),
           shared: tasks.some((other) => other.id !== task.id && other.workspaceId === task.workspaceId),
           lastActiveAt: task.lastActiveAt,
           pinned: task.pinnedAt !== null,
+          kept: kept.has(task.id),
           worktrees,
         },
       ]
     })
   },
   releaseWorktrees: releaseThreadWorktrees,
-  emptyTrash: () => workspace.trash.sweep(Date.now() + 10 * 365 * 86_400_000),
+  emptyTrash: () => workspace.trash.sweep(Date.now() + 10 * 365 * 86_400_000, 1),
+  limits: () => {
+    const { worktreeCleanupDays, cacheCleanupHours, appFilesCleanupDays, mediaCleanupDays } = cleanupPreferences()
+    return {
+      worktreeDays: worktreeCleanupDays,
+      cacheHours: cacheCleanupHours,
+      appFilesDays: appFilesCleanupDays,
+      mediaDays: mediaCleanupDays,
+    }
+  },
+  attachmentsInUse: () => {
+    const kept = keptThreads()
+    const shown = workspace
+      .listTasks()
+      .filter(
+        (task) =>
+          (task.status !== 'archived' && task.doneAt == null) ||
+          task.pinnedAt !== null ||
+          kept.has(task.id) ||
+          threadBusy(task.id),
+      )
+    return attachmentsInUse(
+      db,
+      shown.map((task) => task.id),
+    )
+  },
   changed: () => send('workspace:changed', {}),
 })
 resources.lowDisk = () => storage.lowDisk()
