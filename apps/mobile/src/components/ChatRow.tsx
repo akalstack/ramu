@@ -352,6 +352,13 @@ export const ChatRow = memo(function ChatRow({
       ) : null}
     </>
   )
+  // The mark alone: the thread opens on its notice, with Stop and the screen, when it matters.
+  const screenMarks = (online ? screens : []).map(({ runtime }) => {
+    const ScreenIcon = isTestDevice(runtime.id) ? Smartphone : Monitor
+    return (
+      <ScreenIcon key={runtime.id} size={13} color={c.need} accessibilityLabel={say(screenWords(runtime.id).access)} />
+    )
+  })
   // The thread's mark, as in the desktop sidebar, just before its time. Finished and not viewed draws none: the unread
   // dot beside the title says it.
   const statusMark = chat.pending ? (
@@ -565,6 +572,7 @@ export const ChatRow = memo(function ChatRow({
                   {String(queued.count)}
                 </Fact>
               ) : null}
+              {screenMarks}
               {endWord ? (
                 <T
                   size={font.caption}
@@ -583,18 +591,7 @@ export const ChatRow = memo(function ChatRow({
             <View style={{ flex: 1, minWidth: 0, gap: ROW_LINE_GAP }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 {titleLine}
-                {/* The mark alone: the thread opens on its notice, with Stop and the screen, when it matters. */}
-                {(online ? screens : []).map(({ runtime }) => {
-                  const ScreenIcon = isTestDevice(runtime.id) ? Smartphone : Monitor
-                  return (
-                    <ScreenIcon
-                      key={runtime.id}
-                      size={13}
-                      color={c.need}
-                      accessibilityLabel={say(screenWords(runtime.id).access)}
-                    />
-                  )
-                })}
+                {screenMarks}
                 {/* The same marks as the desktop sidebar: folded routine runs, who started it, a review, a title on its way. */}
                 {earlierRuns ? (
                   <T
