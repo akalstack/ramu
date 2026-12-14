@@ -20,11 +20,12 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
-import { Button, IconButton, SHEET_SETTLE_MS, Sheet, T, TextField } from './ui'
+import { Button, IconButton, Sheet, T, TextField } from './ui'
 import { pickFolder } from '../runtime/folderPick'
 import { ModelChip, pickFiles, uploadFile, type AttachmentSource } from './Composer'
 import { choiceOf, withPickedModel } from '../runtime/modelPick'
 import type { PickedFile } from '../runtime/pickedFiles'
+import { afterDismissals } from '../runtime/presentation'
 
 /** As many files as a message in the composer takes. */
 const MAX_FILES = 10
@@ -140,18 +141,18 @@ export function ContinueOnHostSheet({
   }
   const changeParent = (id: string, plan: TargetPlan) => {
     setPicking(true)
-    setTimeout(() => {
+    afterDismissals(() => {
       void pickFolder(() =>
         router.push({ pathname: '/folders', params: { purpose: 'parent', start: plan.parent, computer: id } }),
       ).then((parent) => {
         if (parent) setPlans((current) => ({ ...current, [id]: { ...plan, parent } }))
         setPicking(false)
       })
-    }, SHEET_SETTLE_MS)
+    })
   }
   const attach = (kind: AttachmentSource) => {
     setPicking(true)
-    setTimeout(() => {
+    afterDismissals(() => {
       void pickFiles(store, chat.computerId, kind, MAX_FILES - files.length)
         .then(
           (picked) => {
@@ -161,12 +162,12 @@ export function ContinueOnHostSheet({
           (cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)),
         )
         .finally(() => setPicking(false))
-    }, SHEET_SETTLE_MS)
+    })
   }
   const chooseModel = (id: string) => {
     setModelHost(id)
     setPicking(true)
-    setTimeout(() => setChoosingModel(true), SHEET_SETTLE_MS)
+    afterDismissals(() => setChoosingModel(true))
   }
   const modelPlan = modelHost ? plans[modelHost] : undefined
   const line = (text: string, tone?: 'bad' | 'need' | 'text2') => (
@@ -370,7 +371,7 @@ export function ContinueOnHostSheet({
           }
           onClose={() => {
             setChoosingModel(false)
-            setTimeout(() => setPicking(false), SHEET_SETTLE_MS)
+            afterDismissals(() => setPicking(false))
           }}
         />
       ) : null}

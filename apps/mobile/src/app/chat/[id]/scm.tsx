@@ -95,6 +95,7 @@ import {
   tap,
   type Icon,
 } from '../../../components/ui'
+import { afterDismissals } from '../../../runtime/presentation'
 
 // Mirrors the desktop Source Control panel (apps/web/src/sidebar/ScmPanel.tsx) per repository:
 // branch picker + sync, commit box with a Commit & Push split button, Staged / Changes groups,
@@ -693,7 +694,9 @@ export default function SourceControl() {
         say: tr,
       })
       await store.refresh(chat.computerId, new Set([started])).catch(() => {})
-      router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(chat.computerId, started) } })
+      afterDismissals(() =>
+        router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(chat.computerId, started) } }),
+      )
     } catch (error) {
       notify(plainErrorText(error instanceof Error ? error.message : String(error), tr), true)
     } finally {

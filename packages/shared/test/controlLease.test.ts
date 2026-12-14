@@ -4,12 +4,14 @@ import {
   admitHumanInput,
   controllerDisconnected,
   giveToAgent,
+  handBack,
   humanInputReady,
   initialLease,
   observed,
   revokeAgent,
   settleAgentAction,
   takeControl,
+  takenByUse,
   type LeaseState,
 } from '../src/control/lease'
 
@@ -106,5 +108,29 @@ describe('control lease', () => {
     const taken = ok(takeControl(state, 'phone'))
     expect(humanInputReady(taken)).toBe(false)
     expect(humanInputReady(settleAgentAction(taken, generation))).toBe(true)
+  })
+})
+
+describe('handing back', () => {
+  const must = (result: ReturnType<typeof takeControl>) => {
+    if (!result.ok) throw new Error(result.refused)
+    return result.state
+  }
+
+  it('keeps what was handed back from being taken by use until the person takes it', () => {
+    let state = must(takeControl(initialLease(), 'phone'))
+    state = must(handBack(state, 'phone', 'run'))
+    state = revokeAgent(state, 'run')
+    expect(state.controller).toEqual({ kind: 'none' })
+    expect(takenByUse(state)).toBe(false)
+    state = must(giveToAgent(state, '', 'next'))
+    expect(revokeAgent(state, 'next').released).toBe(true)
+    expect(must(takeControl(state, 'phone')).released).toBe(false)
+  })
+
+  it('leaves a target nobody held free to use, and refuses another device', () => {
+    expect(takenByUse(must(handBack(initialLease(), 'phone', null)))).toBe(true)
+    const held = must(takeControl(initialLease(), 'desktop'))
+    expect(handBack(held, 'phone', null)).toEqual({ ok: false, refused: 'handoff-required' })
   })
 })

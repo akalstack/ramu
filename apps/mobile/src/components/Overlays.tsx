@@ -6,6 +6,7 @@ import { useStore } from '../runtime/store'
 import { useT } from '../i18n'
 import { HeaderButton } from './Screen'
 import { Row, Sheet, T, tap, type Icon } from './ui'
+import { afterDismissals } from '../runtime/presentation'
 
 // Shared host and connection sheets. New thread uses one native-stack page for its project list and composer.
 
@@ -35,7 +36,6 @@ const needComputer = signal<NeedComputer | null>(null)
 export const openNeedComputer = (reason: NeedComputer) => needComputer.set(reason)
 
 /** Let a closing sheet finish before the next screen or sheet appears over it. */
-const later = (run: () => void) => setTimeout(run, 300)
 
 /** The answer to a tap that cannot work yet: say why, and offer the fix, instead of doing nothing. */
 function NeedComputerSheet() {
@@ -73,7 +73,7 @@ function NeedComputerSheet() {
           onPress={() => {
             tap()
             close()
-            later(() => router.push(store.computers.length ? '/pair' : '/welcome'))
+            afterDismissals(() => router.push(store.computers.length ? '/pair' : '/welcome'))
           }}
         >
           <Plus size={17} color={c.accent} />

@@ -5796,6 +5796,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Project name': 'Nama proyek',
   'Could not update project': 'Tidak dapat memperbarui proyek',
   'Fit screen': 'Paskan layar',
+  'Applies while you control the page.': 'Berlaku selama Anda mengendalikan halaman.',
   'Hide keyboard': 'Sembunyikan keyboard',
   'Show keyboard': 'Tampilkan keyboard',
   'Typing into the website': 'Mengetik ke situs',
@@ -9259,6 +9260,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'You are using it. The agent picks it up again when it needs it and you have stopped.':
     'Kamu sedang memakainya. Agent mengambilnya lagi saat membutuhkannya dan kamu sudah berhenti.',
   'The agent is using it': 'Agent sedang memakainya',
+  'You handed this page back. Take over to use it yourself.':
+    'Kamu sudah menyerahkan kembali halaman ini. Ambil alih untuk memakainya sendiri.',
+  'You handed this computer back. Take over to use it yourself.':
+    'Kamu sudah menyerahkan kembali komputer ini. Ambil alih untuk memakainya sendiri.',
+  'You handed this test device back. Take over to use it yourself.':
+    'Kamu sudah menyerahkan kembali perangkat uji ini. Ambil alih untuk memakainya sendiri.',
+  'Handed back. Take over to use it again.': 'Sudah diserahkan kembali. Ambil alih untuk memakainya lagi.',
+  'Pinch to zoom': 'Cubit untuk memperbesar',
+  'Tap to click, hold to right-click, drag to scroll, pinch to zoom':
+    'Ketuk untuk klik, tahan untuk klik kanan, geser untuk menggulir, cubit untuk memperbesar',
   Billed: 'Ditagih',
   'Billed to API keys': 'Ditagih ke kunci API',
   'By model': 'Per model',

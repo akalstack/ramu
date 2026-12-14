@@ -16,6 +16,11 @@ export interface LeaseState {
   draining: number
   /** Whether a fresh observation was made since the agent last gained control. */
   observed: boolean
+  /**
+   * A person handed the target back. Their input no longer takes it, even once nobody drives it: only their explicit
+   * Take over does. The agent is not held back by this.
+   */
+  released: boolean
 }
 
 export const initialLease = (): LeaseState => ({
@@ -25,6 +30,7 @@ export const initialLease = (): LeaseState => ({
   inFlight: 0,
   draining: 0,
   observed: false,
+  released: false,
 })
 
 export type LeaseRefusal =
@@ -50,11 +56,24 @@ const advance = (state: LeaseState, controller: Controller, patch: Partial<Lease
   ...patch,
 })
 
-/** The person releases the target to the agent for a run. Requires an explicit release; a fresh observation follows. */
+/** The target goes to an agent run, which observes before it acts. A person's own hand-back is `handBack`. */
 export function giveToAgent(state: LeaseState, deviceId: string, runId: string): LeaseResult {
   if (state.controller.kind === 'human' && state.controller.deviceId !== deviceId) return refuse('handoff-required')
   return { ok: true, state: advance(state, { kind: 'agent', runId }) }
 }
+
+/**
+ * A person hands the target back, to an agent run or, with none, to nobody. Refused to a device other than the one in
+ * control. Handing back what they held keeps it from being taken again by stray or late input.
+ */
+export function handBack(state: LeaseState, deviceId: string, runId: string | null): LeaseResult {
+  if (state.controller.kind === 'human' && state.controller.deviceId !== deviceId) return refuse('handoff-required')
+  const released = state.released || state.controller.kind === 'human'
+  return { ok: true, state: advance(state, runId ? { kind: 'agent', runId } : { kind: 'none' }, { released }) }
+}
+
+/** A person's input takes a target nobody drives, so viewing and using are one step, unless they handed it back. */
+export const takenByUse = (state: LeaseState): boolean => state.controller.kind === 'none' && !state.released
 
 /**
  * A person takes control from any of their devices, including from another device that has it: the agent's queued work
@@ -64,7 +83,7 @@ export function giveToAgent(state: LeaseState, deviceId: string, runId: string):
 export function takeControl(state: LeaseState, deviceId: string): LeaseResult {
   const owner = state.controller
   if (owner.kind === 'human' && owner.deviceId === deviceId && !state.paused) return { ok: true, state }
-  return { ok: true, state: advance(state, { kind: 'human', deviceId }) }
+  return { ok: true, state: advance(state, { kind: 'human', deviceId }, { released: false }) }
 }
 
 /**
