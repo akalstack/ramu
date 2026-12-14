@@ -20,6 +20,7 @@ it('pairs a late answer with a question of several paragraphs', () => {
   const sent = parseAnswerMessage(answerMessage('r1', [{ question: text, answer: 'Yes' }]))!
   const [pair, ...rest] = answerPairs(sent.body)
   expect(rest).toEqual([])
+  expect(pair?.question).not.toContain(' - ')
   expect(pair?.answer).toBe('Yes')
   expect(askedQuestion([question], pair!.question)).toBe(question)
 })

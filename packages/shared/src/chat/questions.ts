@@ -27,7 +27,12 @@ export const questionPreview = (text: string, chars = 240): string =>
   replyPreview(text, chars) || replyPreview(text.replace(/!\[/g, '['), chars) || text.trim().slice(0, chars)
 
 /** A question on one line, as a late answer quotes it: the message pairs each question and answer by line. */
-const questionLine = (question: string) => question.trim().replace(/\s*\n\s*/g, ' ')
+const questionLine = (question: string) =>
+  question
+    .trim()
+    // List, heading and quote marks mean nothing mid-line.
+    .replace(/^[ \t]*(#{1,6}|>|[-*+]|\d+[.)])[ \t]+/gm, '')
+    .replace(/\s*\n\s*/g, ' ')
 
 /** The question a late answer quotes, among those its request asked. */
 export const askedQuestion = (questions: AgentQuestion[] | undefined, quoted: string): AgentQuestion | undefined =>
