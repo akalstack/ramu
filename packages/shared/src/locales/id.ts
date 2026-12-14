@@ -4335,6 +4335,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Goal set': 'Goal ditetapkan',
   'Goal updated': 'Goal diperbarui',
   'Goal resumed': 'Goal dilanjutkan',
+  'Goal resumed by “{0}”': 'Goal dilanjutkan oleh “{0}”',
+  'Resumed by “{0}”': 'Dilanjutkan oleh “{0}”',
   'Goal cleared': 'Goal dihapus',
   'Goal closed without verification': 'Goal ditutup tanpa verifikasi',
   Verified: 'Terverifikasi',

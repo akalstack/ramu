@@ -13,7 +13,7 @@ import {
 } from '@ramu/shared/types'
 import { isOver, peakFor } from '@ramu/shared/providers/routing'
 import { STALL_REASON } from '@ramu/shared/chat/goalHistory'
-import { goalContinues, goalReason, isLimitHold } from '@ramu/shared/chat/goalHold'
+import { goalContinues, goalReason, isLimitHold, isUserPaused } from '@ramu/shared/chat/goalHold'
 import { goalContinuation, nativeObjective, openGoal } from './goals'
 import { isConversationThread } from '../workspace/channelThreads'
 import type { NativeGoalControl, NativeGoalReport } from './agentRunner'
@@ -85,6 +85,9 @@ const RETIRED_FIELDS = ['verify', 'check', 'claim', 'quick', 'quickCommand', 'qu
 /** Whether a provider's goal is the copy Ramu handed it of this goal: its objective begins with the goal's own words. */
 const ownCopy = (goal: ChatGoal, objective: string) =>
   objective.startsWith(goal.objective.replace(/\s+/g, ' ').trim().slice(0, 200))
+
+/** When the person's hold on this goal began: now, unless they already hold it. */
+const heldSince = (goal: ChatGoal) => (isUserPaused(goal) && goal.pausedAt ? goal.pausedAt : Date.now())
 
 /** Chat goals: the durable goal record, its commands, and the timer that continues an active goal turn by turn. */
 export class GoalManager {
@@ -627,7 +630,7 @@ export class GoalManager {
     })!
   }
 
-  controlGoal(id: string, action: 'pause' | 'resume' | 'clear'): ChatGoal | null {
+  controlGoal(id: string, action: 'pause' | 'resume' | 'clear', by?: ChatGoal['resumedBy']): ChatGoal | null {
     const goal = this.getGoal(id)
     if (action === 'clear') return this.saveGoal(id, null)
     if (!goal) throw new Error('This thread has no goal.')
@@ -639,6 +642,8 @@ export class GoalManager {
       status: action === 'pause' ? 'paused' : 'active',
       // The user's pause replaces a limit hold, and a resume clears either: only the user's pause never resumes by itself.
       pausedBy: action === 'pause' ? 'user' : undefined,
+      pausedAt: action === 'pause' ? heldSince(goal) : undefined,
+      resumedBy: action === 'resume' ? by : undefined,
       turns: action === 'resume' && goal.status === 'turn-limit' ? 0 : goal.turns,
       retryAt: undefined,
       retryDelay: undefined,
@@ -663,6 +668,8 @@ export class GoalManager {
       ...goal,
       status: 'paused',
       pausedBy: 'user',
+      pausedAt: heldSince(goal),
+      resumedBy: undefined,
       retryAt: undefined,
       retryDelay: undefined,
       closed: { at: Date.now(), verified: false },

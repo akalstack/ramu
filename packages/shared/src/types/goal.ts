@@ -115,6 +115,10 @@ export interface ChatGoal {
   status: 'active' | 'completed' | 'blocked' | 'paused' | 'turn-limit'
   /** Only meaningful while `status` is `paused`. Absent means the user paused it. */
   pausedBy?: GoalPausedBy
+  /** When the person's hold began, so only what they ask after it lets another thread resume the goal. */
+  pausedAt?: number
+  /** The thread that started this one and last resumed its goal; absent when the person resumed it. */
+  resumedBy?: { taskId: string; title: string }
   turns: number
   /** This goal's own limit on automatic turns, set from the goal itself; absent follows Settings, null is no limit. */
   maxTurns?: number | null

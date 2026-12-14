@@ -3522,10 +3522,14 @@ describe('thread continuation after restart', () => {
     const svc = new AgentService(db, () => {}, fakeQuery([]))
     const chat = svc.start('t', scopeOf(cwd), 'Run the edit', { ...DEFAULT_AGENT_SETTINGS, access: 'edits' })
     await until(() => svc.get(chat.id).state === 'needs-input')
+    svc.setGoal(chat.id, 'Run the edit')
     const stopping = svc.stopForResources(chat.id)
     expect(threadOutcome(db, svc, chat.id).status).toBe('interrupted')
     await stopping
     expect(threadOutcome(db, svc, chat.id).status).toBe('interrupted')
+    // Ramu's stop is not the person's pause, which only they, or a thread they ask, may lift.
+    expect(svc.getGoal(chat.id)).toMatchObject({ status: 'blocked' })
+    expect(svc.getGoal(chat.id)?.pausedBy).toBeUndefined()
     svc.stopAll()
   })
   it('reads a turn cut by stopping the service as interrupted, never as stopped by the person', async () => {

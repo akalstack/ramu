@@ -13,6 +13,7 @@ import type {
   MessageOrigin,
   ProviderCatalog,
   UsageReading,
+  ChatGoal,
 } from '@ramu/shared/types'
 import { modelHandle } from '@ramu/shared/chat/modelChoice'
 import { currentStep } from '@ramu/shared/chat/agentActivity'
@@ -301,6 +302,9 @@ beforeEach(async () => {
     providerWait: () => null,
     autoResumeOf: () => true,
     getGoal: (id: string) => sessionGoals.get(id) ?? null,
+    controlGoal: vi.fn((id: string, _action: string, by?: ChatGoal['resumedBy']) => {
+      sessionGoals.set(id, { ...(sessionGoals.get(id) as ChatGoal), status: 'active', resumedBy: by })
+    }),
     queued: (id: string) => waiting.get(id) ?? [],
     continuationPrompt: (id: string) => `Transcript of ${id}`,
     context: () => null,
@@ -3679,6 +3683,53 @@ describe('the person takes over a started thread', () => {
     submitted = []
     return { caller: task, ids }
   }
+
+  const hold = (sessionId: string, patch: Partial<ChatGoal> = {}) =>
+    sessionGoals.set(sessionId, { status: 'paused', pausedBy: 'user', pausedAt: 5, updatedAt: 5, ...patch })
+
+  it('lets only the direct starter resume held goals, several at once, when the person asks', async () => {
+    const { caller, ids } = await startTwo()
+    hold('started-1')
+    hold('started-2')
+    // A turn nobody wrote (a report, a goal continuation) resumes nothing the person stopped.
+    personTurn = null
+    const refused = await tools('caller').call('thread_update', { goal: 'resume', threadIds: ids })
+    expect(refused.results).toEqual([
+      expect.objectContaining({ resumed: false, error: expect.stringMatching(/The person paused or stopped/) }),
+      expect.objectContaining({ resumed: false }),
+    ])
+    // Neither a sibling nor the thread itself is its starter.
+    personTurn = { seq: 3, first: false }
+    const sibling = await tools('started-2').call('thread_update', { goal: 'resume', threadId: ids[0] })
+    expect(sibling.results[0].error).toMatch(/Only the thread that started/)
+    const own = await tools('started-1').call('thread_update', { goal: 'resume', threadId: ids[0] })
+    expect(own.results[0].error).toMatch(/Only the thread that started/)
+    const out = await tools('caller').call('thread_update', { goal: 'resume', threadIds: ids })
+    expect(out.results.map((entry: { resumed: boolean }) => entry.resumed)).toEqual([true, true])
+    expect(sessionGoals.get('started-1')).toMatchObject({
+      status: 'active',
+      resumedBy: { taskId: caller.id, title: caller.title },
+    })
+  })
+
+  it('never resumes past a limit, and leaves blocked or done threads to their own way back', async () => {
+    const { ids } = await startTwo()
+    personTurn = { seq: 3, first: false }
+    const resume = async () =>
+      (await tools('caller').call('thread_update', { goal: 'resume', threadId: ids[0] })).results[0]
+    hold('started-1', { pausedBy: 'provider-limit' })
+    expect((await resume()).error).toMatch(/usage limit/)
+    hold('started-1', { status: 'turn-limit' })
+    expect((await resume()).error).toMatch(/turn limit/)
+    hold('started-1', { status: 'blocked' })
+    expect((await resume()).error).toMatch(/thread_message/)
+    hold('started-1')
+    ws.setDone(ids[0], true)
+    expect((await resume()).error).toMatch(/Reopen it first/)
+    await expect(
+      tools('caller').call('thread_update', { goal: 'resume', threadId: ids[0], title: 'x' }),
+    ).rejects.toThrow(/on its own/)
+  })
 
   it('makes it the person’s own: no longer under the starter, no report there, not stopped with it', async () => {
     const { caller, ids } = await startTwo()

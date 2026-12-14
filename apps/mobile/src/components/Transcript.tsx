@@ -1921,8 +1921,9 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
       ? (loginName(s) ?? say('the earlier login'))
       : label(s)
   const Icon = item.icon ? NOTE_ICONS[item.icon] : null
-  let title = item.goalNote ? say(GOAL_NOTE_LABELS[item.goalNote]) : item.title
-  if (!item.goalNote) title = item.titleCopy ? say(item.titleCopy.text, item.titleCopy.values) : say(item.title)
+  const title = item.titleCopy
+    ? say(item.titleCopy.text, item.titleCopy.values)
+    : say(item.goalNote ? GOAL_NOTE_LABELS[item.goalNote] : item.title)
   // As on the desktop, each model carries its provider's mark: "[Claude] Opus Medium → [Codex] GPT-5.5 High".
   let change: ReactNode = null
   if (item.settings) {
@@ -4246,7 +4247,7 @@ function GoalNote({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> })
           ? X
           : Target
   const color = warn ? c.need : type === 'paused' || type === 'cleared' || type === 'waiting' ? c.text2 : c.accent
-  const title = say(GOAL_NOTE_LABELS[type])
+  const title = item.titleCopy ? say(item.titleCopy.text, item.titleCopy.values) : say(GOAL_NOTE_LABELS[type])
   return (
     <View style={{ gap: space.s }}>
       <Pressable

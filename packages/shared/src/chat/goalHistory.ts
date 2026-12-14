@@ -47,6 +47,13 @@ export const GOAL_NOTE_LABELS: Record<GoalChangeType, string> = {
   cleared: 'Goal cleared',
 }
 
+/** A row's translation key and its values: a resume by the starting thread names it. */
+export function goalNoteCopy({ type, goal }: GoalChange): [key: string, values?: { 0: string }] {
+  return type === 'resumed' && goal.resumedBy
+    ? ['Goal resumed by “{0}”', { 0: goal.resumedBy.title }]
+    : [GOAL_NOTE_LABELS[type]]
+}
+
 /** The start of the reason Ramu gives a goal it blocks for lack of progress. */
 export const STALL_REASON = 'No progress'
 /** A goal Ramu blocked because continuations changed nothing, as opposed to one the agent blocked for input. */
@@ -156,7 +163,8 @@ export function goalChanges(events: readonly AgentEvent[]): Map<AgentEvent, Goal
     const goal = event.goal
     const at = event.at ?? goal?.updatedAt ?? 0
     const add = (type: GoalChangeType, shown: ChatGoal) => {
-      if (last?.type === 'paused' && type === 'resumed' && at - last.at <= BRIEF_PAUSE_MS) {
+      // A resume another thread made always shows: the person should see who did it.
+      if (last?.type === 'paused' && type === 'resumed' && !shown.resumedBy && at - last.at <= BRIEF_PAUSE_MS) {
         changes.delete(last.event)
         last = null
         return

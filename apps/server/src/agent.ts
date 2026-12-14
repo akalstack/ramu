@@ -1201,6 +1201,7 @@ export class AgentService {
 
   /** Stops an agent for Ramu's own reasons, such as freeing memory: its thread reads as interrupted. */
   async stopForResources(id: string): Promise<void> {
+    const goal = this.getGoal(id)
     if (WRITING_STATES.includes(this.get(id).state)) {
       // Marked before anything is awaited, so it is never read as a stop by the person.
       this.parts.process.stop(id)
@@ -1208,6 +1209,15 @@ export class AgentService {
       this.parts.recovery.markInterrupted([id])
     }
     await this.stopAndWait(id)
+    // Ramu's stop, not the person's: the goal waits for a message instead of reading as paused by them.
+    if (goal && goalContinues(goal))
+      this.parts.goals.saveGoal(id, {
+        ...goal,
+        status: 'blocked',
+        pausedBy: undefined,
+        reason: 'Ramu stopped this agent to free resources. Reply to continue.',
+        updatedAt: Date.now(),
+      })
   }
 
   sendQueuedNow(...args: Parameters<MessageDispatcher['sendQueuedNow']>) {
