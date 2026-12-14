@@ -26,14 +26,21 @@ import { WebhookDeliveries } from '../../components/WebhookDeliveries'
 import { useCheckStatusLine } from '../../components/CheckRuleFields'
 import { RoutineHosting, WebhookSetup } from '../../components/RoutineTriggerSetup'
 import { runStepText } from '@ramu/shared/routineSteps'
+import { destinationLost, destinationNote, ownThreadText, routineDestination } from '@ramu/shared/routineDestination'
 import { isWait, waitLabel } from '@ramu/shared/routineWaits'
+
+function FactLabel({ children }: { children: string }) {
+  return (
+    <T size={font.caption} weight="600" tone="text2" style={{ letterSpacing: 0.3, textTransform: 'uppercase' }}>
+      {children}
+    </T>
+  )
+}
 
 function Fact({ label, children }: { label: string; children: string }) {
   return (
     <View style={{ gap: 2 }}>
-      <T size={font.caption} weight="600" tone="text2" style={{ letterSpacing: 0.3, textTransform: 'uppercase' }}>
-        {label}
-      </T>
+      <FactLabel>{label}</FactLabel>
       <T tone="text2" style={{ lineHeight: 21 }}>
         {children}
       </T>
@@ -93,8 +100,11 @@ function Detail({
   const wait = isWait(routine)
   const project =
     routine.projectId === NO_PROJECT
-      ? t.noProject
+      ? null
       : (store.projects.find((p) => p.id === scoped(computer, routine.projectId))?.name ?? routine.projectId)
+  const target = store.chats.find((chat) => chat.computerId === computer && chat.taskId === routine.targetTaskId)
+  const destination = routineDestination(routine, target)
+  const note = destinationNote(destination)
   const open = (run: (typeof runs)[number]) => {
     if (!run.taskId) return
     router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computer, run.taskId) } })
@@ -130,7 +140,41 @@ function Detail({
           <Fact label={t.upcoming}>
             {wait ? waitLabel(routine, say, lang === 'id' ? 'id-ID' : 'en-US') : nextRunText(routine, lang)}
           </Fact>
-          <Fact label={t.scope}>{`${project} · ${routine.settings.model || routine.settings.provider}`}</Fact>
+          {destination ? (
+            <View style={{ gap: 2 }}>
+              <FactLabel>{say('Runs in')}</FactLabel>
+              {target ? (
+                <Button
+                  kind="link"
+                  title={destination.title!}
+                  accessibilityLabel={say(destination.kind === 'chat' ? 'Open chat {0}' : 'Open thread {0}', {
+                    0: destination.title!,
+                  })}
+                  onPress={() => router.push({ pathname: '/chat/[id]', params: { id: target.id } })}
+                  style={{ alignSelf: 'flex-start', paddingVertical: space.xs }}
+                />
+              ) : (
+                <T tone="text2">{destination.title ?? say('Deleted chat or thread')}</T>
+              )}
+              <T size={font.control} tone="text2">
+                {[destination.kind === 'chat' ? say('Chat') : say('Thread'), project].filter(Boolean).join(' · ')}
+              </T>
+              {note ? (
+                <T size={font.control} tone={destinationLost(destination) ? 'bad' : 'text2'} accessibilityRole="alert">
+                  {say(note)}
+                </T>
+              ) : null}
+            </View>
+          ) : (
+            <Fact label={say('Runs in')}>
+              {[ownThreadText(routine, project, say), routine.settings.model || routine.settings.provider]
+                .filter(Boolean)
+                .join(' · ')}
+            </Fact>
+          )}
+          {routine.state === 'paused' && routine.pausedReason ? (
+            <ActionError size={font.control}>{routine.pausedReason}</ActionError>
+          ) : null}
           <Fact label={t.timezone}>{routine.timezone}</Fact>
         </View>
         {commands.viewOnly && (

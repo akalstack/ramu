@@ -127,7 +127,7 @@ export function setWeekday(weekdays: number[], day: number, on: boolean): number
 
 /** What still keeps a routine from being saved, said beside the field it is about. */
 export interface SaveProblem {
-  field: 'prompt' | 'steps' | 'when'
+  field: 'prompt' | 'steps' | 'when' | 'destination'
   message: string
 }
 
@@ -144,8 +144,19 @@ export function saveProblem(form: {
   deliver?: ChatTarget
   /** Started by requests, new items or a connector's events rather than a clock, so there is no time to check. */
   untimed?: boolean
+  /** Set while the form runs in an existing chat or thread: the one chosen, or null before one is. */
+  destination?: { taskId: string | null; lost: string | null }
 }): SaveProblem | null {
   const prompt = !!form.prompt.trim()
+  if (form.destination) {
+    if (!form.destination.taskId) return { field: 'destination', message: 'Choose the chat or thread it runs in.' }
+    if (form.destination.lost) return { field: 'destination', message: form.destination.lost }
+    if (!prompt)
+      return {
+        field: 'prompt',
+        message: 'Write what the agent should do there, or choose New thread for a message only.',
+      }
+  }
   if (form.deliver && (prompt || !form.message?.trim()))
     return { field: 'prompt', message: 'A chat gets a message only: write the message and leave the task empty.' }
   if (form.deliver && !isChatId(form.deliver))

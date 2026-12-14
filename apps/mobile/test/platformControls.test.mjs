@@ -500,6 +500,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/chat/linkChips') return sharedModule('chat/linkChips')
       if (id === '@ramu/shared/workspace/followTargets') return sharedModule('workspace/followTargets')
       if (id === '@ramu/shared/routineWaits') return sharedModule('routineWaits')
+      if (id === '@ramu/shared/routineDestination') return sharedModule('routineDestination')
       if (id === '@ramu/shared/pullRequests') return sharedModule('pullRequests')
       if (id === '@ramu/shared/pullRequestThreadWrites') return sharedModule('pullRequestThreadWrites')
       // The send guard reads the draft with the real detection rules.
@@ -9150,7 +9151,7 @@ for (const os of ['ios', 'android']) {
   test(`${os} a routine edit deep link becomes read-only without losing its local draft`, () => {
     const hooks = hookHarness()
     const computer = { id: 'a', status: 'online', access: 'owner', name: 'Host' }
-    const store = { computers: [computer], selected: 'a', defaults: {}, projects: [], language: 'en' }
+    const store = { computers: [computer], selected: 'a', defaults: {}, projects: [], chats: [], language: 'en' }
     const { default: RoutineEdit } = load('app/routine-edit.tsx', os, {
       react: { ...hooks.react, useEffect() {} },
       '../runtime/store': { useStore: () => store, scoped: (host, id) => `${host}:${id}` },

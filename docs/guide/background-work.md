@@ -70,7 +70,7 @@ A routine is anything standing: a job that repeats, one that starts on an event,
 
 Routines run once, daily, weekly, monthly or every few minutes (at least five). **Run now** runs one immediately, and **Pause** stops future runs. Missed runs either run once or are skipped. When the host was off or asleep through several times, the latest runs (or is skipped) and the times before it are one **missed** run in the history, saying how many there were. Each run records how it ended: completed, failed, needs input, cancelled, interrupted or missed. Three failed runs in a row pause the routine, so a broken task stops spending tokens, and so does nobody opening its results for 14 days.
 
-A run continues the routine's last thread when it is about the same subject (the same pull request, issue or webhook subject), picks up that thread's unfinished work from the last day, or follows while its prompt cache is still warm. Otherwise it starts a new thread. **Schedule a message…** in a thread's menu, on the desktop or the phone, opens a routine that sends its prompt into that thread on each run, with the thread's own agent and settings. A run waits behind a turn already at work. An agent asked to check back later can set one on its own thread. **Start a new thread each run** in the editor turns a routine back into one that uses its own threads.
+A run continues the routine's last thread when it is about the same subject (the same pull request, issue or webhook subject), picks up that thread's unfinished work from the last day, or follows while its prompt cache is still warm. Otherwise it starts a new thread.
 
 The host also follows deployed apps without a routine. After a push or merge from a thread, it wakes that thread once when the checks on the commit (platform deploys included) finish ([After a push](deploy.md#after-a-push)).
 
@@ -93,6 +93,16 @@ All of this is in the editor too, on the desktop and the phone, so no chat is ne
 - **Monthly limit** is in US$ on a login that pays per token and in percent of the plan's weekly limit on a subscription. Beside it, the estimate says about how many runs a month the timing makes and, once the routine has run, what a month of runs comes to from its last 30 days. A message alone says it makes no model call.
 - **Reminders** above the list shows only routines with a message.
 - Changing the times of a repeating reminder asks **Just the next one** (only the next time moves, and the edit's other changes are kept) or **All from now**.
+
+### Where it runs
+
+**Where it runs** in the editor is **New thread**, in a project or in none, or an **Existing chat or thread**, chosen from a searchable list of the host's chats and threads, the latest first and done ones last; archived ones are left out. **Schedule a message…** in a chat's or thread's menu opens a routine already set on it.
+
+A routine set on a chat or thread sends its prompt there on each run, as a message with that chat's or thread's own agent and settings, so it has no project, checkout or model choice of its own. A run waits behind a turn already at work, and a done thread is reopened. What a chat app's conversation answers goes back to the conversation. The routine's page and row name where it runs, and the page opens it. Cleanup never marks done or archives a thread a routine sends into.
+
+If that chat or thread is archived or deleted, the routine pauses at its next run, says which and why, and tells you in **Needs you**; a wait ends there instead. Unarchive it and **Resume**, or edit the routine to choose another place. A linked host that takes the routine over or receives it with **Move to** does not have the chat or thread, so it runs it in threads of its own.
+
+In a chat, work you ask the agent to repeat runs in that chat unless you name a project or ask for separate threads. An agent asked to check back later can set a routine on its own thread.
 
 ### Waiting once
 

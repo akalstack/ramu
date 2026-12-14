@@ -99,6 +99,13 @@ describe('saving', () => {
     expect(saveProblem({ ...ready, prompt: ' ' })?.field).toBe('prompt')
     expect(saveProblem({ ...ready, preview: [] })).toEqual({ field: 'when', message: 'Choose a valid future time.' })
   })
+  it('needs the chosen chat or thread, one that is still there, and something to do in it', () => {
+    const on = (taskId: string | null, lost: string | null = null) => ({ ...ready, destination: { taskId, lost } })
+    expect(saveProblem(on('t'))).toBeNull()
+    expect(saveProblem(on(null))?.field).toBe('destination')
+    expect(saveProblem(on('t', 'Gone.'))).toEqual({ field: 'destination', message: 'Gone.' })
+    expect(saveProblem({ ...on('t'), prompt: '', message: 'Stand up' })?.field).toBe('prompt')
+  })
   it('waits for every step to be written', () => {
     expect(saveProblem({ ...ready, steps: [{ kind: 'check', command: 'pnpm test' }] })).toBeNull()
     expect(saveProblem({ ...ready, steps: [{ kind: 'approve', question: ' ' }] })?.field).toBe('steps')

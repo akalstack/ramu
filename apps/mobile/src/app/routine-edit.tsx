@@ -10,6 +10,8 @@ import { font, radius, space, useTheme } from '../theme'
 import { scoped, useStore } from '../runtime/store'
 import { STANDALONE } from '../runtime/types'
 import { useBackgroundWork } from '../runtime/backgroundWork'
+import { destinationLost, destinationNote, routineDestination, withDestination } from '@ramu/shared/routineDestination'
+import { RoutineDestinationField } from '../components/RoutineDestinationField'
 import {
   applyStart,
   eventChoices,
@@ -110,10 +112,13 @@ export default function RoutineEdit() {
     return defaultInput(settings)
   })
   // Runs sent into a thread use its agent, settings, project and checkout, so those choices step aside.
-  const target = input.targetTaskId
-    ? (store.chats.find((chat) => chat.computerId === computerId && chat.taskId === input.targetTaskId)?.title ??
-      say('This thread'))
-    : null
+  const [existingThread, setExistingThread] = useState(() => !!input.targetTaskId)
+  const destination = routineDestination(
+    input,
+    store.chats.find((chat) => chat.computerId === computerId && chat.taskId === input.targetTaskId),
+  )
+  // What a thread of its own had, so switching there and back loses nothing.
+  const ownThread = useRef<Partial<RoutineInput>>({})
   const rule = input.rule
   const [unit, setUnit] = useState<Unit>(() => (rule.kind === 'interval' ? unitOf(rule.minutes) : 'hours'))
   const [onceDay, setOnceDay] = useState(() => (rule.kind === 'once' ? new Date(rule.at) : addDays(new Date(), 1)))
@@ -125,6 +130,7 @@ export default function RoutineEdit() {
     if (seeded.current || !existing) return
     seeded.current = true
     setInput({ ...existing })
+    setExistingThread(!!existing.targetTaskId)
     if (existing.rule.kind === 'interval') setUnit(unitOf(existing.rule.minutes))
     if (existing.rule.kind === 'once') setOnceDay(new Date(existing.rule.at))
     if (existing.rule.kind === 'forge') setLabelText(existing.rule.labels.join(', '))
@@ -190,10 +196,31 @@ export default function RoutineEdit() {
   }, [ruleKey, input.timezone, online, viewOnly, computerId])
 
   const triggerStates = useTriggerStates(computerId, online && !viewOnly)
-  const problem = validateInput(input, Date.now(), lang)
+  const destinationProblem = !existingThread
+    ? null
+    : !input.targetTaskId
+      ? say('Choose the chat or thread it runs in.')
+      : destinationLost(destination)
+        ? say(destinationNote(destination)!)
+        : null
+  const promptNeeded = existingThread && !input.prompt.trim()
+  const problem =
+    destinationProblem ??
+    (promptNeeded
+      ? say('Write what the agent should do there, or choose New thread for a message only.')
+      : validateInput(input, Date.now(), lang))
+  const setWhere = (next: boolean) => {
+    if (next === existingThread) return
+    setExistingThread(next)
+    if (next) {
+      const { projectId, workspaceId, readOnly, thread, deliver } = input
+      ownThread.current = { projectId, workspaceId, readOnly, thread, deliver }
+    } else patch({ ...ownThread.current, targetTaskId: null })
+  }
   // What is missing is said beside its field once the person asks to save, not while they are still writing.
   const [attempted, setAttempted] = useState(false)
-  const place = attempted && problem ? problemPlace(input) : null
+  const problemField = destinationProblem ? 'destination' : promptNeeded ? 'prompt' : problemPlace(input)
+  const place = attempted && problem ? problemField : null
   const [more, setMore] = useState(() => !!(existing?.message || existing?.steps?.length || existing?.readOnly))
   const { starts, connected } = useRoutineStarts(computerId, online && !viewOnly)
   // The template in the form, with what was there before it, so it can be undone or swapped for another.
@@ -261,7 +288,7 @@ export default function RoutineEdit() {
     if (viewOnly || !online) return
     if (problem) {
       setAttempted(true)
-      if (problemPlace(input) === 'steps') setMore(true)
+      if (problemField === 'steps') setMore(true)
       return
     }
     if (scope === 'ask' && computerId === ownerId && asksWhichTimes(existing, input)) {
@@ -364,7 +391,7 @@ export default function RoutineEdit() {
           paddingBottom: Platform.OS === 'ios' ? space.xl : insets.bottom + 96,
         }}
       >
-        {!existing && !target ? (
+        {!existing && !existingThread ? (
           <>
             <TemplateField
               starts={starts}
@@ -606,33 +633,46 @@ export default function RoutineEdit() {
             </Revealed>
           ) : null}
         </Filled>
-        {hosts.length > 1 && !target ? (
+        {hosts.length > 1 ? (
           <Field label={say('Runs on')}>
             <Segmented
               value={computerId}
               onChange={(next) => {
                 setComputerId(next)
-                // Projects are per host; that host checks the model when the routine is saved.
-                patch({ projectId: NO_PROJECT, workspaceId: null })
+                // Projects and threads are per host; that host checks the model when the routine is saved.
+                ownThread.current = {}
+                patch({ projectId: NO_PROJECT, workspaceId: null, targetTaskId: null })
               }}
               options={hosts.map((pc) => ({ key: pc.id, label: pc.name }))}
             />
           </Field>
         ) : null}
-        {target ? (
-          <Field label={t.scope}>
-            <T tone="text2">
-              {say('Each run sends this message into {0}, with its agent and settings.', { 0: target })}
-            </T>
-            <Button
-              kind="link"
-              title={say('Start a new thread each run')}
-              onPress={() => patch({ targetTaskId: null })}
-              style={{ alignSelf: 'flex-start', paddingVertical: space.xs }}
+        <Field label={say('Where it runs')}>
+          <Segmented
+            value={existingThread ? 'existing' : 'new'}
+            onChange={(next) => setWhere(next === 'existing')}
+            options={[
+              { key: 'new', label: say('New thread') },
+              { key: 'existing', label: say('Existing chat or thread') },
+            ]}
+          />
+          {existingThread ? (
+            <RoutineDestinationField
+              computerId={computerId}
+              routine={input}
+              onPick={(task) => setInput((current) => withDestination(current, task))}
             />
-          </Field>
-        ) : (
-          <Field label={t.scope}>
+          ) : null}
+          {place === 'destination' ? (
+            <Revealed when={problem}>
+              <T tone="bad" size={font.control} accessibilityRole="alert">
+                {problem}
+              </T>
+            </Revealed>
+          ) : null}
+        </Field>
+        {existingThread ? null : (
+          <Field label={say('Project')}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
               <Row
                 onPress={() => setProjectSheet(true)}
@@ -684,7 +724,7 @@ export default function RoutineEdit() {
                 onChangeText={(message) => patch({ message })}
               />
             </Field>
-            {!target ? (
+            {!existingThread ? (
               <DeliveryField
                 computerId={computerId}
                 online={online && !viewOnly}
@@ -720,7 +760,7 @@ export default function RoutineEdit() {
               online={online && !viewOnly}
               input={input}
               routineId={computerId === ownerId ? existing?.id : undefined}
-              sendsIntoThread={!!target}
+              sendsIntoThread={existingThread}
               onChange={setInput}
             />
           </>
@@ -784,7 +824,7 @@ export default function RoutineEdit() {
         </View>
       )}
       {busy ? <Spinner style={{ position: 'absolute', alignSelf: 'center', top: 120 }} /> : null}
-      <Sheet open={projectSheet} onClose={() => setProjectSheet(false)} title={t.scope}>
+      <Sheet open={projectSheet} onClose={() => setProjectSheet(false)} title={say('Project')}>
         <SheetGroup>
           {[
             { id: NO_PROJECT, name: t.noProject },

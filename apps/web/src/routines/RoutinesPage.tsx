@@ -29,6 +29,7 @@ import {
   Webhook,
   X,
   Zap,
+  SquarePen,
 } from '@/icons'
 import { StatusGlyph } from '@/components/status-glyph'
 import { PAGE_EMPTY_CLASS, PageTabs } from '@/components/page-tabs'
@@ -98,6 +99,16 @@ import {
   shortRunTime,
   scheduleChoices,
 } from './routineForm'
+import { DestinationField } from './DestinationField'
+import { isConversation } from '@ramu/shared/chat/conversations'
+import {
+  destinationFlag,
+  destinationLost,
+  destinationNote,
+  ownThreadText,
+  routineDestination,
+  withDestination,
+} from '@ramu/shared/routineDestination'
 import { ForgeTriggerFields } from './ForgeTriggerFields'
 import { CheckTriggerFields, checkStatusLine } from './CheckTriggerFields'
 import { ConnectorFields, ReminderTiming, RoutineScope, useTriggerStates } from './RoutineOptions'
@@ -476,7 +487,9 @@ function RoutineRow({
   useLanguage()
   const idle = s.state !== 'active'
   const lead = routineLead(s, lastRun)
-  const reason = lastRun ? (
+  const destination = s.destination ?? null
+  const flag = destinationFlag(destination)
+  const state = lastRun ? (
     lastRun.status === 'running' ? (
       [t('Running'), lastRun.step && runStepText(lastRun.step, t)].filter(Boolean).join(' · ')
     ) : lastRun.status === 'needs-input' ? (
@@ -496,6 +509,16 @@ function RoutineRow({
     t('Message for you')
   ) : (
     describeRule(s.rule, t, weekdayName)
+  )
+  // Where it runs leads the line; a destination that is gone says so in its place.
+  const reason = flag ? (
+    <span className="text-(--bad)">{t(flag)}</span>
+  ) : destination?.title ? (
+    <>
+      {t(destination.kind === 'chat' ? 'In chat {0}' : 'In thread {0}', { 0: destination.title })} · {state}
+    </>
+  ) : (
+    state
   )
   return (
     <Row
@@ -599,7 +622,7 @@ function RoutineDetail({
   const [requestsOpen, setRequestsOpen] = useState(false)
   const project =
     s.projectId === NO_PROJECT
-      ? t('No project')
+      ? null
       : (ws.projects.find((p) => p.id === s.projectId)?.name ?? t('Unavailable project'))
   const isolated = s.workspaceId && (ws.workspaces.find((w) => w.id === s.workspaceId)?.name ?? t('Isolated workspace'))
   const standby = failover?.standbys[s.id]
@@ -609,15 +632,16 @@ function RoutineDetail({
     (standbyName
       ? t('On {0}, standby {1}', { 0: failover.hostName, 1: standbyName })
       : t('On {0}', { 0: failover.hostName }))
-  const target = s.targetTaskId
-    ? (ws.tasks.find((task) => task.id === s.targetTaskId)?.title ?? t('This thread'))
-    : null
+  const targetTask = ws.tasks.find((task) => task.id === s.targetTaskId)
+  const destination = routineDestination(s, targetTask)
+  const note = destinationNote(destination)
   const eachRun = [
-    target ? t('Sends into {0}', { 0: target }) : t('New thread'),
     s.steps?.length ? t('steps: {0}', { 0: s.steps.length + 1 }) : null,
-    s.readOnly ? t('read only') : t('read and write'),
+    // A chat or thread it sends into keeps its own access.
+    destination ? null : s.readOnly ? t('read only') : t('read and write'),
   ].filter(Boolean)
-  const sourceOpen = !!s.sourceTaskId && ws.tasks.some((task) => task.id === s.sourceTaskId)
+  // The destination already links to the chat it was asked in.
+  const source = s.sourceTaskId === s.targetTaskId ? undefined : ws.tasks.find((task) => task.id === s.sourceTaskId)
   const zone = webhook || forge || checks || s.timezone === systemTimezone() ? null : s.timezone
   return (
     <article className="routine-card flex flex-col gap-4" aria-label={s.name}>
@@ -625,14 +649,6 @@ function RoutineDetail({
         <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-caption text-(--text-3) [&_svg]:size-[13px]">
           {webhook ? <Webhook /> : forge ? <BrandIcon brand="github" /> : checks ? <CircleX /> : <CalendarClock />}
           <span>{webhook ? t('On request') : forge ? t('On GitHub') : checks ? t('On CI') : t('Schedule')}</span>
-          <Sep />
-          <span className="min-w-0 truncate">{project}</span>
-          {isolated && (
-            <>
-              <Sep />
-              <span className="min-w-0 truncate">{isolated}</span>
-            </>
-          )}
           {where && (
             <>
               <Sep />
@@ -806,14 +822,51 @@ function RoutineDetail({
               </span>
             </Fact>
           )}
-          <Fact label={t('Each run')}>
-            <span className="text-muted-foreground">{eachRun.join(' · ')}</span>
+          <Fact label={t('Runs in')}>
+            {destination ? (
+              <span className="flex w-full min-w-0 flex-col items-start gap-0.5">
+                {targetTask ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="-ml-2 max-w-full"
+                    title={destination.kind === 'chat' ? t('Open chat') : t('Open thread')}
+                    onClick={() => ws.openTask(targetTask.id)}
+                  >
+                    {destination.kind === 'chat' ? <MessageSquare size={13} /> : <SquarePen size={13} />}
+                    <span className="truncate">{destination.title}</span>
+                  </Button>
+                ) : (
+                  <span className="[overflow-wrap:anywhere]">{destination.title ?? t('Deleted chat or thread')}</span>
+                )}
+                <span className="text-caption text-muted-foreground">
+                  {[destination.kind === 'chat' ? t('Chat') : t('Thread'), project].filter(Boolean).join(' · ')}
+                </span>
+                {note && (
+                  <span
+                    role="alert"
+                    className={`text-caption ${destinationLost(destination) ? 'text-bad' : 'text-muted-foreground'}`}
+                  >
+                    {t(note)}
+                  </span>
+                )}
+              </span>
+            ) : (
+              <span className="text-muted-foreground [overflow-wrap:anywhere]">
+                {[ownThreadText(s, project, t), isolated].filter(Boolean).join(' · ')}
+              </span>
+            )}
           </Fact>
-          {sourceOpen && (
+          {eachRun.length > 0 && (
+            <Fact label={t('Each run')}>
+              <span className="text-muted-foreground">{eachRun.join(' · ')}</span>
+            </Fact>
+          )}
+          {source && (
             <Fact label={t('Started from')}>
-              <Button variant="ghost" size="sm" className="-ml-2" onClick={() => ws.openTask(s.sourceTaskId!)}>
+              <Button variant="ghost" size="sm" className="-ml-2" onClick={() => ws.openTask(source.id)}>
                 <MessageSquare size={13} />
-                {t('Open originating thread')}
+                {isConversation(source) ? t('Open originating chat') : t('Open originating thread')}
               </Button>
             </Fact>
           )}
@@ -1102,9 +1155,24 @@ function RoutineEditor({
     )
   })
   // Runs sent into a thread use its agent, settings, project and checkout, so those choices step aside.
-  const target = input.targetTaskId
-    ? (ws.tasks.find((task) => task.id === input.targetTaskId)?.title ?? thread?.title ?? t('This thread'))
-    : null
+  const [existing, setExisting] = useState(() => !!input.targetTaskId)
+  const destination = routineDestination(
+    input,
+    ws.tasks.find((task) => task.id === input.targetTaskId),
+  )
+  // What a thread of its own had, so switching there and back loses nothing.
+  const ownThread = useRef<Partial<RoutineInput>>({})
+  const setWhere = (next: boolean) => {
+    setExisting(next)
+    setInput((i) => {
+      if (next) {
+        const { projectId, workspaceId, readOnly, thread, deliver } = i
+        ownThread.current = { projectId, workspaceId, readOnly, thread, deliver }
+        return i
+      }
+      return { ...i, ...ownThread.current, targetTaskId: null }
+    })
+  }
   const [previewLoading, setPreviewLoading] = useState(true)
   const [preview, setPreview] = useState<number[]>([]),
     [error, setError] = useState<string | null>(null),
@@ -1232,6 +1300,9 @@ function RoutineEditor({
     steps: input.steps,
     deliver: input.deliver,
     untimed,
+    destination: existing
+      ? { taskId: input.targetTaskId ?? null, lost: destinationLost(destination) ? destinationNote(destination) : null }
+      : undefined,
   })
   const blockedByRepo =
     (rule.kind === 'forge' && !repoSlugs?.length) || (rule.kind === 'checks' && input.projectId === NO_PROJECT)
@@ -1247,7 +1318,7 @@ function RoutineEditor({
     }
     void save()
   }
-  const problemAt = (field: 'prompt' | 'steps' | 'when') =>
+  const problemAt = (field: 'prompt' | 'steps' | 'when' | 'destination') =>
     attempted && problem?.field === field && problem.message ? (
       <p className="routine-wide col-span-full m-0 text-caption text-bad" role="alert">
         {t(problem.message)}
@@ -1309,7 +1380,7 @@ function RoutineEditor({
         }}
         className="routine-form [&_label]:flex [&_label]:flex-col [&_label]:gap-[7px] [&_label]:text-caption [&_input]:w-full [&_input]:p-[9px_10px] [&_input]:rounded-(--radius-s) [&_input]:[border:1px_solid_transparent] [&_input]:[background:var(--field)] [&_input]:text-inherit [&_input]:[font:inherit] [&_select]:w-full [&_select]:p-[9px_10px] [&_select]:rounded-(--radius-s) [&_select]:[border:1px_solid_transparent] [&_select]:[background:var(--field)] [&_select]:text-inherit [&_select]:[font:inherit] [&_textarea]:w-full [&_textarea]:p-[9px_10px] [&_textarea]:rounded-(--radius-s) [&_textarea]:[border:1px_solid_transparent] [&_textarea]:[background:var(--field)] [&_textarea]:text-inherit [&_textarea]:[font:inherit] [&_textarea]:resize-y [&_textarea]:leading-[1.5] [&_[data-slot='select-trigger']]:p-[9px_10px] [&_[data-slot='select-trigger']]:[background:var(--field)] [&_[data-slot='select-trigger']]:h-auto [border:0] p-0 mt-4 grid gap-4 min-w-0 grid-cols-1 min-[640px]:grid-cols-2 [&_>_*]:min-w-0 [&_>_:is(.routine-wide,_.routine-form-row,_.routine-weekdays,_.routine-preview,_p,_.error,_.routine-form-actions)]:col-span-full"
       >
-        {!routine && !target && (
+        {!routine && !existing && (
           <>
             <TemplatePicker
               starts={starts}
@@ -1500,7 +1571,7 @@ function RoutineEditor({
           )}
           {problemAt('when')}
         </div>
-        {hosts.length > 1 && !target && (
+        {hosts.length > 1 && (
           <label className="routine-wide col-span-full">
             {t('Runs on')}
             <Dropdown
@@ -1508,59 +1579,72 @@ function RoutineEditor({
               value={runsOn}
               onChange={(id) => {
                 setRunsOn(id)
-                // Projects are per host; the new host checks the model when the routine is saved.
-                setInput((current) => ({ ...current, projectId: NO_PROJECT, workspaceId: null }))
+                // Projects and threads are per host; the new host checks the model when the routine is saved.
+                ownThread.current = {}
+                setInput((current) => ({ ...current, projectId: NO_PROJECT, workspaceId: null, targetTaskId: null }))
               }}
               options={hosts.map((computer) => ({ value: computer.id, label: computer.name }))}
             />
           </label>
         )}
-        {target ? (
-          <div className="routine-wide col-span-full flex flex-wrap items-center gap-x-3 gap-y-1 rounded-(--radius-s) bg-(--field) p-3 text-caption">
-            <span className="min-w-0 flex-1">
-              {t('Each run sends this message into {0}, with its agent and settings.', { 0: target })}
-            </span>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setInput({ ...input, targetTaskId: null })}
-              disabled={busy}
+        <div className="routine-wide col-span-full flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <span className="text-caption">{t('Where it runs')}</span>
+            <SegmentedControl
+              className="max-w-full"
+              aria-label={t('Where it runs')}
+              value={[existing ? 'existing' : 'new']}
+              onValueChange={(values) => values[0] && setWhere(values[0] === 'existing')}
             >
-              {t('Start a new thread each run')}
-            </Button>
+              <SegmentedItem value="new" className="h-auto min-w-0 shrink whitespace-normal">
+                {t('New thread')}
+              </SegmentedItem>
+              <SegmentedItem value="existing" className="h-auto min-w-0 shrink whitespace-normal">
+                {t('Existing chat or thread')}
+              </SegmentedItem>
+            </SegmentedControl>
           </div>
-        ) : (
-          <div className="routine-form-row grid [grid-template-columns:1fr_1fr] gap-4">
-            <label>
-              {t('Scope')}
-              <Dropdown
-                label={t('Scope')}
-                value={input.projectId}
-                onChange={(projectId) => setInput({ ...input, projectId, workspaceId: null })}
-                options={[
-                  { value: NO_PROJECT, label: t('No project') },
-                  ...ws.projects.map((p) => ({ value: p.id, label: p.name })),
-                ]}
-              />
-            </label>
-            {input.projectId !== NO_PROJECT && (
+          {existing ? (
+            <DestinationField
+              ws={ws}
+              routine={input}
+              value={input.targetTaskId ?? ''}
+              onPick={(task) => setInput((i) => withDestination(i, task))}
+            />
+          ) : (
+            <div className="routine-form-row grid [grid-template-columns:1fr_1fr] gap-4">
               <label>
-                {t('Checkout')}
+                {t('Project')}
                 <Dropdown
-                  label={t('Checkout')}
-                  value={input.workspaceId ?? ''}
-                  onChange={(workspaceId) => setInput({ ...input, workspaceId: workspaceId || null })}
+                  label={t('Project')}
+                  value={input.projectId}
+                  onChange={(projectId) => setInput({ ...input, projectId, workspaceId: null })}
                   options={[
-                    { value: '', label: t('Current checkout') },
-                    ...ws.workspaces
-                      .filter((w) => w.projectId === input.projectId)
-                      .map((w) => ({ value: w.id, label: w.branch ? `${w.name} · ${w.branch}` : w.name })),
+                    { value: NO_PROJECT, label: t('No project') },
+                    ...ws.projects.map((p) => ({ value: p.id, label: p.name })),
                   ]}
                 />
               </label>
-            )}
-          </div>
-        )}
+              {input.projectId !== NO_PROJECT && (
+                <label>
+                  {t('Checkout')}
+                  <Dropdown
+                    label={t('Checkout')}
+                    value={input.workspaceId ?? ''}
+                    onChange={(workspaceId) => setInput({ ...input, workspaceId: workspaceId || null })}
+                    options={[
+                      { value: '', label: t('Current checkout') },
+                      ...ws.workspaces
+                        .filter((w) => w.projectId === input.projectId)
+                        .map((w) => ({ value: w.id, label: w.branch ? `${w.name} · ${w.branch}` : w.name })),
+                    ]}
+                  />
+                </label>
+              )}
+            </div>
+          )}
+          {problemAt('destination')}
+        </div>
         {problemAt('steps')}
         <Collapsible
           className="routine-wide col-span-full mt-3"
@@ -1591,7 +1675,7 @@ function RoutineEditor({
                   onChange={(e) => setInput({ ...input, message: e.target.value })}
                 />
               </label>
-              {!target && (
+              {!existing && (
                 <DeliveryField
                   hostId={runsOn}
                   value={input.deliver}
@@ -1639,10 +1723,10 @@ function RoutineEditor({
                 input={input}
                 hostId={runsOn}
                 routineId={runsOn === here.id ? routine?.id : undefined}
-                sendsIntoThread={!!target}
+                sendsIntoThread={existing}
                 onChange={setInput}
               />
-              {!target && (
+              {!existing && (
                 <div className="routine-wide col-span-full">
                   <AgentControls
                     settings={input.settings}
@@ -1734,6 +1818,13 @@ export function RoutineChatCard({ routine }: { routine: Routine }) {
               ? describeRule(routine.rule, t, String)
               : `${routine.rule.kind === 'once' ? t('Runs once') : t(routine.rule.kind)} · ${routine.timezone}`}
         </span>
+        {routine.destination?.title && (
+          <span className="muted text-muted-foreground small text-caption block truncate">
+            {t(routine.destination.kind === 'chat' ? 'Runs in chat {0}' : 'Runs in thread {0}', {
+              0: routine.destination.title,
+            })}
+          </span>
+        )}
         <span className="small text-caption block block">
           {isWait(routine)
             ? waitLabel(routine, t, formatLocale())
