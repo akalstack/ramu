@@ -1274,31 +1274,39 @@ const terminalCall = terminalCalls({
   replyPermission: (sessionId, requestId, allow) =>
     Promise.resolve(dispatcher.invoke('agent.replyPermission', [sessionId, requestId, allow])),
 })
-const sessionTask = (sessionId: string) => agents.all().find((session) => session.id === sessionId)?.taskId ?? null
+/** The thread a session belongs to, read by itself: the full agent list reads every session's history. */
+const sessionTask = (sessionId: string) =>
+  (
+    db.prepare('SELECT task_id AS taskId FROM agent_sessions WHERE id = ?').get(sessionId) as
+      { taskId: string } | undefined
+  )?.taskId ?? null
 /** Everything still running that this service started and a thread owns: agents, terminals, commands and test devices. */
 const threadRoots = (): ProcessRoot[] => {
-  const sessions = new Map(agents.all().map((session) => [session.id, session]))
   return [
     ...terminals.processes().map(({ pid, taskId, id, kind, name }) => ({ pid, taskId, item: { kind, id, name } })),
     ...testDevices
       .processes()
       .map(({ pid, taskId, id, name }) => ({ pid, taskId, item: { kind: 'device' as const, id, name } })),
     ...[...processRoots()].flatMap(([pid, sessionId]) => {
-      const session = sessions.get(sessionId)
-      return session
-        ? [
-            {
-              pid,
-              taskId: session.taskId,
-              item: {
-                kind: 'agent' as const,
-                id: sessionId,
-                name: session.title || session.provider,
-                provider: session.provider,
-              },
-            },
-          ]
-        : []
+      // One at a time: the full agent list reads every session's history. A session that is gone owns nothing.
+      let session: AgentSessionInfo
+      try {
+        session = agents.get(sessionId)
+      } catch {
+        return []
+      }
+      return [
+        {
+          pid,
+          taskId: session.taskId,
+          item: {
+            kind: 'agent' as const,
+            id: sessionId,
+            name: session.title || session.provider,
+            provider: session.provider,
+          },
+        },
+      ]
     }),
   ]
 }
@@ -1307,9 +1315,7 @@ const servers = new ServerService(threadRoots)
 servers.worktrees = () => workspace.threadWorktrees()
 // A leftover names the session that started it; the session's thread is read from the host's records, which outlive
 // this service's memory of what it started.
-servers.taskOf = (owner) =>
-  (db.prepare('SELECT task_id AS taskId FROM agent_sessions WHERE id = ?').get(owner) as { taskId: string } | undefined)
-    ?.taskId ?? null
+servers.taskOf = sessionTask
 /** Threads whose turn just ended, whose leftover apps and browsers are closed together a moment later. */
 const closingApps = new Set<string>()
 let closingAppsTimer: ReturnType<typeof setTimeout> | undefined
