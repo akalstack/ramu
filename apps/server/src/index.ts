@@ -39,7 +39,7 @@ import {
   readPrograms,
 } from './background/resources'
 import { RoomLimiter } from './background/roomLimiter'
-import type { PeakStat } from '@ramu/shared/roomLimit'
+import { suggestAutomatic, type PeakStat } from '@ramu/shared/roomLimit'
 import type { AgentStep } from '@ramu/shared/chat/agentActivity'
 import { commandTrees, PressurePauser } from './background/pressurePause'
 import { eventWrites } from './agent/eventWrites'
@@ -1573,14 +1573,29 @@ const roomReasons = (): Partial<HostRoom> => {
       return []
     }
   })
+  const automatic = roomLimiter.automaticAgents().limit
+  const suggest = suggestAutomatic({
+    chosen,
+    automatic,
+    startNowAt: admission.startNowTimes(),
+    strained: roomLimiter.strainedNow(),
+    dismissed: workspace.getAppState<boolean>(AUTOMATIC_TIP_DISMISSED, false),
+    now: Date.now(),
+  })
   return {
     reason: limit.reason,
     ...(chosen != null && limit.limit < chosen ? { chosen } : {}),
+    ...(limit.moved ? { moved: limit.moved } : {}),
+    ...(limit.agentBytes ? { measuredAgentBytes: limit.agentBytes } : {}),
+    ...(suggest ? { suggestAutomatic: { automatic } } : {}),
     heavyLimit: roomLimiter.heavy(),
     peaks: roomLimiter.expected(),
     ...(remote.length ? { remote } : {}),
   }
 }
+/** App state saying the person dismissed the suggestion to use Automatic, so it is not offered again. */
+const AUTOMATIC_TIP_DISMISSED = 'automatic-limit-tip-dismissed'
+resources.dismissAutomaticTip = () => workspace.setAppState(AUTOMATIC_TIP_DISMISSED, true)
 const chosenAgentLimit = () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).agentsAtOnce
 const agentLimit = () =>
   room.limiter?.agents().limit ??

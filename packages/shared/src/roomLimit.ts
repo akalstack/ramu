@@ -1,6 +1,7 @@
 // How many agents and heavy commands a host takes right now on Automatic. It starts from what the host's size allows
-// (a slot per 4 GB, no more than its cores), lowers that ceiling once its work was measured to need more, and backs off
-// only on real signs of strain. Pure, so the service only feeds it readings and tests need no host.
+// (a slot per 4 GB, no more than its cores), lowers that ceiling once its work was measured to need more, rises above it
+// one slot at a time once its agents were measured small and the host stayed calm while full, and backs off at once on
+// real signs of strain. Pure, so the service only feeds it readings and tests need no host.
 
 const GB = 1024 ** 3
 const MB = 1024 ** 2
@@ -85,7 +86,7 @@ export const reserveBytes = (totalBytes: number) => Math.min(4 * GB, Math.max(GB
 
 /** Why the limit stands where it does, for the panel. */
 export type LimitReason =
-  'memory' | 'cores' | 'processor' | 'swap' | 'responsiveness' | 'battery' | 'thermal' | 'chosen' | 'top'
+  'memory' | 'cores' | 'processor' | 'swap' | 'responsiveness' | 'battery' | 'thermal' | 'chosen' | 'top' | 'measured'
 
 /** How the host is holding up, read every few seconds. */
 export interface LimitSignals {
@@ -97,12 +98,48 @@ export interface LimitSignals {
   cpu: boolean
   /** The service's longest pause over the last minute, in milliseconds. */
   pauseMs: number
+  /**
+   * The system's own memory pressure level, which counts compressed pages and caches the way the system weighs them;
+   * null where the platform says none (Linux, Windows). Automatic rises above its ceiling only while it reads normal.
+   */
+  level?: 'normal' | 'warn' | 'critical' | null
+  /** Whether `swapBytesPerSecond` was measured over the window; a platform that reports no swap never rises. */
+  swapMeasured?: boolean
 }
 
 /** Swapping out faster than this means work is being pushed out of memory to make room. */
 export const SWAP_STRAIN_BYTES_PER_SECOND = 8 * MB
 /** A pause of the service this long means every window and phone of the host waited. */
 export const PAUSE_STRAIN_MS = 1000
+
+/**
+ * Rising needs the host well clear of every strain line, not just under it: swapping at most this fast (an eighth of the
+ * strain rate) and the service pausing at most `GROW_PAUSE_MS`. Between these and the strain lines the limit holds, so
+ * it never rises and falls on the same reading.
+ */
+export const GROW_SWAP_BYTES_PER_SECOND = MB
+export const GROW_PAUSE_MS = 250
+/** The host stays calm and full this long before each slot above the ceiling. */
+export const GROW_AFTER_MS = 5 * 60_000
+/** After any cut the limit stays at or below its ceiling this long, so a host near its edge does not swing. */
+export const GROW_HOLD_AFTER_CUT_MS = 15 * 60_000
+
+/**
+ * Whether the host reads calm enough to take one more agent than its ceiling: the system says its memory pressure is
+ * normal, swap was measured and stays near still, the service answers promptly and the processor is not saturated.
+ * Swap already used does not count: it stays high long after the pressure that caused it. Nor does how much is being
+ * compressed: a Mac compresses hundreds of megabytes a second at normal pressure, and the level already weighs it.
+ */
+export function growCalm(signals: LimitSignals): boolean {
+  return (
+    signals.level === 'normal' &&
+    !signals.memory &&
+    signals.swapMeasured === true &&
+    signals.swapBytesPerSecond <= GROW_SWAP_BYTES_PER_SECOND &&
+    signals.pauseMs <= GROW_PAUSE_MS &&
+    !signals.cpu
+  )
+}
 
 /**
  * Which sign of strain the host shows, the costliest first, or null while it is calm. A busy processor counts for heavy
@@ -131,6 +168,18 @@ export interface LimitState {
   changedAt: number
   /** Set from a cut until the limit has climbed back to the ceiling. */
   why: ReturnType<typeof strain>
+  /** When the last strain cut it; growth above the ceiling waits `GROW_HOLD_AFTER_CUT_MS` after it. */
+  cutAt?: number
+  /** Since when the host has read calm (`growCalm`) while running as much as the limit allows. */
+  calmSince?: number
+}
+
+/** What lets the limit rise above its ceiling: how far it may go, and whether the host runs as much as it allows now. */
+export interface LimitGrowth {
+  /** The most it may rise to (`growCeiling`); at or below the ceiling it never rises past it. */
+  stretch: number
+  /** As much runs as the limit allows: calm only counts as evidence while the slots are in use. */
+  full: boolean
 }
 
 /** After a cut the limit holds this long before the next one, so one bad reading is not counted twice. */
@@ -139,23 +188,42 @@ export const CUT_HOLD_MS = 60_000
 export const RAISE_AFTER_MS = 60_000
 
 /**
- * The limit after one reading, additive increase and multiplicative decrease: strain halves it when memory is the
- * trouble and takes a quarter off when the processor or the service is, never below the floor; a calm minute gives one
- * slot back, up to `ceiling`. A ceiling that dropped below the limit takes effect at once.
+ * The limit after one reading, additive increase and multiplicative decrease: strain drops any slots above the ceiling,
+ * then halves it when memory is the trouble and takes a quarter off when the service is, never below the floor; a calm minute gives one
+ * slot back, up to `ceiling`. Above the ceiling it rises only with `growth`: one slot after each `GROW_AFTER_MS` the host
+ * read calm (`growCalm`) while full, never within `GROW_HOLD_AFTER_CUT_MS` of a cut, up to `growth.stretch`; a reading
+ * between calm and strain holds it. A ceiling or stretch that dropped below the limit takes effect at once.
  */
-export function nextLimit(state: LimitState, signals: LimitSignals, ceiling: number, now: number): LimitState {
+export function nextLimit(
+  state: LimitState,
+  signals: LimitSignals,
+  ceiling: number,
+  now: number,
+  growth?: LimitGrowth,
+): LimitState {
   const top = Math.max(LIMIT_FLOOR, ceiling)
-  const limit = Math.min(state.limit, top)
+  const stretch = Math.max(top, Math.min(LIMIT_TOP, growth?.stretch ?? top))
+  const limit = Math.min(state.limit, stretch)
+  const cutAt = state.cutAt === undefined ? {} : { cutAt: state.cutAt }
   const why = agentStrain(signals)
   if (why) {
-    if (now - state.changedAt < CUT_HOLD_MS && state.why) return { ...state, limit }
+    if (now - state.changedAt < CUT_HOLD_MS && state.why) return { ...state, limit, calmSince: undefined }
     const factor = why === 'memory' || why === 'swap' ? 0.5 : 0.75
-    return { limit: Math.max(LIMIT_FLOOR, Math.floor(limit * factor)), changedAt: now, why }
+    // Slots above the ceiling go first, so a raised host is never left running more under strain than one that never rose.
+    const cut = Math.floor(Math.min(limit, top) * factor)
+    return { limit: Math.max(LIMIT_FLOOR, cut), changedAt: now, why, cutAt: now }
   }
-  if (limit >= top) return { limit: top, changedAt: state.changedAt, why: null }
-  if (now - state.changedAt < RAISE_AFTER_MS) return { ...state, limit }
-  const raised = limit + 1
-  return { limit: raised, changedAt: now, why: raised >= top ? null : state.why }
+  if (limit < top) {
+    if (now - state.changedAt < RAISE_AFTER_MS) return { limit, changedAt: state.changedAt, why: state.why, ...cutAt }
+    const raised = limit + 1
+    return { limit: raised, changedAt: now, why: raised >= top ? null : state.why, ...cutAt }
+  }
+  const held: LimitState = { limit, changedAt: state.changedAt, why: null, ...cutAt }
+  if (limit >= stretch || !growCalm(signals)) return held
+  if (state.calmSince === undefined) return growth?.full ? { ...held, calmSince: now } : held
+  const settled = now - state.calmSince >= GROW_AFTER_MS && now - (state.cutAt ?? -Infinity) >= GROW_HOLD_AFTER_CUT_MS
+  if (!settled || !growth?.full) return { ...held, calmSince: state.calmSince }
+  return { limit: limit + 1, changedAt: now, why: null, ...cutAt, calmSince: now }
 }
 
 /** What the limit is worked out from. */
@@ -186,10 +254,24 @@ export function limitCeiling(reading: RoomReading): { limit: number; reason: Lim
   return measured < base.limit ? { limit: Math.max(LIMIT_FLOOR, measured), reason: 'memory' } : base
 }
 
-/** The limit in force and why. */
+/**
+ * The most Automatic may rise to once agents here were measured: as many measured agents as fit the host beside its
+ * reserve, no more than its cores or `LIMIT_TOP`. Null until a measurement is trusted, so a host that has measured
+ * nothing stays at its ceiling.
+ */
+export function growCeiling(reading: RoomReading): number | null {
+  if (reading.measuredAgentBytes === null) return null
+  const fit = Math.floor((reading.totalBytes - reserveBytes(reading.totalBytes)) / reading.measuredAgentBytes)
+  return Math.max(LIMIT_FLOOR, Math.min(LIMIT_TOP, reading.cores, fit))
+}
+
+/** The limit in force and why, and whether Automatic raised it above or lowered it below its ceiling. */
 export interface RoomLimit {
   limit: number
   reason: LimitReason
+  moved?: 'raised' | 'lowered'
+  /** What one agent was measured to hold, when that is what raised it. */
+  agentBytes?: number
 }
 
 /**
@@ -198,12 +280,41 @@ export interface RoomLimit {
  */
 export function roomLimit(reading: RoomReading, state: LimitState, chosen?: number | null): RoomLimit {
   const ceiling = limitCeiling(reading)
+  const stretch = growCeiling(reading)
   const automatic: RoomLimit =
     state.limit < ceiling.limit && state.why
-      ? { limit: Math.max(LIMIT_FLOOR, state.limit), reason: state.why }
-      : ceiling
+      ? { limit: Math.max(LIMIT_FLOOR, state.limit), reason: state.why, moved: 'lowered' }
+      : state.limit > ceiling.limit && stretch !== null && stretch > ceiling.limit
+        ? {
+            limit: Math.min(state.limit, stretch),
+            reason: 'measured',
+            moved: 'raised',
+            agentBytes: reading.measuredAgentBytes!,
+          }
+        : ceiling
   if (chosen != null && chosen <= automatic.limit) return { limit: chosen, reason: 'chosen' }
   return automatic
+}
+
+/** Start now this many times within `START_NOW_WINDOW_MS` on a calm host suggests Automatic would serve better. */
+export const START_NOW_SUGGEST_COUNT = 3
+export const START_NOW_WINDOW_MS = 30 * 60_000
+
+/**
+ * Whether to suggest Automatic once: the person chose a limit, kept pushing past it with Start now on a calm host, and
+ * Automatic would allow at least as many now (it then rises further as long as the host stays calm). Never changes
+ * their limit; once dismissed it is not offered again.
+ */
+export function suggestAutomatic(input: {
+  chosen: number | null | undefined
+  automatic: number
+  startNowAt: readonly number[]
+  strained: boolean
+  dismissed: boolean
+  now: number
+}): boolean {
+  if (input.chosen == null || input.dismissed || input.strained || input.automatic < input.chosen) return false
+  return input.startNowAt.filter((at) => input.now - at <= START_NOW_WINDOW_MS).length >= START_NOW_SUGGEST_COUNT
 }
 
 /**
@@ -245,6 +356,7 @@ export const LIMIT_REASONS: Record<LimitReason, string> = {
   thermal: 'running hot',
   chosen: 'your limit',
   top: 'most Ramu runs',
+  measured: 'measured agents',
 }
 
 /** Whether the host runs on its battery, and how far it slowed its processor to keep cool (100 is not at all). */

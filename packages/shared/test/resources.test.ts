@@ -590,6 +590,23 @@ describe('room lines', () => {
     expect(roomLines({ limit: 4, automatic: true })).toEqual([])
   })
 
+  it('says when Automatic raised the limit from measured agents or lowered it under strain', () => {
+    const [raised] = roomLines({
+      limit: 5,
+      automatic: true,
+      reason: 'measured',
+      moved: 'raised',
+      measuredAgentBytes: 600 * 1024 ** 2,
+    })
+    expect(raised).toMatchObject({
+      text: 'Automatic · raised to {0}: agents here measured {1} MB each',
+      values: { 0: 5, 1: 600 },
+    })
+    const [lowered] = roomLines({ limit: 2, automatic: true, reason: 'swap', moved: 'lowered' })
+    expect(lowered).toMatchObject({ text: 'Automatic · lowered to {0} ({1})' })
+    expect(roomLineValues(lowered!, (key) => `<${key}>`)).toEqual({ 0: 2, 1: '<swapping>' })
+  })
+
   it('reads how much macOS and Linux swapped out', () => {
     const stat = [
       'Mach Virtual Memory Statistics: (page size of 16384 bytes)',
