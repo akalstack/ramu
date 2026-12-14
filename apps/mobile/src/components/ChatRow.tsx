@@ -18,7 +18,7 @@ import { isConversation } from '@ramu/shared/chat/conversations'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { shortHostName } from '@ramu/shared/hostLabel'
-import { ROW_FONT_LIMIT, TEXT_SCALE, font, space, useTheme } from '../theme'
+import { ROW_FONT_LIMIT, TEXT_SCALE, font, space, useRowHeight, useTheme } from '../theme'
 import { providerNames, type Chat } from '../runtime/types'
 import { ago, useT, type Strings, useSay } from '../i18n'
 import { isTestDevice, screenWords } from '@ramu/shared/computerStatus'
@@ -57,6 +57,7 @@ import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { waitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
 import { startedSplit } from '@ramu/shared/chat/startedThreads'
 import { StartedSplit, useStartedCounts } from './StartedCounts'
+import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 
 /** A row's colour by how it reads (`rowEmphasis`), the same on its mark, its time and its word. */
 const EMPHASIS_TONE = { ongoing: 'accent', held: 'accent', 'needs-you': 'need', failed: 'bad', quiet: 'text2' } as const
@@ -145,7 +146,7 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   sameThread(a.chat, b.chat)
 
 /**
- * A chat in a full-width list, as the standard 60pt two-line row on every thread, as the desktop's thread list reads:
+ * A chat in a full-width list, as the standard two-line row on every thread, as the desktop's thread list reads:
  * its title, then its status glyph and age in one colour; under it its project and host, then its pull request or else
  * its branch, with where it stands as a coloured word (Working, Needs input…) and its small marks at the end. Nothing
  * leads the row, so the title has its whole width. What the agent is on and what it said are read in the thread.
@@ -305,7 +306,7 @@ export const ChatRow = memo(function ChatRow({
         ]
   // A chat's second line, as on the desktop: its status word, then what it asks, the step it is on or else its latest
   // message, with its host at the end. A host too old to send the preview gives the reply the phone read itself.
-  const height = 60
+  const height = useRowHeight(ROW_HEIGHT.phone)
   // Where it stands goes at the end of the last line, so the title keeps the width of its line.
   const badges = (
     <>
@@ -452,7 +453,7 @@ export const ChatRow = memo(function ChatRow({
               </View>
             </View>
           ) : null}
-          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <View style={{ flex: 1, minWidth: 0, gap: ROW_LINE_GAP }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               {/* Bright while it is not done (at work, waiting its turn, asking or failed) and dim once it ended, as on
                   the desktop; unread is the small dot and a heavier title, never brightness. */}

@@ -21,6 +21,7 @@ import { Header, PageLegendList, Screen } from '../components/Screen'
 import { ChatRow } from '../components/ChatRow'
 import { Nothing, Section } from '../components/NeedsYouParts'
 import { Button, Row, T, Toggle } from '../components/ui'
+import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 
 const RECENT = 10
 /** Message hits each host sends at a time. */
@@ -393,9 +394,9 @@ export default function SearchScreen() {
       <View>
         <Row
           onPress={() => router.push({ pathname: '/chat/[id]', params: { id: chat.id } })}
-          style={{ paddingVertical: 11 }}
+          style={{ paddingVertical: 11, minHeight: ROW_HEIGHT.phone }}
         >
-          <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ flex: 1, gap: ROW_LINE_GAP }}>
             <T weight="500" numberOfLines={1}>
               {chat.title}
             </T>
@@ -482,9 +483,9 @@ function FoundRow({
 }) {
   return (
     <View>
-      <Row onPress={onPress} style={{ paddingVertical: 11, gap: space.m }}>
+      <Row onPress={onPress} style={{ paddingVertical: 11, gap: space.m, minHeight: ROW_HEIGHT.phone }}>
         {icon}
-        <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flex: 1, gap: ROW_LINE_GAP }}>
           <T weight="500" numberOfLines={1}>
             {title}
           </T>

@@ -7,6 +7,7 @@ import { showError } from '../runtime/toast'
 import { font, useTheme } from '../theme'
 import { Section } from './NeedsYouParts'
 import { Button, Row, T, tap } from './ui'
+import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 
 /**
  * What each host runs for itself (learning, memory cleanup), beside Resources in Work, as on the desktop: work whose
@@ -46,9 +47,9 @@ export function HostActivity({ host }: { host: string | null }) {
           const key = `${computerId}:${item.id}`
           return (
             <View key={key}>
-              <Row disabled style={{ paddingVertical: 11 }}>
+              <Row disabled style={{ paddingVertical: 11, minHeight: ROW_HEIGHT.phone }}>
                 <Activity size={16} color={c.text2} />
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, gap: ROW_LINE_GAP }}>
                   <T size={font.cardTitle} weight="500" numberOfLines={1}>
                     {say(item.label)}
                   </T>

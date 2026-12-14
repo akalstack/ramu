@@ -10,6 +10,7 @@ import { ago, useSay, useT } from '../i18n'
 import { isWait, waitLabel } from '@ramu/shared/routineWaits'
 import { Row, T, paletteTone } from './ui'
 import { SwipeRow } from './SwipeRow'
+import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 
 export function useRoutineCommands(computerId: string, routine: Routine) {
   const auto = useBackgroundWork()
@@ -102,12 +103,12 @@ export function RoutineRow({
           onPress={() => {
             router.push({ pathname: '/routines/[id]', params: { id: routine.id, computer: computerId } })
           }}
-          style={{ minHeight: 60 }}
+          style={{ minHeight: ROW_HEIGHT.phone }}
         >
           <View style={{ width: 16, alignItems: 'center', justifyContent: 'center' }}>
             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} />
           </View>
-          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <View style={{ flex: 1, minWidth: 0, gap: ROW_LINE_GAP }}>
             {/* How the last run went sits on the name's line, where the other lists keep a row's age. */}
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
               <T

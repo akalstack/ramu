@@ -16,6 +16,7 @@ import { Chip, Row, Sheet, T } from './ui'
 import { ListSearch } from './ListSearch'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { ArtifactKindMark, kindIcon, kindLabel } from './ArtifactKindMark'
+import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 
 /** The column an artifact's emoji sits in, and where the row's text and divider start after it. */
 const ARTIFACT_ICON = 28
@@ -160,11 +161,12 @@ export function WorkArtifacts() {
               onPress={() =>
                 router.push({ pathname: '/artifact/[computer]/[id]', params: { computer: host.id, id: page.id } })
               }
+              style={{ minHeight: ROW_HEIGHT.phone }}
             >
               <View style={{ width: ARTIFACT_ICON, alignItems: 'center' }}>
                 <T size={font.title}>{page.icon}</T>
               </View>
-              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <View style={{ flex: 1, minWidth: 0, gap: ROW_LINE_GAP }}>
                 <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
                   <T weight="500" numberOfLines={1} style={{ flex: 1 }}>
                     {page.title}
