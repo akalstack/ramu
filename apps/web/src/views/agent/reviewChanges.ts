@@ -28,10 +28,10 @@ export function useReviewChanges(sessionId: string, taskId: string | undefined) 
   return open
 }
 
-/** `from` is the thread the person is in, which keeps them there while its review opens beside it. */
+/** `from` is the thread the person is in, which keeps them there while the changes open beside it. */
 function openThreadChanges(ws: WorkspaceApi, taskId: string, review: ChangeReview | undefined, from: string | null) {
   if (review) return openReview(ws, { id: review.id, taskId: review.taskId, beside: from ?? undefined })
-  // Source Control only shows the active thread's checkout, so uncommitted work alone needs that thread.
+  if (from && from !== taskId) return ws.openView(from, { kind: 'checkout', taskId })
   ws.openTask(taskId)
   ws.setSidebar('scm')
 }
@@ -79,9 +79,10 @@ let searching = false
 /** Whether the window still shows what a chat's ⌘D opened, `active` being the shown thread's selected view. */
 export const showsStartedReview = (ws: WorkspaceApi, active: ViewDescriptor | undefined) =>
   !!opened &&
+  ws.ui.activeTaskId === opened.chat &&
   (opened.review
-    ? ws.ui.activeTaskId === opened.chat && active?.kind === 'review' && active.reviewId === opened.review
-    : ws.ui.activeTaskId === opened.thread && ws.ui.sidebar === 'scm')
+    ? active?.kind === 'review' && active.reviewId === opened.review
+    : active?.kind === 'checkout' && active.taskId === opened.thread)
 
 /**
  * ⌘D in a chat: reviews the newest thread it started that has changes, and the one before it on the next press. False

@@ -2834,6 +2834,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'New branch (you are on {0})': 'Branch baru (kamu di {0})',
   'No branch': 'Tanpa branch',
   'No changes': 'Tidak ada perubahan',
+  'No uncommitted changes.': 'Tidak ada perubahan yang belum di-commit.',
   'No file changes to restore': 'Tidak ada perubahan file untuk dipulihkan',
   'No profiles were found. Close {0} and try again, or sign in manually.':
     'Profil tidak ditemukan. Tutup {0} lalu coba lagi, atau login manual.',
