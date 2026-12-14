@@ -29,11 +29,10 @@ Ask the agent to deploy. It picks a platform that suits the stack (Vercel, Netli
 
 ## 5. What the app needs
 
-The project's [Live card](deploy.md#the-live-card) in **Work** sets the rest from its **⋯** menu:
+The project's menu sets the rest:
 
-- **Live address**, which the host watches ([Live address and uptime](deploy.md#live-address-and-uptime)).
-- **Production database**, for migrations.
-- **Set up CI…**, which opens a pull request with a workflow built from the project's scripts ([Set up CI](git-hosting.md#set-up-ci)).
+- **Delivery…** keeps the **Production database** for migrations while the finish line is **Live in production** ([Migrations first](deploy.md#migrations-first)). The [live address](deploy.md#live-address) is saved by the agent when it deploys to production.
+- **Set up CI…** opens a pull request with a workflow built from the project's scripts ([Set up CI](git-hosting.md#set-up-ci)).
 
 ## 6. Every later change
 
@@ -45,12 +44,6 @@ When you add a project, Ramu asks once how its threads should end ([Shipping a c
 
 Change it any time from **Delivery…**. Asked to ship, the agent fixes checks and handles review rounds until that finish line. After a push or merge, Ramu follows the checks and wakes the thread with failing logs or deploy links ([After a push](deploy.md#after-a-push)).
 
-## 7. Keep it running
-
-- **Uptime:** the host checks the live address every five minutes. After two failures Ramu starts a **Down:** thread, notifies you, and lists it in **Needs you** with **Fix it** ([Live address and uptime](deploy.md#live-address-and-uptime)).
-- **Check it daily** in the Live card's menu adds a morning smoke-test routine.
-- Ask any thread or channel how the app is doing, or see the Live card on the phone ([On the phone](deploy.md#on-the-phone)).
-
 ## Existing projects
 
-Every step works on its own: ask any project's agent to deploy, use its Live card, or run **Set up CI…**.
+Every step works on its own: ask any project's agent to deploy, choose its **Delivery…**, or run **Set up CI…**.

@@ -24,12 +24,11 @@ function waitingEntries(items: Items): (WaitingThread & { place: NeedsYouPlace }
       isHostRow(row) ? [] : [{ host: row.chat.computerId, taskId: row.chat.taskId, place }],
     ),
   )
-  const notices = (place: NeedsYouPlace, list: Items['incidents']) =>
+  const notices = (place: NeedsYouPlace, list: Items['reminders']) =>
     list.flatMap(({ host, notice }) => (notice.taskId ? [{ host, taskId: notice.taskId, place }] : []))
   return [
     ...rows,
     ...items.held.map(({ host, held }) => ({ host, taskId: held.taskId, place: 'held' as const })),
-    ...notices('incidents', items.incidents),
     ...notices('reminders', items.reminders),
   ]
 }

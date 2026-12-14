@@ -6,7 +6,6 @@ import {
   type MessageOrigin,
 } from '@ramu/shared/types'
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
-import type { LiveCard } from '@ramu/shared/types/deploy'
 import { latestSurfaces, type InlineSurface, type InlineUiActionEvent } from '@ramu/shared/chat/inlineUi'
 import type { AgentService } from '../../agent'
 import type { Db } from '../../db'
@@ -72,8 +71,8 @@ export interface ChannelHost {
   /** Threads on this host that a turn of this thread started after `after`. */
   startedThreads(sessionId: string, after: number): { sessionId: string; title: string }[]
   /**
-   * Whether the message reached the thread and how its turn came out, with its latest reply since then and the cards it
-   * showed, which the channel writes out from the same data the app draws them from.
+   * Whether the message reached the thread and how its turn came out, with its latest reply since then and the inline
+   * cards it showed.
    */
   progress(
     sessionId: string,
@@ -84,7 +83,6 @@ export interface ChannelHost {
     reply: string | null
     /** The turn ended with only `(quiet)`: a report that needs nothing from the person, so nothing is sent. */
     quiet?: boolean
-    cards?: LiveCard[]
     /** Inline cards the turn showed or changed, at their newest version. */
     surfaces?: InlineSurface[]
   }
@@ -282,13 +280,6 @@ export class ChatBridge implements ChannelHost {
         "SELECT json_extract(event, '$.text') AS text FROM agent_events WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') = 'text' AND json_extract(event, '$.agentId') IS NULL ORDER BY seq DESC LIMIT 1",
       )
       .get(sessionId, after) as { text: string | null } | undefined
-    const cards = (
-      this.db
-        .prepare(
-          "SELECT json_extract(event, '$.card') AS card FROM agent_events WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') = 'live' ORDER BY seq",
-        )
-        .all(sessionId, after) as { card: string }[]
-    ).map((entry) => JSON.parse(entry.card) as LiveCard)
     const surfaces = [
       ...latestSurfaces(
         (
@@ -310,7 +301,6 @@ export class ChatBridge implements ChannelHost {
       status: threadOutcome(this.db, this.agents, sessionId).status,
       reply: row?.text?.trim() || null,
       ...(quiet ? { quiet: true } : {}),
-      ...(cards.length ? { cards } : {}),
       ...(surfaces.length ? { surfaces } : {}),
     }
   }

@@ -2899,20 +2899,20 @@ describe('threads.startInProject', () => {
 })
 
 describe('threads the host starts for Ramu', () => {
-  const down = (requestId: string) => ({
+  const failing = (requestId: string) => ({
     projectId: api.id,
-    title: 'Down: shop.example',
-    prompt: 'Uptime incident: shop.example stopped answering.',
-    subject: `down:${api.id}`,
+    title: 'Fix checks: #7',
+    prompt: 'The checks on pull request #7 failed.',
+    subject: `checks:${api.id}/7`,
     requestId,
   })
 
   it('starts a thread Ramu owns, which reports to no thread', async () => {
-    const out = await service.startForRamu(down('uptime-1'), DEFAULT_AGENT_SETTINGS)
+    const out = await service.startForRamu(failing('checks-1'), DEFAULT_AGENT_SETTINGS)
     expect(out).toMatchObject({ sessionId: 'started-1', continued: false })
     const task = ws.getTask(out.taskId)
     expect(task.projectId).toBe(api.id)
-    expect(task.title).toBe('Down: shop.example')
+    expect(task.title).toBe('Fix checks: #7')
     expect(threadStarter(task, (id) => ws.getTask(id))).toEqual({ kind: 'ramu' })
     expect(recorded).toEqual([])
     sessions.set('started-1', { ...sessions.get('started-1')!, state: 'idle' } as AgentSessionInfo)
@@ -2922,25 +2922,28 @@ describe('threads the host starts for Ramu', () => {
 
   it('gives a thread Ramu starts its own worktree when that is the project default', async () => {
     checkoutDefault = 'worktree'
-    const out = await service.startForRamu(down('uptime-w'), DEFAULT_AGENT_SETTINGS)
+    const out = await service.startForRamu(failing('checks-w'), DEFAULT_AGENT_SETTINGS)
     expect(ws.getTask(out.taskId).mode).toBe('worktree')
   })
 
-  it('continues the same incident thread on a repeat failure, and finds it again on a retry', async () => {
-    const first = await service.startForRamu(down('uptime-1'), DEFAULT_AGENT_SETTINGS)
-    const retry = await service.startForRamu(down('uptime-1'), DEFAULT_AGENT_SETTINGS)
+  it('continues the same thread on a repeat failure, and finds it again on a retry', async () => {
+    const first = await service.startForRamu(failing('checks-1'), DEFAULT_AGENT_SETTINGS)
+    const retry = await service.startForRamu(failing('checks-1'), DEFAULT_AGENT_SETTINGS)
     expect(retry.taskId).toBe(first.taskId)
     expect(submitted).toEqual([])
-    const again = await service.startForRamu(down('uptime-2'), DEFAULT_AGENT_SETTINGS)
+    const again = await service.startForRamu(failing('checks-2'), DEFAULT_AGENT_SETTINGS)
     expect(again).toEqual({ taskId: first.taskId, sessionId: first.sessionId, continued: true })
-    expect(submitted.at(-1)).toMatchObject({ id: first.sessionId, text: expect.stringContaining('stopped answering') })
+    expect(submitted.at(-1)).toMatchObject({
+      id: first.sessionId,
+      text: expect.stringContaining('checks on pull request'),
+    })
     expect(ws.listTasks().filter((task) => task.projectId === api.id)).toHaveLength(1)
   })
 
-  it('starts a new incident thread when the old one is archived', async () => {
-    const first = await service.startForRamu(down('uptime-1'), DEFAULT_AGENT_SETTINGS)
+  it('starts a new thread when the old one is archived', async () => {
+    const first = await service.startForRamu(failing('checks-1'), DEFAULT_AGENT_SETTINGS)
     ws.setTaskStatus(first.taskId, 'archived')
-    const again = await service.startForRamu(down('uptime-2'), DEFAULT_AGENT_SETTINGS)
+    const again = await service.startForRamu(failing('checks-2'), DEFAULT_AGENT_SETTINGS)
     expect(again.continued).toBe(false)
     expect(again.taskId).not.toBe(first.taskId)
   })

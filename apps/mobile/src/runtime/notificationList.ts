@@ -39,7 +39,7 @@ export interface NotificationRow {
   target: NoticeTarget | null
   /** What opening it is called, as an English copy key. */
   openLabel: string
-  /** **Fix it** asks a thread to fix a failing check or a live app that is down. */
+  /** **Fix it** asks a thread to fix a failing check. */
   fix: boolean
   /** A routine's reminder, which offers **Done** and **Snooze 1 hour**. */
   reminder: boolean
@@ -71,7 +71,7 @@ function row(host: string, notice: NeedsYouNotice, say: Say): NotificationRow {
           ? ''
           : notice.body,
     mark:
-      notice.kind === 'failed' || notice.kind === 'check' || notice.kind === 'incident'
+      notice.kind === 'failed' || notice.kind === 'check'
         ? 'error'
         : notice.kind === 'done'
           ? 'success'

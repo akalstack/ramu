@@ -340,7 +340,6 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         items.push({ kind: 'inline-ui', id, surface: e.surface })
     } else if (e.kind === 'threads-started')
       items.push({ kind: 'threads', id, threads: e.threads, ...(e.request ? { request: e.request } : {}) })
-    else if (e.kind === 'live') items.push({ kind: 'live', id, card: e.card })
     else if (e.kind === 'pull-request-writes') items.push({ kind: 'pull-request-writes', id, cardId: e.cardId })
     else if (e.kind === 'work-split') items.push({ kind: 'work-split', id, splitId: e.splitId })
     // A delivery's later steps join the card where it started, so it updates in place.

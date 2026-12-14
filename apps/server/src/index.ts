@@ -1,7 +1,6 @@
 import { managedByServiceManager, RESTART_EXIT_CODE } from './serviceManager'
 import { streamTurns } from './agent/streamShare'
 import { resolveWorkModel, upkeepChoice, withWorkModel } from '@ramu/shared/providers/workModel'
-import { LastingAddresses } from './workspace/deploy/namedTunnel'
 import { ReadPool } from './agent/readPool'
 import { ShellPushes } from './agent/shellPushes'
 import { ToolTokens } from './agent/toolTokens'
@@ -14,7 +13,6 @@ import {
   forgetPullRequestStatus,
   githubReadToken,
   listOpened,
-  productionAddress,
   pullRequestFeedback,
   pullRequestStatus,
   publishRepository,
@@ -140,17 +138,13 @@ import { CommandWakes } from './agent/commandWakes'
 import { adoptWorktreeDefault } from './workspace/checkoutDefault'
 import { registerBackgroundWaitTools } from './agent/backgroundWaitTools'
 import { registerUserTerminalTools } from './agent/userTerminalTools'
-import { UptimeWatches } from './workspace/deploy/uptime'
-import { LiveCards } from './workspace/deploy/liveCards'
+import { LiveAddresses } from './workspace/deploy/liveAddress'
 import { applyPendingCiProtection, noteCreatedRepository } from './workspace/ci/setup'
-import { ProjectWake } from './workspace/deploy/wake'
-import { LocalApps, type SavedApp } from './workspace/deploy/localApp'
 import { ProductionMigrations } from './workspace/deploy/migrations'
 import { acceptOffer } from './toolSync'
 import { startToolDelivery } from './toolDelivery'
 import { toolOfferSchema } from '@ramu/shared/toolSync'
 import { registerCiTools } from './workspace/ci/tools'
-import { registerLiveTools } from './workspace/deploy/liveTools'
 import { setAcpTerminalService } from './providers/acpTerminals'
 import { SqliteBackgroundTerminalHistory } from './workspace/backgroundTerminalHistory'
 import { ToolRegistry, type ToolCallHooks } from './agent/toolRegistry'
@@ -2061,63 +2055,31 @@ const livePullRequests: LivePullRequests = new LivePullRequests({
   // The settings list reads its status through the forge reads, which this refreshes on screen.
   statusChanged: () => send('forge:changed', { cwd: '' }),
 })
-const projectWake = new ProjectWake(db, workspace, agents)
+/** The project's most recently active thread that can still take a message. */
+const latestThread = (projectId: string): string | null => {
+  for (const task of workspace
+    .listTasks()
+    .filter((entry) => entry.projectId === projectId && entry.status !== 'archived')
+    .sort((a, b) => b.lastActiveAt - a.lastActiveAt)) {
+    const session = agents.list(task.id).findLast((entry) => !entry.parentId && entry.state !== 'stopped')
+    if (session) return session.id
+  }
+  return null
+}
 /**
  * A thread the host starts in Ramu's name runs on the project's latest thread's model, with no more than Auto access:
  * nobody asked for it in words, and what it may do that matters (a rollback, a push) still asks the person.
  */
 const ramuThreadSettings = (projectId: string): AgentSettings => {
-  const latest = projectWake.latestThread(projectId)
+  const latest = latestThread(projectId)
   const settings: AgentSettings = latest ? agents.get(latest).settings : DEFAULT_AGENT_SETTINGS
   return { ...settings, access: settings.access === 'full' ? 'auto' : settings.access }
 }
-const uptime = new UptimeWatches(
-  {
-    getState: (key, fallback) => workspace.getAppState(key, fallback),
-    setState: (key, value) => workspace.setAppState(key, value),
-    projectIds: () => workspace.listProjects().map((project) => project.id),
-    healthPath: (projectId) => workspace.projectConfiguration(projectId).config.stack?.healthPath ?? null,
-    async startIncident({ projectId, title, brief, subject, requestId }) {
-      return threads.startForRamu(
-        { projectId, title, prompt: brief, subject, requestId },
-        ramuThreadSettings(projectId),
-        'wait',
-      )
-    },
-    incidentOpened(incident) {
-      // The record is silent and always written; the one notice goes through the router like every other.
-      notices.raise({
-        id: `incident:${incident.projectId}`,
-        taskId: incident.taskId,
-        sessionId: incident.sessionId,
-        kind: 'incident',
-        projectId: incident.projectId,
-        title: incident.title,
-        body: incident.body,
-        at: Date.now(),
-      })
-      send('workspace:changed', {})
-      void mobilePush.deliverIncident(incident).catch(() => {})
-    },
-    incidentClosed: (projectId) => notices.dismiss(`incident:${projectId}`),
-    // The uptime watch follows an app published from this computer at its lasting address.
-    localAddress: (projectId) => localApps.lastingUrl(projectId),
-    async productionAddress(projectId) {
-      for (const repository of workspace.listRepositories(projectId)) {
-        const url = await productionAddress(repository.root)
-        if (url) return url
-      }
-      return null
-    },
-    // Any answer, even a refusal, shows this host reaches the internet.
-    online: () =>
-      fetch('https://github.com', { method: 'HEAD', signal: AbortSignal.timeout(5000) }).then(
-        () => true,
-        () => false,
-      ),
-  },
-  projectWake,
-)
+const liveAddresses = new LiveAddresses({
+  getState: (key, fallback) => workspace.getAppState(key, fallback),
+  setState: (key, value) => workspace.setAppState(key, value),
+  healthPath: (projectId) => workspace.projectConfiguration(projectId).config.stack?.healthPath ?? null,
+})
 // Thread rows show their pull request, so a change there refreshes the thread lists.
 const pullRequestIndex = new PullRequestIndex(
   workspace,
@@ -2236,7 +2198,7 @@ const ship = new ShipService(
     get deploys() {
       return later.deployStages
     },
-    liveAddress: (projectId) => uptime.status(projectId).address,
+    liveAddress: (projectId) => liveAddresses.address(projectId),
     viewer: (repoId) => pullRequestIndex.viewer(repoId),
     sendFixedReplies: (sessionId) => pullRequestDrafts.sendFixed(sessionId),
     deleteReplies: (sessionId, url, commentIds) => pullRequestDrafts.deleteReplies(sessionId, url, commentIds),
@@ -2248,7 +2210,7 @@ const ship = new ShipService(
       await publishRepository(cwd, { name, visibility: 'private' })
       noteCreatedRepository(workspace, repoId)
     },
-    recordLive: (projectId, url) => uptime.deployed(projectId, url),
+    recordLive: (projectId, url) => liveAddresses.deployed(projectId, url),
     protectedBranch: (root, branch) => branchProtected(root, branch),
     runCheck: async (cwd, command, timeoutMs, signal) => {
       const result = await agents.goalProbes.verify(cwd, command, signal ?? new AbortController().signal, timeoutMs)
@@ -2603,62 +2565,6 @@ const publicPages = new PublicPages(
   (artifactId) => send('artifacts:changed', { artifactId }),
 )
 void publicPages.restore(publicPageTunnel())
-// Apps published from this computer get tunnels of their own, of the same kind as pages opened to anyone.
-// A lasting address: a named Cloudflare Tunnel that never reaches Ramu's own port.
-const lastingAddresses = new LastingAddresses({
-  getState: (key, fallback) => workspace.getAppState(key, fallback),
-  setState: (key, value) => workspace.setAppState(key, value),
-  reserved: () => [network.port],
-})
-const localApps = new LocalApps({
-  addresses: lastingAddresses,
-  saved: {
-    read: () => workspace.getAppState<Record<string, SavedApp>>('local-apps', {}),
-    write: (apps) => workspace.setAppState('local-apps', apps),
-  },
-  choice: publicPageTunnel,
-  changed: () => send('workspace:changed', {}),
-})
-const liveCards = new LiveCards({
-  projects: () => workspace.listProjects(),
-  repositories: (projectId) => workspace.listRepositories(projectId),
-  uptime,
-  local: (projectId) => localApps.status(projectId),
-  taskTitle: (taskId) => {
-    try {
-      return workspace.getTask(taskId).title
-    } catch {
-      return null
-    }
-  },
-  routine: (routineId) => {
-    try {
-      return routines.get(routineId)
-    } catch {
-      return null
-    }
-  },
-  autoDeploy: async (projectId) => (await ship.projectStatus(projectId)).options.autoDeploy,
-  createDailyCheck: ({ projectId, name, prompt }) => {
-    const latest = projectWake.latestThread(projectId)
-    const settings: AgentSettings = latest ? agents.get(latest).settings : DEFAULT_AGENT_SETTINGS
-    return routines.save(
-      routineSchema.parse({
-        name,
-        prompt,
-        projectId,
-        readOnly: true,
-        rule: {
-          kind: 'timing',
-          every: { unit: 'day', count: 1 },
-          start: new Date().toISOString(),
-          times: ['09:00'],
-        },
-        settings: { ...settings, access: settings.access === 'full' ? 'auto' : settings.access },
-      }),
-    ).id
-  },
-})
 let mcpConnector: McpConnectorService | undefined
 const getMcpConnector = (): McpConnectorService => {
   try {
@@ -2924,10 +2830,7 @@ const productionMigrations = new ProductionMigrations({
 agents.beforeProduction = async (session) => {
   const project = projectOf(session)
   const id = project && project !== NO_PROJECT ? project : null
-  const migrated = await productionMigrations.beforeProduction(id, session.cwd)
-  // The Live card's last deploy: the moment Ramu let a production deploy of the project go out.
-  if (id) uptime.noteDeploy(id)
-  return migrated
+  return productionMigrations.beforeProduction(id, session.cwd)
 }
 const externalTools = new ExternalSessionTools(
   getMcpConnector,
@@ -3178,13 +3081,10 @@ const channels = new ChannelService(
 )
 /** How many times in a row the person chose Fix it, per kind of notice and place. */
 const NOTICE_FIX_STREAKS = 'notice-fix-streaks'
-// Fix it on a failing check or a live app that is down: the thread already on it, or a new one in Ramu's name.
+// Fix it on a failing check: the thread already on it, or a new one in Ramu's name.
 const noticeFixes = new NoticeFixes({
   notices: () => notices.list(),
   dismiss: (id) => notices.dismiss(id),
-  fixIncident: async (projectId) => {
-    await uptime.fix(projectId)
-  },
   threadOn: (url, repoId) => {
     for (const taskId of pullRequestIndex.threadsFor(url).reverse())
       try {
@@ -3256,9 +3156,9 @@ const noticeFixes = new NoticeFixes({
     write: (streaks) => workspace.setAppState(NOTICE_FIX_STREAKS, streaks),
   },
   asksFirst: (notice) => {
-    let projectId = notice.projectId ?? null
+    let projectId: string | null = null
     try {
-      if (!projectId && notice.repoId) projectId = workspace.getRepository(notice.repoId).projectId
+      if (notice.repoId) projectId = workspace.getRepository(notice.repoId).projectId
     } catch {
       return true
     }
@@ -3502,9 +3402,6 @@ const dispatcher = createDispatcher(
     pullRequestWatches,
     ship,
     livePullRequests,
-    uptime,
-    liveCards,
-    localApps,
     migrations: productionMigrations,
     pullRequestIndex,
     lifecycleFacts,
@@ -3566,8 +3463,6 @@ async function stop(intentional = false, exitCode = 0, restart?: PreparedRestart
   await routines.stop()
   await pullRequestWatches.stop()
   await ship.stop()
-  localApps.close()
-  await uptime.stop()
   await pullRequestIndex.stop()
   secretFiles.stop()
   await threads.stop()
@@ -4316,20 +4211,6 @@ const mcpHttp = createServer(async (req, res) => {
       )
   }
   registerCiTools(server, source, () => agents.get(source.id))
-  // Cards belong to the thread the person reads, not to a helper's own transcript.
-  if (!source.parentId)
-    registerLiveTools(
-      server,
-      liveCards,
-      {
-        list: () => workspace.listProjects(),
-        current: () => {
-          const projectId = workspace.getTask(source.taskId).projectId
-          return projectId === NO_PROJECT ? null : projectId
-        },
-      },
-      (card) => agents.liveShown(source.id, card),
-    )
   if (!source.parentId) registerSecretTools(server, agents, source.id)
   // Cards belong to the thread the person reads, not to a helper's own transcript.
   if (!source.parentId) registerInlineUiTools(server, agents, source.id)
@@ -5161,7 +5042,6 @@ const tick = setInterval(() => {
   void checkTriggers.tick().catch(console.error)
   void pullRequestWatches.tick().catch(console.error)
   void ship.tick().catch(console.error)
-  void uptime.tick().catch(console.error)
   void pullRequestIndex.tick().catch(console.error)
   threads.tickRemote()
   void channels.tick().catch(console.error)

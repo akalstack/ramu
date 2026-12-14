@@ -3880,7 +3880,7 @@ With continue (the default), a thread with no project moves into this project wh
   }
 
   /**
-   * A thread the host itself starts in Ramu's name, such as the look into a live app that went down: listed as started by
+   * A thread the host itself starts in Ramu's name, such as a fix for failing checks: listed as started by
    * Ramu, and no thread is woken by its reports. Work on a subject an earlier one of these threads covers continues that
    * thread when the shared reuse rule says it still fits. A retry with the same `requestId` finds the thread it started.
    */
@@ -5840,7 +5840,7 @@ With continue (the default), a thread with no project moves into this project wh
     if (options.personsBrief) return undefined
     if (options.sourceHost)
       return { kind: 'thread-message', title: options.sourceHost.thread, host: options.sourceHost.name, detail }
-    // Ramu started it by itself (an incident, failing checks): its first message is Ramu's, not the person's.
+    // Ramu started it by itself (failing checks): its first message is Ramu's, not the person's.
     if (!options.source && options.sourceTitle === RAMU_STARTER)
       return { kind: 'ramu', title: 'Ramu started this thread', detail }
     if (!options.source) return undefined

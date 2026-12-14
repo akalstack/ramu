@@ -1,7 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { translate } from '@ramu/shared/i18n'
 import { clipText } from '@ramu/shared/text'
-import { liveCardText } from '@ramu/shared/liveCard'
 import type { InlineUiActionEvent } from '@ramu/shared/chat/inlineUi'
 import { inlineUiChannelCard } from '@ramu/shared/chat/inlineUiText'
 import { ACTION_CANT, ACTION_DONE } from '@ramu/shared/chat/questions'
@@ -1257,8 +1256,7 @@ export class ChannelService {
       !entry.byReaction &&
       !entry.thread &&
       !failed &&
-      reaction &&
-      !progress.cards?.length
+      reaction
     ) {
       await live.mark(entry.conversationId, entry.messageId, reaction)
       return true
@@ -1281,15 +1279,6 @@ export class ChannelService {
       await this.askOwner(channel, entry.askedBy, change[1]!.trim())
     }
     const question = !change && answer ? lastQuestion(answer) : null
-    // Cards the chat showed travel as text, written from the same host data the app draws them from.
-    const cards = (progress.cards ?? []).map((card) =>
-      liveCardText(
-        card,
-        (text, values) => this.say(text, values),
-        (at) => new Date(at).toLocaleString(this.language()),
-      ),
-    )
-    if (cards.length) reply = [reply, ...cards].join('\n\n')
     // An app that can't send silently gets the turn as one message where its cards fit in it.
     const merged =
       surfaces.length && muted(channel, entry.conversationId) && !CHANNEL_SILENT_SEND[channel.kind]
