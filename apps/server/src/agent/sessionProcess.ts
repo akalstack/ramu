@@ -40,7 +40,14 @@ import { commandGate } from './commandGate'
 import { heavyCommandHooks } from './heavyCommandHooks'
 import { projectHeavyCommands } from '../workspace/projectConfig'
 import { claudeLaunchOptions } from './claudeOptions'
-import { guidanceBlock, helperGuidance, sessionGuidance, standingGuidance, type GuidanceSections } from './guidance'
+import {
+  guidanceBlock,
+  helperGuidance,
+  sessionGuidance,
+  standingGuidance,
+  subagentCheckHooks,
+  type GuidanceSections,
+} from './guidance'
 import {
   nativeGoalProvider,
   nativeToolSearch,
@@ -744,6 +751,7 @@ export class SessionProcess {
           toolOutputHooks((label, text) => toolOutputFiles().save(s.taskId, label, text)),
           readOnly ? readOnlyBashHooks() : undefined,
           ramuFileHooks(s),
+          connection && !connection.helper ? subagentCheckHooks() : undefined,
           !readOnly && this.host.commandQueue()
             ? heavyCommandHooks(this.host.commandQueue()!, { taskId: s.taskId, sessionId: id }, () =>
                 projectHeavyCommands(s.cwd),

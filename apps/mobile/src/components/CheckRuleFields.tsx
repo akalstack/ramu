@@ -18,7 +18,7 @@ import { useStore } from '../runtime/store'
 import { useLoadState } from '../runtime/useLoadState'
 import { font, space } from '../theme'
 import { Field } from './RoutineFields'
-import { ListSkeleton } from './Skeleton'
+import { LoadingLine } from './LoadingLine'
 import { Button, T, TextField, Toggle } from './ui'
 
 /** The status of a "Check failed" routine's last look at CI, in a sentence or two. */
@@ -92,7 +92,7 @@ export function CheckRuleFields({
   }
   return (
     <Field label={say('Branches to watch')}>
-      {load.skeleton ? <ListSkeleton rows={2} /> : null}
+      {load.slow ? <LoadingLine /> : null}
       {load.state === 'offline' ? (
         <T tone="text2">{say('Connect to this computer to choose its branches.')}</T>
       ) : load.state === 'error' ? (

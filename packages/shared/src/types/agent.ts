@@ -405,8 +405,6 @@ export interface ThreadReportOrigin {
   followUps?: string[]
   /** Where the thread is in its run as the report went out: verified, delivered with its link, or how it ended. */
   lifecycle?: import('../chat/threadLifecycle').ThreadLifecycle
-  /** How the project's quick check went on its last change, when it ran. */
-  quickCheck?: 'passed' | 'failed'
 }
 
 /** One request whose threads were started together and report back as one, by the id its start card carries. */

@@ -33,7 +33,7 @@ import { PAGE_EMPTY_CLASS, PageTabs } from '@/components/page-tabs'
 import { PageHeader } from '@/components/page-header'
 import { ChipMenu } from '@/components/chip-menu'
 import { CHIP_CLASS } from '@/components/button-classes'
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { useLoadState } from '../lib/useLoadState'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -909,7 +909,7 @@ export function PullRequestsPage() {
                   retrying={refreshing}
                 />
               </div>
-              {load.state === 'first-load' && <ContentSkeleton />}
+              {load.state === 'first-load' && <LoadingLine />}
               {groups.map((entry) => {
                 if (entry.kind === 'all') {
                   return (
@@ -962,7 +962,7 @@ export function PullRequestsPage() {
               host={selected.host}
               fallback={
                 <div className="flex-1 p-6">
-                  <ContentSkeleton />
+                  <LoadingLine />
                 </div>
               }
             >

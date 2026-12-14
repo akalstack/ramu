@@ -8,19 +8,17 @@ import {
   DEFAULT_GOAL_PREFERENCES,
   goalTurnLimit,
   type ChatGoal,
-  type GoalCheck,
   type GoalEvidence,
   type GoalFiles,
 } from '@ramu/shared/types'
 import { isOver, peakFor } from '@ramu/shared/providers/routing'
 import { STALL_REASON } from '@ramu/shared/chat/goalHistory'
-import { goalChecksPassed, goalContinues, goalReason, isLimitHold } from '@ramu/shared/chat/goalHold'
+import { goalContinues, goalReason, isLimitHold } from '@ramu/shared/chat/goalHold'
 import { goalContinuation, nativeObjective, openGoal } from './goals'
 import { isConversationThread } from '../workspace/channelThreads'
 import type { NativeGoalControl, NativeGoalReport } from './agentRunner'
 import { changedSince, evidenceProblem, fingerprintOf, turnActivity, unlistedChanges } from './goalEvidence'
 import type { GoalProbes, WorkspaceSnapshot } from './goalProbes'
-import { redactSecrets } from '@ramu/shared/secrets'
 import { providerName } from '@ramu/shared/providers/providers'
 import { WRITING_STATES } from './constants'
 import { errorMessage } from './util'
@@ -71,31 +69,14 @@ export interface GoalManagerHost
   usage(): AgentService['usage']
   /** Whether a turn nobody started just now may begin; otherwise it waits for room and `wake` is called on its turn. */
   admitStart(taskId: string, wake: () => void, valid: () => boolean): boolean
-  /** Whether the host is under heavy load, so optional work such as a quick check is left out. */
-  heavyLoad(): boolean
   /** The provider's own /goal loop for the session's running process, when settings and the runtime allow it. */
   goalDriver(id: string): GoalDriver | null
-  /** The thread's project's quick check as committed on its default branch, or null when it names none. */
-  quickCheckCommand(taskId: string): Promise<string | null>
 }
 
 /** Continuations in a row that leave the workspace and the tool trail unchanged before the goal is blocked. */
 const STALL_LIMIT = 2
-const CHECK_OUTPUT = 4000
-const clipTail = (text: string, max: number) => (text.length <= max ? text : `…${text.slice(-max)}`)
-/** A quick check is meant to be cheap; one that runs longer is ended and reported as timed out. */
-export const QUICK_CHECK_TIMEOUT_MS = 3 * 60_000
-const QUICK_OUTPUT = 3000
-
-/** What a turn left behind: the commit checked out and every uncommitted change, so a commit counts as a change too. */
-function workspaceFingerprint(snapshot: WorkspaceSnapshot): string {
-  return createHash('sha256')
-    .update(
-      JSON.stringify([snapshot.head ?? '', Object.entries(snapshot.files).sort(([a], [b]) => a.localeCompare(b))]),
-    )
-    .digest('hex')
-}
-
+/** Fields of goals stored by releases where Ramu ran checks itself; no client should show or act on them. */
+const RETIRED_FIELDS = ['verify', 'check', 'claim', 'quick', 'quickCommand', 'quickCheck']
 /** Whether a provider's goal is the copy Ramu handed it of this goal: its objective begins with the goal's own words. */
 const ownCopy = (goal: ChatGoal, objective: string) =>
   objective.startsWith(goal.objective.replace(/\s+/g, ' ').trim().slice(0, 200))
@@ -110,12 +91,6 @@ export class GoalManager {
   private readonly goalTimers = new Map<string, NodeJS.Timeout>()
 
   private readonly goalDispatching = new Set<string>()
-
-  /** Verification commands in flight, so Stop, pause, clear and shutdown can end them. */
-  private readonly verifying = new Map<string, AbortController>()
-
-  /** Quick checks in flight, one per thread: a newer turn, Stop, pause, clear and shutdown end them. */
-  private readonly quickRuns = new Map<string, { controller: AbortController; done: Promise<void> }>()
 
   /**
    * The loop each session's goal was handed to. Kept whole, so the goal can be taken back from it after Settings stop
@@ -192,6 +167,7 @@ export class GoalManager {
       )
       .get(id) as { event: string } | undefined
     const goal = row ? (JSON.parse(row.event) as Extract<AgentEvent, { kind: 'goal' }>).goal : null
+    for (const field of RETIRED_FIELDS) if (goal) delete (goal as unknown as Record<string, unknown>)[field]
     return goal && { ...goal, reason: goalReason(goal.reason) }
   }
 
@@ -210,7 +186,7 @@ export class GoalManager {
     if (before?.native?.armed && (!goal?.native?.armed || goal.id !== before.id)) this.releaseNative(id)
     this.host.record(id, { kind: 'goal', goal })
     this.latestGoals.set(id, goal)
-    if (!goal || goal.status === 'completed') this.endGoalTracking(id, before?.id)
+    if (!goal || goal.status === 'completed') this.endGoalTracking(before?.id)
     if (goal && goalContinues(goal)) this.scheduleGoal(id)
     return goal
   }
@@ -221,27 +197,10 @@ export class GoalManager {
   private async captureBaseline(id: string, goalId: string): Promise<void> {
     const session = this.host.get(id)
     const snapshot = await this.host.goalProbes().snapshot(session.cwd)
-    if (snapshot && this.getGoal(id)?.id === goalId) {
-      this.setAppState(this.baselineKey(goalId), JSON.stringify(snapshot.files))
-      this.setAppState(this.quickKey(goalId), workspaceFingerprint(snapshot))
-    }
-    // Named on the goal so the person sees it and can turn it off; every run reads it from the default branch again.
-    const command = await this.host.quickCheckCommand(session.taskId).catch(() => null)
-    const current = this.getGoal(id)
-    if (command && current?.id === goalId && current.quickCommand !== command)
-      this.saveGoal(id, { ...current, quickCommand: command })
-  }
-
-  /** What the workspace looked like when the quick check last ran, so a turn that changed nothing runs none. */
-  private quickKey = (goalId: string) => `goal-quick:${goalId}`
-
-  private appState(key: string): string | null {
-    const row = this.db.prepare('SELECT value FROM app_state WHERE key = ?').get(key) as { value: string } | undefined
-    return row?.value ?? null
-  }
-
-  private setAppState(key: string, value: string): void {
-    this.db.prepare('INSERT OR REPLACE INTO app_state (key, value) VALUES (?, ?)').run(key, value)
+    if (snapshot && this.getGoal(id)?.id === goalId)
+      this.db
+        .prepare('INSERT OR REPLACE INTO app_state (key, value) VALUES (?, ?)')
+        .run(this.baselineKey(goalId), JSON.stringify(snapshot.files))
   }
 
   private baseline(goalId: string): Record<string, string> | null {
@@ -250,15 +209,11 @@ export class GoalManager {
     return row ? (JSON.parse(row.value) as Record<string, string>) : null
   }
 
-  private endGoalTracking(id: string, goalId?: string): void {
-    this.verifying.get(id)?.abort()
-    this.cancelQuickCheck(id)
-    if (goalId)
-      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?)').run(this.baselineKey(goalId), this.quickKey(goalId))
+  private endGoalTracking(goalId?: string): void {
+    if (goalId) this.db.prepare('DELETE FROM app_state WHERE key = ?').run(this.baselineKey(goalId))
   }
 
-  /** `verify` is a command only the user may set: Ramu runs it itself, which would otherwise sidestep the access mode. */
-  setGoal(id: string, objective: string, fromUser = false, verify?: string): ChatGoal {
+  setGoal(id: string, objective: string, fromUser = false): ChatGoal {
     const session = this.host.get(id),
       current = this.getGoal(id),
       prefs = this.goalPreferences()
@@ -277,15 +232,8 @@ export class GoalManager {
       turns: reuse ? current.turns : 0,
       reason: reuse ? current.reason : '',
       updatedAt: Date.now(),
-      ...(reuse ? { verify: current.verify } : {}),
-      ...(reuse && current.quickCommand ? { quickCommand: current.quickCommand } : {}),
-      ...(reuse && current.quickCheck === false ? { quickCheck: false } : {}),
-      ...(reuse && current.quick ? { quick: current.quick } : {}),
       ...(reuse && current.maxTurns !== undefined ? { maxTurns: current.maxTurns } : {}),
     }
-    if (fromUser && verify !== undefined) goal.verify = this.cleanCommand(verify)
-    if (!goal.verify) delete goal.verify
-    this.verifying.get(id)?.abort()
     // A goal set again is taken back from the provider's loop (its copy has the old wording) and handed over afresh.
     const saved = this.saveGoal(id, goal)!
     if (!reuse) void this.captureBaseline(id, saved.id).catch(() => {})
@@ -395,7 +343,7 @@ export class GoalManager {
           ...goal!,
           status: 'blocked',
           native: { ...goal!.native!, armed: false },
-          reason: `${providerName(driver.provider)} ended its own goal before Ramu's checks passed. Send a message or resume the goal to continue.`,
+          reason: `${providerName(driver.provider)} ended its own goal before the completion was reported. Send a message or resume the goal to continue.`,
           updatedAt: Date.now(),
         })
       }
@@ -523,16 +471,16 @@ export class GoalManager {
   }
 
   /**
-   * The provider's loop said the goal is met, and the agent made no completion report (a report goes through
-   * `verifyClaim`, or completed the goal already). Ramu does not take the loop's word for it: the goal goes back to the
-   * loop once with the reason, and a second time blocks it.
+   * The provider's loop said the goal is met, and the agent made no completion report (a report completes the goal
+   * already). Ramu does not take the loop's word for it: the goal goes back to the loop once with the reason, and a
+   * second time blocks it.
    */
   private nativeDone(id: string, goal: ChatGoal): void {
-    const quick = goal.quick && !goal.quick.ok && !goal.quick.skipped ? goal.quick : null
-    const why = quick
-      ? `${providerName(goal.native!.provider)}'s own goal loop said the goal is met, but the quick check \`${quick.command}\` failed after the last turn. Fix what it reports.`
-      : `${providerName(goal.native!.provider)}'s own goal loop said the goal is met, but you have not reported it completed. Check every requirement; if it is done, call update_goal with completed and evidence (the checks you ran with their results, and the files you changed).`
-    this.nativeRejected(id, goal, why)
+    this.nativeRejected(
+      id,
+      goal,
+      `${providerName(goal.native!.provider)}'s own goal loop said the goal is met, but you have not reported it completed. Check every requirement; if it is done, call update_goal with completed and evidence (the checks you ran with their results, and the files you changed).`,
+    )
   }
 
   /** Ramu did not accept the provider's "met": the goal goes back to its loop once with the reason, then blocks. */
@@ -550,107 +498,17 @@ export class GoalManager {
     this.saveGoal(id, {
       ...goal,
       native: { ...goal.native!, done: false, retried: true, handBack: why },
-      reason: `${providerName(goal.native!.provider)} said the goal is met, but Ramu's checks did not pass. The agent gets the reason, then the goal goes back to ${providerName(goal.native!.provider)} once.`,
+      reason: `${providerName(goal.native!.provider)} said the goal is met, but the agent did not report it completed. The agent gets the reason, then the goal goes back to ${providerName(goal.native!.provider)} once.`,
       updatedAt: Date.now(),
     })
   }
 
-  private cleanCommand(command: string | null): string | undefined {
-    const value = command?.trim()
-    if (value && value.length > 2000) throw new Error('A verification command can be at most 2000 characters.')
-    return value || undefined
-  }
-
-  /** The user sets, changes or removes the goal's verification command (`/goal verify: <command>`, `/goal verify: off`). */
-  setVerify(id: string, command: string | null): ChatGoal {
-    const goal = this.getGoal(id)
-    if (!goal) throw new Error('This thread has no goal. Start one with /goal first.')
-    if (goal.status === 'completed') throw new Error('This goal is already complete. Start a new goal.')
-    const verify = this.cleanCommand(command)
-    // A pending claim waits for the old command, so a change starts the claim over.
-    const next: ChatGoal = { ...goal, claim: undefined, check: undefined, updatedAt: Date.now() }
-    if (verify) next.verify = verify
-    else delete next.verify
-    this.verifying.get(id)?.abort()
-    return this.saveGoal(id, next)!
-  }
-
-  /** The person turns the goal's quick check after each turn on or off; the thread's starter may turn it off. */
-  setQuickCheck(id: string, on: boolean): ChatGoal {
-    const goal = this.getGoal(id)
-    if (!goal) throw new Error('This thread has no goal. Start one with /goal first.')
-    if (goal.status === 'completed') throw new Error('This goal is already complete. Start a new goal.')
-    const next: ChatGoal = { ...goal, updatedAt: Date.now() }
-    if (on) delete next.quickCheck
-    else {
-      next.quickCheck = false
-      this.cancelQuickCheck(id)
-    }
-    return this.saveGoal(id, next)!
-  }
-
-  /**
-   * After a turn ends with the goal still going, and only when the turn changed files (a new commit or a different
-   * uncommitted diff): runs the project's quick check in the background. The next continuation waits for it, so its
-   * result reaches the agent with that turn; a pass adds nothing to the transcript. Left out while the host is under
-   * heavy load, and on a goal whose completion claim is about to be verified in full.
-   */
+  /** A turn ended: one of a provider loop that runs each round as its own turn is counted here. */
   turnEnded(id: string): void {
     const goal = this.getGoal(id)
-    // A round of a provider loop that runs each round as its own turn; Claude Code's rounds are counted as it reports them.
+    // Claude Code's rounds are counted as it reports them.
     if (goal?.status === 'active' && goal.native?.provider !== 'claude-code' && this.nativeDriving(id, goal))
       void this.nativeRoundEnded(id, goal).catch(() => {})
-    if (this.host.shutdown() || !goal || !goalContinues(goal) || goal.claim || goal.quickCheck === false) return
-    this.cancelQuickCheck(id)
-    const controller = new AbortController()
-    const done = this.runQuickCheck(id, goal.id, controller.signal)
-      .catch(() => {})
-      .finally(() => {
-        if (this.quickRuns.get(id)?.controller === controller) this.quickRuns.delete(id)
-      })
-    this.quickRuns.set(id, { controller, done })
-  }
-
-  /** A newer turn (the person's own or another), Stop, pause or clear makes a running quick check stale. */
-  cancelQuickCheck(id: string): void {
-    this.quickRuns.get(id)?.controller.abort()
-    this.quickRuns.delete(id)
-  }
-
-  private async runQuickCheck(id: string, goalId: string, signal: AbortSignal): Promise<void> {
-    // The turn's changes are captured first, so the check never competes with the review snapshot.
-    await this.host.finalizing.get(id)
-    if (signal.aborted) return
-    const session = this.host.get(id)
-    const snapshot = await this.host.goalProbes().snapshot(session.cwd)
-    if (!snapshot || signal.aborted) return
-    const fingerprint = workspaceFingerprint(snapshot)
-    if (fingerprint === this.appState(this.quickKey(goalId))) return
-    const command = await this.host.quickCheckCommand(session.taskId)
-    if (!command || signal.aborted) return
-    const save = (quick: GoalCheck) => {
-      const current = this.getGoal(id)
-      if (signal.aborted || this.host.shutdown() || current?.id !== goalId || !goalContinues(current)) return
-      this.saveGoal(id, { ...current, quickCommand: command, quick })
-    }
-    // The workspace is not marked as checked, so the next turn that ends runs it once there is room.
-    if (this.host.heavyLoad()) return save({ command, ok: false, skipped: true, output: '', at: Date.now() })
-    const result = await this.host.goalProbes().verify(session.cwd, command, signal, QUICK_CHECK_TIMEOUT_MS)
-    if (signal.aborted) return
-    this.setAppState(this.quickKey(goalId), fingerprint)
-    const how = result.timedOut
-      ? 'timed out'
-      : result.code === null
-        ? 'could not run'
-        : `exited with code ${result.code}`
-    save({
-      command,
-      ok: result.ok,
-      code: result.code,
-      ...(result.timedOut ? { timedOut: true } : {}),
-      output: result.ok ? '' : clipTail(redactSecrets(`Command ${how}.\n${result.output}`.trim()), QUICK_OUTPUT),
-      at: Date.now(),
-    })
   }
 
   /**
@@ -729,10 +587,8 @@ export class GoalManager {
       throw new Error('No active goal. Only the user can resume a paused goal.')
     if (!reason.trim() || reason.length > 8000)
       throw new Error('Include unfinished work, completion evidence, or the blocker.')
-    if (status !== 'completed') {
-      this.verifying.get(id)?.abort()
-      return this.saveGoal(id, { ...goal, status, reason: reason.trim(), claim: undefined, updatedAt: Date.now() })!
-    }
+    if (status !== 'completed')
+      return this.saveGoal(id, { ...goal, status, reason: reason.trim(), updatedAt: Date.now() })!
     const pending = this.pendingCompletion(id)
     if (pending) throw new Error(pending)
     const state = this.completionState(id)
@@ -757,23 +613,11 @@ export class GoalManager {
       !['active', 'blocked'].includes(current.status)
     )
       throw new Error('The goal changed while its evidence was checked. Review it and report again.')
-    this.verifying.get(id)?.abort()
-    const text = reason.trim()
-    // With a verification command, completion waits until the agent's turn is over and the command has passed.
-    if (current.verify)
-      return this.saveGoal(id, {
-        ...current,
-        status: 'active',
-        reason: `Completion reported; waiting for \`${current.verify}\` to pass.`,
-        claim: { reason: text, evidence: kept, at: Date.now(), inputState: this.inputState(id) },
-        updatedAt: Date.now(),
-      })!
     return this.saveGoal(id, {
       ...current,
       status: 'completed',
-      reason: text,
+      reason: reason.trim(),
       evidence: kept,
-      claim: undefined,
       updatedAt: Date.now(),
     })!
   }
@@ -782,10 +626,6 @@ export class GoalManager {
     const goal = this.getGoal(id)
     if (action === 'clear') return this.saveGoal(id, null)
     if (!goal) throw new Error('This thread has no goal.')
-    if (action === 'pause') {
-      this.verifying.get(id)?.abort()
-      this.cancelQuickCheck(id)
-    }
     if (action === 'resume' && goal.status === 'completed')
       throw new Error('This goal is already complete. Start a new goal.')
     if (action === 'resume') this.host.updateQueue(id, this.host.queued(id), false)
@@ -797,8 +637,8 @@ export class GoalManager {
       turns: action === 'resume' && goal.status === 'turn-limit' ? 0 : goal.turns,
       retryAt: undefined,
       retryDelay: undefined,
-      // A resume, or a user message that unblocks a goal, starts stall counting and any pending claim over.
-      ...(action === 'resume' ? { stall: undefined, claim: undefined, closed: undefined } : {}),
+      // A resume, or a user message that unblocks a goal, starts stall counting over.
+      ...(action === 'resume' ? { stall: undefined, closed: undefined } : {}),
       // A resumed goal goes to the provider's loop afresh, with no earlier verdict held against it.
       ...(action === 'resume' && goal.native
         ? { native: { ...goal.native, armed: false, done: undefined, retried: undefined, handBack: undefined } }
@@ -808,27 +648,20 @@ export class GoalManager {
   }
 
   /**
-   * The thread was marked done, so its goal ends with it: its timer, quick check and verification stop, and it is
-   * recorded completed only when the checks Ramu ran passed; otherwise closed without verification, held as the
-   * person's pause so it never continues or claims unchecked work. A goal already completed is left as it is.
+   * The thread was marked done, so its goal ends with it: it is closed without verification, held as the person's pause
+   * so it never continues or claims unchecked work. A goal already completed is left as it is.
    */
   closeForDone(id: string): ChatGoal | null {
     const goal = this.getGoal(id)
     if (!goal || goal.status === 'completed' || goal.closed) return goal
-    this.verifying.get(id)?.abort()
-    this.cancelQuickCheck(id)
-    const verified = goalChecksPassed(goal)
     return this.saveGoal(id, {
       ...goal,
-      status: verified ? 'completed' : 'paused',
-      pausedBy: verified ? undefined : 'user',
+      status: 'paused',
+      pausedBy: 'user',
       retryAt: undefined,
       retryDelay: undefined,
-      claim: undefined,
-      closed: { at: Date.now(), verified },
-      reason: verified
-        ? 'Closed when the thread was marked done; the last check Ramu ran passed.'
-        : 'Closed without verification when the thread was marked done.',
+      closed: { at: Date.now(), verified: false },
+      reason: 'Closed without verification when the thread was marked done.',
       updatedAt: Date.now(),
     })
   }
@@ -916,17 +749,6 @@ export class GoalManager {
       this.scheduleGoal(id, 1000)
       return
     }
-    // The quick check of the turn that just ended is short and bounded: its result goes with the next continuation.
-    const quick = this.quickRuns.get(id)
-    if (quick) {
-      void quick.done.then(() => this.scheduleGoal(id, 0))
-      return
-    }
-    // A completion claim is settled before any further turn is spent: run the command, then complete or go on.
-    if (goal.claim && goal.status === 'active') {
-      await this.verifyClaim(id, goal, session.cwd)
-      return
-    }
     if (goal.native?.armed) {
       // The provider's own loop drives this goal; Ramu acts on what it reports.
       if (this.nativeDriving(id, goal)) return
@@ -1007,7 +829,7 @@ export class GoalManager {
       // The provider's own loop takes the goal from here, unless Ramu owes the agent a failure first: its own turn
       // carries that, and the goal is handed over when the turn ends.
       const driver = this.driver(id)
-      const owed = (goal.check && !goal.check.ok && !goal.check.delivered) || !!goal.native?.handBack
+      const owed = !!goal.native?.handBack
       if (driver && !owed) {
         await this.armNative(id, { ...goal, status: 'active', pausedBy: undefined, retryAt: undefined }, driver)
         return
@@ -1052,115 +874,16 @@ export class GoalManager {
         turns: goal.turns + (retry ? 0 : 1),
         retryAt: undefined,
         stall,
-        // The failed verification output travels once, with the continuation built from the goal as it is now.
-        ...(goal.check && !goal.check.ok && !goal.check.delivered ? { check: { ...goal.check, delivered: true } } : {}),
-        ...(goal.quick && !goal.quick.ok && !goal.quick.skipped && !goal.quick.delivered
-          ? { quick: { ...goal.quick, delivered: true } }
-          : {}),
         ...(goal.native?.handBack ? { native: { ...goal.native, handBack: undefined } } : {}),
         updatedAt: Date.now(),
       }
       this.saveGoal(id, next)
-      await this.host.send(
-        id,
-        goalContinuation(next, goal.check, goal.quick, goal.native?.handBack),
-        [],
-        undefined,
-        false,
-        {
-          revision,
-          goalId: goal.id,
-        },
-      )
+      await this.host.send(id, goalContinuation(next, goal.native?.handBack), [], undefined, false, {
+        revision,
+        goalId: goal.id,
+      })
     } finally {
       this.goalDispatching.delete(id)
-    }
-  }
-
-  /** Runs the user's verification command for a pending completion claim, then completes the goal or hands the failure back. */
-  private async verifyClaim(id: string, goal: ChatGoal, cwd: string): Promise<void> {
-    const claim = goal.claim!
-    const state = this.completionState(id)
-    // Instructions received after a durable claim require fresh evidence, including after restart.
-    if (claim.inputState !== this.inputState(id)) {
-      this.saveGoal(id, {
-        ...goal,
-        claim: undefined,
-        reason: 'Instructions changed after completion was reported. Review them and report again.',
-        updatedAt: Date.now(),
-      })
-      return
-    }
-    const stillCurrent = () => this.completionState(id) === state && !this.completionPending(id)
-    if (!goal.verify) {
-      // The command was removed while the claim waited: the evidence checks already passed.
-      this.saveGoal(id, {
-        ...goal,
-        status: 'completed',
-        reason: claim.reason,
-        evidence: claim.evidence,
-        claim: undefined,
-        updatedAt: Date.now(),
-      })
-      return
-    }
-    const controller = new AbortController()
-    this.goalDispatching.add(id)
-    this.verifying.set(id, controller)
-    try {
-      await this.host.finalizing.get(id)
-      if (!stillCurrent() || controller.signal.aborted || this.host.shutdown()) return
-      const result = await this.host.goalProbes().verify(cwd, goal.verify, controller.signal)
-      if (controller.signal.aborted || this.host.shutdown()) return
-      const current = this.getGoal(id)
-      if (!current || !stillCurrent() || current.status !== 'active' || !current.claim) return
-      const how = result.timedOut
-        ? 'timed out'
-        : result.code === null
-          ? 'could not run'
-          : `exited with code ${result.code}`
-      const check = {
-        command: goal.verify,
-        ok: result.ok,
-        code: result.code,
-        ...(result.timedOut ? { timedOut: true } : {}),
-        output: clipTail(redactSecrets(`${result.ok ? '' : `Command ${how}.\n`}${result.output}`.trim()), CHECK_OUTPUT),
-        at: Date.now(),
-      }
-      if (result.ok)
-        this.saveGoal(id, {
-          ...current,
-          status: 'completed',
-          reason: `${claim.reason}\n\nVerified: \`${goal.verify}\` passed.`,
-          evidence: claim.evidence,
-          claim: undefined,
-          check,
-          updatedAt: Date.now(),
-        })
-      else if (current.native?.done && current.native.retried)
-        this.saveGoal(id, {
-          ...current,
-          status: 'blocked',
-          claim: undefined,
-          check: { ...check, delivered: true },
-          native: { ...current.native, done: false },
-          reason: `Verification failed again after ${providerName(current.native.provider)}'s own goal loop said the goal is met: \`${goal.verify}\` ${how}. Send a message or resume the goal to continue.`,
-          updatedAt: Date.now(),
-        })
-      else
-        this.saveGoal(id, {
-          ...current,
-          claim: undefined,
-          check,
-          // The provider's loop gets the goal back once, after Ramu's own turn has carried the failure.
-          ...(current.native?.done ? { native: { ...current.native, done: false, retried: true } } : {}),
-          reason: `Verification failed: \`${goal.verify}\` ${how}. Its output goes to the agent with the next continuation.`,
-          updatedAt: Date.now(),
-        })
-    } finally {
-      if (this.verifying.get(id) === controller) this.verifying.delete(id)
-      this.goalDispatching.delete(id)
-      if (!this.host.shutdown() && this.getGoal(id)?.status === 'active') this.scheduleGoal(id)
     }
   }
 
@@ -1213,9 +936,6 @@ export class GoalManager {
 
   /** Drops every pending continuation timer, as on shutdown. */
   clearGoalTimers(): void {
-    for (const controller of this.verifying.values()) controller.abort()
-    for (const run of this.quickRuns.values()) run.controller.abort()
-    this.quickRuns.clear()
     for (const timer of this.goalTimers.values()) clearTimeout(timer)
     this.goalTimers.clear()
   }

@@ -323,12 +323,8 @@
 .question-dock.blocking .composer-tray-trigger > svg:first-child {
   color: var(--need);
 }
-.composer-tray .goal-details,
-.composer-tray .goal-verify-editor {
+.composer-tray .goal-details {
   padding: 0;
-}
-.composer-tray .goal-verify-editor {
-  margin-bottom: 8px;
 }
 
 .transcript-arrival {

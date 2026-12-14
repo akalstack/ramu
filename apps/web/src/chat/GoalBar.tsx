@@ -1,33 +1,21 @@
 import { TOOL_DISCLOSURE_PANEL_CLASS } from '../views/agent/styles'
 import { StatusGlyph } from '@/components/status-glyph'
 import type { StatusKind } from '@ramu/shared/tokens'
-import { GoalFacts, GoalLoopLine, GoalQuickCheck } from './GoalFacts'
+import { GoalLoopLine } from './GoalLoopLine'
 import { useState } from 'react'
-import {
-  ChevronDown,
-  ChevronRight,
-  CircleAlert,
-  CirclePause,
-  Clock3,
-  Pause,
-  Play,
-  ShieldCheck,
-  Target,
-  X,
-} from '@/icons'
+import { ChevronDown, ChevronRight, CircleAlert, CirclePause, Clock3, Pause, Play, Target, X } from '@/icons'
 import { ChatActivityButton } from './ChatActivity'
 import { Button } from '@/components/desktop-button'
 import { ClampedText } from '@/components/clamped-text'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Input } from '@/components/ui/input'
-import { GOAL_LIMIT_CHOICES, goalLimitNotice, type ChatGoal } from '@ramu/shared/types'
+import { GOAL_LIMIT_CHOICES, goalLimitNotice, goalTurnsCopy, type ChatGoal } from '@ramu/shared/types'
 import { type GoalChange, type GoalChangeType } from '@ramu/shared/chat/goalHistory'
 import { t, useLanguage } from '../i18n'
 import { Dialog, Dropdown, Menu } from '../Menu'
 import { useAppSettings } from '../settings/AppSettings'
 import { resumeTime } from '../models/limitCopy'
 import { goalContinues, goalIdle, goalReason, goalState, isLimitHold } from '@ramu/shared/chat/goalHold'
-import { goalLabel, GOAL_NOTE_LABELS, VERIFY_LIMIT, verifyDraft } from './goalLabels'
+import { goalLabel, GOAL_NOTE_LABELS } from './goalLabels'
 
 /** A goal's state as the one status glyph: done, waiting on you (blocked, a limit), paused or waiting its turn, or running. */
 const goalGlyph = (goal: ChatGoal, waitingOnThreads: boolean): StatusKind => {
@@ -42,29 +30,19 @@ const goalGlyph = (goal: ChatGoal, waitingOnThreads: boolean): StatusKind => {
         : 'running'
 }
 
-export { GoalFacts } from './GoalFacts'
-
-function GoalDetails({
-  goal,
-  onLimit,
-  onQuickCheck,
-}: {
-  goal: ChatGoal
-  onLimit?: (limit: number | null | 'default') => void
-  onQuickCheck?: (on: boolean) => void
-}) {
+function GoalDetails({ goal, onLimit }: { goal: ChatGoal; onLimit?: (limit: number | null | 'default') => void }) {
   const { preferences } = useAppSettings()
   const fallback = preferences.goals.maxTurns
   const value = goal.maxTurns === undefined ? 'default' : goal.maxTurns === null ? 'none' : String(goal.maxTurns)
   const reason = goalReason(goal.reason)
+  const turns = goalTurnsCopy(goal, preferences.goals).long
   return (
     <div className="goal-details flex flex-col gap-1.5 pl-[22px]">
       {/* An objective runs to thousands of characters: six lines keep the state and limit below in view. */}
       <ClampedText text={goal.objective} className="goal-objective-full text-foreground" />
       {reason && <ClampedText text={reason} className="goal-reason text-muted-foreground" />}
       {goal.status !== 'completed' && <GoalLoopLine goal={goal} />}
-      <GoalFacts goal={goal} />
-      {goal.status !== 'completed' && <GoalQuickCheck goal={goal} onToggle={onQuickCheck} />}
+      {turns && <span className="goal-turns text-caption text-muted-foreground tabular-nums">{t(...turns)}</span>}
       <span className="goal-meta flex flex-wrap items-center gap-x-1.5 text-muted-foreground text-caption">
         {onLimit && (
           <>
@@ -94,67 +72,6 @@ function GoalDetails({
         {isLimitHold(goal) && goal.retryAt ? ` · ${t('Resumes around {0}', { '0': resumeTime(goal.retryAt) })}` : ''}
       </span>
     </div>
-  )
-}
-
-/** The command Ramu runs itself when the agent says the goal is done. Blank or `off` removes it. */
-export function GoalVerifyEditor({
-  current,
-  onSave,
-  onClose,
-  readOnly = false,
-}: {
-  readOnly?: boolean
-  current: string | undefined
-  onSave: (command: string | null) => void
-  onClose: () => void
-}) {
-  useLanguage()
-  const [draft, setDraft] = useState(current ?? '')
-  const view = verifyDraft(draft, current)
-  const save = () => {
-    if (readOnly || view.tooLong) return
-    if (view.changed) onSave(view.command)
-    onClose()
-  }
-  return (
-    <form
-      className="goal-verify-editor flex flex-col gap-1 p-[2px_4px_6px_28px]"
-      onSubmit={(event) => {
-        event.preventDefault()
-        save()
-      }}
-    >
-      <div className="flex items-center gap-1">
-        <Input
-          autoFocus
-          disabled={readOnly}
-          value={draft}
-          aria-label={t('Verification command')}
-          aria-invalid={view.tooLong || undefined}
-          placeholder={t('Command to run when the agent says the goal is done')}
-          className="goal-verify-input h-7 flex-1 font-mono text-caption"
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.stopPropagation()
-              onClose()
-            }
-          }}
-        />
-        <Button type="submit" size="xs" disabled={readOnly || view.tooLong || !view.changed}>
-          {view.command || !current ? t('Save') : t('Remove')}
-        </Button>
-        <Button type="button" variant="ghost" size="xs" onClick={onClose}>
-          {t('Cancel')}
-        </Button>
-      </div>
-      <span className="text-muted-foreground text-caption">
-        {view.tooLong
-          ? t('A verification command can be at most {0} characters.', { '0': VERIFY_LIMIT })
-          : t('Runs in the thread folder, for up to 10 minutes. Only you can set it. Leave blank to remove.')}
-      </span>
-    </form>
   )
 }
 
@@ -216,15 +133,13 @@ export function GoalLimitNote({
 }
 
 /**
- * The thread's goal in full, under the goal strip (⌘\\): its state, the objective, why it stands where it does, the
- * quick check line, its turn limit, and Verify, Pause or Resume and Clear.
+ * The thread's goal in full, under the goal strip (⌘\\): its state, the objective, why it stands where it does, its
+ * turns and turn limit, and Pause or Resume and Clear.
  */
 export function GoalPanel({
   goal,
   onControl,
-  onVerify,
   onLimit,
-  onQuickCheck,
   readOnly = false,
   waitingOnThreads = false,
 }: {
@@ -233,15 +148,10 @@ export function GoalPanel({
   /** Blocked only while threads its agent started run: nothing for the person to answer. */
   waitingOnThreads?: boolean
   onControl: (action: 'pause' | 'resume' | 'clear') => void
-  /** Sets the goal's verification command, or removes it with null. */
-  onVerify?: (command: string | null) => void
   /** Sets how many automatic turns this goal may take: a number, null for none, or `default` for Settings'. */
   onLimit?: (limit: number | null | 'default') => void
-  /** Turns the quick check after each turn on or off for this goal. */
-  onQuickCheck?: (on: boolean) => void
 }) {
   useLanguage()
-  const [editing, setEditing] = useState(false)
   // Clearing ends what may be hours of automatic work and cannot be undone, so it is confirmed.
   const [clearing, setClearing] = useState(false)
   const active = goalContinues(goal)
@@ -256,20 +166,6 @@ export function GoalPanel({
         <strong className="goal-status min-w-0 flex-1 truncate font-medium text-foreground">
           {t(waitingOnThreads ? 'Waiting on threads' : goalIdle(goal) ? 'Waiting' : goalLabel(goal))}
         </strong>
-        {onVerify && goal.status !== 'completed' && (
-          <Button
-            disabled={readOnly}
-            variant="ghost"
-            size="icon-xs"
-            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon flex-none justify-center p-0 size-(--action-compact) goal-action [&:hover:not(:disabled)]:text-foreground rounded-(--radius-s) goal-verify-action"
-            aria-label={goal.verify ? t('Edit verification command') : t('Set verification command')}
-            title={goal.verify ? t('Edit verification command') : t('Set verification command')}
-            aria-pressed={editing}
-            onClick={() => setEditing((open) => !open)}
-          >
-            <ShieldCheck size={14} className={goal.verify ? 'text-brand' : undefined} />
-          </Button>
-        )}
         {goal.status !== 'completed' && (
           <Button
             disabled={readOnly}
@@ -313,19 +209,7 @@ export function GoalPanel({
           </p>
         </Dialog>
       )}
-      {editing && onVerify && (
-        <GoalVerifyEditor
-          readOnly={readOnly}
-          current={goal.verify}
-          onSave={onVerify}
-          onClose={() => setEditing(false)}
-        />
-      )}
-      <GoalDetails
-        goal={goal}
-        onLimit={readOnly ? undefined : onLimit}
-        onQuickCheck={readOnly ? undefined : onQuickCheck}
-      />
+      <GoalDetails goal={goal} onLimit={readOnly ? undefined : onLimit} />
     </div>
   )
 }
@@ -367,7 +251,6 @@ const NOTE_STYLE: Record<GoalChangeType, { Icon: typeof Target; tone: string }> 
   blocked: { Icon: CircleAlert, tone: 'text-need' },
   waiting: { Icon: Clock3, tone: 'text-muted-foreground' },
   stalled: { Icon: CircleAlert, tone: 'text-need' },
-  'verify-failed': { Icon: CircleAlert, tone: 'text-need' },
   'turn-limit': { Icon: CircleAlert, tone: 'text-need' },
   closed: { Icon: CirclePause, tone: 'text-muted-foreground' },
   cleared: { Icon: X, tone: 'text-muted-foreground' },
@@ -378,8 +261,6 @@ export function GoalNote({ change }: { change: GoalChange }) {
   useLanguage()
   const { Icon, tone } = NOTE_STYLE[change.type]
   const label = GOAL_NOTE_LABELS[change.type]
-  // A failed verification names its command in the row; the rest name the goal.
-  const meta = change.type === 'verify-failed' && change.goal.check ? change.goal.check.command : change.goal.objective
   return (
     <Collapsible
       className="goal-note chat-activity-disclosure [&_.goal-details]:pl-[22px] [&_.goal-details]:text-chat"
@@ -390,9 +271,9 @@ export function GoalNote({ change }: { change: GoalChange }) {
         <span className="tool-group-label text-[length:inherit]">{t(label)}</span>
         <span
           className="goal-objective chat-activity-meta flex-initial min-w-0 overflow-hidden text-ellipsis whitespace-nowrap"
-          title={meta}
+          title={change.goal.objective}
         >
-          {meta}
+          {change.goal.objective}
         </span>
         <ChevronRight
           size={14}

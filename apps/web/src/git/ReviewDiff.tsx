@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom'
 import { useAppSettings } from '../settings/AppSettings'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { ChangeFile, ReviewComment } from '@ramu/shared/types'
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { monaco } from '../editor/monaco'
 import { reviewCommentMenu } from '../editor/monacoMenu'
 import { useNearViewport } from '../lib/useNearViewport'
@@ -635,9 +635,7 @@ export function ReviewDiff({
           style={flow ? { height, opacity: computed ? 1 : 0 } : undefined}
           aria-label={t('Changes to {0}', { '0': file.path })}
         />
-        {flow && !computed && (
-          <ContentSkeleton variant="editor" rows={4} className="absolute inset-0 overflow-hidden" />
-        )}
+        {flow && !computed && <LoadingLine className="absolute inset-0 overflow-hidden" />}
       </div>
       {mounted &&
         inlineBlocks.map((block) => {

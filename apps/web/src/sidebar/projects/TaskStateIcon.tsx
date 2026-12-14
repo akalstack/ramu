@@ -43,7 +43,7 @@ export function StatusMark({ task, status, held }: { task: Task; status: ThreadS
   return (
     <StatusGlyph
       status={statusKind(status)}
-      goal={status.kind === 'goal' || status.kind === 'verifying'}
+      goal={status.kind === 'goal'}
       held={held}
       label={label}
       className="task-state"

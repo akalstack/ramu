@@ -172,13 +172,6 @@ describe('threadStatus', () => {
 })
 
 describe('threadStatus with a goal', () => {
-  it('names verification between turns and while running, and keeps a failed run first', () => {
-    const verifying = { status: 'active', verifying: true } as never
-    expect(threadStatus(task(), false, verifying)).toMatchObject({ kind: 'verifying', full: 'Verifying goal' })
-    expect(threadStatus(task({ status: 'running' }), false, verifying)?.kind).toBe('verifying')
-    expect(threadStatus(task({ status: 'failed' }), false, verifying)?.kind).toBe('failed')
-    expect(threadStatus(task(), false, { status: 'active' } as never)?.kind).toBe('goal')
-  })
   const goal = (status: string, pausedBy?: string) => ({ status, pausedBy }) as never
 
   it('keeps an active goal unfinished between turns and while running', () => {
@@ -259,14 +252,14 @@ describe('statusTone', () => {
     const tones = (kinds: ThreadStatus['kind'][]) => kinds.map((kind) => statusTone({ kind, short: '', full: '' }))
     expect(tones(['limit', 'approval', 'input', 'blocked', 'turn-limit'])).toEqual(Array(5).fill('warn'))
     expect(tones(['failed'])).toEqual(['bad'])
-    expect(tones(['working', 'goal', 'verifying', 'paused', 'stopped', 'finished'])).toEqual(Array(6).fill('neutral'))
+    expect(tones(['working', 'goal', 'paused', 'stopped', 'finished'])).toEqual(Array(5).fill('neutral'))
   })
 })
 
 it('draws each status with one of the five glyphs', () => {
   const status = (kind: ThreadStatus['kind']) => ({ kind, short: '', full: '' })
   const kinds = (list: ThreadStatus['kind'][]) => list.map((kind) => statusKind(status(kind)))
-  expect(kinds(['working', 'goal', 'verifying', 'checks'])).toEqual(Array(4).fill('running'))
+  expect(kinds(['working', 'goal', 'checks'])).toEqual(Array(3).fill('running'))
   expect(kinds(['approval', 'input', 'blocked', 'turn-limit', 'limit'])).toEqual(Array(5).fill('needs-you'))
   expect(kinds(['failed'])).toEqual(['failed'])
   expect(kinds(['finished'])).toEqual(['done'])

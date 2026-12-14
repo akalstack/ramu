@@ -3,7 +3,7 @@ import { asksPerson, type ThreadLifecycle } from './threadLifecycle'
 
 /**
  * The parts of one request's combined report, in the order the person reads them: what needs them (a question, an
- * approval, failed checks, a failure or a stop mid-work), what was delivered (pushed, merged or in a pull request),
+ * approval, a failure or a stop mid-work), what was delivered (pushed, merged or in a pull request),
  * what finished with nothing delivered yet, and what was skipped (stopped by the person).
  */
 export type RequestSection = 'needs-you' | 'landed' | 'done' | 'skipped'
@@ -22,20 +22,18 @@ export const REQUEST_SECTION_LABELS: Record<RequestSection, string> = {
 export function requestSection(report: ThreadReportOrigin): RequestSection {
   if (report.outcome === 'cancelled') return 'skipped'
   if (report.outcome !== 'completed' || report.midWork) return 'needs-you'
-  if (asksPerson(report.lifecycle?.waiting) || report.quickCheck === 'failed') return 'needs-you'
+  if (asksPerson(report.lifecycle?.waiting)) return 'needs-you'
   if (report.lifecycle?.state === 'delivered' || report.lifecycle?.delivered) return 'landed'
   return report.delivery === 'landed' || report.delivery === 'pull-request' ? 'landed' : 'done'
 }
 
 /**
- * Within "Needs you", what the person can act on now comes first: a question or approval, then failed checks, then a
- * failure, then work that stopped before it finished.
+ * Within "Needs you", what the person can act on now comes first: a question or approval, then a failure, then work that stopped before it finished.
  */
 function urgency(report: ThreadReportOrigin): number {
   if (report.outcome === 'needs-input' || asksPerson(report.lifecycle?.waiting)) return 0
-  if (report.quickCheck === 'failed') return 1
-  if (report.outcome === 'failed') return 2
-  return 3
+  if (report.outcome === 'failed') return 1
+  return 2
 }
 
 /** The reports in their sections, empty sections left out, each section in a stable order. */

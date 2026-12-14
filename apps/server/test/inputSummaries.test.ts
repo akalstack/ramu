@@ -104,7 +104,7 @@ it('returns bounded identity/origin summaries through agent lists and task RPC w
     dispatcher.close()
   }
 })
-it('exposes bounded verification context without leaking command output into task lists', async () => {
+it('exposes bounded goal context, and nothing of a check an earlier release stored', async () => {
   let goal: ChatGoal = {
     id: 'goal',
     status: 'active',
@@ -122,7 +122,7 @@ it('exposes bounded verification context without leaking command output into tas
       at: 1,
       delivered: true,
     },
-  }
+  } as unknown as ChatGoal
   const dispatcher = createDispatcher({ userData: '/tmp/ramu-goal-summary', native: async () => null, send() {} }, {
     workspace: {
       getAppState: (_key: string, fallback: unknown) => fallback,
@@ -142,7 +142,9 @@ it('exposes bounded verification context without leaking command output into tas
   } as unknown as Services)
   try {
     const [task] = (await dispatcher.invoke('tasks.list', [])) as Task[]
-    expect(task?.goalState).toMatchObject({ status: 'active', verifying: true, verificationFailed: true })
+    expect(task?.goalState).toMatchObject({ status: 'active' })
+    expect(task?.goalState).not.toHaveProperty('verifying')
+    expect(task?.goalState).not.toHaveProperty('verificationFailed')
     expect(task?.goalState?.objective).toHaveLength(300)
     expect(task?.goalState?.sessionId).toBe(store.list('t').at(-1)?.id)
     expect(JSON.stringify(task)).not.toContain('private')

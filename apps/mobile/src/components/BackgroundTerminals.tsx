@@ -1,4 +1,4 @@
-import { ListSkeleton } from './Skeleton'
+import { LoadingLine } from './LoadingLine'
 import { plainErrorText } from '../runtime/plainError'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
@@ -384,7 +384,7 @@ export function BackgroundTerminals({
               Refresh; a read that failed offers to try again. */}
           {!online && <T tone="text2">{t('Offline · last-known activity')}</T>}
           {list.scope === scope && list.status === 'loading' && !all.length && (
-            <ListSkeleton rows={2} label={t('Loading background commands…')} />
+            <LoadingLine label={t('Loading background commands…')} />
           )}
           {list.scope === scope && list.status === 'error' && (
             <View style={{ gap: space.xs }}>

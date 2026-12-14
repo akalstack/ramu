@@ -2,7 +2,7 @@ import { useSay } from '../i18n'
 import { createContext, useCallback, useContext, useState } from 'react'
 import { Alert, AppState, Pressable, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
-import { Bot, ChevronRight, CircleCheck, CircleSlash, CircleX } from '../icons'
+import { Bot, ChevronRight, CircleCheck, CircleSlash, CircleX, SquareTerminal } from '../icons'
 import {
   helperActions,
   helperActive,
@@ -151,8 +151,24 @@ function HelperRow({
       })}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <View style={{ width: 16, alignItems: 'center' }}>
-          <StatusGlyph status={helperGlyph(helper, helper.status, !online)} size={12} label={null} />
+        {/* The agent's own mark is its provider's logo, with its status on the corner, as on the desktop. */}
+        <View style={{ width: 16, height: 16, alignItems: 'center', justifyContent: 'center' }}>
+          {helper.taskType === 'local_bash' ? (
+            <SquareTerminal size={14} color={c.text2} />
+          ) : (
+            <ProviderIcon provider={helper.provider ?? threadProvider} size={14} />
+          )}
+          <View
+            style={{
+              position: 'absolute',
+              right: -4,
+              bottom: -3,
+              borderRadius: radius.full,
+              backgroundColor: c.surface,
+            }}
+          >
+            <StatusGlyph status={helperGlyph(helper, helper.status, !online)} size={9} label={null} />
+          </View>
         </View>
         <T size={font.cardTitle} weight="500" numberOfLines={1} style={{ flex: 1 }}>
           {helper.name}
@@ -181,7 +197,6 @@ function HelperRow({
           )}
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '45%', flexShrink: 0 }}>
-          <ProviderIcon provider={helper.provider ?? threadProvider} size={12} />
           {tag ? (
             <T size={font.caption} tone="text3" numberOfLines={1} style={{ flexShrink: 1 }}>
               {tag}

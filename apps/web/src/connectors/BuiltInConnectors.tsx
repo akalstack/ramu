@@ -1,4 +1,4 @@
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, RefreshCw, Server } from '@/icons'
 import { connectorWaitsForKey, type ConnectorListing, type InstalledConnector } from '@ramu/shared/builtInConnectors'
@@ -216,7 +216,7 @@ export function BuiltInConnectors({
       />
       {error && <Quiet alert>{error}</Quiet>}
       {!installed || !listings ? (
-        <ContentSkeleton rows={3} label={t('Loading services…')} />
+        <LoadingLine label={t('Loading services…')} />
       ) : (
         <>
           {setup.length > 0 && (

@@ -1,4 +1,4 @@
-import { ListSkeleton } from '../../../components/Skeleton'
+import { LoadingLine } from '../../../components/LoadingLine'
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
@@ -72,7 +72,7 @@ export default function ThreadPullRequests() {
             })}
           </T>
           {linked === null ? (
-            <ListSkeleton rows={2} />
+            <LoadingLine />
           ) : linked.length ? (
             <Card>
               {[...linked].reverse().map((pr, index) => (

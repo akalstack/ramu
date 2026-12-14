@@ -18,7 +18,7 @@ const LIFECYCLE_TONE: Record<LifecycleTone, 'accent' | 'need' | 'text2' | 'ok' |
  */
 export function LifecycleChip({ chat }: { chat: Chat }) {
   const say = useSay()
-  const goal = chat.goal ? { ...chat.goal, verifying: !!chat.goal.claim } : chat.goalState
+  const goal = chat.goal ?? chat.goalState
   const lifecycle = threadLifecycle(chat, goal, chat.lifecycle)
   if (lifecycle.state === 'queued' && !lifecycle.waiting) return null
   const chip = lifecycleChip(lifecycle)

@@ -4,7 +4,6 @@ import { goalChipView } from '../src/runtime/goalChip.ts'
 
 test('the goal chip says only its state: running, paused, or waiting on the person, never a turn count', () => {
   assert.deepEqual(goalChipView('active'), { status: 'running', word: null })
-  assert.deepEqual(goalChipView('verifying'), { status: 'running', word: 'Verifying' })
   assert.deepEqual(goalChipView('paused'), { status: 'idle', word: 'Paused' })
   // A usage limit holds it; it continues by itself.
   assert.deepEqual(goalChipView('provider'), { status: 'idle', word: 'Waiting' })

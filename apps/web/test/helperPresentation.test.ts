@@ -124,13 +124,13 @@ it('names a shared model once on the group line and leaves provider marks to the
   expect(mixed).not.toContain('Opus 5.5')
 })
 
-it('leads a row with its status glyph and puts its provider mark beside the model', () => {
+it('leads a row with its provider mark, badged with its status', () => {
   connection.offline = false
   const row = (task: AgentTask) =>
     renderToStaticMarkup(createElement(AgentTaskRow, { task, live: true, onOpen() {}, onStop() {} }))
   const html = row({ agentId: 'a', name: 'A', status: 'running', provider: 'claude-code', model: 'claude-opus-5-5' })
+  expect(html.indexOf('provider-icon')).toBeLessThan(html.indexOf('data-status="running"'))
   expect(html.indexOf('data-status="running"')).toBeLessThan(html.indexOf('>A<'))
-  expect(html.indexOf('>A<')).toBeLessThan(html.indexOf('provider-icon'))
   expect(row({ agentId: 'a', name: 'A', status: 'running', waitingFor: 'input' })).toContain('data-status="needs-you"')
   expect(row({ agentId: 'a', name: 'A', status: 'failed' })).toContain('data-status="failed"')
   // Stop keeps its name and tooltip beside the row's button, not inside it.

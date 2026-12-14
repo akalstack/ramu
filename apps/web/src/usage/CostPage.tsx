@@ -25,7 +25,7 @@ import { USAGE_VIEW_KEY } from './showUsage'
 import { Menu } from '../Menu'
 import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { PageHeader } from '@/components/page-header'
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { MarkedBar } from '@/components/meter'
 import { SettingsGroupTitle } from '@/components/settings-row'
 import { t, useLanguage, formatLocale } from '../i18n'
@@ -288,7 +288,7 @@ export function CostPage({ usage, onClose }: { usage: CostView; onClose?: () => 
               </p>
               {!summary ? (
                 // A first reading only: another period or host keeps the last one on screen while it loads.
-                <ContentSkeleton variant="cards" rows={2} label={t('Reading usage…')} className="p-0" />
+                <LoadingLine label={t('Reading usage…')} className="p-0" />
               ) : !summary.turns ? (
                 <p className="m-0 text-caption text-muted-foreground">
                   {filter.provider || view.host

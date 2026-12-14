@@ -1,15 +1,6 @@
 import { expect, it } from 'vitest'
-import {
-  checkHow,
-  checkOutcome,
-  checkTail,
-  goalChanges,
-  goalFactLines,
-  goalFacts,
-  isStallBlock,
-  waitsOnThreads,
-} from '../src/chat/goalHistory'
-import type { AgentEvent, ChatGoal, GoalCheck } from '../src/types'
+import { goalChanges, isStallBlock, waitsOnThreads } from '../src/chat/goalHistory'
+import type { AgentEvent, ChatGoal } from '../src/types'
 
 const goal = (patch: Partial<ChatGoal> = {}): ChatGoal => ({
   id: 'g1',
@@ -90,29 +81,6 @@ it('reads a goal set and reworded before any work as set, at its final wording',
   expect([...changes.entries()]).toEqual([[last, { type: 'set', goal: goal({ objective: 'Ship it today' }) }]])
 })
 
-const failedCheck = (patch: Partial<GoalCheck> = {}): GoalCheck => ({
-  command: 'pnpm test',
-  ok: false,
-  code: 1,
-  output: 'Command exited with code 1.\nFAIL login.test.ts\nexpected 200, got 500',
-  at: 10,
-  ...patch,
-})
-
-it('draws a row for each failed verification, once, and not for the same result delivered to the agent', () => {
-  const failed = goal({ check: failedCheck() })
-  const events = [
-    event(goal()),
-    event(failed),
-    event({ ...failed, check: { ...failed.check!, delivered: true }, turns: 1 }),
-    event(goal({ turns: 1, check: failedCheck({ at: 20, code: 2 }) })),
-    event(goal({ status: 'completed', check: { ...failedCheck({ at: 30 }), ok: true, code: 0 } })),
-  ]
-  const changes = [...goalChanges(events).values()]
-  expect(changes.map((change) => change.type)).toEqual(['set', 'verify-failed', 'verify-failed'])
-  expect(changes[2]!.goal.check?.code).toBe(2)
-})
-
 it('tells a stall block from a block the agent asked for, and keeps usage limits and pauses out of both', () => {
   const stall = { fingerprint: 'f', unchanged: 2, seq: 9 }
   const stalled = goal({ status: 'blocked', reason: 'No progress: the last 2 continuations changed no files.', stall })
@@ -143,38 +111,6 @@ it('keeps a limit hold out of the history in its merged shape, and still shows a
   expect(types(goal(), goal({ status: 'paused' }), goal({ updatedAt: 600_000 }))).toEqual(['set', 'paused', 'resumed'])
   // A limit hold followed by another hold adds no row either way.
   expect(types(goal(), goal({ status: 'paused', pausedBy: 'provider-limit' }), hold)).toEqual(['set'])
-})
-
-it('describes how a check ended and trims its output to the tail', () => {
-  expect(checkOutcome(failedCheck())).toEqual({ kind: 'exit', code: 1 })
-  expect(checkHow(failedCheck())).toBe('Exit 1')
-  expect(checkHow(failedCheck({ code: null, timedOut: true }))).toBe('Timed out')
-  expect(checkHow(failedCheck({ code: null }))).toBe('Could not run')
-  expect(checkHow(failedCheck({ ok: true, code: 0 }))).toBe('Passed')
-  expect(checkTail(failedCheck())).toBe('FAIL login.test.ts\nexpected 200, got 500')
-  const long = failedCheck({ output: Array.from({ length: 40 }, (_, i) => `line ${i}`).join('\n') })
-  expect(checkTail(long, 3)).toBe('line 37\nline 38\nline 39')
-  expect(checkTail(failedCheck({ output: 'x'.repeat(5000) }), 12, 100).length).toBeLessThanOrEqual(101)
-})
-
-it('shows the verification command and its result, and leaves out the completion evidence', () => {
-  const done = goal({
-    status: 'completed',
-    verify: 'pnpm test',
-    check: { ...failedCheck(), ok: true, code: 0, output: 'ok' },
-    evidence: { changedFiles: ['src/login.ts', 'test/login.test.ts'] },
-  })
-  expect(goalFacts(done)).toMatchObject({
-    verify: 'pnpm test',
-    check: { ok: true, how: 'Passed', tail: '' },
-  })
-  expect(goalFacts(done)).not.toHaveProperty('evidence')
-  expect(goalFactLines(done)).toEqual(['Verified: pnpm test'])
-  expect(goalFactLines(goal({ check: failedCheck() }))).toEqual([
-    'pnpm test · Exit 1',
-    'FAIL login.test.ts\nexpected 200, got 500',
-  ])
-  expect(goalFacts(goal())).toEqual({})
 })
 
 const started: AgentEvent = {

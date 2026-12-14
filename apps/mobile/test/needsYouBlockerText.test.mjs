@@ -11,7 +11,6 @@ test('says what a waiting thread needs, with counts and the host reason, in both
     needsYouBlockerText({ kind: 'goal-blocked', reason: 'Needs a test database' }, 'en'),
     'Goal blocked: Needs a test database',
   )
-  assert.equal(needsYouBlockerText({ kind: 'verification-failed' }, 'id'), 'Pemeriksaan tujuan gagal')
   assert.equal(needsYouBlockerText({ kind: 'turn-limit' }, 'en'), 'Goal reached its turn limit')
   assert.equal(needsYouBlockerText({ kind: 'turn-limit' }, 'id'), 'Tujuan mencapai batas giliran')
 })

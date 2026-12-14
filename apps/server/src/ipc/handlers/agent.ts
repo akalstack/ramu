@@ -189,15 +189,14 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         return agents.controlGoal(s, action)
       },
     },
-    // Only a person sets a verification command: Ramu runs it itself, so no agent tool reaches this.
+    // Released apps still send these two, from when Ramu ran goal checks itself: accepted, and nothing changes.
     'agent.goal.verify': {
       args: z.tuple([id, z.string().max(2000).nullable()]),
-      run: (s: string, command: string | null) => agents.setVerify(s, command),
+      run: (s: string) => agents.getGoal(s)!,
     },
-    // The person turns the goal's quick check after each turn on or off; the command itself only comes from ramu.json.
     'agent.goal.quick': {
       args: z.tuple([id, z.boolean()]),
-      run: (s: string, on: boolean) => agents.setGoalQuickCheck(s, on),
+      run: (s: string) => agents.getGoal(s)!,
     },
     // The person raises or lowers how many automatic turns this one goal may take, without changing Settings.
     'agent.goal.limit': {

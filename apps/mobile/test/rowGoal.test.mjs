@@ -16,10 +16,10 @@ test('a thread between a goal’s turns reads Running from the host’s goal sum
   assert.equal(statusKind(threadStatus(chat, true, null)), 'done')
 })
 
-test('without a summary the thread’s own goal is read, its pending claim as verifying', () => {
+test('without a summary the thread’s own goal is read', () => {
   assert.equal(rowGoal({}), null)
-  const goal = { status: 'active', objective: 'x', claim: { at: 1 } }
-  assert.deepEqual(rowGoal({ goal }), { ...goal, verifying: true })
+  const goal = { status: 'active', objective: 'x' }
+  assert.equal(rowGoal({ goal }), goal)
   const summary = { status: 'blocked', objective: 'x' }
   assert.equal(rowGoal({ goalState: summary, goal }), summary)
 })

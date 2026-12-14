@@ -1,4 +1,4 @@
-import { ListSkeleton } from './Skeleton'
+import { LoadingLine } from './LoadingLine'
 import { ActionError } from './Screen'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
@@ -152,7 +152,7 @@ export function AgentSetupSettings({ hostId, kind }: { hostId: string; kind: 'mc
       ) : null}
       {kind === 'mcp' ? (
         <Card style={{ marginHorizontal: space.l }}>
-          {setup === null && online ? <ListSkeleton rows={3} /> : null}
+          {setup === null && online ? <LoadingLine /> : null}
           {setup && !setup.mcp.length && !mcp?.providerManaged?.length ? (
             <Row style={{ paddingVertical: space.m }}>
               <RowLabel title={t('No MCP servers found yet.')} />
@@ -196,7 +196,7 @@ export function AgentSetupSettings({ hostId, kind }: { hostId: string; kind: 'mc
         </Card>
       ) : (
         <Card style={{ marginHorizontal: space.l }}>
-          {skills === null && online ? <ListSkeleton rows={3} /> : null}
+          {skills === null && online ? <LoadingLine /> : null}
           {skills && !skills.length ? (
             <Row style={{ paddingVertical: space.m }}>
               <RowLabel
@@ -319,7 +319,7 @@ export function MemoryList({ hostId }: { hostId: string }) {
         <BottomSearch value={query} onChangeText={setQuery} placeholder={t('Search memories')} />
       </View>
       <Card style={{ marginHorizontal: space.l }}>
-        {memories === null && online ? <ListSkeleton rows={3} /> : null}
+        {memories === null && online ? <LoadingLine /> : null}
         {memories && !shown.length ? (
           <Row style={{ paddingVertical: space.m }}>
             <RowLabel title={archived ? t('Nothing archived') : t('No memories yet')} />

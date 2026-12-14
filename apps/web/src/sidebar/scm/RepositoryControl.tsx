@@ -1,6 +1,6 @@
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { switchBranch } from '../../git/SwitchBranchDialog'
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { Minus, Plus } from '@/icons'
 import { LegendList } from '@legendapp/list/react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
@@ -338,7 +338,7 @@ export function RepositoryControl({
               />
             </>
           )}
-          {loading && <ContentSkeleton />}
+          {loading && <LoadingLine />}
           {!!conflicts.length && (
             <ConflictList
               taskId={taskId}

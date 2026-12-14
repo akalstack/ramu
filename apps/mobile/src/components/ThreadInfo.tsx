@@ -84,7 +84,7 @@ export function ThreadInfoSheet({
   const store = useStore()
   // A chat (in the app or a chat app's) reads as a chat here, not a thread: its title, its id and no project row.
   const conversation = isConversation(chat)
-  const status = threadStatus(chat, false, chat.goal && { ...chat.goal, verifying: !!chat.goal.claim })
+  const status = threadStatus(chat, false, chat.goal)
   const model = store.catalogs[chat.computerId]
     ?.flatMap((catalog) => catalog.models)
     .find((entry) => entry.provider === chat.provider && entry.id === chat.model)
@@ -273,7 +273,7 @@ function StartedThreadsGroup({ chat, onThread }: { chat: Chat; onThread?: (taskI
   // A thread that is not at work says what it waits for: a free slot, another thread, its turn to land, or you.
   const waitOf = (other: Chat, group: string) => {
     if (group !== 'waiting' && group !== 'needs-you') return undefined
-    const wait = startedWait(other, other.goal ? { ...other.goal, verifying: !!other.goal.claim } : other.goalState)
+    const wait = startedWait(other, other.goal ?? other.goalState)
     return wait ? say(STARTED_WAIT_LABELS[wait]) : undefined
   }
   const threadRow = (other: Chat, group = 'done') => (

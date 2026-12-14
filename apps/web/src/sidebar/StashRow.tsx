@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Archive, ChevronRight } from '@/icons'
 import type { GitCommitFile, GitStash, RepositoryBinding } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { useWorkspace } from '../workspace/workspace'
@@ -109,7 +109,7 @@ export function StashRow({
               <p className="px-2 py-1 text-caption text-muted-foreground">{t('No file changes.')}</p>
             )
           ) : (
-            <ContentSkeleton rows={3} label={t('Loading changes…')} />
+            <LoadingLine label={t('Loading changes…')} />
           )}
         </div>
       )}

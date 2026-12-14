@@ -10,10 +10,10 @@ const helper = (agentId, status = 'running', extra = {}) => ({
   ...extra,
 })
 const chat = (items, extra = {}) => ({ items, queue: [], goal: null, status: 'idle', ...extra })
-test('goal activity distinguishes verification and turn limits from blocked input', () => {
+test('goal activity distinguishes turn limits from blocked input, and reads a stored claim as running', () => {
   for (const [goal, expected] of [
     [{ status: 'turn-limit' }, 'turn-limit'],
-    [{ status: 'active', claim: { reason: 'done' } }, 'verifying'],
+    [{ status: 'active', claim: { reason: 'done' } }, 'active'],
     [{ status: 'active' }, 'active'],
   ]) {
     const activity = mobileThreadActivity(chat([], { goal }), true)

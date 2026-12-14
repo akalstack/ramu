@@ -41,7 +41,7 @@ import {
   Undo2,
 } from '@/icons'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { Button } from '@/components/desktop-button'
 import type { PullRequestAction, PullRequestFeedbackKind, PullRequestSummary, ViewDescriptor } from '@ramu/shared/types'
 import {
@@ -401,7 +401,7 @@ export function PullRequestView({
   if (list.isPending || (!inOpen && closedList.isPending && list.isSuccess))
     return (
       <div className="flex-1 p-6">
-        <ContentSkeleton />
+        <LoadingLine />
       </div>
     )
   if (!pr) {
@@ -910,7 +910,7 @@ export function PullRequestView({
                   />
                 </div>
               </div>
-              {threads.isPending && <ContentSkeleton />}
+              {threads.isPending && <LoadingLine />}
               {threads.isError && (
                 <PullRequestNotice
                   tone="warn"

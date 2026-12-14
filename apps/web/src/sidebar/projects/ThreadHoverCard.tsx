@@ -124,7 +124,7 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
   ]
     .filter(Boolean)
     .join(' · ')
-  const working = status?.kind === 'working' || status?.kind === 'goal' || status?.kind === 'verifying'
+  const working = status?.kind === 'working' || status?.kind === 'goal'
   const helpers = task.helperSummary?.active ? task.helperSummary : null
   // One line on what is happening. The chip already names the state, so its longer name shows only when it adds a next
   // step, and a working thread says how long and with what instead.
@@ -400,10 +400,6 @@ function GoalLine({
       )}
       {/* A paused goal beside a working agent is not what the agent is working on. */}
       {working && isUserPaused(goal) && <span className="pl-[22px] text-muted-foreground">{t('Goal paused')}</span>}
-      {goal.verifying && <span className="pl-[22px] text-muted-foreground">{t('Verifying goal')}</span>}
-      {!goal.verifying && goal.verificationFailed && (
-        <span className="pl-[22px] text-need">{t('Verification failed')}</span>
-      )}
       {reason && (
         <span className="line-clamp-2 pl-[22px] text-muted-foreground [overflow-wrap:anywhere]" title={reason}>
           {reason}

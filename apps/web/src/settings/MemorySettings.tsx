@@ -1,4 +1,4 @@
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { ListToolbar, useListView } from './ListView'
 import { onMemoryNote, takeMemoryNote } from './memoryFocus'
 import { Input, Textarea } from '@/components/desktop-input'
@@ -358,7 +358,7 @@ export function MemoryBrowser() {
           onCancel={() => setEditing(null)}
         />
       )}
-      {!hosts && <ContentSkeleton rows={3} />}
+      {!hosts && <LoadingLine />}
       {hosts && !shown.length && (
         <SettingsEmpty>
           {status === 'archived'

@@ -28,10 +28,8 @@ export function ThreadGoal({ chat, open, onClose }: { chat: Chat; open: boolean;
               goal={goal}
               onToggle={() => store.toggleGoal(chat.id)}
               onClear={() => confirmClearGoal(say, () => store.clearGoal(chat.id))}
-              onVerify={(command) => store.setGoalVerify(chat.id, command)}
               defaultLimit={store.appPreferences[chat.computerId]?.goals?.maxTurns ?? DEFAULT_GOAL_PREFERENCES.maxTurns}
               onLimit={(limit) => store.setGoalLimit(chat.id, limit)}
-              onQuickCheck={(on) => store.setGoalQuick(chat.id, on)}
             />
           </View>
         ) : goal ? (

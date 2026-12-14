@@ -157,18 +157,10 @@ const goal = (patch = {}) => ({
 })
 const goalEvent = (value) => ({ kind: 'goal', goal: value })
 
-test('a failed verification, a stall and the completion evidence get their own lines, apart from limit and pause', () => {
-  const failed = {
-    command: 'pnpm test',
-    ok: false,
-    code: 1,
-    at: 5,
-    output: 'Command exited with code 1.\nFAIL login.test.ts\nexpected 200, got 500',
-  }
+test('a stall gets its own line, apart from limit and pause, and completion evidence stays unshown', () => {
   const stall = { fingerprint: 'f', unchanged: 2, seq: 3 }
   const items = transcript([
     goalEvent(goal()),
-    goalEvent(goal({ check: failed })),
     goalEvent(goal({ status: 'paused', pausedBy: 'provider-limit' })),
     goalEvent(goal({ status: 'paused' })),
     goalEvent(goal({ status: 'blocked', reason: 'No progress: the last 2 continuations changed nothing.', stall })),
@@ -184,13 +176,11 @@ test('a failed verification, a stall and the completion evidence get their own l
     notes.map((n) => [n.goalNote, n.title, n.failed]),
     [
       ['set', 'Goal set', false],
-      ['verify-failed', 'Verification failed', true],
       ['paused', 'Goal paused', false],
       ['stalled', 'No progress', true],
     ],
   )
-  assert.equal(notes[1].detail, 'pnpm test · Exit 1\nFAIL login.test.ts\nexpected 200, got 500')
-  assert.match(notes[3].detail, /^No progress/)
+  assert.match(notes[2].detail, /^No progress/)
   // Each note names its goal for the activity row; only a failure or a stall adds a detail beneath it.
   assert.ok(notes.every((note) => note.objective === goal().objective))
   assert.equal(notes[0].detail, undefined)

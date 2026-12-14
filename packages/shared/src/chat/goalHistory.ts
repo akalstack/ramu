@@ -1,4 +1,4 @@
-import type { AgentEvent, AgentProvider, ChatGoal, GoalCheck, StartedThread } from '../types'
+import type { AgentEvent, AgentProvider, ChatGoal, StartedThread } from '../types'
 import { goalState, isLimitHold, isUserPaused } from '@ramu/shared/chat/goalHold'
 import { contextTokensShort } from '@ramu/shared/chat/compaction'
 
@@ -11,9 +11,9 @@ function loopTime(seconds: number): string {
 }
 
 /**
- * `verify-failed` is the goal's verification command failing after a completion claim; `stalled` is the block Ramu sets
- * after continuations that changed nothing. Both are separate from `blocked` (the agent needs input), `paused` (the user
- * paused it) and a provider's usage limit (a paused goal held by the limit), which is never a row here.
+ * `stalled` is the block Ramu sets after continuations that changed nothing. It is separate from `blocked` (the agent
+ * needs input), `paused` (the user paused it) and a provider's usage limit (a paused goal held by the limit), which is
+ * never a row here.
  */
 export type GoalChangeType =
   | 'set'
@@ -24,7 +24,6 @@ export type GoalChangeType =
   /** Blocked only while threads the agent started run: nothing for the person to answer. */
   | 'waiting'
   | 'stalled'
-  | 'verify-failed'
   | 'turn-limit'
   /** Closed without verification when its thread was marked done; a verified close reads as its completion. */
   | 'closed'
@@ -43,7 +42,6 @@ export const GOAL_NOTE_LABELS: Record<GoalChangeType, string> = {
   blocked: 'Goal needs input',
   waiting: 'Waiting on threads',
   stalled: 'No progress',
-  'verify-failed': 'Verification failed',
   'turn-limit': 'Goal turn limit reached',
   closed: 'Goal closed without verification',
   cleared: 'Goal cleared',
@@ -92,53 +90,6 @@ export function waitsOnThreads(
   return waits.onThreads(running)
 }
 
-export type CheckOutcome = { kind: 'passed' | 'timed-out' | 'unrunnable' | 'failed' } | { kind: 'exit'; code: number }
-
-/** How a verification run ended. */
-export function checkOutcome(check: GoalCheck): CheckOutcome {
-  if (check.ok) return { kind: 'passed' }
-  if (check.timedOut) return { kind: 'timed-out' }
-  if (check.code === null) return { kind: 'unrunnable' }
-  if (typeof check.code === 'number') return { kind: 'exit', code: check.code }
-  return { kind: 'failed' }
-}
-
-/** How the latest quick check after a turn ended, including one left out while the host was under heavy load. */
-export type QuickOutcome = CheckOutcome | { kind: 'skipped' }
-
-/** The goal's latest quick check, for one quiet line: its command, how it ended and when. Null before the first. */
-export function quickCheckState(
-  goal: Pick<ChatGoal, 'quick' | 'quickCheck'>,
-): { command: string; outcome: QuickOutcome; at: number } | null {
-  if (!goal.quick || goal.quickCheck === false) return null
-  return {
-    command: goal.quick.command,
-    outcome: goal.quick.skipped ? { kind: 'skipped' } : checkOutcome(goal.quick),
-    at: goal.quick.at,
-  }
-}
-
-/** The outcome in a few English words, for surfaces that do not translate through `t`. */
-export function checkHow(check: GoalCheck): string {
-  const outcome = checkOutcome(check)
-  return outcome.kind === 'passed'
-    ? 'Passed'
-    : outcome.kind === 'timed-out'
-      ? 'Timed out'
-      : outcome.kind === 'unrunnable'
-        ? 'Could not run'
-        : outcome.kind === 'exit'
-          ? `Exit ${outcome.code}`
-          : 'Failed'
-}
-
-/** The end of a check's output: the last lines, trimmed, without the "Command exited…" line Ramu adds for the agent. */
-export function checkTail(check: GoalCheck, lines = 12, chars = 1200): string {
-  const body = check.output.replace(/^Command (?:timed out|could not run|exited with code \d+)\.\n?/, '').trim()
-  const tail = body.split('\n').slice(-lines).join('\n')
-  return tail.length > chars ? `…${tail.slice(-chars)}` : tail
-}
-
 /** Which loop drives a goal, with what a provider's own loop counted, for the goal bar on every device. */
 export interface GoalLoop {
   /** The provider whose own /goal drives the turns now; null while Ramu's own loop does. */
@@ -161,38 +112,6 @@ export function goalLoop(goal: ChatGoal): GoalLoop {
   }
 }
 
-export interface GoalFacts {
-  verify?: string
-  check?: { ok: boolean; command: string; how: string; outcome: CheckOutcome; tail: string }
-}
-
-/**
- * What a goal shows beyond its objective and reason: the verification command and its latest result. The agent's
- * completion evidence (its checks and changed files) is for Ramu's completion check, not shown with the goal.
- */
-export function goalFacts(goal: ChatGoal): GoalFacts {
-  const facts: GoalFacts = {}
-  if (goal.verify) facts.verify = goal.verify
-  if (goal.check)
-    facts.check = {
-      ok: goal.check.ok,
-      command: goal.check.command,
-      how: checkHow(goal.check),
-      outcome: checkOutcome(goal.check),
-      tail: goal.check.ok ? '' : checkTail(goal.check),
-    }
-  return facts
-}
-
-/** The same facts as plain lines, for a surface without room for structure. */
-export function goalFactLines(goal: ChatGoal): string[] {
-  const { check } = goalFacts(goal)
-  const lines: string[] = []
-  if (check && !check.ok) lines.push(`${check.command} · ${check.how}`, ...(check.tail ? [check.tail] : []))
-  else if (check) lines.push(`Verified: ${check.command}`)
-  return lines
-}
-
 /** A pause undone within this long was a slip or a brief look, not part of the thread's story. */
 const BRIEF_PAUSE_MS = 2 * 60_000
 
@@ -212,7 +131,7 @@ const AGENT_WORK = new Set<AgentEvent['kind']>([
 
 /**
  * The goal events worth a line in the transcript. Every status tick is recorded, but the history only needs the turning points:
- * a goal set or edited, paused, resumed, blocked, stalled, failing its verification, out of turns or cleared. Completion has its own row at the end of its turn,
+ * a goal set or edited, paused, resumed, blocked, stalled, out of turns or cleared. Completion has its own row at the end of its turn,
  * and provider waits and turn counts belong to the live tray.
  *
  * Changes the agent did no work between read as their net effect: a pause undone within a couple of minutes leaves no
@@ -256,7 +175,6 @@ export function goalChanges(events: readonly AgentEvent[]): Map<AgentEvent, Goal
     } else if (goal.closed && !previous.closed) {
       if (goal.status !== 'completed') add('closed', goal)
     } else if (goal.objective !== previous.objective) add('edited', goal)
-    else if (goal.check && !goal.check.ok && goal.check.at !== previous.check?.at) add('verify-failed', goal)
     else if (goalState(goal) !== goalState(previous)) {
       // A limit hold shares the paused status with a user pause, so compare the state, not the status.
       if (isUserPaused(goal)) add('paused', goal)

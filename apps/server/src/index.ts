@@ -348,7 +348,7 @@ import { PluginService } from './plugins/service'
 import { registerPluginTools } from './plugins/tools'
 import { registerPluginCliTools } from './plugins/cli'
 import { SkillDirectory } from './memory/skillDirectory'
-import { committedStackCommand, projectHeavyCommands, projectOwnCommands } from './workspace/projectConfig'
+import { projectHeavyCommands, projectOwnCommands } from './workspace/projectConfig'
 import { AccountService } from './account/service'
 import { exportSettings } from './ipc/handlers/settingsTransfer'
 import { TRANSFER_GROUP_IDS } from '@ramu/shared/settingsTransfer'
@@ -1723,11 +1723,6 @@ eventWrites(db).offScreen = {
 }
 // When several threads' streams have more queued than one slice, a thread on some device's screen goes first.
 streamTurns.onScreen = (sessionId) => mobilePush.onScreen(sessionId)
-agents.quickCheckCommand = async (taskId) => {
-  const projectId = identityProject(taskId)
-  const root = projectId ? workspace.listProjects().find((project) => project.id === projectId)?.root : null
-  return root ? committedStackCommand(root, 'quickCheck').catch(() => null) : null
-}
 /**
  * Under pressure that holding starts and stopping idle agents did not end, the heavy commands of the least important
  * threads stand still until the host is calm. Windows has no way to suspend a process tree from here.

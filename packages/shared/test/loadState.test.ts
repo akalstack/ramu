@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isRefreshing, loadState, shouldShowSkeleton, SKELETON_DELAY_MS } from '../src/loadState'
+import { isRefreshing, loadState, shouldShowLoading, LOADING_DELAY_MS } from '../src/loadState'
 
 describe('the loading rule', () => {
   it('shows known data at once, whatever is still loading or failing', () => {
@@ -23,12 +23,12 @@ describe('the loading rule', () => {
     expect(isRefreshing({ hasData: true, loading: false })).toBe(false)
   })
 
-  it('shows a skeleton only for a first load that has lasted about 300 ms', () => {
-    expect(SKELETON_DELAY_MS).toBe(300)
-    expect(shouldShowSkeleton('first-load', 0)).toBe(false)
-    expect(shouldShowSkeleton('first-load', 299)).toBe(false)
-    expect(shouldShowSkeleton('first-load', 300)).toBe(true)
+  it('says it is loading only for a first load that has lasted about 300 ms', () => {
+    expect(LOADING_DELAY_MS).toBe(300)
+    expect(shouldShowLoading('first-load', 0)).toBe(false)
+    expect(shouldShowLoading('first-load', 299)).toBe(false)
+    expect(shouldShowLoading('first-load', 300)).toBe(true)
     for (const state of ['ready', 'empty', 'offline', 'error'] as const)
-      expect(shouldShowSkeleton(state, 10_000)).toBe(false)
+      expect(shouldShowLoading(state, 10_000)).toBe(false)
   })
 })

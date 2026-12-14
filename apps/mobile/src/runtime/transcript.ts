@@ -22,7 +22,7 @@ import {
   type MatchedApproval,
 } from '@ramu/shared/chat/resolvedApprovals'
 import { latestSurfaces, parseInlineUiActionMessage } from '@ramu/shared/chat/inlineUi'
-import { GOAL_NOTE_LABELS, goalChanges, goalFactLines } from '@ramu/shared/chat/goalHistory'
+import { GOAL_NOTE_LABELS, goalChanges } from '@ramu/shared/chat/goalHistory'
 import { failedResult, failureEchoes, goalCarriedOn, reportedStop, resumedTurns } from '@ramu/shared/chat/turnResult'
 import { automaticCompactionOrigin, compactionSizes } from '@ramu/shared/chat/compaction'
 import { providerWaitState, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
@@ -246,16 +246,15 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     } else if (e.kind === 'goal' && goals.has(e)) {
       const { type, goal } = goals.get(e)!
       const verb = GOAL_NOTE_LABELS[type]
-      // A failed check and a stall say what happened beneath the title; the others name the goal.
-      const facts = type === 'verify-failed' ? goalFactLines(goal) : type === 'stalled' ? [goal.reason] : []
       items.push({
         kind: 'note',
         id,
         title: verb,
         goalNote: type,
         objective: goal.objective,
-        ...(facts.length ? { detail: facts.join('\n') } : {}),
-        failed: type === 'blocked' || type === 'stalled' || type === 'verify-failed',
+        // A stall says what happened beneath the title; the others name the goal.
+        ...(type === 'stalled' ? { detail: goal.reason } : {}),
+        failed: type === 'blocked' || type === 'stalled',
       })
     } else if (e.kind === 'routine')
       items.push({
@@ -538,7 +537,6 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         id,
         objective: e.goal.objective,
         turns: e.goal.turns,
-        ...(goalFactLines(e.goal).length ? { detail: goalFactLines(e.goal).join('\n') } : {}),
       })
     else if (e.kind === 'settings-waiting') {
       // Only the latest says what is held; an earlier one was applied, cancelled or replaced.

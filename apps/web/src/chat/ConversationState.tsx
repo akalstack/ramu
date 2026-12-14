@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { ConversationLoad } from '@ramu/shared/chat/conversationLoad'
 import { Button } from '@/components/desktop-button'
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { CircleAlert, CloudOff, RotateCcw } from '@/icons'
 import { t, useLanguage } from '../i18n'
 
@@ -39,7 +39,7 @@ export function ConversationState({
   if (state === 'loading')
     return (
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-6 pt-6" data-conversation-state="loading">
-        <ContentSkeleton variant="chat" rows={3} label={t('Loading conversation')} />
+        <LoadingLine label={t('Loading conversation')} />
       </div>
     )
   const offline = state === 'offline'

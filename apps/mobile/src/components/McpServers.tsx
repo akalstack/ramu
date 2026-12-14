@@ -1,4 +1,4 @@
-import { ListSkeleton } from './Skeleton'
+import { LoadingLine } from './LoadingLine'
 import { ActionError } from './Screen'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
@@ -160,7 +160,7 @@ export function McpServers({ hostId }: { hostId: string }) {
       </SectionLabel>
       {error ? <ActionError style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>{error}</ActionError> : null}
       <Card style={{ marginHorizontal: space.l }}>
-        {!status && !error ? <ListSkeleton rows={3} /> : null}
+        {!status && !error ? <LoadingLine /> : null}
         {status && !connections.length ? (
           <Row style={{ paddingVertical: space.m }}>
             <RowLabel

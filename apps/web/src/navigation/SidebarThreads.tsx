@@ -6,7 +6,7 @@ import { showsThread } from '@ramu/shared/sections'
 import { workGroup } from '@ramu/shared/workGroups'
 import { isArchivedThread } from '@ramu/shared/archivedThreads'
 import { Row } from '@/components/list-row'
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { useLoadState } from '../lib/useLoadState'
 import { SearchField } from '@/components/search-field'
 import { ListFilter } from '@/icons'
@@ -195,7 +195,7 @@ export function SidebarThreads({ onNewThread }: { onNewThread: () => void }) {
           icon={<ListFilter size={15} />}
         />
       </div>
-      {load.state === 'first-load' && <ContentSkeleton rows={6} label={t('Loading threads…')} />}
+      {load.state === 'first-load' && <LoadingLine label={t('Loading threads…')} />}
       <ThreadList
         sources={sources}
         many={many}

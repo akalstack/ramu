@@ -92,15 +92,7 @@ import { chooseThread } from '@ramu/shared/threadReuse'
 import { askedMessage } from '@ramu/shared/chat/visibleMessage'
 import { threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
 import { linkChips } from '@ramu/shared/chat/linkChips'
-import {
-  isCheckRun,
-  isHelperThread,
-  isReadOnlyThread,
-  markCheckRun,
-  markHelper,
-  markReadOnly,
-  refuseInHelper,
-} from '../agent/readOnlyThreads'
+import { isHelperThread, isReadOnlyThread, markHelper, markReadOnly, refuseInHelper } from '../agent/readOnlyThreads'
 import { isConversationThread } from '../workspace/channelThreads'
 import { ADVISOR_TOOL_DESCRIPTION, ASK_MODEL_TOOL_DESCRIPTION, advisorBrief } from '../agent/advisor'
 import { remoteThreadId, type RemoteRequest, type RemoteStatus, type RemoteThreads } from './remoteThreads'
@@ -338,7 +330,6 @@ interface ThreadMove {
   projectId: string
   brief: string
   goal: string
-  verify?: string
 }
 
 interface LinkRow {
@@ -372,10 +363,6 @@ export interface ThreadRequest {
   subject?: string
   /** The finish line the thread keeps working toward on its own. */
   goal?: string
-  /** Checks the goal with the project's own committed test or build command. */
-  checkWith?: 'test' | 'build'
-  /** `false` turns off the project's quick check after each turn for this goal. */
-  quickCheck?: boolean
   /** A thread whose branch this one starts from, once that thread has stopped. */
   after?: string
   /** The paths or globs the thread expects to change; a running thread changing the same files is named before it starts. */
@@ -649,7 +636,7 @@ const ARCHIVE_DESCRIPTION = `Archive a thread, as the sidebar's Archive does: it
 /** What a waiting start needs once there is room: the agent's start and the finish line it was given. */
 interface RoomStart {
   args: unknown[]
-  goal: Pick<Planned, 'goal' | 'readOnly' | 'projectId' | 'checkWith' | 'quickCheck'>
+  goal: Pick<Planned, 'goal' | 'readOnly' | 'projectId'>
   /** A turn answering the person asked for it: it waits for room like any start, ahead of unattended work. */
   requested?: true
   /** Started after another thread: waits while that thread works, then catches up with its branch's latest commit. */
@@ -731,8 +718,6 @@ export const hostThreadRequest = z.object({
     checkout: z.enum(['default', 'current', 'worktree']).optional(),
     branch: z.string().min(1).max(120).optional(),
     goal: z.string().min(1).max(8000).optional(),
-    checkWith: z.enum(['test', 'build']).optional(),
-    quickCheck: z.boolean().optional(),
   }),
   depth: z.number().int(),
   access: z.enum(['edits', 'auto', 'full']),
@@ -861,18 +846,6 @@ const thread = z.object({
     .optional()
     .describe(
       'The finish line when the request has one that can be checked, such as "the billing tests pass" or "the fix is deployed to staging": the thread keeps working on its own until it is reached and reports back once. Leave it out for a question, a review or a one-step change. A part takes one too, shown on its row of the card.',
-    ),
-  checkWith: z
-    .enum(['test', 'build'])
-    .optional()
-    .describe(
-      "With goal: Ramu checks the goal with the project's own test or build command from its ramu.json before it counts as reached. Ignored when the project names none.",
-    ),
-  quickCheck: z
-    .boolean()
-    .optional()
-    .describe(
-      "With goal: after each turn that changed files Ramu runs the project's quick check from its ramu.json (such as a type check) and hands a failure to the next turn as a note. On by default when the project names one; false turns it off for this thread.",
     ),
   after: z
     .string()
@@ -1302,7 +1275,7 @@ export class ThreadService {
     }
     this.db.prepare('UPDATE thread_links SET target_session_id = ? WHERE target_task_id = ?').run(session.id, taskId)
     for (const follower of followers ?? []) this.follow(follower, taskId, session)
-    await this.applyGoal(session.id, goal)
+    this.applyGoal(session.id, goal)
     return session
   }
 
@@ -3332,10 +3305,7 @@ With continue (the default), a thread with no project moves into this project wh
     const callerProject = this.workspace.getTask(caller.taskId).projectId
     const ids = partIds(threads)
     const parts = threads.map(
-      (
-        { id: _id, project: named, prompt, title, host, needs, shares, scope, goal, checkWith, quickCheck, ...rest },
-        index,
-      ) => {
+      ({ id: _id, project: named, prompt, title, host, needs, shares, scope, goal, ...rest }, index) => {
         const id = ids[index]!
         // A part on this host defaults to this thread's project, as a thread started alone does.
         const project = named?.trim() || (!host && callerProject !== NO_PROJECT ? callerProject : '')
@@ -3352,8 +3322,6 @@ With continue (the default), a thread with no project moves into this project wh
           throw new Error(
             `Each part gets a new worktree and branch of its own, which the card follows; leave out ${extra.join(', ')} for the part "${id}".`,
           )
-        if (!goal && (checkWith || quickCheck !== undefined))
-          throw new Error(`checkWith and quickCheck are about a goal; give the part "${id}" a goal or leave them out.`)
         // A part's own choice comes before the call's, which comes before this thread's.
         const access = rest.access ?? call.access
         if (access && ACCESS_RANK[access] > ACCESS_RANK[caller.settings.access])
@@ -3370,8 +3338,6 @@ With continue (the default), a thread with no project moves into this project wh
           ...(shares ? { shares } : {}),
           ...(scope?.length ? { scope } : {}),
           ...(goal ? { goal } : {}),
-          ...(checkWith ? { checkWith } : {}),
-          ...(quickCheck !== undefined ? { quickCheck } : {}),
           ...(access ? { access } : {}),
           ...(model ? { model } : {}),
           ...(effort ? { effort } : {}),
@@ -4207,7 +4173,7 @@ With continue (the default), a thread with no project moves into this project wh
     this.changed()
     if (session.state !== 'idle') return
     try {
-      this.agents.setGoal(session.id, move.goal, true, move.verify)
+      this.agents.setGoal(session.id, move.goal, true)
     } catch {
       // A thread whose goal could not be set still works on the brief.
     }
@@ -5426,7 +5392,6 @@ With continue (the default), a thread with no project moves into this project wh
           for (const binding of this.workspace.listBindings(task.id)) await unpackCheckpoint(binding.cwd)
         if (entry.readOnly) markReadOnly(this.db, task.id)
         if (entry.helper) markHelper(this.db, task.id)
-        if (entry.checkWith) markCheckRun(this.db, task.id)
         if (entry.scope?.length) saveScope(this.workspace, task.id, entry.scope)
         if (entry.subject) this.workspace.setAppState(subjectKey(task.id), entry.subject)
         if (entry.fork) this.agents.forkOnStart(task.id, entry.fork)
@@ -5451,8 +5416,6 @@ With continue (the default), a thread with no project moves into this project wh
             goal: entry.goal,
             readOnly: entry.readOnly,
             projectId: entry.projectId,
-            checkWith: entry.checkWith,
-            quickCheck: entry.quickCheck,
           },
           ...(entry.after && entry.baseBranch
             ? { after: { taskId: this.movedTo(entry.after), ref: entry.baseBranch } }
@@ -5525,22 +5488,16 @@ With continue (the default), a thread with no project moves into this project wh
 
   /**
    * Gives a started thread its finish line. Goals in Manual mode stay the person's to start, so there the brief alone
-   * carries it. The check is only ever the project's own committed command: Ramu runs it itself, outside the thread's
-   * access, so a command an agent wrote never gets that far.
+   * carries it.
    */
-  private async applyGoal(sessionId: string, entry: RoomStart['goal']): Promise<void> {
+  private applyGoal(sessionId: string, entry: RoomStart['goal']): void {
     const goal = entry.goal?.trim()
     if (!goal || entry.readOnly) return
     try {
       this.agents.setGoal(sessionId, goal, false)
-      if (entry.quickCheck === false) this.agents.setGoalQuickCheck(sessionId, false)
     } catch {
-      return
+      // A thread whose goal could not be set still works on the brief.
     }
-    const root = this.workspace.listProjects().find((project) => project.id === entry.projectId)?.root
-    if (!entry.checkWith || !root) return
-    const check = await committedStackCommand(root, entry.checkWith).catch(() => null)
-    if (check) this.agents.setGoal(sessionId, goal, true, check)
   }
 
   /**
@@ -6559,7 +6516,6 @@ With continue (the default), a thread with no project moves into this project wh
       }
       const title = this.workspace.getTask(row.targetTaskId).title
       const delivery = await this.delivery(row.targetTaskId)
-      const checked = this.quickChecked(row.targetTaskId)
       const summary = await this.reportSummary(row.targetTaskId)
       const files = FINAL.has(outcome.status) ? await this.filesNote(row.targetTaskId) : ''
       const due = FINAL.has(outcome.status)
@@ -6585,7 +6541,6 @@ With continue (the default), a thread with no project moves into this project wh
           reason: outcome.error && ![MID_WORK, NOT_STARTED, NO_MESSAGE].includes(outcome.error) ? outcome.error : '',
           delivery: { ...delivery, ...withLine(delivery.delivery, summary.lifecycle) },
           lifecycle: summary.lifecycle,
-          checked,
           files,
           replyChars: helperAnswer || !latest ? 0 : this.lastReply(target.id, Number.POSITIVE_INFINITY).length,
           waiting: outcome.status === 'needs-input' ? waitingCounts(this.openRequests(row.targetTaskId)) : null,
@@ -6614,7 +6569,6 @@ With continue (the default), a thread with no project moves into this project wh
         ...delivery,
         ...withLine(delivery.delivery, summary.lifecycle),
         ...(due.length ? { followUps: due.map((followUp) => followUp.note) } : {}),
-        ...(checked ? { quickCheck: checked } : {}),
         ...summary,
       }
       row.save(signature)
@@ -6631,7 +6585,6 @@ With continue (the default), a thread with no project moves into this project wh
                   row.targetTaskId,
                   { ...delivery, ...withLine(delivery.delivery, summary.lifecycle) },
                   summary.lifecycle,
-                  checked,
                 )
               : settledBrief(
                   title,
@@ -6672,7 +6625,6 @@ With continue (the default), a thread with no project moves into this project wh
               row.targetTaskId,
               { ...delivery, ...withLine(delivery.delivery, summary.lifecycle) },
               summary.lifecycle,
-              checked,
             ),
             gatherMs,
           )
@@ -6759,7 +6711,7 @@ With continue (the default), a thread with no project moves into this project wh
   /**
    * Once a thread's final report has reached the thread that started or follows it, finished work leaves the open
    * list. Delivered work (new commits on its own branch, all pushed, or a pull request open or merged) moves to Done,
-   * with an Undo card where the report arrived. A throwaway thread (a read-only review or advisor, or a `checkWith` run)
+   * with an Undo card where the report arrived. A throwaway thread (a read-only review or advisor)
    * is done and archived, unless its checkout holds work not yet on the remote. Pinned or kept threads, and ones
    * still running commands, servers, helpers, tabs or computer use, are left for the person and cleanup.
    */
@@ -6776,12 +6728,11 @@ With continue (the default), a thread with no project moves into this project wh
     const impact = (await this.invoke('tasks.doneImpact', [taskId])) as ThreadDoneImpact
     if (impact.commands || impact.servers || impact.helpers || impact.browserTabs || impact.computer) return
     const readOnly = isReadOnlyThread(this.db, taskId)
-    const throwaway = readOnly || isCheckRun(this.db, taskId)
     // A read-only thread cannot have changed its checkout; a shared one's changes are someone else's.
     const unsaved = readOnly ? [] : await this.unsavedWork(taskId)
-    if (!throwaway && (unsaved.length || !(await this.delivered(task)))) return
+    if (!readOnly && (unsaved.length || !(await this.delivered(task)))) return
     await this.invoke('tasks.done', [taskId, true])
-    if (throwaway && !unsaved.length) {
+    if (readOnly) {
       await this.invoke('tasks.archive', [taskId, true, { kind: 'ramu' }])
       this.agents.threadArchived(sourceSessionId, { taskId, title: task.title })
     } else this.agents.threadDone(sourceSessionId, { taskId, title: task.title, reason: 'delivered' })
@@ -6922,19 +6873,6 @@ With continue (the default), a thread with no project moves into this project wh
       ...(landed ? { landed } : {}),
       ...(delivery ? { delivery } : {}),
     }
-  }
-
-  /**
-   * How the project's quick check last came out for the thread, when Ramu ran it after the thread's latest turn that
-   * changed files: the one thing a report says about checks. Null when it never ran, or was left out under load.
-   */
-  private quickChecked(taskId: string): 'passed' | 'failed' | null {
-    const main = this.agents
-      .list(taskId)
-      .filter((session) => !session.parentId)
-      .at(-1)
-    const quick = main ? this.agents.getGoal(main.id)?.quick : undefined
-    return quick && !quick.skipped ? (quick.ok ? 'passed' : 'failed') : null
   }
 
   /**
@@ -7383,9 +7321,6 @@ type Delivery = Pick<
   'branch' | 'commit' | 'pushed' | 'landed' | 'delivery'
 >
 
-/** How the project's quick check last came out, as Ramu saw it; null when it did not see one. */
-type Checked = 'passed' | 'failed' | null
-
 /**
  * The delivery state with what the thread's lifecycle adds to Git's reading: its pull request, open or merged. Work
  * already on the base branch, or nothing committed, stays as Git read it.
@@ -7398,24 +7333,22 @@ function withLine(delivery: ReportDelivery | undefined, lifecycle: ThreadLifecyc
 }
 
 /**
- * A finished thread's report as the one line a digest of several shows: its title, where its work is, whether its
- * checks passed, and whether it is pushed yet.
+ * A finished thread's report as the one line a digest of several shows: its title, where its work is and whether it
+ * is pushed yet.
  */
 export function reportBrief(
   title: string,
   taskId: string,
   delivery: Delivery,
   lifecycle: ThreadLifecycle | undefined,
-  checked: Checked = null,
 ): string {
-  return `"${title}" (threadId ${taskId}): ${finishedParts(delivery, lifecycle, checked).join(' · ')}`
+  return `"${title}" (threadId ${taskId}): ${finishedParts(delivery, lifecycle).join(' · ')}`
 }
 
-/** What a finished thread's report says of it: finished, its branch and commit, its checks, and where its work is. */
+/** What a finished thread's report says of it: finished, its branch and commit, and where its work is. */
 function finishedParts(
   { branch, commit, pushed, landed, delivery }: Delivery,
   lifecycle: ThreadLifecycle | undefined,
-  checked: Checked,
 ): string[] {
   const delivered = lifecycle?.state === 'delivered' || delivery === 'landed'
   const url = lifecycle?.delivered?.url
@@ -7427,7 +7360,6 @@ function finishedParts(
       : commit
         ? `commit ${commit.slice(0, 7)}${landed ? ` on ${landed.replace(/^[^/]+\//, '')}` : pushed ? ', pushed' : ''}`
         : '',
-    checked ? `checks ${checked}` : '',
     delivered
       ? `delivered${url ? ` in ${url}` : ''}`
       : delivery === 'pull-request'
@@ -7459,7 +7391,6 @@ export function reportPointer({
   reason,
   delivery,
   lifecycle,
-  checked,
   files,
   replyChars,
   waiting,
@@ -7472,7 +7403,6 @@ export function reportPointer({
   reason: string
   delivery: Delivery
   lifecycle: ThreadLifecycle | undefined
-  checked: Checked
   /** What it changed, as `filesNote` words it. */
   files: string
   /** The length of its latest report; 0 when it is given inline or there is none. */
@@ -7491,7 +7421,7 @@ export function reportPointer({
             : REPORTS[status].replace(/^it /, '')
   const finished = status === 'completed' && !stop
   const parts = [
-    ...(finished ? finishedParts(delivery, lifecycle, checked) : [outcome]),
+    ...(finished ? finishedParts(delivery, lifecycle) : [outcome]),
     reason ? clipText(reason.replace(/\s+/g, ' '), 200) : '',
     !finished && delivery.commit ? `commit ${delivery.commit.slice(0, 7)}${delivery.pushed ? ', pushed' : ''}` : '',
     files,

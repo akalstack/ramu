@@ -4,7 +4,7 @@ import { Archive, ArchiveRestore, Trash2 } from '@/icons'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/desktop-button'
 import { Row } from '@/components/list-row'
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { notify } from '@/components/app-toaster'
 import { ARCHIVED_PAGE } from '@ramu/shared/archivedThreads'
 import { showsHost } from '@ramu/shared/chat/threadRowFact'
@@ -197,7 +197,7 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2" role="list" aria-label={t('Archived')}>
           {load.state === 'first-load' ? (
-            <ContentSkeleton rows={6} label={t('Loading archived chats and threads')} />
+            <LoadingLine label={t('Loading archived chats and threads')} />
           ) : load.state === 'ready' ? (
             <>
               {rows.map((row) => (

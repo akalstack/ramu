@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, CircleCheck, FileText, Sparkles } from '@/icons'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { Button } from '@/components/desktop-button'
 import { ownLines, type ConflictChoice, type ConflictHunk } from '@ramu/shared/conflicts'
 import type { RepositoryBinding, ViewDescriptor } from '@ramu/shared/types'
@@ -222,7 +222,7 @@ export function ConflictView({ taskId, view, binding }: { taskId: string; view: 
           {error && !resolved && <p className="m-0 whitespace-pre-wrap text-caption text-bad">{error}</p>}
         </header>
 
-        {file.isPending && <ContentSkeleton />}
+        {file.isPending && <LoadingLine />}
         {file.isError && !resolved && <p className="m-0 text-caption text-bad">{errorText(file.error)}</p>}
         {resolved && (
           <div className="flex flex-col items-start gap-2 rounded-(--radius-s) border border-line p-4">

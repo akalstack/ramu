@@ -22,7 +22,7 @@ type LifecycleChat = Pick<
 
 /** The thread's state, from its live goal when it is open and the list's summary otherwise, as its chip reads it. */
 export const chatLifecycle = (chat: LifecycleChat): ThreadLifecycle =>
-  threadLifecycle(chat, chat.goal ? { ...chat.goal, verifying: !!chat.goal.claim } : chat.goalState, chat.lifecycle)
+  threadLifecycle(chat, chat.goal ?? chat.goalState, chat.lifecycle)
 
 /** Whether it has work of its own to deliver, as the desktop's `hasOwnWork` asks. */
 export const chatHasChanges = (chat: Pick<Chat, 'branch' | 'lifecycle' | 'pullRequest'>): boolean =>

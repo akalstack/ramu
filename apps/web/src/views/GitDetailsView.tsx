@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ChevronRight, ExternalLink } from '@/icons'
 import type { RepositoryBinding, ViewDescriptor } from '@ramu/shared/types'
 import { parseGitPatch, type GitPatch } from '@ramu/shared/gitPatch'
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
@@ -114,7 +114,7 @@ export function GitDetailsView({
       </div>
       {error && <div className="flex-none p-[7px_12px] text-control text-bad">{error}</div>}
       {!patch && !error ? (
-        <ContentSkeleton variant="editor" rows={12} className="flex-1" />
+        <LoadingLine className="flex-1" />
       ) : (
         patch && (
           <OverlayScrollArea className="min-h-0 flex-1">

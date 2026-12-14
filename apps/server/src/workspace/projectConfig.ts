@@ -65,14 +65,8 @@ export function loadProjectConfig(root: string | null): ProjectConfigResult {
   return { config: {} }
 }
 
-/**
- * The project's own test or build command as committed on the default branch, for checking a goal Ramu gave a thread:
- * Ramu runs it itself, outside the thread's access, so the checkout's copy an agent could edit is never read.
- */
-export async function committedStackCommand(
-  root: string,
-  which: 'test' | 'build' | 'quickCheck',
-): Promise<string | null> {
+/** The project's own test or build command as committed on the default branch, not as a checkout may have edited it. */
+export async function committedStackCommand(root: string, which: 'test' | 'build'): Promise<string | null> {
   const ref = await committedConfigRef(root)
   if (!ref) return null
   for (const source of ['ramu.json', '.ramu/config.json']) {

@@ -1,4 +1,4 @@
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { cn } from 'cn'
 import { t, useLanguage } from './../i18n'
 import { Button } from '@/components/desktop-button'
@@ -236,8 +236,7 @@ export function DiffView({
         {binary && <DiffBinaryView path={view.path} binary={binary} split={split} />}
         {loading && (
           <div className="absolute inset-0 flex bg-surface">
-            <ContentSkeleton variant="editor" rows={12} className="flex-1" />
-            {split && <ContentSkeleton variant="editor" rows={12} className="flex-1 border-l border-border" />}
+            <LoadingLine className="flex-1" />
           </div>
         )}
       </div>

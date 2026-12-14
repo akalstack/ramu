@@ -19,7 +19,7 @@ import { HostContent } from '../workspace/HostContent'
 import { useHostSelection } from '../workspace/HostSelection'
 import { statusText, useScopedHosts } from '../workspace/computers'
 import { DeviceIcon } from '@/components/device-icon'
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { useLoadState } from '../lib/useLoadState'
 import { PageView } from './PageView'
 import { takePendingPage, type PageTarget } from './openPage'
@@ -358,7 +358,7 @@ export function PagesPage() {
                     .join(' · ')}
                 </InlineNote>
               ))}
-              {load.state === 'first-load' && <ContentSkeleton />}
+              {load.state === 'first-load' && <LoadingLine />}
               {any && !shown.length && (
                 <p role="status" className="m-0 px-2 py-6 text-center text-control text-muted-foreground">
                   {t('No matches')}
@@ -403,7 +403,7 @@ export function PagesPage() {
               host={open.host}
               fallback={
                 <div className="flex-1 p-6">
-                  <ContentSkeleton />
+                  <LoadingLine />
                 </div>
               }
             >

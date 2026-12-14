@@ -1,7 +1,7 @@
 import type { AgentTask } from '../types'
 import { helperCounts } from '@ramu/shared/chat/helperPresentation'
 export type ActivityKind = 'connection' | 'input' | 'provider' | 'working' | 'helpers' | 'goal' | 'queue'
-export type GoalActivityState = 'active' | 'verifying' | 'paused' | 'blocked' | 'turn-limit' | 'provider'
+export type GoalActivityState = 'active' | 'paused' | 'blocked' | 'turn-limit' | 'provider'
 export interface ActivityRequest {
   id: string
   kind: 'permission' | 'question' | 'elicitation'
@@ -39,7 +39,6 @@ export function threadActivity(input: {
 }
 
 export function goalActivityLabel(state: GoalActivityState | null): string {
-  if (state === 'verifying') return 'Verifying goal'
   if (state === 'turn-limit') return 'Goal turn limit reached'
   // An active goal's pill is just "Goal", as the desktop's chip; only a state that needs a look says more.
   return state === 'active'

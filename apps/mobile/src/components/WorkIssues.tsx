@@ -1,5 +1,5 @@
 import { useLoadState } from '../runtime/useLoadState'
-import { ListSkeleton } from './Skeleton'
+import { LoadingLine } from './LoadingLine'
 import { useMemo, useState } from 'react'
 import { Linking, RefreshControl, View } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -221,7 +221,7 @@ export function WorkIssues() {
           ))}
         </View>
         {load.state === 'first-load' ? (
-          <ListSkeleton rows={5} rowHeight={56} />
+          <LoadingLine />
         ) : !lists.length ? (
           // No host gave a list: none is in reach, or the ones that are run a Ramu too old to list issues.
           store.computers.some((pc) => pc.status === 'online') ? (

@@ -1,4 +1,4 @@
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { t, useLanguage } from './../i18n'
 import { Button } from '@/components/desktop-button'
 import {
@@ -355,7 +355,7 @@ export function CommitHistoryRow({
               </div>
             )
           ) : (
-            !error && <ContentSkeleton rows={3} label={t('Loading changes…')} className="pl-[26px]" />
+            !error && <LoadingLine label={t('Loading changes…')} className="pl-[26px]" />
           )}
         </div>
       )}

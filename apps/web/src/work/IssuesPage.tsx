@@ -19,7 +19,7 @@ import { CircleDot, ExternalLink, RefreshCw, SquarePen, UserRound, UsersRound } 
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { BrandIcon } from '@/components/brand-icon'
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { LoadMoreRow } from '@/components/load-more-row'
 import { useLoadState } from '../lib/useLoadState'
 import { Row } from '@/components/list-row'
@@ -300,7 +300,7 @@ export function IssuesPage() {
                   <span className="min-w-0 flex-1">{error.text}</span>
                 </p>
               ))}
-              {load.state === 'first-load' && <ContentSkeleton />}
+              {load.state === 'first-load' && <LoadingLine />}
               {groups.map((group) => (
                 <section key={group.group} aria-label={ISSUE_GROUP_LABEL[group.group]()} className="flex flex-col">
                   <h2 className="m-0 flex h-8 items-center gap-1.5 px-2 pt-2 text-caption font-medium text-muted-foreground">

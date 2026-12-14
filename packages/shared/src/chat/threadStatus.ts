@@ -14,7 +14,6 @@ export interface ThreadStatus {
   kind:
     | 'working'
     | 'goal'
-    | 'verifying'
     | 'approval'
     | 'input'
     | 'limit'
@@ -434,8 +433,7 @@ export function threadStatus(
         }
       if (lifecycle.outcome === 'finished') return finished
       if (task.step?.remote) return remoteWaitStatus(task.step.remote, now)
-      if (lifecycle.goal === 'verifying') return { kind: 'verifying', short: 'Verifying', full: 'Verifying goal' }
-      if (lifecycle.goal === 'active') return { kind: 'goal', short: 'Goal', full: 'Working toward goal' }
+      if (lifecycle.goal) return { kind: 'goal', short: 'Goal', full: 'Working toward goal' }
       return { kind: 'working', short: 'Working', full: 'Agent working' }
     default:
       return finished
@@ -466,8 +464,7 @@ export function statusTone(status: ThreadStatus): 'warn' | 'bad' | 'neutral' {
 export function statusKind(status: ThreadStatus): StatusKind {
   if (status.kind === 'failed') return 'failed'
   if (statusTone(status) === 'warn') return 'needs-you'
-  if (status.kind === 'working' || status.kind === 'goal' || status.kind === 'verifying' || status.kind === 'checks')
-    return 'running'
+  if (status.kind === 'working' || status.kind === 'goal' || status.kind === 'checks') return 'running'
   return status.kind === 'finished' ? 'done' : 'idle'
 }
 

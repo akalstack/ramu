@@ -44,7 +44,7 @@ let interrupted: string[]
 let analyzed: number
 let starts: number
 /** The goals given to started threads, by session, on either host. */
-let goals: { id: string; goal: string; quickCheck?: false }[]
+let goals: { id: string; goal: string }[]
 /** The models signed in on the laptop. */
 let models: AgentModel[]
 // The fake forge: each thread's pull request and the checks on it.
@@ -202,9 +202,6 @@ beforeEach(async () => {
     catalog: async () => (models.length ? [{ provider: models[0]!.provider, models }] : []),
     goalPreferences: () => ({ mode: 'auto' }),
     setGoal: (id: string, goal: string) => goals.push({ id, goal }),
-    setGoalQuickCheck: (id: string, on: boolean) => {
-      if (!on) goals.find((entry) => entry.id === id)!.quickCheck = false
-    },
     threadsStarted: () => {},
     workSplitShown: (id: string, splitId: string) => shown.push({ id, splitId }),
     interrupt: vi.fn(async (id: string) => {
@@ -737,7 +734,7 @@ describe('requests across projects', () => {
       ...etaRequest,
       threads: [
         { ...etaRequest.threads[0], goal: 'GET /orders/{id} returns deliveryEta and the API tests pass' },
-        { ...etaRequest.threads[1], goal: 'The order page shows the ETA', quickCheck: false },
+        { ...etaRequest.threads[1], goal: 'The order page shows the ETA' },
         etaRequest.threads[2],
       ],
     })
@@ -766,7 +763,7 @@ describe('requests across projects', () => {
     await splits.tick()
     const webPart = partOf(splitId, 'web')
     expect(webPart.state).toBe('running')
-    expect(goals).toContainEqual({ id: webPart.sessionId, goal: 'The order page shows the ETA', quickCheck: false })
+    expect(goals).toContainEqual({ id: webPart.sessionId, goal: 'The order page shows the ETA' })
     // A part with no goal gets none.
     expect(goals.map((entry) => entry.id)).not.toContain(partOf(splitId, 'mobile').sessionId)
     expect(briefOf(partOf(splitId, 'mobile').taskId!)).not.toContain('Ramu goal')
@@ -795,11 +792,11 @@ describe('requests across projects', () => {
     expect(goals).toContainEqual({ id: started.id, goal: 'The order screen shows the ETA' })
     // A host on an earlier release drops the goal field, so the brief says it too.
     expect(briefOf(onPhone)).toContain('The finish line for this part: The order screen shows the ETA')
-    // The phone host keeps the goal when it checks what the laptop sent.
-    const sent = { prompt: 'x', project: 'mobile', goal: 'Done', checkWith: 'test', quickCheck: false }
+    // The phone host keeps the goal when it checks what the laptop sent, and drops what an older laptop also asks.
+    const sent = { prompt: 'x', project: 'mobile', goal: 'Done' }
     expect(
       hostThreadRequest.parse({
-        thread: sent,
+        thread: { ...sent, checkWith: 'test', quickCheck: false },
         depth: 1,
         access: 'edits',
         settings: DEFAULT_AGENT_SETTINGS,
@@ -886,7 +883,7 @@ describe('requests across projects', () => {
       )
       expect(refusal).toContain(`leave out ${key} for the part "api"`)
       expect(refusal).toContain('new worktree and branch of its own')
-      expect(refusal).not.toMatch(/goal|checkWith|quickCheck/)
+      expect(refusal).not.toMatch(/goal/)
     }
     // A worktree is what every part gets, so asking for one is no conflict.
     await expect(start('thread_start', part({ checkout: 'worktree', subject: 'pr:491' }))).rejects.toThrow(
@@ -895,10 +892,6 @@ describe('requests across projects', () => {
 
     await expect(start('thread_start', { ...etaRequest, host: 'phone-host' })).rejects.toThrow(
       /give a part its host instead/,
-    )
-    // checkWith and quickCheck belong to a goal.
-    await expect(start('thread_start', part({ goal: undefined, checkWith: 'test' }))).rejects.toThrow(
-      /give the part "api" a goal/,
     )
     expect(shown).toEqual([])
     expect((await start('thread_start', part({ checkout: 'worktree' }))).parts[0]).toMatchObject({ id: 'api' })

@@ -17,7 +17,7 @@ export interface NeedsYouChat {
   inputSummary?: ThreadInputSummary | null
   /** Mobile has the live goal; desktop supplies the compact task summary. */
   goal?: Pick<ChatGoal, 'status' | 'pausedBy'> | null
-  goalState?: (Pick<ChatGoal, 'status' | 'pausedBy'> & { reason?: string; verificationFailed?: boolean }) | null
+  goalState?: (Pick<ChatGoal, 'status' | 'pausedBy'> & { reason?: string }) | null
   /** Independently running helpers; the phone has them in its helper groups, the desktop in `tasks.list`. */
   helperSummary?: { active: number } | null
   lastActiveAt: number
@@ -33,8 +33,7 @@ export interface NeedsYouChat {
 export const repoOfUrl = (url: string) => /^[^/]+:\/\/[^/]+\/([^/]+\/[^/]+)/.exec(url)?.[1]
 
 /** Why a thread is waiting on the person, in the order a person would act on it. */
-export type NeedsYouBlockerKind =
-  'approval' | 'connector' | 'question' | 'verification-failed' | 'goal-blocked' | 'turn-limit'
+export type NeedsYouBlockerKind = 'approval' | 'connector' | 'question' | 'goal-blocked' | 'turn-limit'
 
 export interface NeedsYouBlocker {
   kind: NeedsYouBlockerKind
@@ -48,7 +47,7 @@ export interface NeedsYouBlocker {
 
 /**
  * What a waiting thread needs from the person: the first of an open request (approval before connector sign-in before a
- * question), a failed completion check, a blocked goal or the turn limit. Null when nothing is asked of them; a goal the
+ * question), a blocked goal or the turn limit. Null when nothing is asked of them; a goal the
  * person paused waits on their own choice, so it is not asked of them either.
  * Derived from the same fields `buildNeedsYou` uses to decide a thread is waiting, so a row never says "waiting" without a reason.
  */
@@ -66,21 +65,12 @@ export function needsYouBlocker(chat: NeedsYouChat): NeedsYouBlocker | null {
   // A goal closed with its done thread asks nothing of the person.
   const goal = goalClosed(shown) ? null : shown
   const detail = chat.goalState?.reason ? { reason: chat.goalState.reason } : {}
-  if (chat.goalState?.verificationFailed && goal && goal.status !== 'completed')
-    return { kind: 'verification-failed', ...detail }
   if (goal?.status === 'blocked') return { kind: 'goal-blocked', ...detail }
   if (goal?.status === 'turn-limit') return { kind: 'turn-limit' }
   return chat.status === 'needs-input' ? { kind: 'question', count: 1 } : null
 }
 
-const BLOCKER_ORDER: NeedsYouBlockerKind[] = [
-  'approval',
-  'connector',
-  'question',
-  'verification-failed',
-  'goal-blocked',
-  'turn-limit',
-]
+const BLOCKER_ORDER: NeedsYouBlockerKind[] = ['approval', 'connector', 'question', 'goal-blocked', 'turn-limit']
 
 /**
  * How many waiting threads need each kind of action, in the order a person would act on them. A long Waiting list
@@ -110,7 +100,6 @@ const TALLY_PHRASES: Record<NeedsYouBlockerKind, string> = {
   approval: '{0} need approval',
   connector: '{0} need sign-in',
   question: '{0} have a question',
-  'verification-failed': '{0} failed a goal check',
   'goal-blocked': '{0} are blocked',
   'turn-limit': '{0} reached the turn limit',
 }
@@ -424,8 +413,6 @@ export function briefRowLook(row: BriefRow): { mark: BriefMark; tone: BriefTone 
         case 'question':
         case 'connector':
           return { mark: row.blocker.kind, tone: 'warn' }
-        case 'verification-failed':
-          return { mark: 'goal', tone: 'bad' }
         default:
           return { mark: 'goal', tone: 'warn' }
       }

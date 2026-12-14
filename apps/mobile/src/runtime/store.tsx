@@ -73,8 +73,6 @@ import type { PushEvents, RamuMethods } from '@ramu/shared/api'
 import type { PushArgs } from '@ramu/shared/pushChannels'
 import type { BackgroundActivity } from '@ramu/shared/chat/activity'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
-import type { ChatGoal } from '@ramu/shared/types'
-import { withQuickCheck } from './goalQuick'
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import type { LimitRetryResult } from '@ramu/shared/chat/providerWait'
 import type {
@@ -159,7 +157,6 @@ import {
 } from './transcript'
 import type { Language } from './settingsModel'
 import { replyPreview } from '@ramu/shared/chat/replyPreview'
-import { GOAL_VERIFY_METHOD } from './goalVerify'
 import { mergeTranscript, transcriptRows, updateThreadMetadata, readTranscriptBundle } from './transcriptChanges'
 import { buildTranscript, threadFacts, withItems, type TranscriptBuild } from './transcriptBuild'
 import { STANDALONE, type Chat, type Computer, type MobileProject } from './types'
@@ -385,12 +382,8 @@ export interface Store extends State {
   answerSecret(id: string, request: string, answer: import('@ramu/shared/types').SecretAnswer): void
   toggleGoal(id: string): void
   clearGoal(id: string): void
-  /** Sets, changes or (null) removes the goal's verification command; rejects with the host's reason so the editor can show it. */
-  setGoalVerify(id: string, command: string | null): Promise<void>
   /** This goal's own limit on automatic turns: a number, null for none, or `default` to follow Settings. */
   setGoalLimit(id: string, limit: number | null | 'default'): void
-  /** Turns the goal's quick check after each turn on or off; shown at once and put back if the host refuses. */
-  setGoalQuick(id: string, on: boolean): void
   /** Checks a thread held at a usage limit now instead of at the timer; resolves with whether it continued. */
   retryLimitNow(id: string): Promise<LimitRetryResult | null>
   /** This thread's own auto-resume choice at a limit; null clears it so the thread follows the host's default. */
@@ -2887,27 +2880,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ),
       ),
     clearGoal: (id) => sessionAction(id, (pc, session) => invoke(pc, 'agent.goal.control', session, 'clear')),
-    setGoalVerify: async (id, command) => {
-      const chat = ref.current.chats.find((c) => c.id === id)
-      if (!chat?.sessionId) throw new Error('This thread has not started on the host yet.')
-      await invoke(chat.computerId, GOAL_VERIFY_METHOD, chat.sessionId, command)
-      void refresh(chat.computerId).catch(report)
-    },
     setGoalLimit: (id, limit) => sessionAction(id, (pc, session) => invoke(pc, 'agent.goal.limit', session, limit)),
-    setGoalQuick: (id, on) => {
-      const chat = ref.current.chats.find((c) => c.id === id)
-      if (!chat?.sessionId || !chat.goal) return
-      const before = chat.goal
-      const goalOf = (goal: ChatGoal | null) =>
-        change((s) => ({ ...s, chats: s.chats.map((c) => (c.id === id ? { ...c, goal } : c)) }))
-      goalOf(withQuickCheck(before, on))
-      void invoke(chat.computerId, 'agent.goal.quick', chat.sessionId, on)
-        .then(() => refresh(chat.computerId))
-        .catch((error) => {
-          goalOf(before)
-          report(error)
-        })
-    },
     retryLimitNow: async (id) => {
       const chat = ref.current.chats.find((c) => c.id === id)
       if (!chat?.sessionId) return null

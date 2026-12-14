@@ -1,4 +1,4 @@
-import { ListSkeleton } from './Skeleton'
+import { LoadingLine } from './LoadingLine'
 import { ActionError } from './Screen'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
@@ -74,7 +74,7 @@ export function IdentitySettings({ hostId, locked }: { hostId: string; locked: b
   const [removing, setRemoving] = useState<Identity | null>(null)
   if (!snapshot)
     return online ? (
-      <ListSkeleton rows={3} />
+      <LoadingLine />
     ) : (
       <T tone="text2" style={{ padding: space.l }}>
         {t('Reconnect this host to see its identities.')}

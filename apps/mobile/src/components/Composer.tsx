@@ -142,9 +142,7 @@ import { useOpenFile } from '../runtime/openFile'
 import { GoalLimitTray } from './GoalLimitTray'
 import { AutoResumeRows, LimitTray } from './LimitTray'
 import { AccountRow, AccountRows } from './AccountRows'
-import { canEditVerify } from '../runtime/goalVerify'
 import { goalContinues, goalRowStatus, isUserPaused } from '@ramu/shared/chat/goalHold'
-import { GoalVerifySheet } from './GoalVerifySheet'
 import { DictationStatus, MicButton } from './DictationControls'
 import { dictationBusy } from '@ramu/shared/voice/dictation'
 import {
@@ -656,8 +654,6 @@ export function GoalQueueTray({
   onResumeQueue,
   onToggleGoal,
   onClearGoal,
-  onVerifyGoal,
-  verifyOffered,
   onRemove,
   onSendNow,
   onSteer,
@@ -671,10 +667,6 @@ export function GoalQueueTray({
   onResumeQueue?: () => void
   onToggleGoal?: () => void
   onClearGoal?: () => void
-  /** Sets the goal's verification command, or removes it with null; rejects with the host's reason. */
-  onVerifyGoal?: (command: string | null) => Promise<void>
-  /** False once the host has shown it cannot do this: the button goes, an open sheet stays to say why. */
-  verifyOffered?: boolean
   onRemove?: (id: string) => void
   /** Sends a queued message now; while a turn runs, the host stops it first. */
   onSendNow?: (id: string) => void
@@ -689,7 +681,6 @@ export function GoalQueueTray({
   const say = useSay()
   const { c } = useTheme()
   const t = useT()
-  const [verifying, setVerifying] = useState(false)
   if (!goal && !queue.length) return null
   // Only a goal the user paused reads as paused here; one held by a usage limit continues by itself and shows in the limit tray.
   const paused = isUserPaused(goal)
@@ -714,15 +705,6 @@ export function GoalQueueTray({
           <T size={font.caption} tone={goalRowStatus(goal).tone === 'need' ? 'need' : 'text2'}>
             {say(goalRowStatus(goal).label)}
           </T>
-          {onVerifyGoal && verifyOffered ? (
-            <IconButton
-              icon={ShieldCheck}
-              label={goal.verify ? t.verifyEdit : t.verifySet}
-              size={28}
-              tone={goal.verify ? 'accent' : 'text2'}
-              onPress={() => setVerifying(true)}
-            />
-          ) : null}
           {goal.status !== 'completed' ? (
             <IconButton
               icon={resumable ? Play : Pause}
@@ -734,9 +716,6 @@ export function GoalQueueTray({
           ) : null}
           <IconButton icon={X} label={say('Clear goal')} size={28} tone="text2" onPress={onClearGoal} />
         </View>
-      ) : null}
-      {goal && onVerifyGoal ? (
-        <GoalVerifySheet open={verifying} goal={goal} onClose={() => setVerifying(false)} onSave={onVerifyGoal} />
       ) : null}
       {queuePaused && queue.length ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}>
@@ -896,7 +875,6 @@ export function Composer({
   queue = [],
   onToggleGoal,
   onClearGoal,
-  onVerifyGoal,
   onRemoveQueued,
   onSendQueuedNow,
   onSteerQueued,
@@ -957,8 +935,6 @@ export function Composer({
   onResumeQueue?: () => void
   onToggleGoal?: () => void
   onClearGoal?: () => void
-  /** Sets the goal's verification command (null removes it). The shield button shows only on hosts that have it. */
-  onVerifyGoal?: (command: string | null) => Promise<void>
   onRemoveQueued?: (id: string) => void
   onSendQueuedNow?: (id: string) => void
   onSteerQueued?: (id: string) => void
@@ -1676,8 +1652,6 @@ export function Composer({
           onResumeQueue={onResumeQueue}
           onToggleGoal={onToggleGoal}
           onClearGoal={onClearGoal}
-          onVerifyGoal={onVerifyGoal}
-          verifyOffered={canEditVerify(goal)}
           onRemove={onRemoveQueued}
           onSendNow={onSendQueuedNow}
           onSteer={onSteerQueued}

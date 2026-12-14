@@ -81,7 +81,7 @@ let doneImpact: {
 let calls: string[]
 /** This host's Default access; Auto here, as on a host whose person changed it. */
 let hostDefaultAccess: AgentSettings['access']
-let goals: { id: string; objective: string; verify?: string }[]
+let goals: { id: string; objective: string }[]
 let goalMode: 'auto' | 'manual'
 /** Goals the agent service holds, by session. */
 let sessionGoals: Map<string, unknown>
@@ -309,9 +309,7 @@ beforeEach(async () => {
     relocate: vi.fn(async (id: string, scope: { cwd: string }) => {
       sessions.set(id, { ...sessions.get(id)!, cwd: scope.cwd })
     }),
-    setGoal: vi.fn((id: string, objective: string, _fromUser: boolean, verify?: string) =>
-      goals.push({ id, objective, verify }),
-    ),
+    setGoal: vi.fn((id: string, objective: string) => goals.push({ id, objective })),
     goalPreferences: () => ({ mode: goalMode }),
     holdGoalForDelivery: vi.fn((id: string) => {
       heldGoals.push(id)
@@ -845,18 +843,12 @@ describe('thread_start', () => {
     expect(recorded).toEqual([{ id: 'caller', threads: [expect.objectContaining({ taskId: started.id })] }])
   })
 
-  it("gives a started thread its goal, checked only by the project's committed test command", async () => {
+  it('gives a started thread its goal, ignoring a check an older agent asks for', async () => {
     await callerIn(api)
-    const git = (...args: string[]) => execFileSync('git', args, { cwd: apiRoot })
-    writeFileSync(join(apiRoot, 'ramu.json'), JSON.stringify({ stack: { test: 'pnpm test' } }))
-    git('add', 'ramu.json')
-    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'config')
-    // The checkout's copy, which an agent could have edited, is never the check.
-    writeFileSync(join(apiRoot, 'ramu.json'), JSON.stringify({ stack: { test: 'true' } }))
     await tools('caller').call('thread_start', {
       threads: [{ prompt: 'Fix the billing tests', goal: 'The billing tests pass', checkWith: 'test' }],
     })
-    expect(goals.at(-1)).toEqual({ id: 'started-1', objective: 'The billing tests pass', verify: 'pnpm test' })
+    expect(goals.at(-1)).toEqual({ id: 'started-1', objective: 'The billing tests pass' })
   })
 
   it('tells a thread given a goal that it has one, so it does not set its own', async () => {
@@ -884,7 +876,7 @@ describe('thread_start', () => {
       throw new Error('Goals are manual on this host')
     })
     const out = await tools('caller').call('thread_start', {
-      threads: [{ prompt: 'Fix the billing tests', goal: 'The billing tests pass', checkWith: 'test' }],
+      threads: [{ prompt: 'Fix the billing tests', goal: 'The billing tests pass' }],
     })
     expect(out.started[0].error).toBeUndefined()
     expect(goals).toEqual([])
@@ -1604,7 +1596,7 @@ describe('project_create', () => {
     await service.tick()
     expect(ws.getTask(task.id).projectId).toBe(created.projectId)
     expect(sessions.get('caller')!.cwd).toBe(ws.agentScope(task.id).cwd)
-    expect(goals).toEqual([{ id: 'caller', objective: 'A booking page for a barbershop.', verify: undefined }])
+    expect(goals).toEqual([{ id: 'caller', objective: 'A booking page for a barbershop.' }])
     expect(submitted).toHaveLength(1)
     expect(submitted[0]!.id).toBe('caller')
     expect(submitted[0]!.text).toContain('A booking page for a barbershop.')
@@ -1635,7 +1627,7 @@ describe('project_create', () => {
     expect(startedPrompt.text).toContain('quickCheck')
     expect(startedPrompt.text).toContain('no beta, release candidate, or nightly')
     expect(startedPrompt.text).not.toContain('Transcript of caller')
-    expect(goals).toEqual([{ id: 'started-1', objective: 'An admin panel.', verify: undefined }])
+    expect(goals).toEqual([{ id: 'started-1', objective: 'An admin panel.' }])
   })
 
   it('asks first outside Full access, naming the folder but no stack generator', async () => {
@@ -1991,7 +1983,7 @@ describe('related threads', () => {
     expect(submitted).toEqual([])
   })
 
-  it('says of a thread’s checks only how the quick check last came out, never the runs along the way', async () => {
+  it('says nothing of the checks a thread ran along the way', async () => {
     await callerIn(api)
     await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
     const child = sessions.get('started-1')!
@@ -2010,12 +2002,11 @@ describe('related threads', () => {
         .run(child.id, index + 1, JSON.stringify(event)),
     )
     events.set(child.id, record)
-    sessionGoals.set(child.id, { quick: { command: 'pnpm typecheck', ok: true, output: '', at: 1 } } as never)
     await service.tick()
     await service.tick()
     expect(submitted[0]!.from).not.toHaveProperty('checks')
     expect(submitted[0]!.from).not.toHaveProperty('unobserved')
-    expect(submitted[0]!.text).toContain('checks passed')
+    expect(submitted[0]!.text).not.toContain('checks')
     expect(submitted[0]!.text).not.toContain('pnpm typecheck')
   })
 
@@ -2159,7 +2150,7 @@ describe('related threads', () => {
     )
     await service.tick()
     expect(submitted).toHaveLength(1)
-    // The runs along the way are not reported, and with no quick check seen the report says nothing of checks.
+    // The runs along the way are not reported.
     expect(submitted[0]!.from).not.toHaveProperty('checks')
     expect(submitted[0]!.text).not.toContain('checks')
     // Marking it done ends it again as interrupted, with the same last words: that is not news.

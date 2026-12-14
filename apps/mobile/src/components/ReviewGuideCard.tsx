@@ -6,7 +6,7 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { useLoadState } from '../runtime/useLoadState'
 import { Button, Card, T, tap } from './ui'
-import { ListSkeleton } from './Skeleton'
+import { LoadingLine } from './LoadingLine'
 
 /**
  * The Guide tab on the phone, as on the desktop: an ordered tour an agent writes when asked, kept on the host for the
@@ -63,7 +63,7 @@ export function ReviewGuideCard({
       setWriting(false)
     }
   }
-  if (load.state === 'first-load') return load.skeleton ? <ListSkeleton rows={3} /> : null
+  if (load.state === 'first-load') return load.slow ? <LoadingLine /> : null
   if (load.state === 'error')
     return (
       <T size={font.control} tone="bad">

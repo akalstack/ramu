@@ -51,7 +51,7 @@ export interface ThreadLifecycle {
   waiting?: LifecycleWait
   /** Set on `running` once the run stopped working. */
   outcome?: LifecycleOutcome
-  /** Set on `running` while it works toward a goal: still working, or checking that it was reached. */
+  /** Set on `running` while it works toward a goal. `verifying` comes only from hosts that ran goal checks. */
   goal?: 'active' | 'verifying'
   /**
    * Facts the host observed, kept whatever the state, so a client that recomputes the state from fresher live parts
@@ -78,10 +78,7 @@ export type LifecycleTask = Pick<
 >
 
 /** The part of a goal that decides the state; a `ChatGoal` and a list summary both fit. */
-export type LifecycleGoal = Pick<ChatGoal, 'status' | 'pausedBy'> &
-  Partial<Pick<ChatGoal, 'closed'>> & {
-    verifying?: boolean
-  }
+export type LifecycleGoal = Pick<ChatGoal, 'status' | 'pausedBy'> & Partial<Pick<ChatGoal, 'closed'>>
 
 /** What only the host can observe: the checks it saw pass after the last change, and work pushed to the remote. */
 export type LifecycleFacts = Pick<ThreadLifecycle, 'verified' | 'delivered'>
@@ -143,9 +140,7 @@ export function threadLifecycle(
         commands: helpers.commands,
         ...(helpers.commandNames?.length ? { names: helpers.commandNames } : {}),
       })
-    return unfinished?.status === 'active'
-      ? with_('running', { goal: unfinished.verifying ? 'verifying' : 'active' })
-      : with_('running')
+    return unfinished?.status === 'active' ? with_('running', { goal: 'active' }) : with_('running')
   }
   if (task.status === 'needs-input') return waiting({ on: 'person', why: 'input' })
   // Held until another thread is delivered: a start parked after it, or a message that waits for it.
@@ -157,7 +152,7 @@ export function threadLifecycle(
     })
   if (task.waitingUntil || limitHold) return limit()
   if (task.status === 'failed') return with_('running', { outcome: 'failed' })
-  if (unfinished?.status === 'active') return with_('running', { goal: unfinished.verifying ? 'verifying' : 'active' })
+  if (unfinished?.status === 'active') return with_('running', { goal: 'active' })
   if (unfinished?.status === 'paused') return waiting({ on: 'person', why: 'goal-paused' })
   if (unfinished?.status === 'blocked') return waiting({ on: 'person', why: 'goal-blocked' })
   if (unfinished?.status === 'turn-limit') return waiting({ on: 'person', why: 'turn-limit' })
@@ -246,9 +241,7 @@ export function lifecycleChip(lifecycle: ThreadLifecycle): LifecycleChip {
       if (lifecycle.outcome === 'failed') return { label: 'Failed', tone: 'bad' }
       if (lifecycle.outcome === 'stopped') return { label: 'Stopped', tone: 'quiet' }
       if (lifecycle.outcome === 'finished') return { label: 'Finished', tone: 'quiet' }
-      return lifecycle.goal === 'verifying'
-        ? { label: 'Verifying', tone: 'running' }
-        : { label: 'Running', tone: 'running' }
+      return { label: 'Running', tone: 'running' }
   }
 }
 

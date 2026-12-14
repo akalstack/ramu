@@ -4,7 +4,6 @@ import { DEFAULT_AGENT_SETTINGS, DEFAULT_APP_PREFERENCES, wantsNativeGoal } from
 import { AgentService, type QueryFn } from '../src/agent'
 import type { AgentRunnerFactory, NativeGoalReport } from '../src/agent/agentRunner'
 import { openDb, type Db } from '../src/db'
-import type { VerifyResult } from '../src/agent/goalProbes'
 import { claudeGoalSignal, claudeHasGoals, codexGoalReport, openCodeGoalReport } from '../src/agent/nativeGoals'
 
 let db: Db, service: AgentService, prefs: AppPreferences, id: string
@@ -14,7 +13,6 @@ let prompts: string[]
 let sets: { objective: string; active: boolean; tokenBudget: number | null }[]
 let clears: number
 let refuse: boolean
-let verifyResult: VerifyResult
 let step = 0
 const evidence: GoalEvidence = { checks: [{ name: 'pnpm test', passed: true, output: '12 passed' }], changedFiles: [] }
 const tick = async (ms = 1000) => {
@@ -42,7 +40,6 @@ beforeEach(async () => {
   sets = []
   clears = 0
   refuse = false
-  verifyResult = { ok: true, code: 0, timedOut: false, output: 'all passed' }
   step = 0
   const factory: AgentRunnerFactory = (_scope, _settings, callback) => {
     emit = callback
@@ -86,7 +83,10 @@ beforeEach(async () => {
     factory,
   )
   service.preferences = () => prefs
-  service.goalProbes = { snapshot: async () => null, verify: async () => verifyResult }
+  service.goalProbes = {
+    snapshot: async () => null,
+    verify: async () => ({ ok: true, code: 0, timedOut: false, output: '' }),
+  }
   service.catalog = async () =>
     [
       {
@@ -157,37 +157,15 @@ describe("goals driven by the provider's own /goal", () => {
     expect(prompts).toHaveLength(2)
   })
 
-  it('runs the verification command after the loop says done, and hands a failure back to the loop once', async () => {
-    service.setGoal(id, 'Login works', true, 'pnpm test')
-    done()
-    await tick()
-    await service.updateGoal(id, 'completed', 'Implemented login', evidence)
-    verifyResult = { ok: false, code: 1, timedOut: false, output: 'FAIL login.test.ts' }
-    report({ objective: objectiveAt(1), status: 'complete' })
-    await tick()
-    await tick()
-    expect(prompts).toHaveLength(2)
-    expect(prompts[1]).toContain('FAIL login.test.ts')
-    done()
-    await tick()
-    expect(goal().native).toMatchObject({ armed: true, retried: true })
-    await service.updateGoal(id, 'completed', 'Fixed login', evidence)
-    report({ objective: objectiveAt(2), status: 'complete' })
-    await tick()
-    await tick()
-    expect(goal()).toMatchObject({ status: 'blocked', check: { ok: false } })
-    expect(prompts).toHaveLength(2)
-  })
-
-  it('completes the goal when the loop says done and the verification command passes', async () => {
-    service.setGoal(id, 'Login works', true, 'pnpm test')
+  it('completes the goal on the reported evidence while the loop is driving', async () => {
+    service.setGoal(id, 'Login works', true)
     done()
     await tick()
     await service.updateGoal(id, 'completed', 'Implemented login', evidence)
     report({ objective: objectiveAt(1), status: 'complete' })
     await tick()
-    await tick()
-    expect(goal()).toMatchObject({ status: 'completed', check: { ok: true } })
+    expect(goal()).toMatchObject({ status: 'completed' })
+    expect(prompts).toHaveLength(1)
   })
 
   it("pausing clears the provider's goal and keeps Ramu's; resuming hands it over again", async () => {

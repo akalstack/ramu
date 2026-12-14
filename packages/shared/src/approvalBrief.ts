@@ -37,7 +37,6 @@ export interface ThreadStartLike {
   bringChanges?: boolean
   readOnly?: boolean
   goal?: string
-  checkWith?: 'test' | 'build'
 }
 
 /**
@@ -81,9 +80,6 @@ export function threadStartBrief(
         ...(entry.project ? [{ kind: 'project' as const, text: entry.project }] : []),
         ...checkoutFacts(entry),
         ...shared,
-        ...(entry.checkWith
-          ? [{ kind: 'check' as const, text: entry.checkWith === 'test' ? 'Checks with tests' : 'Checks with build' }]
-          : []),
       ],
       summary: goal ? clipLines(goal, SUMMARY_MAX) : firstParagraph(entry.prompt),
       details: clipText(entry.prompt, DETAILS_MAX),
