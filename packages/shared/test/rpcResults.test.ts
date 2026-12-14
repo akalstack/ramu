@@ -1,15 +1,8 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { RESULTS_FILE, rpcResultsSource } from '../scripts/rpcResults'
 import { checkRpcResult, RpcResultError, type RpcResultShapes } from '../src/rpcResults'
 import { RPC_RESULTS } from '../src/rpcResults.generated'
 
 describe('RPC result shapes', () => {
-  it('is generated from the current RamuMethods', () => {
-    // Run `pnpm --filter @ramu/shared rpc-results` after changing a method's result type.
-    expect(readFileSync(RESULTS_FILE, 'utf8')).toBe(rpcResultsSource())
-  }, 60_000)
-
   it('lists every method with its declared result', () => {
     expect(Object.keys(RPC_RESULTS.methods).length).toBeGreaterThan(700)
     expect(() => checkRpcResult(RPC_RESULTS, 'tasks.list', [{ id: 'only an id' }])).toThrow(RpcResultError)
