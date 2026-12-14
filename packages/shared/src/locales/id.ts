@@ -2343,6 +2343,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Shows what each thread used so far in its header. The Cost page shows costs either way. Saved on this device only.':
     'Menampilkan biaya yang dipakai tiap thread sejauh ini di bagian atasnya. Halaman Biaya tetap menampilkan biaya. Hanya disimpan di perangkat ini.',
   'Hide tool calls': 'Sembunyikan pemanggilan alat',
+  'Reading a file': 'Membaca file',
+  'Deleting a file': 'Menghapus file',
+  'Moving a file': 'Memindahkan file',
+  'Reading a web page': 'Membaca halaman web',
   'Turn off to read only the conversation: your messages, the agent’s replies and what needs you. Saved on this device only.':
     'Matikan untuk membaca percakapannya saja: pesanmu, balasan agent, dan yang butuh kamu. Disimpan di perangkat ini saja.',
   'Where you left off': 'Tempat terakhirmu',

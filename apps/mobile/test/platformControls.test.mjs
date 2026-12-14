@@ -12097,6 +12097,7 @@ function deliveryStoreHarness(client, missing = [], outbox = [], echo = false) {
       '@ramu/shared/chat/agentActivity': {
         agentActivityLabel: () => null,
         currentStep: () => null,
+        latestCall: () => null,
         turnSteps: () => [],
         turnStartedAt: () => null,
       },

@@ -418,7 +418,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
               {/* One list, so a reply keeps its place as it becomes the answer when the turn ends. In a list of its own it
                 was mounted again, and its whole Markdown parsed and painted over. */}
               {workHidden
-                ? renderList(conversationBlocks(part.items, ctx.results, 'hidden'), true)
+                ? renderList(conversationBlocks(part.items, 'hidden'), true)
                 : [
                     ...renderList(part.kept),
                     ...part.answer.map((b) => renderBlock(b, b === ctx.latestAssistant)),

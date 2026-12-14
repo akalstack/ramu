@@ -25,7 +25,7 @@ import { appForeground } from './chatViewport'
 import { requestPairing } from '@ramu/shared/pairRequest'
 import { SecureRandomUnavailable } from './pairingModel'
 import { secureRandom } from './secureRandom'
-import { agentActivityLabel, currentStep, turnStartedAt, turnSteps } from '@ramu/shared/chat/agentActivity'
+import { agentActivityLabel, currentStep, latestCall, turnStartedAt, turnSteps } from '@ramu/shared/chat/agentActivity'
 import { awaitedCommands, runningCommands } from '@ramu/shared/chat/helperPresentation'
 import './socketTransport'
 import { viewerMayInvoke } from '@ramu/shared/viewerAccess'
@@ -856,6 +856,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             activityLabel: agentActivityLabel(chat.executionState),
             turnStartedAt: facts.turnStartedAt,
             step: currentStep(chat.executionState, events),
+            call: latestCall(events),
             steps: facts.steps,
             preview: preview?.kind === 'text' ? preview.text.slice(-140) : chat.preview,
             lastReply: preview?.kind === 'text' ? replyPreview(preview.text) : chat.lastReply,
@@ -1193,6 +1194,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           activityLabel: agentActivityLabel(sessionState),
           turnStartedAt: turnStartedAt(events),
           step: currentStep(sessionState, events),
+          call: latestCall(events),
           steps: turnSteps(events),
           compacting: sessionState !== 'stopped' && sessionState !== 'failed' && isCompacting(events),
           commands: runningCommands(events),

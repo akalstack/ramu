@@ -1235,7 +1235,7 @@ function ChatView({
   const turnCounts = rows.some((row) => row.kind === 'summary' && !!row.running)
   // The newest row says what the agent is doing and keeps a line of its own for it (a live tool group, or a thought), so
   // the end of the chat needs no status line too: both left two empty lines under a running step.
-  const lastShowsWork = endLine(rowsRunning, rows.at(-1)?.kind) === 'quiet'
+  const lastShowsWork = toolCalls === 'shown' && endLine(rowsRunning, rows.at(-1)?.kind) === 'quiet'
   // Stopped by you or failed since the last message: the empty send button becomes Continue.
   const lastUser = chat.items.findLastIndex((item) => item.kind === 'user')
   const stopped =
@@ -1327,8 +1327,9 @@ function ChatView({
   // for the message once that is here, as the turn's own row will; before, it says only Thinking, so the count does not
   // jump back. The
   // line under it then only says what the agent does, as it will once the turn is in.
+  // With tool calls hidden no turn has a row at its top, so none is drawn to go again at the first report.
   const turnStart: { since?: number } | undefined =
-    turnCounts || lastShowsWork
+    toolCalls === 'hidden' || turnCounts || lastShowsWork
       ? undefined
       : going.length
         ? {}
@@ -2220,6 +2221,7 @@ function ChatView({
                             <WorkingLine
                               inline
                               timed={!turnCounts && !turnStart}
+                              callShown={toolCalls === 'hidden'}
                               chat={chat}
                               // Only a message going out now: one in doubt or waiting for a host says so on its own row.
                               sending={going.length > 0}
