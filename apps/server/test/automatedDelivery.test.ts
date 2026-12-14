@@ -77,9 +77,8 @@ it('says a finished thread in one line for the digest', () => {
         delivery: 'local',
       },
       undefined,
-      'passed',
     ),
-  ).toBe('"Fix login" (threadId t1): finished · branch ramu/fix-login · commit abc1234 · checks passed · not pushed')
+  ).toBe('"Fix login" (threadId t1): finished · branch ramu/fix-login · commit abc1234 · not pushed')
   expect(reportBrief('Notes', 't2', { delivery: 'none' }, undefined)).toBe(
     '"Notes" (threadId t2): finished · nothing committed',
   )
@@ -97,7 +96,6 @@ it('says a finished thread in one line for the digest', () => {
         delivery: 'pushed',
       },
       undefined,
-      'failed',
     ),
-  ).toBe('"Broken" (threadId t4): finished · branch b · commit 1234567, pushed · checks failed')
+  ).toBe('"Broken" (threadId t4): finished · branch b · commit 1234567, pushed')
 })

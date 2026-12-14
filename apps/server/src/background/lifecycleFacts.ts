@@ -13,7 +13,7 @@ const RECHECK_MS = 10 * 60_000
 
 export interface LifecycleFactsHost {
   workspace: Pick<Workspace, 'listBindings'>
-  agents: Pick<AgentService, 'list' | 'checkTrail' | 'eventCount' | 'goalOf'>
+  agents: Pick<AgentService, 'list' | 'checkTrail' | 'eventCount'>
   /** Told once facts changed after a list was answered, so clients read the list again. */
   changed: () => void
 }
@@ -100,12 +100,10 @@ export class LifecycleFactsService {
 
   /**
    * Whether Ramu saw the thread's checks pass after the last change: every check's newest run passed (none failed, ran
-   * before the last edit or still runs), or the goal's own check passed. Hidden exit statuses and empty test runs prove
+   * before the last edit or still runs). Hidden exit statuses and empty test runs prove
    * nothing either way. Only that they passed is kept, never which ran: `checks` stays empty.
    */
   private verified(mains: readonly AgentSessionInfo[]): LifecycleFacts['verified'] {
-    const goal = mains.length ? this.host.agents.goalOf(mains.at(-1)!.id) : null
-    if (goal?.check) return goal.check.ok ? { checks: [] } : undefined
     const events: AgentEvent[] = mains.flatMap((session) =>
       this.host.agents.checkTrail(session.id, (call) => checkCallCommand(call) !== null),
     )

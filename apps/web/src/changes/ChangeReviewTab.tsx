@@ -2,7 +2,7 @@ import { ArrowRight, FileDiff } from '@/icons'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeReview, ReviewComment, ViewDescriptor } from '@ramu/shared/types'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Button } from '@/components/desktop-button'
 import { errorText } from '../lib/errors'
@@ -235,7 +235,7 @@ export function ChangeReviewTab({
   }
   const empty = !review && (
     <>
-      {id && !error && <ContentSkeleton variant="cards" rows={3} label={t('Loading changes…')} />}
+      {id && !error && <LoadingLine label={t('Loading changes…')} />}
       {(!id || error) && (
         <Empty className="routines-empty">
           <EmptyHeader>

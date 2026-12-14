@@ -36,9 +36,7 @@ export function mobileThreadActivity(chat: Chat, connected: boolean) {
       : isLimitHold(chat.goal)
         ? 'provider'
         : chat.goal.status === 'active'
-          ? chat.goal.claim
-            ? 'verifying'
-            : 'active'
+          ? 'active'
           : chat.goal.status === 'paused'
             ? 'paused'
             : chat.goal.status === 'turn-limit'

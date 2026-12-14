@@ -5,7 +5,7 @@ import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { Row } from '@/components/list-row'
 import { StatusGlyph } from '@/components/status-glyph'
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { Dialog, timeAgo } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { copyText } from '../ipc'
@@ -42,7 +42,7 @@ export function ProblemsSettings({ invoke }: { invoke: Invoke }) {
       .finally(() => setLoading(false))
   }, [invoke])
   useEffect(read, [read])
-  const { state, skeleton } = useLoadState({ hasData: problems !== null, loading, error: failed })
+  const { state, slow } = useLoadState({ hasData: problems !== null, loading, error: failed })
   const openCount = problems?.filter((entry) => entry.status === 'open').length ?? 0
 
   return (
@@ -60,8 +60,8 @@ export function ProblemsSettings({ invoke }: { invoke: Invoke }) {
         </Button>
       </div>
       {state === 'first-load' ? (
-        skeleton ? (
-          <ContentSkeleton rows={3} label={t('Loading problems…')} />
+        slow ? (
+          <LoadingLine label={t('Loading problems…')} />
         ) : (
           <div className="h-9" />
         )
@@ -180,7 +180,7 @@ function ProblemDialog({
     >
       <div className="dialog-wide flex flex-col gap-2">
         {!problem ? (
-          <ContentSkeleton rows={4} label={t('Loading problem…')} />
+          <LoadingLine label={t('Loading problem…')} />
         ) : (
           <>
             <p className="m-0 text-control text-foreground">{problem.note}</p>

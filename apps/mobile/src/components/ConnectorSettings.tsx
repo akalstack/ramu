@@ -1,4 +1,4 @@
-import { ListSkeleton } from './Skeleton'
+import { LoadingLine } from './LoadingLine'
 import { ActionError } from './Screen'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Linking, View } from 'react-native'
@@ -191,7 +191,7 @@ export function ConnectorSettings({ hostId }: { hostId: string }) {
       <SectionLabel>{say('Signed in')}</SectionLabel>
       {error ? <ActionError style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>{error}</ActionError> : null}
       <Card style={{ marginHorizontal: space.l }}>
-        {connectors === null && !error ? <ListSkeleton rows={3} /> : null}
+        {connectors === null && !error ? <LoadingLine /> : null}
         {connectors && !added.length ? (
           <Row style={{ paddingVertical: space.m }}>
             <RowLabel title={say('None signed in yet. Pick one below.')} />

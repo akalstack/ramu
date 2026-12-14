@@ -2,6 +2,8 @@ import { useContext } from 'react'
 import { t, useLanguage } from '../../../i18n'
 import { Bot, CircleCheck, CircleSlash, CircleX, Clock, SquareTerminal } from '@/icons'
 import { ProviderIcon } from '../../../models/ProviderIcon'
+import { StatusGlyph } from '@/components/status-glyph'
+import type { StatusKind } from '@ramu/shared/tokens'
 import { providerName } from '../../../chat/AgentControls'
 import type { AgentTask } from '@ramu/shared/types'
 import { helperModelLabel, helperRole } from '@ramu/shared/chat/helperPresentation'
@@ -63,6 +65,29 @@ export function HelperIcon({ task }: { task?: Pick<AgentTask, 'taskType' | 'prov
       ) : (
         <Bot size={15} />
       )}
+    </span>
+  )
+}
+
+/**
+ * A helper's mark in a list: the logo of the provider it runs on (a terminal for a background command, a generic agent
+ * when neither is known), with its state as a small badge on the corner.
+ */
+export function HelperAvatar({ task, status }: { task: Pick<AgentTask, 'taskType' | 'provider'>; status: StatusKind }) {
+  const threadProvider = useContext(ThreadProvider)
+  const provider = task.provider ?? threadProvider
+  return (
+    <span className="relative grid size-[18px] flex-none place-items-center text-muted-foreground" aria-hidden="true">
+      {task.taskType === 'local_bash' ? (
+        <SquareTerminal size={15} />
+      ) : provider ? (
+        <ProviderIcon provider={provider} size={15} />
+      ) : (
+        <Bot size={15} />
+      )}
+      <span className="absolute -right-1 -bottom-1 grid size-2.5 place-items-center rounded-full bg-surface">
+        <StatusGlyph status={status} size={9} label={null} />
+      </span>
     </span>
   )
 }

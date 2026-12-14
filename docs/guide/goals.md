@@ -9,7 +9,7 @@ A goal keeps a thread working toward an objective across turns, even when the pr
 /goal clear
 ```
 
-The goal bar has **Pause goal** (or **Resume goal**), **Clear goal**, **Turn limit for this goal**, the [verification command](#verification-command) and the [quick check](#quick-check-after-each-turn). **Stop** interrupts the turn and pauses the goal. A met goal shows in the transcript as **Goal completed**.
+The goal bar shows the turn it is on against its limit, such as **turn 3 of 10**. Its details, like the goal's sheet on the phone, say **3 of 10 turns used · 7 left** and have **Pause goal** (or **Resume goal**), **Clear goal** and **Turn limit for this goal**. **Stop** interrupts the turn and pauses the goal. A met goal shows in the transcript as **Goal completed**.
 
 ## Settings
 
@@ -25,42 +25,20 @@ Codex, Claude Code (2.1.139 or later) and OpenCode (2.2.5 or later) have their o
 
 Ramu stays in charge either way:
 
-- Each provider round counts against the turn limit, and the quick check still runs after each round.
-- When the provider says the goal is met, Ramu runs the verification command and checks the evidence. A failure goes back to the agent once; a second failure stops the goal and waits for you.
+- Each provider round counts against the turn limit.
+- When the provider says the goal is met, the agent still has to report it completed with evidence. If it has not, the goal goes back to the agent once with the reason; a second time stops the goal and waits for you.
 - **Pause goal**, **Stop**, **Clear goal**, deleting the thread or an agent crash clears the provider's copy, so it never works on its own. **Resume** hands it over again.
 - Switching provider moves the goal to the new provider's loop, or to Ramu's.
 
 ## Goals on started threads
 
-When you ask for work with a checkable finish line, such as "the billing tests pass", the started thread gets it as its goal and reports back once. Ramu checks it with the project's `test` or `build` command from the `ramu.json` on the default branch, never the thread's own copy. With no such command, the goal has no check. With **Automatic goals** off, the thread starts without a goal.
+When you ask for work with a checkable finish line, such as "the billing tests pass", the started thread gets it as its goal and reports back once. With **Automatic goals** off, the thread starts without a goal.
 
 A thread waiting on threads it started acts on their reports with [follow-ups](working-with-agents.md#follow-ups), and takes no turns while it waits.
 
-## Verification command
-
-A command Ramu runs when the agent says it's done. Only you can set it: `/goal` from another agent, a paired host or a terminal is sent as plain text.
-
-```text
-/goal Login works and tests pass
-verify: pnpm --filter @ramu/server test
-```
-
-`/goal verify: <command>` changes it and `/goal verify: off` removes it. A pass completes the goal. A failure sends the output back to the agent once.
-
-## Quick check after each turn
-
-A project can name a cheap check, such as `pnpm typecheck`, as `stack.quickCheck` in its [`ramu.json`](configuration.md#repository-settings). While a goal is active, Ramu runs it after each turn that changed files, so breakage shows early:
-
-- It runs in the thread's folder for up to three minutes. Your message, a newer turn, **Pause goal** or **Stop** cancels it.
-- On a heavily loaded host it is skipped until the next turn.
-- A failure never stops the goal: the end of its output goes to the agent as a note. A pass adds nothing.
-- The goal bar shows the latest result, such as **Quick check: Passed · 2m**. **Turn off** in the goal's details stops it for that goal.
-
-Ramu reads the command from the `ramu.json` on the default branch, so an agent can't swap it.
-
 ## How completion is checked
 
-The agent must report the checks it ran and the files it changed, and Ramu compares those with the repository. Missing checks, a failed check or an unreported change rejects the claim.
+The agent must report the checks it ran and the files it changed. Missing checks or a failed check reject the claim; a change the report names nowhere is shown with the completion. Ramu runs no command of its own: the agent's reported evidence decides.
 
 Two continuations in a row that change nothing stop the goal as **No progress**. A continuation that ends without a tool call shows the goal as **Waiting**: it starts no paid turn until your message, a report from a started thread, a finished background command or an answer wakes it.
 

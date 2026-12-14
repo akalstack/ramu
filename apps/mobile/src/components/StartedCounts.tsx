@@ -32,7 +32,7 @@ export function useStartedThreads(chat: Chat | undefined) {
         ? startedThreads(
             taskId,
             store.chats.filter((other) => other.computerId === computerId),
-            (other) => (other.goal ? { ...other.goal, verifying: !!other.goal.claim } : other.goalState),
+            (other) => other.goal ?? other.goalState,
           )
         : { open: [], done: [] },
     [store.chats, computerId, taskId],
@@ -52,7 +52,7 @@ export function useStartedCounts(chat: Chat | undefined, enabled = true): Starte
           startedThreads(
             chat.taskId,
             store.chats.filter((other) => other.computerId === chat.computerId),
-            (other) => (other.goal ? { ...other.goal, verifying: !!other.goal.claim } : other.goalState),
+            (other) => other.goal ?? other.goalState,
           ).open,
         )
       : NONE,

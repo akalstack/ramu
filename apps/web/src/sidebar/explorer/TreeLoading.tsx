@@ -1,5 +1,5 @@
 import { t, useLanguage } from '../../i18n'
-import { useSkeletonDelay } from '../../lib/useLoadState'
+import { useLoadingDelay } from '../../lib/useLoadState'
 
 /**
  * A folder whose contents are still being read. Nothing shows for a listing that arrives at once, so opening a folder
@@ -9,7 +9,7 @@ import { useSkeletonDelay } from '../../lib/useLoadState'
 export function TreeLoading({ depth }: { depth: number }) {
   useLanguage()
   // The loading rule's own delay: a listing this quick is not worth a placeholder.
-  const shown = useSkeletonDelay(true)
+  const shown = useLoadingDelay(true)
   if (!shown) return null
   return (
     <div

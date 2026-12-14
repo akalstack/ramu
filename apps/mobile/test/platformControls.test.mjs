@@ -16,7 +16,6 @@ import * as sendJournal from '../src/runtime/sendJournal.ts'
 import * as profileSave from '../src/runtime/profileSave.ts'
 import * as agentTasksModule from '../../../packages/shared/src/chat/agentTasks.ts'
 import * as sharedOutbox from '../../../packages/shared/src/outbox.ts'
-import * as goalVerify from '../src/runtime/goalVerify.ts'
 import { appModule } from './tsModule.mjs'
 import * as newChatHosts from '../src/runtime/newChatHost.ts'
 import * as turnsModule from '../src/runtime/turns.ts'
@@ -419,7 +418,6 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/outbox') return sharedOutbox
       if (id.endsWith('runtime/unsentDraft')) return unsentDrafts
       if (id === '@ramu/shared/mapBounded') return { mapBounded: (items, _limit, run) => Promise.all(items.map(run)) }
-      if (id === './goalVerify') return goalVerify
       if (id === './hostName') return load('runtime/hostName.ts', os, {}, globals)
       if (id === '@ramu/shared/hostLabel') return load('../../../packages/shared/src/hostLabel.ts', os, {}, globals)
       if (id === '@ramu/shared/networkLabel')
@@ -779,7 +777,6 @@ test('a destination clarification keeps the composer draft instead of acknowledg
     },
     '../runtime/store': { useStore: () => store },
     '../i18n': { useT: () => ({}) },
-    '../runtime/goalVerify': { canEditVerify: () => false },
     './ComposerSuggest': { useComposerSuggest: () => ({ visible: false }) },
   })
   const render = () =>
@@ -835,7 +832,6 @@ test("the composer's model chip carries the thread's permissions, with no chip o
     },
     '../runtime/store': { useStore: () => store },
     '../i18n': { useT: () => ({}) },
-    '../runtime/goalVerify': { canEditVerify: () => false },
     './ComposerSuggest': { useComposerSuggest: () => ({ visible: false }) },
   })
   const render = () =>
@@ -2781,7 +2777,6 @@ for (const os of ['ios', 'android']) {
         },
         '../runtime/store': { useStore: () => store },
         '../i18n': { useT: () => ({}) },
-        '../runtime/goalVerify': { canEditVerify: () => false },
         './ComposerSuggest': { useComposerSuggest: () => ({ visible: false }) },
       },
       // The menu's next step waits for the sheet to close; run it at once here.
@@ -3477,7 +3472,6 @@ test('a hardware keyboard sends from the message box: Enter sends, and Command-E
     },
     '../runtime/store': { useStore: () => store },
     '../i18n': { useT: () => ({}) },
-    '../runtime/goalVerify': { canEditVerify: () => false },
     './ComposerSuggest': { useComposerSuggest: () => ({ visible: false }) },
     '../runtime/hardwareKeys': {
       useHardwareSendKeys: (_input, onKey) => {
@@ -3574,7 +3568,6 @@ test('returning from Explorer updates only the mounted composer’s context, and
     },
     '../runtime/store': { useStore: () => store },
     '../i18n': { useT: () => ({}) },
-    '../runtime/goalVerify': { canEditVerify: () => false },
     './ComposerSuggest': { useComposerSuggest: () => ({ visible: false }) },
   })
   const props = {
@@ -4200,7 +4193,6 @@ test('a credential in the draft waits for the person: saved securely, sent anywa
     '@ramu/shared/chat/composerDraft': sharedModule('chat/composerDraft'),
     '../runtime/store': { useStore: () => store },
     '../i18n': { useT: () => ({ steer: 'Steer', queue: 'Queue' }) },
-    '../runtime/goalVerify': { canEditVerify: () => false },
     './ComposerSuggest': { useComposerSuggest: () => ({ visible: false }) },
   })
   const sent = []
@@ -4294,7 +4286,6 @@ test('Send clears the message box even when the saved draft no longer matches it
     },
     '../runtime/store': { useStore: () => store },
     '../i18n': { useT: () => ({}) },
-    '../runtime/goalVerify': { canEditVerify: () => false },
     './ComposerSuggest': { useComposerSuggest: () => ({ visible: false }) },
   })
   const sent = []
@@ -4348,7 +4339,6 @@ test('a quote and a tagged file sit inline in the message box, and one backspace
     '@ramu/shared/chat/composerDraft': sharedModule('chat/composerDraft'),
     '../runtime/store': { useStore: () => store },
     '../i18n': { useT: () => ({}) },
-    '../runtime/goalVerify': { canEditVerify: () => false },
     './ComposerSuggest': { useComposerSuggest: () => ({ visible: false }) },
   })
   const sent = []
@@ -4414,7 +4404,6 @@ test('a space typed into the empty message box takes the suggested message to ch
     '@ramu/shared/chat/composerDraft': sharedModule('chat/composerDraft'),
     '../runtime/store': { useStore: () => store },
     '../i18n': { useT: () => ({}) },
-    '../runtime/goalVerify': { canEditVerify: () => false },
     './ComposerSuggest': { useComposerSuggest: () => ({ visible: false }) },
   })
   const render = () =>
@@ -4470,7 +4459,6 @@ for (const leaves of [false, true]) {
       '@ramu/shared/chat/composerDraft': sharedModule('chat/composerDraft'),
       '../runtime/store': { useStore: () => store },
       '../i18n': { useT: () => ({}) },
-      '../runtime/goalVerify': { canEditVerify: () => false },
       './ComposerSuggest': { useComposerSuggest: () => ({ visible: false }) },
     })
     const render = () =>
@@ -4649,7 +4637,6 @@ test('a combined mention/context budget failure leaves every reference editable 
     },
     '../runtime/store': { useStore: () => store },
     '../i18n': { useT: () => ({ fileReferenceLimit: 'Remove a reference before sending' }) },
-    '../runtime/goalVerify': { canEditVerify: () => false },
     './ComposerSuggest': { useComposerSuggest: () => ({ visible: false }) },
   })
   const render = () =>
@@ -4845,9 +4832,6 @@ for (const scenario of ['offline', 'missing', 'available', 'changed-owner']) {
       },
       'react-native': { Alert: { alert: (...args) => alerts.push(args) } },
       '../runtime/store': { useStore: () => store },
-      '../runtime/goalVerify': {
-        canEditVerify: () => false,
-      },
       '../i18n': { useT: () => new Proxy({}, { get: (_, key) => String(key) }) },
       '../runtime/limitTray': { describeLimitTray: () => ({}) },
       '../runtime/threadActivity': { needsGoalTray: () => false },
@@ -8182,7 +8166,6 @@ for (const accepted of [true, false]) {
       },
       '../runtime/store': { useStore: () => store },
       '../i18n': { useT: () => ({ queue: 'Queue', steer: 'Steer' }) },
-      '../runtime/goalVerify': { canEditVerify: () => false },
       './ComposerSuggest': { useComposerSuggest: () => ({ visible: false }) },
     })
     const render = () =>
@@ -9280,7 +9263,7 @@ for (const os of ['ios', 'android']) {
       '../runtime/useLoadState': {
         useLoadState: (input) => ({
           state: load('../../../packages/shared/src/loadState.ts', 'ios', {}).loadState(input),
-          skeleton: false,
+          slow: false,
           refreshing: false,
         }),
       },
@@ -9345,7 +9328,7 @@ test('the Issues tab says why it is empty: an older host, every host offline, or
       '../runtime/useLoadState': {
         useLoadState: (input) => ({
           state: load('../../../packages/shared/src/loadState.ts', 'ios', {}).loadState(input),
-          skeleton: false,
+          slow: false,
           refreshing: false,
         }),
       },
@@ -12660,14 +12643,14 @@ test('Work → Threads uses native toolbar buttons, with New thread alone in the
   const pushed = []
   const render = () => hooks.render(() => WorkThreads())
   const tree = render()
-  // Until the host's threads are read the empty list holds thread-sized placeholder rows (shown after the loading
+  // Until the host's threads are read the empty list says it is loading (after the loading
   // rule's delay), and "No threads yet" only afterwards.
   const footer = (rendered) => nodes(find(rendered, screen.PageLegendList).props.ListFooterComponent)
-  const skeleton = (node) => node.type === 'ListSkeleton' || node.type?.name === 'ListSkeleton'
-  assert.equal(footer(tree).find(skeleton).props.rowHeight, 60)
+  const loadingLine = (node) => node.type === 'LoadingLine' || node.type?.name === 'LoadingLine'
+  assert.ok(footer(tree).some(loadingLine))
   assert.ok(!JSON.stringify(footer(tree)).includes('No threads yet'))
   threadReads = { a: 'read' }
-  assert.ok(!footer(render()).some(skeleton))
+  assert.ok(!footer(render()).some(loadingLine))
   assert.ok(JSON.stringify(footer(render())).includes('No threads yet'))
   const header = nodes(tree).find((node) => node.type === screen.Header)
   assert.equal(header.props.scrollEdge, true)
@@ -15849,7 +15832,6 @@ test('the phone goal sheet sets this goal’s own turn limit, and offers none on
     '@ramu/shared/types': await import('../../../packages/shared/src/types/goal.ts'),
     '@ramu/shared/chat/goalHold': await import('../../../packages/shared/src/chat/goalHold.ts'),
     './SettingRows': { ChoiceRow: 'ChoiceRow' },
-    './GoalVerifySheet': { GoalVerifySheet: 'GoalVerifySheet' },
     './ui': { Button: 'Button', T: 'T' },
   })
   const sent = []
@@ -15869,6 +15851,10 @@ test('the phone goal sheet sets this goal’s own turn limit, and offers none on
   // A goal following Settings shows that choice; no limit at all reads as none.
   assert.equal(find(render({ goal: { ...goal, maxTurns: undefined } }), 'ChoiceRow').props.value, 'default')
   assert.equal(find(render({ goal: { ...goal, maxTurns: null } }), 'ChoiceRow').props.value, 'none')
+  // Its turns read against its limit; a completed goal only says how many ran.
+  const says = (props) => nodes(render(props)).map((node) => String(node?.props?.children))
+  assert.ok(says().includes('3 of 7 turns used · 4 left'))
+  assert.ok(says({ goal: { ...goal, status: 'completed' } }).includes('3 turns used'))
   // A view-only device cannot change it, so the control is not offered.
   assert.equal(find(render({ onLimit: undefined }), 'ChoiceRow'), undefined)
   // A goal stopped at its turn limit offers Resume, like a paused one; a running goal offers Pause; a done one neither.

@@ -20,8 +20,6 @@ export function needsYouBlockerText(blocker: NeedsYouBlocker, language: 'en' | '
         : count === 1
           ? '1 question to answer'
           : `${count} questions to answer`
-    case 'verification-failed':
-      return (id ? 'Pemeriksaan tujuan gagal' : 'Goal check failed') + reason
     case 'goal-blocked':
       return (id ? 'Tujuan terhambat' : 'Goal blocked') + reason
     case 'turn-limit':

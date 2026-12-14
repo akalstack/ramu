@@ -1,4 +1,4 @@
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { Fragment, useContext, useEffect, useId, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, X } from '@/icons'
@@ -221,7 +221,7 @@ export function ChannelsSection({ draft }: { draft?: DraftProps } = {}) {
         </p>
       )}
       {!summary ? (
-        !channels.error && <ContentSkeleton rows={3} label={t('Loading chat apps…')} />
+        !channels.error && <LoadingLine label={t('Loading chat apps…')} />
       ) : (
         <>
           {summary.channels.length > 0 && (

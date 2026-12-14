@@ -2340,15 +2340,10 @@ export interface RamuMethods extends ArtifactMethods {
   'agent.goal'(sessionId: string): ChatGoal | null
   'agent.goal.control'(sessionId: string, action: 'pause' | 'resume' | 'clear'): ChatGoal | null
   /**
-   * Sets, changes or removes (null or blank) the command Ramu runs when the agent claims the goal is done. Only the user
-   * can call this; the agent's goal tools cannot. Rejects with no goal, or a completed one. The command runs in the
-   * thread's folder with a ten-minute limit.
+   * Released apps still call these two, from when Ramu ran goal checks itself. The host accepts them and returns the
+   * goal unchanged.
    */
   'agent.goal.verify'(sessionId: string, command: string | null): ChatGoal
-  /**
-   * Turns this goal's quick check on or off: the default branch's ramu.json `stack.quickCheck`, run after each turn that
-   * changed files. On is the default when the project names one.
-   */
   'agent.goal.quick'(sessionId: string, on: boolean): ChatGoal
   /** This goal's own limit on automatic turns: a number, null for none, or `default` to follow Settings. */
   'agent.goal.limit'(sessionId: string, limit: number | null | 'default'): ChatGoal

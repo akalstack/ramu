@@ -11,7 +11,7 @@ import {
 } from '@ramu/shared/plugins'
 import type { ConnectorListing, InstalledConnector } from '@ramu/shared/builtInConnectors'
 import type { DirectorySkill, ManagedSkill, Project } from '@ramu/shared/types'
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { Button } from '@/components/desktop-button'
 import { Badge } from '@/components/ui/badge'
 import { ChipMenu } from '@/components/chip-menu'
@@ -329,7 +329,7 @@ export function BrowseSection({
       )}
       <SectionTitle title={query ? t('Results') : t('Catalogue')} count={shown.length} />
       {listings === null ? (
-        <ContentSkeleton rows={4} label={t('Loading the catalogue…')} />
+        <LoadingLine label={t('Loading the catalogue…')} />
       ) : shown.length === 0 ? (
         <Quiet>{query ? t('Nothing matches.') : t('Nothing in this category yet.')}</Quiet>
       ) : (

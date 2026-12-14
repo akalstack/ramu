@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ReviewGuide, ReviewGuideStop } from '@ramu/shared/reviewGuide'
 import { Button } from '@/components/desktop-button'
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { BookOpen } from '@/icons'
 import { t } from '../i18n'
 import { ipcQueryKeyOn } from '../dataQueries'
@@ -51,7 +51,7 @@ export function ReviewGuidePanel({
       setWriting(false)
     }
   }
-  if (load.state === 'first-load') return load.skeleton ? <ContentSkeleton rows={4} /> : null
+  if (load.state === 'first-load') return load.slow ? <LoadingLine /> : null
   if (load.state === 'error') return <p className="m-0 text-caption text-bad">{errorText(kept.error)}</p>
   const outdated = !!guide && !!head && guide.head !== head
   const action = (

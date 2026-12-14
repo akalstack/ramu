@@ -1,4 +1,4 @@
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { RowButton } from '@/components/row-button'
 import { t, useLanguage } from '../i18n'
 import { Checkbox } from '@/components/desktop-checkbox'
@@ -648,7 +648,7 @@ function HostFolderDialog() {
               </Button>
             </form>
           )}
-          {!places && !error && <ContentSkeleton rows={4} label={t('Loading folders…')} className="p-0" />}
+          {!places && !error && <LoadingLine label={t('Loading folders…')} className="p-0" />}
           {lookingFor ? (
             <>
               {shownMatches.map((folder) => (

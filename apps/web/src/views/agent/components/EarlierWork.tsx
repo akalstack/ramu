@@ -3,14 +3,13 @@ import { ChevronRight } from '@/icons'
 import { earlierWorkRow, type EarlierWork as Marker } from '@ramu/shared/chat/earlierWork'
 import type { AgentEvent } from '@ramu/shared/types'
 import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Skeleton } from '@/components/ui/skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { FoldPanel } from '../../../chat/FoldPanel'
 import { ActivityText } from '../../../chat/ActivityText'
 import { MarkdownText } from '../../../chat/MarkdownText'
 import { Button } from '@/components/desktop-button'
 import { useHost } from '../../../workspace/HostProvider'
 import { t, useLanguage } from '../../../i18n'
-import { useSkeletonDelay } from '../../../lib/useLoadState'
 import { matchedApprovalsOf, toBlocks } from '../lib/blocks'
 import { toolResultsOf } from '../lib/derive'
 import { useRememberedOpen } from '../lib/openRows'
@@ -36,8 +35,8 @@ type Work = AgentEvent[] | 'loading' | 'failed' | null
 
 /**
  * Work from earlier in a long thread, drawn as the folded group of its calls (or the thought) it stands for. The only
- * difference is that its steps are read from the host when it is opened: a read that takes a while shows a skeleton of
- * its rows, and one that fails says so with a way to try again.
+ * difference is that its steps are read from the host when it is opened: a read that takes a while says it is loading,
+ * and one that fails says so with a way to try again.
  */
 export function EarlierWork({
   event,
@@ -51,7 +50,7 @@ export function EarlierWork({
   cwd: string
 }) {
   useLanguage()
-  const { from, to, steps } = event
+  const { from, to } = event
   const { invoke } = useHost()
   const [open, setOpen] = useRememberedOpen(`work:${from}`)
   const [work, setWork] = useState<Work>(null)
@@ -72,7 +71,6 @@ export function EarlierWork({
   useEffect(() => {
     if (open && work === null) void read()
   })
-  const skeleton = useSkeletonDelay(open && work === 'loading')
   const row = earlierWorkRow(event, t, cwd)
   const loaded = Array.isArray(work) ? work : null
   const body = loaded ? (
@@ -101,7 +99,7 @@ export function EarlierWork({
       </Button>
     </div>
   ) : (
-    <WorkSkeleton shown={skeleton} rows={row.thought ? 2 : Math.min(Math.max(steps, 1), 4)} />
+    <LoadingLine className="justify-start px-0 py-1" />
   )
   if (row.thought)
     return (
@@ -153,19 +151,4 @@ function thoughtsOf(work: AgentEvent[]): string {
   return work
     .flatMap((event) => (event.kind === 'thinking' && event.text.trim() ? [event.text.trim()] : []))
     .join('\n\n')
-}
-
-/** Rows the shape of the steps being read, shown only once the read has taken `SKELETON_DELAY_MS`. */
-function WorkSkeleton({ shown, rows }: { shown: boolean; rows: number }) {
-  if (!shown) return <span role="status" className="sr-only" aria-label={t('Loading…')} />
-  return (
-    <div role="status" aria-label={t('Loading…')} className="flex flex-col py-0.5">
-      {Array.from({ length: rows }, (_, index) => (
-        <div key={index} aria-hidden="true" className="flex h-[26px] items-center gap-2">
-          <Skeleton className="size-3.5 flex-none rounded-(--radius-s) bg-fill" />
-          <Skeleton className="h-3 rounded-(--radius-s) bg-fill" style={{ width: `${[46, 34, 58, 40][index % 4]}%` }} />
-        </div>
-      ))}
-    </div>
-  )
 }

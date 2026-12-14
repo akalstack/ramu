@@ -1,4 +1,4 @@
-import { ListSkeleton } from './Skeleton'
+import { LoadingLine } from './LoadingLine'
 import { ActionError } from './Screen'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Image, View } from 'react-native'
@@ -133,7 +133,7 @@ export function AccountSettings({ onConnected }: { onConnected?: () => void } = 
     selectedTheme: theme.themes.some((entry) => entry.id === theme.theme.id) ? theme.theme.id : null,
     layout: Object.fromEntries(Object.entries(store.drafts ?? {}).filter(([key]) => key.startsWith('pref-device:'))),
   })
-  if (user === undefined) return <ListSkeleton rows={2} />
+  if (user === undefined) return <LoadingLine />
   return (
     <View>
       <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.m }}>

@@ -109,17 +109,8 @@ it('shows approval, bounded request context and helper origin in the existing th
   expect(state.queries[0]!.queryKey).toContain('host-a')
   expect(state.queries[0]!.enabled).toBe(true)
 })
-it('distinguishes a pending verification from a failed latest check', () => {
-  const goalState = { status: 'active' as const, objective: 'Fix build', verifying: true, verificationFailed: true }
-  const pending = render({ ...task, goalState })
-  expect(pending).toContain('Verifying goal')
-  expect(pending).not.toContain('Verification failed')
-  const failed = render({ ...task, goalState: { ...goalState, verifying: false } })
-  expect(failed).toContain('Verification failed')
-  expect(failed).not.toContain('Verifying goal')
-})
 it('opens the goal-owning session from the card, and stays plain text for hosts that omit it', () => {
-  const goalState = { status: 'active' as const, objective: 'Fix build', sessionId: 'main', verifying: true }
+  const goalState = { status: 'active' as const, objective: 'Fix build', sessionId: 'main' }
   render({ ...task, inputSummary: undefined, goalState })
   const button = state.buttons.find((button) => (button as { title?: string }).title === 'Fix build')!
   button.onClick!({ stopPropagation() {} } as React.MouseEvent<HTMLButtonElement>)

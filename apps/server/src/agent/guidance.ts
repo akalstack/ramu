@@ -1,3 +1,4 @@
+import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import { ARTIFACTS_SUMMARY } from './toolGuides'
 import { BACKGROUND_TERMINAL_GUIDE } from './backgroundTerminalTools'
 import { BACKGROUND_WAIT_GUIDE } from './backgroundWaitTools'
@@ -5,6 +6,7 @@ import { USER_TERMINAL_GUIDE } from './userTerminalTools'
 import { QUESTION_INPUT_GUIDANCE, QUESTION_PREAMBLE } from '@ramu/shared/chat/questions'
 import { ADVISOR_PREAMBLE } from './advisor'
 import {
+  CHECKS_PREAMBLE,
   FILE_LINK_PREAMBLE,
   FULL_TEXT_PREAMBLE,
   PULL_REQUEST_WAIT_PREAMBLE,
@@ -136,6 +138,7 @@ export function sessionGuidance(sections: GuidanceSections): string {
     TOOL_PRESENTATION_PREAMBLE,
     FULL_TEXT_PREAMBLE,
     FILE_LINK_PREAMBLE,
+    CHECKS_PREAMBLE,
     questions,
     sections.backgroundWait && BACKGROUND_WAIT_GUIDE,
     sections.advisor && ADVISOR_PREAMBLE,
@@ -178,6 +181,16 @@ export const standingGuidance = (sections: GuidanceSections): string =>
     ...(sections.memory ? { memory: { ...sections.memory, index: '' } } : {}),
   })
 
+/** Claude's own sub-agents never see the thread's instructions, so the check rule reaches them as they start. */
+export function subagentCheckHooks(): NonNullable<Options['hooks']> {
+  const additionalContext = `Test only what you changed; the agent that started you runs the whole project's checks once.`
+  return {
+    SubagentStart: [
+      { hooks: [async () => ({ hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext } })] },
+    ],
+  }
+}
+
 /**
  * A helper's prompt opens with this text, byte for byte the same for every helper on every host, so the provider's
  * prompt cache serves it from the second helper on. Anything that varies goes after it (see `helperGuidance`).
@@ -185,6 +198,7 @@ export const standingGuidance = (sections: GuidanceSections): string =>
 export const HELPER_PROMPT = `You are a helper agent in Ramu. Another agent's thread started you on this model to handle one request: a review, a question, a second opinion or a focused piece of work. Your first message is that request, written by that agent.
 - Work in the folder you were started in. Unless the request says you may change files, only read: do not edit files, commit, push or start long-running servers.
 - Do the work yourself: do not start threads, helpers or sub-agents.
+- Test only what you changed; the thread that asked runs the whole project's checks once.
 - Ramu's tools are available through its MCP server; use them only when the request needs them. Ask the person only for a decision the request cannot go on without.
 - Do the work without waiting for replies, then end with one final message that answers the request directly and concisely, with file paths and line numbers where they help. That message is sent back to the thread that asked, as your answer.`
 

@@ -1,4 +1,4 @@
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { toolPageOf } from '../connectors/openToolSettings'
 import { SETTINGS_MENU, SETTINGS_MENU_GROUPS, type SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { cn } from 'cn'
@@ -472,7 +472,7 @@ export function SettingsPage({
                   {!scope || scope.editable ? (
                     <div key={scope?.loadKey}>{children}</div>
                   ) : scope.loading ? (
-                    <ContentSkeleton variant="editor" rows={6} label={t('Loading settings…')} className="p-0" />
+                    <LoadingLine label={t('Loading settings…')} className="p-0" />
                   ) : (
                     <p className="text-muted-foreground">
                       {t('Settings are unavailable for the selected environment.')}

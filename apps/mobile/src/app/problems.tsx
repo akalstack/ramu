@@ -8,7 +8,7 @@ import { useStoreFields } from '../runtime/store'
 import { copyText, failed } from '../runtime/feedback'
 import { useLoadState } from '../runtime/useLoadState'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from '../components/Screen'
-import { ListSkeleton } from '../components/Skeleton'
+import { LoadingLine } from '../components/LoadingLine'
 import { StatusGlyph } from '../components/StatusGlyph'
 import { Button, InsetGroup, T, TextField } from '../components/ui'
 import { GroupRow } from '../components/ListRow'
@@ -53,7 +53,7 @@ function ProblemLog({ host: chosen, subtitle, sheet }: ReturnType<typeof useHost
       .finally(() => setLoading(false))
   }, [host, invoke])
   useEffect(read, [read])
-  const { state, skeleton, refreshing } = useLoadState({ hasData: problems !== null, loading, offline: !host, error })
+  const { state, slow, refreshing } = useLoadState({ hasData: problems !== null, loading, offline: !host, error })
 
   const setStatus = (entry: ProblemSummary) => {
     if (!host) return
@@ -90,8 +90,8 @@ function ProblemLog({ host: chosen, subtitle, sheet }: ReturnType<typeof useHost
           />
         </View>
         {state === 'first-load' ? (
-          skeleton ? (
-            <ListSkeleton rows={4} label={say('Loading problems…')} />
+          slow ? (
+            <LoadingLine label={say('Loading problems…')} />
           ) : null
         ) : state === 'offline' ? (
           <T tone="text2" style={{ paddingHorizontal: space.l }}>

@@ -640,7 +640,7 @@ export function ChatActionsSheet({
       })),
     ),
   ]
-  const status = threadStatus(chat, false, chat.goal && { ...chat.goal, verifying: !!chat.goal.claim })
+  const status = threadStatus(chat, false, chat.goal)
   const about = [
     status && status.full !== status.short ? say(status.full, status.values) : null,
     status?.next ? say(status.next) : null,

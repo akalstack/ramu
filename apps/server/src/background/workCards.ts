@@ -1,5 +1,4 @@
 import { mergeInputSummaries } from '@ramu/shared/chat/inputSummary'
-import { quickCheckState } from '@ramu/shared/chat/goalHistory'
 import type { Identity } from '@ramu/shared/identities'
 import type { AgentEvent, AgentSettings, Task, TaskPullRequest, ThreadHold, UsageReading } from '@ramu/shared/types'
 import { usageAppliesTo } from '@ramu/shared/providers/usageScope'
@@ -119,8 +118,8 @@ export class WorkCards {
         ? {
             objective: goal.objective,
             status: goal.status,
-            checked: goal.check ? goal.check.ok : null,
-            quick: quickCheckState(goal),
+            // Cards in released apps read it; Ramu runs no check of its own.
+            checked: null,
             turns: goal.turns,
             limit: goalTurnLimit(goal, this.host.agents.goalPreferences()),
           }

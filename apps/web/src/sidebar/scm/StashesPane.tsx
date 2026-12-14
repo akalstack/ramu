@@ -1,4 +1,4 @@
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { TabsContent } from '@/components/ui/tabs'
 import { Button } from '@/components/desktop-button'
@@ -75,7 +75,7 @@ export function StashesPane({
             </span>
           </StashRow>
         ))}
-        {loading && <ContentSkeleton />}
+        {loading && <LoadingLine />}
         {!loading && !stashes.length && (
           <p className="muted text-muted-foreground small text-caption git-empty m-[2px_0] p-1.5 text-caption leading-[1.5]">
             {t('No saved stashes.')}

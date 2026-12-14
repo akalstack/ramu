@@ -1530,9 +1530,7 @@ export const AgentView = memo(function AgentView({
               waitingOnThreads={goalWaitsOnThreads}
               readOnly={viewOnly}
               onControl={(action) => void act(() => invoke('agent.goal.control', view.sessionId, action))}
-              onVerify={(command) => void act(() => invoke('agent.goal.verify', view.sessionId, command))}
               onLimit={(limit) => void act(() => invoke('agent.goal.limit', view.sessionId, limit))}
-              onQuickCheck={(on) => void act(() => invoke('agent.goal.quick', view.sessionId, on))}
             />
           )}
           <div className="agent-split [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:flex-none [&_>_.agent-panel]:w-[min(440px,_45%)] [&_>_.agent-panel]:h-auto [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[animation:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] relative flex flex-1 min-h-0 min-w-0 [container:agent-split_/_inline-size]">

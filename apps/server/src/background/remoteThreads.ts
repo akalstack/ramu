@@ -20,10 +20,8 @@ export interface RemoteRequest {
     project?: string
     checkout?: 'default' | 'current' | 'worktree'
     branch?: string
-    /** The finish line the thread keeps working toward there, and how that host checks it. */
+    /** The finish line the thread keeps working toward there. */
     goal?: string
-    checkWith?: 'test' | 'build'
-    quickCheck?: boolean
   }
   depth: number
   access: AgentSettings['access']

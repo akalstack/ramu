@@ -1,4 +1,4 @@
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { TabsContent } from '@/components/ui/tabs'
 import type { GitCommit, GitStatus, RepositoryBinding } from '@ramu/shared/types'
@@ -27,7 +27,7 @@ export function CommitsPane({
     <TabsContent value="commits" className="git-pane">
       <OverlayScrollArea className="git-history">
         {loading ? (
-          <ContentSkeleton />
+          <LoadingLine />
         ) : commits.length ? (
           <div className="git-graph [&_.commit-file-tree]:m-[2px_0_4px] [&_.commit-file-tree]:pl-5 [&_.commit-file-tree::before]:[content:none] flex flex-col">
             {commits.map((commit) => (

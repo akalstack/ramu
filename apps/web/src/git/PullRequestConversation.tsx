@@ -8,7 +8,7 @@ import { REACTION_EMOJI } from '@ramu/shared/pullRequestWriteText'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/desktop-button'
 import { Pill } from '@/components/tone'
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { Menu } from '../Menu'
 import { t } from '../i18n'
 import { ipcQueryKeyOn } from '../dataQueries'
@@ -95,7 +95,7 @@ export function PullRequestConversation({
   return (
     <section className="flex flex-col gap-2">
       <h3 className="m-0 flex h-6 items-center text-caption font-semibold text-(--text-3)">{t('Comments')}</h3>
-      {comments.isPending && <ContentSkeleton />}
+      {comments.isPending && <LoadingLine />}
       {comments.isError && <p className="m-0 text-caption text-bad">{errorText(comments.error)}</p>}
       {comments.data?.map((comment) => (
         <article key={comment.id} className="flex flex-col gap-1 rounded-(--radius-m) bg-fill p-3">

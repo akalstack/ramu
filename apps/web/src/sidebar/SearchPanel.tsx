@@ -1,6 +1,6 @@
 import { SearchMatchPreview } from './SearchMatchPreview'
 import { Input } from '@/components/desktop-input'
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { useQuery } from '@tanstack/react-query'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { FileIcon } from '../editor/FileIcon'
@@ -607,7 +607,7 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
           {replaceError}
         </p>
       )}
-      {busy && !result.matches.length && <ContentSkeleton rows={3} label={t('Searching…')} />}
+      {busy && !result.matches.length && <LoadingLine label={t('Searching…')} />}
       <VirtualList
         items={rows}
         rowHeight={rowHeight}

@@ -1,4 +1,4 @@
-import { ListSkeleton } from './Skeleton'
+import { LoadingLine } from './LoadingLine'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ProviderIcon } from './Logos'
 import { Pressable, View } from 'react-native'
@@ -348,7 +348,7 @@ export function PlanLimits({
           </View>
         ))
       ) : firstRead ? (
-        <ListSkeleton rows={3} rowHeight={64} label={say('Reading usage…')} />
+        <LoadingLine label={say('Reading usage…')} />
       ) : (
         <T tone="text2" style={{ padding: space.l }}>
           {say('No usage reported yet. It appears once a provider runs.')}

@@ -76,18 +76,7 @@ it('a row never draws a check beside its unread dot', () => {
   // Finished and not viewed: the unread dot says it, so no glyph.
   expect(showsStatusMark({ kind: 'finished' })).toBe(false)
   expect(showsStatusMark(null)).toBe(false)
-  for (const kind of [
-    'working',
-    'goal',
-    'verifying',
-    'approval',
-    'input',
-    'limit',
-    'failed',
-    'stopped',
-    'waiting',
-    'checks',
-  ])
+  for (const kind of ['working', 'goal', 'approval', 'input', 'limit', 'failed', 'stopped', 'waiting', 'checks'])
     expect(showsStatusMark({ kind })).toBe(true)
   // Marked done: the check shows only with nothing unread and no live status.
   expect(showsDoneCheck(null, true, false)).toBe(true)
@@ -98,7 +87,7 @@ it('a row never draws a check beside its unread dot', () => {
 })
 
 it('rows tell work under way from work that ended', () => {
-  for (const kind of ['working', 'goal', 'verifying', 'checks']) expect(rowEmphasis({ kind })).toBe('ongoing')
+  for (const kind of ['working', 'goal', 'checks']) expect(rowEmphasis({ kind })).toBe('ongoing')
   // Waiting its turn is not done: the softer running colour, never the grey of a finished row.
   expect(rowEmphasis({ kind: 'waiting' })).toBe('held')
   for (const kind of ['approval', 'input', 'blocked', 'turn-limit', 'limit'])

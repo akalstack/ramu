@@ -1,4 +1,4 @@
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { useAccountLabel } from './accountNames'
 import { useContext, useEffect, useId, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -685,7 +685,7 @@ export function McpSettings() {
           {t(notice)}
         </p>
       )}
-      {!data && !query.error && <ContentSkeleton rows={3} />}
+      {!data && !query.error && <LoadingLine />}
       <ListToolbar view={view} label={t('Search MCP servers')} />
       <ListCount view={view} />
       {data && view.empty !== 'ok' && (

@@ -46,7 +46,7 @@ const takesUpdates = (message: { text: string }) => !message.text.trimStart().st
 /** What MessageDispatcher needs from the rest of the service. */
 export interface MessageDispatcherHost
   extends
-    Pick<GoalManager, 'controlGoal' | 'getGoal' | 'offersGoals' | 'setGoal' | 'setVerify'>,
+    Pick<GoalManager, 'controlGoal' | 'getGoal' | 'offersGoals' | 'setGoal'>,
     Pick<ProviderWaits, 'providerWait' | 'scheduleProvider'>,
     Pick<SessionRecorder, 'activeTools' | 'record'>,
     Pick<SessionRegistry, 'live' | 'runners' | 'transitioning'>,
@@ -465,8 +465,8 @@ export class MessageDispatcher {
     /** The sending device's id for the message, which its queue entry and transcript entry carry. */
     messageId: string = randomUUID(),
   ): Promise<Delivery> {
-    // Only the person sets a goal: its `verify:` command runs as a shell command without approval, so a message from a
-    // paired host, a terminal, a helper or another agent is never read as one.
+    // Only the person sets a goal: it starts turns by itself, so a message from a paired host, a terminal, a helper or
+    // another agent is never read as one.
     if (fromUser && !from && this.goalCommand(id, text, attachments, reviewId, messageId)) return 'started'
     if (fromUser && !from && !attachments.length && this.host.threadCommand?.(id, text)) return 'started'
     if (!text.trim() && !attachments.length) throw new Error('Enter a message or attach a file first.')
@@ -855,14 +855,11 @@ export class MessageDispatcher {
       this.host.getGoal(id)
       return true
     }
-    // `/goal verify: <command>` sets the command Ramu runs when the agent claims completion; `/goal verify: off` removes it.
-    const verifyOnly = /^verify:\s*([\s\S]+)$/i.exec(arg)
-    if (verifyOnly) this.host.setVerify(id, /^off$/i.test(verifyOnly[1]!.trim()) ? null : verifyOnly[1]!)
-    else if (arg === 'pause' || arg === 'resume' || arg === 'clear') this.host.controlGoal(id, arg)
+    // Earlier releases took `/goal verify: <command>` on its own; it is accepted and ignored, never a new objective.
+    if (/^verify:/i.test(arg)) return true
+    if (arg === 'pause' || arg === 'resume' || arg === 'clear') this.host.controlGoal(id, arg)
     else {
-      // A last line of `verify: <command>` in a new goal sets its command.
-      const line = /\n[ \t]*verify:[ \t]*(\S.*)$/i.exec(arg)
-      this.host.setGoal(id, line ? arg.slice(0, line.index).trim() : arg, true, line?.[1])
+      this.host.setGoal(id, arg, true)
       this.updateQueue(
         id,
         [

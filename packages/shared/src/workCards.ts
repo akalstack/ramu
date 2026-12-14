@@ -5,7 +5,6 @@ import type { AgentStep } from './chat/agentActivity'
 import { toolKind } from './chat/agentTools'
 import type { Ordinal } from './i18n'
 import { holdStatus, roomAction, type RoomAction } from './chat/threadStatus'
-import type { QuickOutcome } from './chat/goalHistory'
 import type {
   AgentEvent,
   AgentSettings,
@@ -87,16 +86,12 @@ export interface WorkCard {
   waiting: ThreadInputSummary | null
   /** Project, model and access can still change: the thread has not changed files and is not archived. */
   changeable: boolean
-  /**
-   * The finish line the thread works toward on its own: how it stands, and the project's check of it once that ran
-   * (null before then or without one).
-   */
+  /** The finish line the thread works toward on its own and how it stands. */
   goal: {
     objective: string
     status: ChatGoal['status']
+    /** Always null: Ramu runs no check of its own. Released apps require the field. */
     checked: boolean | null
-    /** The latest quick check after a turn, shown as one quiet line; null before the first or when it is off. */
-    quick?: { outcome: QuickOutcome; at: number } | null
     /** Automatic turns taken so far, and the most it may take (null is no limit); absent from older hosts. */
     turns?: number
     limit?: number | null
@@ -822,7 +817,7 @@ export interface WorkSplitPart {
    */
   match: { taskId: string; job: string; files: string[] } | null
   error: string | null
-  /** The finish line its thread keeps working toward until it is reached and checked; null without one. */
+  /** The finish line its thread keeps working toward until it is reached; null without one. */
   goal: string | null
   /** Its own access, model handle and effort where they differ from the starting thread's; null where it uses that thread's. */
   access: AgentSettings['access'] | null

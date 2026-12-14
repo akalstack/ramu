@@ -2,25 +2,19 @@ import { describe, expect, it, vi } from 'vitest'
 import { registerAgentHandlers } from '../src/ipc/handlers/agent'
 import type { HandlerContext } from '../src/ipc/types'
 
-const setup = () => {
-  const agents = { setVerify: vi.fn((id: string, command: string | null) => ({ id, verify: command ?? undefined })) }
-  const handlers = registerAgentHandlers({ agents } as unknown as HandlerContext)
-  return { agents, handler: handlers['agent.goal.verify']! }
-}
+const session = '11111111-1111-4111-8111-111111111111'
 
-describe('agent.goal.verify', () => {
-  it('passes a command or null to the goal, and validates its arguments', async () => {
-    const { agents, handler } = setup()
-    const session = '11111111-1111-4111-8111-111111111111'
-    const parse = (args: unknown[]) => handler.args.parse(args) as [string, string | null]
-    await handler.run(...parse([session, 'pnpm test']))
-    await handler.run(...parse([session, null]))
-    expect(agents.setVerify.mock.calls).toEqual([
-      [session, 'pnpm test'],
-      [session, null],
-    ])
-    expect(() => parse([session, 'x'.repeat(2001)])).toThrow()
-    expect(() => parse([session, 42])).toThrow()
-    expect(() => parse([session])).toThrow()
+describe('the goal check calls released apps still make', () => {
+  it.each([
+    ['agent.goal.verify', 'pnpm test'],
+    ['agent.goal.verify', null],
+    ['agent.goal.quick', false],
+  ] as const)('accepts %s with %j and returns the goal unchanged', async (method, value) => {
+    const goal = { id: 'g' }
+    const agents = { getGoal: vi.fn(() => goal) }
+    const handler = registerAgentHandlers({ agents } as unknown as HandlerContext)[method]!
+    const run = handler.run as (...args: unknown[]) => unknown
+    expect(await run(...(handler.args.parse([session, value]) as unknown[]))).toBe(goal)
+    expect(agents.getGoal).toHaveBeenCalledWith(session)
   })
 })

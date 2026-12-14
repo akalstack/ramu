@@ -13,13 +13,11 @@ import { Message, MessageContent } from '@/components/ui/message'
 import { Spinner } from '@/components/ui/spinner'
 import { UserBubble } from '../chat/UserBubble'
 import { QuestionRow } from '../chat/QuestionRow'
-import { GoalFacts } from '../chat/GoalFacts'
 import { ChatActivityButton } from '../chat/ChatActivity'
 import { ComposerTraySection } from '../composer/ComposerTraySection'
 import { SettingsFieldContext } from '../settings/settingsField'
 import { CircleCheck, Target, Globe, X } from '@/icons'
 import { LimitTrayRow } from '../models/ProviderWait'
-import type { ChatGoal } from '@ramu/shared/types'
 
 const ThemeRuntimePreview = lazy(() => import('./ThemeRuntimePreview'))
 
@@ -68,17 +66,6 @@ const STATUS = [
   { label: 'Needs a look', color: 'var(--need)', wash: 'var(--need-wash)' },
   { label: 'Failed', color: 'var(--bad)', wash: 'var(--bad-wash)' },
 ]
-
-const SAMPLE_GOAL: ChatGoal = {
-  id: 'theme-preview',
-  objective: 'Fix the failing test',
-  status: 'completed',
-  turns: 1,
-  reason: '',
-  updatedAt: 0,
-  check: { command: 'pnpm test', ok: true, output: '', at: 0 },
-  evidence: { changedFiles: ['app.ts'] },
-}
 
 /** Production selection/disclosure controls, with local state only. */
 function ControlPreview() {
@@ -199,7 +186,7 @@ export function ThemePreview({
               ))}
             </div>
             <ComposerTraySection title={t('Goal completed')} icon={<Target />} defaultOpen>
-              <GoalFacts goal={SAMPLE_GOAL} />
+              <p className="m-0 text-muted-foreground">{t('Fix the failing test')}</p>
             </ComposerTraySection>
             <QuestionRow
               request={{

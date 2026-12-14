@@ -1182,7 +1182,7 @@ function ChatView({
   const branch = live?.branch ?? chat.branch
   // The thread's state in the one status language, first in the header's line, read from the same live rule as its
   // row: a wait on threads says how many still work and clears once they ended, or when the chat itself works.
-  const headerGoal = chat.goal && { ...chat.goal, verifying: !!chat.goal.claim }
+  const headerGoal = chat.goal
   const headerStatus = chat.pending ? null : threadStatus(chat, false, headerGoal)
   const headerWaits = headerStatus ? waitedThreadsLine(threadLifecycle(chat, headerGoal).waiting, chat.waitingOn) : null
   // A running thread already shows it works at the end of the chat, so the header marks only what needs a look.
@@ -2495,7 +2495,6 @@ function ChatView({
                         }
                         onToggleGoal={() => store.toggleGoal(chat.id)}
                         onClearGoal={() => confirmClearGoal(tr, () => store.clearGoal(chat.id))}
-                        onVerifyGoal={chat.sessionId ? (command) => store.setGoalVerify(chat.id, command) : undefined}
                         onRemoveQueued={(q) => {
                           if (onPhone(q)) return store.cancelOutbox(q)
                           forgetQueued(queueTray.current, q)

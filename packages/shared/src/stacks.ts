@@ -123,7 +123,7 @@ export const STACKS: Record<StackId, Stack> = {
   },
 }
 
-/** A command list as one line, for a card or a goal's verification command. Arguments with spaces are quoted. */
+/** A command list as one line, for a card. Arguments with spaces are quoted. */
 export function commandLine(argv: readonly string[]): string {
   return argv.map((arg) => (/^[\w@%+=:,./[\]-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`)).join(' ')
 }

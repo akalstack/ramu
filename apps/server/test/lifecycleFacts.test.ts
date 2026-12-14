@@ -31,7 +31,7 @@ const run = (id: string, command: string, isError = false): AgentEvent[] => [
   { kind: 'tool-result', toolUseId: id, isError, summary: 'Tests 3 passed' } as AgentEvent,
 ]
 
-function service(cwd: string, events: AgentEvent[], check?: { command: string; ok: boolean }, baseRef?: string) {
+function service(cwd: string, events: AgentEvent[], baseRef?: string) {
   const session = { id: 's1', taskId: 't1', state: 'idle', parentId: null } as unknown as AgentSessionInfo
   return new LifecycleFactsService({
     workspace: { listBindings: () => [{ cwd, taskBranch: 'ramu/fix', baseRef } as RepositoryBinding] },
@@ -39,7 +39,6 @@ function service(cwd: string, events: AgentEvent[], check?: { command: string; o
       list: () => [session],
       checkTrail: () => events,
       eventCount: () => events.length,
-      goalOf: () => (check ? ({ check } as never) : null),
     },
     changed: () => {},
   })
@@ -55,19 +54,12 @@ describe('LifecycleFactsService', () => {
     expect(
       await service(cwd, [...run('1', 'pnpm test'), ...run('2', 'pnpm lint', true)]).observe({ id: 't1' }, session),
     ).toEqual({})
-    // The goal's own check passing verifies it too; its failing never does.
-    expect(await service(cwd, [], { command: 'pnpm check', ok: true }).observe({ id: 't1' }, session)).toEqual({
-      verified: { checks: [] },
-    })
-    expect(
-      await service(cwd, run('1', 'pnpm test'), { command: 'pnpm check', ok: false }).observe({ id: 't1' }, session),
-    ).toEqual({})
   })
 
   it('counts work delivered only once its new commits are on the remote base branch, not its own pushed branch', async () => {
     const { cwd } = worktree()
     const session = [{ id: 's1', parentId: null } as unknown as AgentSessionInfo]
-    const facts = service(cwd, [], undefined, 'main')
+    const facts = service(cwd, [], 'main')
     expect(await facts.observe({ id: 't1' }, session)).toEqual({})
     writeFileSync(join(cwd, 'b.txt'), 'b\n')
     git(cwd, 'add', '.')

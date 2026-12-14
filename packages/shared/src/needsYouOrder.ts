@@ -81,8 +81,6 @@ export function placeOfRow(row: BriefRow): NeedsYouPlace {
     case 'approval':
     case 'connector':
       return 'approvals'
-    case 'verification-failed':
-      return 'failed'
     case 'goal-blocked':
     case 'turn-limit':
       return 'goals'

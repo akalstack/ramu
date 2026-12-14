@@ -72,7 +72,7 @@ export function showsDoneCheck(status: { kind: string } | null | undefined, done
 export type RowEmphasis = 'ongoing' | 'held' | 'needs-you' | 'failed' | 'quiet'
 
 const ASKS = new Set(['approval', 'input', 'blocked', 'turn-limit', 'limit'])
-const WORKS = new Set(['working', 'goal', 'verifying', 'checks'])
+const WORKS = new Set(['working', 'goal', 'checks'])
 
 export function rowEmphasis(
   status: { kind: string } | null | undefined,

@@ -97,9 +97,6 @@ export interface TaskGoalSummary {
   objective: string
   /** The main session that owns the goal, so a list can open it exactly. */
   sessionId?: string
-  /** A completion claim is waiting for, or running, the verification command. */
-  verifying?: boolean
-  verificationFailed?: boolean
   reason?: string
 }
 

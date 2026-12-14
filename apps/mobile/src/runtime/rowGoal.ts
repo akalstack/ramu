@@ -8,6 +8,5 @@ import type { ChatGoal, TaskGoalSummary } from '@ramu/shared/types'
  * apps; the thread's own goal only when the host sent no summary (a goal it completed).
  */
 export function rowGoal(chat: { goalState?: TaskGoalSummary | null; goal?: ChatGoal | null }): LifecycleGoal | null {
-  if (chat.goalState) return chat.goalState
-  return chat.goal ? { ...chat.goal, verifying: !!chat.goal.claim } : null
+  return chat.goalState ?? chat.goal ?? null
 }

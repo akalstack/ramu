@@ -73,7 +73,7 @@ import { stackPlaces } from '@ramu/shared/pullRequestStacks'
 import { pullRequestCopy } from '../runtime/pullRequestCopy'
 import { useIdentityView } from '../runtime/identities'
 import { translate } from '@ramu/shared/i18n'
-import { ListSkeleton } from './Skeleton'
+import { LoadingLine } from './LoadingLine'
 import { ListPane } from './ListPane'
 import { PullRequestViewsSheet, usePullRequestViews } from './PullRequestViewsSheet'
 import {
@@ -449,7 +449,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     </>
   )
   const empty = waiting ? (
-    <ListSkeleton style={{ marginVertical: space.xl }} />
+    <LoadingLine style={{ marginVertical: space.xl }} />
   ) : (
     <Nothing
       icon={GitPullRequest}

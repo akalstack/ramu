@@ -6,7 +6,7 @@ import { threadOpening } from '../runtime/threadOpening'
 import { Header, Screen } from '../components/Screen'
 import { T } from '../components/ui'
 import { useSay } from '../i18n'
-import { ListSkeleton } from '../components/Skeleton'
+import { LoadingLine } from '../components/LoadingLine'
 export default function ActivityRoute() {
   const say = useSay()
   const { computerId } = useLocalSearchParams<{ computerId?: string }>()
@@ -45,7 +45,7 @@ export default function ActivityRoute() {
     <Screen scrollable={false}>
       <Header title={say('Ongoing work')} />
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
-        <ListSkeleton />
+        <LoadingLine />
         <T tone="text2">{say('Opening your workspace…')}</T>
       </View>
     </Screen>

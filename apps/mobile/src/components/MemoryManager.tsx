@@ -1,4 +1,4 @@
-import { ListSkeleton } from './Skeleton'
+import { LoadingLine } from './LoadingLine'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
 import type { Memory, MemoryInput } from '@ramu/shared/types'
@@ -211,7 +211,7 @@ export function MemoryManager({ initialHost, initialNote }: { initialHost?: stri
           {say('{0} is offline', { 0: hostName })}
         </T>
       ) : list === null ? (
-        <ListSkeleton rows={4} />
+        <LoadingLine />
       ) : !shown.length ? (
         <Nothing
           icon={Brain}

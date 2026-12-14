@@ -476,13 +476,10 @@ it('lists a long agent history in the tray as the phone does: at work first, fiv
       .map((props) => props.title)
       .slice(-2),
   ).toEqual(['Done 1', 'Done 0'])
-  // Only the one at work can be stopped, from its row's trailing slot; finished rows keep that slot's width hidden, so
-  // every row's marks line up.
+  // Only the one at work can be stopped, from its row's trailing slot; finished rows have none.
   const stops = rows(draw()).filter((props) => find(props.actions as ReactNode, 'Stop ' + String(props.title)))
   expect(stops.map((props) => props.title)).toEqual(['Working'])
-  const spacer = nodes(rows(draw())[1]!.actions as ReactNode)[0]!
-  expect(spacer['aria-hidden']).toBe(true)
-  expect(spacer.className).toBe('invisible')
+  expect(nodes(rows(draw())[1]!.actions as ReactNode)).toEqual([])
   ;(find(stops[0]!.actions as ReactNode, 'Stop Working').onClick as () => void)()
   expect(onStop).toHaveBeenCalledWith(agents.at(-1))
 })

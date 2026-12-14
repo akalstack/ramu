@@ -48,13 +48,6 @@ const table: {
     chip: 'Running',
   },
   {
-    name: 'it works toward a goal being checked',
-    task: { status: 'running', executionState: 'running' },
-    goal: { status: 'active', verifying: true },
-    state: 'running',
-    chip: 'Verifying',
-  },
-  {
     name: 'it asks for approval',
     task: {
       status: 'needs-input',
@@ -221,8 +214,7 @@ describe('threadStatus as a view of the lifecycle', () => {
       const status = threadStatus(row.task, true, row.goal)
       if (lifecycle.state === 'waiting') expect(status?.kind).not.toBe('finished')
       if (lifecycle.outcome === 'failed') expect(status?.kind).toBe('failed')
-      if (lifecycle.state === 'running' && !lifecycle.outcome)
-        expect(['working', 'goal', 'verifying']).toContain(status?.kind)
+      if (lifecycle.state === 'running' && !lifecycle.outcome) expect(['working', 'goal']).toContain(status?.kind)
     }
   })
 

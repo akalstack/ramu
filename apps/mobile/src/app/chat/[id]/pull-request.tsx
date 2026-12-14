@@ -146,7 +146,7 @@ import { pullRequestHostChoices } from '../../../runtime/pullRequestHosts'
 import { pullRequestCopy } from '../../../runtime/pullRequestCopy'
 import { BrandIcon } from '../../../components/Logos'
 import { forgeBrand } from '@ramu/shared/brands'
-import { ListSkeleton } from '../../../components/Skeleton'
+import { LoadingLine } from '../../../components/LoadingLine'
 import { PullRequestStackCard } from '../../../components/PullRequestStack'
 
 const METHOD_LABEL: Record<MergeMethod, string> = {
@@ -1164,7 +1164,7 @@ export default function PullRequestScreen() {
             <RefreshControl refreshing={refreshing} onRefresh={() => void pullToRefresh()} tintColor={c.text2} />
           }
         >
-          {!loaded ? <ListSkeleton style={{ marginVertical: space.xl }} /> : null}
+          {!loaded ? <LoadingLine style={{ marginVertical: space.xl }} /> : null}
           {loaded && !pr ? (
             <View style={{ gap: space.m }}>
               <T tone={error ? 'bad' : 'text2'}>{error ?? say('This pull request was not found with this account.')}</T>
@@ -1953,7 +1953,7 @@ function MergeSheet({
 
   return (
     <Sheet open onClose={() => !busy && onClose(false)} title={say('Merge pull request')}>
-      {!options && !error ? <ListSkeleton style={{ marginVertical: space.l }} /> : null}
+      {!options && !error ? <LoadingLine style={{ marginVertical: space.l }} /> : null}
       {blockers.length ? (
         <View
           style={{

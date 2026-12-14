@@ -1,16 +1,19 @@
-import { useContext, useState } from 'react'
+import { useState } from 'react'
 import { Bot, ChevronRight, List } from '@/icons'
 import { RowButton } from '@/components/row-button'
 import { ComposerTraySection, TRAY_LIST_CLASS, TrayRow } from '../../../composer/ComposerTraySection'
-import { StatusGlyph } from '@/components/status-glyph'
 import { ActivityText } from '../../../chat/ActivityText'
-import { ProviderIcon } from '../../../models/ProviderIcon'
 import type { AgentTask } from '@ramu/shared/types'
-import { helperActive, helperGlyph, helperRoster, helperStatusLabel } from '@ramu/shared/chat/helperPresentation'
+import {
+  helperActive,
+  helperGlyph,
+  helperRole,
+  helperRoster,
+  helperStatusLabel,
+} from '@ramu/shared/chat/helperPresentation'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../../../i18n'
-import { ModelTag, RoleTag } from './TaskStatus'
-import { ThreadProvider } from '../lib/threadAgents'
+import { HelperAvatar, ModelTag, RoleTag } from './TaskStatus'
 
 /**
  * The thread's sub-agents, in the composer tray while any is at work, listed as the phone lists them (see
@@ -32,7 +35,6 @@ export function AgentsSection({
 }) {
   useLanguage()
   const [showEarlier, setShowEarlier] = useState(false)
-  const threadProvider = useContext(ThreadProvider)
   const roster = helperRoster(agents)
   // One row per agent, as every tray card draws them: its state, its name, what it is doing with its model under it, and
   // Stop in the row's trailing slot.
@@ -40,7 +42,7 @@ export function AgentsSection({
   const row = (task: AgentTask) => (
     <TrayRow
       key={task.agentId}
-      lead={<StatusGlyph status={helperGlyph(task, task.status, false)} size={12} label={null} />}
+      lead={<HelperAvatar task={task} status={helperGlyph(task, task.status, false)} />}
       title={task.name}
       detail={
         <span className="flex min-w-0 items-center gap-2">
@@ -48,27 +50,16 @@ export function AgentsSection({
           <ModelTag task={task} />
         </span>
       }
-      aside={
-        <>
-          <HelperLogo provider={task.provider ?? threadProvider} />
-          <RoleTag task={task} />
-        </>
-      }
+      // Every row here is an agent already, so only another kind (or a named type, such as Explore) is worth a tag.
+      aside={helperRole(task).role === 'subagent' && !helperRole(task).detail ? undefined : <RoleTag task={task} />}
       onClick={() => onOpen(task.agentId)}
       actions={
         stoppable &&
-        (helperActive(task) ? (
+        helperActive(task) && (
           <Button variant="ghost" size="sm" aria-label={t('Stop {0}', { 0: task.name })} onClick={() => onStop(task)}>
             {t('Stop')}
           </Button>
-        ) : (
-          // A finished row keeps Stop's width, so every row's provider and role marks line up in one column.
-          <span aria-hidden className="invisible">
-            <Button variant="ghost" size="sm" tabIndex={-1}>
-              {t('Stop')}
-            </Button>
-          </span>
-        ))
+        )
       }
     />
   )
@@ -115,9 +106,4 @@ export function AgentsSection({
       </ul>
     </ComposerTraySection>
   )
-}
-
-/** A native helper runs on its thread's provider, so it shows that logo; the robot is for when neither is known. */
-function HelperLogo({ provider }: { provider: AgentTask['provider'] }) {
-  return provider ? <ProviderIcon provider={provider} size={13} /> : <Bot size={13} />
 }

@@ -4,7 +4,7 @@ import { ListDetail } from '@/components/list-detail'
 import { TRIAGE_TITLES } from '@ramu/shared/needsYouOrder'
 import { PageHeader } from '@/components/page-header'
 import { RowButton } from '@/components/row-button'
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { useLoadState } from '../lib/useLoadState'
 import { ApprovalCard, type ApprovalKeys } from '@/components/approval-card'
 import { Button } from '@/components/desktop-button'
@@ -152,7 +152,7 @@ function Waiting({ triage, pending, notices }: { triage: Triage; pending: boolea
           >
             {notices}
             {/* Nothing is drawn above the rows while hosts answer: a line there would push the row under the pointer down. */}
-            {load.state === 'first-load' && <ContentSkeleton rows={3} label={t('Loading…')} />}
+            {load.state === 'first-load' && <LoadingLine label={t('Loading…')} />}
             {triage.groups.map(({ group, items }) => (
               <section key={group} aria-label={t(TRIAGE_TITLES[group])} className="flex flex-col">
                 <h2 className="m-0 px-2 pt-3 pb-1 text-caption font-medium text-muted-foreground">

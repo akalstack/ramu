@@ -1,5 +1,5 @@
 import { useLoadState } from '../runtime/useLoadState'
-import { ListSkeleton } from './Skeleton'
+import { LoadingLine } from './LoadingLine'
 import { useCallback, useMemo, useState } from 'react'
 import { Platform, RefreshControl, View } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -53,7 +53,7 @@ export function WorkRoutines() {
   const hasReminders =
     filter === 'reminders' || hosts.some((host) => auto.of(host.id).routines.some((routine) => isReminder(routine)))
   const anyOnline = hosts.some((host) => host.status === 'online')
-  // Routines the phone holds show at once; only a first read from a host in reach, with none held, waits on a skeleton.
+  // Routines the phone holds show at once; only a first read from a host in reach, with none held, shows that it is loading.
   const load = useLoadState({
     hasData: entries.length > 0,
     loading: !hosts.every((host) => auto.of(host.id).loaded || host.status !== 'online'),
@@ -151,7 +151,7 @@ export function WorkRoutines() {
             detail={viewOnly ? '' : anyOnline ? `${t.noRoutinesHint} ${t.routinesHint}` : t.offlineNeeded}
           />
         ) : (
-          <ListSkeleton rows={4} rowHeight={56} />
+          <LoadingLine />
         )}
       </PageScrollView>
       {Platform.OS === 'ios' ? null : <TopFade visible={edge.scrolled} />}

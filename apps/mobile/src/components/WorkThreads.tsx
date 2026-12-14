@@ -1,4 +1,4 @@
-import { ListSkeleton } from './Skeleton'
+import { LoadingLine } from './LoadingLine'
 import type { LegendListRef } from '@legendapp/list/react-native'
 import { translate } from '@ramu/shared/i18n'
 import { IDENTITY_VIEW_KEY, useHostsIdentities } from '../runtime/identities'
@@ -868,7 +868,7 @@ export function WorkThreads() {
             ) : null}
             {filtering || shownProject !== null || mine.length ? null : sync === 'loading' ? (
               // A first read with no threads known yet: rows the height of a thread's, after the loading rule's delay.
-              <ListSkeleton rows={6} rowHeight={60} label={say('Catching up on threads…')} />
+              <LoadingLine label={say('Catching up on threads…')} />
             ) : (
               <Nothing
                 icon={sync === 'offline' ? WifiOff : MessagesSquare}

@@ -68,7 +68,6 @@ const HOST_SHAPES = { computer: Monitor, laptop: Laptop, server: Server }
 const SHORT = {
   working: ['threadWorking', 'threadWorkingFull'],
   goal: ['threadGoal', 'threadGoalFull'],
-  verifying: ['threadVerifying', 'threadVerifyingFull'],
   paused: ['threadPaused', 'threadPausedFull'],
   blocked: ['threadInput', 'threadBlockedFull'],
   'turn-limit': ['threadTurnLimit', 'threadTurnLimitFull'],
@@ -219,7 +218,7 @@ export const ChatRow = memo(function ChatRow({
       : status.kind === 'waiting' || status.kind === 'checks'
         ? [say(rowStateWord(status), status.values), say(status.full, status.values)]
         : [strings[SHORT[status.kind][0]], strings[SHORT[status.kind][1]]]
-  const working = status?.kind === 'working' || status?.kind === 'goal' || status?.kind === 'verifying'
+  const working = status?.kind === 'working' || status?.kind === 'goal'
   // Agents and the commands the agent waits on (a test run, a build) both hold the thread, but are different things:
   // the commands are counted with the terminals.
   const waitedCommands = chat.helperSummary?.commands ?? 0
@@ -531,7 +530,7 @@ export const ChatRow = memo(function ChatRow({
                   }
                   waiting={waits?.tone === 'quiet'}
                   held={emphasis === 'held' || waits?.tone === 'quiet'}
-                  goal={status.kind === 'goal' || status.kind === 'verifying'}
+                  goal={status.kind === 'goal'}
                   label={fullText!}
                 />
               ) : null}

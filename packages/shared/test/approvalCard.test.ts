@@ -62,14 +62,11 @@ describe('threadStartBrief', () => {
     expect(brief.detailsAs).toBe('markdown')
   })
 
-  it('summarizes with the goal when there is one, and says how it is checked', () => {
-    const brief = threadStartBrief([
-      { prompt: PROMPT, project: 'ramu', goal: 'thread_archive works', checkWith: 'test', readOnly: true },
-    ])
+  it('summarizes with the goal when there is one', () => {
+    const brief = threadStartBrief([{ prompt: PROMPT, project: 'ramu', goal: 'thread_archive works', readOnly: true }])
     expect(brief.summary).toBe('thread_archive works')
     expect(brief.subject).toBe('Add a thread_archive tool so agents can archive threads the…')
     expect(brief.facts).toContainEqual({ kind: 'checkout', text: 'Read-only' })
-    expect(brief.facts).toContainEqual({ kind: 'check', text: 'Checks with tests' })
   })
 
   it('names the host for a thread on another host', () => {

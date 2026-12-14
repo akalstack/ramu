@@ -35,7 +35,7 @@ Rules for human and agent contributors. `pnpm check` enforces what tools can (Pr
 - Authorization is server-side. Hiding a control in the UI is never a permission check. New methods are denied to viewer-role devices unless added to the viewer allowlist (`viewerMayInvoke` in `packages/shared/src/viewerAccess.ts`) on purpose (see [Security](../../SECURITY.md)).
 - Secrets go through `credentials/`. Only opaque references are stored in settings or SQLite.
 - Mutations that may be retried take an operation key so a repeat returns the first result.
-- Build commands Ramu runs itself as an executable plus an argument array, never a shell string. (Terminals, background terminals and goal `verify:` commands run user-supplied shell text on purpose. Keep their approvals and limits.) Resolve paths and check containment before reading or writing user-supplied paths.
+- Build commands Ramu runs itself as an executable plus an argument array, never a shell string. (Terminals, background terminals and routine check steps run user-supplied shell text on purpose. Keep their approvals and limits.) Resolve paths and check containment before reading or writing user-supplied paths.
 - Keep one collaborator per concern with a narrow `*Host` interface, as in `agent/`. Don't grow the façade files.
 
 ## Web (`apps/web`)

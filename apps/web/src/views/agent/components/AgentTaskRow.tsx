@@ -1,4 +1,3 @@
-import { useContext } from 'react'
 import {
   helperActions,
   helperActive,
@@ -16,39 +15,19 @@ import { cn } from 'cn'
 import { useHostConnection } from '../../../workspace/HostProvider'
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
-import { Bot, Square, SquareTerminal } from '@/icons'
+import { Square } from '@/icons'
 import { Row } from '@/components/list-row'
-import { StatusGlyph } from '@/components/status-glyph'
 import { providerName } from '../../../chat/AgentControls'
 import { ActivityText } from '../../../chat/ActivityText'
-import { ProviderIcon } from '../../../models/ProviderIcon'
 import { modelDisplayName } from '../../../models/ModelSets'
 import { formatDuration } from '../lib/format'
 import { useElapsed } from '../hooks/useElapsed'
-import { taskMeta } from './TaskStatus'
-import { ThreadProvider } from '../lib/threadAgents'
+import { HelperAvatar, taskMeta } from './TaskStatus'
 import { ICON_BUTTON_CLASS } from '../styles'
 
-/** The mark of what a helper runs on: its provider's logo, a terminal for a background command, or a generic agent. */
-function HelperMark({ task }: { task: Pick<AgentTask, 'taskType' | 'provider'> }) {
-  const threadProvider = useContext(ThreadProvider)
-  const provider = task.provider ?? threadProvider
-  return (
-    <span className="grid size-3 flex-none place-items-center" aria-hidden="true">
-      {task.taskType === 'local_bash' ? (
-        <SquareTerminal size={12} />
-      ) : provider ? (
-        <ProviderIcon provider={provider} size={12} />
-      ) : (
-        <Bot size={12} />
-      )}
-    </span>
-  )
-}
-
 /**
- * A helper as one Ramu row, in the transcript where the main agent started it and in the agents panel: its status glyph,
- * its name, what it is doing or came back with, then what it runs on (its provider's mark, type, model and effort) and
+ * A helper as one Ramu row, in the transcript where the main agent started it and in the agents panel: its provider's mark
+ * with its status on it, its name, what it is doing or came back with, then what it runs on (type, model and effort) and
  * how long it has run. While it works, Stop takes the time's place under the pointer or keyboard focus, so the row never
  * shifts. The rest (provider, changes, fallbacks) is in the row's tooltip and its own panel. `wrap` puts the activity on
  * a second line, for the panel's narrow column.
@@ -123,7 +102,7 @@ export function AgentTaskRow({
         height="dense"
         lines={wrap ? 2 : 1}
         className="w-auto flex-1 bg-transparent hover:bg-transparent"
-        lead={<StatusGlyph status={helperGlyph(task, status, offline)} size={12} label={null} />}
+        lead={<HelperAvatar task={task} status={helperGlyph(task, status, offline)} />}
         title={<span className="font-medium">{task.name}</span>}
         reason={
           detail ? (
@@ -135,12 +114,7 @@ export function AgentTaskRow({
             </span>
           ) : undefined
         }
-        aside={
-          <span className="flex max-w-40 min-w-0 items-center gap-1 text-(--text-3)">
-            <HelperMark task={task} />
-            {tag && <span className="min-w-0 truncate">{tag}</span>}
-          </span>
-        }
+        aside={tag ? <span className="block max-w-40 min-w-0 truncate text-(--text-3)">{tag}</span> : undefined}
         aria-label={translate('Open agent {0}', { '0': task.name })}
         tooltip={tooltip}
         onClick={onOpen}

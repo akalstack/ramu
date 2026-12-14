@@ -50,7 +50,7 @@ import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
 import { ListSearch } from '../components/ListSearch'
 import { useSay } from '../i18n'
-import { ListSkeleton } from '../components/Skeleton'
+import { LoadingLine } from '../components/LoadingLine'
 import { FolderCrumbs } from '../components/FolderCrumbs'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -366,7 +366,7 @@ export default function HostFolders() {
               places === null || (opening && !places.some((place) => place.path === opening)) ? (
                 error ? null : (
                   <View style={{ alignItems: 'center', gap: space.s, margin: space.xl }}>
-                    <ListSkeleton />
+                    <LoadingLine />
                     <T size={font.caption} tone="text2">
                       {say('Loading folders…')}
                     </T>

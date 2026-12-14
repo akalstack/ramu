@@ -19,7 +19,7 @@ const task = (agentId: string, status: AgentTask['status'] = 'running', extra: P
   ...extra,
 })
 const event = (t: AgentTask): AgentEvent => ({ ...t, kind: 'agent' })
-it('preserves verification and turn-limit context without inventing an input request', () => {
+it('preserves turn-limit context without inventing an input request', () => {
   const base = {
     connected: true,
     working: false,
@@ -28,10 +28,9 @@ it('preserves verification and turn-limit context without inventing an input req
     providerWait: false,
     queue: 0,
   }
-  for (const goal of ['verifying', 'turn-limit'] as const) {
+  for (const goal of ['turn-limit'] as const) {
     expect(threadActivity({ ...base, goal })).toMatchObject({ primary: 'goal', goalState: goal, requestIds: [] })
   }
-  expect(goalActivityLabel('verifying')).toBe('Verifying goal')
   expect(goalActivityLabel('turn-limit')).toBe('Goal turn limit reached')
 })
 it('keeps parent-idle helpers active, preserves stopped, and only permits reported capabilities on a connected host', () => {

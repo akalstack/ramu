@@ -160,7 +160,7 @@ import {
 import { knownToolFailure, toolFailureLine } from '@ramu/shared/chat/toolFailure'
 import { settledGroupRow, toolMark } from '../runtime/toolGroupLine'
 import { earlierWorkRow } from '@ramu/shared/chat/earlierWork'
-import { useSkeletonDelay } from '../runtime/useLoadState'
+import { LoadingLine } from './LoadingLine'
 import { endedOnError, reportAnswered } from '../runtime/turns'
 import { sameRowChat } from '../runtime/rowRedraw'
 import { limitWaitOf } from '../runtime/limitTray'
@@ -1230,15 +1230,7 @@ function StartedThreadsCard({
     ? requestProgress(
         threads.flatMap((thread) => {
           const live = startedLive(thread, store.chats, chat.computerId)
-          return live
-            ? [
-                threadLifecycle(
-                  live,
-                  live.goal ? { ...live.goal, verifying: !!live.goal.claim } : live.goalState,
-                  live.lifecycle,
-                ),
-              ]
-            : []
+          return live ? [threadLifecycle(live, live.goal ?? live.goalState, live.lifecycle)] : []
         }),
       )
     : null
@@ -1646,13 +1638,7 @@ function ThreadReportCard({
   const thread = report.host
     ? undefined
     : store.chats.find((other) => other.computerId === chat.computerId && other.taskId === report.taskId)
-  const lifecycle = thread
-    ? threadLifecycle(
-        thread,
-        thread.goal ? { ...thread.goal, verifying: !!thread.goal.claim } : thread.goalState,
-        thread.lifecycle,
-      )
-    : null
+  const lifecycle = thread ? threadLifecycle(thread, thread.goal ?? thread.goalState, thread.lifecycle) : null
   const live: ReportLive | null = lifecycle && thread ? { lifecycle } : null
   const stateKey = reportState(report, live)
   const state = REPORT_STATES[stateKey]
@@ -4140,7 +4126,7 @@ function GoalNote({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> })
   const say = useSay()
   const [open, setOpen] = useState(false)
   const type = item.goalNote!
-  const warn = type === 'blocked' || type === 'stalled' || type === 'verify-failed' || type === 'turn-limit'
+  const warn = type === 'blocked' || type === 'stalled' || type === 'turn-limit'
   const Icon = warn
     ? CircleAlert
     : type === 'paused'
@@ -4650,7 +4636,7 @@ function RamuNote({ summary, sender, detail }: { summary: string; sender: string
 /**
  * Work from earlier in a long thread, drawn as the folded group of its calls (or the thought) it stands for, as on the
  * desktop. The only difference is that its steps are read from the host when it is opened: a read that takes a while
- * shows a skeleton of its rows, and one that fails says so with a way to try again.
+ * says it is loading, and one that fails says so with a way to try again.
  */
 function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'earlier-work' }>; chat: Chat }) {
   const { c } = useTheme()
@@ -4681,7 +4667,6 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
   useEffect(() => {
     if (open && work === null) void read()
   })
-  const skeleton = useSkeletonDelay(open && work === 'loading')
   const row = earlierWorkRow(item, say)
   // A group of Ramu's own tools wears its mark, as a settled group of them does.
   const icon = item.tools?.length && item.tools.every((tool) => tool.ramu) ? 'ramu' : row.icon
@@ -4738,35 +4723,10 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
             </T>
             <Button kind="link" size="sm" title={say('Retry')} onPress={() => void read()} />
           </View>
-        ) : skeleton ? (
-          <WorkSkeleton rows={row.thought ? 2 : Math.min(Math.max(item.steps, 1), 4)} />
+        ) : work === 'loading' ? (
+          <LoadingLine />
         ) : null}
       </Collapse>
-    </View>
-  )
-}
-
-const SKELETON_WIDTHS = ['46%', '34%', '58%', '40%'] as const
-
-/** Rows the shape of the steps being read, shown only once the read has taken `SKELETON_DELAY_MS`. */
-function WorkSkeleton({ rows }: { rows: number }) {
-  const { c } = useTheme()
-  const say = useSay()
-  return (
-    <View accessibilityRole="progressbar" accessibilityLabel={say('Loading…')}>
-      {Array.from({ length: rows }, (_, index) => (
-        <View key={index} style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: WORK_ROW }}>
-          <View style={{ width: 14, height: 14, borderRadius: radius.s, backgroundColor: c.fill }} />
-          <View
-            style={{
-              width: SKELETON_WIDTHS[index % SKELETON_WIDTHS.length],
-              height: 12,
-              borderRadius: radius.s,
-              backgroundColor: c.fill,
-            }}
-          />
-        </View>
-      ))}
     </View>
   )
 }

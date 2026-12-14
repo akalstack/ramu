@@ -282,10 +282,8 @@ export function ThreadActivity({
             goal={chat.goal}
             onToggle={() => latest().toggleGoal(chat.id)}
             onClear={() => confirmClearGoal(say, () => latest().clearGoal(chat.id))}
-            onVerify={(command) => latest().setGoalVerify(chat.id, command)}
             defaultLimit={maxTurns ?? DEFAULT_GOAL_PREFERENCES.maxTurns}
             onLimit={(limit) => latest().setGoalLimit(chat.id, limit)}
-            onQuickCheck={(on) => latest().setGoalQuick(chat.id, on)}
           />
         ) : null}
         {online && opened === 'queue' ? (

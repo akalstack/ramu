@@ -61,10 +61,8 @@ export interface SplitPartRequest {
   remote?: RemotePlace
   /** The paths or globs it expects to change, compared with running threads' scopes and changed files. */
   scope?: string[]
-  /** The finish line its thread keeps working toward once started, and how Ramu checks it. */
+  /** The finish line its thread keeps working toward once started. */
   goal?: string
-  checkWith?: 'test' | 'build'
-  quickCheck?: boolean
   /** Its own access, model handle and effort, where the agent named them instead of the card's. */
   access?: AgentSettings['access']
   model?: string
@@ -97,10 +95,6 @@ interface StoredPart {
   error?: string
   /** The finish line its thread keeps working toward once started. */
   goal?: string
-  /** Checks the goal with the project's own committed test or build command. */
-  checkWith?: 'test' | 'build'
-  /** `false` turns off the project's quick check after each turn for this goal. */
-  quickCheck?: boolean
   /** Its own access, model handle and effort, where the agent named them instead of the card's. */
   access?: AgentSettings['access']
   model?: string
@@ -347,8 +341,6 @@ export class WorkSplits {
         taskId: null,
         ...(part.scope?.length ? { scope: normalizeScope(part.scope) } : {}),
         ...(part.goal?.trim() ? { goal: part.goal.trim() } : {}),
-        ...(part.checkWith ? { checkWith: part.checkWith } : {}),
-        ...(part.quickCheck !== undefined ? { quickCheck: part.quickCheck } : {}),
         ...(part.access ? { access: part.access } : {}),
         ...(part.model ? { model: part.model } : {}),
         ...(part.effort ? { effort: part.effort } : {}),
@@ -995,11 +987,7 @@ export class WorkSplits {
     ]
       .filter(Boolean)
       .join('\n\n')
-    const goal = {
-      ...(part.goal ? { goal: part.goal } : {}),
-      ...(part.goal && part.checkWith ? { checkWith: part.checkWith } : {}),
-      ...(part.goal && part.quickCheck !== undefined ? { quickCheck: part.quickCheck } : {}),
-    }
+    const goal = part.goal ? { goal: part.goal } : {}
     if (part.host) {
       // The other host starts it under its own limits and access ceiling; the chat is not woken by its outcome.
       const [started] = await this.remote().start(

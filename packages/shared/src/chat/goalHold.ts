@@ -35,16 +35,6 @@ export const isUserPaused = (goal: Pick<ChatGoal, 'status' | 'pausedBy'> | null 
 export const goalClosed = (goal: (Pick<ChatGoal, 'status'> & Partial<Pick<ChatGoal, 'closed'>>) | null | undefined) =>
   !!goal?.closed
 
-/**
- * Whether a goal passed the checks Ramu ran, so closing it may record it completed: the person's verification command
- * when the goal has one, otherwise the project's quick check after the last turn that changed files.
- */
-export const goalChecksPassed = (goal: Pick<ChatGoal, 'verify' | 'check' | 'quick' | 'claim'>): boolean => {
-  if (goal.claim) return false
-  if (goal.verify) return goal.check?.ok === true
-  return goal.quick?.ok === true && !goal.quick.skipped
-}
-
 /** Ramu keeps working this goal: it is active, or waiting out a usage limit. */
 export const goalContinues = (goal: Pick<ChatGoal, 'status' | 'pausedBy'> | null | undefined) =>
   goal?.status === 'active' || isLimitHold(goal)

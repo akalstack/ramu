@@ -303,9 +303,6 @@ it('says what a waiting thread needs: requests first (approval, connector, quest
     kind: 'goal-blocked',
     reason: 'Needs a test database',
   })
-  expect(
-    needsYouBlocker({ ...base, goalState: { status: 'blocked', verificationFailed: true, reason: 'tests failed' } }),
-  ).toEqual({ kind: 'verification-failed', reason: 'tests failed' })
   expect(needsYouBlocker({ ...base, goalState: { status: 'turn-limit' } })).toEqual({ kind: 'turn-limit' })
   // A goal the person paused waits on their own choice, not on them.
   expect(needsYouBlocker({ ...base, goalState: { status: 'paused', pausedBy: 'user' } })).toBeNull()
@@ -463,10 +460,6 @@ it('marks each Brief row by how serious it is, the same on every device', () => 
   expect(look({ kind: 'blocker', chat: chat('host'), blocker: { kind: 'approval', count: 1 } })).toEqual({
     mark: 'approval',
     tone: 'warn',
-  })
-  expect(look({ kind: 'blocker', chat: chat('host'), blocker: { kind: 'verification-failed' } })).toEqual({
-    mark: 'goal',
-    tone: 'bad',
   })
   expect(look({ kind: 'blocker', chat: chat('host'), blocker: { kind: 'turn-limit' } }).tone).toBe('warn')
 })

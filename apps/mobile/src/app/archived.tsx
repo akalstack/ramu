@@ -19,7 +19,7 @@ import {
   type ArchivedRow,
 } from '../runtime/archivedThreads'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from '../components/Screen'
-import { ListSkeleton } from '../components/Skeleton'
+import { LoadingLine } from '../components/LoadingLine'
 import { GroupRow } from '../components/ListRow'
 import { Button, IconButton, InsetGroup, T } from '../components/ui'
 import { Archive, ArchiveRestore, Trash2 } from '../icons'
@@ -99,7 +99,7 @@ export default function ArchivedThreadsScreen() {
     })
   }
 
-  const { state, skeleton, refreshing } = useLoadState({
+  const { state, slow, refreshing } = useLoadState({
     hasData: loaded,
     loading,
     offline: !online.length,
@@ -189,8 +189,8 @@ export default function ArchivedThreadsScreen() {
           {say('Chats and threads you archived')}
         </T>
         {state === 'first-load' ? (
-          skeleton ? (
-            <ListSkeleton rows={5} rowHeight={56} label={say('Loading archived chats and threads…')} />
+          slow ? (
+            <LoadingLine label={say('Loading archived chats and threads…')} />
           ) : null
         ) : state === 'offline' ? (
           <T tone="text2" style={{ paddingHorizontal: space.l }}>

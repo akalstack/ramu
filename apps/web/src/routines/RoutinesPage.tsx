@@ -2,7 +2,7 @@ import { cn } from 'cn'
 import { Input, Textarea } from '@/components/desktop-input'
 import { ListDetail } from '@/components/list-detail'
 import { showRoutine } from './routineLinks'
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { useLoadState } from '../lib/useLoadState'
 import { errorText } from '../lib/errors'
 import { t, useLanguage, formatLocale } from '../i18n'
@@ -354,7 +354,7 @@ export function RoutinesPage({
             aria-label={t('Routines')}
             className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pt-1 pb-3"
           >
-            {load.state === 'first-load' && <ContentSkeleton rows={3} />}
+            {load.state === 'first-load' && <LoadingLine />}
             {listed
               .filter((host) => host.routines.length)
               .map((host) => (
@@ -1643,7 +1643,7 @@ function RoutineEditor({
                 {formatRoutineTime(at, input.timezone)}
               </div>
             ))}
-            {previewLoad.state === 'first-load' && <ContentSkeleton rows={3} />}
+            {previewLoad.state === 'first-load' && <LoadingLine />}
             {previewLoad.state === 'empty' && (
               <div className="muted text-muted-foreground small text-caption">{t('Choose a valid future time.')}</div>
             )}

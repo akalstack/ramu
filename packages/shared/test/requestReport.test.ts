@@ -23,7 +23,6 @@ describe('a request’s combined report', () => {
     expect(requestSection(report('a', { outcome: 'failed' }))).toBe('needs-you')
     expect(requestSection(report('a', { outcome: 'interrupted' }))).toBe('needs-you')
     expect(requestSection(report('a', { midWork: true }))).toBe('needs-you')
-    expect(requestSection(report('a', { quickCheck: 'failed', delivery: 'local' }))).toBe('needs-you')
     expect(
       requestSection(report('a', { lifecycle: { state: 'waiting', waiting: { on: 'person', why: 'approval' } } })),
     ).toBe('needs-you')
@@ -42,12 +41,11 @@ describe('a request’s combined report', () => {
       report('skipped', { outcome: 'cancelled' }),
       report('landed', { delivery: 'landed' }),
       report('failed', { outcome: 'failed' }),
-      report('checks', { quickCheck: 'failed' }),
       report('asks', { outcome: 'needs-input' }),
       report('done', { delivery: 'none' }),
     ])
     expect(sections.map((entry) => [entry.section, entry.reports.map((each) => each.taskId)])).toEqual([
-      ['needs-you', ['asks', 'checks', 'failed']],
+      ['needs-you', ['asks', 'failed']],
       ['landed', ['landed']],
       ['done', ['done']],
       ['skipped', ['skipped']],

@@ -44,6 +44,33 @@ export function wantsNativeGoal(
 export function goalTurnLimit(goal: Pick<ChatGoal, 'maxTurns'>, preferences: Pick<GoalPreferences, 'maxTurns'>) {
   return goal.maxTurns === undefined ? preferences.maxTurns : goal.maxTurns
 }
+type TurnsCopy = [key: string, values: Record<string, number>]
+/**
+ * A goal's automatic turns against its limit, as translation keys with values: `short` for a header (null before the
+ * first turn), `long` for the goal's details (null for a goal that completed without any). A completed goal only says
+ * how many it ran.
+ */
+export function goalTurnsCopy(
+  goal: Pick<ChatGoal, 'status' | 'turns' | 'maxTurns'>,
+  preferences: Pick<GoalPreferences, 'maxTurns'>,
+): { short: TurnsCopy | null; long: TurnsCopy | null } {
+  const { turns } = goal
+  const done = goal.status === 'completed'
+  const limit = done ? null : goalTurnLimit(goal, preferences)
+  const short: TurnsCopy | null = !turns
+    ? null
+    : limit === null
+      ? ['turn {0}', { 0: turns }]
+      : ['turn {0} of {1}', { 0: turns, 1: limit }]
+  if (done) return { short, long: !turns ? null : [turns === 1 ? '1 turn used' : '{0} turns used', { 0: turns }] }
+  return {
+    short,
+    long:
+      limit === null
+        ? [turns === 1 ? '1 turn used · no limit' : '{0} turns used · no limit', { 0: turns }]
+        : ['{0} of {1} turns used · {2} left', { 0: turns, 1: limit, 2: Math.max(0, limit - turns) }],
+  }
+}
 /** Limits a goal can take instead of Settings', the common ones a person reaches for. */
 export const GOAL_LIMIT_CHOICES = [5, 10, 20, 50, 100]
 /**
@@ -79,21 +106,6 @@ export interface GoalEvidence {
  * agent reports them, to accept or refuse the claim, and a list of them kept afterwards only read as history.
  */
 export type GoalFiles = Omit<GoalEvidence, 'checks'>
-/** The result of the goal's verification command, run by Ramu after a completion claim. */
-export interface GoalCheck {
-  command: string
-  ok: boolean
-  /** The exit code; null when the command could not run or was ended by the time limit. */
-  code?: number | null
-  timedOut?: boolean
-  /** The end of the combined output, with credentials removed. */
-  output: string
-  at: number
-  /** Set once the output has been sent to the agent as a continuation, so it is not repeated. */
-  delivered?: boolean
-  /** A quick check Ramu left out because the host was under heavy load; it runs again after the next turn with changes. */
-  skipped?: boolean
-}
 /** Who holds a paused goal: the user (it never resumes by itself) or a provider's usage limit (it resumes at the reset). */
 export type GoalPausedBy = 'user' | 'provider-limit'
 export interface ChatGoal {
@@ -110,29 +122,8 @@ export interface ChatGoal {
   updatedAt: number
   retryAt?: number
   retryDelay?: number
-  /** A command the user set. When the agent claims completion Ramu runs it in the workspace; only a pass completes the goal. */
-  verify?: string
   /** The files the agent's accepted report named; kept on a completed goal. */
   evidence?: GoalFiles
-  /** A completion claim waiting for the verification command to run after the agent's turn ends. */
-  claim?: {
-    reason: string
-    evidence: GoalFiles
-    at: number
-    /** Fingerprint of instruction/request events when evidence was accepted; survives restart. */
-    inputState: string
-  }
-  /** The latest verification run. A failure is sent to the agent with the next continuation. */
-  check?: GoalCheck
-  /**
-   * The quick check from the default branch's ramu.json (`stack.quickCheck`), shown so the person can turn it off. Ramu
-   * reads the command again from the default branch before every run.
-   */
-  quickCommand?: string
-  /** `false` turns the quick check off for this goal; absent runs it whenever the project names one. */
-  quickCheck?: boolean
-  /** The latest quick check after a turn that changed files. A failure is sent to the agent with the next continuation. */
-  quick?: GoalCheck
   /**
    * Stall detection: what the last continuation left behind, and how many continuations in a row left the same.
    * `idle`: the last continuation made no tool calls, so the goal stays active but starts no turn by itself until new
@@ -140,9 +131,9 @@ export interface ChatGoal {
    */
   stall?: { fingerprint: string; unchanged: number; seq: number; idle?: true }
   /**
-   * Ramu closed the goal because its thread was marked done. `verified`: its last check passed, so it is `completed`;
-   * otherwise it is closed without verification and kept `paused` by the user, so it never claims unchecked work and
-   * never continues by itself. Reopening the thread drops this and leaves the goal paused, for Resume.
+   * Ramu closed the goal because its thread was marked done: it is kept `paused` by the user, so it never claims
+   * unfinished work and never continues by itself. Reopening the thread drops this and leaves the goal paused, for
+   * Resume. `verified` is false; goals closed by earlier releases may say true and are `completed`.
    */
   closed?: { at: number; verified: boolean }
   /** The provider's own /goal loop this goal was handed to; absent while Ramu's own loop drives it. */

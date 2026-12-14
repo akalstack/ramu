@@ -23,7 +23,7 @@ import { Check, Download, GitBranch, HardDrive, RefreshCw, ShieldAlert, Trash2 }
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
-import { ContentSkeleton } from '@/components/content-skeleton'
+import { LoadingLine } from '@/components/loading-line'
 import { MeterLegend, MeterTrack } from '@/components/meter'
 import { Pill, type Tone } from '@/components/tone'
 import { notifyError } from './Notifications'
@@ -425,7 +425,7 @@ export function StorageSection({ hostId, focus }: { hostId: string; focus?: numb
           )
         ) : (
           // Held at about the size of the result, so the totals and the list don't push the page down on arrival.
-          <ContentSkeleton rows={5} label={t('Measuring what Ramu holds on disk…')} />
+          <LoadingLine label={t('Measuring what Ramu holds on disk…')} />
         )
       ) : (
         <>

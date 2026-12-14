@@ -157,7 +157,7 @@ export const ruleSchema = z.discriminatedUnion('kind', [
   connectorRuleSchema,
   checksRuleSchema,
 ])
-/** A check's command is the person's own shell text, run the way a goal's `verify:` command runs. */
+/** A check's command is the person's own shell text, run as written. */
 const stepSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('ask'), prompt: z.string().trim().min(1).max(100000) }),
   z.object({ kind: z.literal('check'), command: z.string().trim().min(1).max(2000) }),
@@ -1888,7 +1888,7 @@ export class RoutineService {
   }
 
   /**
-   * Runs a check step's command in the thread's folder, the way a goal's verification runs. A pass goes on to the next
+   * Runs a check step's command in the thread's folder. A pass goes on to the next
    * step; a failure goes back to the agent with its output, and after {@link MAX_CHECK_FIXES} fixes fails the run.
    */
   private async runCheck(run: RoutineRun, state: RunSteps): Promise<void> {

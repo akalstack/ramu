@@ -41,8 +41,6 @@ export function blockerLabel(blocker: NeedsYouBlocker): string {
       return t(count === 1 ? 'Sign in to 1 connector' : 'Sign in to {0} connectors', { 0: count })
     case 'question':
       return t(count === 1 ? '1 question to answer' : '{0} questions to answer', { 0: count })
-    case 'verification-failed':
-      return blocker.reason ? t('Goal check failed: {0}', { 0: blocker.reason }) : t('Goal check failed')
     case 'goal-blocked':
       return blocker.reason ? t('Goal blocked: {0}', { 0: blocker.reason }) : t('Goal blocked')
     case 'turn-limit':

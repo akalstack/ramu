@@ -7,11 +7,12 @@ import {
   type GoalRowView,
   type GoalState,
 } from '@ramu/shared/chat/goalHold'
-import type { ChatGoal } from '@ramu/shared/types'
+import { goalTurnsCopy, type ChatGoal } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { ChevronDown, Target } from '@/icons'
 import { cn } from 'cn'
 import { t, useLanguage } from '../i18n'
+import { useAppSettings } from '../settings/AppSettings'
 import { GoalPanel } from './GoalBar'
 
 const TONE: Record<GoalRowView['tone'], string> = {
@@ -63,8 +64,8 @@ export function useStripGoal(goal: ChatGoal | null, done: boolean): ChatGoal | n
 
 /**
  * The thread's goal as a strip under its header: the target tinted by state, the objective on one line, the state with
- * why it stands there, and the turn it is on. Opening it shows the objective in full, the latest progress note and
- * every control (pause, resume, clear, verification, turn limit).
+ * why it stands there, and the turn it is on of those it may take. Opening it shows the objective in full, the latest
+ * progress note and every control (pause, resume, clear, turn limit).
  */
 export function GoalStrip({
   goal,
@@ -73,9 +74,7 @@ export function GoalStrip({
   waitingOnThreads = false,
   readOnly = false,
   onControl,
-  onVerify,
   onLimit,
-  onQuickCheck,
 }: {
   goal: ChatGoal
   open: boolean
@@ -84,15 +83,15 @@ export function GoalStrip({
   waitingOnThreads?: boolean
   readOnly?: boolean
   onControl: (action: 'pause' | 'resume' | 'clear') => void
-  onVerify: (command: string | null) => void
   onLimit: (limit: number | null | 'default') => void
-  onQuickCheck: (on: boolean) => void
 }) {
   useLanguage()
   const row = waitingOnThreads ? ({ tone: 'idle', label: 'Waiting on threads' } as const) : goalRowStatus(goal)
   const state = waitingOnThreads ? t('Waiting on threads') : goalIdle(goal) ? t('Waiting') : t(STATE[goalState(goal)])
   const reason = row.tone === 'need' ? goalStripReason(goal) : ''
   const completed = goal.status === 'completed'
+  const { preferences } = useAppSettings()
+  const turns = goalTurnsCopy(goal, preferences.goals).short
   return (
     <section
       className={cn('goal-strip flex min-w-0 flex-none flex-col border-b border-(--line)', completed && 'bg-ok/10')}
@@ -114,11 +113,7 @@ export function GoalStrip({
         <span className={cn('max-w-[45%] flex-none truncate', TONE[row.tone])}>
           {reason ? `${state} (${reason})` : state}
         </span>
-        {goal.turns > 0 && (
-          <span className="flex-none text-caption text-muted-foreground tabular-nums">
-            {t('turn {0}', { 0: goal.turns })}
-          </span>
-        )}
+        {turns && <span className="flex-none text-caption text-muted-foreground tabular-nums">{t(...turns)}</span>}
         <ChevronDown
           size={13}
           className={cn(
@@ -135,9 +130,7 @@ export function GoalStrip({
             waitingOnThreads={waitingOnThreads}
             readOnly={readOnly}
             onControl={onControl}
-            onVerify={onVerify}
             onLimit={onLimit}
-            onQuickCheck={onQuickCheck}
           />
         </div>
       )}

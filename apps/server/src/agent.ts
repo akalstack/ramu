@@ -125,7 +125,7 @@ export class AgentService {
   providerTitle: ((sessionId: string, title: string) => void) | undefined
   /** Tells every client a thread's MCP status changed, such as when a sign-in finished; set by the server. */
   onMcpChanged: ((sessionId: string) => void) | undefined
-  /** How goals read git and run a verification command; replaceable so tests need no processes. */
+  /** How goals read git, and how Ramu runs a command; replaceable so tests need no processes. */
   goalProbes: GoalProbes = realGoalProbes
   reviewHooks:
     | {
@@ -188,12 +188,7 @@ export class AgentService {
   /** Receives a title a provider session supplied on its own; set by the thread-title scheduler. */
   onProviderTitle?: (sessionId: string, title: string) => void
   /** Where turns nobody started just now (goal continuations) wait while the host is under pressure. */
-  admission?: Pick<import('./background/admission').AdmissionQueue, 'enter' | 'heavyLoad'>
-  /**
-   * The quick check a goal runs after each turn that changed files: the thread's project's `stack.quickCheck` as
-   * committed on its default branch, so an agent cannot swap it. Set by the host; absent means no quick checks.
-   */
-  quickCheckCommand?: (taskId: string) => Promise<string | null>
+  admission?: Pick<import('./background/admission').AdmissionQueue, 'enter'>
   /** Whether a thread starts threads or waits on follow-ups; set by the host once threads exist. */
   waitsOnOthers?: (taskId: string) => boolean
   /** Ramu's own commands a turn said it waits on, which hold the thread and wake it when they end; set by the host. */
@@ -249,7 +244,6 @@ export class AgentService {
       modelSignals: () => this.modelSignals?.() ?? NO_SIGNALS,
       modelNews: () => this.modelNews,
       admitStart: (taskId, wake, valid) => this.admission?.enter(taskId, wake, valid) ?? true,
-      heavyLoad: () => this.admission?.heavyLoad() ?? false,
       goalDriver: (id) =>
         nativeGoalDriver(this.preferences?.(), this.get(id), parts.registry.runners.get(id), () =>
           parts.pump.goalDriver(id),
@@ -257,7 +251,6 @@ export class AgentService {
       nativeReport: (...a) => parts.goals.nativeReport(...a),
       nativeUnavailable: (...a) => parts.goals.nativeUnavailable(...a),
       processEnding: (...a) => parts.goals.processEnding(...a),
-      quickCheckCommand: (taskId) => this.quickCheckCommand?.(taskId) ?? Promise.resolve(null),
       clearProviderWait: (...a) => parts.providerWaits.clearProviderWait(...a),
       continueNative: (...a) => parts.native.continueNative(...a),
       continueNativeTask: () => this.continueNativeTask,
@@ -373,7 +366,6 @@ export class AgentService {
       saveGoal: (...a) => parts.goals.saveGoal(...a),
       scheduleGoal: (...a) => parts.goals.scheduleGoal(...a),
       turnEnded: (...a) => parts.goals.turnEnded(...a),
-      cancelQuickCheck: (...a) => parts.goals.cancelQuickCheck(...a),
       scheduleProvider: (...a) => parts.providerWaits.scheduleProvider(...a),
       send: (...a) => this.send(...a),
       sessionCheckpoint: () => this.sessionCheckpoint,
@@ -385,7 +377,6 @@ export class AgentService {
       setContext: (...a) => parts.contexts.setContext(...a),
       offersGoals: (...a) => parts.goals.offersGoals(...a),
       setGoal: (...a) => parts.goals.setGoal(...a),
-      setVerify: (...a) => parts.goals.setVerify(...a),
       setState: (...a) => parts.recorder.setState(...a),
       requestStop: (...a) => parts.recorder.requestStop(...a),
       turnResult: (...a) => parts.recorder.turnResult(...a),
@@ -770,12 +761,6 @@ export class AgentService {
     return this.parts.goals.continuationProblem(...args)
   }
 
-  setVerify(...args: Parameters<GoalManager['setVerify']>) {
-    return this.parts.goals.setVerify(...args)
-  }
-  setGoalQuickCheck(...args: Parameters<GoalManager['setQuickCheck']>) {
-    return this.parts.goals.setQuickCheck(...args)
-  }
   setGoalTurnLimit(...args: Parameters<GoalManager['setTurnLimit']>) {
     return this.parts.goals.setTurnLimit(...args)
   }

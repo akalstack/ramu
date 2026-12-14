@@ -19,18 +19,18 @@ export interface VerifyResult {
   /** The end of the combined output. */
   output: string
 }
-/** What goals need from the machine: git and a shell. Replaceable, so tests need no processes. */
+/** git for goals and a shell for a routine's check step. Replaceable, so tests need no processes. */
 export interface GoalProbes {
   /** Null when the folder is not in a git repository. */
   snapshot(cwd: string): Promise<WorkspaceSnapshot | null>
-  /** Runs a command in the folder; it is ended after `timeoutMs` (ten minutes by default). */
-  verify(cwd: string, command: string, signal: AbortSignal, timeoutMs?: number): Promise<VerifyResult>
+  /** Runs a command in the folder; it is ended after ten minutes. */
+  verify(cwd: string, command: string, signal: AbortSignal): Promise<VerifyResult>
 }
 
 const MAX_FILES = 2000
 const HASH_LIMIT = 8_000_000
 const OUTPUT_KEEP = 24_000
-export const VERIFY_TIMEOUT_MS = 10 * 60_000
+const VERIFY_TIMEOUT_MS = 10 * 60_000
 
 async function hashFile(path: string): Promise<string> {
   try {
@@ -66,12 +66,7 @@ async function gitSnapshot(cwd: string): Promise<WorkspaceSnapshot | null> {
   return { root, files, ...(head ? { head } : {}) }
 }
 
-function runCommand(
-  cwd: string,
-  command: string,
-  signal: AbortSignal,
-  timeoutMs = VERIFY_TIMEOUT_MS,
-): Promise<VerifyResult> {
+function runCommand(cwd: string, command: string, signal: AbortSignal): Promise<VerifyResult> {
   return new Promise((resolve) => {
     // Its own process group, so a timeout or Stop ends the whole test run and not only the shell around it.
     const child = spawn(command, { cwd, shell: true, detached: process.platform !== 'win32', env: userEnvironment() })
@@ -96,7 +91,7 @@ function runCommand(
     const timer = setTimeout(() => {
       timedOut = true
       stop()
-    }, timeoutMs)
+    }, VERIFY_TIMEOUT_MS)
     timer.unref()
     signal.addEventListener('abort', stop, { once: true })
     if (signal.aborted) stop()
