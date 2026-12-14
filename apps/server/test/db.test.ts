@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
+import { bodiesPathOf } from '../src/agent/eventBodies'
 import { openDb } from '../src/db'
 
 const dirs: string[] = []
@@ -29,7 +30,7 @@ it('creates the 2.0 schema once and reopens it with its data', () => {
   expect(first.prepare("SELECT id FROM projects WHERE id = 'no-project'").get()).toBeDefined()
   first.exec("INSERT INTO projects (id, name, created_at) VALUES ('p', 'Project', 0)")
   first.close()
-  expect(versionOf(path)).toBe(2019)
+  expect(versionOf(path)).toBe(2020)
   const second = openDb(path)
   expect(second.prepare('SELECT COUNT(*) AS n FROM projects').get()).toEqual({ n: 2 })
   expect(second.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 })
@@ -202,7 +203,7 @@ it('drops the main chat’s, the morning brief’s and the abilities’ state wh
   const db = openDb(path)
   expect(db.prepare('SELECT key FROM app_state ORDER BY key').all()).toEqual([{ key: 'model-preferences' }])
   db.close()
-  expect(versionOf(path)).toBe(2019)
+  expect(versionOf(path)).toBe(2020)
 })
 
 it('keeps the built-in connectors and their keys when plugins go, and drops the other plugins’ records', () => {
@@ -274,7 +275,7 @@ it('marks a profile whose large tool output may be kept apart, keeping rows save
   const db = openDb(path)
   expect(db.prepare('SELECT event FROM agent_events').get()).toEqual({ event: whole })
   db.close()
-  expect(versionOf(path)).toBe(2019)
+  expect(versionOf(path)).toBe(2020)
   // An older Ramu, which would show a short form as it is, refuses the profile.
   expect(() => openDb(path, [])).toThrow('written by a newer Ramu')
 })
@@ -309,7 +310,7 @@ it('records who archived a thread on a profile made before that was recorded', (
     archivedBy: null,
   })
   db.close()
-  expect(versionOf(path)).toBe(2019)
+  expect(versionOf(path)).toBe(2020)
 })
 
 it('keeps review summaries apart from file contents, dropping one whose review is rewritten', () => {
@@ -330,7 +331,7 @@ it('keeps review summaries apart from file contents, dropping one whose review i
   db.exec("INSERT INTO change_review_summaries VALUES ('r', '{}'); DELETE FROM change_reviews WHERE id = 'r'")
   expect(db.prepare('SELECT COUNT(*) AS count FROM change_review_summaries').get()).toEqual({ count: 0 })
   db.close()
-  expect(versionOf(path)).toBe(2019)
+  expect(versionOf(path)).toBe(2020)
 })
 
 it('adds when a review lost its contents to an older profile, keeping its reviews', () => {
@@ -346,7 +347,7 @@ it('adds when a review lost its contents to an older profile, keeping its review
     removed: null,
   })
   db.close()
-  expect(versionOf(path)).toBe(2019)
+  expect(versionOf(path)).toBe(2020)
 })
 
 it('makes new profiles return free space in steps', () => {
@@ -380,4 +381,57 @@ it('takes delivery’s waiting messages and cards out of an upgraded profile, le
     { key: 'kept' },
   ])
   upgraded.close()
+})
+
+it('takes the line to deliver out of saved thread reports and the activity list of an upgraded profile', () => {
+  const path = profile()
+  // A profile as the release that removed Deliver left it.
+  openDb(path, []).close()
+  const report = (extra: object) => ({
+    kind: 'thread-report',
+    taskId: 't',
+    title: 'Fix',
+    outcome: 'completed',
+    ...extra,
+  })
+  const old = report({ delivery: 'queued', lifecycle: { state: 'waiting', waiting: { on: 'delivery', position: 1 } } })
+  const now = report({ lifecycle: { state: 'waiting' } })
+  const kept = report({ delivery: 'pushed' })
+  const message = (from: object) => ({ kind: 'user-message', text: 'Done', from })
+  const queue = (from: object) => ({ kind: 'queue', messages: [{ id: 'm', text: 'Done', mode: 'queue', from }] })
+  const activity = (group: string | null) => [
+    { id: 'a', tool: 'ship', group },
+    { id: 'b', tool: 'x', group: 'files' },
+  ]
+
+  const raw = new DatabaseSync(path)
+  raw.exec('PRAGMA foreign_keys = OFF; PRAGMA user_version = 2019')
+  const put = raw.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)')
+  put.run('a', 1, JSON.stringify(message({ ...old, also: [old, kept] })))
+  put.run('a', 2, JSON.stringify(queue(old)))
+  put.run('a', 3, JSON.stringify({ kind: 'assistant-message', text: '"delivery":"queued"' }))
+  const state = raw.prepare('INSERT INTO app_state (key, value) VALUES (?, ?)')
+  state.run('report-groups', JSON.stringify([{ held: { t: { from: old } } }]))
+  state.run('autonomy-activity', JSON.stringify(activity('ship')))
+  raw.close()
+  const bodies = new DatabaseSync(bodiesPathOf(path))
+  bodies.exec('CREATE TABLE event_bodies (nonce TEXT PRIMARY KEY, session_id TEXT, seq INTEGER, body TEXT)')
+  bodies.prepare("INSERT INTO event_bodies VALUES ('n', 'a', 2, ?)").run(JSON.stringify(queue(old)))
+  bodies.close()
+
+  const upgraded = openDb(path)
+  const events = upgraded.prepare('SELECT event FROM agent_events ORDER BY seq').all()
+  expect(events.map((row) => JSON.parse(row.event as string))).toEqual([
+    message({ ...now, also: [now, kept] }),
+    queue(now),
+    { kind: 'assistant-message', text: '"delivery":"queued"' },
+  ])
+  const saved = (key: string) =>
+    JSON.parse(upgraded.prepare('SELECT value FROM app_state WHERE key = ?').get(key)!.value as string)
+  expect(saved('report-groups')).toEqual([{ held: { t: { from: now } } }])
+  expect(saved('autonomy-activity')).toEqual(activity(null))
+  upgraded.close()
+  const after = new DatabaseSync(bodiesPathOf(path))
+  expect(JSON.parse(after.prepare('SELECT body FROM event_bodies').get()!.body as string)).toEqual(queue(now))
+  after.close()
 })
