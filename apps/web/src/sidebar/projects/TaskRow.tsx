@@ -30,6 +30,7 @@ import {
   GitBranch,
   GitFork,
   Laptop,
+  MessagesSquare,
   Monitor,
   Pin,
   PinOff,
@@ -51,7 +52,7 @@ import { useRowSelect, useRowStoreReader, type WorkspaceApi } from '../../worksp
 import { useWaitingMessages } from '../../composer/outbox'
 import { FadeText } from '../../FadeText'
 import { WorkspaceNameDialog } from '../../workspace/WorkspaceNameDialog'
-import { ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS, ROW_ERROR_CLASS } from './constants'
+import { CHAT_THREAD_PADDING, ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS, ROW_ERROR_CLASS } from './constants'
 import { InlineEdit } from './InlineEdit'
 import { TaskEnd } from './TaskStateIcon'
 import { rowWaits } from './WaitedThreads'
@@ -101,6 +102,7 @@ export function TaskRow({
   wide,
   chat,
   inChats = false,
+  underChat = false,
 }: {
   task: Task
   projectName?: string
@@ -141,6 +143,8 @@ export function TaskRow({
    * and its second line previews the latest message, as a messaging app's list does.
    */
   inChats?: boolean
+  /** Listed under a chat in the Chats section, so it starts where the chat's title does. */
+  underChat?: boolean
 }) {
   useLanguage()
   // The row reads only its own facts from its store, so another thread changing there leaves it alone.
@@ -523,12 +527,16 @@ export function TaskRow({
   // A chat's place is its host: its mark sits where a thread's project icon does.
   const HostIcon = HOST_SHAPES[hostShape(undefined, hostName ?? '')]
   const emphasis = rowEmphasis(status, waits)
+  // A row's left padding when it sits under another: a thread under a chat starts past the chat's mark.
+  const indent = depth
+    ? (underChat ? CHAT_THREAD_PADDING - INDENT_PX : 8) + Math.min(depth, MAX_INDENT) * INDENT_PX
+    : null
   const wideContent = (
     <TaskEnd task={task} unread={unread} done={done} timeOnly>
       {/* Two lines on every row, as the phone's list reads, so the list keeps one rhythm. The first: the title, then the
           glyph and time (TaskEnd's), whose time the actions replace on hover and focus. The second: its project, then
           one fact (its pull request, else its branch), with its state word and small marks at the end; a chat, which
-          has no project, names its host there. Nothing leads the row, so the title has its whole width. */}
+          has no project, names its host there. Nothing inside leads the row, so the title has its whole width. */}
       {(end) => (
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex h-5 min-w-0 items-baseline gap-1.5">
@@ -635,7 +643,7 @@ export function TaskRow({
           aria-selected={selectable ? selected : undefined}
           onContextMenu={unavailable ? undefined : contextMenu.onContextMenu}
           className={`task-row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] ${wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : ''}`}
-          style={depth ? { paddingLeft: `${8 + Math.min(depth, MAX_INDENT) * INDENT_PX}px` } : undefined}
+          style={indent === null ? undefined : { paddingLeft: `${indent}px` }}
           role="button"
           tabIndex={0}
           aria-disabled={!openable || undefined}
@@ -661,6 +669,16 @@ export function TaskRow({
             if (openable && e.key === 'Enter' && !renaming) open()
           }}
         >
+          {/* A chat's mark, which no thread has, is how the two are told apart at a glance, as on the phone. */}
+          {inChats && (
+            <span
+              className="chat-mark flex size-5 flex-none items-center justify-center self-center rounded-full bg-(--fill)"
+              role="img"
+              aria-label={t('Chat')}
+            >
+              <MessagesSquare size={12} aria-hidden="true" />
+            </span>
+          )}
           {wide ? (
             wideContent
           ) : (
