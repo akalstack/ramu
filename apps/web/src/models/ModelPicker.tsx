@@ -50,8 +50,9 @@ import { useModelSets } from './ModelSets'
 import { modelLabel, modelSearchText } from '@ramu/shared/providers/modelLabel'
 import { matchesWords } from '@ramu/shared/search/matchWords'
 import { ProviderIcon } from './ProviderIcon'
-import { usageTone, useUsage, windowLabel } from '../settings/Usage'
-import { loginPeak } from '@ramu/shared/providers/routing'
+import { useModelLimits } from '../settings/modelLimits'
+import { usageTone, useUsage, limitLines, useAccountUsage } from '../settings/Usage'
+import { isOver, loginReadings, peakFor } from '@ramu/shared/providers/routing'
 import { Pill } from '@/components/tone'
 
 type Tab = 'all' | 'sets' | AgentProvider
@@ -111,36 +112,43 @@ export function ModelPicker({
   }, [])
   const deferredQuery = useDeferredValue(query)
   const q = deferredQuery.trim().toLowerCase()
-  // How much of each provider's plan is left, so a near-limit provider is easy to avoid.
-  const usage = useUsage()
-  const usageByProvider = useMemo(
+  // Each provider's limits on the login this thread would run on there, not the fullest of every login.
+  const selectedUsage = useUsage()
+  const allUsage = useAccountUsage()
+  const usage = allUsage.length ? allUsage : selectedUsage
+  const limits = useModelLimits()
+  const ownLimits = useMemo(
     () =>
       new Map(
-        AGENT_PROVIDERS.map((provider) => {
-          // The login this thread would run on there, not the fullest of every login.
-          const peak = loginPeak(
+        AGENT_PROVIDERS.map((provider) => [
+          provider,
+          loginReadings(
             usage,
             provider,
             provider === settings.provider ? settings.accountId : undefined,
             app.preferences.providerBinaries,
-          )
-          return [
-            provider,
-            peak ? (
-              <span
-                className={`mp-usage [&.warn]:text-need [&.bad]:text-bad text-muted-foreground ${usageTone(peak)}`}
-                title={t('{0} usage', { '0': windowLabel(peak) })}
-              >
-                {' '}
-                · {peak.status === 'limited' ? t('limited') : t('{0}% left', { '0': 100 - peak.usedPercent })}
-              </span>
-            ) : null,
-          ]
-        }),
+          ),
+        ]),
       ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `language` re-renders the translated labels
-    [usage, language, settings.provider, settings.accountId, app.preferences.providerBinaries],
+    [usage, settings.provider, settings.accountId, app.preferences.providerBinaries],
   )
+  // How much of each provider's plan is used, so a near-limit provider is easy to avoid.
+  const providerUsageHint = (provider: AgentProvider) => {
+    const own = ownLimits.get(provider) ?? []
+    // The selected model's room, unless it is out: then whether the provider still has a model with room.
+    const chosen = provider === settings.provider ? limits.model(own, provider, settings.model) : undefined
+    const peak = chosen && !isOver(chosen, null) ? chosen : limits.provider(own, provider)
+    if (!peak) return null
+    return (
+      <span
+        className={`mp-usage [&.warn]:text-need [&.bad]:text-bad text-muted-foreground ${usageTone(peak)}`}
+        title={limitLines(own)}
+      >
+        {' '}
+        · {isOver(peak, null) ? t('limited') : t('{0}% used', { '0': Math.round(peak.usedPercent) })}
+      </span>
+    )
+  }
   const matchingModels = useMemo(
     () =>
       visiblePickerModels(all, {
@@ -424,10 +432,11 @@ export function ModelPicker({
                       className="flex items-end gap-1.5 px-2 pb-1 text-caption font-medium text-muted-foreground"
                     >
                       <span className="truncate">{item.label}</span>
-                      {item.provider && usageByProvider.get(item.provider)}
+                      {item.provider && providerUsageHint(item.provider)}
                     </div>
                   )
                 const { model, index } = item
+                const limit = peakFor(ownLimits.get(model.provider) ?? [], model.provider, model.id)
                 const row = (sortable?: SortableFavorite) => (
                   <div
                     ref={sortable?.ref}
@@ -484,6 +493,11 @@ export function ModelPicker({
                       {labels.get(model)!.route && (
                         <span className="min-w-0 flex-none truncate text-caption text-muted-foreground">
                           {labels.get(model)!.route}
+                        </span>
+                      )}
+                      {isOver(limit, null) && (
+                        <span className="flex-none text-caption text-bad" title={limitLines([limit!])}>
+                          {t('limited')}
                         </span>
                       )}
                       {modelTags(model).legacy && <Pill size="caption">{t('Legacy')}</Pill>}

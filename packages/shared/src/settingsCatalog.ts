@@ -555,6 +555,13 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'appearance',
+    title: 'Preferred nickname',
+    path: 'nickname',
+    help: 'What Ramu calls you in chats and replies. Leave empty to use your full name.',
+    words: 'nickname panggilan name nama call sapaan',
+  },
+  {
+    section: 'appearance',
     title: 'Open Ramu on',
     help: 'Choose what Ramu shows when it starts. Saved on this device only.',
     words: 'start startup launch home landing page restore last screen',

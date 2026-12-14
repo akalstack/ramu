@@ -21,7 +21,6 @@ import {
   ciRunLogs,
   listPullRequests as listForgePullRequests,
 } from './workspace/forge'
-import { terminalThreadRequest } from './background/threads'
 import { NO_PROJECT_GUIDE, projectFactsText } from './workspace/projectCreate'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { TEST_DEVICE_GUIDE, TestDevices, testDeviceList } from './testDevice/testDevices'
@@ -68,6 +67,7 @@ import {
 import { isConversationThread, isInAppChat, threadChatApp } from './workspace/channelThreads'
 import { InAppChat } from './connectors/channels/inAppChat'
 import { AGENT_DAEMON_IDLE_MS, processRoots } from './agent/processOwners'
+import { agentThreadOf, terminalCalls } from './background/terminalCalls'
 import { eventMessages, writeEvent } from './remote/eventStream'
 import { DEFAULT_AGENT_BROWSER_PREFERENCES } from '@ramu/shared/browser'
 import { providerAdapter } from './providers/adapters'
@@ -1267,6 +1267,13 @@ const readPool = new ReadPool(join(userData, 'ramu.db'), {
   log: (message) => console.error(`Read workers: ${message}`),
 })
 agents.useReadPool(readPool)
+const terminalCall = terminalCalls({
+  threads: () => threads,
+  agentThread: (caller) => agentThreadOf(caller, { roots: threadRoots, taskOf: sessionTask }),
+  replyPermission: (sessionId, requestId, allow) =>
+    Promise.resolve(dispatcher.invoke('agent.replyPermission', [sessionId, requestId, allow])),
+})
+const sessionTask = (sessionId: string) => agents.all().find((session) => session.id === sessionId)?.taskId ?? null
 /** Everything still running that this service started and a thread owns: agents, terminals, commands and test devices. */
 const threadRoots = (): ProcessRoot[] => {
   const sessions = new Map(agents.all().map((session) => [session.id, session]))
@@ -2757,14 +2764,13 @@ agents.setupOmissions = (session, settings) => {
   const projectId = projectOf(session)
   const omitted: SetupOmission[] = []
   try {
-    for (const connection of getMcpConnector().sessionConnections(
+    for (const connection of getMcpConnector().leftBehind(
       settings.provider,
       settings.accountId ?? 'default',
       projectId,
       threadChatApp(db, session.taskId) ?? undefined,
     ))
-      if (connection.status !== 'ready')
-        omitted.push({ kind: 'mcp-connector', name: connection.name, status: connection.status })
+      omitted.push({ kind: 'mcp-connector', ...connection })
   } catch {
     // Unreadable MCP connector configuration is reported in Settings; it must not stop a switch.
   }
@@ -3606,17 +3612,7 @@ async function performInvoke(
   } else if (method.startsWith('terminalThreads.')) {
     // Any process of this OS user can reach the local socket and is trusted like the person; nothing else can.
     if (remote) throw new InvokeRefused('Only a terminal on this host can make this call.')
-    if (method === 'terminalThreads.start')
-      value = await threads.startForTerminal(terminalThreadRequest.parse(args?.[0]))
-    else if (method === 'terminalThreads.status')
-      value = threads.statusForTerminal(z.string().max(100).nullish().parse(args?.[0]))
-    // Answers when the thread settles, or within a minute so the call never meets the socket's own time limit.
-    else if (method === 'terminalThreads.wait')
-      value = await threads.waitForTerminal(z.string().min(1).max(100).parse(args?.[0]), 60_000)
-    else if (method === 'terminalThreads.message') {
-      const [taskId, text] = z.tuple([z.string().min(1).max(100), z.string().min(1).max(20_000)]).parse(args)
-      value = await threads.messageForTerminal(taskId, text)
-    } else throw new Error(`Unknown method ${method}`)
+    value = await terminalCall(method, args)
   } else if (method === 'hostBrowser.phoneForward') {
     // A dev server listening only on loopback, opened in this phone's own browser through a port only it can use.
     if (!remote || !device || device.kind === 'host' || device.role === 'viewer' || !req)

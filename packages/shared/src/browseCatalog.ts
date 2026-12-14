@@ -1,10 +1,19 @@
 // Customize → Browse: one catalogue across plugins, connectors, MCP servers and skills. Each source keeps its own list
 // and its own way of adding; this turns them into rows with one shape, so search, kinds, categories and installed
 // state work the same for all of them.
-import type { ConnectorListing, InstalledConnector } from '@ramu/shared/builtInConnectors'
-import type { RecommendedMcpServer } from '@ramu/shared/mcpCatalog'
-import type { PluginCategory, PluginListing, PluginTrust } from '@ramu/shared/plugins'
-import type { DirectorySkill } from '@ramu/shared/types'
+import type { ConnectorListing, InstalledConnector } from './builtInConnectors'
+import type { RecommendedMcpServer } from './mcpCatalog'
+import {
+  PERMISSION_KINDS,
+  shownKinds,
+  type InstalledPlugin,
+  type PermissionKind,
+  type PluginCategory,
+  type PluginListing,
+  type PluginReview,
+  type PluginTrust,
+} from './plugins'
+import type { DirectorySkill } from './types'
 
 export const BROWSE_KINDS = ['all', 'plugin', 'connector', 'mcp', 'skill'] as const
 export type BrowseKind = (typeof BROWSE_KINDS)[number]
@@ -171,4 +180,37 @@ export function browseCounts(
     mcp: shown.filter((item) => item.kind === 'mcp').length,
     skill: shown.filter((item) => item.kind === 'skill').length,
   }
+}
+
+/** A name as people read it: a lowercase id gets a capital first letter. */
+const ACRONYMS = new Set(['cli', 'mcp', 'lsp', 'api', 'sdk', 'ai', 'aws', 'gcp', 'sql', 'ui', 'pr', 'md'])
+/** A plugin, connector, skill or server's name as words: "fly-cli" reads "Fly CLI". */
+export const displayName = (name: string) =>
+  name
+    .split('-')
+    .filter(Boolean)
+    .map((word, index) =>
+      ACRONYMS.has(word) ? word.toUpperCase() : index ? word : word.charAt(0).toUpperCase() + word.slice(1),
+    )
+    .join(' ')
+
+/** What an installed plugin added, each with the English copy key for its kind. */
+export const installedParts = ({ parts }: Pick<InstalledPlugin, 'parts'>): { kind: string; name: string }[] => [
+  ...parts.connectors.map((part) => ({ kind: 'Connector', name: part.label })),
+  ...parts.skills.map((part) => ({ kind: 'Skill', name: part.name })),
+  ...parts.mcp.map((part) => ({ kind: 'MCP server', name: part.name })),
+  ...parts.routines.map((part) => ({ kind: 'Routine template', name: part.name })),
+  ...(parts.cli ? [{ kind: 'Command-line tool', name: parts.cli }] : []),
+]
+
+/** Kinds that let a plugin act, listed first and marked, so what it may do stands out from what it only adds. */
+export const ACTING_KINDS: readonly PermissionKind[] = ['commands', 'network', 'secrets', 'mcpServers', 'cli']
+
+/** The kinds a permission screen lists: all it adds, or for an update only what changes; acting kinds first. */
+export function reviewKinds(review: Pick<PluginReview, 'permissions' | 'update'>): PermissionKind[] {
+  const update = review.update
+  const kinds = update
+    ? PERMISSION_KINDS.filter((kind) => update.diff[kind].added.length || update.diff[kind].removed.length)
+    : shownKinds(review.permissions)
+  return [...kinds].sort((a, b) => Number(ACTING_KINDS.includes(b)) - Number(ACTING_KINDS.includes(a)))
 }

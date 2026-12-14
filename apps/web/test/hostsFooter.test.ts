@@ -23,7 +23,7 @@ vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: { devices: st
 vi.mock('../src/workspace/HostProvider', () => ({ HostProvider: ({ children }: { children: ReactNode }) => children }))
 vi.mock('../src/models/ProviderIcon', () => ({ ProviderIcon: () => null }))
 vi.mock('../src/usage/UsageSection', () => ({
-  providerPeaks: (readings: UsageReading[]) => readings.map((peak) => ({ provider: peak.provider, peak })),
+  useProviderPeaks: (readings: UsageReading[]) => readings.map((peak) => ({ provider: peak.provider, peak })),
 }))
 vi.mock('../src/settings/Usage', () => ({
   useVisibleUsage: () => state.usage,

@@ -402,6 +402,19 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
   ],
   threads: [
     {
+      title: 'You',
+      rows: [
+        {
+          kind: 'text',
+          path: 'nickname',
+          title: 'Preferred nickname',
+          help: 'What Ramu calls you in chats and replies. Leave empty to use your full name.',
+          words: 'nickname panggilan name nama call sapaan',
+          maxLength: 40,
+        },
+      ],
+    },
+    {
       title: 'Sending messages',
       rows: [
         {

@@ -339,6 +339,7 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
   return (
     <>
       <SectionLabel>{say('Hosting accounts')}</SectionLabel>
+      {!locked && github && !canAdminister ? <Hint>{say(ADMINISTER_HINT)}</Hint> : null}
       <Card style={{ marginHorizontal: space.l }}>
         {[
           ...saved.map((connection) => (
@@ -433,8 +434,6 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
             'The credential store on this host is locked or unavailable, so tokens cannot be saved. Unlock it on that machine and check again. Existing GitHub CLI sign-ins keep working.',
           )}
         </Hint>
-      ) : github && !canAdminister ? (
-        <Hint>{say(ADMINISTER_HINT)}</Hint>
       ) : null}
       {live ? (
         <LivePullRequests

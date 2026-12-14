@@ -344,3 +344,24 @@ export function serverNameFromUrl(url: string): string {
   // The registrable name: the label before the top-level domain, or the whole host when it has no dots.
   return (parts.length > 1 ? parts[parts.length - 2] : parts[0]) ?? ''
 }
+
+/**
+ * Whether agents really have a server, which is what its switch shows: turned on and given to at least one of them.
+ * One saved but never given to an agent reads "Not on yet".
+ */
+export const mcpServerIsOn = (entry: {
+  connection: { enabled: boolean }
+  granted?: McpConnectorManagement['connections'][number]['granted']
+}) => entry.connection.enabled && !!entry.granted?.length
+
+/**
+ * What flipping that switch takes: saving the server on or off, or, for one no agent has yet, giving it to them, after
+ * the sign-in it waits for.
+ */
+export const mcpSwitchStep = (
+  entry: Parameters<typeof mcpServerIsOn>[0] & Pick<McpConnectorManagement['connections'][number], 'status'>,
+  on: boolean,
+): 'save' | 'sign-in' | 'turn-on' => {
+  if (!on || entry.granted?.length) return 'save'
+  return entry.status === 'sign-in-required' || entry.status === 'insufficient-permission' ? 'sign-in' : 'turn-on'
+}

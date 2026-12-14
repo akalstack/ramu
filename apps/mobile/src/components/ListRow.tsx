@@ -13,11 +13,11 @@
  *     onPress={open}
  *   />
  *
- * A 60pt row (scaled with the in-app text size, and the OS text size up to 1.3) that never grows: the title is 15pt and the reason 13pt, each one
+ * A 68pt row (scaled with the in-app text size, and the OS text size up to 1.3) that never grows: the title is 15pt and the reason 13pt, each one
  * line with an ellipsis, and the meta sits right-aligned in tabular numbers. A state change swaps the badge in place,
  * so the row never moves.
  */
-import { FONT_WEIGHTS, ROW_HEIGHT, type StatusKind } from '@ramu/shared/tokens'
+import { FONT_WEIGHTS, ROW_HEIGHT, type StatusKind, ROW_LINE_GAP } from '@ramu/shared/tokens'
 import type { ReactNode } from 'react'
 import { Pressable, View, type PressableProps } from 'react-native'
 import { ChevronRight, type LucideIcon } from '../icons'
@@ -26,8 +26,6 @@ import { StatusGlyph } from './StatusGlyph'
 import { T, type Tone } from './ui'
 
 const AVATAR = 36
-/** The divider between these rows: from the title, past the avatar, to the row's end padding. */
-export const LIST_ROW_DIVIDER = { inset: space.l + AVATAR + space.m, end: space.l }
 
 export function ListRow({
   lead,
@@ -113,7 +111,7 @@ export function ListRow({
           </View>
         ) : null}
       </View>
-      <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+      <View style={{ flex: 1, minWidth: 0, gap: ROW_LINE_GAP }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
           <T
             maxFontSizeMultiplier={ROW_FONT_LIMIT}
@@ -240,7 +238,7 @@ export function GroupRow({
         >
           <Icon size={18} color={tone === 'need' ? c.need : c.text2} strokeWidth={1.7} />
         </View>
-        <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+        <View style={{ flex: 1, minWidth: 0, gap: ROW_LINE_GAP }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
             <T
               maxFontSizeMultiplier={ROW_FONT_LIMIT}

@@ -76,15 +76,24 @@ export function loginPeak(
   configuration: ProviderConfiguration | undefined,
   now = Date.now(),
 ): UsageReading | undefined {
+  return loginReadings(usage, provider, accountId, configuration, now).sort(
+    (a, b) => (b.status === 'limited' ? 1 : 0) - (a.status === 'limited' ? 1 : 0) || b.usedPercent - a.usedPercent,
+  )[0]
+}
+
+/** Every current window of that one login, whatever models each covers. */
+export function loginReadings(
+  usage: UsageReading[],
+  provider: AgentProvider,
+  accountId: string | undefined,
+  configuration: ProviderConfiguration | undefined,
+  now = Date.now(),
+): UsageReading[] {
   const login = usableAccountId(configuration, provider, accountId ?? configuration?.[provider]?.accountId) ?? 'default'
-  return usage
-    .filter(
-      (reading) =>
-        reading.provider === provider && (reading.accountId ?? 'default') === login && readingCounts(reading, now),
-    )
-    .sort(
-      (a, b) => (b.status === 'limited' ? 1 : 0) - (a.status === 'limited' ? 1 : 0) || b.usedPercent - a.usedPercent,
-    )[0]
+  return usage.filter(
+    (reading) =>
+      reading.provider === provider && (reading.accountId ?? 'default') === login && readingCounts(reading, now),
+  )
 }
 
 /** From here a window is worth a warning, before the limit itself is reached. */

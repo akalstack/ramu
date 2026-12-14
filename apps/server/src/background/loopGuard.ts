@@ -11,6 +11,10 @@ export const RUNAWAY_STARTS = 32
 export const RUNAWAY_MESSAGES = 40
 /** The same brief or message, sent this many times within the repeat window, is a loop. */
 export const RUNAWAY_REPEATS = 3
+/** The most agents a message may pass through since the person last wrote, so agents cannot answer each other for ever. */
+export const MAX_HOPS = 20
+/** Times two threads may wake each other on their own within the burst window. */
+export const PAIR_WAKES = 12
 
 export interface Sent {
   at: number
@@ -49,5 +53,17 @@ export function runaway(
       return `${who} already sent the same ${noun === 'threads' ? 'brief' : 'message'} ${seen - 1} times in the last hour, which looks like a loop. Ask the person before sending it again.`
     counts.set(key, seen)
   }
+  return null
+}
+
+/** The same key for both directions of a pair. */
+export const pairKey = (a: string, b: string): string => [a, b].sort().join(' ')
+
+/** Why one agent waking another now would be a loop, or null when it may go ahead. `woke` are the pair's recent times. */
+export function wakeLoop(hops: number, woke: readonly number[], now: number): string | null {
+  if (hops > MAX_HOPS)
+    return `This has passed between agents ${hops - 1} times since the person last wrote, which looks like a loop.`
+  if (woke.filter((at) => now - at < BURST_WINDOW_MS).length >= PAIR_WAKES)
+    return `These two threads have woken each other ${PAIR_WAKES} times in the last ${BURST_WINDOW_MS / 60_000} minutes, which looks like a loop.`
   return null
 }

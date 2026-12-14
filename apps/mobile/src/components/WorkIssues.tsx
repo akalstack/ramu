@@ -16,10 +16,11 @@ import { ago, useSay } from '../i18n'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from './Screen'
 import { Nothing } from './NeedsYouParts'
 import { useTabActions } from './Overlays'
-import { Chip, Divider, GroupLabel, Row, Sheet, T } from './ui'
+import { Chip, GroupLabel, Row, Sheet, T } from './ui'
 import { BrandIcon } from './Logos'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { LoadMoreRow } from './LoadMoreRow'
+import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 
 const ALL = ''
 const rawId = (id: string) => id.slice(id.indexOf(':') + 1)
@@ -182,15 +183,14 @@ export function WorkIssues() {
           {issuesByOwner(shown).map((group) => (
             <View key={group.group}>
               <GroupLabel count={group.rows.length}>{say(ISSUE_GROUP_LABEL[group.group])}</GroupLabel>
-              {group.rows.map((row, index) => (
+              {group.rows.map((row) => (
                 <View key={row.issue.url}>
-                  {index ? <Divider inset={space.l} /> : null}
                   <Row
                     accessibilityLabel={`${row.issue.key}: ${row.issue.title}`}
                     onPress={() => setMenu(row)}
-                    style={{ minHeight: 60 }}
+                    style={{ minHeight: ROW_HEIGHT.phone }}
                   >
-                    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                    <View style={{ flex: 1, minWidth: 0, gap: ROW_LINE_GAP }}>
                       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
                         <T weight="500" numberOfLines={1} style={{ flex: 1 }}>
                           {row.issue.title}

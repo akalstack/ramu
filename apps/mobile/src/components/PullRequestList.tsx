@@ -57,7 +57,7 @@ import {
   type HeaderMenuAction,
 } from './Screen'
 import { Nothing } from './NeedsYouParts'
-import { Button, Chip, Divider, GroupLabel, Sheet, T, Toggle } from './ui'
+import { Button, Chip, GroupLabel, Sheet, T, Toggle } from './ui'
 import { ListSearch } from './ListSearch'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { PullRequestListNotices } from './PullRequestListNotices'
@@ -81,7 +81,6 @@ import {
   type PullRequestSavedView,
   type PullRequestViewState,
 } from '@ramu/shared/pullRequestViews'
-import { LIST_ROW_DIVIDER } from './ListRow'
 
 /** The repository picker's choice: everything, one hosting service whole, or one repository on every host. */
 type Scope = { kind: 'all' } | { kind: 'service'; service: ForgeService } | { kind: 'repo'; key: string }
@@ -505,7 +504,6 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
       const { row } = item
       return (
         <View>
-          {item.first ? null : <Divider {...LIST_ROW_DIVIDER} />}
           <PullRequestListRow
             row={row}
             hostName={multi ? name(row.host) : undefined}

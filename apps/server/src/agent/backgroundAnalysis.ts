@@ -1,5 +1,6 @@
 import { knownProviderAccount, providerAccountId, providerEnvironment } from '../providers/providerBinaries'
 import { nearestEffort } from '@ramu/shared/providers/routing'
+import { usageAppliesTo } from '@ramu/shared/providers/usageScope'
 import {
   providerAccountOrder,
   supportsProviderAccounts,
@@ -231,7 +232,7 @@ export class BackgroundAnalysis {
       chosen = early ? this.host.withStep(settings, early.step) : settings
       // A login already known to be at its limit is skipped before trying it, rather than failing first.
       const known = this.host.routing(chosen)
-      if (known && atLimit(known.all, chosen.provider, chosen.accountId ?? providerAccountId(chosen.provider))) {
+      if (known && atLimit(known.all, chosen, chosen.accountId ?? providerAccountId(chosen.provider))) {
         const spare = spareLogin(chosen, known.prefs.providerBinaries, known.all, new Set())
         if (spare) chosen = { ...chosen, accountId: spare }
       }
@@ -471,11 +472,12 @@ export class BackgroundAnalysis {
   }
 }
 
-/** A login whose readings say it is at its limit now. */
-function atLimit(usage: readonly UsageReading[], provider: AgentSettings['provider'], accountId: string): boolean {
+/** A login whose readings say the chosen model is at its limit now. */
+function atLimit(usage: readonly UsageReading[], settings: AgentSettings, accountId: string): boolean {
   return usage.some(
     (reading) =>
-      reading.provider === provider &&
+      reading.provider === settings.provider &&
+      usageAppliesTo(reading, settings.model) &&
       (reading.accountId ?? 'default') === accountId &&
       (reading.status === 'limited' || reading.usedPercent >= 100) &&
       (!reading.resetsAt || reading.resetsAt > Date.now()),
@@ -497,7 +499,7 @@ export function spareLogin(
         id !== current &&
         !tried.has(accountKey(settings.provider, id)) &&
         knownProviderAccount(settings.provider, id) &&
-        !atLimit(usage, settings.provider, id),
+        !atLimit(usage, settings, id),
     ) ?? null
   )
 }

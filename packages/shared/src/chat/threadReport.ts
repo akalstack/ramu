@@ -207,6 +207,14 @@ export function reportState(report: Report, live?: ReportLive | null): ReportSta
   return 'waiting'
 }
 
+/**
+ * The card's state word. A thread that reported and has started since says so: under a heading saying it finished, a
+ * bare "Working" reads as a contradiction.
+ */
+export function reportStateLabel(report: Report, state: ReportState): string {
+  return state === 'working' && report.outcome !== 'needs-input' ? 'Working again' : REPORT_STATES[state].label
+}
+
 /** Each delivery state's words, as English translation keys; `landed` names the branch as `{0}`. */
 export const REPORT_DELIVERY_LABELS: Record<ReportDelivery, string> = {
   none: 'Nothing committed',

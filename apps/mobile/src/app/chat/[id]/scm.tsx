@@ -83,7 +83,6 @@ import {
 } from '../../../runtime/conflicts'
 import {
   Button,
-  Divider,
   IconButton,
   Pill,
   Notice,
@@ -95,7 +94,6 @@ import {
   TextField,
   tap,
   type Icon,
-  iconRowDivider,
 } from '../../../components/ui'
 
 // Mirrors the desktop Source Control panel (apps/web/src/sidebar/ScmPanel.tsx) per repository:
@@ -149,9 +147,6 @@ function StatusLetter({ status }: { status: ChangedFile['status'] }) {
   const [letter, tone] = map[status]
   return <Pill tone={tone}>{letter}</Pill>
 }
-
-/** Past the 24pt status column of a changed or conflicted file; its buttons sit closer to the end. */
-const FILE_ROW_DIVIDER = { ...iconRowDivider(24, space.l, space.s), end: space.s }
 
 function FileRow({
   file,
@@ -348,8 +343,8 @@ function GroupHead({ title, count, needsYou, open, onToggle, action }: GroupHead
 /** The Changes tab's rows: each group's heading, then its files while it is open. */
 type ChangeRow =
   | ({ kind: 'head'; key: string } & GroupHeadProps)
-  | { kind: 'conflict'; key: string; path: string; divider: boolean }
-  | { kind: 'file'; key: string; file: FileState; mode: 'staged' | 'changes'; divider: boolean }
+  | { kind: 'conflict'; key: string; path: string }
+  | { kind: 'file'; key: string; file: FileState; mode: 'staged' | 'changes' }
 
 export default function SourceControl() {
   const tr = useSay()
@@ -1018,7 +1013,7 @@ export default function SourceControl() {
                           onPress: () => setStaged(resolvedConflicts, true),
                         },
                 },
-                shownConflicted.map((path, i) => ({ kind: 'conflict', key: `conflict:${path}`, path, divider: i > 0 })),
+                shownConflicted.map((path) => ({ kind: 'conflict', key: `conflict:${path}`, path })),
               )
             : []),
           ...group(
@@ -1040,12 +1035,11 @@ export default function SourceControl() {
                   }
                 : undefined,
             },
-            shownStaged.map((file, i) => ({
+            shownStaged.map((file) => ({
               kind: 'file',
               key: `staged:${file.path}`,
               file,
               mode: 'staged',
-              divider: i > 0,
             })),
           ),
           ...group(
@@ -1067,12 +1061,11 @@ export default function SourceControl() {
                   }
                 : undefined,
             },
-            shownUnstaged.map((file, i) => ({
+            shownUnstaged.map((file) => ({
               kind: 'file',
               key: `changes:${file.path}`,
               file,
               mode: 'changes',
-              divider: i > 0,
             })),
           ),
         ]
@@ -1081,7 +1074,6 @@ export default function SourceControl() {
     if (row.kind === 'conflict')
       return (
         <View>
-          {row.divider ? <Divider {...FILE_ROW_DIVIDER} /> : null}
           <ConflictRow
             path={row.path}
             resolved={resolvedConflicts.includes(row.path)}
@@ -1101,7 +1093,6 @@ export default function SourceControl() {
     const { file, mode } = row
     return (
       <View>
-        {row.divider ? <Divider {...FILE_ROW_DIVIDER} /> : null}
         <FileRow
           file={file}
           onOpen={() => openFile.open(binding!.repoId, file.path, { mode })}
@@ -1395,9 +1386,8 @@ export default function SourceControl() {
               <View style={{ marginTop: space.l }}>
                 {tab === 'commits' ? (
                   commits.length ? (
-                    commits.map((x, i) => (
+                    commits.map((x) => (
                       <View key={x.oid}>
-                        {i ? <Divider {...iconRowDivider(8)} /> : null}
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel={tr('Open commit {hash}', { hash: x.oid.slice(0, 7) })}
@@ -1451,7 +1441,6 @@ export default function SourceControl() {
                 ) : stashes.length ? (
                   stashes.map((s, i) => (
                     <View key={s.oid + i}>
-                      {i ? <Divider {...iconRowDivider(16)} /> : null}
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={tr('Open {ref}', { ref: s.ref })}

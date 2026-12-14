@@ -28,16 +28,55 @@ vi.mock('../src/settings/AppSettings', () => ({
   useAppSettings: () => ({ preferences: DEFAULT_APP_PREFERENCES }),
 }))
 vi.mock('../src/models/ProviderIcon', () => ({ ProviderIcon: () => null }))
+const shown = vi.hoisted(() => ({ model: null as null | { hostId: string; provider: string; model: string } }))
+vi.mock('../src/models/shownModel', () => ({ useShownModel: () => shown.model }))
+vi.mock('../src/models/ModelSets', () => ({
+  useModelSets: () => ({
+    catalogs: [
+      {
+        provider: 'antigravity',
+        models: ['gemini-4-neon', 'claude-opus-5-5'].map((id) => ({ provider: 'antigravity', id, efforts: [] })),
+      },
+    ],
+  }),
+}))
 import { PlanLimitList, UsageMeter } from '../src/settings/Usage'
 
-it('shows each signed-in provider in the status bar in the app order, with the room its fullest window has left', () => {
+it('shows each signed-in provider in the status bar in the app order, filled with what its fullest window used', () => {
   const html = renderToStaticMarkup(createElement(UsageMeter))
-  // 22% used reads as the room left, its bar filled that far; a plan at its limit has an empty bar and says so.
-  expect(html).toContain('78% left')
-  expect(html).toContain('width:78%')
+  // The bar fills as the plan is used, as on the Usage page; a plan at its limit is full and says so.
+  expect(html).toContain('22% used')
+  expect(html).toContain('width:22%')
   expect(html).toContain('Limited')
-  expect(html).toContain('width:0%')
+  expect(html).toContain('width:100%')
   expect(html.indexOf('Claude')).toBeLessThan(html.indexOf('Codex'))
+})
+
+it('shows the limit of the model on show, lists the rest on hover, and is limited only when every group is', () => {
+  const saved = readings.splice(
+    0,
+    readings.length,
+    { provider: 'antigravity', window: 'weekly', scope: 'Gemini', usedPercent: 40, status: 'ok', updatedAt: 0 },
+    {
+      provider: 'antigravity',
+      window: 'weekly',
+      scope: 'Claude and GPT',
+      usedPercent: 100,
+      status: 'limited',
+      updatedAt: 0,
+    },
+  )
+  const render = () => renderToStaticMarkup(createElement(UsageMeter))
+  // No model on show: the provider still has a model with room.
+  expect(render()).toContain('>40% used<')
+  shown.model = { hostId: 'local', provider: 'antigravity', model: 'claude-opus-5-5' }
+  expect(render()).toContain('>Limited<')
+  shown.model = { hostId: 'local', provider: 'antigravity', model: 'gemini-4-neon' }
+  const html = render()
+  expect(html).toContain('>40% used<')
+  expect(html).toContain('Claude and GPT weekly · Limit reached')
+  shown.model = null
+  readings.splice(0, readings.length, ...saved)
 })
 
 it('draws a pace tick, label and accessible summary on plan usage windows with a known reset, and hides it otherwise', () => {

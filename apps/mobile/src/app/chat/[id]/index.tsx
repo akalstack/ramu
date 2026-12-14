@@ -10,6 +10,7 @@ import { goBackOrHome, type ThreadArrival } from '../../../runtime/navigation'
 import { rankHosts } from '@ramu/shared/continuation'
 import { ThreadInfoSheet } from '../../../components/ThreadInfo'
 import { ConversationLoading, ConversationState } from '../../../components/ConversationState'
+import { ChatStartView } from '../../../components/ChatStartView'
 import { missingThread, openThreadLoad } from '../../../runtime/conversationOpen'
 import { useThreadLookup } from '../../../runtime/useThreadLookup'
 import { archivedByText } from '../../../runtime/archivedThreads'
@@ -56,12 +57,11 @@ import { useChat, useLatestStore, useStoreFields, useStoreValue, type OutboxItem
 import { scrollBusy } from '../../../runtime/scrollBusy'
 import { useDelayedStatus } from '../../../runtime/useDelayedStatus'
 
-import { foldTurns, rowsShowRun } from '../../../runtime/turns'
-import { conversationRows, TOOL_CALLS_KEY } from '../../../runtime/toolCallRows'
+import { rowsShowRun } from '../../../runtime/turns'
+import { threadRows } from '../../../runtime/threadRows'
+import { TOOL_CALLS_KEY } from '../../../runtime/toolCallRows'
 import { TOOL_CALLS_HIDDEN, toolCallDisplayOf } from '@ramu/shared/chat/toolCallDisplay'
 import { allRamuMessagesShown, RAMU_MESSAGES_KEY, RAMU_MESSAGES_SHOWN } from '@ramu/shared/chat/ramuMessages'
-import { withChangeCards } from '../../../runtime/changeCards'
-import { withLearningLines } from '../../../runtime/learningLines'
 import { limitPlaceholderKey, limitTrayModel, limitWaitOf } from '../../../runtime/limitTray'
 import { fill, useT, useSay } from '../../../i18n'
 import { McpStatusSheet } from '../../../components/McpStatusSheet'
@@ -517,6 +517,7 @@ function ChatView({
     text: string
     files?: import('@ramu/shared/types').Attachment[]
     n: number
+    focus?: boolean
   }>()
   const computer = shown.computers.find((x) => x.id === chat?.computerId)
   const viewOnly = computer?.access === 'viewer'
@@ -852,26 +853,19 @@ function ChatView({
   const rows = useMemo(() => {
     const next = shareRows(
       previousRows.current,
-      conversationRows(
-        withLearningLines(
-          withChangeCards(
-            foldTurns(
-              chat?.items ?? [],
-              chat?.status === 'running',
-              chat?.status === 'needs-input',
-              foldSay,
-              chat?.awaited,
-              nextSent,
-              chat?.executionState ?? (chat?.status === 'failed' ? 'failed' : undefined),
-            ),
-            reviews,
-            chat?.sessionId,
-            chat?.status === 'running',
-          ),
-          learningJobs ?? [],
-          chat?.sessionId,
-        ),
+      threadRows(
+        {
+          items: chat?.items ?? [],
+          status: chat?.status,
+          executionState: chat?.executionState,
+          awaited: chat?.awaited,
+          sessionId: chat?.sessionId,
+        },
+        nextSent,
+        reviews,
+        learningJobs ?? [],
         toolCalls,
+        foldSay,
       ),
     )
     previousRows.current = next
@@ -1801,6 +1795,8 @@ function ChatView({
     },
   ]
 
+  // A chat nobody has written in yet looks like New chat: the greeting and starting points, with nothing to browse.
+  const emptyChat = isConversation(chat) && loadState === 'empty' && !pending.length && !parked.data && !hostStart.data
   return (
     <RunCommandProvider chat={chat} enabled={computer?.access !== 'viewer' && shown.terminal}>
       <ApprovalsAboveComposer.Provider value>
@@ -1864,7 +1860,7 @@ function ChatView({
                   }
             }
             right={
-              !chat.pending ? (
+              !chat.pending && !emptyChat ? (
                 <>
                   {chat.projectId !== STANDALONE ? (
                     <HeaderButton
@@ -2108,7 +2104,12 @@ function ChatView({
                             computerId={chat.computerId}
                             onRetry={hostStart.retry}
                           />
-                        ) : pending.length ? null : (
+                        ) : pending.length ? null : emptyChat ? (
+                          <ChatStartView
+                            computerId={chat.computerId}
+                            onPick={(text) => setRestore((r) => ({ text, n: (r?.n ?? 0) + 1, focus: true }))}
+                          />
+                        ) : (
                           <ConversationState
                             state={loadState}
                             error={openError}
@@ -2590,7 +2591,9 @@ function ChatView({
                                 )
                               : parked.data
                                 ? tr('Message this thread. It reads it after the first message when it starts.')
-                                : undefined
+                                : emptyChat
+                                  ? tr('Ask Ramu anything')
+                                  : undefined
                         }
                       />
                     )}

@@ -804,12 +804,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const rebuilds = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; due: number }>())
   const rebuildCosts = useRef(new Map<string, number>())
   // Publish completed text blocks and coalesce other activity updates, leaving time for native input.
-  const rebuild = (computerId: string, sessionId: string, kind?: AgentEvent['kind']) => {
+  const rebuild = (computerId: string, sessionId: string, kind?: AgentEvent['kind'], now = false) => {
     const key = scoped(computerId, sessionId)
-    const delay = rebuildDelay(rebuildCosts.current.get(key) ?? 0, shownSessions.current.has(key), kind)
+    const delay = now ? 0 : rebuildDelay(rebuildCosts.current.get(key) ?? 0, shownSessions.current.has(key), kind)
     const due = Date.now() + delay
     const waiting = rebuilds.current.get(key)
-    if (waiting && waiting.due <= due) return
+    if (!now && waiting && waiting.due <= due) return
     clearTimeout(waiting?.timer)
     const run = () => {
       // The reader is scrolling: wait for the scroll to rest (for a bounded time) so the rebuild does not hitch it.
@@ -871,6 +871,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // The message this host's outbox waited on may have just appeared.
       if (ref.current.outbox.some((o) => o.computerId === computerId && o.state === 'waiting')) void flush(computerId)
     }
+    if (now) return run()
     rebuilds.current.set(key, { timer: setTimeout(run, delay), due })
   }
   const applyEvent = (computerId: string, received: PushEvents['agent:event']) => {
@@ -890,12 +891,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const chat = ref.current.chats.find(
       (chat) => chat.computerId === computerId && chat.sessionId === payload.sessionId,
     )
+    let startsWorking = false
     if (chat) {
       const updated = updateThreadMetadata(chat, payload.event)
+      startsWorking = updated.status === 'running' && chat.status !== 'running'
       if (updated !== chat) change((s) => ({ ...s, chats: s.chats.map((entry) => (entry === chat ? updated : entry)) }))
     }
+    // A thread starting work reaches the screen with the rows it started for, in the same update. Apart, the chat on
+    // screen read as its last turn resuming until the message that started the work arrived.
     if (!previous || !['text', 'thinking'].includes(payload.event.kind))
-      rebuild(computerId, payload.sessionId, payload.event.kind)
+      rebuild(computerId, payload.sessionId, payload.event.kind, startsWorking)
   }
   const receive = (id: string, ...[channel, payload]: PushArgs) => {
     if (channel === 'agent:event') {
@@ -1457,7 +1462,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const session = await startAgent(
         item,
         chat.taskId,
-        chat.settings ?? settingsFor(chat.provider, chat.model, chat.effort),
+        item.settings ?? chat.settings ?? settingsFor(chat.provider, chat.model, chat.effort),
       )
       sessionId = session.id
     } else {
@@ -2694,6 +2699,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         context,
         state: 'waiting',
         ...(configure && chat.sessionId ? { configure } : {}),
+        // A thread not started yet starts on the pick, which a later read of the host's list does not know.
+        ...(configure && !chat.sessionId
+          ? {
+              settings: {
+                ...settingsFor(configure.provider, configure.model, configure.effort),
+                ...pickedOptions(configure.settings),
+              },
+            }
+          : {}),
       }
       if (configure && chat.sessionId) showModel(id, configure)
       change((s) => ({ ...s, outbox: [...s.outbox, item] }))
@@ -2949,7 +2963,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         change((s) => ({
           ...s,
           chats: s.chats.map((c) => (c.id === id ? { ...c, provider, model, effort, settings } : c)),
-          outbox: s.outbox.map((o) => (o.chatId === id && o.kind === 'chat' ? { ...o, settings } : o)),
+          outbox: s.outbox.map((o) => (o.chatId === id && (o.kind === 'chat' || o.settings) ? { ...o, settings } : o)),
         }))
         return Promise.resolve()
       }

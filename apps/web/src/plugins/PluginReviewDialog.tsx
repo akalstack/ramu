@@ -1,23 +1,13 @@
 import { useState } from 'react'
-import {
-  PERMISSION_KINDS,
-  PERMISSION_LABEL,
-  shownKinds,
-  TRUST_LABEL,
-  type InstalledPlugin,
-  type PermissionKind,
-  type PluginReview,
-} from '@ramu/shared/plugins'
+import { ACTING_KINDS, displayName, reviewKinds } from '@ramu/shared/browseCatalog'
+import { PERMISSION_LABEL, TRUST_LABEL, type InstalledPlugin, type PluginReview } from '@ramu/shared/plugins'
 import { cn } from 'cn'
 import { Dialog } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
-import { displayName, ExtensionIcon } from '../connectors/parts'
+import { ExtensionIcon } from '../connectors/parts'
 import { TrustBadge } from './TrustBadge'
-
-/** Kinds that let a plugin act, listed first and marked, so what it may do stands out from what it only adds. */
-const ACTING: readonly PermissionKind[] = ['commands', 'network', 'secrets', 'mcpServers', 'cli']
 
 /**
  * The permission screen before a plugin is installed, or before an update that changes what it may do: who vouches
@@ -77,10 +67,7 @@ export function PluginReviewDialog({
       </Dialog>
     )
   const update = review.update
-  const kinds = update
-    ? PERMISSION_KINDS.filter((kind) => update.diff[kind].added.length || update.diff[kind].removed.length)
-    : shownKinds(review.permissions)
-  const ordered = [...kinds].sort((a, b) => Number(ACTING.includes(b)) - Number(ACTING.includes(a)))
+  const ordered = reviewKinds(review)
   return (
     <Dialog
       title={
@@ -139,7 +126,7 @@ export function PluginReviewDialog({
                   key={kind}
                   className={cn(
                     'flex flex-col gap-1 rounded-(--radius-s) px-3 py-2 shadow-[inset_0_0_0_1px_var(--line)]',
-                    ACTING.includes(kind) && 'bg-fill',
+                    ACTING_KINDS.includes(kind) && 'bg-fill',
                   )}
                 >
                   <span className="text-caption font-medium text-foreground">{t(PERMISSION_LABEL[kind])}</span>

@@ -12,12 +12,6 @@ export const usagePercent = (reading: UsageReading): number | null =>
   reading.source === 'notice' || !Number.isFinite(reading.usedPercent)
     ? null
     : Math.max(0, Math.min(100, reading.usedPercent))
-/** Room left in a window, what a meter shows filled: a full bar is a plan with plenty to spare, an empty one is spent. */
-export const usageLeft = (reading: UsageReading): number | null => {
-  const used = usagePercent(reading)
-  return reading.status === 'limited' ? 0 : used === null ? null : 100 - used
-}
-
 type UsagePaceState = 'under' | 'on' | 'ahead'
 
 export interface UsagePace {
@@ -101,6 +95,35 @@ export function relevantUsage(
       (usagePercent(b) ?? -1) - (usagePercent(a) ?? -1) ||
       b.updatedAt - a.updatedAt,
   )[0]
+}
+/**
+ * The limit that stands for a whole provider, over one login's readings and the models it offers: it is at a limit only
+ * when every model is, and then this is the limit that lifts first. Otherwise it is the fullest window of the model with
+ * the most room.
+ */
+export function providerUsage(
+  readings: readonly UsageReading[],
+  provider: AgentProvider,
+  models: readonly string[],
+): UsageReading | undefined {
+  const own = readings.filter((reading) => reading.provider === provider)
+  const full = (reading: UsageReading | undefined) =>
+    !!reading && (reading.status === 'limited' || reading.usedPercent >= 100)
+  const fullest = (list: UsageReading[]) =>
+    [...list].sort((a, b) => Number(full(b)) - Number(full(a)) || b.usedPercent - a.usedPercent)[0]
+  // Without a model list, each scope the provider reported stands for a group of models.
+  const groups = models.length
+    ? models.map((model) => fullest(own.filter((reading) => usageAppliesTo(reading, model))))
+    : [...new Set(own.map((reading) => reading.scope))].map((scope) =>
+        fullest(own.filter((reading) => !reading.scope || reading.scope === scope)),
+      )
+  if (groups.length && groups.every(full))
+    return (groups as UsageReading[]).sort((a, b) => (a.resetsAt ?? Infinity) - (b.resetsAt ?? Infinity))[0]
+  return (
+    groups
+      .filter((reading): reading is UsageReading => !!reading && !full(reading))
+      .sort((a, b) => a.usedPercent - b.usedPercent)[0] ?? fullest(own.filter((reading) => !full(reading)))
+  )
 }
 export interface HostUsage {
   id: string

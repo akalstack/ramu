@@ -278,7 +278,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       category: t('Thread'),
       keys: 'mod+\\',
       run: () => window.dispatchEvent(new Event('ramu:toggle-inspector')),
-      when: () => [...document.querySelectorAll('.agent-view[data-chat-visible] .goal-strip')].some(isShown),
+      when: () => [...document.querySelectorAll('.agent-view[data-chat-visible] .goal-chip')].some(isShown),
     },
     {
       id: 'chat.review',

@@ -34,7 +34,7 @@ import { t as translate, useLanguage } from '../i18n'
 import { Button } from '@/components/desktop-button'
 import { reportedStop } from '@ramu/shared/chat/turnResult'
 import { TranscriptList } from './agent/components/TranscriptList'
-import { SENT_ROW, sentRowKey, turnRowKey, type TranscriptRow } from './agent/lib/transcriptRows'
+import { SENT_ROW, sentRowKey, turnRowKey, withStatusRow, type TranscriptRow } from './agent/lib/transcriptRows'
 import type { FileContext } from '@ramu/shared/types'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useHandler, useSameFields } from '../lib/steadyProps'
@@ -43,7 +43,7 @@ import { agentActivityLabel, isTurnThinking, turnStartedAt } from '@ramu/shared/
 import { turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { GoalLimitNote } from '../chat/GoalBar'
 import { useReviewChanges, useReviewShortcut } from './agent/reviewChanges'
-import { GoalStrip, useStripGoal } from '../chat/GoalStrip'
+import { GoalChip, useShownGoal } from '../chat/GoalChip'
 import { PermissionRequestCard } from './agent/components/PermissionRequestCard'
 import { FollowUpsSection } from '../ramu/FollowUps'
 import { waitsOnThreads } from '@ramu/shared/chat/goalHistory'
@@ -149,7 +149,7 @@ import { inQueueTray } from '@ramu/shared/chat/queueHandover'
 import { inConversation } from '@ramu/shared/chat/steerRows'
 import { usePendingSteers } from './agent/hooks/usePendingSteers'
 import { PendingSteer } from './agent/components/PendingSteer'
-import { COMPOSER_DOCK_CLASS } from './agent/styles'
+import { COMPOSER_DOCK_CLASS, WORKING_CLASS } from './agent/styles'
 import type { StartingThread } from '../workspace/startingThreads'
 import { useTranscriptArrival } from './agent/hooks/useTranscriptArrival'
 import { ChatStatus, ChatSyncStatus } from '../chat/ChatMotion'
@@ -189,7 +189,6 @@ import {
 
 /** Which side panel a background command opens; a command Ramu runs must not share an id with an agent. */
 /** Device preference: whether a thread's goal strip shows its details. The key is the one the inspector used. */
-const GOAL_OPEN_KEY = 'ramu:thread-inspector'
 
 const panelId = (command: BackgroundCommand) => (command.kind === 'terminal' ? `terminal:${command.id}` : command.id)
 
@@ -423,16 +422,10 @@ export const AgentView = memo(function AgentView({
   const liveGoal = goal && goal.status !== 'completed' && !threadDoneAt ? goal : null
   const followUps = thread?.followUps ?? []
   const followUpsDone = thread?.followUpsDone ?? []
-  // The goal strip under the header: an open goal, or one that just completed, for a moment.
-  const stripGoal = useStripGoal(goal, !!threadDoneAt)
-  // Its details start folded and then stay as the person left them, on this device.
-  const [goalOpen, setGoalOpen] = useState(() => localStorage.getItem(GOAL_OPEN_KEY) === 'open')
-  const toggleGoal = useCallback(() => {
-    setGoalOpen((current) => {
-      localStorage.setItem(GOAL_OPEN_KEY, current ? 'closed' : 'open')
-      return !current
-    })
-  }, [])
+  // The header's goal chip: an open goal, or one that just completed, for a moment.
+  const shownGoal = useShownGoal(goal, !!threadDoneAt)
+  const [goalOpen, setGoalOpen] = useState(false)
+  const toggleGoal = useCallback(() => setGoalOpen((current) => !current), [])
   useEffect(() => {
     if (!visible) return
     window.addEventListener('ramu:toggle-inspector', toggleGoal)
@@ -1265,7 +1258,65 @@ export const AgentView = memo(function AgentView({
     namedTurns.add(unique)
     return unique
   })
-  const transcriptRows: TranscriptRow[] = [
+  // While the host is unreachable its last word may be old; the note above the message box says it is offline.
+  // Also show when awaited background commands or sub-agents hold the turn after the main agent went idle.
+  const turnStatus = (() => {
+    const waitingStatus =
+      !statusLabel && !stopped && session?.state !== 'failed' && session?.state !== 'needs-input' && !!waitingOn?.length
+    // One slot from Send to the end of the turn: it stays below a live tool group rather than giving way to it, and
+    // after the result it stays until the agent stops working, so it leaves in the same frame the finished turn folds.
+    // Either way it never leaves the end and comes back, which moved everything above it.
+    if (!(((statusLabel && (!afterResult || stayedBusy || working)) || waitingStatus) && !hostOffline)) return null
+    const lastTurn = turns.at(-1)
+    const lastTurnHasWork = !!lastTurn?.items.some(
+      (block) => block.kind === 'tools' || block.event.kind === 'thinking' || block.event.kind === 'earlier-work',
+    )
+    const lastTurnFinished = !!lastTurn && (lastTurn.ended || (!working && session?.state !== 'needs-input'))
+    const lastTurnOutcome = lastTurn
+      ? turnOutcome({
+          resultFailed: lastTurn.ended && !!lastTurn.failed,
+          resultInterrupted: lastTurn.ended && !!lastTurn.interrupted,
+          endedFailed: !lastTurn.ended && !!lastTurn.failed,
+          endedStopped: !lastTurn.ended && !!lastTurn.interrupted,
+          isLast: true,
+          threadStopped: stopped,
+          threadFailed: session?.state === 'failed',
+        })
+      : 'worked'
+    const topCounts =
+      toolCalls !== 'hidden' &&
+      !!lastTurn &&
+      ((!lastTurnFinished && working && session?.state !== 'needs-input') ||
+        (lastTurnFinished &&
+          lastTurnOutcome === 'worked' &&
+          session?.state !== 'needs-input' &&
+          (working || !!waitingOn?.length) &&
+          lastTurnHasWork))
+    const liveWorking = !turnHold && !compacting && !openingShown && (activityLabel === 'Working' || waitingStatus)
+    const statusWaiting = lastTurn?.ended || waitingStatus ? waitingOn : undefined
+    const statusThinking = thinking && !lastTurn?.ended && !waitingStatus
+    const liveLabel = liveWorking
+      ? workingHeadline(translate, {
+          goal: liveGoal?.status === 'active',
+          starting: session?.state === 'starting',
+          thinking: statusThinking,
+          waitingOn: statusWaiting,
+        })
+      : (statusLabel ?? '')
+    return () => (
+      <ChatStatus
+        label={liveLabel}
+        compacting={compacting}
+        // A running turn counts at its own top; this line then only names the phase. With tool calls hidden (or when
+        // no top summary counts) this line counts instead.
+        since={liveWorking && !topCounts ? liveTurnStart : null}
+        goal={liveGoal?.status === 'active'}
+        // The starting thread's view drew this line already; it stays rather than fading in again.
+        enter={!openingShown}
+      />
+    )
+  })()
+  const turnRows: TranscriptRow[] = [
     // The first message, until the host's copy is read: the agent's rows that arrive live before that read came after it.
     ...(openingShown
       ? [
@@ -1374,74 +1425,8 @@ export const AgentView = memo(function AgentView({
     ...(readyRepo && thread
       ? [{ key: 'pull-request-ready:', render: () => <PullRequestReady task={thread} repoId={readyRepo} /> }]
       : []),
-    // While the host is unreachable its last word may be old; the note above the message box says it is offline.
-    // Also show when awaited background commands or sub-agents hold the turn after the main agent went idle.
-    ...(() => {
-      const waitingStatus =
-        !statusLabel &&
-        !stopped &&
-        session?.state !== 'failed' &&
-        session?.state !== 'needs-input' &&
-        !!waitingOn?.length
-      // One slot from Send to the end of the turn: it stays below a live tool group rather than giving way to it, and
-      // after the result it stays until the agent stops working, so it leaves in the same frame the finished turn folds.
-      // Either way it never leaves the end and comes back, which moved everything above it.
-      if (!(((statusLabel && (!afterResult || stayedBusy || working)) || waitingStatus) && !hostOffline)) return []
-      const lastTurn = turns.at(-1)
-      const lastTurnHasWork = !!lastTurn?.items.some(
-        (block) => block.kind === 'tools' || block.event.kind === 'thinking' || block.event.kind === 'earlier-work',
-      )
-      const lastTurnFinished = !!lastTurn && (lastTurn.ended || (!working && session?.state !== 'needs-input'))
-      const lastTurnOutcome = lastTurn
-        ? turnOutcome({
-            resultFailed: lastTurn.ended && !!lastTurn.failed,
-            resultInterrupted: lastTurn.ended && !!lastTurn.interrupted,
-            endedFailed: !lastTurn.ended && !!lastTurn.failed,
-            endedStopped: !lastTurn.ended && !!lastTurn.interrupted,
-            isLast: true,
-            threadStopped: stopped,
-            threadFailed: session?.state === 'failed',
-          })
-        : 'worked'
-      const topCounts =
-        toolCalls !== 'hidden' &&
-        !!lastTurn &&
-        ((!lastTurnFinished && working && session?.state !== 'needs-input') ||
-          (lastTurnFinished &&
-            lastTurnOutcome === 'worked' &&
-            session?.state !== 'needs-input' &&
-            (working || !!waitingOn?.length) &&
-            lastTurnHasWork))
-      const liveWorking = !turnHold && !compacting && !openingShown && (activityLabel === 'Working' || waitingStatus)
-      const statusWaiting = lastTurn?.ended || waitingStatus ? waitingOn : undefined
-      const statusThinking = thinking && !lastTurn?.ended && !waitingStatus
-      const liveLabel = liveWorking
-        ? workingHeadline(translate, {
-            goal: liveGoal?.status === 'active',
-            starting: session?.state === 'starting',
-            thinking: statusThinking,
-            waitingOn: statusWaiting,
-          })
-        : (statusLabel ?? '')
-      return [
-        {
-          key: 'status:',
-          render: () => (
-            <ChatStatus
-              label={liveLabel}
-              compacting={compacting}
-              // A running turn counts at its own top; this line then only names the phase. With tool calls hidden (or
-              // when no top summary counts) this line counts instead.
-              since={liveWorking && !topCounts ? liveTurnStart : null}
-              goal={liveGoal?.status === 'active'}
-              // The starting thread's view drew this line already; it stays rather than fading in again.
-              enter={!openingShown}
-            />
-          ),
-        },
-      ]
-    })(),
   ]
+  const transcriptRows = withStatusRow(turnRows, turnStatus, () => <div className={WORKING_CLASS} aria-hidden />)
   // With nothing of the chat to draw, the pane shows the chat's shape while it loads, why it failed, or that its host is
   // away; never an empty column.
   const loadState = conversationLoad({
@@ -1492,6 +1477,19 @@ export const AgentView = memo(function AgentView({
           {session?.parentId && <HelperBreadcrumb parentId={session.parentId} />}
           <AgentHeader
             history={history}
+            goal={
+              shownGoal && (
+                <GoalChip
+                  goal={shownGoal}
+                  open={goalOpen}
+                  onOpenChange={setGoalOpen}
+                  waitingOnThreads={goalWaitsOnThreads}
+                  readOnly={viewOnly}
+                  onControl={(action) => void act(() => invoke('agent.goal.control', view.sessionId, action))}
+                  onLimit={(limit) => void act(() => invoke('agent.goal.limit', view.sessionId, limit))}
+                />
+              )
+            }
             sessionId={view.sessionId}
             cost={threadCost}
             pendingQuestionCount={pendingQuestions.length}
@@ -1522,17 +1520,6 @@ export const AgentView = memo(function AgentView({
               )?.text
             }
           />
-          {stripGoal && (
-            <GoalStrip
-              goal={stripGoal}
-              open={goalOpen}
-              onToggle={toggleGoal}
-              waitingOnThreads={goalWaitsOnThreads}
-              readOnly={viewOnly}
-              onControl={(action) => void act(() => invoke('agent.goal.control', view.sessionId, action))}
-              onLimit={(limit) => void act(() => invoke('agent.goal.limit', view.sessionId, limit))}
-            />
-          )}
           <div className="agent-split [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:flex-none [&_>_.agent-panel]:w-[min(440px,_45%)] [&_>_.agent-panel]:h-auto [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[animation:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] relative flex flex-1 min-h-0 min-w-0 [container:agent-split_/_inline-size]">
             <div className="agent-main relative flex flex-col [flex:1_1_0] min-w-0 min-h-0">
               {mcpOpen && (

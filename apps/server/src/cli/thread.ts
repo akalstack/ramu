@@ -1,6 +1,7 @@
 // `ramu thread`: start and follow threads from a terminal.
 import { defineCommand } from 'citty'
 import { settledForTerminal } from '../background/terminalWait'
+import { thisCaller } from './runHost'
 import { call, fail, leaf, output } from './shared'
 
 type Row = { threadId: string; title: string; project: string | null; state: string; error?: string; latest?: string }
@@ -37,6 +38,7 @@ const start = leaf('thread start', {
         ...(args.title ? { title: args.title } : {}),
         ...(args.as ? { as: args.as } : {}),
         ...(args.access ? { access: args.access } : {}),
+        caller: thisCaller(),
       },
     ])
     if (started.error) fail(started.error)
@@ -55,7 +57,7 @@ const message = leaf('thread message', {
   run: async ({ args }) => {
     const text = args._.slice(1).join(' ').trim()
     if (!text) fail('Usage: ramu thread message <id> <text>')
-    output(args.json, await call('terminalThreads.message', [args.id, text]), () => console.log('queued'))
+    output(args.json, await call('terminalThreads.message', [args.id, text, thisCaller()]), () => console.log('queued'))
   },
 })
 

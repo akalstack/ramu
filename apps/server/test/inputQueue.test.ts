@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { AttachmentStore } from '../src/attachments'
-import { InputQueue } from '../src/agent/inputQueue'
+import { InputQueue, reportsOrigin, reportsText, withUpdates } from '../src/agent/inputQueue'
 
 const roots: string[] = []
 const store = () => {
@@ -48,4 +48,40 @@ it('still sends a message whose attachment can no longer be read, saying so', as
   const [only] = await drain(queue)
   expect(only).toEqual(expect.stringContaining('read my notes'))
   expect(only).toEqual(expect.stringContaining('could not be read'))
+})
+
+const finished = (taskId: string, detail: string, more: Record<string, unknown> = {}) => ({
+  id: `${taskId}-${detail}`,
+  mode: 'queue' as const,
+  joins: true as const,
+  text: `Thread ${taskId} finished: ${detail}`,
+  brief: `${taskId}: ${detail}`,
+  from: { kind: 'thread-report' as const, taskId, title: taskId, outcome: 'completed' as const, detail, ...more },
+})
+
+it('shows one thread once however often it reported while the reports waited', () => {
+  const reports = [finished('pickers', 'Kept the tooltip.'), finished('pickers', 'Committed it.')]
+  expect(reportsOrigin(reports)).toEqual(expect.objectContaining({ taskId: 'pickers', detail: 'Committed it.' }))
+  expect(reportsOrigin(reports)).not.toHaveProperty('also')
+  expect(reportsText(reports)).toBe('Thread pickers finished: Committed it.')
+  expect(withUpdates(reports[0]!, [reports[1]!])).toBe('Thread pickers finished: Committed it.')
+  // With another thread's report, the digest counts threads.
+  const both = [...reports, finished('trays', 'One line each.')]
+  expect(reportsText(both)).toContain('2 threads you started or follow have finished')
+  expect(reportsText(both)).not.toContain('Kept the tooltip')
+})
+
+it('keeps the question only an earlier report asked', () => {
+  const asked = {
+    ...finished('pickers', 'Which width?', { outcome: 'needs-input' }),
+    brief: undefined,
+    text: 'Thread pickers needs you.',
+  }
+  const reports = [asked, finished('pickers', 'Committed it.')]
+  expect(reportsOrigin(reports)).toMatchObject({
+    outcome: 'completed',
+    earlier: [{ outcome: 'needs-input', words: 'Which width?' }],
+  })
+  expect(reportsText(reports)).toContain('Thread pickers needs you.')
+  expect(reportsText(reports)).toContain('Thread pickers finished: Committed it.')
 })

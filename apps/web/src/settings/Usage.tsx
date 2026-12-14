@@ -1,3 +1,5 @@
+import { useShownModel } from '../models/shownModel'
+import { useModelLimits } from './modelLimits'
 import { keepReading, lastReading } from '../lib/lastReading'
 import {
   chosenFirst,
@@ -10,14 +12,7 @@ import {
   type LoginRow as SharedLoginRow,
 } from '@ramu/shared/usageAcrossHosts'
 import { useComputers } from '../workspace/computers'
-import {
-  usageLeft,
-  usageTone,
-  usagePercent,
-  usageOnlyAtLimit,
-  usagePace,
-  type UsagePace,
-} from '@ramu/shared/usage/presentation'
+import { usageTone, usagePercent, usageOnlyAtLimit, usagePace, type UsagePace } from '@ramu/shared/usage/presentation'
 export { usageTone } from '@ramu/shared/usage/presentation'
 import { t, useLanguage, formatLocale } from '../i18n'
 import { Button } from '@/components/desktop-button'
@@ -175,11 +170,6 @@ export type UsageTone = 'ok' | 'warn' | 'bad'
 /** Provider order on screen: the two subscription providers first. */
 const ORDER: AgentProvider[] = ['claude-code', 'codex', 'opencode', 'cursor', 'antigravity']
 
-/** The highest window for a provider, which decides warnings and fallback. */
-export function peakUsage(all: UsageReading[], provider: AgentProvider): UsageReading | undefined {
-  return all.filter((reading) => reading.provider === provider).sort((a, b) => b.usedPercent - a.usedPercent)[0]
-}
-
 export function windowLabel(reading: UsageReading, short = false): string {
   const base =
     reading.window === 'five_hour'
@@ -293,6 +283,15 @@ function WindowMeter({ reading }: { reading: UsageReading }) {
 /** Windows in reading order: the short window, then the weekly or monthly allowance, then model-specific ones. */
 const windowOrder = (reading: UsageReading) =>
   (reading.scope ? 2 : 0) + (reading.window === 'five_hour' ? 0 : reading.window === 'quota' ? 1.5 : 1)
+
+/** Every limit of a login, one per line with its name, state and reset, for a hover over a single headline. */
+export const limitLines = (readings: readonly UsageReading[]): string =>
+  [...readings]
+    .sort((a, b) => windowOrder(a) - windowOrder(b))
+    .map((reading) =>
+      [windowLabel(reading), usageStatusText(reading), resetText(reading.resetsAt)].filter(Boolean).join(' · '),
+    )
+    .join('\n')
 
 type HostLogins = SharedHostLogins & { logins: Record<string, Record<string, AccountLogin>> }
 
@@ -573,16 +572,28 @@ function backIn(at: number | undefined, now = Date.now()): string | null {
 }
 
 /**
- * Plan usage at the start of the status bar, on every page: one bar per signed-in provider showing the room its fullest
- * window has left, or when a provider at its limit comes back. A click opens Usage on every login's plan limits.
+ * Plan usage at the start of the status bar, on every page: one bar per signed-in provider filled with what its fullest
+ * window has used, as on the Usage page, or when a provider at its limit comes back. A click opens Usage on every
+ * login's plan limits.
  */
 export function UsageMeter() {
   useLanguage()
   const all = useVisibleUsage()
+  const accounts = useAccountUsage()
+  const shown = useShownModel()
+  const { id: hostId } = useHost()
+  const limits = useModelLimits()
   // In the same provider order everywhere (Claude, Codex, …), so each one stays in its place as usage changes.
   const peaks = ORDER.flatMap((provider) => {
-    const peak = peakUsage(all, provider)
-    return peak ? [{ provider, peak }] : []
+    const selected = shown?.hostId === hostId && shown.provider === provider ? shown : null
+    // The thread on show may run on a login other than the provider's current one.
+    const login =
+      selected?.accountId && all.some((reading) => reading.provider === provider)
+        ? accounts.filter((r) => r.provider === provider && (r.accountId ?? 'default') === selected.accountId)
+        : []
+    const readings = login.length ? login : all.filter((reading) => reading.provider === provider)
+    const peak = (selected && limits.model(readings, provider, selected.model)) ?? limits.provider(readings, provider)
+    return peak ? [{ provider, peak, readings }] : []
   })
   if (!peaks.length) return null
   const label = peaks
@@ -598,30 +609,22 @@ export function UsageMeter() {
         aria-label={t('Plan usage. {0}', { '0': label })}
         onClick={() => showUsage('limits')}
       >
-        {peaks.map(({ provider, peak }) => {
+        {peaks.map(({ provider, peak, readings }) => {
           const tone = usageTone(peak)
-          const left = usageLeft(peak)
+          const used = peak.status === 'limited' ? 100 : usagePercent(peak)
           const pace = usagePace(peak)
           const back = peak.status === 'limited' ? backIn(peak.resetsAt) : null
           return (
             <span
               key={provider}
               className="flex items-center gap-1.5"
-              title={[
-                providerName(provider),
-                windowLabel(peak),
-                usageStatusText(peak),
-                pace ? paceSummary(pace) : null,
-                resetText(peak.resetsAt),
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+              title={[providerName(provider), limitLines(readings)].join('\n')}
             >
               <ProviderIcon provider={provider} size="calc(var(--font-caption) + 1px)" />
               <MarkedBar
                 inline
-                value={left ?? 0}
-                mark={pace ? (1 - pace.elapsed) * 100 : null}
+                value={used ?? 0}
+                mark={pace ? pace.elapsed * 100 : null}
                 fillClassName={toneBar[tone]}
                 className="w-12 bg-foreground/10"
               />
@@ -629,9 +632,9 @@ export function UsageMeter() {
                 {back ??
                   (peak.status === 'limited'
                     ? t('Limited')
-                    : left === null
+                    : used === null
                       ? '–'
-                      : t('{0}% left', { 0: Math.round(left) }))}
+                      : t('{0}% used', { 0: Math.round(used) }))}
               </span>
             </span>
           )

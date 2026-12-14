@@ -53,6 +53,8 @@ const startedBy = z
         title: z.string().max(300),
         host: z.string().max(100).optional(),
         detail: z.string().max(20_000).optional(),
+        hops: z.number().int().min(0).max(1000).optional(),
+        reply: z.literal(true).optional(),
       })
       .strict(),
     z

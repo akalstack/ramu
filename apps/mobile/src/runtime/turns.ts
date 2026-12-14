@@ -75,7 +75,9 @@ function answeredIn(items: readonly TranscriptItem[]): ReadonlySet<string> {
 export function rowsShowRun(items: TranscriptItem[], running: boolean, nextSent: boolean): boolean {
   if (!running || !nextSent) return running
   const lastUser = items.findLastIndex((item) => item.kind === 'user')
-  return !items.slice(lastUser + 1).some((item) => item.kind === 'end')
+  // What only remarks on a turn may follow its end. Anything else after it is the agent carrying on by itself.
+  const newest = items.slice(lastUser + 1).findLast((item) => item.kind !== 'note' && item.kind !== 'memory')
+  return newest?.kind !== 'end'
 }
 
 /** A background command that ended well is a routine step; one that failed, or a stop asked for, stays in view. */

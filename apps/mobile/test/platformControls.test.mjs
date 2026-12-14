@@ -98,6 +98,7 @@ const theme = {
   useTheme: () => ({ c: palette, scheme: 'light', textSize: 'normal' }),
   TEXT_SCALE: { normal: 1 },
   ROW_FONT_LIMIT: 1.3,
+  useRowHeight: (base) => base,
   font: phoneScale.typeScale,
 }
 const components = new Proxy({}, { get: (_, key) => String(key) })
@@ -3671,6 +3672,7 @@ for (const os of ['ios', 'android']) {
       './AccountRows': { AccountRow: 'AccountRow', AccountRows: 'AccountRows' },
       '../runtime/store': { useStore: () => store },
       '../runtime/useModelFlow': { useModelFlow: () => ({ effective: { value: flow } }) },
+      '../runtime/useAccountUsage': { useAccountUsage: () => [] },
       '../i18n': {
         useT: () => ({}),
         useSay:
@@ -3686,7 +3688,12 @@ for (const os of ['ios', 'android']) {
         modelSearchText: ({ name }) => name,
         shortModelName: (name) => name,
       },
-      '@ramu/shared/providers/routing': { choosesSpeed: () => speeds },
+      '@ramu/shared/providers/routing': {
+        choosesSpeed: () => speeds,
+        loginReadings: () => [],
+        peakFor: () => undefined,
+        isOver: () => false,
+      },
       '@ramu/shared/providers/providers': { effortName: (effort) => effort },
     })
     let keyboard = 0
@@ -7755,6 +7762,7 @@ for (const os of ['ios', 'android']) {
         '../workspaceDefaults': workspaceDefaults,
         '../i18n': { ordinal: (position) => ({ ordinal: position }) },
       }),
+      '@ramu/shared/tokens': load('../../../packages/shared/src/tokens.ts', os),
       '@ramu/shared/types': { NO_PROJECT: 'no-project' },
       '@ramu/shared/pullRequests': load('../../../packages/shared/src/pullRequests.ts', os),
       '../i18n': { useT: () => strings, ago: () => 'now' },
@@ -7836,9 +7844,8 @@ for (const os of ['ios', 'android']) {
     // Like the desktop's thread list, a row draws no agent marks, even for a thread handed from Claude to Codex.
     tree = ChatRow({ chat: { ...chat, providers: ['claude-code', 'codex'] } })
     assert.ok(!nodes(tree).some((node) => node.props?.agents))
-    // Its divider spans its content: from the title, further in under the thread that started it, to its end padding.
-    const divider = (depth) => find(ChatRow({ chat, divider: true, depth }), 'Divider').props
-    assert.deepEqual([divider(0).inset, divider(0).end, divider(1).inset, divider(1).end], [16, 16, 32, 16])
+    // Rows are told apart by space, never by a line between them.
+    assert.ok(!nodes(ChatRow({ chat, depth: 1, underChat: true })).some((node) => node.type === 'Divider'))
     tree = ChatRow({ chat: { ...chat, status: 'needs-input', inputSummary: undefined } })
     assert.match(find(tree, 'Row').props.accessibilityLabel, /Waiting for your input/)
     assert.ok(!nodes(tree).some((node) => node.props?.tone === 'need' && node.props.children === 'Approval'))
@@ -7910,7 +7917,7 @@ for (const os of ['ios', 'android']) {
     assert.ok(!says('No replies yet'))
     // Every row is the same height, whatever it carries; its pull request is the one fact after the project.
     const height = () => [find(tree, 'Row').props.style].flat(Infinity).find((style) => style?.height)?.height
-    assert.equal(height(), 60)
+    assert.equal(height(), 68)
     tree = ChatRow({
       chat: {
         ...placed,
@@ -7918,7 +7925,7 @@ for (const os of ['ios', 'android']) {
         pullRequest: { number: 231, stage: 'review-required' },
       },
     })
-    assert.equal(height(), 60)
+    assert.equal(height(), 68)
     // The fact names the pull request; its stage is the row's one status word when nothing else is.
     assert.ok(says('#231'))
     assert.equal(nodes(tree).filter((node) => node.props?.weight === '500').length, 1)
@@ -7948,13 +7955,13 @@ for (const os of ['ios', 'android']) {
     const ownChat = { ...telegram, channel: { id: 'ramu-chat', name: 'Chat', inApp: true } }
     for (const conversation of [telegram, ownChat]) {
       tree = ChatRow({ chat: conversation, inChats: true })
-      assert.equal(height(), 60)
+      assert.equal(height(), 68)
       assert.ok(!says('Telegram') && !says('Chat'))
       assert.ok(says('mac-mini'))
       assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Build, mac-mini')
     }
     tree = ChatRow({ chat: telegram })
-    assert.equal(height(), 60)
+    assert.equal(height(), 68)
     assert.ok(says('Telegram'))
     // The latest message is read in the chat, never on its row, whoever wrote it.
     tree = ChatRow({
@@ -7968,7 +7975,7 @@ for (const os of ['ios', 'android']) {
       chat: { ...telegram, status: 'needs-input', lastMessagePreview: { by: 'agent', text: 'Which branch?' } },
       inChats: true,
     })
-    assert.equal(height(), 60)
+    assert.equal(height(), 68)
     const drawn = nodes(tree)
     const stateWord = drawn.findIndex((node) => node.props?.tone === 'need' && node.props.children === 'Needs input')
     assert.ok(stateWord > drawn.findIndex((node) => node.props?.children === 'mac-mini'))
@@ -7976,7 +7983,7 @@ for (const os of ['ios', 'android']) {
     // With two hosts or more the chat still names only its own host.
     hosts = [{ id: 'b', name: 'MacBook', status: 'online' }]
     tree = ChatRow({ chat: ownChat, inChats: true })
-    assert.equal(height(), 60)
+    assert.equal(height(), 68)
     assert.ok(says('mac-mini') && !says('Chat · mac-mini'))
     hosts = []
     // A title is bright while its thread is not done and dim once it ended; unread only makes it heavier.
@@ -9950,6 +9957,68 @@ for (const os of ['ios', 'android']) {
     hooks.dispose()
   })
 }
+
+test('a chat’s first message carries the model picked for it to the agent it starts', async () => {
+  const hooks = hookHarness(),
+    refs = [],
+    calls = []
+  const initial = {
+    computers: [{ id: 'a', name: 'Host', status: 'online', access: 'owner' }],
+    chats: [{ id: 'a:chat', computerId: 'a', taskId: 'task', sessionId: null, items: [], queue: [] }],
+    projects: [],
+    drafts: {},
+    outbox: [],
+  }
+  const { StoreProvider } = load('runtime/store.tsx', 'ios', {
+    './hostConnection': hostConnection,
+    react: {
+      ...hooks.react,
+      createContext: () => ({ Provider: 'Store' }),
+      useEffect() {},
+      useRef(value) {
+        const ref = hooks.react.useRef(value)
+        refs.push(ref)
+        return ref
+      },
+    },
+    'react-native': { AppState: { currentState: 'active' } },
+    '../storage': {
+      readLocal: (defaults) => ({ ...defaults, ...initial }),
+      writeLocal() {},
+      readOutbox: () => null,
+      writeOutbox() {},
+      readSendJournal: () => [],
+      readDrafts: () => null,
+      writeDrafts: () => {},
+      writeSendJournal() {},
+    },
+    './transport': { HostError: class extends Error {}, SuspendedError: class extends Error {} },
+  })
+  const store = hooks.render(() => StoreProvider({ children: null })).props.store
+  refs[1].current.set('a', {
+    controller: new AbortController(),
+    client: {
+      invoke: async (...args) => {
+        calls.push(args)
+        return args[0] === 'agent.start' ? { id: 'session' } : []
+      },
+    },
+  })
+  refs[0].current.computers[0].status = 'online'
+  await store.send('a:chat', 'Hello', 'send', [], [], {
+    provider: 'codex',
+    model: 'gpt',
+    effort: 'high',
+    settings: { access: 'ask', autoFallback: false },
+  })
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  const settings = calls.find(([method]) => method === 'agent.start')[3]
+  assert.deepEqual(
+    [settings.provider, settings.model, settings.effort, settings.access, settings.autoFallback],
+    ['codex', 'gpt', 'high', 'ask', false],
+  )
+  hooks.dispose()
+})
 
 for (const os of ['ios', 'android']) {
   test(`${os} a message that cannot go out holds back its own thread only, and nothing is sent twice`, async () => {
@@ -12169,6 +12238,26 @@ test('a thread opened before its host is reached gets its answers live, and agai
   assert.deepEqual(h.clients[1].asked, ['session'])
   close()
   assert.deepEqual(h.clients[1].asked, [])
+  h.state.current.computers = []
+  for (const client of h.clients) client.close()
+  h.dispose()
+})
+
+test('a thread starting work for a sent message shows the message in the same update as the running state', async () => {
+  const h = reconnectingStore()
+  const store = h.render()
+  const close = store.watch('a', ['agent:event'], { 'agent:event': ['session'] })
+  store.retry('a')
+  await h.settled()
+  const client = h.clients.at(-1)
+  const tell = (seq, event) => client.receive('agent:event', { sessionId: 'session', seq, revision: 20 + seq, event })
+  tell(14, { kind: 'user', text: 'next', messageId: 'out-1' })
+  tell(15, { kind: 'state', state: 'running' })
+  // Read at once, as the screen draws it: a row arriving later leaves a frame of a busy thread without its message.
+  const chat = h.state.current.chats[0]
+  assert.equal(chat.status, 'running')
+  assert.ok(chat.items.some((item) => item.kind === 'user' && item.messageId === 'out-1'))
+  close()
   h.state.current.computers = []
   for (const client of h.clients) client.close()
   h.dispose()
@@ -16320,6 +16409,28 @@ test('Threads’ New offers chat or thread while chats are on, and opens New thr
   assert.equal(off.chats, false)
   off.press()
   assert.deepEqual(pushed, ['/new'])
+})
+
+test('New chat opens its screen on the host picked, without making a chat there', () => {
+  const pushed = []
+  const calls = []
+  const work = load('components/ChatsSection.tsx', 'ios', {
+    react: { ...require('react'), useState: () => [false, () => {}], useCallback: (callback) => callback },
+    'expo-router': { useRouter: () => ({ push: (to) => pushed.push(to) }) },
+    '../runtime/store': {
+      useStore: () => ({
+        appPreferences: { a: { inAppChat: true } },
+        invoke: async (...args) => calls.push(args),
+        computers: [{ id: 'a', name: 'Mac mini', status: 'online' }],
+        isOnline: () => true,
+      }),
+    },
+    './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
+  }).useNewWork(['a'], 'a')
+  const [newChat] = work.sheet.props.children.props.children.filter(Boolean)[0].props.children
+  newChat.props.onPress()
+  assert.equal(JSON.stringify(pushed), JSON.stringify([{ pathname: '/new-chat', params: { host: 'a' } }]))
+  assert.deepEqual(calls, [])
 })
 
 test('New chat’s host list greys out away hosts and those with chats turned off', () => {

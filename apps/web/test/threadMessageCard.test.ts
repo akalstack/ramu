@@ -127,7 +127,8 @@ it('says every state with the sidebar’s glyph and one state word in the same p
   expect(states.map((html) => /data-status="([^"]+)"/.exec(html)?.[1])).toEqual(['needs-you', 'failed', 'idle', 'done'])
   expect(states.every((html) => !html.includes('Not pushed yet'))).toBe(true)
   ui.tasks = [sidebar({ status: 'running', executionState: 'running', lifecycle: undefined })]
-  expect(render(finished)).toMatch(/data-report-state="">Working</)
+  // Started again since it reported: the word sets the live state apart from what the report says.
+  expect(render(finished)).toMatch(/data-report-state="">Working again</)
 })
 
 it('offers Review request for an approval, nothing once the thread no longer waits, and no base commit as its own', () => {

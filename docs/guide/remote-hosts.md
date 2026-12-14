@@ -37,7 +37,7 @@ When a device asks for a permission it lacks, the request shows at the top of **
 
 For a heavy project, or when this computer is busy, a thread can run on another machine you reach over SSH: a build server, a workstation or a cloud VM. Its worktree, agent, terminals and commands are all there, and the thread reads like any other: transcript, terminals, changes and files.
 
-In **New thread**, **Run on** (the host chip beside the project) lists this computer, your other hosts and, on the desktop, the hosts in `~/.ssh/config` not added yet, each marked **SSH**. Picking one:
+In **New thread**, **Run on** (the host chip beside the project) lists this computer, your other hosts and, on the desktop, the hosts in `~/.ssh/config` not added yet, each marked **SSH**. Git services are left out (GitHub, GitLab, Bitbucket and the like, and any entry that signs in as `git`), since nothing can run on them. Picking one:
 
 1. **Connects it**, for an SSH host not added yet, the same way **Add a host** does: system `ssh` with your keys, agent and `~/.ssh/config`, so Ramu never stores a private key. Ramu starts its server there and reaches it through an SSH tunnel; no port opens to the network. Before that it checks the machine for Git and Ramu (and Node.js, which installing Ramu needs) and names whatever is missing with the commands to run there, such as `sudo apt-get install -y git` and `npm install --global --allow-scripts=node-pty,esbuild @akalstack/ramu`.
 2. **Checks the agent** the thread will run. When its CLI is missing there, Ramu says so with that host's install command.
@@ -129,6 +129,7 @@ On a computer with the desktop app, you don't need a checkout for these commands
 | `ramu devices` | List, revoke and grant permissions to paired devices |
 | `ramu hosts add <address> <code>` | Let this host's agents start threads on another host |
 | `ramu thread start\|status\|message\|list` | Start and follow threads from a terminal |
+| `ramu -p`, `ramu mcp serve`, `ramu acp` | [Drive a thread from scripts, agents and editors](agents-and-editors.md) |
 | `ramu tools [install\|remove\|dismiss <name>]` | Review skills and MCP servers your other hosts sent here ([On your other hosts](connectors.md#on-your-other-hosts)) |
 | `ramu account login\|status\|logout` | Sign this host in to the optional [Ramu account](account.md) with a code confirmed in any browser |
 | `ramu tools sign-in <server>` | Sign this host in to an MCP server that uses OAuth, with the sign-in page opened on any device, such as your phone |
@@ -236,7 +237,7 @@ ramu thread start --project api --as codex "Fix the failing date test"
 ramu thread status <id> --wait --json
 ```
 
-These threads start at the host's **Default access** (**Full access** unless you changed it), or at the mode `--access edits|auto|full` names. They show **Started from a terminal by ‹name›** and work only through the host's own local socket.
+These threads start at the host's **Default access** (**Full access** unless you changed it), or at the mode `--access edits|auto|full` names. They show **Started from a terminal by ‹name›** and work only through the host's own local socket. Run by an agent that is itself in Ramu, they keep to the [limits for agents](agents-and-editors.md#limits-for-agents).
 
 ## Phone
 

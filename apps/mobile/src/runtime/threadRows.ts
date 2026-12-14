@@ -1,0 +1,39 @@
+import type { ToolCallDisplay } from '@ramu/shared/chat/toolCallDisplay'
+import type { TranslationValues } from '@ramu/shared/i18n'
+import type { ChangeReview, LearningJob } from '@ramu/shared/types'
+import { withChangeCards } from './changeCards'
+import { withLearningLines } from './learningLines'
+import { conversationRows } from './toolCallRows'
+import { foldTurns, rowsShowRun } from './turns'
+import type { Chat, TranscriptItem } from './types'
+
+/**
+ * The conversation's rows. Whether they show a running turn is settled once, here, for every part of them: the thread
+ * reads busy before a sent message's row arrives, and a part that took that for the turn above resuming dropped its
+ * Changes card, or unfolded a stopped turn, for that moment, which moved the whole chat up and back.
+ */
+export function threadRows(
+  /** The thread's parts the rows are made of, each optional while the screen has no thread. */
+  chat: Pick<Chat, 'items'> & Partial<Pick<Chat, 'status' | 'executionState' | 'awaited' | 'sessionId'>>,
+  /** A message from this phone that the host has not echoed yet. */
+  nextSent: boolean,
+  reviews: readonly ChangeReview[],
+  learningJobs: readonly LearningJob[],
+  toolCalls: ToolCallDisplay,
+  say: (text: string, values?: TranslationValues) => string,
+): TranscriptItem[] {
+  const running = rowsShowRun(chat.items, chat.status === 'running', nextSent)
+  const turns = foldTurns(
+    chat.items,
+    running,
+    chat.status === 'needs-input',
+    say,
+    chat.awaited,
+    nextSent,
+    chat.executionState ?? (chat.status === 'failed' ? 'failed' : undefined),
+  )
+  return conversationRows(
+    withLearningLines(withChangeCards(turns, reviews, chat.sessionId, running), learningJobs, chat.sessionId),
+    toolCalls,
+  )
+}

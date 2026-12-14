@@ -8,7 +8,7 @@ const classesOf = (html: string) => html.match(/class="([^"]*)"/)![1]!.split(' '
 
 it('sizes a field to line up with the buttons beside it, and lets an inline rename keep its row', () => {
   const field = classesOf(renderToStaticMarkup(createElement(Input, { 'aria-label': 'Name' })))
-  // A field has the control corner like the buttons beside it; only the search field is a capsule.
+  // A field has the control corner like the buttons beside it.
   expect(field).toEqual(
     expect.arrayContaining(['h-8!', 'min-h-8!', 'px-2.5', 'rounded-(--radius-control)!', 'bg-(--field)']),
   )
@@ -45,15 +45,15 @@ it('marks focus with the neutral edge and an invalid field with the error edge, 
   }
 })
 
-it('draws the toolbar search field as a capsule among chips, and a form search field with the fields corner', () => {
+it('gives the toolbar and form search fields the fields corner', () => {
   const field = (size: 'sm' | 'default') => {
     const html = renderToStaticMarkup(
       createElement(SearchField, { size, label: 'Search', value: '', onChange: () => {} }),
     )
     return classesOf(html.slice(html.indexOf('<input')))
   }
-  expect(field('sm')).toContain('rounded-(--radius-full)!')
-  expect(field('sm')).not.toContain('rounded-(--radius-control)!')
-  expect(field('default')).toContain('rounded-(--radius-control)!')
-  expect(field('default')).not.toContain('rounded-(--radius-full)!')
+  for (const size of ['sm', 'default'] as const) {
+    expect(field(size)).toContain('rounded-(--radius-control)!')
+    expect(field(size)).not.toContain('rounded-(--radius-full)!')
+  }
 })

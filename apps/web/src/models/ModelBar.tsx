@@ -17,7 +17,8 @@ import { modelLabel } from '@ramu/shared/providers/modelLabel'
 import { withOwnLogin, withStepLogin } from '@ramu/shared/providers/workModel'
 import { notifyError } from '../chat/Notifications'
 import { errorText } from '../lib/errors'
-import { peakUsage, resetText, useUsage } from '../settings/Usage'
+import { useModelLimits } from '../settings/modelLimits'
+import { resetText, useUsage } from '../settings/Usage'
 
 /** `current` is what the chat runs now; a different choice waiting for the next send shows in the transcript. */
 export function ModelBar({
@@ -111,7 +112,11 @@ export function ModelBar({
   const logins = useLoginChoices(value)
   // The login this thread uses is at its usage limit: the chip marks it, as the phone's does, before a message is sent
   // into the wait. With several logins only the chosen one counts; another login's limit says nothing about this one.
-  const provider = peakUsage(useUsage(), settings.provider)
+  const provider = useModelLimits().model(
+    useUsage().filter((reading) => reading.provider === settings.provider),
+    settings.provider,
+    settings.model,
+  )
   const own = logins?.usage(logins.current)
   const limited = logins
     ? own?.limited

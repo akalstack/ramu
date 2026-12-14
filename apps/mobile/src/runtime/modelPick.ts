@@ -75,6 +75,34 @@ export function choiceOf(settings: AgentSettings): ModelChoice {
   }
 }
 
+/** A start screen's settings as the picker's choice, with every option the person can set there. */
+export function draftChoice(settings: AgentSettings): ModelChoice {
+  return {
+    provider: settings.provider,
+    model: settings.model,
+    effort: settings.effort ?? '',
+    settings: {
+      access: settings.access,
+      autoFallback: settings.autoFallback,
+      serviceTier: settings.serviceTier,
+      accountId: settings.accountId,
+    },
+  }
+}
+
+/** A start screen's settings after `next` is picked in the model picker. */
+export function choiceSettings(settings: AgentSettings, next: ModelChoice): AgentSettings {
+  return {
+    ...settings,
+    // Cleared before the choice, which may name a login of the new provider.
+    ...(next.provider !== settings.provider ? { accountId: undefined, serviceTier: 'standard' as const } : {}),
+    ...next.settings,
+    provider: next.provider,
+    model: next.model,
+    effort: (next.effort || null) as AgentSettings['effort'],
+  }
+}
+
 /**
  * The model, effort and speed picked, on settings another host proposed: its access stays, and no login of this phone's
  * choosing goes along, since that host runs on its own.

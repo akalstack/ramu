@@ -2,7 +2,13 @@ import { LoadingLine } from './LoadingLine'
 import { ActionError } from './Screen'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Linking, View } from 'react-native'
-import { connectorWaitsForKey, type ConnectorListing, type InstalledConnector } from '@ramu/shared/builtInConnectors'
+import {
+  connectorIsOn,
+  connectorNeedsSetup,
+  connectorWaitsForKey,
+  type ConnectorListing,
+  type InstalledConnector,
+} from '@ramu/shared/builtInConnectors'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import { mcpLogins, type WaitingTool } from '@ramu/shared/toolSync'
 import { useSay } from '../i18n'
@@ -12,20 +18,19 @@ import { showError } from '../runtime/toast'
 import { font, space } from '../theme'
 import { ExtensionIcon, EXTENSION_ROW_DIVIDER } from './ExtensionIcon'
 import { McpSignIn } from './McpSignIn'
+import type { CustomizeRequest } from './PluginBrowse'
 import { Hint, RowLabel } from './SettingRows'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Button, Card, Divider, Row, RowAction, SectionLabel, Sheet, T, TextField, Toggle } from './ui'
 
-const needsSetup = (connector: InstalledConnector) =>
-  connector.credentials.some((slot) => slot.state !== 'saved') ||
-  connector.accounts.some((account) => !account.signedIn)
+const lacksKey = (connector: InstalledConnector) => connector.credentials.some((slot) => slot.state !== 'saved')
 
 /**
  * Customize → Connectors on the phone: the services built into Ramu (Jira, Linear, Google, Microsoft). Sign in to one,
  * paste its key, turn it or one of its parts on and off, and remove it; the host keeps every credential. Servers and
  * skills other hosts sent wait here to be reviewed on the host.
  */
-export function ConnectorSettings({ hostId }: { hostId: string }) {
+export function ConnectorSettings({ hostId, ask, onTaken }: { hostId: string } & CustomizeRequest) {
   const say = useSay()
   const store = useStore()
   const online = store.isOnline(hostId)
@@ -115,6 +120,13 @@ export function ConnectorSettings({ hostId }: { hostId: string }) {
       },
       failed: (reason) => showError(`${say('Could not save')}: ${messageOf(reason)}`, { again: true }),
     })
+  // The switch shows whether agents really have it: one with no key yet opens on where to add it.
+  const toggle = (connector: InstalledConnector, on: boolean) => {
+    if (!on || !lacksKey(connector)) return setEnabled(connector, on)
+    setOpenId(connector.id)
+    if (!connector.enabled)
+      void act(connector.id, () => store.invoke(hostId, 'connectors.setEnabled', connector.id, true))
+  }
   const setPart = (connector: InstalledConnector, server: string, on: boolean) => {
     const key = `${connector.id}:${server}`
     void optimistic({
@@ -129,11 +141,18 @@ export function ConnectorSettings({ hostId }: { hostId: string }) {
       failed: (reason) => showError(`${say('Could not save')}: ${messageOf(reason)}`, { again: true }),
     })
   }
+  useEffect(() => {
+    if (!ask || !connectors) return
+    if ('open' in ask) setOpenId(ask.open)
+    else signIn(ask.add)
+    onTaken()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- answers each request once, after the list is read
+  }, [ask, connectors])
   const close = () => {
     const tried = connectors?.find((connector) => connector.id === trial && connector.id === openId)
     setOpenId(null)
     setTrial(null)
-    if (tried && needsSetup(tried))
+    if (tried && connectorNeedsSetup(tried))
       void store.invoke(hostId, 'connectors.remove', tried.id).then(read, (reason) => showError(messageOf(reason)))
   }
   const remove = (connector: InstalledConnector) =>
@@ -199,9 +218,14 @@ export function ConnectorSettings({ hostId }: { hostId: string }) {
         ) : null}
         {added.map((connector, index) => {
           const enabled = flips[connector.id] ?? connector.enabled
+          const waiting = connectorWaitsForKey({ ...connector, enabled })
           const help = [
-            !enabled ? say('Off') : connectorWaitsForKey(connector) ? say('Waiting for its key') : null,
-            needsSetup(connector) ? say('Needs setup') : null,
+            !enabled ? say('Off') : waiting ? say('Waiting for its key') : null,
+            !connectorNeedsSetup(connector)
+              ? null
+              : enabled && !waiting
+                ? say('Sign in for its tools')
+                : say('Needs setup'),
           ]
             .filter(Boolean)
             .join(' · ')
@@ -220,16 +244,15 @@ export function ConnectorSettings({ hostId }: { hostId: string }) {
                 </Row>
                 <Toggle
                   accessibilityLabel={say('Use {name}', { name: connector.label })}
-                  value={enabled}
+                  value={connectorIsOn({ ...connector, enabled })}
                   disabled={!canAdminister}
-                  onValueChange={(value) => setEnabled(connector, value)}
+                  onValueChange={(value) => toggle(connector, value)}
                 />
               </View>
             </View>
           )
         })}
       </Card>
-      {connectors && !canAdminister ? <Hint>{say(ADMINISTER_REFUSAL)}</Hint> : null}
       {available.length ? (
         <>
           <SectionLabel>{say('Built into Ramu')}</SectionLabel>
@@ -264,7 +287,7 @@ export function ConnectorSettings({ hostId }: { hostId: string }) {
             canAdminister={canAdminister}
             busy={busy !== null}
             signInFailed={signInFailed?.connectorId === open.id ? signInFailed : null}
-            onEnabled={(value) => setEnabled(open, value)}
+            onEnabled={(value) => toggle(open, value)}
             onPart={(server, on) => setPart(open, server, on)}
             onSaved={() => {
               setTrial(null)
@@ -306,7 +329,8 @@ function ConnectorDetail({
 }) {
   const say = useSay()
   const store = useStore()
-  const waitingForKey = connectorWaitsForKey(connector)
+  const waitingForKey = connectorWaitsForKey({ ...connector, enabled })
+  const on = connectorIsOn({ ...connector, enabled })
   const signOut = (connectionId: string) =>
     void store
       .invoke(hostId, 'mcpConnectors.disconnect', connectionId)
@@ -329,8 +353,8 @@ function ConnectorDetail({
           trailing={
             <Toggle
               accessibilityLabel={say('Use {name}', { name: connector.label })}
-              value={enabled}
-              disabled={!canAdminister}
+              value={on}
+              disabled={!canAdminister || waitingForKey}
               onValueChange={onEnabled}
             />
           }
@@ -384,8 +408,8 @@ function ConnectorDetail({
               trailing={
                 <Toggle
                   accessibilityLabel={say('Use {name}', { name: part.label })}
-                  value={partOn(part.server, part.on)}
-                  disabled={!canAdminister || !enabled}
+                  value={on && partOn(part.server, part.on)}
+                  disabled={!canAdminister || !on}
                   onValueChange={(on) => onPart(part.server, on)}
                 />
               }

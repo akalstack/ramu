@@ -135,6 +135,12 @@ export function AgentSetupSettings({ hostId, kind }: { hostId: string; kind: 'mc
               'Skills in each agent’s own folders and in your projects. Sharing one copies it to every provider and account that lacks it; the original files stay unchanged.',
             )}
       </T>
+      {/* Sharing a skill takes more than changing one; for servers, Customize says so above its list. */}
+      {kind === 'skills' && mcp && !canAdminister && store.mayUse(hostId, 'settings') ? (
+        <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l }}>
+          {t(ADMINISTER_REFUSAL)}
+        </T>
+      ) : null}
       {error ? <ActionError style={{ paddingHorizontal: space.l }}>{error}</ActionError> : null}
       {projects.length ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, paddingHorizontal: space.l }}>
@@ -229,11 +235,6 @@ export function AgentSetupSettings({ hostId, kind }: { hostId: string; kind: 'mc
           ))}
         </Card>
       )}
-      {mcp && !canAdminister ? (
-        <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l }}>
-          {t(ADMINISTER_REFUSAL)}
-        </T>
-      ) : null}
     </View>
   )
 }

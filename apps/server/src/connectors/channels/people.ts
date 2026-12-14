@@ -235,6 +235,8 @@ export interface PersonPrompt {
   first: boolean
   /** What Ramu calls the owner, for "I'm Ramu, Budi's assistant". */
   ownerCalled: string | null
+  /** The owner's Preferred nickname from Settings, or null when none is set (then their full name is used). */
+  nickname: string | null
   isOwner: boolean
 }
 
@@ -245,8 +247,11 @@ export interface PersonPrompt {
 export function personLines(prompt: PersonPrompt, group: boolean): string[] {
   const { person } = prompt
   const owner = prompt.ownerCalled ? `${prompt.ownerCalled}'s` : 'the owner’s'
+  const nickname = prompt.isOwner ? prompt.nickname : null
   const lines = [
-    `Call them "${person.called}", naturally, as a person who knows them would.`,
+    nickname
+      ? `Call them "${nickname}", naturally, as a person who knows them would. Use the nickname naturally and not in every message; use their full name or first name only when no nickname is set and a name is needed.`
+      : `Call them "${person.called}", naturally, as a person who knows them would.`,
     person.tone
       ? `How to talk to them: ${person.tone}.`
       : group

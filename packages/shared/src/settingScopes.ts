@@ -68,6 +68,8 @@ export const SETTING_SCOPES = {
   asyncQuestions: 'everywhere',
   suggestNextMessage: 'everywhere',
   suggestTools: 'everywhere',
+  // What Ramu calls the person is the same on every host.
+  nickname: 'everywhere',
   busyMessageAction: 'everywhere',
   includeTabContext: 'everywhere',
   doneArchiveDays: 'everywhere',

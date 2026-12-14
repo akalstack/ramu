@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { brandOf } from '@ramu/shared/brands'
+import { displayName } from '@ramu/shared/browseCatalog'
 import { cn } from 'cn'
 import { BrandIcon } from '@/components/brand-icon'
 import { RowButton } from '@/components/row-button'
@@ -30,18 +31,6 @@ export function ExtensionIcon({ name, icon, size = 36 }: { name: string; icon?: 
     </span>
   )
 }
-
-/** A name as people read it: a lowercase id gets a capital first letter. */
-const ACRONYMS = new Set(['cli', 'mcp', 'lsp', 'api', 'sdk', 'ai', 'aws', 'gcp', 'sql', 'ui', 'pr', 'md'])
-/** A connector, skill or server's name as words: "fly-cli" reads "Fly CLI". */
-export const displayName = (name: string) =>
-  name
-    .split('-')
-    .filter(Boolean)
-    .map((word, index) =>
-      ACRONYMS.has(word) ? word.toUpperCase() : index ? word : word.charAt(0).toUpperCase() + word.slice(1),
-    )
-    .join(' ')
 
 /** A list of items, one 36px row each. */
 export function ExtensionGrid({ children, label }: { children: ReactNode; label: string }) {

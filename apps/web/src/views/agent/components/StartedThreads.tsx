@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { startedCounts, startedSplit, startedThreads } from '@ramu/shared/chat/startedThreads'
-import { reportsHeadline } from '@ramu/shared/chat/threadReports'
+import { collapseReports, earlierReportLines, reportsHeadline } from '@ramu/shared/chat/threadReports'
 import {
   REQUEST_SECTION_LABELS,
   requestHeadline,
@@ -33,6 +33,7 @@ import {
   REPORT_ASK_LABELS,
   REPORT_GLYPHS,
   REPORT_STATES,
+  reportStateLabel,
   reportAsk,
   reportCommit,
   reportDelivery,
@@ -60,7 +61,7 @@ import { Button } from '@/components/desktop-button'
 import { InlineAction } from '@/components/inline-action'
 import { MarkdownText } from '../../../chat/MarkdownText'
 import { ChatMarkdownImage } from '../../../chat/ChatImage'
-import { formatLocale, t, useLanguage } from '../../../i18n'
+import { t, useLanguage } from '../../../i18n'
 import { useWorkspace } from '../../../workspace/workspace'
 import { useHost } from '../../../workspace/HostProvider'
 import { openChannelPerson } from '../../../connectors/ChannelPeople'
@@ -224,11 +225,6 @@ export function ThreadsStartedCard({ threads, request }: { threads: StartedThrea
       : threads.length === 1
         ? t('Started a thread')
         : t('Started {0} threads', { '0': threads.length })
-  const estimate = threads.reduce((sum, thread) => sum + (thread.estimate ?? 0), 0)
-  // A cost only when every thread has one; a partial sum would read as the whole.
-  const estimateUsd = threads.every((thread) => thread.estimateUsd !== undefined)
-    ? threads.reduce((sum, thread) => sum + thread.estimateUsd!, 0)
-    : null
   return (
     <TranscriptCard label={title} data-started-threads="" {...(request ? { 'data-request': '' } : {})}>
       <CardHeader
@@ -245,21 +241,6 @@ export function ThreadsStartedCard({ threads, request }: { threads: StartedThrea
               ),
             }
           : {})}
-        meta={
-          estimate > 0 ? (
-            <span title={t('From what threads agents started on this host used over the last 30 days')}>
-              {t(estimateUsd === null ? 'about {0} tokens' : 'about {0} tokens, {1}', {
-                '0': new Intl.NumberFormat(formatLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(
-                  estimate,
-                ),
-                '1':
-                  estimateUsd === null
-                    ? ''
-                    : new Intl.NumberFormat(formatLocale(), { style: 'currency', currency: 'USD' }).format(estimateUsd),
-              })}
-            </span>
-          ) : undefined
-        }
       />
       <ul className="m-0 flex list-none flex-col px-1.5 pt-0 pb-1">
         {threads.map((thread, index) => {
@@ -544,8 +525,10 @@ function ThreadReports({
 }) {
   const { also, request, ...first } = report
   if (!also?.length) return <ThreadReportRow report={first} at={at} answered={answered} />
-  const all = [first, ...also]
+  // Chats recorded before reports were joined by thread can hold one thread twice.
+  const all = collapseReports([first, ...also])
   if (request) return <RequestReport request={request} reports={all} at={at} answered={answered} />
+  if (all.length === 1) return <ThreadReportRow report={all[0]!} at={at} answered={answered} />
   const headline = reportsHeadline(all)
   const label = t(headline.text, headline.values)
   return (
@@ -661,7 +644,7 @@ function ThreadReportRow({
         meta={meta ? <span className="font-mono">{meta}</span> : undefined}
         trailing={
           <span className={`flex-none text-caption ${TONE[state.tone]}`} data-report-state="">
-            {t(state.label)}
+            {t(reportStateLabel(report, stateKey))}
           </span>
         }
         at={at}
@@ -706,6 +689,11 @@ function ThreadReportRow({
               <span className="min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap">{words.reason}</span>
             </div>
           )}
+          {earlierReportLines(report).map((line, index) => (
+            <CardLine key={`earlier-${index}`} icon={<CircleAlert />} tone="muted" data-report-earlier="">
+              <span className="min-w-0 truncate">{t(line.text, line.values)}</span>
+            </CardLine>
+          ))}
           {report.followUps?.map((note, index) => (
             <CardLine key={index} icon={<Hourglass />}>
               <span className="min-w-0 truncate">{t('Follow-up due: {0}', { '0': note })}</span>

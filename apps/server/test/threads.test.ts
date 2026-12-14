@@ -32,6 +32,7 @@ import {
 } from '../src/background/threads'
 import type { HelperSkill } from '../src/background/skillHelpers'
 import { messageMode } from '../src/background/messageMode'
+import { MAX_HOPS, PAIR_WAKES } from '../src/background/loopGuard'
 import { soundsMidWork } from '../src/background/threadOutcome'
 import { PENDING_MS, REMOTE_POLL_MS, RemoteThreads, type RemoteRequest } from '../src/background/remoteThreads'
 import type { AgentHostService } from '../src/remote/agentHosts'
@@ -62,6 +63,8 @@ let approvals: boolean[], permissionDetails: string[]
 let cardsShow: boolean
 let cards: { resolve: (allow: boolean) => void; reject: (error: Error) => void }[]
 let delivered: { id: string; text: string }[]
+/** What waits in each session's queue, where a test needs a message there. */
+let waiting: Map<string, { from: MessageOrigin }[]>
 let locationsAsked: { name: string; parent: string }[]
 let pickedParent: string | null
 let projectsFolder: string
@@ -170,6 +173,7 @@ beforeEach(async () => {
   db = openDb(':memory:')
   sessions = new Map()
   openQuestions = new Map()
+  waiting = new Map()
   questionCards = []
   usageReadings = []
   hostProjects = null
@@ -297,7 +301,7 @@ beforeEach(async () => {
     providerWait: () => null,
     autoResumeOf: () => true,
     getGoal: (id: string) => sessionGoals.get(id) ?? null,
-    queued: () => [],
+    queued: (id: string) => waiting.get(id) ?? [],
     continuationPrompt: (id: string) => `Transcript of ${id}`,
     context: () => null,
     catalog: async () => catalogs,
@@ -410,6 +414,22 @@ beforeEach(async () => {
 })
 
 /** Makes the thread a chat app conversation's own thread, which still takes reports after a restart. */
+/** The thread reads the last message another thread sent it, as its transcript records one. */
+const takes = (sessionId: string, seq: number) => {
+  const { text, from } = submitted.findLast((entry) => entry.id === sessionId)!
+  says(sessionId, seq, { kind: 'user', text, from, at: Date.now() })
+}
+const says = (sessionId: string, seq: number, event: string | object) => {
+  const { foreign_keys: keys } = db.prepare('PRAGMA foreign_keys').get() as { foreign_keys: number }
+  db.exec('PRAGMA foreign_keys = OFF')
+  db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)').run(
+    sessionId,
+    seq,
+    JSON.stringify(typeof event === 'string' ? { kind: 'text', text: event } : event),
+  )
+  db.exec(`PRAGMA foreign_keys = ${keys}`)
+}
+
 const inConversation = (taskId: string) =>
   markConversationThread(
     db,
@@ -790,46 +810,6 @@ describe('waitsOnOthers', () => {
 })
 
 describe('thread_start', () => {
-  it('estimates a request’s tokens from what threads agents started here used, and reports what one used', async () => {
-    const past = async (index: number, tokens: number) => {
-      const task = await ws.createTask({ projectId: NO_PROJECT, title: `Past ${index}`, mode: 'current' })
-      db.prepare(
-        'INSERT INTO thread_links (id, group_id, source_task_id, source_session_id, target_task_id, depth, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      ).run(`past-${index}`, 'g', null, null, task.id, 1, Date.now())
-      db.prepare(
-        "INSERT INTO agent_sessions (id, task_id, provider, cwd, state, created_at) VALUES (?, ?, 'claude-code', '/tmp', 'idle', 1)",
-      ).run(`past-session-${index}`, task.id)
-      db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 1, ?)').run(
-        `past-session-${index}`,
-        JSON.stringify({
-          kind: 'result',
-          isError: false,
-          text: '',
-          // Each turn's own cost, as Claude reports it now, so it counts as known.
-          costUsd: tokens / 1_000_000,
-          turnCost: true,
-          tokens: { input: tokens, output: 0, cacheRead: tokens / 2 },
-        }),
-      )
-    }
-    await callerIn(api)
-    personTurn = { seq: 3, first: false }
-    // Two threads are too few to go on.
-    await past(1, 200_000)
-    await past(2, 400_000)
-    const early = await tools('caller').call('thread_start', { threads: [{ prompt: 'First part' }] })
-    expect(early.estimate).toBeUndefined()
-    await past(3, 900_000)
-    const out = await tools('caller').call('thread_start', {
-      threads: [{ prompt: 'Second part' }, { prompt: 'Third part' }],
-    })
-    // The median of the threads that reported, for each of the request's three threads.
-    expect(out.estimate).toContain('About 1.2M tokens ($1.20) for this request so far')
-    expect(out.estimate).toContain('(400k, $0.40 each, typically)')
-    expect(out.started[0].estimate).toBe(400_000)
-    expect(out.started[0].estimateUsd).toBeCloseTo(0.4)
-  })
-
   it('starts one thread in its own project at once in Full access and links both threads', async () => {
     const { task } = await callerIn(api)
     const { call } = tools('caller')
@@ -1377,6 +1357,53 @@ describe('thread_start', () => {
     await service.startForTerminal({ prompt: 'Rename the date helper', project: 'api' })
     expect(sessions.get('started-3')!.settings.access).toBe('auto')
     expect(sessions.get('older')!.settings.access).toBe('edits')
+  })
+
+  it("holds a thread started by an agent's own process to the depth limit and that agent's access", async () => {
+    hostDefaultAccess = 'full'
+    const task = await ws.createTask({ projectId: api.id, title: 'Caller', mode: 'current' })
+    session('caller', task.id, { access: 'edits' })
+    await expect(
+      service.startForTerminal({ prompt: 'Do it with everything', project: 'api', access: 'full' }, task.id),
+    ).rejects.toThrow(/at most access edits/)
+    let caller = task.id
+    for (let depth = 1; depth <= MAX_DEPTH; depth++) {
+      const started = await service.startForTerminal({ prompt: `Level ${depth}`, project: 'api' }, caller)
+      expect(service.depthOf(started.taskId)).toBe(depth)
+      expect(service.terminalThread(started.taskId).access).toBe('edits')
+      caller = started.taskId
+    }
+    await expect(service.startForTerminal({ prompt: 'One more', project: 'api' }, caller)).rejects.toThrow(/deep/)
+  })
+
+  it("finds a terminal thread's project from a folder, and the thread again from the folder or the client's id", async () => {
+    mkdirSync(join(apiRoot, 'src'), { recursive: true })
+    const { taskId } = await service.startForTerminal({
+      prompt: 'Fix the failing date test',
+      directories: [join(apiRoot, 'src')],
+      session: 'editor-1',
+    })
+    expect(ws.getTask(taskId).projectId).toBe(api.id)
+    expect(service.latestForTerminal({ directories: [apiRoot] })).toBe(taskId)
+    expect(service.latestForTerminal({ project: 'web' })).toBeNull()
+    expect(service.terminalSession('editor-1')).toBe(taskId)
+    await expect(service.startForTerminal({ prompt: 'Lost', directories: [tmpdir()] })).rejects.toThrow(
+      /Pass --project with one of: .*api/,
+    )
+  })
+
+  it('continues a thread only when it is idle and within the access the call allows', async () => {
+    const { taskId } = await service.startForTerminal({ prompt: 'Start', project: 'api', access: 'full' })
+    const next = { threadId: taskId, text: 'And the other test', limit: 'auto' as const }
+    await expect(service.continueForTerminal(next)).rejects.toThrow(/still working/)
+    sessions.get('started-1')!.state = 'idle'
+    await expect(service.continueForTerminal(next)).rejects.toThrow(/--access full/)
+    await service.continueForTerminal({ ...next, access: 'full' })
+    expect(submitted.at(-1)).toMatchObject({ id: 'started-1', text: 'And the other test' })
+    // An agent's process only reaches threads started below its own, so no two can keep waking each other.
+    const below = await service.startForTerminal({ prompt: 'Deeper', project: 'api', access: 'edits' }, taskId)
+    await expect(service.messageForTerminal(taskId, 'Back to you', below.taskId)).rejects.toThrow(/below its own/)
+    await expect(service.messageForTerminal(below.taskId, 'Go on', taskId)).resolves.toEqual({ sent: true })
   })
 
   it("answers a terminal waiting on a thread as soon as the thread's turn ends", async () => {
@@ -2318,23 +2345,24 @@ describe('a thread and threads it did not start', () => {
     // What the thread said before the message is not news; what it says after is.
     await service.tick()
     expect(submitted).toHaveLength(1)
-    db.exec('PRAGMA foreign_keys = OFF')
-    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 2, ?)').run(
-      'other',
-      JSON.stringify({ kind: 'text', text: 'Brief applied.' }),
-    )
+    takes('other', 2)
+    says('other', 3, 'Brief applied.')
     await service.tick()
     expect(submitted).toHaveLength(2)
     expect(submitted[1]).toMatchObject({ id: 'chat', from: { kind: 'thread-report', taskId: other.id } })
     expect(submitted[1]!.from).toMatchObject({ detail: 'Brief applied.' })
-    // A second message neither links it twice nor says it follows anew.
+    // That was the reply: the link is gone, and what the thread does next is its own.
+    expect(ws.getTask(other.id).followedBy).toBeUndefined()
+    says('other', 4, 'Also tidied the header.')
+    await service.tick()
+    expect(submitted).toHaveLength(2)
+    // Another message asks for another reply.
     const again = await tools('chat').call('thread_message', {
       threadId: other.id,
       text: 'One more thing.',
       mode: 'queue',
     })
-    expect(again).toMatchObject({ sent: true, threadId: other.id, mode: 'queue' })
-    expect(again).not.toHaveProperty('following')
+    expect(again).toMatchObject({ sent: true, threadId: other.id, mode: 'queue', following: true })
   })
 
   it('still reports to a conversation’s thread after a restart left it restored, but not to a stopped one', async () => {
@@ -2342,21 +2370,18 @@ describe('a thread and threads it did not start', () => {
     inConversation(chat.id)
     await tools('chat').call('thread_message', { threadId: other.id, text: 'Here is the brief.', mode: 'queue' })
     sessions.get('chat')!.state = 'restored'
-    db.exec('PRAGMA foreign_keys = OFF')
-    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 2, ?)').run(
-      'other',
-      JSON.stringify({ kind: 'text', text: 'Brief applied.' }),
-    )
+    takes('other', 2)
+    says('other', 3, 'Brief applied.')
     await service.tick()
     expect(submitted).toHaveLength(2)
     expect(submitted[1]).toMatchObject({ id: 'chat', from: { kind: 'thread-report', taskId: other.id } })
+    await tools('chat').call('thread_message', { threadId: other.id, text: 'Now the header.', mode: 'queue' })
     sessions.get('chat')!.state = 'stopped'
-    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 3, ?)').run(
-      'other',
-      JSON.stringify({ kind: 'text', text: 'Brief applied again.' }),
-    )
+    takes('other', 4)
+    says('other', 5, 'Header done.')
     await service.tick()
-    expect(submitted).toHaveLength(2)
+    expect(submitted).toHaveLength(3)
+    expect(ws.getTask(other.id).followedBy).toBeUndefined()
   })
 
   it('stops following when the person unlinks it', async () => {
@@ -2467,10 +2492,9 @@ describe('reports across a restart', () => {
       const task = await ws.createTask({ projectId: web.id, title: `Thread ${index}`, mode: 'current' })
       session(`t${index}`, task.id).state = state
       record(`t${index}`, 1, { kind: 'text', text: `Thread ${index} says where it is.` })
-      await tools('chat').call('thread_message', { threadId: task.id, text: 'Carry on.', mode: 'queue' })
+      service.followThread(task.id, chat.id)
       threads.push(task.id)
     }
-    submitted.length = 0
     return threads
   }
   /**
@@ -4392,7 +4416,7 @@ describe('orchestrating threads', () => {
     const chat = await mainChat()
     // A thread cannot report to one that reports, through its starters, to it.
     await expect(tools('chat').call('thread_update', { threadId: caller, reportTo: child })).rejects.toThrow(
-      /reports, through its starters, to this one/,
+      /already reports to this one/,
     )
     const out = await tools('caller').call('thread_update', { threadId: child, reportTo: chat.id })
     expect(out).toMatchObject({
@@ -4633,4 +4657,167 @@ it('reads a message from the thread that started this one as more of its brief, 
   const fromPeer = threadMessageText('Docs', 'The API changed.', false)
   expect(fromPeer).toContain('Message from the thread "Docs"')
   expect(fromPeer).toContain('ask the person before anything they have not approved')
+})
+
+describe('one reply to a message, and no loops', () => {
+  /** Three threads that did not start each other: a chat, one in web and one in api. */
+  const three = async () => {
+    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'WhatsApp', mode: 'current' })
+    session('a', chat.id).state = 'idle'
+    const web1 = await ws.createTask({ projectId: web.id, title: 'Overview', mode: 'current' })
+    session('b', web1.id).state = 'idle'
+    const api1 = await ws.createTask({ projectId: api.id, title: 'Schema', mode: 'current' })
+    session('c', api1.id).state = 'idle'
+    return { a: chat.id, b: web1.id, c: api1.id }
+  }
+  const send = (from: string, threadId: string, text: string) =>
+    tools(from).call('thread_message', { threadId, text, mode: 'queue' })
+  const reports = () => submitted.filter((entry) => entry.from?.kind === 'thread-report')
+  /** A message from another agent that has passed through `hops` of them, as a thread's transcript records it. */
+  const heard = (sessionId: string, seq: number, taskId: string, hops: number) =>
+    says(sessionId, seq, { kind: 'user', text: 'hi', from: { kind: 'thread-message', taskId, title: 'T', hops } })
+
+  it('waits for the message to be read, and answers with that turn rather than what came after', async () => {
+    const { a, b } = await three()
+    await send('a', b, 'What is left?')
+    // An earlier turn ends while the message still waits: it is not the answer.
+    says('b', 1, 'Finished what I was on.')
+    await service.tick()
+    expect(reports()).toEqual([])
+    takes('b', 2)
+    says('b', 3, 'Two screens are left.')
+    says('b', 4, { kind: 'user', text: 'Now something else' })
+    says('b', 5, 'Doing something else.')
+    sessions.get('b')!.state = 'running'
+    await service.tick()
+    expect(reports()).toEqual([expect.objectContaining({ id: 'a' })])
+    expect(reports()[0]!.from).toMatchObject({ taskId: b, detail: 'Two screens are left.', hops: 1 })
+    expect(ws.getTask(b).followedBy).toBeUndefined()
+    expect(ws.getTask(a).followedBy).toBeUndefined()
+  })
+
+  it('holds the reply until the threads started for the request have reported', async () => {
+    const { b } = await three()
+    await send('a', b, 'Ship the schema')
+    takes('b', 1)
+    await tools('b').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    // The brief carries how far the request had travelled, so starting a thread never resets it.
+    expect(startedWith).toContainEqual(expect.objectContaining({ kind: 'thread-message', hops: 1 }))
+    says('b', 2, 'Started a thread for it.')
+    sessions.get('started-1')!.state = 'running'
+    await service.tick()
+    expect(reports()).toEqual([])
+    sessions.get('started-1')!.state = 'idle'
+    says('started-1', 1, 'Migration written.')
+    // As the host holds it: the report waits in the queue of the thread that asked for the work.
+    waiting.set('b', [{ from: { kind: 'thread-report', taskId: 'x', title: 'Migration', outcome: 'completed' } }])
+    await service.tick()
+    // The thread it started wakes it, and only its answer after that is the reply.
+    expect(reports().map((entry) => entry.id)).toEqual(['b'])
+    const report = reports()[0]!
+    waiting.clear()
+    says('b', 3, { kind: 'user', text: report.text, from: report.from, at: Date.now() })
+    says('b', 4, 'The schema is shipped.')
+    await service.tick()
+    await service.tick()
+    expect(reports().map((entry) => entry.id)).toEqual(['b', 'a'])
+    expect(reports()[1]!.from).toMatchObject({ detail: 'The schema is shipped.' })
+  })
+
+  it('sends a reply that repeats what the thread last said', async () => {
+    const { b } = await three()
+    says('b', 1, 'Yes.')
+    await send('a', b, 'Still passing?')
+    await service.tick()
+    // As the host does: the thread is running from the moment it reads the message.
+    takes('b', 2)
+    sessions.get('b')!.state = 'running'
+    await service.tick()
+    says('b', 3, 'Yes.')
+    sessions.get('b')!.state = 'idle'
+    await service.tick()
+    expect(reports().at(-1)!.from).toMatchObject({ detail: 'Yes.' })
+  })
+
+  it('creates no link back for a reply, and a new request after one asks again', async () => {
+    const { a, b } = await three()
+    await send('a', b, 'What is left?')
+    takes('b', 1)
+    const back = await send('b', a, 'Two screens.')
+    expect(back).not.toHaveProperty('following')
+    expect(ws.getTask(a).followedBy).toBeUndefined()
+    says('b', 2, 'Told them.')
+    await service.tick()
+    // Still a reply after its own link ended: it may answer, and asks for nothing back.
+    expect(await send('b', a, 'Correction: three.')).not.toHaveProperty('following')
+    expect(ws.getTask(a).followedBy).toBeUndefined()
+    takes('a', 1)
+    expect(await send('a', b, 'Then do the third.')).toMatchObject({ following: true })
+  })
+
+  it('refuses a link that would close a loop of reports', async () => {
+    const { a, b, c } = await three()
+    await send('a', b, 'Ask the schema thread')
+    await send('b', c, 'Which fields?')
+    const last = await send('c', a, 'Which release?')
+    expect(last).not.toHaveProperty('following')
+    expect(last.note).toContain('would loop')
+    expect(ws.getTask(a).followedBy).toBeUndefined()
+  })
+
+  it('keeps a follow the person asked for standing', async () => {
+    const { a, b } = await three()
+    await send('a', b, 'What is left?')
+    expect(service.followThread(b, a)).toEqual({ following: true })
+    says('b', 1, 'First.')
+    await service.tick()
+    says('b', 2, 'Second.')
+    await service.tick()
+    expect(reports()).toHaveLength(2)
+    expect(ws.getTask(b).followedBy).toEqual([{ taskId: a, title: 'WhatsApp' }])
+  })
+
+  it('waits with a follow-up for the reply, not for what the thread had already said', async () => {
+    const { b } = await three()
+    says('b', 1, 'Finished long ago.')
+    await send('a', b, 'What is left?')
+    expect(await tools('a').call('follow_up', { threadIds: [b], note: 'Tell them' })).toMatchObject({
+      waitingFor: [b],
+    })
+  })
+
+  it('stops a message that has passed between agents too often, until the person writes', async () => {
+    const { a } = await three()
+    heard('b', 1, a, MAX_HOPS)
+    await expect(send('b', a, 'And again')).rejects.toThrow(/looks like a loop/)
+    expect(submitted).toEqual([])
+    says('b', 2, { kind: 'user', text: 'Tell them once more' })
+    await expect(send('b', a, 'And again')).resolves.toMatchObject({ sent: true })
+    expect(submitted[0]!.from).toMatchObject({ hops: 1 })
+  })
+
+  it('caps how often two threads wake each other on their own, not what the person asks for', async () => {
+    const { a, b } = await three()
+    for (let index = 0; index <= PAIR_WAKES; index++) await send('a', b, `Asked ${index}`)
+    heard('b', 1, a, 1)
+    for (let index = 0; index < PAIR_WAKES; index++) await send('b', a, `Answer ${index}`)
+    await expect(send('b', a, 'One too many')).rejects.toThrow(/woken each other/)
+  })
+
+  it('stops waking a follower past the limit, and tells it once', async () => {
+    const { a, b } = await three()
+    await send('a', b, 'What is left?')
+    takes('b', 1)
+    heard('b', 2, a, MAX_HOPS)
+    says('b', 3, 'Again.')
+    submitted = []
+    await service.tick()
+    expect(reports()).toEqual([])
+    expect(submitted).toEqual([expect.objectContaining({ id: 'a', from: expect.objectContaining({ kind: 'ramu' }) })])
+    expect(ws.getTask(b).followedBy).toBeUndefined()
+    service.followThread(b, a)
+    says('b', 4, 'And again.')
+    await service.tick()
+    expect(submitted).toHaveLength(1)
+  })
 })

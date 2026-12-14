@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { reportKind, reportsHeadline } from '../src/chat/threadReports'
+import { reportStateLabel } from '../src/chat/threadReport'
+import { collapseReports, earlierReportLines, reportKind, reportsHeadline } from '../src/chat/threadReports'
 import type { ThreadReportOrigin } from '../src/types'
 
 const report = (
@@ -31,4 +32,23 @@ it('heads a card of several reports with how many finished', () => {
     text: 'Updates from {0} threads',
     values: { '0': 2 },
   })
+})
+
+it('shows a thread that reported twice once, keeping what only the first carried', () => {
+  const first = report('failed', { taskId: 't', reason: 'Tests failed', followUps: ['Merge it'] })
+  const second = report('completed', { taskId: 't', detail: 'Fixed.' })
+  const [only, ...rest] = collapseReports([first, second])
+  expect(rest).toEqual([])
+  expect(only).toMatchObject({ outcome: 'completed', detail: 'Fixed.', followUps: ['Merge it'] })
+  expect(only).not.toHaveProperty('reason')
+  expect(earlierReportLines(only!)).toEqual([
+    { outcome: 'failed', text: 'Earlier it failed: {0}', values: { '0': 'Tests failed' } },
+  ])
+})
+
+it('says a thread that reported and started again is working again', () => {
+  expect(reportStateLabel(report('completed'), 'working')).toBe('Working again')
+  expect(reportStateLabel(report('completed'), 'done')).toBe('Done')
+  // Answering its question is what it was waiting for.
+  expect(reportStateLabel(report('needs-input'), 'working')).toBe('Working')
 })

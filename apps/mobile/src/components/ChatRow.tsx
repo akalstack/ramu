@@ -18,14 +18,14 @@ import { isConversation } from '@ramu/shared/chat/conversations'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { shortHostName } from '@ramu/shared/hostLabel'
-import { ROW_FONT_LIMIT, TEXT_SCALE, font, space, useTheme } from '../theme'
+import { ROW_FONT_LIMIT, TEXT_SCALE, font, space, useRowHeight, useTheme } from '../theme'
 import { providerNames, type Chat } from '../runtime/types'
 import { ago, useT, type Strings, useSay } from '../i18n'
 import { isTestDevice, screenWords } from '@ramu/shared/computerStatus'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import { rowGoal } from '../runtime/rowGoal'
 import { StatusGlyph } from './StatusGlyph'
-import { Divider, Row, T, paletteTone, tap } from './ui'
+import { Row, T, paletteTone, tap } from './ui'
 import { ChatActionsSheet, useChatCommands } from './ChatActions'
 import { SwipeRow } from './SwipeRow'
 import { useComputerUse } from '../runtime/computerUse'
@@ -57,6 +57,7 @@ import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { waitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
 import { startedSplit } from '@ramu/shared/chat/startedThreads'
 import { StartedSplit, useStartedCounts } from './StartedCounts'
+import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 
 /** A row's colour by how it reads (`rowEmphasis`), the same on its mark, its time and its word. */
 const EMPHASIS_TONE = { ongoing: 'accent', held: 'accent', 'needs-you': 'need', failed: 'bad', quiet: 'text2' } as const
@@ -95,14 +96,13 @@ export function ChatThreadGuide() {
   return (
     <View
       pointerEvents="none"
-      style={{ position: 'absolute', left: space.l + 2, top: 0, bottom: 0, width: 1, backgroundColor: c.line }}
+      style={{ position: 'absolute', left: space.l, top: 0, bottom: 0, width: 1, backgroundColor: c.line }}
     />
   )
 }
 
 type ChatRowProps = {
   chat: Chat
-  divider?: boolean
   /** A recurring routine's older runs folded into this, its newest run. */
   earlierRuns?: number
   /** The list offers Select: while selecting, a tap picks the row instead of opening it. */
@@ -129,7 +129,6 @@ type ChatRowProps = {
 
 /** The list makes its rows' props again on every change, so a row compares what it draws, not the objects. */
 const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
-  a.divider === b.divider &&
   a.earlierRuns === b.earlierRuns &&
   a.selectable === b.selectable &&
   a.depth === b.depth &&
@@ -147,15 +146,13 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   sameThread(a.chat, b.chat)
 
 /**
- * A chat in a full-width list, as the standard 60pt two-line row on every thread, as the desktop's thread list reads:
+ * A chat in a full-width list, as the standard two-line row on every thread, as the desktop's thread list reads:
  * its title, then its status glyph and age in one colour; under it its project and host, then its pull request or else
  * its branch, with where it stands as a coloured word (Working, Needs input…) and its small marks at the end. Nothing
  * leads the row, so the title has its whole width. What the agent is on and what it said are read in the thread.
- * `divider` draws the inset hairline above it.
  */
 export const ChatRow = memo(function ChatRow({
   chat,
-  divider,
   selectable,
   earlierRuns,
   queued,
@@ -309,7 +306,7 @@ export const ChatRow = memo(function ChatRow({
         ]
   // A chat's second line, as on the desktop: its status word, then what it asks, the step it is on or else its latest
   // message, with its host at the end. A host too old to send the preview gives the reply the phone read itself.
-  const height = 60
+  const height = useRowHeight(ROW_HEIGHT.phone)
   // Where it stands goes at the end of the last line, so the title keeps the width of its line.
   const badges = (
     <>
@@ -389,8 +386,6 @@ export const ChatRow = memo(function ChatRow({
   )
   return (
     <>
-      {/* From the title, past an indent or the selection circle, to the row's end padding. */}
-      {divider ? <Divider inset={space.l + indent + (selecting ? 16 + space.m : 0)} end={space.l} /> : null}
       <SwipeRow actions={actions} background={c.window} fullSwipe>
         <Row
           onLongPress={
@@ -458,7 +453,7 @@ export const ChatRow = memo(function ChatRow({
               </View>
             </View>
           ) : null}
-          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <View style={{ flex: 1, minWidth: 0, gap: ROW_LINE_GAP }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               {/* Bright while it is not done (at work, waiting its turn, asking or failed) and dim once it ended, as on
                   the desktop; unread is the small dot and a heavier title, never brightness. */}

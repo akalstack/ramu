@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { AgentEvent, Attachment, MessageOrigin, QueuedMessage } from '@ramu/shared/types'
 import { agentReadable } from '@ramu/shared/chat/visibleMessage'
+import { collapseReports } from '@ramu/shared/chat/threadReports'
 import { attachmentPrompt, nativeBlocks } from '../attachments'
 
 /** Merges messages steered into a running turn within the same moment into one request. */
@@ -47,25 +48,61 @@ export function splitReports<M extends Reported>(updates: M[]): { reports: M[]; 
   }
 }
 
+/**
+ * One entry a thread for reports that waited together: the latest, with the text of an earlier one that asked
+ * something, failed or completed a follow-up. A request's combined report is left as it is.
+ */
+function oneReportEach<M extends Reported>(messages: M[]): M[] {
+  const out: M[] = []
+  const at = new Map<string, number>()
+  for (const message of messages) {
+    const { from } = message
+    if (from?.kind !== 'thread-report' || from.also || from.request) {
+      out.push(message)
+      continue
+    }
+    const index = at.get(from.taskId)
+    if (index === undefined) {
+      at.set(from.taskId, out.push(message) - 1)
+      continue
+    }
+    const before = out[index]!
+    const origin = before.from as typeof from
+    const carries = origin.outcome === 'needs-input' || origin.outcome === 'failed' || !!origin.followUps?.length
+    out[index] = {
+      ...message,
+      from: collapseReports([origin, from])[0]! as MessageOrigin,
+      text: carries ? `An earlier report of the same thread:\n${before.text}\n\n${message.text}` : message.text,
+      brief: carries ? undefined : message.brief,
+    }
+  }
+  return out
+}
+
 /** Several reports as the agent read them: the digest when each has its line, else each in full. */
 export function reportsText(reports: Reported[]): string {
-  return reports.every((report) => report.brief)
-    ? reportDigest(reports.map((report) => report.brief!))
-    : reports.map((report) => agentReadable(report.text)).join('\n\n')
+  const each = oneReportEach(reports)
+  return each.length > 1 && each.every((report) => report.brief)
+    ? reportDigest(each.map((report) => report.brief!))
+    : each.map((report) => agentReadable(report.text)).join('\n\n')
 }
 
 /** One origin for several reports sent together: the first, carrying the others, which the person reads as one card. */
 export function reportsOrigin(reports: Reported[]): MessageOrigin {
-  const origins = reports.flatMap((report) => (report.from?.kind === 'thread-report' ? [report.from] : []))
+  const origins = oneReportEach(reports).flatMap((report) =>
+    report.from?.kind === 'thread-report' ? [report.from] : [],
+  )
   const [{ also: _first, ...first }, ...others] = origins as [(typeof origins)[number], ...typeof origins]
-  return { ...first, also: others.map(({ also: _also, ...origin }) => origin) }
+  return others.length ? { ...first, also: others.map(({ also: _also, ...origin }) => origin) } : first
 }
 
 /** A message and the updates that go with it, as the one text the agent reads. */
 export function withUpdates(message: QueuedMessage | { text: string; joins?: undefined }, updates: QueuedMessage[]) {
   if (!updates.length) return message.text
-  // Two or more finished reports read as one digest; one alone keeps its full text.
-  const all = message.joins ? [message, ...updates] : updates
+  // Two or more threads' finished reports read as one digest; one alone keeps its full text.
+  const all: (Reported & { text: string })[] = oneReportEach(
+    message.joins ? [message as QueuedMessage, ...updates] : updates,
+  )
   const brief = all.filter((update) => update.brief)
   if (brief.length > 1) {
     const digest = reportDigest(brief.map((update) => update.brief!))
@@ -76,10 +113,10 @@ export function withUpdates(message: QueuedMessage | { text: string; joins?: und
       : `${message.text}\n\n<ramu-context>\nThese updates arrived while you were working. They are not from the person.\n\n${texts}\n</ramu-context>`
   }
   // Their own hidden parts are unwrapped: one inside this block would end it early.
-  const texts = updates.map((update) => agentReadable(update.text)).join('\n\n')
+  const texts = (message.joins ? all.slice(1) : all).map((update) => agentReadable(update.text)).join('\n\n')
   // Beside the person's own words, the agent is told which part is not theirs.
   return message.joins
-    ? `${message.text}\n\n${texts}`
+    ? [all[0]!.text, texts].filter(Boolean).join('\n\n')
     : `${message.text}\n\n<ramu-context>\nThese updates arrived while you were working. They are not from the person.\n\n${texts}\n</ramu-context>`
 }
 

@@ -43,6 +43,27 @@ it('lists concrete aliases from ssh config and skips patterns', async () => {
   expect(listSshHosts(join(home, 'nowhere'))).toEqual([])
 })
 
+it('leaves out git services, which nothing can run on', () => {
+  const config = [
+    'Host bitbucket.org',
+    '  HostName ssh.bitbucket.org',
+    'Host gitlab.com',
+    '  IdentityFile ~/.ssh/work',
+    'Host work-github',
+    '  HostName = GitHub.com # second key',
+    'Host forge',
+    '  HostName git.example.com',
+    '  User git',
+    'Host build',
+    '  User deploy',
+    'Match user someone',
+    '  HostName gitlab.com',
+    'Host *',
+    '  User git',
+  ].join('\n')
+  expect(parseSshConfigHosts(config)).toEqual(['build'])
+})
+
 it('reads the last JSON line and builds the forward address', async () => {
   expect(parseRemoteReport('Welcome!\n{"state":"ready","listening":"0.0.0.0:7788"}\n')).toMatchObject({
     state: 'ready',

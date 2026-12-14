@@ -85,6 +85,8 @@ export interface ModelPreferences {
 
 export interface AppPreferences extends WorkspaceDefaults {
   language: 'system' | 'en' | 'id'
+  /** What Ramu calls the person in chats and prompts; empty means their full name. */
+  nickname: string
   accent: 'blue' | 'violet' | 'teal'
   /** `theme` uses the theme's interface font, or the system font when the theme names none. */
   fontFamily: 'theme' | 'system' | 'geist'
@@ -261,6 +263,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   ...DEFAULT_WORKSPACE_PREFERENCES,
   agentBrowser: { agentBrowser: 'integrated', providerOverrides: {}, defaultProfileId: 'default' },
   language: 'system',
+  nickname: '',
   accent: 'violet',
   fontFamily: 'theme',
   fontSize: 14,

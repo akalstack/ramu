@@ -271,8 +271,8 @@ export interface Task {
    */
   startedFrom?: ThreadOrigin | null
   /**
-   * Threads following this thread after messaging it, though they did not start it: its reports go to them too. Absent
-   * when none follows it.
+   * Threads that did not start this one and still get its reports: ones awaiting a reply to a message, and ones the
+   * person asked to follow it. Absent when there are none.
    */
   followedBy?: { taskId: string; title: string }[]
   /** The follow-ups this thread waits on, oldest first; empty when it waits on none. */

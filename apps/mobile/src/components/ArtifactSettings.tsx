@@ -14,7 +14,7 @@ import { control, font, radius, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
 import { showError } from '../runtime/toast'
-import { Button, Divider, SectionLabel, Sheet, T, TextField, tap } from './ui'
+import { Button, SectionLabel, Sheet, T, TextField, tap } from './ui'
 import { EmojiGrid } from './EmojiGrid'
 
 const RUN_STATUS: Record<ArtifactRun['status'], string> = {
@@ -244,8 +244,7 @@ export function ArtifactSettings({
           </View>
         ) : null}
         {shares.map((share) => (
-          <View key={share.token} style={{ gap: space.xs }}>
-            <Divider />
+          <View key={share.token} style={{ gap: space.xs, paddingTop: space.s }}>
             <T size={font.caption}>
               {share.editor
                 ? say('{name} can edit', { name: share.editor })
@@ -280,10 +279,9 @@ export function ArtifactSettings({
       {runs.length ? (
         <>
           <SectionLabel>{say('History')}</SectionLabel>
-          <View style={{ paddingHorizontal: space.l, gap: space.s }}>
-            {runs.slice(0, 20).map((run, index) => (
+          <View style={{ paddingHorizontal: space.l, gap: space.l }}>
+            {runs.slice(0, 20).map((run) => (
               <View key={run.id} style={{ gap: space.xs }}>
-                {index ? <Divider /> : null}
                 <T size={font.control} numberOfLines={2}>
                   {run.name ? (page.capabilities.runs?.[run.name]?.label ?? run.name) : run.task.slice(0, 60)}
                 </T>

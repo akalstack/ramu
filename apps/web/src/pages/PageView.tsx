@@ -872,10 +872,10 @@ function VersionsDialog({
       onCancel={onClose}
       onConfirm={onClose}
     >
-      <div className="undo-preview flex flex-col gap-3">
+      <div className="undo-preview flex flex-col gap-4">
         {!versions && <p>{t('Loading…')}</p>}
         {versions?.map((version) => (
-          <div key={version.reference.version} className="flex gap-3 border-b border-border pb-3 last:border-0">
+          <div key={version.reference.version} className="flex gap-3">
             {version.preview ? (
               <img
                 src={version.preview}
