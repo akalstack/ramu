@@ -4,6 +4,7 @@ import {
   headlineWindows,
   usageLeft,
   usageOnlyAtLimit,
+  usagePace,
   relevantUsage,
   summaryUsage,
   usagePercent,
@@ -122,4 +123,69 @@ it('shows the room a window has left, empty once the plan is at its limit', () =
   expect(usageLeft(reading({ usedPercent: 100, status: 'limited' }))).toBe(0)
   expect(usageLeft(reading({ usedPercent: 40, status: 'limited' }))).toBe(0)
   expect(usageLeft(reading({ source: 'notice' }))).toBeNull()
+})
+
+it('measures elapsed pace across 5-hour, weekly and monthly windows, including reset boundaries', () => {
+  const now = 1_700_000_000_000
+  const hour = 3_600_000
+  const day = 24 * hour
+
+  // 62% of a 5-hour window passed, 40% used -> under pace
+  const under = usagePace(reading({ window: 'five_hour', usedPercent: 40, resetsAt: now + 0.38 * 5 * hour }), now)
+  expect(under).toMatchObject({ elapsedPercent: 62, usedPercent: 40, state: 'under' })
+  expect(under?.elapsed).toBeCloseTo(0.62, 5)
+
+  // Within the ±5pt band -> on pace
+  expect(
+    usagePace(reading({ window: 'five_hour', usedPercent: 60, resetsAt: now + 0.38 * 5 * hour }), now),
+  ).toMatchObject({
+    elapsedPercent: 62,
+    usedPercent: 60,
+    state: 'on',
+  })
+
+  // Ahead of pace on a weekly window (3 of 7 days passed ~43%, 70% used)
+  expect(usagePace(reading({ window: 'weekly', usedPercent: 70, resetsAt: now + 4 * day }), now)).toMatchObject({
+    elapsedPercent: 43,
+    usedPercent: 70,
+    state: 'ahead',
+  })
+
+  // Monthly window (15 of 30 days passed = 50%, 20% used -> under pace)
+  expect(usagePace(reading({ window: 'monthly', usedPercent: 20, resetsAt: now + 15 * day }), now)).toMatchObject({
+    elapsedPercent: 50,
+    usedPercent: 20,
+    state: 'under',
+  })
+
+  // Window that just reset (full length remaining, or slight clock skew above full length)
+  expect(usagePace(reading({ window: 'five_hour', usedPercent: 0, resetsAt: now + 5 * hour }), now)).toMatchObject({
+    elapsed: 0,
+    elapsedPercent: 0,
+    usedPercent: 0,
+    state: 'on',
+  })
+  expect(
+    usagePace(reading({ window: 'five_hour', usedPercent: 0, resetsAt: now + 5 * hour + 120_000 }), now),
+  ).toMatchObject({ elapsed: 0, elapsedPercent: 0, state: 'on' })
+
+  // Window about to reset (seconds left)
+  const almostDone = usagePace(reading({ window: 'five_hour', usedPercent: 40, resetsAt: now + 30_000 }), now)
+  expect(almostDone).toMatchObject({ elapsedPercent: 100, usedPercent: 40, state: 'under' })
+  expect(almostDone!.elapsed).toBeGreaterThan(0.99)
+  expect(almostDone!.elapsed).toBeLessThanOrEqual(1)
+
+  // Limited early reads as ahead of pace even if usedPercent wasn't 100
+  expect(
+    usagePace(reading({ window: 'five_hour', usedPercent: 40, status: 'limited', resetsAt: now + 4 * hour }), now),
+  ).toMatchObject({ elapsedPercent: 20, state: 'ahead' })
+
+  // Hidden when window length, reset time, or percentage is unknown, or reset time already passed
+  expect(usagePace(reading({ window: 'quota', usedPercent: 40, resetsAt: now + 2 * hour }), now)).toBeNull()
+  expect(usagePace(reading({ window: 'five_hour', usedPercent: 40, resetsAt: undefined }), now)).toBeNull()
+  expect(usagePace(reading({ window: 'five_hour', usedPercent: 40, resetsAt: now }), now)).toBeNull()
+  expect(usagePace(reading({ window: 'five_hour', usedPercent: 40, resetsAt: now - 1000 }), now)).toBeNull()
+  expect(
+    usagePace(reading({ window: 'five_hour', source: 'notice', usedPercent: 100, resetsAt: now + hour }), now),
+  ).toBeNull()
 })

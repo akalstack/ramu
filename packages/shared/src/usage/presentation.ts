@@ -1,5 +1,6 @@
 import type { AgentProvider, UsageReading } from '../types'
 import { usageAppliesTo } from '@ramu/shared/providers/usageScope'
+import { usageWindowMs } from '@ramu/shared/usage/limits'
 
 export const USAGE_STALE_MS = 10 * 60_000
 /**
@@ -15,6 +16,47 @@ export const usagePercent = (reading: UsageReading): number | null =>
 export const usageLeft = (reading: UsageReading): number | null => {
   const used = usagePercent(reading)
   return reading.status === 'limited' ? 0 : used === null ? null : 100 - used
+}
+
+export type UsagePaceState = 'under' | 'on' | 'ahead'
+
+export interface UsagePace {
+  /** Fraction of the window that has elapsed, 0 to 1. */
+  elapsed: number
+  /** Whole percentage of the window that has elapsed, 0 to 100. */
+  elapsedPercent: number
+  /** Whole percentage of the window used, 0 to 100. */
+  usedPercent: number
+  /** Whether current usage is behind, matching, or ahead of the elapsed share of the window. */
+  state: UsagePaceState
+}
+
+/** Tolerance in percentage points around elapsed time that still reads as on pace. */
+const PACE_BAND = 5
+
+/**
+ * Where current usage stands against how much of the window has elapsed.
+ * Returns null when the window length, reset time or usage percentage is unknown, or once the reset time has passed.
+ */
+export function usagePace(
+  reading: Pick<UsageReading, 'window' | 'usedPercent' | 'resetsAt' | 'status' | 'source'>,
+  now = Date.now(),
+): UsagePace | null {
+  const length = usageWindowMs(reading.window)
+  if (!length || !reading.resetsAt || !Number.isFinite(reading.resetsAt) || reading.resetsAt <= now) return null
+  const used = usagePercent(reading as UsageReading)
+  if (used === null) return null
+  const remaining = reading.resetsAt - now
+  const elapsed = Math.max(0, Math.min(1, (length - remaining) / length))
+  const effectiveUsed = reading.status === 'limited' ? 100 : used
+  const delta = effectiveUsed - elapsed * 100
+  const state: UsagePaceState = delta < -PACE_BAND ? 'under' : delta > PACE_BAND ? 'ahead' : 'on'
+  return {
+    elapsed,
+    elapsedPercent: Math.round(elapsed * 100),
+    usedPercent: Math.round(used),
+    state,
+  }
 }
 export const usageTone = (reading: Pick<UsageReading, 'usedPercent' | 'status'>): 'ok' | 'warn' | 'bad' =>
   reading.status === 'limited' || reading.usedPercent >= 90 ? 'bad' : reading.usedPercent >= 70 ? 'warn' : 'ok'

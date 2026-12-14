@@ -7,6 +7,10 @@ const WINDOW_MS: Record<Exclude<UsageReading['window'], 'quota'>, number> = {
   weekly: 7 * 24 * HOUR,
   monthly: 30 * 24 * HOUR,
 }
+/** Length of a known allowance window in milliseconds; `quota` carries no known window length. */
+export function usageWindowMs(window: UsageReading['window']): number | null {
+  return window === 'quota' ? null : WINDOW_MS[window]
+}
 /** How long a limit notice that named no reset time holds: the shortest window a plan has. */
 const NOTICE_HOLD_MS = WINDOW_MS.five_hour
 

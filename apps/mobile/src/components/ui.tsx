@@ -1478,6 +1478,65 @@ export function Segmented<K extends string>({
   )
 }
 
+/**
+ * A progress bar with an optional vertical tick marking a reference point on the same scale
+ * (a plan's price in Cost & tokens, or how much of a limit window has elapsed in Plan usage).
+ */
+export function MarkedBar({
+  value,
+  mark,
+  color,
+  height = 4,
+  accessibilityLabel,
+}: {
+  /** Filled percentage, 0 to 100. */
+  value: number
+  /** Reference tick position as a percentage, 0 to 100; omitted to hide the tick. */
+  mark?: number | null
+  color: string
+  height?: number
+  accessibilityLabel?: string
+}) {
+  const { c } = useTheme()
+  const clamped = Math.max(0, Math.min(100, value))
+  const clampedMark = mark !== undefined && mark !== null ? Math.max(0, Math.min(100, mark)) : null
+  const r = height / 2
+  return (
+    <View
+      accessible={Boolean(accessibilityLabel)}
+      accessibilityRole={accessibilityLabel ? 'progressbar' : undefined}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityValue={accessibilityLabel ? { min: 0, max: 100, now: Math.round(clamped) } : undefined}
+      style={{ height, borderRadius: r, backgroundColor: c.fill }}
+    >
+      <View
+        style={{
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          bottom: 0,
+          borderRadius: r,
+          width: `${clamped}%`,
+          backgroundColor: color,
+        }}
+      />
+      {clampedMark !== null ? (
+        <View
+          style={{
+            position: 'absolute',
+            top: -2,
+            bottom: -2,
+            width: 2,
+            left: `${clampedMark}%`,
+            marginLeft: clampedMark >= 99 ? -2 : clampedMark <= 1 ? 0 : -1,
+            backgroundColor: c.text,
+          }}
+        />
+      ) : null}
+    </View>
+  )
+}
+
 export const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   listRow: {

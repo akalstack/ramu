@@ -11907,4 +11907,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Waiting for the message above': 'Menunggu pesan di atas',
   'The host did not confirm it yet. Ramu sends it again by itself, and the host never takes it twice.':
     'Host belum mengonfirmasinya. Ramu mengirimnya lagi secara otomatis, dan host tidak pernah menerimanya dua kali.',
+  'Under pace · room to use': 'Di bawah laju · masih ada ruang',
+  'On pace': 'Sesuai laju',
+  'Ahead of pace': 'Melebihi laju',
+  '{0}% of the window passed, {1}% used': '{0}% waktu berlalu, {1}% terpakai',
 }

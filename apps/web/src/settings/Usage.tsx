@@ -8,12 +8,20 @@ import {
   type LoginRow as SharedLoginRow,
 } from '@ramu/shared/usageAcrossHosts'
 import { useComputers } from '../workspace/computers'
-import { usageLeft, usageTone, usagePercent, usageOnlyAtLimit } from '@ramu/shared/usage/presentation'
+import {
+  usageLeft,
+  usageTone,
+  usagePercent,
+  usageOnlyAtLimit,
+  usagePace,
+  type UsagePace,
+  type UsagePaceState,
+} from '@ramu/shared/usage/presentation'
 export { usageTone } from '@ramu/shared/usage/presentation'
 import { t, useLanguage, formatLocale } from '../i18n'
 import { Button } from '@/components/desktop-button'
 import { InlineLink } from '@/components/inline-action'
-import { Progress } from '@/components/ui/progress'
+import { MarkedBar } from '@/components/meter'
 import { cn } from 'cn'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { AgentProvider, ContextUsage, UsageReading } from '@ramu/shared/types'
@@ -215,12 +223,21 @@ function ageText(at: number, now = Date.now()): string {
 }
 
 const toneText: Record<UsageTone, string> = { ok: 'text-muted-foreground', warn: 'text-need', bad: 'text-bad' }
-const toneFill: Record<UsageTone, string> = {
-  ok: '[&_[data-slot=progress-indicator]]:bg-brand',
-  warn: '[&_[data-slot=progress-indicator]]:bg-need',
-  bad: '[&_[data-slot=progress-indicator]]:bg-bad',
-}
+const toneBar: Record<UsageTone, string> = { ok: 'bg-brand', warn: 'bg-need', bad: 'bg-bad' }
 const toneStroke: Record<UsageTone, string> = { ok: 'stroke-brand', warn: 'stroke-need', bad: 'stroke-bad' }
+const paceTone: Record<UsagePaceState, string> = {
+  under: 'text-ok',
+  on: 'text-muted-foreground',
+  ahead: 'text-need',
+}
+
+function paceText(state: UsagePaceState): string {
+  return state === 'under' ? t('Under pace · room to use') : state === 'ahead' ? t('Ahead of pace') : t('On pace')
+}
+
+function paceSummary(pace: UsagePace): string {
+  return t('{0}% of the window passed, {1}% used', { 0: pace.elapsedPercent, 1: pace.usedPercent })
+}
 
 /** A 14px ring for status-bar meters: a faint track and a filled arc. */
 function Ring({ percent, className }: { percent: number; className: string }) {
@@ -251,31 +268,38 @@ export function usageStatusText(reading: UsageReading): string {
         : t('{0}% used', { '0': usagePercent(reading)! })
 }
 
-function UsageBar({ reading, tone }: { reading: UsageReading; tone: UsageTone }) {
+function UsageBar({ reading, tone, pace }: { reading: UsageReading; tone: UsageTone; pace: UsagePace | null }) {
+  const detail = pace ? paceSummary(pace) : undefined
+  const label = detail ? `${windowLabel(reading)}: ${detail}` : windowLabel(reading)
   return (
-    <Progress
+    <MarkedBar
       value={usagePercent(reading)!}
-      aria-label={windowLabel(reading)}
-      className={cn(
-        '[&_[data-slot=progress-track]]:h-1 [&_[data-slot=progress-track]]:bg-foreground/10 [&_[data-slot=progress-indicator]]:rounded-full',
-        toneFill[tone],
-      )}
+      mark={pace ? pace.elapsed * 100 : null}
+      fillClassName={toneBar[tone]}
+      label={label}
+      title={detail}
     />
   )
 }
 
-/** One limit window of a login: its name and how much is used, a bar, and when it resets. */
+/** One limit window of a login: its name and how much is used, a bar with a pace tick, and when it resets. */
 function WindowMeter({ reading }: { reading: UsageReading }) {
   const tone = usageTone(reading),
-    reset = resetText(reading.resetsAt)
+    reset = resetText(reading.resetsAt),
+    pace = usagePace(reading)
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <div className="flex items-baseline justify-between gap-2 text-caption">
         <span className="truncate text-muted-foreground">{windowLabel(reading)}</span>
         <span className={cn('flex-none tabular-nums', toneText[tone])}>{usageStatusText(reading)}</span>
       </div>
-      {usagePercent(reading) !== null && <UsageBar reading={reading} tone={tone} />}
-      {reset && <span className="truncate text-micro leading-4 text-muted-foreground">{reset}</span>}
+      {usagePercent(reading) !== null && <UsageBar reading={reading} tone={tone} pace={pace} />}
+      {(reset || pace) && (
+        <div className="flex items-baseline justify-between gap-2 text-micro leading-4">
+          {reset ? <span className="truncate text-muted-foreground">{reset}</span> : <span />}
+          {pace && <span className={cn('flex-none', paceTone[pace.state])}>{paceText(pace.state)}</span>}
+        </div>
+      )}
     </div>
   )
 }
@@ -558,7 +582,6 @@ function backIn(at: number | undefined, now = Date.now()): string | null {
       ? `${Math.round(minutes / 60)}h`
       : `${Math.round(minutes / 1440)}d`
 }
-const toneBar: Record<UsageTone, string> = { ok: 'bg-brand', warn: 'bg-need', bad: 'bg-bad' }
 
 /**
  * Plan usage at the start of the status bar, on every page: one bar per signed-in provider showing the room its fullest
@@ -589,22 +612,30 @@ export function UsageMeter() {
         {peaks.map(({ provider, peak }) => {
           const tone = usageTone(peak)
           const left = usageLeft(peak)
+          const pace = usagePace(peak)
           const back = peak.status === 'limited' ? backIn(peak.resetsAt) : null
           return (
             <span
               key={provider}
               className="flex items-center gap-1.5"
-              title={[providerName(provider), windowLabel(peak), usageStatusText(peak), resetText(peak.resetsAt)]
+              title={[
+                providerName(provider),
+                windowLabel(peak),
+                usageStatusText(peak),
+                pace ? `${paceSummary(pace)} (${paceText(pace.state)})` : null,
+                resetText(peak.resetsAt),
+              ]
                 .filter(Boolean)
                 .join(' · ')}
             >
               <ProviderIcon provider={provider} size="calc(var(--font-caption) + 1px)" />
-              <span className="relative h-1 w-12 overflow-hidden rounded-full bg-foreground/10">
-                <span
-                  className={cn('absolute inset-y-0 left-0 rounded-full', toneBar[tone])}
-                  style={{ width: `${left ?? 0}%` }}
-                />
-              </span>
+              <MarkedBar
+                inline
+                value={left ?? 0}
+                mark={pace ? (1 - pace.elapsed) * 100 : null}
+                fillClassName={toneBar[tone]}
+                className="w-12 bg-foreground/10"
+              />
               <span className={cn('tabular-nums', toneText[tone])}>
                 {back ??
                   (peak.status === 'limited'

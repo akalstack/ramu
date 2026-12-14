@@ -28,7 +28,7 @@ vi.mock('../src/settings/AppSettings', () => ({
   useAppSettings: () => ({ preferences: DEFAULT_APP_PREFERENCES }),
 }))
 vi.mock('../src/models/ProviderIcon', () => ({ ProviderIcon: () => null }))
-import { UsageMeter } from '../src/settings/Usage'
+import { PlanLimitList, UsageMeter } from '../src/settings/Usage'
 
 it('shows each signed-in provider in the status bar in the app order, with the room its fullest window has left', () => {
   const html = renderToStaticMarkup(createElement(UsageMeter))
@@ -38,4 +38,70 @@ it('shows each signed-in provider in the status bar in the app order, with the r
   expect(html).toContain('Limited')
   expect(html).toContain('width:0%')
   expect(html.indexOf('Claude')).toBeLessThan(html.indexOf('Codex'))
+})
+
+it('draws a pace tick, label and accessible summary on plan usage windows with a known reset, and hides it otherwise', () => {
+  const now = Date.now()
+  const hour = 3_600_000
+  const html = renderToStaticMarkup(
+    createElement(PlanLimitList, {
+      limits: {
+        hosts: [
+          {
+            hostId: 'local',
+            host: 'This host',
+            readings: [],
+            emails: {},
+            accountKeys: {},
+            logins: {},
+            config: undefined,
+          },
+        ],
+        multiHost: false,
+        reveal: true,
+        sections: [
+          {
+            provider: 'claude-code',
+            rows: [
+              {
+                provider: 'claude-code',
+                name: 'Claude',
+                email: null,
+                hosts: ['This host'],
+                places: [{ hostId: 'local', accountId: 'default' }],
+                namedBy: { hostId: 'local', accountId: 'default' },
+                where: [{ hostId: 'local', host: 'This host', inUse: true }],
+                inUse: true,
+                newest: now,
+                readings: [
+                  {
+                    provider: 'claude-code',
+                    window: 'five_hour',
+                    usedPercent: 40,
+                    resetsAt: now + Math.round(0.38 * 5 * hour),
+                    status: 'ok',
+                    updatedAt: now,
+                  },
+                  {
+                    provider: 'claude-code',
+                    window: 'quota',
+                    usedPercent: 30,
+                    resetsAt: now + 2 * hour,
+                    status: 'ok',
+                    updatedAt: now,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    }),
+  )
+  expect(html).toContain('62% of the window passed, 40% used')
+  expect(html).toContain('Under pace · room to use')
+  expect(html).toMatch(/clamp\(0px, calc\(62(?:\.\d+)?% - 1px\), calc\(100% - 2px\)\)/)
+  // Quota window has unknown length: bar renders, but no pace tick or label for 30% used.
+  expect(html).toContain('30% used')
+  expect(html).not.toContain('30% used"')
 })

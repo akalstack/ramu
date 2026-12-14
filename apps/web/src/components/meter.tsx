@@ -74,3 +74,58 @@ export function MeterLegend({ entries, className }: { entries: readonly LegendEn
     </div>
   )
 }
+
+/**
+ * A 4px progress bar with an optional vertical tick marking a reference point on the same scale
+ * (a plan's price in Cost & tokens, or how much of a limit window has elapsed in Plan limits).
+ */
+export function MarkedBar({
+  value,
+  mark,
+  fillClassName,
+  className,
+  label,
+  title,
+  markTitle,
+  inline = false,
+}: {
+  /** Filled percentage, 0 to 100. */
+  value: number
+  /** Reference tick position as a percentage, 0 to 100; omitted to hide the tick. */
+  mark?: number | null
+  fillClassName: string
+  className?: string
+  label?: string
+  title?: string
+  markTitle?: string
+  /** Inline `<span>` track for compact bars inside buttons (like the status bar). */
+  inline?: boolean
+}) {
+  const clamped = Math.max(0, Math.min(100, value))
+  const clampedMark = mark !== undefined && mark !== null ? Math.max(0, Math.min(100, mark)) : null
+  const Tag = inline ? 'span' : 'div'
+  return (
+    <Tag
+      role={!inline && label ? 'progressbar' : undefined}
+      aria-label={!inline ? label : undefined}
+      aria-valuenow={!inline && label ? Math.round(clamped) : undefined}
+      aria-valuemin={!inline && label ? 0 : undefined}
+      aria-valuemax={!inline && label ? 100 : undefined}
+      title={title}
+      className={cn('relative h-1 rounded-full bg-foreground/10', inline ? 'block' : 'w-full', className)}
+    >
+      <span
+        className={cn('absolute inset-y-0 left-0 rounded-full transition-[width] duration-300 ease-out', fillClassName)}
+        style={{ width: `${clamped}%` }}
+      />
+      {clampedMark !== null && (
+        <span
+          aria-hidden="true"
+          className="absolute -inset-y-0.5 w-0.5 bg-foreground"
+          style={{ left: `clamp(0px, calc(${clampedMark}% - 1px), calc(100% - 2px))` }}
+          title={markTitle}
+        />
+      )}
+    </Tag>
+  )
+}

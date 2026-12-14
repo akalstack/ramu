@@ -11,6 +11,7 @@ import { hostLine, loginRows, loginsWithRoom, providerLoginRows, type LoginRow }
 import {
   summaryUsage,
   usageLeft,
+  usagePace,
   usagePercent,
   usageStale,
   usageTone,
@@ -23,7 +24,7 @@ import { AccountNamesToggle } from './AccountNamesToggle'
 import { useSay } from '../i18n'
 import { providerNames } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
-import { Card, Chip, Divider, Pill, SectionLabel, Sheet, T } from './ui'
+import { Card, Chip, Divider, MarkedBar, Pill, SectionLabel, Sheet, T } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 
 export function PlanUsageReading({
@@ -45,6 +46,19 @@ export function PlanUsageReading({
   const now = Date.now()
   const percent = usagePercent(r)
   const tone = usageTone(r)
+  const pace = usagePace(r, now)
+  const paceLabel =
+    pace?.state === 'under'
+      ? say('Under pace · room to use')
+      : pace?.state === 'ahead'
+        ? say('Ahead of pace')
+        : pace
+          ? say('On pace')
+          : null
+  const paceColor = pace?.state === 'under' ? c.ok : pace?.state === 'ahead' ? c.need : c.text2
+  const barLabel = pace
+    ? say('{0}% of the window passed, {1}% used', { 0: pace.elapsedPercent, 1: pace.usedPercent })
+    : undefined
   const value =
     percent === null
       ? r.source === 'notice'
@@ -95,14 +109,13 @@ export function PlanUsageReading({
         )}
       </View>
       {percent !== null ? (
-        <View
-          accessibilityLabel={value}
-          style={{ height: compact ? 6 : 8, borderRadius: 4, backgroundColor: c.fill, overflow: 'hidden' }}
-        >
-          <View
-            style={{ height: '100%', borderRadius: 4, width: `${Math.max(2, percent)}%`, backgroundColor: color }}
-          />
-        </View>
+        <MarkedBar
+          value={percent > 0 ? Math.max(2, percent) : 0}
+          mark={pace ? pace.elapsed * 100 : null}
+          color={color}
+          height={compact ? 6 : 8}
+          accessibilityLabel={barLabel ?? value}
+        />
       ) : null}
       <T tone="text2" size={font.caption}>
         {[
@@ -117,6 +130,11 @@ export function PlanUsageReading({
           .filter(Boolean)
           .join(' · ')}
       </T>
+      {paceLabel ? (
+        <T size={font.caption} style={{ color: paceColor }}>
+          {paceLabel}
+        </T>
+      ) : null}
     </View>
   )
 }
