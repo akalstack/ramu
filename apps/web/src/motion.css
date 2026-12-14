@@ -135,6 +135,15 @@
   /* A click on the page while it leaves goes through. */
   pointer-events: none;
 }
+/* A row's card handed to the next row, or put away by a press or scroll (lib/hoverIntent.ts). */
+[data-slot='hover-card-content'][data-warm] {
+  transition-duration: 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot='hover-card-content'] {
+    transition: none !important;
+  }
+}
 /* Base UI marks a menu opened by a key or closed with Escape as instant. */
 [data-slot='dropdown-menu-content'][data-instant],
 [data-slot='dropdown-menu-sub-content'][data-instant] {

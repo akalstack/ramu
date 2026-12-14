@@ -17,6 +17,7 @@ import { Button } from '@/components/desktop-button'
 import { RowButton } from '@/components/row-button'
 import { TONE_TEXT, ToneMark, type Tone } from '@/components/tone'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
+import { HOVER_CLOSE_DELAY_MS, HOVER_OPEN_DELAY_MS } from '../lib/hoverIntent'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { t } from '../i18n'
 import { PAGE_EMPTY_CLASS } from '@/components/page-tabs'
@@ -213,7 +214,11 @@ export function NeedsYouRow({
           </div>
         ) : hoverCard ? (
           <HoverCard>
-            <HoverCardTrigger render={<RowButton {...buttonProps} />} delay={400} closeDelay={120}>
+            <HoverCardTrigger
+              render={<RowButton {...buttonProps} />}
+              delay={HOVER_OPEN_DELAY_MS}
+              closeDelay={HOVER_CLOSE_DELAY_MS}
+            >
               {content}
             </HoverCardTrigger>
             {hoverCard}
