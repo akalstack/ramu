@@ -106,7 +106,9 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
         ORDER BY fs.created_at DESC, fs.rowid DESC LIMIT 1)`,
         'f.follower_task_id',
       )}
-      ORDER BY f.created_at LIMIT 1)) AS reportsTo`
+      ORDER BY f.created_at LIMIT 1)) AS reportsTo,
+  (SELECT json_group_array(r.remote_task_id) FROM remote_threads r
+    WHERE r.source_task_id = t.id AND r.state = 'started' AND r.remote_task_id IS NOT NULL) AS startedElsewhere`
 
 /**
  * SQLite returns the origin and the channel as JSON text; a thread nobody else started has no origin, a local origin
@@ -121,10 +123,23 @@ function taskOf(
     followUps?: unknown
     followUpsDone?: unknown
     reportsTo?: unknown
+    startedElsewhere?: unknown
     archivedBy?: unknown
   },
 ): Task {
-  const { startedFrom, channel, kept, followedBy, followUps, followUpsDone, reportsTo, archivedBy, ...rest } = row
+  const {
+    startedFrom,
+    channel,
+    kept,
+    followedBy,
+    followUps,
+    followUpsDone,
+    reportsTo,
+    startedElsewhere,
+    archivedBy,
+    ...rest
+  } = row
+  const elsewhere = typeof startedElsewhere === 'string' ? (JSON.parse(startedElsewhere) as string[]) : []
   const followers = typeof followedBy === 'string' ? (JSON.parse(followedBy) as Task['followedBy']) : undefined
   const waiting = typeof followUps === 'string' ? (JSON.parse(followUps) as Task['followUps']) : undefined
   const task: Task = {
@@ -136,6 +151,7 @@ function taskOf(
     followUpsDone: typeof followUpsDone === 'string' ? (JSON.parse(followUpsDone) as Task['followUpsDone']) : [],
     archivedBy: typeof archivedBy === 'string' ? (JSON.parse(archivedBy) as ArchivedBy) : null,
     ...(typeof reportsTo === 'string' ? { reportsTo } : {}),
+    ...(elsewhere.length ? { startedElsewhere: elsewhere } : {}),
     ...(typeof channel === 'string'
       ? { channel: { ...(JSON.parse(channel) as TaskChannel), ...(kept ? { kept: true as const } : {}) } }
       : {}),
