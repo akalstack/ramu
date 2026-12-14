@@ -3518,6 +3518,16 @@ describe('thread continuation after restart', () => {
     })
     svc.stopAll()
   })
+  it('reads an agent Ramu stopped to free memory as interrupted, at once', async () => {
+    const svc = new AgentService(db, () => {}, fakeQuery([]))
+    const chat = svc.start('t', scopeOf(cwd), 'Run the edit', { ...DEFAULT_AGENT_SETTINGS, access: 'edits' })
+    await until(() => svc.get(chat.id).state === 'needs-input')
+    const stopping = svc.stopForResources(chat.id)
+    expect(threadOutcome(db, svc, chat.id).status).toBe('interrupted')
+    await stopping
+    expect(threadOutcome(db, svc, chat.id).status).toBe('interrupted')
+    svc.stopAll()
+  })
   it('reads a turn cut by stopping the service as interrupted, never as stopped by the person', async () => {
     const original = new AgentService(db, () => {}, fakeQuery([]))
     const chat = original.start('t', scopeOf(cwd), 'Run the edit', { ...DEFAULT_AGENT_SETTINGS, access: 'edits' })

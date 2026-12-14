@@ -2417,8 +2417,21 @@ With continue (the default), a thread with no project moves into this project wh
           const from = callerTask.title
           // relation 'started': the caller started the target, so this is more of the target's brief.
           const fromStarter = relation === 'started'
-          const message = threadMessageText(from, text, fromStarter)
+          let message = threadMessageText(from, text, fromStarter)
           const target = this.latestSession(threadId)
+          // A done thread holds messages from agents. More work from its starter, or a message to one that closed
+          // itself, opens it again.
+          const closed = this.workspace.getAppState<{ freed?: true } | null>(`${CLOSED_ITSELF}${threadId}`, null)
+          if (
+            target &&
+            targetTask.doneAt &&
+            (fromStarter || closed) &&
+            ACCESS_RANK[target.settings.access] <= ACCESS_RANK[caller.settings.access]
+          ) {
+            await this.invoke('tasks.done', [threadId, false])
+            if (closed?.freed)
+              message = `${message}\n\nRamu: your worktree was removed after this thread finished, so you are now in the project’s own checkout, which others use. Do not change files there; for changes, continue in a new worktree.`
+          }
           if (target && after && !this.released(after)) {
             if (ACCESS_RANK[target.settings.access] > ACCESS_RANK[caller.settings.access])
               throw new Error('That thread has more access than this one, so only the person can message it.')
@@ -2488,16 +2501,7 @@ With continue (the default), a thread with no project moves into this project wh
           if (ACCESS_RANK[target.settings.access] > ACCESS_RANK[caller.settings.access])
             throw new Error('That thread has more access than this one, so only the person can message it.')
           this.countMessage(sessionId, text, threadId)
-          // A done thread holds messages from agents. More work from its starter, or a message to one that closed
-          // itself, opens it again.
-          let note = message
-          const closed = this.workspace.getAppState<{ freed?: true } | null>(`${CLOSED_ITSELF}${threadId}`, null)
-          if (targetTask.doneAt && (fromStarter || closed)) {
-            await this.invoke('tasks.done', [threadId, false])
-            if (closed?.freed)
-              note = `${message}\n\nRamu: your worktree was removed after this thread finished, so you are now in the project’s own checkout, which others use. Do not change files there; for changes, continue in a new worktree.`
-          }
-          const delivery = await this.agents.submit(target.id, note, mode, [], undefined, false, {
+          const delivery = await this.agents.submit(target.id, message, mode, [], undefined, false, {
             kind: 'thread-message',
             taskId: caller.taskId,
             title: from,
@@ -6465,6 +6469,8 @@ With continue (the default), a thread with no project moves into this project wh
         if (this.checkedLinks.get(row.key) === seen) continue
         this.checkedLinks.set(row.key, seen)
         outcome = threadOutcome(this.db, this.agents, target.id)
+        // Read again once the restart is over, though it may leave the thread as it was.
+        if (this.agents.restarting?.(target.id)) this.checkedLinks.delete(row.key)
       } catch {
         continue
       }

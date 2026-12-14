@@ -1191,16 +1191,20 @@ export class AgentService {
     return this.parts.dispatcher.reorderQueued(...args)
   }
 
-  /** Whether its turn is being stopped only so a message can start the next one. */
-  redirecting(id: string) {
-    return this.parts.dispatcher.redirecting.has(id)
+  /** Whether Ramu is restarting its turn, or stopping it only so a message can start the next one. */
+  restarting(id: string) {
+    return this.parts.registry.transitioning.has(id) || this.parts.dispatcher.redirecting.has(id)
   }
 
   /** Stops an agent for Ramu's own reasons, such as freeing memory: its thread reads as interrupted. */
   async stopForResources(id: string): Promise<void> {
-    const working = WRITING_STATES.includes(this.get(id).state)
+    if (WRITING_STATES.includes(this.get(id).state)) {
+      // Marked before anything is awaited, so it is never read as a stop by the person.
+      this.parts.process.stop(id)
+      this.parts.recorder.setState(id, 'restored')
+      this.parts.recovery.markInterrupted([id])
+    }
     await this.stopAndWait(id)
-    if (working) this.parts.recovery.markInterrupted([id])
   }
 
   sendQueuedNow(...args: Parameters<MessageDispatcher['sendQueuedNow']>) {
