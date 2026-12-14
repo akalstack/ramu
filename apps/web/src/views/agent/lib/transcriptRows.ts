@@ -37,6 +37,20 @@ export function turnRowKey(turn: Pick<Turn, 'key' | 'user' | 'items'>, sequences
 }
 
 /**
+ * The rows with the turn's status line at their end. The line keeps its place while there is nothing to say: a turn that
+ * ends with a message queued reads idle until that message starts the next one, and a line that left and came back moved
+ * the whole chat down and up. A thread with nothing to draw keeps none, so it still reads as empty.
+ */
+export function withStatusRow(
+  rows: TranscriptRow[],
+  status: (() => ReactNode) | null,
+  idle: () => ReactNode,
+): TranscriptRow[] {
+  if (!status && !rows.length) return rows
+  return [...rows, { key: 'status:', render: status ?? idle }]
+}
+
+/**
  * Rows of one kind share a size estimate. A sent message keeps its row as it grows into a whole turn, so it has a
  * kind of its own: sharing one would start the next message sent at the height of those turns.
  */
