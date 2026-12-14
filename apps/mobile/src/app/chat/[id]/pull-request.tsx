@@ -11,7 +11,8 @@ import { PullRequestTimeline } from '../../../components/PullRequestTimeline'
 import { PullRequestFilesList } from '../../../components/PullRequestFilesList'
 import { ReviewGuideCard } from '../../../components/ReviewGuideCard'
 import { PullRequestMarkdown } from '../../../components/PullRequestMarkdown'
-import { Alert, RefreshControl, View, type ScrollViewInstance } from 'react-native'
+import { Alert, Platform, RefreshControl, useWindowDimensions, View, type ScrollViewInstance } from 'react-native'
+import { boundedRevealOffset, type ScrollMetrics } from '../../../runtime/revealOffset'
 import { diffAnchorFile, forgeRepoOf, parseForgeLink, sameForgeRepo } from '@ramu/shared/forgeLinks'
 import { ReferenceContext, type ReferenceActions } from '../../../components/Markdown'
 import { useLocalSearchParams, useRouter } from 'expo-router'
@@ -194,6 +195,7 @@ const rawId = (id: string) => id.slice(id.indexOf(':') + 1)
 export default function PullRequestScreen() {
   const say = useSay()
   const insets = useSafeAreaInsets()
+  const { height: windowHeight } = useWindowDimensions()
   const router = useRouter()
   const { c } = useTheme()
   // Opened from a thread (`id`), or from the Pull requests page with the host and project it was listed under.
@@ -273,8 +275,18 @@ export default function PullRequestScreen() {
   const [tab, setTab] = useState<'overview' | 'files' | 'guide'>('overview')
   // A link to one of this pull request's files opens Files changed at that file.
   const [focusFile, setFocusFile] = useState<{ path: string; key: number } | null>(null)
+  useEffect(() => {
+    if (tab !== 'files') setFocusFile(null)
+  }, [tab])
   const scroll = useRef<ScrollViewInstance>(null)
-  const offset = useRef(0)
+  const initialInsetTop = Platform.OS === 'ios' ? insets.top + 44 : 0
+  const scrollMetrics = useRef<ScrollMetrics>({
+    offset: -initialInsetTop,
+    viewport: 0,
+    content: 0,
+    insetTop: initialInsetTop,
+    insetBottom: 0,
+  })
   const [timeline, setTimeline] = useState<PullRequestTimelineEvent[] | null>(kept?.timeline ?? null)
   // Kept data shows at once; only a pull request this phone never read waits on the spinner.
   const [loaded, setLoaded] = useState(!!kept)
@@ -1126,7 +1138,20 @@ export default function PullRequestScreen() {
         <ScrollView
           ref={scroll}
           onScroll={(event) => {
-            offset.current = event.nativeEvent.contentOffset.y
+            const { contentOffset, layoutMeasurement, contentSize, contentInset } = event.nativeEvent
+            scrollMetrics.current = {
+              offset: contentOffset.y,
+              viewport: layoutMeasurement.height,
+              content: contentSize.height,
+              insetTop: contentInset?.top ?? scrollMetrics.current.insetTop,
+              insetBottom: contentInset?.bottom ?? scrollMetrics.current.insetBottom,
+            }
+          }}
+          onLayout={(event) => {
+            scrollMetrics.current.viewport = event.nativeEvent.layout.height
+          }}
+          onContentSizeChange={(_w, h) => {
+            scrollMetrics.current.content = h
           }}
           scrollEventThrottle={32}
           contentInsetAdjustmentBehavior="automatic"
@@ -1714,7 +1739,14 @@ export default function PullRequestScreen() {
                       focus={focusFile}
                       isViewed={viewedSynced ? (file) => viewedNow(file, choicesNow) : undefined}
                       onViewed={viewedSynced ? setFileViewed : undefined}
-                      onReveal={(y) => scroll.current?.scrollTo({ y: Math.max(0, offset.current + y - 140) })}
+                      onReveal={(y, height) => {
+                        const to = boundedRevealOffset(
+                          { top: y, height },
+                          { top: insets.top + 96, bottom: windowHeight - insets.bottom - ACTION_BAR_SPACE - space.l },
+                          scrollMetrics.current,
+                        )
+                        if (to !== null) scroll.current?.scrollTo({ y: to, animated: true })
+                      }}
                     />
                   ) : null}
                 </View>

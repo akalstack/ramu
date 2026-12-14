@@ -33,6 +33,7 @@ import * as threadOpening from '../src/runtime/threadOpening.ts'
 import * as threadsSync from '../src/runtime/threadsSync.ts'
 import * as sideChat from '../src/runtime/sideChat.ts'
 import * as scrollSurface from '../src/runtime/scrollSurface.ts'
+import * as revealOffset from '../src/runtime/revealOffset.ts'
 import * as mobileTranscript from '../src/runtime/transcript.ts'
 import * as chatViewport from '../src/runtime/chatViewport.ts'
 import * as transcriptChanges from '../src/runtime/transcriptChanges.ts'
@@ -180,6 +181,8 @@ function load(file, os, given = {}, globals = {}) {
   const routerOf = () => overrides['expo-router'] ?? mocks['expo-router']
   const mocks = {
     '../runtime/scrollSurface': scrollSurface,
+    '../runtime/revealOffset': revealOffset,
+    '../../../runtime/revealOffset': revealOffset,
     '../runtime/turns': turnsModule,
     '@ramu/shared/chat/helperPresentation': helperPresentation,
     '@ramu/shared/terminalExit': terminalExit,
