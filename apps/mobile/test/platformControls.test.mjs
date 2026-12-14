@@ -7938,7 +7938,7 @@ for (const os of ['ios', 'android']) {
     assert.ok(!says('No replies yet'))
     // Every row is the same height, whatever it carries; its pull request is the one fact after the project.
     const height = () => [find(tree, 'Row').props.style].flat(Infinity).find((style) => style?.height)?.height
-    assert.equal(height(), 68)
+    assert.equal(height(), 60)
     tree = ChatRow({
       chat: {
         ...placed,
@@ -7946,7 +7946,7 @@ for (const os of ['ios', 'android']) {
         pullRequest: { number: 231, stage: 'review-required' },
       },
     })
-    assert.equal(height(), 68)
+    assert.equal(height(), 60)
     // The fact names the pull request; its stage is the row's one status word when nothing else is.
     assert.ok(says('#231'))
     assert.equal(nodes(tree).filter((node) => node.props?.weight === '500').length, 1)
@@ -7976,7 +7976,7 @@ for (const os of ['ios', 'android']) {
     const ownChat = { ...telegram, channel: { id: 'ramu-chat', name: 'Chat', inApp: true } }
     for (const conversation of [telegram, ownChat]) {
       tree = ChatRow({ chat: conversation, inChats: true })
-      assert.equal(height(), 68)
+      assert.equal(height(), 60)
       assert.ok(!says('Telegram') && !says('Chat'))
       assert.ok(says('mac-mini'))
       assert.ok(find(tree, 'MessagesSquare'))
@@ -7985,7 +7985,7 @@ for (const os of ['ios', 'android']) {
     // Only a chat leads with the mark, so it and a thread read apart.
     assert.ok(!find(ChatRow({ chat: placed }), 'MessagesSquare'))
     tree = ChatRow({ chat: telegram })
-    assert.equal(height(), 68)
+    assert.equal(height(), 60)
     assert.ok(says('Telegram'))
     // The latest message is read in the chat, never on its row, whoever wrote it.
     tree = ChatRow({
@@ -7999,7 +7999,7 @@ for (const os of ['ios', 'android']) {
       chat: { ...telegram, status: 'needs-input', lastMessagePreview: { by: 'agent', text: 'Which branch?' } },
       inChats: true,
     })
-    assert.equal(height(), 68)
+    assert.equal(height(), 60)
     const drawn = nodes(tree)
     const stateWord = drawn.findIndex((node) => node.props?.tone === 'need' && node.props.children === 'Needs input')
     assert.ok(stateWord > drawn.findIndex((node) => node.props?.children === 'mac-mini'))
@@ -8007,7 +8007,7 @@ for (const os of ['ios', 'android']) {
     // With two hosts or more the chat still names only its own host.
     hosts = [{ id: 'b', name: 'MacBook', status: 'online' }]
     tree = ChatRow({ chat: ownChat, inChats: true })
-    assert.equal(height(), 68)
+    assert.equal(height(), 60)
     assert.ok(says('mac-mini') && !says('Chat · mac-mini'))
     hosts = []
     // A title is bright while its thread is not done and dim once it ended; unread only makes it heavier.
@@ -15861,8 +15861,10 @@ test('phone pull request screen exposes a one-tap Finish review shortcut from Ov
     },
     '../../../components/PullRequestReview': {
       FinishReviewSheet: 'FinishReviewSheet',
-      LineCommentSheet: 'LineCommentSheet',
+      LineCommentComposer: 'LineCommentComposer',
     },
+    '../../../runtime/viewedFiles': { useViewedFiles: () => ({ viewedMarks: new Set(), markViewed: () => {} }) },
+    '@ramu/shared/review/viewed': { viewedKey: (file) => file.path },
   }).default
   const render = () => hooks.render(() => PullRequestScreen())
   const bar = () => find(render(), 'PullRequestActionBar')

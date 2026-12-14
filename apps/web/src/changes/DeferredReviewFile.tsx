@@ -54,7 +54,11 @@ export function DeferredReviewFile({
     }
   }, [visited, request])
   return (
-    <div ref={root} data-file-id={file.id} className="review-file-slot min-w-0">
+    <div
+      ref={root}
+      data-file-id={file.id}
+      className="review-file-slot min-w-0 [scroll-margin-top:calc(var(--review-banner-height,_0px)_+_12px)]"
+    >
       {near || visited ? (
         children
       ) : (
