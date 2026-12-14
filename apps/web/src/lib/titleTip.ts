@@ -1,4 +1,5 @@
-const plain = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase()
+// Spacing says nothing here, and a name cut in the middle is laid out as two boxes, which read as two lines.
+const plain = (text: string) => text.replace(/\s+/g, '').toLowerCase()
 
 const POPUPS =
   '[data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"], .menu'

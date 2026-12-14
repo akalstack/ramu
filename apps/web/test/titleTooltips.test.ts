@@ -50,6 +50,12 @@ describe('tipText', () => {
     expect(tipText(element('Push', fits), 'Nothing to push')).toBe('Nothing to push')
   })
 
+  it('reads a name laid out in two parts, as a middle cut is, as the whole name', () => {
+    expect(
+      tipText(element('ramu/goal-prompt-crea\nte-only-when-asked', fits), 'ramu/goal-prompt-create-only-when-asked'),
+    ).toBeNull()
+  })
+
   it('always shows the label of a control with no visible text', () => {
     expect(tipText(element('', fits), 'Refresh')).toBe('Refresh')
   })

@@ -7,6 +7,7 @@ import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@
 import { Button } from '@/components/desktop-button'
 import { CHIP_CLASS } from '@/components/button-classes'
 import { StatusGlyph } from '@/components/status-glyph'
+import { MiddleCut } from '@/components/middle-cut'
 import type { PullRequestCandidates, PullRequestWrite } from '@ramu/shared/types'
 import {
   allPickOptions,
@@ -189,6 +190,8 @@ function PickerPopover({
                     key={`${option.custom ? 'typed' : 'option'}:${option.value}`}
                     value={`${option.custom ? 'typed' : 'option'}:${option.value}`}
                     data-checked={on}
+                    // What a cut row's card shows, without an avatar's own letters.
+                    title={[option.label, option.detail].filter(Boolean).join('\n')}
                     className="gap-2 rounded-md px-1.5 py-1 text-sm data-selected:bg-accent data-selected:text-accent-foreground"
                     onSelect={() => {
                       onChange(togglePick(kind, chosen, option.value))
@@ -209,9 +212,7 @@ function PickerPopover({
                       <CommentAvatar name={option.label} url={option.avatarUrl} size={18} />
                     ) : null}
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate">
-                        {option.custom ? t('Add “{0}”', { '0': option.label }) : option.label}
-                      </span>
+                      <MiddleCut text={option.custom ? t('Add “{0}”', { '0': option.label }) : option.label} />
                       {(option.detail || option.dueOn) && (
                         <span className="truncate text-caption text-muted-foreground">
                           {option.detail ?? t('Due {0}', { '0': new Date(option.dueOn!).toLocaleDateString() })}
