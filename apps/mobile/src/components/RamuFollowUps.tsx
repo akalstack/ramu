@@ -8,7 +8,7 @@ import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { font, space, useTheme } from '../theme'
 import { ActivityPill } from './ActivityPill'
-import { Spinner } from './Spinner'
+import { StatusGlyph } from './StatusGlyph'
 import { Card, Divider, IconButton, Row, Sheet, T, tap } from './ui'
 import { ActivityItem, ACTIVITY_ITEM_DIVIDER } from './ActivitySheets'
 
@@ -120,14 +120,14 @@ export function RamuFollowUps({ computerId, taskId }: { computerId: string; task
                             {state === 'reported' ? (
                               <Check size={14} color={c.ok} strokeWidth={2.2} />
                             ) : state === 'working' ? (
-                              <Spinner size={14} color={c.text2} />
+                              <StatusGlyph status="running" size={14} still label={null} />
                             ) : (
                               <Clock size={14} color={c.text2} />
                             )}
                             <T size={font.caption} numberOfLines={2} style={{ flex: 1, minWidth: 0 }}>
                               {name}
                             </T>
-                            <T size={font.caption} tone="text2">
+                            <T size={font.caption} tone={state === 'working' ? 'accent' : 'text2'}>
                               {words}
                             </T>
                           </Row>

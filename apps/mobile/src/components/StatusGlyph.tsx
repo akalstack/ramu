@@ -40,8 +40,8 @@ const breath = sharedLoop((value) => {
 })
 
 /** A steady dot (r 3.6 of 14) in a halo (r 6) whose opacity and scale breathe, on the UI thread. */
-function RunningDot({ size, color, goal }: { size: number; color: string; goal?: boolean }) {
-  const reduced = useReducedMotion()
+function RunningDot({ size, color, goal, still }: { size: number; color: string; goal?: boolean; still?: boolean }) {
+  const reduced = useReducedMotion() || !!still
   const covered = useScreenCovered()
   breath.useRunning(!reduced && !covered)
   const halo = (size * (goal ? 8 : 12)) / 14
@@ -78,6 +78,7 @@ export function StatusGlyph({
   goal,
   waiting,
   held,
+  still,
 }: {
   status: StatusKind
   /** An idle mark for a thread that is not done (it waits its turn, or its threads work): the running colour, softened. */
@@ -86,6 +87,8 @@ export function StatusGlyph({
   waiting?: boolean
   /** A running thread that works toward a goal: a ring around the breathing dot, its goal's target, as on the desktop. */
   goal?: boolean
+  /** A running mark that does not breathe, for a list of items where many would move at once. */
+  still?: boolean
   size?: number
   label?: string | null
 }) {
@@ -101,7 +104,7 @@ export function StatusGlyph({
       style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
     >
       {status === 'running' ? (
-        <RunningDot size={size} color={color} goal={goal} />
+        <RunningDot size={size} color={color} goal={goal} still={still} />
       ) : (
         <Svg width={size} height={size} viewBox="0 0 14 14">
           {status === 'needs-you' ? (

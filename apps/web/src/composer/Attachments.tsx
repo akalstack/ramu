@@ -30,6 +30,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { FileIcon } from '../editor/FileIcon'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Attachment } from '@ramu/shared/types'
+import { glimpsedFile } from '@ramu/shared/chat/queueActions'
 // Copying, saving and revealing happen on this computer (main process); what is copied or saved comes from the host.
 import { copyText, invoke } from '../ipc'
 import { LOCAL_HOST } from '../hosts'
@@ -278,21 +279,8 @@ function AttachmentPreview({
   )
 }
 
-function AttachmentItem({
-  file,
-  onRemove,
-  size,
-  names,
-  onPreview,
-}: {
-  file: Attachment
-  onRemove?: () => void
-  size: 'normal' | 'small'
-  /** Show the file name under an image (files always show it). */
-  names: boolean
-  onPreview: (opener: HTMLElement) => void
-}) {
-  useLanguage()
+/** A picture's preview from this window or its host, and whether one is still on its way. */
+function useThumbnail(file: Attachment) {
   const host = useHost()
   const [thumb, setThumb] = useState<string | null>(() => (isImage(file) && attachmentImage(host.id, file.id)) || null)
   const [broken, setBroken] = useState(false)
@@ -317,6 +305,26 @@ function AttachmentItem({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [file.id, file.mimeType, host.id, host.invoke] by design; the values it reads beyond these are current as of that run
   }, [file.id, file.mimeType, host.id, host.invoke])
+  return { thumb, loading, broken, setBroken }
+}
+
+function AttachmentItem({
+  file,
+  onRemove,
+  size,
+  names,
+  onPreview,
+}: {
+  file: Attachment
+  onRemove?: () => void
+  size: 'normal' | 'small'
+  /** Show the file name under an image (files always show it). */
+  names: boolean
+  onPreview: (opener: HTMLElement) => void
+}) {
+  useLanguage()
+  const host = useHost()
+  const { thumb, loading, broken, setBroken } = useThumbnail(file)
   const actions = useAttachmentActions(file)
   const card = useRef<HTMLDivElement>(null)
   const act = (label: string, run: () => Promise<unknown>) => () =>
@@ -473,6 +481,67 @@ export function Attachments({
         />
       )}
     </AttachmentGroup>
+  )
+}
+
+/** A waiting message's files on its own line: one small picture or file icon, the rest counted, opening the preview. */
+export function AttachmentGlimpse({ files }: { files: Attachment[] }) {
+  useLanguage()
+  const host = useHost()
+  const [previewId, setPreviewId] = useState<string | null>(null)
+  const opener = useRef<HTMLElement | null>(null)
+  const file = glimpsedFile(files)!
+  const { thumb, broken, setBroken } = useThumbnail(file)
+  const index = files.findIndex((entry) => entry.id === previewId)
+  const names = files.map((entry) => entry.name).join(', ')
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="queued-files h-6 min-h-6 gap-1 px-1 text-caption text-muted-foreground"
+        aria-label={t('Preview {0}', { '0': names })}
+        title={names}
+        aria-haspopup="dialog"
+        onClick={(event) => {
+          const element = event.currentTarget
+          const shown = showInWindow(element, (close) => (
+            <WindowAttachmentPreview hostId={host.id} files={files} id={file.id} opener={element} onClose={close} />
+          ))
+          if (shown) return
+          opener.current = element
+          setPreviewId(file.id)
+        }}
+      >
+        {isImage(file) && drawable(thumb) && !broken ? (
+          <img
+            src={thumb}
+            alt=""
+            className="size-5 rounded-(--radius-s) object-cover"
+            onError={() => {
+              forgetAttachmentImage(host.id, file.id)
+              setBroken(true)
+            }}
+          />
+        ) : isImage(file) ? (
+          <ImageIcon size={14} />
+        ) : isModelFile(file) ? (
+          <Box size={14} />
+        ) : (
+          <FileIcon path={file.name} size={14} />
+        )}
+        {files.length > 1 && <span>+{files.length - 1}</span>}
+      </Button>
+      {index >= 0 && (
+        <AttachmentPreview
+          files={files}
+          index={index}
+          onIndexChange={(next) => setPreviewId(files[next]?.id ?? null)}
+          onClose={() => setPreviewId(null)}
+          opener={opener.current}
+        />
+      )}
+    </>
   )
 }
 

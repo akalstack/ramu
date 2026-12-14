@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Bot, ChevronRight, List } from '@/icons'
 import { RowButton } from '@/components/row-button'
 import { ComposerTraySection, TRAY_LIST_CLASS, TrayRow } from '../../../composer/ComposerTraySection'
-import { ActivityText } from '../../../chat/ActivityText'
 import type { AgentTask } from '@ramu/shared/types'
 import {
   helperActive,
@@ -46,7 +45,9 @@ export function AgentsSection({
       title={task.name}
       detail={
         <span className="flex min-w-0 items-center gap-2">
-          <ActivityText active={helperActive(task)}>{t(helperStatusLabel(task))}</ActivityText>
+          <span className={helperGlyph(task, task.status, false) === 'running' ? 'text-(--run)' : undefined}>
+            {t(helperStatusLabel(task))}
+          </span>
           <ModelTag task={task} />
         </span>
       }

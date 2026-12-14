@@ -1092,6 +1092,7 @@ function ChatView({
               {...(steer.local || viewOnly || offline
                 ? {}
                 : {
+                    onSendNow: () => store.sendQueuedNow(chat!.id, steer.message.id),
                     onQueue: () => {
                       releaseSteer(steers.current, steer.key)
                       store.deferQueued(chat!.id, steer.message.id)
@@ -2503,6 +2504,7 @@ function ChatView({
                         }
                         onToggleGoal={() => store.toggleGoal(chat.id)}
                         onClearGoal={() => confirmClearGoal(tr, () => store.clearGoal(chat.id))}
+                        isQueuedOnPhone={onPhone}
                         onRemoveQueued={(q) => {
                           if (onPhone(q)) return store.cancelOutbox(q)
                           forgetQueued(queueTray.current, q)

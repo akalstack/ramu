@@ -81,29 +81,31 @@ it('lays live work out as one row of chips and drops empty slots', () => {
   expect(renderToStaticMarkup(createElement(TrayStack, { children: [false, null] }))).toBe('')
 })
 
-it('shows a stacked section as a chip with its short name and a card holding the full title and actions', () => {
+it('shows a stacked section as a chip that is its only title, with its content in the row', () => {
   const html = renderToStaticMarkup(
     createElement(TrayStack, {
       children: createElement(ComposerTraySection, {
-        title: 'Working toward goal: ship the search box',
-        chip: 'Working toward goal',
+        'aria-label': 'Background commands',
+        title: 'Commands',
         live: true,
         icon: createElement('i'),
-        actions: createElement('button', {}, 'Pause goal'),
+        actions: createElement('button', {}, 'Stop all'),
         children: createElement('p', {}, 'Details'),
       }),
     }),
   )
   const trigger = html.match(/<button[^>]*composer-tray-chip-trigger[^>]*>.*?<\/button>/)?.[0] ?? ''
-  expect(trigger.replace(/<[^>]+>/g, '')).toBe('Working toward goal')
+  expect(trigger.replace(/<[^>]+>/g, '')).toBe('Commands')
   expect(trigger).toContain('composer-tray-live')
   expect(trigger).toContain('aria-expanded="false"')
-  // The card stays mounted while closed, so a draft or live view inside it survives switching chips.
-  const card = html.slice(html.lastIndexOf('<div', html.indexOf('composer-tray-card')))
-  expect(card.slice(0, card.indexOf('>'))).toContain('hidden=""')
-  expect(card).toContain('Working toward goal: ship the search box')
-  expect(card).toContain('Pause goal')
-  expect(card).toContain('Details')
+  expect(html.match(/>Commands</g)).toHaveLength(1)
+  // The content stays mounted while closed, so a draft or live view inside it survives switching chips.
+  const content = html.slice(html.lastIndexOf('<div', html.indexOf('composer-tray-card')))
+  expect(content.slice(0, content.indexOf('>'))).toContain('hidden=""')
+  expect(content.slice(0, content.indexOf('>'))).toContain('aria-label="Background commands"')
+  expect(content).toContain('Details')
+  // A closed section's actions take no room in the row.
+  expect(html).not.toContain('Stop all')
 })
 
 it('keeps every chip that fits and leaves room for the "+N" chip once one does not', () => {
@@ -112,29 +114,27 @@ it('keeps every chip that fits and leaves room for the "+N" chip once one does n
   expect(chipsThatFit([80, 80, 80], 200)).toBe(1)
   expect(chipsThatFit([80, 80, 80, 80], 230)).toBe(2)
   expect(chipsThatFit([], 100)).toBe(0)
+  // A section that draws nothing, such as Computer when unused, neither takes room nor stops the rest being counted.
+  expect(chipsThatFit([80, 0, 80, 80], 200)).toBe(2)
+  expect(chipsThatFit([80, 0, 80], 162)).toBe(3)
 })
 
 const chip = (props: Partial<ComponentProps<typeof ComposerTraySection>>) => {
   const html = renderToStaticMarkup(
     createElement(TrayStack, {
-      children: createElement(ComposerTraySection, {
-        title: 'Background commands',
-        chip: 'Commands',
-        icon: createElement('i'),
-        ...props,
-      }),
+      children: createElement(ComposerTraySection, { title: 'Commands', icon: createElement('i'), ...props }),
     }),
   )
   const trigger = html.match(/<button[^>]*composer-tray-chip-trigger[^>]*>.*?<\/button>/)?.[0] ?? ''
-  const header = html.slice(html.indexOf('composer-tray-header'))
-  return { trigger, header, text: trigger.replace(/<[^>]+>/g, '') }
+  return { trigger, html, text: trigger.replace(/<[^>]+>/g, '') }
 }
 
-it('shows a count once, in the chip, and names the section in its card without it', () => {
-  const { text, header } = chip({ count: 1 })
+it("puts an open section's actions beside its chip and repeats neither its name nor its count", () => {
+  const { text, html } = chip({ count: 1, open: true, actions: createElement('button', {}, 'Stop all') })
   expect(text).toBe('Commands·1')
-  expect(header).toContain('Background commands')
-  expect(header).not.toContain('composer-tray-count')
+  expect(html.match(/Commands/g)).toHaveLength(1)
+  expect(html.indexOf('composer-tray-actions')).toBeGreaterThan(html.indexOf('</button>'))
+  expect(html).toContain('Stop all')
 })
 
 it('marks live work with the green dot alone and needs-you with the amber badge alone', () => {
@@ -159,6 +159,8 @@ it('draws a tray row with its glyph, its whole name as the tooltip, a quiet seco
   )
   expect(html).toMatch(/^<li class="composer-tray-row/)
   expect(html).toContain('title="Relaunch desktop driver with delay"')
+  // A long name wraps instead of being cut.
+  expect(html).toContain('whitespace-normal')
   expect(html).not.toContain('<code')
   expect(html).toMatch(/row-reason[^>]*>Running</)
   // Stop sits inside the row's own box, after its button.

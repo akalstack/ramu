@@ -38,7 +38,8 @@ import { ContinuedCard } from './ContinueOnHost'
 import { CheckoutClashCard } from './CheckoutClashCard'
 import { toolActivity } from '@ramu/shared/chat/toolActivity'
 import { toolRowWords } from '@ramu/shared/chat/toolSummary'
-import { ATTACHMENT_SIZE, attachmentPreview, attachmentTile } from '../runtime/attachmentPreviews'
+import { ATTACHMENT_SIZE, attachmentTile } from '../runtime/attachmentPreviews'
+import { useAttachmentThumbnail } from './useAttachmentThumbnail'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { GOAL_NOTE_LABELS } from '@ramu/shared/chat/goalHistory'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
@@ -612,33 +613,9 @@ function ImageBlock({ uri: source, alt, size }: { uri: string; alt?: string; siz
 /** A file you attached: images show as thumbnails (fetched from the computer), other files as a chip. */
 function AttachmentTile({ file, computerId }: { file: Attachment; computerId: string }) {
   const { c } = useTheme()
-  const store = useStore()
   const say = useSay()
   const [reading, setReading] = useState(false)
-  const image = file.mimeType.startsWith('image/')
-  // A picture this phone just sent shows from its own copy, without waiting for the host's thumbnail.
-  const [uri, setUri] = useState<string | null>(() => attachmentPreview(file.id))
-  // The host has no thumbnail to give: only then does a picture show as a file chip.
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    if (!image || uri || !store.isOnline(computerId)) return
-    let alive = true
-    setFailed(false)
-    void store.invoke(computerId, 'attachments.preview', file.id).then(
-      (value) => {
-        if (!alive) return
-        setUri(value)
-        setFailed(!value)
-      },
-      () => {
-        if (alive) setFailed(true)
-      },
-    )
-    return () => {
-      alive = false
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [file.id, image, computerId] by design; the values it reads beyond these are current as of that run
-  }, [file.id, image, computerId])
+  const { image, uri, failed } = useAttachmentThumbnail(file, computerId)
   const tile = attachmentTile(image, uri, failed)
   if (tile === 'picture') return <ImageBlock uri={uri!} alt={file.name} size={ATTACHMENT_SIZE} />
   // The frame the thumbnail will fill, so the conversation does not move when it arrives from the host.

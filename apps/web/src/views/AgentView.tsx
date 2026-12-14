@@ -706,6 +706,7 @@ export const AgentView = memo(function AgentView({
         {...(viewOnly || row.local
           ? {}
           : {
+              onSendNow: () => sendQueued(row.item.id, true),
               onQueue: () => queueSteer(row.key, row.item.id),
               onCancel: () => {
                 pendingSteers.forget(row.key)
@@ -1797,17 +1798,17 @@ export const AgentView = memo(function AgentView({
                           }}
                         />
                       )}
-                      {(followUps.length > 0 || followUpsDone.length > 0) && (
-                        <FollowUpsSection
-                          key={view.sessionId}
-                          followUps={followUps}
-                          done={followUpsDone}
-                          readOnly={viewOnly}
-                        />
-                      )}
-                      {/* Live work and the queue are chips in one row; what needs the person stays a full row above. The goal
-                        leads: it lasts the whole thread, so it keeps its place while servers and terminals come and go. */}
+                      {/* One row of chips; what needs the person stays a full row above. Follow-ups lead: they last
+                        across turns, so they keep their place while servers and terminals come and go. */}
                       <TrayStack>
+                        {(followUps.length > 0 || followUpsDone.length > 0) && (
+                          <FollowUpsSection
+                            key={view.sessionId}
+                            followUps={followUps}
+                            done={followUpsDone}
+                            readOnly={viewOnly}
+                          />
+                        )}
                         {session && trayAgents.length > 0 && (
                           <AgentsSection
                             agents={tasks}
