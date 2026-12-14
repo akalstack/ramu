@@ -10190,10 +10190,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Done by agents lately': 'Dikerjakan agent baru-baru ini',
   'Updated a thread': 'Thread diperbarui',
   'Threads agents start': 'Thread yang dimulai agen',
-  'about {0} tokens': 'sekitar {0} token',
-  'about {0} tokens, {1}': 'sekitar {0} token, {1}',
-  'From what threads agents started on this host used over the last 30 days':
-    'Dari pemakaian thread yang dimulai agen di host ini selama 30 hari terakhir',
   'Any provider': 'Penyedia apa saja',
   'Never move threads onto a paid login': 'Jangan pindahkan thread ke login berbayar',
   'Balancing never moves a thread onto a provider whose login pays per token through an API key, so it spends only plan room. A thread already on such a login stays there.':

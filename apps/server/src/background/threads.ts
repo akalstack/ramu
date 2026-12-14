@@ -56,8 +56,6 @@ import {
   type ThreadReportOutcome,
   type ReportDelivery,
 } from '@ramu/shared/types'
-import { compactTokens, workUsage, type WorkUsage } from '@ramu/shared/usageCost'
-import { signalKey } from '../providers/modelSignals'
 import { threadStartDescription } from '../agent/threadGuide'
 import type { Db } from '../db'
 import type { AgentService } from '../agent'
@@ -567,9 +565,6 @@ interface SkillRun {
 /** What the starter of a race does once every racer has reported. */
 const RACE_FOLLOW_UP =
   'The race is in. Compare the racers side by side: thread_list gives each one’s branch, head and changed files, and their reports say how the project’s quick check last came out. Bring in the best one (merge its branch, then push or open a pull request only as the person asked), mark the others done with thread_update, and tell the person in a few lines which won and why.'
-
-/** How far back a new start's usage estimate looks at the threads agents started here. */
-const TYPICAL_WINDOW_MS = 30 * 24 * 3_600_000
 
 /** How long a paired host gets to say whether it has room before a waiting thread's note leaves it out. */
 const OFFLOAD_ASK_MS = 3000
@@ -5308,13 +5303,6 @@ With continue (the default), a thread with no project moves into this project wh
         declined: true,
         message: 'The person chose not to start these threads. Do not retry.',
       }
-    const typical = this.typicalUsage()
-    if (typical)
-      for (const entry of started)
-        if (!entry.error) {
-          entry.estimate = typical.tokens
-          if (typical.usd !== null) entry.estimateUsd = typical.usd
-        }
     // Threads started together for one request settle into one report: their chat is woken once, when the last settles.
     const together = started.flatMap((entry) => (entry.taskId && !entry.error ? [entry.taskId] : []))
     const group = reportBack
@@ -5357,11 +5345,6 @@ With continue (the default), a thread with no project moves into this project wh
       ...(approval && 'pending' in approval ? approval.pending : {}),
       ...(continued.length ? { continued } : {}),
       ...(matched ? { matched } : {}),
-      ...(typical
-        ? {
-            estimate: `About ${compactTokens(typical.tokens * (already + planned.length))} tokens${typical.usd === null ? '' : ` ($${(typical.usd * (already + planned.length)).toFixed(2)})`} for this request so far, from what threads agents started here used over the last 30 days (${compactTokens(typical.tokens)}${typical.usd === null ? '' : `, $${typical.usd.toFixed(2)}`} each, typically).`,
-          }
-        : {}),
       ...(reportBack
         ? {
             note: group
@@ -7359,40 +7342,6 @@ With continue (the default), a thread with no project moves into this project wh
     }
   }
 
-  /**
-   * What each thread's agents used over their finished turns, where the provider reported it: tokens by kind and the
-   * cost at API prices, or as reported when the model has none.
-   */
-  private usageOf(taskIds: readonly string[]): Map<string, WorkUsage> {
-    if (!taskIds.length) return new Map()
-    // Claude and Antigravity results without turnCost carry a running total; their reported cost counts as unknown.
-    const rows = this.db
-      .prepare(
-        `SELECT s.task_id AS taskId, COALESCE(json_extract(e.event, '$.model'), json_extract(s.settings, '$.model'), '') AS model,
-           COALESCE(SUM(json_extract(e.event, '$.tokens.input')), 0) AS input,
-           COALESCE(SUM(json_extract(e.event, '$.tokens.output')), 0) AS output,
-           COALESCE(SUM(json_extract(e.event, '$.tokens.cacheRead')), 0) AS cacheRead,
-           COALESCE(SUM(json_extract(e.event, '$.tokens.cacheWrite')), 0) AS cacheWrite,
-           CASE WHEN SUM(json_extract(e.event, '$.costUsd') IS NULL
-               OR (s.provider IN ('claude-code', 'antigravity') AND json_extract(e.event, '$.turnCost') IS NULL)) > 0
-             THEN NULL ELSE SUM(json_extract(e.event, '$.costUsd')) END AS reportedUsd
-         FROM agent_sessions s CROSS JOIN agent_events e ON e.session_id = s.id
-         WHERE json_extract(e.event, '$.kind') = 'result' AND s.task_id IN (${taskIds.map(() => '?').join(', ')})
-         GROUP BY s.task_id, model`,
-      )
-      .all(...taskIds) as unknown as (Parameters<typeof workUsage>[0][number] & { taskId: string })[]
-    const signals = this.agents.modelSignals?.() ?? {}
-    const price = (model: string) => signals[signalKey(model)]?.price ?? null
-    const byTask = new Map<string, typeof rows>()
-    for (const row of rows) byTask.set(row.taskId, [...(byTask.get(row.taskId) ?? []), row])
-    return new Map(
-      [...byTask].flatMap(([taskId, taskRows]) => {
-        const usage = workUsage(taskRows, price)
-        return usage.tokens > 0 ? [[taskId, usage] as const] : []
-      }),
-    )
-  }
-
   /** Whether a thread has started threads or waits on a follow-up: its next turn comes when their reports arrive. */
   waitsOnOthers(taskId: string): boolean {
     return !!this.db
@@ -7401,26 +7350,6 @@ With continue (the default), a thread with no project moves into this project wh
          UNION ALL SELECT 1 FROM chat_follow_ups WHERE task_id = ? LIMIT 1`,
       )
       .get(taskId, taskId)
-  }
-
-  /**
-   * The median of what threads agents started here used over the last 30 days, or null with fewer than three that
-   * reported any: a guess from this host's own history.
-   */
-  private typicalUsage(): { tokens: number; usd: number | null } | null {
-    const targets = this.db
-      .prepare(
-        'SELECT target_task_id AS taskId FROM thread_links WHERE created_at >= ? AND target_task_id IS NOT NULL ORDER BY created_at DESC LIMIT 200',
-      )
-      .all(Date.now() - TYPICAL_WINDOW_MS) as { taskId: string }[]
-    const used = [...this.usageOf(targets.map((row) => row.taskId)).values()]
-    if (used.length < 3) return null
-    const median = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)]!
-    const priced = used.flatMap((usage) => (usage.usd === null ? [] : [usage.usd]))
-    return {
-      tokens: median(used.map((usage) => usage.tokens)),
-      usd: priced.length >= 3 ? median(priced) : null,
-    }
   }
 
   /**

@@ -128,45 +128,6 @@ export function tokenCost(
   )
 }
 
-/** A thread's work in tokens and money, for an agent to read in one line. */
-export interface WorkUsage {
-  /** Every token read or written: new input, cache writes, cache reads and output. */
-  tokens: number
-  /** New input, neither read from nor written to the cache. */
-  fresh: number
-  cacheRead: number
-  cacheWrite: number
-  output: number
-  /** At API prices, or what the provider reported; null when some turn had neither. */
-  usd: number | null
-}
-
-/** Adds up stored turns, each valued at its model's price or else at the cost its provider reported. */
-export function workUsage(
-  rows: readonly {
-    model: string
-    input: number
-    output: number
-    cacheRead: number
-    cacheWrite: number
-    reportedUsd: number | null
-  }[],
-  price: (model: string) => TokenPrice | null,
-): WorkUsage {
-  const usage: WorkUsage = { tokens: 0, fresh: 0, cacheRead: 0, cacheWrite: 0, output: 0, usd: 0 }
-  for (const row of rows) {
-    usage.cacheRead += row.cacheRead
-    usage.cacheWrite += row.cacheWrite
-    usage.fresh += Math.max(0, row.input - row.cacheRead - row.cacheWrite)
-    usage.output += row.output
-    const known = row.model ? price(row.model) : null
-    const usd = known ? tokenCost(row, known) : row.reportedUsd
-    usage.usd = usage.usd === null || usd === null ? null : usage.usd + usd
-  }
-  usage.tokens = usage.fresh + usage.cacheRead + usage.cacheWrite + usage.output
-  return usage
-}
-
 /** Tokens in a short form an agent reads at a glance: 840k, 1.2M. */
 export function compactTokens(tokens: number): string {
   return tokens >= 1_000_000
@@ -174,18 +135,6 @@ export function compactTokens(tokens: number): string {
     : tokens >= 1000
       ? `${Math.round(tokens / 1000)}k`
       : String(tokens)
-}
-
-/**
- * "312k tokens, 92% cached, $0.39": the share read from the cache is what makes a large count cheap, so it stands
- * beside the count. The cost is left out when it is unknown.
- */
-export function usageWords(usage: WorkUsage): string {
-  const input = usage.fresh + usage.cacheRead + usage.cacheWrite
-  const parts = [`${compactTokens(usage.tokens)} tokens`]
-  if (input > 0 && usage.cacheRead > 0) parts.push(`${Math.round((usage.cacheRead / input) * 100)}% cached`)
-  if (usage.usd !== null) parts.push(usdWords(usage.usd))
-  return parts.join(', ')
 }
 
 /** Dollars in cents, with a cost too small to show in cents kept above zero: $0.42, <$0.01. */

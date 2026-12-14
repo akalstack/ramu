@@ -20,8 +20,6 @@ import {
   assumesStandardSeat,
   planMonthlyPrice,
   tokenCost,
-  usageWords,
-  workUsage,
   type CostReport,
   type CostRow,
 } from '../src/usageCost'
@@ -297,29 +295,6 @@ it('counts one login signed in on two hosts once, with one plan price, however e
 it('names a plan’s days as a short range', () => {
   expect(dayRange('2026-11-28', '2026-12-04', 'en-US')).toBe('Nov 28 – Dec 4')
   expect(dayRange('2026-12-04', '2026-12-04', 'en-US')).toBe('Dec 4')
-})
-
-it('adds up a thread’s turns by kind and values each at its model’s price or its reported cost', () => {
-  const usage = workUsage(
-    [
-      { model: 'priced', input: 1_000_000, output: 100_000, cacheRead: 900_000, cacheWrite: 50_000, reportedUsd: null },
-      { model: 'unpriced', input: 1000, output: 1000, cacheRead: 0, cacheWrite: 0, reportedUsd: 0.5 },
-    ],
-    (model) => (model === 'priced' ? { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 } : null),
-  )
-  expect(usage).toMatchObject({ fresh: 51_000, cacheRead: 900_000, cacheWrite: 50_000, output: 101_000 })
-  expect(usage.tokens).toBe(1_102_000)
-  expect(usage.usd).toBeCloseTo(0.15 + 0.27 + 0.1875 + 1.5 + 0.5)
-  expect(usageWords(usage)).toBe('1.1M tokens, 90% cached, $2.61')
-})
-
-it('leaves the cost out once any turn has neither a price nor a reported cost', () => {
-  const usage = workUsage(
-    [{ model: '', input: 2000, output: 500, cacheRead: 0, cacheWrite: 0, reportedUsd: null }],
-    () => null,
-  )
-  expect(usage.usd).toBeNull()
-  expect(usageWords(usage)).toBe('3k tokens')
 })
 
 it("adds a thread's rows into one figure, an estimate when a plan paid for any of it, and words it quietly", () => {
