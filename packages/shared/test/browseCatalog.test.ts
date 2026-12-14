@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PluginListing } from '@ramu/shared/plugins'
 import { RECOMMENDED_MCP_SERVERS } from '@ramu/shared/mcpCatalog'
-import { browseCounts, browseItems, filterBrowse } from '../src/plugins/browseCatalog'
+import { browseCounts, browseItems, displayName, filterBrowse, reviewKinds } from '../src/browseCatalog'
 
 const listing = (name: string, extra: Partial<PluginListing> = {}): PluginListing => ({
   name,
@@ -77,5 +77,27 @@ describe('Browse catalogue', () => {
       mcp: 1,
       skill: 1,
     })
+  })
+})
+
+describe('plugin screens', () => {
+  const none = {
+    connectors: [],
+    mcpServers: [],
+    network: [],
+    commands: [],
+    cli: [],
+    secrets: [],
+    skills: [],
+    routines: [],
+  }
+
+  it('lists what lets a plugin act before what it only adds', () => {
+    const permissions = { ...none, skills: ['deploy'], connectors: ['Fly'], network: ['fly.io'], cli: ['fly'] }
+    expect(reviewKinds({ permissions, update: null })).toEqual(['network', 'cli', 'connectors', 'skills'])
+  })
+
+  it('names a plugin as words', () => {
+    expect(displayName('fly-cli')).toBe('Fly CLI')
   })
 })

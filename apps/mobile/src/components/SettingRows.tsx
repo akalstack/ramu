@@ -89,10 +89,7 @@ export function ToggleRow({
         onPress={() => onChange(!value)}
       >
         <RowLabel title={title} help={help} />
-        {/* Its own column, so the switch centres on a multi-line label even where the native frame stretches. */}
-        <View style={{ alignSelf: 'stretch', justifyContent: 'center' }}>
-          <Toggle accessibilityLabel={title} disabled={disabled} value={value} onValueChange={onChange} />
-        </View>
+        <Toggle accessibilityLabel={title} disabled={disabled} value={value} onValueChange={onChange} />
       </Row>
     </SettingHighlight>
   )

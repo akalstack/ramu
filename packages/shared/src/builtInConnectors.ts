@@ -81,6 +81,18 @@ export interface InstalledConnector {
 export const connectorWaitsForKey = (connector: Pick<InstalledConnector, 'enabled' | 'credentials'>) =>
   connector.enabled && connector.credentials.some((slot) => slot.state !== 'saved')
 
+/** A key still to save, or a service's own account still to sign in to. */
+export const connectorNeedsSetup = (connector: Pick<InstalledConnector, 'credentials' | 'accounts'>) =>
+  connector.credentials.some((slot) => slot.state !== 'saved') ||
+  connector.accounts.some((account) => !account.signedIn)
+
+/**
+ * Whether agents really have it, which is what its switch shows: turned on with every key saved. A remote account
+ * still to sign in to adds tools, so it doesn't turn a connector off.
+ */
+export const connectorIsOn = (connector: Pick<InstalledConnector, 'enabled' | 'credentials'>) =>
+  connector.enabled && !connectorWaitsForKey(connector)
+
 /** A connector this version of Ramu offers or an installed plugin adds, and whether it is added on the host. */
 export interface ConnectorListing {
   name: BuiltInConnector | (string & {})

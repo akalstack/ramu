@@ -11528,4 +11528,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Mengarsipkan skill buatan Ramu yang tidak dipakai.',
   'Shows what is safe to remove and the space freed, then asks first.':
     'Menampilkan yang aman dihapus dan ruang yang bebas, lalu bertanya dulu.',
+  'Use in {name}': 'Pakai di {name}',
+  'Sign in for its tools': 'Masuk untuk memakai tool-nya',
 }
