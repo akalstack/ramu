@@ -298,10 +298,16 @@ export class BrowserDebugger {
     })
   }
   private parked: { width: number; height: number } | null = null
+  private fitted: { width: number; height: number } | null = null
   private emulated: BrowserViewport | null = null
   /** A fixed layout size while the page's pane is hidden; `null` gives the page its pane's real size again. */
   async parkedViewport(size: { width: number; height: number } | null): Promise<void> {
     this.parked = size
+    await this.applyMetrics()
+  }
+  /** A controlling phone's screen size, which wins over parking until it is cleared. */
+  async fittedViewport(size: { width: number; height: number } | null): Promise<void> {
+    this.fitted = size
     await this.applyMetrics()
   }
   /** The agent's chosen layout size, which wins over parking until it is cleared. */
@@ -309,12 +315,13 @@ export class BrowserDebugger {
     this.emulated = viewport
     await this.applyMetrics()
   }
-  get emulatedSize(): BrowserViewport | null {
-    return this.emulated
+  /** The size the page is laid out at when that differs from its pane's, so the pane's own pixels do not show it. */
+  get layoutSize(): { width: number; height: number } | null {
+    return this.emulated ?? this.fitted
   }
   private async applyMetrics() {
     await this.ensure()
-    const size = this.emulated ?? this.parked
+    const size = this.layoutSize ?? this.parked
     if (size)
       await this.contents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {
         width: size.width,

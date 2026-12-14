@@ -95,21 +95,7 @@ import { sharedValue } from '@ramu/shared/sharedFields'
 import { useModelFlow } from '../runtime/useModelFlow'
 import { fill, useT, useSay } from '../i18n'
 import { translate, type TranslationValues } from '@ramu/shared/i18n'
-import {
-  Chip,
-  IconButton,
-  Pill,
-  Row,
-  SHEET_SETTLE_MS,
-  Segmented,
-  Sheet,
-  T,
-  Toggle,
-  tap,
-  type Icon,
-  SheetScrollView,
-  Button,
-} from './ui'
+import { Chip, IconButton, Pill, Row, Segmented, Sheet, T, Toggle, tap, type Icon, SheetScrollView, Button } from './ui'
 import type { QueuedEdit } from './queuedEdit'
 import { modelTags } from '@ramu/shared/providers/modelTags'
 import { modelLabel as pickerLabel, modelSearchText, shortModelName } from '@ramu/shared/providers/modelLabel'
@@ -157,6 +143,7 @@ import { ImagePreview } from './ImagePreview'
 import { GalleryItem, ImageGalleryProvider } from './ImageGallery'
 import { AttachmentTextSheet } from './AttachmentTextSheet'
 import { QuoteSheet } from './QuoteSheet'
+import { afterDismissals } from '../runtime/presentation'
 
 export interface ModelChoice {
   provider: AgentProvider
@@ -1309,12 +1296,12 @@ export function Composer({
     }
   }, [discoveryOwner])
   // iOS cannot present a picker or another sheet while the menu is still sliding away, so the next step waits for it.
-  const menuTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useEffect(() => () => clearTimeout(menuTimer.current), [])
+  const cancelNext = useRef<() => void>(undefined)
+  useEffect(() => () => cancelNext.current?.(), [])
   const afterMenu = (run: () => void) => {
     setMenu(null)
-    clearTimeout(menuTimer.current)
-    menuTimer.current = setTimeout(run, SHEET_SETTLE_MS)
+    cancelNext.current?.()
+    cancelNext.current = afterDismissals(run)
   }
   const discover = async () => {
     if (!discoverScope || !latest().isOnline(pc)) return
@@ -2179,7 +2166,7 @@ export function Composer({
         quote={openQuote?.label}
         onClose={() => setQuoteOpen(null)}
         // Once the sheet has closed, as from a sent message: the scroll is lost while it is still over the conversation.
-        onFind={onFindQuote && ((quote) => void setTimeout(() => onFindQuote(quote), SHEET_SETTLE_MS))}
+        onFind={onFindQuote && ((quote) => void afterDismissals(() => onFindQuote(quote)))}
         onRemove={() => {
           if (quoteOpen !== null) removeQuote(quoteOpen)
         }}

@@ -10,6 +10,7 @@ import { showError } from '../runtime/toast'
 import type { TranscriptItem } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
 import { Button, Sheet, T, tap } from './ui'
+import { afterDismissals } from '../runtime/presentation'
 
 /**
  * The host's notes, read when a line needs a title the turn did not carry or its sheet opens, so each line names the note
@@ -168,7 +169,7 @@ function NoteRow({
           title={say('Open in Memory')}
           onPress={() => {
             onOpen()
-            router.push({ pathname: '/memory', params: { host: computerId, note: id } })
+            afterDismissals(() => router.push({ pathname: '/memory', params: { host: computerId, note: id } }))
           }}
         />
         {status ? (

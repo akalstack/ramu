@@ -37,6 +37,7 @@ import { TOUCH_TARGET, font, space } from '../theme'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Button, Divider, IconButton, Pill, Sheet, T, tap, TextField } from './ui'
 import { AntigravitySheet, ApiKeySheet } from './ProviderSignIn'
+import { afterDismissals } from '../runtime/presentation'
 
 /** The setting paths one login change writes, the same fields the desktop saves. */
 export function loginEdits(
@@ -58,9 +59,6 @@ export function loginEdits(
 
 /** The room between the menu button's edge and its dots, taken back so the dots line up with the switches. */
 const MENU_INSET = 9
-
-/** How long a sheet takes to close before another opens or an alert shows over it. */
-const SHEET_GAP_MS = 300
 
 /**
  * A provider's logins in the order they are tried, each with how it signs in and a menu to sign in again, rename,
@@ -155,7 +153,7 @@ export function ProviderLogins({
   /** Runs once the menu has closed, so an alert or the next sheet is not drawn under it. */
   const after = (run: () => void) => {
     setActing(null)
-    setTimeout(run, SHEET_GAP_MS)
+    afterDismissals(run)
   }
   const remove = (id: string) =>
     Alert.alert(

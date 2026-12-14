@@ -11,6 +11,7 @@ import {
   type LinkChoice,
   type LinkMenuRequest,
 } from '../runtime/linkMenu'
+import { afterDismissals } from '../runtime/presentation'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Sheet, tap } from './ui'
 
@@ -57,7 +58,7 @@ export function LinkMenu() {
                 tap()
                 closeLinkMenu()
                 // The sheet goes first: iOS presents no browser or screen over one that is closing.
-                setTimeout(() => run(choice.key, shown), 300)
+                afterDismissals(() => run(choice.key, shown))
               }}
             />
           ))}

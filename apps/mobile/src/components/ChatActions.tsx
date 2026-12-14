@@ -63,6 +63,7 @@ import { useBulkThreadActions } from './BulkThreadActions'
 import { confirmClearChat } from './clearChatAction'
 import type { HeaderMenuAction } from './Screen'
 import { FollowThreadSheet } from './FollowThreadSheet'
+import { afterDismissals } from '../runtime/presentation'
 
 /**
  * Whether the thread's host is away, saying so when it is. A change to a thread is made on its host, so a tap on
@@ -415,12 +416,14 @@ export function useChatMenu(
     'pull-requests': () => {
       if (hostAway(latest(), chat)) return
       close()
-      router.push({ pathname: '/chat/[id]/pull-requests', params: { id: chat.id } })
+      afterDismissals(() => router.push({ pathname: '/chat/[id]/pull-requests', params: { id: chat.id } }))
     },
     schedule: () => {
       if (!writable()) return
       close()
-      router.push({ pathname: '/routine-edit', params: { computer: chat.computerId, thread: chat.id } })
+      afterDismissals(() =>
+        router.push({ pathname: '/routine-edit', params: { computer: chat.computerId, thread: chat.id } }),
+      )
     },
     follow: () => {
       if (writable()) onFollow()
@@ -447,7 +450,9 @@ export function useChatMenu(
       }),
     'report-problem': () => {
       close()
-      router.push({ pathname: '/report', params: { host: chat.computerId, thread: chat.taskId, title: chat.title } })
+      afterDismissals(() =>
+        router.push({ pathname: '/report', params: { host: chat.computerId, thread: chat.taskId, title: chat.title } }),
+      )
     },
     delete: () => {
       if (!writable() || deleting.current) return
@@ -792,9 +797,9 @@ export function ProjectActionsSheet({
   const later = (fn: () => void, hostAction = true) => {
     if (hostAction && !writable()) return
     onClose()
-    setTimeout(() => {
+    afterDismissals(() => {
       if (!hostAction || writable()) fn()
-    }, 300)
+    })
   }
   const say = (text: string) => translate(store.language, text)
   // Everyday actions first; setup and removal last.

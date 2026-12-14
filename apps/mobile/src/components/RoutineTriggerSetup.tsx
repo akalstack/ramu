@@ -18,7 +18,8 @@ import { useStore } from '../runtime/store'
 import { showError, showToast } from '../runtime/toast'
 import { font, space } from '../theme'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Button, IconButton, Notice, SHEET_SETTLE_MS, SectionLabel, SelectValue, Sheet, T, TextField, tap } from './ui'
+import { Button, IconButton, Notice, SectionLabel, SelectValue, Sheet, T, TextField, tap } from './ui'
+import { afterDismissals } from '../runtime/presentation'
 
 type Address = { path: string; urls: { url: string; via: string }[]; secret: string | null }
 type GithubRepo = { repoId: string; name: string; slug: string }
@@ -358,7 +359,7 @@ export function RoutineHosting({
   const move = (link: RoutineFailoverStatus['links'][number]) => {
     setPicking(false)
     // The question waits for the sheet to leave: iOS shows nothing presented while a sheet is still closing.
-    setTimeout(() => confirmMove(link), SHEET_SETTLE_MS)
+    afterDismissals(() => confirmMove(link))
   }
   const confirmMove = (link: RoutineFailoverStatus['links'][number]) =>
     Alert.alert(

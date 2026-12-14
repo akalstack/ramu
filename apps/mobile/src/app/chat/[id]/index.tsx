@@ -92,6 +92,7 @@ import { useThreadToolActivity } from '../../../runtime/useThreadToolActivity'
 import { ComputerActivity } from '../../../components/ComputerActivity'
 import { OpenThreadViewer } from '../../../components/ActionPlaceButton'
 import { OpenHostPage } from '../../../components/LinkMenu'
+import { presentSurface } from '../../../runtime/presentation'
 import { threadViewerParam, type ThreadViewer } from '../../../runtime/actionPlace'
 import { RecordingNotice } from '../../../components/Recording'
 import { ComputerUseNotice } from '../../../components/ComputerUseNotice'
@@ -554,21 +555,29 @@ function ChatView({
     setTabToShow(tabId ?? null)
     setTool(viewer)
   }, [])
-  // A web link's "Open in Ramu browser": the thread's browser viewer, with the page in a new tab.
-  const openHostPage = useCallback((url: string) => {
-    setPageToOpen(url)
-    setTool('browser')
-  }, [])
   // A viewer asked for from Needs you opens once the thread's screen has settled; iOS presents nothing mid-push.
   useEffect(() => {
     if (!view) return
-    const timer = setTimeout(() => openViewer(view.viewer, view.tabId), SHEET_SETTLE_MS)
-    return () => clearTimeout(timer)
+    // The viewer on its way counts as up, so a waiting question does not open its sheet in front of it.
+    const pending = presentSurface('screen')
+    const timer = setTimeout(() => {
+      openViewer(view.viewer, view.tabId)
+      pending.closing(SHEET_SETTLE_MS)
+    }, SHEET_SETTLE_MS)
+    return () => {
+      clearTimeout(timer)
+      pending.closing(0)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- opens once for the link the thread was opened with
   }, [])
   // A server from the Servers sheet, opened as a tab in the thread's browser once the viewer is up.
   const [pageToOpen, setPageToOpen] = useState<string | null>(null)
   const [serversFor, setServersFor] = useState<string | null>(null)
+  // A web link's "Open in Ramu browser": the thread's browser viewer, with the page in a new tab.
+  const openHostPage = useCallback((url: string) => {
+    setPageToOpen(url)
+    setTool('browser')
+  }, [])
   const browserTabs = useThreadBrowserTabs(chat)
   const [backgroundFor, setBackgroundFor] = useState<string | null>(null)
   const [actions, setActions] = useState<'closed' | 'menu' | 'rename' | 'follow'>('closed')
