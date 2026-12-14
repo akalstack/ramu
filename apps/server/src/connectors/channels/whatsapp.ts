@@ -1,6 +1,7 @@
 import { mkdir, rm } from 'node:fs/promises'
 import type { WAMessage } from '@whiskeysockets/baileys'
 import { translate } from '@ramu/shared/i18n'
+import type { ChannelEntry } from '@ramu/shared/types'
 import { messageParts } from './telegram'
 import type {
   ChannelImage,
@@ -72,6 +73,17 @@ export interface WhatsAppMessage {
 /** A connection change: a new link code to show, the connection opening, or it closing with Baileys' code. */
 export type WhatsAppConnection = { qr: string } | { state: 'open' } | { state: 'close'; code: number }
 
+/** A group as Baileys lists it. */
+export interface WhatsAppGroup {
+  id: string
+  subject: string
+  /** Only admins post in it. */
+  announce?: boolean
+  /** A community itself, which takes no messages; its groups do. */
+  isCommunity?: boolean
+  participants: { id: string; lid?: string; phoneNumber?: string; admin?: string | null }[]
+}
+
 /** The part of Baileys Ramu uses, so the transport can be tried with a fake one that never reaches WhatsApp. */
 export interface WhatsAppLink {
   /** The linked number's own ids, once linked: its phone-number JID and its LID. */
@@ -88,6 +100,8 @@ export interface WhatsAppLink {
   /** Shows "typing…" in the chat. */
   typing?(jid: string): Promise<void>
   groupName(jid: string): Promise<string>
+  /** Every group the number is in. */
+  groups(): Promise<WhatsAppGroup[]>
   logout(): Promise<void>
   close(): void
 }
@@ -160,6 +174,7 @@ export const openWhatsApp: WhatsAppOpener = async (authDir) => {
     },
     typing: (jid) => socket.sendPresenceUpdate('composing', jid),
     groupName: async (jid) => (await socket.groupMetadata(jid)).subject,
+    groups: async () => Object.values(await socket.groupFetchAllParticipating()),
     logout: () => socket.logout(),
     close: () => void socket.end(undefined),
   }
@@ -435,6 +450,20 @@ export class WhatsAppTransport implements ChannelTransport {
       () => pause(this.paceMs),
     )
     return next
+  }
+
+  async groups(): Promise<ChannelEntry[]> {
+    const mine = (id: string | undefined) => Boolean(id) && this.ids.has(userOf(id!))
+    return (await this.linked().groups())
+      .filter(
+        (group) =>
+          !group.isCommunity &&
+          (!group.announce ||
+            group.participants.some(
+              (member) => member.admin && [member.id, member.lid, member.phoneNumber].some(mine),
+            )),
+      )
+      .map((group) => ({ id: group.id, name: group.subject }))
   }
 
   async typing(conversationId: string): Promise<void> {

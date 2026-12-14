@@ -58,6 +58,7 @@ import { asksWhichTimes, untimedRule } from '@ramu/shared/routineTriggers'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
 import { WebhookSetup } from '../components/RoutineTriggerSetup'
 import { CheckRuleFields } from '../components/CheckRuleFields'
+import { DeliveryField } from '../components/DeliveryField'
 import { TemplateField, useRoutineStarts } from '../components/RoutineTemplateField'
 
 const UNITS = [
@@ -674,7 +675,7 @@ export default function RoutineEdit() {
                 onChangeText={(name) => patch({ name })}
               />
             </Field>
-            <Field label={say('Message for you')}>
+            <Field label={input.deliver ? say('Message') : say('Message for you')}>
               <TextField
                 multiline
                 value={input.message ?? ''}
@@ -683,6 +684,16 @@ export default function RoutineEdit() {
                 onChangeText={(message) => patch({ message })}
               />
             </Field>
+            {!target ? (
+              <DeliveryField
+                computerId={computerId}
+                online={online && !viewOnly}
+                value={input.deliver}
+                onChange={(deliver) =>
+                  setInput(({ deliver: _old, ...rest }) => ({ ...rest, ...(deliver ? { deliver } : {}) }))
+                }
+              />
+            ) : null}
             <StepsField steps={input.steps ?? []} onChange={(steps) => patch({ steps })} />
             {place === 'steps' ? (
               <Revealed when={problem}>

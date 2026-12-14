@@ -9679,6 +9679,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Its threads can read but not change files or run commands that write.':
     'Thread-nya bisa membaca, tetapi tidak bisa mengubah file atau menjalankan perintah yang menulis.',
   'Message for you': 'Pesan untuk kamu',
+  'Send to': 'Kirim ke',
+  'Me': 'Saya',
+  'A group gets a message only: write the message and leave the task empty.': 'Grup hanya menerima pesan: tulis pesannya dan kosongkan tugasnya.',
   'Minutes before it starts': 'Menit sebelum dimulai',
   "Monthly limit (% of the plan's weekly limit)": 'Batas bulanan (% dari batas mingguan paket)',
   'Monthly limit (US$)': 'Batas bulanan (US$)',
