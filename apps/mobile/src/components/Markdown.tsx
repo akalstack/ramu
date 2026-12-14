@@ -27,7 +27,6 @@ import { ImagePreview } from './ImagePreview'
 import { NativeMarkdown, TextMarkContext, nativeMarkdown } from './NativeMarkdown'
 import { markSource } from '../runtime/textMark'
 import { QUOTE_SCHEME, markdownFileHrefs, nativeMarkdownSource, splitCodeFences } from '../runtime/nativeMarkdownSource'
-import { markdownBlocks } from '@ramu/shared/chat/markdownBlocks'
 import { SmoothImage } from './SmoothImage'
 
 // Markdown on the phone. The native Markdown view (NativeMarkdown) draws it in every app build, with native selection and
@@ -508,8 +507,7 @@ function NativeParts({
 }) {
   const prose = useProse()
   const parts = useMemo(() => splitCodeFences(source), [source])
-  const single = parts.length === 1 && parts[0]!.kind === 'text'
-  const draw = (text: string, key?: number) => {
+  const draw = (text: string, key: number) => {
     const marked = marks?.length ? markSource(text, marks) : null
     return (
       <NativeMarkdown
@@ -523,40 +521,29 @@ function NativeParts({
       />
     )
   }
-  if (single || !parts.length) return draw(source)
+  // One frame however many parts there are, so a code block arriving does not mount the words above it again.
   return (
     <View style={{ gap: prose.blockGap }}>
-      {parts.map((part, index) =>
-        part.kind === 'code' ? (
-          <CodeBlock
-            key={index}
-            source={part.source}
-            hint={part.lang}
-            size={prose.code}
-            lineHeight={prose.codeLineHeight}
-          />
-        ) : part.kind === 'image' ? (
-          <MarkdownImage key={index} src={part.src} alt={part.alt} />
-        ) : (
-          draw(part.source, index)
-        ),
-      )}
+      {!parts.length
+        ? [draw(source, 0)]
+        : parts.map((part, index) =>
+            part.kind === 'code' ? (
+              <CodeBlock
+                key={index}
+                source={part.source}
+                hint={part.lang}
+                size={prose.code}
+                lineHeight={prose.codeLineHeight}
+              />
+            ) : part.kind === 'image' ? (
+              <MarkdownImage key={index} src={part.src} alt={part.alt} />
+            ) : (
+              draw(part.source, index)
+            ),
+          )}
     </View>
   )
 }
-
-/** One block of a streaming reply, drawn again only when its own text changes, so a new token redraws the last block alone. */
-const StreamedBlock = memo(function StreamedBlock({
-  source,
-  muted,
-  actions,
-}: {
-  source: string
-  muted?: boolean
-  actions: ReferenceActions
-}) {
-  return <NativeParts source={source} streaming muted={muted} actions={actions} />
-})
 
 export function Markdown({
   text,
@@ -593,30 +580,22 @@ export function Markdown({
     () => (source === null ? parseBlocks(streaming ? closePartial(text) : text) : []),
     [source, text, streaming],
   )
-  // While a reply streams, the native view draws it a block at a time so each new block can fade in; once it has
-  // arrived it is one view again, so a selection runs across all of it.
-  const nativeBlocks = useMemo(
-    () => (source !== null && streaming ? markdownBlocks(closePartial(source)) : null),
-    [source, streaming],
-  )
   // Blocks on screen when the reply mounts (a chat opened mid-stream) stay put; blocks that appear later fade in whole,
   // once, on the native driver, so a busy JavaScript thread never stalls them.
-  const [settledCount] = useState(() =>
-    fresh ? 0 : (nativeBlocks?.length ?? (source !== null ? markdownBlocks(source).length : blocks.length)),
-  )
+  const [settledCount] = useState(() => (fresh ? 0 : blocks.length))
   const drawn = (
     <ReferenceContext.Provider value={actions}>
       <ProseContext.Provider value={prose}>
-        {source !== null && nativeBlocks ? (
-          <View>
-            {nativeBlocks.map((block, index) => (
-              <Arrive key={index} animate={index >= settledCount}>
-                <StreamedBlock source={block} muted={muted} actions={actions} />
-              </Arrive>
-            ))}
-          </View>
-        ) : source !== null ? (
-          <NativeParts source={source} marks={streaming ? null : marks} muted={muted} actions={actions} />
+        {source !== null ? (
+          // The same views while the reply streams and once it has arrived, so finishing it draws nothing again (the
+          // native view fades in what is new) and a selection runs across all of it.
+          <NativeParts
+            source={streaming ? closePartial(source) : source}
+            streaming={streaming}
+            marks={streaming ? null : marks}
+            muted={muted}
+            actions={actions}
+          />
         ) : (
           <View style={{ gap: prose.blockGap, opacity: muted ? 0.8 : 1 }}>
             {blocks.map((block, index) => (
