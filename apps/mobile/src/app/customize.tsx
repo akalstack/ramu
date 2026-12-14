@@ -62,6 +62,7 @@ export default function CustomizeScreen() {
     <Screen>
       <SettingsHeader host large scrollEdge collapsed={edge.scrolled} title={say('Customize')} />
       <PageScrollView
+        ref={edge.ref}
         fullWidth
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingBottom: space.xl * 2 }}
@@ -101,6 +102,8 @@ export default function CustomizeScreen() {
             canAdminister={canAdminister === true}
             canWriteSkills={!locked && canWriteHost(computer)}
             onOpen={(next) => {
+              // The part it opens starts at its top, not as far down as Browse was.
+              edge.toTop()
               setAsk(next)
               setPart(next.section)
             }}

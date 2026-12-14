@@ -1444,7 +1444,8 @@ export function Segmented<K extends string>({
               }
             }}
             style={{
-              flex: 1,
+              // Four equal quarters cut words like "Connectors" short, so then each takes its word's width and a share.
+              ...(options.length > 3 ? { flexGrow: 1, flexShrink: 1 } : { flex: 1 }),
               minHeight: height,
               paddingVertical: 2,
               paddingHorizontal: space.s,
