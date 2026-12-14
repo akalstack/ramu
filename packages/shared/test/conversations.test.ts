@@ -105,8 +105,15 @@ describe('the threads a chat’s threads started', () => {
 })
 
 describe('a thread started on another host', () => {
-  const from = (taskId: string, host: string) => ({ kind: 'thread' as const, taskId, sessionId: 's', title: '', host })
-  const own = (taskId: string) => ({ kind: 'thread' as const, taskId, sessionId: 's', title: '' })
+  const from = (taskId: string, host: string) => ({
+    groupId: 'g',
+    kind: 'thread' as const,
+    taskId,
+    sessionId: 's',
+    title: '',
+    host,
+  })
+  const own = (taskId: string) => ({ groupId: 'g', kind: 'thread' as const, taskId, sessionId: 's', title: '' })
   const tasks = [
     // The other host's threads come first: the order the hosts arrive in must not matter.
     thread('there', { host: 'b', startedFrom: from('plan', 'A') }),
