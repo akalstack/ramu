@@ -11510,4 +11510,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Tangkapan layar dan gambar lama',
   'Review…':
     'Tinjau…',
+  'Lists what is safe to remove on this computer and how much space that frees, then removes it after you confirm.':
+    'Menampilkan apa yang aman dihapus di komputer ini dan berapa ruang yang dibebaskan, lalu menghapusnya setelah kamu konfirmasi.',
 }
