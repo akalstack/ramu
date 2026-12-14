@@ -15,6 +15,8 @@ export interface FailingPullRequest {
 export interface NoticeFixHost {
   notices(): NeedsYouNotice[]
   dismiss(id: string): void
+  /** The live app's incident thread is asked once to fix the app. */
+  fixIncident(projectId: string): Promise<void>
   /** A thread already working on the pull request, with its checkout of the repository. */
   threadOn(url: string, repoId: string): { taskId: string; sessionId: string; cwd: string } | null
   pullRequest(repoId: string, url: string): Promise<FailingPullRequest | null>
@@ -33,7 +35,7 @@ export interface NoticeFixHost {
     requestId: string
     checkout: { repoId: string; branch: string; fetchRef?: string }
   }): Promise<{ taskId: string }>
-  /** How many times in a row the person chose Fix it, per kind of notice and repository. */
+  /** How many times in a row the person chose Fix it, per kind of notice and repository or project. */
   streaks?: { read(): Record<string, number>; write(streaks: Record<string, number>): void }
   /** A project the person set to ask before threads start never gets a fix started by itself. */
   asksFirst?(notice: NeedsYouNotice): boolean
@@ -42,8 +44,8 @@ export interface NoticeFixHost {
 /** After the person chose Fix it this many times in a row on one kind of notice in one place, Ramu starts it itself. */
 export const LEARN_AFTER = 3
 
-/** One kind of notice in one place: failing checks in a repository. */
-const streakKey = (notice: NeedsYouNotice) => `${notice.kind}:${notice.repoId ?? ''}`
+/** One kind of notice in one place: failing checks in a repository, or a live app that is down in a project. */
+const streakKey = (notice: NeedsYouNotice) => `${notice.kind}:${notice.repoId ?? notice.projectId ?? ''}`
 
 const briefFor = (url: string, feedback: string) =>
   [
@@ -54,7 +56,8 @@ const briefFor = (url: string, feedback: string) =>
 
 /**
  * **Fix it** on what the host saw needs the person: a failing check on their pull request goes to the thread already on
- * it, or starts one on its branch with the failing checks as its brief. Nothing here calls a model; the thread it starts or asks does the work.
+ * it, or starts one on its branch with the failing checks as its brief; a live app that is down asks its incident
+ * thread. Nothing here calls a model; the thread it starts or asks does the work.
  */
 export class NoticeFixes {
   constructor(private readonly host: NoticeFixHost) {}
@@ -106,6 +109,10 @@ export class NoticeFixes {
     const notice = this.find(id)
     if (!notice) throw new Error('That was already dealt with.')
     if (byPerson) this.streak(notice, (count) => count + 1)
+    if (notice.kind === 'incident') {
+      await this.host.fixIncident(notice.projectId!)
+      return { taskId: notice.taskId || null }
+    }
     const url = notice.url!
     const repoId = notice.repoId!
     const existing = this.host.threadOn(url, repoId)

@@ -204,6 +204,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
       'artifact_published',
       'show_ui',
       'propose_theme',
+      'live_status',
     ],
   },
   {

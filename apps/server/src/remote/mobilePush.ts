@@ -20,6 +20,7 @@ const CATEGORY: Record<NoticeKind, PushCategory> = {
   done: 'done',
   scheduled: 'scheduled',
   artifacts: 'artifacts',
+  incident: 'failed',
   check: 'failed',
   review: 'input',
   usage: 'input',
@@ -300,6 +301,21 @@ export class MobilePush {
       present: this.watched(session.id),
       ...(event.blocker ? { blocker: true } : {}),
       ...withOrigin(this.originOf(session.id)),
+    })
+  }
+  /**
+   * A watched live address stopped answering and Ramu's thread about it started. One notice per incident, cleared with
+   * its Needs you item (`incident:<projectId>`) or by opening the thread. Generic text; the tap opens the thread.
+   */
+  async deliverIncident(thread: { id: string; projectId: string; taskId: string; sessionId: string }) {
+    await this.route({
+      id: `incident:${thread.id}`,
+      kind: 'incident',
+      key: `incident:${thread.projectId}`,
+      taskId: thread.taskId,
+      body: 'Your live app stopped answering. Ramu opened a thread about it.',
+      data: { taskId: thread.taskId, sessionId: thread.sessionId, kind: 'failed' },
+      present: this.present(),
     })
   }
   /**
