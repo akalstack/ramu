@@ -1038,6 +1038,8 @@ export interface RamuMethods extends ArtifactMethods {
   'servers.stopLeftover'(pid: number, container?: string): void
   /** Host memory and the low-memory state, without reading the process table. */
   'resources.host'(): import('./resources').HostResources
+  /** Dismisses the suggestion in Room for agents to use Automatic; it is not offered again on this host. */
+  'resources.dismissAutomaticTip'(): boolean
   /** What Ramu holds on this host's disk, from the last background measurement; a stale one starts a new one. */
   'storage.snapshot'(): Promise<import('./storage').StorageSnapshot>
   /** Measures Ramu's disk use again now and returns the new figures. */

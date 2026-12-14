@@ -21,20 +21,24 @@ vi.mock('../src/chat/MarkdownText', () => ({
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
   formatLocale: () => 'en',
+  formatCount: (value: number) => String(value),
   t: (text: string, values: Record<string, string | number> = {}) =>
     text.replace(/\{(\w+)\}/g, (_all, key) => String(values[key])),
 }))
 vi.mock('../src/workspace/workspace', () => ({
-  useWorkspace: () => ({ tasks: ui.tasks, openTask: vi.fn() }),
+  useWorkspace: () => ({ tasks: ui.tasks, openTask: vi.fn(), ui: {}, bindings: {}, refreshBindings: vi.fn() }),
 }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local', invoke: vi.fn() }) }))
 vi.mock('../src/composer/useHostWriteAccess', () => ({
   useHostWriteAccess: () => ({ canWrite: () => true, viewOnly: false }),
 }))
 vi.mock('../src/git/reviews', () => ({
-  useReviews: () => ({ reviews: [{ id: 'review-1', taskId: 'sidebar' }] }),
+  useReviews: () => ({
+    reviews: [{ id: 'review-1', taskId: 'sidebar', files: [{ binary: false, addedLines: 12, removedLines: 3 }] }],
+  }),
   openReview: vi.fn(),
 }))
+vi.mock('../src/git/useGitChangeCount', () => ({ useGitChanges: () => ({ count: 0, added: 0, removed: 0 }) }))
 vi.mock('../src/views/agent/components/MessageTime', () => ({ MessageTime: () => null }))
 vi.mock('../src/chat/ChatImage', () => ({
   ChatMarkdownImage: ({ src, alt }: { src: string; alt: string }) => createElement('img', { src, alt }),

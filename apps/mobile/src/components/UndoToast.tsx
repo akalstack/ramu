@@ -120,7 +120,7 @@ export function UndoToast() {
   const item = toast ?? shown
   if (!item) return null
   // One line is a capsule; a message that wraps takes the banner corner, so its text never runs into a round end.
-  const corner = lines > 1 ? radius.banner : radius.control
+  const corner = lines > 1 ? radius.banner : radius.full
   // A copy key, or text that is already written (an error from the host).
   const word = (key: string) => (t[key as keyof Strings] as string | undefined) ?? key
   return (
@@ -187,7 +187,7 @@ export function UndoToast() {
                   height: CLOSE,
                   width: CLOSE,
                   marginVertical: (40 - CLOSE) / 2,
-                  borderRadius: radius.control,
+                  borderRadius: radius.full,
                   alignItems: 'center',
                   justifyContent: 'center',
                   backgroundColor: pressed ? c.pressed : 'transparent',

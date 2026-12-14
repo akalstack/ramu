@@ -1,5 +1,6 @@
 import { shownDone } from '@ramu/shared/chat/threadDone'
 import { landed, type ChatThreadTask } from '@ramu/shared/chat/chatThreads'
+import { chatThreadsFoldKey, chatThreadsUnder, type ChatThreadsUnder } from '@ramu/shared/chat/threadFold'
 import type { Identity, IdentitySnapshot } from '@ramu/shared/identities'
 import {
   chatsAttention,
@@ -53,6 +54,9 @@ export function identityOfProject(
   return snapshots.get(computerId)?.projects.find((entry) => entry.projectId === raw)?.identityId
 }
 
+/** What a chat's row says of the threads under it: how many, whether they show and how they stand. */
+export type ChatRowThreads = Pick<ChatThreadsUnder<unknown>, 'count' | 'open' | 'attention' | 'counts'>
+
 /** One row of the Chats section that leads the Threads tab. */
 export type ChatsRow<T> =
   /** The "Chats" heading: folds, starts a chat on `host` and turns chats off there. Folded, it carries `attention`. */
@@ -70,31 +74,53 @@ export type ChatsRow<T> =
       namesHost: boolean
     }
   /**
-   * A chat at depth 0, or a thread reporting to the chat above it at depth 1; `first` leads its list, the chats in
-   * the app or one chat app's group.
+   * A chat at depth 0, or a thread reporting to the chat above it at depth 1 and further in under the thread that
+   * started it; `first` leads its list, the chats in the app or one chat app's group. A chat with threads under it
+   * carries `threads`.
    */
-  | { kind: 'conversation'; chat: T; first: boolean; depth: number }
+  | {
+      kind: 'conversation'
+      chat: T
+      first: boolean
+      depth: number
+      threads?: ChatRowThreads
+    }
+  /** The quiet "N done" row under a chat, which shows or hides the chat's done threads. */
+  | { kind: 'chat-done'; chat: T; count: number; open: boolean }
   /** Chats are on and there is none yet: one quiet row that starts the first. */
   | { kind: 'chats-start'; host: string }
 
-/** A chat app's group as the list keeps watch on it, to open it when a chat inside starts needing the person. */
+/**
+ * A chat app's group, or a chat with threads under it, as the list keeps watch on it, to open it when a chat or thread
+ * inside starts needing the person.
+ */
 export interface WatchedChatApp {
   key: string
   folded: boolean
   needing: string[]
 }
 
+/** Where this phone remembers that a chat's threads are folded under it. */
+export const chatThreadsFoldedKey = (host: string, chatId: string) => `pref-device:${chatThreadsFoldKey(host, chatId)}`
+
 /**
  * The Chats section that leads the Threads tab, as the desktop's sidebar draws it, and the threads left for the
  * sections below: the chats in the app as one list by recency with no heading, then each linked chat app's
  * conversations under a heading that folds (`appFolded`, by the group's key). Every conversation stays here whatever it
  * is doing, pinned or done, and each thread reporting to a chat on its host sits under that chat, so neither is listed
- * twice. The "Chats" heading shows while a shown host keeps chats in the app; with chats off, linked chat apps'
+ * twice: all of them, as `chatThreadsUnder` lists them, until the chat's chevron folds them away (`threadsFolded`), with
+ * done ones behind the chat's own "N done" row (`doneOpen`). The "Chats" heading shows while a shown host keeps chats in the app; with chats off, linked chat apps'
  * conversations still lead the list without it. `quiet` (a status or project filter) leaves out Start a chat and an
- * empty section altogether, and shows a folded group's matches. `needOf` is `workGroup`, passed in because its imports
+ * empty section altogether, and shows a folded group's or chat's matches. `needOf` is `workGroup`, passed in because its imports
  * do not load outside the app.
  */
-export function chatsRows<T extends Pick<Task, 'id' | 'projectId' | 'channel' | 'reportsTo' | 'lastActiveAt'>>(
+export function chatsRows<
+  T extends ChatThreadTask &
+    Pick<Task, 'projectId' | 'channel' | 'reportsTo' | 'startedFrom' | 'createdAt' | 'step' | 'waitingOn'> & {
+      /** The thread's id on its host; `id` also names the host. */
+      taskId: string
+    },
+>(
   threads: readonly T[],
   options: {
     hostOf: (thread: T) => string
@@ -105,11 +131,16 @@ export function chatsRows<T extends Pick<Task, 'id' | 'projectId' | 'channel' | 
     folded: boolean
     /** Whether the person folded a chat app's group on this phone. */
     appFolded: (key: string) => boolean
+    /** Whether the person folded a chat's threads on this phone. */
+    threadsFolded: (host: string, chatId: string) => boolean
+    /** Whether a chat's done threads show, for this visit to the list. */
+    doneOpen: (host: string, chatId: string) => boolean
     quiet: boolean
     needOf: (thread: T) => WorkGroupKey
   },
-): { rows: ChatsRow<T>[]; rest: T[]; apps: WatchedChatApp[] } {
-  const section = chatsSection(threads, options.hostOf)
+): { rows: ChatsRow<T>[]; rest: T[]; apps: WatchedChatApp[]; chats: WatchedChatApp[] } {
+  const idOf = (thread: T) => thread.taskId
+  const section = chatsSection(threads, options.hostOf, idOf)
   const layout = chatsLayout(section.groups, options.hosts, options.inAppOn, options.preferred)
   // A chat hidden with chats turned off takes no thread with it: the threads reporting to it list below again.
   const orphaned = new Set(
@@ -126,7 +157,8 @@ export function chatsRows<T extends Pick<Task, 'id' | 'projectId' | 'channel' | 
     needing: needingIn(part.rows, options.needOf),
   }))
   const rows: ChatsRow<T>[] = []
-  if (!layout.shown || (options.quiet && !layout.groups.length)) return { rows, rest, apps }
+  const chats: WatchedChatApp[] = []
+  if (!layout.shown || (options.quiet && !layout.groups.length)) return { rows, rest, apps, chats }
   const folded = layout.heading && options.folded
   if (layout.chatHost)
     rows.push({
@@ -140,11 +172,38 @@ export function chatsRows<T extends Pick<Task, 'id' | 'projectId' | 'channel' | 
           )
         : null,
     })
-  if (folded) return { rows, rest, apps }
-  const list = (items: readonly { task: T; depth: number }[]) =>
-    items.forEach(({ task, depth }, index) =>
-      rows.push({ kind: 'conversation', chat: task, first: index === 0, depth }),
-    )
+  if (folded) return { rows, rest, apps, chats }
+  const list = (items: readonly { task: T; depth: number }[]) => {
+    const own: { chat: T; threads: T[] }[] = []
+    for (const { task, depth } of items)
+      if (depth === 0) own.push({ chat: task, threads: [] })
+      else own.at(-1)?.threads.push(task)
+    own.forEach(({ chat, threads }, index) => {
+      const host = options.hostOf(chat)
+      const folded = options.threadsFolded(host, chat.taskId)
+      const under = chatThreadsUnder(threads, {
+        folded,
+        filtering: options.quiet,
+        selected: null,
+        doneOpen: options.doneOpen(host, chat.taskId),
+        idOf,
+      })
+      if (threads.length) chats.push({ key: chatThreadsFoldedKey(host, chat.taskId), folded, needing: under.needing })
+      rows.push({
+        kind: 'conversation',
+        chat,
+        first: index === 0,
+        depth: 0,
+        ...(threads.length
+          ? { threads: { count: under.count, open: under.open, attention: under.attention, counts: under.counts } }
+          : {}),
+      })
+      for (const row of under.live) rows.push({ kind: 'conversation', chat: row.task, first: false, depth: row.depth })
+      if (under.open && under.doneCount && !options.quiet)
+        rows.push({ kind: 'chat-done', chat, count: under.doneCount, open: under.doneOpen })
+      for (const row of under.done) rows.push({ kind: 'conversation', chat: row.task, first: false, depth: row.depth })
+    })
+  }
   list(parts.own)
   // Where the chats in the app list, above the chat apps' groups.
   if (layout.startRow && layout.chatHost && !options.quiet) rows.push({ kind: 'chats-start', host: layout.chatHost })
@@ -165,5 +224,5 @@ export function chatsRows<T extends Pick<Task, 'id' | 'projectId' | 'channel' | 
     })
     if (!closed) list(part.rows)
   }
-  return { rows, rest, apps }
+  return { rows, rest, apps, chats }
 }

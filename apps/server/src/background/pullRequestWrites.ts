@@ -8,6 +8,7 @@ import type {
   PullRequestWriteCard,
   PullRequestWriteItem,
   ReviewCommentDraft,
+  ReviewVerdict,
 } from '@ramu/shared/types'
 import {
   PULL_REQUEST_REACTIONS,
@@ -256,7 +257,7 @@ export class PullRequestWrites {
   ) {}
 
   /** Set by the server: a review went out from a thread, which then follows the author's answers. */
-  reviewed: (sessionId: string, cwd: string, repoId: string, url: string) => void = () => {}
+  reviewed: (sessionId: string, cwd: string, repoId: string, url: string, verdict?: ReviewVerdict) => void = () => {}
 
   list(): PullRequestWriteCard[] {
     return this.workspace.getAppState<PullRequestWriteCard[]>(KEY, [])
@@ -647,7 +648,7 @@ export class PullRequestWrites {
             (postedId !== undefined || !['comment', 'reply', 'line-comment'].includes(write.kind)),
         })
         if (write.kind === 'review' && card.role === 'reviewer')
-          this.reviewed(card.sessionId, cwd, card.repoId, card.url)
+          this.reviewed(card.sessionId, cwd, card.repoId, card.url, write.verdict)
       } catch (error) {
         latest = this.update(cardId, item.id, { state: 'failed', error: errorText(error) })
       }

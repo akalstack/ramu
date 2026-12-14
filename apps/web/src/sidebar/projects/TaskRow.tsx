@@ -1,5 +1,5 @@
 import { cn } from 'cn'
-import { PULL_REQUEST_STAGE_TONE, pullRequestStageDetail, type PullRequestTone } from '@ramu/shared/pullRequests'
+import { pullRequestStageDetail, pullRequestStageTone, type PullRequestTone } from '@ramu/shared/pullRequests'
 import {
   derivedBranch,
   rowEmphasis,
@@ -266,7 +266,12 @@ export function TaskRow({
                 '1': pullRequestStageDetail(task.pullRequest, t),
               })}
             >
-              <PullRequestIcon pr={task.pullRequest} stage={task.pullRequest.stage} size={12} />
+              <PullRequestIcon
+                pr={task.pullRequest}
+                stage={task.pullRequest.stage}
+                reviewStage={task.pullRequest.reviewStage}
+                size={12}
+              />
             </span>
           )
         : // A worktree whose branch is not known yet; a branch the row leaves out is still there.
@@ -493,7 +498,7 @@ export function TaskRow({
       : pick === 'pull-request' && task.pullRequest
         ? {
             word: pullRequestStageDetail(task.pullRequest, t),
-            tone: PULL_REQUEST_WORD_TONE[PULL_REQUEST_STAGE_TONE[task.pullRequest.stage]],
+            tone: PULL_REQUEST_WORD_TONE[pullRequestStageTone(task.pullRequest)],
           }
         : null
   // A thread outside any project leaves the chip out; a chat app's conversation is named by its app instead.
@@ -574,7 +579,12 @@ export function TaskRow({
                     '1': pullRequestStageDetail(fact.pullRequest, t),
                   })}
                 >
-                  <PullRequestIcon pr={fact.pullRequest} stage={fact.pullRequest.stage} size={12} />
+                  <PullRequestIcon
+                    pr={fact.pullRequest}
+                    stage={fact.pullRequest.stage}
+                    reviewStage={fact.pullRequest.reviewStage}
+                    size={12}
+                  />
                   <span className="flex-none tabular-nums" aria-hidden="true">
                     #{fact.pullRequest.number}
                   </span>

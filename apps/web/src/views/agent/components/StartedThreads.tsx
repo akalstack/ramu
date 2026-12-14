@@ -71,7 +71,10 @@ import { Menu } from '../../../Menu'
 import { parentThreadId } from '@ramu/shared/workThreads'
 import { stopReporting } from '../../../workspace/stopReporting'
 import { CardActions, CardBody, CardFold, CardHeader, CardLine, TranscriptCard } from '../../../chat/TranscriptCard'
-import { openReview, useReviews } from '../../../git/reviews'
+import { LineStats } from '../../../git/LineStats'
+import { formatKeys, REVIEW_KEYS, useShortcutOverrides } from '../../../shortcutOverrides'
+import { useThreadChanges } from '../reviewChanges'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { invoke as openOnThisComputer } from '../../../ipc'
 
 /** The header chip on a thread an agent started: it opens the starting thread. */
@@ -319,6 +322,7 @@ export function ThreadsStartedCard({ threads, request }: { threads: StartedThrea
                 tooltip={[waitHold?.line ?? '', routing, thread.error ?? ''].filter(Boolean).join('\n')}
                 {...(task ? { onClick: () => ws.openTask(task.id) } : {})}
               />
+              {task && <ReviewChangesButton taskId={task.id} />}
               {reporting && (
                 <Menu
                   label={t('Actions for {0}', { '0': name })}
@@ -347,6 +351,34 @@ export function ThreadsStartedCard({ threads, request }: { threads: StartedThrea
       </ul>
       <StartedThreadsActions threads={threads} row />
     </TranscriptCard>
+  )
+}
+
+/**
+ * A thread's Review changes with its line counts: its review opens beside this chat, without going to that thread.
+ * Absent while there is nothing to review.
+ */
+function ReviewChangesButton({ taskId }: { taskId: string | null }) {
+  const ws = useWorkspace()
+  const changes = useThreadChanges(taskId)
+  const [overrides] = useShortcutOverrides()
+  if (!changes) return null
+  // ⌘D reviews started threads from a chat; in a thread it reviews that thread, so no hint there.
+  const shown = ws.tasks.find((task) => task.id === ws.ui.activeTaskId)
+  const keys = 'chat.review' in overrides ? overrides['chat.review'] : REVIEW_KEYS
+  const label = t('Review changes')
+  return (
+    <Button
+      variant="ghost"
+      size="xs"
+      className="flex-none font-normal text-muted-foreground"
+      title={keys && shown && isConversation(shown) ? `${label} (${formatKeys(keys)})` : label}
+      onClick={changes.open}
+      data-review-changes=""
+    >
+      {label}
+      <LineStats files={changes.files} />
+    </Button>
   )
 }
 
@@ -570,8 +602,8 @@ const LONG_WORDS = 240
 /**
  * A thread's report as a thread card, the same card its start drew: the thread's status glyph, title and state word,
  * its branch and the time; then where its work stands and why it stopped, one line each; its own words, clamped. The
- * next step leads the action row (Review request or Answer), then Open diff and Open thread, with Show more at
- * the end opening the words. A report the chat already answered, or one of a batch, folds to its header until opened.
+ * next step leads the action row (Review request or Answer), then Review changes and Open thread, with Show
+ * more at the end opening the words. A report the chat already answered, or one of a batch, folds to its header until opened.
  */
 function ThreadReportRow({
   report,
@@ -585,7 +617,6 @@ function ThreadReportRow({
   grouped?: boolean
 }) {
   const ws = useWorkspace()
-  const { reviews } = useReviews()
   const [open, setOpen] = useState(false)
   const show = reportShow(report, { answered, grouped })
   const local = !report.host && !!report.taskId
@@ -599,7 +630,6 @@ function ThreadReportRow({
   const short = shortReport(report, t)
   const pullRequest = short.link?.kind === 'url' ? short.link : null
   const pictures = show === 'line' && !open ? [] : reportPictures(report)
-  const review = local ? reviews.findLast((entry) => entry.taskId === report.taskId) : undefined
   const folded = show === 'line' && !open
   const message = words.message ?? ''
   const longMessage = message.length > LONG_WORDS || message.split('\n').length > 3
@@ -690,7 +720,7 @@ function ThreadReportRow({
           )}
         </CardBody>
       )}
-      {((ask && task) || task || review || expandable) && (
+      {(task || expandable) && (
         <CardActions more={expandable ? { open, onToggle: () => setOpen(!open) } : undefined}>
           {ask && task && (
             <Button
@@ -703,16 +733,7 @@ function ThreadReportRow({
               {t(REPORT_ASK_LABELS[ask])}
             </Button>
           )}
-          {review && (
-            <Button
-              variant="ghost"
-              size="xs"
-              className="font-normal text-muted-foreground"
-              onClick={() => openReview(ws, { id: review.id, taskId: review.taskId })}
-            >
-              {t('Open diff')}
-            </Button>
-          )}
+          {task && <ReviewChangesButton taskId={report.taskId} />}
           {task && !ask && (
             <Button
               variant="ghost"

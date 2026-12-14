@@ -83,12 +83,12 @@ describe('RoomLimiter', () => {
     expect(limiter.agents().limit).toBe(4)
     state.memory = { totalBytes: 16 * GB, availableBytes: 10 * GB, swapOutBytes: 1 * GB }
     await tick()
-    expect(limiter.agents()).toEqual({ limit: 2, reason: 'swap' })
+    expect(limiter.agents()).toEqual({ limit: 2, reason: 'swap', moved: 'lowered' })
     expect(limiter.heavy()).toEqual({ limit: 1, reason: 'swap' })
     await tick()
     expect(limiter.agents().limit).toBe(2)
     await tick(60_000)
-    expect(limiter.agents()).toEqual({ limit: 3, reason: 'swap' })
+    expect(limiter.agents()).toEqual({ limit: 3, reason: 'swap', moved: 'lowered' })
     expect(limiter.heavy().limit).toBe(2)
   })
 
@@ -97,7 +97,7 @@ describe('RoomLimiter', () => {
     await tick()
     state.pauseMs = 1400
     await tick()
-    expect(limiter.agents()).toEqual({ limit: 3, reason: 'responsiveness' })
+    expect(limiter.agents()).toEqual({ limit: 3, reason: 'responsiveness', moved: 'lowered' })
   })
 
   it('cuts agents on the system memory pressure level, not on memory merely in use, and not for a busy processor', async () => {
@@ -110,7 +110,51 @@ describe('RoomLimiter', () => {
     expect(limiter.heavy()).toEqual({ limit: 1, reason: 'processor' })
     level = 'warn'
     await tick()
-    expect(limiter.agents()).toEqual({ limit: 2, reason: 'memory' })
+    expect(limiter.agents()).toEqual({ limit: 2, reason: 'memory', moved: 'lowered' })
+  })
+
+  it('rises above the ceiling once small agents were measured and the host stayed calm while full', async () => {
+    const MB = 1024 ** 2
+    const peaks = { 'agent:p': { bytes: 600 * MB, samples: 5 } }
+    let inUse = 4
+    const level = { now: 'normal' as 'normal' | 'warn' | 'critical' }
+    const { state, limiter, tick } = host({
+      load: () => peaks,
+      memoryPressure: async () => level.now,
+      inUse: () => inUse,
+    })
+    state.memory = { totalBytes: 16 * GB, availableBytes: 4 * GB, swapOutBytes: 5 * GB }
+    state.working = [{ taskId: 'a', projectId: 'p' }]
+    // Before the first reading it is the size-based limit, not a raised one.
+    expect(limiter.agents()).toEqual({ limit: 4, reason: 'memory' })
+    for (let i = 0; i < 32; i++) await tick()
+    // A lot of swap already used does not hold it: only the rate counts.
+    expect(limiter.agents()).toEqual({ limit: 5, reason: 'measured', moved: 'raised', agentBytes: 600 * MB })
+    expect(limiter.heavy()).toEqual({ limit: 2, reason: 'cores' })
+    // Not using the slots it has: it stays where it is.
+    inUse = 2
+    for (let i = 0; i < 60; i++) await tick()
+    expect(limiter.agents().limit).toBe(5)
+    // Swapping hard: back off at once.
+    inUse = 5
+    state.memory = { ...state.memory, swapOutBytes: 5 * GB + 2 * GB }
+    await tick()
+    expect(limiter.agents()).toMatchObject({ limit: 2, reason: 'swap', moved: 'lowered' })
+  })
+
+  it('stays at the size-based limit where the system gives no pressure level, as on Linux and Windows', async () => {
+    const { state, limiter, tick } = host({
+      load: () => ({ 'agent:p': { bytes: 600 * 1024 ** 2, samples: 5 } }),
+      inUse: () => 8,
+    })
+    state.working = [{ taskId: 'a', projectId: 'p' }]
+    for (let i = 0; i < 360; i++) await tick()
+    expect(limiter.agents()).toEqual({ limit: 4, reason: 'memory' })
+    const windows = host({ load: () => ({ 'agent:p': { bytes: 600 * 1024 ** 2, samples: 5 } }), inUse: () => 8 })
+    windows.state.memory = { totalBytes: 16 * GB, availableBytes: 8 * GB }
+    windows.state.working = [{ taskId: 'a', projectId: 'p' }]
+    for (let i = 0; i < 360; i++) await windows.tick()
+    expect(windows.limiter.agents()).toEqual({ limit: 4, reason: 'memory' })
   })
 
   it("keeps the person's limit as a ceiling and still goes under it", async () => {
@@ -121,7 +165,7 @@ describe('RoomLimiter', () => {
     expect(limiter.automaticAgents().limit).toBe(4)
     state.low = true
     await tick()
-    expect(limiter.agents()).toEqual({ limit: 2, reason: 'memory' })
+    expect(limiter.agents()).toEqual({ limit: 2, reason: 'memory', moved: 'lowered' })
   })
 
   it("learns a project's agent and heavy command from the most each held", async () => {

@@ -102,6 +102,7 @@ function Pill({ children, strong, onClick }: { children: ReactNode; strong?: boo
     <Button
       type="button"
       size="xs"
+      round
       variant={strong ? 'default' : 'secondary'}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
@@ -128,6 +129,7 @@ function IconAction({
     <Button
       type="button"
       size="icon-xs"
+      round
       variant={strong ? 'default' : 'ghost'}
       aria-label={label}
       title={hint ? `${label} (${hint})` : label}

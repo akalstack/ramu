@@ -147,6 +147,7 @@ import { pickFolder } from '../runtime/folderPick'
 import { TEXT_SCALE, control, font, radius, space, useTheme } from '../theme'
 import { phoneProse } from '../runtime/prose'
 import { useSay } from '../i18n'
+import { ReviewChanges } from './ReviewChanges'
 import { helperModelLabel } from '@ramu/shared/chat/helperPresentation'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
 import { reportsHeadline } from '@ramu/shared/chat/threadReports'
@@ -1348,61 +1349,67 @@ function StartedThreadsCard({
         const name = live?.title || thread.title
         const offer = canAct && live && reporting ? () => offerStopReporting(live.taskId, name) : undefined
         return (
-          <View key={thread.taskId || index} style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Pressable
-              onPress={go}
-              onLongPress={offer}
-              delayLongPress={350}
-              disabled={!go && !offer}
-              accessibilityRole={go ? 'button' : undefined}
-              accessibilityActions={offer ? [{ name: 'stopReporting', label: say("Don't report back") }] : undefined}
-              onAccessibilityAction={(event) => event.nativeEvent.actionName === 'stopReporting' && offer?.()}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: space.s,
-                minHeight: 44,
-                paddingHorizontal: space.m,
-              }}
-            >
-              <View style={{ width: 16, alignItems: 'center' }}>
-                <StatusGlyph
-                  status={thread.error ? 'failed' : (status?.glyph ?? (thread.pending ? 'idle' : 'running'))}
-                  label={null}
+          <View key={thread.taskId || index}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Pressable
+                onPress={go}
+                onLongPress={offer}
+                delayLongPress={350}
+                disabled={!go && !offer}
+                accessibilityRole={go ? 'button' : undefined}
+                accessibilityActions={offer ? [{ name: 'stopReporting', label: say("Don't report back") }] : undefined}
+                onAccessibilityAction={(event) => event.nativeEvent.actionName === 'stopReporting' && offer?.()}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: space.s,
+                  minHeight: 44,
+                  paddingHorizontal: space.m,
+                }}
+              >
+                <View style={{ width: 16, alignItems: 'center' }}>
+                  <StatusGlyph
+                    status={thread.error ? 'failed' : (status?.glyph ?? (thread.pending ? 'idle' : 'running'))}
+                    label={null}
+                  />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <T size={font.control} numberOfLines={1}>
+                    {name}
+                  </T>
+                  <T size={font.caption} tone={thread.error ? 'bad' : 'text2'} numberOfLines={2}>
+                    {thread.error ??
+                      [
+                        waitHold ? waitHold.line : status ? say(status.label) : '',
+                        thread.projectName,
+                        thread.host ? say('on {0}', { '0': thread.host }) : '',
+                        helperModelLabel({ name, model: thread.model, effort: thread.effort }, say),
+                        thread.pending ? say('Waiting for {0}', { '0': thread.host ?? '' }) : '',
+                        live && !reporting ? say("Doesn't report back") : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                  </T>
+                </View>
+                {go && !following ? <ChevronRight size={16} color={c.text3} /> : null}
+              </Pressable>
+              {following ? (
+                <Button
+                  kind="ghost"
+                  size="sm"
+                  title={say('Unfollow')}
+                  accessibilityLabel={say('Stop following {0}', { 0: name })}
+                  accessibilityHint={say('Its reports no longer come to this thread')}
+                  onPress={() => unfollow(live.taskId)}
+                  style={{ marginRight: space.s }}
                 />
-              </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <T size={font.control} numberOfLines={1}>
-                  {name}
-                </T>
-                <T size={font.caption} tone={thread.error ? 'bad' : 'text2'} numberOfLines={2}>
-                  {thread.error ??
-                    [
-                      waitHold ? waitHold.line : status ? say(status.label) : '',
-                      thread.projectName,
-                      thread.host ? say('on {0}', { '0': thread.host }) : '',
-                      helperModelLabel({ name, model: thread.model, effort: thread.effort }, say),
-                      thread.pending ? say('Waiting for {0}', { '0': thread.host ?? '' }) : '',
-                      live && !reporting ? say("Doesn't report back") : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                </T>
-              </View>
-              {go && !following ? <ChevronRight size={16} color={c.text3} /> : null}
-            </Pressable>
-            {following ? (
-              <Button
-                kind="ghost"
-                size="sm"
-                title={say('Unfollow')}
-                accessibilityLabel={say('Stop following {0}', { 0: name })}
-                accessibilityHint={say('Its reports no longer come to this thread')}
-                onPress={() => unfollow(live.taskId)}
-                style={{ marginRight: space.s }}
-              />
+              ) : null}
+            </View>
+            {live ? (
+              // Under the row's text, so a narrow screen keeps the title whole.
+              <ReviewChanges thread={live} style={{ paddingLeft: space.m + 16 + space.s }} />
             ) : null}
           </View>
         )
@@ -1613,7 +1620,8 @@ const LONG_REPORT_WORDS = 240
 /**
  * A thread's report as the desktop's thread card: the thread's status glyph, title, state word and time, its branch
  * under them; where its work stands, how its checks went and why it stopped, one line each; its words, clamped. The
- * next step leads the action row (Review request, Answer or Deliver), Open thread follows, Show more ends it.
+ * next step leads the action row (Review request or Answer), Review changes and Open thread follow, Show more
+ * ends it.
  */
 function ThreadReportCard({
   report,
@@ -1745,6 +1753,7 @@ function ThreadReportCard({
       ) : null}
       <CardActions more={expandable ? { open, onToggle: () => setOpen((value) => !value) } : undefined}>
         {ask && go ? <CardAction label={say(REPORT_ASK_LABELS[ask])} onPress={go} tone="need" /> : null}
+        {thread ? <ReviewChanges thread={thread} /> : null}
         {go && !ask ? <CardAction label={say('Open thread')} onPress={go} /> : null}
       </CardActions>
     </TranscriptCard>

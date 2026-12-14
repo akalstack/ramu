@@ -139,7 +139,7 @@ function workLook(run: AgentEvent[]): Pick<EarlierWork, 'tools' | 'mark' | 'thou
   const tools = calls.map((call): SummaryTool => {
     const result = results.get(call.toolUseId)
     const own = ramuTool(call)
-    const row = own ? describeRamuTool(own, result?.summary) : null
+    const row = own ? describeRamuTool(own, result) : null
     const file = own ? null : fileToolLine(call, result)
     return {
       name: call.name,

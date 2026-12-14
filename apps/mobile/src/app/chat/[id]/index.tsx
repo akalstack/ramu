@@ -1,6 +1,7 @@
 import { StartingBrief, useHostStart } from '../../../components/StartingThread'
 import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
 import { ProjectIcon } from '../../../components/ProjectIcon'
+import { noteThreadHost } from '@ramu/shared/resources'
 import { messageIds } from '@ramu/shared/chat/messageIds'
 import { summaryAliases, turnTopRow } from '../../../runtime/turnTop'
 import { heldBehind, outboxAsQueued, outboxDelivered, sentId, visibleText } from '../../../runtime/transcript'
@@ -610,6 +611,9 @@ function ChatView({
   )
   const hasNotice = Boolean(chat?.sessionId && (shown.notices ?? []).some((n) => n.sessionId === chat.sessionId))
   useThreadViewing(store.invoke, chat?.computerId, chat?.sessionId, focused)
+  useEffect(() => {
+    if (focused && chat?.computerId) noteThreadHost(chat.computerId)
+  }, [focused, chat?.computerId])
   // A thread waiting for room (or for the thread it starts after) shows its brief, and messages wait with it.
   const parked = useParkedThread(chat)
   const hostStart = useHostStart(chat)
@@ -2582,8 +2586,8 @@ function ChatView({
                       />
                     )}
                   </ComposerDock>
-                  {/* One centered row floating just above the message box: Scroll to latest and Next, one height, so
-                      neither stacks over the other and the transcript never moves for them. */}
+                  {/* One centered row floating just above the message box: Next, then Scroll to latest on its right, one
+                      height, so neither stacks over the other and the transcript never moves for them. */}
                   <View
                     pointerEvents="box-none"
                     style={{
@@ -2597,6 +2601,9 @@ function ChatView({
                       gap: space.s,
                     }}
                   >
+                    {chat.taskId && !chat.pending ? (
+                      <NextWaitingPill host={chat.computerId} taskId={chat.taskId} goRef={nextWaitingGo} />
+                    ) : null}
                     <Presence visible={away} fade={false}>
                       <NativePressable
                         accessibilityRole="button"
@@ -2633,9 +2640,6 @@ function ChatView({
                         )}
                       </NativePressable>
                     </Presence>
-                    {chat.taskId && !chat.pending ? (
-                      <NextWaitingPill host={chat.computerId} taskId={chat.taskId} goRef={nextWaitingGo} />
-                    ) : null}
                   </View>
                 </KeyboardLift>
               </CancelPendingSettings.Provider>

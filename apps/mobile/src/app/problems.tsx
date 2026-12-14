@@ -13,24 +13,27 @@ import { StatusGlyph } from '../components/StatusGlyph'
 import { Button, InsetGroup, T, TextField } from '../components/ui'
 import { GroupRow } from '../components/ListRow'
 import { CircleAlert } from '../icons'
+import { useHostChoice } from '../components/SettingsChrome'
 
 /**
  * Settings › Problems on the phone: the host's problem log, newest first. A problem opens in place with Copy for an
  * agent and Mark fixed; its full diagnostics are read on the desktop or by an agent with problem_read.
  */
 export default function ProblemsScreen() {
+  const params = useLocalSearchParams<{ host?: string }>()
+  const choice = useHostChoice(params.host)
+  // Keyed by host, so one host's log and open entry are never acted on as another's.
+  return <ProblemLog key={choice.host} {...choice} />
+}
+
+function ProblemLog({ host: chosen, subtitle, sheet }: ReturnType<typeof useHostChoice>) {
   const say = useSay()
   const { c } = useTheme()
   const router = useRouter()
   const edge = useScrolledUnderBar()
-  const params = useLocalSearchParams<{ host?: string }>()
-  const { computers, selected, invoke } = useStoreFields((store) => ({
-    computers: store.computers,
-    selected: store.selected,
-    invoke: store.invoke,
-  }))
-  const owners = computers.filter((pc) => pc.status === 'online' && pc.access !== 'viewer')
-  const host = params.host ?? (owners.find((pc) => pc.id === selected) ?? owners[0])?.id
+  const { computers, invoke } = useStoreFields((store) => ({ computers: store.computers, invoke: store.invoke }))
+  const computer = computers.find((pc) => pc.id === chosen)
+  const host = computer?.status === 'online' && computer.access !== 'viewer' ? chosen : undefined
   const [problems, setProblems] = useState<ProblemSummary[] | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
@@ -69,7 +72,7 @@ export default function ProblemsScreen() {
 
   return (
     <Screen>
-      <Header large scrollEdge collapsed={edge.scrolled} title={say('Problems')} />
+      <Header large scrollEdge collapsed={edge.scrolled} title={say('Problems')} subtitle={subtitle} />
       <PageScrollView
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
@@ -171,6 +174,7 @@ export default function ProblemsScreen() {
           </InsetGroup>
         )}
       </PageScrollView>
+      {sheet}
     </Screen>
   )
 }

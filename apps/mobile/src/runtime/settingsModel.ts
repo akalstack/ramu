@@ -70,7 +70,12 @@ export const SETTINGS_SECTIONS: { id: SettingsSection; group: SettingsGroup; sco
 export const HOST_ONLY_LABELS = HOST_ONLY_SECTIONS
 
 export const sectionById = (id: string) => SETTINGS_SECTIONS.find((section) => section.id === id)
-export const sectionLabel = (id: SettingsSection) => sectionById(id)!.label
+/**
+ * A section's name on the phone. Notices can name a desktop section the phone keeps elsewhere (Customize) or leaves to
+ * the host, so those keep the desktop's name.
+ */
+export const sectionLabel = (id: string): Text =>
+  sectionById(id)?.label ?? SETTINGS_MENU.find((entry) => entry.id === id)?.label ?? 'Settings'
 
 /**
  * Where a link to a Settings section lands on the phone. Links (`request_action`, notices, `ramu://settings/<id>`) name

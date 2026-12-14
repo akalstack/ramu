@@ -4642,6 +4642,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'host slow to answer': 'host lambat merespons',
   'your limit': 'batasmu',
   'most Ramu runs': 'maksimum Ramu',
+  'measured agents': 'agen yang diukur',
+  'Automatic · raised to {0}: agents here measured {1} MB each':
+    'Otomatis · naik ke {0}: agen di sini terukur {1} MB masing-masing',
+  'Automatic · lowered to {0} ({1})': 'Otomatis · turun ke {0} ({1})',
+  'You keep using Start now while this host has room. Automatic would run {0} now and more while the host stays calm.':
+    'Kamu terus memakai Mulai sekarang padahal host ini masih lega. Otomatis akan menjalankan {0} sekarang, dan lebih banyak selama host tetap tenang.',
   'Waiting for CI · {0}': 'Menunggu CI · {0}',
   'Waiting for CI to finish. It holds no agent slot.': 'Menunggu CI selesai. Tidak memakai slot agen.',
   'Waiting for EAS build': 'Menunggu build EAS',
@@ -7336,7 +7342,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Starts once the parts it needs are pushed with passing checks':
     'Dimulai setelah bagian yang dibutuhkannya di-push dengan pemeriksaan lolos',
   'Branch {0}': 'Branch {0}',
-  'Open diff': 'Buka diff',
   Interrupted: 'Terhenti',
   'Stopped mid-work': 'Berhenti di tengah pekerjaan',
   '{0} is following this thread': '{0} mengikuti thread ini',
@@ -9868,6 +9873,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Connector request': 'Permintaan konektor',
   'Show {0} threads it started': 'Tampilkan {0} thread yang dimulainya',
   'Hide {0} threads it started': 'Sembunyikan {0} thread yang dimulainya',
+  "Collapse all chats' threads": 'Ciutkan thread semua obrolan',
+  "Expand all chats' threads": 'Bentangkan thread semua obrolan',
   'Always allow…': 'Selalu izinkan…',
   'Always allow {0}': 'Selalu izinkan {0}',
   'Not answered': 'Tidak dijawab',
@@ -11483,4 +11490,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Hanya jika orangnya meminta atau menyetujui pull request.',
   Merges: 'Merge',
   'Merging a pull request.': 'Me-merge pull request.',
+  Reviewing: 'Meninjau',
+  'Review sent': 'Review terkirim',
+  'Updated since your review': 'Diperbarui sejak tinjauanmu',
 }

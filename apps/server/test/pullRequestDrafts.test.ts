@@ -432,7 +432,7 @@ describe('the reviewer’s side of a round', () => {
     expect(resolveThread).toHaveBeenCalledWith('/repo', URL, 'mine')
     expect(submitReview).not.toHaveBeenCalled()
     expect(drafts.get(URL)).toBeNull()
-    expect(reviewed).toHaveBeenCalledWith('session', '/repo', 'repo', URL)
+    expect(reviewed).toHaveBeenCalledWith('session', '/repo', 'repo', URL, 'comment')
   })
 
   it('keeps the review unposted, with the error beside each answer, when an answer fails', async () => {
@@ -506,7 +506,7 @@ describe('the reviewer’s side of a round', () => {
     expect(batch.comments[0]).toMatchObject({ startLine: 2, suggestion: 'return []' })
     await drafts.sendReview(batch.id, { verdict: batch.verdict, body: batch.body, comments: batch.comments })
     expect(vi.mocked(submitReview).mock.calls[0]![2].comments[0]).toMatchObject({ suggestion: 'return []' })
-    expect(reviewed).toHaveBeenCalledWith('session', '/repo', 'repo', URL)
+    expect(reviewed).toHaveBeenCalledWith('session', '/repo', 'repo', URL, 'request-changes')
   })
 })
 

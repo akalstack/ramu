@@ -1,4 +1,4 @@
-import type { AgentEvent } from '../types'
+import type { AgentContent, AgentEvent } from '../types'
 
 type ToolUse = Extract<AgentEvent, { kind: 'tool-use' }>
 type CallSource = Pick<ToolUse, 'name' | 'summary'> & { input?: string }
@@ -378,15 +378,32 @@ export const ramuToolHasOwnUi = (tool: CallSource): boolean => {
   return !!call && OWN_UI.has(call.name)
 }
 
-const outcome = (result: string | undefined) => record(parse(result))
+/** What a call returned, as its `tool-result` event holds it. */
+export type RamuToolResult = { summary: string; content?: AgentContent[]; isError?: boolean }
+
+const MCP_RESULT_KEYS = new Set(['content', 'structuredContent', 'isError', '_meta'])
+
+/** The fields a result returned, and whether the tool refused or failed. */
+function outcome(result: RamuToolResult | undefined) {
+  // `summary` is cut short for the transcript, so a long result only parses from the whole text in `content`.
+  const whole = result?.content?.flatMap((item) => (item.type === 'text' ? [item.text] : [])).join('')
+  let data = record(parse(whole) ?? parse(result?.summary))
+  let failed = !!result?.isError
+  // Codex's summary is the whole MCP result, with the tool's own text inside it.
+  if (Array.isArray(data.content) && Object.keys(data).every((key) => MCP_RESULT_KEYS.has(key))) {
+    failed ||= data.isError === true
+    data = record(parse(text(data.content.map(record).find((item) => item.type === 'text')?.text)))
+  }
+  return { data, failed }
+}
 
 /** Shown on a review chat's tool row when it changed a memory or skill that is normally protected. */
 const PROTECTED_AT_YOUR_REQUEST = 'Protected item changed at your request'
 
 /** What a Ramu tool call reads as in the transcript: a verb, its subject and the few facts worth showing, never the raw JSON. */
-export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolRow {
+export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): RamuToolRow {
   const { args } = call
-  const data = outcome(result)
+  const { data, failed } = outcome(result)
   const query = text(args.query)
   const reply = (
     done: string,
@@ -658,8 +675,8 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
         { label: 'Status', value: text(data.status) ?? '' },
       ])
     case 'update_goal':
-      // A refused update returns its reason, not the goal: the status it asked for did not happen.
-      return result !== undefined && !text(data.status)
+      // Only a refusal or an error means the status it asked for did not happen; an unreadable result does not.
+      return failed
         ? reply('Goal not updated', 'Updating the goal', 'sparkles')
         : reply('Updated the goal', 'Updating the goal', 'sparkles', text(data.status) ?? text(args.status), [
             { label: 'Why', value: text(args.reason) ?? '' },

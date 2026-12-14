@@ -372,5 +372,5 @@ it('follows the author’s answers after a review of someone else’s pull reque
   })
   await writes.post(cardId)
   expect(forge.submitReview).toHaveBeenCalled()
-  expect(reviewed).toHaveBeenCalledWith('session', '/repo', 'repo', URL)
+  expect(reviewed).toHaveBeenCalledWith('session', '/repo', 'repo', URL, 'comment')
 })

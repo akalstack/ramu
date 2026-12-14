@@ -16,6 +16,7 @@ import { SECTIONS, type Section } from '@ramu/shared/sections'
 import { invoke } from './ipc'
 import { withGitBusy } from './git/gitBusy'
 import { commitAndPush } from './git/commitShortcut'
+import { reviewStartedThread, showsStartedReview } from './views/agent/reviewChanges'
 import type { PaletteMode } from './palette/sources'
 import { isPreviewable, tabOrder, type WorkspaceApi } from './workspace/workspace'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
@@ -23,12 +24,14 @@ import { sidebarThreads } from './sidebar/projects/threadLists'
 import { listedThreadIds } from './sidebar/projects/ThreadList'
 import { threadAtPlace } from './navigation/threadPlace'
 import { DIFF_STEP_KEYS, canStepDiff, stepDiff } from './git/diffSteps'
-import { SYMBOL_CODES } from './shortcutOverrides'
+import { formatKeys, REVIEW_KEYS, SYMBOL_CODES } from './shortcutOverrides'
 import { setShowAccountNames, showAccountNames } from './settings/accountNames'
 import { openReportProblem } from './problems/reportProblem'
 import { FIRST_RUN_EVENT } from './onboarding/Onboarding'
 
 const isMac = navigator.userAgent.includes('Mac')
+
+export { formatKeys }
 
 /** New chat's shortcut, beside New thread's ⌘N. */
 export const NEW_CHAT_KEYS = 'mod+shift+n'
@@ -275,10 +278,15 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       id: 'chat.review',
       title: t('Review changes'),
       category: t('Thread'),
-      keys: 'mod+d',
-      run: () => window.dispatchEvent(new Event('ramu:review-changes')),
+      keys: REVIEW_KEYS,
+      run: () => {
+        const own = () => window.dispatchEvent(new Event('ramu:review-changes'))
+        if (!reviewStartedThread(ws, hostInvoke, active, own)) own()
+      },
       // The editor adds the next match to its selection with these keys.
-      when: () => !document.activeElement?.closest('.monaco-editor, .xterm') && hasVisibleChat(),
+      when: () =>
+        !document.activeElement?.closest('.monaco-editor, .xterm') &&
+        (hasVisibleChat() || showsStartedReview(ws, active)),
     },
     ...(['next', 'previous'] as const).map((direction) => ({
       id: direction === 'next' ? 'diff.nextChange' : 'diff.previousChange',
@@ -770,25 +778,4 @@ export function useKeybindings(commands: Command[], enabled: boolean) {
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [enabled])
-}
-
-export function formatKeys(keys: string): string {
-  const sym: Record<string, string> = isMac
-    ? { mod: '⌘', shift: '⇧', alt: '⌥', ctrl: '⌃', right: '→', left: '←', up: '↑', down: '↓', tab: '⇥', enter: '↩' }
-    : {
-        mod: 'Ctrl+',
-        shift: 'Shift+',
-        alt: 'Alt+',
-        ctrl: 'Ctrl+',
-        right: '→',
-        left: '←',
-        up: '↑',
-        down: '↓',
-        tab: 'Tab',
-        enter: 'Enter',
-      }
-  return keys
-    .split('+')
-    .map((k) => sym[k] ?? k.toUpperCase())
-    .join('')
 }

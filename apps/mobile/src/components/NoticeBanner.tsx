@@ -173,7 +173,7 @@ export function NoticeBanner() {
               style={({ pressed }) => ({
                 width: CLOSE,
                 height: CLOSE,
-                borderRadius: radius.control,
+                borderRadius: radius.full,
                 alignItems: 'center',
                 justifyContent: 'center',
                 backgroundColor: pressed ? c.pressed : 'transparent',

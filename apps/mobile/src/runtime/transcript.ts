@@ -424,7 +424,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       if (ownPlace(e) && !failedCall) return
       const tool = normalizeToolUse(e)
       const call = ramuTool(tool)
-      const ramu = call ? describeRamuTool(call, result?.summary) : undefined
+      const ramu = call ? describeRamuTool(call, result) : undefined
       // As on desktop, file tools say only the file's name (and an edit its +/- lines) until opened.
       const file = ramu ? null : fileToolLine(tool, result)
       const kind = toolKind(tool)

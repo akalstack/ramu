@@ -12,7 +12,7 @@ import {
 } from '../src/work/archivedThreads'
 import { searchableChats } from '../src/chat/chatSearch'
 import { sidebarThreads } from '../src/sidebar/projects/threadLists'
-import { chatThreadList } from '../src/navigation/threadFold'
+import { chatThreadList } from '@ramu/shared/chat/threadFold'
 
 const task = (id: string, extra: Partial<Task> = {}): Task => ({
   id,
@@ -38,7 +38,13 @@ it('keeps archived threads out of the sidebar, chat threads and title search unl
   ]
   const sidebar = sidebarThreads(tasks)
   expect([...sidebar.active, ...sidebar.done].map((entry) => entry.id)).toEqual(['open', 'done'])
-  const nested = chatThreadList(tasks, { query: '', selected: null, doneOpen: true, moreLive: true, moreDone: true })
+  const nested = chatThreadList(tasks, {
+    filtering: false,
+    selected: null,
+    doneOpen: true,
+    moreLive: true,
+    moreDone: true,
+  })
   expect([...nested.live, ...nested.done].map((entry) => entry.id)).not.toContain('gone')
   expect(searchableChats(tasks).map((entry) => entry.id)).toEqual(['open', 'done'])
   expect(searchableChats(tasks, true).map((entry) => entry.id)).toEqual(['open', 'done', 'gone', 'gone-done'])

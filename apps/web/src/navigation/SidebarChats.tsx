@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ChannelKind } from '@ramu/shared/types/channels'
 import type { Task } from '@ramu/shared/types'
@@ -14,13 +14,14 @@ import {
   type ChatAppPart,
   type ConversationGroup,
 } from '@ramu/shared/chat/conversations'
+import { chatThreadsFoldKey } from '@ramu/shared/chat/threadFold'
 import { workGroup } from '@ramu/shared/workGroups'
 import { BrandIcon } from '@/components/brand-icon'
 import { Button } from '@/components/desktop-button'
 import { Row } from '@/components/list-row'
 import { StatusGlyph } from '@/components/status-glyph'
 import { SidebarDisclosureButton } from '@/components/sidebar-disclosure-button'
-import { ChevronDown, MessagesSquare, Plus } from '@/icons'
+import { ChevronDown, ChevronsDownUp, ChevronsUpDown, MessagesSquare, Plus } from '@/icons'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { formatCount, t, useLanguage } from '../i18n'
@@ -31,10 +32,38 @@ import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
 import { NEW_CHAT } from '../workspace/workspaceModel'
 import { onHostEvent } from '../workspace/workspace'
+import { deviceStorage } from '../deviceStorage'
 import { useSectionFolded } from './SidebarThreadsSection'
 
 /** Whether the Chats section is folded, remembered on this device across windows and restarts. */
 const FOLDED_KEY = 'ramu.chats-folded'
+
+/** Where whether a chat's threads are folded is kept, per chat, on this device across windows and restarts. */
+const chatThreadsKey = (host: string, chatId: string) => `ramu.${chatThreadsFoldKey(host, chatId)}`
+
+/** Whether a chat's threads are folded away under it; they show by default. */
+export const useChatThreadsFolded = (host: string, chatId: string) => useSectionFolded(chatThreadsKey(host, chatId))
+
+/**
+ * Collapse all or Expand all for the chats with threads under them: Collapse all while any of them shows its threads,
+ * Expand all once every one is folded.
+ */
+function useFoldAll(groups: readonly ConversationGroup<Task>[]) {
+  const keys = groups.flatMap((group) =>
+    group.tasks.filter((task) => group.work[task.id]?.length).map((task) => chatThreadsKey(group.host, task.id)),
+  )
+  const joined = keys.join('\n')
+  const anyOpen = useSyncExternalStore(
+    (listener) => deviceStorage.subscribe((changed) => changed.startsWith('ramu.chat-threads-folded:') && listener()),
+    () => joined.split('\n').some((key) => key && deviceStorage.getItem(key) !== '1'),
+    () => true,
+  )
+  if (!keys.length) return null
+  return {
+    collapse: anyOpen,
+    run: () => keys.forEach((key) => (anyOpen ? deviceStorage.setItem(key, '1') : deviceStorage.removeItem(key))),
+  }
+}
 
 const channelsKey = (host: string) => ipcQueryKeyOn(host, 'channels.list')
 
@@ -82,8 +111,8 @@ export function useChatHost(hosts: readonly string[], preferred: string): string
  * The Chats section that leads the sidebar, above Threads: the person's chats inside the app in one list with no
  * heading, then each linked chat app's conversations as a group that folds under the app's name, mark and count; the
  * most recently active first, each chat with the threads it started under it. A conversation stays here whatever it is
- * doing; the folded heading carries its status mark when one needs the person or runs. It takes at most about 40% of
- * the list and scrolls inside.
+ * doing; the folded heading carries its status mark when one needs the person or runs. It grows with what it lists and
+ * the whole sidebar scrolls, so a chat's threads show in full under it.
  */
 export function SidebarChats({
   groups,
@@ -107,6 +136,7 @@ export function SidebarChats({
   const [folded, setFolded] = useSectionFolded(FOLDED_KEY)
   const { select } = useHostSelection()
   const body = useId()
+  const foldAll = useFoldAll(layout.shown ? layout.groups : [])
   if (!layout.shown) return null
   const chatHost = layout.chatHost
   // Opens a new chat's screen; the chat itself is made on the host when its first message is sent.
@@ -131,6 +161,18 @@ export function SidebarChats({
               label={attention === 'needs-you' ? t('A chat needs you') : t('A chat is working')}
             />
           )}
+          {foldAll && !closed && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className={ICON_BUTTON_CLASS}
+              aria-label={foldAll.collapse ? t("Collapse all chats' threads") : t("Expand all chats' threads")}
+              title={foldAll.collapse ? t("Collapse all chats' threads") : t("Expand all chats' threads")}
+              onClick={foldAll.run}
+            >
+              {foldAll.collapse ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon-xs"
@@ -143,7 +185,7 @@ export function SidebarChats({
         </SectionHead>
       )}
       {!closed && (
-        <div id={body} className="flex max-h-[40vh] flex-col gap-0.5 overflow-y-auto">
+        <div id={body} className="flex flex-col gap-0.5">
           {rows(parts.own)}
           {/* Where the chats in the app list, above the chat apps' groups. */}
           {layout.startRow && !quiet && (

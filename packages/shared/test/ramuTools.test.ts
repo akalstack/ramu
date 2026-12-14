@@ -1,11 +1,36 @@
 import { describe, expect, it } from 'vitest'
-import { describeRamuTool, normalizeToolUse, ramuTool, ramuToolHasOwnUi, unwrapMcpCall } from '../src/chat/ramuTools'
+import {
+  describeRamuTool as describeRow,
+  type RamuToolCall,
+  type RamuToolResult,
+  normalizeToolUse,
+  ramuTool,
+  ramuToolHasOwnUi,
+  unwrapMcpCall,
+} from '../src/chat/ramuTools'
 
 const use = (name: string, input?: unknown, summary = '') => ({
   name,
   summary: summary || (input ? JSON.stringify(input) : ''),
   ...(input ? { input: JSON.stringify(input, null, 2) } : {}),
 })
+
+/** A result given as text stands for a successful one whose summary holds all of it. */
+const describeRamuTool = (call: RamuToolCall, result?: string | RamuToolResult) =>
+  describeRow(call, typeof result === 'string' ? { summary: result } : result)
+
+/** A result as the server records it: the summary cut to 400 characters, the whole text in `content`. */
+const recorded = (value: unknown): RamuToolResult => {
+  const whole = JSON.stringify(value)
+  return { summary: `${whole.slice(0, 400)}…`, content: [{ type: 'text', text: whole }], isError: false }
+}
+const longGoal = {
+  id: 'g1',
+  objective: 'Redesign the New routine form on desktop and phone. '.repeat(10),
+  status: 'completed',
+  reason: 'Done and verified.',
+  evidence: { checks: [{ name: 'pnpm test', passed: true }], changedFiles: ['apps/web/src/RoutineForm.tsx'] },
+}
 
 describe('Ramu tool calls', () => {
   it('recognises each provider’s naming', () => {
@@ -128,14 +153,37 @@ describe('Ramu tool calls', () => {
   it('reads a refused goal update as not updated, not as the status it asked for', () => {
     const call = { name: 'update_goal', args: { status: 'completed', reason: 'All done' } }
     expect(describeRamuTool(call)).toMatchObject({ running: 'Updating the goal', subject: 'completed' })
-    expect(describeRamuTool(call, 'Wait for the question to be answered.')).toEqual(
-      expect.objectContaining({ done: 'Goal not updated' }),
-    )
-    expect(describeRamuTool(call, 'Wait for the question to be answered.').subject).toBeUndefined()
+    const refused = { summary: 'Wait for the question to be answered.', isError: true }
+    expect(describeRamuTool(call, refused)).toEqual(expect.objectContaining({ done: 'Goal not updated' }))
+    expect(describeRamuTool(call, refused).subject).toBeUndefined()
     expect(describeRamuTool(call, JSON.stringify({ status: 'completed' }))).toMatchObject({
       done: 'Updated the goal',
       subject: 'completed',
     })
+  })
+
+  it('never reads a successful goal update as refused because its result is long', () => {
+    const call = { name: 'update_goal', args: { status: 'completed', reason: 'All done' } }
+    const updated = { done: 'Updated the goal', subject: 'completed' }
+    const result = recorded(longGoal)
+    expect(describeRamuTool(call, result)).toMatchObject(updated)
+    // Only the cut summary is left: unreadable, but still not a refusal.
+    expect(describeRamuTool(call, { summary: result.summary, isError: false })).toMatchObject(updated)
+    // Codex keeps the whole MCP result in its summary, and says an error inside it.
+    const codex = (extra: object) => ({ summary: JSON.stringify({ content: result.content, ...extra }) })
+    expect(describeRamuTool(call, codex({}))).toMatchObject(updated)
+    expect(describeRamuTool(call, codex({ isError: true })).done).toBe('Goal not updated')
+  })
+
+  it('reads the other rows from the whole of a long result too', () => {
+    expect(describeRamuTool({ name: 'get_goal', args: {} }, recorded(longGoal))).toMatchObject({
+      subject: expect.stringContaining('Redesign the New routine form'),
+      facts: [{ label: 'Status', value: 'completed' }],
+    })
+    const install = { name: 'skill_install', args: { source: 'x/y' } }
+    expect(describeRamuTool(install, recorded({ path: 'p'.repeat(500), cancelled: true })).done).toBe(
+      'Cancelled skill installation',
+    )
   })
 
   it('describes goal and surface tools cleanly', () => {

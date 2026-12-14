@@ -1457,6 +1457,47 @@ for (const os of ['android', 'ios']) {
   })
 }
 
+test('the settings menu names a Needs you item for a section the phone keeps elsewhere and opens it there', () => {
+  let destination
+  const { default: Menu } = load('app/settings/index.tsx', 'ios', {
+    react: { memo: (component) => component, useState: () => ['', () => {}] },
+    'expo-router': {
+      Stack,
+      useRouter: () => ({
+        push: (route) => {
+          destination = route
+        },
+      }),
+    },
+    '../../runtime/store': { useStore: () => ({ language: 'en', selected: null, computers: [] }) },
+    '../../runtime/settingsModel': settingsModel,
+    '../../components/SettingsChrome': {
+      SettingsHeader: 'SettingsHeader',
+      PhoneTag: 'PhoneTag',
+      sectionIcon: () => 'Icon',
+      // What settingsAttention reports for a connector that is on but signed out.
+      useSettingsAttention: () => ({
+        attention: [
+          {
+            group: 'Tools',
+            text: '{0} needs sign-in',
+            values: { 0: 'Google' },
+            action: 'Set up',
+            section: 'connectors',
+            target: 'Services',
+          },
+        ],
+        host: { state: { status: 'offline' } },
+      }),
+    },
+    '../../i18n': { useT: () => ({ settings: 'Settings' }) },
+  })
+  const row = nodes(Menu()).find((node) => node.type === 'GroupRow' && node.props.tone === 'need')
+  assert.equal(row.props.title, 'Customize')
+  row.props.onPress()
+  assert.deepEqual(destination, { pathname: '/customize', params: { section: 'connectors' } })
+})
+
 test('Android pairing actions use filled buttons, while iOS keeps glass', () => {
   const android = load('components/Screen.tsx', 'android')
   const ios = load('components/Screen.tsx', 'ios')
@@ -7722,10 +7763,7 @@ for (const os of ['ios', 'android']) {
         '../i18n': { ordinal: (position) => ({ ordinal: position }) },
       }),
       '@ramu/shared/types': { NO_PROJECT: 'no-project' },
-      '@ramu/shared/pullRequests': {
-        PULL_REQUEST_STAGE_TONE: { review: 'accent' },
-        pullRequestStageDetail: () => 'Waiting on review',
-      },
+      '@ramu/shared/pullRequests': load('../../../packages/shared/src/pullRequests.ts', os),
       '../i18n': { useT: () => strings, ago: () => 'now' },
       '../runtime/store': {
         useStore: () => ({
@@ -7818,6 +7856,43 @@ for (const os of ['ios', 'android']) {
     })
     const labels = nodes(tree).map((node) => node.props?.label)
     assert.ok(labels.includes('1 command running'), JSON.stringify(labels))
+    // Pull request rows show review stages for review threads and Waiting on review only for author threads.
+    const authorRow = ChatRow({
+      chat: {
+        ...chat,
+        inputSummary: undefined,
+        pullRequest: { number: 42, stage: 'review-required', role: 'author', state: 'open', draft: false, url: 'u' },
+      },
+    })
+    assert.ok(nodes(authorRow).some((node) => node.props?.children === 'Waiting on review'))
+    for (const [reviewStage, label] of [
+      ['reviewing', 'Reviewing'],
+      ['review-sent', 'Review sent'],
+      ['approved', 'Approved'],
+      ['changes-requested', 'Changes requested'],
+      ['updated-since-review', 'Updated since your review'],
+    ]) {
+      const reviewRow = ChatRow({
+        chat: {
+          ...chat,
+          inputSummary: undefined,
+          pullRequest: {
+            number: 119,
+            stage: 'review-required',
+            role: 'reviewer',
+            reviewStage,
+            state: 'open',
+            draft: false,
+            url: 'u',
+          },
+        },
+      })
+      assert.ok(
+        nodes(reviewRow).some((node) => node.props?.children === label),
+        `expected ${label}`,
+      )
+      assert.ok(!nodes(reviewRow).some((node) => node.props?.children === 'Waiting on review'))
+    }
     assert.ok(nodes(tree).some((node) => node.props?.label === '2 agents at work' && node.props.children === '2'))
     // At work, the work is the mark beside its time, where every other state shows.
     tree = ChatRow({
@@ -7844,7 +7919,11 @@ for (const os of ['ios', 'android']) {
     const height = () => [find(tree, 'Row').props.style].flat(Infinity).find((style) => style?.height)?.height
     assert.equal(height(), 60)
     tree = ChatRow({
-      chat: { ...placed, branch: 'feat/a-very-long-branch-name', pullRequest: { number: 231, stage: 'review' } },
+      chat: {
+        ...placed,
+        branch: 'feat/a-very-long-branch-name',
+        pullRequest: { number: 231, stage: 'review-required' },
+      },
     })
     assert.equal(height(), 60)
     // The fact names the pull request; its stage is the row's one status word when nothing else is.
@@ -11326,6 +11405,11 @@ for (const os of ['ios', 'android']) {
     assert.equal(style.height, undefined, 'fixed heights clip wrapped or enlarged labels')
     assert.ok(style.minHeight + 2 * button.props.hitSlop >= 44, 'the button reaches the touch target with its slop')
     assert.equal(label.props.style.flexShrink, 1)
+    assert.equal(style.borderRadius, theme.radius.control, 'an ordinary button takes the 8pt control corner')
+    assert.equal(theme.radius.control, 8)
+    const chip = ui.Chip({ label: 'Open', onPress() {} })
+    const chipStyle = chip.props.style({ pressed: false })
+    assert.equal(chipStyle.borderRadius, theme.radius.full, 'a filter chip stays a capsule')
     const screen = load('components/Screen.tsx', os)
     const glass = screen.GlassButton({ title: 'Pair', disabled: true })
     if (os === 'ios') {
@@ -11338,7 +11422,7 @@ for (const os of ['ios', 'android']) {
         theme.control.height.lg,
         'a glass button is as tall as a large button',
       )
-      assert.equal(surface.props.radius, theme.radius.control, 'a glass button is a capsule, like every button')
+      assert.equal(surface.props.radius, theme.radius.full, 'a floating glass button is a capsule')
     } else {
       assert.equal(glass.props.size, 'lg', 'Android draws the large shared button')
     }

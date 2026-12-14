@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Bot,
   Briefcase,
@@ -17,6 +17,8 @@ import {
 import {
   cpuBreakdown,
   cpuPercent,
+  lastThreadHost,
+  noteThreadHost,
   idleAgents,
   isBusy,
   isLowMemory,
@@ -52,6 +54,7 @@ import { RowButton } from '@/components/row-button'
 import { StatusGlyph } from '@/components/status-glyph'
 import { notifyError } from './Notifications'
 import { t, useLanguage } from '../i18n'
+import { ownHostId } from '../hosts'
 import { invokeOn, ramu } from '../ipc'
 import { errorText } from '../lib/errors'
 import { RamuGlyph } from '../Brand'
@@ -66,6 +69,7 @@ import { useOpenServer } from './ThreadServers'
 import { StorageSection } from './StorageSection'
 import { cn } from 'cn'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
+import { showsThread } from '@ramu/shared/sections'
 import { Pill, type Tone } from '@/components/tone'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
@@ -74,8 +78,8 @@ const anyHost = invokeOn as unknown as Invoke
 const POLL_MS = 5000
 
 /**
- * Resources is a page of Work drawn over the pane: whether it is open, the host asked for (empty for the browsing
- * host), and a count so the same host can be asked again, which scrolls to Storage. Kept on this device only.
+ * Resources is a page of Work drawn over the pane: whether it is open, the host a link named (empty when none did), and
+ * a count so the same host can be asked again, which scrolls to Storage. Kept on this device only.
  */
 let page: { open: boolean; hostId: string; count: number } = { open: false, hostId: '', count: 0 }
 const pageListeners = new Set<() => void>()
@@ -90,7 +94,7 @@ const publishPage = (next: typeof page) => {
 
 /** Opens the Resources page, on that host's figures when one is named (Needs you's low-disk row names it). */
 export function openResources(hostId = '') {
-  publishPage({ open: true, hostId: hostId || page.hostId, count: hostId ? page.count + 1 : page.count })
+  publishPage({ open: true, hostId, count: hostId ? page.count + 1 : page.count })
 }
 
 /** Leaves the Resources page; the shell calls it when the person picks a place in the sidebar. */
@@ -108,16 +112,16 @@ export const resourcesQuery = (hostId: string) => ({
 })
 
 /**
- * Figures for every connected owner host, read only while this hook is mounted, so a closed page runs no `ps`. The
- * browsing filter only puts its host first: what a machine holds matters whichever host's threads are being browsed.
+ * Figures for every connected owner host, read only while this hook is mounted, so a closed page runs no `ps`. This
+ * computer comes first. The sidebar's host filter plays no part: what a machine holds matters whatever it lists.
  */
 function useResources() {
   const computers = useComputers()
-  const scope = computers?.scope
+  const own = ownHostId()
   const ids = (computers?.computers ?? [])
     .filter((computer) => computer.status === 'connected')
     .map((computer) => computer.id)
-    .sort((a, b) => Number(b === scope) - Number(a === scope))
+    .sort((a, b) => Number(b === own) - Number(a === own))
   const queries = useQueries({
     queries: ids.map((id) => ({ ...resourcesQuery(id), refetchInterval: POLL_MS })),
   })
@@ -148,6 +152,7 @@ function useResources() {
   })[0]?.data
   return {
     current: computers?.current,
+    waiting: ids.filter((_, index) => queries[index]?.isPending),
     appUsage: appUsage ?? { rssBytes: 0, cpu: 0 },
     snapshots: ids.flatMap((id, index) => {
       const data = queries[index]?.data
@@ -216,6 +221,40 @@ function ResourceMeter({
 }
 
 /**
+ * The person keeps pushing past their own limit with Start now on a calm host: Automatic would allow as many now and
+ * rises while the host stays calm. Opens the setting rather than changing it, and is not offered again once dismissed.
+ */
+function AutomaticTip({ hostId, automatic }: { hostId: string; automatic: number }) {
+  const queries = useQueryClient()
+  const dismiss = () =>
+    void invokeOn(hostId, 'resources.dismissAutomaticTip')
+      .then(() => queries.invalidateQueries({ queryKey: resourcesQuery(hostId).queryKey }))
+      .catch((reason: unknown) => notifyError(errorText(reason), t('Resources')))
+  const open = () =>
+    window.dispatchEvent(
+      new CustomEvent('ramu:settings', {
+        detail: { section: 'system', target: 'Agents running at once', host: hostId },
+      }),
+    )
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-(--line) px-2.5 py-1.5">
+      <p className="m-0 min-w-0 flex-1 text-caption text-(--text-2)">
+        {t(
+          'You keep using Start now while this host has room. Automatic would run {0} now and more while the host stays calm.',
+          { 0: automatic },
+        )}
+      </p>
+      <Button variant="secondary" size="xs" onClick={open}>
+        {t('Open settings')}
+      </Button>
+      <Button variant="ghost" size="xs" onClick={dismiss}>
+        {t('Dismiss')}
+      </Button>
+    </div>
+  )
+}
+
+/**
  * Room for agents: agents and test devices count one each, heavy commands and dev servers half, against the host's
  * limit, which follows its memory, cores and load unless the person chose one. The threads waiting for room follow,
  * first in line first, each with why it waits and Start now.
@@ -268,6 +307,7 @@ function RoomMeter({ hostId, room, tasks }: { hostId: string; room: HostRoom; ta
           {t(line.text, roomLineValues(line, t))}
         </p>
       ))}
+      {room.suggestAutomatic && <AutomaticTip hostId={hostId} automatic={room.suggestAutomatic.automatic} />}
       {room.apps && room.apps.running + room.apps.waiting > 0 && (
         <p className="m-0 text-caption text-(--text-3)">
           {room.apps.waiting
@@ -763,6 +803,11 @@ export function ResourcesPage() {
   useLanguage()
   const state = useResourcesPage()
   const ws = useWorkspace()
+  const { id: shownHost } = useHost()
+  const threadOpen = !ws.composing && !!ws.ui.activeTaskId && showsThread(ws.ui, false)
+  useEffect(() => {
+    if (threadOpen) noteThreadHost(shownHost)
+  }, [threadOpen, shownHost, ws.ui.activeTaskId])
   // Opening a thread or another place from anywhere (the palette, a notification) leaves the page.
   const where = `${ws.ui.sidebar}:${ws.ui.activeTaskId ?? ''}`
   const openedAt = useRef(where)
@@ -787,11 +832,13 @@ function ResourcesPanel({ asked }: { asked: { hostId: string; count: number } })
   useEffect(() => {
     if (asked.hostId) setSelected(asked.hostId)
   }, [asked])
+  const [start] = useState(() => lastThreadHost() ?? ownHostId())
   const name = (id: string) => computers?.computers.find((computer) => computer.id === id)?.name || t('This host')
-  const activeIndex = Math.max(
-    0,
-    resources.snapshots.findIndex((entry) => entry.id === selected),
+  // The host to show, else this computer. One still being read is waited for, so another's rows never stand in for it.
+  const wanted = [selected || start, ownHostId()].find(
+    (id) => resources.waiting.includes(id) || resources.snapshots.some((entry) => entry.id === id),
   )
+  const activeIndex = wanted ? resources.snapshots.findIndex((entry) => entry.id === wanted) : 0
   const active = resources.snapshots[activeIndex]
   const header = (
     <PageHeader

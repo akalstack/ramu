@@ -10,7 +10,7 @@ const SEARCH_HEIGHT = control.height.default
 
 /**
  * The app's one drawn search field (lists, sheets, the web's stand-in for the native bar): the field fill with no
- * border and the capsule of every control, a button's height, body words and a 16pt mark, the same on every screen.
+ * border and a capsule like the chips beside it, a button's height, body words and a 16pt mark, the same on every screen.
  */
 export function ListSearch({
   value,
@@ -48,7 +48,7 @@ export function ListSearch({
           height: SEARCH_HEIGHT,
           paddingLeft: space.m,
           paddingRight: value ? 2 : space.m,
-          borderRadius: radius.control,
+          borderRadius: radius.full,
           backgroundColor: c.fill,
         },
         style,

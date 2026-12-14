@@ -356,6 +356,35 @@ it('gives the slot after the place to the status of every wait on work, with the
     }),
   )
   expect(review).toMatch(/#119<\/span><\/span>.*task-state-word[^>]*>Waiting on review</)
+
+  // A thread reviewing someone else's pull request shows its review stage instead of Waiting on review.
+  for (const [reviewStage, expected] of [
+    ['reviewing', 'Reviewing'],
+    ['review-sent', 'Review sent'],
+    ['approved', 'Approved'],
+    ['changes-requested', 'Changes requested'],
+    ['updated-since-review', 'Updated since your review'],
+  ] as const) {
+    const html = renderToStaticMarkup(
+      TaskRow({
+        task: {
+          ...task,
+          executionState: 'idle',
+          pullRequest: {
+            number: 119,
+            stage: 'review-required',
+            role: 'reviewer',
+            reviewStage,
+            url: 'https://example.com/pr/119',
+          },
+        } as unknown as Task,
+        projectName: 'ramu',
+        wide: true,
+      }),
+    )
+    expect(html).toContain(`>${expected}<`)
+    expect(html).not.toContain('Waiting on review')
+  }
 })
 
 it('keeps every wide row two lines tall: no third line, whatever the thread carries', () => {

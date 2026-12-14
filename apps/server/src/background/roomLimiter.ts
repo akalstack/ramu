@@ -4,6 +4,7 @@ import {
   LIMIT_TOP,
   commandClass,
   expectedPeak,
+  growCeiling,
   heavyLimit,
   largestPeak,
   learnPeak,
@@ -143,7 +144,12 @@ export class RoomLimiter {
   }
 
   private agentsUnder(chosen: number | null | undefined): RoomLimit {
-    const limit = roomLimit(this.reading(), this.state ?? { limit: LIMIT_TOP, changedAt: 0, why: null }, chosen)
+    const reading = this.reading()
+    const limit = roomLimit(
+      reading,
+      this.state ?? { limit: limitCeiling(reading).limit, changedAt: 0, why: null },
+      chosen,
+    )
     const cap = powerCap(this.power, limit.limit)
     return cap && cap.limit < limit.limit ? { limit: cap.limit, reason: cap.reason } : limit
   }
@@ -181,28 +187,34 @@ export class RoomLimiter {
     )
   }
 
+  /** Whether the last reading showed any strain, a busy processor included. */
+  strainedNow(): boolean {
+    return this.strained !== null
+  }
+
   /** The measurements kept, for the resources page. */
   learned(): Record<string, PeakStat> {
     return this.peaks
   }
 
   private signals(memory: HostMemory | null, at: number): LimitSignals {
-    let swapBytesPerSecond = 0
+    let swap: number | null = null
     if (memory?.swapOutBytes !== undefined) {
       this.swap = [
         ...this.swap.filter((sample) => at - sample.at <= SWAP_WINDOW_MS),
         { bytes: memory.swapOutBytes, at },
       ]
       const first = this.swap[0]!
-      if (at > first.at)
-        swapBytesPerSecond = Math.max(0, ((memory.swapOutBytes - first.bytes) * 1000) / (at - first.at))
+      if (at > first.at) swap = Math.max(0, ((memory.swapOutBytes - first.bytes) * 1000) / (at - first.at))
     }
     const pressure = this.sources.pressure()
     return {
       // The system's own level where it has one: memory that is only in use (caches, compressed pages) is not pressure.
       memory: this.level ? this.level !== 'normal' : (pressure?.memory ?? false),
       cpu: pressure?.cpu ?? false,
-      swapBytesPerSecond,
+      swapBytesPerSecond: swap ?? 0,
+      swapMeasured: swap !== null,
+      level: this.level,
       pauseMs: this.sources.pauseMs(),
     }
   }
@@ -224,8 +236,12 @@ export class RoomLimiter {
       this.strained = strain(signals)
       this.ticks += 1
       if (this.ticks % LEARN_EVERY === 0 || this.open.size === 0) await this.learn(at)
-      const ceiling = limitCeiling(this.reading()).limit
-      this.state = nextLimit(this.state ?? { limit: ceiling, changedAt: at, why: null }, signals, ceiling, at)
+      const reading = this.reading()
+      const ceiling = limitCeiling(reading).limit
+      const state = this.state ?? { limit: ceiling, changedAt: at, why: null }
+      // Calm only says the host takes one more while the slots it allows are in use, the person's own starts included.
+      const growth = { stretch: growCeiling(reading) ?? ceiling, full: this.sources.inUse() >= state.limit }
+      this.state = nextLimit(state, signals, ceiling, at, growth)
       if (this.agents().limit !== beforeAgents || this.heavy().limit !== beforeHeavy) this.sources.changed?.()
     } finally {
       this.busy = false

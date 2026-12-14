@@ -7,9 +7,12 @@ export const radius = {
   chip: RADIUS.chip,
   /** Badges, menu rows, code and multi-line fields: the desktop's 8pt corner. */
   s: RADIUS.chip,
-  /** Every control: a button, chip or one-line field is a capsule, an icon-only button a circle. */
+  /**
+   * An ordinary button, one-line field or select: the desktop's 8pt control corner. Floating controls, chips, tab pills,
+   * the search field and icon-only buttons are round (`full`).
+   */
   control: RADIUS.control,
-  /** A banner or toast that runs to two lines; a one-line toast is a capsule (`control`). */
+  /** A banner or toast that runs to two lines; a one-line toast is a capsule (`full`). */
   banner: RADIUS.banner,
   /** List rows and the tiles inside them. */
   row: RADIUS.row,
