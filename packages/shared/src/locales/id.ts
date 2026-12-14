@@ -10003,6 +10003,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'a thread': 'sebuah thread',
   'Follow-ups': 'Tindak lanjut',
   'Cancel follow-up': 'Batalkan tindak lanjut',
+  'Hide note': 'Sembunyikan catatan',
+  'Show note': 'Tampilkan catatan',
   'Follow-up due: {0}': 'Saatnya tindak lanjut: {0}',
   '1 follow-up': '1 tindak lanjut',
   '{0} follow-ups': '{0} tindak lanjut',

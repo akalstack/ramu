@@ -128,6 +128,13 @@ export function followUpThreadState(
   return task?.status === 'running' && !task.hold ? 'working' : 'waiting'
 }
 
+/** The word beside each thread's glyph; callers translate it. */
+export const FOLLOW_UP_STATE_WORDS = {
+  working: 'Working',
+  waiting: 'Waiting',
+  reported: 'Reported',
+} as const satisfies Record<FollowUpThreadState, string>
+
 /** A follow-up still waiting: its short label, the agent's note and each thread it waits on with where it stands. */
 export interface OpenFollowUp {
   id: string
