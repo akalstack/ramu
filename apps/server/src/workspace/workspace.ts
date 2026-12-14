@@ -20,6 +20,7 @@ import { homedir } from 'node:os'
 import type { Db } from '../db'
 import type { SettingsStore } from '../settings/settingsStore'
 import { loadProjectConfig } from './projectConfig'
+import { removeWorktree } from './worktreeRemoval'
 import { WorktreeRoots } from './worktreeRoots'
 import * as gitCli from './git'
 import { NO_PROJECT } from '@ramu/shared/types'
@@ -562,7 +563,7 @@ export class Workspace {
       throw new Error(
         `Not removed: ${dirty.join(', ')} ${dirty.length > 1 ? 'have' : 'has'} uncommitted changes in the worktree. Commit or discard them first.`,
       )
-    for (const binding of owned) await gitCli.worktreeRemove(this.getRepository(binding.repoId).root, binding.cwd)
+    for (const binding of owned) await this.removeCheckout(this.getRepository(binding.repoId).root, binding.cwd)
     this.db.exec('BEGIN')
     try {
       this.db.prepare('DELETE FROM bindings WHERE task_id = ?').run(id)
@@ -573,6 +574,11 @@ export class Workspace {
       this.db.exec('ROLLBACK')
       throw err
     }
+  }
+
+  /** Removes one of Ramu's worktrees so that a restart part way leaves nothing half removed. */
+  removeCheckout(repoRoot: string, cwd: string, discardChanges = false): Promise<void> {
+    return removeWorktree(repoRoot, cwd, { roots: this.worktreeRoots(), discardChanges })
   }
 
   /**
@@ -906,8 +912,7 @@ export class Workspace {
           `Not deleted: ${dirty.join(', ')} ${dirty.length > 1 ? 'have' : 'has'} uncommitted changes in the worktree. Commit or discard them first.`,
         )
       }
-      for (const b of owned)
-        await gitCli.worktreeRemove(this.getRepository(b.repoId).root, b.cwd, options.discardChanges === true)
+      for (const b of owned) await this.removeCheckout(this.getRepository(b.repoId).root, b.cwd, options.discardChanges)
     }
     const folder = this.getAppState<string | null>(threadFolderKey(id), null)
     const result = this.db
