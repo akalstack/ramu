@@ -6,7 +6,13 @@ import {
   waitedThreadsLine,
   type WaitedThread,
 } from '../src/chat/waitedThreads'
-import { threadLifecycle, type LifecycleWait, type ThreadLifecycle } from '../src/chat/threadLifecycle'
+import {
+  threadLifecycle,
+  type LifecycleFacts,
+  type LifecycleTask,
+  type LifecycleWait,
+  type ThreadLifecycle,
+} from '../src/chat/threadLifecycle'
 
 const onThread: LifecycleWait = { on: 'thread', threadId: 'a' }
 const thread = (threadId: string, title: string, state: WaitedThread['state'] = 'working'): WaitedThread => ({
@@ -146,5 +152,33 @@ describe('waitedOnThread', () => {
     const settled = read(lifecycles.map((lifecycle) => (lifecycle === working ? finished : lifecycle)))
     expect(settled).toEqual([])
     expect(line(settled)).toBeNull()
+  })
+})
+
+describe('a done thread whose started threads still work', () => {
+  const waitingOn = [thread('child', 'Weekday holidays')]
+  const idle: LifecycleTask = { status: 'idle', executionState: 'idle', waitingOn }
+  const pullRequest: NonNullable<LifecycleTask['pullRequest']> = {
+    repoId: 'repo',
+    number: 1,
+    url: 'https://example.test/pr/1',
+    title: 'Holidays',
+    state: 'open',
+    draft: false,
+    stage: 'replies-ready',
+  }
+
+  it.each<[string, LifecycleTask, LifecycleFacts | null]>([
+    ['marked done', { ...idle, doneAt: 1 }, null],
+    ['delivered in a pull request', { ...idle, pullRequest }, null],
+    ['landed by a push the host saw', idle, { delivered: { via: 'pushed' as const, branch: 'main' } }],
+  ])('%s: it reads as settled, with no line', (_name, task, facts) => {
+    const lifecycle = threadLifecycle(task, null, facts)
+    expect(lifecycle.state).not.toBe('waiting')
+    expect(waitedThreadsLine(lifecycle.waiting, waitingOn)).toBeNull()
+  })
+
+  it('still counts the child for a parent that is not done', () => {
+    expect(threadLifecycle(idle, null).waiting).toMatchObject({ on: 'thread', threadId: 'child' })
   })
 })

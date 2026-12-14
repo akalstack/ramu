@@ -4,7 +4,7 @@ import type { ArchivedBy } from '@ramu/shared/archivedThreads'
 import { z } from 'zod'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { mergeInputSummaries } from '@ramu/shared/chat/inputSummary'
-import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
+import { threadLifecycle, waitsForNoThread } from '@ramu/shared/chat/threadLifecycle'
 import { threadProviders, type ProviderUse } from '@ramu/shared/chat/threadProviders'
 import type { TaskRemovalReview } from '@ramu/shared/chat/taskRemoval'
 import type { AgentSessionInfo, ThreadHold } from '@ramu/shared/types'
@@ -289,7 +289,9 @@ export function threadOps({
     const waited = threads?.waitedOn()
     const waitingOnOf = (summary: (typeof summaries)[number]): WaitedThread[] => {
       const delivery = summary.waitsOn ? summaryOf(summary.waitsOn.threadId) : null
-      const reports = (waited?.get(summary.id) ?? []).flatMap(({ threadId, reported }) => {
+      // Sent empty for a done thread, since only this host sees every way its work was delivered.
+      const started = waitsForNoThread(summary, summary.lifecycle.delivered) ? [] : (waited?.get(summary.id) ?? [])
+      const reports = started.flatMap(({ threadId, reported }) => {
         const thread = threadId === delivery?.id ? null : summaryOf(threadId)
         if (!thread) return []
         const { title, lifecycle, doneAt } = thread

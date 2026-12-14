@@ -92,6 +92,13 @@ export type LifecycleGoal = Pick<ChatGoal, 'status' | 'pausedBy'> & Partial<Pick
 /** What only the host can observe: the checks it saw pass after the last change, and work pushed to the remote. */
 export type LifecycleFacts = Pick<ThreadLifecycle, 'verified' | 'delivered' | 'ahead'>
 
+/**
+ * Whether a thread is done, marked so or with its work delivered: it reads as waiting on none of the threads it started
+ * or asked, whatever they still do, since they show their own state on their own rows.
+ */
+export const waitsForNoThread = (task: { doneAt?: number | null }, delivered: unknown): boolean =>
+  !!task.doneAt || !!delivered
+
 /** An open or merged pull request delivers the work; a closed one does not. */
 function pullRequestDelivery(pr: LifecycleTask['pullRequest']): LifecycleDelivery | undefined {
   if (!pr || pr.state === 'closed') return undefined
@@ -172,7 +179,9 @@ export function threadLifecycle(
   if (unfinished?.status === 'turn-limit') return waiting({ on: 'person', why: 'turn-limit' })
   if (task.executionState === 'stopped') return with_('running', { outcome: 'stopped' })
   // It ended its turn while threads it started or asked still go: their reports wake it, so it waits.
-  const awaited = task.waitingOn?.find((thread) => thread.state !== 'finished' && thread.state !== 'stopped')
+  const awaited = waitsForNoThread(task, delivered)
+    ? undefined
+    : task.waitingOn?.find((thread) => thread.state !== 'finished' && thread.state !== 'stopped')
   if (awaited) return waiting({ on: 'thread', threadId: awaited.threadId, title: awaited.title })
   if (delivered) return with_('delivered')
   if (facts?.verified) return with_('verified')

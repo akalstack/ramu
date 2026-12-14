@@ -283,6 +283,9 @@ it('sends the threads a thread waits on with their titles and where they stand, 
     { id: 'asks', title: 'Plugins index', projectId: 'p', status: 'needs-input' },
     { id: 'works', title: 'Docs', projectId: 'p', status: 'running' },
     { id: 'done', title: 'Reported', projectId: 'p', status: 'running' },
+    // Done while the thread they started still works.
+    { id: 'closed', title: 'Closed', projectId: 'p', status: 'idle', doneAt: 1 },
+    { id: 'pushed', title: 'Pushed', projectId: 'p', status: 'idle' },
   ]
   const dispatcher = createDispatcher({ userData: '/tmp/ramu-waited-threads', native: async () => null, send() {} }, {
     workspace: {
@@ -313,8 +316,14 @@ it('sends the threads a thread waits on with their titles and where they stand, 
               { threadId: 'done', reported: true },
             ],
           ],
+          ['closed', [{ threadId: 'works', reported: false }]],
+          ['pushed', [{ threadId: 'works', reported: false }]],
         ]),
       awaitsApproval: () => false,
+    },
+    lifecycleFacts: {
+      refresh: () => {},
+      read: (taskId: string) => (taskId === 'pushed' ? { delivered: { via: 'pushed', branch: 'main' } } : undefined),
     },
   } as unknown as Services)
   try {
@@ -327,6 +336,11 @@ it('sends the threads a thread waits on with their titles and where they stand, 
     expect(lead?.lifecycle?.waiting).toMatchObject({ on: 'thread' })
     // Always sent, so a list read later clears the words of an earlier one.
     expect(tasks.find((task) => task.id === 'works')?.waitingOn).toEqual([])
+    for (const id of ['closed', 'pushed']) {
+      const settled = tasks.find((task) => task.id === id)
+      expect(settled?.waitingOn).toEqual([])
+      expect(settled?.lifecycle?.state).not.toBe('waiting')
+    }
   } finally {
     dispatcher.close()
   }
