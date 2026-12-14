@@ -14,7 +14,7 @@ import { formatKeys } from '../commands'
 import { t, useLanguage } from '../i18n'
 import { Menu, type MenuEntry } from '../Menu'
 import { openThread } from './openThread'
-import { ICON_BUTTON_CLASS } from '../sidebar/projects/constants'
+import { CHAT_THREAD_PADDING, ICON_BUTTON_CLASS } from '../sidebar/projects/constants'
 import { TaskRow } from '../sidebar/projects/TaskRow'
 import { useHandler } from '../lib/steadyProps'
 import { threadProjectIcon, threadProjectName } from '../sidebar/projects/threadLists'
@@ -347,6 +347,7 @@ function ThreadRow({
   summary,
   subthreads,
   inChats = false,
+  underChat = false,
   sourceOf,
   many,
   selected,
@@ -356,6 +357,8 @@ function ThreadRow({
   depth?: number
   /** A conversation's own row in the Chats section. */
   inChats?: boolean
+  /** A thread listed under a chat there. */
+  underChat?: boolean
   summary?: string
   subthreads?: { count: number; open: boolean; onToggle: () => void; attention?: boolean }
   sourceOf: Map<string, HostThreads>
@@ -391,6 +394,7 @@ function ThreadRow({
         summary={summary}
         subthreads={subthreads}
         inChats={inChats}
+        underChat={underChat}
       />
     </HostScope>
   )
@@ -448,12 +452,12 @@ function QuietRow({
   title,
   onClick,
   opens,
-  depth = 0,
+  underChat = false,
 }: {
   title: string
   onClick: () => void
   opens?: boolean
-  depth?: number
+  underChat?: boolean
 }) {
   return (
     <Row
@@ -461,7 +465,7 @@ function QuietRow({
       title={title}
       aria-expanded={opens}
       className="hover:bg-(--row-hover) [&_.row-title]:text-caption [&_.row-title]:text-muted-foreground"
-      style={depth ? { paddingLeft: `${8 + depth * 14}px` } : undefined}
+      style={underChat ? { paddingLeft: `${CHAT_THREAD_PADDING}px` } : undefined}
       onClick={onClick}
     />
   )
@@ -553,27 +557,30 @@ function ChatWithThreads({
     event.preventDefault()
   }
   const row = (entry: { task: Task; depth: number }) => (
-    <ThreadRow key={entry.task.id} task={entry.task} depth={entry.depth} {...props} />
+    <ThreadRow key={entry.task.id} task={entry.task} depth={entry.depth} underChat {...props} />
   )
   return (
     // Only keys bubbling up from its rows, which are buttons, act here.
     <div className="contents" onKeyDown={onKeyDown}>
       <ThreadRow task={chat} inChats summary={summary} subthreads={subthreads} {...props} />
       {open && (under.live.length > 0 || under.doneCount > 0) && (
-        // A quiet 1px guide under the chat's leading edge, from its first thread to its last, says they belong to it.
+        // A quiet 1px guide under the middle of the chat's mark, from its first thread to its last, says they belong to it.
         // It is drawn over the rows and never changes with hover or selection.
         <div className="chat-threads relative flex flex-col gap-0.5">
           {under.live.map(row)}
           {under.doneCount > 0 && !filtering && (
             <QuietRow
-              depth={1}
+              underChat
               title={t('{0} done', { 0: under.doneCount })}
               opens={under.doneOpen}
               onClick={() => setDoneOpen(!under.doneOpen)}
             />
           )}
           {under.done.map(row)}
-          <span aria-hidden="true" className="pointer-events-none absolute top-0 bottom-0 left-2 w-px bg-(--line-2)" />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 bottom-0 left-4.5 w-px bg-(--line-2)"
+          />
         </div>
       )}
     </div>

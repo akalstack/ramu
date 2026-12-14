@@ -2,13 +2,13 @@ import { useRef, type RefObject } from 'react'
 import { View, type StyleProp, type ViewStyle } from 'react-native'
 import { Pressable as NativePressable } from 'react-native-gesture-handler'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { nextWaiting } from '@ramu/shared/needsYouOrder'
+import { nextWaiting, nextWaitingPhrase } from '@ramu/shared/needsYouOrder'
 import { ArrowRight } from '../icons'
 import { useSay } from '../i18n'
 import { waitingOrder } from '../runtime/nextWaiting'
 import { useTriageItems } from '../runtime/needsYouWaiting'
 import { threadRoute } from '../runtime/splitLayout'
-import { useLatestStore } from '../runtime/store'
+import { useLatestStore, useStore } from '../runtime/store'
 import { control, font, radius, slopFor, space, useTheme } from '../theme'
 import { Glass } from './Glass'
 import { PressGrow } from './Motion'
@@ -37,12 +37,12 @@ export function NextWaitingPill({
   const latest = useLatestStore()
   const router = useRouter()
   const { from } = useLocalSearchParams<{ from?: string }>()
-  const order = waitingOrder(useTriageItems(null))
+  const order = waitingOrder(useTriageItems(null), useStore().chats)
   // Where this thread was last listed, so once it is answered Next is the one that moved up into its place.
   const last = useRef<number | null>(null)
   const at = order.findIndex((entry) => entry.host === host && entry.taskId === taskId)
   if (at >= 0) last.current = at
-  const { waits, others, next } = nextWaiting(order, { host, taskId }, last.current)
+  const { waits, others, chats, next } = nextWaiting(order, { host, taskId }, last.current)
   // Replaced rather than pushed, so Back still returns to where the person came from, not through each one.
   const go = next
     ? () =>
@@ -52,7 +52,8 @@ export function NextWaitingPill({
     : null
   if (goRef) goRef.current = go
   if (waits || !go) return null
-  const label = others === 1 ? say('Next: 1 thread needs you') : say('Next: {0} threads need you', { 0: others })
+  const phrase = nextWaitingPhrase(others, chats)
+  const label = say(phrase.text, phrase.values)
   return (
     <View style={[{ flexShrink: 1 }, style]}>
       <NativePressable

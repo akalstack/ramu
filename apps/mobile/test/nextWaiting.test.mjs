@@ -76,6 +76,16 @@ test('Next waiting steps through the threads Needs you lists, across hosts, in N
   ])
 })
 
+test('Next waiting marks the chats among what waits', () => {
+  const trip = chat({ status: 'needs-input', taskId: 'trip', projectId: 'no-project', channel: { id: 'ramu-chat' } })
+  const fix = chat({ status: 'failed', taskId: 'fix', projectId: 'p' })
+  const order = waitingOrder(items({ model: { chats: [trip, fix] } }), [trip, fix])
+  assert.deepEqual(order, [
+    { host: 'mac', taskId: 'trip', chat: true },
+    { host: 'mac', taskId: 'fix' },
+  ])
+})
+
 test('Next waiting shows only once the thread on screen no longer waits and another does', () => {
   const a = chat({ status: 'needs-input', taskId: 'a' })
   const b = chat({ status: 'needs-input', taskId: 'b' })

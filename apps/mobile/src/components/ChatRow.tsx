@@ -29,7 +29,7 @@ import { Row, T, paletteTone, tap } from './ui'
 import { ChatActionsSheet, useChatCommands } from './ChatActions'
 import { SwipeRow } from './SwipeRow'
 import { useComputerUse } from '../runtime/computerUse'
-import { Laptop, Monitor, Server, Smartphone } from '../icons'
+import { Laptop, MessagesSquare, Monitor, Server, Smartphone } from '../icons'
 import { useStore, useStoreValue } from '../runtime/store'
 import { chatThreadsFoldedKey, type ChatRowThreads } from '../runtime/threadGroups'
 import { Disclosure } from './Motion'
@@ -84,11 +84,14 @@ const SHORT = {
 const INDENT = 16
 const MAX_DEPTH = 3
 
-/** How far a chat's threads sit in under it, for rows of that list that are not thread rows. */
-export const CHAT_THREAD_INDENT = INDENT
+/** The round chat mark that leads a chat's row and no thread's, which is how the two are told apart at a glance. */
+const CHAT_MARK = 32
+
+/** How far a chat's threads sit in under it, to where its title starts, past the mark. */
+export const CHAT_THREAD_INDENT = CHAT_MARK + space.m
 
 /**
- * The quiet hairline under a chat's leading edge, beside every row listed under it, which says they belong to it, as
+ * The quiet hairline under a chat's mark, beside every row listed under it, which says they belong to it, as
  * on the desktop. It never changes with a press or selection.
  */
 export function ChatThreadGuide() {
@@ -96,7 +99,14 @@ export function ChatThreadGuide() {
   return (
     <View
       pointerEvents="none"
-      style={{ position: 'absolute', left: space.l, top: 0, bottom: 0, width: 1, backgroundColor: c.line }}
+      style={{
+        position: 'absolute',
+        left: space.l + CHAT_MARK / 2,
+        top: 0,
+        bottom: 0,
+        width: 1,
+        backgroundColor: c.line,
+      }}
     />
   )
 }
@@ -146,10 +156,11 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   sameThread(a.chat, b.chat)
 
 /**
- * A chat in a full-width list, as the standard two-line row on every thread, as the desktop's thread list reads:
- * its title, then its status glyph and age in one colour; under it its project and host, then its pull request or else
- * its branch, with where it stands as a coloured word (Working, Needs input…) and its small marks at the end. Nothing
- * leads the row, so the title has its whole width. What the agent is on and what it said are read in the thread.
+ * A thread or chat in a full-width list, as the standard two-line row, as the desktop's thread list reads: its title,
+ * then its status glyph and age in one colour; under it its project and host, then its pull request or else its branch,
+ * with where it stands as a coloured word (Working, Needs input…) and its small marks at the end. A chat leads with its
+ * round mark; nothing leads a thread, so its title has its whole width. What the agent is on and what it said are read
+ * in the thread.
  */
 export const ChatRow = memo(function ChatRow({
   chat,
@@ -167,7 +178,8 @@ export const ChatRow = memo(function ChatRow({
   // At large text a long title takes two lines and the detail line wraps instead of cutting its facts off.
   const window = useWindowDimensions()
   const stacked = window.fontScale * TEXT_SCALE[textSize] >= 1.3
-  const indent = Math.min(depth, MAX_DEPTH) * INDENT
+  // Under a chat the first level starts where the chat's title does.
+  const indent = depth ? (underChat ? CHAT_THREAD_INDENT - INDENT : 0) + Math.min(depth, MAX_DEPTH) * INDENT : 0
   const openThread = useOpenThread()
   const [menu, setMenu] = useState(false)
   const commands = useChatCommands(chat)
@@ -422,6 +434,7 @@ export const ChatRow = memo(function ChatRow({
             open ? { backgroundColor: c.accentSoft } : null,
           ]}
           accessibilityLabel={[
+            conversation ? say('Chat') : null,
             chat.title,
             fullText ?? (chat.pending ? word : null),
             split.map((part) => say(part.text, part.values)).join(' · '),
@@ -434,23 +447,38 @@ export const ChatRow = memo(function ChatRow({
             .filter(Boolean)
             .join(', ')}
         >
-          {/* Nothing leads a row but the selection circle, as in a mail list, while selecting. */}
-          {selecting ? (
-            <View style={{ width: 16, minHeight: 20, alignItems: 'center', justifyContent: 'center' }}>
-              <View
-                style={{
-                  width: 18,
-                  height: 18,
-                  borderRadius: 9,
-                  borderWidth: picked ? 0 : 1.5,
-                  borderColor: c.line2,
-                  backgroundColor: picked ? c.primary : 'transparent',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                {picked ? <Check size={12} color={c.primaryInk} strokeWidth={3} /> : null}
-              </View>
+          {/* A chat's mark, which the selection circle replaces while selecting; a thread leads with nothing but that
+              circle, as in a mail list. */}
+          {selecting || conversation ? (
+            <View
+              style={{
+                width: conversation ? CHAT_MARK : 16,
+                height: conversation ? CHAT_MARK : undefined,
+                minHeight: 20,
+                borderRadius: CHAT_MARK / 2,
+                backgroundColor: selecting ? 'transparent' : c.fill,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              {selecting ? (
+                <View
+                  style={{
+                    width: 18,
+                    height: 18,
+                    borderRadius: 9,
+                    borderWidth: picked ? 0 : 1.5,
+                    borderColor: c.line2,
+                    backgroundColor: picked ? c.primary : 'transparent',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {picked ? <Check size={12} color={c.primaryInk} strokeWidth={3} /> : null}
+                </View>
+              ) : (
+                <MessagesSquare size={16} color={c.text2} strokeWidth={1.8} />
+              )}
             </View>
           ) : null}
           <View style={{ flex: 1, minWidth: 0, gap: ROW_LINE_GAP }}>
