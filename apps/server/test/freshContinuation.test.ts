@@ -20,9 +20,7 @@ beforeEach(() => {
     UPDATE tasks SET done_at = 5 WHERE id = 'done';
     INSERT INTO agent_sessions (id, task_id, provider, cwd, state, created_at) VALUES ('open-s', 'open', 'claude-code', '/r', 'running', 1);
     INSERT INTO thread_links (id, group_id, source_task_id, target_task_id, depth, created_at) VALUES
-      ('l1', 'g', 'chat', 'open', 1, 1), ('l2', 'g', 'chat', 'done', 1, 2), ('l3', 'g', 'chat', 'gone', 1, 3);
-    INSERT INTO chat_follow_ups (id, task_id, note, thread_ids, reported, created_at) VALUES
-      ('f', 'chat', 'Deliver both, then tell the person', '["open","done"]', '["done"]', 4);`)
+      ('l1', 'g', 'chat', 'open', 1, 1), ('l2', 'g', 'chat', 'done', 1, 2), ('l3', 'g', 'chat', 'gone', 1, 3);`)
 })
 
 const goal: ChatGoal = {
@@ -49,7 +47,7 @@ it('counts compactions since the session last started over with the whole conver
   expect(FRESH_SESSION_AFTER_COMPACTIONS).toBeGreaterThan(1)
 })
 
-it('summarises the goal, open threads with ids and states, waiting follow-ups, the work and the person', () => {
+it('summarises the goal, open threads with ids and states, the work and the person', () => {
   const summary = continuationSummary(db, {
     taskId: 'chat',
     goal,
@@ -64,7 +62,6 @@ it('summarises the goal, open threads with ids and states, waiting follow-ups, t
   expect(summary).toContain('"Write the migration" (threadId open): running')
   expect(summary).not.toContain('Old work')
   expect(summary).not.toContain('Archived work')
-  expect(summary).toContain('Waits on open: Deliver both, then tell the person')
   expect(summary).toContain('DECIDED: keep the old API')
   expect(summary).toContain('Always run tests at low concurrency')
   expect(summary).toContain('Use worktrees for each part')

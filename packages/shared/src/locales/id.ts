@@ -2,8 +2,6 @@
 // English source copy is the key and the fallback for new strings.
 export const indonesian: Readonly<Record<string, string>> = {
   '{0}': '{0}',
-  'Waits on': 'Menunggu',
-  Reported: 'Sudah melapor',
   binary: 'biner',
   'onto {0} at {1}': 'ke {0} di {1}',
   '{0} more lines': '{0} baris lagi',
@@ -3660,9 +3658,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   Denied: 'Ditolak',
   Answered: 'Dijawab',
   'Done ({0})': 'Selesai ({0})',
-  'Cancel “{0}”?': 'Batalkan “{0}”?',
-  'The thread won’t be woken when these threads report. Their reports still arrive.':
-    'Thread ini tidak akan dibangunkan saat thread-thread ini melapor. Laporannya tetap masuk.',
   '{0} asks': '{0} bertanya',
   'No longer waiting': 'Tidak menunggu lagi',
   Cancelled: 'Dibatalkan',
@@ -10092,14 +10087,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Stop it so this Ramu can listen.': 'Hentikan agar Ramu ini bisa listen.',
   'Quit it, or choose another port in Reachable from.': 'Tutup, atau pilih port lain di Bisa dijangkau dari.',
   'Stop it': 'Hentikan',
-  'a thread': 'sebuah thread',
-  'Follow-ups': 'Tindak lanjut',
-  'Cancel follow-up': 'Batalkan tindak lanjut',
-  'Hide note': 'Sembunyikan catatan',
-  'Show note': 'Tampilkan catatan',
-  'Follow-up due: {0}': 'Saatnya tindak lanjut: {0}',
-  '1 follow-up': '1 tindak lanjut',
-  '{0} follow-ups': '{0} tindak lanjut',
   Breadcrumb: 'Jejak navigasi',
   'Go back': 'Kembali',
   'Go forward': 'Maju',

@@ -89,7 +89,6 @@ import {
   BellRing,
   GitCommitHorizontal,
   GitFork,
-  Hourglass,
   MessageCircle,
   MessageSquareShare,
   GitPullRequest,
@@ -1765,11 +1764,6 @@ function ThreadReportCard({
           {earlierReportLines(report).map((line, index) => (
             <CardLine key={`earlier-${index}`} icon={<CircleAlert size={13} color={c.text2} />} tone="text2">
               {say(line.text, line.values)}
-            </CardLine>
-          ))}
-          {report.followUps?.map((note, index) => (
-            <CardLine key={index} icon={<Hourglass size={13} color={c.text2} />}>
-              {say('Follow-up due: {0}', { '0': note })}
             </CardLine>
           ))}
           {message ? (

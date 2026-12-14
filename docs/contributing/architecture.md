@@ -131,7 +131,7 @@ Plugins are data, never code inside Ramu (`apps/server/src/plugins/`, model in `
 | `chat/` | Thread chrome shared across views: activity, find, goal bar, questions, notifications. |
 | `composer/` | Message composer, suggestions, attachments, drafts, the offline outbox. |
 | `models/` | Model and reasoning pickers, provider icons and setup. |
-| `ramu/` | Cards of the threads agents start (work cards and requests across projects) and follow-ups. |
+| `ramu/` | Cards of the threads agents start (work cards and requests across projects). |
 | `work/` | The Threads overview, the Issues page and cross-host thread rows. |
 | `routines/` | Routine list and editor, triggers and steps. |
 | `pages/` | Artifacts (Pages and Docs): viewer, editor, publishing. |

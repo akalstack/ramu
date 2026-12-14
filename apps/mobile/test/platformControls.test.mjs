@@ -8062,7 +8062,7 @@ for (const os of ['ios', 'android']) {
     const waiting = {
       ...placed,
       inputSummary: undefined,
-      followUps: [{ id: 'f', note: 'Check them', threadIds: ['x', 'y'], reported: [], createdAt: 1 }],
+      waitsOn: { threadId: 'x' },
       lastMessagePreview: { by: 'agent', text: 'Started two threads.' },
     }
     const waitWords = (text) => nodes(tree).find((node) => node.type === 'T' && node.props.children === text)

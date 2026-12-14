@@ -79,7 +79,6 @@ import type { LegendListRef } from '@legendapp/list/react-native'
 import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
-import { RamuFollowUps } from '../../../components/RamuFollowUps'
 import { ThreadActivity } from '../../../components/ThreadActivity'
 import { SyncLine, WORKING_LINE_HEIGHT, WorkingLine } from '../../../components/WorkingLine'
 import { endLine, holdsReadingRow, openedShift } from '../../../runtime/chatViewport'
@@ -112,7 +111,7 @@ import { ContinueOnHostSheet } from '../../../components/ContinueOnHost'
 import { CheckpointNotice } from '../../../components/ContinueFromCheckpoint'
 import type { Chat, TranscriptItem } from '../../../runtime/types'
 import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
-import { firstSentenceTitle } from '@ramu/shared/chat/followUps'
+import { firstSentenceTitle } from '@ramu/shared/text'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { StartThreadSheet } from '../../../components/StartThreadSheet'
 import type { AgentSettings, QueuedMessage } from '@ramu/shared/types'
@@ -2334,7 +2333,6 @@ function ChatView({
                               onEditQueued={offline ? undefined : editQueued}
                               leading={
                                 <>
-                                  <RamuFollowUps computerId={chat.computerId} taskId={chat.taskId} />
                                   <AsideNotice
                                     chat={chat}
                                     onOpen={() =>

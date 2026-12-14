@@ -1,6 +1,6 @@
 # Goals
 
-A goal keeps a thread working toward an objective across turns, even when the provider changes. Goals belong to threads: a [chat](channels.md) takes none. Ask a chat for a goal, or send it `/goal`, and it starts a thread with that goal and leaves itself a [follow-up](working-with-agents.md#follow-ups) for when the thread reports. A chat that already had a goal keeps it until it is completed or cleared.
+A goal keeps a thread working toward an objective across turns, even when the provider changes. Goals belong to threads: a [chat](channels.md) takes none. Ask a chat for a goal, or send it `/goal`, and it starts a thread with that goal, and the thread's report wakes the chat. A chat that already had a goal keeps it until it is completed or cleared.
 
 ```text
 /goal Implement login and test authentication
@@ -34,7 +34,7 @@ Ramu stays in charge either way:
 
 When you ask for work with a checkable finish line, such as "the billing tests pass", the started thread gets it as its goal and reports back once. With **Automatic goals** off, the thread starts without a goal.
 
-A thread waiting on threads it started acts on their reports with [follow-ups](working-with-agents.md#follow-ups), and takes no turns while it waits.
+A thread with a goal that waits on threads it started, or on a reply to its message, takes no turns until their [reports](working-with-agents.md#waiting-for-started-threads) arrive. If you stop one of them or take it over, the goal carries on by itself.
 
 ## How completion is checked
 

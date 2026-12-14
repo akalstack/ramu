@@ -141,7 +141,6 @@ it('tells a managing thread how to start, follow and hand off threads, with repo
   const managing = sessionGuidance({ ...base, orchestration: true })
   for (const text of [
     'thread_start',
-    'follow_up',
     'thread_message',
     'tool_guide with topic "threads"',
     'tool_guide with topic "resources"',
@@ -149,7 +148,7 @@ it('tells a managing thread how to start, follow and hand off threads, with repo
     '@opus',
   ])
     expect(managing).toContain(text)
-  for (const text of ['reportBack false', 'follow_up', 'thread_message', '@opus']) expect(THREADS_GUIDE).toContain(text)
+  for (const text of ['reportBack false', 'thread_message', '@opus']) expect(THREADS_GUIDE).toContain(text)
   expect(RESOURCES_TOOL_GUIDE).toContain('storage_free')
   expect(sessionGuidance(base)).not.toContain('topic "threads"')
   expect(sessionGuidance({ ...base, chores: true })).toContain('This thread has no project')

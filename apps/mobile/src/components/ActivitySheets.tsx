@@ -27,8 +27,6 @@ export function ActivityRow({
 }: {
   icon: Icon
   title: string
-  /** 2 for text the person reads whole, such as a follow-up's note; a phone has no tooltip to show the rest. */
-  titleLines?: 1 | 2
   detail?: string | null
   tone?: 'quiet' | 'attention' | 'off'
   onPress?(): void
@@ -65,7 +63,7 @@ export function ActivityRow({
 }
 
 /**
- * One item in a tray sheet (commands, servers, follow-ups), drawn as the desktop's tray card rows: the status glyph or
+ * One item in a tray sheet (commands, servers), drawn as the desktop's tray card rows: the status glyph or
  * icon in the lead, the name on one line in the UI font, its state or command line quietly under it, and its actions
  * (Stop, Cancel) always in view at the row's end, since a phone has no hover to reveal them. A press on the row opens
  * the item, which a chevron says.
@@ -73,7 +71,6 @@ export function ActivityRow({
 export function ActivityItem({
   lead,
   title,
-  titleLines = 1,
   detail,
   detailTone = 'text2',
   actions,
@@ -82,8 +79,6 @@ export function ActivityItem({
 }: {
   lead: React.ReactNode
   title: string
-  /** 2 for text the person reads whole, such as a follow-up's note; a phone has no tooltip to show the rest. */
-  titleLines?: 1 | 2
   detail?: string | null
   detailTone?: 'text2' | 'accent' | 'need' | 'bad'
   actions?: React.ReactNode
@@ -99,7 +94,7 @@ export function ActivityItem({
     >
       <View style={{ width: 18, alignItems: 'center' }}>{lead}</View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <T size={font.cardTitle} weight="500" numberOfLines={titleLines}>
+        <T size={font.cardTitle} weight="500" numberOfLines={1}>
           {title}
         </T>
         {detail ? (

@@ -1403,8 +1403,6 @@ export interface RamuMethods extends ArtifactMethods {
   'threads.stopReporting'(threadId: string): { stopped: boolean }
   /** A chat or another thread takes this thread's reports from now on. False when they already go there. */
   'threads.follow'(threadId: string, followerTaskId: string): { following: boolean }
-  /** Cancels a follow-up a thread waits on. */
-  'threads.cancelFollowUp'(followUpId: string): { cancelled: boolean }
   /** Labels the original thread once its continuation has started. */
   'threads.noteContinued'(taskId: string, event: import('./continuation').ContinuedEvent): void
   /** Where the folder picker starts: home, the computer's root, each mounted drive, then project folders. */

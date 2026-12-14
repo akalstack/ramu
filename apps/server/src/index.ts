@@ -2819,6 +2819,7 @@ const threads = new ThreadService(
 )
 agents.continueNativeTask = (sessionId, work, settings) => threads.continueNative(sessionId, work, settings)
 agents.waitsOnOthers = (taskId) => threads.waitsOnOthers(taskId)
+agents.awaitsReports = (taskId) => threads.awaitsReports(taskId)
 threads.admission = admission
 threads.hostResources = () => resources.host()
 // The skills a thread can run with @name are the ones its composer offers: Ramu's own first, then its folders'.
