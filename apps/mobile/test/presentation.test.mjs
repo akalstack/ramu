@@ -38,6 +38,8 @@ const load = (path, time, mocks = {}) => {
       exports: module.exports,
       setTimeout: time.setTimeout,
       clearTimeout: time.clearTimeout,
+      requestAnimationFrame: (run) => time.setTimeout(run, 16),
+      cancelAnimationFrame: time.clearTimeout,
       require: (id) => mocks[id] ?? new Proxy({}, { get: (_, name) => name }),
     },
   )
@@ -89,8 +91,12 @@ function mount(time, path, name, mocks) {
       cursor = 0
       effects = []
       const tree = exports[name](props)
-      for (const effect of effects) effect()
+      this.flush()
       return tree
+    },
+    /** Effects of anything else drawn by hand since the last draw. */
+    flush() {
+      for (const effect of effects.splice(0)) effect()
     },
   }
 }
@@ -186,6 +192,31 @@ test('a sheet that stays open does not hold up what opens from the one above it'
   assert.equal(ran, 0)
   child.dismissed()
   assert.equal(ran, 1)
+})
+
+test('a sheet that takes over from another appears only after that one has gone', () => {
+  const time = clock()
+  const view = mount(time, '../src/components/ui.tsx', 'Sheet', {
+    'react-native': { Platform: { OS: 'ios' }, StyleSheet: { create: (styles) => styles, hairlineWidth: 1 } },
+    './NativeSheet': { NativeSheet: 'NativeSheet' },
+  })
+  const previous = view.presentation.presentSurface('sheet')
+  const props = { open: true, onClose() {}, children: null }
+  // The app's Sheet picks the iOS one, which is drawn with it.
+  const draw = () => {
+    const sheet = view.draw(props)
+    const native = sheet.type(sheet.props)
+    view.flush()
+    return native
+  }
+  draw()
+  previous.closing(1500)
+  draw()
+  time.tick(500)
+  assert.equal(draw()?.props.open, false)
+  previous.dismissed()
+  time.tick(20)
+  assert.equal(draw().props.open, true)
 })
 
 test('what opens by itself waits until nothing is over the app, and never races a press', () => {

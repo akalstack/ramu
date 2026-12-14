@@ -14,6 +14,8 @@ export function usePresentation(kind: SurfaceKind, up: boolean, close?: () => vo
   latestClose.current = close
   useEffect(() => {
     if (!up) return
+    // Reopened while still leaving: it is this one again, not something to wait for.
+    surface.current?.dismissed()
     const mine = presentSurface(kind, () => latestClose.current?.())
     surface.current = mine
     return () => mine.closing(BACKUP_MS)

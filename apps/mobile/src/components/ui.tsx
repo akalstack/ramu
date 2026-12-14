@@ -49,6 +49,7 @@ import { ROW_FONT_LIMIT, control, font, radius, slopFor, space, TEXT_SCALE, useT
 import type { ComputerStatus } from '../runtime/types'
 import { MaterialSheet } from './MaterialSheet'
 import { usePresentation } from '../runtime/usePresentation'
+import { afterDismissals } from '../runtime/presentation'
 import { useSay } from '../i18n'
 import { badgeText } from '@ramu/shared/countBadges'
 import { mixColors } from '@ramu/shared/color'
@@ -1177,8 +1178,14 @@ function LazyNativeSheet(props: SheetProps & { onDismiss(): void }) {
   }, [open])
   useEffect(() => {
     if (!mounted) return setPresented(false)
-    const frame = requestAnimationFrame(() => setPresented(open))
-    return () => cancelAnimationFrame(frame)
+    let frame = 0
+    const present = () => (frame = requestAnimationFrame(() => setPresented(open)))
+    // Opening as another sheet closes, a menu swapping one for the next, waits for that one to leave.
+    const cancel = open ? afterDismissals(present) : void present()
+    return () => {
+      cancel?.()
+      cancelAnimationFrame(frame)
+    }
   }, [mounted, open])
   return mounted ? <NativeSheet {...props} open={presented} /> : null
 }
