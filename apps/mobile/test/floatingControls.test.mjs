@@ -15,6 +15,8 @@ test('the controls above the message box float in one centered row, never stacke
   assert.match(row.slice(0, end), /justifyContent: 'center'/)
   assert.match(row.slice(0, end), /<Presence visible=\{away\}/)
   assert.match(row.slice(0, end), /<NextWaitingPill /)
+  // Scroll to latest sits to the right of Next.
+  assert.ok(row.indexOf('<NextWaitingPill ') < row.indexOf('<Presence visible={away}'))
   assert.doesNotMatch(row.slice(0, end), /<SyncLine/)
   assert.match(scale, /floating: 34/)
 })

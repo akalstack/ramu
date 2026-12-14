@@ -2587,8 +2587,8 @@ function ChatView({
                       />
                     )}
                   </ComposerDock>
-                  {/* One centered row floating just above the message box: Scroll to latest and Next, one height, so
-                      neither stacks over the other and the transcript never moves for them. */}
+                  {/* One centered row floating just above the message box: Next, then Scroll to latest on its right, one
+                      height, so neither stacks over the other and the transcript never moves for them. */}
                   <View
                     pointerEvents="box-none"
                     style={{
@@ -2602,6 +2602,9 @@ function ChatView({
                       gap: space.s,
                     }}
                   >
+                    {chat.taskId && !chat.pending ? (
+                      <NextWaitingPill host={chat.computerId} taskId={chat.taskId} goRef={nextWaitingGo} />
+                    ) : null}
                     <Presence visible={away} fade={false}>
                       <NativePressable
                         accessibilityRole="button"
@@ -2638,9 +2641,6 @@ function ChatView({
                         )}
                       </NativePressable>
                     </Presence>
-                    {chat.taskId && !chat.pending ? (
-                      <NextWaitingPill host={chat.computerId} taskId={chat.taskId} goRef={nextWaitingGo} />
-                    ) : null}
                   </View>
                 </KeyboardLift>
               </CancelPendingSettings.Provider>
