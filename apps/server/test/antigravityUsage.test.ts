@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { antigravityUsage, antigravityUsageReadings } from '../src/providers/antigravityUsage'
+import { antigravityModelIds, antigravityUsage, antigravityUsageReadings } from '../src/providers/antigravityUsage'
 import { configureProviderAccounts, configureProviderBinaries } from '../src/providers/providerBinaries'
 
 // Recorded from `agy usage --json` 1.5.25 (descriptions trimmed).
@@ -60,6 +60,57 @@ describe('Antigravity quota', () => {
         updatedAt: 9,
       },
     ])
+  })
+
+  // As `agy models` and the group descriptions of `agy usage --json` 1.5.30 print them.
+  const MODELS = [
+    'Fetching available models...',
+    'gemini-4-neon-high\tGemini 4 Neon (High)',
+    'gemini-4-neon-low\tGemini 4 Neon (Low)',
+    'gemini-pro-orchestrator\tOrchestrator (Carbon)',
+    'claude-opus-5-5-high\tClaude Opus 5.5 (High)',
+  ].join('\n')
+  const described = (claude: string) => ({
+    ...OUTPUT,
+    command: {
+      name: 'usage',
+      data: {
+        groups: [
+          {
+            ...OUTPUT.command.data.groups[0],
+            description: 'Models within this group: Gemini 4 Neon, Orchestrator (Carbon)',
+          },
+          { ...OUTPUT.command.data.groups[1], description: `Models within this group: ${claude}` },
+        ],
+      },
+    },
+  })
+
+  it('carries the models each group lists, under the ids they run as', () => {
+    const readings = antigravityUsageReadings(
+      JSON.stringify(described('Claude Opus 5.5')),
+      9,
+      antigravityModelIds(MODELS),
+    )
+    expect(readings.find((r) => r.scope === 'Gemini')?.models).toEqual([
+      'gemini-4-neon-high',
+      'gemini-4-neon',
+      'gemini-4-neon-low',
+      'gemini-pro-orchestrator',
+    ])
+    expect(readings.find((r) => r.scope === 'Claude and GPT')?.models).toEqual([
+      'claude-opus-5-5-high',
+      'claude-opus-5-5',
+    ])
+  })
+
+  it('leaves out a list with a model it cannot name, so the group’s family still decides', () => {
+    const readings = antigravityUsageReadings(
+      JSON.stringify(described('Claude Opus 5.5, Claude Sonnet 9')),
+      9,
+      antigravityModelIds(MODELS),
+    )
+    expect(readings.find((r) => r.scope === 'Claude and GPT')).not.toHaveProperty('models')
   })
 
   it('rejects output it cannot read, so the limit notice stays', () => {

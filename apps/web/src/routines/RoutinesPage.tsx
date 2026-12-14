@@ -875,7 +875,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-/** One run on a hairline: its glyph and state, when it was due, what it got to, and its thread. */
+/** One run: its glyph and state, when it was due, what it got to, and its thread. */
 function RunLine({ run: r, zone, onOpen }: { run: RoutineRun; zone: string; onOpen: () => void }) {
   useLanguage()
   const what = [
@@ -885,7 +885,7 @@ function RunLine({ run: r, zone, onOpen }: { run: RoutineRun; zone: string; onOp
   ].filter(Boolean)
   const bad = runTone(r.status) === 'bad'
   return (
-    <div className="routine-run flex h-8 min-w-0 items-center gap-2.5 border-t border-(--line) text-control first-of-type:border-t-0">
+    <div className="routine-run flex h-8 min-w-0 items-center gap-2.5 text-control">
       <span className={`flex w-[96px] flex-none items-center gap-1.5 text-caption ${bad ? 'text-(--bad)' : ''}`}>
         <StatusGlyph status={runGlyph(r.status)} label={null} />
         <span className="truncate">{t(RUN_LABELS[r.status])}</span>

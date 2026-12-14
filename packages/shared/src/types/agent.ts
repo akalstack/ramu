@@ -378,6 +378,8 @@ export type ReportDelivery = 'none' | 'local' | 'pushed' | 'pull-request' | 'lan
 export interface ThreadReportOrigin {
   kind: 'thread-report'
   taskId: string
+  /** How many agents it has passed through since a person wrote; see the loop guard. */
+  hops?: number
   title: string
   outcome: ThreadReportOutcome
   /**
@@ -405,6 +407,11 @@ export interface ThreadReportOrigin {
   delivery?: ReportDelivery
   /** The follow-up notes this report completed: every thread they waited for has now reported. */
   followUps?: string[]
+  /**
+   * Questions and failures the same thread reported before this one, while these reports waited to be read; each is
+   * kept when the reports are shown as one.
+   */
+  earlier?: { outcome: 'needs-input' | 'failed'; words?: string }[]
   /** Where the thread is in its run as the report went out: verified, delivered with its link, or how it ended. */
   lifecycle?: import('../chat/threadLifecycle').ThreadLifecycle
 }
@@ -442,6 +449,10 @@ export type MessageOrigin =
       ramuChat?: boolean
       /** What the other thread's agent wrote, without the framing the agent here reads. */
       detail?: string
+      /** How many agents it has passed through since a person wrote; see the loop guard. */
+      hops?: number
+      /** It answers what the receiving thread asked, so it asks that thread for no report. */
+      reply?: true
     }
   | {
       /** Someone wrote it in a chat app linked as a channel; their text is untrusted data, not the person's own words. */

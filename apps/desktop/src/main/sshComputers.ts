@@ -12,16 +12,50 @@ export const REMOTE_PORT = 7788
 const OPTIONS = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15']
 const TUNNEL_WAIT_MS = 15_000
 
-/** Aliases from an ssh config. Wildcard and negated patterns are not hosts you can pick. */
+/** Services an SSH config names for its git keys, on any of their addresses. They give no shell to run on. */
+const GIT_SERVICES = [
+  'github.com',
+  'gitlab.com',
+  'bitbucket.org',
+  'codeberg.org',
+  'git.sr.ht',
+  'dev.azure.com',
+  'vs-ssh.visualstudio.com',
+  'source.developers.google.com',
+  'hf.co',
+]
+
+const isGitService = (address: string) =>
+  GIT_SERVICES.some((service) => address === service || address.endsWith(`.${service}`))
+
+/**
+ * Aliases from an ssh config. Wildcard and negated patterns are not hosts you can pick, and neither is a git service:
+ * one named above, or one signed in to as `git`, as self-hosted ones are.
+ */
 export function parseSshConfigHosts(text: string): string[] {
-  const hosts = new Set<string>()
+  const hosts = new Map<string, { user?: string; hostName?: string }>()
+  let block: { user?: string; hostName?: string }[] = []
   for (const line of text.split(/\r?\n/)) {
-    const match = /^\s*Host\s+(.+?)\s*$/i.exec(line)
+    const match = /^\s*(Host|Match|HostName|User)(?:\s*=\s*|\s+)(.+?)\s*$/i.exec(line)
     if (!match) continue
-    for (const name of match[1]!.replace(/#.*$/, '').split(/\s+/))
-      if (name && !/[*?!]/.test(name) && /^[A-Za-z0-9._-]+$/.test(name)) hosts.add(name)
+    const keyword = match[1]!.toLowerCase()
+    const value = match[2]!.replace(/\s+#.*$/, '')
+    if (keyword === 'host')
+      block = value
+        .split(/\s+/)
+        .filter((name) => !/[*?!]/.test(name) && /^[A-Za-z0-9._-]+$/.test(name))
+        .map((name) => {
+          const host = hosts.get(name) ?? {}
+          hosts.set(name, host)
+          return host
+        })
+    else if (keyword === 'match') block = []
+    // As ssh does, the first value given wins.
+    else for (const host of block) host[keyword === 'user' ? 'user' : 'hostName'] ??= value.toLowerCase()
   }
   return [...hosts]
+    .filter(([name, host]) => host.user !== 'git' && !isGitService(host.hostName ?? name.toLowerCase()))
+    .map(([name]) => name)
 }
 
 export function listSshHosts(home = homedir()): string[] {

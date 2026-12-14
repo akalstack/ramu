@@ -16,7 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { staysInView, workGroup } from '@ramu/shared/workGroups'
 import { firstNested, nestUnderParents, parentThreadId } from '@ramu/shared/workThreads'
 import { chatAppsToOpen, type ConversationGroup } from '@ramu/shared/chat/conversations'
-import { BackHandler, Platform, Pressable, RefreshControl, ScrollView as HScroll, StyleSheet, View } from 'react-native'
+import { BackHandler, Platform, Pressable, RefreshControl, ScrollView as HScroll, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { isArchivedThread } from '@ramu/shared/archivedThreads'
 import {
@@ -68,14 +68,13 @@ import {
   useNewWork,
 } from './ChatsSection'
 
-type Position = { first?: boolean; last?: boolean; gap?: number }
+type Position = { gap?: number }
 type HomeRow = { key: string } & Position &
   (
     | { kind: 'label'; text: string; right?: string }
     | {
         kind: 'chat'
         chat: Chat
-        divider?: boolean
         earlierRuns?: number
         depth?: number
         inChats?: boolean
@@ -322,8 +321,6 @@ export function WorkThreads() {
         out.push({
           ...row,
           key: `${key}:${row.key}`,
-          first: i === 0,
-          last: i === items.length - 1,
           gap: i === 0 ? gap : 0,
         } as HomeRow),
       )
@@ -335,7 +332,6 @@ export function WorkThreads() {
               kind: 'chat',
               chat: row.chat,
               depth: row.depth,
-              divider: !row.first,
               inChats: row.depth === 0,
               underChat: row.depth > 0,
               ...(row.threads ? { threads: row.threads } : {}),
@@ -351,12 +347,11 @@ export function WorkThreads() {
       group(
         'pinned',
         pinned.map(
-          (x, i) =>
+          (x) =>
             ({
               key: x.id,
               kind: 'chat',
               chat: x,
-              divider: i > 0,
             }) as HomeRow,
         ),
       )
@@ -374,7 +369,7 @@ export function WorkThreads() {
             { key: 'head', kind: 'done', count: done.length + older, closed } as HomeRow,
             // Finished helpers sit under the finished thread that started them, as in the sections above.
             ...nestUnderParents(shown, threadKey, parentKey).map(
-              ({ thread: chat, depth }, i) => ({ key: chat.id, kind: 'chat', chat, depth, divider: i > 0 }) as HomeRow,
+              ({ thread: chat, depth }) => ({ key: chat.id, kind: 'chat', chat, depth }) as HomeRow,
             ),
             ...(!closed && done.length > DONE_PAGE
               ? [{ key: 'more', kind: 'more', group: DONE_KEY, hidden: all ? 0 : done.length - DONE_PAGE } as HomeRow]
@@ -398,7 +393,7 @@ export function WorkThreads() {
         })
         group(
           'recent',
-          recent.threads.map((chat, i) => ({ key: chat.id, kind: 'chat', chat, divider: i > 0 }) as HomeRow),
+          recent.threads.map((chat) => ({ key: chat.id, kind: 'chat', chat }) as HomeRow),
         )
         if (recent.more) group('more', [{ key: 'more', kind: 'more' }])
       }
@@ -437,13 +432,12 @@ export function WorkThreads() {
     if (nested.length) {
       group('open', [
         ...shown.map(
-          ({ thread: chat, depth }, i) =>
+          ({ thread: chat, depth }) =>
             ({
               key: chat.id,
               kind: 'chat',
               chat,
               depth,
-              divider: i > 0,
               earlierRuns: all ? undefined : runs.earlierRuns[chat.id],
             }) as HomeRow,
         ),
@@ -511,7 +505,6 @@ export function WorkThreads() {
       row.kind === 'chat' ? (
         <ChatRow
           chat={row.chat}
-          divider={row.divider}
           earlierRuns={row.earlierRuns}
           depth={row.depth}
           inChats={row.inChats}
@@ -606,14 +599,12 @@ export function WorkThreads() {
           </T>
         </Row>
       ) : null
-    // Full width, as a phone list: a project's header starts its section, and a hairline closes off the one above.
+    // Full width, as a phone list: space and headings part its sections, never a line.
     return (
       <View
         style={{
           marginTop: row.gap,
           paddingTop: row.gap ? space.xs : 0,
-          borderTopWidth: row.gap ? StyleSheet.hairlineWidth : 0,
-          borderTopColor: c.line,
         }}
       >
         {body}

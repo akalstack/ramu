@@ -23,9 +23,9 @@ import { ContinueActions, useLost } from './ContinueFromCheckpoint'
 import { HeldActions } from './HeldThreads'
 import { Nothing, Section } from './NeedsYouParts'
 import { HostChip } from './HostChip'
-import { ListRow, LIST_ROW_DIVIDER } from './ListRow'
+import { ListRow } from './ListRow'
 import { useTabActions } from './Overlays'
-import { Divider, Sheet, T, type Tone } from './ui'
+import { Sheet, T, type Tone } from './ui'
 import { ListPane } from './ListPane'
 import { ThreadOrigin } from './paneContext'
 
@@ -96,9 +96,8 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
       {triageGroups(items).map(({ group, items: rows }) => (
         <Section key={group} title={say(TRIAGE_TITLES[group])}>
           <View>
-            {rows.map((item, index) => (
+            {rows.map((item) => (
               <View key={item.id}>
-                {index ? <Divider {...LIST_ROW_DIVIDER} /> : null}
                 <TriageRow item={item} hostName={hostName} place={place} onPress={() => setSelected(item.id)} />
               </View>
             ))}
@@ -110,9 +109,8 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
         // dealt with it since.
         <Section title={say('Last seen on offline hosts')}>
           <View>
-            {lastSeen.map((row, index) => (
+            {lastSeen.map((row) => (
               <View key={`${row.kind}:${isHostRow(row) ? briefRowHost(row) : row.chat.id}`}>
-                {index ? <Divider {...LIST_ROW_DIVIDER} /> : null}
                 <OfflineRow row={row} />
               </View>
             ))}

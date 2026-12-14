@@ -15,3 +15,20 @@ it('words the same omissions for a resume differently from a switch', () => {
   expect(omissionsLine(omissions, 'resume')).toContain('resuming')
   expect(omissionsLine(omissions, 'switch')).toContain('switch')
 })
+
+it('names each reason once, and ignores connections that were only waiting to be checked', () => {
+  const connection = (name: string, status: 'approval-needed' | 'not-checked') => ({
+    kind: 'mcp-connector' as const,
+    name,
+    status,
+  })
+  const waiting = [connection('gmail', 'not-checked'), connection('google-drive', 'not-checked')]
+  expect(omissionsLine(waiting, 'resume')).toBeNull()
+  expect(canReviewAccess(waiting)).toBe(false)
+  const line = omissionsLine(
+    [connection('gmail', 'approval-needed'), connection('google-drive', 'approval-needed'), ...waiting],
+    'resume',
+  )
+  expect(line).toContain('gmail, google-drive: ')
+  expect(line?.match(/gmail/g)).toHaveLength(1)
+})

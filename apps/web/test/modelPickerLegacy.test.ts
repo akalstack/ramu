@@ -20,7 +20,10 @@ vi.mock('../src/settings/AppSettings', () => ({
     save: async () => {},
   }),
 }))
-vi.mock('../src/settings/Usage', () => ({ useUsage: () => [], peakUsage: () => null }))
+vi.mock('../src/settings/Usage', () => ({ useUsage: () => [], useAccountUsage: () => [], limitLines: () => '' }))
+vi.mock('../src/settings/modelLimits', () => ({
+  useModelLimits: () => ({ provider: () => undefined, model: () => undefined }),
+}))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('react-dom', () => ({ createPortal: () => null }))
 vi.mock('../src/models/ModelSets', () => ({

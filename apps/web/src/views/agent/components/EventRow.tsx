@@ -139,12 +139,24 @@ export function EventRow({
     case 'recovery':
       return (
         <div className={CONVERSATION_SEPARATOR_CLASS} role="status">
-          <span className="inline-flex items-center gap-2">
-            <RotateCcw size={14} aria-hidden="true" />
-            {translate('Resumed after restart')}
-            <RepeatCount count={repeats} />
+          <span className="min-w-0">
+            <span className="inline-flex items-center gap-2">
+              <RotateCcw size={14} aria-hidden="true" />
+              {translate('Resumed after restart')}
+              <RepeatCount count={repeats} />
+            </span>
+            {omissionsLine(e.setupOmissions, 'resume') && (
+              <small>
+                {omissionsLine(e.setupOmissions, 'resume')}
+                {onReviewAccess && canReviewAccess(e.setupOmissions) && (
+                  <>
+                    {' '}
+                    <LocalInlineAction onClick={onReviewAccess}>{translate('Review access')}</LocalInlineAction>
+                  </>
+                )}
+              </small>
+            )}
           </span>
-          {omissionsLine(e.setupOmissions, 'resume') && <small>{omissionsLine(e.setupOmissions, 'resume')}</small>}
         </div>
       )
     case 'compaction': {

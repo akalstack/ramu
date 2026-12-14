@@ -7,6 +7,7 @@ import { currentLanguage, t, useLanguage } from '../i18n'
 import { MenuItems, type MenuEntry } from '../Menu'
 import { useAppSettings } from '../settings/AppSettings'
 import { useAccountLogins, useAccountUsage } from '../settings/Usage'
+import { useModelLimits } from '../settings/modelLimits'
 import { AccountNamesToggle, useAccountLabel } from '../settings/accountNames'
 
 /**
@@ -21,9 +22,11 @@ export function useLoginChoices(settings: AgentSettings) {
   const logins = useAccountLogins(several)[settings.provider] ?? {}
   const readings = useAccountUsage(several)
   const label = useAccountLabel('picker')
+  const { resolve } = useModelLimits()
   if (!several) return null
   const current = settings.accountId && order.includes(settings.accountId) ? settings.accountId : order[0]!
-  const usage = (id: string) => loginUsage(readings, settings.provider, id, settings.model)
+  const model = resolve(settings.provider, settings.model)
+  const usage = (id: string) => loginUsage(readings, settings.provider, id, model)
   return {
     order,
     current,

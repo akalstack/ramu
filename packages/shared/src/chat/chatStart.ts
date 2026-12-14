@@ -1,4 +1,17 @@
-import { NO_PROJECT, type Project, type Task } from '@ramu/shared/types'
+import { NO_PROJECT, type Project, type Task } from '../types'
+
+/**
+ * What a new chat shows before its first message, the same on the desktop and the phone: a greeting, what a chat can do
+ * and a few starting points that fill the message box.
+ */
+
+type Translate = (text: string, values?: Record<string, string | number>) => string
+
+export function chatGreeting(hour: number, t: Translate): string {
+  if (hour < 5 || hour >= 18) return t('Good evening')
+  if (hour < 12) return t('Good morning')
+  return t('Good afternoon')
+}
 
 /** A starting point under a new chat's message box: what it says, and the text it puts in the box (never sent). */
 export interface ChatStarter {
@@ -6,8 +19,6 @@ export interface ChatStarter {
   label: string
   text: string
 }
-
-type Translate = (text: string, values?: Record<string, string | number>) => string
 
 /**
  * Three starting points for a new chat, from what this host already knows: work in the project last worked in, the

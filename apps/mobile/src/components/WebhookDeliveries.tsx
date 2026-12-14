@@ -5,7 +5,7 @@ import { font, space } from '../theme'
 import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
 import { showError } from '../runtime/toast'
-import { Button, Divider, SectionLabel, T, tap } from './ui'
+import { Button, SectionLabel, T, tap } from './ui'
 
 const OUTCOME: Record<WebhookDelivery['outcome'], { label: string; tone: 'text2' | 'text2' | 'bad' | 'ok' }> = {
   started: { label: 'Started', tone: 'ok' },
@@ -72,9 +72,8 @@ export function WebhookDeliveries({ computer, routine }: { computer: string; rou
           {say('Nothing has arrived yet. Send test shows what a run looks like.')}
         </T>
       ) : (
-        deliveries.slice(0, 20).map((delivery, index) => (
+        deliveries.slice(0, 20).map((delivery) => (
           <View key={delivery.id}>
-            {index ? <Divider inset={space.l} /> : null}
             <View
               style={{
                 flexDirection: 'row',
