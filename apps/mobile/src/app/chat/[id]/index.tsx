@@ -15,7 +15,7 @@ import { missingThread, openThreadLoad } from '../../../runtime/conversationOpen
 import { useThreadLookup } from '../../../runtime/useThreadLookup'
 import { archivedByText } from '../../../runtime/archivedThreads'
 import { shareRows } from '../../../runtime/shareRows'
-import { quoteRow } from '../../../runtime/quoteRow'
+import { quoteRow, turnsToReach } from '../../../runtime/quoteRow'
 import { threadChoice } from '../../../runtime/modelPick'
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../runtime/viewerAccess'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
@@ -97,6 +97,14 @@ import { translate, type TranslationValues } from '@ramu/shared/i18n'
 import { commentSends, pendingComments } from '@ramu/shared/review/pendingComments'
 import { PendingReviewComments } from '../../../components/PendingReviewComments'
 import { turnPageStart } from '@ramu/shared/chat/turnPage'
+import {
+  jumpGoneText,
+  jumpLoadingText,
+  jumpStep,
+  jumpUnreadableText,
+  trimMarker,
+  type JumpStage,
+} from '@ramu/shared/chat/messageJump'
 import { showToast } from '../../../runtime/toast'
 import { Composer, type QueuedEdit } from '../../../components/Composer'
 import {
@@ -909,7 +917,7 @@ function ChatView({
   // A long chat draws its latest turns; "Earlier turns" brings back the previous page without moving what you are reading.
   const [turnsShown, setTurnsShown] = useState(TURN_PAGE)
   const firstTurn = useRef<string>(undefined)
-  const { pageRows, hiddenTurns } = useMemo(() => {
+  const { pageRows, hiddenTurns, turnStarts } = useMemo(() => {
     const users = rows.flatMap((row, index) => (row.kind === 'user' ? [{ id: row.id, index }] : []))
     const hidden = turnPageStart(
       users.map((user) => user.id),
@@ -943,7 +951,7 @@ function ChatView({
           },
         ]
       : shown
-    return { pageRows, hiddenTurns: hidden }
+    return { pageRows, hiddenTurns: hidden, turnStarts: users.map((user) => user.index) }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [rows, turnsShown, staged, chat?.id, chat?.provider, chat?.settings] by design; the values it reads beyond these are current as of that run
   }, [rows, turnsShown, staged, chat?.id, chat?.provider, chat?.settings])
   // A quote in the composer leads back to the message it came from: that row scrolls to the top and the quoted words
@@ -972,18 +980,67 @@ function ChatView({
       })
     } catch {}
   }
-  const findQuote = (quote: string, before?: string) => {
-    const source = quoteRow(pageRows, quote, before)
-    if (!source) {
-      showToast(translate(shown.language, 'The quoted message is not in the loaded turns.'))
-      return
+  // A quote's source can be older than the turns drawn, or than what this phone has read: what is missing is read
+  // first, and only a thread read in full says the message is gone.
+  const [jump, setJump] = useState<{
+    chat: string
+    quote: string
+    before?: string
+    at: number
+    stage: JumpStage
+    reading?: boolean
+    /** Rows were added for it, so where it landed is corrected once they have their real heights. */
+    drawn?: boolean
+  } | null>(null)
+  const findQuote = (quote: string, before?: string) =>
+    setJump({ chat: id, quote, before, at: Date.now(), stage: 'held' })
+  useEffect(() => {
+    if (!jump || jump.reading || jump.chat !== id || !chat) return
+    const say = (text: string, values?: Record<string, string>) => translate(shown.language, text, values)
+    const source = quoteRow(rows, jump.quote, jump.before)
+    const step = jumpStep(!!source, jump.stage, !!chat.items?.some((item) => item.kind === 'earlier-work'))
+    if (source && step === 'show') {
+      const index = source.index - (hiddenTurns ? turnStarts[hiddenTurns]! : 0)
+      // Its turn is above the ones drawn: draw down to it, and this runs again with the row on the list.
+      if (index < 0) {
+        setTurnsShown(turnsToReach(turnStarts, source.index))
+        return setJump({ ...jump, drawn: true })
+      }
+      for (const fold of source.folds) openRowsOf(chat.id).set(fold, true)
+      const at = jump.at
+      setFound({ id: source.id, at, mark: quoteNeedles(jump.quote) })
+      // A frame for rows just added to be on the list.
+      requestAnimationFrame(() => toTop(index, finding))
+      if (jump.drawn || jump.stage !== 'held') setTimeout(() => toTop(index, finding), 350)
+      // A quote's highlight is a pointer, not a state: it fades back to plain text once the reader has seen it.
+      setTimeout(() => setFound((current) => (current?.at === at ? null : current)), 2600)
+      return setJump(null)
     }
-    toTop(source.index, finding)
-    const at = Date.now()
-    setFound({ id: source.id, at, mark: quoteNeedles(quote) })
-    // A quote's highlight is a pointer, not a state: it fades back to plain text once the reader has seen it.
-    setTimeout(() => setFound((current) => (current?.at === at ? null : current)), 2600)
-  }
+    const unreadable = () => {
+      setJump((current) => (current?.at === jump.at ? null : current))
+      showToast(jumpUnreadableText(say, computer?.name ?? say('Host unavailable')))
+    }
+    if (step === 'gone' || !chat.sessionId) {
+      setJump(null)
+      const trimmed = chat.sessionId ? trimMarker(store.eventsOf(chat.computerId, chat.sessionId)) : undefined
+      return showToast(jumpGoneText(say, trimmed?.days))
+    }
+    if (!store.isOnline(chat.computerId)) return unreadable()
+    setJump({ ...jump, reading: true })
+    const stage = step === 'read' ? 'read' : 'work'
+    const read =
+      step === 'read'
+        ? latestStore.current.rereadThread(chat.computerId, chat.sessionId)
+        : latestStore.current.loadEarlierWork(chat.computerId, chat.sessionId).then(() => null)
+    void read.then(
+      (failed) =>
+        failed
+          ? unreadable()
+          : setJump((current) => (current?.at === jump.at ? { ...current, stage, reading: false } : current)),
+      unreadable,
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- steps on when the request or the rows change; the rest is read as it is then
+  }, [jump, rows, hiddenTurns])
   // Find in the loaded turns: a match scrolls into view and lights up, as a quote's source does.
   // Its folds open first, outermost first, as the person would open them; they can fold them again.
   const jumpToMatch = (match: { id: string; index: number; folds: readonly string[] }, query: string) => {
@@ -2238,9 +2295,12 @@ function ChatView({
                 </ImageGalleryProvider>
                 {/* A quiet line under the header while the thread catches up, over the list rather than in it, so the
                     conversation does not move when it goes. */}
-                {syncShown || reconnectShown ? (
+                {(jump?.chat === id && jump.reading) || syncShown || reconnectShown ? (
                   <View pointerEvents="none" style={{ position: 'absolute', top: space.xs, left: 0, right: 0 }}>
-                    <SyncLine reconnecting={reconnectShown ? (computer?.name ?? '') : undefined} />
+                    <SyncLine
+                      label={jump?.chat === id && jump.reading ? jumpLoadingText(tr) : undefined}
+                      reconnecting={reconnectShown ? (computer?.name ?? '') : undefined}
+                    />
                   </View>
                 ) : null}
                 {/* Covers the transcript while it settles at its end, then fades away; the composer stays above it. */}

@@ -23,9 +23,7 @@ import { useDeferredRequests } from './agent/hooks/useDeferredRequests'
 import { HelperBreadcrumb } from './HelperBreadcrumb'
 import { NO_PROJECT } from '@ramu/shared/types'
 import { focusComposer } from '../composer/ComposerInput'
-import { quoteSource } from '@ramu/shared/chat/quoteSource'
-import { revealFound, revealQuote } from '../lib/revealFound'
-import { quoteRange } from '../lib/quoteRange'
+import { jumpLoadingText } from '@ramu/shared/chat/messageJump'
 import { ShowQuote } from '../chat/ChatReferences'
 import { ThreadAgents } from './agent/lib/threadAgents'
 import { Archive, CheckCircle2, RotateCcw } from '@/icons'
@@ -241,6 +239,7 @@ export const AgentView = memo(function AgentView({
   const { reviews } = useReviews()
   const {
     loadEarlierWork,
+    readHistory,
     session,
     setSession,
     events: sourceEvents,
@@ -573,7 +572,8 @@ export const AgentView = memo(function AgentView({
       setStayedBusy(false)
     }
   }, [afterResult, statusLabel])
-  const { hiddenTurns, pageTurns, showEarlierTurns } = useTurnPaging({
+  const { offline: hostOffline, connecting: hostConnecting, name: hostName } = useHostConnection()
+  const { hiddenTurns, pageTurns, showEarlierTurns, showQuote, jumpNeedle, jumping } = useTurnPaging({
     view,
     visible,
     taskId: session?.taskId,
@@ -588,6 +588,9 @@ export const AgentView = memo(function AgentView({
     scroller,
     stick,
     reach,
+    readHistory,
+    readEarlierWork: loadEarlierWork,
+    hostName,
   })
   const statusGroup =
     working && !turns.at(-1)?.ended ? turns.at(-1)?.items.findLast((block) => block.kind === 'tools') : undefined
@@ -641,7 +644,6 @@ export const AgentView = memo(function AgentView({
       }),
     [liveGoal, events, ws],
   )
-  const { offline: hostOffline, connecting: hostConnecting, name: hostName } = useHostConnection()
   // A thread opened from what this client holds says so while the host catches it up, so a person does not act on
   // a transcript that may be behind. A first load has its spinner, and a host that is away has its own note below.
   const syncShown =
@@ -776,41 +778,6 @@ export const AgentView = memo(function AgentView({
     setPendingSettings(null)
   }
   prepareRetry.current = applyPendingSettings
-  /**
-   * Leads a quote back to where it was said: that message scrolls into view and lights up for a moment. A quote in a
-   * sent message (`from`) came from before it, and what other messages quote is not where it was said. It is looked for in every turn on the page, drawn for the search; a message in turns not on the page yet is
-   * found with Find instead, which reaches further back.
-   */
-  const showQuote = (quote: string, from: Element | null = null) => {
-    const holder = scroller.current?.contains(from) ? from?.closest<HTMLElement>('[data-block-index]') : null
-    // Kept as its place: searching draws every turn, which can replace the element itself.
-    const before = holder ? Number(holder.dataset.blockIndex) : Infinity
-    return reach({
-      everywhere: true,
-      find: () => {
-        const messages = [...(scroller.current?.querySelectorAll<HTMLElement>('[data-block-index]') ?? [])]
-          .filter((element) => Number(element.dataset.blockIndex) < before)
-          .map((element) => {
-            const quoted = [...element.querySelectorAll<HTMLElement>('[data-sent-quote]')]
-            return { element, text: quoted.reduce((text, part) => text.replace(part.innerText, ''), element.innerText) }
-          })
-        return quoteSource(messages, quote)?.element ?? null
-      },
-      reveal: (element) => {
-        const range = quoteRange(element, quote)
-        if (range) revealQuote(range)
-        else revealFound(element)
-      },
-      missing: () =>
-        openFind(
-          quote
-            .split('\n')
-            .map((line) => line.trim())
-            .find(Boolean)
-            ?.slice(0, 80),
-        ),
-    })
-  }
   const showSentQuote = useHandler(showQuote)
   /** Adds a Markdown quote to the message box and puts the cursor after it. */
   const quoteIntoDraft = (text: string) => {
@@ -1612,7 +1579,7 @@ export const AgentView = memo(function AgentView({
                       className={`transcript relative flex size-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${hydrating && !turns.length && !openingShown ? 'chat-loading' : ''}`}
                     >
                       {transcriptRows.length > 0 ? (
-                        <FindingText.Provider value={findNeedle}>
+                        <FindingText.Provider value={jumpNeedle || findNeedle}>
                           <EventSequences.Provider value={steadySequences}>
                             <TranscriptList
                               key={chatKey}
@@ -1654,7 +1621,11 @@ export const AgentView = memo(function AgentView({
                           onRetry={retryLoad}
                         />
                       )}
-                      {syncShown && <ChatSyncStatus label={translate('Catching up on messages…')} />}
+                      {jumping ? (
+                        <ChatSyncStatus label={jumpLoadingText(translate)} />
+                      ) : (
+                        syncShown && <ChatSyncStatus label={translate('Catching up on messages…')} />
+                      )}
                       {reconnectShown && (
                         <ChatSyncStatus label={translate('Reconnecting to {host}…', { host: hostName })} />
                       )}
