@@ -68,12 +68,12 @@ it('shows the limit of the model on show, lists the rest on hover, and is limite
   )
   const render = () => renderToStaticMarkup(createElement(UsageMeter))
   // No model on show: the provider still has a model with room.
-  expect(render()).toContain('>60% left<')
+  expect(render()).toContain('>40% used<')
   shown.model = { hostId: 'local', provider: 'antigravity', model: 'claude-opus-5-5' }
   expect(render()).toContain('>Limited<')
   shown.model = { hostId: 'local', provider: 'antigravity', model: 'gemini-4-neon' }
   const html = render()
-  expect(html).toContain('>60% left<')
+  expect(html).toContain('>40% used<')
   expect(html).toContain('Claude and GPT weekly · Limit reached')
   shown.model = null
   readings.splice(0, readings.length, ...saved)
