@@ -38,6 +38,7 @@ const items = (rows: Partial<Record<NeedsYouPlace, BriefRow[]>>, held: { host: s
     groups: Object.fromEntries(NEEDS_YOU_ORDER.map((place) => [place, rows[place] ?? []])),
     held: held.map(({ host, taskId }) => ({ host, held: { taskId } })),
     reminders: [],
+    hosts: [{ id: 'mac', data: { tasks: [{ id: 'trip', projectId: 'no-project', channel: { id: 'ramu-chat' } }] } }],
     model: { quiet: [] },
   }) as unknown as Items
 
@@ -69,6 +70,15 @@ it('stays hidden while the thread on screen still waits, and when nothing else d
   expect(render(items({}), 'answered')).toBe('')
   // The same thread on another host is another thread.
   expect(render(items({ questions: [question('studio', 'ask')] }), 'ask')).toContain('Next: 1 thread needs you')
+})
+
+it('calls a waiting chat a chat, in its label and its tooltip', () => {
+  const html = render(items({ questions: [question('mac', 'trip')] }), 'answered')
+  expect(html).toContain('Next: 1 chat needs you')
+  expect(html).toContain('Open the next chat that needs you.')
+  expect(render(items({ questions: [question('mac', 'trip'), question('mac', 'ask')] }), 'answered')).toContain(
+    'Next: 2 chats and threads need you',
+  )
 })
 
 it('sends with ⌘Enter, then moves on; with nothing else waiting it leaves ⌘Enter to plain send', async () => {

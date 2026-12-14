@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { latestReview } from '@ramu/shared/review/reviewGroups'
 import type { RamuMethods } from '@ramu/shared/api'
 import type { Chat } from './types'
@@ -19,7 +20,7 @@ type Invoke = <M extends keyof RamuMethods>(
 /** As on the desktop: the newest review with files, else the checkout's uncommitted changes; null when neither. */
 export async function readThreadChanges(
   invoke: Invoke,
-  thread: Pick<Chat, 'taskId' | 'sessionId' | 'status'>,
+  thread: Pick<Chat, 'taskId' | 'sessionId' | 'status' | 'projectId' | 'channel'>,
 ): Promise<ThreadChanges | null> {
   const review = thread.sessionId
     ? latestReview(await invoke('reviews.list', thread.sessionId), thread.taskId)
@@ -30,7 +31,8 @@ export async function readThreadChanges(
       removed: review.files.reduce((sum, file) => sum + (file.removedLines ?? 0), 0),
       screen: '/chat/[id]/changes',
     }
-  if (thread.status === 'archived') return null
+  // A chat's checkout is not its own work, so a chat offers only what its agent changed.
+  if (thread.status === 'archived' || isConversation(thread)) return null
   let added = 0
   let removed = 0
   let changed = false
@@ -58,13 +60,19 @@ export function useThreadChanges(
   online: boolean,
   thread: Chat,
 ): ThreadChanges | null {
-  const { id, computerId, taskId, sessionId, status, lastActiveAt } = thread
+  const { id, computerId, taskId, sessionId, status, lastActiveAt, projectId, channel } = thread
   const [changes, setChanges] = useState(() => known.get(id) ?? null)
   useEffect(() => {
     setChanges(known.get(id) ?? null)
     if (!online) return
     let alive = true
-    void readThreadChanges((method, ...args) => invoke(computerId, method, ...args), { taskId, sessionId, status })
+    void readThreadChanges((method, ...args) => invoke(computerId, method, ...args), {
+      taskId,
+      sessionId,
+      status,
+      projectId,
+      channel,
+    })
       .then((next) => {
         known.set(id, next)
         if (alive) setChanges(next)
