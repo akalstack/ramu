@@ -7,6 +7,7 @@ vi.mock('../src/ipc', () => ({ ramu: {}, invoke: vi.fn(), copyText: vi.fn() }))
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
   formatLocale: () => 'en',
+  formatCount: (value: number) => String(value),
   t: (text: string, values: Record<string, string | number> = {}) =>
     text.replace(/\{(\w+)\}/g, (_all, key) => String(values[key])),
 }))
