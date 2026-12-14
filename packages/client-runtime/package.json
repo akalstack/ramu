@@ -21,8 +21,8 @@
     "./deviceProver": "./src/deviceProver.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "typecheck": "node ../shared/scripts/rpcResults.ts && tsc -p tsconfig.json",
+    "test": "node ../shared/scripts/rpcResults.ts && vitest run"
   },
   "dependencies": {
     "@ramu/contracts": "workspace:*",
