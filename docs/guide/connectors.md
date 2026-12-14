@@ -5,6 +5,8 @@ A connector is a service Ramu signs in to, so threads and routines can use it: a
 - **Connectors:** the services built into Ramu, and under **From plugins** the ones installed plugins add, each with its plugin's trust level. A row opens a short card about the service; **Sign in** on it is the only step, and a sign-in you leave unfinished leaves nothing behind. A plugin connector's key reaches only that plugin's own servers and CLI.
 - **MCP servers:** servers you added and recommended hosted servers. Each one's tools are set to **Ask**, **Allow** or **Off** in **Choose tools**; reading runs without asking.
 
+When the desktop window shows another computer, **Customize** adds, removes and switches that computer's connectors, MCP servers and plugins, with its agent logins and credential store. It takes **Change settings** on that computer and an encrypted connection. A sign-in page opens on the computer you are using: if it fails to load, copy its address and paste it under the server. **Sign in with your own client** (Google, Microsoft) has no address to paste, so do that one on the computer itself.
+
 Skills are in **Skills**, next to Connectors ([Memory and learning](memory-and-learning.md)). Chat apps that reach Ramu (Telegram, Discord, Slack, WhatsApp) are [chats](channels.md), in **Settings → Hosts and devices → Chats**. Triggers that start routines are set on the routine ([Background work](background-work.md)).
 
 ## Services built into Ramu

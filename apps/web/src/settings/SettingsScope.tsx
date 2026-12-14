@@ -48,11 +48,13 @@ import { HeldMark } from './HeldMark'
 import { SettingHosts } from './SettingHosts'
 import { ChangeMark } from './ChangeMark'
 import { recommendedSets } from '@ramu/shared/providers/modelDefaults'
-import { invoke, invokeOn, ramu } from '../ipc'
+import { invoke, invokeOn, ramu, invokerFor } from '../ipc'
 import { isViewOnly, VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { mayUse } from '@ramu/shared/devicePermissions'
 import { useComputers } from '../workspace/computers'
 import { errorText } from '../lib/errors'
+import { useHostId } from '../workspace/HostProvider'
+import { ownHostId } from '../hosts'
 import { t } from '../i18n'
 
 export type SettingsScope = ReturnType<typeof useSettingsScope>
@@ -717,9 +719,15 @@ const VIEWER_SETTINGS_READS = new Set([
   'settings.models.get',
 ])
 
-/** Machine actions use the same explicit target; bulk preference edits never run an action on an arbitrary computer. */
+/**
+ * Machine actions use the same explicit target; bulk preference edits never run an action on an arbitrary computer.
+ * Outside Settings, such as in Customize, the target is the host that part of the window shows.
+ */
 export function useSettingsInvoke(): typeof invoke {
-  return useScopedInvoke(useContext(SettingsScopeContext))
+  const scope = useContext(SettingsScopeContext)
+  const host = useHostId()
+  const scoped = useScopedInvoke(scope)
+  return scope || host === ownHostId() ? scoped : invokerFor(host)
 }
 /** The same routing for the settings panel itself, which owns the scope rather than reading it from context. */
 export function useScopedInvoke(scope: SettingsScope | null): typeof invoke {

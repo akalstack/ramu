@@ -43,7 +43,7 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
     },
     'plugins.review': { args: z.tuple([z.string().regex(PLUGIN_NAME)]), run: (name: string) => admin().review(name) },
     'plugins.reviewUpdate': { args: z.tuple([id]), run: (pluginId: string) => admin().reviewUpdate(pluginId) },
-    'plugins.cancel': { args: z.tuple([id]), run: (reviewId: string) => service().cancel(reviewId) },
+    'plugins.cancel': { args: z.tuple([id]), run: (reviewId: string) => admin().cancel(reviewId) },
     'plugins.confirm': {
       args: z.tuple([id, z.object({ community: z.boolean().optional() }).strict().optional()]),
       run: async (reviewId: string, options?: { community?: boolean }) =>
@@ -60,9 +60,10 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
     'plugins.setProjectEnabled': {
       args: z.tuple([id, z.string().min(1).max(100), z.boolean()]),
       run: (pluginId: string, projectId: string, enabled: boolean) => {
+        const plugins = admin()
         if (!ctx.workspace.listProjects().some((project) => project.id === projectId))
           throw new Error('That project is not on this host.')
-        return after(admin().setProjectEnabled(pluginId, projectId, enabled))
+        return after(plugins.setProjectEnabled(pluginId, projectId, enabled))
       },
     },
     'plugins.setAutoUpdate': {

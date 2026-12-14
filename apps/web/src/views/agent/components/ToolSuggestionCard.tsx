@@ -4,7 +4,6 @@ import { Check, Lightbulb } from '@/icons'
 import { RECOMMENDED_MCP_SERVERS, recommendedConnection } from '@ramu/shared/mcpCatalog'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
-import { mcpLogins } from '@ramu/shared/toolSync'
 import { reasonCopy, type ToolSuggestionView } from '@ramu/shared/toolSuggestions'
 import { Button } from '@/components/desktop-button'
 import { BrandIcon } from '@/components/brand-icon'
@@ -15,7 +14,8 @@ import { queryInvokerFor } from '../../../git/hostQuery'
 import { t, useLanguage } from '../../../i18n'
 import { ramu } from '../../../ipc'
 import { errorText } from '../../../lib/errors'
-import { useAppSettings } from '../../../settings/AppSettings'
+import { useHostLogins } from '../../../connectors/hostLogins'
+import { finishSignInFrom, PasteSignInAddress } from '../../../connectors/PasteSignInAddress'
 import { useHost } from '../../../workspace/HostProvider'
 import { useHostRuntime } from '../../../workspace/workspace'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
@@ -44,8 +44,9 @@ export function ToolSuggestionCard({ cardId }: { cardId: string }) {
 }
 
 function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: () => void }) {
-  const { invoke } = useHost()
-  const { preferences } = useAppSettings()
+  const { invoke, isLocal } = useHost()
+  const loginsFor = useHostLogins()
+  const [pasteFor, setPasteFor] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const pendingSignIn = useRef<string | null>(null)
@@ -70,11 +71,11 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
   /** Gives the server to every signed-in login, as Customize does once a server is added. */
   const giveToAgents = useCallback(
     async (connection: Pick<McpConnectorConnection, 'id' | 'providers'>) => {
-      const logins = mcpLogins(preferences, connection)
+      const logins = await loginsFor(connection)
       if (!logins.length) throw new Error(t('Sign in to an agent first, then turn this on again.'))
       await invoke('mcpConnectors.turnOn', connection.id, logins)
     },
-    [invoke, preferences],
+    [invoke, loginsFor],
   )
   const turnOn = (projectId: string | null) =>
     run(async () => {
@@ -94,6 +95,7 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
       const started = await invoke('mcpConnectors.signIn', connectionId)
       if (started) {
         pendingSignIn.current = connectionId
+        if (!isLocal) setPasteFor(connectionId)
         await ramu.invoke('app.openExternal', started.url)
       } else {
         const connection = (await invoke('mcpConnectors.status')).connections.find(
@@ -221,6 +223,11 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
             <Button variant="default" size="sm" disabled={busy} onClick={() => void signIn(status.connectionId)}>
               {t('Sign in')}
             </Button>
+          )}
+          {canTurnOn && status.state === 'sign-in' && pasteFor === status.connectionId && (
+            <div className="w-full">
+              <PasteSignInAddress onSubmit={(address) => void run(() => finishSignInFrom(invoke, pasteFor, address))} />
+            </div>
           )}
           {canTurnOn && status.state === 'added' && (
             <Button variant="default" size="sm" disabled={busy} onClick={() => void finish(status.connectionId)}>

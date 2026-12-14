@@ -49,7 +49,10 @@ vi.mock('../src/connectors/toolSync', () => ({
   useRemoveElsewhere: () => ({ before: async () => {} }),
   RemoveElsewhere: 'remove-elsewhere',
 }))
-vi.mock('../src/settings/AppSettings', () => ({ useAppSettings: () => ({ preferences: {} }) }))
+vi.mock('../src/settings/AppSettings', () => ({
+  useAppSettings: () => ({ preferences: {} }),
+  useOptionalAppSettings: () => ({ preferences: {} }),
+}))
 
 import { SkillsSection } from '../src/connectors/SkillsSection'
 import { BuiltInConnectors } from '../src/connectors/BuiltInConnectors'
