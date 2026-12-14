@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
-import { holdStatus, limitedStartNote, roomAction, roomActionLabel } from '@ramu/shared/chat/threadStatus'
+import { holdStatus, holdWaitText, limitedStartNote, roomAction, roomActionLabel } from '@ramu/shared/chat/threadStatus'
 import type { AgentSettings, ParkedThread, UsageReading } from '@ramu/shared/types'
 import { usageWindow } from '@ramu/shared/usage/presentation'
 import { ArrowUp, ChevronsUp, CircleSlash, Clock, Hourglass, Pencil, Play, X } from '../icons'
@@ -231,11 +231,20 @@ export function WaitingChip({
   const store = useStore()
   const latest = useLatestStore()
   const [open, setOpen] = useState(false)
+  const since = chat.hold?.kind === 'room' || chat.hold?.kind === 'command' ? chat.hold.since : undefined
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    if (since === undefined) return
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), 5000)
+    return () => clearInterval(timer)
+  }, [since])
   // Only a start not yet made is read: a thread already running shows its limit in the message box's own tray.
   const reading = useNearLimit(chat.computerId, parked ? parkedChoice(parked) : NO_CHOICE, !!parked)
   const hold = chat.hold
   if (!hold) return null
   const status = holdStatus(hold)
+  const wait = holdWaitText(hold, say, now)
   const limited = parked && reading?.status === 'limited' ? reading : null
   const action = readOnly ? null : roomAction(chat)
   const room = hold.kind === 'room' ? hold : null
@@ -250,7 +259,7 @@ export function WaitingChip({
     <>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={say(status.full, status.values)}
+        accessibilityLabel={wait.line}
         accessibilityHint={say('Waiting options')}
         hitSlop={{ top: 8, bottom: 8 }}
         onPress={() => setOpen(true)}
@@ -267,13 +276,13 @@ export function WaitingChip({
       >
         <Hourglass size={12} color={limited ? c.need : c.text3} />
         <T size={font.caption} tone={limited ? 'need' : 'text2'} numberOfLines={1} style={{ flexShrink: 1 }}>
-          {say(status.full, status.values)}
+          {wait.compact}
         </T>
       </Pressable>
       <Sheet open={open} onClose={() => setOpen(false)} title={say(status.short, status.values)}>
         <View style={{ paddingHorizontal: space.l + 4, gap: space.s }}>
           <T tone="text2">
-            {say(status.full, status.values)}
+            {wait.line}
             {status.next ? `. ${say(status.next)}` : ''}
           </T>
           {limited ? (

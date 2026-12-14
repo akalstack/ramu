@@ -4,7 +4,6 @@ import type { QueuedCommand, RoomHolders, Task, ThreadHold, TitleSource } from '
 import type { UsageReading } from '../types/usage'
 import { providerName } from '../providers/providers'
 import { commandLine } from './commandLine'
-import { stepDuration } from './deliveryTimeline'
 import type { AgentStep } from './agentActivity'
 import type { RemoteKind } from '../heavyCommands'
 import {
@@ -154,7 +153,12 @@ export function holdStatus(hold: ThreadHold): ThreadStatus {
 export function waitDuration(since: number | undefined, now = Date.now()): string | null {
   if (since === undefined) return null
   const ms = now - since
-  return ms >= 1000 ? stepDuration(ms) : null
+  if (ms < 1000) return null
+  const seconds = Math.round(ms / 1000)
+  if (seconds < 60) return `${seconds}s`
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes}m`
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
 }
 
 /**
@@ -199,9 +203,7 @@ export function roomHoldersSummary(
   if (servers.length > 0)
     parts.push(servers.length === 1 ? translate('1 dev server') : translate('{0} dev servers', { 0: servers.length }))
   if (devices.length > 0)
-    parts.push(
-      devices.length === 1 ? translate('1 test device') : translate('{0} test devices', { 0: devices.length }),
-    )
+    parts.push(devices.length === 1 ? translate('1 test device') : translate('{0} test devices', { 0: devices.length }))
   if (!parts.length) return null
   const seen = new Set<string>()
   const threads: string[] = []

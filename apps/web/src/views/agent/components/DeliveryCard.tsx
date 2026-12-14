@@ -9,6 +9,7 @@ import {
   stepDuration,
   type DeliveryLine,
 } from '@ramu/shared/chat/deliveryTimeline'
+import { holdWaitText } from '@ramu/shared/chat/threadStatus'
 import { ordinal } from '@ramu/shared/i18n'
 import type { DeliveryAction, DeliveryEntry, DeliverySkip, DeployControl } from '@ramu/shared/ship'
 import type { AgentEvent, Task } from '@ramu/shared/types'
@@ -19,6 +20,7 @@ import {
   ChevronRight,
   CirclePause,
   CircleX,
+  Clock,
   ExternalLink,
   FileDiff,
   GitMerge,
@@ -180,6 +182,16 @@ export function DeliveryCardView({
           />
         ))}
       </ol>
+      {outcome === 'running' && task?.hold?.kind === 'command' && (
+        <div
+          className="mt-1.5 flex items-center gap-1.5 text-caption text-muted-foreground"
+          role="status"
+          data-delivery-wait=""
+        >
+          <Clock size={12} className="flex-none" aria-hidden="true" />
+          <span className="min-w-0 truncate">{holdWaitText(task.hold, t, now).line}</span>
+        </div>
+      )}
       {controls && checks && task && (
         <ChecksSetup
           stage={checks}

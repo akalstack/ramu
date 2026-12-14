@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
+import { translate } from '@ramu/shared/i18n'
 import { ThreadsStartedCard } from '../src/views/agent/components/StartedThreads'
 
 vi.mock('../src/ipc', () => ({ ramu: {} }))
@@ -8,8 +9,7 @@ vi.mock('../src/chat/MarkdownText', () => ({ MarkdownText: () => null }))
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
   formatLocale: () => 'en',
-  t: (text: string, values: Record<string, string | number> = {}) =>
-    text.replace(/\{(\w+)\}/g, (_all, key) => String(values[key])),
+  t: (text: string, values?: Record<string, string | number | { ordinal: number }>) => translate('en', text, values),
 }))
 const tasks = [
   {
@@ -19,6 +19,31 @@ const tasks = [
     startedFrom: { groupId: 'g', taskId: 'starter', title: 'Plan the release' },
   },
   { id: 'taken', title: 'Taken over', status: 'running' },
+  {
+    id: 'waiting-1',
+    title: 'Fix popover wrapping',
+    status: 'idle',
+    hold: {
+      kind: 'room' as const,
+      host: 'mac' as const,
+      why: 'agents' as const,
+      position: 1,
+      running: 3,
+      limit: 2,
+      since: Date.now() - 12 * 60_000,
+      holders: {
+        agents: [
+          { taskId: 'a1', title: 'Fix login' },
+          { taskId: 'a2', title: 'Update docs' },
+          { taskId: 'a3', title: 'Refactor API' },
+        ],
+        commands: [
+          { taskId: 'a1', title: 'Fix login', command: 'pnpm test' },
+          { taskId: 'c2', title: 'Release build', command: 'pnpm build' },
+        ],
+      },
+    },
+  },
 ]
 vi.mock('../src/workspace/workspace', () => ({
   useWorkspace: () => ({
@@ -106,4 +131,15 @@ it('adds the typical cost only when every started thread has one', () => {
     )
   expect(card(0.35)).toContain('about 800K tokens, $0.75')
   expect(card(undefined)).toContain('about 800K tokens<')
+})
+
+it('names what holds the room, the holding thread titles, and wait duration on a waiting started thread', () => {
+  const html = renderToStaticMarkup(
+    createElement(ThreadsStartedCard, {
+      threads: [{ taskId: 'waiting-1', title: 'Fix popover wrapping', projectName: 'ramu' }],
+    }),
+  )
+  expect(html).toContain('Waiting for room: 3 agents working, 2 commands')
+  expect(html).toContain('Fix login, Release build, Update docs +1')
+  expect(html).toContain('12m')
 })

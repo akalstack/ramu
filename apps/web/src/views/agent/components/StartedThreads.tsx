@@ -45,7 +45,7 @@ import {
   type ReportTone,
 } from '@ramu/shared/chat/threadReport'
 import { lifecycleChip, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
-import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
+import { holdWaitText, statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import type { TranslationValues } from '@ramu/shared/i18n'
 import { helperModelLabel } from '@ramu/shared/chat/helperPresentation'
 import type {
@@ -226,6 +226,10 @@ export function ThreadsStartedCard({ threads, request }: { threads: StartedThrea
         {threads.map((thread, index) => {
           const task = thread.taskId && !thread.host ? ws.tasks.find((each) => each.id === thread.taskId) : undefined
           const status = task ? startedState(task) : null
+          const waitHold =
+            task?.hold && (task.hold.kind === 'room' || task.hold.kind === 'command')
+              ? holdWaitText(task.hold, t)
+              : null
           const routing = thread.routing
             ? [
                 thread.routing.model,
@@ -257,7 +261,7 @@ export function ThreadsStartedCard({ threads, request }: { threads: StartedThrea
             <span className="text-bad">{thread.error}</span>
           ) : (
             [
-              status ? t(status.label, status.values) : '',
+              waitHold ? waitHold.line : status ? t(status.label, status.values) : '',
               thread.pending ? t('Waiting for {0}', { '0': thread.host ?? '' }) : '',
               task && !parentThreadId(task) ? t("Doesn't report back") : '',
             ]
@@ -278,7 +282,7 @@ export function ThreadsStartedCard({ threads, request }: { threads: StartedThrea
                 title={name}
                 reason={reason || undefined}
                 meta={where || undefined}
-                tooltip={[routing, thread.error ?? ''].filter(Boolean).join('\n')}
+                tooltip={[waitHold?.line ?? '', routing, thread.error ?? ''].filter(Boolean).join('\n')}
                 {...(task ? { onClick: () => ws.openTask(task.id) } : {})}
               />
               {reporting && (

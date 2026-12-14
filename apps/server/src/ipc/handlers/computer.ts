@@ -56,6 +56,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
   host,
   workspace,
   agents,
+  admission,
   loadPreferences,
   savePreferences,
   settingsChanges,
@@ -140,7 +141,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
         workspace.setAppState('test-devices:enabled', enabled)
         if (!enabled) {
           await testDevices?.stopAll()
-          ctx.admission?.pump()
+          admission?.pump()
         }
         testDevices?.statusChanged()
       },
@@ -151,7 +152,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
       run: async (taskId: string) => {
         testDeviceScreens?.revoke(taskId)
         await testDevices?.releaseThread(taskId)
-        ctx.admission?.pump()
+        admission?.pump()
       },
     },
     'testDevices.place': {

@@ -2,15 +2,18 @@ import { describe, expect, it } from 'vitest'
 import { englishOrdinal, translate } from '../src/i18n'
 import {
   holdStatus,
+  holdWaitText,
   limitedStartNote,
   queuedCall,
   statusKind,
   newerTaskSnapshot,
   roomAction,
   roomActionLabel,
+  roomHoldersSummary,
   statusTone,
   threadStatus,
   titleSourceNote,
+  waitDuration,
   type ThreadStatus,
 } from '../src/chat/threadStatus'
 import type { Task } from '../src/types/workspace'
@@ -369,6 +372,81 @@ describe('heavy commands waiting for room', () => {
     expect(queuedCall(hold, 'call-1')?.values).toMatchObject({ 2: { ordinal: 3 }, 3: 'pnpm test' })
     expect(queuedCall(hold, 'call-2')).toBeNull()
     expect(queuedCall({ kind: 'screen', position: 1 }, 'call-1')).toBeNull()
+  })
+
+  it('names what holds the room with thread titles and elapsed duration in English and Indonesian', () => {
+    const en = (key: string, values?: Record<string, string | number | { ordinal: number }>) =>
+      translate('en', key, values)
+    const id = (key: string, values?: Record<string, string | number | { ordinal: number }>) =>
+      translate('id', key, values)
+    const now = 12 * 60_000 + 1000
+    const roomHold: NonNullable<Task['hold']> = {
+      kind: 'room',
+      host: 'mac',
+      why: 'agents',
+      position: 1,
+      running: 3,
+      limit: 2,
+      since: 1000,
+      holders: {
+        agents: [
+          { taskId: 'a1', title: 'Fix login' },
+          { taskId: 'a2', title: 'Update docs' },
+          { taskId: 'a3', title: 'Refactor API' },
+        ],
+        commands: [
+          { taskId: 'a1', title: 'Fix login', command: 'pnpm test' },
+          { taskId: 'c2', title: 'Release build', command: 'pnpm build' },
+        ],
+      },
+    }
+    const roomWait = holdWaitText(roomHold, en, now)
+    expect(roomWait.holders).toBe('3 agents working, 2 commands')
+    expect(roomWait.threads).toBe('Fix login, Release build, Update docs +1')
+    expect(roomWait.elapsed).toBe('12m')
+    expect(roomWait.line).toBe(
+      'Waiting for room: 3 agents working, 2 commands (Fix login, Release build, Update docs +1) · 1st in line · 12m',
+    )
+    expect(roomWait.compact).toBe('Waiting for room: 3 agents working, 2 commands · 12m')
+
+    const idWait = holdWaitText(roomHold, id, now)
+    expect(idWait.line).toContain('Menunggu tempat: 3 agen sedang bekerja, 2 perintah')
+    expect(idWait.line).toContain('urutan ke-1')
+    expect(idWait.line).toContain('12m')
+
+    const deliveryCommandHold: NonNullable<Task['hold']> = {
+      kind: 'command',
+      commands: [{ id: 'q', command: 'pnpm test', ahead: 0 }],
+      running: 1,
+      limit: 1,
+      since: now - 45_000,
+      holders: {
+        agents: [],
+        commands: [{ taskId: 'd1', title: 'Calm pulse animation', command: 'pnpm install', delivery: true }],
+      },
+    }
+    expect(holdWaitText(deliveryCommandHold, en, now).line).toBe(
+      'Waiting for room to run pnpm test: 1 delivery check (Calm pulse animation) · 1st in line · 45s',
+    )
+
+    const appHold: NonNullable<Task['hold']> = {
+      kind: 'command',
+      commands: [{ id: 'q', command: 'pnpm test:desktop-smoke', ahead: 0 }],
+      running: 1,
+      limit: 1,
+      app: true,
+      since: now - 5 * 60_000,
+      holders: {
+        agents: [],
+        commands: [{ taskId: 'e1', title: 'Thread rendering', command: 'npx electron .' }],
+      },
+    }
+    expect(holdWaitText(appHold, en, now).line).toBe(
+      'Waiting for room to run pnpm test:desktop-smoke: 1 app open (Thread rendering) · 1st in line · 5m',
+    )
+    expect(waitDuration(undefined, now)).toBeNull()
+    expect(waitDuration(now - 500, now)).toBeNull()
+    expect(roomHoldersSummary(undefined, en)).toBeNull()
   })
 })
 

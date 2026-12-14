@@ -405,7 +405,7 @@ export class AdmissionQueue {
     const admitted: Entry[] = []
     // In order: delegated starts first, then unattended ones, each class first come, first served. Skip an overtaken
     // unattended entry blocked only by disk/CPU pressure so it cannot head-of-line block delegated starts behind it.
-    for (let index = 0; index < this.line.length; ) {
+    for (let index = 0; index < this.line.length;) {
       const entry = this.line[index]!
       if (this.fits(entry.kind, entry.since)) {
         this.line.splice(index, 1)

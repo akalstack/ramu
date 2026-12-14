@@ -40,3 +40,60 @@ it('says a working thread is paused while the host holds its commands suspended'
   expect(holds('building')).toEqual({ kind: 'room', host: expect.any(String), paused })
   expect(holds('other')).toBeNull()
 })
+
+it('attaches room holders and wait timestamp to room and command holds', async () => {
+  let clock = 5000
+  const roomQueue = new AdmissionQueue(
+    { pressure: () => null, running: () => 2, limit: () => 2 },
+    () => {},
+    () => clock,
+  )
+  const { CommandQueue } = await import('../src/background/commandQueue')
+  const commands = new CommandQueue(
+    () => 1,
+    () => {},
+    () => clock,
+  )
+  try {
+    await commands.acquire({ taskId: 'holder-cmd', sessionId: 's-h', command: 'pnpm build' })
+    clock = 6000
+    roomQueue.enter('waiting-room', () => {})
+    void commands.acquire({ taskId: 'waiting-cmd', sessionId: 's-w', command: 'pnpm test' })
+    const holds = threadHolds({
+      admission: roomQueue,
+      commandQueue: commands,
+      agents: { list: () => [] } as unknown as HandlerContext['agents'],
+      roomHolders: (kind) =>
+        kind === 'command'
+          ? { agents: [], commands: [{ taskId: 'holder-cmd', title: 'Build desktop', command: 'pnpm build' }] }
+          : {
+              agents: [
+                { taskId: 'a1', title: 'Fix login' },
+                { taskId: 'a2', title: 'Update docs' },
+              ],
+              commands: [{ taskId: 'holder-cmd', title: 'Build desktop', command: 'pnpm build' }],
+            },
+    })
+    expect(holds('waiting-room')).toMatchObject({
+      kind: 'room',
+      since: 6000,
+      holders: {
+        agents: [
+          { taskId: 'a1', title: 'Fix login' },
+          { taskId: 'a2', title: 'Update docs' },
+        ],
+        commands: [{ taskId: 'holder-cmd', title: 'Build desktop' }],
+      },
+    })
+    expect(holds('waiting-cmd')).toMatchObject({
+      kind: 'command',
+      since: 6000,
+      holders: {
+        agents: [],
+        commands: [{ taskId: 'holder-cmd', title: 'Build desktop' }],
+      },
+    })
+  } finally {
+    roomQueue.stop()
+  }
+})

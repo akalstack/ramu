@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Clock, Ellipsis, Play } from '@/icons'
-import { holdStatus, roomAction, roomActionLabel, type RoomAction } from '@ramu/shared/chat/threadStatus'
+import { holdStatus, holdWaitText, roomAction, roomActionLabel, type RoomAction } from '@ramu/shared/chat/threadStatus'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
@@ -68,6 +68,14 @@ export function HostNotes({ task, readOnly }: { task: Task | undefined; readOnly
   const { id: hostId, invoke, status } = useHost()
   const action = roomAction(task)
   const held = !!action && (task?.hold?.kind === 'room' || task?.hold?.kind === 'command')
+  const since = task?.hold?.kind === 'room' || task?.hold?.kind === 'command' ? task.hold.since : undefined
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    if (!held || since === undefined) return
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), 5000)
+    return () => clearInterval(timer)
+  }, [held, since])
   // Idle agents hold memory between turns; stopping them is the one thing here that makes room sooner.
   const host = useQuery({
     queryKey: ['resources.host', hostId],
@@ -78,6 +86,7 @@ export function HostNotes({ task, readOnly }: { task: Task | undefined; readOnly
   })
   if (!action || (task?.hold?.kind !== 'room' && task?.hold?.kind !== 'command')) return null
   const waiting = holdStatus(task.hold)
+  const wait = holdWaitText(task.hold, t, now)
   const act = (label: string, call: () => Promise<unknown>) =>
     void call().catch((error: unknown) => notifyError(errorText(error), label))
   const commands = task.hold.kind === 'command'
@@ -145,8 +154,8 @@ export function HostNotes({ task, readOnly }: { task: Task | undefined; readOnly
   return (
     <div className={LINE_CLASS} role="status">
       <Clock size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate" title={`${t(waiting.full, waiting.values)} ${t(waiting.next!)}`}>
-        {t(waiting.full, waiting.values)} <span className="text-muted-foreground">{t(waiting.next!)}</span>
+      <span className="min-w-0 flex-1 truncate" title={`${wait.line} ${t(waiting.next!)}`}>
+        {wait.line} <span className="text-muted-foreground">{t(waiting.next!)}</span>
       </span>
       {!readOnly && <StartNowButton taskId={task.id} action={action} />}
       <Menu

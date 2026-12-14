@@ -10,6 +10,7 @@ import {
   deployPhase,
   type DeliveryLine,
 } from '@ramu/shared/chat/deliveryTimeline'
+import { holdWaitText } from '@ramu/shared/chat/threadStatus'
 import type { DeliveryEntry } from '@ramu/shared/ship'
 import type { DeliveryAction, DeployControl } from '@ramu/shared/ship'
 import { PRE_LAND_REVIEW_TITLE } from '@ramu/shared/landingReview'
@@ -17,6 +18,7 @@ import {
   Check,
   CirclePause,
   CircleX,
+  Clock,
   ExternalLink,
   FileDiff,
   GitMerge,
@@ -60,6 +62,18 @@ export function DeliveryCard({
   const [previewing, setPreviewing] = useState(false)
   const outcome = deliveryOutcome(entries)
   const failed = outcome === 'returned' || outcome === 'failed' || outcome === 'blocked'
+  const liveChat =
+    computerId && taskId
+      ? store.chats.find((candidate) => candidate.computerId === computerId && candidate.taskId === taskId)
+      : undefined
+  const commandHold = outcome === 'running' && liveChat?.hold?.kind === 'command' ? liveChat.hold : null
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    if (!commandHold?.since) return
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), 5000)
+    return () => clearInterval(timer)
+  }, [commandHold?.since])
   const checks = checksStage(entries)
   // Once landed, its deploy stages are what the card is doing, as on the desktop.
   const deploying = outcome === 'landed' ? deployPhase(entries) : null
@@ -182,6 +196,14 @@ export function DeliveryCard({
           ) : null}
         </View>
       ))}
+      {commandHold ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+          <Clock size={12} color={c.text2} />
+          <T size={font.caption} tone="text2" style={{ flex: 1 }}>
+            {holdWaitText(commandHold, say, now).line}
+          </T>
+        </View>
+      ) : null}
       {computerId && taskId && checks ? (
         <ChecksSetup
           stage={checks}
