@@ -86,6 +86,17 @@ it('shows pending title work with an accessible label, and keeps Rename… avail
   expect(rename?.disabled).not.toBe(true)
 })
 
+it('leads a chat row in Chats with the chat mark, and no thread row', async () => {
+  const { IN_APP_CHAT_ID } = await import('@ramu/shared/chat/conversations')
+  const chat: Task = { ...task, projectId: 'no-project', channel: { id: IN_APP_CHAT_ID, name: 'Chat', inApp: true } }
+  const draw = (props: Parameters<typeof TaskRow>[0]) => renderToStaticMarkup(createElement(TaskRow, props))
+  expect(draw({ task: chat, wide: true, inChats: true })).toContain('aria-label="Chat"')
+  const thread = draw({ task, wide: true, depth: 1, underChat: true })
+  expect(thread).not.toContain('aria-label="Chat"')
+  // Under a chat it starts where the chat's title does.
+  expect(thread).toContain('padding-left:36px')
+})
+
 it('names a thread with AI from the Rename dialog only, not from its own menu item', () => {
   renderToStaticMarkup(createElement(TaskRow, { task: { ...task, titleGenerationState: 'failed' } }))
   expect(keys()).toContain('rename')

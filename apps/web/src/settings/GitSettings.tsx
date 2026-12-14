@@ -77,6 +77,19 @@ export function GitSettings({ draft, onChange, busy, onOpenModels }: DraftProps 
         title="Automatic pull"
         description="Pull when the checkout is clean and can fast-forward. Skipped while an agent is working, files are unsaved, or Git is busy."
       />
+      <SettingsGroupTitle>{t('Pull request watch')}</SettingsGroupTitle>
+      <ToggleRow
+        {...toggleProps}
+        setting="fixChecksUntilGreen"
+        title="Fix checks until green"
+        description="When checks fail on a pull request a thread watches, the thread fixes them and pushes to its branch until they pass. It stops after 2 fixes of the same check or 5 in all, and says so."
+      />
+      <ToggleRow
+        {...toggleProps}
+        setting="addressReviewComments"
+        title="Address review comments"
+        description="New review comments on a watched pull request go to its thread. It changes and commits code, and drafts replies for you to send; it is told not to post or push them."
+      />
       <SettingsGroupTitle>{t('Generated text')}</SettingsGroupTitle>
       <ToggleRow
         {...toggleProps}

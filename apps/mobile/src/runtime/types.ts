@@ -358,6 +358,8 @@ export type TranscriptItem = (
       /** The goal a turning-point note is about. */
       objective?: string
       wait?: boolean
+      /** Set on the note a done, archived or late-started thread leaves, drawn with its provider and Undo. */
+      thread?: import('@ramu/shared/chat/threadCard').ThreadNoteEvent
       /** Set on the usage-limit note: when it is expected to lift, and whether that time is only a guess. */
       limit?: {
         retryAt: number

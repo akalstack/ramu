@@ -7979,8 +7979,11 @@ for (const os of ['ios', 'android']) {
       assert.equal(height(), 68)
       assert.ok(!says('Telegram') && !says('Chat'))
       assert.ok(says('mac-mini'))
-      assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Build, mac-mini')
+      assert.ok(find(tree, 'MessagesSquare'))
+      assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Chat, Build, mac-mini')
     }
+    // Only a chat leads with the mark, so it and a thread read apart.
+    assert.ok(!find(ChatRow({ chat: placed }), 'MessagesSquare'))
     tree = ChatRow({ chat: telegram })
     assert.equal(height(), 68)
     assert.ok(says('Telegram'))

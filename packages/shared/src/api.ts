@@ -29,6 +29,7 @@ import type {
   ChannelPeople,
   ChannelPersonUpdate,
   ChannelsSummary,
+  ChannelEntry,
   ChannelUpdate,
   ChannelNotifications,
 } from './types/channels'
@@ -132,6 +133,7 @@ import type {
   ForgeSaveServiceAccountInput,
   ForgeServiceAccount,
   ForgeTokenService,
+  PullRequestAutomation,
   PullRequestWatchStatus,
   IssueLink,
   IssueSummary,
@@ -1930,6 +1932,14 @@ export interface RamuMethods extends ArtifactMethods {
   'forge.pullRequest'(taskId: string, repoId: string, fresh?: boolean): ForgeStatus
   'forge.watchStatus'(taskId: string, repoId: string, url: string): PullRequestWatchStatus
   'forge.watch'(taskId: string, repoId: string, url: string, sessionId: string | null): void
+  /** The switch on one pull request; choosing what Settings says follows Settings again. */
+  'forge.setWatchAutomation'(
+    taskId: string,
+    repoId: string,
+    url: string,
+    kind: PullRequestAutomation,
+    on: boolean,
+  ): void
   /** Delivers feedback to the watched thread, or returns null when no thread is watching. */
   'forge.sendFeedback'(taskId: string, repoId: string, kind: PullRequestFeedbackKind): string | null
   'forge.pullRequestDraft'(taskId: string, repoId: string): PullRequestDraft
@@ -1982,6 +1992,8 @@ export interface RamuMethods extends ArtifactMethods {
   ): import('./workCards').WorkCard
   /** Chat apps linked to this host, with who may talk there and what was ignored. */
   'channels.list'(): ChannelsSummary
+  /** The WhatsApp groups a routine can post in; empty without a connected number. */
+  'channels.groupChats'(): ChannelEntry[]
   /**
    * Links a chat app with its bot token (and Slack's app-level token), checked with the app first; tokens go to the host
    * credential store. WhatsApp takes no token: the channel shows a QR code to link a separate number as a device.

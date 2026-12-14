@@ -58,7 +58,10 @@ export function requestHeadline(reports: readonly ThreadReportOrigin[]): {
   const waiting = reports.filter((report) => requestSection(report) === 'needs-you').length
   const count = reports.length
   return waiting
-    ? { text: '{0} threads settled · {1} need you', values: { '0': count, '1': waiting } }
+    ? {
+        text: waiting === 1 ? '{0} threads settled · 1 needs you' : '{0} threads settled · {1} need you',
+        values: { '0': count, '1': waiting },
+      }
     : { text: 'All {0} threads finished', values: { '0': count } }
 }
 
@@ -108,10 +111,10 @@ export function requestProgress(lifecycles: readonly ThreadLifecycle[]): {
     (lifecycle) => asksPerson(lifecycle.waiting) || lifecycle.outcome === 'failed',
   ).length
   const values = { '0': settled, '1': lifecycles.length, '2': needsYou }
-  if (settled === lifecycles.length)
-    return { text: needsYou ? 'All {1} settled · {2} need you' : 'All {1} settled', values }
+  const asks = needsYou === 1 ? '1 needs you' : '{2} need you'
+  if (settled === lifecycles.length) return { text: needsYou ? `All {1} settled · ${asks}` : 'All {1} settled', values }
   return {
-    text: needsYou ? '{0} of {1} settled · {2} need you' : '{0} of {1} settled · one report when all are',
+    text: needsYou ? `{0} of {1} settled · ${asks}` : '{0} of {1} settled · one report when all are',
     values,
   }
 }
