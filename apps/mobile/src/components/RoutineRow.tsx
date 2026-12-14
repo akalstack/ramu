@@ -7,6 +7,7 @@ import { useBackgroundWork } from '../runtime/backgroundWork'
 import { useStore } from '../runtime/store'
 import { RUN_LABELS, describeRule, nextRunText, runTone, routineWriteProblem } from '../runtime/routineModel'
 import { ago, useSay, useT } from '../i18n'
+import { KIND_TAGS, routineKind } from '@ramu/shared/routineKind'
 import { isWait, waitLabel } from '@ramu/shared/routineWaits'
 import { destinationFlag } from '@ramu/shared/routineDestination'
 import { Row, T, paletteTone } from './ui'
@@ -138,9 +139,11 @@ export function RoutineRow({
                 </T>
               ) : null}
             </View>
-            {/* One line under the name: the host once the list mixes hosts, when it repeats, and whether it is held. */}
-            <T size={font.control} tone={flag ? 'bad' : 'text2'} numberOfLines={1}>
+            {/* Under the name: the host once the list mixes hosts, when it repeats, and whether it is held. */}
+            <T size={font.control} tone={flag ? 'bad' : 'text2'} numberOfLines={2}>
               {[
+                // What it does and costs, unless where it ran is gone and says so instead.
+                flag ? null : say(KIND_TAGS[routineKind(routine)]),
                 place,
                 host,
                 wait

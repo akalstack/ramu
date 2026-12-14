@@ -501,6 +501,8 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/workspace/followTargets') return sharedModule('workspace/followTargets')
       if (id === '@ramu/shared/routineWaits') return sharedModule('routineWaits')
       if (id === '@ramu/shared/routineDestination') return sharedModule('routineDestination')
+      if (id === '@ramu/shared/routineKind') return sharedModule('routineKind')
+      if (id === '@ramu/shared/chat/chatTargets') return sharedModule('chat/chatTargets')
       if (id === '@ramu/shared/pullRequests') return sharedModule('pullRequests')
       if (id === '@ramu/shared/pullRequestThreadWrites') return sharedModule('pullRequestThreadWrites')
       // The send guard reads the draft with the real detection rules.

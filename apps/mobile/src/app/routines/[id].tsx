@@ -25,6 +25,8 @@ import { Button, Row, SectionLabel, T, paletteTone, tap } from '../../components
 import { WebhookDeliveries } from '../../components/WebhookDeliveries'
 import { useCheckStatusLine } from '../../components/CheckRuleFields'
 import { RoutineHosting, WebhookSetup } from '../../components/RoutineTriggerSetup'
+import { KIND_FACTS, routineKind } from '@ramu/shared/routineKind'
+import { chatTargetTitle } from '@ramu/shared/chat/chatTargets'
 import { runStepText } from '@ramu/shared/routineSteps'
 import { destinationLost, destinationNote, ownThreadText, routineDestination } from '@ramu/shared/routineDestination'
 import { isWait, waitLabel } from '@ramu/shared/routineWaits'
@@ -105,6 +107,7 @@ function Detail({
   const target = store.chats.find((chat) => chat.computerId === computer && chat.taskId === routine.targetTaskId)
   const destination = routineDestination(routine, target)
   const note = destinationNote(destination)
+  const kind = routineKind(routine)
   const open = (run: (typeof runs)[number]) => {
     if (!run.taskId) return
     router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computer, run.taskId) } })
@@ -130,7 +133,15 @@ function Detail({
       >
         {/* Full width, as the routine list: facts and runs sit on the page, with only the controls inset. */}
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-          <Fact label={t.prompt}>{routine.prompt}</Fact>
+          <Fact label={say('What it does')}>{say(KIND_FACTS[kind])}</Fact>
+          {kind === 'message' ? (
+            <Fact label={say('Message')}>{routine.message ?? ''}</Fact>
+          ) : (
+            <Fact label={t.prompt}>{routine.prompt}</Fact>
+          )}
+          {kind === 'agent' && routine.message?.trim() ? (
+            <Fact label={say('Message for you')}>{routine.message}</Fact>
+          ) : null}
           <Fact label={t.repeat}>{describeRule(routine.rule, lang, routine.timezone, say)}</Fact>
           {routine.rule.kind === 'checks' ? (
             <Fact label={say('CI')}>
@@ -140,7 +151,11 @@ function Detail({
           <Fact label={t.upcoming}>
             {wait ? waitLabel(routine, say, lang === 'id' ? 'id-ID' : 'en-US') : nextRunText(routine, lang)}
           </Fact>
-          {destination ? (
+          {kind === 'message' ? (
+            <Fact label={say('Sends to')}>
+              {routine.deliver ? chatTargetTitle(routine.deliver) : say('You, as a notification and in Needs you')}
+            </Fact>
+          ) : destination ? (
             <View style={{ gap: 2 }}>
               <FactLabel>{say('Runs in')}</FactLabel>
               {target ? (

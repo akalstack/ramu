@@ -1,10 +1,19 @@
+import {
+  inputForKind,
+  KIND_CHOICES,
+  KIND_FACTS,
+  routineKind,
+  switchKind,
+  type Carried,
+  type RoutineKind,
+} from '@ramu/shared/routineKind'
 import { Spinner } from '../components/Spinner'
 import { goBackOrHome } from '../runtime/navigation'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, Platform, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
-import { Check, Folder, MessagesSquare } from '../icons'
+import { Check, Folder, MessagesSquare, Zap } from '../icons'
 import type { RoutineInput } from '@ramu/shared/types'
 import { font, radius, space, useTheme } from '../theme'
 import { scoped, useStore } from '../runtime/store'
@@ -111,6 +120,17 @@ export default function RoutineEdit() {
       })
     return defaultInput(settings)
   })
+  // The form's first choice. Both kinds keep what was typed; only the chosen one is saved.
+  const [kind, setKind] = useState<RoutineKind>(() => (existing ? routineKind(existing) : 'agent'))
+  const carried = useRef<Carried | null>(null)
+  const chooseKind = (next: RoutineKind) => {
+    if (next === kind) return
+    const switched = switchKind(input, next, carried.current)
+    carried.current = switched.carried
+    setInput(switched.input)
+    setKind(next)
+  }
+  const saved = inputForKind(input, kind)
   // Runs sent into a thread use its agent, settings, project and checkout, so those choices step aside.
   const [existingThread, setExistingThread] = useState(() => !!input.targetTaskId)
   const destination = routineDestination(
@@ -130,6 +150,7 @@ export default function RoutineEdit() {
     if (seeded.current || !existing) return
     seeded.current = true
     setInput({ ...existing })
+    setKind(routineKind(existing))
     setExistingThread(!!existing.targetTaskId)
     if (existing.rule.kind === 'interval') setUnit(unitOf(existing.rule.minutes))
     if (existing.rule.kind === 'once') setOnceDay(new Date(existing.rule.at))
@@ -196,19 +217,19 @@ export default function RoutineEdit() {
   }, [ruleKey, input.timezone, online, viewOnly, computerId])
 
   const triggerStates = useTriggerStates(computerId, online && !viewOnly)
-  const destinationProblem = !existingThread
-    ? null
-    : !input.targetTaskId
-      ? say('Choose the chat or thread it runs in.')
-      : destinationLost(destination)
-        ? say(destinationNote(destination)!)
-        : null
-  const promptNeeded = existingThread && !input.prompt.trim()
-  const problem =
-    destinationProblem ??
-    (promptNeeded
-      ? say('Write what the agent should do there, or choose New thread for a message only.')
-      : validateInput(input, Date.now(), lang))
+  const destinationProblem =
+    kind === 'message' || !existingThread
+      ? null
+      : !input.targetTaskId
+        ? say('Choose the chat or thread it runs in.')
+        : destinationLost(destination)
+          ? say(destinationNote(destination)!)
+          : null
+  const fieldProblem = validateInput(saved, Date.now(), lang, kind)
+  const fieldPlace = problemPlace(saved, Date.now(), kind)
+  // The task comes before where it runs on screen, so what is missing there is said first.
+  const problemField = destinationProblem && !(fieldProblem && fieldPlace === 'prompt') ? 'destination' : fieldPlace
+  const problem = fieldProblem && fieldPlace === 'prompt' ? fieldProblem : (destinationProblem ?? fieldProblem)
   const setWhere = (next: boolean) => {
     if (next === existingThread) return
     setExistingThread(next)
@@ -219,9 +240,8 @@ export default function RoutineEdit() {
   }
   // What is missing is said beside its field once the person asks to save, not while they are still writing.
   const [attempted, setAttempted] = useState(false)
-  const problemField = destinationProblem ? 'destination' : promptNeeded ? 'prompt' : problemPlace(input)
   const place = attempted && problem ? problemField : null
-  const [more, setMore] = useState(() => !!(existing?.message || existing?.steps?.length || existing?.readOnly))
+  const [more, setMore] = useState(() => !!(existing?.steps?.length || existing?.readOnly))
   const { starts, connected } = useRoutineStarts(computerId, online && !viewOnly)
   // The template in the form, with what was there before it, so it can be undone or swapped for another.
   const [applied, setApplied] = useState<AppliedStart | null>(null)
@@ -291,7 +311,7 @@ export default function RoutineEdit() {
       if (problemField === 'steps') setMore(true)
       return
     }
-    if (scope === 'ask' && computerId === ownerId && asksWhichTimes(existing, input)) {
+    if (scope === 'ask' && computerId === ownerId && asksWhichTimes(existing, saved)) {
       Alert.alert(say('Change which times?'), undefined, [
         { text: say('Cancel'), style: 'cancel' },
         { text: say('Just the next one'), onPress: () => void save('next') },
@@ -301,7 +321,7 @@ export default function RoutineEdit() {
     }
     setBusy(true)
     setError(null)
-    const named = { ...input, name: routineNameFor(input) }
+    const named = { ...saved, name: routineNameFor(saved) }
     try {
       if (scope === 'next' && existing && preview[0] !== undefined) {
         // Only the next time moves; everything else edited is kept, on the times it had.
@@ -391,43 +411,145 @@ export default function RoutineEdit() {
           paddingBottom: Platform.OS === 'ios' ? space.xl : insets.bottom + 96,
         }}
       >
-        {!existing && !existingThread ? (
+        {/* The group draws its own inset. */}
+        <View style={{ marginHorizontal: -space.l }}>
+          <SheetGroup title={say('What it does')}>
+            {KIND_CHOICES.map((choice) => (
+              <SheetOption
+                key={choice.value}
+                icon={choice.value === 'message' ? MessagesSquare : Zap}
+                title={say(choice.label)}
+                help={say(choice.hint)}
+                selected={kind === choice.value}
+                onPress={() => chooseKind(choice.value)}
+              />
+            ))}
+          </SheetGroup>
+        </View>
+        {kind === 'agent' ? (
           <>
-            <TemplateField
-              starts={starts}
-              states={triggerStates}
-              connected={connected}
-              selected={applied?.id ?? null}
-              onPick={pickTemplate}
-            />
-            {applied && filledFields(input, applied).length > 0 ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-                <T size={font.caption} tone="text2" accessibilityRole="alert">
-                  {say('Template applied')}
-                </T>
-                <Button kind="link" title={say('Undo')} onPress={undo} />
-              </View>
+            {!existing && !existingThread ? (
+              <>
+                <TemplateField
+                  starts={starts}
+                  states={triggerStates}
+                  connected={connected}
+                  selected={applied?.id ?? null}
+                  onPick={pickTemplate}
+                />
+                {applied && filledFields(input, applied).length > 0 ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+                    <T size={font.caption} tone="text2" accessibilityRole="alert">
+                      {say('Template applied')}
+                    </T>
+                    <Button kind="link" title={say('Undo')} onPress={undo} />
+                  </View>
+                ) : null}
+              </>
             ) : null}
+            <Filled on={flash.includes('prompt')}>
+              <Field label={t.prompt}>
+                <TextField
+                  multiline
+                  value={input.prompt}
+                  maxLength={100_000}
+                  placeholder={t.promptPlaceholder}
+                  onChangeText={(prompt) => patch({ prompt })}
+                />
+              </Field>
+            </Filled>
+            {place === 'prompt' ? (
+              <Revealed when={problem}>
+                <T tone="bad" size={font.control} accessibilityRole="alert">
+                  {problem}
+                </T>
+              </Revealed>
+            ) : null}
+            <Field label={say('Where it runs')}>
+              <Segmented
+                value={existingThread ? 'existing' : 'new'}
+                onChange={(next) => setWhere(next === 'existing')}
+                options={[
+                  { key: 'new', label: say('New thread') },
+                  { key: 'existing', label: say('Existing chat or thread') },
+                ]}
+              />
+              {existingThread ? (
+                <RoutineDestinationField
+                  computerId={computerId}
+                  routine={input}
+                  onPick={(task) => setInput((current) => withDestination(current, task))}
+                />
+              ) : null}
+              {place === 'destination' ? (
+                <Revealed when={problem}>
+                  <T tone="bad" size={font.control} accessibilityRole="alert">
+                    {problem}
+                  </T>
+                </Revealed>
+              ) : null}
+            </Field>
+            {existingThread ? null : (
+              <Field label={say('Project')}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
+                  <Row
+                    onPress={() => setProjectSheet(true)}
+                    style={{
+                      backgroundColor: c.raised2,
+                      borderRadius: radius.full,
+                      paddingVertical: space.s,
+                      minHeight: 0,
+                      flexShrink: 1,
+                    }}
+                  >
+                    <Folder size={14} color={c.text2} />
+                    <T weight="500" numberOfLines={1} style={{ flexShrink: 1 }}>
+                      {projectName}
+                    </T>
+                  </Row>
+                  <ModelChip value={model} computerId={computerId} onChange={chooseModel} />
+                </View>
+              </Field>
+            )}
+
+            <Field label={say('Also send me a message (optional)')}>
+              <TextField
+                multiline
+                value={input.message ?? ''}
+                maxLength={4000}
+                placeholder={say('Sent as written at each time, beside what the agent does.')}
+                onChangeText={(message) => patch({ message })}
+              />
+            </Field>
           </>
-        ) : null}
-        <Filled on={flash.includes('prompt')}>
-          <Field label={t.prompt}>
-            <TextField
-              multiline
-              value={input.prompt}
-              maxLength={100_000}
-              placeholder={t.promptPlaceholder}
-              onChangeText={(prompt) => patch({ prompt })}
+        ) : (
+          <>
+            <Field label={say('Message')}>
+              <TextField
+                multiline
+                value={input.message ?? ''}
+                maxLength={4000}
+                placeholder={say('Drink some water.')}
+                onChangeText={(message) => patch({ message })}
+              />
+            </Field>
+            {place === 'message' ? (
+              <Revealed when={problem}>
+                <T tone="bad" size={font.control} accessibilityRole="alert">
+                  {problem}
+                </T>
+              </Revealed>
+            ) : null}
+            <DeliveryField
+              computerId={computerId}
+              online={online && !viewOnly}
+              value={input.deliver}
+              onChange={(deliver) =>
+                setInput(({ deliver: _old, ...rest }) => ({ ...rest, ...(deliver ? { deliver } : {}) }))
+              }
             />
-          </Field>
-        </Filled>
-        {place === 'prompt' ? (
-          <Revealed when={problem}>
-            <T tone="bad" size={font.control} accessibilityRole="alert">
-              {problem}
-            </T>
-          </Revealed>
-        ) : null}
+          </>
+        )}
         <Filled on={flash.includes('rule')}>
           <Field label={say('When')}>
             <Segmented
@@ -549,6 +671,16 @@ export default function RoutineEdit() {
             </Field>
           ) : null}
 
+          {kind === 'message' && whenKind(rule) === 'event' ? (
+            <Field label={say('Project')}>
+              <Button
+                kind="link"
+                title={projectName}
+                onPress={() => setProjectSheet(true)}
+                style={{ alignSelf: 'flex-start' }}
+              />
+            </Field>
+          ) : null}
           {rule.kind === 'weekly' ? (
             <Field label={t.days}>
               <WeekdayPicker
@@ -647,53 +779,6 @@ export default function RoutineEdit() {
             />
           </Field>
         ) : null}
-        <Field label={say('Where it runs')}>
-          <Segmented
-            value={existingThread ? 'existing' : 'new'}
-            onChange={(next) => setWhere(next === 'existing')}
-            options={[
-              { key: 'new', label: say('New thread') },
-              { key: 'existing', label: say('Existing chat or thread') },
-            ]}
-          />
-          {existingThread ? (
-            <RoutineDestinationField
-              computerId={computerId}
-              routine={input}
-              onPick={(task) => setInput((current) => withDestination(current, task))}
-            />
-          ) : null}
-          {place === 'destination' ? (
-            <Revealed when={problem}>
-              <T tone="bad" size={font.control} accessibilityRole="alert">
-                {problem}
-              </T>
-            </Revealed>
-          ) : null}
-        </Field>
-        {existingThread ? null : (
-          <Field label={say('Project')}>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-              <Row
-                onPress={() => setProjectSheet(true)}
-                style={{
-                  backgroundColor: c.raised2,
-                  borderRadius: radius.full,
-                  paddingVertical: space.s,
-                  minHeight: 0,
-                  flexShrink: 1,
-                }}
-              >
-                <Folder size={14} color={c.text2} />
-                <T weight="500" numberOfLines={1} style={{ flexShrink: 1 }}>
-                  {projectName}
-                </T>
-              </Row>
-              <ModelChip value={model} computerId={computerId} onChange={chooseModel} />
-            </View>
-          </Field>
-        )}
-
         <Row
           accessibilityRole="button"
           accessibilityState={{ expanded: more }}
@@ -715,26 +800,7 @@ export default function RoutineEdit() {
                 onChangeText={(name) => patch({ name })}
               />
             </Field>
-            <Field label={input.deliver ? say('Message') : say('Message for you')}>
-              <TextField
-                multiline
-                value={input.message ?? ''}
-                maxLength={4000}
-                placeholder={say('Sent as written at each time, with no model call. Leave empty for work only.')}
-                onChangeText={(message) => patch({ message })}
-              />
-            </Field>
-            {!existingThread ? (
-              <DeliveryField
-                computerId={computerId}
-                online={online && !viewOnly}
-                value={input.deliver}
-                onChange={(deliver) =>
-                  setInput(({ deliver: _old, ...rest }) => ({ ...rest, ...(deliver ? { deliver } : {}) }))
-                }
-              />
-            ) : null}
-            <StepsField steps={input.steps ?? []} onChange={(steps) => patch({ steps })} />
+            {kind === 'agent' ? <StepsField steps={input.steps ?? []} onChange={(steps) => patch({ steps })} /> : null}
             {place === 'steps' ? (
               <Revealed when={problem}>
                 <T tone="bad" size={font.control} accessibilityRole="alert">
@@ -755,14 +821,16 @@ export default function RoutineEdit() {
               </Field>
             ) : null}
 
-            <ScopeAndLimitField
-              computerId={computerId}
-              online={online && !viewOnly}
-              input={input}
-              routineId={computerId === ownerId ? existing?.id : undefined}
-              sendsIntoThread={existingThread}
-              onChange={setInput}
-            />
+            {kind === 'agent' ? (
+              <ScopeAndLimitField
+                computerId={computerId}
+                online={online && !viewOnly}
+                input={input}
+                routineId={computerId === ownerId ? existing?.id : undefined}
+                sendsIntoThread={existingThread}
+                onChange={setInput}
+              />
+            ) : null}
           </>
         ) : null}
         {!untimedRule(rule) ? (
@@ -781,6 +849,9 @@ export default function RoutineEdit() {
             </View>
           </Field>
         ) : null}
+        <T size={font.control} tone="text2">
+          {say(KIND_FACTS[kind])}
+        </T>
         {error ? (
           <Revealed when={error}>
             <T tone="bad" size={font.control}>

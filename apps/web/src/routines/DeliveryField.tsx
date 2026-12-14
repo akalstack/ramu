@@ -46,7 +46,12 @@ export function DeliveryField({
   }, [hostId])
   const groups = targetsByApp(targets, typing ? undefined : value)
   const typable = apps.filter((app) => canEnterChatId(app, 'direct'))
-  if (!groups.length && !typable.length) return null
+  if (!groups.length && !typable.length)
+    return (
+      <p className="routine-wide col-span-full m-0 text-caption text-muted-foreground">
+        {t('Sent to you, as a notification and in Needs you. Link a chat app to post into a group.')}
+      </p>
+    )
   return (
     <div className="routine-wide col-span-full flex flex-col gap-2">
       <label>

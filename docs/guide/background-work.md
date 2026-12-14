@@ -78,19 +78,28 @@ With several hosts connected, **Runs on** saves a routine on another host, and R
 
 A routine's runs list its whole history, newest first: **Show earlier runs** reads the next ones from its host, on the desktop and the phone.
 
+### What a routine does
+
+The editor, on the desktop and the phone, starts with one choice, and shows only that choice's fields:
+
+- **Send a message** sends the text exactly as written at each time, with no model call, so it is free. It reaches you, or a chat you pick under **Send to**.
+- **Run an agent** does the task you describe and uses your plan. It asks where it runs and, for a new thread, which model. **Also send me a message** adds a message of your own beside the work.
+
+Switching the choice keeps what you typed; only the chosen kind is saved. Each row and the routine's page say which kind it is and whether it costs anything.
+
 ### Reminders, timing and limits
 
-- **Reminders:** a routine can hold a message for you instead of, or beside, a prompt. The message is sent as written at each time, with no model call, even when the prompt's run fails. It arrives once, where you are ([How notices reach you](needs-you.md#how-notices-reach-you)), and waits under **Reminders** in **Needs you** with **Done** and **Snooze**.
+- **Reminders:** a routine's message is sent as written at each time, with no model call, even when the prompt's run fails. It arrives once, where you are ([How notices reach you](needs-you.md#how-notices-reach-you)), and waits under **Reminders** in **Needs you** with **Done** and **Snooze**.
 - **Any timing you say:** the agent turns the words into a rule once, and the host works out every later time itself: every N minutes (five at least), hours, days, weeks, months or years, at one or several times a day, different times on different days, the second Tuesday, the last working day of the month, a number of times or an end date, a heads-up before each time, or "every 30 minutes until I do it" (24 hours at most). Working days skip weekends and the public holidays of **Holiday country** (**Settings → Routines**). Repeating more often than hourly asks you first.
 - **Limits:** a routine can have a monthly limit, in dollars on a login that pays per token or as a share of the plan's weekly usage on a subscription. A run at the limit doesn't start, and the routine pauses. Your own threads never count against it.
 - **Scope:** a routine can be read-only, keep to one identity, and also start for each new issue or pull request beside its clock.
 
 All of this is in the editor too, on the desktop and the phone, so no chat is needed:
 
-- **Message for you** makes the routine a reminder; a routine needs a prompt, a message or both. With a message, **Heads-up** adds early notices (10 or 30 minutes, an hour or a day before) and **Every 30 minutes until I mark it done** repeats it until **Done**, for 24 hours at most; turning that off restores the timing it had. A timing set in a chat shows in words as **Custom timing** and keeps its rule.
-- **Send to** posts the message into a chat instead of reminding you: a group, channel or direct chat of any [linked chat app](channels.md) (WhatsApp, Telegram, Slack or Discord). The list is grouped by app and says which chats are groups and which are direct; in a chat, ask for one by name. Slack lists the channels its bot is in and everyone in the workspace, Discord lists its servers' text channels and WhatsApp the groups the number can post in. Telegram lists nothing to bots and Discord no direct messages, so those chats appear once they have written to the bot, as WhatsApp direct chats do; you can also choose **Enter a chat id…** (a Telegram chat id, a Discord direct-message channel id or a WhatsApp phone number). Only a routine with a message and no prompt can do this. Heads-ups and snoozed messages go to the chat too. Each post is a run: while the app is reconnecting it is tried for about 15 minutes, and one that does not go out shows as a failed run.
-- **Read only**, **New thread every run** (instead of continuing the last run's thread) and **Identity** (with two or more identities) set its scope.
-- **Monthly limit** is in US$ on a login that pays per token and in percent of the plan's weekly limit on a subscription. Beside it, the estimate says about how many runs a month the timing makes and, once the routine has run, what a month of runs comes to from its last 30 days. A message alone says it makes no model call.
+- A routine with a message is a reminder. **Heads-up** adds early notices (10 or 30 minutes, an hour or a day before) and **Every 30 minutes until I mark it done** repeats it until **Done**, for 24 hours at most; turning that off restores the timing it had. A timing set in a chat shows in words as **Custom timing** and keeps its rule.
+- **Send to** posts the message into a chat instead of reminding you: a group, channel or direct chat of any [linked chat app](channels.md) (WhatsApp, Telegram, Slack or Discord). The list is grouped by app and says which chats are groups and which are direct; in a chat, ask for one by name. Slack lists the channels its bot is in and everyone in the workspace, Discord lists its servers' text channels and WhatsApp the groups the number can post in. Telegram lists nothing to bots and Discord no direct messages, so those chats appear once they have written to the bot, as WhatsApp direct chats do; you can also choose **Enter a chat id…** (a Telegram chat id, a Discord direct-message channel id or a WhatsApp phone number). This is for **Send a message** only. Heads-ups and snoozed messages go to the chat too. Each post is a run: while the app is reconnecting it is tried for about 15 minutes, and one that does not go out shows as a failed run.
+- **Read only**, **New thread every run** (instead of continuing the last run's thread) and **Identity** (with two or more identities) set the scope of an agent's runs.
+- **Monthly limit** is in US$ on a login that pays per token and in percent of the plan's weekly limit on a subscription. Beside it, the estimate says about how many runs a month the timing makes and, once the routine has run, what a month of runs comes to from its last 30 days.
 - **Reminders** above the list shows only routines with a message.
 - Changing the times of a repeating reminder asks **Just the next one** (only the next time moves, and the edit's other changes are kept) or **All from now**.
 

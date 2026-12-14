@@ -93,7 +93,7 @@ describe('naming', () => {
 })
 
 describe('saving', () => {
-  const ready = { previewLoading: false, preview: [1], prompt: 'Review the repo' }
+  const ready = { kind: 'agent' as const, previewLoading: false, preview: [1], prompt: 'Review the repo' }
   it('needs a prompt and a valid upcoming run, and says which is missing', () => {
     expect(saveProblem(ready)).toBeNull()
     expect(saveProblem({ ...ready, prompt: ' ' })?.field).toBe('prompt')
@@ -110,13 +110,11 @@ describe('saving', () => {
     expect(saveProblem({ ...ready, steps: [{ kind: 'check', command: 'pnpm test' }] })).toBeNull()
     expect(saveProblem({ ...ready, steps: [{ kind: 'approve', question: ' ' }] })?.field).toBe('steps')
   })
-  it('saves a reminder with only a message, but steps still need a prompt', () => {
-    expect(saveProblem({ ...ready, prompt: '', message: 'Standup in 10' })).toBeNull()
-    expect(saveProblem({ ...ready, prompt: '', message: ' ' })?.field).toBe('prompt')
-    expect(
-      saveProblem({ ...ready, prompt: '', message: 'Standup', steps: [{ kind: 'check', command: 'pnpm test' }] })
-        ?.field,
-    ).toBe('prompt')
+  it('needs the field of the chosen kind, never filling in for the other', () => {
+    const message = { ...ready, kind: 'message' as const, prompt: '' }
+    expect(saveProblem({ ...message, message: 'Standup in 10' })).toBeNull()
+    expect(saveProblem({ ...message, message: ' ' })?.field).toBe('message')
+    expect(saveProblem({ ...ready, prompt: '', message: 'Standup in 10' })?.field).toBe('prompt')
   })
   it('waits without a message while the upcoming times are read', () => {
     expect(saveProblem({ ...ready, previewLoading: true })).toEqual({ field: 'when', message: '' })
@@ -188,7 +186,7 @@ describe('webhook routines', () => {
     expect(presetOf({ ...rule, filters: [] })).toBeNull()
   })
   it('save without an upcoming time, and read a typed list', () => {
-    const form = { previewLoading: false, preview: [], prompt: 'Fix it' }
+    const form = { kind: 'agent' as const, previewLoading: false, preview: [], prompt: 'Fix it' }
     expect(saveProblem(form)?.field).toBe('when')
     expect(saveProblem({ ...form, untimed: true })).toBeNull()
     expect(splitList(' opened, ,reopened ')).toEqual(['opened', 'reopened'])
