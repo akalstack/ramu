@@ -1,3 +1,6 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, AgentSessionInfo, PullRequestInfo } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
@@ -19,7 +22,12 @@ import {
   requiresMergeQueue,
   retryCi,
 } from '../src/workspace/forge'
-import { committedDeliverConfig, committedShipConfig, committedStackCommand } from '../src/workspace/projectConfig'
+import {
+  committedConfigFile,
+  committedDeliverConfig,
+  committedShipConfig,
+  committedStackCommand,
+} from '../src/workspace/projectConfig'
 import { hasWork } from '../src/background/delivery'
 import { landBatch, revertLanding } from '../src/background/lander'
 import { findChecks, saveChecks } from '../src/background/checkSetup'
@@ -49,7 +57,10 @@ vi.mock('../src/workspace/forge', () => ({
   mergeQueueStatus: vi.fn(),
   mergeQueueRemoval: vi.fn(),
 }))
-vi.mock('../src/workspace/projectConfig', () => ({
+vi.mock('../src/workspace/projectConfig', async (original) => ({
+  // The checkout's own file is read and written for real; only what the default branch has is faked.
+  ...(await original<typeof import('../src/workspace/projectConfig')>()),
+  committedConfigFile: vi.fn(),
   committedShipConfig: vi.fn(),
   committedStackCommand: vi.fn(),
   committedDeliverConfig: vi.fn(),
@@ -132,6 +143,8 @@ beforeEach(() => {
   } as ReturnType<Workspace['getRepository']>)
   vi.mocked(committedStackCommand).mockResolvedValue(null)
   vi.mocked(committedDeliverConfig).mockResolvedValue({})
+  vi.mocked(committedConfigFile).mockResolvedValue(null)
+  vi.mocked(git).mockResolvedValue('')
   vi.mocked(commitBranchInfo).mockResolvedValue({ branch: 'fix', defaultBranch: 'main' })
   vi.mocked(hasWork).mockResolvedValue(true)
   ship = new ShipService(
@@ -1157,11 +1170,20 @@ describe('delivering every finished thread', () => {
       vi.mocked(committedDeliverConfig).mockResolvedValue({ mode: 'push', checks: ['pnpm test'] })
     })
 
-    it('opens a pull request when the person chose an approved pull request, though ramu.json pushes', async () => {
+    it('follows ramu.json over the person’s choice, and says so', async () => {
       ship.setProjectFinishLine('project', 'review')
       const status = await ship.projectStatus('project')
-      expect(status).toMatchObject({ deliverMode: 'pr', finishLine: 'review' })
-      expect(status.delivery).toMatchObject({ mode: 'pr', finishLine: 'review', source: 'you', held: false })
+      expect(status).toMatchObject({ deliverMode: 'push', finishLine: 'main' })
+      expect(status.delivery).toMatchObject({ mode: 'push', source: 'ramu.json', overridden: true })
+      expect(status.sources?.overridden.finishLine).toBe(true)
+      expect(await ship.deliver('task')).toMatchObject({ mode: 'push' })
+    })
+
+    it('follows the person’s choice where ramu.json is silent, for Deliver and everything after it', async () => {
+      vi.mocked(committedDeliverConfig).mockResolvedValue({ checks: ['pnpm test'] })
+      ship.setProjectFinishLine('project', 'review')
+      const status = await ship.projectStatus('project')
+      expect(status.delivery).toMatchObject({ mode: 'pr', finishLine: 'review', source: 'you', overridden: false })
       expect(await ship.deliver('task')).toMatchObject({ mode: 'pr', place: null })
       expect(ship.shipping('session')).toBe('review')
       expect(texts().at(-1)).toContain('The person chose Deliver')
@@ -1171,9 +1193,8 @@ describe('delivering every finished thread', () => {
       expect(await ship.doneHold('task')).toBeNull()
     })
 
-    it('counts the suggestion the person kept as their choice, and with no choice follows ramu.json', async () => {
-      expect((await ship.projectStatus('project')).delivery).toMatchObject({ mode: 'push', source: 'ramu.json' })
-      expect(await ship.doneHold('task')).toBe('undelivered')
+    it('counts the suggestion the person kept as their choice', async () => {
+      vi.mocked(committedDeliverConfig).mockResolvedValue({})
       viewer = 'bob'
       ship.setProjectFinishLine('project', null)
       const status = await ship.projectStatus('project')
@@ -1181,19 +1202,8 @@ describe('delivering every finished thread', () => {
       expect(status.sources?.finishLine).toBe('you')
     })
 
-    it('holds a choice looser than ramu.json to it and says so', async () => {
-      vi.mocked(committedDeliverConfig).mockResolvedValue({ mode: 'pr' })
-      ship.setDelivery('project', { finishLine: 'main', options: { push: true } })
-      const status = await ship.projectStatus('project')
-      expect(status.delivery).toMatchObject({ mode: 'pr', finishLine: 'pull-request', source: 'ramu.json', held: true })
-      expect(status.finishLine).toBe('pull-request')
-      expect(status.forbidden).toContain('push')
-      expect(await ship.deliver('task')).toMatchObject({ mode: 'pr' })
-      expect(ship.shipping('session')).toBe('pull-request')
-      expect(landBatch).not.toHaveBeenCalled()
-    })
-
-    it('lets an agent’s mode only go more carefully, and the person’s own Deliver within ramu.json', async () => {
+    it('never lets an agent’s mode change what applies, and lets the person’s own Deliver go another way', async () => {
+      vi.mocked(committedDeliverConfig).mockResolvedValue({ checks: ['pnpm test'] })
       ship.setProjectFinishLine('project', 'review')
       expect(await ship.deliver('task', 'push', 'thread')).toMatchObject({
         mode: 'pr',
@@ -1206,7 +1216,7 @@ describe('delivering every finished thread', () => {
       expect(byPerson.held).toBeUndefined()
     })
 
-    it('takes the most careful repository of a project with several', async () => {
+    it('takes the most careful of what a project’s repositories set', async () => {
       vi.spyOn(ws, 'listRepositories').mockReturnValue([
         { id: 'repo', projectId: 'project', name: 'shop', root: '/repo' },
         { id: 'api', projectId: 'project', name: 'api', root: '/api' },
@@ -1214,12 +1224,13 @@ describe('delivering every finished thread', () => {
       vi.mocked(committedDeliverConfig).mockImplementation(async (root) =>
         root === '/api' ? { mode: 'merge' } : { mode: 'push', checks: ['pnpm test'] },
       )
-      expect((await ship.projectStatus('project')).delivery).toMatchObject({ mode: 'merge', source: 'ramu.json' })
       ship.setDelivery('project', { finishLine: 'main', options: { push: true } })
       const status = await ship.projectStatus('project')
-      expect(status.delivery).toMatchObject({ mode: 'merge', held: true, chosen: { mode: 'push' } })
+      expect(status.delivery).toMatchObject({ mode: 'merge', overridden: true, chosen: { mode: 'push' } })
       expect(status.options.push).toBe(false)
       expect(status.sources?.options.push).toBe('ramu.json')
+      expect(status.sources?.overridden.options).toEqual(['push'])
+      expect(status.project?.map((entry) => entry.repoId)).toEqual(['repo', 'api'])
     })
 
     it('says where every setting comes from, and lists what only ramu.json sets', async () => {
@@ -1249,15 +1260,79 @@ describe('delivering every finished thread', () => {
         limits: { maxCiFixes: 'ramu.json', maxReviewRounds: 'default' },
         fullSuite: 'ramu.json',
         preLandReview: 'you',
+        overridden: { finishLine: false, fullSuite: false, options: [] },
       })
       expect(status.repository).toEqual({
-        mode: 'push',
         checks: ['Check'],
         checksFrom: 'deliver',
         checksSkipped: false,
-        autoFix: true,
         stages: [{ target: 'vercel', env: 'production', approve: true }],
       })
+    })
+  })
+
+  describe('the Project scope', () => {
+    let root: string
+    const file = () => join(root, 'ramu.json')
+    const edit = { key: 'deliver.mode', value: 'pr' } as const
+
+    beforeEach(() => {
+      root = mkdtempSync(join(tmpdir(), 'ramu-scope-'))
+      vi.spyOn(ws, 'listRepositories').mockReturnValue([
+        { id: 'repo', projectId: 'project', name: 'shop', root },
+      ] as ReturnType<Workspace['listRepositories']>)
+    })
+    afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+    it('shows the diff first, then writes only that change to the checkout, never committing it', async () => {
+      const before = '{\n  "stack": { "test": "pnpm test" },\n  "deliver": { "mode": "push" }\n}\n'
+      writeFileSync(file(), before)
+      const preview = await ship.previewProjectEdit('project', 'repo', edit)
+      expect(preview).toMatchObject({ file: 'ramu.json', repo: 'shop', before })
+      expect(preview.diff).toContain('-  "deliver": { "mode": "push" }')
+      expect(preview.diff).toContain('+  "deliver": { "mode": "pr" }')
+      expect(readFileSync(file(), 'utf8')).toBe(before)
+      const status = await ship.applyProjectEdit('project', 'repo', edit, preview.before)
+      expect(readFileSync(file(), 'utf8')).toBe(before.replace('push', 'pr'))
+      expect(status.project?.[0]?.values).toEqual({ 'deliver.mode': 'pr' })
+      for (const call of vi.mocked(git).mock.calls) expect(['commit', 'push', 'add']).not.toContain(call[1][0])
+    })
+
+    it('creates a missing file', async () => {
+      const preview = await ship.previewProjectEdit('project', 'repo', edit)
+      expect(preview.before).toBeNull()
+      await ship.applyProjectEdit('project', 'repo', edit, null)
+      expect(JSON.parse(readFileSync(file(), 'utf8'))).toMatchObject({ deliver: { mode: 'pr' } })
+    })
+
+    it('never overwrites a file that is not valid JSON, and shows why', async () => {
+      writeFileSync(file(), '{ "deliver": ')
+      await expect(ship.previewProjectEdit('project', 'repo', edit)).rejects.toThrow('not valid JSON')
+      await expect(ship.applyProjectEdit('project', 'repo', edit, '{ "deliver": ')).rejects.toThrow()
+      expect(readFileSync(file(), 'utf8')).toBe('{ "deliver": ')
+      const [entry] = (await ship.projectStatus('project')).project!
+      expect(entry?.error).toContain('not valid JSON')
+      expect(entry?.errorDetail).toBeTruthy()
+    })
+
+    it('refuses to write once the file changed after the person reviewed the change', async () => {
+      writeFileSync(file(), '{}\n')
+      const preview = await ship.previewProjectEdit('project', 'repo', edit)
+      writeFileSync(file(), '{ "stack": {} }\n')
+      await expect(ship.applyProjectEdit('project', 'repo', edit, preview.before)).rejects.toThrow('changed since')
+      expect(readFileSync(file(), 'utf8')).toBe('{ "stack": {} }\n')
+    })
+
+    it('never writes through a link out of the repository, even one to nothing', async () => {
+      const outside = `${root}-outside.json`
+      symlinkSync(outside, file())
+      await expect(ship.previewProjectEdit('project', 'repo', edit)).rejects.toThrow()
+      await expect(ship.applyProjectEdit('project', 'repo', edit, null)).rejects.toThrow()
+      expect(existsSync(outside)).toBe(false)
+    })
+
+    it('refuses a repository of another project', async () => {
+      await expect(ship.previewProjectEdit('project', 'other', edit)).rejects.toThrow('not part of this project')
     })
   })
 

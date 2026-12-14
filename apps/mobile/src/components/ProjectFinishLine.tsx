@@ -5,8 +5,6 @@ import {
   FINISH_LINE_LABEL,
   SETTING_SOURCE_LABEL,
   deliverySummary,
-  reachableFinishLines,
-  repositoryRuleRows,
   shipExplanation,
   shipOptionRow,
   shipOptionsFor,
@@ -23,6 +21,7 @@ import { showError } from '../runtime/toast'
 import { font, space } from '../theme'
 import { DeliveryInsightsView } from './DeliveryInsightsView'
 import { FinishLinePicker } from './FinishLinePicker'
+import { ProjectScope } from './ProjectScope'
 import { Button, Chip, Sheet, T, Toggle } from './ui'
 
 /**
@@ -49,6 +48,7 @@ export function ProjectFinishLine({
   runtime.current = store
   const [ship, setShip] = useState<ShipProjectStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [scope, setScope] = useState<'you' | 'project'>('you')
   const [busy, setBusy] = useState(false)
   // What the person just picked, shown with its description until the host answers.
   const [picked, setPicked] = useState<{ finishLine?: FinishLine; fullSuite?: FullSuitePlace }>({})
@@ -130,14 +130,34 @@ export function ProjectFinishLine({
     )
   }
   const summary = ship?.delivery ? deliverySummary(ship.delivery, say) : null
-  const rules = ship ? repositoryRuleRows(ship, say) : []
   return (
     <Sheet open={open} onClose={onClose} title={say('Delivery · {0}', { 0: projectName })}>
       <View style={{ padding: space.m, gap: space.s }}>
         {!online ? <T tone="text2">{say('Reconnect to see this project’s deployments.')}</T> : null}
         {error ? <T tone="bad">{error}</T> : null}
         {online && !ship && !error ? <ListSkeleton rows={2} /> : null}
-        {ship && !ship.decided ? (
+        {ship?.project?.length ? (
+          <View style={{ flexDirection: 'row', gap: space.xs }} accessibilityLabel={say('Settings scope')}>
+            <Chip small label={say('Just me')} selected={scope === 'you'} onPress={() => setScope('you')} />
+            <Chip
+              small
+              label={say('Project (ramu.json)')}
+              selected={scope === 'project'}
+              onPress={() => setScope('project')}
+            />
+          </View>
+        ) : null}
+        {ship && scope === 'project' ? (
+          <ProjectScope
+            hostId={hostId}
+            projectId={projectId}
+            status={ship}
+            disabled={!online || viewOnly}
+            viewOnly={viewOnly}
+            onSaved={setShip}
+          />
+        ) : null}
+        {ship && scope === 'you' && !ship.decided ? (
           <View style={{ gap: space.xs }}>
             <T size={font.control}>
               {say('Recommended: {0}', { 0: say(FINISH_LINE_LABEL[ship.recommended.finishLine]) })}
@@ -156,7 +176,7 @@ export function ProjectFinishLine({
             </View>
           </View>
         ) : null}
-        {ship ? (
+        {ship && scope === 'you' ? (
           <>
             {/* Whether Ramu delivers by itself comes first: it decides whether the rest happens without asking. */}
             {optionRow('autoShip')}
@@ -169,44 +189,24 @@ export function ProjectFinishLine({
                   {summary.label}
                   <T size={font.caption} tone="text3">{` · ${summary.source}`}</T>
                 </T>
-                {summary.held ? (
+                {summary.overridden ? (
                   <T size={font.caption} tone="need">
-                    {summary.held}
+                    {summary.overridden}
                   </T>
                 ) : null}
               </View>
             ) : null}
             <FinishLinePicker
-              value={picked.finishLine ?? ship.finishLine}
+              value={picked.finishLine ?? ship.delivery?.chosen?.finishLine ?? ship.finishLine}
               marked={ship.suggested}
               markLabel={say('Suggested')}
-              allowed={reachableFinishLines(ship)}
-              description={shipExplanation(ship, say, picked.finishLine)}
+              description={shipExplanation(ship, say, picked.finishLine ?? ship.delivery?.chosen?.finishLine)}
               disabled={!writable}
               onChange={(line) => setFinishLine(line, ship.suggested)}
             />
             {shipOptionsFor(ship.finishLine)
               .filter((option) => option !== 'autoShip')
               .map(optionRow)}
-            {rules.length ? (
-              <View style={{ gap: space.xs }} accessibilityLabel={say('Repository rules')}>
-                <T size={font.control}>{say('Repository rules')}</T>
-                <T size={font.caption} tone="text3">
-                  {say('Set in the repository’s ramu.json, or Ramu’s defaults. Change them in ramu.json.')}
-                </T>
-                {rules.map((rule) => (
-                  <View key={rule.key}>
-                    <T size={font.caption} tone="text2">
-                      {rule.title}
-                    </T>
-                    <T size={font.caption}>
-                      {rule.value}
-                      <T size={font.caption} tone="text3">{` · ${rule.source}`}</T>
-                    </T>
-                  </View>
-                ))}
-              </View>
-            ) : null}
             {ship.finishLine === 'main' ? (
               <>
                 <T size={font.caption} tone="text2">

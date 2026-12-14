@@ -2100,6 +2100,22 @@ export interface RamuMethods extends ArtifactMethods {
     projectId: string,
     delivery: { finishLine: import('./ship').FinishLine; options: Partial<import('./ship').ShipOptions> } | null,
   ): import('./types/ship').ShipProjectStatus
+  /** What setting or removing one delivery setting would change in a repository's `ramu.json`, without writing it. */
+  'ship.previewProjectEdit'(
+    projectId: string,
+    repoId: string,
+    edit: import('./projectConfigEdit').ProjectSettingEdit,
+  ): import('./types/ship').ProjectEditPreview
+  /**
+   * Writes the previewed change to the repository's `ramu.json` in the project's checkout, only while the file is still
+   * `before`. Ramu never commits or pushes it.
+   */
+  'ship.applyProjectEdit'(
+    projectId: string,
+    repoId: string,
+    edit: import('./projectConfigEdit').ProjectSettingEdit,
+    before: string | null,
+  ): import('./types/ship').ShipProjectStatus
   /** Where the project's lander runs a batch's full suite on this host; null follows the repository's `ramu.json`. */
   'ship.setFullSuite'(
     projectId: string,

@@ -193,7 +193,9 @@ export function shipOptionRow(
     source: source ? t(SETTING_SOURCE_LABEL[source]) : null,
     title: t(SHIP_OPTION_LABEL[option].title),
     help: locked
-      ? t('This repository’s ramu.json keeps this with a person.')
+      ? status.sources?.overridden.options.includes(option)
+        ? t('You turned this on, but the project’s ramu.json turns it off for everyone, which applies.')
+        : t('The project’s ramu.json turns this off for everyone.')
       : option === 'autoDeploy' && status.options.autoDeploy && !status.deployedOnce
         ? `${t(SHIP_OPTION_LABEL[option].help)} ${t('Applies after the first production deploy is allowed.')}`
         : t(SHIP_OPTION_LABEL[option].help),
@@ -336,16 +338,17 @@ export const SETTING_SOURCE_LABEL: Record<SettingSource, string> = {
 export interface RepositoryDelivery {
   /** `deliver.mode`. */
   mode?: DeliveryMode
-  /** `ship.finishLine`, the furthest a change may go. */
+  /** `ship.finishLine`. */
   finishLine?: FinishLine
   /** `ship.push`: `false` keeps pushing main with a person. */
   push?: boolean
 }
 
 /**
- * The most a project's repositories let a delivery do: the most careful `deliver.mode`, the earliest `ship.finishLine`,
- * a finish line before main holding delivery to pull requests, and `ship.push: false` holding it to landing without
- * pushing. Null where no repository says anything, which sets no limit.
+ * What a project's repositories set for how work is delivered, a project with several taking the most careful: the
+ * most careful `deliver.mode`, the earliest `ship.finishLine`, and whether one keeps pushing with a person. `mode` is
+ * also the furthest the person's own Deliver another way may go: a finish line before main holds it to pull requests,
+ * `ship.push: false` to landing without pushing. Null where no repository says anything.
  */
 export function repositoryDeliveryLimit(repositories: readonly RepositoryDelivery[]): {
   mode: DeliveryMode | null
@@ -372,20 +375,21 @@ export interface EffectiveDelivery {
   mode: DeliveryMode
   /** Where the delivery stops: a pull request line for `pr`, `main` when Ramu lands it. */
   finishLine: FinishLine
-  /** Who decided the result: the person, a repository's `ramu.json` (also when it held the person's choice back), or the default. */
+  /** Where it comes from: the repositories' `ramu.json`, the person's choice on this host, or the default. */
   source: SettingSource
-  /** The person's choice as a mode and finish line; null when they have not chosen. */
+  /** The person's own choice as a mode and finish line; null when they have not chosen. */
   chosen: { mode: DeliveryMode; finishLine: FinishLine } | null
-  /** The most the repositories' committed `ramu.json` allow; null parts set no limit. */
+  /** What the repositories' committed `ramu.json` set; see `repositoryDeliveryLimit`. */
   repository: { mode: DeliveryMode | null; finishLine: FinishLine | null }
-  /** The person chose something `ramu.json` does not allow, so the more careful `ramu.json` applies. */
-  held: boolean
+  /** The person chose something else, and `ramu.json` overrides it. */
+  overridden: boolean
 }
 
 /**
- * The one delivery that applies: the most careful of the person's choice and the repositories' `ramu.json`. With no
- * choice, a committed `deliver.mode` decides (the most careful one across repositories), else a pull request. A
- * repository can make delivery more careful, never less; Ramu never changes its `ramu.json`.
+ * The one delivery that applies, as settings in an editor apply: what the project's `ramu.json` sets overrides the
+ * person's choice, the person's choice applies where `ramu.json` is silent, then the default (a pull request).
+ * `deliver.mode` decides the mode and `ship.finishLine` the finish line; a finish line before main delivers through a
+ * pull request whatever the mode, and `ship.push: false` lands without pushing.
  */
 export function effectiveDelivery(input: {
   /** The person's finish line for the project on this host; null when they have not chosen. */
@@ -395,41 +399,56 @@ export function effectiveDelivery(input: {
   repositories: readonly RepositoryDelivery[]
 }): EffectiveDelivery {
   const repository = repositoryDeliveryLimit(input.repositories)
-  if (!input.chosen) {
-    const committed = input.repositories.reduce<DeliveryMode | null>(
-      (mode, entry) => (entry.mode ? carefulMode(entry.mode, mode) : mode),
-      null,
-    )
-    const mode = committed ? carefulMode(committed, repository.mode) : 'pr'
-    return {
-      mode,
-      finishLine: mode === 'pr' ? 'pull-request' : 'main',
-      source: committed ? 'ramu.json' : 'default',
-      chosen: null,
-      repository,
-      held: false,
-    }
+  const committedMode = input.repositories.reduce<DeliveryMode | null>(
+    (mode, entry) => (entry.mode ? carefulMode(entry.mode, mode) : mode),
+    null,
+  )
+  const line = repository.finishLine
+  const pushOff = input.repositories.some((entry) => entry.push === false)
+  const chosen = input.chosen ? { mode: lineMode(input.chosen, input.push), finishLine: input.chosen } : null
+  let mode: DeliveryMode
+  let finishLine: FinishLine
+  let source: SettingSource
+  if (line && viaPullRequest(line) && FINISH_LINES.indexOf(line) < FINISH_LINES.indexOf('main')) {
+    ;[mode, finishLine, source] = ['pr', line, 'ramu.json']
+  } else if (committedMode) {
+    mode = committedMode
+    source = 'ramu.json'
+    // A pull request mode leaves which pull request finish line to `ship.finishLine`, else to the person.
+    finishLine =
+      mode !== 'pr'
+        ? 'main'
+        : line && viaPullRequest(line)
+          ? line
+          : chosen && viaPullRequest(chosen.finishLine)
+            ? chosen.finishLine
+            : 'pull-request'
+  } else if (line) {
+    ;[mode, finishLine, source] = [lineMode(line, input.push), line, 'ramu.json']
+  } else if (chosen) {
+    ;[mode, finishLine, source] = [chosen.mode, chosen.finishLine, 'you']
+  } else {
+    ;[mode, finishLine, source] = ['pr', 'pull-request', 'default']
   }
-  const chosen = { mode: lineMode(input.chosen, input.push), finishLine: input.chosen }
-  const line = earlierFinishLine(input.chosen, repository.finishLine)
-  const mode = carefulMode(lineMode(line, input.push), repository.mode)
-  const finishLine = mode === 'pr' ? (viaPullRequest(line) ? line : 'pull-request') : 'main'
-  const held = mode !== chosen.mode || finishLine !== chosen.finishLine
-  return { mode, finishLine, source: held ? 'ramu.json' : 'you', chosen, repository, held }
+  if (pushOff && mode === 'push') {
+    mode = 'merge'
+    source = 'ramu.json'
+  }
+  const overridden = !!chosen && source === 'ramu.json' && (mode !== chosen.mode || finishLine !== chosen.finishLine)
+  return { mode, finishLine, source, chosen, repository, overridden }
 }
 
 /**
- * A delivery asked with an explicit mode. The person's own Deliver may go another way than their choice, within the
- * repositories' limit; anyone else (an agent's `thread_deliver`) may only go more carefully than what applies.
+ * A delivery asked with an explicit mode. An agent's `thread_deliver` never changes the delivery that applies; the
+ * person's own Deliver another way may go another way than their choice, only more carefully than `ramu.json` sets.
  */
 export function askedDelivery(
   effective: Pick<EffectiveDelivery, 'mode' | 'finishLine' | 'source' | 'repository'>,
   asked: DeliveryMode,
   byPerson: boolean,
 ): { mode: DeliveryMode; finishLine: FinishLine; heldBy: SettingSource | null } {
-  const mode = carefulMode(asked, byPerson ? effective.repository.mode : effective.mode)
-  const heldBy =
-    mode === asked ? null : carefulMode(asked, effective.repository.mode) !== asked ? 'ramu.json' : effective.source
+  const mode = byPerson ? carefulMode(asked, effective.repository.mode) : effective.mode
+  const heldBy = mode === asked ? null : byPerson ? 'ramu.json' : effective.source
   return {
     mode,
     finishLine: mode !== 'pr' ? 'main' : mode === effective.mode ? effective.finishLine : 'pull-request',
@@ -445,21 +464,21 @@ export function deliveryLabel(delivery: Pick<EffectiveDelivery, 'mode' | 'finish
 
 /**
  * What Deliver does in a project and why, in the person's language: "Approved pull request (you merge) · Set by you",
- * and a second line when the person chose something the repository's `ramu.json` does not allow.
+ * and a second line when the project's `ramu.json` overrides what the person chose.
  */
 export function deliverySummary(
   delivery: EffectiveDelivery,
   t: (key: string, values?: Record<string, string | number>) => string,
-): { label: string; source: string; text: string; held: string | null } {
+): { label: string; source: string; text: string; overridden: string | null } {
   const label = t(deliveryLabel(delivery))
   const source = t(SETTING_SOURCE_LABEL[delivery.source])
   return {
     label,
     source,
     text: `${label} · ${source}`,
-    held:
-      delivery.held && delivery.chosen
-        ? t('You chose {0}. This repository’s ramu.json allows only {1}, so that is what happens.', {
+    overridden:
+      delivery.overridden && delivery.chosen
+        ? t('You chose {0}, but the project’s ramu.json sets {1}, which applies.', {
             0: t(deliveryLabel(delivery.chosen)),
             1: label,
           })
@@ -468,17 +487,17 @@ export function deliverySummary(
 }
 
 /**
- * What an agent's `thread_deliver` is told when the mode it asked for was held back: what applied and why. English, as
- * agents are told.
+ * What an agent's `thread_deliver` is told when it asked for another mode than the one that applies: what applied and
+ * why. English, as agents are told.
  */
 export function askedDeliveryNote(asked: DeliveryMode, applied: DeliveryMode, heldBy: SettingSource): string {
   const why =
     heldBy === 'ramu.json'
-      ? 'the repository’s committed ramu.json does not allow it'
+      ? 'the project’s committed ramu.json sets how it delivers'
       : heldBy === 'you'
-        ? 'the person chose a more careful delivery for this project'
+        ? 'the person set how this project delivers'
         : 'the project delivers through pull requests unless the person or its ramu.json says otherwise'
-  return `Asked for mode ${asked}, delivered as ${applied}: ${why}. Only the person can deliver another way; tell them if it matters.`
+  return `Asked for mode ${asked}, delivered as ${applied}: ${why}, and an agent’s mode does not change it. Only the person can deliver another way; tell them if it matters.`
 }
 
 /**
@@ -786,19 +805,6 @@ export function shipStep(
 }
 
 /**
- * The finish lines a project may choose: those up to the repository's committed limit, without landing on main where a
- * committed `deliver.mode` keeps delivery to pull requests.
- */
-export const reachableFinishLines = (
-  status: Pick<ShipProjectStatus, 'repositoryLimit'> & Partial<Pick<ShipProjectStatus, 'delivery'>>,
-): FinishLine[] =>
-  FINISH_LINES.filter(
-    (line) =>
-      (!status.repositoryLimit || FINISH_LINES.indexOf(line) <= FINISH_LINES.indexOf(status.repositoryLimit)) &&
-      !(line === 'main' && status.delivery?.repository.mode === 'pr'),
-  )
-
-/**
  * What shipping does for this project with its finish line as it stands, in the person's language, worded the same on
  * every device.
  */
@@ -811,104 +817,7 @@ export function shipExplanation(
   return [
     finishLineHelp(shown, status.options, t),
     ...(status.repositoryLimit
-      ? [t('This repository’s ramu.json stops shipping at {0}.', { 0: t(FINISH_LINE_LABEL[status.repositoryLimit]) })]
-      : []),
-  ]
-}
-
-/** What each delivery mode does, as a sentence's end; English copy keys. */
-const DELIVERY_MODE_TARGET: Record<DeliveryMode, string> = {
-  pr: 'Opens a pull request',
-  merge: 'Lands on main',
-  push: 'Lands on main and pushes',
-}
-
-/**
- * The delivery settings a project's settings list read-only because only the repositories' `ramu.json` (or Ramu's
- * default) sets them, each with its value and where it comes from. Only the ones that matter for the delivery that
- * applies are listed. The same on every device.
- */
-export function repositoryRuleRows(
-  status: Pick<ShipProjectStatus, 'limits' | 'repositoryLimit'> &
-    Partial<Pick<ShipProjectStatus, 'sources' | 'repository' | 'delivery'>>,
-  t: (key: string, values?: Record<string, string | number>) => string,
-): { key: string; title: string; value: string; source: string }[] {
-  const { repository, sources, delivery } = status
-  if (!repository || !sources || !delivery) return []
-  const from = (source: SettingSource) => t(SETTING_SOURCE_LABEL[source])
-  const landing = delivery.mode !== 'pr'
-  return [
-    ...(repository.mode
-      ? [
-          {
-            key: 'mode',
-            title: t('Deliver'),
-            value: t(DELIVERY_MODE_TARGET[repository.mode]),
-            source: from('ramu.json'),
-          },
-        ]
-      : []),
-    ...(status.repositoryLimit
-      ? [
-          {
-            key: 'finishLine',
-            title: t('Furthest finish line'),
-            value: t(FINISH_LINE_LABEL[status.repositoryLimit]),
-            source: from('ramu.json'),
-          },
-        ]
-      : []),
-    ...(landing
-      ? [
-          {
-            key: 'checks',
-            title: t('Checks before landing'),
-            value:
-              repository.checksFrom === 'deliver'
-                ? repository.checks.join(', ')
-                : repository.checksFrom === 'stack'
-                  ? t('The stack’s test and build')
-                  : repository.checksSkipped
-                    ? t('None: you chose to deliver without checks')
-                    : t('None yet: the first Deliver asks'),
-            source: from(repository.checksFrom !== 'none' ? 'ramu.json' : repository.checksSkipped ? 'you' : 'default'),
-          },
-          {
-            key: 'autoFix',
-            title: t('Hand failed deliveries to the agent'),
-            value: repository.autoFix ? t('On') : t('Off'),
-            source: from(repository.autoFix ? 'ramu.json' : 'default'),
-          },
-        ]
-      : [
-          {
-            key: 'maxCiFixes',
-            title: t('Rounds of fixing failing checks'),
-            value: String(status.limits.maxCiFixes),
-            source: from(sources.limits.maxCiFixes),
-          },
-          {
-            key: 'maxReviewRounds',
-            title: t('Review rounds answered'),
-            value: String(status.limits.maxReviewRounds),
-            source: from(sources.limits.maxReviewRounds),
-          },
-        ]),
-    ...(repository.stages.length
-      ? [
-          {
-            key: 'stages',
-            title: t('Deploy after landing'),
-            value: repository.stages
-              .map((stage) =>
-                stage.approve
-                  ? t('{0} · {1} (asks first)', { 0: stage.target, 1: stage.env })
-                  : `${stage.target} · ${stage.env}`,
-              )
-              .join(', '),
-            source: from('ramu.json'),
-          },
-        ]
+      ? [t('The project’s ramu.json sets the finish line to {0}.', { 0: t(FINISH_LINE_LABEL[status.repositoryLimit]) })]
       : []),
   ]
 }
@@ -978,12 +887,9 @@ export const FINISH_LINE_GROUPS: readonly { title: string; lines: readonly Finis
   { title: 'Deploy', lines: ['preview', 'live'] },
 ]
 
-/** Ramu's recommended finish line, or the latest one the repository allows when it rules the recommendation out. */
-export function recommendedFinishLine(
-  status: Pick<ShipProjectStatus, 'recommended' | 'repositoryLimit'> & Partial<Pick<ShipProjectStatus, 'delivery'>>,
-): FinishLine {
-  const allowed = reachableFinishLines(status)
-  return allowed.includes(status.recommended.finishLine) ? status.recommended.finishLine : allowed.at(-1)!
+/** The finish line a project's repository sets, else the one Ramu recommends. */
+export function recommendedFinishLine(status: Pick<ShipProjectStatus, 'recommended' | 'repositoryLimit'>): FinishLine {
+  return status.repositoryLimit ?? status.recommended.finishLine
 }
 
 /**
@@ -1013,11 +919,9 @@ export function deliverySetup(
  * by group. The recommendation's own group stays in view; the rest are less likely and wait under "More options".
  */
 export function deliveryChoices(
-  status: Pick<ShipProjectStatus, 'recommended' | 'repositoryLimit' | 'forbidden'> &
-    Partial<Pick<ShipProjectStatus, 'delivery'>>,
+  status: Pick<ShipProjectStatus, 'recommended' | 'repositoryLimit' | 'forbidden'>,
   t: (key: string, values?: Record<string, string | number>) => string,
 ): DeliveryChoice[] {
-  const allowed = reachableFinishLines(status)
   const recommended = recommendedFinishLine(status)
   const choice = (finishLine: FinishLine, autoShip: boolean, extra: Partial<DeliveryChoice> = {}): DeliveryChoice => {
     const options = deliverySetup(status, finishLine, autoShip)
@@ -1047,7 +951,7 @@ export function deliveryChoices(
     }),
     ...groups.flatMap((group) =>
       group.lines
-        .filter((line) => line !== recommended && allowed.includes(line))
+        .filter((line) => line !== recommended)
         .map((line) => choice(line, true, { group: t(group.title), ...(group === home ? {} : { more: true }) })),
     ),
   ]

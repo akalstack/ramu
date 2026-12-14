@@ -26,7 +26,6 @@ it('lists each finish line once, marks the suggested one inline and puts the lab
       value: 'merged',
       marked: 'review',
       markLabel: 'Suggested',
-      allowed: ['pull-request', 'review', 'merged'],
       description: [finishLineHelp('merged', { autoMerge: false, push: false }, t)],
       onChange: () => {},
     }),
@@ -37,8 +36,8 @@ it('lists each finish line once, marks the suggested one inline and puts the lab
     expect.objectContaining({ value: 'review', label: 'Approved pull request (you merge)', tag: 'Suggested' }),
   ])
   expect(options.some((option) => option.label.startsWith('Suggested'))).toBe(false)
-  // Lines past the repository's limit stay listed but can't be picked.
-  expect(options.filter((option) => option.disabled).map((option) => option.value)).toEqual(['main', 'preview', 'live'])
+  // Every line can be picked: what the repository sets overrides the choice rather than limiting it.
+  expect(options.some((option) => option.disabled)).toBe(false)
   expect(html.indexOf('Finish line</span>')).toBeLessThan(html.indexOf('<select'))
   expect(html).toContain('Once it is approved and its checks pass, Ramu asks you to merge it.')
 })
@@ -49,7 +48,6 @@ it('describes the line picked, not the one saved', () => {
       value: 'main',
       marked: 'main',
       markLabel: 'Recommended',
-      allowed: [...FINISH_LINES],
       description: [finishLineHelp('main', { autoMerge: false, push: true }, t)],
       onChange: () => {},
     }),

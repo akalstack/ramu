@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { FINISH_LINES, type FinishLine, type ShipOptions } from '@ramu/shared/ship'
 import { FULL_SUITE_PLACES, type FullSuitePlace } from '@ramu/shared/landing'
 import type { InsightWindow } from '@ramu/shared/deliveryInsights'
+import { projectSettingEditSchema, type ProjectSettingEdit } from '@ramu/shared/projectConfigEdit'
 import { id } from '../schemas'
 import type { RegisterHandlers } from '../types'
 
@@ -69,6 +70,16 @@ export const registerShipHandlers: RegisterHandlers = (ctx) => {
         ship().setDelivery(project(projectId), delivery)
         return ship().projectStatus(projectId)
       },
+    },
+    'ship.previewProjectEdit': {
+      args: z.tuple([id, id, projectSettingEditSchema]),
+      run: (projectId: string, repoId: string, edit: ProjectSettingEdit) =>
+        ship().previewProjectEdit(project(projectId), repoId, edit),
+    },
+    'ship.applyProjectEdit': {
+      args: z.tuple([id, id, projectSettingEditSchema, z.string().max(262_144).nullable()]),
+      run: (projectId: string, repoId: string, edit: ProjectSettingEdit, before: string | null) =>
+        ship().applyProjectEdit(project(projectId), repoId, edit, before),
     },
     'ship.setFullSuite': {
       args: z.tuple([id, z.enum(FULL_SUITE_PLACES).nullable()]),

@@ -16,7 +16,6 @@ import {
   shipUndoText,
   defaultFinishLine,
   earlierFinishLine,
-  reachableFinishLines,
   shipExplanation,
   shipStep,
 } from '../src/ship'
@@ -97,20 +96,13 @@ describe('what a project shows', () => {
     fullSuite: { chosen: null, repository: null, place: 'local' as const },
   }
 
-  it('offers only the finish lines the repository allows', () => {
-    expect(reachableFinishLines(status)).toEqual(['pull-request', 'review'])
-    expect(reachableFinishLines({ repositoryLimit: null })).toHaveLength(6)
-    // A repository that stops at merged keeps work on pull requests, so landing on main is out of reach.
-    expect(reachableFinishLines({ repositoryLimit: 'merged' })).not.toContain('main')
-  })
-
   it('explains shipping in the person’s language, with the repository’s limit', () => {
     expect(shipExplanation(status, (key, values) => translate('en', key, values))).toEqual([
       'Ramu opens a pull request, fixes failing checks and answers review comments until it is approved. You merge it.',
-      'This repository’s ramu.json stops shipping at Approved pull request (you merge).',
+      'The project’s ramu.json sets the finish line to Approved pull request (you merge).',
     ])
     expect(shipExplanation(status, (key, values) => translate('id', key, values))[1]).toBe(
-      'ramu.json repositori ini menghentikan ship di Pull request disetujui (kamu yang merge).',
+      'ramu.json proyek menetapkan garis akhir Pull request disetujui (kamu yang merge).',
     )
   })
 
@@ -253,7 +245,7 @@ describe('how Ramu recommends a project’s threads end', () => {
       repositoryLimit: 'merged' as const,
       forbidden: ['archive' as const],
     }
-    // The recommendation lands on main, which this repository rules out, so its latest allowed line is offered.
+    // What the repository's ramu.json sets is what applies, so it is the line offered.
     expect(recommendedFinishLine(status)).toBe('merged')
     expect(deliverySetup(status, 'main', true)).toMatchObject({ autoShip: true, push: true, archive: false })
     expect(deliverySetup(status, 'review', false)).toMatchObject({ autoShip: false, push: false })
@@ -268,7 +260,7 @@ describe('how Ramu recommends a project’s threads end', () => {
     }
     expect(shipOptionRow(status, 'autoMerge', say)).toMatchObject({
       title: 'Merge when approved',
-      help: 'This repository’s ramu.json keeps this with a person.',
+      help: 'The project’s ramu.json turns this off for everyone.',
       on: false,
       locked: true,
     })

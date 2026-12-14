@@ -108,7 +108,7 @@ export const deliverConfigSchema = z
       .enum(['pr', 'merge', 'push'])
       .optional()
       .describe(
-        '`pr` opens a pull request, `merge` lands the work on the default branch here, `push` lands it and pushes. A host’s delivery setting can make it more careful, never less.',
+        '`pr` opens a pull request, `merge` lands the work on the default branch here, `push` lands it and pushes. It overrides each person’s own delivery setting.',
       )
       .meta({ default: 'pr' }),
     checks: z

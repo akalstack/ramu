@@ -200,7 +200,8 @@ export async function bisectBatch(
 export function fullSuiteChoices(
   status: { fullSuite: { chosen: FullSuitePlace | null; repository: FullSuitePlace | null; place: FullSuitePlace } },
   t: (key: string, values?: Record<string, string | number>) => string,
-  shown: FullSuitePlace = status.fullSuite.place,
+  /** The person's own value, or the one being picked: what the "Just me" settings show. */
+  shown: FullSuitePlace = status.fullSuite.chosen ?? status.fullSuite.place,
 ): {
   choices: { place: FullSuitePlace; value: FullSuitePlace | null; label: string; tag?: string; selected: boolean }[]
   help: string
@@ -215,6 +216,9 @@ export function fullSuiteChoices(
       ...(place === fallback ? { tag: repository ? t('From ramu.json') : t('Default') } : {}),
       selected: place === shown,
     })),
-    help: t(FULL_SUITE_LABEL[shown].help),
+    help:
+      repository && repository !== shown
+        ? `${t(FULL_SUITE_LABEL[shown].help)} ${t('The project’s ramu.json sets {0}, which applies.', { 0: t(FULL_SUITE_LABEL[repository].title) })}`
+        : t(FULL_SUITE_LABEL[shown].help),
   }
 }

@@ -19,7 +19,7 @@ import { LandingPreviewDialog } from '../../../live/LandingPreviewDialog'
 
 /**
  * What Deliver does in this thread's project by default and why: the mode, and the line naming it with who decided it
- * ("Approved pull request (you merge) · Set by you"), with the note when `ramu.json` held the person's choice back.
+ * ("Approved pull request (you merge) · Set by you"), with the note when `ramu.json` overrides what the person chose.
  */
 export function useDeliverMode(projectId: string | undefined): {
   mode: DeliveryMode | undefined
@@ -40,7 +40,7 @@ export function useDeliverMode(projectId: string | undefined): {
 /** Deliver's tooltip: what it does here and why, or the general words on a host that does not say. */
 export function deliverTitle(summary: ReturnType<typeof deliverySummary> | null): string {
   if (!summary) return t('Deliver this thread along the project’s delivery')
-  return [t('Deliver: {0}', { 0: summary.text }), summary.held].filter(Boolean).join('\n')
+  return [t('Deliver: {0}', { 0: summary.text }), summary.overridden].filter(Boolean).join('\n')
 }
 
 /** The Deliver menu's choices, the project's own mode first and marked. */
@@ -118,7 +118,7 @@ export function DeliverFooter({
           {verified && <Check size={11} className="text-ok" aria-hidden="true" />}
           {summary.join(' · ')}
         </p>
-        {delivery?.held && <p className="m-0 mt-0.5 text-caption text-warn">{delivery.held}</p>}
+        {delivery?.overridden && <p className="m-0 mt-0.5 text-caption text-warn">{delivery.overridden}</p>}
         {pending?.error && (
           <p className="m-0 mt-1 flex items-start gap-1.5 text-caption text-bad" role="alert">
             <CircleX size={12} className="mt-0.5 flex-none" aria-hidden="true" />

@@ -184,7 +184,9 @@ export function ThreadInfoSheet({
             icon={NEXT_ICONS[next]}
             title={say(NEXT_ACTION_LABELS[next])}
             help={
-              next === 'deliver' && delivery ? [delivery.text, delivery.held].filter(Boolean).join('\n') : undefined
+              next === 'deliver' && delivery
+                ? [delivery.text, delivery.overridden].filter(Boolean).join('\n')
+                : undefined
             }
             onPress={then(() => act(next))}
           />

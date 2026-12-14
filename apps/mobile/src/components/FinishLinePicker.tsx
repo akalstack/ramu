@@ -6,15 +6,14 @@ import { font, space, useTheme } from '../theme'
 import { Row, T } from './ui'
 
 /**
- * Where a project's shipping stops, the same in its Delivery sheet and when it is added: each finish line the
- * repository allows once, as a row, the one Ramu suggests marked inline, and under them what Ramu does and what is left
+ * Where a project's shipping stops, the same in its Delivery sheet and when it is added: each finish line once, as a
+ * row, the one Ramu suggests marked inline, and under them what Ramu does and what is left
  * for the person with the line picked.
  */
 export function FinishLinePicker({
   value,
   marked,
   markLabel,
-  allowed,
   description,
   disabled,
   onChange,
@@ -23,7 +22,6 @@ export function FinishLinePicker({
   /** The finish line Ramu suggests or recommends, tagged inline with `markLabel`. */
   marked: FinishLine
   markLabel: string
-  allowed: readonly FinishLine[]
   /** What the picked finish line does, from `shipExplanation` or `finishLineHelp`. */
   description: readonly string[]
   disabled?: boolean
@@ -37,7 +35,7 @@ export function FinishLinePicker({
         {say('Finish line')}
       </T>
       <View accessibilityRole="radiogroup" accessibilityLabel={say('Finish line')}>
-        {FINISH_LINES.filter((line) => allowed.includes(line)).map((line) => (
+        {FINISH_LINES.map((line) => (
           <Row
             key={line}
             accessibilityRole="radio"

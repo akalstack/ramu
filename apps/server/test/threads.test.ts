@@ -441,7 +441,7 @@ describe('a chat', () => {
 })
 
 describe('thread_deliver with a mode', () => {
-  it('delivers no less carefully than the project’s delivery and says what applied', async () => {
+  it('does not let a mode change the project’s delivery, and says what applied', async () => {
     await callerIn(api)
     const deliver = vi.fn(async () => ({
       mode: 'pr' as const,
@@ -455,8 +455,8 @@ describe('thread_deliver with a mode', () => {
         finishLine: 'review',
         source: 'you',
         chosen: { mode: 'pr', finishLine: 'review' },
-        repository: { mode: 'push', finishLine: null },
-        held: false,
+        repository: { mode: null, finishLine: null },
+        overridden: false,
       }),
       deliveryLine: () => [],
       landedWork: () => null,
@@ -465,7 +465,7 @@ describe('thread_deliver with a mode', () => {
     }
     const out = await tools('caller').call('thread_deliver', { mode: 'push' })
     expect(out.held).toBe(
-      'Asked for mode push, delivered as pr: the person chose a more careful delivery for this project. Only the person can deliver another way; tell them if it matters.',
+      'Asked for mode push, delivered as pr: the person set how this project delivers, and an agent’s mode does not change it. Only the person can deliver another way; tell them if it matters.',
     )
   })
 })

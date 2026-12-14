@@ -5,7 +5,6 @@ import {
   SHIP_OPTION_LABEL,
   deliverySetup,
   finishLineHelp,
-  reachableFinishLines,
   recommendedFinishLine,
   type FinishLine,
 } from '@ramu/shared/ship'
@@ -102,7 +101,6 @@ export function DeliveryChoice({
               value={finishLine}
               marked={recommended}
               markLabel={say('Recommended')}
-              allowed={reachableFinishLines(ship)}
               description={[
                 finishLineHelp(finishLine, options, say),
                 ...(finishLine === ship.recommended.finishLine ? [say(ship.recommended.reason)] : []),

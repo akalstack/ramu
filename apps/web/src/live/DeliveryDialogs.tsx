@@ -5,7 +5,6 @@ import {
   SHIP_OPTION_LABEL,
   deliverySetup,
   finishLineHelp,
-  reachableFinishLines,
   recommendedFinishLine,
   type DeliveryPlace,
   type FinishLine,
@@ -151,7 +150,6 @@ function DeliveryChoiceDialog({ host, projectId, onClose }: { host: string; proj
           value={finishLine}
           marked={recommended}
           markLabel={t('Recommended')}
-          allowed={reachableFinishLines(status)}
           description={[
             finishLineHelp(finishLine, options, t),
             ...(finishLine === status.recommended.finishLine ? [t(status.recommended.reason)] : []),

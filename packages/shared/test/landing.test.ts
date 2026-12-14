@@ -72,9 +72,9 @@ describe('the full-suite choice in Settings', () => {
     ])
     expect(en.choices.find((choice) => choice.selected)?.place).toBe('auto')
     expect(en.help).toContain('When CI runs on main: the quick check and the tests for what changed run here')
-    // The description follows the place being picked, before the host answers.
+    // The description follows the place being picked, before the host answers, and says when ramu.json overrides it.
     expect(fullSuiteChoices(status, (key, values) => translate('en', key, values), 'ci').help).toBe(
-      'Ramu pushes the batch to a temporary branch and waits for its CI checks.',
+      'Ramu pushes the batch to a temporary branch and waits for its CI checks. The project’s ramu.json sets Automatic, which applies.',
     )
     const id = fullSuiteChoices({ fullSuite: { chosen: 'ci', repository: null, place: 'ci' } }, (key, values) =>
       translate('id', key, values),

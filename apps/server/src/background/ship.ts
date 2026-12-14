@@ -66,7 +66,7 @@ import {
   type ShipOptions,
   type ShipStep,
 } from '@ramu/shared/ship'
-import type { ShipActivity, ShipProjectStatus } from '@ramu/shared/types/ship'
+import type { ProjectEditPreview, ProjectRepository, ShipActivity, ShipProjectStatus } from '@ramu/shared/types/ship'
 import type { ChecksChange, ChecksProposal } from '@ramu/shared/checkSetup'
 import type { AgentService } from '../agent'
 import type { Workspace } from '../workspace/workspace'
@@ -83,7 +83,17 @@ import {
   requiresMergeQueue,
   retryCi,
 } from '../workspace/forge'
-import { committedDeliverConfig, committedShipConfig, committedStackCommand } from '../workspace/projectConfig'
+import {
+  checkoutConfigFile,
+  committedConfigFile,
+  committedDeliverConfig,
+  committedShipConfig,
+  committedStackCommand,
+  configEdited,
+  writeCheckoutConfig,
+} from '../workspace/projectConfig'
+import { editProjectConfig, projectSettingValues, type ProjectSettingEdit } from '@ramu/shared/projectConfigEdit'
+import { lineDiff } from '@ramu/shared/checkSetup'
 import {
   deliverCheckCommands,
   deliverCheckLabels,
@@ -630,9 +640,8 @@ export class ShipService implements ShipRounds {
     this.deliveries.set(projectId, delivery)
     const forbidden = forbiddenOptions(committed, delivery.repository.mode)
     const repositorySuite = delivers.find((config) => config.fullSuite)?.fullSuite ?? null
-    // With no choice, Ship goes as far as Ramu suggests unless a committed `deliver.mode` lands work on main.
-    const suggestedLine = earlierFinishLine(suggested, repositoryLimit)
-    const finishLine = personLine ? delivery.finishLine : delivery.mode !== 'pr' ? 'main' : suggestedLine
+    // With nothing set by the person or the project, Ship goes as far as Ramu suggests.
+    const finishLine = delivery.source === 'default' ? suggested : delivery.finishLine
     const options = shipOptions(saved.options, Object.fromEntries(forbidden.map((key) => [key, true])))
     const stacks = delivers.some((config) => config.checks?.length)
       ? []
@@ -654,7 +663,7 @@ export class ShipService implements ShipRounds {
       fullSuite: {
         chosen: saved.fullSuite ?? null,
         repository: repositorySuite,
-        place: saved.fullSuite ?? repositorySuite ?? 'local',
+        place: repositorySuite ?? saved.fullSuite ?? 'local',
       },
       flakyTests: repositories
         .flatMap((repository) =>
@@ -666,11 +675,7 @@ export class ShipService implements ShipRounds {
       preLandReview: saved.preLandReview === true,
       delivery,
       sources: {
-        finishLine: personLine
-          ? delivery.source
-          : delivery.source === 'ramu.json' || suggestedLine !== suggested
-            ? 'ramu.json'
-            : 'default',
+        finishLine: delivery.source,
         options: Object.fromEntries(
           SHIP_OPTIONS.map((key) => [
             key,
@@ -681,14 +686,15 @@ export class ShipService implements ShipRounds {
           maxCiFixes: limitSource(committed, 'maxCiFixes'),
           maxReviewRounds: limitSource(committed, 'maxReviewRounds'),
         },
-        fullSuite: saved.fullSuite ? 'you' : repositorySuite ? 'ramu.json' : 'default',
+        fullSuite: repositorySuite ? 'ramu.json' : saved.fullSuite ? 'you' : 'default',
         preLandReview: saved.preLandReview ? 'you' : 'default',
+        overridden: {
+          finishLine: delivery.overridden,
+          fullSuite: !!repositorySuite && !!saved.fullSuite && saved.fullSuite !== repositorySuite,
+          options: SHIP_OPTIONS.filter((key) => forbidden.includes(key) && saved.options?.[key] === true),
+        },
       },
       repository: {
-        mode: rules.reduce<DeliveryMode | null>(
-          (mode, rule) => (rule.mode ? carefulMode(rule.mode, mode) : mode),
-          null,
-        ),
         checks: delivers.flatMap(
           (config) => config.checks?.map((check) => (typeof check === 'string' ? check : check.label)) ?? [],
         ),
@@ -698,7 +704,6 @@ export class ShipService implements ShipRounds {
             ? 'stack'
             : 'none',
         checksSkipped: this.workspace.getAppState<boolean>(`${CHECKS_UNASKED}${projectId}`, false),
-        autoFix: delivers.some((config) => config.autoFix === true),
         stages: delivers.flatMap(
           (config) =>
             config.after?.map((stage) => ({
@@ -708,7 +713,104 @@ export class ShipService implements ShipRounds {
             })) ?? [],
         ),
       },
+      project: await Promise.all(repositories.map((repository) => this.projectRepository(repository))),
     }
+  }
+
+  // ---- The Project scope: editing a repository's `ramu.json` in the project's checkout ----
+
+  /** One repository's `ramu.json` in the project's checkout, beside what its default branch has. */
+  private async projectRepository(repository: { id: string; name: string; root: string }): Promise<ProjectRepository> {
+    const [file, committed] = await Promise.all([
+      // A checkout that is gone or unreadable must not take the rest of the settings with it.
+      checkoutConfigFile(repository.root).catch(() => ({
+        file: 'ramu.json' as const,
+        text: null,
+        error: 'Ramu cannot read the configuration file.',
+      })),
+      committedConfigFile(repository.root).catch(() => null),
+    ])
+    let values: ProjectRepository['values'] = {}
+    let error: string | null = file.error
+    let errorDetail: string | null = null
+    if (file.text !== null && !error)
+      try {
+        values = projectSettingValues(JSON.parse(file.text))
+      } catch (reason) {
+        error = INVALID_CONFIG
+        errorDetail = reason instanceof Error ? reason.message : null
+      }
+    let committedValues: ProjectRepository['committed'] = {}
+    try {
+      committedValues = committed?.text ? projectSettingValues(JSON.parse(committed.text)) : {}
+    } catch {
+      committedValues = {}
+    }
+    return {
+      repoId: repository.id,
+      repo: repository.name,
+      file: file.file,
+      exists: file.text !== null,
+      error,
+      errorDetail,
+      values,
+      committed: committedValues,
+      edited: await configEdited(repository.root, file.file),
+      defaultBranch: committed ? branchName(committed.ref) : null,
+    }
+  }
+
+  /** The repository of a project the Project scope edits, refusing one from another project. */
+  private projectRepositoryOf(projectId: string, repoId: string) {
+    const repository = this.workspace.listRepositories(projectId).find((entry) => entry.id === repoId)
+    if (!repository) throw new Error('That repository is not part of this project.')
+    return repository
+  }
+
+  /** What setting one Project value would change in the checkout's `ramu.json`, for the person to confirm first. */
+  async previewProjectEdit(projectId: string, repoId: string, edit: ProjectSettingEdit): Promise<ProjectEditPreview> {
+    const repository = this.projectRepositoryOf(projectId, repoId)
+    const file = await checkoutConfigFile(repository.root)
+    if (file.error) throw new Error(file.error)
+    try {
+      if (file.text?.trim()) JSON.parse(file.text)
+    } catch {
+      throw new Error(INVALID_CONFIG)
+    }
+    const after = editProjectConfig(file.text, edit)
+    const committed = await committedConfigFile(repository.root).catch(() => null)
+    return {
+      repoId,
+      repo: repository.name,
+      file: file.file,
+      before: file.text,
+      after,
+      diff: lineDiff(file.text ?? '', after),
+      edited: await configEdited(repository.root, file.file),
+      defaultBranch: committed ? branchName(committed.ref) : null,
+    }
+  }
+
+  /**
+   * Writes one Project value to the checkout's `ramu.json`, as the person confirmed it: only when the file is still what
+   * they saw, and never committed or pushed. It applies once the default branch has it.
+   */
+  async applyProjectEdit(
+    projectId: string,
+    repoId: string,
+    edit: ProjectSettingEdit,
+    before: string | null,
+  ): Promise<ShipProjectStatus> {
+    const repository = this.projectRepositoryOf(projectId, repoId)
+    const file = await checkoutConfigFile(repository.root)
+    if (file.error) throw new Error(file.error)
+    if (file.text !== before)
+      throw new Error('The configuration file changed since you reviewed the change. Look at it again before saving.')
+    const after = editProjectConfig(file.text, edit)
+    if (after !== (file.text ?? '')) await writeCheckoutConfig(repository.root, file.file, after)
+    this.deliveries.delete(projectId)
+    this.changed()
+    return this.projectStatus(projectId)
   }
 
   /** How the project delivers finished work, as `delivery` works it out; for lists and briefs. */
@@ -2483,7 +2585,8 @@ export class ShipService implements ShipRounds {
       return
     }
     const projectId = members[0]!.entry.projectId
-    const place = this.choice(projectId).fullSuite ?? deliver.fullSuite ?? 'local'
+    // The project's `ramu.json` overrides the person's choice on this host, as every delivery setting does.
+    const place = deliver.fullSuite ?? this.choice(projectId).fullSuite ?? 'local'
     const taskOf = new Map(members.map((member) => [member.entry.sessionId, member.entry.taskId]))
     const results = await landBatch({
       root,
@@ -3870,6 +3973,12 @@ function forbiddenOptions(committed: (ShipConfig | null)[], mode: DeliveryMode |
     ? SHIP_OPTIONS.filter((key) => key === 'push' || forbidden.includes(key))
     : forbidden
 }
+
+const INVALID_CONFIG =
+  'The configuration file is not valid JSON, so Ramu leaves it as it is. Fix it in an editor first.'
+
+/** A branch's short name from its full ref, keeping `origin/` where Ramu reads the Git host's copy. */
+const branchName = (ref: string) => ref.replace(/^refs\/(remotes|heads)\//, '')
 
 /** A round limit comes from `ramu.json` when some repository sets it at or below Ramu's default. */
 function limitSource(committed: (ShipConfig | null)[], key: keyof ShipLimits): SettingSource {

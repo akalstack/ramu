@@ -49,7 +49,6 @@ export function FinishLineField({
   value,
   marked,
   markLabel,
-  allowed,
   description,
   disabled,
   onChange,
@@ -58,8 +57,6 @@ export function FinishLineField({
   /** The finish line Ramu suggests or recommends, tagged inline with `markLabel`. */
   marked: FinishLine
   markLabel: string
-  /** The finish lines the repository allows; the others are shown but not offered. */
-  allowed: readonly FinishLine[]
   /** What the picked finish line does, from `shipExplanation` or `finishLineHelp`. */
   description: readonly string[]
   disabled?: boolean
@@ -75,7 +72,6 @@ export function FinishLineField({
       options={FINISH_LINES.map((line) => ({
         value: line,
         label: t(FINISH_LINE_LABEL[line]),
-        disabled: !allowed.includes(line),
         ...(line === marked ? { tag: markLabel } : {}),
       }))}
     >

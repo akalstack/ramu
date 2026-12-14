@@ -1,5 +1,6 @@
-import { closeSync, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs'
-import { isAbsolute, join, relative } from 'node:path'
+import { closeSync, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { dirname, isAbsolute, join, relative } from 'node:path'
 import {
   deliverConfigSchema,
   projectConfigSchema,
@@ -185,4 +186,55 @@ export async function committedConfigFile(
     return { ref, file, text }
   }
   return { ref, file: 'ramu.json', text: null }
+}
+
+/** The configuration files Ramu reads, in order; the first one a checkout has is the one it edits. */
+const CONFIG_FILES = ['ramu.json', '.ramu/config.json'] as const
+
+/**
+ * The project configuration file in the project's own checkout, as the Project scope edits it: the one the checkout
+ * has, else `ramu.json` to create. `error` says why it can't be edited (a link out of the repository, too large).
+ */
+export async function checkoutConfigFile(
+  root: string,
+): Promise<{ file: (typeof CONFIG_FILES)[number]; text: string | null; error: string | null }> {
+  const base = realpathSync(root)
+  for (const file of CONFIG_FILES) {
+    const path = join(base, file)
+    let real: string
+    try {
+      real = realpathSync(path)
+    } catch (error) {
+      // A link to nothing is not a missing file: writing to it could create a file outside the repository.
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT' && !lstatSync(path, { throwIfNoEntry: false })) continue
+      return { file, text: null, error: 'Ramu cannot read the configuration file.' }
+    }
+    const rel = relative(base, real)
+    if (isAbsolute(rel) || rel.startsWith('..'))
+      return {
+        file,
+        text: null,
+        error: 'The configuration file links outside the repository, so Ramu leaves it as it is.',
+      }
+    const text = await readFile(real, 'utf8')
+    if (text.length > 256 * 1024) return { file, text: null, error: 'The configuration file is too large to change.' }
+    return { file, text, error: null }
+  }
+  return { file: 'ramu.json', text: null, error: null }
+}
+
+/** Writes the checkout's configuration file; Ramu never commits or pushes it, so the person reviews it in Git. */
+export async function writeCheckoutConfig(
+  root: string,
+  file: (typeof CONFIG_FILES)[number],
+  text: string,
+): Promise<void> {
+  const path = join(realpathSync(root), file)
+  await mkdir(dirname(path), { recursive: true })
+  await writeFile(path, text)
+}
+
+/** Whether the checkout's configuration file has changes Git hasn't committed, a new file included. */
+export async function configEdited(root: string, file: string): Promise<boolean> {
+  return !!(await git(root, ['status', '--porcelain', '--', file]).catch(() => '')).trim()
 }

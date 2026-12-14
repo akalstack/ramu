@@ -1,3 +1,4 @@
+import { ConfigDiff } from '@/components/config-diff'
 import { useState } from 'react'
 import type { ChecksStage } from '@ramu/shared/chat/deliveryTimeline'
 import type { ChecksProposal } from '@ramu/shared/checkSetup'
@@ -176,28 +177,7 @@ function Proposal({
               </li>
             ))}
           </ul>
-          {proposal.diff && (
-            <pre
-              className="m-0 max-h-60 overflow-auto rounded-(--radius-s) bg-fill px-2 py-1.5 font-mono text-caption"
-              aria-label={t('Change to {0}', { 0: proposal.file })}
-            >
-              {proposal.diff.split('\n').map((line, index) => (
-                <div
-                  key={index}
-                  className={cn(
-                    'whitespace-pre-wrap break-words',
-                    line.startsWith('+')
-                      ? 'bg-ok-wash text-ok'
-                      : line.startsWith('-')
-                        ? 'text-bad'
-                        : 'text-muted-foreground',
-                  )}
-                >
-                  {line}
-                </div>
-              ))}
-            </pre>
-          )}
+          {proposal.diff && <ConfigDiff diff={proposal.diff} label={t('Change to {0}', { 0: proposal.file })} />}
         </>
       )}
     </div>

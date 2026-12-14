@@ -3,8 +3,6 @@ import {
   FINISH_LINE_LABEL,
   SETTING_SOURCE_LABEL,
   deliverySummary,
-  reachableFinishLines,
-  repositoryRuleRows,
   shipExplanation,
   shipOptionRow,
   shipOptionsFor,
@@ -16,6 +14,9 @@ import { FLAKY_SHOWN, flakyTestRow } from '@ramu/shared/flakyTests'
 import type { ShipProjectStatus } from '@ramu/shared/types/ship'
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/desktop-button'
+import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
+import { useHostWriteAccess } from '../composer/useHostWriteAccess'
+import { ProjectScope } from './ProjectScope'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { timeAgo } from '../Menu'
@@ -33,6 +34,8 @@ import { PRE_LAND_REVIEW_HELP, PRE_LAND_REVIEW_TITLE } from '@ramu/shared/landin
 export function ShipSection({ projectId }: { projectId: string }) {
   useLanguage()
   const host = useHost()
+  const { viewOnly } = useHostWriteAccess()
+  const [scope, setScope] = useState<'you' | 'project'>('you')
   const [status, setStatus] = useState<ShipProjectStatus | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -130,13 +133,25 @@ export function ShipSection({ projectId }: { projectId: string }) {
       </label>
     )
   }
-  const reachable = status ? reachableFinishLines(status) : []
   const suite = status ? fullSuiteChoices(status, t, picked.fullSuite) : null
   const summary = status?.delivery ? deliverySummary(status.delivery, t) : null
-  const rules = status ? repositoryRuleRows(status, t) : []
   return (
     <section aria-label={t('Ship')} className="flex flex-col gap-3">
-      {status && (
+      {status && !!status.project?.length && (
+        <SegmentedControl
+          aria-label={t('Settings scope')}
+          className="self-start"
+          value={[scope]}
+          onValueChange={(values) => values[0] && setScope(values[0] as 'you' | 'project')}
+        >
+          <SegmentedItem value="you">{t('Just me')}</SegmentedItem>
+          <SegmentedItem value="project">{t('Project (ramu.json)')}</SegmentedItem>
+        </SegmentedControl>
+      )}
+      {status && scope === 'project' && (
+        <ProjectScope projectId={projectId} status={status} viewOnly={viewOnly} onSaved={setStatus} />
+      )}
+      {status && scope === 'you' && (
         <>
           {!status.decided && (
             <div className="flex flex-col gap-1.5 rounded-(--radius-s) bg-fill p-2">
@@ -173,15 +188,14 @@ export function ShipSection({ projectId }: { projectId: string }) {
                 {summary.label}
                 <SourceTag>{summary.source}</SourceTag>
               </span>
-              {summary.held && <p className="m-0 text-caption text-warn">{summary.held}</p>}
+              {summary.overridden && <p className="m-0 text-caption text-warn">{summary.overridden}</p>}
             </div>
           )}
           <FinishLineField
-            value={picked.finishLine ?? status.finishLine}
+            value={picked.finishLine ?? status.delivery?.chosen?.finishLine ?? status.finishLine}
             marked={status.suggested}
             markLabel={t('Suggested')}
-            allowed={reachable}
-            description={shipExplanation(status, t, picked.finishLine)}
+            description={shipExplanation(status, t, picked.finishLine ?? status.delivery?.chosen?.finishLine)}
             disabled={busy}
             onChange={(line) => void choose(line, status.suggested)}
           />
@@ -224,25 +238,6 @@ export function ShipSection({ projectId }: { projectId: string }) {
                 onCheckedChange={(on) => void setReview(on)}
               />
             </label>
-          )}
-          {rules.length > 0 && (
-            <div className="flex flex-col gap-1" aria-label={t('Repository rules')}>
-              <span className="text-control">{t('Repository rules')}</span>
-              <p className="m-0 text-caption text-muted-foreground">
-                {t('Set in the repository’s ramu.json, or Ramu’s defaults. Change them in ramu.json.')}
-              </p>
-              <dl className="m-0 grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 text-caption">
-                {rules.map((rule) => (
-                  <div key={rule.key} className="contents">
-                    <dt className="text-muted-foreground">{rule.title}</dt>
-                    <dd className="m-0 min-w-0 break-words">
-                      {rule.value}
-                      <SourceTag>{rule.source}</SourceTag>
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
           )}
           {status.finishLine === 'main' && <DeliveryInsightsPanel projectId={projectId} />}
           {status.finishLine === 'main' && !!status.flakyTests?.length && (
