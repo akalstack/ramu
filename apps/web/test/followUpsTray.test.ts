@@ -31,4 +31,6 @@ it('names the tray once and says where each awaited thread stands, keeping the n
   expect(html).toContain('a thread: Reported')
   expect(html).toContain('aria-expanded="false" title="Show note"')
   expect(html).not.toContain(note)
+  // Cancel is always drawn, not only under the pointer.
+  expect(html.match(/<button[^>]*aria-label="Cancel follow-up"[^>]*>/)?.[0]).not.toContain('opacity-0')
 })

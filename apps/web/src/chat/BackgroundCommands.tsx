@@ -120,8 +120,7 @@ export function BackgroundCommandsSection({
   return (
     <ComposerTraySection
       aria-label={t('Background commands')}
-      title={t('Background commands')}
-      chip={t('Commands')}
+      title={t('Commands')}
       count={commands.length}
       icon={<SquareTerminal />}
     >

@@ -203,8 +203,7 @@ export function BrowserActivity({ state }: { state: ReturnType<typeof useBrowser
   return (
     <ComposerTraySection
       aria-label={t('Browser')}
-      title={ready ? t('Browser: page ready for you') : t('Browser')}
-      chip={t('Browser')}
+      title={t('Browser')}
       count={state.tabs.length}
       live={!state.stale && state.tabs.some((tab) => tab.controller === 'agent')}
       needsYou={ready}

@@ -380,8 +380,7 @@ export function QueuedMessages({
       className="message-queue"
       aria-label={translate('Queued messages')}
       defaultOpen
-      title={translate('Queued messages')}
-      chip={translate('Queued')}
+      title={translate('Queued')}
       count={queued.length + pending.length}
       icon={<ListOrdered />}
       actions={

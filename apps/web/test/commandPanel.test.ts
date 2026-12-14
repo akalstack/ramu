@@ -75,7 +75,7 @@ it('lists both kinds together, by when they started and by what matters to a per
       }),
     )
   const html = draw(false)
-  expect(html).toContain('Background commands 2')
+  expect(html).toContain('Commands 2')
   expect(html.indexOf('Run the tests')).toBeLessThan(html.indexOf('pnpm dev'))
   expect(html).toContain('Agent is waiting')
   expect(html).toContain('Keeps running')

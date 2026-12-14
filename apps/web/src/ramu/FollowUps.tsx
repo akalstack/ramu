@@ -21,8 +21,7 @@ import { Dialog as ConfirmDialog } from '../Menu'
 /**
  * What a thread that started threads does once they report: each follow-up still waiting, in the order it will fire, by
  * its short label (a press shows the whole note), with a chip per thread it waits on and where that thread stands, and a
- * quiet cancel that asks first; the ones that fired lately sit in a collapsed Done group at the bottom. A full-width row
- * of the tray rather than a chip: it opens in place, so the transcript makes room for it and covers no message.
+ * quiet cancel that asks first; the ones that fired lately sit in a collapsed Done group at the bottom.
  */
 export function FollowUpsSection({
   followUps,
@@ -84,7 +83,7 @@ function OpenItem({ followUp, readOnly }: { followUp: OpenFollowUp; readOnly: bo
       .finally(() => setBusy(false))
   }
   return (
-    <li className="group/follow-up flex min-w-0 items-start gap-2 rounded-(--radius-s) py-0.5 pr-1.5 pl-2">
+    <li className="flex min-w-0 items-start gap-2 rounded-(--radius-s) py-0.5 pr-1.5 pl-2">
       <Circle aria-hidden size={14} className="mt-[5px] flex-none text-muted-foreground" />
       <div className="min-w-0 flex-1">
         {/* The threads follow the label on its line and wrap under it when they need the width. */}
@@ -115,7 +114,7 @@ function OpenItem({ followUp, readOnly }: { followUp: OpenFollowUp; readOnly: bo
         <Button
           variant="ghost"
           size="icon-xs"
-          className="flex-none text-muted-foreground opacity-0 group-focus-within/follow-up:opacity-100 group-hover/follow-up:opacity-100 [@media(hover:none)]:opacity-100"
+          className="flex-none text-muted-foreground"
           disabled={busy}
           aria-label={t('Cancel follow-up')}
           title={t('Cancel follow-up')}

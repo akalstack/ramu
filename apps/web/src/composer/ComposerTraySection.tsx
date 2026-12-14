@@ -10,16 +10,15 @@ import { t } from '../i18n'
 import { useInTrayStack, useTraySection } from './TrayStack'
 
 /**
- * One accessible disclosure treatment for questions, goals, the message queue and live work.
+ * One accessible disclosure treatment for questions, follow-ups, the message queue and live work.
  *
- * Inside a `TrayStack` the section is a chip in the tray's row; opening it shows its card above the row, over the
- * conversation, so nothing under the composer moves. Elsewhere it is a full-width row that opens in place.
- * Every chip follows `trayChip`'s one rule for its count, green dot and amber badge; the card names the section
- * without the count.
+ * Inside a `TrayStack` the section is a chip in the tray's row; opening it shows its content above the row, in place,
+ * so the transcript makes room and no message is covered. The chip is the only title, and the section's actions join
+ * the end of the row while it is open. Elsewhere it is a full-width row that opens in place.
+ * Every chip follows `trayChip`'s one rule for its count, green dot and amber badge.
  */
 export function ComposerTraySection({
   title,
-  chip,
   live = false,
   needsYou = false,
   icon,
@@ -30,11 +29,10 @@ export function ComposerTraySection({
   open: controlled,
   defaultOpen,
   onOpenChange,
+  'aria-label': name,
   ...props
 }: Omit<ComponentProps<typeof Collapsible>, 'title' | 'onOpenChange'> & {
   title: ReactNode
-  /** A shorter name for the chip when the title is long, such as a goal's status without its objective. */
-  chip?: ReactNode
   /** The work is happening right now, such as an agent driving the browser; the chip shows a green dot. */
   live?: boolean
   /** Something in it waits on the person; the chip shows the amber badge instead of the dot or a count. */
@@ -77,7 +75,7 @@ export function ComposerTraySection({
       >
         <CollapsibleTrigger render={<Button variant="ghost" />} className="composer-tray-chip-trigger">
           {icon}
-          {label(chip ?? title, mark.count)}
+          {label(title, mark.count)}
           {mark.mark === 'needs-you' ? (
             <StatusGlyph status="needs-you" size={12} />
           ) : (
@@ -85,38 +83,30 @@ export function ComposerTraySection({
             mark.mark === 'live' && <span aria-hidden className="composer-tray-live" />
           )}
         </CollapsibleTrigger>
+        {open && actions && <div className="composer-tray-actions">{actions}</div>}
         <CollapsibleContent
           keepMounted
           className="composer-tray-card"
+          role="group"
+          aria-label={name}
           onKeyDown={(event) => {
             if (event.key !== 'Escape') return
             event.stopPropagation()
             setOpen(false)
           }}
         >
-          <div className="composer-tray-header">
-            <span className="composer-tray-card-title">
-              {icon}
-              {label(title, null)}
-            </span>
-            {actions && <div className="composer-tray-actions">{actions}</div>}
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="icon small-icon composer-tray-close"
-              aria-label={t('Close')}
-              title={t('Close')}
-              onClick={() => setOpen(false)}
-            >
-              <ChevronDown />
-            </Button>
-          </div>
           <div className="composer-tray-details">{children}</div>
         </CollapsibleContent>
       </Collapsible>
     )
   return (
-    <Collapsible className={cn('composer-tray-section', className)} open={open} onOpenChange={setOpen} {...props}>
+    <Collapsible
+      className={cn('composer-tray-section', className)}
+      open={open}
+      onOpenChange={setOpen}
+      aria-label={name}
+      {...props}
+    >
       <div className="composer-tray-header">
         <CollapsibleTrigger render={<Button variant="ghost" />} className="composer-tray-trigger">
           {icon}
@@ -140,8 +130,8 @@ export const TRAY_LIST_CLASS =
   'm-0 flex max-h-60 list-none flex-col gap-0.5 overflow-x-hidden overflow-y-auto overscroll-contain p-0 [&>li]:flex-none'
 
 /**
- * One row of a tray card, the same in every section: the status glyph or icon in the lead, the name in the UI font on
- * the first line (cut with an ellipsis, whole in its tooltip), its state or command line quietly under it, and the
+ * One row of a tray section, the same in every one: the status glyph or icon in the lead, the whole name in the UI
+ * font (wrapping, up to three lines), its state or command line quietly under it, and the
  * row's actions (Stop, Close, Cancel) in its trailing slot. The actions show while the pointer or focus is on the row,
  * as the agents panel's Stop does; a device without hover shows them always.
  */
@@ -174,10 +164,10 @@ export function TrayRow({
 }) {
   const has = (node: ReactNode) => node !== undefined && node !== null && node !== false
   return (
-    <li className="composer-tray-row group/tray-row flex h-12 min-w-0 items-center gap-1 rounded-(--radius-s) pr-1.5 hover:bg-(--row-hover) focus-within:bg-(--row-hover)">
+    <li className="composer-tray-row group/tray-row flex min-h-12 min-w-0 items-center gap-1 rounded-(--radius-s) pr-1.5 hover:bg-(--row-hover) focus-within:bg-(--row-hover)">
       <Row
         lines={2}
-        className="w-auto min-w-0 flex-1 rounded-(--radius-s) bg-transparent hover:bg-transparent"
+        className="h-auto min-h-12 w-auto min-w-0 flex-1 rounded-(--radius-s) bg-transparent py-1 hover:bg-transparent [&_.row-title]:line-clamp-3 [&_.row-title]:[overflow-wrap:anywhere] [&_.row-title]:whitespace-normal"
         lead={lead}
         title={title}
         reason={detail}

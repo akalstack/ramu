@@ -88,7 +88,6 @@ it('marks a page the agent presents on the Browser chip instead of opening it, u
   expect(draw()).not.toContain('Ready for you to look')
   presentBrowser(tab)
   const html = draw()
-  expect(html).toContain('Browser: page ready for you')
   expect(html).toContain('Ready for you to look')
   expect(fixture.openView).not.toHaveBeenCalled()
   expect(fixture.activateView).not.toHaveBeenCalled()
