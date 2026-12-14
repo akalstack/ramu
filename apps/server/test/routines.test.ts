@@ -16,6 +16,7 @@ import { systemTimezone } from '@ramu/shared/workspace/timezone'
 import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type RoutineInput } from '@ramu/shared/types'
 import { AgentService } from '../src/agent'
 import { fakeQuery } from '../src/providers/fakeAgent'
+import { ChannelNotReady } from '../src/connectors/channels/transport'
 
 // The fake agent's command reads the workspace, which no longer asks; these runs need it to wait on an approval.
 vi.mock('../src/agent/permissions', async (original) => ({
@@ -619,6 +620,74 @@ describe('reminders', () => {
     ...input(rule),
     prompt: '',
     message: 'Review #491',
+  })
+
+  const deliver = { kind: 'whatsapp' as const, chatId: '1203-99@g.us', name: 'Rumah Tangga' }
+  const posted = (rule: RoutineInput['rule']): RoutineInput => ({ ...reminder(rule), deliver })
+
+  it('posts each time to its group as a run, and not as a reminder for the person', async () => {
+    const post = vi.fn(async () => {})
+    const remind = vi.fn()
+    service.post = post
+    service.remind = remind
+    const s = service.save(posted(timing({ headsUp: [60], limit: 2 })), undefined, at('2026-11-30T00:00:00Z'))
+    await service.tick(at('2026-12-01T01:00:00Z'))
+    expect(post).toHaveBeenLastCalledWith(deliver, 'Review #491 (Tue 1 Dec, 09:00)')
+    await service.tick(at('2026-12-01T02:00:00Z'))
+    expect(post).toHaveBeenLastCalledWith(deliver, 'Review #491')
+    expect(remind).not.toHaveBeenCalled()
+    expect(service.runs(s.id).map((run) => run.status)).toEqual(['completed', 'completed'])
+    service.runNow(s.id)
+    await service.tick(at('2026-12-01T03:00:00Z'))
+    expect(post).toHaveBeenCalledTimes(3)
+  })
+
+  it('records a post that cannot reach the group as a failed run', async () => {
+    service.post = async () => {
+      throw new Error('WhatsApp cannot post in the group')
+    }
+    const s = service.save(posted(timing()), undefined, at('2026-12-01T00:00:00Z'))
+    await service.tick(at('2026-12-01T02:00:00Z'))
+    expect(service.runs(s.id)).toMatchObject([{ status: 'failed', error: 'WhatsApp cannot post in the group' }])
+    expect(startFailed).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for the chat app to connect, then gives up', async () => {
+    let calls = 0
+    service.post = async () => {
+      calls++
+      throw new ChannelNotReady('WhatsApp is not connected right now.')
+    }
+    const s = service.save(posted(timing()), undefined, at('2026-12-01T00:00:00Z'))
+    let now = at('2026-12-01T02:00:00Z')
+    await service.tick(now)
+    expect(service.runs(s.id)).toMatchObject([{ status: 'queued' }])
+    expect(startFailed).not.toHaveBeenCalled()
+    for (const minutes of [1, 2, 4, 8]) await service.tick((now += minutes * 60_000))
+    expect(calls).toBe(5)
+    expect(service.runs(s.id)).toMatchObject([{ status: 'failed', attempts: 5 }])
+    expect(startFailed).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not post again after the host stopped mid-send', async () => {
+    let calls = 0
+    service.post = () => {
+      calls++
+      return new Promise(() => {})
+    }
+    const s = service.save(posted(timing()), undefined, at('2026-12-01T00:00:00Z'))
+    void service.tick(at('2026-12-01T02:00:00Z'))
+    service.recover()
+    expect(service.runs(s.id)).toMatchObject([{ status: 'failed' }])
+    expect(calls).toBe(1)
+  })
+
+  it('takes a group only for a routine with a message and no prompt', () => {
+    expect(() => service.save({ ...posted(timing()), prompt: 'Review' })).toThrow('message only')
+    expect(() => service.save({ ...posted(timing()), message: '', prompt: 'x' })).toThrow('message only')
+    expect(() => service.save({ ...posted(timing()), deliver: { ...deliver, chatId: '628@s.whatsapp.net' } })).toThrow(
+      '@g.us',
+    )
   })
 
   it('sends a message-only reminder at its time with no thread and no model call', async () => {

@@ -267,6 +267,10 @@ export function toggleWeekday(weekdays: number[], day: number): number[] {
 /** What is wrong with the form, in words, or null when it can be saved. The host validates again. */
 export function validateInput(input: RoutineInput, now = Date.now(), lang: Lang = 'en'): string | null {
   const id = lang === 'id'
+  if (input.deliver && (input.prompt.trim() || !input.message?.trim()))
+    return id
+      ? 'Grup hanya menerima pesan: tulis pesannya dan kosongkan tugasnya.'
+      : 'A group gets a message only: write the message and leave the task empty.'
   if (!input.prompt.trim() && !input.message?.trim())
     return id
       ? 'Tulis apa yang harus dikerjakan agen, atau pesan untuk kamu.'
@@ -308,6 +312,7 @@ export function validateInput(input: RoutineInput, now = Date.now(), lang: Lang 
 
 /** The field a `validateInput` message is about, so the editor says it there. */
 export function problemPlace(input: RoutineInput, now = Date.now()): 'prompt' | 'steps' | 'when' {
+  if (input.deliver && (input.prompt.trim() || !input.message?.trim())) return 'prompt'
   if (!input.prompt.trim() && (!input.message?.trim() || input.steps?.length)) return 'prompt'
   return validateInput({ ...input, steps: [] }, now) ? 'when' : 'steps'
 }

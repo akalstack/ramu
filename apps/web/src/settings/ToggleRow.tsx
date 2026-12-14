@@ -9,6 +9,8 @@ export type ToggleKey =
   | 'localCrashReports'
   | 'shareUsage'
   | 'removeAgentCredits'
+  | 'fixChecksUntilGreen'
+  | 'addressReviewComments'
   | 'includeTabContext'
   | 'autoTitles'
   | 'threadsStartThreads'
