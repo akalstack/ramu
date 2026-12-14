@@ -5,6 +5,7 @@ import { counts, useStore } from '../runtime/store'
 import { ago, useT } from '../i18n'
 import { Chip, ConnectionDot, Sheet } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
+import { afterDismissals } from '../runtime/presentation'
 
 type AllHosts = {
   all?: boolean
@@ -113,11 +114,19 @@ export function HostSheet({
           })}
       </SheetGroup>
       <SheetGroup>
-        <SheetOption icon={Plus} title={t.pair} onPress={() => choose(() => router.push('/pair'))} />
+        <SheetOption
+          icon={Plus}
+          title={t.pair}
+          onPress={() => choose(() => afterDismissals(() => router.push('/pair')))}
+        />
         <SheetOption
           icon={Settings}
           title={t.manageHosts}
-          onPress={() => choose(() => router.push({ pathname: '/settings/[section]', params: { section: 'remote' } }))}
+          onPress={() =>
+            choose(() =>
+              afterDismissals(() => router.push({ pathname: '/settings/[section]', params: { section: 'remote' } })),
+            )
+          }
         />
       </SheetGroup>
     </Sheet>

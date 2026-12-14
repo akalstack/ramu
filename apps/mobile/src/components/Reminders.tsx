@@ -10,6 +10,7 @@ import { snoozeChoices } from '../runtime/reminders'
 import { space } from '../theme'
 import { useOpenThread } from './paneContext'
 import { Button } from './ui'
+import { afterDismissals } from '../runtime/presentation'
 
 /**
  * A routine's reminder steps, as on the desktop: **Done** moves the routine on to its next time, **Snooze** brings the
@@ -36,9 +37,11 @@ export function ReminderActions({ host, notice, acted }: { host: string; notice:
     act((routineId) => store.invoke(host, 'routines.snooze', routineId, snoozeUntil(choice, Date.now())))
   const open = () => {
     acted()
-    if (notice.taskId) openThread(store.resolveChat(host, notice.taskId))
-    else if (notice.routineId)
-      router.push({ pathname: '/routines/[id]', params: { id: notice.routineId, computer: host } })
+    afterDismissals(() => {
+      if (notice.taskId) openThread(store.resolveChat(host, notice.taskId))
+      else if (notice.routineId)
+        router.push({ pathname: '/routines/[id]', params: { id: notice.routineId, computer: host } })
+    })
   }
   return (
     <View style={{ gap: space.s }}>

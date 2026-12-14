@@ -11,6 +11,7 @@ import { useStore } from '../runtime/store'
 import { showToast } from '../runtime/toast'
 import { font, space } from '../theme'
 import { Button, IconButton, Notice, Sheet, T, tap } from './ui'
+import { afterDismissals } from '../runtime/presentation'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -105,7 +106,7 @@ export function PublishSheet({
               kind="secondary"
               onPress={() => {
                 onClose()
-                router.push({ pathname: '/settings/[section]', params: { section: 'git' } })
+                afterDismissals(() => router.push({ pathname: '/settings/[section]', params: { section: 'git' } }))
               }}
             />
           </View>

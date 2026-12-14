@@ -35,6 +35,7 @@ export function NativeSheet({
   presentation,
   search,
   onBack,
+  onDismiss,
 }: NativeSheetProps) {
   const { c, scheme } = useTheme()
   const say = useSay()
@@ -64,6 +65,7 @@ export function NativeSheet({
         onIsPresentedChange={(presented) => {
           if (!presented) onClose()
         }}
+        onDismiss={onDismiss}
       >
         <NavigationStack
           modifiers={[

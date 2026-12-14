@@ -178,8 +178,20 @@ function load(file, os, given = {}, globals = {}) {
     },
   }
   const routerOf = () => overrides['expo-router'] ?? mocks['expo-router']
+  // Nothing is on screen here, so what waits for a sheet to leave runs at once; a test that holds its own timers
+  // releases it with them. test/presentation.test.mjs covers the waiting.
+  const presentation = {
+    afterDismissals: (run) => (globals.setTimeout ? void globals.setTimeout(run, 0) : run(), () => {}),
+    whenUncovered: (run) => (run(), () => {}),
+    presentSurface: () => ({ closing() {}, dismissed() {} }),
+    closeSurfaces() {},
+  }
   const mocks = {
     '../runtime/scrollSurface': scrollSurface,
+    '../runtime/presentation': presentation,
+    '../../../runtime/presentation': presentation,
+    '../../../../runtime/presentation': presentation,
+    '../runtime/usePresentation': { usePresentation: () => () => {} },
     '../runtime/revealOffset': revealOffset,
     '../../../runtime/revealOffset': revealOffset,
     '../runtime/turns': turnsModule,
@@ -2212,7 +2224,12 @@ test('the find bar sits at the top of the transcript it searches, not a header h
 test('the approval sheet shows the full card of an approval the thread screen leaves out of its transcript', async () => {
   const { pendingApproval, approvalCommand } = await import('../src/runtime/approvals.ts')
   const { ApprovalSheet } = load('components/ApprovalSheet.tsx', 'ios', {
-    react: { useRef: (current) => ({ current }), useEffect: () => {} },
+    react: {
+      useRef: (current) => ({ current }),
+      useEffect: () => {},
+      useState: (initial) => [initial, () => {}],
+      useCallback: (run) => run,
+    },
     '../runtime/store': {
       useStore: () => ({ language: 'en', isOnline: () => true, computers: [{ id: 'a', name: 'Laptop' }] }),
     },
@@ -2221,6 +2238,7 @@ test('the approval sheet shows the full card of an approval the thread screen le
     './Transcript': {
       ApprovalsAboveComposer: { Provider: 'ApprovalsAboveComposer' },
       InlineRequests: { Provider: 'InlineRequests' },
+      StepAside: { Provider: 'StepAside' },
       TranscriptItemView: 'TranscriptItemView',
     },
   })
@@ -9512,7 +9530,6 @@ for (const os of ['ios', 'android']) {
     sheet.props.onFind(sheet.props.quote)
     assert.equal(find(render(text), 'QuoteSheet').props.quote, undefined)
     assert.deepEqual(shown, [])
-    assert.equal(waits[0][1], 400)
     waits[0][0]()
     assert.equal(shown[0][0], 'The passage\nin full')
     hooks.dispose()

@@ -63,6 +63,7 @@ import {
   streamsVideo,
 } from '@ramu/shared/computerStatus'
 import { SmoothImage } from './SmoothImage'
+import { afterDismissals } from '../runtime/presentation'
 
 type Frame = { uri: string; width: number; height: number; capturedAt: number; generation: number }
 
@@ -293,7 +294,7 @@ function ComputerViewer({
     if (action.kind === 'close') return onStopped()
     // Settings open under this full-screen viewer, so it closes first.
     onClose()
-    router.push({ pathname: '/settings/[section]', params: { section: action.section } })
+    afterDismissals(() => router.push({ pathname: '/settings/[section]', params: { section: action.section } }))
   }
   const surface = live && video.streamURL && webrtc() ? video : frame
   const act = async (work: () => Promise<unknown>) => {
