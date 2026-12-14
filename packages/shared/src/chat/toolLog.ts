@@ -58,10 +58,10 @@ export function toolOutputLines(parts: readonly ToolLogPart[]): number | null {
 
 /**
  * What a call was given. A shell command reads as the command itself, with its real line breaks rather than `\n` inside
- * JSON, and its other options under it. Anything else is shown as it was sent.
+ * JSON, and its other options under it. Other JSON objects are indented for readability; anything else stays as sent.
  */
 export function toolInputText(input: string | undefined, shell: boolean): string | undefined {
-  if (!input || !shell) return input
+  if (!input) return input
   let parsed: unknown
   try {
     parsed = JSON.parse(input)
@@ -69,13 +69,18 @@ export function toolInputText(input: string | undefined, shell: boolean): string
     return input
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return input
-  // The description is the row's title.
-  const { command, description: _title, ...options } = parsed as Record<string, unknown>
-  if (typeof command !== 'string' || !command) return input
-  const rest = Object.entries(options).map(
-    ([name, value]) => `${name}: ${typeof value === 'string' ? value : JSON.stringify(value)}`,
-  )
-  return rest.length ? `${command}\n\n${rest.join('\n')}` : command
+  if (shell) {
+    // The description is the row's title.
+    const { command, description: _title, ...options } = parsed as Record<string, unknown>
+    if (typeof command === 'string' && command) {
+      const rest = Object.entries(options).map(
+        ([name, value]) => `${name}: ${typeof value === 'string' ? value : JSON.stringify(value)}`,
+      )
+      return rest.length ? `${command}\n\n${rest.join('\n')}` : command
+    }
+    return input
+  }
+  return JSON.stringify(parsed, null, 2)
 }
 
 const splitLines = (text: string) => text.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n')

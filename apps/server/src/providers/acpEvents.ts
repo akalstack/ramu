@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { AgentEvent, AgentTask, AgentToolDetails, AgentToolStatus } from '@ramu/shared/types'
 import { agentContent, contentSummary } from '@ramu/shared/chat/agentContent'
 import { TOOL_KINDS } from '@ramu/shared/chat/agentTools'
+import { normalizeToolUse } from '@ramu/shared/chat/ramuTools'
 
 type Update = Record<string, any>
 const text = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined)
@@ -91,6 +92,8 @@ export class AcpEvents {
   private pendingCompaction?: string
   private stream?: { kind: 'text' | 'thinking'; messageId: string; text: string }
   private tools = new Map<string, Extract<AgentEvent, { kind: 'tool-use' }>>()
+  /** Tool calls already unwrapped from a generic MCP/tool_invoke envelope so later status packets keep their real identity. */
+  private unwrappedTools = new Set<string>()
   private planId = randomUUID()
   private agents = new Map<string, AgentTask>()
   /** Antigravity runs a separate `start_subagent` step; its outcome is the helper's real one. */
@@ -103,6 +106,7 @@ export class AcpEvents {
     this.stream = undefined
     this.pendingCompaction = undefined
     this.tools.clear()
+    this.unwrappedTools.clear()
     this.planId = randomUUID()
   }
   /** Cursor reports its todo list through `cursor/update_todos` rather than a standard `plan` update; `merge` patches the list instead of replacing it. */
@@ -272,15 +276,18 @@ export class AcpEvents {
         ...(Array.isArray(u.content) ? { content: stripToolBulk(u.content) } : {}),
       }
       const previous = this.tools.get(u.toolCallId)
+      const wasUnwrapped = this.unwrappedTools.has(u.toolCallId)
       // A late progress packet must not revive a completed tool.
       if (terminal(previous?.status) && !terminal(u.status)) return []
       const details: AgentToolDetails = { ...previous }
-      if (TOOL_KINDS.includes(u.kind)) details.toolKind = u.kind
+      if (TOOL_KINDS.includes(u.kind) && !(wasUnwrapped && u.kind === 'execute')) details.toolKind = u.kind
       if (['pending', 'in_progress', 'completed', 'failed'].includes(u.status)) details.status = u.status
       else details.status ??= 'pending'
-      if (text(u.title)?.trim()) details.title = u.title
-      else if (text(u.description)?.trim()) details.title = u.description
-      else if (!details.title && toolDescription(u.rawInput)) details.title = toolDescription(u.rawInput)
+      if (!wasUnwrapped) {
+        if (text(u.title)?.trim()) details.title = u.title
+        else if (text(u.description)?.trim()) details.title = u.description
+        else if (!details.title && toolDescription(u.rawInput)) details.title = toolDescription(u.rawInput)
+      }
       if (u.rawInput != null) details.input = toolInput(u.rawInput)
       const shell = nativeShell(u.rawInput, u.rawOutput)
       if (shell) {
@@ -303,14 +310,16 @@ export class AcpEvents {
         details.locations = u.locations
           .filter((l: Update) => typeof l?.path === 'string')
           .map((l: Update) => ({ path: l.path, ...(Number.isInteger(l.line) && l.line >= 0 ? { line: l.line } : {}) }))
-      const name = text(u.name)?.trim() || previous?.name || text(u.kind) || 'Tool'
-      const call: Extract<AgentEvent, { kind: 'tool-use' }> = {
+      const name = wasUnwrapped ? previous!.name : text(u.name)?.trim() || previous?.name || text(u.kind) || 'Tool'
+      const rawCall: Extract<AgentEvent, { kind: 'tool-use' }> = {
         ...details,
         kind: 'tool-use',
         toolUseId: u.toolCallId,
         name,
         summary: details.input ?? details.title ?? previous?.summary ?? '',
       }
+      const call = normalizeToolUse(rawCall)
+      if (call !== rawCall) this.unwrappedTools.add(u.toolCallId)
       this.tools.set(u.toolCallId, call)
       const events: AgentEvent[] = [call]
       if (/start_subagent/.test(call.title ?? '') && terminal(details.status)) {

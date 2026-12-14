@@ -2,6 +2,25 @@ import { randomUUID } from 'node:crypto'
 import { appLaunch } from '@ramu/shared/heavyCommands'
 import type { QueuedCommand, ThreadHold } from '@ramu/shared/types'
 
+/** Priority in the command queue: landing/delivery checks get a reserved slot and go ahead of normal agent commands. */
+export type CommandPriority = 'delivery' | 'normal'
+
+/**
+ * How long a thread may sit idle, stopped or waiting on a usage limit before its held heavy-command or app slots are
+ * released, so abandoned background terminals never block delivery or other threads forever.
+ */
+export const IDLE_HOLD_GRACE_MS = 30_000
+
+/** Policy for releasing slots held by threads that are idle, stopped or waiting on a usage limit. */
+export interface IdleHoldPolicy {
+  /** Timestamp when `taskId` became idle, stopped or limit-reached, or null while it is actively working. */
+  idleSince(taskId: string): number | null
+  /** Grace period before releasing a held slot; defaults to `IDLE_HOLD_GRACE_MS`. */
+  graceMs?: number
+  /** Called after an idle slot is released so the host can also stop abandoned app/Electron terminals. */
+  onIdleRelease?(slot: { taskId: string; command: string; app: boolean; terminalId?: string }): void
+}
+
 /** Who runs a heavy command: the thread, the agent session and, when the provider names it, the call. */
 export interface CommandOwner {
   taskId: string
@@ -23,9 +42,10 @@ interface Waiting extends CommandOwner {
   id: string
   /** It launches an app or a browser, so it waits in that line. */
   app: boolean
+  priority: CommandPriority
   since: number
   aheadAtStart: number
-  admit: (how: 'room' | 'start-now') => void
+  admit: (how: 'room' | 'start-now', waitedMs: number) => void
   /** It no longer waits: its call is told so. */
   drop: () => void
 }
@@ -33,6 +53,8 @@ interface Waiting extends CommandOwner {
 interface Running extends CommandOwner {
   id: string
   app: boolean
+  priority: CommandPriority
+  since: number
   /** What the slot is waiting on to end: the call itself, or a background command it became. */
   until: { kind: 'call' } | { kind: 'task'; agentId?: string } | { kind: 'terminal'; terminalId: string }
 }
@@ -43,12 +65,16 @@ interface Running extends CommandOwner {
  * own apps, slow down. Only `limit()` run at once; the rest wait, first come, first served, and each runs by itself
  * when one ends. Commands that launch a desktop app or a browser wait in a line of their own, `appLimit()` at a time:
  * each is most of a gigabyte, and a full line of builds must not keep a quick screenshot waiting, nor the other way
- * round. **Start now** lets a thread's commands through at once. Nothing is stored: after a restart the commands'
- * processes are gone too.
+ * round. Landing/delivery checks have `delivery` priority with a reserved slot per lane so delivery cannot starve
+ * behind agents' commands, and normal app launches wait while a delivery suite runs. **Start now** lets a thread's
+ * commands through at once. Nothing is stored: after a restart the commands' processes are gone too.
  */
 export class CommandQueue {
   private line: Waiting[] = []
   private readonly running = new Map<string, Running>()
+  private idlePolicy?: IdleHoldPolicy
+  private onSlotFreed?: () => void
+  private reclaiming = false
 
   constructor(
     private readonly limit: () => number,
@@ -56,7 +82,21 @@ export class CommandQueue {
     private readonly changed: () => void = () => {},
     private readonly now: () => number = Date.now,
     private readonly appLimit: () => number = () => 1,
-  ) {}
+    options?: { idlePolicy?: IdleHoldPolicy; onSlotFreed?: () => void },
+  ) {
+    this.idlePolicy = options?.idlePolicy
+    this.onSlotFreed = options?.onSlotFreed
+  }
+
+  /** Configures grace-period reclamation of slots held by idle, stopped or usage-limit threads. */
+  setIdlePolicy(policy: IdleHoldPolicy): void {
+    this.idlePolicy = policy
+  }
+
+  /** Called whenever a running slot frees, so the agent admission queue can wake waiters immediately. */
+  setSlotFreed(callback: () => void): void {
+    this.onSlotFreed = callback
+  }
 
   private limitOf(app: boolean): number {
     return app ? this.appLimit() : this.limit()
@@ -68,39 +108,115 @@ export class CommandQueue {
     return count
   }
 
+  private runningDeliveryOf(app: boolean): number {
+    let count = 0
+    for (const slot of this.running.values()) if (slot.app === app && slot.priority === 'delivery') count += 1
+    return count
+  }
+
+  private hasDeliveryRunning(): boolean {
+    for (const slot of this.running.values()) if (slot.priority === 'delivery') return true
+    return false
+  }
+
+  /** Whether any landing/delivery check is running or waiting in either lane. */
+  hasDelivery(): boolean {
+    return this.hasDeliveryRunning() || this.line.some((entry) => entry.priority === 'delivery')
+  }
+
+  private canAdmit(app: boolean, priority: CommandPriority): boolean {
+    if (priority === 'delivery') return this.runningDeliveryOf(app) === 0
+    if (this.runningDeliveryOf(app) > 0) return false
+    // Normal app/browser launches do not start beside a running delivery suite.
+    if (app && this.hasDeliveryRunning()) return false
+    return this.runningOf(app) < this.limitOf(app)
+  }
+
+  private laneWaiters(app: boolean): Waiting[] {
+    return [
+      ...this.line.filter((entry) => entry.app === app && entry.priority === 'delivery'),
+      ...this.line.filter((entry) => entry.app === app && entry.priority === 'normal'),
+    ]
+  }
+
+  /**
+   * Releases slots held by threads that have been idle, stopped or waiting on a usage limit past the grace period.
+   * Returns how many slots were reclaimed.
+   */
+  reclaimIdle(): number {
+    if (this.reclaiming || !this.idlePolicy || !this.running.size) return 0
+    this.reclaiming = true
+    const released: Running[] = []
+    try {
+      const now = this.now()
+      const graceMs = this.idlePolicy.graceMs ?? IDLE_HOLD_GRACE_MS
+      for (const slot of [...this.running.values()]) {
+        if (slot.priority === 'delivery') continue
+        const idleAt = this.idlePolicy.idleSince(slot.taskId)
+        if (idleAt === null || now - idleAt < graceMs) continue
+        this.running.delete(slot.id)
+        released.push(slot)
+      }
+      if (!released.length) return 0
+      this.pump()
+    } finally {
+      this.reclaiming = false
+    }
+    this.onSlotFreed?.()
+    for (const slot of released)
+      this.idlePolicy?.onIdleRelease?.({
+        taskId: slot.taskId,
+        command: slot.command,
+        app: slot.app,
+        ...(slot.until.kind === 'terminal' ? { terminalId: slot.until.terminalId } : {}),
+      })
+    return released.length
+  }
+
   /**
    * Room for one heavy command: at once while fewer than the limit run and nobody waits, otherwise once its turn comes.
    * Rejects when `signal` aborts (the turn was stopped), and the command leaves the line. The caller gives the room back
    * with `release`, `runsAsTask` or `runsAsTerminal`. `lane` puts it in the app or heavy line whatever it runs.
    */
-  acquire(owner: CommandOwner, signal?: AbortSignal, lane?: 'app' | 'heavy'): Promise<CommandRoom> {
+  acquire(
+    owner: CommandOwner,
+    signal?: AbortSignal,
+    lane?: 'app' | 'heavy',
+    priority: CommandPriority = 'normal',
+  ): Promise<CommandRoom> {
     const id = randomUUID()
     const since = this.now()
     if (signal?.aborted) return Promise.reject(new Error('Stopped waiting for room.'))
+    this.reclaimIdle()
     // The lane is the command's own unless the caller holds a place in the other line on purpose.
     const app = lane ? lane === 'app' : appLaunch(owner.command)
-    if (!this.line.some((entry) => entry.app === app) && this.runningOf(app) < this.limitOf(app)) {
-      this.running.set(id, { ...owner, id, app, until: { kind: 'call' } })
+    const ahead =
+      priority === 'delivery'
+        ? this.line.filter((entry) => entry.app === app && entry.priority === 'delivery').length
+        : this.line.filter((entry) => entry.app === app).length
+    if (ahead === 0 && this.canAdmit(app, priority)) {
+      this.running.set(id, { ...owner, id, app, priority, since, until: { kind: 'call' } })
       return Promise.resolve({ id, how: 'free', waitedMs: 0, aheadAtStart: 0 })
     }
     return new Promise((resolve, reject) => {
-      const aheadAtStart = this.line.filter((entry) => entry.app === app).length
+      const aheadAtStart = ahead
       const abort = () => {
         if (!this.line.some((entry) => entry.id === id)) return
         this.line = this.line.filter((entry) => entry.id !== id)
         this.changed()
+        if (priority === 'delivery') this.pump()
         reject(new Error('Stopped waiting for room.'))
       }
       this.line.push({
         ...owner,
         id,
         app,
+        priority,
         since,
         aheadAtStart,
-        admit: (how) => {
+        admit: (how, waitedMs) => {
           signal?.removeEventListener('abort', abort)
-          this.running.set(id, { ...owner, id, app, until: { kind: 'call' } })
-          resolve({ id, how, waitedMs: this.now() - since, aheadAtStart })
+          resolve({ id, how, waitedMs, aheadAtStart })
         },
         drop: () => {
           signal?.removeEventListener('abort', abort)
@@ -112,15 +228,22 @@ export class CommandQueue {
     })
   }
 
-  /** The command ended (or never ran): its room goes to the next in line. */
   /** Heavy commands running now, which weigh on the room agents start in. */
   runningCount(): number {
+    this.reclaimIdle()
     return this.running.size
   }
 
-  /** Each command running now with its thread, for measuring what it holds. */
-  runningCommands(): { id: string; taskId: string; command: string }[] {
-    return [...this.running.values()].map(({ id, taskId, command }) => ({ id, taskId, command }))
+  /** Each command running now with its thread, lane and priority, for measuring and explaining what holds room. */
+  runningCommands(): { id: string; taskId: string; command: string; app: boolean; priority: CommandPriority }[] {
+    this.reclaimIdle()
+    return [...this.running.values()].map(({ id, taskId, command, app, priority }) => ({
+      id,
+      taskId,
+      command,
+      app,
+      priority,
+    }))
   }
 
   /** The commands waiting for room, first in line first, for a problem report. */
@@ -128,13 +251,15 @@ export class CommandQueue {
     return this.line.map(({ taskId, command, app, since }) => ({ taskId, command, app, since }))
   }
 
-  /** App and browser launches running now, of how many may. */
   /** The threads with a heavy command or an app launch running now. */
   runningTasks(): Set<string> {
+    this.reclaimIdle()
     return new Set([...this.running.values()].map((slot) => slot.taskId))
   }
 
+  /** App and browser launches running now, of how many may. */
   apps(): { running: number; limit: number; waiting: number } {
+    this.reclaimIdle()
     return {
       running: this.runningOf(true),
       limit: this.appLimit(),
@@ -142,8 +267,11 @@ export class CommandQueue {
     }
   }
 
+  /** The command ended (or never ran): its room goes to the next in line. */
   release(id: string): void {
-    if (this.running.delete(id)) this.pump()
+    if (!this.running.delete(id)) return
+    this.pump()
+    this.onSlotFreed?.()
   }
 
   /** The call moved its command to the background: the room is held until that background command ends. */
@@ -167,7 +295,7 @@ export class CommandQueue {
 
   /** A provider's background command ended: the room it held, found by its task or the call that started it, frees. */
   taskEnded(sessionId: string, agentId: string, toolUseId?: string): void {
-    for (const slot of this.running.values())
+    for (const slot of [...this.running.values()])
       if (
         slot.sessionId === sessionId &&
         slot.until.kind === 'task' &&
@@ -177,14 +305,14 @@ export class CommandQueue {
   }
 
   terminalExited(terminalId: string): void {
-    for (const slot of this.running.values())
+    for (const slot of [...this.running.values()])
       if (slot.until.kind === 'terminal' && slot.until.terminalId === terminalId) this.release(slot.id)
   }
 
   /**
    * The session's turn ended: rooms held by its calls are given back, since a call that never reported its end (an
    * interrupt, a denied approval) is over now. Rooms held by background commands that `stillRunning` says are still
-   * at work stay until those end.
+   * at work stay until those end (or until the idle grace period expires).
    */
   turnEnded(sessionId: string, stillRunning: (slot: { agentId?: string; toolUseId?: string }) => boolean): void {
     for (const slot of [...this.running.values()]) {
@@ -209,59 +337,97 @@ export class CommandQueue {
     let freed = false
     for (const slot of [...this.running.values()])
       if (slot.sessionId === sessionId && slot.until.kind !== 'terminal') freed = this.running.delete(slot.id) || freed
-    if (freed) this.pump()
-    else if (dropped.length) this.changed()
+    if (freed) {
+      this.pump()
+      this.onSlotFreed?.()
+    } else if (dropped.length) this.changed()
   }
 
   /** **Start now**: every heavy command of the thread waiting for room runs at once. */
   startNow(taskId: string): boolean {
     const chosen = this.line.filter((entry) => entry.taskId === taskId)
     if (!chosen.length) return false
-    this.line = this.line.filter((entry) => entry.taskId !== taskId)
+    const now = this.now()
+    for (const entry of chosen)
+      this.running.set(entry.id, {
+        taskId: entry.taskId,
+        sessionId: entry.sessionId,
+        command: entry.command,
+        ...(entry.toolUseId ? { toolUseId: entry.toolUseId } : {}),
+        id: entry.id,
+        app: entry.app,
+        priority: entry.priority,
+        since: now,
+        until: { kind: 'call' },
+      })
+    const chosenIds = new Set(chosen.map((entry) => entry.id))
+    this.line = this.line.filter((entry) => !chosenIds.has(entry.id))
     this.changed()
-    for (const entry of chosen) entry.admit('start-now')
+    for (const entry of chosen) entry.admit('start-now', now - entry.since)
     return true
   }
 
-  /** Gives room to the first in line while fewer than the limit run. */
+  /** Gives room to the first in line while slots allow: delivery checks first, then normal commands FIFO. */
   pump(): void {
-    const admitted: Waiting[] = []
-    // Each line by itself, first come, first served: a full line of builds does not hold an app launch, or the reverse.
+    const admitted: { entry: Waiting; waitedMs: number }[] = []
+    const now = this.now()
     for (const app of [false, true]) {
-      let room = this.limitOf(app) - this.runningOf(app)
-      for (const entry of this.line.filter((waiting) => waiting.app === app)) {
-        if (room <= 0) break
-        admitted.push(entry)
-        room -= 1
+      for (const entry of this.laneWaiters(app)) {
+        if (!this.canAdmit(app, entry.priority)) break
+        // Claim the running slot before firing callbacks so simultaneous releases or re-entrant callers never skip
+        // a waiter or double-admit.
+        this.running.set(entry.id, {
+          taskId: entry.taskId,
+          sessionId: entry.sessionId,
+          command: entry.command,
+          ...(entry.toolUseId ? { toolUseId: entry.toolUseId } : {}),
+          id: entry.id,
+          app: entry.app,
+          priority: entry.priority,
+          since: now,
+          until: { kind: 'call' },
+        })
+        admitted.push({ entry, waitedMs: now - entry.since })
       }
     }
-    this.line = this.line.filter((entry) => !admitted.includes(entry))
+    const admittedIds = new Set(admitted.map((item) => item.entry.id))
+    this.line = this.line.filter((entry) => !admittedIds.has(entry.id))
     // Those still waiting show how many run now, so they hear of each change too.
     if (admitted.length || this.line.length) this.changed()
-    for (const entry of admitted) entry.admit('room')
+    for (const { entry, waitedMs } of admitted) entry.admit('room', waitedMs)
   }
 
   /** The thread's heavy commands waiting for room, with how many wait ahead of each, or null when none waits. */
   holdOf(taskId: string): Extract<ThreadHold, { kind: 'command' }> | null {
+    this.reclaimIdle()
     const commands: QueuedCommand[] = []
-    const ahead = { app: 0, heavy: 0 }
     let app = false
-    for (const entry of this.line) {
-      const line = entry.app ? 'app' : 'heavy'
-      if (entry.taskId === taskId) {
+    let since = Infinity
+    for (const laneApp of [false, true]) {
+      const ordered = this.laneWaiters(laneApp)
+      for (let index = 0; index < ordered.length; index += 1) {
+        const entry = ordered[index]!
+        if (entry.taskId !== taskId) continue
         if (!commands.length) app = entry.app
+        since = Math.min(since, entry.since)
         commands.push({
           id: entry.id,
           command: entry.command,
-          ahead: ahead[line],
+          ahead: index,
           ...(entry.toolUseId ? { toolUseId: entry.toolUseId } : {}),
         })
       }
-      ahead[line] += 1
     }
     // The figures are those of the line its first waiting command is in.
     return commands.length
-      ? { kind: 'command', commands, running: this.runningOf(app), limit: this.limitOf(app), ...(app ? { app } : {}) }
+      ? {
+          kind: 'command',
+          commands,
+          running: this.runningOf(app),
+          limit: this.limitOf(app),
+          ...(app ? { app } : {}),
+          ...(Number.isFinite(since) ? { since } : {}),
+        }
       : null
   }
 }

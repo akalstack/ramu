@@ -1,9 +1,10 @@
 import type { StatusKind } from '../tokens'
 import { ordinal, type Ordinal } from '../i18n'
-import type { QueuedCommand, Task, ThreadHold, TitleSource } from '../types/workspace'
+import type { QueuedCommand, RoomHolders, Task, ThreadHold, TitleSource } from '../types/workspace'
 import type { UsageReading } from '../types/usage'
 import { providerName } from '../providers/providers'
 import { commandLine } from './commandLine'
+import { stepDuration } from './deliveryTimeline'
 import type { AgentStep } from './agentActivity'
 import type { RemoteKind } from '../heavyCommands'
 import {
@@ -146,6 +147,133 @@ export function holdStatus(hold: ThreadHold): ThreadStatus {
     short: 'Waiting for the screen',
     full: 'Waiting for the screen · number {0} in line',
     values: { 0: hold.position },
+  }
+}
+
+/** Short elapsed duration for a wait ("45s", "3m", "1h 5m"), or null before one second has passed. */
+export function waitDuration(since: number | undefined, now = Date.now()): string | null {
+  if (since === undefined) return null
+  const ms = now - since
+  return ms >= 1000 ? stepDuration(ms) : null
+}
+
+/**
+ * Summarizes what currently holds room on the host ("3 agents working, 2 commands") and the distinct thread titles
+ * holding it (at most `maxThreads`, with "+N" when clipped). Null when no holders were reported or none hold room.
+ */
+export function roomHoldersSummary(
+  holders: RoomHolders | undefined,
+  translate: (key: string, values?: Record<string, string | number | Ordinal>) => string,
+  options: { app?: boolean; maxThreads?: number } = {},
+): { counts: string; threads: string[]; threadsLabel: string } | null {
+  if (!holders) return null
+  const parts: string[] = []
+  const agents = holders.agents ?? []
+  const commands = holders.commands ?? []
+  const servers = holders.servers ?? []
+  const devices = holders.devices ?? []
+  if (agents.length > 0)
+    parts.push(
+      agents.length === 1 ? translate('1 agent working') : translate('{0} agents working', { 0: agents.length }),
+    )
+  if (commands.length > 0) {
+    const deliveries = commands.filter((entry) => entry.delivery)
+    const others = commands.filter((entry) => !entry.delivery)
+    if (deliveries.length > 0)
+      parts.push(
+        deliveries.length === 1
+          ? translate('1 delivery check')
+          : translate('{0} delivery checks', { 0: deliveries.length }),
+      )
+    if (others.length > 0)
+      parts.push(
+        options.app
+          ? others.length === 1
+            ? translate('1 app open')
+            : translate('{0} apps open', { 0: others.length })
+          : others.length === 1
+            ? translate('1 command')
+            : translate('{0} commands', { 0: others.length }),
+      )
+  }
+  if (servers.length > 0)
+    parts.push(servers.length === 1 ? translate('1 dev server') : translate('{0} dev servers', { 0: servers.length }))
+  if (devices.length > 0)
+    parts.push(
+      devices.length === 1 ? translate('1 test device') : translate('{0} test devices', { 0: devices.length }),
+    )
+  if (!parts.length) return null
+  const seen = new Set<string>()
+  const threads: string[] = []
+  for (const list of [commands, agents, servers, devices])
+    for (const item of list) {
+      const title = item.title.trim()
+      if (!title || seen.has(item.taskId)) continue
+      seen.add(item.taskId)
+      threads.push(title)
+    }
+  const max = options.maxThreads ?? 3
+  const shown = threads.slice(0, max)
+  const extra = threads.length - shown.length
+  const threadsLabel = extra > 0 ? `${shown.join(', ')} +${extra}` : shown.join(', ')
+  return { counts: parts.join(', '), threads, threadsLabel }
+}
+
+/**
+ * Formatted wait text for desktop and phone cards: names what holds the room (with the holding thread titles) and how
+ * long it has waited, falling back to `holdStatus(hold).full` when the host did not report holders.
+ */
+export function holdWaitText(
+  hold: ThreadHold,
+  translate: (key: string, values?: Record<string, string | number | Ordinal>) => string,
+  now = Date.now(),
+): { line: string; compact: string; holders: string | null; threads: string | null; elapsed: string | null } {
+  const status = holdStatus(hold)
+  const elapsed = hold.kind === 'room' || hold.kind === 'command' ? waitDuration(hold.since, now) : null
+  const summary =
+    hold.kind === 'room' && !hold.paused && (!hold.why || hold.why === 'agents')
+      ? roomHoldersSummary(hold.holders, translate)
+      : hold.kind === 'command'
+        ? roomHoldersSummary(hold.holders, translate, { app: hold.app })
+        : null
+  const base = translate(status.full, status.values)
+  if (!summary) {
+    const line = elapsed ? `${base} · ${elapsed}` : base
+    const compactBase = translate(status.short, status.values)
+    return {
+      line,
+      compact: elapsed ? `${compactBase} · ${elapsed}` : compactBase,
+      holders: null,
+      threads: null,
+      elapsed,
+    }
+  }
+  const lead =
+    hold.kind === 'command'
+      ? hold.commands.length > 1
+        ? translate('{0} heavy commands waiting for room: {1}', { 0: hold.commands.length, 1: summary.counts })
+        : translate('Waiting for room to run {0}: {1}', {
+            0: commandLine(hold.commands[0]!.command, 60),
+            1: summary.counts,
+          })
+      : hold.kind === 'room' && hold.next
+        ? translate('Next turn waits: {0}', { 0: summary.counts })
+        : translate('Waiting for room: {0}', { 0: summary.counts })
+  const place =
+    hold.kind === 'command'
+      ? translate('{0} in line', { 0: ordinal(hold.commands[0]!.ahead + 1) })
+      : hold.kind === 'room' && hold.position
+        ? translate('{0} in line', { 0: ordinal(hold.position) })
+        : null
+  const withThreads = summary.threadsLabel ? `${lead} (${summary.threadsLabel})` : lead
+  const line = [withThreads, place, elapsed].filter(Boolean).join(' · ')
+  const compact = [lead, elapsed].filter(Boolean).join(' · ')
+  return {
+    line,
+    compact,
+    holders: summary.counts,
+    threads: summary.threadsLabel || null,
+    elapsed,
   }
 }
 

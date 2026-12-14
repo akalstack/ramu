@@ -13,7 +13,7 @@ import {
   Settings2,
   SquareTerminal,
 } from '@/icons'
-import { ramuTool } from '@ramu/shared/chat/ramuTools'
+import { normalizeToolUse, ramuTool } from '@ramu/shared/chat/ramuTools'
 import { StatusGlyph } from '@/components/status-glyph'
 import { RamuGlyph } from '../../../Brand'
 import { type ToolResult, type ToolUse } from '../types'
@@ -46,13 +46,15 @@ export function WorkRowIcon({ icon, className }: { icon: WorkRowMark; className?
 }
 
 /** The mark of a tool call that has not failed: by its kind, a picture it shows or returns, or Ramu's own. */
-export const toolMark = (tool: ToolUse, content?: ToolResult['content']) =>
-  workRowIcon({
+export const toolMark = (rawTool: ToolUse, content?: ToolResult['content']) => {
+  const tool = normalizeToolUse(rawTool)
+  return workRowIcon({
     name: tool.name,
     kind: toolKind(tool),
     ramu: !!ramuTool(tool),
     image: !!content?.some((c) => c.type === 'image'),
   })
+}
 
 export function ToolIcon({
   tool,

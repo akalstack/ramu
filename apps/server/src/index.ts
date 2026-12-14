@@ -46,9 +46,8 @@ import type { AgentStep } from '@ramu/shared/chat/agentActivity'
 import { commandTrees, PressurePauser } from './background/pressurePause'
 import { eventWrites } from './agent/eventWrites'
 import { AdmissionQueue, threadsAtWork } from './background/admission'
-import { CommandQueue } from './background/commandQueue'
+import { CommandQueue, IDLE_HOLD_GRACE_MS } from './background/commandQueue'
 import {
-  appLaunch,
   appLaunchLimit,
   automaticHeavyLimit,
   commandsHeld,
@@ -105,6 +104,7 @@ import {
   type AgentSettings,
   type AppPreferences,
   type ModelPreferences,
+  type RoomHolders,
 } from '@ramu/shared/types'
 import { InteractiveStore } from './interactive/store'
 import { HeldFiles } from './agent/heldFiles'
@@ -957,6 +957,19 @@ const commandQueue = new CommandQueue(
   Date.now,
   () => appLaunchLimit(totalmem()),
 )
+/** When each thread became idle, stopped or limit-reached, for releasing its abandoned command/server room holds. */
+const threadIdleAt = new Map<string, number>()
+const idleReclaimTimers = new Map<string, NodeJS.Timeout>()
+const scheduleIdleReclaim = (taskId: string) => {
+  clearTimeout(idleReclaimTimers.get(taskId))
+  const timer = setTimeout(() => {
+    idleReclaimTimers.delete(taskId)
+    commandQueue.reclaimIdle()
+    if (admissionReady) admission.pump()
+  }, IDLE_HOLD_GRACE_MS + 250)
+  timer.unref?.()
+  idleReclaimTimers.set(taskId, timer)
+}
 // Its host is read lazily: the agent service and the terminals are made below.
 const commandWakes = new CommandWakes({
   commands: (taskId) => terminals.listBackground(taskId),
@@ -971,6 +984,21 @@ const agents = new AgentService(
   (sessionId, event, seq, revision) => {
     send('agent:event', { sessionId, event, seq, revision })
     // A turn that ends makes room for a start waiting in line; events during boot come before the line exists.
+    if (event.kind === 'state') {
+      try {
+        const session = agents.get(sessionId)
+        if (!session.parentId) {
+          if (['starting', 'running'].includes(event.state)) {
+            threadIdleAt.delete(session.taskId)
+            clearTimeout(idleReclaimTimers.get(session.taskId))
+            idleReclaimTimers.delete(session.taskId)
+          } else if (['idle', 'failed', 'stopped'].includes(event.state)) {
+            if (!threadIdleAt.has(session.taskId)) threadIdleAt.set(session.taskId, Date.now())
+            scheduleIdleReclaim(session.taskId)
+          }
+        }
+      } catch {}
+    }
     if (event.kind === 'state' && !['starting', 'running'].includes(event.state))
       queueMicrotask(() => {
         if (admissionReady) admission.pump()
@@ -1184,6 +1212,9 @@ const terminals = new TerminalService(
     send('term:exit', { id, code })
     commandWakes.exited(id, code)
     commandQueue.terminalExited(id)
+    queueMicrotask(() => {
+      if (admissionReady) admission.pump()
+    })
     // A command a thread waited on ended: if nothing picks the work up again, the Live Activity says it is done.
     mobileLiveActivities.observe()
   },
@@ -1369,7 +1400,15 @@ const resources: ResourceService = new ResourceService({
         const wait = admission.waitOf(taskId)
         if (!wait) return []
         try {
-          return [{ taskId, title: workspace.getTask(taskId).title, position: wait.position, why: wait.why }]
+          return [
+            {
+              taskId,
+              title: workspace.getTask(taskId).title,
+              position: wait.position,
+              why: wait.why,
+              since: wait.since,
+            },
+          ]
         } catch {
           return []
         }
@@ -1435,13 +1474,95 @@ const workingThreads = () => {
     (taskId) => !remote.has(taskId),
   )
 }
+/**
+ * When `taskId` became idle, stopped or waiting on a usage limit, or null while it is actively working (or waiting on
+ * its own background checks). Used so abandoned Electron apps, heavy commands and dev servers stop blocking the host
+ * after a short grace period.
+ */
+const threadIdleSince = (taskId: string): number | null => {
+  const sessions = agents.list(taskId)
+  if (sessions.some((session) => ['starting', 'running'].includes(session.state))) return null
+  const main = sessions.filter((session) => !session.parentId).at(-1)
+  let task: ReturnType<Workspace['getTask']> | null = null
+  try {
+    task = workspace.getTask(taskId)
+  } catch {
+    return 0
+  }
+  const goal = main ? agents.goalOf(main.id) : null
+  const limitWaiting = task.waitingUntil != null || goal?.pausedBy === 'provider-limit'
+  const stoppedOrFailed = !main || main.state === 'stopped' || main.state === 'failed'
+  // A thread resting specifically while its background checks run (CommandWakes) is still active unless stopped/limited.
+  if (
+    !limitWaiting &&
+    !stoppedOrFailed &&
+    terminals.listBackground(taskId).some((command) => command.state === 'running' && command.agentWaiting)
+  )
+    return null
+  return threadIdleAt.get(taskId) ?? task.lastActiveAt
+}
+commandQueue.setIdlePolicy({
+  idleSince: threadIdleSince,
+  graceMs: IDLE_HOLD_GRACE_MS,
+  onIdleRelease: ({ taskId, app, terminalId }) => {
+    // An idle, stopped or limit-reached thread's abandoned Electron/browser terminal holds ~1 GB and blocks app lanes.
+    if (app && terminalId) {
+      try {
+        terminals.stopBackground(taskId, terminalId)
+      } catch {
+        // Already stopped or exited.
+      }
+    }
+  },
+})
+const activeBackgroundServers = () => {
+  const now = Date.now()
+  return terminals.liveBackgroundByTask().filter((entry) => {
+    if (!longRunningCommand(entry.command) || heavyCommand(entry.command)) return false
+    const idleAt = threadIdleSince(entry.taskId)
+    return idleAt === null || now - idleAt < IDLE_HOLD_GRACE_MS
+  })
+}
+const taskTitle = (taskId: string) => {
+  try {
+    return workspace.getTask(taskId).title
+  } catch {
+    return 'Thread'
+  }
+}
+const roomHolders = (kind: 'room' | 'command', app?: boolean): RoomHolders => {
+  const commands = commandQueue
+    .runningCommands()
+    .filter((entry) => (kind === 'command' ? (app ? entry.app || entry.priority === 'delivery' : !entry.app) : true))
+    .map((entry) => ({
+      taskId: entry.taskId,
+      title: taskTitle(entry.taskId),
+      command: entry.command,
+      ...(entry.priority === 'delivery' ? { delivery: true } : {}),
+    }))
+  if (kind === 'command') return { agents: [], commands }
+  const agentsList = workingThreads().map((taskId) => ({ taskId, title: taskTitle(taskId) }))
+  const serversList = activeBackgroundServers().map((entry) => ({
+    taskId: entry.taskId,
+    title: taskTitle(entry.taskId),
+  }))
+  const deviceTasks = new Map<string, string>()
+  for (const device of testDevices.processes())
+    if (!deviceTasks.has(device.id)) deviceTasks.set(device.id, device.taskId)
+  const devicesList = [...deviceTasks.values()].map((taskId) => ({ taskId, title: taskTitle(taskId) }))
+  return {
+    agents: agentsList,
+    commands,
+    ...(serversList.length ? { servers: serversList } : {}),
+    ...(devicesList.length ? { devices: devicesList } : {}),
+  }
+}
 const roomCounts = (): RoomCounts => ({
   agents: workingThreads().length,
   devices: new Set(testDevices.processes().map((device) => device.id)).size,
   heavyCommands: commandQueue.runningCount(),
-  // Heavy ones are already counted by the queue; what never ends holds its room until it is stopped.
-  servers: terminals.liveBackgroundCommands().filter((command) => longRunningCommand(command) && !heavyCommand(command))
-    .length,
+  // Heavy ones are already counted by the queue; dev servers of threads idle past grace stop holding room.
+  servers: activeBackgroundServers().length,
 })
 /** Why the limits stand where they do, the threads waiting on remote work, and what the limit plans with. */
 const roomReasons = (): Partial<HostRoom> => {
@@ -1553,6 +1674,10 @@ const roomLimiter = (room.limiter = new RoomLimiter({
   chosenHeavy: chosenHeavyLimit,
   load: () => workspace.getAppState<Record<string, PeakStat>>('room-peaks', {}),
   save: (peaks) => workspace.setAppState('room-peaks', peaks),
+  changed: () => {
+    commandQueue.pump()
+    if (admissionReady) admission.pump()
+  },
 }))
 resources.automaticLimits = () => ({
   agents: roomLimiter.automaticAgents().limit,
@@ -1570,8 +1695,14 @@ const admission: AdmissionQueue = new AdmissionQueue(
     loadPerCore: () => resources.busyLoadPerCore(),
     makeRoom: () => void resources.makeRoom(),
     working: workingThreads,
+    deliveryActive: () => commandQueue.hasDelivery(),
   },
   () => send('workspace:changed', {}),
+)
+commandQueue.setSlotFreed(() =>
+  queueMicrotask(() => {
+    if (admissionReady) admission.pump()
+  }),
 )
 agents.admission = admission
 // Under load, the threads nobody has on screen write their streamed replies to disk less often.
@@ -1633,6 +1764,8 @@ const pauser: PressurePauser | null =
 admissionReady = true
 computer.waitingChanged = () => send('workspace:changed', {})
 resources.checked = () => {
+  commandQueue.reclaimIdle()
+  commandQueue.pump()
   admission.pump()
   void pauser?.check().catch((error: unknown) => console.error('Pausing commands under pressure:', error))
   hostBrowser.setLowMemory(resources.pressure()?.memory === true)
@@ -2116,17 +2249,16 @@ const ship = new ShipService(
       return { ok: result.ok, output: result.output }
     },
     landerDir: (repoId, repoRoot) => workspace.landerDir(repoId, repoRoot),
-    heavy: async (taskId, command, work) => {
-      // The lander's full suite takes its turn with agents' installs, suites and builds rather than piling on. It also
-      // holds the line for app and browser launches (Electron, Playwright, perf runs), so none of those starts beside
-      // it: a suite sharing the host with them fails on timing, not on the change.
+    heavy: async (taskId, command, work, signal) => {
+      // Landing/delivery checks run with delivery priority (their own reserved slot, ahead of normal commands and new
+      // agent starts) so delivery cannot starve behind agents or hold one lane while waiting on another. While a
+      // delivery check runs, CommandQueue also holds normal app/browser launches so none starts beside the suite.
       const owner = { taskId, sessionId: `lander:${taskId}`, command }
-      const rooms = [await commandQueue.acquire(owner)]
+      const room = await commandQueue.acquire(owner, signal, undefined, 'delivery')
       try {
-        if (!appLaunch(command)) rooms.push(await commandQueue.acquire(owner, undefined, 'app'))
         return await work()
       } finally {
-        for (const room of rooms) commandQueue.release(room.id)
+        commandQueue.release(room.id)
       }
     },
     busy: () => admission.heavyLoad(),
@@ -2979,7 +3111,7 @@ const historyTrim = new HistoryTrim(db, {
 // Each thread carries its agent's state, goal and wait for room, so one queued for a host slot never reads as finished.
 agents.turnNote = (session) => {
   if (!isConversationThread(db, session.taskId)) return null
-  const holdOf = threadHolds({ computer, admission, agents, commandQueue, pauser })
+  const holdOf = threadHolds({ computer, admission, agents, commandQueue, pauser, roomHolders })
   return workNote(
     workspace.chatWork(session.taskId, workspace.getAppState<number>(chatClearedKey(session.taskId), 0)).map((task) => {
       const main = agents
@@ -3341,6 +3473,7 @@ const dispatcher = createDispatcher(
     storage,
     admission,
     commandQueue,
+    roomHolders,
     servers,
     testDevices,
     agents,

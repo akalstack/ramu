@@ -21,6 +21,8 @@ export interface AdmissionSources {
   makeRoom?(): void
   /** The threads whose own agent starts or works on a turn now, so the line knows which of its starts are over. */
   working?(): readonly string[]
+  /** Whether a landing/delivery check is running or waiting: holds new queued starts so delivery cannot starve. */
+  deliveryActive?(): boolean
 }
 
 /**
@@ -92,6 +94,8 @@ export interface AdmissionWait {
   why: 'agents' | 'memory' | 'processor' | 'disk'
   running: number
   limit: number
+  /** When this thread joined the line, in epoch milliseconds. */
+  since: number
 }
 
 let lastOrder = 0
@@ -155,7 +159,21 @@ export class AdmissionQueue {
     private readonly now: () => number = Date.now,
   ) {}
 
+  private pruneGrants(now = this.now()) {
+    const working = this.sources.working?.()
+    for (const [taskId, grant] of this.granted) {
+      if (now - grant.at >= (grant.used ? STARTING_MS : GRANT_MS)) {
+        this.granted.delete(taskId)
+      } else if (grant.used && working?.includes(taskId)) {
+        // Once the thread appears in working(), sources.running() already counts it; keeping the grant would
+        // double-count it for STARTING_MS and block waiting starts.
+        this.granted.delete(taskId)
+      }
+    }
+  }
+
   private running(): number {
+    this.pruneGrants()
     return this.sources.running() + this.granted.size
   }
 
@@ -188,6 +206,7 @@ export class AdmissionQueue {
   private fits(kind: AdmissionClass, since: number): boolean {
     const pressure = this.sources.pressure()
     if (pressure?.memory) return false
+    if (this.sources.deliveryActive?.()) return false
     if (this.loaded() && this.now() - this.lastLoaded < LOADED_SPACING_MS) return false
     if (this.running() >= this.sources.limit()) return false
     if (kind === 'delegated') return true
@@ -301,8 +320,11 @@ export class AdmissionQueue {
   leave(taskId: string) {
     const before = this.line.length
     this.line = this.line.filter((entry) => entry.taskId !== taskId)
-    this.granted.delete(taskId)
-    if (this.line.length !== before) this.changed()
+    const freed = this.granted.delete(taskId)
+    this.viaLine.delete(taskId)
+    this.schedule()
+    if (freed && this.line.length) this.pump()
+    else if (this.line.length !== before) this.changed()
   }
 
   /** Whether this thread's start waits for room; one no longer wanted is not, even before the line is next pruned. */
@@ -330,7 +352,7 @@ export class AdmissionQueue {
             : 'processor'
     const ahead = this.line.slice(0, index).filter((other) => other.valid()).length
     // Heavy commands and dev servers weigh half an agent each; the card counts whole agents.
-    return { position: ahead + 1, why, running: Math.floor(running), limit }
+    return { position: ahead + 1, why, running: Math.floor(running), limit, since: entry.since }
   }
 
   /**
@@ -371,8 +393,7 @@ export class AdmissionQueue {
   /** Gives room to the first in line while there is some; called on each resource check and when a turn ends. */
   pump() {
     const now = this.now()
-    for (const [taskId, grant] of this.granted)
-      if (now - grant.at >= (grant.used ? STARTING_MS : GRANT_MS)) this.granted.delete(taskId)
+    this.pruneGrants(now)
     // A thread whose turn ended is no longer the line's: its next turn may be one the person starts.
     const working = this.sources.working?.()
     if (working)
@@ -382,11 +403,26 @@ export class AdmissionQueue {
     // Unattended work that has waited long moves up among the delegated starts.
     this.sort()
     const admitted: Entry[] = []
-    // In order: delegated starts first, then unattended ones, each class first come, first served.
-    while (this.line.length && this.fits(this.line[0]!.kind, this.line[0]!.since)) {
-      const entry = this.line.shift()!
-      this.admit(entry.taskId, entry.kind, false, now)
-      admitted.push(entry)
+    // In order: delegated starts first, then unattended ones, each class first come, first served. Skip an overtaken
+    // unattended entry blocked only by disk/CPU pressure so it cannot head-of-line block delegated starts behind it.
+    for (let index = 0; index < this.line.length; ) {
+      const entry = this.line[index]!
+      if (this.fits(entry.kind, entry.since)) {
+        this.line.splice(index, 1)
+        this.admit(entry.taskId, entry.kind, false, now)
+        admitted.push(entry)
+        continue
+      }
+      // Global blockers (memory, delivery priority, full count, loaded spacing) stop every entry behind this one too.
+      const pressure = this.sources.pressure()
+      if (
+        pressure?.memory ||
+        this.sources.deliveryActive?.() ||
+        this.running() >= this.sources.limit() ||
+        (this.loaded() && now - this.lastLoaded < LOADED_SPACING_MS)
+      )
+        break
+      index += 1
     }
     this.schedule()
     if (!admitted.length) return

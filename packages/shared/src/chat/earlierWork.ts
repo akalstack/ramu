@@ -4,7 +4,7 @@
 import type { AgentEvent } from '../types'
 import { groupMarkIndex, toolKind } from './agentTools'
 import { fileToolLine } from './fileTools'
-import { describeRamuTool, ramuTool, ramuToolHasOwnUi } from './ramuTools'
+import { describeRamuTool, normalizeToolUse, ramuTool, ramuToolHasOwnUi } from './ramuTools'
 import { thoughtWorkRow } from './thoughtLine'
 import { compactTools, summarizeTools, type SummaryTool } from './toolSummary'
 import { isViewImageTool, toolImageName, workRowIcon, type WorkRowIcon } from './workRow'
@@ -126,10 +126,12 @@ function workLook(run: AgentEvent[]): Pick<EarlierWork, 'tools' | 'mark' | 'thou
   const results = new Map(
     run.flatMap((event) => (event.kind === 'tool-result' ? [[event.toolUseId, event] as const] : [])),
   )
-  const calls = run.filter(
-    (event): event is Extract<AgentEvent, { kind: 'tool-use' }> =>
-      event.kind === 'tool-use' && !ramuToolHasOwnUi(event),
-  )
+  const calls = run
+    .filter(
+      (event): event is Extract<AgentEvent, { kind: 'tool-use' }> =>
+        event.kind === 'tool-use' && !ramuToolHasOwnUi(event),
+    )
+    .map(normalizeToolUse)
   if (!calls.length) {
     const thought = run.find((event) => event.kind === 'thinking' && event.text.trim())
     return thought?.kind === 'thinking' ? { thought: thought.text.trim().slice(0, THOUGHT_START) } : {}

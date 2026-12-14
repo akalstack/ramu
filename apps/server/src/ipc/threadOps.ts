@@ -31,8 +31,9 @@ export function threadHolds({
   agents,
   commandQueue,
   pauser,
-}: Pick<HandlerContext, 'computer' | 'admission' | 'agents' | 'commandQueue' | 'pauser'>) {
-  return threadHoldsWith({ computer, admission, commandQueue, pauser }, (taskId) => agents.list(taskId))
+  roomHolders,
+}: Pick<HandlerContext, 'computer' | 'admission' | 'agents' | 'commandQueue' | 'pauser' | 'roomHolders'>) {
+  return threadHoldsWith({ computer, admission, commandQueue, pauser, roomHolders }, (taskId) => agents.list(taskId))
 }
 
 /** `threadHolds` for a list that already read every thread's sessions, so a waiting thread costs no read of its own. */
@@ -42,11 +43,29 @@ function threadHoldsWith(
     admission,
     commandQueue,
     pauser,
-  }: Pick<HandlerContext, 'computer' | 'admission' | 'commandQueue' | 'pauser'>,
+    roomHolders,
+  }: Pick<HandlerContext, 'computer' | 'admission' | 'commandQueue' | 'pauser' | 'roomHolders'>,
   sessionsOf: (taskId: string) => AgentSessionInfo[],
 ) {
   const turns = computer?.holds() ?? new Map<string, ThreadHold>()
   const host = process.platform === 'darwin' ? 'mac' : 'computer'
+  let cachedRoom: import('@ramu/shared/types').RoomHolders | null | undefined
+  let cachedHeavy: import('@ramu/shared/types').RoomHolders | null | undefined
+  let cachedApp: import('@ramu/shared/types').RoomHolders | null | undefined
+  const nonEmpty = (holders: import('@ramu/shared/types').RoomHolders | undefined) =>
+    holders &&
+    (holders.agents.length ||
+      holders.commands.length ||
+      (holders.servers?.length ?? 0) ||
+      (holders.devices?.length ?? 0))
+      ? holders
+      : null
+  const holdersFor = (kind: 'room' | 'command', app?: boolean) => {
+    if (!roomHolders) return null
+    if (kind === 'room') return (cachedRoom ??= nonEmpty(roomHolders('room')))
+    if (app) return (cachedApp ??= nonEmpty(roomHolders('command', true)))
+    return (cachedHeavy ??= nonEmpty(roomHolders('command', false)))
+  }
   return (taskId: string): ThreadHold | null => {
     const turn = turns.get(taskId)
     if (turn) return turn
@@ -54,12 +73,16 @@ function threadHoldsWith(
     const paused = pauser?.holdOf(taskId)
     if (paused) return { kind: 'room', host, paused }
     const command = commandQueue?.holdOf(taskId)
-    if (command) return command
+    if (command) {
+      const holders = holdersFor('command', command.app)
+      return holders ? { ...command, holders } : command
+    }
     const wait = admission?.waitOf(taskId)
     if (!wait) return null
     const mains = sessionsOf(taskId).filter((session) => !session.parentId)
     if (mains.some((session) => WORKING_STATES.has(session.state))) return null
-    return { kind: 'room', host, ...(mains.length ? { next: true } : {}), ...wait }
+    const holders = holdersFor('room')
+    return { kind: 'room', host, ...(mains.length ? { next: true } : {}), ...wait, ...(holders ? { holders } : {}) }
   }
 }
 
@@ -94,6 +117,7 @@ export function threadOps({
   admission,
   commandQueue,
   pauser,
+  roomHolders,
   ship,
   threads,
   lifecycleFacts,
@@ -187,7 +211,7 @@ export function threadOps({
     const sessionsByTask = tasks.length ? agents.listByTask() : new Map<string, AgentSessionInfo[]>()
     const uses = tasks.length ? agents.providerUses() : new Map<string, ProviderUse[]>()
     const sessionsOf = (taskId: string) => sessionsByTask.get(taskId) ?? []
-    const holdOf = threadHoldsWith({ computer, admission, commandQueue, pauser }, sessionsOf)
+    const holdOf = threadHoldsWith({ computer, admission, commandQueue, pauser, roomHolders }, sessionsOf)
     lifecycleFacts?.refresh(tasks, sessionsOf)
     const summarize = (task: HostTask) => {
       const sessions = sessionsByTask.get(task.id) ?? []

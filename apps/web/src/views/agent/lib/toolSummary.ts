@@ -3,7 +3,7 @@ import { t as translate } from '../../../i18n'
 import { toolKind } from '@ramu/shared/chat/agentTools'
 import { fileToolLine } from '@ramu/shared/chat/fileTools'
 import { summarizeTools, toolFallbackLine } from '@ramu/shared/chat/toolSummary'
-import { describeRamuTool, ramuTool } from '@ramu/shared/chat/ramuTools'
+import { describeRamuTool, normalizeToolUse, ramuTool } from '@ramu/shared/chat/ramuTools'
 import { toolIsRunning } from '@ramu/shared/chat/toolStatus'
 import { type ToolResult, type ToolUse } from '../types'
 
@@ -18,7 +18,8 @@ export function toolFallbackTitle(tool: ToolUse, running: boolean): string | nul
 /** A one-line summary of tool calls, like "Ran pnpm test, Read 3 files"; the phone builds the same line. */
 export function describeTools(tools: ToolUse[], results: Map<string, ToolResult>, active: boolean, cwd = ''): string {
   return summarizeTools(
-    tools.map((tool) => {
+    tools.map((rawTool) => {
+      const tool = normalizeToolUse(rawTool)
       const result = results.get(tool.toolUseId)
       const call = ramuTool(tool)
       const row = call ? describeRamuTool(call, result?.summary) : null

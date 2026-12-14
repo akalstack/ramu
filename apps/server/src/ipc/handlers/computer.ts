@@ -138,16 +138,20 @@ export const registerComputerHandlers: RegisterHandlers = ({
       args: z.tuple([z.boolean()]),
       run: async (enabled: boolean) => {
         workspace.setAppState('test-devices:enabled', enabled)
-        if (!enabled) await testDevices?.stopAll()
+        if (!enabled) {
+          await testDevices?.stopAll()
+          ctx.admission?.pump()
+        }
         testDevices?.statusChanged()
       },
     },
     /** Gives a thread's device back, or ends its wait for one; its agent may not open another in this run. */
     'testDevices.stop': {
       args: z.tuple([z.string().min(1).max(200)]),
-      run: (taskId: string) => {
+      run: async (taskId: string) => {
         testDeviceScreens?.revoke(taskId)
-        return testDevices?.releaseThread(taskId)
+        await testDevices?.releaseThread(taskId)
+        ctx.admission?.pump()
       },
     },
     'testDevices.place': {

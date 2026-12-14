@@ -7,7 +7,7 @@ import { interactiveRevisions, interactiveSuccessor, interactiveUpdates } from '
 import { foregroundCommands, helperGroups } from '@ramu/shared/chat/helperPresentation'
 import { toolKind } from '@ramu/shared/chat/agentTools'
 import { visibleMessage } from '@ramu/shared/chat/visibleMessage'
-import { describeRamuTool, ramuTool, ramuToolHasOwnUi } from '@ramu/shared/chat/ramuTools'
+import { describeRamuTool, normalizeToolUse, ramuTool, ramuToolHasOwnUi } from '@ramu/shared/chat/ramuTools'
 import { stripMemoryMarks, turnMemory } from '@ramu/shared/chat/memoryUse'
 import { fileToolDiffs, fileToolLine } from '@ramu/shared/chat/fileTools'
 import type { Chat, ToolKind, TranscriptItem, TranscriptToolApproval } from './types'
@@ -408,34 +408,35 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       const failedCall = result ? result.isError : e.status === 'failed'
       // As on desktop, a question, goal, routine or sub-agent call has its own place in the chat; a failed one stays.
       if (ownPlace(e) && !failedCall) return
-      const call = ramuTool(e)
+      const tool = normalizeToolUse(e)
+      const call = ramuTool(tool)
       const ramu = call ? describeRamuTool(call, result?.summary) : undefined
       // As on desktop, file tools say only the file's name (and an edit its +/- lines) until opened.
-      const file = ramu ? null : fileToolLine(e, result)
-      const kind = toolKind(e)
-      const plain = mcpToolWords(e.name, e.title || e.summary)
+      const file = ramu ? null : fileToolLine(tool, result)
+      const kind = toolKind(tool)
+      const plain = mcpToolWords(tool.name, tool.title || tool.summary)
       items.push({
         kind: 'tool',
-        id: e.toolUseId,
+        id: tool.toolUseId,
         tool: isToolKind(kind) ? kind : 'other',
         source: {
-          name: e.name,
+          name: tool.name,
           kind,
-          summary: e.summary,
-          ...(e.title ? { title: e.title } : {}),
+          summary: tool.summary,
+          ...(tool.title ? { title: tool.title } : {}),
           ...(call ? { ramu: call.name } : {}),
         },
         verb: file?.verb ?? plain.verb,
         subject: file ? `${file.name}${file.others ? ` +${file.others}` : ''}` : plain.subject,
         ...(ramu ? { ramu: { done: ramu.done, running: ramu.running, subject: ramu.subject, facts: ramu.facts } } : {}),
-        ...(file ? { file, diffs: fileToolDiffs(e, result) } : {}),
+        ...(file ? { file, diffs: fileToolDiffs(tool, result) } : {}),
         status: result
           ? result.isError
             ? 'failed'
             : result.running
               ? 'in_progress'
               : 'completed'
-          : e.status === 'failed'
+          : tool.status === 'failed'
             ? 'failed'
             : // A call with no result is running only until the agent moves on: once it has written text after it,
               // or the turn has ended, the result is not coming (it was lost, or the call was cut short), and a row
@@ -444,10 +445,10 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
               ? 'completed'
               : 'in_progress',
         detail: result?.summary,
-        ...(e.cleared !== undefined ? { cleared: e.cleared } : {}),
-        input: toolInputText(e.input, kind === 'execute'),
-        output: toolOutput(result?.content ?? e.content, result?.summary),
-        ...toolImages(result?.content ?? e.content, file),
+        ...(tool.cleared !== undefined ? { cleared: tool.cleared } : {}),
+        input: toolInputText(tool.input, kind === 'execute'),
+        output: toolOutput(result?.content ?? tool.content, result?.summary),
+        ...toolImages(result?.content ?? tool.content, file),
         ...(matched ? { approval: toToolApproval(matched) } : {}),
       })
     } else if (e.kind === 'question')

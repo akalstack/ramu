@@ -124,6 +124,24 @@ export interface ParkedThread {
   waiting: { kind: 'room'; position?: number } | { kind: 'thread'; taskId: string; title: string }
 }
 
+/** One thread currently holding room on the host (working agent, heavy command, dev server or test device). */
+export interface RoomHolder {
+  taskId: string
+  title: string
+  /** For a heavy command or app launch, the short command line when helpful. */
+  command?: string
+  /** True when the slot is held by a landing/delivery check. */
+  delivery?: boolean
+}
+
+/** What currently holds room on the host, so a waiting thread's card names what it waits on. */
+export interface RoomHolders {
+  agents: RoomHolder[]
+  commands: RoomHolder[]
+  servers?: RoomHolder[]
+  devices?: RoomHolder[]
+}
+
 /**
  * What a thread waits for on its host before it goes on by itself: its turn on the main display or one app, with its
  * place in line (the thread using it is number 1), or room on a host under pressure to start or take its next turn.
@@ -144,6 +162,10 @@ export type ThreadHold =
       why?: 'agents' | 'memory' | 'processor' | 'disk'
       running?: number
       limit?: number
+      /** When this thread started waiting for room, in epoch milliseconds. */
+      since?: number
+      /** What currently holds room on the host, with thread titles, so the UI explains the wait. */
+      holders?: RoomHolders
       /**
        * Its turn goes on, but the host stayed under pressure and suspended this many of its heavy commands; they resume
        * by themselves once the host is calm. Set only then, and never with a place in line.
@@ -161,6 +183,10 @@ export type ThreadHold =
       limit: number
       /** It waits in the line for app and browser launches, which `running` and `limit` then count. */
       app?: boolean
+      /** When the thread's first queued command joined the line, in epoch milliseconds. */
+      since?: number
+      /** What currently holds the command lane or room on the host, with thread titles. */
+      holders?: RoomHolders
     }
 
 /** One heavy command waiting its turn. `toolUseId` is the agent's call that runs it, when the provider names one. */
