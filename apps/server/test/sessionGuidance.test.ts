@@ -91,7 +91,7 @@ it('keeps each always-sent section within its size, so none grows back unnoticed
     expect(size, name).toBeGreaterThan(0)
     expect(size, name).toBeLessThanOrEqual(cap)
   }
-  expect(sessionGuidance(mainThread({})).length).toBeLessThanOrEqual(16_500)
+  expect(sessionGuidance(mainThread({})).length).toBeLessThanOrEqual(16_800)
   expect(threadStartDescription(8).length).toBeLessThanOrEqual(1_450)
 })
 

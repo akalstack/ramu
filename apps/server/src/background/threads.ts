@@ -852,7 +852,7 @@ const thread = z.object({
     .max(8000)
     .optional()
     .describe(
-      'The finish line when the request has one that can be checked, such as "the billing tests pass" or "the fix is deployed to staging": the thread keeps working on its own until it is reached and reports back once. Leave it out for a question, a review or a one-step change. A part takes one too, shown on its row of the card.',
+      'Only when the person asked for a goal, or the work has many parts or will clearly take several turns (three or more separate changes, a migration, finding and fixing whatever is broken): the finish line that can be checked, such as "the billing tests pass" or "the fix is deployed to staging". The thread then keeps working on its own until it is reached and reports back once. Leave it out for a question, a review, a small fix or a one-step change, which a thread finishes in one turn without it. A part takes one too, shown on its row of the card.',
     ),
   after: z
     .string()
