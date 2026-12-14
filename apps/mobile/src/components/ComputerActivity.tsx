@@ -427,7 +427,7 @@ function ComputerViewer({
         const { human, surface, area, view, send } = latest.current
         if (!human && current.mode === 'pending') return latest.current.showBlocked()
         if (!human || !surface || current.mode === 'pinch' || current.mode === 'pan') return
-        const rect = screenRect(area, surface, view.zoom, view.pan)
+        const rect = screenRect(area, surface, view.zoom, clampPan(area, surface, view.zoom, view.pan))
         const from = screenPoint(current.start, rect, surface)
         if (!from) return
         if (current.mode === 'scroll') return flushScroll(current)
@@ -462,7 +462,7 @@ function ComputerViewer({
   function flushScroll(current: Touch) {
     const { surface, area, view, send } = latest.current
     if (!surface) return
-    const rect = screenRect(area, surface, view.zoom, view.pan)
+    const rect = screenRect(area, surface, view.zoom, clampPan(area, surface, view.zoom, view.pan))
     const at = screenPoint(current.start, rect, surface)
     const scale = surface.width / Math.max(1, rect.width)
     const dx = Math.round(-(current.moved.dx - current.sent.dx) * scale)
@@ -527,7 +527,8 @@ function ComputerViewer({
           },
         ]),
   ]
-  const rect = surface ? screenRect(area, surface, zoom, pan) : null
+  // Clamped as drawn: the viewer shrinking under a zoomed screen, as the keyboard rises, would leave it off to a side.
+  const rect = surface ? screenRect(area, surface, zoom, clampPan(area, surface, zoom, pan)) : null
   const allowed = store.mayUse(chat.computerId, 'computer')
   const toggle = controlToggle({ viewOnly, allowed, free, inControl, asked })
   const failureText = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason))

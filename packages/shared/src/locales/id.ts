@@ -9268,6 +9268,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'You handed this test device back. Take over to use it yourself.':
     'Kamu sudah menyerahkan kembali perangkat uji ini. Ambil alih untuk memakainya sendiri.',
   'Handed back. Take over to use it again.': 'Sudah diserahkan kembali. Ambil alih untuk memakainya lagi.',
+  'Pinch to zoom': 'Cubit untuk memperbesar',
+  'Tap to click, hold to right-click, drag to scroll, pinch to zoom':
+    'Ketuk untuk klik, tahan untuk klik kanan, geser untuk menggulir, cubit untuk memperbesar',
   Billed: 'Ditagih',
   'Billed to API keys': 'Ditagih ke kunci API',
   'By model': 'Per model',

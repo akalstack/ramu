@@ -31,6 +31,8 @@ There is no switch to let agents use the browser: the thread's access mode decid
 
 On the phone, the Browser pill opens a full-screen viewer. **Open on this phone** loads the page in a private browser on the phone. A dev server listening only on the host's `localhost` works too: the host opens a port for that phone alone and closes it when you leave the page or after 30 minutes ([Security](../security-model.md#remote-access)).
 
+In the viewer, pinch to zoom the page, up to five times; this needs no control and sends nothing to the website. While zoomed, drag to move around (at the picture's edge the drag scrolls the page), tap to click where you see it, and use **Fit screen** to see the whole page again. Tapping a text field on a small desktop-width page zooms in on it and keeps it above the keyboard.
+
 ## Computer use
 
 There is no switch to let agents use the computer: the thread's access mode decides. In Full access the agent opens the main display or an app at once; other modes, and helper threads, ask with an approval card first. Paired devices need the host's **Computer use** permission to watch or control it (**Settings → Hosts and phones**).

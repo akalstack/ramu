@@ -22,7 +22,7 @@ function harness(tab) {
   let cursor = 0
   let effects = []
   const calls = []
-  const state = { tab: { id: 'tab', url: 'https://a.test/', paused: false, inputReady: true, ...tab } }
+  const state = { inputs: [], tab: { id: 'tab', url: 'https://a.test/', paused: false, inputReady: true, ...tab } }
   let responder
   let timers = []
   const store = {
@@ -36,13 +36,17 @@ function harness(tab) {
     invoke: async (_host, method, ...args) => {
       calls.push(method)
       if (method === 'hostBrowser.list') return [{ ...state.tab }]
-      if (method === 'hostBrowser.input') state.input = args[3]
+      if (method === 'hostBrowser.input') state.inputs.push((state.input = args[3]))
       if (method === 'hostBrowser.take')
         state.tab = { ...state.tab, controller: 'human', controlledHere: true, free: false, generation: 9 }
       if (method === 'hostBrowser.release')
         state.tab = { ...state.tab, controller: 'none', controlledHere: false, free: true, generation: 10 }
       return method === 'hostBrowser.take' || method === 'hostBrowser.release' ? { ...state.tab } : null
     },
+  }
+  const at = (...fingers) => {
+    const touches = fingers.map(([x, y]) => ({ pageX: x, pageY: y + 80, locationX: x, locationY: y }))
+    return { nativeEvent: { ...touches[0], touches } }
   }
   const same = (a, b) => a?.length === b?.length && a?.every((value, index) => Object.is(value, b[index]))
   const slot = (make) => (slots[cursor++] ??= make())
@@ -141,16 +145,37 @@ function harness(tab) {
     draw,
     count: (method) => calls.filter((entry) => entry === method).length,
     says: (text) => nodes(tree).some((node) => node.children?.includes(text)),
+    button: (label) => nodes(tree).find((node) => node.props.label === label),
     control: () => nodes(tree).find((node) => ['Take over', 'Let the agent continue'].includes(node.props.label)),
-    /** A short touch in the middle of the page picture. */
-    tapPage: async () => {
-      const event = { nativeEvent: { locationX: 100, locationY: 100 } }
-      const gesture = { dx: 0, dy: 0 }
+    /** A short touch on the page area. */
+    tapPage: async (x = 100, y = 100) => {
+      const event = at([x, y])
+      const gesture = { dx: 0, dy: 0, numberActiveTouches: 1 }
       if (!responder.onStartShouldSetPanResponder(event, gesture)) return
       responder.onPanResponderGrant(event, gesture)
       responder.onPanResponderRelease(event, gesture)
       await settle()
     },
+    /** One finger moved across the page area. */
+    dragPage: async (from, dx, dy) => {
+      const gesture = { dx: 0, dy: 0, numberActiveTouches: 1 }
+      responder.onPanResponderGrant(at(from), gesture)
+      const moved = { dx, dy, numberActiveTouches: 1 }
+      responder.onPanResponderMove(at([from[0] + dx, from[1] + dy]), moved)
+      responder.onPanResponderRelease(at([from[0] + dx, from[1] + dy]), moved)
+      await settle()
+    },
+    /** Two fingers spread around the middle of the page area. */
+    pinchPage: async (spread) => {
+      const fingers = (half) => at([200 - half, 150], [200 + half, 150])
+      const gesture = { dx: 20, dy: 0, numberActiveTouches: 2 }
+      responder.onPanResponderGrant(at([150, 150]), { dx: 0, dy: 0, numberActiveTouches: 1 })
+      responder.onPanResponderMove(fingers(50), gesture)
+      responder.onPanResponderMove(fingers(50 * spread), gesture)
+      responder.onPanResponderRelease(fingers(50 * spread), gesture)
+      await settle()
+    },
+    mounted: (type) => nodes(tree).some((node) => node.type === type),
     layoutPage: () => {
       for (const node of nodes(tree)) node.props.onLayout?.({ nativeEvent: { layout: { width: 400, height: 300 } } })
     },
@@ -192,4 +217,57 @@ test('a tap on a page the person handed back says why and takes nothing', async 
   assert.equal(viewer.state.input, undefined)
   assert.equal(viewer.count('hostBrowser.take'), 0)
   assert.ok(viewer.says('You handed this page back. Take over to use it yourself.'))
+})
+
+const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 0.005, `${actual} is not ${expected}`)
+
+async function shown(tab) {
+  const viewer = harness(tab)
+  await viewer.draw()
+  viewer.layoutPage()
+  await viewer.draw()
+  return viewer
+}
+
+test('two fingers zoom the picture without control and send the website nothing', async () => {
+  const viewer = await shown({ controller: 'agent', generation: 1 })
+  await viewer.pinchPage(2)
+  await viewer.draw()
+  assert.deepEqual(viewer.state.inputs, [])
+  assert.equal(viewer.count('hostBrowser.take'), 0)
+  assert.ok(viewer.mounted('ControlPill'))
+  assert.ok(viewer.button('Fit screen'))
+})
+
+test('a tap on a zoomed page lands on the point under the finger, and Fit screen undoes the zoom', async () => {
+  const viewer = await shown({ controller: 'human', controlledHere: true, generation: 1 })
+  await viewer.pinchPage(2)
+  await viewer.draw()
+  await viewer.tapPage(100, 100)
+  // Twice the size around the middle: the page starts 200 left of and 150 above the area.
+  close(viewer.state.input.x, 300 / 800)
+  close(viewer.state.input.y, 250 / 600)
+  viewer.button('Fit screen').props.onPress()
+  await viewer.draw()
+  await viewer.tapPage(100, 100)
+  close(viewer.state.input.x, 0.25)
+  close(viewer.state.input.y, 1 / 3)
+})
+
+test('one finger moves a zoomed page first and scrolls the website with what is left', async () => {
+  const viewer = await shown({ controller: 'human', controlledHere: true, generation: 1 })
+  await viewer.pinchPage(2)
+  await viewer.draw()
+  await viewer.dragPage([100, 100], 120, 0)
+  assert.deepEqual(viewer.state.inputs, [])
+  await viewer.draw()
+  // 80 points of picture remain to the left edge; the other 40 scroll the page, in its own pixels.
+  await viewer.dragPage([100, 100], 120, 0)
+  assert.equal(viewer.state.input.kind, 'scroll')
+  assert.equal(viewer.state.input.x, -20)
+})
+
+test('the keyboard can rise on the first tap of a free page', async () => {
+  const viewer = await shown({ controller: 'none', free: true, generation: 1 })
+  assert.ok(viewer.mounted('RemoteKeyboard'))
 })
