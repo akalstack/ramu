@@ -306,11 +306,62 @@ export const assumesStandardSeat = (provider: AgentProvider, plan: string | null
   ((provider === 'claude-code' && planKey(plan) === 'team') ||
     (provider === 'codex' && ['team', 'business'].includes(planKey(plan))))
 
+/** One provider's share of a single day's cost and turns. */
+export interface ProviderDayCost {
+  provider: AgentProvider
+  /** What API keys (or billed routes) were billed for this provider on this day. */
+  billedUsd: number
+  /** Plan work at API prices for this provider on this day (excluding billed rows, matching CostDay.estimatedUsd). */
+  estimatedUsd: number
+  /** Total plotted amount for this provider on this day (`billedUsd + estimatedUsd`). */
+  totalUsd: number
+  turns: number
+}
+
 export interface CostDay {
   day: string
   billedUsd: number
   estimatedUsd: number
   turns: number
+  /** Each provider active on this day, ordered consistently with `CostSummary.providers` (largest period share first). */
+  providers: ProviderDayCost[]
+}
+
+/** One provider's share across the filtered period, matching what the daily chart plots. */
+export interface ProviderCost {
+  provider: AgentProvider
+  billedUsd: number
+  /** Plan work at API prices (excluding billed rows, matching CostDay.estimatedUsd). */
+  estimatedUsd: number
+  /** Total plotted across the period (`billedUsd + estimatedUsd`). */
+  totalUsd: number
+  turns: number
+  tokens: number
+}
+
+/** Distinct chart colors per provider for dark and light surfaces, keeping status amber and error red clear. */
+const PROVIDER_CHART_COLORS: Record<AgentProvider, readonly [dark: string, light: string]> = {
+  'claude-code': ['#d97757', '#c8613f'],
+  codex: ['#3eb88a', '#1f8a63'],
+  opencode: ['#a48bff', '#7358db'],
+  cursor: ['#9a9aa6', '#6e6e7a'],
+  antigravity: ['#5b9bff', '#2b6fe0'],
+}
+const PROVIDER_ORDER = Object.keys(PROVIDER_CHART_COLORS) as AgentProvider[]
+
+/** Chart color for a provider on dark or light surfaces, with a neutral fallback for unfamiliar providers. */
+export function providerChartColor(provider: AgentProvider, dark: boolean): string {
+  const pair = PROVIDER_CHART_COLORS[provider]
+  return pair ? pair[dark ? 0 : 1] : dark ? '#8a8a96' : '#666670'
+}
+
+/** The latest day with any activity, falling back to the last day in the range so the readout starts with real data. */
+export function defaultSelectedDay(days: readonly CostDay[]): number {
+  for (let index = days.length - 1; index >= 0; index--) {
+    const day = days[index]!
+    if (day.turns > 0 || day.billedUsd + day.estimatedUsd > 0) return index
+  }
+  return Math.max(0, days.length - 1)
 }
 
 export interface PlanValue {
@@ -363,6 +414,8 @@ export interface WorkCost {
 
 export interface CostSummary {
   days: CostDay[]
+  /** Each provider active in the filtered period, largest total first. */
+  providers: ProviderCost[]
   /** All work at API prices. */
   estimatedUsd: number
   /** What API keys were billed. */
@@ -433,9 +486,11 @@ export function costSummary(reports: readonly CostReport[]): CostSummary {
   const days = new Map<string, CostDay>(
     (first ? dayList(first.since, first.days) : []).map((day) => [
       day,
-      { day, billedUsd: 0, estimatedUsd: 0, turns: 0 },
+      { day, billedUsd: 0, estimatedUsd: 0, turns: 0, providers: [] },
     ]),
   )
+  const dayProviders = new Map<string, Map<AgentProvider, ProviderDayCost>>()
+  const providers = new Map<AgentProvider, ProviderCost>()
   const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, unsplit: 0 }
   const models = new Map<string, ModelCost>()
   const loginValue = new Map<string, { provider: AgentProvider; accountId: string; usd: number }>()
@@ -470,12 +525,45 @@ export function costSummary(reports: readonly CostReport[]): CostSummary {
       const accountId = accountOf(row.provider, row.accountId)
       const billed = row.billed ? (row.reportedUsd ?? row.estimatedUsd ?? 0) : 0
       const estimate = row.estimatedUsd ?? 0
-      const day = days.get(row.day) ?? { day: row.day, billedUsd: 0, estimatedUsd: 0, turns: 0 }
+      const planEstimate = row.billed ? 0 : estimate
+      const plotted = billed + planEstimate
+      const day = days.get(row.day) ?? { day: row.day, billedUsd: 0, estimatedUsd: 0, turns: 0, providers: [] }
       day.billedUsd += billed
       // Billed work is shown as billed; only plan work is the lighter estimate above it.
-      if (!row.billed) day.estimatedUsd += estimate
+      day.estimatedUsd += planEstimate
       day.turns += row.turns
       days.set(row.day, day)
+      let byProvider = dayProviders.get(row.day)
+      if (!byProvider) {
+        byProvider = new Map()
+        dayProviders.set(row.day, byProvider)
+      }
+      const providerDay = byProvider.get(row.provider) ?? {
+        provider: row.provider,
+        billedUsd: 0,
+        estimatedUsd: 0,
+        totalUsd: 0,
+        turns: 0,
+      }
+      providerDay.billedUsd += billed
+      providerDay.estimatedUsd += planEstimate
+      providerDay.totalUsd += plotted
+      providerDay.turns += row.turns
+      byProvider.set(row.provider, providerDay)
+      const providerTotal = providers.get(row.provider) ?? {
+        provider: row.provider,
+        billedUsd: 0,
+        estimatedUsd: 0,
+        totalUsd: 0,
+        turns: 0,
+        tokens: 0,
+      }
+      providerTotal.billedUsd += billed
+      providerTotal.estimatedUsd += planEstimate
+      providerTotal.totalUsd += plotted
+      providerTotal.turns += row.turns
+      providerTotal.tokens += row.input + row.output
+      providers.set(row.provider, providerTotal)
       estimatedUsd += estimate
       billedUsd += billed
       turns += row.turns
@@ -566,9 +654,32 @@ export function costSummary(reports: readonly CostReport[]): CostSummary {
   }
   plans.sort((a, b) => b.valueUsd - a.valueUsd)
   unpricedPlans.sort((a, b) => b.valueUsd - a.valueUsd)
+  const providerOrder = (provider: AgentProvider) => {
+    const index = PROVIDER_ORDER.indexOf(provider)
+    return index === -1 ? PROVIDER_ORDER.length : index
+  }
+  const sortedProviders = [...providers.values()]
+    .filter((entry) => entry.totalUsd > 0 || entry.turns > 0)
+    .sort(
+      (a, b) => b.totalUsd - a.totalUsd || b.turns - a.turns || providerOrder(a.provider) - providerOrder(b.provider),
+    )
+  const providerRank = new Map(sortedProviders.map((entry, index) => [entry.provider, index]))
+  const sortedDays = [...days.values()]
+    .sort((a, b) => a.day.localeCompare(b.day))
+    .map((day) => ({
+      ...day,
+      providers: [...(dayProviders.get(day.day)?.values() ?? [])]
+        .filter((entry) => entry.totalUsd > 0 || entry.turns > 0)
+        .sort(
+          (a, b) =>
+            (providerRank.get(a.provider) ?? sortedProviders.length) -
+            (providerRank.get(b.provider) ?? sortedProviders.length),
+        ),
+    }))
   const plansUsd = plans.reduce((sum, plan) => sum + plan.planUsd, 0)
   return {
-    days: [...days.values()].sort((a, b) => a.day.localeCompare(b.day)),
+    days: sortedDays,
+    providers: sortedProviders,
     estimatedUsd,
     billedUsd,
     plansUsd,

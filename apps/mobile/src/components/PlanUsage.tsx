@@ -23,7 +23,7 @@ import { AccountNamesToggle } from './AccountNamesToggle'
 import { useSay } from '../i18n'
 import { providerNames } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
-import { Card, Chip, Divider, MarkedBar, Pill, SectionLabel, Sheet, T } from './ui'
+import { Card, Chip, MarkedBar, Pill, SectionLabel, Sheet, T } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 
 /** One limit window inside a login's card, which names the plan and how fresh its readings are once for all of them. */
@@ -331,8 +331,8 @@ export function PlanLimits({
             >
               {providerNames[section.provider]}
             </SectionLabel>
-            <Card style={{ marginHorizontal: space.l }}>
-              {section.rows.map((row, index) => {
+            <View style={{ gap: space.s }}>
+              {section.rows.map((row) => {
                 const source = row.namedBy.hostId
                 const login = logins[source]?.[row.provider]?.[row.namedBy.accountId]
                 // A host with a single login of the provider names it by the provider alone, as everywhere else.
@@ -345,20 +345,20 @@ export function PlanLimits({
                     config(source),
                   ) ?? providerNames[row.provider]
                 return (
-                  <View
+                  <Card
                     key={`${row.email ?? ''}:${row.places.map((place) => `${place.hostId}/${place.accountId}`).join(',')}`}
+                    style={{ marginHorizontal: space.l }}
                   >
-                    {index ? <Divider /> : null}
                     <LoginCard
                       row={row}
                       title={title}
                       multiHost={multiHost}
                       offline={row.where.every((place) => !store.isOnline(place.hostId))}
                     />
-                  </View>
+                  </Card>
                 )
               })}
-            </Card>
+            </View>
           </View>
         ))
       ) : firstRead ? (

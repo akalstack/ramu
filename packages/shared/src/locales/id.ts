@@ -9438,6 +9438,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Turns saved before Ramu recorded cache reads apart count all their input in one figure, valued at the cost the provider reported.':
     'Giliran yang tersimpan sebelum Ramu mencatat baca cache secara terpisah menghitung seluruh inputnya dalam satu angka, dinilai dengan biaya yang dilaporkan penyedia.',
   'Daily cost': 'Biaya harian',
+  'Daily cost breakdown': 'Rincian biaya harian',
+  'By provider': 'Per penyedia',
+  'Billed & estimated': 'Ditagih & perkiraan',
+  'No activity': 'Tidak ada aktivitas',
   Estimated: 'Perkiraan',
   'Estimated from tokens': 'Diperkirakan dari token',
   'Estimates use each model’s public API prices for input, output and cache, read once a day.':

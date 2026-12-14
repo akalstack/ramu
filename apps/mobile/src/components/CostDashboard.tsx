@@ -1,6 +1,6 @@
 import { ListSkeleton } from './Skeleton'
 import { useEffect, useMemo, useState } from 'react'
-import { View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import type { AgentProvider } from '@ramu/shared/types'
 import { planName, providerName, unnamedLogin } from '@ramu/shared/providers/providers'
 import {
@@ -9,9 +9,11 @@ import {
   costAccounts,
   costSummary,
   dayRange,
+  defaultSelectedDay,
   filterCostReports,
   modelTitle,
   OWN_WORK_LABELS,
+  providerChartColor,
   type CostFilter,
   type CostReport,
   type CostSummary,
@@ -25,7 +27,7 @@ import { useCurrency } from '../runtime/useCurrency'
 import { useSay } from '../i18n'
 import { font, space, useTheme } from '../theme'
 import { ProviderIcon } from './Logos'
-import { Card, Divider, MarkedBar, Row, SectionLabel, Segmented, Sheet, T, iconRowDivider } from './ui'
+import { Card, MarkedBar, Row, SectionLabel, Segmented, Sheet, T } from './ui'
 import { RowLabel } from './SettingRows'
 import { Hint } from './SettingRows'
 
@@ -164,14 +166,13 @@ export function CostDashboard() {
         </View>
       </View>
       {accounts.length > 1 || hostChoices.length > 1 ? (
-        <Card style={{ marginHorizontal: space.l, marginTop: space.m }}>
+        <Card style={{ marginHorizontal: space.l, marginTop: space.m, paddingVertical: space.xs }}>
           {accounts.length > 1 ? (
             <Row onPress={() => setChoosing('account')}>
               <RowLabel title={say('Account')} help={filterLabel} />
               <ChevronRight size={16} color={c.text2} />
             </Row>
           ) : null}
-          {accounts.length > 1 && hostChoices.length > 1 ? <Divider inset={space.m} /> : null}
           {hostChoices.length > 1 ? (
             <Row onPress={() => setChoosing('host')}>
               <RowLabel
@@ -260,80 +261,71 @@ export function CostDashboard() {
         <>
           <Headline summary={summary} money={money} local={currency.local} />
           <SectionLabel>{say('Daily cost')}</SectionLabel>
-          <Card style={{ marginHorizontal: space.l, padding: space.m, gap: space.s }}>
-            <Days summary={summary} />
-            <View style={{ flexDirection: 'row', gap: space.m }}>
-              <Legend color={c.text} label={say('Billed')} />
-              <Legend color={c.accent} label={say('Estimated')} />
-            </View>
-          </Card>
+          <DailyCostCard summary={summary} locale={locale} money={money} local={currency.local} />
           {summary.plans.length || summary.unpricedPlans.length ? (
             <>
               <SectionLabel>{say('Plans')}</SectionLabel>
-              <Card style={{ marginHorizontal: space.l }}>
-                {summary.plans.map((plan, index) => {
+              <Card style={{ marginHorizontal: space.l, padding: space.m, gap: space.l }}>
+                {summary.plans.map((plan) => {
                   const paid = plan.savedUsd >= 0
                   const end = Math.max(plan.valueUsd, plan.planUsd)
                   return (
-                    <View key={`${plan.provider}:${plan.accountId}`}>
-                      {index ? <Divider inset={space.m} /> : null}
-                      <View style={{ padding: space.m, gap: space.s }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-                          <ProviderIcon provider={plan.provider} size={16} />
-                          <View style={{ flex: 1 }}>
-                            <T
-                              size={font.cardTitle}
-                              weight="500"
-                            >{`${providerName(plan.provider)} ${planName(plan.plan)}`}</T>
-                            <T size={font.caption} tone="text2" numberOfLines={2}>
-                              {[
-                                namedPlan(plan),
-                                dayRange(plan.from, plan.to, locale),
-                                say('{0} at API prices', {
-                                  0: [money(plan.valueUsd), currency.local(plan.valueUsd)].filter(Boolean).join(' · '),
-                                }),
-                                say('{0}/mo', { 0: money(plan.monthlyUsd) }),
-                                assumesStandardSeat(plan.provider, plan.plan) ? say('Standard seat assumed') : null,
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </T>
-                          </View>
-                          <T weight="600" style={{ color: paid ? c.ok : c.need }}>
-                            {`${(plan.planUsd > 0 ? plan.valueUsd / plan.planUsd : 0).toFixed(1)}×`}
+                    <View key={`${plan.provider}:${plan.accountId}`} style={{ gap: space.s }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+                        <ProviderIcon provider={plan.provider} size={16} />
+                        <View style={{ flex: 1 }}>
+                          <T
+                            size={font.cardTitle}
+                            weight="500"
+                          >{`${providerName(plan.provider)} ${planName(plan.plan)}`}</T>
+                          <T size={font.caption} tone="text2" numberOfLines={2}>
+                            {[
+                              namedPlan(plan),
+                              dayRange(plan.from, plan.to, locale),
+                              say('{0} at API prices', {
+                                0: [money(plan.valueUsd), currency.local(plan.valueUsd)].filter(Boolean).join(' · '),
+                              }),
+                              say('{0}/mo', { 0: money(plan.monthlyUsd) }),
+                              assumesStandardSeat(plan.provider, plan.plan) ? say('Standard seat assumed') : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
                           </T>
                         </View>
-                        <MarkedBar
-                          value={end > 0 ? (plan.valueUsd / end) * 100 : 0}
-                          mark={end > 0 ? (plan.planUsd / end) * 100 : 0}
-                          color={paid ? c.ok : c.need}
-                        />
-                        <T size={font.caption} style={{ color: paid ? c.ok : c.need }}>
-                          {paid
-                            ? say('Saved {0}', { 0: money(plan.savedUsd) })
-                            : say('{0} short of paying for itself', { 0: money(-plan.savedUsd) })}
+                        <T weight="600" style={{ color: paid ? c.ok : c.need }}>
+                          {`${(plan.planUsd > 0 ? plan.valueUsd / plan.planUsd : 0).toFixed(1)}×`}
                         </T>
                       </View>
+                      <MarkedBar
+                        value={end > 0 ? (plan.valueUsd / end) * 100 : 0}
+                        mark={end > 0 ? (plan.planUsd / end) * 100 : 0}
+                        color={paid ? c.ok : c.need}
+                      />
+                      <T size={font.caption} style={{ color: paid ? c.ok : c.need }}>
+                        {paid
+                          ? say('Saved {0}', { 0: money(plan.savedUsd) })
+                          : say('{0} short of paying for itself', { 0: money(-plan.savedUsd) })}
+                      </T>
                     </View>
                   )
                 })}
                 {/* In the value at API prices but in no saving, since the plan's price is not known. */}
-                {summary.unpricedPlans.map((plan, index) => (
-                  <View key={`${plan.provider}:${plan.accountId}`}>
-                    {index || summary.plans.length ? <Divider {...iconRowDivider(16, space.m, space.s)} /> : null}
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m }}>
-                      <ProviderIcon provider={plan.provider} size={16} />
-                      <View style={{ flex: 1 }}>
-                        <T
-                          size={font.cardTitle}
-                          weight="500"
-                        >{`${providerName(plan.provider)} ${plan.plan ? planName(plan.plan) : say('Subscription')}`}</T>
-                        <T size={font.caption} tone="text2" numberOfLines={2}>
-                          {[namedPlan(plan), say('No known plan price')].filter(Boolean).join(' · ')}
-                        </T>
-                      </View>
-                      <T style={{ fontVariant: ['tabular-nums'] }}>{money(plan.valueUsd)}</T>
+                {summary.unpricedPlans.map((plan) => (
+                  <View
+                    key={`${plan.provider}:${plan.accountId}`}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}
+                  >
+                    <ProviderIcon provider={plan.provider} size={16} />
+                    <View style={{ flex: 1 }}>
+                      <T
+                        size={font.cardTitle}
+                        weight="500"
+                      >{`${providerName(plan.provider)} ${plan.plan ? planName(plan.plan) : say('Subscription')}`}</T>
+                      <T size={font.caption} tone="text2" numberOfLines={2}>
+                        {[namedPlan(plan), say('No known plan price')].filter(Boolean).join(' · ')}
+                      </T>
                     </View>
+                    <T style={{ fontVariant: ['tabular-nums'] }}>{money(plan.valueUsd)}</T>
                   </View>
                 ))}
               </Card>
@@ -342,28 +334,28 @@ export function CostDashboard() {
           <SectionLabel>{say('Tokens')}</SectionLabel>
           <Tokens summary={summary} compact={compact} />
           <SectionLabel>{say('By model')}</SectionLabel>
-          <Card style={{ marginHorizontal: space.l }}>
-            {summary.models.slice(0, 8).map((entry, index) => (
-              <View key={`${entry.provider}:${entry.model}`}>
-                {index ? <Divider {...iconRowDivider(15, space.m, space.s)} /> : null}
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m }}>
-                  <ProviderIcon provider={entry.provider} size={15} />
-                  <View style={{ flex: 1 }}>
-                    <T numberOfLines={1}>{modelName(entry.provider, entry.model, say)}</T>
+          <Card style={{ marginHorizontal: space.l, padding: space.m, gap: space.m }}>
+            {summary.models.slice(0, 8).map((entry) => (
+              <View
+                key={`${entry.provider}:${entry.model}`}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}
+              >
+                <ProviderIcon provider={entry.provider} size={15} />
+                <View style={{ flex: 1 }}>
+                  <T numberOfLines={1}>{modelName(entry.provider, entry.model, say)}</T>
+                  <T size={font.caption} tone="text2">
+                    {say('{0} turns · {1} tokens', { 0: entry.turns, 1: compact(entry.tokens) })}
+                  </T>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <T style={{ fontVariant: ['tabular-nums'] }}>
+                    {entry.unpriced === entry.turns ? '—' : money(entry.estimatedUsd)}
+                  </T>
+                  {entry.billedUsd > 0 ? (
                     <T size={font.caption} tone="text2">
-                      {say('{0} turns · {1} tokens', { 0: entry.turns, 1: compact(entry.tokens) })}
+                      {say('{0} billed', { 0: money(entry.billedUsd) })}
                     </T>
-                  </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <T style={{ fontVariant: ['tabular-nums'] }}>
-                      {entry.unpriced === entry.turns ? '—' : money(entry.estimatedUsd)}
-                    </T>
-                    {entry.billedUsd > 0 ? (
-                      <T size={font.caption} tone="text2">
-                        {say('{0} billed', { 0: money(entry.billedUsd) })}
-                      </T>
-                    ) : null}
-                  </View>
+                  ) : null}
                 </View>
               </View>
             ))}
@@ -371,7 +363,7 @@ export function CostDashboard() {
           {summary.own.turns > 0 ? (
             <>
               <SectionLabel>{say('Agents and Ramu')}</SectionLabel>
-              <Card style={{ marginHorizontal: space.l }}>
+              <Card style={{ marginHorizontal: space.l, padding: space.m, gap: space.m }}>
                 {[
                   { key: 'agents', label: say('Agents'), work: summary.agents, nested: false },
                   { key: 'own', label: say('Ramu’s own work'), work: summary.own, nested: false },
@@ -381,28 +373,25 @@ export function CostDashboard() {
                     work: entry,
                     nested: true,
                   })),
-                ].map((row, index) => (
-                  <View key={row.key}>
-                    {index ? <Divider inset={space.m} /> : null}
-                    <View
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: space.s,
-                        padding: space.m,
-                        paddingLeft: row.nested ? space.m * 2 : space.m,
-                      }}
-                    >
-                      <View style={{ flex: 1 }}>
-                        <T numberOfLines={1} tone={row.nested ? 'text2' : 'text'}>
-                          {row.label}
-                        </T>
-                        <T size={font.caption} tone="text2">
-                          {say('{0} turns · {1} tokens', { 0: row.work.turns, 1: compact(row.work.tokens) })}
-                        </T>
-                      </View>
-                      <T style={{ fontVariant: ['tabular-nums'] }}>{money(row.work.estimatedUsd)}</T>
+                ].map((row) => (
+                  <View
+                    key={row.key}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: space.s,
+                      paddingLeft: row.nested ? space.m : 0,
+                    }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <T numberOfLines={1} tone={row.nested ? 'text2' : 'text'}>
+                        {row.label}
+                      </T>
+                      <T size={font.caption} tone="text2">
+                        {say('{0} turns · {1} tokens', { 0: row.work.turns, 1: compact(row.work.tokens) })}
+                      </T>
                     </View>
+                    <T style={{ fontVariant: ['tabular-nums'] }}>{money(row.work.estimatedUsd)}</T>
                   </View>
                 ))}
               </Card>
@@ -496,58 +485,240 @@ function Headline({
           ) : null}
         </>
       ) : null}
-      <View style={{ marginTop: space.s }}>
+      <Card style={{ marginTop: space.m, padding: space.m, gap: space.s }}>
         {lines.map(([label, value]) => (
           <View
             key={label}
             style={{
               flexDirection: 'row',
               justifyContent: 'space-between',
-              paddingVertical: space.s,
-              borderTopWidth: 1,
-              borderTopColor: c.line,
+              alignItems: 'baseline',
+              gap: space.m,
             }}
           >
-            <T tone="text2">{label}</T>
-            <T style={{ fontVariant: ['tabular-nums'] }}>{[money(value), local(value)].filter(Boolean).join(' · ')}</T>
+            <T size={font.control} tone="text2">
+              {label}
+            </T>
+            <T size={font.control} style={{ fontVariant: ['tabular-nums'] }}>
+              {[money(value), local(value)].filter(Boolean).join(' · ')}
+            </T>
           </View>
         ))}
-      </View>
+      </Card>
     </View>
   )
 }
 
-function Days({ summary }: { summary: CostSummary }) {
-  const { c } = useTheme()
-  // Up to the last 30 days, so each bar stays wide enough to see.
+type DailyChartMode = 'provider' | 'billing'
+
+function DailyCostCard({
+  summary,
+  locale,
+  money,
+  local,
+}: {
+  summary: CostSummary
+  locale: string
+  money: (value: number) => string
+  local: (usd: number) => string | null
+}) {
+  const say = useSay()
+  const { c, scheme } = useTheme()
+  const dark = scheme === 'dark'
+  // Up to the last 30 days, so each bar stays wide enough to tap and read.
   const days = summary.days.slice(-30)
+  const [selectedDay, setSelectedDay] = useState<string | null>(null)
+  const [chartMode, setChartMode] = useState<DailyChartMode>('provider')
+  const hasBilled = summary.billedUsd > 0
+  const mode: DailyChartMode = hasBilled ? chartMode : 'provider'
+  const fallbackIndex = defaultSelectedDay(days)
+  const selectedIndex = selectedDay !== null ? days.findIndex((day) => day.day === selectedDay) : -1
+  const activeIndex = selectedIndex >= 0 ? selectedIndex : fallbackIndex
+  const shown = days[activeIndex]
+  const shownTotal = shown ? shown.estimatedUsd + shown.billedUsd : 0
+  const shownLocal = shown ? local(shownTotal) : null
+  const planEstimatedTotal = summary.days.reduce((sum, day) => sum + day.estimatedUsd, 0)
   const top = Math.max(0.01, ...days.map((day) => day.billedUsd + day.estimatedUsd))
+  const formatDate = (day: string, style: 'short' | 'long') =>
+    new Date(`${day}T12:00:00`).toLocaleDateString(locale, {
+      ...(style === 'long' ? { weekday: 'short' } : {}),
+      month: 'short',
+      day: 'numeric',
+    })
   return (
-    <View
-      style={{
-        height: 110,
-        flexDirection: 'row',
-        alignItems: 'flex-end',
-        gap: 2,
-        borderBottomWidth: 1,
-        borderBottomColor: c.line,
-      }}
-    >
-      {days.map((day) => (
-        <View key={day.day} style={{ flex: 1, justifyContent: 'flex-end', height: '100%' }}>
-          <View
-            style={{
-              height: `${(day.estimatedUsd / top) * 100}%`,
-              backgroundColor: c.accent,
-              opacity: 0.6,
-              borderTopLeftRadius: 2,
-              borderTopRightRadius: 2,
-            }}
-          />
-          <View style={{ height: `${(day.billedUsd / top) * 100}%`, backgroundColor: c.text }} />
+    <Card style={{ marginHorizontal: space.l, padding: space.m, gap: space.m }}>
+      {hasBilled && days.length > 1 ? (
+        <Segmented<DailyChartMode>
+          value={mode}
+          onChange={setChartMode}
+          options={[
+            { key: 'provider', label: say('By provider') },
+            { key: 'billing', label: say('Billed & estimated') },
+          ]}
+        />
+      ) : null}
+      {shown ? (
+        <View style={{ gap: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.s }}>
+            <T size={font.cardTitle} weight="600">
+              {formatDate(shown.day, 'long')}
+            </T>
+            <T size={font.cardTitle} weight="600" style={{ fontVariant: ['tabular-nums'] }}>
+              {[money(shownTotal), shownLocal].filter(Boolean).join(' · ')}
+            </T>
+          </View>
+          <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
+            {shown.turns > 0
+              ? say('{0} estimated, {1} billed, {2} turns', {
+                  0: money(shown.estimatedUsd),
+                  1: money(shown.billedUsd),
+                  2: shown.turns,
+                })
+              : say('No activity')}
+          </T>
+          {shown.providers.length > 0 ? (
+            <View
+              style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space.m, rowGap: space.xs, marginTop: 2 }}
+            >
+              {shown.providers.map((entry) => {
+                const billedTag =
+                  entry.billedUsd > 0
+                    ? entry.estimatedUsd > 0
+                      ? ` (${say('{0} billed', { 0: money(entry.billedUsd) })})`
+                      : ` · ${say('Billed')}`
+                    : ''
+                return (
+                  <View key={entry.provider} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                    <View
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: 2,
+                        backgroundColor: providerChartColor(entry.provider, dark),
+                      }}
+                    />
+                    <T size={font.caption} tone="text2">
+                      {providerName(entry.provider)}
+                    </T>
+                    <T size={font.caption} style={{ fontVariant: ['tabular-nums'] }}>
+                      {money(entry.totalUsd)}
+                    </T>
+                    {billedTag ? (
+                      <T size={font.caption} tone="text2">
+                        {billedTag}
+                      </T>
+                    ) : null}
+                  </View>
+                )
+              })}
+            </View>
+          ) : null}
         </View>
-      ))}
-    </View>
+      ) : null}
+      {days.length > 1 ? (
+        <View style={{ gap: space.xs }}>
+          <View style={{ height: 116, flexDirection: 'row', alignItems: 'flex-end', gap: 2 }}>
+            {days.map((day, index) => {
+              const total = day.billedUsd + day.estimatedUsd
+              const visibleProviders = day.providers.filter((entry) => entry.totalUsd > 0)
+              const isSelected = index === activeIndex
+              const dimmed = selectedIndex >= 0 && !isSelected
+              const providerSummary = visibleProviders
+                .map((entry) => `${providerName(entry.provider)} ${money(entry.totalUsd)}`)
+                .join(', ')
+              return (
+                <Pressable
+                  key={day.day}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    providerSummary
+                      ? `${formatDate(day.day, 'long')}: ${money(total)} (${providerSummary})`
+                      : `${formatDate(day.day, 'long')}: ${money(total)}`
+                  }
+                  accessibilityState={{ selected: isSelected }}
+                  onPress={() => setSelectedDay((current) => (current === day.day ? null : day.day))}
+                  style={{
+                    flex: 1,
+                    height: '100%',
+                    flexDirection: 'column-reverse',
+                    justifyContent: 'flex-start',
+                    opacity: dimmed ? 0.45 : 1,
+                    backgroundColor: isSelected && selectedIndex >= 0 ? c.hover : 'transparent',
+                    borderTopLeftRadius: 3,
+                    borderTopRightRadius: 3,
+                  }}
+                >
+                  {mode === 'provider' ? (
+                    visibleProviders.map((entry, segmentIndex) => (
+                      <View
+                        key={entry.provider}
+                        style={{
+                          height: `${(entry.totalUsd / top) * 100}%`,
+                          minHeight: 2,
+                          backgroundColor: providerChartColor(entry.provider, dark),
+                          ...(segmentIndex === visibleProviders.length - 1
+                            ? { borderTopLeftRadius: 2, borderTopRightRadius: 2 }
+                            : null),
+                        }}
+                      />
+                    ))
+                  ) : (
+                    <>
+                      {day.billedUsd > 0 ? (
+                        <View
+                          style={{
+                            height: `${(day.billedUsd / top) * 100}%`,
+                            minHeight: 2,
+                            backgroundColor: c.text,
+                            ...(day.estimatedUsd <= 0 ? { borderTopLeftRadius: 2, borderTopRightRadius: 2 } : null),
+                          }}
+                        />
+                      ) : null}
+                      {day.estimatedUsd > 0 ? (
+                        <View
+                          style={{
+                            height: `${(day.estimatedUsd / top) * 100}%`,
+                            minHeight: 2,
+                            backgroundColor: c.accent,
+                            opacity: 0.75,
+                            borderTopLeftRadius: 2,
+                            borderTopRightRadius: 2,
+                          }}
+                        />
+                      ) : null}
+                    </>
+                  )}
+                </Pressable>
+              )
+            })}
+          </View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <T size={font.micro} tone="text3">
+              {days[0] ? formatDate(days[0].day, 'short') : ''}
+            </T>
+            <T size={font.micro} tone="text3">
+              {days[days.length - 1] ? formatDate(days[days.length - 1]!.day, 'short') : ''}
+            </T>
+          </View>
+        </View>
+      ) : null}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space.m, rowGap: space.xs }}>
+        {mode === 'provider' ? (
+          summary.providers.map((entry) => (
+            <Legend
+              key={entry.provider}
+              color={providerChartColor(entry.provider, dark)}
+              label={`${providerName(entry.provider)} ${money(entry.totalUsd)}`}
+            />
+          ))
+        ) : (
+          <>
+            <Legend color={c.text} label={`${say('Billed')} ${money(summary.billedUsd)}`} />
+            <Legend color={c.accent} label={`${say('Estimated')} ${money(planEstimatedTotal)}`} />
+          </>
+        )}
+      </View>
+    </Card>
   )
 }
 
