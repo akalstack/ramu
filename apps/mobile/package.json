@@ -21,7 +21,7 @@
     "android": "expo run:android",
     "web": "expo start --web",
     "export:ios": "expo export --platform ios --output-dir dist/ios",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "node ../../packages/shared/scripts/rpcResults.ts && tsc -p tsconfig.json --noEmit",
     "test": "node ../../scripts/node-test.mjs node --test --test-timeout=60000 test/*.test.mjs",
     "gen:assets": "node scripts/gen-assets.mjs",
     "gen:terminal": "node scripts/gen-terminal.mjs",

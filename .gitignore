@@ -4,6 +4,8 @@ dist/
 *.log
 .DS_Store
 *.tsbuildinfo
+# Written by install, typecheck, test and build (packages/shared/scripts/rpcResults.ts)
+packages/shared/src/rpcResults.generated.ts
 output/
 coverage/
 .env

@@ -33,7 +33,7 @@ For desktop-facing changes, run `pnpm build` followed by `pnpm test:desktop-smok
 
 ## Finished work
 
-Commit finished work on your branch. Push or open a pull request only when the person asks or has approved it; CI runs the full suite on `main`. Before handing over, run the quick check (`stack.quickCheck`) and the tests for what you changed, once, after your last edit; do not run `pnpm check` for it. After updating your branch from `main`, rerun only the quick check when the update had no conflicts and the incoming commits touched none of your files. Never resolve a conflict in `packages/shared/src/rpcResults.generated.ts` by hand: run `pnpm --filter @ramu/shared rpc-results`. Locale catalogs merge by union, and the quick check's `scripts/check-keyed.mjs` names any key your branch gives twice.
+Commit finished work on your branch. Push or open a pull request only when the person asks or has approved it; CI runs the full suite on `main`. Before handing over, run the quick check (`pnpm check:quick`) and the tests for what you changed, once, after your last edit; do not run `pnpm check` for it. The quick check covers formatting, lint and unused code as CI does, plus duplicate catalog keys and the changed packages' typechecks; Prettier and ESLint read only the files that differ from `origin/main`. After updating your branch from `main`, rerun only the quick check when the update had no conflicts and the incoming commits touched none of your files; run it after merging branches by hand too. `packages/shared/src/rpcResults.generated.ts` is not committed: typecheck, test and build write it. Locale catalogs merge by union, and the quick check names any key your branch gives twice.
 
 ## Planning docs
 
