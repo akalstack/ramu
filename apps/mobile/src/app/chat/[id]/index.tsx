@@ -2496,6 +2496,7 @@ function ChatView({
                         }
                         onToggleGoal={() => store.toggleGoal(chat.id)}
                         onClearGoal={() => confirmClearGoal(tr, () => store.clearGoal(chat.id))}
+                        isQueuedOnPhone={onPhone}
                         onRemoveQueued={(q) => {
                           if (onPhone(q)) return store.cancelOutbox(q)
                           forgetQueued(queueTray.current, q)

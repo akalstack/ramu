@@ -21,9 +21,9 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import { CircleAlert, CornerDownRight, ListEnd, ListOrdered, Pencil, RotateCcw, Send, Trash2 } from '@/icons'
 import type { QueuedMessage } from '@ramu/shared/types'
-import { queuedText } from '@ramu/shared/chat/queueActions'
+import { oneLine, queuedText } from '@ramu/shared/chat/queueActions'
 import { parseTaskMessage } from '@ramu/shared/chat/agentTasks'
-import { Attachments } from '../../../composer/Attachments'
+import { AttachmentGlimpse } from '../../../composer/Attachments'
 import { useHost } from '../../../workspace/HostProvider'
 import { useHeldOrder } from '../../../lib/heldOrder'
 import { outbox, type OutboxItem } from '../../../composer/outbox'
@@ -122,11 +122,11 @@ function HostQueuedRow({
   const mode = queuedModeLabel(message, busyAgent)
   const locked = configuring || leaving || !!message.sending
   const relay = parseTaskMessage(message.text)
-  const text = relay
+  const full = relay
     ? `To ${relay.name}: ${relay.body}`
     : message.joins
       ? queuedText(message, translate)
-      : visibleText(message.text) || 'Attachments'
+      : visibleText(message.text) || (message.attachments ?? []).map((file) => file.name).join(', ')
   // Two ways not to wait for the turn to end: Steer joins it once the active tools finish; Send now waits for nothing.
   // Where the agent takes input mid-turn it gets the message at once, elsewhere the host stops the turn first.
   const steer = () => onSend(message.id, false)
@@ -168,14 +168,14 @@ function HostQueuedRow({
         />
       )}
       <ListEnd size={15} className="queued-icon flex-none text-muted-foreground" aria-hidden="true" />
-      <span className="queued-text" title={text}>
+      <span className="queued-text" title={full}>
         {editing ? <span className="text-primary">{translate('Open in the message box')} · </span> : null}
-        {text}
-        {message.attachments?.length ? <Attachments files={message.attachments} size="small" /> : null}
+        {oneLine(full)}
       </span>
-      {/* Together, so a narrow tray moves them under the message as one group. */}
+      {message.attachments?.length ? <AttachmentGlimpse files={message.attachments} /> : null}
       <div className="ml-auto flex flex-none items-center gap-1">
-        <span className="queued-mode" title={mode.tip}>
+        {/* A narrow tray drops the usual state and the button words before it cuts the message to nothing. */}
+        <span className="queued-mode @max-[36rem]:hidden" title={mode.tip}>
           {mode.label}
         </span>
         {busyAgent && (
@@ -188,7 +188,7 @@ function HostQueuedRow({
               onClick={steer}
             >
               <CornerDownRight size={14} />
-              {translate('Steer')}
+              <span className="@max-[28rem]:sr-only">{translate('Steer')}</span>
             </Button>
           </div>
         )}
@@ -201,7 +201,7 @@ function HostQueuedRow({
             onClick={sendNow}
           >
             <Send size={14} />
-            {translate('Send now')}
+            <span className="@max-[28rem]:sr-only">{translate('Send now')}</span>
           </Button>
         </div>
         <QueuedRowActions
@@ -236,7 +236,7 @@ function OutboxRow({
   onEdit: () => void
 }) {
   const host = useHost().id
-  const text = visibleText(item.text) || translate('Attachments')
+  const full = visibleText(item.text) || item.attachments.map((file) => file.name).join(', ')
   const sending = item.state === 'sending',
     failed = item.state === 'failed'
   const status = sending
@@ -253,12 +253,12 @@ function OutboxRow({
       ) : (
         <ListEnd size={15} className="queued-icon flex-none text-muted-foreground" aria-hidden="true" />
       )}
-      <span className="queued-text" title={`${text}\n\n${status}`}>
+      <span className="queued-text" title={`${full}\n\n${status}`}>
         {editing ? <span className="text-primary">{translate('Open in the message box')} · </span> : null}
-        {text}
-        {item.attachments.length ? <Attachments files={item.attachments} size="small" /> : null}
+        {oneLine(full)}
         {!sending && <span className="sr-only">{status}</span>}
       </span>
+      {item.attachments.length ? <AttachmentGlimpse files={item.attachments} /> : null}
       {sending && <span className="queued-mode">{status}</span>}
       {failed && (
         <div className="inline-flex flex-none" title={hostOffline ? status : translate('Retry')}>
@@ -383,7 +383,7 @@ export function QueuedMessages({
         )
       }
     >
-      <div className="message-queue-list">
+      <div className="message-queue-list @container">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={reorder}>
           <SortableContext items={ids} strategy={verticalListSortingStrategy}>
             {queued.map((message) => (

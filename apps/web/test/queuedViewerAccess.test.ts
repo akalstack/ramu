@@ -9,7 +9,9 @@ const state = vi.hoisted(() => ({
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'a', invoke: state.invoke }) }))
 vi.mock('../src/composer/outbox', () => ({ outbox: () => ({ remove: vi.fn(), retry: vi.fn() }) }))
-vi.mock('../src/composer/Attachments', () => ({ Attachments: () => null }))
+vi.mock('../src/composer/Attachments', () => ({
+  AttachmentGlimpse: ({ files }: { files: unknown[] }) => createElement('span', null, `+${files.length - 1}`),
+}))
 vi.mock('@dnd-kit/core', () => ({
   DndContext: ({ children, onDragEnd }: { children: ReactNode; onDragEnd: (event: unknown) => void }) => {
     state.reorder = onDragEnd
@@ -56,7 +58,7 @@ const render = (readOnly: boolean, editingId: string | null = null) =>
     }),
   )
 // Named by its own words rather than a label.
-const sendNowButtons = /<button[^>]*>(?:(?!<\/button>).)*Send now<\/button>/g
+const sendNowButtons = /<button[^>]*>(?:(?!<\/button>).)*Send now<\/span><\/button>/g
 beforeEach(() => {
   state.invoke.mockClear()
 })
@@ -121,10 +123,48 @@ it('keeps a queued message in the stack, and a leaving row out of reordering', (
     }),
   )
   expect(html).toContain('Then run tests')
-  expect(html).toMatch(/class="queued-mode"[^>]*>Send when done</)
+  expect(html).toMatch(/class="queued-mode[^"]*"[^>]*>Send when done</)
   // Both ways not to wait are named, and each says what it does.
-  expect(html).toMatch(/title="Send after active tools finish"><button[^>]*>.*?Steer<\/button>/)
-  expect(html).toMatch(/title="Send it now, without waiting for the running tool"><button[^>]*>.*?Send now<\/button>/)
+  expect(html).toMatch(/title="Send after active tools finish"><button[^>]*>.*?Steer<\/span><\/button>/)
+  expect(html).toMatch(
+    /title="Send it now, without waiting for the running tool"><button[^>]*>.*?Send now<\/span><\/button>/,
+  )
   state.reorder({ active: { id: 'b' }, over: { id: 'c' } })
   expect(state.invoke).not.toHaveBeenCalled()
+})
+
+it('draws a waiting message on one line, with one file glimpsed and the rest counted', () => {
+  const file = (name: string, mimeType: string) => ({ id: name, name, mimeType, size: 1, path: name })
+  const html = renderToStaticMarkup(
+    createElement(QueuedMessages, {
+      sessionId: 's',
+      queued: [
+        {
+          id: 'a',
+          text: 'First line\n\nsecond   line',
+          mode: 'queue',
+          attachments: [file('notes.txt', 'text/plain'), file('shot.png', 'image/png'), file('log.txt', 'text/plain')],
+        },
+      ],
+      pending: [],
+      onRemoved: () => {},
+      paused: false,
+      hostName: 'Host',
+      hostOffline: false,
+      busyAgent: true,
+      supportsSteering: true,
+      configuring: false,
+      act: async (work) => {
+        await work()
+      },
+      onSend: vi.fn(),
+      onEditPending: vi.fn(),
+      editingId: null,
+      onEdit: vi.fn(),
+    }),
+  )
+  expect(html).toContain('>First line second line</span>')
+  // The whole message stays readable on hover.
+  expect(html).toContain('title="First line\n\nsecond   line"')
+  expect(html).toContain('<span>+2</span>')
 })

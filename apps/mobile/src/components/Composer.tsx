@@ -1,6 +1,8 @@
 import { Spinner } from './Spinner'
+import type { Attachment } from '@ramu/shared/types'
 import { Glass } from './Glass'
-import { queuedText } from '@ramu/shared/chat/queueActions'
+import { glimpsedFile, oneLine, queuedText } from '@ramu/shared/chat/queueActions'
+import { useAttachmentThumbnail } from './useAttachmentThumbnail'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import { choosesSpeed } from '@ramu/shared/providers/routing'
 import { effortName } from '@ramu/shared/providers/providers'
@@ -57,12 +59,10 @@ import {
   Clock,
   CornerDownRight,
   Flag,
-  ListPlus,
   Pause,
   Play,
   Plus,
   Quote,
-  Send,
   ShieldCheck,
   LockOpen,
   Square,
@@ -659,6 +659,8 @@ export function GoalQueueTray({
   onSteer,
   onEdit,
   onMove,
+  onPhone,
+  computerId,
   running,
 }: {
   goal: ChatGoal | null
@@ -676,6 +678,10 @@ export function GoalQueueTray({
   onEdit?: QueuedEdit
   /** Moves a queued message one place earlier or later in the queue. */
   onMove?: (id: string, delta: -1 | 1) => void
+  /** Still waiting on this phone for its computer, which cannot send or steer it yet. */
+  onPhone?: (id: string) => boolean
+  /** Where the queued messages' files are read from. */
+  computerId?: string
   running?: boolean
 }) {
   const say = useSay()
@@ -765,6 +771,20 @@ export function GoalQueueTray({
             : []),
         ].map((action) => (Platform.OS === 'ios' ? action : { ...action, image: undefined }))
         const editing = onEdit?.editingId === q.id
+        // Narrow buttons leave the one line to the message.
+        const compact = { paddingHorizontal: space.xs }
+        const waiting = !!onPhone?.(q.id)
+        const words = oneLine(queuedText(q, say)) || (q.attachments ?? []).map((file) => file.name).join(', ')
+        // Only what differs from a message that simply waits its turn is said on the row.
+        const state = editing
+          ? say('Open in the message box')
+          : q.sending
+            ? say('Sending…')
+            : q.held
+              ? say('Held')
+              : running && q.joins
+                ? say('Goes with the next message')
+                : null
         return (
           <SwipeToRemove
             key={q.id}
@@ -792,72 +812,81 @@ export function GoalQueueTray({
                   <View
                     accessible
                     accessibilityRole="button"
+                    accessibilityLabel={[state, words].filter(Boolean).join(', ')}
                     accessibilityHint={say('Queued message actions')}
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'flex-start',
-                      gap: space.s,
-                      minHeight: 44,
-                      paddingVertical: 6,
-                    }}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 44 }}
                   >
-                    <View style={{ paddingTop: 3 }}>
-                      <ListPlus size={14} color={c.text2} strokeWidth={1.8} />
-                    </View>
-                    {/* Two lines of the message with its state under it, rather than one line squeezed beside the state. */}
-                    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                      <T size={font.control} tone="text2" numberOfLines={2}>
-                        {queuedText(q, say)}
-                      </T>
-                      <T size={font.caption} tone={editing ? 'accent' : 'text2'} numberOfLines={1}>
-                        {editing
-                          ? say('Open in the message box')
-                          : q.sending
-                            ? say('Sending…')
-                            : q.held
-                              ? say('Held')
-                              : running
-                                ? q.joins
-                                  ? say('Goes with the next message')
-                                  : `${say('Send when done')} · ${say('Sends when this turn ends')}`
-                                : t.queued}
-                      </T>
-                    </View>
+                    {waiting ? <Clock size={14} color={c.text2} strokeWidth={1.8} /> : null}
+                    {/* One line each, so a long message or its files never push the others off the screen. */}
+                    <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
+                      {state ? (
+                        <T size={font.control} tone={editing ? 'accent' : 'text2'} weight="600">
+                          {state} ·{' '}
+                        </T>
+                      ) : null}
+                      {words}
+                    </T>
+                    {q.attachments?.length && computerId ? (
+                      <QueuedFiles files={q.attachments} computerId={computerId} />
+                    ) : null}
                   </View>
                 </MenuView>
-                {/* Under the message, with their names: the two differ in whether they wait for the running tools. */}
-                {!editing && !q.held && !q.sending && (steerable || onSendNow) ? (
-                  <View style={{ flexDirection: 'row', gap: space.s, paddingLeft: 14 + space.s, paddingBottom: 4 }}>
-                    {steerable ? (
-                      <Button
-                        kind="secondary"
-                        size="sm"
-                        icon={CornerDownRight}
-                        title={t.steer}
-                        accessibilityHint={say('Send after active tools finish')}
-                        onPress={() => onSteer?.(q.id)}
-                      />
-                    ) : null}
-                    {onSendNow ? (
-                      <Button
-                        kind="secondary"
-                        size="sm"
-                        icon={Send}
-                        title={say('Send now')}
-                        accessibilityHint={
-                          running ? say('Send it now, without waiting for the running tool') : undefined
-                        }
-                        onPress={() => onSendNow(q.id)}
-                      />
-                    ) : null}
-                  </View>
-                ) : null}
               </View>
+              {!editing && !q.held && !q.sending && !waiting ? (
+                <>
+                  {steerable ? (
+                    <Button
+                      kind="ghost"
+                      size="sm"
+                      style={compact}
+                      title={t.steer}
+                      accessibilityHint={say('Send after active tools finish')}
+                      onPress={() => onSteer?.(q.id)}
+                    />
+                  ) : null}
+                  {onSendNow ? (
+                    <Button
+                      kind="ghost"
+                      size="sm"
+                      style={compact}
+                      title={say('Send now')}
+                      accessibilityHint={running ? say('Send it now, without waiting for the running tool') : undefined}
+                      onPress={() => onSendNow(q.id)}
+                    />
+                  ) : null}
+                </>
+              ) : null}
               <IconButton icon={X} label={say('Remove')} size={28} tone="text2" onPress={() => onRemove?.(q.id)} />
             </View>
           </SwipeToRemove>
         )
       })}
+    </View>
+  )
+}
+
+/** A queued message's files on its own line: one small picture or file icon, and how many more. */
+function QueuedFiles({ files, computerId }: { files: Attachment[]; computerId: string }) {
+  const { c } = useTheme()
+  const file = glimpsedFile(files)!
+  const { image, uri } = useAttachmentThumbnail(file, computerId)
+  return (
+    <View
+      accessibilityLabel={files.map((entry) => entry.name).join(', ')}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}
+    >
+      {image && uri ? (
+        <Image source={{ uri }} style={{ width: 20, height: 20, borderRadius: radius.s, backgroundColor: c.fill }} />
+      ) : image ? (
+        <ImageIcon size={14} color={c.text2} />
+      ) : (
+        <FileIcon path={file.name} size={14} />
+      )}
+      {files.length > 1 ? (
+        <T size={font.caption} tone="text2">
+          +{files.length - 1}
+        </T>
+      ) : null}
     </View>
   )
 }
@@ -891,6 +920,7 @@ export function Composer({
   onSteerQueued,
   onEditQueued,
   onMoveQueued,
+  isQueuedOnPhone,
   placeholder,
   autoFocus,
   header,
@@ -951,6 +981,8 @@ export function Composer({
   onSteerQueued?: (id: string) => void
   onEditQueued?: QueuedEdit
   onMoveQueued?: (id: string, delta: -1 | 1) => void
+  /** Whether a queued message is still waiting on this phone. */
+  isQueuedOnPhone?: (id: string) => boolean
   placeholder?: string
   autoFocus?: boolean
   /** Extra controls above the input, e.g. the project and checkout pickers. */
@@ -1668,6 +1700,8 @@ export function Composer({
           onSteer={onSteerQueued}
           onEdit={onEditQueued}
           onMove={onMoveQueued}
+          onPhone={isQueuedOnPhone}
+          computerId={computerId}
           running={running}
         />
       )}
