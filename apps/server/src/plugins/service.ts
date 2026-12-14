@@ -25,6 +25,7 @@ import {
   widensPermissions,
   type IndexEntry,
   type InstalledPlugin,
+  type OfficialSkill,
   type PluginCli,
   type PluginListing,
   type PluginOwner,
@@ -33,6 +34,7 @@ import {
   type PluginTrust,
   type RamuExtension,
 } from '@ramu/shared/plugins'
+import { skillFileText } from '@ramu/shared/skillBundle'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import type { ManagedSkill } from '@ramu/shared/types'
 import type { PluginConnectorDefinition } from '../connectors/service'
@@ -40,7 +42,7 @@ import type { ConnectorDefinition } from '../connectors/definition'
 import { skillMetadata } from '../memory/skillFiles'
 import { git } from '../workspace/git'
 import { PluginIndex, type IndexSnapshot } from './catalog'
-import { contentsPermissions, readPluginFolder, type PluginContents } from './folder'
+import { contentsPermissions, readOfficialSkills, readPluginFolder, skillScripts, type PluginContents } from './folder'
 import { fetchGitSource, signerName, signingKey, verifyCommit } from './source'
 
 export const PLUGINS_STATE = 'plugins:v2'
@@ -79,6 +81,8 @@ interface PluginRecord {
   extension: RamuExtension
   /** Each connector's skills' SKILL.md, by skill name, so its definition is whole without reading the folder. */
   connectorSkills: Record<string, string>
+  /** The files of those that have more than a SKILL.md. */
+  connectorSkillFiles?: ConnectorDefinition['skillFiles']
   parts: { connectors: string[]; skills: string[]; mcp: Record<string, string> }
   update: InstalledPlugin['update']
 }
@@ -99,9 +103,24 @@ interface Staged {
   expires: number
 }
 
+/** Every script the plugin's skills bring, as the review shows them; long ones past the limit are only named. */
+function scriptsOf(contents: PluginContents): PluginReview['scripts'] {
+  let room = 64_000
+  return contents.skills.flatMap((skill) =>
+    skillScripts(skill).map((path) => {
+      const text = skillFileText(skill.files[path]!)
+      const shown = text !== null && text.length <= room ? text : null
+      room -= shown?.length ?? 0
+      return { skill: skill.name, path, text: shown }
+    }),
+  )
+}
+
 export interface PluginHost {
   /** Ramu's plugin folder: installed copies, index clones and staged downloads. */
   dir: string
+  /** Where a vendor's skill repository is cloned from; GitHub when absent. */
+  officialRepoUrl?: (repo: string) => string
   getState<T>(key: string, fallback: T): T
   setState(key: string, value: unknown): void
   connectors: {
@@ -226,6 +245,7 @@ export class PluginService {
               record.connectorSkills[name] ? [[name, record.connectorSkills[name]!]] : [],
             ),
           ),
+          skillFiles: record.connectorSkillFiles,
         } satisfies ConnectorDefinition,
       })),
     )
@@ -370,7 +390,7 @@ export class PluginService {
     if (location.kind === 'index') {
       const folder = this.index.folder
       if (!folder) throw new Error('The plugin index is not read yet. Try again.')
-      const contents = await readPluginFolder(join(folder, location.path))
+      const contents = await this.withOfficialSkills(await readPluginFolder(join(folder, location.path)))
       return {
         entry,
         trust,
@@ -392,7 +412,7 @@ export class PluginService {
     try {
       if (!(await verifyCommit(fetched.dir, fetched.commit, key, this.host.run)))
         throw new Error(`${entry.name}'s commit ${fetched.commit.slice(0, 7)} is not signed by its author's key.`)
-      const contents = await readPluginFolder(fetched.dir)
+      const contents = await this.withOfficialSkills(await readPluginFolder(fetched.dir))
       return {
         entry,
         trust,
@@ -410,6 +430,35 @@ export class PluginService {
       await fetched.cleanup()
       throw error
     }
+  }
+
+  /** Adds the vendor's skills the manifest names, each repository fetched once at its pinned commit. */
+  private async withOfficialSkills(contents: PluginContents): Promise<PluginContents> {
+    const sources = new Map<string, OfficialSkill[]>()
+    for (const skill of contents.extension.officialSkills) {
+      const key = `${skill.repo}@${skill.commit}`
+      sources.set(key, [...(sources.get(key) ?? []), skill])
+    }
+    const skills = [...contents.skills]
+    for (const wanted of sources.values()) {
+      const { repo, commit } = wanted[0]!
+      const url = this.host.officialRepoUrl?.(repo) ?? `https://github.com/${repo}`
+      const fetched = await fetchGitSource(join(this.host.dir, 'staging'), url, commit, this.host.run)
+      try {
+        for (const skill of await readOfficialSkills(
+          fetched.dir,
+          repo,
+          wanted.map((entry) => entry.path),
+        )) {
+          if (skills.some((other) => other.name === skill.name))
+            throw new Error(`Two skills are named ${skill.name}; one of them comes from ${repo}.`)
+          skills.push(skill)
+        }
+      } finally {
+        await fetched.cleanup()
+      }
+    }
+    return { ...contents, skills }
   }
 
   private toReview(staged: Staged): PluginReview {
@@ -443,6 +492,7 @@ export class PluginService {
           : null,
       extraConfirm: needsExtraConfirm(staged.trust) && (!installed || installed.trust !== staged.trust),
       unused: contents.unused,
+      scripts: scriptsOf(contents),
     }
   }
 
@@ -554,6 +604,11 @@ export class PluginService {
       connectorSkills: Object.fromEntries(
         contents.skills.filter((skill) => connectorSkillNames.has(skill.name)).map((s) => [s.name, s.markdown]),
       ),
+      connectorSkillFiles: Object.fromEntries(
+        contents.skills
+          .filter((skill) => connectorSkillNames.has(skill.name) && Object.keys(skill.files).length > 1)
+          .map((s) => [s.name, { files: s.files, executable: s.executable }]),
+      ),
       parts: old?.parts ?? { connectors: [], skills: [], mcp: {} },
       update: null,
     }
@@ -596,8 +651,11 @@ export class PluginService {
     for (const plugin of contents.skills) {
       if (connectorSkills.has(plugin.name)) continue
       const old = previous.get(plugin.name)
-      if (!old && this.host.skills.list().some((entry) => entry.name === plugin.name && entry.projectId === null))
+      if (!old && this.host.skills.list().some((entry) => entry.name === plugin.name && entry.projectId === null)) {
+        // The person already has the vendor's skill, which is the same thing; only the plugin's own must not clash.
+        if (plugin.from) continue
         throw new Error(`A skill named ${plugin.name} already exists. Remove or rename it first.`)
+      }
       const metadata = skillMetadata(plugin.markdown)
       const now = Date.now()
       const skill: ManagedSkill = {
@@ -622,6 +680,7 @@ export class PluginService {
           cliVersion: record.version,
           markdown: plugin.markdown,
           files: plugin.files,
+          executable: plugin.executable,
         },
       }
       this.host.skills.write(skill)
@@ -790,7 +849,7 @@ export class PluginService {
    */
   async dev(folder: string): Promise<InstalledPlugin> {
     if (!existsSync(folder)) throw new Error(`${folder} does not exist on this host.`)
-    const contents = await readPluginFolder(folder)
+    const contents = await this.withOfficialSkills(await readPluginFolder(folder))
     if (contents.problems.length)
       throw new Error(`${contents.manifest.name} has problems: ${contents.problems.slice(0, 5).join(' ')}`)
     const old = this.byName(contents.manifest.name)
@@ -827,7 +886,7 @@ export class PluginService {
     const record = this.records().find((entry) => entry.id === id)
     if (!record || record.source.kind !== 'development') return
     try {
-      const contents = await readPluginFolder(record.folder)
+      const contents = await this.withOfficialSkills(await readPluginFolder(record.folder))
       if (contents.problems.length) return console.error(`${record.name}: ${contents.problems.join(' ')}`)
       await this.write(record, contents, record.folder, 'development', record.source)
     } catch (error) {

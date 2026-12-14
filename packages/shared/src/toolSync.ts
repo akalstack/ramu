@@ -3,6 +3,7 @@
 // clients, local paths and workspace state never travel.
 import { z } from 'zod'
 import { AGENT_PROVIDERS, providerAccountRows, providerEnabled } from './providers/providers'
+import { skillFilesKey, skillFilesSchema } from './skillBundle'
 import type { AgentProvider, AppPreferences } from './types'
 
 export const TOOL_KINDS = ['skill', 'mcp'] as const
@@ -30,6 +31,8 @@ const portableSkill = z.object({
   source: z.string().max(2000).nullable(),
   /** A written skill's instructions; an installed one is fetched from its source again. */
   content: z.string().max(24_000).nullable(),
+  /** A written skill's supporting files, null when it has none; absent from a Ramu that does not send them. */
+  files: skillFilesSchema.nullable().optional(),
   project,
 })
 
@@ -93,7 +96,7 @@ const keepTools = <E extends { tool: z.infer<typeof sentTool> }>(entries: E[]) =
 const skippedTool = z.object({
   kind: z.enum(['plugin', ...TOOL_KINDS]),
   name,
-  reason: z.enum(['folder', 'project']),
+  reason: z.enum(['folder', 'project', 'files']),
 })
 /** A tool that stays on its host, with why, so a review can say so instead of leaving it out silently. */
 export type SkippedTool = Omit<z.infer<typeof skippedTool>, 'kind'> & { kind: ToolKind }
@@ -130,7 +133,14 @@ export type ToolState = 'new' | 'update' | 'same' | 'connect-here'
 /** What a host has, by what it means on any host, to compare a tool from another host with. */
 export interface ToolsHere {
   /** Skills for every project (`projectId` null) and each project's own. */
-  skills: { name: string; source: string | null; content: string; projectId: string | null }[]
+  skills: {
+    name: string
+    source: string | null
+    content: string
+    /** Its supporting files as `skillFilesKey` writes them; absent when it has none. */
+    files?: string
+    projectId: string | null
+  }[]
   /** This host's project on a remote, by `remoteKey`, or null when it has none. */
   projectFor: (remote: string) => string | null
   mcp: { name: string; address: string }[]
@@ -144,7 +154,8 @@ export function toolState(tool: PortableTool, here: ToolsHere): ToolState {
     const installed = here.skills.find((skill) => skill.name === tool.name && skill.projectId === projectId)
     if (!installed) return 'new'
     if (tool.source !== null) return installed.source === tool.source ? 'same' : 'update'
-    return installed.content.trim() === (tool.content ?? '').trim() ? 'same' : 'update'
+    const sameFiles = tool.files === undefined || (installed.files ?? skillFilesKey(null)) === skillFilesKey(tool.files)
+    return sameFiles && installed.content.trim() === (tool.content ?? '').trim() ? 'same' : 'update'
   }
   const address = connectionAddress(tool.transport)
   if (here.mcp.some((server) => server.address === address)) return 'same'

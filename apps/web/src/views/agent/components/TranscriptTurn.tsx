@@ -1,7 +1,7 @@
 import { t as translate, useLanguage, currentLanguage, formatLocale } from '../../../i18n'
 import { type ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
 import { formatChatDate } from '@ramu/shared/chat/chatDates'
-import { elapsedText, turnCall } from '@ramu/shared/chat/agentActivity'
+import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { outcomeHeadline, turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import type { ChatGoal } from '@ramu/shared/types'
 import { GoalDone, GoalNote } from '../../../chat/GoalBar'
@@ -269,21 +269,6 @@ export const TranscriptTurn = memo(function TranscriptTurn({
         renderBlock(item, answers && item === ctx.latestAssistant)
       ),
     )
-  // Every call of the turn, across its parts: active calls name what the turn is doing right now.
-  const calls = turn.items.flatMap((block) =>
-    block.kind === 'tools'
-      ? block.tools.map((tool) => {
-          const result = ctx.results.get(tool.toolUseId)
-          return turnCall(tool, !finished && (!result || result.running === true))
-        })
-      : [],
-  )
-  const lastBlock = turn.items.at(-1)
-  const isThinking =
-    !calls.some((call) => call.running) &&
-    (lastBlock?.kind === 'event' && lastBlock.event.kind === 'thinking'
-      ? true
-      : calls.length === 0 && !turn.items.some((block) => block.kind === 'event' && block.event.kind === 'text'))
   const outcome = turnOutcome({
     resultFailed: turn.ended && !!turn.failed,
     resultInterrupted: turn.ended && !!turn.interrupted,
@@ -320,8 +305,6 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   const workingOpts = {
     goal: ctx.goalActive,
     starting: isLast && !!ctx.starting,
-    thinking: isThinking && !resumed,
-    waitingOn: resumed ? ctx.waitingOn : undefined,
   }
   // What the turn changed is shown once it is done: while the agent is still at work the files keep changing, and the
   // block would sit above work that is still coming.
@@ -353,8 +336,8 @@ export const TranscriptTurn = memo(function TranscriptTurn({
         <TurnRunning
           label={
             ctx.offline
-              ? `${translate('Last known')} · ${workingHeadline(calls, translate, workingOpts)}`
-              : workingHeadline(calls, translate, {
+              ? `${translate('Last known')} · ${workingHeadline(translate, workingOpts)}`
+              : workingHeadline(translate, {
                   ...workingOpts,
                   ...(live !== null ? { elapsed: elapsedText(live) } : {}),
                 })
@@ -399,8 +382,8 @@ export const TranscriptTurn = memo(function TranscriptTurn({
                   : waitingOnPerson
                     ? translate('Waiting for you')
                     : ctx.offline
-                      ? `${translate('Last known')} · ${workingHeadline(calls, translate, workingOpts)}`
-                      : workingHeadline(calls, translate, { ...workingOpts, elapsed })
+                      ? `${translate('Last known')} · ${workingHeadline(translate, workingOpts)}`
+                      : workingHeadline(translate, { ...workingOpts, elapsed })
             : waitingOnPerson && index === parts.length - 1
               ? translate('Waiting for you')
               : partDuration !== undefined

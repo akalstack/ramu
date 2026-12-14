@@ -235,7 +235,6 @@ test('Chats on the phone turns chat in Ramu on or off, and Cleanup holds every l
     cleanup[0].options.map((option) => option.label),
     ['3 days', '7 days', '14 days', '30 days', 'Never'],
   )
-  assert.ok(cleanup.every((row) => !row.advanced))
   // A host from before chats in the app offers no switch, so the page shows none.
   assert.deepEqual(visibleGroups('chat-apps', [setting('autoTitles', true)]), [])
   assert.equal(visibleGroups('chat-apps', [setting('inAppChat', true)])[0].rows.length, 1)

@@ -1,7 +1,6 @@
 import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { useAccountLabel } from './accountNames'
 import { Input } from '@/components/desktop-input'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Button } from '@/components/desktop-button'
 import { Notice } from '@/components/notice'
 import { Switch } from '@/components/ui/switch'
@@ -120,7 +119,6 @@ export function ProviderCard({
   onCheckAgain: () => void
   onUpdateRamu?: () => void
 }) {
-  const [advanced, setAdvanced] = useState(false)
   const loginLabel = useAccountLabel('accounts')
   // Installing a release out less than a day asks once more, on the same button.
   const [confirmNow, setConfirmNow] = useState(false)
@@ -390,10 +388,7 @@ export function ProviderCard({
             onUpdate={onUpdate}
             onUpdateRamu={onUpdateRamu}
             onCheckAgain={onCheckAgain}
-            onChangePath={() => {
-              setAdvanced(true)
-              requestAnimationFrame(() => document.getElementById(`provider-${provider}`)?.focus())
-            }}
+            onChangePath={() => document.getElementById(`provider-${provider}`)?.focus()}
           />
         </SettingsRow>
       )}
@@ -428,52 +423,40 @@ export function ProviderCard({
         </SettingsRow>
       )}
       {enabled && (
-        <Collapsible
-          open={advanced}
-          onOpenChange={setAdvanced}
-          render={<SettingsRow className="settings-stack gap-0" />}
-        >
-          <div className="flex items-center justify-between gap-6">
-            <SettingsLabel title={t('Advanced')} help={t('Use a specific executable.')} />
-            <CollapsibleTrigger render={<Button size="sm" variant="ghost" />}>
-              {advanced ? t('Hide') : t('Show')}
-            </CollapsibleTrigger>
+        <SettingsRow className="settings-stack">
+          <label className="provider-binary-label block text-caption" htmlFor={`provider-${provider}`}>
+            {t(provider === 'antigravity' ? 'Runtime path' : 'Binary path')}
+            <SettingTitleHosts path={`providerBinaries.${provider}.binary`} />
+          </label>
+          <div className="provider-binary-input">
+            <SettingsField path={`providerBinaries.${provider}.binary`}>
+              {' '}
+              <Input
+                id={`provider-${provider}`}
+                maxLength={4096}
+                placeholder={t('Automatic detection')}
+                value={preferences?.binary ?? ''}
+                onChange={(event) => onChange({ binary: event.target.value })}
+              />{' '}
+            </SettingsField>
+            <Button
+              variant="secondary"
+              size="icon"
+              className={BROWSE_BUTTON_CLASS}
+              aria-label={t(provider === 'antigravity' ? 'Browse {0} runtime' : 'Browse {0} binary', {
+                '0': providerName(provider),
+              })}
+              onClick={onBrowse}
+            >
+              <FolderOpen size={16} />
+            </Button>
           </div>
-          <CollapsibleContent className="grid gap-2 pt-3">
-            <label className="provider-binary-label block text-caption" htmlFor={`provider-${provider}`}>
-              {t(provider === 'antigravity' ? 'Runtime path' : 'Binary path')}
-              <SettingTitleHosts path={`providerBinaries.${provider}.binary`} />
-            </label>
-            <div className="provider-binary-input">
-              <SettingsField path={`providerBinaries.${provider}.binary`}>
-                {' '}
-                <Input
-                  id={`provider-${provider}`}
-                  maxLength={4096}
-                  placeholder={t('Automatic detection')}
-                  value={preferences?.binary ?? ''}
-                  onChange={(event) => onChange({ binary: event.target.value })}
-                />{' '}
-              </SettingsField>
-              <Button
-                variant="secondary"
-                size="icon"
-                className={BROWSE_BUTTON_CLASS}
-                aria-label={t(provider === 'antigravity' ? 'Browse {0} runtime' : 'Browse {0} binary', {
-                  '0': providerName(provider),
-                })}
-                onClick={onBrowse}
-              >
-                <FolderOpen size={16} />
-              </Button>
-            </div>
-            {status && (
-              <p className="muted text-muted-foreground small text-caption">
-                <code>{status.binary}</code>
-              </p>
-            )}
-          </CollapsibleContent>
-        </Collapsible>
+          {status && (
+            <p className="muted text-muted-foreground small text-caption">
+              <code>{status.binary}</code>
+            </p>
+          )}
+        </SettingsRow>
       )}
     </section>
   )

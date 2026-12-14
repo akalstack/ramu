@@ -20,7 +20,7 @@ it('composes the marker and collapsible as one native keyboard-operable button',
 it('draws a hairline the width of the turn under the summary and the running line, as the phone does', () => {
   for (const html of [
     renderToStaticMarkup(createElement(TurnSummary, { label: 'Worked for 20s', children: 'steps' })),
-    renderToStaticMarkup(createElement(TurnRunning, { label: 'Thinking · 12s' })),
+    renderToStaticMarkup(createElement(TurnRunning, { label: 'Working for 12s' })),
   ]) {
     const button = html.match(/<button\b[^>]*>/)?.[0] ?? ''
     expect(button).toMatch(/\bborder-b\b/)

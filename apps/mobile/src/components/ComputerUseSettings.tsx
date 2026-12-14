@@ -518,7 +518,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
       ) : null}
       {status.installed ? (
         <>
-          <SectionLabel>{say('Advanced')}</SectionLabel>
+          <SectionLabel>{say('Devices')}</SectionLabel>
           <Card style={{ marginHorizontal: space.l }}>
             <ToggleRow
               title={say('Keep a spare device ready')}

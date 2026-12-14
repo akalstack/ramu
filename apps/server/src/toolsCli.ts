@@ -1,5 +1,6 @@
 // `ramu tools`: what other hosts sent this host, reviewed in a terminal on a host with no desktop app. Each install is
 // the same review Customize shows, answered here; keys are typed here and never echoed or sent anywhere else.
+import { skillFileText } from '@ramu/shared/skillBundle'
 import type { InstalledConnector } from '@ramu/shared/builtInConnectors'
 import type { McpConnectorConnection, McpConnectorManagement } from '@ramu/shared/mcp'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
@@ -145,16 +146,25 @@ async function installSkill(
   )
   if (!tool.source) {
     io.print(`${tool.name}: ${tool.description}\n\n${tool.content ?? ''}`)
+    // Every file is read before it is saved, scripts above all.
+    for (const [path, data] of Object.entries(tool.files?.files ?? {}))
+      io.print(`\n--- ${path} ---\n${skillFileText(data) ?? '(binary)'}`)
     if (!(await io.confirm(`${here ? 'Replace your' : 'Add the'} skill ${tool.name} with this text?`))) return
     if (here && !here.installation)
       await call('skills.edit', [
         here.id,
-        { description: tool.description, content: tool.content ?? '' },
+        { description: tool.description, content: tool.content ?? '', files: tool.files },
         here.revision,
       ])
     else
       await call('skills.create', [
-        { name: tool.name, description: tool.description, content: tool.content ?? '', projectId },
+        {
+          name: tool.name,
+          description: tool.description,
+          content: tool.content ?? '',
+          projectId,
+          files: tool.files ?? undefined,
+        },
       ])
     io.print(`Saved ${tool.name}.`)
     return

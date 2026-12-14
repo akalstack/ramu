@@ -990,6 +990,25 @@ describe('authoritative worktree creation', () => {
     expect((await ws.createTask({ ...input, requestId: 'one' })).id).toBe(a.id)
     await expect(ws.createTask({ ...input, title: 'Other', requestId: 'one' })).rejects.toThrow(/different inputs/)
   })
+  it('gives folders that are worktrees of one repository a branch each, and repairs a thread that shared one', async () => {
+    const sibling = join(tmp, 'code', 'web app-pr76')
+    sh(web, 'worktree', 'add', '-q', '-b', 'pr76', sibling)
+    const project = ws.createProject('Shop')
+    await ws.addRepository(project.id, web)
+    await ws.addRepository(project.id, sibling)
+    const task = await ws.createTask({ projectId: project.id, title: 'Review', mode: 'worktree' })
+    const bindings = await ws.setupTask(task.id)
+    expect(bindings.map((b) => b.setupState)).toEqual(['ready', 'ready'])
+    expect(bindings.map((b) => b.taskBranch).sort()).toEqual(['ramu/review', 'ramu/review-2'])
+
+    const stuck = await ws.createTask({ projectId: project.id, title: 'Stuck', mode: 'worktree' })
+    // How an earlier plan left it: both folders on one name.
+    db.prepare("UPDATE bindings SET task_branch = 'ramu/stuck' WHERE task_id = ?").run(stuck.workspaceId)
+    await ws.setupTask(stuck.id)
+    const repaired = await ws.setupTask(stuck.id)
+    expect(repaired.map((b) => b.setupState)).toEqual(['ready', 'ready'])
+    expect(repaired.map((b) => b.taskBranch).sort()).toEqual(['ramu/stuck', 'ramu/stuck-2'])
+  })
   it('does not adopt an unrelated branch that appeared after allocation', async () => {
     const project = ws.createProject('Shop')
     await ws.addRepository(project.id, web)

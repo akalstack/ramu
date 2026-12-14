@@ -1,4 +1,4 @@
-import { SettingsAdvanced, SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
+import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Input } from '@/components/desktop-input'
 import { Dropdown } from '../Menu'
 import { Switch } from '@/components/ui/switch'
@@ -59,40 +59,38 @@ export function GoalSettings({
           'Goals resume after a usage limit resets, and Stop pauses them. Changes also apply to goals already running.',
         )}
       </p>
-      <SettingsAdvanced>
-        {NATIVE_PROVIDERS.map((provider) => {
-          const title = t('{0}’s own /goal', { '0': providerName(provider) })
-          // Default follows the built-in goal mode switch, except for a provider whose own loop is still opt-in.
-          const byDefault = NATIVE_GOAL_SUPPORT[provider] === 'opt-in' ? false : value.native !== false
-          return (
-            <SettingsRow key={provider} setting={`goals.providerOverrides.${provider}`}>
-              <SettingsLabel
-                title={title}
-                help={
-                  NATIVE_GOAL_SUPPORT[provider] === 'opt-in'
-                    ? t('Off unless you turn it on here: its own goal loop is still unreliable.')
-                    : t('Default follows the built-in goal mode setting; On or Off decides for this provider alone.')
-                }
-              />
-              <Dropdown
-                label={title}
-                value={value.providerOverrides?.[provider] ?? 'default'}
-                options={[
-                  { value: 'default', label: byDefault ? t('Default (on)') : t('Default (off)') },
-                  { value: 'on', label: t('On') },
-                  { value: 'off', label: t('Off') },
-                ]}
-                onChange={(next) =>
-                  onChange({
-                    ...value,
-                    providerOverrides: { ...value.providerOverrides, [provider]: next as NativeGoalChoice },
-                  })
-                }
-              />
-            </SettingsRow>
-          )
-        })}
-      </SettingsAdvanced>
+      {NATIVE_PROVIDERS.map((provider) => {
+        const title = t('{0}’s own /goal', { '0': providerName(provider) })
+        // Default follows the built-in goal mode switch, except for a provider whose own loop is still opt-in.
+        const byDefault = NATIVE_GOAL_SUPPORT[provider] === 'opt-in' ? false : value.native !== false
+        return (
+          <SettingsRow key={provider} setting={`goals.providerOverrides.${provider}`}>
+            <SettingsLabel
+              title={title}
+              help={
+                NATIVE_GOAL_SUPPORT[provider] === 'opt-in'
+                  ? t('Off unless you turn it on here: its own goal loop is still unreliable.')
+                  : t('Default follows the built-in goal mode setting; On or Off decides for this provider alone.')
+              }
+            />
+            <Dropdown
+              label={title}
+              value={value.providerOverrides?.[provider] ?? 'default'}
+              options={[
+                { value: 'default', label: byDefault ? t('Default (on)') : t('Default (off)') },
+                { value: 'on', label: t('On') },
+                { value: 'off', label: t('Off') },
+              ]}
+              onChange={(next) =>
+                onChange({
+                  ...value,
+                  providerOverrides: { ...value.providerOverrides, [provider]: next as NativeGoalChoice },
+                })
+              }
+            />
+          </SettingsRow>
+        )
+      })}
     </div>
   )
 }

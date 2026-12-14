@@ -1,6 +1,7 @@
 // What an agent can do with plugins: search Ramu's index when a task needs a service Ramu does not know, and ask the
 // person to install one. Installing shows the same permission screen as Customize → Browse, as a card the agent cannot
 // answer; a community plugin asks a second time. A key is never pasted through the agent.
+import { codeFence } from '@ramu/shared/review/lineDiff'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { PERMISSION_LABEL, PLUGIN_NAME, shownKinds, TRUST_LABEL, type PluginReview } from '@ramu/shared/plugins'
@@ -16,6 +17,13 @@ export function reviewText(review: PluginReview): string {
   ]
   for (const kind of shownKinds(review.permissions))
     lines.push(`${PERMISSION_LABEL[kind]}: ${review.permissions[kind].join(', ')}.`)
+  if (review.scripts.length) {
+    lines.push('Scripts its skills bring (Ramu never runs them):')
+    for (const script of review.scripts)
+      lines.push(
+        `**${script.skill}/${script.path}**\n\n${script.text === null ? 'Too long or binary to show here.' : codeFence(script.text)}`,
+      )
+  }
   if (review.unused.length) lines.push(`Not used in Ramu: ${review.unused.join(', ')}.`)
   return lines.filter(Boolean).join('\n')
 }

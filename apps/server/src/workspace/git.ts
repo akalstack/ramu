@@ -687,6 +687,11 @@ export async function commitBranchInfo(cwd: string): Promise<{ branch: string | 
   return { branch, defaultBranch: null }
 }
 
+/** The repository a checkout belongs to: a worktree and the checkout it was added from answer the same. */
+export async function commonGitDir(cwd: string): Promise<string> {
+  return (await git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim()
+}
+
 export async function worktreeAddExistingBranch(repoRoot: string, path: string, branch: string): Promise<void> {
   // Git writes the files on as many workers as the machine has cores: about twice as fast for a few thousand files.
   await git(repoRoot, ['-c', 'checkout.workers=0', 'worktree', 'add', '--', path, branch])

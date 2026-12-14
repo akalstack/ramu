@@ -42,6 +42,8 @@ Ramu shows the permission screen before it installs a plugin, and again before a
 - **MCP servers it starts or calls**, with the command or address.
 - **Command-line tools**, **Deploy targets**, **Connectors**, **Skills** and **Routine templates**.
 
+A skill a vendor publishes is listed with its repository, and every script a plugin's skills bring is shown on the screen before you install. An update that brings new or changed scripts waits for you.
+
 The tools a plugin adds still ask before they run, like any connector or server's, until you let them. Claude Code parts that Ramu doesn't run, such as hooks and agents, are named on the screen.
 
 ## Updates
@@ -120,6 +122,7 @@ The Claude Code fields are `name` (lowercase words joined by dashes), `version`,
 | `connectors` | Up to 4 connectors, in the same shape Ramu's built-in connectors use (below). |
 | `cli` | The plugin's CLI: `binaries` to look for, an optional `npx` package to run instead, `reads` (argument prefixes that only read and run without asking), and the `connector` whose key signs it in. Agents run it with `platform_cli`, and anything not in `reads` asks first. |
 | `routines` | Up to 10 routine templates: `id`, `name`, `description`, `prompt`, `schedule` (`{ "kind": "daily", "time": "09:00" }` or `{ "kind": "weekly", "time": "17:30", "weekdays": [1, 2, 3, 4, 5] }`), `readOnly`, and the `connectors` its runs need. |
+| `officialSkills` | Up to 12 skills the vendor publishes, used as they are: `{ "repo": "owner/name", "commit": "<40-character commit>", "path": "skills/<folder>" }`. Ramu fetches them from GitHub at that commit when the plugin is installed or updated, beside the plugin's own `skills/`. |
 | `requires` | `{ "ramu": ">=1.1.0" }`, the Ramu version it needs. |
 
 ### Connectors in a plugin

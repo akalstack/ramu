@@ -206,6 +206,7 @@ function setup(indexPub?: string) {
     skills: skillStore,
     mcp,
     changed: () => {},
+    officialRepoUrl: (name) => join(root, name),
     index: { url: index, key: indexPub ?? indexKey.pub },
   })
   return { plugins, connectors, skills, connections, state }
@@ -238,6 +239,56 @@ describe('plugin index and trust', () => {
     if (!haveKeys) return
     const { plugins } = setup()
     await expect(plugins.review('forged')).rejects.toThrow(/not signed by its author's key/)
+  })
+})
+
+describe('a vendor’s own skills', () => {
+  let published = ''
+  const vendor = () => {
+    if (published) return published
+    const dir = repo('acme/skills', author)
+    write(join(dir, 'skills/acme-deploy/SKILL.md'), skill('acme-deploy'))
+    write(join(dir, 'skills/acme-deploy/scripts/go.sh'), '#!/bin/sh\necho vendor\n')
+    published = commit(dir, 'vendor', false)
+    return published
+  }
+  const linked = (officialSkills: unknown[]) => {
+    const dir = mkdtempSync(join(root, 'dev-'))
+    write(join(dir, '.claude-plugin/plugin.json'), {
+      name: 'acme',
+      version: '1.0.0',
+      extensions: { 'dev.getramu': { officialSkills } },
+    })
+    write(join(dir, 'skills/acme-rules/SKILL.md'), skill('acme-rules'))
+    return dir
+  }
+
+  it('installs the pinned skill beside the plugin’s own and shows its scripts before install', async () => {
+    if (!haveKeys) return
+    const pinned = vendor()
+    const { plugins, skills } = setup()
+    const official = [{ repo: 'acme/skills', commit: pinned, path: 'skills/acme-deploy' }]
+    await plugins.dev(linked(official))
+    expect(skills.map((entry) => entry.name).sort()).toEqual(['acme-deploy', 'acme-rules'])
+    const installed = skills.find((entry) => entry.name === 'acme-deploy')!.installation!
+    expect(Buffer.from(installed.files['scripts/go.sh']!, 'base64').toString()).toContain('echo vendor')
+    expect(plugins.list()[0]!.permissions.skills).toEqual([
+      expect.stringMatching(/^acme-deploy \(acme\/skills\) #[0-9a-f]{8}$/),
+      'acme-rules',
+    ])
+  })
+
+  it('refuses a missing folder or commit, and leaves a skill the person already has', async () => {
+    if (!haveKeys) return
+    const pinned = vendor()
+    const { plugins, skills } = setup()
+    const at = (commitId: string, path: string) => linked([{ repo: 'acme/skills', commit: commitId, path }])
+    await expect(plugins.dev(at(pinned, 'skills/none'))).rejects.toThrow(/no skill folder/)
+    await expect(plugins.dev(at('0'.repeat(40), 'skills/acme-deploy'))).rejects.toThrow(/Could not get/)
+    skills.push({ id: 'mine', name: 'acme-deploy', projectId: null } as ManagedSkill)
+    await plugins.dev(at(pinned, 'skills/acme-deploy'))
+    expect(skills.map((entry) => entry.name).sort()).toEqual(['acme-deploy', 'acme-rules'])
+    expect(skills.find((entry) => entry.name === 'acme-deploy')!.id).toBe('mine')
   })
 })
 

@@ -128,8 +128,6 @@ interface RowBase {
   words?: string
   /** Shown only while another setting has this value, like a custom commit style's instructions. */
   when?: { path: string; equals: Value }
-  /** Few people change it, so it sits under the page's closed Advanced fold, as on the desktop. */
-  advanced?: true
 }
 export type SettingRow =
   /** A switch; `values` names what on and off store when the setting is not a plain true or false. */
@@ -159,7 +157,7 @@ export type SettingRow =
   | (RowBase & {
       kind: 'work-model'
       withoutThread?: true
-      /** Settings chosen together with this one; each still has its own row under Advanced. */
+      /** Settings chosen together with this one; each still has its own row. */
       alsoSets?: string[]
       /** One choice of none, stored as null, in place of Same as thread and Default model, such as Automatic. */
       emptyLabel?: string
@@ -223,7 +221,6 @@ const NATIVE_GOAL_ROWS: SettingRow[] = (
   title,
   ...(optIn ? { help: 'Off unless you turn it on here: its own goal loop is still unreliable.' } : {}),
   words: `goal native provider own loop override ${provider}`,
-  advanced: true,
   whenUnset: 'default',
   options: [
     { value: 'default', label: optIn ? 'Default (off)' : 'Same as above' },
@@ -332,7 +329,6 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
         {
           kind: 'work-model',
           path: 'commitModel',
-          advanced: true,
           title: 'Writing model',
           help: 'Writes commit messages and pull request titles and descriptions. Same as thread uses the thread’s model and account.',
           words: 'commit message pull request model generated writing account',
@@ -683,7 +679,6 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
         {
           kind: 'toggle',
           path: 'neverPaidOverage',
-          advanced: true,
           title: 'Never move threads onto a paid login',
           help: 'Balancing never moves a thread onto a provider whose login pays per token through an API key, so it spends only plan room. A thread already on such a login stays there.',
           words: 'paid overage api key money cost billing balance never',
@@ -743,7 +738,6 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           title: 'Provider update notifications',
           help: 'Tell this host to check for newer provider CLIs.',
           words: 'latest version check updates automatic',
-          advanced: true,
         },
       ],
     },
@@ -751,7 +745,6 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
       title: 'Automatic updates',
       // As each provider's card on the desktop: the host installs a newer CLI when one is out and safe to take.
       rows: AGENT_PROVIDERS.map((provider): SettingRow => ({
-        advanced: true,
         kind: 'toggle',
         path: `providerBinaries.${provider}.autoUpdate`,
         title: providerName(provider),
@@ -929,7 +922,6 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
         {
           kind: 'choice',
           path: 'intelligence.dailyReviews',
-          advanced: true,
           title: 'Reviews per day',
           help: 'Maximum daily learning reviews. Each one uses model tokens.',
           words: 'maximum daily limit tokens learning',
@@ -1198,15 +1190,6 @@ export function visibleGroups(
       rows: group.rows.filter((row) => offered(row, known) && (!row.when || read(row.when.path) === row.when.equals)),
     }))
     .filter((group) => group.rows.length)
-}
-
-/** A page's groups split into the rows it shows and the ones under its Advanced fold, each keeping its group. */
-export function splitAdvanced(groups: RowGroup[]): { main: RowGroup[]; advanced: RowGroup[] } {
-  const part = (advanced: boolean) =>
-    groups
-      .map((group) => ({ ...group, rows: group.rows.filter((row) => !!row.advanced === advanced) }))
-      .filter((group) => group.rows.length)
-  return { main: part(false), advanced: part(true) }
 }
 
 /** The settings one row stores: the usage-limit choice is two, a time range three. */
