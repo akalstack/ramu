@@ -19,7 +19,7 @@ import {
   shortReport,
   type ReportLive,
 } from '@ramu/shared/chat/threadReport'
-import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
+import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { parseToolPicture } from '@ramu/shared/chat/toolPictures'
 import { copyText, openLink } from '../runtime/feedback'
 import { hasScheme, transcript } from '../runtime/transcript'
@@ -148,6 +148,7 @@ import { TEXT_SCALE, control, font, radius, space, useTheme } from '../theme'
 import { phoneProse } from '../runtime/prose'
 import { useSay } from '../i18n'
 import { ReviewChanges } from './ReviewChanges'
+import { CreatePullRequest } from './CreatePullRequest'
 import { helperModelLabel } from '@ramu/shared/chat/helperPresentation'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
 import { reportsHeadline } from '@ramu/shared/chat/threadReports'
@@ -1653,6 +1654,9 @@ function ThreadReportCard({
   const longMessage = message.length > LONG_REPORT_WORDS || message.split('\n').length > 3
   const expandable = folded || longMessage
   const ask = reportAsk(report, live)
+  const [creating, setCreating] = useState(false)
+  const writable = store.computers.find((computer) => computer.id === chat.computerId)?.access !== 'viewer'
+  const createRepo = writable && lifecycle ? pullRequestRepo(lifecycle) : null
   const title = say(
     report.unconfirmed
       ? 'Can’t confirm {0} is still running'
@@ -1746,9 +1750,23 @@ function ThreadReportCard({
       ) : null}
       <CardActions more={expandable ? { open, onToggle: () => setOpen((value) => !value) } : undefined}>
         {ask && go ? <CardAction label={say(REPORT_ASK_LABELS[ask])} onPress={go} tone="need" /> : null}
+        {createRepo ? <CardAction label={say('Create pull request')} onPress={() => setCreating(true)} /> : null}
         {thread ? <ReviewChanges thread={thread} /> : null}
         {go && !ask ? <CardAction label={say('Open thread')} onPress={go} /> : null}
       </CardActions>
+      {createRepo && thread ? (
+        <CreatePullRequest
+          computerId={thread.computerId}
+          taskId={thread.taskId}
+          repoId={createRepo}
+          open={creating}
+          onClose={() => setCreating(false)}
+          onCreated={() => {
+            setCreating(false)
+            void store.refresh(thread.computerId, new Set([thread.taskId]))
+          }}
+        />
+      ) : null}
     </TranscriptCard>
   )
 }
