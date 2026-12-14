@@ -30,8 +30,9 @@ import {
   type ContinuationStart,
 } from '@ramu/shared/continuation'
 import { routeByName } from '@ramu/shared/workspace/projectRouting'
-import { agentModelList, findModelByHandle, modelHandles } from '@ramu/shared/chat/modelChoice'
-import { providerName } from '@ramu/shared/providers/providers'
+import { agentModelList, findModelByHandle, modelHandle, modelHandles } from '@ramu/shared/chat/modelChoice'
+import { projectHolding } from './terminalProjects'
+import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import {
   DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES,
   NO_PROJECT,
@@ -263,19 +264,54 @@ const PARENT_FOLDER = z
 const TERMINAL_DEVICE = 'terminal'
 const TERMINAL_GROUP = 'terminal:'
 
-/** What `ramu thread start` may send. */
-export const terminalThreadRequest = z.object({
-  prompt: z.string().min(1).max(100_000),
-  project: z.string().min(1).max(200),
-  title: z.string().max(200).optional(),
-  as: z.string().max(80).optional(),
-  /** Without it the thread gets this host's Default access, as a thread the person starts here does. */
+/** The process a terminal call came from, so one an agent here started is known as that agent's. */
+export const terminalCaller = z.object({ pid: z.number().int().positive(), owner: z.string().max(200).optional() })
+
+const terminalChoice = {
   access: z.enum(['edits', 'auto', 'full']).optional(),
+  provider: z.enum(AGENT_PROVIDERS).optional(),
+  /** A model handle or id, as `agent_models` lists them. */
+  model: z.string().min(1).max(200).optional(),
+  effort: z.enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']).optional(),
+  caller: terminalCaller.optional(),
+}
+
+/** What `ramu thread start`, `ramu -p`, `ramu mcp serve` and `ramu acp` may send. */
+export const terminalThreadRequest = z
+  .object({
+    prompt: z.string().min(1).max(100_000),
+    project: z.string().min(1).max(200).optional(),
+    /** Without `project`, the project that holds the first of these folders. */
+    directories: z.array(z.string().min(1).max(4096)).max(4).optional(),
+    title: z.string().max(200).optional(),
+    as: z.string().max(80).optional(),
+    checkout: z.enum(['current', 'worktree']).optional(),
+    /** A client's own name for the conversation, so it can find this thread again. */
+    session: z.string().min(1).max(100).optional(),
+    /** Without `access` the thread gets this host's Default access, as a thread the person starts here does. */
+    ...terminalChoice,
+  })
+  .refine((request) => request.project || request.directories?.length, 'Name the project for this thread.')
+
+export const terminalContinueRequest = z.object({
+  threadId: z.string().min(1).max(100),
+  text: z.string().min(1).max(100_000),
+  /** The most access the thread may already have when this call does not choose one. */
+  limit: z.enum(['edits', 'auto', 'full']),
+  ...terminalChoice,
 })
+
+/** The app state that remembers which thread a client's own conversation became. */
+const TERMINAL_SESSION = 'terminal-session:'
 
 /** What a thread start accepts, so a continued conversation always fits. */
 const CONTINUATION_PROMPT_LIMIT = 100_000
 const ACCESS_RANK: Record<AgentSettings['access'], number> = { edits: 0, auto: 1, full: 2 }
+const ACCESS_WORDS: Record<AgentSettings['access'], string> = {
+  edits: 'access edits',
+  auto: 'access auto',
+  full: 'Full access',
+}
 /** The most of each thread's latest report a list shows. */
 const REPORT_LIMIT = 4000
 /**
@@ -3828,13 +3864,38 @@ With continue (the default), a thread with no project moves into this project wh
   /**
    * A thread a terminal agent or script started here, labelled with the name it gave. Only this OS user's processes
    * reach the call, so it starts like the person's own thread: at the access asked for, else this host's default.
+   * `callerTaskId` is set when the process belongs to an agent's thread: that start counts as one thread starting
+   * another, so it stays within the depth limit and never gets more access than the agent has.
    */
-  async startForTerminal(request: z.infer<typeof terminalThreadRequest>): Promise<StartedThread> {
+  async startForTerminal(
+    request: z.infer<typeof terminalThreadRequest>,
+    callerTaskId?: string,
+  ): Promise<StartedThread> {
     if (!this.enabled()) throw new Error(OFF)
     const { defaultAccess } = (await this.invoke('settings.app.get', [])) as Pick<AppPreferences, 'defaultAccess'>
-    const settings = await this.defaultSettings(request.access ?? defaultAccess)
+    let depth = 0
+    let access = request.access ?? defaultAccess
+    if (callerTaskId) {
+      depth = this.depthOf(callerTaskId) + 1
+      if (depth > MAX_DEPTH)
+        throw new Error(
+          `Threads started by threads stop at ${MAX_DEPTH} deep, so this one cannot start another. Do the work in this thread.`,
+        )
+      const ceiling = this.latestSession(callerTaskId)?.settings.access ?? 'edits'
+      if (request.access) this.assertWithin(request.access, ceiling)
+      else if (ACCESS_RANK[access] > ACCESS_RANK[ceiling]) access = ceiling
+      this.guardStarts(callerTaskId, [request.prompt], 'This thread')
+    }
+    const settings = await this.chosenSettings(await this.defaultSettings(access), request)
     const planned = await this.plan(
-      [{ prompt: request.prompt, title: request.title, project: request.project }],
+      [
+        {
+          prompt: request.prompt,
+          title: request.title,
+          project: request.project ?? this.projectAt(request.directories ?? []),
+          checkout: request.checkout,
+        },
+      ],
       null,
       settings,
     )
@@ -3845,11 +3906,125 @@ With continue (the default), a thread with no project moves into this project wh
       groupId: `${TERMINAL_GROUP}${randomUUID()}`,
       sourceHost: { deviceId: TERMINAL_DEVICE, name, thread: '' },
       settings,
-      depth: 0,
+      depth,
       context: name ? `Started from a terminal by ${JSON.stringify(name)}.` : 'Started from a terminal.',
     })
     if (!started) throw new Error('The thread did not start.')
+    if (request.session && started.taskId)
+      this.workspace.setAppState(`${TERMINAL_SESSION}${request.session}`, started.taskId)
     return started
+  }
+
+  /**
+   * The next message of a conversation a terminal holds, sent only to a thread that is not working, so the turn that
+   * follows is the answer to it. A thread with more access than `limit` is continued only when the call names it.
+   */
+  async continueForTerminal(request: z.infer<typeof terminalContinueRequest>, callerTaskId?: string) {
+    if (!this.enabled()) throw new Error(OFF)
+    const session = this.latestSession(request.threadId)
+    if (!session) throw new Error('That thread has no agent yet.')
+    const { state } = this.status(request.threadId, 'started')
+    if (state === 'running' || state === 'needs-input')
+      throw new Error(
+        state === 'running'
+          ? 'That thread is still working. Wait for it, or queue a message with ramu thread message.'
+          : 'That thread waits on an answer or an approval. Give it in Ramu first.',
+      )
+    const access = request.access ?? session.settings.access
+    if (!request.access && ACCESS_RANK[access] > ACCESS_RANK[request.limit])
+      throw new Error(
+        `That thread has ${ACCESS_WORDS[access]}, more than this call may use unless it names it (--access ${access}).`,
+      )
+    if (callerTaskId) this.guardAgentMessage(callerTaskId, request.threadId, request.text, access)
+    const settings = await this.chosenSettings({ ...session.settings, access }, request)
+    if (JSON.stringify(settings) !== JSON.stringify(session.settings))
+      await this.invoke('agent.configure', [session.id, settings])
+    await this.sendFromTerminal(session.id, request.text)
+    return { threadId: request.threadId, sessionId: session.id }
+  }
+
+  /** One thread as a terminal reads it, whoever started it, with the session its transcript and approvals are under. */
+  terminalThread(taskId: string) {
+    const session = this.latestSession(taskId)
+    return {
+      ...this.status(taskId, 'started', REPORT_FULL_LIMIT),
+      ...(session
+        ? {
+            sessionId: session.id,
+            provider: session.settings.provider,
+            model: session.settings.model,
+            access: session.settings.access,
+          }
+        : {}),
+    }
+  }
+
+  /** The thread a client's own conversation became, or null. */
+  terminalSession(session: string): string | null {
+    return this.workspace.getAppState<string | null>(`${TERMINAL_SESSION}${session}`, null)
+  }
+
+  /** The thread most recently started from a terminal in this project, for `ramu -p --continue`. */
+  latestForTerminal(named: { project?: string; directories?: string[] }): string | null {
+    const projectId = named.project
+      ? this.workspace
+          .listProjects()
+          .find((p) => p.id === named.project || p.name.toLowerCase() === named.project!.trim().toLowerCase())?.id
+      : this.projectAt(named.directories ?? [])
+    const rows = this.db
+      .prepare('SELECT target_task_id FROM thread_links WHERE source_device = ? ORDER BY created_at DESC, rowid DESC')
+      .all(TERMINAL_DEVICE) as { target_task_id: string }[]
+    return (
+      rows.find((row) => this.workspace.getTask(row.target_task_id).projectId === projectId)?.target_task_id ?? null
+    )
+  }
+
+  /** Refuses an agent's process what its own thread may not do, and holds two threads that keep waking each other. */
+  private guardAgentMessage(callerTaskId: string, targetTaskId: string, text: string, access: AgentSettings['access']) {
+    // Messages only go to threads started deeper than the sender, so no chain of them comes back round.
+    if (this.depthOf(targetTaskId) <= this.depthOf(callerTaskId))
+      throw new Error('An agent can message only threads started below its own.')
+    const caller = this.latestSession(callerTaskId)
+    this.assertWithin(access, caller?.settings.access ?? 'edits')
+    this.countMessage(caller?.id ?? callerTaskId, text, targetTaskId)
+  }
+
+  private assertWithin(access: AgentSettings['access'], ceiling: AgentSettings['access']): void {
+    if (ACCESS_RANK[access] <= ACCESS_RANK[ceiling]) return
+    throw new Error(`That needs ${ACCESS_WORDS[access]}, and this call may use at most ${ACCESS_WORDS[ceiling]}.`)
+  }
+
+  private async chosenSettings(
+    base: AgentSettings,
+    choice: { provider?: AgentSettings['provider']; model?: string; effort?: AgentSettings['effort'] },
+  ): Promise<AgentSettings> {
+    let handle = choice.model
+    if (choice.provider || handle) {
+      const models = (await this.agents.catalog())
+        .flatMap((catalog) => catalog.models)
+        .filter((model) => !choice.provider || model.provider === choice.provider)
+      if (handle) {
+        if (!findModelByHandle(models, handle))
+          throw new Error(`No model "${handle}" here. Use one of: ${modelHandles(models).join(', ')}.`)
+      } else if (choice.provider !== base.provider) {
+        const model = models.find((entry) => entry.isDefault) ?? models[0]
+        if (!model) throw new Error(`${providerName(choice.provider!)} is not ready on this host.`)
+        handle = modelHandle(model)
+      }
+    }
+    return handle || choice.effort ? this.localModel(base, handle, choice.effort) : base
+  }
+
+  /** The project holding one of these folders: its own folder, or a checkout one of its threads works in. */
+  private projectAt(directories: string[]): string {
+    const projects = this.workspace.listProjects()
+    for (const directory of directories) {
+      const found = projectHolding(directory, projects)
+      if (found) return found
+    }
+    throw new Error(
+      `No project here. Pass --project with one of: ${projects.map((p) => p.name).join(', ') || 'none yet; add a folder in Ramu'}.`,
+    )
   }
 
   /** Threads terminals started here, or one of them. */
@@ -3882,15 +4057,19 @@ With continue (the default), a thread with no project moves into this project wh
     return rows
   }
 
-  async messageForTerminal(taskId: string, text: string): Promise<{ sent: true }> {
+  async messageForTerminal(taskId: string, text: string, callerTaskId?: string): Promise<{ sent: true }> {
     if (!this.enabled()) throw new Error(OFF)
     const target = this.latestSession(taskId)
     if (!target) throw new Error('That thread has no agent yet.')
-    const sent = clipText(text, 20_000)
-    // A script or an agent in a terminal sent it, not the person in Ramu.
-    const from: MessageOrigin = { kind: 'thread-message', title: 'Terminal', detail: sent }
-    await this.agents.submit(target.id, sent, 'queue', [], undefined, false, from)
+    if (callerTaskId) this.guardAgentMessage(callerTaskId, taskId, text, target.settings.access)
+    await this.sendFromTerminal(target.id, clipText(text, 100_000))
     return { sent: true }
+  }
+
+  private async sendFromTerminal(sessionId: string, sent: string): Promise<void> {
+    // A script or an agent in a terminal sent it, not the person in Ramu.
+    const from: MessageOrigin = { kind: 'thread-message', title: 'Terminal', detail: clipText(sent, 4000) }
+    await this.agents.submit(sessionId, sent, 'queue', [], undefined, false, from)
   }
 
   /** Everything Continue on another host shows and sends, read on the thread's own host. Files never leave it. */

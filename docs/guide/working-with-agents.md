@@ -359,7 +359,7 @@ Agents can also read your terminals in the thread themselves. When you write "fi
 
 ## Threads from a terminal
 
-`ramu thread start|status|message|list` lets a terminal agent or script place work on this host. See [Remote hosts](remote-hosts.md#threads-from-a-terminal).
+`ramu thread start|status|message|list` lets a terminal agent or script place work on this host. See [Remote hosts](remote-hosts.md#threads-from-a-terminal). For one turn with its answer, an MCP server or an editor, see [Scripts, agents and editors](agents-and-editors.md).
 
 ## Artifacts
 

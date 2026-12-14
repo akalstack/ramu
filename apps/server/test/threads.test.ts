@@ -1379,6 +1379,53 @@ describe('thread_start', () => {
     expect(sessions.get('older')!.settings.access).toBe('edits')
   })
 
+  it("holds a thread started by an agent's own process to the depth limit and that agent's access", async () => {
+    hostDefaultAccess = 'full'
+    const task = await ws.createTask({ projectId: api.id, title: 'Caller', mode: 'current' })
+    session('caller', task.id, { access: 'edits' })
+    await expect(
+      service.startForTerminal({ prompt: 'Do it with everything', project: 'api', access: 'full' }, task.id),
+    ).rejects.toThrow(/at most access edits/)
+    let caller = task.id
+    for (let depth = 1; depth <= MAX_DEPTH; depth++) {
+      const started = await service.startForTerminal({ prompt: `Level ${depth}`, project: 'api' }, caller)
+      expect(service.depthOf(started.taskId)).toBe(depth)
+      expect(service.terminalThread(started.taskId).access).toBe('edits')
+      caller = started.taskId
+    }
+    await expect(service.startForTerminal({ prompt: 'One more', project: 'api' }, caller)).rejects.toThrow(/deep/)
+  })
+
+  it("finds a terminal thread's project from a folder, and the thread again from the folder or the client's id", async () => {
+    mkdirSync(join(apiRoot, 'src'), { recursive: true })
+    const { taskId } = await service.startForTerminal({
+      prompt: 'Fix the failing date test',
+      directories: [join(apiRoot, 'src')],
+      session: 'editor-1',
+    })
+    expect(ws.getTask(taskId).projectId).toBe(api.id)
+    expect(service.latestForTerminal({ directories: [apiRoot] })).toBe(taskId)
+    expect(service.latestForTerminal({ project: 'web' })).toBeNull()
+    expect(service.terminalSession('editor-1')).toBe(taskId)
+    await expect(service.startForTerminal({ prompt: 'Lost', directories: [tmpdir()] })).rejects.toThrow(
+      /Pass --project with one of: .*api/,
+    )
+  })
+
+  it('continues a thread only when it is idle and within the access the call allows', async () => {
+    const { taskId } = await service.startForTerminal({ prompt: 'Start', project: 'api', access: 'full' })
+    const next = { threadId: taskId, text: 'And the other test', limit: 'auto' as const }
+    await expect(service.continueForTerminal(next)).rejects.toThrow(/still working/)
+    sessions.get('started-1')!.state = 'idle'
+    await expect(service.continueForTerminal(next)).rejects.toThrow(/--access full/)
+    await service.continueForTerminal({ ...next, access: 'full' })
+    expect(submitted.at(-1)).toMatchObject({ id: 'started-1', text: 'And the other test' })
+    // An agent's process only reaches threads started below its own, so no two can keep waking each other.
+    const below = await service.startForTerminal({ prompt: 'Deeper', project: 'api', access: 'edits' }, taskId)
+    await expect(service.messageForTerminal(taskId, 'Back to you', below.taskId)).rejects.toThrow(/below its own/)
+    await expect(service.messageForTerminal(below.taskId, 'Go on', taskId)).resolves.toEqual({ sent: true })
+  })
+
   it("answers a terminal waiting on a thread as soon as the thread's turn ends", async () => {
     const { taskId } = await service.startForTerminal({ prompt: 'Fix the failing date test', project: 'api' })
     const waited = service.waitForTerminal(taskId, 60_000)

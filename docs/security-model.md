@@ -50,7 +50,7 @@ See [Headless server](guide/remote-hosts.md) for running a host.
 
 **Continue on another host** is a person's action from an owner device; viewers and paired hosts can't call it. The redacted conversation leaves the host and can quote code; the checkout's files don't. The target host uses its own default model and access when it lacks the chosen ones.
 
-Any process running as your OS user can reach the host's local socket with owner access. `ramu thread` commands are trusted like you: labelled with `--as` and defaulting to **Allow edits**, but not a security boundary.
+Any process running as your OS user can reach the host's local socket with owner access. `ramu thread` commands are trusted like you: labelled with `--as` and defaulting to **Allow edits**, but not a security boundary. `ramu -p`, `ramu mcp serve` and `ramu acp` use the same socket and default to Allow edits.
 
 ### Host pairing
 

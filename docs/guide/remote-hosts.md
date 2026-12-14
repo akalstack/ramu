@@ -129,6 +129,7 @@ On a computer with the desktop app, you don't need a checkout for these commands
 | `ramu devices` | List, revoke and grant permissions to paired devices |
 | `ramu hosts add <address> <code>` | Let this host's agents start threads on another host |
 | `ramu thread start\|status\|message\|list` | Start and follow threads from a terminal |
+| `ramu -p`, `ramu mcp serve`, `ramu acp` | [Drive a thread from scripts, agents and editors](agents-and-editors.md) |
 | `ramu tools [install\|remove\|dismiss <name>]` | Review skills and MCP servers your other hosts sent here ([On your other hosts](connectors.md#on-your-other-hosts)) |
 | `ramu account login\|status\|logout` | Sign this host in to the optional [Ramu account](account.md) with a code confirmed in any browser |
 | `ramu tools sign-in <server>` | Sign this host in to an MCP server that uses OAuth, with the sign-in page opened on any device, such as your phone |
@@ -236,7 +237,7 @@ ramu thread start --project api --as codex "Fix the failing date test"
 ramu thread status <id> --wait --json
 ```
 
-These threads start at the host's **Default access** (**Full access** unless you changed it), or at the mode `--access edits|auto|full` names. They show **Started from a terminal by ‹name›** and work only through the host's own local socket.
+These threads start at the host's **Default access** (**Full access** unless you changed it), or at the mode `--access edits|auto|full` names. They show **Started from a terminal by ‹name›** and work only through the host's own local socket. Run by an agent that is itself in Ramu, they keep to the [limits for agents](agents-and-editors.md#limits-for-agents).
 
 ## Phone
 

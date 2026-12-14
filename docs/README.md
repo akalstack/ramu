@@ -11,6 +11,7 @@ For people using Ramu.
 - [Threads and Needs you](guide/needs-you.md): the sidebar and its places, search, every thread and what needs you.
 - [Browser, computer use and test devices](guide/browser-and-computer.md): what agents can drive, and Float.
 - [Goals](guide/goals.md): keep a thread working toward an objective across turns.
+- [Scripts, agents and editors](guide/agents-and-editors.md): `ramu -p`, the MCP server and Ramu as an ACP agent.
 - [Background work](guide/background-work.md): threads, terminals and routines that keep running with the window closed.
 - [Memory and learning](guide/memory-and-learning.md): what carries over between threads.
 - [Ramu account and settings backup](guide/account.md): optional free sign-in, end-to-end encrypted settings backups, and devices on the same account connecting to your hosts without a code.
