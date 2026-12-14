@@ -6,7 +6,12 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- CommonJS Metro config
 const path = require('node:path')
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- CommonJS Metro config
+const { execFileSync } = require('node:child_process')
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- CommonJS Metro config
 const { getDefaultConfig } = require('expo/metro-config')
+
+// The bundle reads the RPC result shapes, which are not committed.
+execFileSync(process.execPath, [path.join(__dirname, '../../packages/shared/scripts/rpcResults.ts')])
 
 const config = getDefaultConfig(__dirname)
 const local = path.join(__dirname, 'node_modules')
