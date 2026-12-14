@@ -235,6 +235,11 @@ describe('saved reviews and live workspaces', () => {
     expect(listed?.files.every((f) => f.oldContent === '' && f.newContent === '')).toBe(true)
     expect(service.list().map((r) => r.id)).toEqual([review.id])
   })
+  it('leaves a deleted thread out of the list of every thread, but keeps its reviews', () => {
+    db.prepare("UPDATE change_reviews SET task_id='deleted'").run()
+    expect(service.list()).toEqual([])
+    expect(service.list('session').map((r) => r.id)).toEqual([review.id])
+  })
   it('summarises reviews saved before summaries were kept, in the background after a restart', async () => {
     const full = service.get(review.id)
     db.prepare('UPDATE change_reviews SET data=? WHERE id=?').run(

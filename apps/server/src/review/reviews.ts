@@ -509,7 +509,9 @@ export class ReviewService {
   }
   list(sessionId?: string): ChangeReview[] {
     // Empty captures remain internal run boundaries, never pair-review entries.
-    const reviews = this.stored(sessionId).filter((review) => review.files.length > 0)
+    // The list of every thread leaves out deleted ones: nothing shows them, and they would be most of what is sent.
+    const stored = sessionId ? this.stored(sessionId) : this.summaries('WHERE r.task_id IN (SELECT id FROM tasks)', [])
+    const reviews = stored.filter((review) => review.files.length > 0)
     const missing = reviews.find(
       (r) =>
         !r.contentsRemovedAt &&
