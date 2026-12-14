@@ -10,6 +10,31 @@ export type ShortcutOverrides = Record<string, string | null>
 
 export const SHORTCUT_OVERRIDES_KEY = 'ramu.shortcuts'
 
+/** Review changes: the shown thread's, or in a chat those of the threads it started. */
+export const REVIEW_KEYS = 'mod+d'
+
+/** A key string as this keyboard labels it, such as ⌘D or Ctrl+D. */
+export function formatKeys(keys: string): string {
+  const sym: Record<string, string> = navigator.userAgent.includes('Mac')
+    ? { mod: '⌘', shift: '⇧', alt: '⌥', ctrl: '⌃', right: '→', left: '←', up: '↑', down: '↓', tab: '⇥', enter: '↩' }
+    : {
+        mod: 'Ctrl+',
+        shift: 'Shift+',
+        alt: 'Alt+',
+        ctrl: 'Ctrl+',
+        right: '→',
+        left: '←',
+        up: '↑',
+        down: '↓',
+        tab: 'Tab',
+        enter: 'Enter',
+      }
+  return keys
+    .split('+')
+    .map((k) => sym[k] ?? k.toUpperCase())
+    .join('')
+}
+
 const KEYS = /^(?:(?:mod|ctrl|alt|shift)\+)*[^+\s]+$/
 
 /** Reads stored overrides; anything malformed is dropped rather than breaking every shortcut. */
