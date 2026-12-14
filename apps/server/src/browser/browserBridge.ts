@@ -130,6 +130,8 @@ async function executeViewer(
       return runtime.dialogForAgent(tabId, owner)
     case 'focus':
       return runtime.focusedFieldForHuman(tabId, device, owner)
+    case 'fit':
+      return runtime.fitToViewer(tabId, device, operation.size, owner)
     case 'adjust':
       return runtime.adjustAsHuman(tabId, device, operation.change, owner)
     case 'nextFrame':

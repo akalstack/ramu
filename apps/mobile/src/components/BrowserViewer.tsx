@@ -1320,6 +1320,11 @@ export function BrowserViewer({
                 { key: 'desktop', label: t('Desktop') },
               ]}
             />
+            {controlled ? null : (
+              <T tone="text2" size={font.caption}>
+                {t('Applies while you control the page.')}
+              </T>
+            )}
           </SheetPanelGroup>
         ) : null}
         <SheetPanelGroup title={t('Appearance')}>

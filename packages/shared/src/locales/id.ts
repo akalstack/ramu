@@ -5798,6 +5798,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Project name': 'Nama proyek',
   'Could not update project': 'Tidak dapat memperbarui proyek',
   'Fit screen': 'Paskan layar',
+  'Applies while you control the page.': 'Berlaku selama Anda mengendalikan halaman.',
   'Hide keyboard': 'Sembunyikan keyboard',
   'Show keyboard': 'Tampilkan keyboard',
   'Typing into the website': 'Mengetik ke situs',
