@@ -121,16 +121,13 @@ export default function SettingsMenu() {
                 </GroupLabel>
                 <InsetGroup>
                   {attention.map((item) => {
-                    const fix = () => {
-                      const at = sectionById(item.section)
-                      if (at) open(at.id, item.target)
-                    }
+                    const fix = () => router.push(settingsHref(item.section, item.target))
                     return (
                       <GroupRow
                         key={`${item.section}:${item.text}:${JSON.stringify(item.values)}`}
                         icon={CircleAlert}
                         tone="need"
-                        title={say(sectionLabel(item.section as SettingsSection))}
+                        title={say(sectionLabel(item.section))}
                         detail={
                           <T size={font.rowSecondary} weight="500" tone="need">
                             {say(item.text, item.values)}

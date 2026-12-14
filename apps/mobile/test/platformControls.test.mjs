@@ -1457,6 +1457,47 @@ for (const os of ['android', 'ios']) {
   })
 }
 
+test('the settings menu names a Needs you item for a section the phone keeps elsewhere and opens it there', () => {
+  let destination
+  const { default: Menu } = load('app/settings/index.tsx', 'ios', {
+    react: { memo: (component) => component, useState: () => ['', () => {}] },
+    'expo-router': {
+      Stack,
+      useRouter: () => ({
+        push: (route) => {
+          destination = route
+        },
+      }),
+    },
+    '../../runtime/store': { useStore: () => ({ language: 'en', selected: null, computers: [] }) },
+    '../../runtime/settingsModel': settingsModel,
+    '../../components/SettingsChrome': {
+      SettingsHeader: 'SettingsHeader',
+      PhoneTag: 'PhoneTag',
+      sectionIcon: () => 'Icon',
+      // What settingsAttention reports for a connector that is on but signed out.
+      useSettingsAttention: () => ({
+        attention: [
+          {
+            group: 'Tools',
+            text: '{0} needs sign-in',
+            values: { 0: 'Google' },
+            action: 'Set up',
+            section: 'connectors',
+            target: 'Services',
+          },
+        ],
+        host: { state: { status: 'offline' } },
+      }),
+    },
+    '../../i18n': { useT: () => ({ settings: 'Settings' }) },
+  })
+  const row = nodes(Menu()).find((node) => node.type === 'GroupRow' && node.props.tone === 'need')
+  assert.equal(row.props.title, 'Customize')
+  row.props.onPress()
+  assert.deepEqual(destination, { pathname: '/customize', params: { section: 'connectors' } })
+})
+
 test('Android pairing actions use filled buttons, while iOS keeps glass', () => {
   const android = load('components/Screen.tsx', 'android')
   const ios = load('components/Screen.tsx', 'ios')

@@ -4,6 +4,7 @@ import {
   SETTINGS_ROWS,
   SETTINGS_SECTIONS,
   searchSettings,
+  sectionLabel,
   settingsHref,
   settingsRouteFor,
   settingsSaver,
@@ -31,6 +32,17 @@ test('every desktop section id lands somewhere on the phone, never on a blank pa
   assert.deepEqual(settingsRouteFor(undefined), { kind: 'menu' })
   // Inherited object keys are not sections.
   assert.deepEqual(settingsRouteFor('toString'), { kind: 'menu' })
+})
+
+test('every desktop section has a name on the phone, and Customize opens on the More tab', () => {
+  // A connector that is on but signed out asks for Customize, which the phone keeps on its More tab, not in its menu.
+  assert.equal(sectionLabel('connectors'), 'Customize')
+  assert.deepEqual(settingsHref('connectors', 'Services'), {
+    pathname: '/customize',
+    params: { section: 'connectors' },
+  })
+  for (const entry of SETTINGS_MENU) assert.equal(typeof sectionLabel(entry.id), 'string')
+  assert.equal(sectionLabel('no-such-section'), 'Settings')
 })
 
 test('a settings link opens the mapped screen and keeps the setting it names', () => {
