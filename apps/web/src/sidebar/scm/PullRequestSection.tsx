@@ -7,6 +7,7 @@ import type {
   AgentSettings,
   ForgeCheck,
   GitStatus,
+  PullRequestAutomation,
   PullRequestFeedbackKind,
   PullRequestInfo,
   RepositoryBinding,
@@ -29,6 +30,7 @@ import { queryInvokerFor } from '../../git/hostQuery'
 import { BrandIcon } from '@/components/brand-icon'
 import { forgeBrand } from '@ramu/shared/brands'
 import { FORGE_NAMES, pullRequestWaitingLine } from '@ramu/shared/pullRequests'
+import { WatchSwitches } from './WatchSwitches'
 
 const STATE_LABEL: Record<PullRequestInfo['state'], string> = { open: 'Open', closed: 'Closed', merged: 'Merged' }
 
@@ -183,6 +185,19 @@ export function PullRequestSection({
     setWatching(true)
     try {
       await invoke('forge.watch', taskId, binding.repoId, pr.url, sessionId || null)
+      await refreshWatch()
+    } catch (error) {
+      reportError(errorText(error))
+    } finally {
+      setWatching(false)
+    }
+  }
+
+  const setAutomation = async (kind: PullRequestAutomation, on: boolean) => {
+    if (!pr) return
+    setWatching(true)
+    try {
+      await invoke('forge.setWatchAutomation', taskId, binding.repoId, pr.url, kind, on)
       await refreshWatch()
     } catch (error) {
       reportError(errorText(error))
@@ -351,6 +366,7 @@ export function PullRequestSection({
           </div>
           {watchQuery.data && (
             <div className="flex flex-col gap-1.5">
+              <span className="text-caption text-muted-foreground">{t('Watch in thread')}</span>
               <Dropdown
                 label={t('Watch in thread')}
                 placeholder={t('Watch in thread')}
@@ -365,10 +381,13 @@ export function PullRequestSection({
               <p className="text-caption text-muted-foreground">
                 {watchQuery.data.sessionId
                   ? t(
-                      'New failing checks and review comments return to this thread, even with the window closed. Its replies wait for you to send.',
+                      'This thread watches the pull request, even with the window closed. The switches choose what it acts on; replies to reviewers wait for you to send.',
                     )
                   : t('Choose a thread to handle new failing checks and review comments automatically.')}
               </p>
+              {watchQuery.data.sessionId && (
+                <WatchSwitches status={watchQuery.data} disabled={watching} onChange={setAutomation} />
+              )}
             </div>
           )}
         </>
