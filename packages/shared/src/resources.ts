@@ -1055,3 +1055,13 @@ export function resourceReport(input: ResourceReportInput) {
 }
 
 export type ResourceReport = ReturnType<typeof resourceReport>
+
+let lastThread = ''
+/**
+ * Resources starts on the host of the thread opened last in this app session, on the desktop and the phone, and on the
+ * device's own default before one was: this computer on the desktop, the browsing host on the phone.
+ */
+export const noteThreadHost = (hostId: string) => {
+  lastThread = hostId
+}
+export const lastThreadHost = (): string | undefined => lastThread || undefined

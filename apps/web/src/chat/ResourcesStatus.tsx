@@ -17,6 +17,8 @@ import {
 import {
   cpuBreakdown,
   cpuPercent,
+  lastThreadHost,
+  noteThreadHost,
   idleAgents,
   isBusy,
   isLowMemory,
@@ -52,6 +54,7 @@ import { RowButton } from '@/components/row-button'
 import { StatusGlyph } from '@/components/status-glyph'
 import { notifyError } from './Notifications'
 import { t, useLanguage } from '../i18n'
+import { ownHostId } from '../hosts'
 import { invokeOn, ramu } from '../ipc'
 import { errorText } from '../lib/errors'
 import { RamuGlyph } from '../Brand'
@@ -66,6 +69,7 @@ import { useOpenServer } from './ThreadServers'
 import { StorageSection } from './StorageSection'
 import { cn } from 'cn'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
+import { showsThread } from '@ramu/shared/sections'
 import { Pill, type Tone } from '@/components/tone'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
@@ -74,8 +78,8 @@ const anyHost = invokeOn as unknown as Invoke
 const POLL_MS = 5000
 
 /**
- * Resources is a page of Work drawn over the pane: whether it is open, the host asked for (empty for the browsing
- * host), and a count so the same host can be asked again, which scrolls to Storage. Kept on this device only.
+ * Resources is a page of Work drawn over the pane: whether it is open, the host a link named (empty when none did), and
+ * a count so the same host can be asked again, which scrolls to Storage. Kept on this device only.
  */
 let page: { open: boolean; hostId: string; count: number } = { open: false, hostId: '', count: 0 }
 const pageListeners = new Set<() => void>()
@@ -90,7 +94,7 @@ const publishPage = (next: typeof page) => {
 
 /** Opens the Resources page, on that host's figures when one is named (Needs you's low-disk row names it). */
 export function openResources(hostId = '') {
-  publishPage({ open: true, hostId: hostId || page.hostId, count: hostId ? page.count + 1 : page.count })
+  publishPage({ open: true, hostId, count: hostId ? page.count + 1 : page.count })
 }
 
 /** Leaves the Resources page; the shell calls it when the person picks a place in the sidebar. */
@@ -108,16 +112,16 @@ export const resourcesQuery = (hostId: string) => ({
 })
 
 /**
- * Figures for every connected owner host, read only while this hook is mounted, so a closed page runs no `ps`. The
- * browsing filter only puts its host first: what a machine holds matters whichever host's threads are being browsed.
+ * Figures for every connected owner host, read only while this hook is mounted, so a closed page runs no `ps`. This
+ * computer comes first. The sidebar's host filter plays no part: what a machine holds matters whatever it lists.
  */
 function useResources() {
   const computers = useComputers()
-  const scope = computers?.scope
+  const own = ownHostId()
   const ids = (computers?.computers ?? [])
     .filter((computer) => computer.status === 'connected')
     .map((computer) => computer.id)
-    .sort((a, b) => Number(b === scope) - Number(a === scope))
+    .sort((a, b) => Number(b === own) - Number(a === own))
   const queries = useQueries({
     queries: ids.map((id) => ({ ...resourcesQuery(id), refetchInterval: POLL_MS })),
   })
@@ -148,6 +152,7 @@ function useResources() {
   })[0]?.data
   return {
     current: computers?.current,
+    waiting: ids.filter((_, index) => queries[index]?.isPending),
     appUsage: appUsage ?? { rssBytes: 0, cpu: 0 },
     snapshots: ids.flatMap((id, index) => {
       const data = queries[index]?.data
@@ -798,6 +803,11 @@ export function ResourcesPage() {
   useLanguage()
   const state = useResourcesPage()
   const ws = useWorkspace()
+  const { id: shownHost } = useHost()
+  const threadOpen = !ws.composing && !!ws.ui.activeTaskId && showsThread(ws.ui, false)
+  useEffect(() => {
+    if (threadOpen) noteThreadHost(shownHost)
+  }, [threadOpen, shownHost, ws.ui.activeTaskId])
   // Opening a thread or another place from anywhere (the palette, a notification) leaves the page.
   const where = `${ws.ui.sidebar}:${ws.ui.activeTaskId ?? ''}`
   const openedAt = useRef(where)
@@ -822,11 +832,13 @@ function ResourcesPanel({ asked }: { asked: { hostId: string; count: number } })
   useEffect(() => {
     if (asked.hostId) setSelected(asked.hostId)
   }, [asked])
+  const [start] = useState(() => lastThreadHost() ?? ownHostId())
   const name = (id: string) => computers?.computers.find((computer) => computer.id === id)?.name || t('This host')
-  const activeIndex = Math.max(
-    0,
-    resources.snapshots.findIndex((entry) => entry.id === selected),
+  // The host to show, else this computer. One still being read is waited for, so another's rows never stand in for it.
+  const wanted = [selected || start, ownHostId()].find(
+    (id) => resources.waiting.includes(id) || resources.snapshots.some((entry) => entry.id === id),
   )
+  const activeIndex = wanted ? resources.snapshots.findIndex((entry) => entry.id === wanted) : 0
   const active = resources.snapshots[activeIndex]
   const header = (
     <PageHeader
