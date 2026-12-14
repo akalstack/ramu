@@ -30,6 +30,7 @@ const rowsFor = (threads, options = {}) =>
     appFolded: () => false,
     threadsFolded: () => false,
     doneOpen: () => false,
+    allOpen: () => false,
     quiet: false,
     needOf: (entry) => entry.need ?? 'idle',
     ...options,
@@ -40,9 +41,11 @@ const shape = (rows) =>
       ? `group:${row.group.name}:${row.count}${row.folded ? ':folded' : ''}`
       : row.kind === 'conversation'
         ? `${'  '.repeat(row.depth)}${row.chat.taskId}${row.threads ? `:${row.threads.count}${row.threads.open ? '' : ':folded'}` : ''}`
-        : row.kind === 'chat-done'
-          ? `  ${row.count} done${row.open ? ':open' : ''}`
-          : row.kind,
+        : row.kind === 'chat-more'
+          ? `  ${row.more.parts.map((part) => part.text.replace('{0}', part.values[0])).join(', ')}${row.more.open ? ':open' : ''}`
+          : row.kind === 'chat-done'
+            ? `  ${row.count} done${row.open ? ':open' : ''}`
+            : row.kind,
   )
 
 test('Chats lead with the chats in the app, then chat apps, and keep busy conversations out of the threads below', () => {
@@ -241,21 +244,24 @@ test('a folded group opens by itself when a chat inside starts needing the perso
   assert.deepEqual(read([telegram('tg', 'a', { need: 'needs-you' })], { appFolded: () => false }), [])
 })
 
-test("a chat's threads list in full under it, needs you first, nested under the thread that started them", () => {
+test("a chat's threads list under it once all are opened, needs you first, nested under the thread that started them", () => {
   const helpers = Array.from({ length: 6 }, (_, index) =>
     thread(`run${index}`, 'a', { reportsTo: 'chat', status: 'running', lastActiveAt: index }),
   )
-  const { rows, chats } = rowsFor([
-    inApp('chat', 'a'),
-    ...helpers,
-    thread('ask', 'a', { reportsTo: 'chat', status: 'needs-input', lastActiveAt: 1 }),
-    thread('sub', 'a', {
-      reportsTo: 'ask',
-      status: 'running',
-      startedFrom: { groupId: 'g', taskId: 'ask', title: null },
-    }),
-    thread('old', 'a', { reportsTo: 'chat', doneAt: 5 }),
-  ])
+  const { rows, chats } = rowsFor(
+    [
+      inApp('chat', 'a'),
+      ...helpers,
+      thread('ask', 'a', { reportsTo: 'chat', status: 'needs-input', lastActiveAt: 1 }),
+      thread('sub', 'a', {
+        reportsTo: 'ask',
+        status: 'running',
+        startedFrom: { groupId: 'g', taskId: 'ask', title: null },
+      }),
+      thread('old', 'a', { reportsTo: 'chat', doneAt: 5 }),
+    ],
+    { allOpen: () => true },
+  )
   assert.deepEqual(shape(rows).slice(0, 4), ['chats-head', 'chat:8', '  ask', '    sub'])
   assert.equal(rows.filter((row) => row.kind === 'conversation' && row.depth > 0).length, 8)
   assert.equal(shape(rows).at(-1), '  1 done')
@@ -285,4 +291,45 @@ test("a chat's done threads wait behind its own row until it opens", () => {
     '  1 done:open',
     '  old',
   ])
+})
+
+test('A chat with many threads shows what needs the person and keeps the rest behind one row', () => {
+  const under = (id, extra) => thread(id, 'a', { reportsTo: 'chat', createdAt: 1, ...extra })
+  const threads = [
+    inApp('chat', 'a'),
+    ...[1, 2, 3, 4, 5].map((index) => under(`w${index}`, { status: 'running', lastActiveAt: 10 - index })),
+    under('ready', { executionState: 'idle', lastActiveAt: 1 }),
+    under('ask', { status: 'needs-input', lastActiveAt: 0 }),
+  ]
+  assert.deepEqual(shape(rowsFor(threads).rows), ['chats-head', 'chat:7', '  ask', '  5 working, 1 finished'])
+  assert.deepEqual(shape(rowsFor(threads, { allOpen: () => true }).rows).slice(2), [
+    '  ask',
+    '  w1',
+    '  w2',
+    '  w3',
+    '  w4',
+    '  w5',
+    '  ready',
+    '  5 working, 1 finished:open',
+  ])
+})
+
+test('a thread a chat started on another host sits under it and says so', () => {
+  const from = { kind: 'thread', taskId: 'plan', sessionId: 's', title: '', host: 'A' }
+  const { rows, rest } = rowsFor(
+    [
+      thread('there', 'b', { startedFrom: from }),
+      thread('here', 'a', { reportsTo: 'plan' }),
+      inApp('plan', 'a', { startedElsewhere: ['there'] }),
+    ],
+    { hosts: ['a', 'b'], allOpen: () => true },
+  )
+  assert.deepEqual(
+    rows.filter((row) => row.depth > 0).map((row) => [row.chat.taskId, row.otherHost]),
+    [
+      ['there', true],
+      ['here', false],
+    ],
+  )
+  assert.deepEqual(rest, [])
 })

@@ -125,6 +125,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
       handoffRequest: session.handoffRequest,
       detectsLocalInput: session.detectsLocalInput,
       controlledHere: controller.kind === 'human' && controller.deviceId === device(),
+      ...(session.state.released && controller.kind === 'none' ? { released: true } : {}),
     }
   }
   return {

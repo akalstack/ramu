@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { existsSync, realpathSync } from 'node:fs'
-import { lstat, readFile, readdir, rm, rmdir, statfs } from 'node:fs/promises'
+import { lstat, readFile, readdir, rm, statfs } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import {
@@ -26,6 +26,7 @@ import { checkpointCommit, snapshotTree } from '../workspace/checkpointRefs'
 import { git } from '../workspace/git'
 import * as gitCli from '../workspace/git'
 import { folderBytes } from './threadCleanup'
+import { finishRemovals, removeWorktree } from '../workspace/worktreeRemoval'
 
 const run = promisify(execFile)
 
@@ -251,6 +252,7 @@ export class StorageService {
   }
 
   start() {
+    void this.finishRemovals()
     void this.checkDisk()
     this.timer = setInterval(() => void this.checkDisk(), DISK_CHECK_MS)
     this.timer.unref?.()
@@ -258,6 +260,13 @@ export class StorageService {
 
   stop() {
     clearInterval(this.timer)
+  }
+
+  /** Deletes what a restart left of a removal, so it does not stay on the disk. */
+  private finishRemovals() {
+    return finishRemovals(this.worktreeRoots(), this.now()).catch((error: unknown) =>
+      console.error('Finishing removed worktrees:', error),
+    )
   }
 
   /** Once a minute: a low disk is measured again now and then, so Needs you can say what would free it. */
@@ -709,8 +718,7 @@ export class StorageService {
         } else {
           const repo = this.leftovers.get(resolve(item.path))
           if (!repo) return 'skip:Git does not know this worktree.'
-          await git(repo, ['worktree', 'remove', ...(work === 'saved' ? [] : ['--force']), '--', item.path])
-          await rmdir(dirname(item.path)).catch(() => {})
+          await removeWorktree(repo, item.path, { roots: this.worktreeRoots(), discardChanges: work !== 'saved' })
         }
         return kept.length ? kept.join(', ') : null
       }
@@ -759,6 +767,7 @@ export class StorageService {
 
   private async reclaimNow(): Promise<StorageFreeResult | null> {
     this.reclaimedAt = this.now()
+    await this.finishRemovals()
     await this.measure()
     // Read after measuring: a thread that started working meanwhile keeps its folders.
     const threads = new Map(

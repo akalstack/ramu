@@ -11,7 +11,7 @@ export function computerControllerLabel(session: ComputerSessionSummary): string
       ? 'Another of your devices has control'
       : 'You are using it. The agent picks it up again when it needs it and you have stopped.'
   if (session.controller.kind === 'agent') return 'The agent is using it'
-  return 'Free to use'
+  return session.released ? 'Handed back. Take over to use it again.' : 'Free to use'
 }
 
 /** The server refuses a take-over from a second device with this wording; the viewer then asks the controller instead. */

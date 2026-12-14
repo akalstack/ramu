@@ -11,6 +11,7 @@ import { ActivityPill } from './ActivityPill'
 import { StatusGlyph } from './StatusGlyph'
 import { Card, Divider, IconButton, Row, Sheet, T, tap } from './ui'
 import { ActivityItem, ACTIVITY_ITEM_DIVIDER } from './ActivitySheets'
+import { afterDismissals } from '../runtime/presentation'
 
 /**
  * What a thread that started threads waits on: notes it gets back once the threads it named have all sent their final
@@ -55,7 +56,7 @@ export function RamuFollowUps({ computerId, taskId }: { computerId: string; task
   }
   const openThread = (id: string) => {
     setOpen(false)
-    router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, id) } })
+    afterDismissals(() => router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, id) } }))
   }
   return (
     <>

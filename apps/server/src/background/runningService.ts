@@ -278,6 +278,10 @@ export function launchService(launch: ServiceLaunch): () => boolean {
       RAMU_APP_VERSION: launch.appVersion,
       RAMU_USER_DATA: launch.userData,
       RAMU_SOCKET: launch.socketPath,
+      // A test run's service follows the process that first started it, even if that is gone before it is up.
+      ...(inherited.RAMU_E2E_HEADLESS === '1' && !inherited.RAMU_EXIT_WITH_PID
+        ? { RAMU_EXIT_WITH_PID: String(process.pid) }
+        : {}),
       ...launch.env,
     },
   })

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight, ExternalLink } from '@/icons'
 import type { RepositoryBinding, ViewDescriptor } from '@ramu/shared/types'
 import { parseGitPatch, type GitPatch } from '@ramu/shared/gitPatch'
@@ -9,7 +9,10 @@ import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { cn } from 'cn'
 import { FileIcon } from '../editor/FileIcon'
 import { FileDiff, FilePath, NearFileDiff, STATUS_LABEL } from '../git/PullRequestFiles'
-import { viewedKey } from '../git/viewedFiles'
+import { viewedKey } from '@ramu/shared/review/viewed'
+import { nextUnviewed } from '@ramu/shared/review/nextUnviewed'
+import { VIEWED_KEYS, fileInView, useDiffViewed } from '../git/diffSteps'
+import { formatKeys } from '../commands'
 import { useViewedFiles } from '../changes/useViewedFiles'
 import { formatLocale, t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
@@ -37,9 +40,9 @@ export function GitDetailsView({
 }) {
   useLanguage()
   const { invoke } = useHost()
-  // The same ticks the Changes tab keeps, per review on this device.
-  const { viewedFiles, markViewed } = useViewedFiles(view.oid ? `commit:${view.oid}` : `compare:${binding.repoId}`)
-  const isViewed = (file: (typeof files)[number]) => viewedFiles.has(viewedKey(file))
+  // The same ticks the Changes tab keeps, per review.
+  const { viewedMarks, markViewed } = useViewedFiles(view.oid ? `commit:${view.oid}` : `compare:${binding.repoId}`)
+  const isViewed = (file: (typeof files)[number]) => viewedMarks.has(viewedKey(file))
   const { on } = useHostRuntime()
   const [patch, setPatch] = useState<GitPatch | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -93,6 +96,37 @@ export function GitDetailsView({
   // A file ticked as viewed folds away, as it does on the hosting services, unless it was opened again by hand.
   const isOpen = (file: (typeof files)[number]) => toggled.get(file.path) ?? (openByDefault && !isViewed(file))
   const viewedCount = files.filter(isViewed).length
+  const page = useRef<HTMLDivElement>(null)
+  // A tick folds the file away and goes on to the next one not viewed yet.
+  const tickViewed = (file: (typeof files)[number], viewed: boolean) => {
+    markViewed(viewedKey(file), viewed)
+    const next = viewed
+      ? nextUnviewed(
+          files.map((each) => ({ id: each.path })),
+          new Set(files.filter(isViewed).map((each) => each.path)),
+          file.path,
+        )
+      : null
+    setToggled((current) => {
+      const folded = new Map(current)
+      folded.delete(file.path)
+      if (next !== null) folded.set(next, true)
+      return folded
+    })
+    if (next === null) return
+    page.current?.focus({ preventScroll: true })
+    // Once the viewed file has folded: before that its height is still in the way.
+    requestAnimationFrame(() =>
+      page.current?.querySelector(`[data-review-path="${CSS.escape(next)}"]`)?.scrollIntoView({ block: 'start' }),
+    )
+  }
+  useDiffViewed(page, () => {
+    const scroller = page.current?.closest('[data-slot="scroll-area-viewport"]') ?? page.current
+    if (!page.current || !scroller) return
+    const shown = fileInView(page.current, '[data-review-path]', scroller.getBoundingClientRect().top)
+    const file = files.find((each) => each.path === shown?.dataset.reviewPath)
+    if (file) tickViewed(file, !isViewed(file))
+  })
   const setAll = (open: boolean) => setToggled(new Map(files.map((file) => [file.path, open])))
   const anyOpen = files.some((file) => isOpen(file))
   const count = (value: number) => value.toLocaleString(formatLocale())
@@ -118,7 +152,11 @@ export function GitDetailsView({
       ) : (
         patch && (
           <OverlayScrollArea className="min-h-0 flex-1">
-            <div className="mx-auto flex max-w-[1100px] flex-col gap-3 px-4 pt-2 pb-8">
+            <div
+              ref={page}
+              tabIndex={-1}
+              className="outline-none mx-auto flex max-w-[1100px] flex-col gap-3 px-4 pt-2 pb-8"
+            >
               {commit && (
                 <header className="flex flex-col gap-1.5">
                   <h2 className="m-0 text-[length:var(--font-title,18px)] font-semibold leading-snug [overflow-wrap:anywhere] select-text">
@@ -168,7 +206,7 @@ export function GitDetailsView({
                 const status = STATUS_LABEL[file.status]
                 return (
                   // No overflow clipping here: it would stop the file's header from staying pinned while its diff scrolls.
-                  <section key={file.path}>
+                  <section key={file.path} data-review-path={file.path}>
                     <div
                       className={cn(
                         'sticky top-0 z-10 flex items-stretch border border-line bg-card',
@@ -197,15 +235,8 @@ export function GitDetailsView({
                       <label className="flex flex-none cursor-pointer items-center gap-1.5 border-l border-line px-3 text-caption text-muted-foreground hover:text-foreground">
                         <Checkbox
                           checked={seen}
-                          onCheckedChange={(checked) => {
-                            markViewed(viewedKey(file), checked === true)
-                            // Ticking folds the file; the next one is then at the top.
-                            setToggled((current) => {
-                              const next = new Map(current)
-                              next.delete(file.path)
-                              return next
-                            })
-                          }}
+                          title={`${t('Mark as viewed and go to the next file')} (${formatKeys(VIEWED_KEYS)})`}
+                          onCheckedChange={(checked) => tickViewed(file, checked === true)}
                         />
                         {t('Viewed')}
                       </label>

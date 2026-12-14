@@ -82,6 +82,7 @@ import {
   type PullRequestViewState,
 } from '@ramu/shared/pullRequestViews'
 import { PullRefresh } from './PullRefresh'
+import { afterDismissals } from '../runtime/presentation'
 
 /** The repository picker's choice: everything, one hosting service whole, or one repository on every host. */
 type Scope = { kind: 'all' } | { kind: 'service'; service: ForgeService } | { kind: 'repo'; key: string }
@@ -293,7 +294,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   const later = (run: () => void) => {
     setMenu(null)
     // iOS presents what comes next only once this sheet has gone.
-    setTimeout(run, 300)
+    afterDismissals(run)
   }
   const pickerQuery = repoQuery.trim().toLowerCase()
   const shownRepos = uniqueRepos.filter((item) => !pickerQuery || repoLabel(item).toLowerCase().includes(pickerQuery))

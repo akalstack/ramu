@@ -291,7 +291,7 @@ export class ElectronGuestFactory implements GuestFactory {
         pickedComponent(await contents.executeJavaScript(browserPickComponentScript(marker))),
       crop: async (box): Promise<BrowserScreenshot> => {
         // A layout the agent chose is drawn scaled, so the page's pixels no longer match the view's.
-        if (debuggerForPage().emulatedSize) throw new Error('No picture while the page is laid out at another size.')
+        if (debuggerForPage().layoutSize) throw new Error('No picture while the page is laid out at another size.')
         const zoom = contents.getZoomFactor()
         const { width, height } = view.getBounds()
         const room = 12
@@ -321,9 +321,13 @@ export class ElectronGuestFactory implements GuestFactory {
       },
       nextFrame: (after) => debuggerForPage().nextFrame(after),
       emulate: (viewport) => debuggerForPage().emulatedViewport(viewport),
+      fit: async (size) => {
+        await debuggerForPage().fittedViewport(size)
+        handlers.onChanged?.()
+      },
       screenshot: async (): Promise<BrowserScreenshot> => {
         const browser = debuggerForPage()
-        const size = browser.emulatedSize
+        const size = browser.layoutSize
         if (size) {
           // Base64 of at most 128 KB, the same budget as a pane capture.
           const fitScale = Math.min(1, 1920 / Math.max(1, size.width), 1920 / Math.max(1, size.height))

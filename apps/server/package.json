@@ -38,11 +38,11 @@
     "node": ">=26 <27"
   },
   "scripts": {
-    "build": "vite build",
-    "dev": "vite build --watch",
+    "build": "node ../../packages/shared/scripts/rpcResults.ts && vite build",
+    "dev": "node ../../packages/shared/scripts/rpcResults.ts && vite build --watch",
     "start": "node dist/cli.js serve",
-    "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "typecheck": "node ../../packages/shared/scripts/rpcResults.ts && tsc -p tsconfig.json",
+    "test": "node ../../packages/shared/scripts/rpcResults.ts && vitest run"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.15.0",

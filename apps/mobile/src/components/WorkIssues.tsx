@@ -22,6 +22,7 @@ import { SheetGroup, SheetOption } from './SheetOptions'
 import { LoadMoreRow } from './LoadMoreRow'
 import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 import { PullRefresh } from './PullRefresh'
+import { afterDismissals } from '../runtime/presentation'
 
 const ALL = ''
 const rawId = (id: string) => id.slice(id.indexOf(':') + 1)
@@ -83,7 +84,7 @@ export function WorkIssues() {
   const later = (run: () => void) => {
     setMenu(null)
     // iOS presents what comes next only once this sheet has gone.
-    setTimeout(run, 300)
+    afterDismissals(run)
   }
   /** The project a thread from this issue opens in: the one it matched, or any project on its host. */
   // An issue outside every project opens New thread without one, whose own project list (searchable, however many

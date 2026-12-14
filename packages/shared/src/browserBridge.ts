@@ -119,6 +119,7 @@ export type BrowserViewerOperation =
   | { op: 'adjust'; tabId: string; change: BrowserTabAdjust }
   | { op: 'list' }
   | { op: 'focus'; tabId: string }
+  | { op: 'fit'; tabId: string; size: { width: number; height: number } | null }
   | { op: 'dialog'; tabId: string }
   | { op: 'frame'; tabId: string }
   | { op: 'nextFrame'; tabId: string; after: number }

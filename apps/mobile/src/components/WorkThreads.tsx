@@ -11,6 +11,7 @@ import {
   splitDone,
   type ChatRowThreads,
 } from '../runtime/threadGroups'
+import type { ChatThreadsMore } from '@ramu/shared/chat/threadFold'
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { staysInView, workGroup } from '@ramu/shared/workGroups'
@@ -81,7 +82,11 @@ type HomeRow = { key: string } & Position &
         inChats?: boolean
         underChat?: boolean
         threads?: ChatRowThreads
+        namesProject?: boolean
+        otherHost?: boolean
       }
+    // The quieter threads under a chat, behind one row.
+    | { kind: 'chat-more'; chat: Chat; more: ChatThreadsMore }
     // A chat's own "N done" row, one level in under it.
     | { kind: 'chat-done'; chat: Chat; count: number; open: boolean }
     | { kind: 'done'; count: number; closed: boolean }
@@ -116,6 +121,36 @@ const DONE_PAGE = 10
 const DONE_KEY = 'section:done'
 /** Where a chat's done threads show, in the same set as the sections showing all their threads. */
 const chatDoneKey = (chat: Chat) => `chat-done:${chat.computerId}:${chat.taskId}`
+/** The same for the waiting, stopped and finished ones behind its "more" row. */
+const chatMoreKey = (chat: Chat) => `chat-more:${chat.computerId}:${chat.taskId}`
+
+/** A quiet row under a chat's threads, on the chat's guide: its "more" row and its "N done" row. */
+function ChatThreadsToggle({ label, open, onPress }: { label: string; open: boolean; onPress: () => void }) {
+  const { c } = useTheme()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ expanded: open }}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.s,
+        paddingLeft: space.l + CHAT_THREAD_INDENT,
+        paddingRight: space.l,
+        minHeight: 36,
+        backgroundColor: pressed ? c.pressed : 'transparent',
+      })}
+    >
+      <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+        {label}
+      </T>
+      <Disclosure open={open} size={12} color={c.text2} />
+      <ChatThreadGuide />
+    </Pressable>
+  )
+}
 
 /**
  * The Threads tab: the hosts' cards, then Chats (chats in the app and chat apps' conversations), then Threads: open
@@ -264,6 +299,7 @@ export function WorkThreads() {
         appFolded: (key) => foldedApps.split('\n').includes(chatAppFoldedKey({ key })),
         threadsFolded: (host, id) => foldedThreads.split('\n').includes(chatThreadsFoldedKey(host, id)),
         doneOpen: (host, id) => expanded.has(`chat-done:${host}:${id}`),
+        allOpen: (host, id) => expanded.has(`chat-more:${host}:${id}`),
         quiet: filtering || shownProject !== null,
         needOf: (chat) => workGroup(chat, rowGoal(chat)),
       }),
@@ -325,10 +361,17 @@ export function WorkThreads() {
           gap: i === 0 ? gap : 0,
         } as HomeRow),
       )
-    for (const row of chatsPart.rows)
+    // Space after a chat's threads says where they end.
+    let under = false
+    for (const row of chatsPart.rows) {
+      const child =
+        row.kind === 'chat-more' || row.kind === 'chat-done' || (row.kind === 'conversation' && row.depth > 0)
+      const gap = under && !child ? space.xs : 0
+      under = child
       out.push(
         row.kind === 'conversation'
           ? {
+              gap,
               key: `chats:${row.chat.id}`,
               kind: 'chat',
               chat: row.chat,
@@ -336,13 +379,18 @@ export function WorkThreads() {
               inChats: row.depth === 0,
               underChat: row.depth > 0,
               ...(row.threads ? { threads: row.threads } : {}),
+              ...(row.namesProject ? { namesProject: true } : {}),
+              ...(row.otherHost ? { otherHost: true } : {}),
             }
-          : row.kind === 'chat-done'
-            ? { ...row, key: `chats-done:${row.chat.id}` }
-            : row.kind === 'chats-group'
-              ? { ...row, key: `chats-group:${row.group.key}` }
-              : { ...row, key: row.kind },
+          : row.kind === 'chat-more'
+            ? { ...row, key: `chats-more:${row.chat.id}` }
+            : row.kind === 'chat-done'
+              ? { ...row, gap, key: `chats-done:${row.chat.id}` }
+              : row.kind === 'chats-group'
+                ? { ...row, gap, key: `chats-group:${row.group.key}` }
+                : { ...row, gap, key: row.kind },
       )
+    }
     if (pinned.length) {
       out.push({ key: 'label:pinned', kind: 'label', text: 'Pinned' })
       group(
@@ -510,6 +558,8 @@ export function WorkThreads() {
           depth={row.depth}
           inChats={row.inChats}
           underChat={row.underChat}
+          namesProject={row.namesProject}
+          otherHost={row.otherHost}
           threads={row.threads}
           queued={queued.get(row.chat.id)}
           oneHost={!merged}
@@ -534,28 +584,20 @@ export function WorkThreads() {
           <T tone="text2">{translate(store.language, '{0} done', { 0: row.count })}</T>
           <Disclosure open={!row.closed} size={13} color={c.text2} />
         </Pressable>
+      ) : row.kind === 'chat-more' ? (
+        <ChatThreadsToggle
+          label={
+            row.more.open ? say('Show fewer') : row.more.parts.map((part) => say(part.text, part.values)).join(' · ')
+          }
+          open={row.more.open}
+          onPress={() => toggle(setExpanded, chatMoreKey(row.chat))}
+        />
       ) : row.kind === 'chat-done' ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={translate(store.language, '{0} done', { 0: row.count })}
-          accessibilityState={{ expanded: row.open }}
+        <ChatThreadsToggle
+          label={say('{0} done', { 0: row.count })}
+          open={row.open}
           onPress={() => toggle(setExpanded, chatDoneKey(row.chat))}
-          style={({ pressed }) => ({
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: space.s,
-            paddingLeft: space.l + CHAT_THREAD_INDENT,
-            paddingRight: space.l,
-            minHeight: 36,
-            backgroundColor: pressed ? c.pressed : 'transparent',
-          })}
-        >
-          <T size={font.caption} tone="text2">
-            {translate(store.language, '{0} done', { 0: row.count })}
-          </T>
-          <Disclosure open={row.open} size={12} color={c.text2} />
-          <ChatThreadGuide />
-        </Pressable>
+        />
       ) : row.kind === 'chats-head' ? (
         <ChatsHead host={row.host} folded={row.folded} attention={row.attention} chatsWithThreads={chatsPart.chats} />
       ) : row.kind === 'chats-group' ? (

@@ -1,14 +1,14 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
-import { Linking, View } from 'react-native'
+import { Alert, Linking, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { ActionPlace } from '@ramu/shared/types'
 import { ACTION_CANT, ACTION_DONE } from '@ramu/shared/chat/questions'
 import { ExternalLink, Globe, Monitor, Settings, Smartphone } from '../icons'
 import { useSay } from '../i18n'
-import { showError } from '../runtime/toast'
 import { settingsRouteFor } from '../runtime/settingsModel'
 import { actionPlaceStep, stepLeavesSheet, type ThreadViewer } from '../runtime/actionPlace'
-import { Button, SHEET_SETTLE_MS } from './ui'
+import { afterDismissals } from '../runtime/presentation'
+import { Button } from './ui'
 
 /**
  * Opens the thread's browser (on `tabId` when given), computer or test device viewer; set by the chat screen that holds
@@ -57,7 +57,7 @@ export function ActionPlaceButton({
   const go = () => {
     switch (step.kind) {
       case 'link':
-        return void Linking.openURL(step.url).catch(() => showError(say('Could not open {0}', { 0: step.url })))
+        return void Linking.openURL(step.url).catch(() => Alert.alert(say('Could not open {0}', { 0: step.url })))
       case 'settings':
         if (step.section) return router.push({ pathname: '/settings/[section]', params: { section: step.section } })
         return router.navigate('/settings')
@@ -66,7 +66,8 @@ export function ActionPlaceButton({
       case 'thread':
         return openThread?.(step.viewer, step.tabId)
       case 'unavailable':
-        return showError(say(step.reason))
+        // An alert shows over a sheet, where a toast would sit unseen under it.
+        return Alert.alert(say(step.reason))
     }
   }
   const open = () => {
@@ -74,10 +75,10 @@ export function ActionPlaceButton({
     if (!onLeave || !stepLeavesSheet(step)) return go()
     setOpening(true)
     onLeave()
-    setTimeout(() => {
+    afterDismissals(() => {
       if (mounted.current) setOpening(false)
       go()
-    }, SHEET_SETTLE_MS)
+    })
   }
   return (
     <View style={{ flexDirection: 'row' }}>

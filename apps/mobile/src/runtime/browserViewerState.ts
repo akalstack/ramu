@@ -41,10 +41,15 @@ export const CONTROL_TEXT: Record<ControlState, string> = {
   settling: 'Waiting for the current browser action to finish',
 }
 
-/** What a tap on a page the person can't use right now says; other states take the tap or already explain why not. */
-export const BLOCKED_TEXT: Partial<Record<ControlState, string>> = {
+const BLOCKED_TEXT: Partial<Record<ControlState, string>> = {
   agent: 'The agent is using this page. Take over to use it yourself.',
   elsewhere: 'Another of your devices is using this page. Take over to use it here.',
+}
+
+/** What a tap on a page the person can't use right now says; other states take the tap or already explain why not. */
+export function blockedText(state: ControlState, released?: boolean): string | undefined {
+  if (state === 'viewing' && released) return 'You handed this page back. Take over to use it yourself.'
+  return BLOCKED_TEXT[state]
 }
 
 /** Turns the host's refusal into the next step for the person. */
@@ -237,4 +242,89 @@ export function frameLayout(
   const width = Math.min(area.width, area.height * aspect)
   const height = width / aspect
   return { width, height, top: Math.max(0, Math.round((area.height - height) / 2)) }
+}
+
+type Point = { x: number; y: number }
+type Size = { width: number; height: number }
+type PageBox = Size & { top: number }
+export type PageRect = Size & { left: number; top: number }
+/** The page as the person zoomed or moved it on this phone; null shows it where the viewer puts it. */
+export type PageView = { zoom: number; left: number; top: number }
+
+/** A desktop-width page needs about this much before its buttons are a finger wide. */
+const MAX_PAGE_ZOOM = 5
+/** Below this a field is already readable where it is, so typing into it does not zoom. */
+const READABLE_ZOOM = 1.5
+/** How far inside the viewer a field being typed into is kept. */
+const REVEAL_MARGIN = 48
+
+/**
+ * Where the page picture is drawn. `base` is its unzoomed place; a view zooms from there and may move it only while it
+ * covers the viewer, or within the viewer while it is smaller than that.
+ */
+export function pageRect(area: Size, base: PageBox, view: PageView | null): PageRect {
+  if (!view) return { left: (area.width - base.width) / 2, top: base.top, width: base.width, height: base.height }
+  const width = base.width * view.zoom
+  const height = base.height * view.zoom
+  const within = (value: number, room: number) => Math.max(Math.min(0, room), Math.min(Math.max(0, room), value))
+  return { left: within(view.left, area.width - width), top: within(view.top, area.height - height), width, height }
+}
+
+/** Where a touch in the viewer lands on the page, as fractions of it, or null for one on the bars around it. */
+export function pagePoint(touch: Point, rect: PageRect): Point | null {
+  if (!(rect.width > 0 && rect.height > 0)) return null
+  const x = (touch.x - rect.left) / rect.width
+  const y = (touch.y - rect.top) / rect.height
+  return x < 0 || y < 0 || x > 1 || y > 1 ? null : { x, y }
+}
+
+/**
+ * Two fingers: the page point that was between them stays between them, at a size that follows how far apart they are.
+ * Back at actual size the view is given up.
+ */
+export function pinchView(base: PageBox, start: PageRect, from: Point, to: Point, spread: number): PageView | null {
+  const zoom = Math.min(MAX_PAGE_ZOOM, (start.width * spread) / base.width)
+  if (!(zoom > 1.01)) return null
+  const scale = (base.width * zoom) / start.width
+  return { zoom, left: to.x - (from.x - start.left) * scale, top: to.y - (from.y - start.top) * scale }
+}
+
+/** One finger on a zoomed page moves it; what it cannot move is left over to scroll the website. */
+export function panView(area: Size, base: PageBox, rect: PageRect, dx: number, dy: number) {
+  const zoom = rect.width / base.width
+  const next = pageRect(area, base, { zoom, left: rect.left + dx, top: rect.top + dy })
+  return {
+    view: { zoom, left: next.left, top: next.top },
+    rest: { x: dx - (next.left - rect.left), y: dy - (next.top - rect.top) },
+  }
+}
+
+/** Keeps a page point, such as the field being typed into, in sight after the keyboard takes part of the viewer. */
+export function revealView(area: Size, base: PageBox, view: PageView | null, point: Point): PageView | null {
+  const rect = pageRect(area, base, view)
+  const shift = (at: number, size: number) => {
+    const margin = Math.min(REVEAL_MARGIN, size / 2)
+    return at < margin ? margin - at : at > size - margin ? size - margin - at : 0
+  }
+  const dx = shift(rect.left + point.x * rect.width, area.width)
+  const dy = shift(rect.top + point.y * rect.height, area.height)
+  const zoom = view?.zoom ?? 1
+  const next = pageRect(area, base, { zoom, left: rect.left + dx, top: rect.top + dy })
+  if (next.left === rect.left && next.top === rect.top) return view
+  return { zoom, left: next.left, top: next.top }
+}
+
+/**
+ * The zoom that makes a field tapped on a page shown much smaller than it is readable to type into, centred on it; null
+ * leaves the page as it is.
+ */
+export function readableView(area: Size, base: PageBox, pageWidth: number, point: Point): PageView | null {
+  const zoom = Math.min(MAX_PAGE_ZOOM, pageWidth / base.width)
+  if (!(zoom >= READABLE_ZOOM)) return null
+  const next = pageRect(area, base, {
+    zoom,
+    left: area.width / 2 - point.x * base.width * zoom,
+    top: area.height / 2 - point.y * base.height * zoom,
+  })
+  return { zoom, left: next.left, top: next.top }
 }

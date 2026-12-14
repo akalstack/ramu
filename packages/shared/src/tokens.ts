@@ -40,7 +40,7 @@ export const RADIUS = {
 } as const
 
 /** Row heights: sidebar and other navigation, content lists, and a phone list row. */
-export const ROW_HEIGHT = { nav: 30, content: 36, phone: 68 } as const
+export const ROW_HEIGHT = { nav: 30, content: 36, phone: 60 } as const
 /** Between a phone row's title and its second line, on every list, so rows with no line between them read apart. */
 export const ROW_LINE_GAP = 4
 

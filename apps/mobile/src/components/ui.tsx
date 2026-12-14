@@ -48,6 +48,8 @@ import { ChevronDown, ChevronsUpDown, X, type LucideProps, ChevronLeft } from '.
 import { ROW_FONT_LIMIT, control, font, radius, slopFor, space, TEXT_SCALE, useTheme } from '../theme'
 import type { ComputerStatus } from '../runtime/types'
 import { MaterialSheet } from './MaterialSheet'
+import { usePresentation } from '../runtime/usePresentation'
+import { afterDismissals } from '../runtime/presentation'
 import { useSay } from '../i18n'
 import { badgeText } from '@ramu/shared/countBadges'
 import { mixColors } from '@ramu/shared/color'
@@ -1142,7 +1144,8 @@ function SheetBody({
 export const SHEET_SETTLE_MS = 400
 
 export function Sheet(props: SheetProps) {
-  if (Platform.OS === 'ios') return <LazyNativeSheet {...props} />
+  const dismissed = usePresentation('sheet', props.open, props.onClose)
+  if (Platform.OS === 'ios') return <LazyNativeSheet {...props} onDismiss={dismissed} />
   if (props.presentation === 'screen') return <ScreenSheet {...props} />
   if (Platform.OS === 'android')
     return (
@@ -1160,7 +1163,7 @@ const KEEP_CLOSED_SHEET_MS = 700
  * A screen declares many sheets and opens few. A native sheet's tree and content exist only from its first opening until
  * it has been closed a moment; closed, it renders nothing, so the screen's updates do not redraw every unopened sheet.
  */
-function LazyNativeSheet(props: SheetProps) {
+function LazyNativeSheet(props: SheetProps & { onDismiss(): void }) {
   const { open } = props
   const [mounted, setMounted] = useState(open)
   // Presented a frame after mounting, so SwiftUI animates the sheet in rather than showing it already up.
@@ -1175,8 +1178,14 @@ function LazyNativeSheet(props: SheetProps) {
   }, [open])
   useEffect(() => {
     if (!mounted) return setPresented(false)
-    const frame = requestAnimationFrame(() => setPresented(open))
-    return () => cancelAnimationFrame(frame)
+    let frame = 0
+    const present = () => (frame = requestAnimationFrame(() => setPresented(open)))
+    // Opening as another sheet closes, a menu swapping one for the next, waits for that one to leave.
+    const cancel = open ? afterDismissals(present) : void present()
+    return () => {
+      cancel?.()
+      cancelAnimationFrame(frame)
+    }
   }, [mounted, open])
   return mounted ? <NativeSheet {...props} open={presented} /> : null
 }

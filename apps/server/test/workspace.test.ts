@@ -861,6 +861,28 @@ describe('the chat app a thread answers', () => {
   })
 })
 
+describe('threads started on another host', () => {
+  it('are named on the thread that started them, once they have started there', async () => {
+    const db = openDb(':memory:')
+    try {
+      const workspace = new Workspace(db, join(tmp, 'elsewhere-worktrees'))
+      const chat = await workspace.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
+      const start = (id: string, state: string, remote: string | null) =>
+        db
+          .prepare(
+            'INSERT INTO remote_threads (id, host_id, remote_task_id, title, source_task_id, source_session_id, state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          )
+          .run(id, 'other', remote, 'Elsewhere', chat.id, 'session', state, 1)
+      start('one', 'started', 'there')
+      start('two', 'pending', 'soon')
+      start('three', 'failed', null)
+      expect(workspace.getTask(chat.id).startedElsewhere).toEqual(['there'])
+    } finally {
+      db.close()
+    }
+  })
+})
+
 describe('threads that report to a chat', () => {
   it('names the live chat a thread reports to, and none once that chat is stopped', async () => {
     const db = openDb(':memory:')

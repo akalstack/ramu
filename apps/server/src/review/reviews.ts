@@ -7,6 +7,7 @@ import { promisify } from 'node:util'
 import { gunzip, gzip } from 'node:zlib'
 import { z } from 'zod'
 import type { Db } from '../db'
+import { readViewedMarks, saveViewedMarks } from './viewedMarks'
 import type { AgentService } from '../agent'
 import type { Workspace } from '../workspace/workspace'
 import { resolveInRoot } from '../workspace/files'
@@ -210,6 +211,12 @@ export class ReviewService {
     })
   }
   private readonly ledger: WriteLedger
+  viewed(list: string): string[] {
+    return readViewedMarks(this.db, list)
+  }
+  setViewed(list: string, marks: string[], viewed: boolean): void {
+    saveViewedMarks(this.db, list, marks, viewed)
+  }
   private taskOf(sessionId: string): string | null {
     try {
       return this.agents.get(sessionId).taskId

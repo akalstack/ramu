@@ -100,8 +100,7 @@ export function browserMethod(runtime: BrowserRuntime, method: string, args: unk
       ]
       owned(hostId, threadId, tabId)
       if (method === 'browser.giveControl') {
-        if (!activeRunId) return runtime.releaseForNextRun(tabId, 'local')
-        return runtime.giveToAgent(tabId, 'local', activeRunId)
+        return runtime.handBack(tabId, 'local', activeRunId)
       }
       if (method === 'browser.takeControl') return runtime.takeControl(tabId, LOCAL_DEVICE)
       // Back, forward and reload on a tab nobody drives take it, as using the page does; close and hide never need it.
