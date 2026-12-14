@@ -1,7 +1,7 @@
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
 import type { AgentEvent } from '@ramu/shared/types'
-import type { QuestionState } from '@ramu/shared/chat/questions'
+import { questionPreview, type QuestionState } from '@ramu/shared/chat/questions'
 import { GHOST_TEXT_BUTTON_CLASS } from '../styles'
 import { scrollMotion } from '../../../workspace/panelMotion'
 import type { TranscriptReach } from '../hooks/useTranscriptReach'
@@ -59,7 +59,7 @@ export function PendingQuestionsBar({
             ? question.label
             : question.kind === 'elicitation'
               ? `${question.serverName}: ${question.message}`
-              : question.dependsOn || question.questions[0]?.question}
+              : questionPreview(question.dependsOn || question.questions[0]?.question || '')}
         </Button>
       ))}
     </div>

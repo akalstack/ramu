@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
-import type { QuestionRequest } from '@ramu/shared/chat/questions'
+import { questionPreview, type QuestionRequest } from '@ramu/shared/chat/questions'
 import { threadQuestionEnd, type ThreadQuestionEvent } from '@ramu/shared/chat/threadQuestions'
 import { ShieldQuestion } from '@/icons'
 import { QuestionDock } from '../../../chat/QuestionCard'
-import { MarkdownText } from '../../../chat/MarkdownText'
+import { QuestionMarkdown } from '../../../chat/QuestionMarkdown'
 import { CardBody, CardHeader, TranscriptCard } from '../../../chat/TranscriptCard'
 import { t, useLanguage } from '../../../i18n'
 import { useAgentStream } from '../hooks/useAgentStream'
@@ -17,7 +17,7 @@ import { ThreadLink } from './StartedThreads'
  */
 export function ThreadQuestionCard({ event }: { event: ThreadQuestionEvent }) {
   useLanguage()
-  const first = event.request.dependsOn || event.request.questions[0]?.question
+  const first = questionPreview(event.request.dependsOn || event.request.questions[0]?.question || '')
   return (
     <TranscriptCard label={t('{0} asks', { 0: event.title })} data-thread-question={event.open ? 'open' : 'closed'}>
       <CardHeader
@@ -49,7 +49,11 @@ function OpenQuestion({ event }: { event: ThreadQuestionEvent }) {
     (entry): entry is QuestionRequest => entry.kind === 'question' && entry.requestId === event.request.requestId,
   )
   if (!request)
-    return <MarkdownText>{event.request.questions.map((question) => question.question).join('\n\n')}</MarkdownText>
+    return (
+      <QuestionMarkdown taskId={event.taskId}>
+        {event.request.questions.map((question) => question.question).join('\n\n')}
+      </QuestionMarkdown>
+    )
   if (outcomes.has(request.requestId))
     return (
       <span className="text-caption text-muted-foreground">

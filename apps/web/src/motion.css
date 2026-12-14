@@ -180,6 +180,10 @@
 
 /* A new chat's message box glides from the middle of the empty chat to where the chat keeps it once the first message
    is sent (a view transition, see ChatStart); the rest of the pane crossfades quickly around it. */
+:root[data-composer-moving] .composer-stack.chat-composer-glide,
+:root[data-composer-moving] .chat-composer-glide .composer-dock .composer-stack {
+  view-transition-name: chat-composer;
+}
 ::view-transition-group(chat-composer) {
   animation-duration: 340ms;
   animation-timing-function: cubic-bezier(0.2, 0, 0, 1);

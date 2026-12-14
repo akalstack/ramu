@@ -52,7 +52,7 @@ import { isModelFile, ModelTile } from './ModelViewer'
 import { translate, type Language } from '@ramu/shared/i18n'
 import { toolVerb } from '@ramu/shared/chat/toolStatus'
 import { holdWaitText, queuedCall } from '@ramu/shared/chat/threadStatus'
-import { answerPairs, parseAnswerMessage } from '@ramu/shared/chat/questions'
+import { answerPairs, parseAnswerMessage, questionPreview } from '@ramu/shared/chat/questions'
 import { questionOptionRows } from '@ramu/shared/questionOptions'
 import { DiffLines } from './DiffLines'
 import { changedFile } from '../runtime/diff'
@@ -2860,7 +2860,7 @@ function AnsweredNote({ requestId, body }: { requestId: string; body: string }) 
           <View key={index} style={{ gap: 2, minWidth: 0 }}>
             {pair.question ? (
               <T size={font.caption} tone="text2" numberOfLines={2}>
-                {pair.question.replace(/\*\*|__|`/g, '')}
+                {questionPreview(pair.question)}
               </T>
             ) : null}
             <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6, minWidth: 0 }}>
@@ -2877,7 +2877,7 @@ function AnsweredNote({ requestId, body }: { requestId: string; body: string }) 
 }
 
 /** An answered question, as on the desktop: one line with how it ended, opening to each question and its answer. */
-function QuestionHistory({ item }: { item: QuestionItem }) {
+function QuestionHistory({ item, chatId }: { item: QuestionItem; chatId: string }) {
   const { c } = useTheme()
   const say = useSay()
   const [open, setOpen] = useRememberedOpen(`question:${item.id}`)
@@ -2891,7 +2891,7 @@ function QuestionHistory({ item }: { item: QuestionItem }) {
           : 'Answered'
   const count =
     item.questions.length === 1 ? say('Asked a question') : say('Asked {0} questions', { 0: item.questions.length })
-  const summary = item.questions[0]?.question
+  const summary = questionPreview(item.questions[0]?.question ?? '')
   return (
     <ResolvedRow
       icon={<MessageCircleQuestion size={14} color={c.text2} />}
@@ -2900,13 +2900,15 @@ function QuestionHistory({ item }: { item: QuestionItem }) {
       onOpenChange={setOpen}
     >
       <Card style={{ padding: space.m, gap: space.m, backgroundColor: c.fill }}>
-        {item.questions.map((question) => (
-          <QuestionHistoryEntry
-            key={question.id ?? question.question}
-            question={question}
-            answer={item.answers?.[question.id ?? question.question]}
-          />
-        ))}
+        <QuestionFiles chatId={chatId}>
+          {item.questions.map((question) => (
+            <QuestionHistoryEntry
+              key={question.id ?? question.question}
+              question={question}
+              answer={item.answers?.[question.id ?? question.question]}
+            />
+          ))}
+        </QuestionFiles>
       </Card>
     </ResolvedRow>
   )
@@ -2919,28 +2921,32 @@ function QuestionHistoryEntry({ question, answer }: { question: AgentQuestion; a
   const selected = new Set(answer ? (question.multiSelect ? answer.split(', ') : [answer]) : [])
   return (
     <View style={{ gap: space.s }}>
-      <Pressable
-        disabled={!question.options.length}
-        accessibilityRole={question.options.length ? 'button' : 'text'}
-        accessibilityState={question.options.length ? { expanded: open } : undefined}
-        onPress={() => {
-          tap()
-          setOpen((value) => !value)
-        }}
-        style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.s }}
-      >
-        <T size={font.control} tone="text2" style={{ flex: 1 }}>
-          {question.question}
-        </T>
-        {question.options.length ? <Disclosure open={open} color={c.text2} /> : null}
-      </Pressable>
+      <QuestionText text={question.question} muted />
+      {question.options.length ? (
+        // Apart from the question, whose links and pictures take their own taps.
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          hitSlop={8}
+          onPress={() => {
+            tap()
+            setOpen((value) => !value)
+          }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, alignSelf: 'flex-start' }}
+        >
+          <T size={font.caption} tone="text2">
+            {translate(language, 'Choices')}
+          </T>
+          <Disclosure open={open} color={c.text2} />
+        </Pressable>
+      ) : null}
       <Collapse open={open}>
         <View style={{ gap: space.s }}>
           {question.options.map((option) => (
             <Option
               key={option.label}
               label={option.label}
-              description={option.description}
+              description={optionDescription(option.description)}
               selected={selected.has(option.label)}
               multi={question.multiSelect}
             />
@@ -2966,6 +2972,21 @@ function QuestionHistoryEntry({ question, answer }: { question: AgentQuestion; a
 }
 
 type QuestionItem = Extract<TranscriptItem, { kind: 'question' }>
+
+/** How tall a picture on a question draws: the choices under it stay on screen, and a tap opens it whole. */
+const QUESTION_PICTURE_HEIGHT = 200
+
+/** What was asked, drawn as a reply is. */
+function QuestionText({ text, muted }: { text: string; muted?: boolean }) {
+  return <Markdown text={text} density="compact" muted={muted} pictureHeight={QUESTION_PICTURE_HEIGHT} />
+}
+
+/**
+ * A choice's description under its label. Words stay plain, so a tap anywhere on them picks the choice; one with a
+ * picture is drawn, so the picture can be seen.
+ */
+const optionDescription = (text: string | undefined) =>
+  !text ? undefined : text.includes('![') ? <QuestionText text={text} muted /> : questionPreview(text, text.length)
 
 /**
  * Set where a request is answered in place (the activity sheet, Needs you): there is no message box to compete with, and
@@ -3029,7 +3050,7 @@ function ThreadQuestionCard({
   )
   const go = () =>
     router.push({ pathname: '/chat/[id]', params: { id: latestStore().resolveChat(chat.computerId, item.taskId) } })
-  const first = item.questions[0]?.question
+  const first = questionPreview(item.questions[0]?.question ?? '')
   return (
     <TranscriptCard label={say('{0} asks', { 0: item.title })}>
       <CardHeader
@@ -3066,8 +3087,17 @@ function ThreadQuestionCard({
 
 function QuestionCard({ item, chatId }: { item: QuestionItem; chatId: string }) {
   const inline = useContext(InlineRequests)
-  if (item.answers) return <QuestionHistory item={item} />
+  if (item.answers) return <QuestionHistory item={item} chatId={chatId} />
   return inline ? <QuestionInline item={item} chatId={chatId} /> : <QuestionPrompt item={item} chatId={chatId} />
+}
+
+/**
+ * A question may be answered away from its thread (Needs you, or the thread that started the asking one); its pictures
+ * and links are still the asking thread's files.
+ */
+function QuestionFiles({ chatId, children }: { chatId: string; children: ReactNode }) {
+  const chat = useStoreValue((store) => store.chats.find((entry) => entry.id === chatId))
+  return chat ? <ChatReferences chat={chat}>{children}</ChatReferences> : children
 }
 
 /** The picks and typed answers for one request, kept as a draft until it is answered. */
@@ -3181,6 +3211,7 @@ function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- show reads only autoKey; openNow re-runs it when a sheet closes
   }, [focused, openNow, autoKey])
   const [first, ...rest] = item.questions
+  const asked = questionPreview(first?.question ?? '')
   const many = item.questions.length > 1
   return (
     <>
@@ -3191,18 +3222,18 @@ function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }
             {many ? say('{0} questions for you', { 0: item.questions.length }) : say('Question for you')}
           </T>
         </View>
-        <T size={font.body} weight="600" numberOfLines={3} style={{ lineHeight: 21 }}>
-          {first?.question}
+        <T size={font.body} numberOfLines={3} style={{ lineHeight: 21 }}>
+          {asked}
         </T>
         {rest.length ? (
           <T size={font.control} tone="text2" numberOfLines={2}>
-            {rest.map((q) => q.question).join(' · ')}
+            {rest.map((q) => questionPreview(q.question)).join(' · ')}
           </T>
         ) : null}
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
           <Button
             title={say(state.started ? 'Continue answering' : 'Answer')}
-            accessibilityLabel={`${say(state.started ? 'Continue answering' : 'Answer')}: ${first?.question ?? ''}`}
+            accessibilityLabel={`${say(state.started ? 'Continue answering' : 'Answer')}: ${asked}`}
             onPress={show}
           />
         </View>
@@ -3219,7 +3250,9 @@ function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }
       >
         <SheetScrollView ref={form} style={{ flexGrow: 0 }}>
           <View style={{ paddingHorizontal: space.l, gap: space.l }}>
-            <QuestionForm item={item} state={state} headers={many} onLeave={close} />
+            <QuestionFiles chatId={chatId}>
+              <QuestionForm item={item} state={state} headers={many} onLeave={close} />
+            </QuestionFiles>
             <QuestionActions state={state} onDone={close} />
           </View>
         </SheetScrollView>
@@ -3234,7 +3267,9 @@ function QuestionInline({ item, chatId }: { item: QuestionItem; chatId: string }
   const state = useQuestionAnswer(item, chatId)
   return (
     <Card style={{ padding: space.m, gap: space.m, backgroundColor: c.raised2 }}>
-      <QuestionForm item={item} state={state} headers />
+      <QuestionFiles chatId={chatId}>
+        <QuestionForm item={item} state={state} headers />
+      </QuestionFiles>
       <QuestionActions state={state} />
     </Card>
   )
@@ -3268,7 +3303,7 @@ function QuestionOptions({
           <Option
             label={q.open ? actionAnswerLabel(option.label, say) : option.label}
             {...(q.recommended === option.label ? { tag: say('Recommended') } : {})}
-            description={option.description}
+            description={optionDescription(option.description)}
             multi={q.multiSelect}
             selected={picked.includes(option.label)}
             onPress={() => onPick(option.label)}
@@ -3323,9 +3358,7 @@ function QuestionForm({
                 {q.header}
               </T>
             ) : null}
-            <T size={font.body} weight="600" style={{ lineHeight: 21, marginBottom: 2 }}>
-              {q.question}
-            </T>
+            <QuestionText text={q.question} />
             {q.detail ? (
               <ScrollView
                 nestedScrollEnabled
@@ -3340,7 +3373,7 @@ function QuestionForm({
             <TextField
               placeholder={say(q.options.length ? 'Other answer…' : 'Your answer…')}
               value={state.other[key] ?? ''}
-              accessibilityLabel={q.question}
+              accessibilityLabel={questionPreview(q.question)}
               multiline
               onChangeText={(value) => state.type(q, value)}
               style={{ minHeight: control.field, maxHeight: 160 }}

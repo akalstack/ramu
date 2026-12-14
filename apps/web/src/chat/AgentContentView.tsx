@@ -1,10 +1,11 @@
 import { chatMarkdownComponents } from './ChatMarkdown'
 import { MarkdownText } from './MarkdownText'
+import { agentUrlTransform } from './agentUrlTransform'
 import { ChatLink } from './ChatReferences'
-import { remarkChatReferences, SKILL_REFERENCE_PREFIX, threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
+import { remarkChatReferences } from '@ramu/shared/chat/chatReferences'
 import { localFileLink } from '@ramu/shared/workspace/fileLinks'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { defaultUrlTransform, type Components } from 'react-markdown'
+import type { Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { FileText, Image as ImageIcon, SquareTerminal } from '@/icons'
 import type { AgentContent } from '@ramu/shared/types'
@@ -233,11 +234,7 @@ export function AgentContentView({
         density="compact"
         className="agent-content-text text-muted-foreground [&_p]:whitespace-pre-wrap"
         remarkPlugins={[remarkGfm, remarkChatReferences]}
-        urlTransform={(url) =>
-          url.startsWith(SKILL_REFERENCE_PREFIX) || threadLinkTaskId(url) || localFileLink(url)
-            ? url
-            : defaultUrlTransform(url)
-        }
+        urlTransform={agentUrlTransform}
         components={components}
       >
         {text}

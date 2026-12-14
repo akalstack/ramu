@@ -5,21 +5,31 @@ import { FoldPanel } from './FoldPanel'
 import { ChevronRight, ShieldQuestion } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { ResolvedRequestRow, ResolvedSection } from '../views/agent/components/ResolvedRequestRow'
-import { questionKey, questionAnswer, type QuestionRequest, type QuestionState } from '@ramu/shared/chat/questions'
+import {
+  questionKey,
+  questionAnswer,
+  questionPreview,
+  type QuestionRequest,
+  type QuestionState,
+} from '@ramu/shared/chat/questions'
+import { QuestionMarkdown } from './QuestionMarkdown'
 
 export function QuestionRow({
   request,
   status,
   pending,
   onOpen,
+  taskId,
 }: {
   request: QuestionRequest
   status: QuestionState
   pending: boolean
   onOpen?: (requestId: string) => void
+  /** The thread, so pictures and links its questions name can be read from its files. */
+  taskId?: string
 }) {
   useLanguage()
-  const summary = request.dependsOn || request.questions[0]?.question
+  const summary = questionPreview(request.dependsOn || request.questions[0]?.question || '')
   const count =
     request.questions.length === 1 ? t('Asked a question') : t('Asked {0} questions', { '0': request.questions.length })
   if (pending)
@@ -67,20 +77,21 @@ export function QuestionRow({
             return (
               <Collapsible key={questionKey(q)} className="flex flex-col gap-1.5 min-w-0">
                 <dt className="text-muted-foreground">
-                  {q.options.length > 0 ? (
+                  <QuestionMarkdown taskId={taskId} className="question-row-asked px-3 wrap-anywhere">
+                    {q.question}
+                  </QuestionMarkdown>
+                  {q.options.length > 0 && (
                     <CollapsibleTrigger
                       render={<Button variant="ghost" />}
-                      className="flex w-full items-start justify-between gap-3 h-auto px-3 py-1.5 text-left text-caption leading-5 whitespace-normal font-normal"
+                      className="flex w-full items-center justify-start gap-1.5 h-auto px-3 py-1 text-left text-caption leading-5 font-normal"
                     >
-                      <span className="min-w-0 wrap-anywhere">{q.question}</span>
+                      {t('Choices')}
                       <ChevronRight
                         size={14}
                         aria-hidden
-                        className="mt-[3px] flex-none text-muted-foreground [transition:transform_0.15s_var(--ease)] [[data-open]_>_&]:rotate-90"
+                        className="flex-none text-muted-foreground [transition:transform_0.15s_var(--ease)] [[data-open]_>_&]:rotate-90"
                       />
                     </CollapsibleTrigger>
-                  ) : (
-                    <span className="block px-3 leading-5 wrap-anywhere">{q.question}</span>
                   )}
                 </dt>
                 <dd className="flex flex-col gap-2 m-0">
@@ -105,7 +116,9 @@ export function QuestionRow({
                               >
                                 {option.label}
                                 {option.description && (
-                                  <span className="block text-caption text-muted-foreground">{option.description}</span>
+                                  <QuestionMarkdown taskId={taskId} className="question-option-description">
+                                    {option.description}
+                                  </QuestionMarkdown>
                                 )}
                               </span>
                             </label>

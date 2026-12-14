@@ -1,7 +1,7 @@
 import { t, useLanguage } from '../i18n'
 import { Textarea } from '@/components/desktop-input'
 import { Kbd } from '@/components/ui/kbd'
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import { questionOptionRows } from '@ramu/shared/questionOptions'
 import { InlineAction } from '@/components/inline-action'
 import { ChevronLeft, ChevronRight, ShieldQuestion } from '@/icons'
@@ -12,6 +12,7 @@ import {
   ACTION_DONE,
   questionKey,
   questionAnswer,
+  questionPreview,
   type QuestionRequest,
   type QuestionState,
 } from '@ramu/shared/chat/questions'
@@ -19,6 +20,7 @@ import { ActionPlaceButton } from './ActionPlaceButton'
 import { useHost } from '../workspace/HostProvider'
 import { errorText } from '../workspace/TaskPane'
 import { MarkdownText } from './MarkdownText'
+import { QuestionMarkdown } from './QuestionMarkdown'
 
 const EMPTY: QuestionState = { answers: {}, drafts: {}, waiting: false }
 
@@ -143,6 +145,7 @@ function QuestionForm({
   )
   const [page, setPage] = useState(firstOpen)
   const root = useRef<HTMLDivElement>(null)
+  const askedId = useId()
   // Opened from the transcript: keys 1–9 pick an option right away. A question that just arrived does not take the caret.
   useEffect(() => {
     if (focusAt) root.current?.focus({ preventScroll: true })
@@ -261,7 +264,7 @@ function QuestionForm({
         {request.dependsOn && (
           <p className="small text-caption question-dock-needed m-0">
             <span className="muted text-muted-foreground">{t('Answer needed for: ')}</span>
-            {request.dependsOn}
+            {questionPreview(request.dependsOn)}
           </p>
         )}
         {request.goAheadAt && !answered && (
@@ -278,8 +281,11 @@ function QuestionForm({
               : t('Each answer can be sent separately.')}
           </p>
         )}
-        <fieldset key={key} disabled={busy || !!answered}>
-          <legend>{q.question}</legend>
+        {/* Outside the fieldset, so its links and pictures still open once the choices are off. */}
+        <QuestionMarkdown key={`asked:${key}`} id={askedId} taskId={taskId} className="question-asked">
+          {q.question}
+        </QuestionMarkdown>
+        <fieldset key={key} disabled={busy || !!answered} aria-labelledby={askedId}>
           {q.detail && (
             <MarkdownText density="compact" className="question-detail">
               {q.detail}
@@ -300,7 +306,7 @@ function QuestionForm({
                     </span>
                   )}
                   <label
-                    className={`option [.question-card_&]:items-center [.question-card_&_input]:w-4 [.question-card_&_input]:h-4 [.question-card_&_input]:flex-none [.question-card_&_input]:p-0 [.question-card_&_input]:m-0 [.question-card_&_>_span]:min-w-0 [.elicitation-card_&]:flex [.elicitation-card_&]:items-center [.elicitation-card_&]:gap-2 [.elicitation-card_&]:m-[8px_0] p-[4px_0] ${selected.has(option.label) ? ' selected' : ''}`}
+                    className={`option [.question-card_&]:items-center [.question-card_&_input]:w-4 [.question-card_&_input]:h-4 [.question-card_&_input]:flex-none [.question-card_&_input]:p-0 [.question-card_&_input]:m-0 [.elicitation-card_&]:flex [.elicitation-card_&]:items-center [.elicitation-card_&]:gap-2 [.elicitation-card_&]:m-[8px_0] p-[4px_0] ${selected.has(option.label) ? ' selected' : ''}`}
                   >
                     <input
                       type={q.multiSelect ? 'checkbox' : 'radio'}
@@ -316,7 +322,7 @@ function QuestionForm({
                         {index + 1}
                       </Kbd>
                     )}
-                    <span>
+                    <div className="min-w-0 flex-1">
                       {q.open ? actionAnswerLabel(option.label) : option.label}
                       {q.recommended === option.label && (
                         <span className="ml-1.5 rounded-(--radius-xs) bg-fill px-1 align-[1px] text-[11px] leading-4 text-muted-foreground">
@@ -324,11 +330,11 @@ function QuestionForm({
                         </span>
                       )}
                       {option.description && (
-                        <span className="muted text-muted-foreground block small text-caption">
+                        <QuestionMarkdown taskId={taskId} className="question-option-description">
                           {option.description}
-                        </span>
+                        </QuestionMarkdown>
                       )}
-                    </span>
+                    </div>
                   </label>
                 </Fragment>
               ))}
@@ -342,7 +348,7 @@ function QuestionForm({
           <Textarea
             rows={1}
             className="question-answer"
-            aria-label={t('Answer: {0}', { '0': q.question })}
+            aria-label={t('Answer: {0}', { '0': questionPreview(q.question) })}
             placeholder={q.options.length ? t('Or type your own answer') : t('Type your answer')}
             value={typed}
             maxLength={10000}

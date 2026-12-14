@@ -330,20 +330,37 @@
   padding: 0;
   border: 0;
 }
-.question-dock-card legend {
-  max-width: 100%;
-  margin-bottom: 10px;
-  padding: 0;
+.question-dock-card .question-asked {
   color: var(--text);
-  font-size: var(--font-chat);
-  /* Questions often run to several sentences; semibold turns those into a wall, medium still sets them apart. */
-  font-weight: 500;
-  line-height: 1.55;
   overflow-wrap: anywhere;
-  white-space: pre-line;
   user-select: text;
   -webkit-user-select: text;
   cursor: text;
+}
+.question-dock-card .question-asked .ramu-prose {
+  font-size: var(--font-chat);
+}
+/* A single line break in a question stays one, as agents write them. */
+.question-markdown p {
+  white-space: pre-line;
+}
+.question-option-description {
+  color: var(--text-2);
+  font-size: var(--font-caption);
+}
+.question-option-description .ramu-prose {
+  font-size: inherit;
+  color: inherit;
+}
+/* Pictures on a card are smaller than in a reply, so the choices under them stay in reach; a click opens them whole. */
+.question-markdown img[data-chat-image] {
+  width: auto !important;
+  max-height: 12rem;
+  aspect-ratio: auto !important;
+}
+.question-markdown [role='img'] {
+  width: auto !important;
+  height: 12rem;
 }
 /* What the question is about, such as a skill's changed lines: read in place, its diff wrapping instead of scrolling
    sideways so a long paragraph stays readable in the card. */

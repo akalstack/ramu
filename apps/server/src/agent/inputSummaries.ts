@@ -1,4 +1,5 @@
 import { questionChoices } from '@ramu/shared/chat/inputSummary'
+import { questionPreview } from '@ramu/shared/chat/questions'
 import type { AgentQuestion, ThreadInputRequest, ThreadInputSummary } from '@ramu/shared/types'
 import type { Db } from '../db'
 
@@ -11,7 +12,7 @@ export function readInputSummaries(db: Db, taskId?: string): Map<string, ThreadI
       CASE json_extract(e.event, '$.kind') WHEN 'permission-request' THEN 'approval' WHEN 'question' THEN 'question' ELSE 'connector' END AS kind,
       substr(CASE json_extract(e.event, '$.kind')
         WHEN 'permission-request' THEN COALESCE(NULLIF(json_extract(e.event, '$.title'), ''), json_extract(e.event, '$.toolName'))
-        WHEN 'question' THEN json_extract(e.event, '$.questions[0].question') ELSE json_extract(e.event, '$.message') END, 1, 240) AS title,
+        ELSE json_extract(e.event, '$.message') END, 1, 240) AS title,
       CASE WHEN json_extract(e.event, '$.kind') = 'elicitation' THEN substr(NULLIF(json_extract(e.event, '$.serverName'), ''), 1, 100) END AS connectorName,
       CASE WHEN json_extract(e.event, '$.kind') = 'question' THEN json_extract(e.event, '$.questions') END AS questionsJson,
       json_extract(e.event, '$.responseMode') AS responseMode,
@@ -68,7 +69,7 @@ export function readInputSummaries(db: Db, taskId?: string): Map<string, ThreadI
       sessionId: row.sessionId,
       requestId: row.requestId,
       kind: row.kind,
-      title: row.title ?? '',
+      title: questions ? questionPreview(questions[0]?.question ?? '') : (row.title ?? ''),
       ...(row.connectorName ? { connector: row.connectorName } : {}),
       ...(choices ? { choices } : {}),
       ...(open ? { open } : {}),

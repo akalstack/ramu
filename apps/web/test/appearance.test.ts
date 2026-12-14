@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { resolveAppearance, storedAppearance } from '../src/appearance'
 import { RAMU_EDITOR_COLORS, RAMU_EDITOR_COLORS_LIGHT, editorThemeName } from '../src/editor/editorTheme'
+
+// The preview draws a waiting question's one line; the card's Markdown needs a window.
+vi.mock('../src/chat/QuestionMarkdown', () => ({ QuestionMarkdown: () => null }))
 
 describe('appearance', () => {
   it('keeps the original dark look until a choice is stored', () => {

@@ -30,11 +30,22 @@ import { AgentControls } from './AgentControls'
 /** The new chat's text, kept on this device per host until it is sent. */
 const DRAFT_KEY = draftKey.newChat(NEW_CHAT)
 
+/** Sends still gliding: a failed send starts a second move before the first has ended. */
+let moving = 0
+
 /** Same-document view transition: the box glides from the middle to the thread's place instead of jumping there. */
 function moveComposer(update: () => void) {
-  const doc = document as Document & { startViewTransition?: (callback: () => void) => unknown }
+  const doc = document as Document & { startViewTransition?: (callback: () => void) => { finished: Promise<void> } }
   if (!doc.startViewTransition || reducedMotion()) return update()
-  doc.startViewTransition(() => flushSync(update))
+  // Named only while it moves: a named box keeps the blur of its menus from reaching the page behind them.
+  const root = document.documentElement
+  moving++
+  root.dataset.composerMoving = ''
+  const settled = () => {
+    if (!--moving) delete root.dataset.composerMoving
+  }
+  const { finished } = doc.startViewTransition(() => flushSync(update))
+  void finished.then(settled, settled)
 }
 
 /** Above an empty chat's message box: Ramu's mark, a greeting for the time of day and what a chat can do. */
@@ -138,7 +149,7 @@ export function ChatStart() {
   return (
     <div className="chat-start flex h-full w-full min-h-0 min-w-0 flex-col">
       {pending ? (
-        <div className="flex flex-1 min-h-0 min-w-0 flex-col [&_.composer-dock_.composer-stack]:[view-transition-name:chat-composer]">
+        <div className="flex flex-1 min-h-0 min-w-0 flex-col chat-composer-glide">
           <StartingThreadView thread={pending} />
         </div>
       ) : (
@@ -146,7 +157,7 @@ export function ChatStart() {
           {/* Sits a little above the middle, where the eye lands, and keeps the box still while starting points wrap. */}
           <div className={`m-auto flex w-full max-w-[720px] flex-col gap-4 pb-[10vh] ${START_COMPOSER_CLASS}`}>
             <ChatGreeting />
-            <ComposerStack ref={box} className="[view-transition-name:chat-composer]">
+            <ComposerStack ref={box} className="chat-composer-glide">
               <Composer
                 autoFocus
                 value={prompt}

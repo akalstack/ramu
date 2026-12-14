@@ -69,6 +69,9 @@ const ProseContext = createContext<PhoneProse | null>(null)
 const DEFAULT_PROSE = phoneProse('reply', 1, font)
 const useProse = () => useContext(ProseContext) ?? DEFAULT_PROSE
 
+/** How tall a picture may draw: a reply's, or less where a card holds it, so what follows stays in reach. */
+const PictureHeightContext = createContext(420)
+
 /** Plain prose with explicit references (`@file`, `$skill`) turned into badges. */
 function prose(text: string, actions: ReferenceActions) {
   return chatReferences(text).map((part, index) =>
@@ -225,6 +228,7 @@ const THUMBNAIL = 64
 function MarkdownImage({ src, alt, thumbnail = false }: { src: string; alt: string; thumbnail?: boolean }) {
   const { c } = useTheme()
   const actions = useContext(ReferenceContext)
+  const maxHeight = useContext(PictureHeightContext)
   const remote = /^(https?:|data:image\/)/i.test(src)
   const [uri, setUri] = useState<string | null>(remote ? src : null)
   const [ratio, setRatio] = useState(() => knownRatio(src))
@@ -266,7 +270,7 @@ function MarkdownImage({ src, alt, thumbnail = false }: { src: string; alt: stri
         style={{
           width: '100%',
           aspectRatio: ratio,
-          maxHeight: 420,
+          maxHeight,
           borderRadius: radius.m,
           backgroundColor: c.fill,
           alignItems: 'center',
@@ -301,7 +305,7 @@ function MarkdownImage({ src, alt, thumbnail = false }: { src: string; alt: stri
         uri={uri}
         accessibilityLabel={alt}
         fit="contain"
-        style={{ width: '100%', aspectRatio: ratio, maxHeight: 420, borderRadius: radius.m, backgroundColor: c.fill }}
+        style={{ width: '100%', aspectRatio: ratio, maxHeight, borderRadius: radius.m, backgroundColor: c.fill }}
       />
     </ImagePreview>
   )
@@ -560,6 +564,7 @@ export function Markdown({
   muted,
   streaming,
   fresh,
+  pictureHeight,
 }: {
   text: string
   /** How it reads: a reply (the default), a card's text, or a whole Markdown file. A quote keeps its message's. */
@@ -569,6 +574,8 @@ export function Markdown({
   streaming?: boolean
   /** The reply started while the chat was open, so even its first block fades in (a reopened chat shows it settled). */
   fresh?: boolean
+  /** The tallest its pictures draw, where a card holds them. */
+  pictureHeight?: number
 }) {
   const actions = useFileLinkLooks(useContext(ReferenceContext), text)
   const { textSize } = useTheme()
@@ -597,7 +604,7 @@ export function Markdown({
   const [settledCount] = useState(() =>
     fresh ? 0 : (nativeBlocks?.length ?? (source !== null ? markdownBlocks(source).length : blocks.length)),
   )
-  return (
+  const drawn = (
     <ReferenceContext.Provider value={actions}>
       <ProseContext.Provider value={prose}>
         {source !== null && nativeBlocks ? (
@@ -621,6 +628,11 @@ export function Markdown({
         )}
       </ProseContext.Provider>
     </ReferenceContext.Provider>
+  )
+  return pictureHeight ? (
+    <PictureHeightContext.Provider value={pictureHeight}>{drawn}</PictureHeightContext.Provider>
+  ) : (
+    drawn
   )
 }
 

@@ -1,5 +1,5 @@
 import type { AgentEvent, AgentQuestion, ThreadInputSummary, ThreadInputRequest } from '../types'
-import { questionKey } from './questions'
+import { questionKey, questionPreview } from './questions'
 
 const priority = (request: ThreadInputRequest) => (request.kind === 'approval' ? 0 : 1)
 
@@ -78,12 +78,10 @@ export function inputSummary(events: AgentEvent[], sessionId: string): ThreadInp
         sessionId,
         requestId: event.requestId,
         kind: event.kind === 'permission-request' ? 'approval' : event.kind === 'question' ? 'question' : 'connector',
-        title: (event.kind === 'permission-request'
-          ? event.title || event.toolName
-          : event.kind === 'question'
-            ? (event.questions[0]?.question ?? '')
-            : event.message
-        ).slice(0, 240),
+        title:
+          event.kind === 'question'
+            ? questionPreview(event.questions[0]?.question ?? '')
+            : (event.kind === 'permission-request' ? event.title || event.toolName : event.message).slice(0, 240),
         ...(event.kind === 'elicitation' && event.serverName ? { connector: event.serverName.slice(0, 100) } : {}),
         ...(event.kind === 'question' ? withChoices(event.questions, event.responseMode) : {}),
         ...(event.requestSource

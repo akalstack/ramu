@@ -1,5 +1,5 @@
 import { ArrowUp, CornerDownRight, ShieldQuestion } from '@/icons'
-import { answerPairs } from '@ramu/shared/chat/questions'
+import { answerPairs, questionPreview } from '@ramu/shared/chat/questions'
 import { ChatActivityButton } from '../../../chat/ChatActivity'
 import { t as translate } from '../../../i18n'
 import { CARET_CLASS } from '../styles'
@@ -28,7 +28,7 @@ export function AnsweredNote({ requestId, body }: { requestId: string; body: str
           <div key={index} className="flex min-w-0 flex-col gap-0.5">
             {pair.question && (
               <span className="line-clamp-2 text-muted-foreground [overflow-wrap:anywhere]">
-                {pair.question.replace(/\*\*|__|`/g, '')}
+                {questionPreview(pair.question)}
               </span>
             )}
             <span className="flex min-w-0 items-start gap-1.5 text-foreground">

@@ -22,7 +22,13 @@ import type { AgentEvent, AgentQuestion, AgentTask, Attachment } from '@ramu/sha
 import { parseTaskMessage, parseTaskReport, parseTaskStop } from '@ramu/shared/chat/agentTasks'
 import { sentComments } from '../../../git/ReviewChip'
 import { Attachments } from '../../../composer/Attachments'
-import { answerChoices, answerPairs, parseAnswerMessage } from '@ramu/shared/chat/questions'
+import {
+  answerChoices,
+  answerPairs,
+  askedQuestion,
+  parseAnswerMessage,
+  questionPreview,
+} from '@ramu/shared/chat/questions'
 import { parseInlineUiActionMessage } from '@ramu/shared/chat/inlineUi'
 import { visibleText } from '../lib/messages'
 import { ThreadAgents, ThreadProvider } from '../lib/threadAgents'
@@ -203,11 +209,13 @@ export function UserMessage({
         <UserBubble>
           <span className="flex flex-col gap-2.5">
             {answerPairs(answers.body).map((pair, index) => {
-              const asked = askedQuestions?.get(answers.requestId)?.find((q) => q.question === pair.question)
+              const asked = askedQuestion(askedQuestions?.get(answers.requestId), pair.question)
               const choices = answerChoices(asked, pair.answer)
               return (
                 <span key={index} className="flex flex-col gap-1">
-                  {pair.question && <span className="text-control text-muted-foreground">{pair.question}</span>}
+                  {pair.question && (
+                    <span className="text-control text-muted-foreground">{questionPreview(pair.question)}</span>
+                  )}
                   {/* Every choice that was offered stays, with the picked ones marked, so the answer reads in context. */}
                   {choices ? (
                     <>

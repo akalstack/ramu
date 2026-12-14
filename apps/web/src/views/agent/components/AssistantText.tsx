@@ -1,15 +1,16 @@
 import { ChatMarkdownImage } from '../../../chat/ChatImage'
 import { chatMarkdownComponents } from '../../../chat/ChatMarkdown'
+import { agentUrlTransform } from '../../../chat/agentUrlTransform'
 import { ChatLink } from '../../../chat/ChatReferences'
-import { remarkChatReferences, SKILL_REFERENCE_PREFIX, threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
+import { remarkChatReferences } from '@ramu/shared/chat/chatReferences'
 import { useLanguage } from '../../../i18n'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { memo, useMemo, useState } from 'react'
-import { defaultUrlTransform, type Components } from 'react-markdown'
+import type { Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { MarkdownText } from '../../../chat/MarkdownText'
 import type { AgentEvent } from '@ramu/shared/types'
-import { inlineCodeFileLink, localFileLink } from '@ramu/shared/workspace/fileLinks'
+import { inlineCodeFileLink } from '@ramu/shared/workspace/fileLinks'
 import { MessageTime } from './MessageTime'
 import { CopyButton } from './CopyButton'
 import { ForkFromHereButton, MessageQuoteActions, StartThreadButton } from './MessageQuoteActions'
@@ -90,11 +91,7 @@ export const AssistantText = memo(function AssistantText({
             <MarkdownText
               remarkPlugins={[remarkGfm, remarkChatReferences]}
               streaming={generating || justArrived}
-              urlTransform={(url) =>
-                url.startsWith(SKILL_REFERENCE_PREFIX) || threadLinkTaskId(url) || localFileLink(url)
-                  ? url
-                  : defaultUrlTransform(url)
-              }
+              urlTransform={agentUrlTransform}
               components={components}
             >
               {text}
