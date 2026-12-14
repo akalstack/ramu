@@ -282,6 +282,7 @@ it('sends the threads a thread waits on with their titles and where they stand, 
     },
     { id: 'asks', title: 'Plugins index', projectId: 'p', status: 'needs-input' },
     { id: 'works', title: 'Docs', projectId: 'p', status: 'running' },
+    { id: 'done', title: 'Reported', projectId: 'p', status: 'running' },
   ]
   const dispatcher = createDispatcher({ userData: '/tmp/ramu-waited-threads', native: async () => null, send() {} }, {
     workspace: {
@@ -302,15 +303,30 @@ it('sends the threads a thread waits on with their titles and where they stand, 
     },
     threads: {
       waitsOn: (taskId: string) => (taskId === 'lead' ? { threadId: 'asks' } : null),
+      // `lead` started the other two as well; one of them has reported.
+      waitedOn: () =>
+        new Map([
+          [
+            'lead',
+            [
+              { threadId: 'works', reported: false },
+              { threadId: 'done', reported: true },
+            ],
+          ],
+        ]),
       awaitsApproval: () => false,
     },
   } as unknown as Services)
   try {
     const tasks = (await dispatcher.invoke('tasks.list', [])) as Task[]
-    expect(tasks.find((task) => task.id === 'lead')?.waitingOn).toEqual([
+    const lead = tasks.find((task) => task.id === 'lead')
+    expect(lead?.waitingOn).toEqual([
       { threadId: 'asks', title: 'Plugins index', state: 'needs-you' },
+      { threadId: 'works', title: 'Docs', state: 'working' },
     ])
-    expect(tasks.find((task) => task.id === 'works')).not.toHaveProperty('waitingOn')
+    expect(lead?.lifecycle?.waiting).toMatchObject({ on: 'thread' })
+    // Always sent, so a list read later clears the words of an earlier one.
+    expect(tasks.find((task) => task.id === 'works')?.waitingOn).toEqual([])
   } finally {
     dispatcher.close()
   }

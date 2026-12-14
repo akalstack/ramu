@@ -7163,23 +7163,49 @@ With continue (the default), a thread with no project moves into this project wh
   }
 
   /**
-   * Whether a report this thread waits for is still to come: from a thread it started that has not sent its final one,
-   * or the reply to a message it sent. A thread that will never run, such as a cancelled start, sends none.
+   * The threads each thread started or asked (only `waiterId`'s when named) that may still send it a report, and whether
+   * the one for their current work is in. A thread that will never run, such as a cancelled start, is left out.
    */
-  awaitsReports(taskId: string): boolean {
+  waitedOn(waiterId?: string): Map<string, { threadId: string; reported: boolean }[]> {
     const rows = this.db
       .prepare(
-        `SELECT l.target_task_id AS taskId, l.reported FROM thread_links l JOIN tasks t ON t.id = l.target_task_id
-           WHERE l.source_task_id = ? AND l.source_session_id IS NOT NULL AND t.status != 'archived'
-         UNION ALL SELECT f.target_task_id, NULL FROM thread_followers f JOIN tasks t ON t.id = f.target_task_id
-           WHERE f.follower_task_id = ? AND f.once = 1 AND t.status != 'archived'`,
+        `SELECT l.source_task_id AS waiter, l.target_task_id AS taskId, l.reported FROM thread_links l
+           JOIN tasks t ON t.id = l.target_task_id
+           WHERE l.source_task_id IS NOT NULL AND l.source_session_id IS NOT NULL AND t.done_at IS NULL
+             AND t.status != 'archived'
+         UNION ALL SELECT f.follower_task_id, f.target_task_id, NULL FROM thread_followers f
+           JOIN tasks t ON t.id = f.target_task_id WHERE f.once = 1 AND t.done_at IS NULL AND t.status != 'archived'`,
       )
-      .all(taskId, taskId) as { taskId: string; reported: string | null }[]
-    return rows.some(
-      (row) =>
-        !FINAL.has(reportedStatus(row.reported ?? '') ?? '') &&
-        !!(this.parkedStart(row.taskId) ?? this.latestSession(row.taskId)),
-    )
+      .all() as { waiter: string; taskId: string; reported: string | null }[]
+    const out = new Map<string, { threadId: string; reported: boolean }[]>()
+    for (const row of rows) {
+      if (waiterId !== undefined && row.waiter !== waiterId) continue
+      if (!this.latestSession(row.taskId) && !this.parkedStart(row.taskId) && !this.awaitsApproval(row.taskId)) continue
+      const reported =
+        FINAL.has(reportedStatus(row.reported ?? '') ?? '') && !this.givenMoreWork(row.taskId, row.waiter)
+      out.set(row.waiter, [...(out.get(row.waiter) ?? []), { threadId: row.taskId, reported }])
+    }
+    return out
+  }
+
+  /** Whether a thread is at work again on a message from `fromTaskId`, so another report is due there. */
+  private givenMoreWork(taskId: string, fromTaskId: string): boolean {
+    if (!this.working(taskId)) return false
+    const row = this.db
+      .prepare(
+        `SELECT json_extract(event, '$.from.taskId') AS sender FROM agent_events WHERE session_id = ?
+           AND json_extract(event, '$.kind') = 'user' AND json_extract(event, '$.agentId') IS NULL
+         ORDER BY seq DESC LIMIT 1`,
+      )
+      .get(this.latestSession(taskId)!.id) as { sender: string | null } | undefined
+    return row?.sender === fromTaskId
+  }
+
+  /** Whether a report this thread waits for is still to come. */
+  awaitsReports(taskId: string): boolean {
+    return !!this.waitedOn(taskId)
+      .get(taskId)
+      ?.some((thread) => !thread.reported)
   }
 
   /**

@@ -4,7 +4,8 @@ import { asksPerson, type LifecycleWait, type ThreadLifecycle } from './threadLi
 export type WaitedThreadState = 'working' | 'waiting' | 'needs-you' | 'failed' | 'stopped' | 'finished'
 
 /**
- * A thread another one waits on: one whose delivery it waits for, before it starts or reads a held message. The task list sends them with each thread, so a row names them without reading those threads itself.
+ * A thread another one waits on: one it started or asked whose report is still to come, or one whose delivery it waits
+ * for. The task list sends them with each thread, so a row names them without reading those threads itself.
  */
 export interface WaitedThread {
   threadId: string
@@ -24,6 +25,26 @@ export function waitedThreadState(lifecycle: ThreadLifecycle): WaitedThreadState
   if (lifecycle.state === 'waiting') return wait?.on === 'checks' ? 'working' : 'waiting'
   if (lifecycle.state === 'queued') return 'waiting'
   return 'finished'
+}
+
+/**
+ * Whether a thread another one started or asked is still waited on, and how it reads there: only while it is queued,
+ * working or needs the person (or failed) and its report is still to come. One that finished, delivered, was stopped,
+ * marked done or archived, or has reported, never counts, so the row's words clear by themselves.
+ */
+export function waitedOnThread(thread: {
+  threadId: string
+  title: string
+  lifecycle: ThreadLifecycle
+  reported: boolean
+  done: boolean
+}): WaitedThread | null {
+  const { threadId, title, lifecycle } = thread
+  if (thread.reported || thread.done) return null
+  // A goal the person paused is neither at work nor asking anything.
+  if (lifecycle.waiting?.on === 'person' && !asksPerson(lifecycle.waiting)) return null
+  const state = waitedThreadState(lifecycle)
+  return state === 'finished' || state === 'stopped' ? null : { threadId, title, state }
 }
 
 /** How long a waited thread's title runs on a row before it is cut, so the latest message after it still shows. */

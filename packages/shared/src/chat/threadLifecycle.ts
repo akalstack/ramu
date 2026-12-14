@@ -82,6 +82,7 @@ export type LifecycleTask = Pick<
   | 'hold'
   | 'pullRequest'
   | 'waitsOn'
+  | 'waitingOn'
   | 'doneAt'
 >
 
@@ -170,6 +171,9 @@ export function threadLifecycle(
   if (unfinished?.status === 'blocked') return waiting({ on: 'person', why: 'goal-blocked' })
   if (unfinished?.status === 'turn-limit') return waiting({ on: 'person', why: 'turn-limit' })
   if (task.executionState === 'stopped') return with_('running', { outcome: 'stopped' })
+  // It ended its turn while threads it started or asked still go: their reports wake it, so it waits.
+  const awaited = task.waitingOn?.find((thread) => thread.state !== 'finished' && thread.state !== 'stopped')
+  if (awaited) return waiting({ on: 'thread', threadId: awaited.threadId, title: awaited.title })
   if (delivered) return with_('delivered')
   if (facts?.verified) return with_('verified')
   // Nothing has run yet: a thread whose first message has not been sent.

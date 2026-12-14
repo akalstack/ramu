@@ -13,6 +13,7 @@ type LifecycleChat = Pick<
   | 'hold'
   | 'pullRequest'
   | 'waitsOn'
+  | 'waitingOn'
   | 'doneAt'
   | 'lifecycle'
   | 'goal'

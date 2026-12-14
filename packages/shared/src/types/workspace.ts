@@ -294,8 +294,9 @@ export interface Task {
    */
   lastMessagePreview?: import('../chat/lastMessagePreview').LastMessagePreview | null
   /**
-   * The thread this one waits to see delivered, with its title and where it stands, so its row names it. Only the task list sets it; absent from older
-   * hosts and when it waits on none.
+   * The threads this one waits on (those it started or asked whose report is still to come, and the one whose delivery
+   * it waits for), with their titles and where they stand, so its row names them. Only the task list sets it, empty
+   * when it waits on none.
    */
   waitingOn?: import('../chat/waitedThreads').WaitedThread[]
 }

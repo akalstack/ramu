@@ -813,10 +813,31 @@ describe('waitsOnOthers', () => {
     const { task } = await callerIn(api)
     await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
     expect(service.awaitsReports(task.id)).toBe(true)
+    expect(service.waitedOn().get(task.id)).toEqual([expect.objectContaining({ reported: false })])
     // The person stops it: its final report is in, so nothing is left to wait for.
     sessions.get('started-1')!.state = 'stopped'
     await service.tick()
     expect(service.awaitsReports(task.id)).toBe(false)
+  })
+
+  it('awaits another report once the starter gives a reported thread more work', async () => {
+    const { task } = await callerIn(api)
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    const child = sessions.get('started-1')!
+    child.state = 'idle'
+    db.exec('PRAGMA foreign_keys = OFF')
+    const record = (seq: number, event: object) =>
+      db
+        .prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)')
+        .run(child.id, seq, JSON.stringify(event))
+    record(1, { kind: 'text', text: 'Written.' })
+    await service.tick()
+    expect(service.awaitsReports(task.id)).toBe(false)
+    // It closed itself once it reported; more work from its starter opens it again.
+    await tools('caller').call('thread_message', { threadId: child.taskId, text: 'Add a test' })
+    child.state = 'running'
+    record(2, { kind: 'user', text: 'Add a test', from: { kind: 'thread-message', taskId: task.id, title: 'T' } })
+    expect(service.awaitsReports(task.id)).toBe(true)
   })
 })
 
