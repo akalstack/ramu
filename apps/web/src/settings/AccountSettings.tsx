@@ -7,7 +7,7 @@ import { defaultGroups } from '@ramu/shared/settingsTransfer'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { LoadingDots } from '@/components/loading-dots'
-import { SettingsAdvanced, SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
+import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Switch } from '@/components/ui/switch'
 import { Dialog, Dropdown } from '../Menu'
 import { useViewOnly } from '../composer/useViewOnly'
@@ -314,7 +314,7 @@ function RestoreDialog({
 
 /**
  * Settings › Ramu account: the optional Ramu account and settings backups. Who is signed in comes first, then backups and
- * restore; rare and destructive actions wait under Advanced. Whether the account's devices may connect to this host is
+ * restore; rare and destructive actions come last. Whether the account's devices may connect to this host is
  * set in Hosts and phones with the other ways in, and the hosts listed on the account are under Hosts you use there.
  */
 export function AccountSettings() {
@@ -588,7 +588,7 @@ export function AccountSettings() {
       )}
 
       {(hasKey || signedIn) && (
-        <SettingsAdvanced className="mt-0">
+        <>
           {hasKey && (
             <SettingsRow>
               <SettingsLabel
@@ -640,7 +640,7 @@ export function AccountSettings() {
               </Button>
             </SettingsRow>
           )}
-        </SettingsAdvanced>
+        </>
       )}
 
       {restoring && (

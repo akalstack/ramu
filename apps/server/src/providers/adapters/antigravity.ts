@@ -196,7 +196,7 @@ export const antigravityAdapter = defineAdapter({
     updateCommand: null,
     setupCommand: null,
     setupNote:
-      "Ramu uses the Antigravity CLI (agy 1.5 or newer) you installed, or downloads Google's official CLI for you with Install runtime. Then choose Login and pick a Google account, Gemini Enterprise, a Gemini API key or Agent Platform. To use another copy, select its agy executable under Advanced. The Antigravity IDE is a separate application.",
+      "Ramu uses the Antigravity CLI (agy 1.5 or newer) you installed, or downloads Google's official CLI for you with Install runtime. Then choose Login and pick a Google account, Gemini Enterprise, a Gemini API key or Agent Platform. To use another copy, set its agy executable as the Runtime path. The Antigravity IDE is a separate application.",
   }),
   async latestRelease(_current, fetchText) {
     const target = antigravityTarget()

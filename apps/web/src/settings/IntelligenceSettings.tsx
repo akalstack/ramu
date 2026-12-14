@@ -3,7 +3,7 @@ import { openToolSettings } from '../connectors/openToolSettings'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { SettingsScopeContext, useSettingsEvents, useSettingsInvoke } from './SettingsScope'
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { SettingsAdvanced, SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
+import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Button } from '@/components/desktop-button'
 import { Switch } from '@/components/ui/switch'
 import { Dropdown } from '../Menu'
@@ -49,25 +49,23 @@ export function MaintenanceModelSettings({
   )
 }
 
-/** The Memory page's tuning, folded under Advanced: how many learning reviews run a day. */
-export function MemoryAdvancedSettings({ value, onChange }: Props) {
+/** The Memory page's tuning: how many learning reviews run a day. */
+export function MemoryReviewSettings({ value, onChange }: Props) {
   if (value.learning === 'off') return null
   return (
     <div className="settings-form flex flex-col gap-0">
-      <SettingsAdvanced>
-        <SettingsRow setting="intelligence.dailyReviews">
-          <SettingsLabel title={t('Reviews per day')} help={t('Caps background reviews to limit token use.')} />
-          <Dropdown
-            label={t('Reviews per day')}
-            value={String(value.dailyReviews)}
-            options={withCurrent([1, 3, 5, 10, 20], value.dailyReviews).map((n) => ({
-              value: String(n),
-              label: String(n),
-            }))}
-            onChange={(n) => onChange({ ...value, dailyReviews: Number(n) })}
-          />
-        </SettingsRow>
-      </SettingsAdvanced>
+      <SettingsRow setting="intelligence.dailyReviews">
+        <SettingsLabel title={t('Reviews per day')} help={t('Caps background reviews to limit token use.')} />
+        <Dropdown
+          label={t('Reviews per day')}
+          value={String(value.dailyReviews)}
+          options={withCurrent([1, 3, 5, 10, 20], value.dailyReviews).map((n) => ({
+            value: String(n),
+            label: String(n),
+          }))}
+          onChange={(n) => onChange({ ...value, dailyReviews: Number(n) })}
+        />
+      </SettingsRow>
     </div>
   )
 }

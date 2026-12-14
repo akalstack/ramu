@@ -1549,7 +1549,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Pembaruan berlaku pada proses provider baru. Thread yang berjalan tetap terhubung.',
   'Auto-update {0} CLI': 'Perbarui CLI {0} otomatis',
   'Available version: {0}': 'Versi tersedia: {0}',
-  Advanced: 'Lanjutan',
   'Restart Ramu and the background service?': 'Restart Ramu dan layanan latar belakang?',
   'Only needed when something is stuck. Stops running agents; unfinished threads resume if restart recovery is enabled.':
     'Hanya perlu saat ada yang macet. Agent yang berjalan akan berhenti; thread yang belum selesai dilanjutkan jika pemulihan restart aktif.',
@@ -4170,7 +4169,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Enter an API key, or a Google Cloud project and location.':
     'Masukkan API key, atau project dan lokasi Google Cloud.',
   'This runtime updates itself outside Ramu.': 'Runtime ini memperbarui dirinya sendiri di luar Ramu.',
-  'Use a specific executable.': 'Pakai executable tertentu.',
   Content: 'Isi',
   Why: 'Alasan',
   Reply: 'Balasan',
@@ -7898,10 +7896,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Add a skill from its source': 'Tambahkan skill dari sumbernya',
   'Add the key each one asks for and it is ready.': 'Tambahkan kunci yang diminta tiap konektor dan konektor siap dipakai.',
   'Add {name}': 'Tambahkan {name}',
-  'Advanced: accounts per identity, sign-in by address, and every server setting':
-    'Lanjutan: akun per identitas, login lewat alamat, dan semua pengaturan server',
-  'Advanced: copies, their source changes and supporting files':
-    'Lanjutan: salinan, perubahan sumbernya, dan file pendukung',
   'Agents do not get it': 'Agent tidak mendapatkannya',
   'Agents lose its tools, and its saved sign-in is deleted from this host.':
     'Agent kehilangan alatnya, dan login tersimpannya dihapus dari host ini.',
@@ -9986,10 +9980,10 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Thread-nya, termasuk yang diarsipkan, dihapus beserta transkrip agennya, dan agen serta perintah yang sedang berjalan dihentikan. Aturan proyeknya juga dihapus.',
   'Its folder, worktrees and branches stay on the host. Adding the folder again brings the project back without its threads.':
     'Folder, worktree, dan branch-nya tetap ada di host. Menambahkan foldernya lagi mengembalikan proyek ini tanpa thread-nya.',
-  'Another app may be using this port; you can choose another port under Advanced.':
+  'Another app may be using this port; you can choose another port in Reachable from.':
     'Mungkin ada aplikasi lain yang memakai port ini; kamu bisa memilih port lain di Lanjutan.',
-  'Port {0} is used by {1} (process {2}). Quit it, or choose another port under Advanced.':
-    'Port {0} dipakai oleh {1} (proses {2}). Tutup aplikasi itu, atau pilih port lain di Lanjutan.',
+  'Port {0} is used by {1} (process {2}). Quit it, or choose another port in Reachable from.':
+    'Port {0} dipakai oleh {1} (proses {2}). Tutup aplikasi itu, atau pilih port lain di Bisa dijangkau dari.',
   'another app': 'aplikasi lain',
   'Port {0} is held by a development copy of Ramu ({1}, process {2}) at {3}.':
     'Port {0} dipakai oleh salinan pengembangan Ramu ({1}, proses {2}) di {3}.',
@@ -9997,7 +9991,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Port {0} dipakai oleh Ramu versi lama ({1}, proses {2}) di {3}.',
   'Port {0} is held by another Ramu ({1}, process {2}) at {3}.': 'Port {0} dipakai oleh Ramu lain ({1}, proses {2}) di {3}.',
   'Stop it so this Ramu can listen.': 'Hentikan agar Ramu ini bisa listen.',
-  'Quit it, or choose another port under Advanced.': 'Tutup, atau pilih port lain di Lanjutan.',
+  'Quit it, or choose another port in Reachable from.': 'Tutup, atau pilih port lain di Bisa dijangkau dari.',
   'Stop it': 'Hentikan',
   'a thread': 'sebuah thread',
   'Follow-ups': 'Tindak lanjut',
@@ -10945,6 +10939,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Working on goal': 'Mengerjakan goal',
   'Working for {0}': 'Sudah bekerja {0}',
   'Working on goal for {0}': 'Sudah mengerjakan goal {0}',
+  'Accounts and server settings': 'Akun dan pengaturan server',
+  'Copies and supporting files': 'Salinan dan file pendukung',
   Continuing: 'Berlanjut',
   'Running {0} commands': 'Menjalankan {0} perintah',
   'Don’t pair': 'Jangan pasangkan',

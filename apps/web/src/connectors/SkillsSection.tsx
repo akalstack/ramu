@@ -16,7 +16,7 @@ import { bundleFiles, SkillFiles } from './SkillFiles'
 import { SkillsElsewhere } from './SkillsElsewhere'
 import type { WaitingTool } from '@ramu/shared/toolSync'
 import { skillFileText, type SkillFiles as SupportingFiles } from '@ramu/shared/skillBundle'
-import { Advanced, CatalogDetail, ToolSettingsHeader, ExtensionGrid, ExtensionItem, Quiet, SectionTitle } from './parts'
+import { CatalogDetail, ToolSettingsHeader, ExtensionGrid, ExtensionItem, Quiet, SectionTitle } from './parts'
 import { AvailableOn, RemoveElsewhere, useRemoveElsewhere, useToolSync, WaitingTools } from './toolSync'
 import { SafetyCheck } from './SafetyCheck'
 import { EVERY_USE, UseFor, useChatApps, type UseChoice } from './UseFor'
@@ -335,9 +335,8 @@ export function SkillsSection({
           )}
         </>
       )}
-      <Advanced title={t('Advanced: copies, their source changes and supporting files')}>
-        <InstalledSkills />
-      </Advanced>
+      <SectionTitle title={t('Copies and supporting files')} />
+      <InstalledSkills />
       {looking && (
         <CatalogDetail
           name={looking.name}

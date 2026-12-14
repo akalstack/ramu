@@ -58,7 +58,7 @@ There is no switch to let agents use the computer: the thread's access mode deci
 
 - **In use:** threads holding a device, with **Watch** and **Stop**, and threads waiting in line with **Stop waiting**.
 - **Defaults:** the iPhone and Android model a thread gets when it names none.
-- **Advanced:** **Keep a spare device ready** (faster start, uses memory), **Devices at once** and **Slim iOS Simulators**.
+- **Devices:** **Keep a spare device ready** (faster start, uses memory), **Devices at once** and **Slim iOS Simulators**.
 
 When the host is full, a thread waits in line instead of failing. Opening a device shows in the thread as its tool row, as the browser and the computer do, with no card of its own; its place in line and **Stop waiting** are under **In use**.
 
@@ -76,6 +76,6 @@ A recording never includes the computer's own screen. It stops after one minute 
 
 ## Float
 
-**Float** on the desktop's Browser, Computer and test device chips keeps a small live view of the thread while you work elsewhere in Ramu. Only you open it. Drag it by its title anywhere in the window; it remembers its place. **Keep on top of other apps** moves it into a small window above every app, hidden from screen sharing. Turn the button off in **Settings → Chats & threads → Advanced → Float on desktop**.
+**Float** on the desktop's Browser, Computer and test device chips keeps a small live view of the thread while you work elsewhere in Ramu. Only you open it. Drag it by its title anywhere in the window; it remembers its place. **Keep on top of other apps** moves it into a small window above every app, hidden from screen sharing. Turn the button off in **Settings → Chats & threads → Float on desktop**.
 
 The phone has no Float: Browser, Computer and test devices show as pills that open a full-screen viewer.

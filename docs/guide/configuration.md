@@ -49,9 +49,9 @@ Each setting lives in one of four places, and on the desktop a save puts it ther
 
 A row kept on every host shows the value most hosts hold. Where a host holds another, the row says **Differs on 1 host**, with **Make all match**, which gives every host that value at once, with **Undo** for a few seconds. A host where this device may only view settings is still counted, but **Make all match** leaves it alone. On the desktop, the host icon beside the title lists each host's value and whether it is the default. On the phone, the row says **Different on** *host*, with **Match**.
 
-### Defaults and Advanced
+### Defaults
 
-On the desktop and the phone, **Reset this page** at the foot of a Settings page asks first, then resets every row on that page. Rows few people change sit under a closed **Advanced** fold, on Models, Threads, Goals and advisor, Git, Notifications and Running in background among others. Searching for one opens it.
+On the desktop and the phone, **Reset this page** at the foot of a Settings page asks first, then resets every row on that page. Every setting shows on its page.
 
 ### Asking an agent to change a setting
 

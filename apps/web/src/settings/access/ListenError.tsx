@@ -16,11 +16,11 @@ export function listenErrorText(status: Pick<NetworkStatus, 'host' | 'port' | 'e
       2: status.error ?? '',
     })
     return status.error === 'EADDRINUSE'
-      ? `${retrying} ${t('Another app may be using this port; you can choose another port under Advanced.')}`
+      ? `${retrying} ${t('Another app may be using this port; you can choose another port in Reachable from.')}`
       : retrying
   }
   if (!holder.ramu)
-    return t('Port {0} is used by {1} (process {2}). Quit it, or choose another port under Advanced.', {
+    return t('Port {0} is used by {1} (process {2}). Quit it, or choose another port in Reachable from.', {
       0: status.port,
       1: holder.name || t('another app'),
       2: holder.pid,
@@ -33,7 +33,7 @@ export function listenErrorText(status: Pick<NetworkStatus, 'host' | 'port' | 'e
       : t('Port {0} is held by another Ramu ({1}, process {2}) at {3}.', values)
   return holder.stoppable
     ? `${held} ${t('Stop it so this Ramu can listen.')}`
-    : `${held} ${t('Quit it, or choose another port under Advanced.')}`
+    : `${held} ${t('Quit it, or choose another port in Reachable from.')}`
 }
 
 /** The listener's error, with Stop it when the holder is a Ramu service this host may stop. */

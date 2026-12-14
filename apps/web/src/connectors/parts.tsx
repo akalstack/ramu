@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { ChevronRight } from '@/icons'
 import { brandOf } from '@ramu/shared/brands'
 import { cn } from 'cn'
 import { BrandIcon } from '@/components/brand-icon'
@@ -186,26 +185,6 @@ export function ToolSettingsHeader({
         {actions && <div className="flex flex-none items-center gap-1.5">{actions}</div>}
       </div>
     </header>
-  )
-}
-
-/**
- * The full manager for a part of Connectors or Skills, folded away: identity accounts, sign-in by address, copies' source
- * changes and the rest that most people never need.
- */
-export function Advanced({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <details className="group mt-2 border-t border-line">
-      <summary className="flex h-8 cursor-pointer list-none items-center gap-1.5 text-caption text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
-        <ChevronRight
-          size={13}
-          aria-hidden="true"
-          className="flex-none text-(--text-3) group-open:rotate-90 motion-safe:transition-transform"
-        />
-        {title}
-      </summary>
-      <div className="mt-1 flex flex-col gap-2">{children}</div>
-    </details>
   )
 }
 

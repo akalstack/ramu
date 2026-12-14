@@ -3,7 +3,7 @@ import { AccountNamesToggle } from './accountNames'
 import { sameValue, setSettingValue, settingValue } from '@ramu/shared/settingsCompatibility'
 import { GrantsSettings } from './GrantsSettings'
 import { SettingsAttentionNotice } from './SettingsAttention'
-import { LearningSettings, MaintenanceModelSettings, MemoryAdvancedSettings } from './IntelligenceSettings'
+import { LearningSettings, MaintenanceModelSettings, MemoryReviewSettings } from './IntelligenceSettings'
 import { WORK_MODELS_TITLE, WorkModelSettings } from './WorkModels'
 import { ThreadModelSettings } from './ThreadModelSettings'
 import { t, useLanguage } from '../i18n'
@@ -490,7 +490,7 @@ export function SettingsPanel({
                         cleanup={appDraft.memory.enabled && appDraft.memory.dream}
                         onOpenModels={openWorkModels}
                       />
-                      <MemoryAdvancedSettings
+                      <MemoryReviewSettings
                         value={appDraft.intelligence}
                         onChange={(intelligence) => setAppDraft({ ...appDraft, intelligence })}
                       />

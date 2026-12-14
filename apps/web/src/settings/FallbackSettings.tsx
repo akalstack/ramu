@@ -1,6 +1,6 @@
 import { DragHandle } from '@/components/drag-handle'
 import { SettingsField, SettingTitleHosts, useSettingsInvoke } from './SettingsScope'
-import { SettingsAdvanced, SettingsGroupTitle, SettingsRow, SettingsTitle } from '@/components/settings-row'
+import { SettingsGroupTitle, SettingsRow, SettingsTitle } from '@/components/settings-row'
 import { limitChoiceOf, limitChoiceSwitches } from '@ramu/shared/chat/limitPolicy'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import { t, useLanguage } from '../i18n'
@@ -367,23 +367,21 @@ export function FallbackSettings({
           onChange={(order) => set({ order })}
         />
       </SettingsField>
-      <SettingsAdvanced>
-        <SettingsRow setting="fallback.switchAt" className="">
-          <span>
-            <SettingsTitle>{t('When to switch')}</SettingsTitle>
-            <span className="muted text-muted-foreground block block small text-caption">
-              {t('Switch at a usage limit, or earlier at the selected percentage.')}
-            </span>
+      <SettingsRow setting="fallback.switchAt" className="">
+        <span>
+          <SettingsTitle>{t('When to switch')}</SettingsTitle>
+          <span className="muted text-muted-foreground block block small text-caption">
+            {t('Switch at a usage limit, or earlier at the selected percentage.')}
           </span>
-          <Dropdown
-            label={t('When to switch')}
-            value={fromThreshold(fallback.switchAt)}
-            options={THRESHOLDS.map((option) => ({ ...option, label: t(option.label) }))}
-            disabled={busy || off}
-            onChange={(next) => set({ switchAt: toThreshold(next) })}
-          />
-        </SettingsRow>
-      </SettingsAdvanced>
+        </span>
+        <Dropdown
+          label={t('When to switch')}
+          value={fromThreshold(fallback.switchAt)}
+          options={THRESHOLDS.map((option) => ({ ...option, label: t(option.label) }))}
+          disabled={busy || off}
+          onChange={(next) => set({ switchAt: toThreshold(next) })}
+        />
+      </SettingsRow>
     </>
   )
 }

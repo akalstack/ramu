@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Input } from '@/components/desktop-input'
 import type { BackgroundStatus, NetworkStatus } from '@ramu/shared/types'
 import { networkName, VIRTUAL_INTERFACE } from '@ramu/shared/networkLabel'
-import { SettingsAdvanced, SettingsLabel, SettingsRow } from '@/components/settings-row'
+import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Switch } from '@/components/ui/switch'
 import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { Dialog as ConfirmDialog, Dropdown } from '../../Menu'
@@ -43,8 +43,8 @@ const REACH_LABEL: Record<Reach, string> = {
 
 /**
  * Who can reach this host, as one choice: only this computer, devices on its network or VPN, or devices anywhere
- * through Ramu Link. The network, port, discoverability, other tunnels and staying up after a restart wait under
- * Advanced, already set for the choice.
+ * through Ramu Link. The network, port, discoverability, other tunnels and staying up after a restart follow
+ * below, already set for the choice.
  */
 export function ReachableFrom({
   status,
@@ -145,7 +145,7 @@ export function ReachableFrom({
     const chosen = chooseReach(next, listen, tunnel)
     stageListen(chosen.listen)
     stageTunnel(chosen.tunnel)
-    // Opening the host is when it has to stay up for the devices that use it; the switches under Advanced undo it.
+    // Opening the host is when it has to stay up for the devices that use it; the switches below undo it.
     if (reach !== 'computer' || next === 'computer') return
     if (canStay && !background?.loginEnabled) stageStay(true)
     if (awakeSupported && !draft.keepAwake) onChange({ ...draft, keepAwake: true })
@@ -268,82 +268,80 @@ export function ReachableFrom({
           )}
         </div>
       )}
-      <SettingsAdvanced className="mt-0">
-        {!managed && listen.enabled && (
-          <SettingsRow>
-            <SettingsLabel
-              title={t('Network')}
-              help={t(
-                'Nearby devices or devices on your VPN connect on this network. Choose your VPN to keep Ramu off other networks.',
-              )}
-            />
-            <Dropdown
-              label={t('Network')}
-              value={listen.host}
-              options={networks}
-              onChange={(next) => stageListen({ ...listen, host: next })}
-            />
-          </SettingsRow>
-        )}
-        {status.discovery && (
-          <SettingsRow className="settings-toggle">
-            <SettingsLabel
-              title={t('Discoverable on this network')}
-              help={
-                managed
-                  ? t('Set with --discoverable when Ramu was started with --listen.')
-                  : t(
-                      'Devices on the same network see this host as {0} and can ask to pair. Seeing it gives no access. Off by default.',
-                      { 0: status.discovery.name },
-                    )
-              }
-            />
-            <Switch
-              aria-label={t('Discoverable on this network')}
-              checked={!!listen.discoverable}
-              disabled={managed}
-              onCheckedChange={(checked) => stageListen({ ...listen, discoverable: checked })}
-            />
-          </SettingsRow>
-        )}
-        {status.enabled && status.discovery?.discoverable && (
-          <p className="muted text-muted-foreground small text-caption m-[0_0_12px]" role="status">
-            {status.discovery.state === 'advertising'
-              ? t('Visible as {0} on {1}', { 0: status.discovery.name, 1: status.discovery.interfaces.join(', ') })
-              : status.listening
-                ? t('Not visible right now ({0}). Pairing by address or QR code still works.', {
-                    0: status.discovery.error ?? t('no network to advertise on'),
-                  })
-                : t('Starting…')}
-          </p>
-        )}
-        {!managed && (
-          <SettingsRow>
-            <SettingsLabel title={t('Port')} help={portValid ? undefined : t('Use a number from 1024 to 65535.')} />
-            <Input
-              aria-label={t('Port')}
-              inputMode="numeric"
-              value={listen.port}
-              aria-invalid={!portValid}
-              onChange={(event) => stageListen({ ...listen, port: event.target.value.replace(/\D/g, '').slice(0, 5) })}
-            />
-          </SettingsRow>
-        )}
-        {status.publicAddress && (
-          <TunnelChoiceRows
-            status={status}
-            tunnel={tunnel}
-            saved={saved}
-            fixed={tunnelFixed}
-            showRelay={showRelay}
-            onChange={stageTunnel}
+      {!managed && listen.enabled && (
+        <SettingsRow>
+          <SettingsLabel
+            title={t('Network')}
+            help={t(
+              'Nearby devices or devices on your VPN connect on this network. Choose your VPN to keep Ramu off other networks.',
+            )}
           />
-        )}
-        {canStay && !managed && (
-          <StayReachableSwitch checked={stay} keepRunning={!!background?.keepRunning} onChange={stageStay} />
-        )}
-        <KeepAwakeSettings draft={draft} onChange={onChange} busy={busy} supported={awakeSupported} />
-      </SettingsAdvanced>
+          <Dropdown
+            label={t('Network')}
+            value={listen.host}
+            options={networks}
+            onChange={(next) => stageListen({ ...listen, host: next })}
+          />
+        </SettingsRow>
+      )}
+      {status.discovery && (
+        <SettingsRow className="settings-toggle">
+          <SettingsLabel
+            title={t('Discoverable on this network')}
+            help={
+              managed
+                ? t('Set with --discoverable when Ramu was started with --listen.')
+                : t(
+                    'Devices on the same network see this host as {0} and can ask to pair. Seeing it gives no access. Off by default.',
+                    { 0: status.discovery.name },
+                  )
+            }
+          />
+          <Switch
+            aria-label={t('Discoverable on this network')}
+            checked={!!listen.discoverable}
+            disabled={managed}
+            onCheckedChange={(checked) => stageListen({ ...listen, discoverable: checked })}
+          />
+        </SettingsRow>
+      )}
+      {status.enabled && status.discovery?.discoverable && (
+        <p className="muted text-muted-foreground small text-caption m-[0_0_12px]" role="status">
+          {status.discovery.state === 'advertising'
+            ? t('Visible as {0} on {1}', { 0: status.discovery.name, 1: status.discovery.interfaces.join(', ') })
+            : status.listening
+              ? t('Not visible right now ({0}). Pairing by address or QR code still works.', {
+                  0: status.discovery.error ?? t('no network to advertise on'),
+                })
+              : t('Starting…')}
+        </p>
+      )}
+      {!managed && (
+        <SettingsRow>
+          <SettingsLabel title={t('Port')} help={portValid ? undefined : t('Use a number from 1024 to 65535.')} />
+          <Input
+            aria-label={t('Port')}
+            inputMode="numeric"
+            value={listen.port}
+            aria-invalid={!portValid}
+            onChange={(event) => stageListen({ ...listen, port: event.target.value.replace(/\D/g, '').slice(0, 5) })}
+          />
+        </SettingsRow>
+      )}
+      {status.publicAddress && (
+        <TunnelChoiceRows
+          status={status}
+          tunnel={tunnel}
+          saved={saved}
+          fixed={tunnelFixed}
+          showRelay={showRelay}
+          onChange={stageTunnel}
+        />
+      )}
+      {canStay && !managed && (
+        <StayReachableSwitch checked={stay} keepRunning={!!background?.keepRunning} onChange={stageStay} />
+      )}
+      <KeepAwakeSettings draft={draft} onChange={onChange} busy={busy} supported={awakeSupported} />
       {confirm && (
         <ConfirmDialog
           title={t('Let other devices reach this host?')}

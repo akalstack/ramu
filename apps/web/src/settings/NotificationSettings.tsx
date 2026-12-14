@@ -1,6 +1,6 @@
 import { useContext } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { SettingsAdvanced, SettingsLabel, SettingsRow } from '@/components/settings-row'
+import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Input } from '@/components/desktop-input'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -160,22 +160,20 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
           </label>
         ))}
       </SettingsRow>
-      <SettingsAdvanced>
-        <SettingsRow setting="notifications.secondTry">
-          <SettingsLabel
-            title={t('Second try for approvals and questions')}
-            help={t(
-              'An approval or question unanswered for an hour is sent once more to the other place (the phone or a linked channel), then waits in Needs you.',
-            )}
-          />
-          <Switch
-            aria-label={t('Second try for approvals and questions')}
-            checked={notifications.secondTry}
-            disabled={busy}
-            onCheckedChange={(secondTry) => set({ secondTry })}
-          />
-        </SettingsRow>
-      </SettingsAdvanced>
+      <SettingsRow setting="notifications.secondTry">
+        <SettingsLabel
+          title={t('Second try for approvals and questions')}
+          help={t(
+            'An approval or question unanswered for an hour is sent once more to the other place (the phone or a linked channel), then waits in Needs you.',
+          )}
+        />
+        <Switch
+          aria-label={t('Second try for approvals and questions')}
+          checked={notifications.secondTry}
+          disabled={busy}
+          onCheckedChange={(secondTry) => set({ secondTry })}
+        />
+      </SettingsRow>
     </div>
   )
 }
