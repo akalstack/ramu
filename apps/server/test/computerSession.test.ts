@@ -199,6 +199,39 @@ describe('computer session', () => {
     expect(session.state.controller).toEqual({ kind: 'agent', runId: 'run' })
   })
 
+  it('a screen the person handed back is not taken again by their input until they take it', async () => {
+    const { session } = setup()
+    session.takeControl('phone')
+    session.giveToAgent('phone', 'run')
+    session.stop('run')
+    expect(session.state.controller).toEqual({ kind: 'none' })
+    await expect(session.humanInput('phone', session.state.generation, { kind: 'key', key: 'a' })).rejects.toThrow(
+      /does not control/,
+    )
+    expect(session.state.controller).toEqual({ kind: 'none' })
+    session.open('next')
+    expect(session.state.controller).toEqual({ kind: 'agent', runId: 'next' })
+    session.stop('next')
+    session.takeControl('phone')
+    await session.humanInput('phone', session.state.generation, { kind: 'key', key: 'a' })
+    expect(session.state.controller).toEqual({ kind: 'human', deviceId: 'phone' })
+  })
+
+  it('moving the pointer over a free screen takes nothing', async () => {
+    const { session, backend } = setup()
+    await expect(session.humanInput('desktop', 0, { kind: 'move', x: 1, y: 1 })).rejects.toThrow(/does not control/)
+    expect(session.state.controller).toEqual({ kind: 'none' })
+    expect(backend.performed).toEqual([])
+  })
+
+  it('a viewer closing without ever holding the screen leaves it free to use', async () => {
+    const { session } = setup()
+    session.giveToAgent('phone', 'run')
+    session.stop('run')
+    await session.humanInput('phone', session.state.generation, { kind: 'key', key: 'a' })
+    expect(session.state.controller).toEqual({ kind: 'human', deviceId: 'phone' })
+  })
+
   it('reports an action that failed as possibly applied and never retries it', async () => {
     const { session, backend } = setup()
     session.open('run')

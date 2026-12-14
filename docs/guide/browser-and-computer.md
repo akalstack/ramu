@@ -8,9 +8,9 @@ On the desktop each opens as a workspace tab beside the thread: **Browser**, **C
 
 **Control follows use** everywhere, on the desktop and the phone:
 
-- A tab or screen nobody is driving is yours as soon as you click, type or tap.
+- A tab or screen nobody is driving is yours as soon as you click, type or tap. Opening it, or moving the pointer over it, takes nothing.
 - The agent takes it back after you leave it alone for 15 seconds; while you use it, the agent waits.
-- **Take over** stops the agent; **Let the agent continue** hands it back.
+- **Take over** stops the agent; **Let the agent continue** hands it back. Once you hand it back, by that button or by closing it while in control, your clicks and taps leave it alone until you choose **Take over** again.
 - Someone at the computer itself always wins: using its mouse or keyboard pauses the agent.
 
 ## Browser
@@ -30,6 +30,10 @@ There is no switch to let agents use the browser: the thread's access mode decid
 - **Downloads** need your approval and never open automatically. **Uploads** take files from the workspace.
 
 On the phone, the Browser pill opens a full-screen viewer. **Open on this phone** loads the page in a private browser on the phone. A dev server listening only on the host's `localhost` works too: the host opens a port for that phone alone and closes it when you leave the page or after 30 minutes ([Security](../security-model.md#remote-access)).
+
+While the phone controls a page, the page is laid out at the phone's width, on a host Chromium and in the desktop app's browser alike (the desktop shows that layout too until control ends). **Display → Layout → Desktop** keeps the wide layout.
+
+In the viewer, pinch to zoom the page, up to five times; this needs no control and sends nothing to the website. While zoomed, drag to move around (at the picture's edge the drag scrolls the page), tap to click where you see it, and use **Fit screen** to see the whole page again. Tapping a text field on a small desktop-width page zooms in on it and keeps it above the keyboard.
 
 ## Computer use
 

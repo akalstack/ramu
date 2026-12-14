@@ -40,3 +40,16 @@ export function watchParent(
   timer.unref()
   return () => clearInterval(timer)
 }
+
+/** A test service has nothing to save: it exits even when its stop fails or hangs, as with its profile already deleted. */
+export function endTestService(
+  stop: () => Promise<unknown>,
+  exit: (code: number) => void = (code) => process.exit(code),
+  deadlineMs = 30_000,
+): void {
+  setTimeout(() => exit(1), deadlineMs).unref()
+  void stop().catch((error: unknown) => {
+    console.error('Stopping a test service:', error)
+    exit(1)
+  })
+}

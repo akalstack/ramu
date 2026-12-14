@@ -136,3 +136,22 @@ it('places a phone tap against the page layout and types and scrolls through Chr
   })
   driver.dispose()
 })
+
+it('lays the page out at a controlling phone’s size over the hidden pane’s, under the agent’s own choice', async () => {
+  const { driver, commands } = setup()
+  const metrics = () => commands.mock.calls.filter(([method]) => method.endsWith('DeviceMetricsOverride')).at(-1)!
+  await driver.parkedViewport({ width: 1280, height: 800 })
+  await driver.fittedViewport({ width: 390, height: 700 })
+  expect(metrics()[1]).toMatchObject({ width: 390, height: 700, mobile: false })
+  expect(driver.layoutSize).toEqual({ width: 390, height: 700 })
+  // The pane showing or hiding meanwhile does not take the phone's layout away.
+  await driver.parkedViewport(null)
+  expect(metrics()[1]).toMatchObject({ width: 390, height: 700 })
+  await driver.emulatedViewport({ width: 820, height: 1180, mobile: true })
+  expect(metrics()[1]).toMatchObject({ width: 820, mobile: true })
+  await driver.emulatedViewport(null)
+  await driver.fittedViewport(null)
+  expect(metrics()[0]).toBe('Emulation.clearDeviceMetricsOverride')
+  expect(driver.layoutSize).toBeNull()
+  driver.dispose()
+})

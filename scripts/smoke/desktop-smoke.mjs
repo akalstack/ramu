@@ -26,6 +26,8 @@ test('desktop shell starts without fatal errors', async () => {
     RAMU_WORKTREES: join(dir, 'worktrees'),
     RAMU_FAKE_AGENT: '1',
     RAMU_E2E_HEADLESS: '1',
+    // The service ends with this run, even if the app outlives it.
+    RAMU_EXIT_WITH_PID: String(process.pid),
   }
   delete env.ELECTRON_RENDERER_URL
   delete env.ELECTRON_RUN_AS_NODE

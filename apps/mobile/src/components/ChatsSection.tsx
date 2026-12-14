@@ -16,6 +16,7 @@ import { Disclosure } from './Motion'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { StatusGlyph } from './StatusGlyph'
 import { IconButton, Row, Sheet, T } from './ui'
+import { afterDismissals } from '../runtime/presentation'
 
 /** Whether the Chats section is folded, remembered on this phone. */
 export const CHATS_FOLDED_KEY = 'pref-device:chatsFolded'
@@ -102,7 +103,7 @@ export function useNewWork(
   }
   const pick = (run: () => void) => () => {
     close()
-    run()
+    afterDismissals(run)
   }
   const nameOf = (host: string) => choices.find((computer) => computer.id === host)?.name ?? host
   return {

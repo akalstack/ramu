@@ -20,6 +20,7 @@ import { homedir } from 'node:os'
 import type { Db } from '../db'
 import type { SettingsStore } from '../settings/settingsStore'
 import { loadProjectConfig } from './projectConfig'
+import { removeWorktree } from './worktreeRemoval'
 import { WorktreeRoots } from './worktreeRoots'
 import * as gitCli from './git'
 import { NO_PROJECT } from '@ramu/shared/types'
@@ -105,7 +106,9 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
         ORDER BY fs.created_at DESC, fs.rowid DESC LIMIT 1)`,
         'f.follower_task_id',
       )}
-      ORDER BY f.created_at LIMIT 1)) AS reportsTo`
+      ORDER BY f.created_at LIMIT 1)) AS reportsTo,
+  (SELECT json_group_array(r.remote_task_id) FROM remote_threads r
+    WHERE r.source_task_id = t.id AND r.state = 'started' AND r.remote_task_id IS NOT NULL) AS startedElsewhere`
 
 /**
  * SQLite returns the origin and the channel as JSON text; a thread nobody else started has no origin, a local origin
@@ -120,10 +123,23 @@ function taskOf(
     followUps?: unknown
     followUpsDone?: unknown
     reportsTo?: unknown
+    startedElsewhere?: unknown
     archivedBy?: unknown
   },
 ): Task {
-  const { startedFrom, channel, kept, followedBy, followUps, followUpsDone, reportsTo, archivedBy, ...rest } = row
+  const {
+    startedFrom,
+    channel,
+    kept,
+    followedBy,
+    followUps,
+    followUpsDone,
+    reportsTo,
+    startedElsewhere,
+    archivedBy,
+    ...rest
+  } = row
+  const elsewhere = typeof startedElsewhere === 'string' ? (JSON.parse(startedElsewhere) as string[]) : []
   const followers = typeof followedBy === 'string' ? (JSON.parse(followedBy) as Task['followedBy']) : undefined
   const waiting = typeof followUps === 'string' ? (JSON.parse(followUps) as Task['followUps']) : undefined
   const task: Task = {
@@ -135,6 +151,7 @@ function taskOf(
     followUpsDone: typeof followUpsDone === 'string' ? (JSON.parse(followUpsDone) as Task['followUpsDone']) : [],
     archivedBy: typeof archivedBy === 'string' ? (JSON.parse(archivedBy) as ArchivedBy) : null,
     ...(typeof reportsTo === 'string' ? { reportsTo } : {}),
+    ...(elsewhere.length ? { startedElsewhere: elsewhere } : {}),
     ...(typeof channel === 'string'
       ? { channel: { ...(JSON.parse(channel) as TaskChannel), ...(kept ? { kept: true as const } : {}) } }
       : {}),
@@ -562,7 +579,7 @@ export class Workspace {
       throw new Error(
         `Not removed: ${dirty.join(', ')} ${dirty.length > 1 ? 'have' : 'has'} uncommitted changes in the worktree. Commit or discard them first.`,
       )
-    for (const binding of owned) await gitCli.worktreeRemove(this.getRepository(binding.repoId).root, binding.cwd)
+    for (const binding of owned) await this.removeCheckout(this.getRepository(binding.repoId).root, binding.cwd)
     this.db.exec('BEGIN')
     try {
       this.db.prepare('DELETE FROM bindings WHERE task_id = ?').run(id)
@@ -573,6 +590,11 @@ export class Workspace {
       this.db.exec('ROLLBACK')
       throw err
     }
+  }
+
+  /** Removes one of Ramu's worktrees so that a restart part way leaves nothing half removed. */
+  removeCheckout(repoRoot: string, cwd: string, discardChanges = false): Promise<void> {
+    return removeWorktree(repoRoot, cwd, { roots: this.worktreeRoots(), discardChanges })
   }
 
   /**
@@ -906,8 +928,7 @@ export class Workspace {
           `Not deleted: ${dirty.join(', ')} ${dirty.length > 1 ? 'have' : 'has'} uncommitted changes in the worktree. Commit or discard them first.`,
         )
       }
-      for (const b of owned)
-        await gitCli.worktreeRemove(this.getRepository(b.repoId).root, b.cwd, options.discardChanges === true)
+      for (const b of owned) await this.removeCheckout(this.getRepository(b.repoId).root, b.cwd, options.discardChanges)
     }
     const folder = this.getAppState<string | null>(threadFolderKey(id), null)
     const result = this.db

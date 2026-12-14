@@ -145,9 +145,11 @@ export class DesktopBrowserViewer implements BrowserViewerBackend {
   adjust(device: string, thread: string, tabId: string, change: BrowserTabAdjust) {
     return this.run<BrowserTabInfo>(device, thread, { op: 'adjust', tabId, change })
   }
-  /** The desktop shows this page to the person at the computer, so a phone never changes its layout. */
-  fit() {
-    return { fitted: false }
+  /** While the phone controls the page, the desktop lays it out at the phone's size; releasing control restores it. */
+  async fit(device: string, thread: string, tabId: string, size: { width: number; height: number } | null) {
+    // A desktop app from before this request answers nothing.
+    const result = await this.run<{ fitted: boolean } | undefined>(device, thread, { op: 'fit', tabId, size })
+    return result ?? { fitted: false }
   }
   disconnect(device: string): void {
     const entry = this.heartbeats.get(device)

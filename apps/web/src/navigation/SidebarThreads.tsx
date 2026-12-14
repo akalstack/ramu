@@ -9,7 +9,7 @@ import { Row } from '@/components/list-row'
 import { LoadingLine } from '@/components/loading-line'
 import { useLoadState } from '../lib/useLoadState'
 import { SearchField } from '@/components/search-field'
-import { ListFilter } from '@/icons'
+import { ChevronRight, ListFilter } from '@/icons'
 import { formatKeys } from '../commands'
 import { t, useLanguage } from '../i18n'
 import { Menu, type MenuEntry } from '../Menu'
@@ -270,21 +270,23 @@ function ThreadList({
   const selected = showsThread(ws.ui, !!ws.composing) ? ws.ui.activeTaskId : null
   const sourceOf = new Map<string, HostThreads>()
   const listed: Task[] = []
-  for (const source of sources) {
-    const kept = withTheirChats(
+  for (const source of sources) for (const task of source.tasks) sourceOf.set(task.id, source)
+  // All hosts at once: a chat keeps the threads it started on another host.
+  listed.push(
+    ...withTheirChats(
       // Archived threads list nowhere here; the Archived page holds them.
-      source.tasks.filter((task) => !isArchivedThread(task)),
-      (task) =>
-        matches(task, source.projects, query) &&
-        (!project || source.projects.find((entry) => entry.id === task.projectId)?.name === project) &&
-        (!identity || identityOf(source.host, task) === identity) &&
-        (show === 'all' || workGroup(task, task.goalState) === show),
-    )
-    for (const task of kept) {
-      sourceOf.set(task.id, source)
-      listed.push(task)
-    }
-  }
+      sources.flatMap((source) => source.tasks.filter((task) => !isArchivedThread(task))),
+      (task) => {
+        const source = sourceOf.get(task.id)!
+        return (
+          matches(task, source.projects, query) &&
+          (!project || source.projects.find((entry) => entry.id === task.projectId)?.name === project) &&
+          (!identity || identityOf(source.host, task) === identity) &&
+          (show === 'all' || workGroup(task, task.goalState) === show)
+        )
+      },
+    ),
+  )
   const hosts = sources.map((source) => source.host)
   const inAppOn = useInAppChatHosts(hosts)
   const chats = chatsSection(listed, (task) => sourceOf.get(task.id)!.host)
@@ -348,6 +350,8 @@ function ThreadRow({
   subthreads,
   inChats = false,
   underChat = false,
+  namesProject,
+  otherHost,
   sourceOf,
   many,
   selected,
@@ -359,6 +363,10 @@ function ThreadRow({
   inChats?: boolean
   /** A thread listed under a chat there. */
   underChat?: boolean
+  /** Under a chat whose threads span projects, so the row says which is its own. */
+  namesProject?: boolean
+  /** Under a chat on another host than its own, so the row says which it runs on. */
+  otherHost?: boolean
   summary?: string
   subthreads?: { count: number; open: boolean; onToggle: () => void; attention?: boolean }
   sourceOf: Map<string, HostThreads>
@@ -395,6 +403,8 @@ function ThreadRow({
         subthreads={subthreads}
         inChats={inChats}
         underChat={underChat}
+        namesProject={namesProject}
+        otherHost={otherHost}
       />
     </HostScope>
   )
@@ -462,7 +472,20 @@ function QuietRow({
   return (
     <Row
       height="nav"
-      title={title}
+      title={
+        opens === undefined ? (
+          title
+        ) : (
+          <>
+            {title}
+            <ChevronRight
+              size={12}
+              aria-hidden="true"
+              className={cn('ml-1 inline-block align-[-2px] transition-transform', opens && 'rotate-90')}
+            />
+          </>
+        )
+      }
       aria-expanded={opens}
       className="hover:bg-(--row-hover) [&_.row-title]:text-caption [&_.row-title]:text-muted-foreground"
       style={underChat ? { paddingLeft: `${CHAT_THREAD_PADDING}px` } : undefined}
@@ -496,9 +519,9 @@ function ChatRows({
 }
 
 /**
- * A chat and the threads reporting to it, one level in, and further in under the one that started them: what needs the
- * person, then what runs, then what is ready to deliver, every one of them, with done ones behind one "N done" row. The
- * chevron on the chat folds them away like a folder, remembered per chat; folded, the chat's line says how many there
+ * A chat and the threads reporting to it, one level in, and further in under the one that started them, as one-line
+ * rows: what needs the person, then the first few working, with the rest behind one "7 waiting · 2 finished" row and
+ * done ones behind one "N done" row. The chevron on the chat folds them away like a folder, remembered per chat; folded, the chat's line says how many there
  * are and how many need the person, and it opens again by itself when one of them starts needing the person or is
  * opened. Right and Left on the chat's row open and fold them, and Left on one of them goes back to the chat.
  */
@@ -512,7 +535,8 @@ function ChatWithThreads({
   const host = props.sourceOf.get(chat.id)?.host ?? ''
   const [folded, setFolded] = useChatThreadsFolded(host, chat.id)
   const [doneOpen, setDoneOpen] = useState(false)
-  const under = chatThreadsUnder(threads, { folded, filtering, selected: props.selected, doneOpen })
+  const [allOpen, setAllOpen] = useState(false)
+  const under = chatThreadsUnder(threads, { folded, filtering, selected: props.selected, doneOpen, allOpen })
   const needingIds = under.needing.join(',')
   // Opens by itself when a thread starts needing the person, not for one that already did when the list was drawn.
   const seen = useRef<Set<string> | null>(null)
@@ -538,10 +562,12 @@ function ChatWithThreads({
   )
   // How its threads stand, "2 working · 6 waiting · 1 needs you": working is an agent actually running, waiting is a
   // thread in line for room, after another thread, in the line to land or held.
-  const summary =
-    startedSplit(under.counts)
-      .map((part) => t(part.text, part.values))
-      .join(' · ') || undefined
+  // The "more" row under the chat counts them already, so the chat's own line leaves them out.
+  const summary = under.more
+    ? undefined
+    : startedSplit(under.counts)
+        .map((part) => t(part.text, part.values))
+        .join(' · ') || undefined
   // The rows are focusable, so the arrows act on the one with focus, as in a tree.
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!threads.length || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
@@ -557,17 +583,36 @@ function ChatWithThreads({
     event.preventDefault()
   }
   const row = (entry: { task: Task; depth: number }) => (
-    <ThreadRow key={entry.task.id} task={entry.task} depth={entry.depth} underChat {...props} />
+    <ThreadRow
+      key={entry.task.id}
+      task={entry.task}
+      depth={entry.depth}
+      underChat
+      namesProject={under.namesProject}
+      otherHost={props.sourceOf.get(entry.task.id)?.host !== host}
+      {...props}
+    />
   )
   return (
     // Only keys bubbling up from its rows, which are buttons, act here.
     <div className="contents" onKeyDown={onKeyDown}>
       <ThreadRow task={chat} inChats summary={summary} subthreads={subthreads} {...props} />
-      {open && (under.live.length > 0 || under.doneCount > 0) && (
+      {open && (under.live.length > 0 || under.more || under.doneCount > 0) && (
         // A quiet 1px guide under the middle of the chat's mark, from its first thread to its last, says they belong to it.
         // It is drawn over the rows and never changes with hover or selection.
-        <div className="chat-threads relative flex flex-col gap-0.5">
+        // Space after them says where they end.
+        <div className="chat-threads relative mb-1 flex flex-col gap-0.5">
           {under.live.map(row)}
+          {under.more && (
+            <QuietRow
+              underChat
+              title={
+                under.more.open ? t('Show less') : under.more.parts.map((part) => t(part.text, part.values)).join(' · ')
+              }
+              opens={under.more.open}
+              onClick={() => setAllOpen(!under.more?.open)}
+            />
+          )}
           {under.doneCount > 0 && !filtering && (
             <QuietRow
               underChat

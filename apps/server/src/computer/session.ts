@@ -14,6 +14,7 @@ import {
   admitHumanInput,
   controllerDisconnected,
   giveToAgent,
+  handBack,
   handOff,
   humanInputReady,
   initialLease,
@@ -21,6 +22,7 @@ import {
   revokeAgent,
   settleAgentAction,
   takeControl,
+  takenByUse,
   type LeaseState,
 } from '@ramu/shared/control/lease'
 import { COMPUTER_INPUT_BUSY, COMPUTER_LOCAL_INPUT, COMPUTER_REFUSALS } from '@ramu/shared/computerControl'
@@ -418,10 +420,13 @@ export class ComputerSession {
     }
   }
 
-  /** The person gives control back. The agent still has to observe before it can act. */
+  /**
+   * The person gives control back. The agent still has to observe before it can act, and their input does not take the
+   * screen again until they take it over.
+   */
   giveToAgent(deviceId: string, runId: string) {
     this.alive()
-    const result = giveToAgent(this.lease, deviceId, runId)
+    const result = handBack(this.lease, deviceId, runId)
     if (!result.ok) refuse(COMPUTER_REFUSALS[result.refused])
     else {
       this.lease = result.state
@@ -438,9 +443,11 @@ export class ComputerSession {
     this.alive()
     if (!this.grant.input) refuse('Input is not granted for this computer.')
     // A session nobody drives, or one this device held before it went away, is the person's at their first input: no
-    // Take control step. It carries the generation that taking it started.
+    // Take control step. A pointer passing over the screen is not one, and a screen they handed back waits for Take over.
+    // It carries the generation that taking it started.
     const owner = this.lease.controller
-    if (owner.kind === 'none' || (owner.kind === 'human' && owner.deviceId === deviceId && this.lease.paused)) {
+    const free = takenByUse(this.lease) && action.kind !== 'move'
+    if (free || (owner.kind === 'human' && owner.deviceId === deviceId && this.lease.paused)) {
       this.takeControl(deviceId)
       generation = this.lease.generation
     }
