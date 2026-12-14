@@ -1041,6 +1041,8 @@ export interface StartedThread {
   note?: string
   /** The model Ramu picked for it when the agent named none: its name, the task's size and why that provider. */
   routing?: StartRouting
+  /** The provider it starts on; absent on cards from older hosts and for threads on another host. */
+  provider?: AgentProvider
   /** The model and effort it starts on, when its settings name them rather than the provider's defaults. */
   model?: string
   effort?: ReasoningEffort | null

@@ -58,7 +58,7 @@ describe('a request’s combined report', () => {
       values: { '0': 2 },
     })
     expect(requestHeadline([report('a'), report('b', { outcome: 'failed' })])).toEqual({
-      text: '{0} threads settled · {1} need you',
+      text: '{0} threads settled · 1 needs you',
       values: { '0': 2, '1': 1 },
     })
   })
@@ -90,13 +90,14 @@ describe('a running request’s line', () => {
       values: { '0': 1, '1': 2, '2': 0 },
     })
     expect(requestProgress([asks, running])).toEqual({
-      text: '{0} of {1} settled · {2} need you',
+      text: '{0} of {1} settled · 1 needs you',
       values: { '0': 1, '1': 2, '2': 1 },
     })
     expect(requestProgress([asks, finished])).toEqual({
-      text: 'All {1} settled · {2} need you',
+      text: 'All {1} settled · 1 needs you',
       values: { '0': 2, '1': 2, '2': 1 },
     })
+    expect(requestProgress([asks, asks])?.text).toBe('All {1} settled · {2} need you')
     // Waiting on checks or room is still work under way.
     expect(requestProgress([{ state: 'waiting', waiting: { on: 'checks', commands: 1 } }, finished])).toEqual({
       text: '{0} of {1} settled · one report when all are',
