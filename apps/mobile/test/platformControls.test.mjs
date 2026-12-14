@@ -12663,7 +12663,7 @@ test('Work → Threads uses native toolbar buttons, with New thread alone in the
   assert.ok(JSON.stringify(footer(render())).includes('No threads yet'))
   const header = nodes(tree).find((node) => node.type === screen.Header)
   assert.equal(header.props.scrollEdge, true)
-  assert.equal(header.props.title, 'Threads')
+  assert.equal(header.props.title, 'Work')
   assert.equal(header.props.left, undefined)
   const native = screen.Header(header.props)
   const buttons = nodes(native).filter((node) => node.type === 'ToolbarButton')
