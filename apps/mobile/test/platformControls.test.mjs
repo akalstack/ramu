@@ -12174,6 +12174,26 @@ test('a thread opened before its host is reached gets its answers live, and agai
   h.dispose()
 })
 
+test('a thread starting work for a sent message shows the message in the same update as the running state', async () => {
+  const h = reconnectingStore()
+  const store = h.render()
+  const close = store.watch('a', ['agent:event'], { 'agent:event': ['session'] })
+  store.retry('a')
+  await h.settled()
+  const client = h.clients.at(-1)
+  const tell = (seq, event) => client.receive('agent:event', { sessionId: 'session', seq, revision: 20 + seq, event })
+  tell(14, { kind: 'user', text: 'next', messageId: 'out-1' })
+  tell(15, { kind: 'state', state: 'running' })
+  // Read at once, as the screen draws it: a row arriving later leaves a frame of a busy thread without its message.
+  const chat = h.state.current.chats[0]
+  assert.equal(chat.status, 'running')
+  assert.ok(chat.items.some((item) => item.kind === 'user' && item.messageId === 'out-1'))
+  close()
+  h.state.current.computers = []
+  for (const client of h.clients) client.close()
+  h.dispose()
+})
+
 test('a search first reads the work a long thread left on its host, and keeps what is live', async () => {
   const h = reconnectingStore()
   const store = h.render()

@@ -1,6 +1,12 @@
 import { expect, it } from 'vitest'
 import type { AgentEvent } from '@ramu/shared/types'
-import { rowType, sentRowKey, transcriptOpening, turnRowKey } from '../src/views/agent/lib/transcriptRows'
+import {
+  rowType,
+  sentRowKey,
+  transcriptOpening,
+  turnRowKey,
+  withStatusRow,
+} from '../src/views/agent/lib/transcriptRows'
 import { awayFromEnd, gestured, newFollowIntent, scrolled } from '../src/views/agent/lib/followIntent'
 
 const rows = [{ key: 'turn:1' }, { key: 'turn:2' }, { key: 'status:' }]
@@ -67,4 +73,17 @@ it('names a message’s row by its id from the send through every reading of the
   // Its own size estimate while it was sent from here; a row only read shares the turns' one.
   expect(rowType(sent)).not.toBe(rowType('turn:1'))
   expect(rowType('turn:message:elsewhere')).toBe(rowType('turn:1'))
+})
+
+it('keeps the status line in its place between a turn ending and a queued message starting the next', () => {
+  const row = (key: string) => ({ key, render: () => key })
+  const idle = () => 'idle'
+  const keys = (list: { key: string }[]) => list.map((entry) => entry.key)
+  const working = withStatusRow([row('turn:1')], () => 'Working', idle)
+  const between = withStatusRow([row('turn:1')], null, idle)
+  expect(keys(between)).toEqual(keys(working))
+  expect(working.at(-1)!.render()).toBe('Working')
+  expect(between.at(-1)!.render()).toBe('idle')
+  // A thread with nothing to draw still reads as empty.
+  expect(withStatusRow([], null, idle)).toEqual([])
 })
