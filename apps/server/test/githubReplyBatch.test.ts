@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { githubGraphql } from '../src/workspace/forge/github'
 import { replyBatch } from '../src/workspace/forge/githubPulls'
 
-// githubPulls and github import each other, so the GitHub API is replaced whole with what the reply path uses.
+// The GitHub API is replaced whole with what the reply path uses.
 vi.mock('../src/workspace/forge/github', () => ({
   ForgeError: class extends Error {},
   githubAvailability: vi.fn(),
