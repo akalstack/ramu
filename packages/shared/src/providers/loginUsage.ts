@@ -19,25 +19,30 @@ export function loginUsage(
 }
 
 const WINDOW = {
-  five_hour: '{0}% of the 5-hour limit used',
-  weekly: '{0}% of the weekly limit used',
-  monthly: '{0}% of the monthly limit used',
-  quota: '{0}% of the quota used',
+  five_hour: '5-hour',
+  weekly: 'weekly',
+  monthly: 'monthly',
+  quota: 'quota',
 } as const
 
 /**
- * One line under a login in an account list, so a person sees before choosing it whether it can run now: "Limit reached
- * · resets Thu 12:59" or "58% of the weekly limit used".
+ * One line under a login in an account list, so a person sees before choosing it whether it can run now. It names the
+ * limit it quotes: "Gemini weekly limit reached · resets Thu 12:59" or "58% of the weekly limit used".
  */
 export function loginUsageLine(usage: LoginUsage | null, language: Language, now = Date.now()): string | undefined {
   if (!usage) return undefined
   const { reading } = usage
-  if (!usage.limited) return translate(language, WINDOW[reading.window], { 0: Math.round(reading.usedPercent) })
-  if (!reading.resetsAt || reading.resetsAt <= now) return translate(language, 'Limit reached')
+  const window = translate(language, WINDOW[reading.window])
+  const name = reading.scope ? translate(language, '{0} {1}', { 0: reading.scope, 1: window }) : window
+  if (!usage.limited)
+    return translate(language, '{0}% of the {1} limit used', { 0: Math.round(reading.usedPercent), 1: name })
+  const reached = translate(language, '{0} limit reached', { 0: name })
+  const line = reached.charAt(0).toUpperCase() + reached.slice(1)
+  if (!reading.resetsAt || reading.resetsAt <= now) return line
   const at = new Date(reading.resetsAt)
   const locale = language === 'id' ? 'id-ID' : 'en-US'
   const time = at.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })
   const when =
     reading.resetsAt - now < 20 * 60 * 60_000 ? time : `${at.toLocaleDateString(locale, { weekday: 'short' })} ${time}`
-  return translate(language, 'Limit reached · resets {0}', { 0: when })
+  return translate(language, '{0} · resets {1}', { 0: line, 1: when })
 }

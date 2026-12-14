@@ -4,6 +4,7 @@ import { accessModeIcon } from './AccessLevel'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import type { AgentProvider, AgentSettings } from '@ramu/shared/types'
 import { ModelBar } from '../models/ModelBar'
+import { ReportShownModel } from '../models/shownModel'
 import { Menu } from '../Menu'
 
 const asksInAuto = (provider?: AgentProvider) => provider === 'antigravity'
@@ -59,6 +60,7 @@ export function AgentControls({
   return (
     <div className="agent-controls flex items-center flex-wrap gap-[4px_8px] w-full min-w-0">
       <ModelBar settings={settings} current={current} onChange={changeModel} disabled={disabled} running={running} />
+      <ReportShownModel settings={settings} />
       <div className="agent-control-options [&_.control-btn]:min-h-7 [&_.control-btn]:text-control flex items-center flex-wrap gap-[4px_8px]">
         {showAccess && <AccessMenu settings={settings} onChange={onChange} disabled={disabled} />}
       </div>
