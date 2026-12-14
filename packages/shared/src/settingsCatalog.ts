@@ -431,13 +431,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'models',
-    title: "Provider for a project's threads",
-    path: 'projectProviders',
-    help: 'When an agent starts a thread in this project, it runs only on this provider, even when others have more room. Any provider lets Ramu pick by task size and room.',
-    words: 'models for started threads project provider only allowed preferred claude codex gemini',
-  },
-  {
-    section: 'models',
     title: 'Background model',
     path: 'intelligence.maintenanceModel',
     help: 'Names threads and writes commits, pull requests and branch names. Same as thread uses that thread’s model.',

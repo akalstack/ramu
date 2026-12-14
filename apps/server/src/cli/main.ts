@@ -10,7 +10,7 @@ import { devicesCommand } from './devices'
 import { hostsCommand } from './hosts'
 import { pairCommand } from './pair'
 import { pluginCommand } from './plugin'
-import { restartCommand, serveCommand, statusCommand, stopCommand } from './server'
+import { openCommand, restartCommand, serveCommand, startCommand, statusCommand, stopCommand } from './server'
 import { CliUsageError, GLOBAL_ARGS, fail, globals, splitGlobalFlags } from './shared'
 import { threadCommand } from './thread'
 import { toolsCommand } from './tools'
@@ -37,6 +37,8 @@ function ramuCommand(version: string) {
     default: 'serve',
     subCommands: {
       serve: serveCommand,
+      start: startCommand,
+      open: openCommand,
       status: statusCommand,
       stop: stopCommand,
       restart: restartCommand,

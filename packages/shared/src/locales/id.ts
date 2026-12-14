@@ -7316,6 +7316,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0}. Its artifacts show when it is back.': '{0}. Artefaknya tampil saat host kembali.',
   '{0} is waiting for you': '{0} menunggumu',
   '{0} was interrupted': '{0} terhenti',
+  'Can’t confirm {0} is still running': 'Tidak bisa memastikan {0} masih berjalan',
   '{0} stopped mid-work': '{0} berhenti di tengah pekerjaan',
   '{0} was stopped': '{0} dihentikan',
   'From Ramu’s chat': 'Dari chat Ramu',
@@ -10180,9 +10181,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Done by agents lately': 'Dikerjakan agent baru-baru ini',
   'Updated a thread': 'Thread diperbarui',
   'Threads agents start': 'Thread yang dimulai agen',
-  "Provider for a project's threads": 'Penyedia untuk thread proyek',
-  'When an agent starts a thread in this project, it runs only on this provider, even when others have more room. Any provider lets Ramu pick by task size and room.':
-    'Saat agen memulai thread di proyek ini, thread hanya berjalan di penyedia ini, meski penyedia lain punya ruang lebih. Penyedia apa saja membiarkan Ramu memilih menurut ukuran tugas dan ruang.',
   'about {0} tokens': 'sekitar {0} token',
   'about {0} tokens, {1}': 'sekitar {0} token, {1}',
   'From what threads agents started on this host used over the last 30 days':

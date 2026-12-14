@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { squirrelEvent } from './squirrel'
-import { START_SERVICE } from './windowsLogin'
+import { START_SERVICE, START_SERVICE_NOW } from './windowsLogin'
 import { isThemePreviewDocument, themePreviewResponse, THEME_PREVIEW_CSP } from './themePreview'
 import { PRIVACY_PANES, privacyPaneUrl, type PrivacyPane } from '@ramu/shared/privacyPanes'
 import { INTERACTIVE_CSP } from '@ramu/shared/interactive'
@@ -280,8 +280,13 @@ const squirrel = process.platform === 'win32' ? squirrelEvent(process.argv, proc
 if (squirrel?.update)
   spawn(squirrel.update.file, squirrel.update.args, { detached: true, stdio: 'ignore', windowsHide: true }).unref()
 if (squirrel && process.argv[1] === '--squirrel-uninstall') forgetWindowsLogin(app.getPath('userData'))
-// Windows runs the app this way at sign-in: only the service starts. It is no second copy, which would open a window.
-const serviceOnly = !squirrel && process.platform === 'win32' && process.argv.includes(START_SERVICE)
+// Windows runs the app this way at sign-in, and `ramu start` does on any system: only the service starts. It is no
+// second copy, which would open a window.
+const serviceAsked = process.argv.includes(START_SERVICE_NOW)
+const serviceOnly =
+  !squirrel && (serviceAsked || (process.platform === 'win32' && process.argv.includes(START_SERVICE)))
+// macOS starts this copy beside an open Ramu; it shows nothing, so it gets no Dock icon either.
+if (serviceOnly) app.dock?.hide()
 const secondCopy =
   !squirrel && !serviceOnly && app.isPackaged && process.platform !== 'darwin' && !app.requestSingleInstanceLock()
 if (squirrel || secondCopy) app.exit(0)
@@ -301,8 +306,9 @@ function savedWindowColor(state: Record<string, string>) {
 
 async function startServiceOnly() {
   const userData = app.getPath('userData')
-  // With this off the service runs only while the app is open.
-  if (keepRunningPreferred(userData)) await ensureRuntime(userData, join(import.meta.dirname, 'daemon.js'))
+  // With this off the service runs only while the app is open, unless the person asked for it with `ramu start`.
+  if (serviceAsked || keepRunningPreferred(userData))
+    await ensureRuntime(userData, join(import.meta.dirname, 'daemon.js'))
 }
 
 async function main() {

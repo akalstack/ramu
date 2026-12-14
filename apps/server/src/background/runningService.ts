@@ -180,10 +180,27 @@ export interface StopDeps {
   now: () => number
 }
 
+/**
+ * Whether a process still runs. One that has exited stays listed until the app that started it collects it, which an
+ * app that is stuck or showing a system dialog does not do, so such a leftover does not count.
+ */
+export function stillRunning(pid: number, platform: NodeJS.Platform = process.platform): boolean {
+  if (!processAlive(pid)) return false
+  if (platform === 'win32') return true
+  try {
+    return !execFileSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8', timeout: 2000 })
+      .trim()
+      .startsWith('Z')
+  } catch {
+    // It may have gone between the two looks; without `ps` the first one stands.
+    return processAlive(pid)
+  }
+}
+
 const defaultStopDeps: StopDeps = {
   invoke: (socketPath, method) => runtimeInvoke(socketPath, method, [], { timeoutMs: 10_000 }),
   probe: (socketPath) => probeSocket(socketPath, 1000),
-  alive: processAlive,
+  alive: stillRunning,
   signal: (pid) => process.kill(pid, 'SIGTERM'),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   now: Date.now,

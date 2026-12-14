@@ -127,14 +127,14 @@ export function threadOps({
    * daemons that outlived their command, and the computer, its browser
    * tabs, a test device and file watching are released. Reopening the thread starts each again as the work needs it.
    */
-  const releaseThread = (taskId: string) => {
+  const releaseThread = (taskId: string, by: 'user' | 'agent' = 'user') => {
     for (const session of agents.list(taskId))
       if (session.parentId && WRITING_STATES.includes(session.state))
         void agents.stopAndWait(session.id).catch(() => {})
     for (const command of terminals.listBackground(taskId))
       if (command.state === 'running') {
         try {
-          terminals.stopBackground(taskId, command.id, false, 'user')
+          terminals.stopBackground(taskId, command.id, false, by)
         } catch {
           // Already stopping or gone; nothing to give back.
         }
@@ -305,7 +305,7 @@ export function threadOps({
    * change as soon as the state is saved: stopping and releasing run after the answer, and not at all when the thread
    * was reopened (an Undo) in between.
    */
-  const setDone = (taskId: string, done: boolean, stopTurn = false) => {
+  const setDone = (taskId: string, done: boolean, stopTurn = false, byAgent = false) => {
     const task = workspace.setDone(taskId, done)
     // A parked thread leaves the line at once, so those behind it move up; Undo puts it back in its place.
     if (!done) {
@@ -324,7 +324,7 @@ export function threadOps({
           for (const session of agents.list(taskId))
             if (!session.parentId && WRITING_STATES.includes(session.state))
               stopping.push(agents.stopAndWait(session.id).catch(() => {}))
-        releaseThread(taskId)
+        releaseThread(taskId, byAgent ? 'agent' : 'user')
         void Promise.all(stopping).then(() => {
           if (stillDone(taskId)) dropEmptyFolder(taskId)
         })

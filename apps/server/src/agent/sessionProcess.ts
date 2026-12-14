@@ -824,6 +824,10 @@ export class SessionProcess {
     this.spares.close()
   }
 
+  /**
+   * Closes a session's provider process. It says nothing about the turn: Ramu also does this to restart one (a settings
+   * or account change, a limit, new tools), so the caller sets the state that follows.
+   */
   halt(id: string): void {
     this.host.cancelWaiters(id)
     const events = this.host.requestEvents(id)
@@ -852,12 +856,11 @@ export class SessionProcess {
         id,
         goalCleared.then(() => codex.stop()),
       )
-      if (['starting', 'running', 'needs-input'].includes(this.host.get(id).state)) this.host.setState(id, 'stopped')
     }
     const live = this.host.live.get(id)
     if (!live) return
     for (const [requestId, p] of live.pending) {
-      p.resolve({ behavior: 'deny', message: 'Session stopped by the user', interrupt: true })
+      p.resolve({ behavior: 'deny', message: 'The turn ended before this was answered.', interrupt: true })
       if (!outcomes.has(requestId)) this.host.record(id, { kind: 'request-resolved', requestId, outcome: 'cancelled' })
     }
     live.pending.clear()
@@ -866,7 +869,6 @@ export class SessionProcess {
     live.query.close?.()
     this.host.trackDrain(id, live.done ?? Promise.resolve())
     this.host.live.delete(id)
-    if (['starting', 'running', 'needs-input'].includes(this.host.get(id).state)) this.host.setState(id, 'stopped')
   }
 
   stop(id: string): void {
@@ -889,7 +891,9 @@ export class SessionProcess {
     this.host.revisions.set(id, (this.host.revisions.get(id) ?? 0) + 1)
     this.host.pauseQueue(id)
     this.halt(id)
-    if (interrupted && !['failed', 'stopped'].includes(this.host.get(id).state)) this.host.setState(id, 'stopped')
+    // A turn the service's shutdown cuts off was not stopped by anyone: its state stays for the next start to read.
+    if (interrupted && !this.host.shutdown() && !['failed', 'stopped'].includes(this.host.get(id).state))
+      this.host.setState(id, 'stopped')
   }
 
   async stopAndWait(id: string): Promise<void> {

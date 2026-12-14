@@ -127,7 +127,7 @@ export class Delegation {
       }
     }
     const callerTask = workspace.getTask(caller.taskId)
-    if (settings.provider !== own.provider) threads.checkAllowed(callerTask.projectId, settings)
+    if (settings.provider !== own.provider) threads.checkAllowed(settings)
     // localModel keeps the caller's access; a helper never runs with more.
     if (ACCESS_RANK[settings.access] > ACCESS_RANK[own.access])
       throw new Error('A helper cannot have more access than this thread.')

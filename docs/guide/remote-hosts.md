@@ -120,6 +120,8 @@ On a computer with the desktop app, you don't need a checkout for these commands
 | --- | --- |
 | `ramu [serve]` | Run the server in the foreground; `--public-url` names [your own tunnel](#your-own-tunnel) |
 | `ramu tunnel link [relay]\|quick\|tailscale\|ngrok [domain]\|off` | Reach this host from anywhere through [Ramu Link](#ramu-link) or a [tunnel](#your-own-tunnel) Ramu runs; `ramu tunnel release` gives the Ramu Link slot back |
+| `ramu start` | Start it in the background and return once it answers, printing its version; one that already runs is left alone |
+| `ramu open` | Open the desktop app, which starts its service too (the command the app installs only) |
 | `ramu status`, `stop`, `restart` | Check, stop or restart it |
 | `ramu up` | Let devices on your private network reach this host, keep it running as a service and pair a device; `--private-network`, `--no-private-network` and `--yes` make it scriptable |
 | `ramu pair [--role viewer]` | Print a one-time pairing code and this host's addresses |
@@ -131,6 +133,25 @@ On a computer with the desktop app, you don't need a checkout for these commands
 | `ramu account login\|status\|logout` | Sign this host in to the optional [Ramu account](account.md) with a code confirmed in any browser |
 | `ramu tools sign-in <server>` | Sign this host in to an MCP server that uses OAuth, with the sign-in page opened on any device, such as your phone |
 | `ramu browser status\|setup\|stop` | Manage the host's browser |
+
+#### Starting Ramu from another computer
+
+Over SSH, `ramu start` brings a stopped host back and `ramu restart` restarts one, for instance after an update:
+
+```sh
+ssh you@host '~/.local/bin/ramu start'      # the background service only
+ssh you@host '~/.local/bin/ramu restart'    # restart it; unfinished threads resume
+ssh you@host '~/.local/bin/ramu open'        # open the desktop app on that computer's screen
+```
+
+A plain `ssh host command` does not read your shell's startup file, so name the command's full path as above (the npm one is usually on the PATH already).
+
+How it starts depends on where the command came from:
+
+- **The command the desktop app installs.** On macOS the app itself starts the service, the way it does when you open it, so the service runs in your login session and reaches the sign-ins in your keychain; an SSH session has no keychain of its own. This needs you to be logged in at that Mac's screen (a locked screen is fine). When no one is, the service starts in the SSH session and says so; provider sign-ins kept in the keychain may fail until you restart it while logged in. On Linux the command starts the app's service directly. `ramu open` needs a screen session too: on Linux it refuses when the session has no display. The Windows app installs no `ramu` command; use the npm one there.
+- **The npm command.** With the service `ramu up` installed, `ramu start` starts it through launchd or systemd, in your own session. Without it, it starts a detached `ramu serve` that keeps running after you log out and writes to `background.log` in the profile; on a Mac that server runs in the SSH session, so run `ramu up` once for one that reaches the keychain. `ramu open` is not available: there is no app to open.
+
+`ramu start` keeps the global options of `ramu serve` (`--data-dir`, `--listen` and the rest) when it starts a detached server; a service from `ramu up` or the app keeps its own settings.
 
 `ramu <command> --help` lists a command's options, such as `ramu devices revoke --help`. Options work as `--name value` or `--name=value`, and global ones like `--data-dir` work before or after the command. A mistyped option is an error rather than being ignored.
 

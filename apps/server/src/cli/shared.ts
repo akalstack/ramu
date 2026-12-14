@@ -176,8 +176,8 @@ export const fromApp = () => process.env.RAMU_TERMINAL_COMMAND === '1'
 
 export function notRunningMessage(): string {
   return fromApp()
-    ? 'Ramu is not running. Open the Ramu app, or run ramu serve.'
-    : 'Ramu is not running. Start it with ramu up or ramu serve.'
+    ? 'Ramu is not running. Start it with ramu start, or open the Ramu app (ramu open).'
+    : 'Ramu is not running. Start it with ramu start, or keep it running as a service with ramu up.'
 }
 
 /** True when the call failed because no server listens on this profile's socket. */

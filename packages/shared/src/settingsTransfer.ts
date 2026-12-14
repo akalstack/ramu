@@ -63,7 +63,6 @@ export const TRANSFER_GROUPS = [
       'balanceProviders',
       'startedThreads',
       'neverPaidOverage',
-      'projectProviders',
       'asyncQuestions',
       'suggestNextMessage',
       'suggestTools',

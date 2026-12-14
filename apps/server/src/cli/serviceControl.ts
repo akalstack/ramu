@@ -1,5 +1,5 @@
-// `ramu stop` and `ramu restart`: they reach the running service whichever release started it and wherever its socket
-// is, and the app's own command brings up the app's bundled service after a restart.
+// `ramu start`, `ramu stop` and `ramu restart`: they reach the running service whichever release started it and
+// wherever its socket is, and the app's own command brings up the app's bundled service after a restart.
 import type { RunningService } from '../background/runningService'
 
 export interface ControlDeps {
@@ -23,7 +23,11 @@ const describe = (version: string | null) => version ?? 'unknown version'
 const restarted = (from: string | null, to: string | null) =>
   from && to && from !== to ? `restarted  ${from} -> ${to}` : `restarted  ${describe(to)}`
 
-async function waitForAnswer(deps: ControlDeps, socketPath: string, timeoutMs: number) {
+async function waitForAnswer(
+  deps: Pick<ControlDeps, 'answering' | 'sleep' | 'now'>,
+  socketPath: string,
+  timeoutMs: number,
+) {
   const deadline = deps.now() + timeoutMs
   for (;;) {
     const answer = await deps.answering(socketPath)
@@ -56,6 +60,29 @@ export async function controlService(
   }
   // A command installed apart from the app starts nothing itself: the open app, or the service manager, does.
   const now = await waitForAnswer(deps, socketPath, timeouts.comeBack)
-  if (!now) throw new ControlFailure('Stopped. Nothing started it again: open Ramu, or run ramu serve.')
+  if (!now) throw new ControlFailure('Stopped. Nothing started it again: run ramu start.')
   deps.say(restarted(running?.version ?? null, now.version))
+}
+
+export interface StartDeps extends Pick<ControlDeps, 'find' | 'answering' | 'defaultSocket' | 'say' | 'sleep' | 'now'> {
+  /** Starts the service in the background on `socketPath`, returning once it is on its way. */
+  start: (socketPath: string) => void
+  /** Where the service writes why it could not start. */
+  log: string
+}
+
+/**
+ * Runs `start`: brings the service up in the background and returns once it answers. One that already runs is left as
+ * it is, and that is said. Throws a `ControlFailure` when it did not come up.
+ */
+export async function startService(deps: StartDeps, timeoutMs = 120_000): Promise<void> {
+  const running = await deps.find()
+  if (running)
+    return deps.say(
+      `already running  ${describe(running.version)}${running.answers ? '' : '  (not answering this command; ramu restart moves it to this version)'}`,
+    )
+  deps.start(deps.defaultSocket)
+  const now = await waitForAnswer(deps, deps.defaultSocket, timeoutMs)
+  if (!now) throw new ControlFailure(`Ramu did not start. See ${deps.log}.`)
+  deps.say(`started  ${describe(now.version)}`)
 }

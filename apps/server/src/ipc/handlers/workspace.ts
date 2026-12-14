@@ -651,11 +651,11 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
       run: (t: string, pinned: boolean) => workspace.setPinned(t, pinned),
     },
     'tasks.done': {
-      args: z.tuple([id, z.boolean(), z.boolean().optional()]),
-      run: (t: string, done: boolean, stopTurn = false) => {
+      args: z.tuple([id, z.boolean(), z.boolean().optional(), z.boolean().optional()]),
+      run: (t: string, done: boolean, stopTurn = false, byAgent = false) => {
         // Undo on the card of a thread that marks itself done after its turn keeps it open instead.
         if (!done) threads?.cancelArchive(t)
-        return setDone(t, done, stopTurn)
+        return setDone(t, done, stopTurn, byAgent)
       },
     },
     'tasks.doneImpact': { args: z.tuple([id]), run: doneImpact },

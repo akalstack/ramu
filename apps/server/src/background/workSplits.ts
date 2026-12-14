@@ -364,7 +364,7 @@ export class WorkSplits {
       if (!planned || planned.projectId === NO_PROJECT)
         throw new Error(`Name a project for the part "${part.id}"; work with no project starts with thread_start.`)
       // A model the agent named for the part obeys the person's rules for started threads in that project.
-      if (part.model && part.settings) this.host.threads.checkAllowed(planned.projectId, part.settings)
+      if (part.model && part.settings) this.host.threads.checkAllowed(part.settings)
       const match = await this.matching(planned.projectId, part.scope ?? [])
       parts.push({
         ...base,
@@ -1028,7 +1028,7 @@ export class WorkSplits {
     // Each part gets its own branch, so parallel parts in one project never share a checkout.
     const settings = part.settings ?? { ...split.settings, ...(part.access ? { access: part.access } : {}) }
     // Its project may have changed on the card since the model was checked.
-    if (part.model && part.settings) this.host.threads.checkAllowed(part.projectId, part.settings)
+    if (part.model && part.settings) this.host.threads.checkAllowed(part.settings)
     const planned = await this.host.threads
       .plan([{ ...request, checkout: 'worktree' }], null, settings)
       .catch(() => this.host.threads.plan([request], null, settings))
