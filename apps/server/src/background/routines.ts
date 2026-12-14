@@ -2,6 +2,7 @@ import { systemTimezone } from '@ramu/shared/workspace/timezone'
 import { withUsableLogin } from '../providers/providerBinaries'
 import { cleanLabel, clipText } from '@ramu/shared/text'
 import { randomBytes, randomUUID } from 'node:crypto'
+import { isChatId } from '@ramu/shared/chat/chatTargets'
 import { ChannelNotReady } from '../connectors/channels/transport'
 import { DateTime } from 'luxon'
 import { nextTiming, nextTimingEvent, timingRuleSchema, upcomingTimings, type HolidayCheck } from './timing'
@@ -32,7 +33,8 @@ import {
   type ForgeEvent,
   type Routine,
   type RoutineInput,
-  type RoutineDelivery,
+  type ChatTarget,
+  CHANNEL_KINDS,
   type AgentProvider,
   type RoutineEstimate,
   type RoutineSpend,
@@ -171,13 +173,12 @@ export const routineSchema = z.object({
   message: z.string().trim().max(4000).optional(),
   deliver: z
     .object({
-      kind: z.literal('whatsapp'),
-      chatId: z
-        .string()
-        .max(100)
-        .regex(/^[\d-]+@g\.us$/, 'Use a WhatsApp group id, which ends in @g.us.'),
+      channel: z.enum(CHANNEL_KINDS),
+      chatId: z.string().max(100),
+      kind: z.enum(['group', 'direct']),
       name: z.string().trim().min(1).max(200),
     })
+    .refine(isChatId, { path: ['chatId'], message: 'That is not a chat id of this app. routine_list names them.' })
     .optional(),
   projectId: z.string().min(1).max(100).default(NO_PROJECT),
   workspaceId: z.string().max(100).nullable().optional(),
@@ -534,9 +535,9 @@ const subjectKey = (runId: string) => `routine-run-subject:${runId}`
 /** Which trigger started a run: a webhook or an event; a run without one came from the clock or Run now. */
 const triggerKey = (runId: string) => `routine-run-trigger:${runId}`
 const stepsKey = (runId: string) => `routine-run-steps:${runId}`
-/** The time a heads-up posted to a group is about. */
+/** The time a heads-up posted to a chat is about. */
 const postKey = (runId: string) => `routine-run-post:${runId}`
-/** How long a group post waits for the chat app to connect, such as just after the host wakes. */
+/** How long a chat post waits for the chat app to connect, such as just after the host wakes. */
 const POST_RETRY_MS = [1, 2, 4, 8].map((minutes) => minutes * 60_000)
 /** The run lists read each run's steps beside it, so the list shows which step a run is on. */
 const RUNS_WITH_STEPS = `SELECT ${RUN_COLUMNS}, app_state.value AS stepState, trigger_state.value AS triggerState FROM routine_runs LEFT JOIN app_state ON app_state.key = 'routine-run-steps:' || routine_runs.id LEFT JOIN app_state AS trigger_state ON trigger_state.key = 'routine-run-trigger:' || routine_runs.id`
@@ -867,11 +868,11 @@ export class RoutineService {
     const use = this.workspace.getAppState<RunPlanUse | null>(planKey(runId), null)
     if (use && use.used === undefined) this.workspace.setAppState(planKey(runId), { ...use, used: this.planDelta(use) })
   }
-  /** Posts a routine's message to its group; the host sends it through the linked chat app. */
-  post: (target: RoutineDelivery, text: string) => Promise<void> = async () => {
+  /** Posts a routine's message to its chat; the host sends it through the linked chat app. */
+  post: (target: ChatTarget, text: string) => Promise<void> = async () => {
     throw new Error('This host has no chat apps.')
   }
-  /** Queues a heads-up or snoozed message for the group as a run of its own, so one that fails is seen. */
+  /** Queues a heads-up or snoozed message for the chat as a run of its own, so one that fails is seen. */
   private queuePost(s: Routine, due: number, occurrence: number | null): void {
     const run = this.enqueue(s.id, due)
     if (occurrence !== null) this.workspace.setAppState(postKey(run.id), occurrence)
@@ -912,7 +913,7 @@ export class RoutineService {
   /** Pauses active routines whose runs have gone unopened for `UNREAD_PAUSE_MS`; a new or resumed one starts counting afresh. */
   private pauseUnread(now: number): void {
     for (const s of this.list()) {
-      // A group reads what is posted to it, so nobody needs to open these results.
+      // A chat reads what is posted to it, so nobody needs to open these results.
       if (s.state !== 'active' || s.deliver) continue
       const seen = s.seenAt ?? s.createdAt
       if (now - seen < UNREAD_PAUSE_MS) continue
@@ -992,7 +993,7 @@ export class RoutineService {
       throw new Error('Steps and a target thread need a prompt.')
     if (!value.message) delete value.message
     if (value.deliver && (!value.message || value.prompt || value.once || value.targetTaskId))
-      throw new Error('Posting to a group needs a routine with a message only: no prompt, wait or target thread.')
+      throw new Error('Posting to a chat needs a routine with a message only: no prompt, wait or target thread.')
     if (!value.readOnly) delete value.readOnly
     if (!value.alsoOn?.length) delete value.alsoOn
     if (value.once) {
@@ -1822,7 +1823,7 @@ export class RoutineService {
       )
         this.saveSteps(run.id, { ...state, phase: 'ended' })
     }
-    // A run with no thread was posting to a group: whether it arrived is unknown, so it is not sent again.
+    // A run with no thread was posting to a chat: whether it arrived is unknown, so it is not sent again.
     this.db
       .prepare(
         "UPDATE routine_runs SET status='failed', error='Ramu stopped while posting, so the message may not have been sent.' WHERE status='running' AND session_id IS NULL",

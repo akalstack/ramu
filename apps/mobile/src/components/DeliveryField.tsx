@@ -1,13 +1,21 @@
 import { useEffect, useState } from 'react'
 import { MessagesSquare } from '../icons'
-import type { ChannelEntry, RoutineDelivery } from '@ramu/shared/types'
+import {
+  CHAT_ID_HINTS,
+  canEnterChatId,
+  chatTargetKey,
+  chatTargetTitle,
+  targetsByApp,
+  typedChatTarget,
+} from '@ramu/shared/chat/chatTargets'
+import { CHANNEL_APP_NAMES, type ChannelKind, type ChatTarget } from '@ramu/shared/types'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { Field } from './RoutineFields'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Button, Sheet } from './ui'
+import { Button, Sheet, TextField } from './ui'
 
-/** Where a routine's message goes: to the person, or into one of the WhatsApp groups the computer can post in. */
+/** Where a routine's message goes: to the person, or into a chat of an app linked to the computer. */
 export function DeliveryField({
   computerId,
   online,
@@ -16,61 +24,88 @@ export function DeliveryField({
 }: {
   computerId: string
   online: boolean
-  value: RoutineDelivery | undefined
-  onChange: (value: RoutineDelivery | undefined) => void
+  value: ChatTarget | undefined
+  onChange: (value: ChatTarget | undefined) => void
 }) {
   const say = useSay()
   const store = useStore()
-  const [groups, setGroups] = useState<ChannelEntry[]>([])
+  const [targets, setTargets] = useState<ChatTarget[]>([])
+  const [apps, setApps] = useState<ChannelKind[]>([])
+  const [typing, setTyping] = useState<ChannelKind | null>(null)
   const [open, setOpen] = useState(false)
   useEffect(() => {
     if (!online) return
     let alive = true
-    // A computer without chat apps, or too old to list groups, offers only the person.
-    store.invoke(computerId, 'channels.groupChats').then(
-      (list) => {
-        if (alive) setGroups(list)
-      },
-      () => {
-        if (alive) setGroups([])
-      },
+    // A computer without chat apps, or too old to list chats, offers only the person.
+    store.invoke(computerId, 'channels.chatTargets').then(
+      (list) => alive && setTargets(list),
+      () => alive && setTargets([]),
+    )
+    store.invoke(computerId, 'channels.list').then(
+      ({ channels }) => alive && setApps([...new Set(channels.map((channel) => channel.kind))]),
+      () => alive && setApps([]),
     )
     return () => {
       alive = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reads again only for another computer or once it is back
   }, [computerId, online])
-  // The routine's own group stays listed while WhatsApp is away.
-  const listed =
-    value && !groups.some((group) => group.id === value.chatId)
-      ? [{ id: value.chatId, name: value.name }, ...groups]
-      : groups
-  if (!listed.length) return null
-  const pick = (group?: ChannelEntry) => {
-    onChange(group && { kind: 'whatsapp', chatId: group.id, name: group.name })
+  const groups = targetsByApp(targets, typing ? undefined : value)
+  const typable = apps.filter((app) => canEnterChatId(app, 'direct'))
+  if (!groups.length && !typable.length && !value) return null
+  const pick = (target?: ChatTarget) => {
+    setTyping(null)
+    onChange(target)
     setOpen(false)
   }
+  const enter = (app: ChannelKind) => {
+    setTyping(app)
+    onChange(typedChatTarget(app, ''))
+    setOpen(false)
+  }
+  const sections = [...new Set([...groups.map((group) => group.channel), ...typable])]
   return (
     <Field label={say('Send to')}>
       <Button
         kind="link"
-        title={value ? `WhatsApp · ${value.name}` : say('Me')}
+        title={typing ? `${CHANNEL_APP_NAMES[typing]} · ${say('Chat id')}` : value ? chatTargetTitle(value) : say('Me')}
         onPress={() => setOpen(true)}
         style={{ alignSelf: 'flex-start' }}
       />
+      {typing ? (
+        <TextField
+          label={say('Chat id')}
+          help={say(CHAT_ID_HINTS[typing]!)}
+          value={value?.name ?? ''}
+          maxLength={100}
+          autoCapitalize="none"
+          autoCorrect={false}
+          onChangeText={(text) => onChange(typedChatTarget(typing, text))}
+        />
+      ) : null}
       <Sheet open={open} onClose={() => setOpen(false)} title={say('Send to')}>
         <SheetGroup>
           <SheetOption icon={MessagesSquare} title={say('Me')} selected={!value} onPress={() => pick()} />
-          {listed.map((group) => (
-            <SheetOption
-              key={group.id}
-              icon={MessagesSquare}
-              title={group.name}
-              selected={group.id === value?.chatId}
-              onPress={() => pick(group)}
-            />
-          ))}
         </SheetGroup>
+        {sections.map((app) => (
+          <SheetGroup key={app} title={CHANNEL_APP_NAMES[app]}>
+            {groups
+              .find((group) => group.channel === app)
+              ?.targets.map((target) => (
+                <SheetOption
+                  key={target.chatId}
+                  icon={MessagesSquare}
+                  title={target.name}
+                  help={say(target.kind === 'group' ? 'Group' : 'Direct')}
+                  selected={!typing && !!value && chatTargetKey(target) === chatTargetKey(value)}
+                  onPress={() => pick(target)}
+                />
+              ))}
+            {typable.includes(app) ? (
+              <SheetOption title={say('Enter a chat id…')} selected={typing === app} onPress={() => enter(app)} />
+            ) : null}
+          </SheetGroup>
+        ))}
       </Sheet>
     </Field>
   )

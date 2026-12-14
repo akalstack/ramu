@@ -6,10 +6,13 @@ import type {
   ChannelTransport,
   IncomingEvent,
   IncomingMessage,
+  ListedChat,
   OutgoingOptions,
 } from './transport'
 
 const API = 'https://slack.com/api'
+/** Pages of 200 read from a workspace's lists, so a very large one still answers. */
+const LIST_PAGES = 10
 /** Slack truncates longer messages; a longer reply goes out in parts. */
 const MESSAGE_LIMIT = 4000
 /** The most a plain-text section above buttons may hold. */
@@ -353,6 +356,57 @@ export class SlackTransport implements ChannelTransport {
     const name = await look().catch(() => id)
     remember(this.names, id, name)
     return name
+  }
+
+  private async paged<T>(method: string, key: string, params: Record<string, unknown>): Promise<T[]> {
+    const rows: T[] = []
+    let cursor: string | undefined
+    for (let page = 0; page < LIST_PAGES; page++) {
+      const answer = await this.call<Record<string, unknown> & { response_metadata?: { next_cursor?: string } }>(
+        method,
+        { ...params, limit: 200, cursor },
+      )
+      rows.push(...((answer[key] as T[] | undefined) ?? []))
+      cursor = answer.response_metadata?.next_cursor || undefined
+      if (!cursor) break
+    }
+    return rows
+  }
+
+  /** The channels and group messages the bot is in, and a direct message to each person in the workspace. */
+  async chats(): Promise<ListedChat[]> {
+    const [conversations, members] = await Promise.all([
+      this.paged<{
+        id: string
+        name?: string
+        user?: string
+        is_im?: boolean
+        is_mpim?: boolean
+        is_member?: boolean
+      }>('conversations.list', 'channels', { types: 'public_channel,private_channel,mpim,im', exclude_archived: true }),
+      this.paged<{
+        id: string
+        name?: string
+        real_name?: string
+        is_bot?: boolean
+        deleted?: boolean
+        profile?: { display_name?: string }
+      }>('users.list', 'members', {}),
+    ])
+    // A person already messaged keeps that conversation's id, so one person is listed once.
+    const opened = new Map(conversations.flatMap((entry) => (entry.user ? [[entry.user, entry.id] as const] : [])))
+    return [
+      ...conversations
+        .filter((entry) => !entry.is_im && (entry.is_mpim || entry.is_member))
+        .map((entry) => ({ id: entry.id, name: `#${entry.name ?? entry.id}`, kind: 'group' as const })),
+      ...members
+        .filter((user) => !user.is_bot && !user.deleted && user.id !== 'USLACKBOT')
+        .map((user) => ({
+          id: opened.get(user.id) ?? user.id,
+          name: user.profile?.display_name || user.real_name || user.name || user.id,
+          kind: 'direct' as const,
+        })),
+    ]
   }
 
   async send(conversationId: string, text: string, options: OutgoingOptions = {}): Promise<string | void> {

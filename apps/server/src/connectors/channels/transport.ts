@@ -69,6 +69,11 @@ export interface OutgoingOptions {
   notify?: 'once' | 'never'
 }
 
+/** A chat as an app lists it. */
+export interface ListedChat extends ChannelEntry {
+  kind: 'group' | 'direct'
+}
+
 /** A picture from a reply, sent as an attachment. */
 export interface ChannelImage {
   name: string
@@ -93,8 +98,11 @@ export interface ChannelTransport {
   listen(on: (event: IncomingEvent) => void, signal: AbortSignal): Promise<void>
   /** Resolves to the id of the message's last part, where the app gives one. */
   send(conversationId: string, text: string, options?: OutgoingOptions): Promise<string | void>
-  /** The groups the account can post in, for apps that can list them (WhatsApp). */
-  groups?(): Promise<ChannelEntry[]>
+  /**
+   * The chats the account can post in, as far as the app lets a bot list them: not implemented by Telegram, which lists
+   * none. WhatsApp's list holds every group the number can post in and no direct chats.
+   */
+  chats?(): Promise<ListedChat[]>
   /** Sends a picture to the conversation, for apps that take attachments from a bot. */
   sendImage?(
     conversationId: string,
