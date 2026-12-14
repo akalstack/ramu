@@ -117,8 +117,11 @@ export interface ParkedThread {
    * sent it on hosts that keep it. The person's have neither.
    */
   messages: { text: string; at: number; from?: string; origin?: import('./agent').MessageOrigin }[]
-  /** Room on its host, with its place in line while it is in line, or the thread it starts after. */
-  waiting: { kind: 'room'; position?: number } | { kind: 'thread'; taskId: string; title: string }
+  /**
+   * Room on its host, with its place in line while it is in line, or the thread it starts after; `stopped` when a Stop
+   * took it out of the line and only Start now puts it back.
+   */
+  waiting: { kind: 'room'; position?: number } | { kind: 'thread'; taskId: string; title: string } | { kind: 'stopped' }
 }
 
 /** One thread currently holding room on the host (working agent, heavy command, dev server or test device). */

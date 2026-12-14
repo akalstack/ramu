@@ -512,6 +512,68 @@ describe('waiting for room', () => {
     restarted.stop()
   })
 
+  it('keeps a stopped waiting thread out of the line, says so, and puts it back only when the person asks', async () => {
+    const room = () =>
+      new AdmissionQueue({ pressure: () => ({ memory: true, cpu: false }), running: () => 0, limit: () => 4 })
+    const admission = room()
+    service.admission = admission
+    await callerIn(api)
+    const call = (prompt: string) => tools('caller').call('thread_start', { threads: [{ prompt }] })
+    const first = (await call('First part')).started[0].threadId as string
+    const second = (await call('Second part')).started[0].threadId as string
+    await expect(service.stopStarted([first], false)).resolves.toEqual({ stopped: 1 })
+    expect(admission.queued()).toEqual([second])
+    expect(service.startStopped(first)).toBe(true)
+    expect(service.parked(first)!.waiting).toEqual({ kind: 'stopped' })
+    expect(JSON.stringify(await tools('caller').call('thread_status', { threadId: first }))).toContain(
+      'out of the line',
+    )
+    expect(await tools('caller').call('thread_message', { threadId: first, text: 'Any news?' })).toMatchObject({
+      queued: false,
+      note: expect.stringContaining('state queue'),
+    })
+    // A restart puts the others back in line, not the stopped one.
+    const restarted = room()
+    service.admission = restarted
+    service.resumeWaitingStarts()
+    expect(restarted.queued()).toEqual([second])
+    // Never on the agent's own initiative.
+    const queue = () => tools('caller').call('thread_update', { threadId: first, state: 'queue' })
+    await expect(queue()).rejects.toThrow(/person stopped it/i)
+    personTurn = { seq: 3, first: false }
+    expect(await queue()).toMatchObject({ changed: ['state'] })
+    // It takes its old place.
+    expect(restarted.queued()).toEqual([first, second])
+    expect(service.parked(first)).toMatchObject({ waiting: { kind: 'room' }, messages: [{ text: 'Any news?' }] })
+    expect(service.startStopped(first)).toBe(false)
+    // Start now on a stopped one does the same, then starts it.
+    await service.stopStarted([first], false)
+    expect(service.requeue(first)).toBe(true)
+    expect(restarted.startNow(first)).toBe(true)
+    await vi.waitFor(() => expect(sessions.has('started-1')).toBe(true))
+    expect(sessions.get('started-1')!.taskId).toBe(first)
+    admission.stop()
+    restarted.stop()
+  })
+
+  it('queues again a thread an earlier release took out of the line without saying so', async () => {
+    const room = () =>
+      new AdmissionQueue({ pressure: () => ({ memory: true, cpu: false }), running: () => 0, limit: () => 4 })
+    const admission = room()
+    service.admission = admission
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Stranded' }] })
+    const id = out.started[0].threadId as string
+    // What its Stop on the parent did: out of the line, with nothing saying so.
+    admission.leave(id)
+    const restarted = room()
+    service.admission = restarted
+    service.resumeWaitingStarts()
+    expect(restarted.queued()).toEqual([id])
+    admission.stop()
+    restarted.stop()
+  })
+
   it('tells the asking agent a waiting thread starts by itself, keeps a message for its brief, and starts only one agent however often Start now is pressed', async () => {
     const admission = new AdmissionQueue({
       pressure: () => ({ memory: true, cpu: false }),

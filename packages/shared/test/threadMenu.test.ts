@@ -165,6 +165,10 @@ it('counts what Stop all stops: the whole tree with a turn to stop, and offers o
     at('c', 'chat', 'running', { doneAt: 1 }),
   ]
   expect(stoppableStarted('chat', tasks)).toBe(2)
+  // One that starts by itself after another thread is stopped too; once it ran, only a turn counts.
+  const after = at('d', 'chat', 'idle', { waitsOn: { threadId: 'a' } })
+  expect(stoppableStarted('chat', [...tasks, after])).toBe(3)
+  expect(stoppableStarted('chat', [...tasks, { ...after, executionState: 'idle' }])).toBe(2)
   expect(threadStopFacts(tasks[1]!, tasks)).toEqual({ stoppable: true, startedRunning: 0 })
   expect(threadStopFacts(tasks[0]!, tasks)).toEqual({ stoppable: false, startedRunning: 2 })
 })

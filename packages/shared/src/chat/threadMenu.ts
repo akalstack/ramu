@@ -191,14 +191,21 @@ export function threadMenu(facts: ThreadMenuFacts): ThreadMenuItem[][] {
   return groups(facts).map((group) => group.map((action) => item(action, facts)))
 }
 
+type StopFacts = Pick<Task, 'status' | 'doneAt' | 'hold' | 'waitsOn' | 'executionState'>
+
 /** Whether a thread has a turn to stop: at work, asking, or held before one. */
-export const hasTurnToStop = (task: Pick<Task, 'status' | 'doneAt' | 'hold'>) =>
-  !task.doneAt && (task.status === 'running' || task.status === 'needs-input' || !!task.hold)
+export const hasTurnToStop = (task: StopFacts) =>
+  !task.doneAt &&
+  (task.status === 'running' ||
+    task.status === 'needs-input' ||
+    !!task.hold ||
+    // Never started, and starts by itself after another thread.
+    (!!task.waitsOn && !task.executionState))
 
 /** How many threads "Stop all started threads" stops: those `parentTaskId` started, and theirs, with a turn to stop. */
 export function stoppableStarted(
   parentTaskId: string,
-  tasks: readonly Pick<Task, 'id' | 'status' | 'doneAt' | 'hold' | 'startedFrom'>[],
+  tasks: readonly (StopFacts & Pick<Task, 'id' | 'startedFrom'>)[],
 ): number {
   const under = new Set([parentTaskId])
   let count = 0
@@ -213,8 +220,8 @@ export function stoppableStarted(
 
 /** What the thread menu offers to stop: the thread itself when another started it, and the threads under it. */
 export function threadStopFacts(
-  task: Pick<Task, 'id' | 'status' | 'doneAt' | 'hold' | 'startedFrom'>,
-  tasks: readonly Pick<Task, 'id' | 'status' | 'doneAt' | 'hold' | 'startedFrom'>[],
+  task: StopFacts & Pick<Task, 'id' | 'startedFrom'>,
+  tasks: readonly (StopFacts & Pick<Task, 'id' | 'startedFrom'>)[],
 ) {
   return {
     stoppable: !!parentThreadId(task) && hasTurnToStop(task),

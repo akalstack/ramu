@@ -206,7 +206,7 @@ const MATCH_BRIEF_CHARS = 2000
 
 /** Why a thread or a card's part has not started, as thread_list reports it. */
 export interface ThreadWaiting {
-  reason: 'held-card' | 'admission' | 'after-thread' | 'host-offline' | 'approval'
+  reason: 'held-card' | 'admission' | 'after-thread' | 'host-offline' | 'approval' | 'stopped'
   detail: string
   /** Its place in line, from 1, where it waits in one. */
   position?: number

@@ -78,10 +78,12 @@ export const registerThreadCardHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id]),
       run: (threadId: string) => {
         ctx.workspace.getTask(threadId)
+        // One a Stop took out of the line goes back in it first.
+        const requeued = ctx.threads?.requeue(threadId) ?? false
         const commands = ctx.commandQueue?.startNow(threadId) ?? false
         // **Resume now** on a thread whose commands stand still under pressure is the same word from the person.
         const resumed = ctx.pauser?.resumeNow(threadId) ?? false
-        return { started: (ctx.admission?.startNow(threadId) ?? false) || commands || resumed }
+        return { started: (ctx.admission?.startNow(threadId) ?? false) || commands || resumed || requeued }
       },
     },
     // Take over from the board: the thread's own turn stops, so the person writes the next message.
