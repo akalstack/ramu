@@ -16,6 +16,7 @@ import { ago, useSay } from '../i18n'
 import { showError } from '../runtime/toast'
 import { Plus } from '../icons'
 import type { SkillDraft } from '../runtime/customize'
+import type { CustomizeRequest } from './PluginBrowse'
 import { RowLabel } from './SettingRows'
 import { Button, Card, Chip, Divider, Row, SectionLabel, Sheet, T, Toggle } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
@@ -63,7 +64,12 @@ const fromConnector = (skill: ManagedSkill) => skill.installation?.source.starts
  * rewrites it, turn it off or archive it, and restore an earlier revision), then the skills.sh directory to install
  * more from.
  */
-export function ManagedSkills({ hostId, locked }: { hostId: string; locked: boolean }) {
+export function ManagedSkills({
+  hostId,
+  locked,
+  ask,
+  onTaken,
+}: { hostId: string; locked: boolean } & CustomizeRequest) {
   const store = useStore()
   const say = useSay()
   const online = store.isOnline(hostId)
@@ -102,6 +108,12 @@ export function ManagedSkills({ hostId, locked }: { hostId: string; locked: bool
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- store.subscribe is stable; resubscribes per host and connection
   }, [hostId, online, viewer, load])
+  useEffect(() => {
+    if (!ask || !skills || !('open' in ask)) return
+    setOpen(ask.open)
+    onTaken()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- answers each request once, after the list is read
+  }, [ask, skills])
   if (!online || viewer) return null
   const run = (work: () => Promise<unknown>) => {
     if (busy || !writable) return

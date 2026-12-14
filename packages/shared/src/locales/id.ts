@@ -11483,4 +11483,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   Reviewing: 'Meninjau',
   'Review sent': 'Review terkirim',
   'Updated since your review': 'Diperbarui sejak tinjauanmu',
+  'Use in {name}': 'Pakai di {name}',
+  'Sign in for its tools': 'Masuk untuk memakai tool-nya',
 }

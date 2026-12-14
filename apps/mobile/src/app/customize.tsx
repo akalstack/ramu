@@ -1,33 +1,63 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
+import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
+import { Lock } from '../icons'
 import { useSay } from '../i18n'
+import { canWriteHost } from '../runtime/viewerAccess'
 import { useStore } from '../runtime/store'
 import { space } from '../theme'
 import { PageScrollView, Screen, LargeTitle, useScrolledUnderBar } from '../components/Screen'
 import { SettingsHeader } from '../components/SettingsChrome'
-import { Segmented } from '../components/ui'
+import { Notice, Segmented } from '../components/ui'
+import { PermissionNeeded } from '../components/DevicePermissions'
+import { PluginBrowse, type CustomizeAsk } from '../components/PluginBrowse'
 import { ConnectorSettings } from '../components/ConnectorSettings'
 import { McpServers } from '../components/McpServers'
 import { ManagedSkills } from '../components/ManagedSkills'
 import { AgentSetupSettings } from '../components/AgentSetupSettings'
 
-type Part = 'connectors' | 'mcp' | 'skills'
-const PARTS: readonly Part[] = ['connectors', 'mcp', 'skills']
+type Part = 'browse' | 'connectors' | 'mcp' | 'skills'
+const PARTS: readonly Part[] = ['browse', 'connectors', 'mcp', 'skills']
+
+/** Whether the host lets this device change connections and plugins; null until it has answered. */
+function useMayAdminister(hostId: string, permitted: boolean) {
+  const store = useStore()
+  const online = store.isOnline(hostId)
+  const [answer, setAnswer] = useState<{ hostId: string; may: boolean } | null>(null)
+  const latest = useRef(store)
+  latest.current = store
+  useEffect(() => {
+    if (!online) return
+    void latest.current.invoke(hostId, 'mcpConnectors.status').then(
+      (status) => setAnswer({ hostId, may: status.canAdminister }),
+      () => {},
+    )
+  }, [hostId, online, permitted])
+  return online && answer?.hostId === hostId ? answer.may : null
+}
 
 /**
  * Customize, from More: what agents on the chosen host can use beyond the prompt, as the desktop's Customize rail
- * section. Connectors (services built into Ramu), MCP servers and Skills, each added, signed in to, turned on and off
- * and removed here. `?section=` opens one part, so older Settings links to Connectors or Skills land on it.
+ * section. Browse (plugins and the catalogue to add from), Connectors (services built into Ramu), MCP servers and
+ * Skills. `?section=` opens one part, so older Settings links to Connectors or Skills land on it.
  */
 export default function CustomizeScreen() {
   const say = useSay()
   const edge = useScrolledUnderBar()
-  const { selected, mayUse } = useStore()
+  const { selected, mayUse, computers, isOnline } = useStore()
   const { section } = useLocalSearchParams<{ section?: string }>()
-  const [part, setPart] = useState<Part>(() => (PARTS.includes(section as Part) ? (section as Part) : 'connectors'))
+  const [part, setPart] = useState<Part>(() => (PARTS.includes(section as Part) ? (section as Part) : 'browse'))
+  // What Browse sent the person to another part for; answered once.
+  const [ask, setAsk] = useState<CustomizeAsk | null>(null)
+  const computer = computers.find((entry) => entry.id === selected)
   // Without the host's Change settings permission the skills read only, with a request instead of saves it would refuse.
   const locked = !mayUse(selected, 'settings')
+  const canAdminister = useMayAdminister(selected, !locked)
+  // Said once, above the lists it applies to: every part but Skills, whose own changes need only the permission.
+  const refused = isOnline(selected) && computer?.access !== 'viewer' && locked
+  const asked = ask?.section === part ? ask : null
+  const taken = () => setAsk(null)
   return (
     <Screen>
       <SettingsHeader host large scrollEdge collapsed={edge.scrolled} title={say('Customize')} />
@@ -43,24 +73,57 @@ export default function CustomizeScreen() {
         <View style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
           <Segmented
             value={part}
-            onChange={setPart}
+            onChange={(next) => {
+              taken()
+              setPart(next)
+            }}
             options={[
+              { key: 'browse', label: say('Browse') },
               { key: 'connectors', label: say('Connectors') },
               { key: 'mcp', label: say('MCP servers') },
               { key: 'skills', label: say('Skills') },
             ]}
           />
         </View>
-        {part === 'connectors' ? <ConnectorSettings key={`ConnectorSettings:${selected}`} hostId={selected} /> : null}
+        {refused ? (
+          <View style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
+            <PermissionNeeded computerId={selected} permission="settings" />
+          </View>
+        ) : canAdminister === false && part !== 'skills' ? (
+          <View style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
+            <Notice icon={Lock}>{say(ADMINISTER_REFUSAL)}</Notice>
+          </View>
+        ) : null}
+        {part === 'browse' ? (
+          <PluginBrowse
+            key={`Browse:${selected}`}
+            hostId={selected}
+            canAdminister={canAdminister === true}
+            canWriteSkills={!locked && canWriteHost(computer)}
+            onOpen={(next) => {
+              setAsk(next)
+              setPart(next.section)
+            }}
+          />
+        ) : null}
+        {part === 'connectors' ? (
+          <ConnectorSettings key={`ConnectorSettings:${selected}`} hostId={selected} ask={asked} onTaken={taken} />
+        ) : null}
         {part === 'mcp' ? (
           <>
-            <McpServers key={`McpServers:${selected}`} hostId={selected} />
+            <McpServers key={`McpServers:${selected}`} hostId={selected} ask={asked} onTaken={taken} />
             <AgentSetupSettings key={`AgentSetup:mcp:${selected}`} hostId={selected} kind="mcp" />
           </>
         ) : null}
         {part === 'skills' ? (
           <>
-            <ManagedSkills key={`ManagedSkills:${selected}`} hostId={selected} locked={locked} />
+            <ManagedSkills
+              key={`ManagedSkills:${selected}`}
+              hostId={selected}
+              locked={locked}
+              ask={asked}
+              onTaken={taken}
+            />
             <AgentSetupSettings key={`AgentSetup:skills:${selected}`} hostId={selected} kind="skills" />
           </>
         ) : null}

@@ -1,7 +1,12 @@
 import { LoadingLine } from '@/components/loading-line'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, RefreshCw, Server } from '@/icons'
-import { connectorWaitsForKey, type ConnectorListing, type InstalledConnector } from '@ramu/shared/builtInConnectors'
+import {
+  connectorNeedsSetup,
+  connectorWaitsForKey,
+  type ConnectorListing,
+  type InstalledConnector,
+} from '@ramu/shared/builtInConnectors'
 import { Button } from '@/components/desktop-button'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
@@ -26,10 +31,6 @@ import { TrustBadge } from '../plugins/TrustBadge'
 
 const words = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean)
 const matches = (text: string, query: string) => words(query).every((word) => text.toLowerCase().includes(word))
-
-const needsSetup = (connector: InstalledConnector) =>
-  connector.credentials.some((slot) => slot.state !== 'saved') ||
-  connector.accounts.some((account) => !account.signedIn)
 
 /**
  * Customize → Connectors: the services built into Ramu (Jira, Linear, Google, Microsoft), signed
@@ -173,8 +174,8 @@ export function BuiltInConnectors({
   const shown = (installed ?? []).filter(
     (connector) => connector.id !== trial && matches(`${connector.label} ${connector.description}`, query),
   )
-  const setup = shown.filter(needsSetup)
-  const ready = shown.filter((connector) => !needsSetup(connector))
+  const setup = shown.filter(connectorNeedsSetup)
+  const ready = shown.filter((connector) => !connectorNeedsSetup(connector))
   const available = (listings ?? []).filter(
     (listing) =>
       (!listing.added || listing.name === trying) &&

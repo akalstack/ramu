@@ -144,6 +144,9 @@ export function EnvironmentSettings({ hostId, locked }: { hostId: string; locked
       >
         {say('Environment variables')}
       </SectionLabel>
+      {status && !status.canAdminister ? (
+        <Hint>{say('Values can only be viewed and changed on the host running Ramu. Names are shown here.')}</Hint>
+      ) : null}
       <Card style={{ marginHorizontal: space.l }}>
         <ChoiceRow
           title={say('Applies to')}
@@ -218,9 +221,6 @@ export function EnvironmentSettings({ hostId, locked }: { hostId: string; locked
           'Added to agent processes Ramu starts on this host, overriding your shell environment. Values are kept in the host’s credential store. New threads get changes, and running threads keep theirs.',
         )}
       </Hint>
-      {status && !status.canAdminister ? (
-        <Hint>{say('Values can only be viewed and changed on the host running Ramu. Names are shown here.')}</Hint>
-      ) : null}
       {status?.state === 'unavailable' || loadError ? (
         <View style={{ paddingHorizontal: space.l + 4, paddingTop: space.s, gap: space.s, alignItems: 'flex-start' }}>
           <T size={font.caption} tone="bad" accessibilityRole="alert">

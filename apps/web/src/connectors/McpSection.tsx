@@ -37,16 +37,8 @@ import { SafetyCheck } from './SafetyCheck'
 import { EVERY_USE, UseFor, useChatApps, type ChatAppChoice, type UseChoice } from './UseFor'
 import { placeOfScope, scopeForPlace } from '@ramu/shared/chatAppTools'
 import { brandOf } from '@ramu/shared/brands'
-import {
-  Advanced,
-  ToolSettingsHeader,
-  displayName,
-  ExtensionGrid,
-  ExtensionIcon,
-  ExtensionItem,
-  Quiet,
-  SectionTitle,
-} from './parts'
+import { displayName } from '@ramu/shared/browseCatalog'
+import { Advanced, ToolSettingsHeader, ExtensionGrid, ExtensionIcon, ExtensionItem, Quiet, SectionTitle } from './parts'
 import { ProviderFound } from './ProviderFound'
 import { cn } from 'cn'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'

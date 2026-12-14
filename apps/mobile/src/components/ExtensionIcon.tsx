@@ -22,6 +22,8 @@ export function ExtensionIcon({ name, size = EXTENSION_ICON }: { name: string; s
       style={{
         width: size,
         height: size,
+        // Beside the row's name, not centred on a description that runs to several lines.
+        alignSelf: 'flex-start',
         borderRadius: radius.s,
         overflow: 'hidden',
         backgroundColor: c.fill,

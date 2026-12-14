@@ -3,6 +3,7 @@ import { ActionError } from './Screen'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
+import { mcpServerIsOn } from '@ramu/shared/mcp'
 import type { McpConnectorConnection, McpConnectorInspection, McpConnectorManagement } from '@ramu/shared/mcp'
 import { RECOMMENDED_MCP_SERVERS, recommendedConnection, serverAddress } from '@ramu/shared/mcpCatalog'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
@@ -16,6 +17,7 @@ import { font, space } from '../theme'
 import { ExtensionIcon, EXTENSION_ROW_DIVIDER } from './ExtensionIcon'
 import { McpServerForm } from './McpServerForm'
 import { McpSignIn } from './McpSignIn'
+import type { CustomizeRequest } from './PluginBrowse'
 import { useChatApps, WhereItWorks } from './WhereItWorks'
 import { placeOfScope, scopeForPlace, withChatApp, withOthers } from '@ramu/shared/chatAppTools'
 import type { McpScope } from '@ramu/shared/mcp'
@@ -39,7 +41,7 @@ const secretsOf = (connection: McpConnectorConnection) =>
  * in to through the browser, given its keys, checked, switched off or removed. Adding one takes its command or address,
  * or a pasted JSON config, and the recommended hosted servers add with one tap.
  */
-export function McpServers({ hostId }: { hostId: string }) {
+export function McpServers({ hostId, ask, onTaken }: { hostId: string } & CustomizeRequest) {
   const say = useSay()
   const store = useStore()
   const online = store.isOnline(hostId)
@@ -99,6 +101,33 @@ export function McpServers({ hostId }: { hostId: string }) {
       },
       failed: (reason) => showError(`${say('Could not save')}: ${messageOf(reason)}`, { again: true }),
     })
+  // The switch shows whether agents really have the server, so turning it on also gives it to them.
+  const toggle = (entry: Entry, on: boolean) => {
+    const { connection } = entry
+    if (!on) return setEnabled(connection, false)
+    const granted = !!entry.granted?.length
+    const save = () => call('mcpConnectors.save', { ...definitionOf(connection), enabled: true }, connection.id)
+    // One that waits for a sign-in opens on it.
+    if (!granted && needsSignIn(entry)) {
+      setOpenId(connection.id)
+      if (!connection.enabled) void act(connection.id, save)
+      return
+    }
+    if (granted) return setEnabled(connection, true)
+    void optimistic({
+      apply: () => setFlips((all) => ({ ...all, [connection.id]: true })),
+      revert: () => setFlips(({ [connection.id]: _gone, ...rest }) => rest),
+      save: async () => {
+        const logins = loginsFor(connection)
+        if (!logins.length) throw new Error(say('No agent this server is offered to is signed in here.'))
+        if (!connection.enabled) await save()
+        await call('mcpConnectors.turnOn', connection.id, logins)
+        await load()
+        setFlips(({ [connection.id]: _gone, ...rest }) => rest)
+      },
+      failed: (reason) => showError(`${say('Could not save')}: ${messageOf(reason)}`, { again: true }),
+    })
+  }
   const turnOn = (connection: McpConnectorConnection) =>
     act(connection.id, async () => {
       const logins = loginsFor(connection)
@@ -113,6 +142,16 @@ export function McpServers({ hostId }: { hostId: string }) {
       // One that asks for a sign-in opens on it next.
       setOpenId(saved.id)
     })
+  useEffect(() => {
+    if (!ask || !status) return
+    if ('open' in ask) setOpenId(ask.open)
+    else {
+      const server = RECOMMENDED_MCP_SERVERS.find((entry) => entry.name === ask.add)
+      if (server) addRecommended(server)
+    }
+    onTaken()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- answers each request once, after the list is read
+  }, [ask, status])
   const describe = (entry: Entry) => {
     const agents = [...new Set((entry.granted ?? []).map((login) => login.provider))]
     const enabled = flips[entry.connection.id] ?? entry.connection.enabled
@@ -171,7 +210,7 @@ export function McpServers({ hostId }: { hostId: string }) {
         ) : null}
         {connections.map((entry, index) => {
           const { connection } = entry
-          const enabled = flips[connection.id] ?? connection.enabled
+          const on = flips[connection.id] ?? mcpServerIsOn(entry)
           return (
             <View key={connection.id}>
               {index ? <Divider {...EXTENSION_ROW_DIVIDER} /> : null}
@@ -192,16 +231,15 @@ export function McpServers({ hostId }: { hostId: string }) {
                 </Row>
                 <Toggle
                   accessibilityLabel={say('Use {name}', { name: connection.name })}
-                  value={enabled}
+                  value={on}
                   disabled={!canAdminister}
-                  onValueChange={(value) => setEnabled(connection, value)}
+                  onValueChange={(value) => toggle(entry, value)}
                 />
               </View>
             </View>
           )
         })}
       </Card>
-      {status && !canAdminister ? <Hint>{say(ADMINISTER_REFUSAL)}</Hint> : null}
       {status && recommended.length ? (
         <>
           <SectionLabel>{say('Recommended')}</SectionLabel>
@@ -242,12 +280,12 @@ export function McpServers({ hostId }: { hostId: string }) {
             key={open.connection.id}
             hostId={hostId}
             entry={open}
-            enabled={flips[open.connection.id] ?? open.connection.enabled}
+            enabled={flips[open.connection.id] ?? mcpServerIsOn(open)}
             describe={describe(open)}
             canAdminister={canAdminister}
             working={busy === open.connection.id}
             logins={loginsFor(open.connection)}
-            onEnabled={(value) => setEnabled(open.connection, value)}
+            onEnabled={(value) => toggle(open, value)}
             onTurnOn={() => void turnOn(open.connection)}
             onChanged={() => void load()}
             onRemove={() =>

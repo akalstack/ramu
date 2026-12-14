@@ -450,14 +450,18 @@ export function Toggle({
 }) {
   const { c } = useTheme()
   return (
-    <Switch
-      accessibilityLabel={accessibilityLabel}
-      disabled={disabled}
-      value={value}
-      onValueChange={onValueChange}
-      trackColor={{ false: c.line2, true: c.primary }}
-      thumbColor={Platform.OS === 'android' ? (value ? c.primaryInk : c.text2) : undefined}
-    />
+    // iOS gives its switch `alignSelf: 'flex-start'`, which pins it to the top of any row. The wrapper takes the row's
+    // own alignment, so the switch sits where the row puts everything else.
+    <View>
+      <Switch
+        accessibilityLabel={accessibilityLabel}
+        disabled={disabled}
+        value={value}
+        onValueChange={onValueChange}
+        trackColor={{ false: c.line2, true: c.primary }}
+        thumbColor={Platform.OS === 'android' ? (value ? c.primaryInk : c.text2) : undefined}
+      />
+    </View>
   )
 }
 
