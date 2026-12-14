@@ -45,8 +45,9 @@ export function useThreadChanges(taskId: string | null) {
   const { reviews } = useReviews()
   const review = taskId ? latestReview(reviews, taskId) : undefined
   const task = taskId ? ws.tasks.find((entry) => entry.id === taskId) : undefined
-  // A thread without a review can still have uncommitted work, such as while its first turn runs.
-  const unreviewed = !review && task && task.status !== 'archived' ? task.id : null
+  // A thread without a review can still have uncommitted work, such as while its first turn runs. A chat's checkout
+  // is not its own work, so a chat offers only what its agent changed.
+  const unreviewed = !review && task && task.status !== 'archived' && !isConversation(task) ? task.id : null
   const bindings = unreviewed ? ws.bindings[unreviewed] : undefined
   const unread = !!unreviewed && !bindings
   const refreshBindings = ws.refreshBindings

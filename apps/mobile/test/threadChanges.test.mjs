@@ -36,3 +36,9 @@ test('nothing to review shows no button', async () => {
   assert.equal(await readThreadChanges(host([]), thread), null)
   assert.equal(await readThreadChanges(host([], [{ path: 'a.ts' }]), { ...thread, status: 'archived' }), null)
 })
+
+test('a chat offers only what its agent changed, never its checkout', async () => {
+  const chat = { ...thread, projectId: 'no-project', channel: { id: 'ramu-chat', name: 'Chat', inApp: true } }
+  assert.equal(await readThreadChanges(host([], [{ path: 'a.ts' }]), chat), null)
+  assert.equal((await readThreadChanges(host([review(3)]), chat)).screen, '/chat/[id]/changes')
+})

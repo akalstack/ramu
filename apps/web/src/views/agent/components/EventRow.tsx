@@ -300,7 +300,8 @@ export function EventRow({
     case 'user': {
       if (e.from?.kind === 'ramu') return <RamuEventRow from={e.from} at={e.at} />
       const sender = messageSender(e.from)
-      if (e.from && sender.kind !== 'person') return <ThreadMessageCard from={e.from} at={e.at} answered={answered} />
+      if (e.from && sender.kind !== 'person')
+        return <ThreadMessageCard from={e.from} at={e.at} answered={answered} here={taskId} />
       // The person's own words from a chat app of theirs keep their bubble, showing what they wrote there.
       const via = sender.kind === 'person' ? sender.via : undefined
       return (
@@ -352,7 +353,7 @@ export function EventRow({
     case 'content':
       return <AgentContentView content={e.content} taskId={taskId} />
     case 'plan':
-      return <PlanCard entries={e.entries} />
+      return <PlanCard id={e.messageId} entries={e.entries} />
     case 'elicitation':
       return (
         <ElicitationCard

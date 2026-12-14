@@ -16,6 +16,10 @@ export function reportsBackTo(task: Reporting): { taskId: string; title: string 
   return out
 }
 
+/** Whether a thread still reports to `here`, so a card of its report there offers Don't report back. */
+export const reportsHere = (task: Reporting, here: string | undefined) =>
+  !!here && reportsBackTo(task).some((entry) => entry.taskId === here)
+
 /** Where Follow in chat can send a thread's reports. */
 export interface FollowTargets<T extends Task = Task> {
   /** The person's chats: chats inside the app first, then chat app conversations; latest first. */
