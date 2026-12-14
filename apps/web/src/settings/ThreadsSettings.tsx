@@ -56,6 +56,7 @@ export function ThreadsSettings({ draft, onChange, busy }: DraftProps) {
         title="Include open tabs as context"
         description="Send the active file or selection with each message, plus the paths of other open tabs. Unsaved edits are included."
       />
+      <CleanupSettings draft={draft} onChange={onChange} />
       <SettingsGroupTitle>{t('While agents work')}</SettingsGroupTitle>
       <ToggleRow
         {...toggleProps}
@@ -115,43 +116,96 @@ export function ThreadsSettings({ draft, onChange, busy }: DraftProps) {
           title="Float on desktop"
           description="Adds Float to the Browser, Computer and test device chips: a small live view you open yourself, in a corner or a window above other apps. It follows what the agent uses and never opens by itself. Stop stays in reach."
         />
-        <SettingsRow setting="cleanupArchivedDays">
-          <SettingsLabel
-            title={t('Delete archived threads after')}
-            help={t('Their worktrees go too once everything in them is committed and pushed. Branches are kept.')}
-          />
-          <Dropdown
-            label={t('Delete archived threads after')}
-            value={String(draft.cleanupArchivedDays)}
-            options={[
-              { value: '0', label: t('Never') },
-              { value: '7', label: t('7 days') },
-              { value: '30', label: t('30 days') },
-              { value: '90', label: t('90 days') },
-              { value: '365', label: t('1 year') },
-            ]}
-            onChange={(value) => onChange({ ...draft, cleanupArchivedDays: Number(value) || 0 })}
-          />
-        </SettingsRow>
-        <SettingsRow setting="toolDetailsDays">
-          <SettingsLabel
-            title={t('Clear tool details after')}
-            help={t(
-              'Tool calls, their output and thinking are deleted from threads after this long; messages, replies, cards, changes and reviews stay until the thread is deleted. Nothing is cleared before the agent has summarized it.',
-            )}
-          />
-          <Dropdown
-            label={t('Clear tool details after')}
-            value={String(draft.toolDetailsDays)}
-            options={[
-              { value: '7', label: t('7 days') },
-              { value: '30', label: t('30 days') },
-              { value: '0', label: t('Never') },
-            ]}
-            onChange={(value) => onChange({ ...draft, toolDetailsDays: Number(value) || 0 })}
-          />
-        </SettingsRow>
       </SettingsAdvanced>
     </div>
+  )
+}
+
+const dayOptions = (values: readonly number[], never = t('Never')) =>
+  values.map((days) => ({
+    value: String(days),
+    label: days === 0 ? never : days === 365 ? t('1 year') : t('{0} days', { 0: days }),
+  }))
+
+/** Everything Ramu removes or archives by itself after a while, in one place. */
+function CleanupSettings({ draft, onChange }: Pick<DraftProps, 'draft' | 'onChange'>) {
+  const row = (
+    setting: string,
+    title: string,
+    help: string,
+    value: number,
+    options: ReturnType<typeof dayOptions>,
+    set: (days: number) => void,
+  ) => (
+    <SettingsRow setting={setting}>
+      <SettingsLabel title={title} help={help} />
+      <Dropdown label={title} value={String(value)} options={options} onChange={(next) => set(Number(next))} />
+    </SettingsRow>
+  )
+  // A value set by an agent or another device stays listed beside the usual ones.
+  const unused = (current: number) => dayOptions([...new Set([30, 60, 90, 180, 365, current])].sort((a, b) => a - b))
+  return (
+    <>
+      <SettingsGroupTitle>{t('Cleanup')}</SettingsGroupTitle>
+      {row(
+        'doneArchiveDays',
+        t('Archive done threads after'),
+        t(
+          'Moves done threads you haven’t opened for this long to Archived. Nothing is deleted. Pinned, running and Kept threads stay, as do threads with work not committed or pushed. Never leaves them in Done; routine runs past the newest 20 are still archived.',
+        ),
+        draft.doneArchiveDays,
+        dayOptions([3, 7, 14, 30, 0]),
+        (days) => onChange({ ...draft, doneArchiveDays: days }),
+      )}
+      {row(
+        'cleanupArchivedDays',
+        t('Delete archived threads after'),
+        t(
+          'Deletes archived threads and their worktrees. Branches are kept, as are pinned, running and Kept threads and any with work not committed or pushed. Below 10% free disk space, finished threads go sooner, oldest first; Never stops that too.',
+        ),
+        draft.cleanupArchivedDays,
+        dayOptions([0, 7, 30, 90, 365]),
+        (days) => onChange({ ...draft, cleanupArchivedDays: days }),
+      )}
+      {row(
+        'toolDetailsDays',
+        t('Clear tool details after'),
+        t(
+          'Deletes tool calls, their output and thinking from every thread, pinned and Kept ones too. Messages, replies, cards, changes and reviews stay. Nothing is cleared before the agent has summarized it.',
+        ),
+        draft.toolDetailsDays,
+        dayOptions([7, 30, 0]),
+        (days) => onChange({ ...draft, toolDetailsDays: days }),
+      )}
+      {row(
+        'chatHistoryDays',
+        t('Keep chat history for'),
+        t(
+          'Older messages in your chats and chat app conversations are deleted. The newest 50 messages, anything waiting on you and what Ramu has not yet summarized or learned from always stay.',
+        ),
+        draft.chatHistoryDays,
+        dayOptions([30, 7, 90, 0], t('Forever')),
+        (days) => onChange({ ...draft, chatHistoryDays: days }),
+      )}
+      {draft.memory.enabled &&
+        row(
+          'memory.staleAfterDays',
+          t('Archive unused memories after'),
+          t(
+            'Archives project notes that were never used; you can restore them. Notes you wrote and essential memories are kept.',
+          ),
+          draft.memory.staleAfterDays,
+          unused(draft.memory.staleAfterDays),
+          (days) => onChange({ ...draft, memory: { ...draft.memory, staleAfterDays: days } }),
+        )}
+      {row(
+        'intelligence.archiveSkillDays',
+        t('Archive unused skills after'),
+        t('Only skills Ramu created are archived. Pinned skills are kept.'),
+        draft.intelligence.archiveSkillDays,
+        unused(draft.intelligence.archiveSkillDays),
+        (days) => onChange({ ...draft, intelligence: { ...draft.intelligence, archiveSkillDays: days } }),
+      )}
+    </>
   )
 }

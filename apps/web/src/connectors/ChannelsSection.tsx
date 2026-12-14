@@ -21,7 +21,6 @@ import { Checkbox } from '@/components/desktop-checkbox'
 import { Input } from '@/components/desktop-input'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
-import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Dropdown } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { copyText, invoke as openOnThisComputer } from '../ipc'
@@ -188,27 +187,6 @@ export function ChannelsSection({ draft }: { draft?: DraftProps } = {}) {
           title="Chat in Ramu"
           description="Chat with Ramu inside the app to get work done across your projects: it picks projects, starts threads and tells you how they went. Your chats are listed first under Chats. Turning it off archives them."
         />
-      )}
-      {draft && (
-        <SettingsRow setting="chatHistoryDays">
-          <SettingsLabel
-            title={t('Keep chat history for')}
-            help={t(
-              'Older messages in your chats and chat app conversations are deleted, and tool details after 7 days. The newest 50 messages, anything waiting on you and what Ramu has not yet summarized or learned from always stay.',
-            )}
-          />
-          <Dropdown
-            label={t('Keep chat history for')}
-            value={String(draft.draft.chatHistoryDays)}
-            options={[
-              { value: '30', label: t('30 days') },
-              { value: '7', label: t('7 days') },
-              { value: '90', label: t('90 days') },
-              { value: '0', label: t('Forever') },
-            ]}
-            onChange={(value) => draft.onChange({ ...draft.draft, chatHistoryDays: Number(value) || 0 })}
-          />
-        </SettingsRow>
       )}
       <p className="m-0 pb-4 text-caption text-muted-foreground">
         {t(

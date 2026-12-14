@@ -74,7 +74,10 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
       const disk = await statfs(host.userData).catch(() => null)
       return disk ? { free: disk.bavail * disk.bsize, total: disk.blocks * disk.bsize } : null
     },
-    archivedDays: () => loadPreferences().cleanupArchivedDays,
+    days: () => {
+      const { doneArchiveDays, cleanupArchivedDays } = loadPreferences()
+      return { done: doneArchiveDays, archived: cleanupArchivedDays }
+    },
     getState: (key, fallback) => workspace.getAppState(key, fallback),
     setState: (key, value) => workspace.setAppState(key, value),
     changed: () => host.send('workspace:changed', {}),

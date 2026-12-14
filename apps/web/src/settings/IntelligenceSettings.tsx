@@ -11,7 +11,7 @@ import { t } from '../i18n'
 import { notifyError } from '../chat/Notifications'
 import { errorText } from '../lib/errors'
 import { WorkModelNote } from './WorkModels'
-import { type IntelligencePreferences, type MemoryPreferences, type LearningSnapshot } from '@ramu/shared/types'
+import { type IntelligencePreferences, type LearningSnapshot } from '@ramu/shared/types'
 
 type Props = { value: IntelligencePreferences; onChange: (value: IntelligencePreferences) => void }
 const withCurrent = (values: number[], current: number) => [...new Set([...values, current])].sort((a, b) => a - b)
@@ -49,80 +49,24 @@ export function MaintenanceModelSettings({
   )
 }
 
-/** Limits on background learning. */
-function LearningLimitsSettings({ value, onChange }: Props) {
+/** The Memory page's tuning, folded under Advanced: how many learning reviews run a day. */
+export function MemoryAdvancedSettings({ value, onChange }: Props) {
   if (value.learning === 'off') return null
-  return (
-    <>
-      <SettingsRow setting="intelligence.dailyReviews">
-        <SettingsLabel title={t('Reviews per day')} help={t('Caps background reviews to limit token use.')} />
-        <Dropdown
-          label={t('Reviews per day')}
-          value={String(value.dailyReviews)}
-          options={withCurrent([1, 3, 5, 10, 20], value.dailyReviews).map((n) => ({
-            value: String(n),
-            label: String(n),
-          }))}
-          onChange={(n) => onChange({ ...value, dailyReviews: Number(n) })}
-        />
-      </SettingsRow>
-      <SettingsRow setting="intelligence.archiveSkillDays">
-        <SettingsLabel
-          title={t('Archive unused skills after')}
-          help={t('Only skills Ramu created are archived. Pinned skills are kept.')}
-        />
-        <Dropdown
-          label={t('Archive unused skills after')}
-          value={String(value.archiveSkillDays)}
-          options={withCurrent([30, 60, 90, 180, 365], value.archiveSkillDays).map((days) => ({
-            value: String(days),
-            label: t('{0} days', { 0: days }),
-          }))}
-          onChange={(days) => onChange({ ...value, archiveSkillDays: Number(days) })}
-        />
-      </SettingsRow>
-    </>
-  )
-}
-
-/**
- * The Memory page's tuning, folded under Advanced: how long unused memories and skills are kept, and how many learning
- * reviews run a day.
- */
-export function MemoryAdvancedSettings({
-  memory,
-  intelligence,
-  onMemory,
-  onIntelligence,
-}: {
-  memory: MemoryPreferences
-  intelligence: IntelligencePreferences
-  onMemory: (value: MemoryPreferences) => void
-  onIntelligence: (value: IntelligencePreferences) => void
-}) {
-  if (!memory.enabled && intelligence.learning === 'off') return null
   return (
     <div className="settings-form flex flex-col gap-0">
       <SettingsAdvanced>
-        {memory.enabled && (
-          <SettingsRow setting="memory.staleAfterDays">
-            <SettingsLabel
-              title={t('Archive unused memories after')}
-              help={t(
-                'Applies to project notes that were never used. Notes you wrote and essential memories are kept.',
-              )}
-            />
-            <Dropdown
-              label={t('Archive unused memories after')}
-              value={String(memory.staleAfterDays)}
-              options={[...new Set([30, 60, 90, 180, 365, memory.staleAfterDays])]
-                .sort((a, b) => a - b)
-                .map((days) => ({ value: String(days), label: t('{0} days', { 0: days }) }))}
-              onChange={(days) => onMemory({ ...memory, staleAfterDays: Number(days) })}
-            />
-          </SettingsRow>
-        )}
-        <LearningLimitsSettings value={intelligence} onChange={onIntelligence} />
+        <SettingsRow setting="intelligence.dailyReviews">
+          <SettingsLabel title={t('Reviews per day')} help={t('Caps background reviews to limit token use.')} />
+          <Dropdown
+            label={t('Reviews per day')}
+            value={String(value.dailyReviews)}
+            options={withCurrent([1, 3, 5, 10, 20], value.dailyReviews).map((n) => ({
+              value: String(n),
+              label: String(n),
+            }))}
+            onChange={(n) => onChange({ ...value, dailyReviews: Number(n) })}
+          />
+        </SettingsRow>
       </SettingsAdvanced>
     </div>
   )

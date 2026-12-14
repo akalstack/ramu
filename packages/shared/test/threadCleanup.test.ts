@@ -12,6 +12,7 @@ import {
 
 const DAY = 86_400_000
 const NOW = 100 * DAY
+const days = { done: 7, archived: 30 }
 
 const thread = (id: string, fields: Partial<CleanupThread> = {}): CleanupThread => ({
   id,
@@ -116,9 +117,17 @@ describe('archiving', () => {
           thread('pinned', { doneAt: NOW - 30 * DAY, pinned: true }),
           thread('archived', { doneAt: NOW - 30 * DAY, archived: true }),
         ],
+        7,
         NOW,
       ),
     ).toEqual([{ id: 'old', reason: 'done' }])
+  })
+
+  it('archives done threads after the chosen days, and never when set to 0', () => {
+    const threads = [thread('a', { doneAt: NOW - 3 * DAY }), thread('b', { doneAt: NOW - 60 * DAY })]
+    expect(dueForArchive(threads, 3, NOW).map((entry) => entry.id)).toEqual(['a', 'b'])
+    expect(dueForArchive(threads, 14, NOW).map((entry) => entry.id)).toEqual(['b'])
+    expect(dueForArchive(threads, 0, NOW)).toEqual([])
   })
 
   it('keeps a routine’s newest 20 runs and every failed run nobody opened', () => {
@@ -127,7 +136,7 @@ describe('archiving', () => {
     )
     runs[1] = { ...runs[1]!, outcome: 'failed' }
     runs[2] = { ...runs[2]!, outcome: 'failed', openedAt: 10 }
-    const due = dueForArchive([...runs, thread('other', { routineId: 't' })], NOW)
+    const due = dueForArchive([...runs, thread('other', { routineId: 't' })], 0, NOW)
     expect(due.map((entry) => entry.id).sort()).toEqual(['run0', 'run2', 'run3'])
     expect(due.every((entry) => entry.reason === 'routine')).toBe(true)
   })
@@ -177,13 +186,13 @@ describe('held threads', () => {
       held('old', 'delete'),
       held('back', 'delete'),
     ]
-    expect(heldStillDue(entries, threads, 30, false, NOW).map((entry) => entry.taskId)).toEqual(['still', 'old'])
+    expect(heldStillDue(entries, threads, days, false, NOW).map((entry) => entry.taskId)).toEqual(['still', 'old'])
   })
 
   it('stay held for low disk while the disk is still low', () => {
     const threads = [thread('early', { doneAt: NOW - DAY })]
-    expect(heldStillDue([held('early', 'archive')], threads, 30, true, NOW)).toHaveLength(1)
-    expect(heldStillDue([held('early', 'archive')], threads, 30, false, NOW)).toEqual([])
+    expect(heldStillDue([held('early', 'archive')], threads, days, true, NOW)).toHaveLength(1)
+    expect(heldStillDue([held('early', 'archive')], threads, days, false, NOW)).toEqual([])
   })
 })
 
@@ -195,15 +204,16 @@ describe('low disk', () => {
   })
 
   it('takes finished threads oldest first: archived ones, then done ones, never open ones', () => {
-    expect(
-      lowDiskOrder([
-        thread('done-new', { doneAt: 50 }),
-        thread('archived-new', { archived: true, archivedAt: 40 }),
-        thread('open'),
-        thread('done-old', { doneAt: 10 }),
-        thread('archived-old', { archived: true, archivedAt: 20 }),
-        thread('pinned', { archived: true, archivedAt: 1, pinned: true }),
-      ]),
-    ).toEqual(['archived-old', 'archived-new', 'done-old', 'done-new'])
+    const threads = [
+      thread('done-new', { doneAt: 50 }),
+      thread('archived-new', { archived: true, archivedAt: 40 }),
+      thread('open'),
+      thread('done-old', { doneAt: 10 }),
+      thread('archived-old', { archived: true, archivedAt: 20 }),
+      thread('pinned', { archived: true, archivedAt: 1, pinned: true }),
+    ]
+    expect(lowDiskOrder(threads, days)).toEqual(['archived-old', 'archived-new', 'done-old', 'done-new'])
+    expect(lowDiskOrder(threads, { done: 0, archived: 30 })).toEqual(['archived-old', 'archived-new'])
+    expect(lowDiskOrder(threads, { done: 7, archived: 0 })).toEqual([])
   })
 })

@@ -4,8 +4,6 @@ import { NO_PROJECT, type TaskPullRequest } from './types'
 // the host so every rule reads as a plain function of the threads' state and the time.
 
 const DAY = 86_400_000
-/** A thread done this long without being opened is archived. */
-export const DONE_ARCHIVE_DAYS = 7
 /** A routine keeps this many of its newest run threads; older ones are archived, except failures nobody opened. */
 export const ROUTINE_KEEP_RUNS = 20
 /** A chore or routine run that delivered its result is done once nobody wrote in it for this long. */
@@ -92,14 +90,19 @@ export function doneByItself(threads: CleanupThread[], now: number): { id: strin
 export type ArchiveReason = 'done' | 'routine'
 
 /**
- * Threads to archive: done for a week without being opened since, and each routine's runs past its newest 20, keeping
- * every failed run nobody has opened. Uncommitted or unpushed work is checked by the host before it archives.
+ * Threads to archive: done for `days` without being opened since (`0` leaves done threads), and each routine's runs
+ * past its newest 20, keeping every failed run nobody has opened. Uncommitted or unpushed work is checked by the host
+ * before it archives.
  */
-export function dueForArchive(threads: CleanupThread[], now: number): { id: string; reason: ArchiveReason }[] {
+export function dueForArchive(
+  threads: CleanupThread[],
+  days: number,
+  now: number,
+): { id: string; reason: ArchiveReason }[] {
   const live = threads.filter((thread) => !thread.archived && !untouchable(thread))
   const due = new Map<string, ArchiveReason>()
   for (const thread of live)
-    if (thread.doneAt !== null && now - Math.max(thread.doneAt, thread.openedAt ?? 0) >= DONE_ARCHIVE_DAYS * DAY)
+    if (days > 0 && thread.doneAt !== null && now - Math.max(thread.doneAt, thread.openedAt ?? 0) >= days * DAY)
       due.set(thread.id, 'done')
   const runs = new Map<string, CleanupThread[]>()
   // Counted among every unarchived run, so a pinned or busy one still takes its place among the newest.
@@ -127,20 +130,28 @@ export function dueForDelete(threads: CleanupThread[], days: number, now: number
     .map((thread) => thread.id)
 }
 
+/** The person's cleanup windows; `0` is Never. */
+export interface CleanupDays {
+  done: number
+  archived: number
+}
+
 /** Whether the host's data disk is low enough for cleanup to run sooner. */
 export const diskLow = (disk: { free: number; total: number } | null) =>
   !!disk && disk.total > 0 && disk.free / disk.total < LOW_DISK_SHARE
 
 /**
- * With the disk low, finished threads oldest first: archived ones by when they were archived, then done ones by when
- * they were done. Threads still open are never taken.
+ * With the disk low, finished threads to delete early, oldest first: archived ones by when they were archived, then done
+ * ones by when they were done. None when archived threads are never deleted, since archiving alone frees no space; done
+ * ones are left when they are never archived. Threads still open are never taken.
  */
-export function lowDiskOrder(threads: CleanupThread[]): string[] {
+export function lowDiskOrder(threads: CleanupThread[], days: CleanupDays): string[] {
+  if (days.archived <= 0) return []
   const archived = threads
     .filter((thread) => thread.archived && !untouchable(thread))
     .sort((a, b) => (a.archivedAt ?? a.lastActiveAt) - (b.archivedAt ?? b.lastActiveAt))
   const done = threads
-    .filter((thread) => !thread.archived && thread.doneAt !== null && !untouchable(thread))
+    .filter((thread) => days.done > 0 && !thread.archived && thread.doneAt !== null && !untouchable(thread))
     .sort((a, b) => a.doneAt! - b.doneAt!)
   return [...archived, ...done].map((thread) => thread.id)
 }
@@ -165,14 +176,14 @@ export interface HeldThread {
 export function heldStillDue(
   held: HeldThread[],
   threads: CleanupThread[],
-  archivedDays: number,
+  days: CleanupDays,
   lowDisk: boolean,
   now: number,
 ): HeldThread[] {
   const byId = new Map(threads.map((thread) => [thread.id, thread]))
-  const archive = new Set(dueForArchive(threads, now).map((entry) => entry.id))
-  const remove = new Set(dueForDelete(threads, archivedDays, now))
-  const early = new Set(lowDisk ? lowDiskOrder(threads) : [])
+  const archive = new Set(dueForArchive(threads, days.done, now).map((entry) => entry.id))
+  const remove = new Set(dueForDelete(threads, days.archived, now))
+  const early = new Set(lowDisk ? lowDiskOrder(threads, days) : [])
   return held.filter((entry) => {
     const thread = byId.get(entry.taskId)
     if (!thread) return false

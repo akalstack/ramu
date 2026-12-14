@@ -118,6 +118,8 @@ export interface AppPreferences extends WorkspaceDefaults {
   autoTitles: boolean
   /** The model and login thread titles are written with; null uses the thread's own. */
   titleModel: WorkModelChoice
+  /** Done threads nobody opened for this many days are archived; 0 leaves them in Done. */
+  doneArchiveDays: number
   /** Threads archived this many days are deleted automatically; 0 keeps them forever. */
   cleanupArchivedDays: number
   terminalTabPosition: 'top' | 'right'
@@ -269,6 +271,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   asideModel: null,
   autoTitles: true,
   titleModel: null,
+  doneArchiveDays: 7,
   cleanupArchivedDays: 30,
   terminalTabPosition: 'top',
   defaultTerminalDock: 'bottom',

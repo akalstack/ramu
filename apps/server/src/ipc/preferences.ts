@@ -157,6 +157,7 @@ export const appPreferences = z.object({
   asideModel: workModelChoice.default(null),
   autoTitles: z.boolean().default(true),
   titleModel: workModelChoice.default(null),
+  doneArchiveDays: z.number().int().min(0).max(3650).default(DEFAULT_APP_PREFERENCES.doneArchiveDays),
   cleanupArchivedDays: z.number().int().min(0).max(3650).default(DEFAULT_APP_PREFERENCES.cleanupArchivedDays),
   terminalTabPosition: z.enum(['top', 'right']).default(DEFAULT_APP_PREFERENCES.terminalTabPosition),
   defaultTerminalDock: z.enum(['right', 'bottom']).default(DEFAULT_APP_PREFERENCES.defaultTerminalDock),

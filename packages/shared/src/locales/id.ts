@@ -1277,8 +1277,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Lanjutkan thread yang belum selesai saat layanan restart. Thread yang dihentikan atau selesai tetap berhenti.',
   'Send the active file or selection with each message, plus the paths of other open tabs. Unsaved edits are included.':
     'Kirim file atau seleksi aktif di setiap pesan, beserta path tab lain yang terbuka. Perubahan yang belum disimpan ikut dikirim.',
-  'Applies to project notes that were never used. Notes you wrote and essential memories are kept.':
-    'Berlaku untuk catatan proyek yang tidak pernah dipakai. Catatan yang kamu tulis dan memori penting tetap disimpan.',
   'Goals resume after a usage limit resets, and Stop pauses them. Changes also apply to goals already running.':
     'Goal berlanjut setelah batas penggunaan direset, dan Stop menjeda goal. Perubahan juga berlaku untuk goal yang sedang berjalan.',
   'How Pull and Sync combine local and remote commits. Tracked edits are stashed and restored for you.':
@@ -3885,8 +3883,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Menghapus semua thread terarsip beserta transkrip agent-nya. Tindakan ini tidak bisa dibatalkan.',
   'Worktrees and branches are kept.': 'Worktree dan branch tetap ada.',
   'Delete archived threads after': 'Hapus thread terarsip setelah',
-  'Their worktrees go too once everything in them is committed and pushed. Branches are kept.':
-    'Worktree-nya ikut dihapus setelah semua isinya di-commit dan di-push. Branch tetap ada.',
   Cleanup: 'Pembersihan',
   'Held from cleanup': 'Ditahan dari pembersihan',
   'Last seen on offline hosts': 'Terakhir terlihat di host yang offline',
@@ -8160,8 +8156,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Agent dari setiap provider membaca dan menulis memori bersama Ramu.',
   'Periodically merge duplicates, resolve contradictions and retire stale notes. Uses model tokens.':
     'Secara berkala gabungkan duplikat, selesaikan kontradiksi, dan pensiunkan catatan usang. Memakai token model.',
-  'Unused, low-importance memories are archived after this long.':
-    'Memori yang tidak dipakai dan kurang penting diarsipkan setelah selama ini.',
   Recall: 'Ingat kembali',
   'Let agents search and recall your earlier threads. Turning it off blocks new recalls at once and keeps your history.':
     'Izinkan agent mencari dan mengingat thread-mu sebelumnya. Mematikannya langsung memblokir pengingatan baru dan tetap menyimpan riwayatmu.',
@@ -8170,8 +8164,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Ask first': 'Tanya dulu',
   'Maximum daily learning reviews. Each one uses model tokens.':
     'Batas tinjauan pembelajaran harian. Tiap tinjauan memakai token model.',
-  'Skills that no thread has used are archived after this long.':
-    'Skill yang tidak dipakai thread mana pun diarsipkan setelah selama ini.',
   'Host alerts': 'Peringatan host',
   'Off by default. Keep sanitized service errors and local crash dumps on the host. Nothing is uploaded.':
     'Mati secara bawaan. Simpan error layanan yang sudah dibersihkan dan crash dump lokal di host. Tidak ada yang diunggah.',
@@ -10879,10 +10871,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Keep chat history for': 'Simpan riwayat obrolan selama',
   'Clear tool details after': 'Hapus detail alat setelah',
   'Forever': 'Selamanya',
-  'Older messages in your chats and chat app conversations are deleted, and tool details after 7 days. The newest 50 messages, anything waiting on you and what Ramu has not yet summarized or learned from always stay.':
-    'Pesan lama di obrolanmu dan percakapan aplikasi obrolan dihapus, dan detail alat setelah 7 hari. 50 pesan terbaru, apa pun yang menunggumu, dan yang belum diringkas atau dipelajari Ramu selalu disimpan.',
-  'Tool calls, their output and thinking are deleted from threads after this long; messages, replies, cards, changes and reviews stay until the thread is deleted. Nothing is cleared before the agent has summarized it.':
-    'Panggilan alat, keluarannya, dan proses berpikir dihapus dari thread setelah selama ini; pesan, balasan, kartu, perubahan, dan ulasan tetap ada sampai thread dihapus. Tidak ada yang dihapus sebelum agen meringkasnya.',
   'Following a thread': 'Mengikuti satu thread',
   'Following {0} threads': 'Mengikuti {0} thread',
   'Details cleared after {0} days': 'Detail dihapus setelah {0} hari',
@@ -11474,4 +11462,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   Reviewing: 'Meninjau',
   'Review sent': 'Review terkirim',
   'Updated since your review': 'Diperbarui sejak tinjauanmu',
+  'Archive done threads after':
+    'Arsipkan thread selesai setelah',
+  'Moves done threads you haven’t opened for this long to Archived. Nothing is deleted. Pinned, running and Kept threads stay, as do threads with work not committed or pushed. Never leaves them in Done; routine runs past the newest 20 are still archived.':
+    'Memindahkan thread selesai yang tidak kamu buka selama ini ke Arsip. Tidak ada yang dihapus. Thread yang disematkan, sedang berjalan, atau ditandai Simpan tetap ada, begitu juga thread dengan perubahan yang belum di-commit atau di-push. Tidak pernah membiarkannya di Selesai; run rutinitas di luar 20 terbaru tetap diarsipkan.',
+  'Deletes archived threads and their worktrees. Branches are kept, as are pinned, running and Kept threads and any with work not committed or pushed. Below 10% free disk space, finished threads go sooner, oldest first; Never stops that too.':
+    'Menghapus thread arsip beserta worktree-nya. Branch tetap ada, begitu juga thread yang disematkan, sedang berjalan, ditandai Simpan, atau punya perubahan yang belum di-commit atau di-push. Jika ruang disk kosong di bawah 10%, thread yang sudah selesai dihapus lebih awal, mulai dari yang terlama; Tidak pernah juga menghentikan itu.',
+  'Deletes tool calls, their output and thinking from every thread, pinned and Kept ones too. Messages, replies, cards, changes and reviews stay. Nothing is cleared before the agent has summarized it.':
+    'Menghapus panggilan alat, keluarannya, dan proses berpikir dari semua thread, termasuk yang disematkan atau disimpan. Pesan, balasan, kartu, perubahan, dan ulasan tetap ada. Tidak ada yang dihapus sebelum agen meringkasnya.',
+  'Older messages in your chats and chat app conversations are deleted. The newest 50 messages, anything waiting on you and what Ramu has not yet summarized or learned from always stay.':
+    'Pesan lama di obrolanmu dan percakapan aplikasi obrolan dihapus. 50 pesan terbaru, apa pun yang menunggumu, dan yang belum diringkas atau dipelajari Ramu selalu disimpan.',
+  'Archives project notes that were never used; you can restore them. Notes you wrote and essential memories are kept.':
+    'Mengarsipkan catatan proyek yang tidak pernah dipakai; kamu bisa memulihkannya. Catatan yang kamu tulis dan memori penting tetap disimpan.',
 }

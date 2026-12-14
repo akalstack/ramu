@@ -491,10 +491,8 @@ export function SettingsPanel({
                         onOpenModels={openWorkModels}
                       />
                       <MemoryAdvancedSettings
-                        memory={appDraft.memory}
-                        intelligence={appDraft.intelligence}
-                        onMemory={(memory) => setAppDraft({ ...appDraft, memory })}
-                        onIntelligence={(intelligence) => setAppDraft({ ...appDraft, intelligence })}
+                        value={appDraft.intelligence}
+                        onChange={(intelligence) => setAppDraft({ ...appDraft, intelligence })}
                       />
                       {appDraft.memory.enabled && <MemoryBrowser />}
                     </>

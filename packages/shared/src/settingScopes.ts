@@ -70,6 +70,7 @@ export const SETTING_SCOPES = {
   suggestTools: 'everywhere',
   busyMessageAction: 'everywhere',
   includeTabContext: 'everywhere',
+  doneArchiveDays: 'everywhere',
   cleanupArchivedDays: 'everywhere',
   autoTitles: 'everywhere',
   threadsStartThreads: 'everywhere',

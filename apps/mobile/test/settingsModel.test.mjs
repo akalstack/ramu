@@ -441,14 +441,14 @@ test('each provider can override the agent browser, and Use default removes its 
 })
 
 test('tuning rows sit under Advanced and keep their group, while the rest of the page stays in view', () => {
-  const settings = [setting('cleanupArchivedDays', 0), setting('resumeChatsOnRestart', true)]
-  const { main, advanced } = splitAdvanced(visibleGroups('threads', settings))
+  const settings = [setting('neverPaidOverage', false), setting('modelPerTask', true)]
+  const { main, advanced } = splitAdvanced(visibleGroups('models', settings))
   const paths = (groups) => groups.flatMap((group) => group.rows.map((row) => row.path))
-  assert.deepEqual(paths(main), ['resumeChatsOnRestart'])
-  assert.deepEqual(paths(advanced), ['cleanupArchivedDays'])
+  assert.deepEqual(paths(main), ['modelPerTask'])
+  assert.deepEqual(paths(advanced), ['neverPaidOverage'])
   assert.deepEqual(
     advanced.map((group) => group.title),
-    ['Thread history'],
+    ['Models for started threads'],
   )
 })
 

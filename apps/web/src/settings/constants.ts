@@ -26,7 +26,7 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'terminalTabPosition',
   ],
   'agent-setup': ['defaultAccess', 'autonomy'],
-  'chat-apps': ['inAppChat', 'chatHistoryDays'],
+  'chat-apps': ['inAppChat'],
   browser: ['agentBrowser'],
   models: [
     'modelPerTask',
@@ -56,8 +56,10 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'asyncQuestions',
     'suggestNextMessage',
     'suggestTools',
+    'doneArchiveDays',
     'cleanupArchivedDays',
     'toolDetailsDays',
+    'chatHistoryDays',
   ],
   git: [
     'defaultCheckoutMode',
