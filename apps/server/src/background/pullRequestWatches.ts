@@ -281,8 +281,19 @@ export class PullRequestWatchService {
     private readonly changed: () => void,
   ) {}
 
+  /**
+   * The watches as last stored. Only this service writes them, and one poll looks them up many times; reading each time
+   * would parse every watch's comment ids again and hold up the host.
+   */
+  private kept: Watch[] | null = null
+
   private list(): Watch[] {
-    return this.workspace.getAppState<Watch[]>(KEY, [])
+    return (this.kept ??= this.workspace.getAppState<Watch[]>(KEY, []))
+  }
+
+  private save(watches: Watch[]): void {
+    this.workspace.setAppState(KEY, watches)
+    this.kept = watches
   }
 
   status(cwd: string, url: string): PullRequestWatchStatus {
@@ -364,10 +375,7 @@ export class PullRequestWatchService {
 
   private update(watchId: string, change: Partial<Watch>): void {
     if (!this.find(watchId)) return
-    this.workspace.setAppState(
-      KEY,
-      this.list().map((entry) => (entry.id === watchId ? { ...entry, ...change } : entry)),
-    )
+    this.save(this.list().map((entry) => (entry.id === watchId ? { ...entry, ...change } : entry)))
   }
 
   async watch(
@@ -405,7 +413,7 @@ export class PullRequestWatchService {
       since: Date.now(),
       ...(side === 'reviewer' ? { role: side, ...(pr.headCommit ? { head: pr.headCommit } : {}) } : {}),
     }
-    this.workspace.setAppState(KEY, [...this.list().filter((w) => w.cwd !== cwd || w.url !== url), watch])
+    this.save([...this.list().filter((w) => w.cwd !== cwd || w.url !== url), watch])
     this.index?.link(this.agents.get(sessionId).taskId, repoId, { ...linkOf(pr), role: side })
     this.changed()
     this.nextPoll = 0
@@ -426,7 +434,7 @@ export class PullRequestWatchService {
     const all = this.list(),
       remaining = all.filter((watch) => !predicate(watch))
     if (all.length === remaining.length) return
-    this.workspace.setAppState(KEY, remaining)
+    this.save(remaining)
     this.changed()
   }
 
@@ -459,7 +467,7 @@ export class PullRequestWatchService {
       since: Date.now(),
     }
     if (!this.valid(watch)) return
-    this.workspace.setAppState(KEY, [...this.list(), watch])
+    this.save([...this.list(), watch])
     this.index?.link(taskId, repoId, { ...linkOf(pr), role: 'author' })
     this.nextPoll = 0
     this.changed()
@@ -590,6 +598,7 @@ export class PullRequestWatchService {
       this.db.exec('COMMIT')
     } catch (error) {
       this.db.exec('ROLLBACK')
+      this.kept = null
       throw error
     }
     this.changed()
@@ -680,8 +689,7 @@ export class PullRequestWatchService {
         // Newer failing checks (or conflicts) replace older ones still waiting; review rounds carry their own comments.
         kind === 'checks' || kind === 'conflicts' ? `${kind}:${watch.branch}` : undefined,
       )
-      this.workspace.setAppState(
-        KEY,
+      this.save(
         this.list().map((entry) =>
           entry.id === watch.id ? { ...entry, delivered: { ...entry.delivered, [kind]: signature } } : entry,
         ),
@@ -689,6 +697,7 @@ export class PullRequestWatchService {
       this.db.exec('COMMIT')
     } catch (error) {
       this.db.exec('ROLLBACK')
+      this.kept = null
       throw error
     }
     this.changed()
@@ -741,8 +750,7 @@ export class PullRequestWatchService {
   }
 
   private markSeen(watchId: string, ids: string[]): void {
-    this.workspace.setAppState(
-      KEY,
+    this.save(
       this.list().map((entry) =>
         entry.id === watchId
           ? { ...entry, seen: [...new Set([...(entry.seen ?? []), ...ids])].slice(-SEEN_LIMIT) }
@@ -834,8 +842,7 @@ export class PullRequestWatchService {
   }
 
   private setHead(watchId: string, head: string): void {
-    this.workspace.setAppState(
-      KEY,
+    this.save(
       this.list().map((entry) =>
         entry.id === watchId ? { ...entry, head, pushedHead: undefined, pushedAt: undefined } : entry,
       ),
@@ -843,10 +850,7 @@ export class PullRequestWatchService {
   }
 
   private setPushed(watchId: string, pushedHead: string, pushedAt: number): void {
-    this.workspace.setAppState(
-      KEY,
-      this.list().map((entry) => (entry.id === watchId ? { ...entry, pushedHead, pushedAt } : entry)),
-    )
+    this.save(this.list().map((entry) => (entry.id === watchId ? { ...entry, pushedHead, pushedAt } : entry)))
   }
 
   /**
@@ -1053,10 +1057,7 @@ export class PullRequestWatchService {
     const current = this.list().find((entry) => entry.id === watch.id)
     if (!current) return
     if (current.since === undefined) {
-      this.workspace.setAppState(
-        KEY,
-        this.list().map((entry) => (entry.id === watch.id ? { ...entry, since: Date.now() } : entry)),
-      )
+      this.save(this.list().map((entry) => (entry.id === watch.id ? { ...entry, since: Date.now() } : entry)))
       return
     }
     if (!removal || removal.at <= current.since || current.delivered.queue === String(removal.at)) return
@@ -1073,8 +1074,7 @@ export class PullRequestWatchService {
   private forget(watchId: string, kind: WatchSignal): void {
     const current = this.list().find((entry) => entry.id === watchId)
     if (!current || current.delivered[kind] === undefined) return
-    this.workspace.setAppState(
-      KEY,
+    this.save(
       this.list().map((entry) =>
         entry.id === watchId ? { ...entry, delivered: { ...entry.delivered, [kind]: undefined } } : entry,
       ),
@@ -1098,13 +1098,11 @@ export class PullRequestWatchService {
           false,
           `merged:${watch.url}`,
         )
-      this.workspace.setAppState(
-        KEY,
-        this.list().filter((entry) => entry.id !== watch.id),
-      )
+      this.save(this.list().filter((entry) => entry.id !== watch.id))
       this.db.exec('COMMIT')
     } catch (error) {
       this.db.exec('ROLLBACK')
+      this.kept = null
       throw error
     }
     this.changed()

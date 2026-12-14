@@ -478,6 +478,8 @@ describe('pushes from a thread', () => {
     expect(vi.mocked(commitChecksFeedback)).toHaveBeenCalledWith('/repo', 'abc1234def', 'feature')
     expect(enqueue).toHaveBeenCalledOnce()
     ws.setAppState('pull-request-watches', [{ id: 'w', cwd: '/repo', branch: 'feature', sessionId: 'session' }])
+    // Stored state is read once per service, as after a restart.
+    service = createService()
     await push()
     await service.tick(60_000)
     expect(enqueue).toHaveBeenCalledOnce()
