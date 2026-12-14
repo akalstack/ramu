@@ -213,8 +213,8 @@ export function PullRequestFilesList({
   onEditPending?: (comment: PendingComment) => void
   /** A file a link led to: it opens, and `onReveal` scrolls the page to it (`key` changes for each new request). */
   focus?: { path: string; key: number } | null
-  /** Scrolls the page so a file measured at `y` (window coordinates) sits near the top. */
-  onReveal?: (y: number) => void
+  /** Scrolls the page so a file measured at `y` (window coordinates, `height` tall) sits in view when needed. */
+  onReveal?: (y: number, height: number) => void
 }) {
   const { c } = useTheme()
   const say = useSay()
@@ -242,22 +242,29 @@ export function PullRequestFilesList({
   )
   const allOpen = files.every((file) => open.has(file.path))
   const [target, setTarget] = useState<{ path: string; key: number } | null>(null)
+  const jumpKey = useRef(0)
+  const lastFocusKey = useRef<number | null>(null)
   const focused = useRef<ComponentRef<typeof View>>(null)
   const goTo = (path: string) => {
     const index = files.findIndex((file) => file.path === path)
     if (index < 0) return
     if (oneAtATime) setActive(index)
     else setOpen((current) => new Set(current).add(path))
-    setTarget({ path, key: Date.now() })
+    setTarget({ path, key: ++jumpKey.current })
   }
   useEffect(() => {
-    if (focus) goTo(focus.path)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs for each new link (`focus.key`)
+    if (!focus || focus.key === lastFocusKey.current) return
+    lastFocusKey.current = focus.key
+    goTo(focus.path)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per new link (`focus.key`)
   }, [focus?.key])
   useEffect(() => {
     if (!target) return
     // Measured once the opened diff has laid out, as a found setting is.
-    const timer = setTimeout(() => focused.current?.measureInWindow((_x, y) => onReveal?.(y)), 250)
+    const timer = setTimeout(
+      () => focused.current?.measureInWindow((_x, y, _width, height) => onReveal?.(y, height)),
+      250,
+    )
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs for each new jump (`target.key`)
   }, [target?.key])
@@ -318,8 +325,9 @@ export function PullRequestFilesList({
           count={files.length}
           onStep={(delta) => {
             const next = Math.max(0, Math.min(files.length - 1, active + delta))
+            if (next === active) return
             setActive(next)
-            setTarget({ path: files[next]!.path, key: Date.now() })
+            setTarget({ path: files[next]!.path, key: ++jumpKey.current })
           }}
           onToggleAll={() => setShowAll((value) => !value)}
           onJump={() => setJumping(true)}

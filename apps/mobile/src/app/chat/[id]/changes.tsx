@@ -1,6 +1,6 @@
 import { Spinner } from '../../../components/Spinner'
 import { translate } from '@ramu/shared/i18n'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Platform, Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Stack, useLocalSearchParams } from 'expo-router'
@@ -15,6 +15,8 @@ import { commentPlace, commentRange, type LinePick } from '@ramu/shared/review/p
 import { ReviewRichDiff } from '../../../components/ReviewRichDiff'
 import { changedFile } from '../../../runtime/diff'
 import { GlassButton, Header, Screen, PageLegendList } from '../../../components/Screen'
+import type { LegendListRef } from '@legendapp/list/react-native'
+import { resetToTopOffset, type ScrollMetrics } from '../../../runtime/revealOffset'
 import { ReadableColumn } from '../../../components/ReadableColumn'
 import { BottomFade, floatingChrome } from '../../../components/Glass'
 import { Button, Card, Divider, IconButton, Pill, Segmented, Sheet, T, tap, TextField } from '../../../components/ui'
@@ -237,6 +239,25 @@ export default function Changes() {
   // Until the host answers, the screen says it is loading rather than "no changes" or "0 files changed".
   const [listed, setListed] = useState(false)
   const [reviewId, setReviewId] = useState(initialReview ?? '')
+  const listRef = useRef<LegendListRef>(null)
+  const initialInsetTop = Platform.OS === 'ios' ? insets.top + 44 : 0
+  const scrollMetrics = useRef<ScrollMetrics>({
+    offset: -initialInsetTop,
+    viewport: 0,
+    content: 0,
+    insetTop: initialInsetTop,
+    insetBottom: 0,
+  })
+  const lastReviewId = useRef(reviewId)
+  useEffect(() => {
+    if (!reviewId || lastReviewId.current === reviewId) {
+      if (reviewId) lastReviewId.current = reviewId
+      return
+    }
+    lastReviewId.current = reviewId
+    const top = resetToTopOffset(scrollMetrics.current)
+    if (top !== null) listRef.current?.scrollToOffset({ offset: top, animated: false })
+  }, [reviewId])
   const [pickingRun, setPickingRun] = useState(false)
   const runLabel = (index: number) => {
     const run = reviews[index]
@@ -445,6 +466,7 @@ export default function Changes() {
       />
     </View>
   )
+  const extraData = useMemo(() => ({ open, review, detail, chat, anchor }), [open, review, detail, chat, anchor])
   return (
     <Screen bg="canvas">
       <Header
@@ -459,13 +481,30 @@ export default function Changes() {
       />
       {/* Only the files near the screen are mounted, so a run that touched hundreds of files opens at once. */}
       <PageLegendList
+        ref={listRef}
         fullWidth
         data={loading ? [] : changes}
         keyExtractor={(f) => f.path}
         renderItem={({ item }) => renderFile(item)}
         estimatedItemSize={68}
         // A row's open state, comments and review live beside the files, so every change to them redraws the rows.
-        extraData={{ open, review, detail, chat, anchor }}
+        extraData={extraData}
+        onScroll={(event) => {
+          const { contentOffset, layoutMeasurement, contentSize, contentInset } = event.nativeEvent
+          scrollMetrics.current = {
+            offset: contentOffset.y,
+            viewport: layoutMeasurement.height,
+            content: contentSize.height,
+            insetTop: contentInset?.top ?? scrollMetrics.current.insetTop,
+            insetBottom: contentInset?.bottom ?? scrollMetrics.current.insetBottom,
+          }
+        }}
+        onLayout={(event) => {
+          scrollMetrics.current.viewport = event.nativeEvent.layout.height
+        }}
+        onContentSizeChange={(_w, h) => {
+          scrollMetrics.current.content = h
+        }}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{
           paddingTop: space.l,
