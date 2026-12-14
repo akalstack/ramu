@@ -36,7 +36,8 @@ export function landedDelivery(
  * threads never waits on Git.
  */
 export class LifecycleFactsService {
-  private readonly facts = new Map<string, { key: string; at: number; facts: LifecycleFacts }>()
+  /** `key` is what Git was last read for, `checked` what the checks verdict was. */
+  private readonly facts = new Map<string, { key: string; checked: string; at: number; facts: LifecycleFacts }>()
   private refreshing: Promise<void> | null = null
 
   constructor(private readonly host: LifecycleFactsHost) {}
@@ -45,9 +46,12 @@ export class LifecycleFactsService {
     return this.facts.get(taskId)?.facts
   }
 
-  /** Looks again at the threads whose facts may be out of date, after the list that asked has been answered. */
+  /**
+   * Looks again at the threads whose facts may be out of date. What Git says is read after the list that asked has been
+   * answered; whether checks passed is read before it, so a thread that just came to rest is never listed with the last
+   * turn's verdict and then corrected.
+   */
   refresh(tasks: readonly Task[], sessionsOf?: (taskId: string) => AgentSessionInfo[]): void {
-    if (this.refreshing) return
     const due = tasks.flatMap((task) => {
       if (task.status === 'archived') return []
       // A list that already read every thread's sessions hands them over, instead of one read per thread here.
@@ -55,16 +59,24 @@ export class LifecycleFactsService {
       if (!mains.length || mains.some((session) => WORKING.has(session.state))) return []
       const key = this.keyOf(mains)
       const known = this.facts.get(task.id)
-      return known && known.key === key && Date.now() - known.at < RECHECK_MS ? [] : [{ task, mains, key }]
+      return known && known.key === key && Date.now() - known.at < RECHECK_MS ? [] : [{ task, mains, key, known }]
     })
-    if (!due.length) return
+    const read = due.map((item) => {
+      const { task, mains, key, known } = item
+      // A thread never looked at has no earlier verdict to correct.
+      if (!known || known.checked === key) return { ...item, verdict: undefined }
+      const { verified: _last, ...rest } = known.facts
+      const verified = this.verified(mains)
+      this.facts.set(task.id, { ...known, checked: key, facts: { ...rest, ...(verified ? { verified } : {}) } })
+      return { ...item, verdict: { verified } }
+    })
+    if (this.refreshing || !due.length) return
     this.refreshing = (async () => {
       let changed = false
-      for (const { task, mains, key } of due) {
-        const facts = await this.observe(task, mains).catch((): LifecycleFacts => ({}))
-        const before = this.facts.get(task.id)
-        if (JSON.stringify(before?.facts ?? {}) !== JSON.stringify(facts)) changed = true
-        this.facts.set(task.id, { key, at: Date.now(), facts })
+      for (const { task, mains, key, verdict } of read) {
+        const facts = await this.observe(task, mains, verdict).catch((): LifecycleFacts => ({}))
+        if (JSON.stringify(this.facts.get(task.id)?.facts ?? {}) !== JSON.stringify(facts)) changed = true
+        this.facts.set(task.id, { key, checked: key, at: Date.now(), facts })
       }
       if (changed) this.host.changed()
     })().finally(() => {
@@ -87,8 +99,12 @@ export class LifecycleFactsService {
   }
 
   /** Reads the facts now, for one thread. */
-  async observe(task: Pick<Task, 'id'>, mains: readonly AgentSessionInfo[]): Promise<LifecycleFacts> {
-    const verified = this.verified(mains)
+  async observe(
+    task: Pick<Task, 'id'>,
+    mains: readonly AgentSessionInfo[],
+    verdict = { verified: this.verified(mains) },
+  ): Promise<LifecycleFacts> {
+    const { verified } = verdict
     const delivered = landedDelivery(this.host.landed?.(task.id)) ?? (await this.pushed(task.id))
     const undelivered = delivered?.via === 'merged' ? undefined : await this.undelivered(task.id)
     const landsOnMain = (await this.host.landsOnMain?.(task.id).catch(() => false)) === true
