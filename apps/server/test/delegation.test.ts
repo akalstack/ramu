@@ -217,7 +217,7 @@ describe('delegate', () => {
 
   it('refuses a model the person does not allow for started threads', async () => {
     await caller()
-    ws.setAppState('app-preferences', { projectProviders: { [projectId]: 'claude-code' } })
+    ws.setAppState('app-preferences', { startedThreads: { providers: ['claude-code'] } })
     await expect(tools('caller').call('delegate', { task: 'Review it', model: 'gpt-5.5' })).rejects.toThrow(
       /not allowed/,
     )
@@ -368,7 +368,7 @@ describe('delegation eval', () => {
   it.each(cases)('routes $name to $route', async ({ input, route }) => {
     const { task } = await caller()
     const { disallowed, ...request } = input
-    if (disallowed) ws.setAppState('app-preferences', { projectProviders: { [projectId]: 'claude-code' } })
+    if (disallowed) ws.setAppState('app-preferences', { startedThreads: { providers: ['claude-code'] } })
     const { call } = tools('caller')
     if (route === 'refused') {
       await expect(call('delegate', request)).rejects.toThrow(/not allowed/)

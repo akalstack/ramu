@@ -265,10 +265,10 @@ export class ClaudeStreamPump {
         flush()
         this.host.settleTasks(id)
         this.host.live.delete(id)
-        // A finished turn stays idle when its process closes; only interrupted work reads as stopped. Work the
-        // service's shutdown ended keeps its state, so restart recovery resumes it.
-        if (!this.host.shutdown() && ['starting', 'running', 'needs-input'].includes(this.host.get(id).state))
-          this.host.setState(id, 'stopped')
+        // A finished turn stays idle when its process closes. One that closes mid-turn was not stopped by anyone (a
+        // stop detaches the query first): the process was lost. `fail` leaves the service's own shutdown to recovery.
+        if (['starting', 'running', 'needs-input'].includes(this.host.get(id).state))
+          this.host.fail(id, new Error('Claude Code ended before the turn finished.'))
       }
     } catch (err) {
       if (this.host.live.get(id)?.query !== query) return // stopped or replaced

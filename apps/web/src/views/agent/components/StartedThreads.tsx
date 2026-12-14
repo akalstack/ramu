@@ -634,7 +634,14 @@ function ThreadReportRow({
   const message = words.message ?? ''
   const longMessage = message.length > LONG_WORDS || message.split('\n').length > 3
   const expandable = folded || longMessage
-  const title = t(report.midWork ? '{0} stopped mid-work' : REPORT_TITLES[report.outcome], { '0': report.title })
+  const title = t(
+    report.unconfirmed
+      ? 'Can’t confirm {0} is still running'
+      : report.midWork
+        ? '{0} stopped mid-work'
+        : REPORT_TITLES[report.outcome],
+    { '0': report.title },
+  )
   const ask = reportAsk(report, live)
   const meta = [report.branch, report.host ? t('on {0}', { '0': report.host }) : ''].filter(Boolean).join(' · ')
   return (

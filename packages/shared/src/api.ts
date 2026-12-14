@@ -1589,8 +1589,11 @@ export interface RamuMethods extends ArtifactMethods {
     query?: string,
   ): { tasks: Task[]; remaining: number }
   'tasks.pin'(taskId: string, pinned: boolean): Task
-  /** `stopTurn` also stops the turn the thread's agent is working on, which the person agreed to. */
-  'tasks.done'(taskId: string, done: boolean, stopTurn?: boolean): Task
+  /**
+   * `stopTurn` also stops the turn the thread's agent is working on, which the person agreed to. `byAgent` records
+   * the commands it stops as stopped by an agent or Ramu, not by the person.
+   */
+  'tasks.done'(taskId: string, done: boolean, stopTurn?: boolean, byAgent?: boolean): Task
   /** What marking the thread done would stop, so the person can confirm first. */
   'tasks.doneImpact'(taskId: string): ThreadDoneImpact
   'tasks.delete'(

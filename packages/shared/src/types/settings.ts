@@ -154,8 +154,6 @@ export interface AppPreferences extends WorkspaceDefaults {
   startedThreads: StartedThreadRules
   /** Balancing never moves a thread onto a provider whose login pays per token. */
   neverPaidOverage: boolean
-  /** The one provider threads agents start in a project run on, by project id; unset lets Ramu pick. */
-  projectProviders: Record<string, AgentProvider>
   /**
    * A project's changes to the autonomy policy (`autonomy.ts`), by project id: a group may ask more or drop its Undo,
    * never loosen what always asks. Only the person changes it.
@@ -310,7 +308,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   balanceProviders: true,
   startedThreads: DEFAULT_STARTED_THREAD_RULES,
   neverPaidOverage: true,
-  projectProviders: {},
   autonomy: {},
   modelCatalogLookups: true,
   newModelNotices: true,

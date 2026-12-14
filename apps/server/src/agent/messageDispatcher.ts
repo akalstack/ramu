@@ -48,7 +48,7 @@ export interface MessageDispatcherHost
   extends
     Pick<GoalManager, 'controlGoal' | 'getGoal' | 'offersGoals' | 'setGoal'>,
     Pick<ProviderWaits, 'providerWait' | 'scheduleProvider'>,
-    Pick<SessionRecorder, 'activeTools' | 'record'>,
+    Pick<SessionRecorder, 'activeTools' | 'record' | 'requestStop'>,
     Pick<SessionRegistry, 'live' | 'runners' | 'transitioning'>,
     Pick<SessionStarter, 'send'>,
     Pick<SessionStore, 'get' | 'queuePaused' | 'queued' | 'threadDone'> {
@@ -66,6 +66,8 @@ export class MessageDispatcher {
   constructor(private readonly host: MessageDispatcherHost) {}
 
   private readonly sendingMessages = new Set<string>()
+  /** Sessions whose turn is being stopped only so a message can start the next one. */
+  readonly redirecting = new Set<string>()
 
   /** Sessions with a send in flight that has not reached 'running' yet; later submits must queue behind it. */
   readonly startingSends = new Set<string>()
@@ -247,12 +249,15 @@ export class MessageDispatcher {
   private async interruptAndSend(id: string, message: QueuedMessage): Promise<void> {
     let paused = this.host.queuePaused(id)
     this.sendingMessages.add(message.id)
+    this.redirecting.add(id)
     this.updateQueue(
       id,
       this.host.queued(id).filter((entry) => entry.id !== message.id),
       true,
     )
     try {
+      // The turn ends as an interrupted one, not as the failure some providers report for it.
+      this.host.requestStop(id)
       const runner = this.host.runners.get(id)
       if (runner) await runner.interrupt()
       else await this.host.live.get(id)?.query.interrupt()
@@ -269,6 +274,7 @@ export class MessageDispatcher {
       throw error
     } finally {
       this.sendingMessages.delete(message.id)
+      this.redirecting.delete(id)
       if (!this.host.shutdown()) this.updateQueue(id, this.host.queued(id), paused)
     }
   }

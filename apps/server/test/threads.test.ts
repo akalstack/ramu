@@ -329,7 +329,12 @@ beforeEach(async () => {
     if (method === 'tasks.rename') return ws.renameTask(args[0] as string, args[1] as string)
     if (method === 'tasks.archive')
       return void ws.setArchived(args[0] as string, args[1] as boolean, args[2] as ArchivedBy | undefined)
-    if (method === 'tasks.done') return ws.setDone(args[0] as string, args[1] as boolean)
+    if (method === 'tasks.done') {
+      const task = ws.setDone(args[0] as string, args[1] as boolean)
+      // As the host does when a thread is reopened.
+      if (!args[1]) service.rejoin(args[0] as string)
+      return task
+    }
     if (method === 'tasks.doneImpact') return doneImpact
     if (method === 'folders.addProject') return ws.addProjectFromFolder(args[0] as string)
     if (method === 'folders.create') {
@@ -2054,7 +2059,7 @@ describe('related threads', () => {
     expect(doneCards).toEqual([{ id: 'caller', taskId: threadId, title: 'Write the migration', reason: 'delivered' }])
   })
 
-  it('leaves a thread open when its report shows no new work, or work that is not pushed', async () => {
+  it('closes a thread that changed nothing once its report reaches the starting thread', async () => {
     await callerIn(api)
     const out = await tools('caller').call('thread_start', {
       threads: [{ prompt: 'Explain the schema', checkout: 'worktree' }],
@@ -2069,8 +2074,9 @@ describe('related threads', () => {
     expect(submitted[0]!.from).not.toHaveProperty('commit')
     expect(submitted[0]!.from).not.toHaveProperty('landed')
     expect(submitted[0]!.text).toContain('nothing committed')
-    expect(ws.getTask(out.started[0].threadId).doneAt ?? null).toBeNull()
-    expect(doneCards).toEqual([])
+    const threadId = out.started[0].threadId as string
+    expect(ws.getTask(threadId).doneAt).toEqual(expect.any(Number))
+    expect(doneCards).toEqual([{ id: 'caller', taskId: threadId, title: 'Explain the schema' }])
   })
 
   it('leaves a thread with committed work that was never pushed open after it reports', async () => {
@@ -2107,19 +2113,91 @@ describe('related threads', () => {
     expect(archiveCards).toEqual([{ id: 'caller', taskId: threadId, title: expect.any(String) }])
   })
 
-  it('leaves a thread that still runs commands, or that the person pinned, for the person and cleanup', async () => {
+  it('closes a finished thread that left commands running, but not one the person pinned or wrote in', async () => {
     await callerIn(api)
     const out = await tools('caller').call('thread_start', {
-      threads: [{ prompt: 'Review the auth change', readOnly: true }],
+      threads: [{ prompt: 'Explain the auth change' }, { prompt: 'Explain the schema' }, { prompt: 'Explain the API' }],
+    })
+    const [left, pinned, written] = out.started.map((entry: { threadId: string }) => entry.threadId) as string[]
+    doneImpact = { ...doneImpact, commands: 1, servers: 1 }
+    await service.tick()
+    ws.setPinned(pinned!, true)
+    const session = (taskId: string) => [...sessions.values()].find((entry) => entry.taskId === taskId)!
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 2, ?)').run(
+      session(written!).id,
+      JSON.stringify({ kind: 'user', text: 'Keep going on this with me.' }),
+    )
+    for (const taskId of [left!, pinned!, written!]) finish(session(taskId).id, 'Explained.')
+    await service.tick()
+    await service.tick()
+    expect(ws.getTask(left!).doneAt).toEqual(expect.any(Number))
+    expect(ws.getTask(pinned!).doneAt ?? null).toBeNull()
+    expect(ws.getTask(written!).doneAt ?? null).toBeNull()
+  })
+
+  /** The sweep runs once a minute; tests ask for it now. */
+  const sweep = async () => {
+    ;(service as unknown as { nextSweep: number }).nextSweep = 0
+    await service.tick()
+  }
+
+  it('closes a thread once the starting thread merged its commits, and a later message reopens it', async () => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Write the migration', checkout: 'worktree' }],
     })
     const threadId = out.started[0].threadId as string
-    doneImpact = { ...doneImpact, commands: 1 }
-    finish('started-1', 'Looks fine.')
+    await service.tick()
+    const cwd = ws.listBindings(threadId)[0]!.cwd
+    writeFileSync(join(cwd, 'migration.ts'), 'export {}\n')
+    execFileSync('git', ['add', 'migration.ts'], { cwd })
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'migration'], { cwd })
+    const session = [...sessions.values()].find((entry) => entry.taskId === threadId)!
+    finish(session.id, 'Migration committed.')
     await service.tick()
     await service.tick()
-    expect(submitted).toHaveLength(1)
-    expect(ws.getTask(threadId)).toMatchObject({ status: expect.not.stringMatching('archived') })
+    await sweep()
+    // Only its own branch holds the commit, so it stays in view.
     expect(ws.getTask(threadId).doneAt ?? null).toBeNull()
+    const branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd, encoding: 'utf8' }).trim()
+    execFileSync(
+      'git',
+      ['-c', 'user.name=t', '-c', 'user.email=t@t', 'merge', '-q', '--no-ff', branch, '-m', 'merge'],
+      {
+        cwd: apiRoot,
+      },
+    )
+    await sweep()
+    expect(ws.getTask(threadId).doneAt).toEqual(expect.any(Number))
+
+    await tools('caller').call('thread_message', { threadId, text: 'Add the index too.' })
+    expect(ws.getTask(threadId).doneAt ?? null).toBeNull()
+    // Reopened and nothing new finished: it does not close again on the old report.
+    await sweep()
+    expect(ws.getTask(threadId).doneAt ?? null).toBeNull()
+  })
+
+  it('leaves a thread with uncommitted files open, and one the person reopened', async () => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Draft the migration', checkout: 'worktree' }, { prompt: 'Explain the schema' }],
+    })
+    const [dirty, reopened] = out.started.map((entry: { threadId: string }) => entry.threadId) as string[]
+    await service.tick()
+    writeFileSync(join(ws.listBindings(dirty!)[0]!.cwd, 'draft.ts'), 'export {}\n')
+    const session = (taskId: string) => [...sessions.values()].find((entry) => entry.taskId === taskId)!
+    finish(session(dirty!).id, 'Drafted.')
+    finish(session(reopened!).id, 'Explained.')
+    await service.tick()
+    await service.tick()
+    await sweep()
+    expect(ws.getTask(dirty!).doneAt ?? null).toBeNull()
+    expect(ws.getTask(reopened!).doneAt).toEqual(expect.any(Number))
+    ws.setDone(reopened!, false)
+    service.rejoin(reopened!)
+    await sweep()
+    expect(ws.getTask(reopened!).doneAt ?? null).toBeNull()
   })
 
   it('marks a started thread’s brief as the starting thread’s message, not the person’s', async () => {

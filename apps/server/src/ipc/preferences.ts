@@ -183,10 +183,6 @@ export const appPreferences = z.object({
     })
     .default(() => ({ ...DEFAULT_STARTED_THREAD_RULES })),
   neverPaidOverage: z.boolean().default(true).meta(personOnly),
-  projectProviders: z
-    .record(z.string().max(100), providerId)
-    .default({})
-    .refine((value) => Object.keys(value).length <= 500, 'Too many projects'),
   autonomy: z
     .record(id, z.record(z.string().max(40), z.string().max(20)))
     .transform((value) =>

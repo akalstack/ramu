@@ -1606,6 +1606,18 @@ const removeCleanWorktree = async (root: string, cwd: string, branch: string | n
     .catch(() => 1)
   if (!kept) await git(root, ['branch', '-D', '--', branch]).catch(() => {})
 }
+/** Removes a thread's own worktrees, and moves its agent to read the project's checkout; false when they stay. */
+const releaseThreadWorktrees = async (taskId: string, force: boolean) => {
+  if (!(await workspace.releaseWorktrees(taskId, force ? removeKeptWorktree : removeCleanWorktree, force))) return false
+  // Its worktree is gone, so its agent reads the project's checkout from now on.
+  for (const session of agents.list(taskId))
+    if (!session.parentId)
+      await agents
+        .relocate(session.id, workspace.agentScope(taskId), 'Its worktree was removed to free up space')
+        .catch((error: unknown) => console.error('Moving a thread whose worktree was removed:', error))
+  send('workspace:changed', {})
+  return true
+}
 /** What Ramu holds on this host's disk, measured in the background, and Free up space. */
 const storage = new StorageService({
   userData,
@@ -1646,18 +1658,7 @@ const storage = new StorageService({
       ]
     })
   },
-  releaseWorktrees: async (taskId, force) => {
-    if (!(await workspace.releaseWorktrees(taskId, force ? removeKeptWorktree : removeCleanWorktree, force)))
-      return false
-    // Its worktree is gone, so its agent reads the project's checkout from now on.
-    for (const session of agents.list(taskId))
-      if (!session.parentId)
-        await agents
-          .relocate(session.id, workspace.agentScope(taskId), 'Its worktree was removed to free up space')
-          .catch((error: unknown) => console.error('Moving a thread whose worktree was removed:', error))
-    send('workspace:changed', {})
-    return true
-  },
+  releaseWorktrees: releaseThreadWorktrees,
   emptyTrash: () => workspace.trash.sweep(Date.now() + 10 * 365 * 86_400_000),
   changed: () => send('workspace:changed', {}),
 })
@@ -2797,6 +2798,7 @@ threads.skillNamed = (taskId, name) => {
   return found ? folderHelperSkill(found.path, found.name) : null
 }
 threads.lifecycleFacts = lifecycleFacts
+threads.releaseWorktree = (taskId) => releaseThreadWorktrees(taskId, false)
 threads.deliveries = {
   delivered: (taskId) => {
     if (lifecycleFacts.read(taskId)?.delivered) return true
@@ -3819,7 +3821,7 @@ const resourceTools = new ResourceTools({
   stopIdleAgents,
   stopAgent: async (sessionId) => {
     pullRequestWatches.stopForSession(sessionId)
-    await agents.stopAndWait(sessionId)
+    await agents.stopForResources(sessionId)
   },
   stopCommand: (taskId, id) => void terminals.stopBackground(taskId, id),
   closeTerminal: (id) => terminals.close(id),
