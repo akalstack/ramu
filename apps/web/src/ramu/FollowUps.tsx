@@ -7,9 +7,11 @@ import {
   type OpenFollowUp,
 } from '@ramu/shared/chat/followUps'
 import type { ChatFollowUp, FiredFollowUp } from '@ramu/shared/types'
-import { Check, Circle, CircleCheck, Clock, Hourglass, Loader2, X } from '@/icons'
+import { Check, Circle, CircleCheck, Clock, Hourglass, X } from '@/icons'
+import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { ExpandRow } from '@/components/expand-row'
+import { StatusGlyph } from '@/components/status-glyph'
 import { notifyError } from '../chat/Notifications'
 import { ComposerTraySection, TRAY_LIST_CLASS, TrayRow } from '../composer/ComposerTraySection'
 import { t, useLanguage } from '../i18n'
@@ -159,15 +161,14 @@ function ThreadChip({ thread }: { thread: FollowUpThread }) {
       {state === 'reported' ? (
         <Check aria-hidden className="size-3 flex-none text-(--good)" />
       ) : state === 'working' ? (
-        <Loader2
-          aria-hidden
-          className="size-3 flex-none animate-spin text-muted-foreground motion-reduce:animate-none"
-        />
+        <StatusGlyph status="running" size={12} label={null} />
       ) : (
         <Clock aria-hidden className="size-3 flex-none text-muted-foreground" />
       )}
       <span className="truncate">{name}</span>
-      <span className="flex-none font-normal text-muted-foreground">· {words}</span>
+      <span className={cn('flex-none font-normal', state === 'working' ? 'text-(--run)' : 'text-muted-foreground')}>
+        · {words}
+      </span>
     </Button>
   )
 }

@@ -134,7 +134,7 @@ export function BackgroundCommandsSection({
               lead={<StatusGlyph status={commandStatus(command, stale)} size={12} label={null} />}
               title={command.name}
               detail={
-                <span className={commandAwaited(command) ? 'text-foreground' : undefined}>
+                <span className={commandStatus(command, stale) === 'running' ? 'text-(--run)' : undefined}>
                   {commandStateText(command)}
                 </span>
               }

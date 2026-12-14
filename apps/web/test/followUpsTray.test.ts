@@ -31,6 +31,9 @@ it('names the tray once and says where each awaited thread stands, keeping the n
   expect(html).toContain('a thread: Reported')
   expect(html).toContain('aria-expanded="false" title="Show note"')
   expect(html).not.toContain(note)
+  // Several threads at work must not spin: each has a still mark and says Working in the running colour.
+  expect(html).not.toContain('animate-spin')
+  expect(html).toMatch(/text-\(--run\)">· (<!-- -->)?Working/)
   // Cancel is always drawn, not only under the pointer.
   expect(html.match(/<button[^>]*aria-label="Cancel follow-up"[^>]*>/)?.[0]).not.toContain('opacity-0')
 })

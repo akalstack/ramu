@@ -24,7 +24,6 @@ import {
   CornerDownRight,
   ListEnd,
   ListOrdered,
-  LoaderCircle,
   MoreHorizontal,
   Pencil,
   RotateCcw,
@@ -263,11 +262,7 @@ function OutboxRow({
   return (
     <div className={QUEUED_MESSAGE_CLASS} aria-current={editing || undefined}>
       {sending ? (
-        <LoaderCircle
-          size={15}
-          className="queued-icon flex-none text-muted-foreground spin [animation:spin_0.9s_linear_infinite]"
-          aria-hidden="true"
-        />
+        <Send size={15} className="queued-icon flex-none text-(--run)" aria-hidden="true" />
       ) : failed ? (
         <CircleAlert size={15} className="queued-icon flex-none text-bad" aria-hidden="true" />
       ) : (
@@ -277,8 +272,9 @@ function OutboxRow({
         {editing ? <span className="text-primary">{translate('Open in the message box')} · </span> : null}
         {text}
         {item.attachments.length ? <Attachments files={item.attachments} size="small" /> : null}
-        <span className="sr-only">{status}</span>
+        {!sending && <span className="sr-only">{status}</span>}
       </span>
+      {sending && <span className="queued-mode">{status}</span>}
       {failed && (
         <div className="inline-flex flex-none" title={hostOffline ? status : translate('Retry')}>
           <Button
