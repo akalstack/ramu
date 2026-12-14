@@ -58,7 +58,6 @@ const SAFELY = [
   'Previews and CI show up as checks on the pull request',
   'Production asks you first, and runs migrations before it ships',
   'After a push, the thread hears how its checks went',
-  'Uptime is watched, and an outage opens an incident thread',
 ]
 
 /** What a person gets from Ramu today, each with the guide that explains it. */
@@ -71,9 +70,9 @@ const TODAY = [
   },
   {
     icon: 'branch',
-    title: 'Deliver',
-    body: 'One button takes finished work to a pull request, or lands it on main after the checks pass, a batch at a time.',
-    href: '/docs/deliver',
+    title: 'Pull requests',
+    body: 'Review and merge pull requests in one place. The thread that opened one wakes on failing checks and review comments.',
+    href: `${REPO}/blob/main/docs/guide/git-hosting.md`,
   },
   {
     icon: 'users',

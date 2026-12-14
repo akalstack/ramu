@@ -11,9 +11,9 @@ import { IncomingMessage, isLongMessage } from '../../../chat/IncomingMessage'
 import { CardTime } from '../../../chat/TranscriptCard'
 
 /**
- * A message Ramu sent the thread by itself (a check failed, a review came, a conflict to fix while landing). A routine's
+ * A message Ramu sent the thread by itself (a check failed, a review came). A routine's
  * words are what the person wrote for it, so they show as an incoming message, clamped when long. A message whose news
- * the person sees elsewhere (the Deliver card, a command's row) is left out unless they chose Show Ramu's messages in
+ * the person sees elsewhere (a command's row) is left out unless they chose Show Ramu's messages in
  * the thread's menu. Anything else is one quiet system line, like the compaction divider: what happened, said to the
  * person, with the instructions the agent read behind Details, since they are written for the agent.
  */

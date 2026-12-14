@@ -2,7 +2,7 @@ import { NO_PROJECT, type Project, type Task } from '@ramu/shared/types'
 import { t } from '../../i18n'
 import { shownDone } from '@ramu/shared/chat/threadDone'
 
-/** Done threads gather across projects, including pinned and projectless threads; one still delivering stays out. */
+/** Done threads gather across projects, including pinned and projectless threads. */
 export function sidebarThreads(tasks: Task[]) {
   const visible = tasks.filter((task) => task.status !== 'archived')
   return {

@@ -81,7 +81,7 @@ export const threadMenuKind = (task: Pick<Task, 'projectId' | 'channel'>): Threa
 
 /** The facts the menu reads from a task, the same on every device; `device` adds what only the surface knows. */
 export function threadMenuFacts(
-  task: Pick<Task, 'projectId' | 'channel' | 'status' | 'doneAt' | 'delivery' | 'pinnedAt' | 'pullRequest'>,
+  task: Pick<Task, 'projectId' | 'channel' | 'status' | 'doneAt' | 'pinnedAt' | 'pullRequest'>,
   device: Pick<ThreadMenuFacts, 'viewOnly' | 'list' | 'workspace' | 'tabOpen'>,
 ): ThreadMenuFacts {
   const archived = task.status === 'archived'

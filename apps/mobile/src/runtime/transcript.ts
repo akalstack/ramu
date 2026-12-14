@@ -28,7 +28,6 @@ import { automaticCompactionOrigin, compactionSizes } from '@ramu/shared/chat/co
 import { providerWaitState, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
 import { foldSettingsChanges, RETRY_ON_CHOICE, settingsReason } from '@ramu/shared/chat/settingsChanges'
 import { foldRepeats } from '@ramu/shared/chat/repeats'
-import { foldDeliveries } from '@ramu/shared/chat/deliveryTimeline'
 import { foldThreadQuestions } from '@ramu/shared/chat/threadQuestions'
 import type { TranslationValues } from '@ramu/shared/i18n'
 
@@ -146,7 +145,6 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
   const cards = latestSurfaces(events)
   const lastHeld = events.findLastIndex((e) => e.kind === 'settings-waiting')
   const echoes = failureEchoes(events)
-  const deliveries = foldDeliveries(events)
   const threadQuestions = foldThreadQuestions(events)
   // A row is named by its event's sequence number on the host, not its place in the list: when earlier history loads or
   // the list is read again, places shift, and new names made the list forget every row's measured size and jump.
@@ -342,11 +340,6 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       items.push({ kind: 'threads', id, threads: e.threads, ...(e.request ? { request: e.request } : {}) })
     else if (e.kind === 'pull-request-writes') items.push({ kind: 'pull-request-writes', id, cardId: e.cardId })
     else if (e.kind === 'work-split') items.push({ kind: 'work-split', id, splitId: e.splitId })
-    // A delivery's later steps join the card where it started, so it updates in place.
-    else if (e.kind === 'delivery') {
-      const card = deliveries.get(e)
-      if (card) items.push({ kind: 'delivery', id, entries: card.entries })
-    }
     // A started thread's question is one card where it was first shown, in its newest state.
     else if (e.kind === 'thread-question') {
       const card = threadQuestions.get(e)

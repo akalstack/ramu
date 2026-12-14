@@ -36,7 +36,6 @@ import { useMinute } from '../runtime/useMinute'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
 import { PULL_REQUEST_STAGE_TONE, pullRequestStageDetail } from '@ramu/shared/pullRequests'
 import {
-  deliveryRowWord,
   rowEmphasis,
   rowStateWord,
   rowTitleBright,
@@ -189,43 +188,30 @@ export const ChatRow = memo(function ChatRow({
   // seen has nothing to report, and unread shows in its title's weight.
   // A new thread whose host is reachable is being started there, not waiting.
   const stateWord = showsStateWord(status) ? shortText! : null
-  // One status word, the same choice as the desktop's rows: one that asks the person, then a delivery under way or in
-  // line (it says more than the Working beside it), then the state, and with none of those the pull request's stage.
+  // One status word, the same choice as the desktop's rows: one that asks the person, then the state, and with neither
+  // the pull request's stage.
   const pick = threadRowStatus({
     state: stateWord ? { asks: tone === 'need' || tone === 'bad' } : null,
-    delivery: chat.delivery,
     pullRequest: !!chat.pullRequest,
   })
-  const delivered = pick === 'delivery' && chat.delivery ? deliveryRowWord(chat.delivery) : null
-  // Its place in its repository's line to deliver, or the step under way, in full for VoiceOver.
-  const delivery = delivered ? say(delivered.full, delivered.fullValues) : null
   const word = chat.pending
     ? say(hostState === 'online' ? 'Starting…' : 'Waiting to send')
-    : delivered
-      ? say(delivered.text, delivered.values)
-      : pick === 'state'
-        ? stateWord
-        : pick === 'pull-request' && chat.pullRequest
-          ? pullRequestStageDetail(chat.pullRequest, say)
-          : null
+    : pick === 'state'
+      ? stateWord
+      : pick === 'pull-request' && chat.pullRequest
+        ? pullRequestStageDetail(chat.pullRequest, say)
+        : null
   const wordTone = chat.pending
     ? hostState === 'online'
       ? 'run'
       : 'text2'
-    : delivered
-      ? chat.delivery?.state === 'landing'
+    : pick === 'pull-request' && chat.pullRequest
+      ? paletteTone(PULL_REQUEST_STAGE_TONE[chat.pullRequest.stage])
+      : working
         ? 'run'
-        : 'accent'
-      : pick === 'pull-request' && chat.pullRequest
-        ? paletteTone(PULL_REQUEST_STAGE_TONE[chat.pullRequest.stage])
-        : working
-          ? 'run'
-          : tone
-  // In line to deliver or waiting its turn: the running colour, softened.
-  const wordSoft =
-    !chat.pending && (delivered ? chat.delivery?.state !== 'landing' : pick === 'state' && emphasis === 'held')
-      ? { opacity: HELD_OPACITY }
-      : null
+        : tone
+  // Waiting its turn: the running colour, softened.
+  const wordSoft = !chat.pending && pick === 'state' && emphasis === 'held' ? { opacity: HELD_OPACITY } : null
   // The one fact after the project, the same rule as the desktop's rows: its pull request, else a branch whose name
   // says more than the title.
   const fact = threadRowFact({ pullRequest: chat.pullRequest, branch: chat.branch, title: chat.title })
@@ -367,7 +353,6 @@ export const ChatRow = memo(function ChatRow({
             where,
             fact?.kind === 'branch' ? fact.branch : null,
             prLabel,
-            delivery,
             allAgents.map((provider) => providerNames[provider]).join(', '),
           ]
             .filter(Boolean)

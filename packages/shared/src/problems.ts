@@ -131,7 +131,6 @@ export interface ProblemDiagnostics {
   disk?: unknown
   thread?: unknown
   runningThreads?: unknown
-  landing?: unknown
   queuedCommands?: unknown
   /** The messages still waiting on the reporting phone, without their words. */
   outbox?: ProblemOutboxEntry[]
@@ -235,7 +234,6 @@ export function problemBrief(problem: Problem): string {
   if (d.queuedCommands !== undefined) section('Queued commands', json(d.queuedCommands, 2000), 'json')
   if (d.disk !== undefined) section('Disk', json(d.disk, 3000), 'json')
   if (d.runningThreads !== undefined) section('Running threads', json(d.runningThreads, 3000), 'json')
-  if (d.landing !== undefined) section('Landing line', json(d.landing, 3000), 'json')
   if (d.outbox?.length) section('Phone outbox', json(d.outbox, 3000), 'json')
   if (d.log.length) section('Service log (last 80 lines)', d.log.slice(-80).join('\n'))
   return lines.join('\n')

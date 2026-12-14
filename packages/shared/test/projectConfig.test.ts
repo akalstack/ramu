@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { GET as servedLatest } from '../../../apps/site/src/pages/schema/ramu.json'
 import { GET as servedV1 } from '../../../apps/site/src/pages/schema/v1/ramu.json'
-import { applyChecksChange } from '../src/checkSetup'
 import {
   PROJECT_CONFIG_SCHEMA_URL,
   PROJECT_CONFIG_SCHEMA_V1_URL,
@@ -43,14 +42,13 @@ describe('ramu.json JSON Schema', () => {
     expect(v1).toEqual(latest)
   })
 
-  it('accepts this repository’s ramu.json, every example in the guides and what Set up checks writes', async () => {
+  it('accepts this repository’s ramu.json and every example in the guides', async () => {
     const schema = await validator(servedLatest)
     const examples = [
       { at: 'ramu.json', value: JSON.parse(readFileSync(join(repo, 'ramu.json'), 'utf8')) as unknown },
       ...docExamples(),
-      { at: 'Set up checks', value: JSON.parse(applyChecksChange(null, { checks: ['pnpm test'], test: 'pnpm test' })) },
     ]
-    expect(examples.length).toBeGreaterThan(3)
+    expect(examples.length).toBeGreaterThan(1)
     for (const { at, value } of examples) {
       expect(schema.safeParse(value).error?.issues, at).toBeUndefined()
       expect(projectConfigSchema.safeParse(value).error?.issues, at).toBeUndefined()
@@ -86,15 +84,15 @@ describe('reading a file written for a newer Ramu', () => {
     const file = {
       $schema: PROJECT_CONFIG_SCHEMA_URL,
       future: true,
-      deliver: { mode: 'push', later: 1 },
+      commit: { commitStyle: 'repository', later: 1 },
       actions: [{ id: 'a', name: 'A', command: 'x', extra: 1 }],
     }
     expect(projectConfigSchema.parse(file)).toEqual({
       $schema: PROJECT_CONFIG_SCHEMA_URL,
-      deliver: { mode: 'push' },
+      commit: { commitStyle: 'repository' },
       actions: [{ id: 'a', name: 'A', command: 'x' }],
     })
-    expect(unknownProjectConfigKeys(file)).toEqual(['future', 'deliver.later', 'actions[0].extra'])
+    expect(unknownProjectConfigKeys(file)).toEqual(['future', 'commit.later', 'actions[0].extra'])
     expect(unknownProjectConfigKeys({ $schema: PROJECT_CONFIG_SCHEMA_V1_URL, stack: { quickCheck: 'x' } })).toEqual([])
   })
 })

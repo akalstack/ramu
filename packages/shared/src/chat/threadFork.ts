@@ -71,10 +71,9 @@ export const forkHasOwnCheckout = (
 const MERGED_REPLY = 12_000
 const MERGED_CARD = 4_000
 
-/** What Merge back did: the thread it went to, whether the fork is being delivered, and whether it was marked done. */
+/** What Merge back did: the thread it went to, and whether the fork was marked done. */
 export interface MergeBackResult {
   threadId: string
-  delivering: boolean
   done: boolean
 }
 
@@ -83,7 +82,7 @@ export interface MergeBack {
   /** The fork's latest reply and its event number. */
   reply: { text: string; seq: number }
   /** Where the fork's changes are: the source's own checkout, or a branch of the fork's own worktree. */
-  changes: { kind: 'shared' } | { kind: 'branch'; branch: string | null; delivering: boolean }
+  changes: { kind: 'shared' } | { kind: 'branch'; branch: string | null }
 }
 
 /**
@@ -100,9 +99,7 @@ export function mergeBackMessage({ fork, reply, changes }: MergeBack): { text: s
   const where =
     changes.kind === 'shared'
       ? 'The fork worked in this same checkout, so any file changes it made are already here.'
-      : changes.delivering
-        ? `The fork's changes are on ${changes.branch ? `the branch \`${changes.branch}\`` : 'its own branch'} in its own worktree, and Ramu is delivering them along the project's Deliver mode.`
-        : `The fork's changes are on ${changes.branch ? `the branch \`${changes.branch}\`` : 'its own branch'} in its own worktree and are not here yet. When the person asks to bring them in, deliver the fork with thread_deliver or combine its branch with branches_combine.`
+      : `The fork's changes are on ${changes.branch ? `the branch \`${changes.branch}\`` : 'its own branch'} in its own worktree and are not here yet. When the person asks to bring them in, merge its branch here, or combine it with other branches with branches_combine.`
   const text = [
     `The person merged back their fork ${link}, which branched from this thread at one of your earlier replies. Its outcome, the fork's latest reply:`,
     `<fork-reply>\n${shown}\n</fork-reply>`,

@@ -31,19 +31,13 @@ Ask the agent to deploy. It picks a platform that suits the stack (Vercel, Netli
 
 The project's menu sets the rest:
 
-- **Delivery…** keeps the **Production database** for migrations while the finish line is **Live in production** ([Migrations first](deploy.md#migrations-first)). The [live address](deploy.md#live-address) is saved by the agent when it deploys to production.
+- **Production database…** keeps the address migrations run against ([Migrations first](deploy.md#migrations-first)).
 - **Set up CI…** opens a pull request with a workflow built from the project's scripts ([Set up CI](git-hosting.md#set-up-ci)).
 
 ## 6. Every later change
 
-When you add a project, Ramu asks once how its threads should end ([Shipping a change](git-hosting.md#shipping-a-change)), recommending:
-
-- **Land on main (no PR)** when only you work on it and main isn't protected.
-- **Merge pull request after checks** when others work on it or main is protected.
-- **Live in production** when it has a live address.
-
-Change it any time from **Delivery…**. Asked to ship, the agent fixes checks and handles review rounds until that finish line. After a push or merge, Ramu follows the checks and wakes the thread with failing logs or deploy links ([After a push](deploy.md#after-a-push)).
+Ask a thread for the change. The agent commits it on the thread's branch, and pushes or opens a pull request when you ask ([Finished work](git-hosting.md#finished-work)). After a push or merge, Ramu follows the checks and wakes the thread with failing logs or deploy links ([After a push](deploy.md#after-a-push)).
 
 ## Existing projects
 
-Every step works on its own: ask any project's agent to deploy, choose its **Delivery…**, or run **Set up CI…**.
+Every step works on its own: ask any project's agent to deploy, choose **Production database…**, or run **Set up CI…**.

@@ -14,7 +14,7 @@ import {
 } from '@ramu/shared/types'
 import { isOver, peakFor } from '@ramu/shared/providers/routing'
 import { STALL_REASON } from '@ramu/shared/chat/goalHistory'
-import { goalChecksPassed, goalContinues, goalReason, isLimitHold, isUserPaused } from '@ramu/shared/chat/goalHold'
+import { goalChecksPassed, goalContinues, goalReason, isLimitHold } from '@ramu/shared/chat/goalHold'
 import { goalContinuation, nativeObjective, openGoal } from './goals'
 import { isConversationThread } from '../workspace/channelThreads'
 import type { NativeGoalControl, NativeGoalReport } from './agentRunner'
@@ -803,27 +803,6 @@ export class GoalManager {
       ...(action === 'resume' && goal.native
         ? { native: { ...goal.native, armed: false, done: undefined, retried: undefined, handBack: undefined } }
         : {}),
-      updatedAt: Date.now(),
-    })
-  }
-
-  /**
-   * The thread was handed to Deliver, which waits for its turn to end. A goal still working would keep that turn going
-   * (the provider's stop hook sends the agent back to work) or start the next one (Ramu's continuation, which would also
-   * read as new input and drop the delivery), so it is paused here. Landing closes it with the thread.
-   */
-  holdForDelivery(id: string): ChatGoal | null {
-    const goal = this.getGoal(id)
-    if (!goal || goal.status === 'completed' || goal.closed || isUserPaused(goal)) return goal
-    this.verifying.get(id)?.abort()
-    this.cancelQuickCheck(id)
-    return this.saveGoal(id, {
-      ...goal,
-      status: 'paused',
-      pausedBy: 'user',
-      retryAt: undefined,
-      retryDelay: undefined,
-      reason: 'Paused for Deliver, so the turn ends and the delivery starts. Resume the goal to keep working on it.',
       updatedAt: Date.now(),
     })
   }

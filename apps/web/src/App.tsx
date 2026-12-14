@@ -7,7 +7,6 @@ import { FinishThreadDialog } from './chat/FinishThreadDialog'
 import { PendingThreadDelivery } from './composer/WaitingThreads'
 import { ToolSyncDelivery } from './connectors/toolSync'
 import { PersonalMemorySync } from './workspace/PersonalMemorySync'
-import { DeliveryNotifier } from './workspace/DeliveryNotifier'
 import { useHostWriteAccess } from './composer/useHostWriteAccess'
 import { openBrowser, presentBrowser } from './views/browserPane'
 import { FIRST_RUN_EVENT, Onboarding } from './onboarding/Onboarding'
@@ -125,7 +124,6 @@ import { useGitChangeCount } from './git/useGitChangeCount'
 import { CommitPushButton } from './git/CommitPushButton'
 import { CreateEntryDialog } from './workspace/CreateEntryDialog'
 import { AddProjectDialog } from './workspace/AddProjectDialog'
-import { DeliveryDialogHost, openDelivery } from './live/DeliveryDialogs'
 import { ThreadProgress } from './workspace/ThreadProgress'
 import { NewThread, newThreadFromLink } from './NewThread'
 import { ChatStart } from './chat/ChatStart'
@@ -502,7 +500,6 @@ function Shell() {
           openPalette: setPalette,
           toggleSidebar,
           addProject: () => void addProject.add(),
-          openDelivery: (projectId, name) => openDelivery(shownHost, projectId, name),
           createRoutine: () => {
             setCreateRoutineRequested(true)
             ws.setSidebar('routines')
@@ -1123,7 +1120,6 @@ function Shell() {
           <PendingThreadDelivery />
           <ToolSyncDelivery />
           <PersonalMemorySync />
-          <DeliveryNotifier />
           <PairingRequestDialog />
           {connectingPhone && <PairDialog onClose={() => setConnectingPhone(false)} />}
           <PermissionRequestDialog />
@@ -1142,7 +1138,6 @@ function Shell() {
             <PublishRepositoryHost />
             <CreateEntryDialog />
             <AddProjectDialog />
-            <DeliveryDialogHost />
           </Fragment>
         </div>
       </WaitingThreadsProvider>

@@ -6,13 +6,7 @@ import { providerName } from '../providers/providers'
 import { commandLine } from './commandLine'
 import type { AgentStep } from './agentActivity'
 import type { RemoteKind } from '../heavyCommands'
-import {
-  DELIVERY_STEP_LABELS,
-  threadLifecycle,
-  type LifecycleGoal,
-  type LifecycleTask,
-  type LifecycleWait,
-} from './threadLifecycle'
+import { threadLifecycle, type LifecycleGoal, type LifecycleTask, type LifecycleWait } from './threadLifecycle'
 import { threadWaitOver } from './waitedThreads'
 
 /** What a thread list shows for one thread. `short` and `full` are catalog keys, translated where they are shown. */
@@ -180,26 +174,16 @@ export function roomHoldersSummary(
     parts.push(
       agents.length === 1 ? translate('1 agent working') : translate('{0} agents working', { 0: agents.length }),
     )
-  if (commands.length > 0) {
-    const deliveries = commands.filter((entry) => entry.delivery)
-    const others = commands.filter((entry) => !entry.delivery)
-    if (deliveries.length > 0)
-      parts.push(
-        deliveries.length === 1
-          ? translate('1 delivery check')
-          : translate('{0} delivery checks', { 0: deliveries.length }),
-      )
-    if (others.length > 0)
-      parts.push(
-        options.app
-          ? others.length === 1
-            ? translate('1 app open')
-            : translate('{0} apps open', { 0: others.length })
-          : others.length === 1
-            ? translate('1 command')
-            : translate('{0} commands', { 0: others.length }),
-      )
-  }
+  if (commands.length > 0)
+    parts.push(
+      options.app
+        ? commands.length === 1
+          ? translate('1 app open')
+          : translate('{0} apps open', { 0: commands.length })
+        : commands.length === 1
+          ? translate('1 command')
+          : translate('{0} commands', { 0: commands.length }),
+    )
   if (servers.length > 0)
     parts.push(servers.length === 1 ? translate('1 dev server') : translate('{0} dev servers', { 0: servers.length }))
   if (devices.length > 0)
@@ -375,16 +359,6 @@ function waitStatus(wait: LifecycleWait): ThreadStatus | null {
         next: 'It continues by itself when they finish.',
       }
     }
-    case 'delivery':
-      return wait.position === 1 && wait.step
-        ? { kind: 'working', short: DELIVERY_STEP_LABELS[wait.step], full: DELIVERY_STEP_LABELS[wait.step] }
-        : {
-            kind: 'waiting',
-            short: 'In line to deliver · {2}',
-            full: 'In line to deliver · {2}',
-            values: { 2: ordinal(wait.position) },
-            next: 'Ramu delivers it when the threads ahead of it are done.',
-          }
     case 'thread':
       return wait.title
         ? { kind: 'waiting', short: 'Waiting on "{0}"', full: 'Waiting on "{0}"', values: { 0: wait.title } }

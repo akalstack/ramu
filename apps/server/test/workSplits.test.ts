@@ -43,7 +43,6 @@ let shown: { id: string; splitId: string }[]
 let interrupted: string[]
 let analyzed: number
 let starts: number
-let deliverMode: 'pr' | 'merge' | 'push'
 /** The goals given to started threads, by session, on either host. */
 let goals: { id: string; goal: string; quickCheck?: false }[]
 /** The models signed in on the laptop. */
@@ -168,7 +167,6 @@ beforeEach(async () => {
   interrupted = []
   analyzed = 0
   starts = 0
-  deliverMode = 'pr'
   goals = []
   models = []
   pulls = {}
@@ -222,7 +220,6 @@ beforeEach(async () => {
       return { message: '{"projectIds":[],"reason":""}' }
     }),
     validateSettings: async () => {},
-    holdGoalForDelivery: () => null,
   } as unknown as AgentService
   const invokeOn = (space: Workspace) => async (method: string, args: unknown[]) => {
     if (method === 'tasks.workspaceOptions') return { defaultCheckoutMode: 'current', worktreeUnavailable: null }
@@ -289,7 +286,6 @@ beforeEach(async () => {
       comments.push({ host: 'a', taskId, url, body })
     },
     owns: (deviceId, taskId) => service.ownedByHost(deviceId, taskId),
-    deliveryMode: async () => deliverMode,
   })
   service.useSplits(splits)
   // Three Git projects per test: on a busy machine (the full suite in parallel) this takes longer than the 10s default.
@@ -500,9 +496,9 @@ describe('requests across projects', () => {
     )
   })
 
-  it('with the delivery line, waits until the earlier thread is delivered, not only stopped, and says so', async () => {
+  it('waits until the earlier thread is delivered, not only stopped, and says so', async () => {
     const delivered = new Set<string>()
-    service.deliveries = { delivered: (taskId) => delivered.has(taskId), landedOn: () => null }
+    service.deliveries = { delivered: (taskId) => delivered.has(taskId) }
     await ramuChat()
     const first = await tools('chat')('thread_start', {
       threads: [{ title: 'Header', prompt: 'Restyle the order page header.', project: 'web', checkout: 'worktree' }],
@@ -527,7 +523,7 @@ describe('requests across projects', () => {
 
   it('holds a message until the thread it waits for is delivered, then moves the receiving branch up to that work', async () => {
     const delivered = new Set<string>()
-    service.deliveries = { delivered: (taskId) => delivered.has(taskId), landedOn: () => null }
+    service.deliveries = { delivered: (taskId) => delivered.has(taskId) }
     await ramuChat()
     const started = await tools('chat')('thread_start', {
       threads: [
@@ -558,15 +554,7 @@ describe('requests across projects', () => {
     expect(service.waitsOn(footer)).toBeNull()
   })
 
-  it('shows a project’s threads as a board with scope and branch, and delivers one through the host’s line', async () => {
-    const deliver = vi.fn(async () => ({ mode: 'merge' as const, place: { position: 1, state: 'queued' as const } }))
-    service.ship = {
-      deliver,
-      deliveryLine: () => [],
-      landedWork: () => null,
-      deliveryPlace: () => null,
-      doneHold: async () => null,
-    }
+  it('shows one project’s threads as a board with scope and branch', async () => {
     await ramuChat()
     const out = await tools('chat')('thread_start', {
       threads: [
@@ -587,13 +575,6 @@ describe('requests across projects', () => {
       expect.objectContaining({ threadId: header, title: 'Header', project: 'web', scope: ['src/header/**'] }),
     ])
     await expect(tools('chat')('thread_board', { project: 'nope' })).rejects.toThrow(/No project named/)
-
-    // A thread still at work delivers once its turn ends; one that has stopped joins the line now.
-    expect(await tools('chat')('thread_deliver', { threadId: header })).toMatchObject({ queued: true })
-    expect(deliver).not.toHaveBeenCalled()
-    sessions.get('started-1')!.state = 'idle'
-    expect(await tools('chat')('thread_deliver', { threadId: header })).toMatchObject({ mode: 'merge', position: 1 })
-    expect(deliver).toHaveBeenCalledWith(header, undefined, 'parent')
   })
 
   it('lets threads of one project message each other, labelled with the sender, and keeps a started thread to those', async () => {
@@ -948,16 +929,6 @@ describe('requests across projects', () => {
         ],
       }),
     ).rejects.toThrow(/Name the project for the part "second"/)
-  })
-
-  it('tells each part to deliver the way its project does, not always by pull request', async () => {
-    await ramuChat()
-    deliverMode = 'push'
-    const { splitId } = await tools('chat')('thread_start', etaRequest)
-    await splits.act(splitId, { kind: 'start' })
-    const brief = briefOf(partOf(splitId, 'api').taskId!)
-    expect(brief).toContain("lands finished work on main through Ramu's Deliver")
-    expect(brief).not.toContain('open a pull request when it is done')
   })
 
   it('refuses parts that need each other in a circle or an unknown part', async () => {

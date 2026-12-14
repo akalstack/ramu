@@ -9,11 +9,8 @@ import {
   ownCheckoutCommits,
   ownCheckoutFacts,
   parseReflog,
-  resolveCheckoutWork,
   type CheckoutWorkStore,
 } from '../src/background/checkoutWork'
-import { landOnMain } from '../src/background/delivery'
-import { landBatch } from '../src/background/lander'
 import { git } from '../src/workspace/git'
 
 let dir: string, origin: string, root: string, store: CheckoutWorkStore
@@ -26,7 +23,6 @@ const commit = async (file: string, text: string) => {
   await git(root, ['commit', '-q', '-m', file])
   return (await git(root, ['rev-parse', 'HEAD'])).trim()
 }
-const rev = async (cwd: string, ref: string) => (await git(cwd, ['rev-parse', ref])).trim()
 /** One turn of the thread: whatever `work` does in the checkout, between the turn's start and end. */
 const turn = async (work: () => Promise<unknown>) => {
   // The reflog counts whole seconds; a turn that starts a second earlier keeps the setup out of it.
@@ -34,16 +30,6 @@ const turn = async (work: () => Promise<unknown>) => {
   await work()
   await checkoutTurnEnded(store, 'task')
 }
-const resolve = async () =>
-  resolveCheckoutWork({
-    cwd: root,
-    root,
-    defaultBranch: 'main',
-    own: await ownCheckoutCommits(store, 'task', binding()),
-    push: true,
-  })
-const runOk = async () => ({ ok: true, output: '' })
-
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'ramu-checkout-work-'))
   origin = join(dir, 'origin.git')
@@ -72,63 +58,14 @@ beforeEach(async () => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
 describe('a thread in the project’s own checkout', () => {
-  it('lands the commit it made on a side branch after switching the checkout back to main', async () => {
-    const main = await rev(root, 'main')
+  it('keeps the commit it made on a side branch after switching the checkout back to main', async () => {
     let own = ''
     await turn(async () => {
       await git(root, ['checkout', '-q', '-b', 'ramu/label'])
       own = await commit('label.md', 'Current checkout\n')
       await git(root, ['checkout', '-q', 'main'])
     })
-    expect(await rev(root, 'HEAD')).toBe(main)
     expect(await ownCheckoutCommits(store, 'task', binding())).toEqual([{ oid: own, branch: 'ramu/label' }])
-    const work = await resolve()
-    expect(work).toEqual({ kind: 'branch', branch: 'ramu/label' })
-
-    const results = await landBatch({
-      root,
-      workdir: join(dir, 'lander'),
-      branches: [{ id: 'task', cwd: root, message: 'Rename the folder', ref: 'ramu/label' }],
-      push: true,
-      checks: [],
-      quickCheck: null,
-      run: runOk,
-      suite: async () => ({ ok: true, output: '', command: '' }),
-    })
-    expect(results.get('task')).toMatchObject({ kind: 'landed', branch: 'ramu/label', pushed: true })
-    const landed = await rev(origin, 'main')
-    expect(landed).not.toBe(main)
-    await git(origin, ['merge-base', '--is-ancestor', own, landed])
-    // Landed means verified on main: delivering again finds it there, as the thread's own commit.
-    expect(await resolve()).toEqual({ kind: 'landed', oid: own, pushed: true })
-  })
-
-  it('has nothing to land when it made no commits, never main’s own tip', async () => {
-    await turn(async () => {
-      await git(root, ['checkout', '-q', '-b', 'ramu/look'])
-      await git(root, ['checkout', '-q', 'main'])
-    })
-    expect(await resolve()).toEqual({ kind: 'nothing' })
-    // Landing main as it stands, from the checkout on main, finds nothing either.
-    expect(await landOnMain({ cwd: root, root, message: 'x', push: true, checks: [], run: runOk })).toEqual({
-      kind: 'nothing',
-    })
-  })
-
-  it('lands commits it made on main in the checkout, as before', async () => {
-    let own = ''
-    await turn(async () => {
-      own = await commit('fix.md', 'fixed\n')
-    })
-    expect(await resolve()).toEqual({ kind: 'checkout' })
-    const result = await landOnMain({ cwd: root, root, message: 'x', push: true, checks: [], run: runOk })
-    expect(result).toMatchObject({ kind: 'landed', branch: 'main', oid: own, pushed: true })
-    expect(await rev(origin, 'main')).toBe(own)
-  })
-
-  it('stops for a person when Ramu never followed the thread and main has nothing new', async () => {
-    const work = await resolveCheckoutWork({ cwd: root, root, defaultBranch: 'main', own: null, push: true })
-    expect(work.kind).toBe('unknown')
   })
 
   it('reports its own last commit, not the checkout’s head', async () => {

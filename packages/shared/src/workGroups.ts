@@ -8,8 +8,8 @@ export type WorkGroupKey = 'needs-you' | 'running' | 'waiting' | 'landing' | 'id
 /**
  * What an open thread needs, read from its lifecycle so it agrees with the row's glyph: Needs you while it waits on the
  * person or a usage limit, or failed; Running while its agent, or the checks it waits on, work; Waiting for room while
- * it waits its turn on its host; Ready to land once it is ready for review, in line to deliver or has an open pull
- * request; otherwise Idle.
+ * it waits its turn on its host; Ready to land once it is ready for review or has an open pull request; otherwise
+ * Idle.
  */
 export function workGroup(task: LifecycleTask, goal?: LifecycleGoal | null): WorkGroupKey {
   if (task.status === 'needs-input' || task.status === 'failed') return 'needs-you'
@@ -18,8 +18,7 @@ export function workGroup(task: LifecycleTask, goal?: LifecycleGoal | null): Wor
   if (wait === 'person' || wait === 'limit' || life.outcome === 'failed') return 'needs-you'
   if (wait === 'room') return 'waiting'
   if ((life.state === 'running' && !life.outcome) || wait === 'checks') return 'running'
-  if (task.status === 'ready-for-review' || wait === 'delivery' || life.delivered?.via === 'pull-request')
-    return 'landing'
+  if (task.status === 'ready-for-review' || life.delivered?.via === 'pull-request') return 'landing'
   return 'idle'
 }
 

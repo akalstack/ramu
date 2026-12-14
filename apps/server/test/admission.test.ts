@@ -24,7 +24,6 @@ function host(
     loadPerCore: options.loadPerCore ?? 0.5,
     clock: 0,
     working: [] as string[],
-    deliveryActive: false,
   }
   const changed = vi.fn()
   const queue = new AdmissionQueue(
@@ -34,7 +33,6 @@ function host(
       limit: () => state.limit,
       loadPerCore: () => state.loadPerCore,
       working: () => state.working,
-      deliveryActive: () => state.deliveryActive,
     },
     changed,
     () => state.clock,
@@ -474,27 +472,6 @@ it('remembers how the line let a turn through, and forgets it for one the person
   queue.startNow('pushed')
   expect(queue.classOf('pushed')).toBeNull()
   queue.stop()
-})
-
-it('gives landing/delivery checks priority over starting new agents and wakes waiters once delivery finishes', () => {
-  const { state, queue } = host({ running: 0, limit: 2 })
-  state.deliveryActive = true
-  const started: string[] = []
-  const enter = (taskId: string) => {
-    const go = () => {
-      if (queue.enter(taskId, go, undefined, 'delegated')) started.push(taskId)
-    }
-    go()
-  }
-  enter('a')
-  enter('b')
-  expect(started).toEqual([])
-  expect(queue.queued()).toEqual(['a', 'b'])
-  // Once delivery finishes, queued agents start in order.
-  state.deliveryActive = false
-  queue.pump()
-  expect(started).toEqual(['a', 'b'])
-  expect(queue.queued()).toEqual([])
 })
 
 it('does not double-count a newly started agent once working() reports it, and wakes the next waiter on leave()', () => {

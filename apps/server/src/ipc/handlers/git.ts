@@ -56,8 +56,6 @@ export const registerGitHandlers: RegisterHandlers = (ctx) => {
 
   const followPush = (taskId: string, cwd: string, repoId: string) => {
     followThreadPush(ctx.pullRequestWatches, taskId, cwd, repoId)
-    // The person pushed: their commits are theirs, so a fix Ship is following starts after them.
-    void ctx.ship?.personPushed(cwd).catch(console.error)
   }
 
   const autoPull = (t: string, r: string) =>

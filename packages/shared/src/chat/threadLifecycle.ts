@@ -1,6 +1,5 @@
 import type { ChatGoal } from '../types/goal'
 import type { Task, ThreadHold } from '../types/workspace'
-import type { DeliveryStep } from '../ship'
 import { ordinal, type Ordinal } from '../i18n'
 import { goalHold } from './goalHold'
 
@@ -23,8 +22,6 @@ export type LifecycleWait =
   | { on: 'room'; hold: ThreadHold }
   /** Every provider is at its usage limit; Ramu continues by itself at `until` when known. */
   | { on: 'limit'; until?: number }
-  /** Its place in its repository's line to deliver, and the step under way once it is first. */
-  | { on: 'delivery'; position: number; step?: DeliveryStep }
 
 /**
  * Whether a wait asks something of the person. A goal they paused waits for them too, but on their own choice: it
@@ -42,12 +39,9 @@ export interface LifecycleDelivery {
   /** The pull request's page, for a pull request. */
   url?: string
   number?: number
-  /** The delivered commit, short, for pushed or landed work. */
+  /** The delivered commit, short, for pushed work. */
   commit?: string
-  /**
-   * The base branch pushed work reached (a push of the thread's own branch is not delivered); the default branch it
-   * landed on for merged work without a pull request.
-   */
+  /** The base branch pushed work reached (a push of the thread's own branch is not delivered). */
   branch?: string
 }
 
@@ -66,13 +60,6 @@ export interface ThreadLifecycle {
    */
   verified?: { checks: string[] }
   delivered?: LifecycleDelivery
-  /** Commits on its own branch that its base branch on the remote does not hold yet, so Deliver has work to take. */
-  undelivered?: { commits: number }
-  /**
-   * The project delivers by landing work on main (its `deliver.mode` is push or merge), so an open pull request is not
-   * delivery: only work on main is.
-   */
-  landsOnMain?: true
 }
 
 /** The parts of a task the state is read from. */
@@ -86,7 +73,6 @@ export type LifecycleTask = Pick<
   | 'hold'
   | 'pullRequest'
   | 'followUps'
-  | 'delivery'
   | 'waitsOn'
   | 'doneAt'
 >
@@ -98,14 +84,11 @@ export type LifecycleGoal = Pick<ChatGoal, 'status' | 'pausedBy'> &
   }
 
 /** What only the host can observe: the checks it saw pass after the last change, and work pushed to the remote. */
-export type LifecycleFacts = Pick<ThreadLifecycle, 'verified' | 'delivered' | 'undelivered' | 'landsOnMain'>
+export type LifecycleFacts = Pick<ThreadLifecycle, 'verified' | 'delivered'>
 
-/**
- * An open or merged pull request delivers the work; a closed one does not, and nor does an open one in a project that
- * lands work on main.
- */
-function pullRequestDelivery(pr: LifecycleTask['pullRequest'], landsOnMain: boolean): LifecycleDelivery | undefined {
-  if (!pr || pr.state === 'closed' || (landsOnMain && pr.state !== 'merged')) return undefined
+/** An open or merged pull request delivers the work; a closed one does not. */
+function pullRequestDelivery(pr: LifecycleTask['pullRequest']): LifecycleDelivery | undefined {
+  if (!pr || pr.state === 'closed') return undefined
   return { via: pr.state === 'merged' ? 'merged' : 'pull-request', url: pr.url, number: pr.number }
 }
 
@@ -114,24 +97,17 @@ function pullRequestDelivery(pr: LifecycleTask['pullRequest'], landsOnMain: bool
  * observed (`facts`). The priority is the sidebar's: archived, input the person owes, a hold on the host, live work, a
  * provider limit, a failure, what an unfinished goal needs, a stop the person chose, then delivered, verified or
  * finished. `verified` needs checks the host saw pass after the last change, never the agent's word; `delivered` an open
- * or merged pull request (only a merged one where the project lands work on main), or new commits the remote has.
+ * or merged pull request, or new commits the remote has.
  */
 export function threadLifecycle(
   task: LifecycleTask,
   goal?: LifecycleGoal | null,
   facts?: LifecycleFacts | null,
 ): ThreadLifecycle {
-  const landsOnMain = facts?.landsOnMain === true
-  // An older reading may have kept an open pull request as delivered; in a project that lands on main it is not.
-  const observed = landsOnMain && facts?.delivered?.via === 'pull-request' ? undefined : facts?.delivered
-  const delivered = pullRequestDelivery(task.pullRequest, landsOnMain) ?? observed
-  // A merged pull request or work on the base branch leaves nothing to deliver, whatever an older reading said.
-  const landed = delivered?.via === 'merged'
+  const delivered = pullRequestDelivery(task.pullRequest) ?? facts?.delivered
   const known: LifecycleFacts = {
     ...(facts?.verified ? { verified: facts.verified } : {}),
     ...(delivered ? { delivered } : {}),
-    ...(facts?.undelivered && !landed ? { undelivered: facts.undelivered } : {}),
-    ...(landsOnMain ? { landsOnMain: true as const } : {}),
   }
   const with_ = (state: LifecycleState, more: Partial<ThreadLifecycle> = {}): ThreadLifecycle => ({
     state,
@@ -179,12 +155,6 @@ export function threadLifecycle(
       threadId: task.waitsOn.threadId,
       ...(task.waitsOn.title ? { title: task.waitsOn.title } : {}),
     })
-  if (task.delivery)
-    return waiting({
-      on: 'delivery',
-      position: task.delivery.position,
-      ...(task.delivery.state === 'landing' && task.delivery.step ? { step: task.delivery.step } : {}),
-    })
   if (task.waitingUntil || limitHold) return limit()
   if (task.status === 'failed') return with_('running', { outcome: 'failed' })
   if (unfinished?.status === 'active') return with_('running', { goal: unfinished.verifying ? 'verifying' : 'active' })
@@ -220,17 +190,6 @@ const PERSON_LABELS: Record<Extract<LifecycleWait, { on: 'person' }>['why'], str
   'goal-paused': 'Goal paused',
   'goal-blocked': 'Goal needs input',
   'turn-limit': 'Goal turn limit reached',
-}
-
-/** A delivery under way, by its step. */
-export const DELIVERY_STEP_LABELS: Record<DeliveryStep, string> = {
-  merging: 'Delivering · merging main',
-  regenerating: 'Delivering · regenerating files',
-  checking: 'Delivering · running checks',
-  ci: 'Delivering · waiting for CI',
-  bisecting: 'Delivering · finding the failing branch',
-  landing: 'Delivering · landing',
-  'merge-queue': 'Delivering · in the merge queue',
 }
 
 /** A hold's own words: its place in line for room, or the screen or app it waits for. */
@@ -282,10 +241,6 @@ export function lifecycleChip(lifecycle: ThreadLifecycle): LifecycleChip {
           : { label: 'Waiting on another thread', tone: 'quiet' }
       if (wait.on === 'checks') return { label: 'Checks running · {0}', values: { 0: wait.commands }, tone: 'running' }
       if (wait.on === 'limit') return { label: 'Limit reached', tone: 'person' }
-      if (wait.on === 'delivery')
-        return wait.position === 1 && wait.step
-          ? { label: DELIVERY_STEP_LABELS[wait.step], tone: 'running' }
-          : { label: 'In line to deliver · {2}', values: { 2: ordinal(wait.position) }, tone: 'quiet' }
       return holdChip(wait.hold)
     case 'running':
       if (lifecycle.outcome === 'failed') return { label: 'Failed', tone: 'bad' }
@@ -297,14 +252,6 @@ export function lifecycleChip(lifecycle: ThreadLifecycle): LifecycleChip {
   }
 }
 
-/** Where work landed without a pull request, in words: "Landed on main as abc1234"; null for anything else. */
-export function landedLine(
-  delivery: LifecycleDelivery | undefined,
-): { label: string; values: Record<string, string> } | null {
-  if (delivery?.via !== 'merged' || delivery.url || !delivery.commit || !delivery.branch) return null
-  return { label: 'Landed on {0} as {1}', values: { 0: delivery.branch, 1: delivery.commit.slice(0, 7) } }
-}
-
 /** The three steps of the header's progress line. */
 export const PROGRESS_STEPS = ['running', 'verified', 'delivered'] as const
 export type ProgressStep = (typeof PROGRESS_STEPS)[number]
@@ -314,12 +261,12 @@ export function progressStep(lifecycle: ThreadLifecycle): ProgressStep | null {
   if (lifecycle.state === 'archived') return lifecycle.delivered ? 'delivered' : null
   if (lifecycle.state === 'queued' && !lifecycle.waiting) return null
   if (lifecycle.state === 'delivered') return 'delivered'
-  if (lifecycle.state === 'verified' || lifecycle.waiting?.on === 'delivery') return 'verified'
+  if (lifecycle.state === 'verified') return 'verified'
   return 'running'
 }
 
 /** The one next action a thread's header offers, the same on the desktop and the phone. */
-export type NextAction = 'answer' | 'reply' | 'continue' | 'resume' | 'review' | 'deliver' | 'open-pr' | 'archive'
+export type NextAction = 'answer' | 'reply' | 'continue' | 'resume' | 'review' | 'open-pr' | 'archive'
 
 const PERSON_NEXT: Record<Extract<LifecycleWait, { on: 'person' }>['why'], NextAction> = {
   approval: 'answer',
@@ -332,25 +279,17 @@ const PERSON_NEXT: Record<Extract<LifecycleWait, { on: 'person' }>['why'], NextA
 
 /**
  * What the person does next: answer an approval or question the thread asks, reply to a blocked goal, continue a goal
- * at its turn limit, resume one they paused, deliver committed work its base branch does not hold yet,
- * review a finished change, open the pull request it delivered to, or archive work that landed. Null while it works,
- * waits in the line to deliver or waits on something else. `hasChanges` says whether the thread has work of its own to
- * review or deliver.
+ * at its turn limit, resume one they paused, review a finished change, open the pull request it delivered to, or
+ * archive work that was delivered. Null while it works or waits on something else. `hasChanges` says whether the
+ * thread has work of its own to review.
  */
 export function nextAction(lifecycle: ThreadLifecycle, hasChanges: boolean): NextAction | null {
   if (lifecycle.waiting?.on === 'person') return PERSON_NEXT[lifecycle.waiting.why]
-  if (lifecycle.waiting?.on === 'delivery') return null
-  const openPullRequest = lifecycle.delivered?.via === 'pull-request' && !!lifecycle.delivered.url
-  const resting =
-    lifecycle.state === 'verified' ||
-    lifecycle.state === 'delivered' ||
-    (lifecycle.state === 'running' && !!lifecycle.outcome && lifecycle.outcome !== 'failed')
-  // Pushed to its own branch is not delivered: Deliver takes it along the project's deliver mode.
-  if (resting && lifecycle.undelivered && !openPullRequest) return 'deliver'
-  if (lifecycle.state === 'delivered') return openPullRequest ? 'open-pr' : 'archive'
+  if (lifecycle.state === 'delivered')
+    return lifecycle.delivered?.via === 'pull-request' && lifecycle.delivered.url ? 'open-pr' : 'archive'
   if (!hasChanges) return null
-  if (lifecycle.state === 'verified') return 'deliver'
-  if (lifecycle.state === 'running' && lifecycle.outcome === 'finished') return 'review'
+  if (lifecycle.state === 'verified' || (lifecycle.state === 'running' && lifecycle.outcome === 'finished'))
+    return 'review'
   return null
 }
 
@@ -361,7 +300,6 @@ export const NEXT_ACTION_LABELS: Record<NextAction, string> = {
   continue: 'Continue',
   resume: 'Resume goal',
   review: 'Review changes',
-  deliver: 'Deliver',
   'open-pr': 'Open PR',
   archive: 'Archive',
 }

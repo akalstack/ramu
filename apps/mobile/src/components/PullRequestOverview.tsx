@@ -21,18 +21,13 @@ import {
   type ReadinessTone,
 } from '@ramu/shared/pullRequestReadiness'
 import type { PullRequestNextStep } from '@ramu/shared/pullRequests'
-import { ordinal } from '@ramu/shared/i18n'
-import { DELIVERY_STEP_LABELS } from '@ramu/shared/chat/threadLifecycle'
-import type { StatusKind } from '@ramu/shared/tokens'
 import { badgeText } from '@ramu/shared/countBadges'
 import { copyText } from '../runtime/feedback'
-import { useStoreValue } from '../runtime/store'
 import { diffCount } from '../runtime/pullRequestList'
 import { font, radius, space, useTheme } from '../theme'
 import { ago, useSay } from '../i18n'
 import { Card, Divider, T, paletteTone, iconRowDivider } from './ui'
 import { ChecksLine, StageText } from './PullRequestParts'
-import { StatusGlyph } from './StatusGlyph'
 import { Glass } from './Glass'
 import { GlassButton } from './Screen'
 import { ReadableColumn } from './ReadableColumn'
@@ -68,61 +63,18 @@ function Dot() {
   )
 }
 
-/** Where the linked thread's Deliver stands, in the words its thread row and Thread info use. */
-function DeliverFact({ computerId, taskId }: { computerId: string; taskId?: string }) {
-  const say = useSay()
-  const chat = useStoreValue((store) =>
-    taskId ? store.chats.find((entry) => entry.computerId === computerId && entry.taskId === taskId) : undefined,
-  )
-  const fact: [StatusKind, string] | null = chat?.delivery
-    ? chat.delivery.state === 'landing'
-      ? ['running', say(chat.delivery.step ? DELIVERY_STEP_LABELS[chat.delivery.step] : 'Delivering')]
-      : ['idle', say('In line to deliver · {2}', { 2: ordinal(chat.delivery.position) })]
-    : chat?.deliveryReturn
-      ? [
-          'failed',
-          chat.deliveryReturn.reason === 'checks'
-            ? say('A check failed while delivering')
-            : chat.deliveryReturn.owner
-              ? say('Delivering conflicts with "{0}"', { 0: chat.deliveryReturn.owner.title })
-              : say('Delivering conflicts with main'),
-        ]
-      : null
-  if (!fact) return null
-  const [status, words] = fact
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }}>
-      <StatusGlyph status={status} size={12} label={null} />
-      <T
-        size={font.caption}
-        tone={status === 'failed' ? 'bad' : status === 'running' ? 'run' : 'text2'}
-        numberOfLines={1}
-        style={{ flexShrink: 1 }}
-      >
-        {words}
-      </T>
-    </View>
-  )
-}
-
 /**
- * A pull request's headline, in the order Ramu works on it: where it stands first (its stage, its checks and the
- * linked thread's Deliver), so the screen answers "what does it need" before anything else; then the title; then a
+ * A pull request's headline, in the order Ramu works on it: where it stands first (its stage, its checks), so the screen answers "what does it need" before anything else; then the title; then a
  * quiet line of who, which branches (each copies on tap), how big and when, for when the person needs them.
  */
 export function PullRequestHeadline({
   pr,
   service,
   stage,
-  computerId,
-  threadTaskId,
 }: {
   pr: PullRequestSummary
   service: ForgeService
   stage: PullRequestStage
-  computerId: string
-  /** The thread working on it, whose Deliver state shows beside the stage. */
-  threadTaskId?: string
 }) {
   const say = useSay()
   const { c } = useTheme()
@@ -137,7 +89,6 @@ export function PullRequestHeadline({
       >
         <StageText stage={stage} pr={pr} />
         <ChecksLine checks={checks} />
-        <DeliverFact computerId={computerId} taskId={threadTaskId} />
       </View>
       {waiting ? (
         <T size={font.caption} tone="text2">

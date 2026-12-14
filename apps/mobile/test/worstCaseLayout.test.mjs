@@ -146,13 +146,12 @@ test('a tray pill with a long translated name keeps its count whole, and needs-y
   assert.equal(words({ label: 'Servers', count: 4, state: 'live' }).length, 1)
 })
 
-test('a pull request headline keeps long branches, labels and a long Deliver conflict on the screen', async () => {
+test('a pull request headline keeps long branches and labels on the screen', async () => {
   const pullRequests = await import('../../../packages/shared/src/pullRequests.ts')
   const chats = [
     {
       computerId: 'mac',
       taskId: 'task',
-      deliveryReturn: { reason: 'conflict', owner: { title: WORST.conflict } },
     },
   ]
   const { PullRequestHeadline } = load('components/PullRequestOverview.tsx', {
@@ -195,7 +194,5 @@ test('a pull request headline keeps long branches, labels and a long Deliver con
     assert.equal(style(chip).maxWidth, '100%', `${label} stays on its line`)
     assert.equal(chip.props.children.props.numberOfLines, 1)
   }
-  const conflict = words.find((node) => text(node).includes(WORST.conflict) && node.props.numberOfLines === 1)
-  assert.equal(style(conflict).flexShrink, 1, 'the Deliver conflict shortens instead of running off the screen')
   assert.match(words.map(text).join(' '), /\+1,234,567/)
 })

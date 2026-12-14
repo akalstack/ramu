@@ -14,7 +14,6 @@ import type { AgentEvent, AgentSessionInfo, AppPreferences, StartedThread, Task 
 import type { AgentService } from '../agent'
 import type { NativeFork } from '../agent/sessionStarter'
 import type { Workspace } from '../workspace/workspace'
-import type { ShipService } from './ship'
 import type { ThreadService } from './threads'
 
 /** What forking and merging back need from the rest of the host. */
@@ -22,7 +21,6 @@ export interface ThreadForksHost {
   agents: Pick<AgentService, 'get' | 'list' | 'events' | 'rowsOfKinds' | 'submit'>
   workspace: Pick<Workspace, 'getTask' | 'listProjects' | 'listBindings' | 'getAppState'>
   threads: Pick<ThreadService, 'start' | 'depthOf'>
-  ship?: Pick<ShipService, 'deliver'>
   /** Calls another method of this host, as the person would: Merge back marks the fork done through it. */
   invoke(method: string, args: unknown[]): Promise<unknown>
 }
@@ -83,11 +81,10 @@ export class ThreadForks {
   }
 
   /**
-   * Sends the fork's source thread one message with the fork's latest reply and a link to it. `deliver` also takes a
-   * fork working in its own worktree along the project's Deliver mode; `done` marks the fork done unless it is being
-   * delivered, which moves it to Done once it lands.
+   * Sends the fork's source thread one message with the fork's latest reply and a link to it; `done` marks the fork
+   * done.
    */
-  async mergeBack(forkTaskId: string, options: { deliver?: boolean; done?: boolean }): Promise<MergeBackResult> {
+  async mergeBack(forkTaskId: string, options: { done?: boolean }): Promise<MergeBackResult> {
     const { agents, workspace } = this.host
     const fork = workspace.getTask(forkTaskId)
     const sourceId = forkedFrom(fork.startedFrom) ? fork.startedFrom?.taskId : null
@@ -113,13 +110,6 @@ export class ThreadForks {
     const target = mainSession(agents.list(source.id))
     if (!target) throw new Error('The thread this fork came from has no agent to read it.')
     const own = forkHasOwnCheckout(fork, source)
-    if (options.deliver && !own)
-      throw new Error('The fork works in the same checkout as its thread, so its changes are already there.')
-    if (options.deliver) {
-      if (!this.host.ship) throw new Error('This host cannot deliver threads.')
-      await this.host.ship.deliver(forkTaskId)
-    }
-    const delivering = !!options.deliver
     const { text, detail } = mergeBackMessage({
       fork: { taskId: fork.id, title: fork.title, sessionId: forkSession.id },
       reply: { text: reply.text, seq: last.seq },
@@ -127,7 +117,6 @@ export class ThreadForks {
         ? {
             kind: 'branch',
             branch: workspace.listBindings(forkTaskId).find((binding) => binding.taskBranch)?.taskBranch ?? null,
-            delivering,
           }
         : { kind: 'shared' },
     })
@@ -137,9 +126,9 @@ export class ThreadForks {
       title: fork.title,
       detail,
     })
-    const done = !!options.done && !delivering && !fork.doneAt
+    const done = !!options.done && !fork.doneAt
     if (done) await this.host.invoke('tasks.done', [forkTaskId, true])
-    return { threadId: source.id, delivering, done }
+    return { threadId: source.id, done }
   }
 }
 

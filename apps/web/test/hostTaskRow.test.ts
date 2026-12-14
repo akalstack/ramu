@@ -323,8 +323,6 @@ it('gives the slot after the place to the status of every wait on work, with the
       { executionState: undefined, waitsOn: { threadId: 'x', title: 'A long title' } },
       /Waiting on &quot;\{0\}&quot;/,
     ],
-    ['in line to deliver', { delivery: { state: 'queued', position: 2 } }, /In line to deliver · \{2\}/],
-    ['delivering', { delivery: { state: 'landing', position: 1, step: 'ci' } }, /Delivering</],
     ['waiting for room', { hold: { kind: 'room', host: 'mac', position: 2 } } as Partial<Task>, /Waiting</],
     [
       'checks running',
@@ -345,33 +343,7 @@ it('gives the slot after the place to the status of every wait on work, with the
     TaskRow({ task: { ...task, branch: 'feat/payments-v2', status: 'running' }, projectName: 'ramu', wide: true }),
   )
   expect(working).toMatch(/task-branch[^"]*overflow-hidden.*task-state-word[^>]*>Working</)
-  // Working while it delivers reads as one word, the delivery, with its step in the tooltip.
-  const both = renderToStaticMarkup(
-    TaskRow({
-      task: { ...task, branch, status: 'running', delivery: { state: 'landing', position: 1, step: 'ci' } } as Task,
-      projectName: 'ramu',
-      wide: true,
-    }),
-  )
-  expect(both.match(/task-state-word/g)).toHaveLength(1)
-  expect(both).toMatch(/title="Delivering · waiting for CI"[^>]*>Delivering</)
-  expect(both).not.toContain('>Working<')
-  // A pull request keeps its stage beside the status, clipped in its own box.
-  const pr = renderToStaticMarkup(
-    TaskRow({
-      task: {
-        ...task,
-        branch,
-        delivery: { state: 'queued', position: 2 },
-        pullRequest: { number: 119, stage: 'review', url: 'https://example.com/pr/119' },
-      } as unknown as Task,
-      projectName: 'ramu',
-      wide: true,
-    }),
-  )
-  // The status word is the delivery, so the pull request gives its number alone.
-  expect(pr).toMatch(/task-fact[^"]*overflow-hidden.*#119.*task-state-word[^>]*>In line to deliver/)
-  // With no other status, its stage is the row's status word, and the fact keeps its number.
+  // With no other status, a pull request's stage is the row's status word, and the fact keeps its number.
   const review = renderToStaticMarkup(
     TaskRow({
       task: {
@@ -384,17 +356,6 @@ it('gives the slot after the place to the status of every wait on work, with the
     }),
   )
   expect(review).toMatch(/#119<\/span><\/span>.*task-state-word[^>]*>Waiting on review</)
-})
-
-it('reads finished work that has not landed as Ready to deliver, not as a done check', () => {
-  const ready = {
-    ...task,
-    branch: 'ramu/remove-t3-code-look-rule-from-ui-md',
-    executionState: 'idle',
-    lifecycle: { state: 'running', outcome: 'finished', undelivered: { commits: 1 } },
-  } as Task
-  const html = renderToStaticMarkup(TaskRow({ task: ready, projectName: 'ramu', wide: true }))
-  expect(html).toMatch(/task-state-word[^"]*text-foreground[^>]*>Ready to deliver</)
 })
 
 it('keeps every wide row two lines tall: no third line, whatever the thread carries', () => {

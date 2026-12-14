@@ -13,7 +13,10 @@ describe('What Work’s open threads need', () => {
     task('runs', { status: 'running' }),
     task('broke', { status: 'failed' }),
     task('queued', { hold: { kind: 'room', host: 'mac' } }),
-    task('landing', { executionState: 'idle', delivery: { state: 'queued', position: 2 } as Task['delivery'] }),
+    task('landing', {
+      executionState: 'idle',
+      pullRequest: { state: 'open', url: 'u', number: 2 } as Task['pullRequest'],
+    }),
     task('idle2', { executionState: 'idle' }),
     task('idle3', { executionState: 'idle' }),
     task('gone', { status: 'archived' }),

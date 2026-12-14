@@ -16,17 +16,6 @@ export interface LifecycleFactsHost {
   agents: Pick<AgentService, 'list' | 'checkTrail' | 'eventCount' | 'goalOf'>
   /** Told once facts changed after a list was answered, so clients read the list again. */
   changed: () => void
-  /** Where Ramu itself landed a thread's work on the default branch, if it did. */
-  landed?: (taskId: string) => { branch: string; commit: string } | null
-  /** Whether the thread's project delivers by landing work on main, where an open pull request is not delivery. */
-  landsOnMain?: (taskId: string) => Promise<boolean>
-}
-
-/** Work Ramu landed on the default branch, as the lifecycle names it. */
-export function landedDelivery(
-  landed: { branch: string; commit: string } | null | undefined,
-): LifecycleFacts['delivered'] {
-  return landed ? { via: 'merged', commit: landed.commit.slice(0, 12), branch: landed.branch } : undefined
 }
 
 /**
@@ -105,15 +94,8 @@ export class LifecycleFactsService {
     verdict = { verified: this.verified(mains) },
   ): Promise<LifecycleFacts> {
     const { verified } = verdict
-    const delivered = landedDelivery(this.host.landed?.(task.id)) ?? (await this.pushed(task.id))
-    const undelivered = delivered?.via === 'merged' ? undefined : await this.undelivered(task.id)
-    const landsOnMain = (await this.host.landsOnMain?.(task.id).catch(() => false)) === true
-    return {
-      ...(verified ? { verified } : {}),
-      ...(delivered ? { delivered } : {}),
-      ...(undelivered ? { undelivered } : {}),
-      ...(landsOnMain ? { landsOnMain: true as const } : {}),
-    }
+    const delivered = await this.pushed(task.id)
+    return { ...(verified ? { verified } : {}), ...(delivered ? { delivered } : {}) }
   }
 
   /**
@@ -133,37 +115,8 @@ export class LifecycleFactsService {
   }
 
   /**
-   * Commits on the thread's own branch that the remote branch its base tracks does not hold (the local base when there
-   * is no remote), read with no fetch: what Deliver would take. None while the branch has no commits of its own, or once its head is on the base.
-   */
-  private async undelivered(taskId: string): Promise<LifecycleFacts['undelivered']> {
-    for (const binding of this.host.workspace.listBindings(taskId)) {
-      if (!binding.taskBranch || !binding.baseRef || !existsSync(binding.cwd)) continue
-      try {
-        const start = (await git(binding.cwd, ['reflog', 'show', '--format=%H', binding.taskBranch]))
-          .trim()
-          .split('\n')
-          .at(-1)
-        const head = (await git(binding.cwd, ['rev-parse', 'HEAD'])).trim()
-        if (!start || !head || start === head) continue
-        const upstream = await baseUpstream(binding.cwd, binding.baseRef)
-        // A repository with no remote delivers by merging into its local base, so that is what the work waits for.
-        const base = await git(binding.cwd, ['rev-parse', '--verify', '--quiet', upstream]).then(
-          () => upstream,
-          () => binding.baseRef!,
-        )
-        const commits = Number((await git(binding.cwd, ['rev-list', '--count', `${base}..HEAD`])).trim())
-        if (commits > 0) return { commits }
-      } catch {
-        // Not readable now: Deliver is not offered until it is.
-      }
-    }
-    return undefined
-  }
-
-  /**
    * New commits on the thread's own branch that the remote copy of its base branch holds: pushed to main, by hand or
-   * from Source Control. A push of the thread's own branch is not delivered; Deliver still has it to take.
+   * from Source Control. A push of the thread's own branch alone is not delivered.
    */
   private async pushed(taskId: string): Promise<LifecycleFacts['delivered']> {
     for (const binding of this.host.workspace.listBindings(taskId)) {

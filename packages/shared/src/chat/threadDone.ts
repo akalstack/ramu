@@ -40,9 +40,5 @@ export const combinedImpact = (impacts: ThreadDoneImpact[]): ThreadDoneImpact =>
   turn: impacts.some((impact) => impact.turn),
 })
 
-/**
- * Whether a list shows a thread as done: marked done, and not delivering. A thread in its repository's line to land
- * stays where it is, shown as delivering, even if something marked it done meanwhile; it moves to Done once it lands.
- */
-export const shownDone = (thread: { doneAt?: number | null; delivery?: unknown }): boolean =>
-  !!thread.doneAt && !thread.delivery
+/** Whether a list shows a thread as done: it was marked done. */
+export const shownDone = (thread: { doneAt?: number | null }): boolean => !!thread.doneAt

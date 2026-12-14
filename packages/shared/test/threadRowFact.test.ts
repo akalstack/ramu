@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest'
 import {
-  deliveryRowWord,
   derivedBranch,
   showsHost,
   rowEmphasis,
@@ -51,18 +50,11 @@ it('leaves out the branch Ramu named after the thread, and shows one the person 
   expect(derivedBranch('fix-login-redirect', 'Fix login redirect')).toBe(false)
 })
 
-it('picks exactly one status word: asking the person, then delivery, then the state, then the pull request', () => {
-  const landing = { position: 1, state: 'landing' as const, step: 'ci' as const }
-  expect(threadRowStatus({ state: { asks: false }, delivery: landing, pullRequest: true })).toBe('delivery')
-  expect(threadRowStatus({ state: { asks: true }, delivery: landing })).toBe('state')
+it('picks exactly one status word: the state, then the pull request', () => {
+  expect(threadRowStatus({ state: { asks: true } })).toBe('state')
   expect(threadRowStatus({ state: { asks: false }, pullRequest: true })).toBe('state')
   expect(threadRowStatus({ pullRequest: true })).toBe('pull-request')
   expect(threadRowStatus({})).toBeNull()
-  expect(deliveryRowWord(landing)).toMatchObject({ text: 'Delivering', full: 'Delivering · waiting for CI' })
-  expect(deliveryRowWord({ position: 2, state: 'queued' })).toMatchObject({
-    text: 'In line to deliver · {2}',
-    values: { 2: { ordinal: 2 } },
-  })
 })
 
 it('names the host on rows only when there is more than one', () => {

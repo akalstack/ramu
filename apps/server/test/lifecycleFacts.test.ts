@@ -72,56 +72,17 @@ describe('LifecycleFactsService', () => {
     writeFileSync(join(cwd, 'b.txt'), 'b\n')
     git(cwd, 'add', '.')
     git(cwd, 'commit', '-qm', 'fix')
-    expect(await facts.observe({ id: 't1' }, session)).toEqual({ undelivered: { commits: 1 } })
-    // Pushing the thread's own branch is not delivering it: Deliver still has it to take.
+    expect(await facts.observe({ id: 't1' }, session)).toEqual({})
+    // Pushing the thread's own branch is not delivering it.
     git(cwd, 'push', '-q', 'origin', 'HEAD:ramu/fix')
     git(cwd, 'fetch', '-q', 'origin')
-    expect(await facts.observe({ id: 't1' }, session)).toEqual({ undelivered: { commits: 1 } })
+    expect(await facts.observe({ id: 't1' }, session)).toEqual({})
     git(cwd, 'push', '-q', 'origin', 'HEAD:main')
     git(cwd, 'fetch', '-q', 'origin')
     const head = git(cwd, 'rev-parse', 'HEAD').trim()
     expect(await facts.observe({ id: 't1' }, session)).toEqual({
       delivered: { via: 'pushed', commit: head.slice(0, 12), branch: 'main' },
     })
-  })
-
-  it('counts commits its base on the remote does not hold yet, as work Deliver would take', async () => {
-    const { cwd } = worktree()
-    const session = [{ id: 's1', parentId: null } as unknown as AgentSessionInfo]
-    const facts = service(cwd, [], undefined, 'refs/remotes/origin/main')
-    // No commits of its own: nothing to deliver, though its head is the base's own commit.
-    expect(await facts.observe({ id: 't1' }, session)).toEqual({})
-    writeFileSync(join(cwd, 'b.txt'), 'b\n')
-    git(cwd, 'add', '.')
-    git(cwd, 'commit', '-qm', 'fix')
-    expect(await facts.observe({ id: 't1' }, session)).toEqual({ undelivered: { commits: 1 } })
-    // Pushed to its own branch is still not on main.
-    git(cwd, 'push', '-q', 'origin', 'HEAD:ramu/fix')
-    git(cwd, 'fetch', '-q', 'origin')
-    expect(await facts.observe({ id: 't1' }, session)).toMatchObject({ undelivered: { commits: 1 } })
-    git(cwd, 'push', '-q', 'origin', 'HEAD:main')
-    git(cwd, 'fetch', '-q', 'origin')
-    expect(await facts.observe({ id: 't1' }, session)).not.toHaveProperty('undelivered')
-  })
-
-  it('counts commits its local base does not hold when the repository has no remote', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'ramu-lifecycle-'))
-    const repo = join(root, 'repo')
-    execFileSync('git', ['init', '-q', '-b', 'main', repo])
-    writeFileSync(join(repo, 'a.txt'), 'a\n')
-    git(repo, 'add', '.')
-    git(repo, 'commit', '-qm', 'base')
-    const cwd = join(root, 'wt')
-    git(repo, 'worktree', 'add', '-q', '-b', 'ramu/fix', cwd)
-    const session = [{ id: 's1', parentId: null } as unknown as AgentSessionInfo]
-    const facts = service(cwd, [], undefined, 'refs/heads/main')
-    expect(await facts.observe({ id: 't1' }, session)).toEqual({})
-    writeFileSync(join(cwd, 'b.txt'), 'b\n')
-    git(cwd, 'add', '.')
-    git(cwd, 'commit', '-qm', 'fix')
-    expect(await facts.observe({ id: 't1' }, session)).toEqual({ undelivered: { commits: 1 } })
-    git(repo, 'merge', '-q', '--ff-only', 'ramu/fix')
-    expect(await facts.observe({ id: 't1' }, session)).not.toHaveProperty('undelivered')
   })
 
   it('never lists a thread at rest again with the checks verdict of the turn before', async () => {

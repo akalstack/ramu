@@ -27,26 +27,24 @@ const CHORE_SAFETY =
   "Before you delete files, move them to Ramu's trash with files_trash instead of rm; before you change existing files in place (system files included), copy them with files_backup. Either returns a step the person can undo. Before anything that needs administrator rights (sudo, system files, services), ask the person with the exact command. A step copying cannot undo, such as installing a package or stopping a service, is said before it runs, together with the command that reverses it."
 
 /**
- * A thread marks itself done once its work is delivered, so finished work stays in Done for the person; archiving is
- * theirs and cleanup's. Work that lands through the lander is done when it lands, which Ramu marks itself.
+ * Agents land their own work with git, gh and the pull request tools, but only as far as the person asked; a thread
+ * marks itself done once its work is delivered, so finished work stays in Done for the person, and archiving is theirs
+ * and cleanup's.
  */
 const THREAD_DONE_PREAMBLE =
-  "When this thread's work is merged, pushed or otherwise delivered and nothing waits on the person, call thread_done as your last step and end the turn with a short final message; it still reaches whoever follows this thread, and the thread moves to Done, where the person can still review it. Where the project lands work on main through Deliver, delivered means landed on main: pushing this thread's own branch is not delivering it, and Ramu moves the thread to Done itself once it lands, so do not call thread_done for it. Never mark it done just because a turn ended, or while a question or approval is open. Archiving is left to the person and Ramu's automatic cleanup."
+  "Finished work: once it is done and checked, commit it on this thread's branch. Push, merge or open a pull request only when the person asked for it or approved it (or the thread that started you says the person did), with git, gh or Ramu's pull request tools; Ramu's commit and push approvals still apply. When this thread's work is merged, pushed or otherwise delivered and nothing waits on the person, call thread_done as your last step and end the turn with a short final message; it still reaches whoever follows this thread, and the thread moves to Done, where the person can still review it. Never mark it done just because a turn ended, or while a question or approval is open. Archiving is left to the person and Ramu's automatic cleanup."
 /**
  * Whoever starts and follows threads decides the product and design choices those threads raise, so a person running
  * many threads is asked only for what the autonomy policy reserves for them.
  */
 export const ORCHESTRATOR_DECISIONS =
-  "Decide product and design choices yourself with your own recommendation and go on, saying the choice in one line the person can undo. Ask the person only for what Ramu's autonomy policy always asks about (messages to people, merges outside Ship, publishing, payments, deleting remote data, sign-ins, secrets, sudo, force) or a choice only they can make. When you do ask about a reversible choice, give ask_user your recommended option and goAheadAfterMinutes, so the work goes on if they are away."
+  "Decide product and design choices yourself with your own recommendation and go on, saying the choice in one line the person can undo. Ask the person only for what Ramu's autonomy policy always asks about (messages to people, merges, publishing, payments, deleting remote data, sign-ins, secrets, sudo, force) or a choice only they can make. When you do ask about a reversible choice, give ask_user your recommended option and goAheadAfterMinutes, so the work goes on if they are away."
 
 /**
  * Any main thread may start, follow and manage other threads on its host. The details live in the "threads" and
  * "resources" guides, so a thread pays for them only when it uses them; the rules that guard the person's work stay here.
  */
-const ORCHESTRATION_GUIDANCE = `Split your own work with delegate, not new threads. Start a thread only when the person asks for one, or for another project, host or pull request; read tool_guide with topic "threads" before your first thread_start, follow_up or thread_message, and when the person names a model or skill with @ (such as @opus). Deliver a finished thread with thread_deliver, never by merging or pushing its branch by hand; use thread_archive only when the person asks. For memory, processor, room or disk space, read tool_guide with topic "resources"; never remove worktrees, caches or Ramu's data with rm.`
-
-/** The project's delivery steps vary by project and thread, so they are the "delivery" guide; this keeps the rule that matters most. */
-const DELIVERY_POINTER = `Delivery: Ramu decides how this thread's finished work is delivered, so the person does not need to ask you to commit or ship. Never merge, push to the default branch or open a pull request by hand unless Ramu's delivery steps, the person or the thread that started you say so. Read tool_guide with topic "delivery" for this project's steps before you finish your goal, and again when a conflict or failing check comes back.`
+const ORCHESTRATION_GUIDANCE = `Split your own work with delegate, not new threads. Start a thread only when the person asks for one, or for another project, host or pull request; read tool_guide with topic "threads" before your first thread_start, follow_up or thread_message, and when the person names a model or skill with @ (such as @opus). Bring a finished thread's work in by merging its branch or branches_combine; push it or open a pull request only when the person asked or approved. Use thread_archive only when the person asks. For memory, processor, room or disk space, read tool_guide with topic "resources"; never remove worktrees, caches or Ramu's data with rm.`
 
 /**
  * Providers load skills (Ramu's export, the person's and the project's) but tend to wait for a slash command; a matching
@@ -87,7 +85,7 @@ export interface GuidanceSections {
   secrets?: boolean
   /** Main threads can watch a pull request; a helper has nowhere for its feedback to arrive. */
   pullRequests?: boolean
-  /** Main threads end delivered work with thread_done; helpers have no thread of their own to mark. */
+  /** Main threads commit finished work and end delivered work with thread_done; helpers have no thread to mark. */
   done?: boolean
   /** Goal instructions; main threads only. */
   goal: string | null
@@ -109,14 +107,12 @@ export interface GuidanceSections {
   inAppChat?: boolean
   /** A chat app conversation's own thread. */
   chatApp?: boolean
-  /** Ramu delivers this thread's finished work by its project's steps (the "delivery" guide); main threads only. */
-  delivery?: boolean
 }
 
 /**
  * The guidance appended to a chat's system prompt (or sent ahead of its first prompt) through the Ramu tool connection.
  * What is the same for every thread with the same settings comes first, byte for byte, so the provider's prompt cache
- * serves it across threads; what varies by project or thread (chore rules, delivery, the person's rules and project
+ * serves it across threads; what varies by project or thread (chore rules, the person's rules and project
  * facts, pinned memories and the index, the current goal) follows it, the most changeable last.
  */
 export function sessionGuidance(sections: GuidanceSections): string {
@@ -162,7 +158,6 @@ export function sessionGuidance(sections: GuidanceSections): string {
     sections.chores && CHORE_THREAD_GUIDANCE,
     sections.inAppChat && IN_APP_CHAT_GUIDANCE,
     sections.chatApp && CHAT_APP_GUIDANCE,
-    sections.delivery && DELIVERY_POINTER,
     sections.rules,
     sections.memory?.index,
     goalState,

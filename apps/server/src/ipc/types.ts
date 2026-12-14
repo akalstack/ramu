@@ -92,9 +92,6 @@ export interface Services {
   /** Routines started by connected services' events, and which of those this host can watch. */
   connectorTriggers?: import('../background/connectorTriggers').ConnectorTriggers
   pullRequestWatches?: PullRequestWatchService
-  ship?: import('../background/ship').ShipService
-  /** Deploy stages that run after Deliver lands, from `deliver.after`. */
-  deploys?: import('../background/deployStages').DeployStages
   /** Signed plugins from Ramu's index, and folders linked while building one. */
   plugins?: import('../plugins/service').PluginService
   /** Chat apps linked to this host, each conversation with a thread of its own. */

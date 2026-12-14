@@ -10,7 +10,6 @@ import { foldSettingsChanges } from '@ramu/shared/chat/settingsChanges'
 import { foldRepeats } from '@ramu/shared/chat/repeats'
 import { latestSurfaces } from '@ramu/shared/chat/inlineUi'
 import { failureEchoes } from '@ramu/shared/chat/turnResult'
-import { foldDeliveries } from '@ramu/shared/chat/deliveryTimeline'
 import { foldThreadQuestions } from '@ramu/shared/chat/threadQuestions'
 import type { AgentTask } from '@ramu/shared/types'
 
@@ -60,7 +59,6 @@ export function toBlocks(events: AgentEvent[]): Block[] {
   const cards = latestSurfaces(events)
   const outcomes = requestOutcomes(events)
   const echoes = failureEchoes(events)
-  const deliveries = foldDeliveries(events)
   const threadQuestions = foldThreadQuestions(events)
   const { failed, agentCalls, visible } = visibleToolsOf(events)
   const { folded: foldedApprovals } = matchResolvedApprovals(events, visible)
@@ -95,12 +93,6 @@ export function toBlocks(events: AgentEvent[]): Block[] {
       !failed.has(event.toolUseId)
     )
       continue
-    // A delivery is one card where it started, holding every step since; its later steps draw nothing of their own.
-    if (event.kind === 'delivery') {
-      const card = deliveries.get(event)
-      if (card) blocks.push({ kind: 'event', event: card })
-      continue
-    }
     // A started thread's question is one card where it was first shown, in its newest state.
     if (event.kind === 'thread-question') {
       const card = threadQuestions.get(event)

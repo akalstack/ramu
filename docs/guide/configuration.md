@@ -82,30 +82,20 @@ An optional `ramu.json` at a project's root (or `.ramu/config.json`) shares team
     "build": "npm run build",
     "test": "npm run lint",
     "quickCheck": "npx tsc --noEmit"
-  },
-  "ship": { "finishLine": "review", "maxCiFixes": 3, "maxReviewRounds": 5 },
-  "deliver": {
-    "mode": "merge",
-    "checks": ["pnpm test"],
-    "fullSuite": "auto",
-    "generated": [{ "files": ["src/api.generated.ts"], "run": "pnpm gen:api" }],
-    "keyed": ["src/locales/*.ts"]
   }
 }
 ```
 
-`"$schema"` lets your editor complete and check the file against [getramu.dev/schema/ramu.json](https://getramu.dev/schema/ramu.json), generated from the schema Ramu reads it with. Files Ramu writes, such as **Set up checks** and a new project's scaffolding, include it, and keep a `$schema` you already set.
+`"$schema"` lets your editor complete and check the file against [getramu.dev/schema/ramu.json](https://getramu.dev/schema/ramu.json), generated from the schema Ramu reads it with. Files Ramu writes, such as a new project's scaffolding, include it, and keep a `$schema` you already set.
 
 - **No version field.** Ramu keeps reading older files: a renamed key keeps working until a later release removes it, and your editor marks it as deprecated with the name to use.
 - **Two addresses.** `https://getramu.dev/schema/ramu.json` always follows the latest format; `https://getramu.dev/schema/v1/ramu.json` stays on format v1, the current one. A v2 comes only with a breaking change, and Ramu then migrates older files itself.
-- **Unknown keys.** Your editor flags keys the schema doesn't know, so typos show. Ramu ignores them, so a file written for a newer release still loads, and says once in its log which keys it ignored. Deploy stages in `deliver.after` are the exception: an unknown key there makes the file invalid, so a misspelt `approve` never deploys without the approval you meant.
+- **Unknown keys.** Your editor flags keys the schema doesn't know, so typos show. Ramu ignores them, so a file written for a newer release still loads, and says once in its log which keys it ignored.
 
 - **Actions** appear in the project menu and run only when you choose them. **Manage actions** reorders and hides them for this host.
 - **Default model** applies to new threads until you pick another. If it isn't available, Ramu asks you to choose.
 - **Workspace** and **commit** fields override the host's defaults for this project.
-- **Ship** limits [shipping a change](git-hosting.md#shipping-a-change): `finishLine` (`pull-request`, `review`, `merged`, `main`, `preview` or `live`) is the furthest an agent may carry a change here, and `maxCiFixes` and `maxReviewRounds` (0 to 20) cap its rounds. A limit of `merged` or earlier also rules out `main`, which skips the pull request. `"sendReplies": false`, `"autoMerge": false`, `"autoDeploy": false`, `"autoShip": false`, `"push": false` and `"archive": false` keep that step with a person here, whatever a host's project is set to; `true` grants nothing. It can only lower what the host allows. Ramu reads it from the default branch on the Git host, and a `ship` it can't read stops at `pull-request` and keeps every step with a person.
-- **Deliver** sets what a thread's [Deliver](git-hosting.md#deliver) does: `mode` `pr` (the default), `merge` or `push`; `checks` are the full suite the repository's lander runs once per batch before main moves (the stack's test and build without it), each a command or `{ "run": "pnpm test:e2e", "label": "End-to-end tests" }` to name it on the delivery card; `fullSuite` says where it runs, `local` (the default), `ci` or `auto` (on CI while the host is busy), which the project's delivery settings can override per host; `generated` names files Ramu rebuilds with `run` after every batch and on a conflict, `keyed` names files whose conflicts merge by key, and `autoFix: true` hands a failed delivery (a conflict, a failing check or a landing that could not finish) to the thread's agent once by itself instead of waiting for **Fix with agent**. Ramu reads it from the default branch, never a thread's copy, since it runs these commands itself.
-- **Stack** says how to run, build and test the project. `id` names one of Ramu's stacks; a framework an agent looked up has a `name` instead. New threads in the project read it, so the agent uses these commands without being told. The agent fills this in when it scaffolds a new project. `"migrate"` (an argument list, such as `["npx", "prisma", "migrate", "deploy"]`) runs against the production database before each production deploy ([Migrations first](deploy.md#migrations-first)). `"healthPath"` (such as `"/api/health"`) is the path Ramu checks on the live address after a production deploy ([Live address](deploy.md#live-address)). `"quickCheck"` is a cheap check, such as a type check, Ramu runs after each goal turn that changed files ([Quick check after each turn](goals.md#quick-check-after-each-turn)); like `test` and `build` for goals, Ramu reads it from the default branch, never a thread's copy.
+- **Stack** says how to run, build and test the project. `id` names one of Ramu's stacks; a framework an agent looked up has a `name` instead. New threads in the project read it, so the agent uses these commands without being told. The agent fills this in when it scaffolds a new project. `"migrate"` (an argument list, such as `["npx", "prisma", "migrate", "deploy"]`) runs against the production database before each production deploy ([Migrations first](deploy.md#migrations-first)). `"quickCheck"` is a cheap check, such as a type check, Ramu runs after each goal turn that changed files ([Quick check after each turn](goals.md#quick-check-after-each-turn)); like `test` and `build` for goals, Ramu reads it from the default branch, never a thread's copy.
 
 ## About
 

@@ -56,7 +56,6 @@ export interface SitePlugin {
   mcpServers: { name: string; detail: string }[]
   cli: { binaries: string[]; npx: string | null } | null
   routines: { name: string; description: string; schedule: string; readOnly: boolean }[]
-  deliverTargets: { label: string; envs: string[] }[]
   /** Domains its servers, CLI, sign-ins and checks reach. */
   network: string[]
   /** CLI commands that run without asking. */
@@ -238,7 +237,6 @@ async function readPlugin(entry: IndexEntry, index: Tree): Promise<SitePlugin> {
     mcpServers: (fields.adds.mcpServers ?? []).map((name) => ({ name, detail: '' })),
     cli: fields.adds.cli ? { binaries: [fields.adds.cli], npx: null } : null,
     routines: (fields.adds.routines ?? []).map((name) => ({ name, description: '', schedule: '', readOnly: false })),
-    deliverTargets: (fields.adds.deliverTargets ?? []).map((label) => ({ label, envs: [] })),
     network: [],
     commands: [],
     secrets: [],
@@ -317,7 +315,6 @@ async function readPlugin(entry: IndexEntry, index: Tree): Promise<SitePlugin> {
       schedule: scheduleText(routine.schedule),
       readOnly: routine.readOnly,
     })),
-    deliverTargets: extension.deliverTargets.map((target) => ({ label: target.label, envs: target.envs })),
     network: permissions.network,
     commands: permissions.commands,
     secrets: permissions.secrets,
@@ -360,7 +357,6 @@ export function addsSummary(plugin: SitePlugin): string[] {
     plugin.skillCount ? count(plugin.skillCount, 'skill', 'skills') : null,
     plugin.mcpServers.length ? count(plugin.mcpServers.length, 'MCP server', 'MCP servers') : null,
     plugin.cli ? `${plugin.cli.binaries[0]} CLI` : null,
-    plugin.deliverTargets.length ? count(plugin.deliverTargets.length, 'deploy target', 'deploy targets') : null,
     plugin.routines.length ? count(plugin.routines.length, 'routine', 'routines') : null,
   ].filter((part): part is string => !!part)
 }

@@ -135,32 +135,6 @@ describe('drafted review replies', () => {
     expect(drafts.get(URL)).toBeNull()
   })
 
-  it('for a shipping thread, sends only the replies that report a fix and keeps the rest for the person', async () => {
-    const batch = {
-      ...round(),
-      drafts: [
-        { threadId: 't1', outcome: 'fixed' as const, reply: 'Renamed it.', commit: 'abc1234' },
-        { threadId: 't2', outcome: 'no-change' as const, reply: 'I would keep this name.', commit: null },
-      ],
-    }
-    ws.setAppState('pull-request-drafts', [batch])
-    expect(await drafts.sendFixed('session')).toEqual([{ url: URL, number: 7, commentIds: ['posted-t1'] }])
-    // Pushed first, the fix reported, and review not asked for again while a reply still waits.
-    expect(order).toEqual(['push', 'reply:t1'])
-    const left = drafts.get(URL)
-    expect(left?.kind === 'replies' && left.drafts.map((draft) => [draft.threadId, draft.postedId ?? null])).toEqual([
-      ['t1', 'posted-t1'],
-      ['t2', null],
-    ])
-    // Nothing more to send on its own: the next look posts nothing.
-    expect(await drafts.sendFixed('session')).toEqual([])
-    // The person sends the rest, and only then are the reviewers asked again.
-    order.length = 0
-    await drafts.sendReplies(batch.id, { push: false, resolveFixed: true, requestReview: true, edits: [] })
-    expect(order).toEqual(['reply:t2', 'review:ana,bo'])
-    expect(drafts.get(URL)).toBeNull()
-  })
-
   it('posts nothing when the push fails', async () => {
     const batch = round()
     ws.setAppState('pull-request-drafts', [batch])
@@ -516,12 +490,6 @@ describe('the reviewer’s side of a round', () => {
     await tools.draft_review!({ verdict: 'approve', body: 'Thanks.' })
     const batch = drafts.get(URL)
     expect(batch?.kind === 'review' && batch.replies?.map((draft) => draft.threadId)).toEqual(['mine'])
-  })
-
-  it('a shipping thread never sends answers on someone else’s pull request by itself', async () => {
-    await tools.review_reply!({ threadId: 'mine', outcome: 'resolved', reply: 'Thanks!' })
-    expect(await drafts.sendFixed('session')).toEqual([])
-    expect(replyBatch).not.toHaveBeenCalled()
   })
 
   it('posting a drafted review starts following the author’s answers', async () => {

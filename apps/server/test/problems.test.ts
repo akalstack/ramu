@@ -36,7 +36,6 @@ function setup(readers: Partial<ProblemReaders> = {}) {
       disk: () => ({ ramu: '2 GB' }),
       thread: (taskId: string) => ({ taskId, state: 'running', lastTurn: [{ text: `token ${TOKEN}` }] }),
       runningThreads: () => [{ threadId: 'thread-1' }],
-      landing: () => [],
       queuedCommands: () => ({ waiting: [] }),
       ...readers,
     },

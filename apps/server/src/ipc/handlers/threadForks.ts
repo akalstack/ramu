@@ -14,9 +14,8 @@ export const registerThreadForkHandlers: RegisterHandlers = (ctx) => {
       run: (sessionId: string, replySeq: number) => forks().fork(sessionId, replySeq),
     },
     'threads.mergeBack': {
-      args: z.tuple([id, z.object({ deliver: z.boolean().optional(), done: z.boolean().optional() }).strict()]),
-      run: (forkTaskId: string, options: { deliver?: boolean; done?: boolean }) =>
-        forks().mergeBack(forkTaskId, options),
+      args: z.tuple([id, z.object({ done: z.boolean().optional() }).strict()]),
+      run: (forkTaskId: string, options: { done?: boolean }) => forks().mergeBack(forkTaskId, options),
     },
   }
 }

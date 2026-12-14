@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   asksPerson,
-  landedLine,
   lifecycleChip,
   nextAction,
   progressStep,
@@ -164,21 +163,6 @@ describe('threadLifecycle', () => {
     expect(running.verified).toEqual({ checks: ['pnpm test'] })
   })
 
-  it('does not count an open pull request as delivered where the project lands work on main', () => {
-    const landsOnMain: LifecycleFacts = { landsOnMain: true, undelivered: { commits: 2 } }
-    const open = threadLifecycle({ ...idle, pullRequest: pr('open') }, null, landsOnMain)
-    expect(open.state).not.toBe('delivered')
-    expect(open.delivered).toBeUndefined()
-    expect(nextAction(open, true)).toBe('deliver')
-    // A client recomputing from the host's lifecycle keeps the rule, even from an older reading that kept the PR.
-    expect(
-      threadLifecycle({ ...idle, pullRequest: pr('open') }, null, { ...open, delivered: { via: 'pull-request' } })
-        .state,
-    ).not.toBe('delivered')
-    // A merged pull request put the work on main.
-    expect(threadLifecycle({ ...idle, pullRequest: pr('merged') }, null, landsOnMain).delivered?.via).toBe('merged')
-  })
-
   it('does not count a closed pull request as delivered', () => {
     expect(threadLifecycle({ ...idle, pullRequest: pr('closed') }).state).toBe('running')
   })
@@ -188,32 +172,11 @@ describe('threadLifecycle', () => {
   })
 })
 
-describe('delivery and waiting on another thread', () => {
-  it('waits in its repository line to deliver, then names the step under way', () => {
-    const queued = threadLifecycle({ ...idle, delivery: { position: 2, state: 'queued' } }, null, verified)
-    expect(queued.waiting).toEqual({ on: 'delivery', position: 2 })
-    expect(lifecycleChip(queued).label).toBe('In line to deliver · {2}')
-    const landing = threadLifecycle({ ...idle, delivery: { position: 1, state: 'landing', step: 'regenerating' } })
-    expect(lifecycleChip(landing)).toEqual({ label: 'Delivering · regenerating files', tone: 'running' })
-    expect(progressStep(landing)).toBe('verified')
-    expect(threadStatus({ ...idle, delivery: { position: 2, state: 'queued' } }, false)?.short).toBe(
-      'In line to deliver · {2}',
-    )
-  })
-
+describe('waiting on another thread', () => {
   it('waits on the thread it waits to see delivered, by its title', () => {
     const lifecycle = threadLifecycle({ status: 'idle', waitsOn: { threadId: 'api', title: 'API' } })
     expect(lifecycle).toMatchObject({ state: 'waiting', waiting: { on: 'thread', threadId: 'api', title: 'API' } })
     expect(lifecycleChip(lifecycle).values).toEqual({ 0: 'API' })
-  })
-
-  it('says where work landed without a pull request', () => {
-    const landed = threadLifecycle(idle, null, {
-      delivered: { via: 'merged', commit: 'abcdef1234567', branch: 'main' },
-    })
-    expect(landed.state).toBe('delivered')
-    expect(landedLine(landed.delivered)).toEqual({ label: 'Landed on {0} as {1}', values: { 0: 'main', 1: 'abcdef1' } })
-    expect(landedLine(pushed.delivered)).toBeNull()
   })
 })
 
@@ -236,32 +199,11 @@ describe('progress line and next action', () => {
     expect(asksPerson(threadLifecycle(idle, { status: 'blocked' }).waiting)).toBe(true)
     expect(nextAction(finished, true)).toBe('review')
     expect(nextAction(finished, false)).toBeNull()
-    expect(nextAction(threadLifecycle(idle, null, verified), true)).toBe('deliver')
+    expect(nextAction(threadLifecycle(idle, null, verified), true)).toBe('review')
+    expect(nextAction(threadLifecycle(idle, null, verified), false)).toBeNull()
     expect(nextAction(threadLifecycle({ ...idle, pullRequest: pr('open') }), true)).toBe('open-pr')
     expect(nextAction(threadLifecycle(idle, null, pushed), true)).toBe('archive')
-    expect(nextAction(threadLifecycle({ ...idle, delivery: { position: 1, state: 'queued' } }), true)).toBeNull()
     expect(nextAction(threadLifecycle({ status: 'running', executionState: 'running' }), true)).toBeNull()
-  })
-
-  it('offers Deliver while its branch holds commits its base does not, until it is in line or landed', () => {
-    const undelivered: LifecycleFacts = { undelivered: { commits: 2 } }
-    expect(nextAction(threadLifecycle(idle, null, undelivered), true)).toBe('deliver')
-    // Pushed to its own branch is not delivered to main.
-    expect(nextAction(threadLifecycle(idle, null, { ...pushed, ...undelivered }), true)).toBe('deliver')
-    expect(
-      nextAction(threadLifecycle({ ...idle, delivery: { position: 2, state: 'queued' } }, null, undelivered), true),
-    ).toBeNull()
-    const landed = threadLifecycle(idle, null, {
-      ...undelivered,
-      delivered: { via: 'merged', commit: 'abc1234', branch: 'main' },
-    })
-    expect(landed.undelivered).toBeUndefined()
-    expect(nextAction(landed, true)).toBe('archive')
-    expect(nextAction(threadLifecycle({ ...idle, pullRequest: pr('open') }, null, undelivered), true)).toBe('open-pr')
-    expect(
-      nextAction(threadLifecycle({ status: 'running', executionState: 'running' }, null, undelivered), true),
-    ).toBeNull()
-    expect(nextAction(threadLifecycle(idle), true)).toBe('review')
   })
 
   it('stands on running, verified or delivered', () => {

@@ -78,12 +78,12 @@ describe('chatThreadList', () => {
     expect(list.doneCount).toBe(1)
   })
 
-  it('shows three threads under a chat, needs you first, then running, then finished work waiting to land', () => {
+  it('shows three threads under a chat, needs you first, then running, then finished work', () => {
     const threads = [
       task('ready', {
         executionState: 'idle',
         lastActiveAt: 5000,
-        lifecycle: { state: 'running', outcome: 'finished', undelivered: { commits: 1 } },
+        lifecycle: { state: 'running', outcome: 'finished' },
       }),
       task('working', { status: 'running', lastActiveAt: 4000 }),
       task('waiting', {

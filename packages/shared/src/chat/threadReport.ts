@@ -1,8 +1,7 @@
 import type { ReportDelivery, ThreadReportOrigin, ThreadReportOutcome } from '../types'
-import { ordinal, type TranslationValues } from '../i18n'
-import type { DeliveryPlace } from '../ship'
+import type { TranslationValues } from '../i18n'
 import type { StatusKind } from '../tokens'
-import { asksPerson, landedLine, lifecycleChip, type ThreadLifecycle } from './threadLifecycle'
+import { asksPerson, lifecycleChip, type ThreadLifecycle } from './threadLifecycle'
 
 type Report = ThreadReportOrigin
 type Say = (text: string, values?: TranslationValues) => string
@@ -59,9 +58,6 @@ export function reportCommit(report: Report): string | null {
   return facts.commit && facts.delivery !== 'none' ? facts.commit : null
 }
 
-const landedPoint = (commit: string, line: ReturnType<typeof landedLine>, say: Say) =>
-  line ? { line: say(line.label, line.values), commit } : null
-
 /**
  * The short form of a report: the result line from its lifecycle state, the pull request or commit, and where its work
  * stands (pushed or not, landed). It says nothing of the checks the thread ran along the way: an earlier failure beside
@@ -78,15 +74,11 @@ export function shortReport(reported: Report, say: Say): ShortReport {
         ? { text: say('Stopped mid-work'), tone: 'warn' as const }
         : { text: say(REPORT_STATUS[report.outcome].label), tone: REPORT_STATUS[report.outcome].tone }
   const delivered = lifecycle?.delivered
-  // Work already on the base branch, whether its commit reached it or Ramu's line landed it, says so with its commit in
-  // one point, so the commit needs no link of its own.
-  const landedCommit = delivered?.url
-    ? null
-    : report.landed && report.commit
+  // Work already on the base branch says so with its commit in one point, so the commit needs no link of its own.
+  const landedCommit =
+    !delivered?.url && report.landed && report.commit
       ? { line: say('Landed on {0} as {1}', { 0: report.landed, 1: report.commit.slice(0, 7) }), commit: report.commit }
-      : lifecycle?.state === 'delivered' && lifecycle.delivered?.commit
-        ? landedPoint(lifecycle.delivered.commit, landedLine(lifecycle.delivered), say)
-        : null
+      : null
   const link: ShortReport['link'] = delivered?.url
     ? { kind: 'url', url: delivered.url, text: delivered.number ? `#${delivered.number}` : say('Pull request') }
     : report.commit && !landedCommit
@@ -199,8 +191,6 @@ export function reportAsk(report: Report, live?: ReportLive | null): ReportAsk |
 /** What the card knows of the thread now, where it runs on this host; a report from elsewhere has only its own. */
 export interface ReportLive {
   lifecycle: ThreadLifecycle
-  /** Its place in the line to deliver, while it waits there or lands. */
-  delivery?: DeliveryPlace | null
 }
 
 /** The card's state: the thread's live state where it is known, else how its report said it ended. */
@@ -223,7 +213,6 @@ export const REPORT_DELIVERY_LABELS: Record<ReportDelivery, string> = {
   local: 'Not pushed',
   pushed: 'Pushed',
   'pull-request': 'In a pull request',
-  queued: 'In line to land',
   landed: 'On {0}',
 }
 
@@ -232,13 +221,12 @@ const DELIVERY_TONE: Record<ReportDelivery, ReportTone> = {
   local: 'warn',
   pushed: 'muted',
   'pull-request': 'accent',
-  queued: 'accent',
   landed: 'good',
 }
 
 /**
- * Where the work stands, as the card's second line says it: live from the thread where known (its place in the line,
- * where it landed, its pull request), else as the report read it from Git. Older reports say it with `landed` and
+ * Where the work stands, as the card's second line says it: live from the thread where known (a merged or open pull
+ * request), else as the report read it from Git. Older reports say it with `landed` and
  * `pushed`; one without any of these has no line.
  */
 export function reportDelivery(
@@ -248,10 +236,8 @@ export function reportDelivery(
 ): { state: ReportDelivery; text: string; tone: ReportTone } | null {
   const report = gitFacts(reported)
   const delivered = live?.lifecycle.delivered
-  const place = live?.delivery
-  const state: ReportDelivery | undefined = place
-    ? 'queued'
-    : delivered?.via === 'merged'
+  const state: ReportDelivery | undefined =
+    delivered?.via === 'merged'
       ? 'landed'
       : delivered?.via === 'pull-request'
         ? 'pull-request'
@@ -263,16 +249,9 @@ export function reportDelivery(
               : report.pushed === false
                 ? 'local'
                 : undefined))
-  if (!state) return null
+  if (!state || !(state in REPORT_DELIVERY_LABELS)) return null
   const base = (delivered?.via === 'merged' && delivered.branch) || report.landed?.replace(/^[^/]+\//, '') || 'main'
-  const text =
-    state === 'queued' && place
-      ? place.state === 'landing'
-        ? say('Landing on main')
-        : say('In line to land · {2}', { 2: ordinal(place.position) })
-      : state === 'landed'
-        ? say(REPORT_DELIVERY_LABELS.landed, { 0: base })
-        : say(REPORT_DELIVERY_LABELS[state])
+  const text = state === 'landed' ? say(REPORT_DELIVERY_LABELS.landed, { 0: base }) : say(REPORT_DELIVERY_LABELS[state])
   return { state, text, tone: DELIVERY_TONE[state] }
 }
 

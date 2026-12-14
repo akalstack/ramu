@@ -6,7 +6,7 @@ import { errorText } from '../lib/errors'
 import { useHost } from '../workspace/HostProvider'
 
 /**
- * A project's production database, in its delivery settings: the address a production deploy's migrations run
+ * A project's production database, from its menu: the address a production deploy's migrations run
  * against, saved on the host and never shown again. It can be replaced or forgotten, and it says which migrate command
  * runs.
  */

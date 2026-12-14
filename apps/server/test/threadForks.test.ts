@@ -50,7 +50,6 @@ function setup(
       : { taskId: 'fork', sessionId: 'fs1', title: 'Fork: Due dates', projectName: 'Todo' },
   ])
   const submit = vi.fn(async () => ({ queued: true }))
-  const deliver = vi.fn(async () => ({}))
   const invoke = vi.fn(async () => undefined)
   const host = {
     agents: {
@@ -72,10 +71,9 @@ function setup(
       getAppState: () => ({}),
     },
     threads: { start, depthOf: () => 0 },
-    ship: { deliver },
     invoke,
   } as unknown as ThreadForksHost
-  return { forks: new ThreadForks(host), start, submit, deliver, invoke }
+  return { forks: new ThreadForks(host), start, submit, invoke }
 }
 
 /** Only the provider matters to forks; the rest of a session's settings are left out. */
@@ -201,9 +199,9 @@ describe('ThreadForks.fork', () => {
 
 describe('ThreadForks.mergeBack', () => {
   it('sends the thread the fork’s latest reply with a link, and marks the fork done', async () => {
-    const { forks, submit, invoke, deliver } = mergeSetup()
+    const { forks, submit, invoke } = mergeSetup()
     const result = await forks.mergeBack('fork', { done: true })
-    expect(result).toEqual({ threadId: 'source', delivering: false, done: true })
+    expect(result).toEqual({ threadId: 'source', done: true })
     const [[target, text, mode, , , , origin]] = submit.mock.calls as unknown as [
       [string, string, string, unknown, unknown, unknown, Record<string, string>],
     ]
@@ -221,7 +219,6 @@ describe('ThreadForks.mergeBack', () => {
       detail: 'Date works; tests pass.',
     })
     expect(invoke).toHaveBeenCalledWith('tasks.done', ['fork', true])
-    expect(deliver).not.toHaveBeenCalled()
   })
 
   it('leaves the fork open when asked, and when it is already done', async () => {
@@ -233,19 +230,13 @@ describe('ThreadForks.mergeBack', () => {
     expect(finished.invoke).not.toHaveBeenCalled()
   })
 
-  it('delivers a fork with its own worktree through Deliver and names its branch', async () => {
-    const { forks, submit, deliver, invoke } = mergeSetup(forkTask({ mode: 'worktree', workspaceId: 'w-fork' }))
-    const result = await forks.mergeBack('fork', { deliver: true, done: true })
-    expect(deliver).toHaveBeenCalledWith('fork')
-    expect(result).toEqual({ threadId: 'source', delivering: true, done: false })
-    const text = (submit.mock.calls[0] as unknown as [string, string])[1]
-    expect(text).toContain('`fork-due-dates`')
-    expect(text).toContain('Ramu is delivering them')
-    expect(invoke).not.toHaveBeenCalled()
+  it('names the branch of a fork with its own worktree', async () => {
+    const { forks, submit } = mergeSetup(forkTask({ mode: 'worktree', workspaceId: 'w-fork' }))
+    await forks.mergeBack('fork', {})
+    expect((submit.mock.calls[0] as unknown as [string, string])[1]).toContain('`fork-due-dates`')
   })
 
   it('refuses what cannot be merged back', async () => {
-    await expect(mergeSetup().forks.mergeBack('fork', { deliver: true })).rejects.toThrow('same checkout')
     await expect(mergeSetup(forkTask(), 'running').forks.mergeBack('fork', {})).rejects.toThrow('still working')
     await expect(
       mergeSetup(forkTask({ startedFrom: { taskId: 'source', title: 'Due dates', groupId: 'g1' } })).forks.mergeBack(

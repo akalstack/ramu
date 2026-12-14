@@ -7720,7 +7720,6 @@ for (const os of ['ios', 'android']) {
       '@ramu/shared/chat/threadRowFact': load('../../../packages/shared/src/chat/threadRowFact.ts', os, {
         '../workspaceDefaults': workspaceDefaults,
         '../i18n': { ordinal: (position) => ({ ordinal: position }) },
-        './threadLifecycle': { DELIVERY_STEP_LABELS: { ci: 'Delivering · waiting for CI' } },
       }),
       '@ramu/shared/types': { NO_PROJECT: 'no-project' },
       '@ramu/shared/pullRequests': {
@@ -7838,11 +7837,7 @@ for (const os of ['ios', 'android']) {
     // The branch Ramu named after the thread repeats its title, so the row leaves it to the thread's details.
     tree = ChatRow({ chat: { ...placed, branch: 'ramu/fix-the-login-bug' } })
     assert.ok(!nodes(tree).some((node) => String(node.props?.children).includes('ramu/fix-the-login-bug')))
-    // At work while it delivers, the row says one status word: the delivery, with its step for VoiceOver.
-    tree = ChatRow({ chat: { ...placed, status: 'running', delivery: { state: 'landing', position: 1, step: 'ci' } } })
-    assert.equal(nodes(tree).filter((node) => node.props?.weight === '500').length, 1)
-    assert.ok(says('Delivering'))
-    assert.match(find(tree, 'Row').props.accessibilityLabel, /Delivering · waiting for CI/)
+    tree = ChatRow({ chat: { ...placed, status: 'running' } })
     // Two lines, also before the first reply: no placeholder line for a reply that has not come.
     assert.ok(!says('No replies yet'))
     // Every row is the same height, whatever it carries; its pull request is the one fact after the project.

@@ -24,7 +24,6 @@ const none: PluginPermissions = {
   cli: [],
   secrets: [],
   routines: [],
-  deliverTargets: [],
 }
 
 describe('trust levels', () => {
@@ -112,7 +111,7 @@ describe('manifest JSON Schema', () => {
     expect(schema.$id).toBe(PLUGIN_SCHEMA_URL)
     const ramu = schema.properties.extensions.properties['dev.getramu']
     expect(Object.keys(ramu?.properties ?? {})).toEqual(
-      expect.arrayContaining(['category', 'connectors', 'cli', 'network', 'deliverTargets']),
+      expect.arrayContaining(['category', 'connectors', 'cli', 'network']),
     )
   })
 })

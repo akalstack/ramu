@@ -130,8 +130,6 @@ export interface RoomHolder {
   title: string
   /** For a heavy command or app launch, the short command line when helpful. */
   command?: string
-  /** True when the slot is held by a landing/delivery check. */
-  delivery?: boolean
 }
 
 /** What currently holds room on the host, so a waiting thread's card names what it waits on. */
@@ -230,10 +228,6 @@ export interface Task {
   waitingUntil?: number | null
   /** What the thread waits for on its host right now; absent or null when nothing holds it. */
   hold?: ThreadHold | null
-  /** Its place in the repository's line to deliver; absent or null when it is not in line. */
-  delivery?: import('../ship').DeliveryPlace | null
-  /** Its last delivery went back to it on a conflict or a failing check; cleared when it joins the line again. */
-  deliveryReturn?: import('../ship').DeliveryReturn | null
   /** What its main agent does right now ("Running" + "pnpm test"), while it works; only the task list sets it. */
   step?: import('../chat/agentActivity').AgentStep | null
   /** Another thread it waits to see delivered before it starts or reads a message, with that thread's title. */

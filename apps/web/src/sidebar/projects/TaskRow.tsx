@@ -1,7 +1,6 @@
 import { cn } from 'cn'
 import { PULL_REQUEST_STAGE_TONE, pullRequestStageDetail, type PullRequestTone } from '@ramu/shared/pullRequests'
 import {
-  deliveryRowWord,
   derivedBranch,
   rowEmphasis,
   rowStateWord,
@@ -30,7 +29,6 @@ import {
   Clock,
   GitBranch,
   GitFork,
-  GitMerge,
   Laptop,
   Monitor,
   Pin,
@@ -50,7 +48,6 @@ import { VIEW_ONLY_WRITE_NOTICE } from '../../composer/viewerAccess'
 import { useHostWriteAccess } from '../../composer/useHostWriteAccess'
 import { errorText } from '../../workspace/TaskPane'
 import { useRowSelect, useRowStoreReader, type WorkspaceApi } from '../../workspace/workspace'
-import { deliveryLabel } from '../../live/DeliveryDialogs'
 import { useWaitingMessages } from '../../composer/outbox'
 import { FadeText } from '../../FadeText'
 import { WorkspaceNameDialog } from '../../workspace/WorkspaceNameDialog'
@@ -83,7 +80,6 @@ import { useBulkActionsContext } from './ThreadSelectionBar'
 import { hasOfflineCopy } from '../../workspace/offlineCopy'
 import { canOpenOffline } from '../../workspace/selectionRoute'
 import { shownDone } from '@ramu/shared/chat/threadDone'
-import { threadDeliverable } from '../../workspace/deliverThread'
 
 /**
  * One thread in the sidebar, on whichever host it lives: the host comes from the nearest `HostScope` (or the store on
@@ -222,7 +218,6 @@ export function TaskRow({
   const tabOpen = useRowSelect((ws) => onScreen && !!ws?.ui.openTaskIds.includes(task.id))
   const unread = useRowSelect((ws) => !!ws?.unread.has(task.id))
   const archived = task.status === 'archived'
-  // A thread still delivering reads as delivering, not done, and offers Mark done rather than Reopen.
   const done = shownDone(task)
   // The owner's direct-message thread with a chat app stays while the app is linked; /clear in it starts it over.
   const kept = !!task.channel?.kept && !archived && !done
@@ -247,19 +242,6 @@ export function TaskRow({
         >
           <Clock size={12} aria-hidden="true" />
           {waiting.count}
-        </span>
-      )}
-      {/* Waiting in its project's line to land on main: its place, or that it is landing now. */}
-      {/* A wide row says it in its status word. */}
-      {task.delivery && !wide && (
-        <span
-          className="flex flex-none items-center gap-0.5 text-caption tabular-nums text-muted-foreground"
-          title={deliveryLabel(task.delivery)}
-          role="img"
-          aria-label={deliveryLabel(task.delivery)}
-        >
-          <GitMerge size={12} aria-hidden="true" />
-          {task.delivery.state === 'queued' && task.delivery.position}
         </span>
       )}
       {/* Under the thread that started it, the indent already says where it came from. */}
@@ -408,8 +390,6 @@ export function TaskRow({
   // The preview stays away while the row is being renamed or its menu is open.
   const hover = useHoverIntent(renaming || !!contextMenu.menu)
   const status = threadStatus(task, unread, task.goalState)
-  // Finished with committed work its base branch does not hold yet: it reads as waiting on Deliver, not as all done.
-  const ready = (!status || status.kind === 'finished') && threadDeliverable(task)
   const actionButtons = (
     <>
       {roomAction(task) && (
@@ -499,23 +479,16 @@ export function TaskRow({
     </>
   )
   // While its agent waits on threads it says which or how many.
-  const waits = wide && !line && !ready ? rowWaits(task) : null
-  const state = wide ? wideState(task, status, request, line, ready, waits) : null
-  // One status word: one that asks the person, then a delivery under way or in line (it says more than the Working
-  // beside it), then the state, and with none of those the pull request's stage, which its fact then shows.
+  const waits = wide && !line ? rowWaits(task) : null
+  const state = wide ? wideState(task, status, request, line, waits) : null
+  // One status word: one that asks the person, then the state, and with neither the pull request's stage, which its
+  // fact then shows.
   const pick = threadRowStatus({
     state: state?.word ? { asks: state.tone === 'need' || state.tone === 'bad' } : null,
-    delivery: line === undefined ? task.delivery : null,
     pullRequest: !!task.pullRequest,
   })
-  const delivered = pick === 'delivery' && task.delivery ? deliveryRowWord(task.delivery) : null
-  const reason = delivered
-    ? {
-        word: t(delivered.text, delivered.values),
-        tone: task.delivery?.state === 'landing' ? ('run' as const) : ('held' as const),
-        title: t(delivered.full, delivered.fullValues),
-      }
-    : pick === 'state'
+  const reason =
+    pick === 'state'
       ? state
       : pick === 'pull-request' && task.pullRequest
         ? {
@@ -530,7 +503,7 @@ export function TaskRow({
     inChats,
   })
   // One part owns the slot after the place. While the thread waits on something other than the person (another
-  // thread, room, its place in the deliver line or a delivery step, its checks, a limit) its status says more than its
+  // thread, room, its checks, a limit) its status says more than its
   // branch, and both would not fit: the branch gives way and the status takes the line. A pull request stays, since
   // its stage is part of what the thread waits for; otherwise the branch shows beside a short state word.
   const statusOwnsLine = waitsOnWork(task)
@@ -544,9 +517,9 @@ export function TaskRow({
     .join(' · ')
   // A chat's place is its host: its mark sits where a thread's project icon does.
   const HostIcon = HOST_SHAPES[hostShape(undefined, hostName ?? '')]
-  const emphasis = ready ? 'quiet' : rowEmphasis(status, waits)
+  const emphasis = rowEmphasis(status, waits)
   const wideContent = (
-    <TaskEnd task={task} unread={unread} done={done} ready={ready} timeOnly>
+    <TaskEnd task={task} unread={unread} done={done} timeOnly>
       {/* Two lines on every row, as the phone's list reads, so the list keeps one rhythm. The first: the title, then the
           glyph and time (TaskEnd's), whose time the actions replace on hover and focus. The second: its project, then
           one fact (its pull request, else its branch), with its state word and small marks at the end; a chat, which
@@ -687,13 +660,7 @@ export function TaskRow({
               <span className={`flex min-w-0 flex-1 flex-col text-left${context ? ' py-1' : ''}`}>
                 <span className="task-head flex h-5 min-w-0 items-center gap-1.5">
                   {title('task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap')}
-                  <TaskEnd
-                    task={task}
-                    unread={unread}
-                    done={done}
-                    ready={ready}
-                    timeOnly={line !== undefined || !!chat}
-                  >
+                  <TaskEnd task={task} unread={unread} done={done} timeOnly={line !== undefined || !!chat}>
                     <span className={`${ROW_ACTIONS_CLASS} task-actions`} hidden={viewOnly}>
                       {actionButtons}
                     </span>
@@ -776,7 +743,7 @@ const WIDE_ROW_CLASS =
   'h-12 min-h-12 items-start! py-1.5! [&_.task-mark]:h-5 [&_.task-mark]:self-center text-control leading-5 [&_.task-trailing]:h-5 [&_.task-trailing]:self-center [&_.task-actions]:h-5'
 
 /** A status word's colour: amber when it needs the person, red when it failed, the run colour while it works. */
-const wordTone = (tone: 'need' | 'bad' | 'run' | 'held' | 'ready' | undefined) =>
+const wordTone = (tone: 'need' | 'bad' | 'run' | 'held' | undefined) =>
   tone === 'need'
     ? 'text-need'
     : tone === 'bad'
@@ -786,9 +753,7 @@ const wordTone = (tone: 'need' | 'bad' | 'run' | 'held' | 'ready' | undefined) =
         : tone === 'held'
           ? // Waiting its turn is not done: the running colour, softened.
             'text-(--run) opacity-70'
-          : tone === 'ready'
-            ? 'text-foreground'
-            : 'text-muted-foreground'
+          : 'text-muted-foreground'
 
 /** Each level a thread sits under the one that started it indents its row, up to a few levels. */
 const HOST_SHAPES = { computer: Monitor, laptop: Laptop, server: Server }
@@ -846,16 +811,9 @@ function wideState(
   status: ThreadStatus | null,
   request: ThreadInputRequest | null,
   line: { text: string; tone?: 'bad' } | null | undefined,
-  ready: boolean,
   waits: WaitedThreadsLine | null,
-): { word?: string; tone?: 'need' | 'bad' | 'run' | 'held' | 'ready'; title?: string } {
+): { word?: string; tone?: 'need' | 'bad' | 'run' | 'held'; title?: string } {
   if (line) return { word: line.text, tone: line.tone, title: line.text }
-  if (ready)
-    return {
-      word: t('Ready to deliver'),
-      tone: 'ready',
-      title: t('Finished with committed work that has not landed yet. Deliver it to land it.'),
-    }
   if (waits) {
     const word = t(waits.text, waits.values)
     return { word, tone: waits.tone === 'quiet' ? 'run' : waits.tone, title: word }

@@ -14,7 +14,6 @@ import type { RamuBridge } from '@ramu/shared/api'
 import type { WorkspaceUiState } from '@ramu/shared/types'
 import { SECTIONS, type Section } from '@ramu/shared/sections'
 import { invoke } from './ipc'
-import { deliverThread, threadDeliverable } from './workspace/deliverThread'
 import { withGitBusy } from './git/gitBusy'
 import { commitAndPush } from './git/commitShortcut'
 import type { PaletteMode } from './palette/sources'
@@ -66,8 +65,6 @@ export interface ShellControls {
   newChat?(): void
   createRoutine(): void
   addProject?(): void
-  /** Opens a project's delivery settings on the host on screen. */
-  openDelivery?(projectId: string, name: string): void
   /** The bound `invoke` of the host on screen (`useHost().invoke`); thread and Git commands run there. */
   invoke?: RamuBridge['invoke']
   /** The host on screen, which keeps a problem reported from here. */
@@ -194,17 +191,6 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       title: t('Manage projects'),
       category: t('Project'),
       run: () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'projects' } })),
-    },
-    {
-      // Named with the words people look for: where shipping stops, and whether it ships, merges or pushes by itself.
-      id: 'project.delivery',
-      title: t('Delivery: finish line, auto ship, merge and push…'),
-      category: t('Project'),
-      run: () => {
-        const project = taskId ? ws.projectOf(taskId) : undefined
-        if (project) shell.openDelivery?.(project.id, project.name)
-      },
-      when: () => !!shell.openDelivery && !!taskId && !!ws.projectOf(taskId),
     },
     {
       id: 'task.new',
@@ -646,17 +632,6 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       category: t('View'),
       keys: 'mod+shift+f',
       run: shell.showSearch,
-    },
-    {
-      id: 'thread.deliver',
-      title: t('Deliver this thread'),
-      category: t('Thread'),
-      run: () =>
-        taskId && void deliverThread(hostInvoke, taskId).catch((e: unknown) => notifyError(errorText(e), t('Deliver'))),
-      when: () => {
-        const task = taskId ? ws.tasks.find((entry) => entry.id === taskId) : undefined
-        return !!task && threadDeliverable(task)
-      },
     },
     {
       id: 'git.commit-push',

@@ -5,26 +5,6 @@ import { questionState } from '@ramu/shared/chat/questions'
 import type { AgentEvent } from '@ramu/shared/types'
 
 describe('transcript blocks', () => {
-  it('shows a delivery as one card where it started, holding every later step so it updates in place', () => {
-    const step = (deliveryId: string, entry: object): AgentEvent =>
-      ({ kind: 'delivery', deliveryId, entries: [entry] }) as AgentEvent
-    const blocks = toBlocks([
-      { kind: 'user', text: 'Ship it' },
-      step('d1', { step: 'requested', by: 'person', at: 1 }),
-      { kind: 'text', text: 'Committed.' },
-      step('d1', { step: 'queued', position: 1, at: 2 }),
-      step('d1', { step: 'checking', command: 'pnpm test', at: 3 }),
-    ] as AgentEvent[])
-    const kinds = blocks.map((block) => (block.kind === 'event' ? block.event.kind : block.kind))
-    expect(kinds).toEqual(['user', 'delivery', 'text'])
-    const card = blocks[1]!.kind === 'event' ? blocks[1]!.event : null
-    expect(card && card.kind === 'delivery' && card.entries.map((entry) => entry.step)).toEqual([
-      'requested',
-      'queued',
-      'checking',
-    ])
-  })
-
   it("drops Ramu's own /compact message, leaving its automatic compaction divider", () => {
     const blocks = toBlocks([
       { kind: 'user', text: 'Fix the build' },

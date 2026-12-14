@@ -69,7 +69,7 @@ import { editFromHere } from '../../../runtime/editFromHere'
 import { looseInvoke } from '../../../runtime/settingsModel'
 import { formatChatDate, needsChatDate } from '@ramu/shared/chat/chatDates'
 import { withQuote } from '@ramu/shared/chat/asideDraft'
-import { forkedFrom, forkHasOwnCheckout } from '@ramu/shared/chat/threadFork'
+import { forkedFrom } from '@ramu/shared/chat/threadFork'
 import { commitAndPush, pushBranch } from '../../../runtime/gitQuick'
 import { chooseCommitBranch } from '../../../runtime/commitBranchPrompt'
 import { STANDALONE, providerNames } from '../../../runtime/types'
@@ -1510,15 +1510,13 @@ function ChatView({
     ? latest().chats.find((entry) => entry.computerId === chat.computerId && entry.taskId === forkSourceId)
     : undefined
   const forkSourceTitle = forkSource?.title ?? chat.startedFrom?.title ?? ''
-  const mergeBack = (choice: { deliver?: boolean; done?: boolean }) =>
+  const mergeBack = (choice: { done?: boolean }) =>
     act(async () => {
       if (viewerNow()) return null
-      const result = await store.invoke(chat.computerId, 'threads.mergeBack', chat.taskId, choice)
+      await store.invoke(chat.computerId, 'threads.mergeBack', chat.taskId, choice)
       // The fork and the thread it merged back into are what changed.
       await store.refresh(chat.computerId, new Set([chat.taskId, ...(forkSourceId ? [forkSourceId] : [])]))
-      return result.delivering
-        ? tr('Merged back into {0}; delivering this fork’s branch.', { 0: forkSourceTitle })
-        : tr('Merged back into {0}', { 0: forkSourceTitle })
+      return tr('Merged back into {0}', { 0: forkSourceTitle })
     })
   const confirmMergeBack = () =>
     Alert.alert(
@@ -1529,9 +1527,6 @@ function ChatView({
       ),
       [
         { text: tr('Cancel'), style: 'cancel' },
-        ...(forkSource && forkHasOwnCheckout(chat, forkSource)
-          ? [{ text: tr('Merge back and deliver its branch'), onPress: () => void mergeBack({ deliver: true }) }]
-          : []),
         { text: tr('Merge back and mark done'), onPress: () => void mergeBack({ done: true }) },
         { text: tr('Merge back'), onPress: () => void mergeBack({}) },
       ],

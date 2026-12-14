@@ -16,7 +16,6 @@ import { SettingsChangeCard } from '../../../settings/SettingsChangeCard'
 import { ToolSuggestionCard } from './ToolSuggestionCard'
 import { ThreadArchivedCard, ThreadStartedLaterNote } from './ThreadArchivedCard'
 import { ThreadQuestionCard } from './ThreadQuestionCard'
-import { DeliveryCard } from './DeliveryCard'
 import { InteractiveContent } from '../../../interactive/InteractiveContent'
 import { t as translate, useLanguage } from '../../../i18n'
 import { resumeTime } from '../../../models/limitCopy'
@@ -196,8 +195,6 @@ export function EventRow({
       return <ThreadStartedLaterNote event={e} />
     case 'thread-question':
       return <ThreadQuestionCard event={e} />
-    case 'delivery':
-      return <DeliveryCard event={e} taskId={taskId} interactive={!readOnly} />
     case 'work-split':
       return <WorkSplitEvent splitId={e.splitId} />
     case 'pull-request-writes':

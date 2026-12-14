@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import {
   AppWindow,
   Archive,
@@ -14,7 +13,7 @@ import {
   Pencil,
   Route,
   SquarePen,
-  GitMerge,
+  Database,
   UsersRound,
   X,
 } from '@/icons'
@@ -34,9 +33,7 @@ import { notifyError } from '../chat/Notifications'
 import { useWorkspace } from './workspace'
 import { ProjectRoutingDialog } from '../sidebar/projects/ProjectRoutingDialog'
 import { CiSetupDialog } from '../sidebar/projects/CiSetup'
-import { openDelivery } from '../live/DeliveryDialogs'
-import { ipcQueryKeyOn } from '../dataQueries'
-import { queryInvokerFor } from '../git/hostQuery'
+import { ProductionDatabaseSection } from '../live/ProductionDatabase'
 import { useHost } from './HostProvider'
 import { refreshIdentities, useIdentities, useProjectIdentity } from './identities'
 import { Input } from '../components/desktop-input'
@@ -98,15 +95,7 @@ export function useProjectMenu(
   const [changingIcon, setChangingIcon] = useState(false)
   const icon = useProjectIcons()?.[project.id]
   const [settingUpCi, setSettingUpCi] = useState(false)
-  // A project nobody chose a delivery for shows a dot on Delivery…, once a few minutes at most.
-  const delivery = useQuery({
-    queryKey: ipcQueryKeyOn(host.id, 'ship.project', project.id),
-    queryFn: () => queryInvokerFor(host.id)('ship.project', project.id),
-    staleTime: 5 * 60_000,
-    retry: false,
-    enabled: !viewOnly,
-  })
-  const undecided = delivery.data?.decided === false
+  const [settingDatabase, setSettingDatabase] = useState(false)
   const [removing, setRemoving] = useState(false)
 
   const connect = async () => {
@@ -279,23 +268,6 @@ export function useProjectMenu(
         ]
       : []),
     {
-      // Every project delivers its threads' work somehow, so its delivery settings are always here.
-      key: 'delivery',
-      label: (
-        <>
-          <GitMerge size={14} /> {t(' Delivery…')}
-          {undecided && (
-            <span
-              className="ml-auto size-1.5 flex-none rounded-full bg-brand"
-              role="img"
-              aria-label={t('Not chosen yet')}
-            />
-          )}
-        </>
-      ),
-      onSelect: later(() => openDelivery(host.id, project.id, project.name)),
-    },
-    {
       key: 'ci',
       label: (
         <>
@@ -303,6 +275,15 @@ export function useProjectMenu(
         </>
       ),
       onSelect: later(() => setSettingUpCi(true)),
+    },
+    {
+      key: 'database',
+      label: (
+        <>
+          <Database size={14} /> {t(' Production database…')}
+        </>
+      ),
+      onSelect: later(() => setSettingDatabase(true)),
     },
     { key: 'sep1', separator: true },
     {
@@ -433,6 +414,17 @@ export function useProjectMenu(
             })
           }
         />
+      )}
+      {settingDatabase && (
+        <Dialog
+          title={t('Production database')}
+          confirmLabel={t('Done')}
+          cancellable={false}
+          onConfirm={() => setSettingDatabase(false)}
+          onCancel={() => setSettingDatabase(false)}
+        >
+          <ProductionDatabaseSection projectId={project.id} />
+        </Dialog>
       )}
       {removing && <RemoveProjectDialog project={project} onClose={() => setRemoving(false)} />}
     </>

@@ -27,7 +27,6 @@ export type AutonomyGroupId =
   | 'checks'
   | 'routine-runs'
   | 'lookups'
-  | 'ship'
   | 'routines'
   | 'settings'
   | 'installs'
@@ -55,8 +54,6 @@ export interface AutonomyGroup {
    * app not yet allowed), so the provider's card would ask twice.
    */
   ownCard?: boolean
-  /** A call of an automatic or Undo tool that still asks, by its input. */
-  asksWhen?: (input: Record<string, unknown>) => boolean
 }
 
 export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
@@ -232,9 +229,9 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
   {
     id: 'checks',
     tier: 'automatic',
-    label: 'Rerun checks',
-    detail: 'Runs a pull request’s failed checks again.',
-    tools: ['pull_request_rerun_checks'],
+    label: 'Rerun checks and reviews',
+    detail: 'Runs a pull request’s failed checks again, or a read-only review of a branch before its pull request.',
+    tools: ['pull_request_rerun_checks', 'review_before_pull_request'],
   },
   {
     id: 'routine-runs',
@@ -272,15 +269,6 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
       'problems_list',
       'problem_read',
     ],
-  },
-  {
-    id: 'ship',
-    tier: 'automatic',
-    label: 'Ship to main',
-    detail: 'Lands a thread’s work the way the project’s finish line says; anything else asks.',
-    tools: ['ship', 'review_before_pull_request'],
-    // Creating the first repository or recording a live address publishes; the person decides those.
-    asksWhen: (input) => !!input.publishAs || !!input.liveAddress || input.finishLine === 'live',
   },
   {
     id: 'routines',
@@ -321,7 +309,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     id: 'pull-requests',
     tier: 'undo',
     label: 'Open pull requests',
-    detail: 'Only when the project’s finish line is a pull request; otherwise only when the person asks.',
+    detail: 'Only when the person asked for a pull request or approved one.',
     tools: ['pull_request_open', 'pull_request_update', 'pull_request_revert', 'pull_request_stack_rebase'],
   },
   {
@@ -353,8 +341,8 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
   {
     id: 'merges',
     tier: 'ask',
-    label: 'Merges outside Ship',
-    detail: 'Merging a pull request the project’s finish line does not land.',
+    label: 'Merges',
+    detail: 'Merging a pull request.',
     tools: ['pull_request_merge', 'pull_request_stack_merge'],
   },
   {
@@ -443,7 +431,7 @@ export function autonomyTier(tool: string, input?: unknown, overrides: AutonomyO
   const group = BY_TOOL.get(tool)
   if (!group) return 'ask'
   const args = input && typeof input === 'object' ? (input as Record<string, unknown>) : {}
-  if (args.force === true || group.asksWhen?.(args)) return 'ask'
+  if (args.force === true) return 'ask'
   const chosen = overrides[group.id]
   return chosen && overrideAllowed(group.id, chosen) ? chosen : group.tier
 }

@@ -129,7 +129,6 @@ export interface SessionProcessHost
     Pick<AgentTasks, 'settleTasks' | 'stopAwaiting' | 'updateTask'> {
   learningInstructions(): AgentService['learningInstructions']
   memoryInstructions(): AgentService['memoryInstructions']
-  deliveryInstructions(): AgentService['deliveryInstructions']
   rulesInstructions(): AgentService['rulesInstructions']
   turnNote(): AgentService['turnNote']
   preferences(): AppPreferences | undefined
@@ -575,7 +574,6 @@ export class SessionProcess {
         chatApp: !s.parentId && isConversationThread(this.db, s.taskId) && !isInAppChat(this.db, s.taskId),
         orchestration:
           !s.parentId && !isReadOnlyThread(this.db, s.taskId) && this.host.preferences()?.threadsStartThreads !== false,
-        delivery: !s.parentId && !!this.host.deliveryInstructions()?.(s),
       })
       const sections = sectionsNow(pins, goalPolicy, rulesText)
       connection.instructions = sessionGuidance(sections)

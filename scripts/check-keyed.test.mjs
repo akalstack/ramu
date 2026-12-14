@@ -10,9 +10,9 @@ const script = join(import.meta.dirname, 'check-keyed.mjs')
 function check(catalog) {
   const root = mkdtempSync(join(tmpdir(), 'ramu-keyed-'))
   try {
-    writeFileSync(join(root, 'ramu.json'), JSON.stringify({ deliver: { keyed: ['locales/*.ts'] } }))
-    mkdirSync(join(root, 'locales'))
-    writeFileSync(join(root, 'locales', 'id.ts'), catalog)
+    const locales = join(root, 'packages', 'shared', 'src', 'locales')
+    mkdirSync(locales, { recursive: true })
+    writeFileSync(join(locales, 'id.ts'), catalog)
     return spawnSync(process.execPath, [script, root], { encoding: 'utf8' })
   } finally {
     rmSync(root, { recursive: true, force: true })

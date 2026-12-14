@@ -99,10 +99,6 @@ export function PluginDetail({
     ...plugin.parts.skills.map((part) => ({ kind: t('Skill'), name: part.name })),
     ...plugin.parts.mcp.map((part) => ({ kind: t('MCP server'), name: part.name })),
     ...plugin.parts.routines.map((part) => ({ kind: t('Routine template'), name: part.name })),
-    ...plugin.parts.deliverTargets.map((part) => ({
-      kind: t('Deploy target'),
-      name: `${part.label} (${part.envs.join(', ')})`,
-    })),
     ...(plugin.parts.cli ? [{ kind: t('Command-line tool'), name: plugin.parts.cli }] : []),
   ]
   return (

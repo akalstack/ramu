@@ -10,7 +10,7 @@ const feedback: QueuedMessage = {
   id: 'feedback',
   text: 'Fix PR',
   mode: 'queue',
-  checkout: { cwd: '/repo', branch: 'fix' },
+  checkout: { cwd: process.cwd(), branch: 'fix' },
 }
 beforeEach(() => {
   vi.resetAllMocks()
@@ -36,6 +36,16 @@ beforeEach(() => {
     send,
   } as unknown as MessageDispatcherHost)
   vi.mocked(currentBranch).mockResolvedValue('fix')
+})
+
+it('stops after one try when the folder a queued message is for was removed', async () => {
+  vi.mocked(currentBranch).mockResolvedValue(null)
+  messages = [{ ...feedback, checkout: { cwd: '/nowhere/removed-worktree', branch: 'fix' } }]
+  await dispatcher.dispatchQueued('session')
+  expect(send).not.toHaveBeenCalled()
+  // Paused with the message kept: the person can read or delete it, and nothing tries again by itself.
+  expect(messages).toHaveLength(1)
+  expect(paused).toBe(true)
 })
 
 it('keeps background feedback durable and leaves a paused queue paused', async () => {
@@ -397,7 +407,7 @@ describe('Ramu feedback while the agent works', () => {
     dispatcher.enqueueBackground(
       'session',
       'Checks failed on main',
-      { cwd: '/repo', branch: 'fix' },
+      { cwd: process.cwd(), branch: 'fix' },
       { kind: 'ramu', title: 'Checks failed' },
     )
     await settled()
@@ -409,11 +419,11 @@ describe('Ramu feedback while the agent works', () => {
 
   it('waits in the queue while the checkout is on another branch, or the queue is held', async () => {
     vi.mocked(currentBranch).mockResolvedValue('other')
-    dispatcher.enqueueBackground('session', 'Checks failed on main', { cwd: '/repo', branch: 'fix' })
+    dispatcher.enqueueBackground('session', 'Checks failed on main', { cwd: process.cwd(), branch: 'fix' })
     await settled()
     vi.mocked(currentBranch).mockResolvedValue('fix')
     paused = true
-    dispatcher.enqueueBackground('session', 'Review comments', { cwd: '/repo', branch: 'fix' })
+    dispatcher.enqueueBackground('session', 'Review comments', { cwd: process.cwd(), branch: 'fix' })
     await settled()
     expect(steer).not.toHaveBeenCalled()
     expect(messages.map((message) => message.text)).toEqual(['Checks failed on main', 'Review comments'])

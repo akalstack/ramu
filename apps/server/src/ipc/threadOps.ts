@@ -10,7 +10,6 @@ import type { TaskRemovalReview } from '@ramu/shared/chat/taskRemoval'
 import type { AgentSessionInfo, ThreadHold } from '@ramu/shared/types'
 import type { Workspace } from '../workspace/workspace'
 import { WRITING_STATES } from '../agent/constants'
-import { landedDelivery } from '../background/lifecycleFacts'
 import type { HandlerContext } from './types'
 
 type HostTask = ReturnType<Workspace['listTasks']>[number]
@@ -119,7 +118,6 @@ export function threadOps({
   commandQueue,
   pauser,
   roomHolders,
-  ship,
   threads,
   lifecycleFacts,
 }: HandlerContext) {
@@ -240,8 +238,6 @@ export function threadOps({
         executionState,
         helperSummary: helpers.get(task.id) ?? null,
         hold: holdOf(task.id),
-        delivery: ship?.deliveryPlace(task.id) ?? null,
-        deliveryReturn: ship?.deliveryReturn(task.id) ?? null,
         waitsOn: threads?.waitsOn(task.id) ?? null,
         // What it does now, for the board's live rows: read from the newest events of a working main agent only.
         step: main && WORKING_STATES.has(main.state) ? agents.currentStep(main.id, main.state) : null,
@@ -252,10 +248,7 @@ export function threadOps({
         snapshotAt,
       }
       // A chat has no work of its own to verify or deliver, so it never reads as verified or delivered.
-      const read = chat ? undefined : lifecycleFacts?.read(task.id)
-      // Landing is known the moment it happens; Git facts catch up on the next refresh.
-      const landed = chat ? null : landedDelivery(ship?.landedWork(task.id))
-      const facts = landed ? { ...read, delivered: landed } : read
+      const facts = chat ? undefined : lifecycleFacts?.read(task.id)
       // A done thread's goal is closed with it: no goal mark, and nothing asked of the person.
       // A thread made to wait for the person's approval on its starter's card has no agent yet: it waits on them.
       if (!main && !task.doneAt && threads?.awaitsApproval(task.id))

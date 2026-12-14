@@ -78,19 +78,6 @@ describe('shortReport', () => {
     expect(short.link).toBeUndefined()
   })
 
-  it('says where Ramu landed work without a pull request', () => {
-    const short = shortReport(
-      {
-        ...base,
-        commit: 'abcdef1234567',
-        lifecycle: { state: 'delivered', delivered: { via: 'merged', commit: 'abcdef1234567', branch: 'main' } },
-      },
-      say,
-    )
-    expect(short.points[0]).toEqual({ text: 'Landed on main as abcdef1', tone: 'good', label: 'Commit abcdef1234567' })
-    expect(short.link).toBeUndefined()
-  })
-
   it('says nothing of the checks an older report carries', () => {
     const old = {
       ...base,
@@ -185,12 +172,6 @@ describe('the report card', () => {
     // An older report has only pushed and landed.
     expect(reportDelivery({ ...base, pushed: true }, say)?.state).toBe('pushed')
     expect(reportDelivery(base, say)).toBeNull()
-    expect(
-      reportDelivery({ ...base, delivery: 'local' }, say, {
-        lifecycle: { state: 'waiting', waiting: { on: 'delivery', position: 2 } },
-        delivery: { position: 2, state: 'queued' },
-      })?.text,
-    ).toMatch(/^In line to land · /)
     expect(
       reportDelivery({ ...base, delivery: 'pushed' }, say, {
         lifecycle: { state: 'delivered', delivered: { via: 'merged', commit: 'abc1234', branch: 'main' } },

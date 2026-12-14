@@ -44,7 +44,6 @@ export interface ProblemReaders {
   disk(): Promise<unknown> | unknown
   thread(taskId: string): Promise<unknown> | unknown
   runningThreads(): Promise<unknown> | unknown
-  landing(): Promise<unknown> | unknown
   queuedCommands(): Promise<unknown> | unknown
 }
 
@@ -208,12 +207,11 @@ export class ProblemLog {
       }
     }
     const { readers } = this.deps
-    const [resources, disk, thread, runningThreads, landing, queuedCommands] = await Promise.all([
+    const [resources, disk, thread, runningThreads, queuedCommands] = await Promise.all([
       read(() => readers.resources()),
       read(() => readers.disk()),
       threadId ? read(() => readers.thread(threadId)) : Promise.resolve(undefined),
       read(() => readers.runningThreads()),
-      read(() => readers.landing()),
       read(() => readers.queuedCommands()),
     ])
     return redactDiagnostics({
@@ -222,7 +220,6 @@ export class ProblemLog {
       disk,
       ...(thread !== undefined ? { thread } : {}),
       runningThreads,
-      landing,
       queuedCommands,
     })
   }

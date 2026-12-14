@@ -1,6 +1,6 @@
 // The commits a current-checkout thread made itself. Such a thread shares the project's checkout with the person and
-// other threads, and may switch its branch, so the checkout's HEAD at delivery says nothing about which commits are
-// the thread's. Each turn's commits are read from the checkout's HEAD reflog when the turn ends.
+// other threads, and may switch its branch, so the checkout's HEAD says nothing about which commits are the thread's.
+// Each turn's commits are read from the checkout's HEAD reflog when the turn ends.
 import type { RepositoryBinding } from '@ramu/shared/types'
 import { currentBranch, git, headOid, publishRemote } from '../workspace/git'
 
@@ -26,7 +26,7 @@ interface CheckoutRecord {
 }
 
 const KEY = 'checkout-work:'
-/** Enough for any one thread; older commits are long landed or abandoned. */
+/** Enough for any one thread; older commits are long merged or abandoned. */
 const KEPT = 500
 const keyOf = (taskId: string, repoId: string) => `${KEY}${taskId}:${repoId}`
 
@@ -143,21 +143,6 @@ const isBranch = (cwd: string, name: string) =>
     () => false,
   )
 
-const isAncestor = (cwd: string, older: string, newer: string) =>
-  git(cwd, ['merge-base', '--is-ancestor', older, newer]).then(
-    () => true,
-    () => false,
-  )
-
-const verified = async (cwd: string, ref: string) =>
-  (await git(cwd, ['rev-parse', '--verify', '--quiet', ref]).catch(() => '')).trim() || null
-
-/** Local branches holding `oid`. */
-const branchesWith = async (cwd: string, oid: string) =>
-  (await git(cwd, ['for-each-ref', '--contains', oid, '--format=%(refname:short)', 'refs/heads']).catch(() => ''))
-    .split('\n')
-    .filter(Boolean)
-
 /** Whether any branch or remote-tracking ref still holds `oid`: an amended or rebased-away commit does not. */
 const live = async (cwd: string, oid: string) =>
   !!(
@@ -171,108 +156,6 @@ const live = async (cwd: string, oid: string) =>
       'refs/remotes',
     ]).catch(() => '')
   ).trim()
-
-/** What Deliver lands for a current-checkout thread. */
-export type CheckoutWork =
-  /** The work is on the checkout's branch as it is now: land it from the checkout, as for any thread. */
-  | { kind: 'checkout' }
-  /** The thread's commits are on another branch than the one checked out: land that branch without touching the checkout. */
-  | { kind: 'branch'; branch: string }
-  /** The thread made no commits and left nothing uncommitted. */
-  | { kind: 'nothing' }
-  /** Every commit of the thread's is already on the default branch (and the Git host's copy when pushing). */
-  | { kind: 'landed'; oid: string; pushed: boolean }
-  /** Ramu cannot tell which commits are the thread's, or where they are, so a person decides. */
-  | { kind: 'unknown'; reason: string }
-
-/**
- * Where a current-checkout thread's work is, from the commits it made (`own`, null when Ramu never followed it) and the
- * checkout as it is now. Uncommitted changes count as the thread's, on the branch checked out, as they always have.
- */
-export async function resolveCheckoutWork(input: {
-  cwd: string
-  root: string
-  defaultBranch: string
-  own: OwnCommit[] | null
-  push: boolean
-}): Promise<CheckoutWork> {
-  const { cwd, root, defaultBranch } = input
-  const checkedOut = await currentBranch(cwd).catch(() => null)
-  const dirty = !!(await git(cwd, ['status', '--porcelain']).catch(() => '')).trim()
-  const { remote } = await publishRemote(root, defaultBranch).catch(() => ({ remote: null }))
-  const remoteMain = input.push && remote ? await verified(root, `refs/remotes/${remote}/${defaultBranch}`) : null
-  const targets = [`refs/heads/${defaultBranch}`, ...(remoteMain ? [remoteMain] : [])]
-  const onTargets = async (oid: string) => {
-    for (const target of targets) if (!(await isAncestor(root, oid, target))) return false
-    return true
-  }
-
-  if (input.own === null) {
-    // A thread Ramu never followed: on another branch it lands as before; on main only work main lacks can be its.
-    if (checkedOut && checkedOut !== defaultBranch) return { kind: 'checkout' }
-    const head = await headOid(cwd).catch(() => null)
-    if (checkedOut && (dirty || (head && !(await onTargets(head))))) return { kind: 'checkout' }
-    return {
-      kind: 'unknown',
-      reason: `Ramu has no record of the commits this thread made in the project's checkout, so it cannot tell which work to land. Check the thread's branch and land it by hand, or deliver it again after its next turn.`,
-    }
-  }
-
-  const own: OwnCommit[] = []
-  for (const commit of input.own) if (await live(root, commit.oid)) own.push(commit)
-  const pending: OwnCommit[] = []
-  for (const commit of own) if (!(await onTargets(commit.oid))) pending.push(commit)
-
-  if (!pending.length) {
-    if (dirty)
-      return checkedOut
-        ? { kind: 'checkout' }
-        : { kind: 'unknown', reason: 'The project’s checkout has uncommitted changes but is not on a branch.' }
-    const last = own.at(-1)
-    return last ? { kind: 'landed', oid: last.oid, pushed: !!remoteMain } : { kind: 'nothing' }
-  }
-
-  // The branches that hold every commit of the thread's main lacks; the newest one names where to look first.
-  const newest = pending.at(-1)!
-  let holders = await branchesWith(root, newest.oid)
-  for (const commit of pending.slice(0, -1)) {
-    if (!holders.length) break
-    const has = new Set(await branchesWith(root, commit.oid))
-    holders = holders.filter((name) => has.has(name))
-  }
-  const short = (oid: string) => oid.slice(0, 7)
-  if (!holders.length)
-    return {
-      kind: 'unknown',
-      reason: `This thread's commits (${pending.map((commit) => short(commit.oid)).join(', ')}) are not all on one branch, so Ramu cannot tell what to land. Put them on one branch, then deliver again.`,
-    }
-  const branch = holders.includes(defaultBranch)
-    ? defaultBranch
-    : newest.branch && holders.includes(newest.branch)
-      ? newest.branch
-      : checkedOut && holders.includes(checkedOut)
-        ? checkedOut
-        : holders.length === 1
-          ? holders[0]!
-          : null
-  if (!branch)
-    return {
-      kind: 'unknown',
-      reason: `This thread's commits are on several branches (${holders.join(', ')}), so Ramu cannot tell which to land.`,
-    }
-  if (branch === checkedOut) return { kind: 'checkout' }
-  if (dirty)
-    return {
-      kind: 'unknown',
-      reason: `This thread's commits are on ${branch}, but the project's checkout is on ${checkedOut ?? 'no branch'} with uncommitted changes, so Ramu cannot tell whether they belong with them. Commit or set those changes aside, then deliver again.`,
-    }
-  if (branch === defaultBranch)
-    return {
-      kind: 'unknown',
-      reason: `This thread's commits are on ${defaultBranch} here but not pushed, and the project's checkout is now on ${checkedOut ?? 'no branch'}. Switch it back to ${defaultBranch}, then deliver again.`,
-    }
-  return { kind: 'branch', branch }
-}
 
 /**
  * What a report says of a current-checkout thread's own work: its newest commit still on a branch, whether a remote

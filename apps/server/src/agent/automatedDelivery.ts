@@ -3,7 +3,7 @@ import type { MessageOrigin } from '@ramu/shared/types'
 /**
  * Who a message to a thread comes from, as far as its right to start a turn goes:
  * - `person`: the person wrote it or started it themselves (a message, a review, a routine they set, a chat app).
- * - `asked`: Ramu sends it as part of something the person or an agent asked of this thread just now, such as Deliver.
+ * - `asked`: Ramu sends it as part of something the person or an agent asked of this thread just now, such as a fix.
  * - `peer`: another thread's or host's agent wrote it.
  * - `report`: a thread this one started or follows reports back.
  * - `watch`: Ramu noticed something by itself (checks, review comments, a site, a device, a command that ended).
@@ -12,7 +12,7 @@ export type MessageSource = 'person' | 'asked' | 'peer' | 'report' | 'watch'
 
 /** The state of the thread a message is for. */
 export interface ThreadRest {
-  /** Marked done, which covers a delivered thread: Ramu marks it done when its work lands. */
+  /** Marked done. */
   done: boolean
   archived: boolean
   /** Its queue is paused. */

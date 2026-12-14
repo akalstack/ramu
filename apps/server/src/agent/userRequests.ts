@@ -153,14 +153,9 @@ export class UserRequests {
       [...grants.patterns].some((pattern) => matchesCommand(pattern, request.approvalCommand))
     )
   }
-  /**
-   * Ship's say on production deploys, set by the server: a shipping thread whose project already had its first
-   * production deploy allowed may deploy without the card, and each allowed deploy is reported so that first one counts.
-   */
-  shipDeploys: { may(sessionId: string): boolean; allowed(sessionId: string): void } | undefined
-  /** A production deploy that needs no card: the thread allowed them, or Ship may run this one. */
+  /** A production deploy that needs no card: the thread allowed them. */
   private deploysFreely(id: string): boolean {
-    return this.productionAllowed.has(id) || this.shipDeploys?.may(id) === true
+    return this.productionAllowed.has(id)
   }
   /** Provider requests whose migrations are running, so a second click does not run them twice. */
   private migrating = new Set<string>()
@@ -800,7 +795,6 @@ export class UserRequests {
     const appPermission = this.appPermissions.get(requestId)
     if (appPermission) {
       if (appPermission.sessionId !== id) throw new Error('This approval belongs to another thread.')
-      if (allow && appPermission.options.productionDeploy) this.shipDeploys?.allowed(id)
       if (allow && scope === 'thread')
         if (request.productionDeploy || appPermission.options.productionDeploy) this.productionAllowed.add(id)
         else this.allowInThread(id, request, pattern)
@@ -810,8 +804,6 @@ export class UserRequests {
       return
     }
     if (request.productionDeploy && allow) {
-      // Not when Ship answered for the person: only their own Allow puts a project's first deploy behind it.
-      if (!this.shipDeploys?.may(id)) this.shipDeploys?.allowed(id)
       if (scope === 'thread') this.productionAllowed.add(id)
       this.deployAfterMigrations(id, requestId)
       return

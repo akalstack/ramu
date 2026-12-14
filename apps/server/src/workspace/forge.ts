@@ -150,15 +150,6 @@ export async function commitChecks(cwd: string, sha: string): Promise<ForgeCheck
   const adapter = await adapterFor(cwd)
   return adapter.commitChecks ? adapter.commitChecks(cwd, sha) : null
 }
-/** Whether Ramu reads the checks on a commit pushed to this repository, so it can follow CI on main. */
-export async function followsCommitChecks(cwd: string): Promise<boolean> {
-  return !!(await adapterFor(cwd).catch(() => null))?.commitChecks
-}
-/** The CI jobs on one commit, or null where the service does not say whether they got a runner. */
-export async function ciJobs(cwd: string, sha: string) {
-  const adapter = await adapterFor(cwd)
-  return adapter.ciJobs ? adapter.ciJobs(cwd, sha) : null
-}
 /** The newest CI runs on a branch of the checkout's repository, or null where its service's CI is not read. */
 export async function branchCiRuns(cwd: string, branch: string): Promise<CiRun[] | null> {
   const adapter = await adapterFor(cwd)
@@ -168,13 +159,6 @@ export async function branchCiRuns(cwd: string, branch: string): Promise<CiRun[]
 export async function ciRunLogs(cwd: string, run: CiRun): Promise<string[]> {
   const adapter = await adapterFor(cwd)
   return adapter.ciRunLogs ? adapter.ciRunLogs(cwd, run) : []
-}
-/** Runs a commit's CI again; false where the service cannot be asked to. */
-export async function retryCi(cwd: string, sha: string): Promise<boolean> {
-  const adapter = await adapterFor(cwd)
-  if (!adapter.retryCi) return false
-  await adapter.retryCi(cwd, sha)
-  return true
 }
 export async function commitChecksFeedback(cwd: string, sha: string, branch: string): Promise<string> {
   const adapter = await adapterFor(cwd)
@@ -186,26 +170,6 @@ export async function mergeQueueRemoval(cwd: string, url: string): Promise<Merge
   const adapter = await adapterFor(cwd)
   return adapter.mergeQueueRemoval ? adapter.mergeQueueRemoval(cwd, url) : null
 }
-/** Whether `branch` takes changes only through a merge queue Deliver can hand work to; false on other services. */
-export async function requiresMergeQueue(cwd: string, branch: string): Promise<boolean> {
-  const adapter = await adapterFor(cwd)
-  return adapter.requiresMergeQueue ? adapter.requiresMergeQueue(cwd, branch) : false
-}
-
-/** The service's merge queue for a checkout whose base branch requires one; throws where it has none. */
-async function queueAdapter(cwd: string) {
-  const adapter = await adapterFor(cwd)
-  if (!adapter.enqueuePullRequest || !adapter.dequeuePullRequest || !adapter.mergeQueueStatus)
-    throw new Error('This hosting service has no merge queue Ramu can use.')
-  return adapter as typeof adapter &
-    Required<Pick<typeof adapter, 'enqueuePullRequest' | 'dequeuePullRequest' | 'mergeQueueStatus'>>
-}
-
-export const enqueuePullRequest = async (cwd: string, url: string) =>
-  (await queueAdapter(cwd)).enqueuePullRequest(cwd, url)
-export const dequeuePullRequest = async (cwd: string, url: string) =>
-  (await queueAdapter(cwd)).dequeuePullRequest(cwd, url)
-export const mergeQueueStatus = async (cwd: string, url: string) => (await queueAdapter(cwd)).mergeQueueStatus(cwd, url)
 
 /** Whether a pull request conflicts with its base: from its status where that says, else asked of the service. */
 export async function pullRequestConflicts(cwd: string, pr: PullRequestInfo): Promise<boolean> {

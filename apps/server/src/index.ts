@@ -6,7 +6,6 @@ import { ShellPushes } from './agent/shellPushes'
 import { ToolTokens } from './agent/toolTokens'
 import { followPush } from './workspace/followPush'
 import {
-  branchProtected,
   createRepoHook,
   deleteRepoHook,
   forgeRemoteOf,
@@ -15,7 +14,6 @@ import {
   listOpened,
   pullRequestFeedback,
   pullRequestStatus,
-  publishRepository,
   serviceOf,
   updateRepoHook,
   viewerLogin,
@@ -138,8 +136,7 @@ import { CommandWakes } from './agent/commandWakes'
 import { adoptWorktreeDefault } from './workspace/checkoutDefault'
 import { registerBackgroundWaitTools } from './agent/backgroundWaitTools'
 import { registerUserTerminalTools } from './agent/userTerminalTools'
-import { LiveAddresses } from './workspace/deploy/liveAddress'
-import { applyPendingCiProtection, noteCreatedRepository } from './workspace/ci/setup'
+import { applyPendingCiProtection } from './workspace/ci/setup'
 import { ProductionMigrations } from './workspace/deploy/migrations'
 import { acceptOffer } from './toolSync'
 import { startToolDelivery } from './toolDelivery'
@@ -299,9 +296,7 @@ import { clipText } from '@ramu/shared/text'
 import { githubCheckouts } from './background/webhookSetup'
 import { WEBHOOK_PATH, WebhookReceiver, readWebhookBody } from './background/webhookReceiver'
 import { PullRequestWatchService } from './background/pullRequestWatches'
-import { ShipService, registerShipTools } from './background/ship'
 import { checkoutTurnEnded, checkoutTurnStarted } from './background/checkoutWork'
-import { removeDelivered } from './background/delivery'
 import { WorkSplits } from './background/workSplits'
 import { ChannelService } from './connectors/channels/service'
 import { ChatBridge } from './connectors/channels/chatBridge'
@@ -351,8 +346,6 @@ import { ToolSuggestions, registerSuggestTool } from './toolSuggestions'
 import { PluginService } from './plugins/service'
 import { registerPluginTools } from './plugins/tools'
 import { registerPluginCliTools } from './plugins/cli'
-import { cliDeliverTarget } from './plugins/deliverTargets'
-import { DeployStages } from './background/deployStages'
 import { SkillDirectory } from './memory/skillDirectory'
 import { committedStackCommand, projectHeavyCommands, projectOwnCommands } from './workspace/projectConfig'
 import { AccountService } from './account/service'
@@ -1028,7 +1021,7 @@ const agents = new AgentService(
       void externalTools.closeSession(sessionId)
     // Commands the turn said it waits on are held at its end (see CommandWakes); a stopped turn holds none.
     if (event.kind === 'state' && ['starting', 'running'].includes(event.state)) commandWakes.turnStarted(sessionId)
-    // The commits a thread makes in the project's own checkout, so Deliver lands them after the checkout moves on.
+    // The commits a thread makes in the project's own checkout, so its report names them after the checkout moves on.
     if (event.kind === 'state' && ['starting', 'running', 'idle', 'failed', 'stopped'].includes(event.state))
       try {
         const session = agents.get(sessionId)
@@ -1077,10 +1070,6 @@ const agents = new AgentService(
     suggestions.service?.observe(sessionId, event)
     shellPushes?.observe(sessionId, event)
     if (event.kind === 'state') void adoptClones(sessionId, event.state)
-    // Delivery follows each thread's turns, and ships a thread whose goal was just verified when its project says so.
-    if (event.kind === 'state') ship?.observeState(sessionId, event.state)
-    if (event.kind === 'goal' && event.goal?.status === 'completed')
-      void ship?.goalCompleted(sessionId).catch((error: unknown) => console.error('Delivering a thread:', error))
     queueMicrotask(() => {
       try {
         const session = agents.get(sessionId)
@@ -1141,7 +1130,6 @@ const shellPushes = new ShellPushes((sessionId, change) => {
     if (!binding.folderOnly && binding.cwd === session.cwd) {
       if (change === 'push') {
         followPush(pullRequestWatches, session.taskId, binding.cwd, binding.repoId)
-        void ship.pushed(session.id, binding.cwd).catch(console.error)
       }
       forgetPullRequestStatus(binding.cwd)
       send('forge:changed', { cwd: binding.cwd })
@@ -1529,13 +1517,8 @@ const taskTitle = (taskId: string) => {
 const roomHolders = (kind: 'room' | 'command', app?: boolean): RoomHolders => {
   const commands = commandQueue
     .runningCommands()
-    .filter((entry) => (kind === 'command' ? (app ? entry.app || entry.priority === 'delivery' : !entry.app) : true))
-    .map((entry) => ({
-      taskId: entry.taskId,
-      title: taskTitle(entry.taskId),
-      command: entry.command,
-      ...(entry.priority === 'delivery' ? { delivery: true } : {}),
-    }))
+    .filter((entry) => (kind === 'command' ? entry.app === !!app : true))
+    .map((entry) => ({ taskId: entry.taskId, title: taskTitle(entry.taskId), command: entry.command }))
   if (kind === 'command') return { agents: [], commands }
   const agentsList = workingThreads().map((taskId) => ({ taskId, title: taskTitle(taskId) }))
   const serversList = activeBackgroundServers().map((entry) => ({
@@ -1590,6 +1573,23 @@ const agentLimit = () =>
 const removeKeptWorktree = async (repoRoot: string, cwd: string) => {
   await git(repoRoot, ['worktree', 'remove', '--force', '--', cwd])
 }
+/** Removes a clean worktree, and its branch when another branch or the Git host already has every commit on it. */
+const removeCleanWorktree = async (root: string, cwd: string, branch: string | null) => {
+  await git(root, ['worktree', 'remove', '--', cwd])
+  if (!branch) return
+  const kept = await git(root, [
+    'rev-list',
+    '--count',
+    `refs/heads/${branch}`,
+    '--not',
+    `--exclude=refs/heads/${branch}`,
+    '--branches',
+    '--remotes',
+  ])
+    .then((out) => Number(out.trim()) || 0)
+    .catch(() => 1)
+  if (!kept) await git(root, ['branch', '-D', '--', branch]).catch(() => {})
+}
 /** What Ramu holds on this host's disk, measured in the background, and Free up space. */
 const storage = new StorageService({
   userData,
@@ -1631,7 +1631,7 @@ const storage = new StorageService({
     })
   },
   releaseWorktrees: async (taskId, force) => {
-    if (!(await workspace.releaseDeliveredWorktrees(taskId, force ? removeKeptWorktree : removeDelivered, force)))
+    if (!(await workspace.releaseWorktrees(taskId, force ? removeKeptWorktree : removeCleanWorktree, force)))
       return false
     // Its worktree is gone, so its agent reads the project's checkout from now on.
     for (const session of agents.list(taskId))
@@ -1691,7 +1691,6 @@ const admission: AdmissionQueue = new AdmissionQueue(
     loadPerCore: () => resources.busyLoadPerCore(),
     makeRoom: () => void resources.makeRoom(),
     working: workingThreads,
-    deliveryActive: () => commandQueue.hasDelivery(),
   },
   () => send('workspace:changed', {}),
 )
@@ -1868,7 +1867,6 @@ const problems = new ProblemLog({
           provider: session.provider,
           ...(session.parentId ? { helper: true } : {}),
         })),
-    landing: () => ship.deliveryQueues(),
     queuedCommands: () => ({
       running: commandQueue.runningCommands(),
       waiting: commandQueue.waiting(),
@@ -2010,9 +2008,8 @@ const liveChanged = (root: string) => {
     // Every checkout of the repository (its worktrees too) may show one of its pull requests.
     forgetPullRequestStatus()
     for (const root of roots) send('forge:changed', { cwd: root })
-    // Everything that otherwise polls pull requests and checks looks now: watches, Ship, new-item routines and the list.
+    // Everything that otherwise polls pull requests and checks looks now: watches, new-item routines and the list.
     void pullRequestWatches.pollNow(roots).catch(console.error)
-    void ship.pollNow().catch(console.error)
     void forgeTriggers.pollNow(roots).catch(console.error)
     void pullRequestIndex.repositoriesChanged(roots).catch(console.error)
   }, 1_500)
@@ -2075,11 +2072,6 @@ const ramuThreadSettings = (projectId: string): AgentSettings => {
   const settings: AgentSettings = latest ? agents.get(latest).settings : DEFAULT_AGENT_SETTINGS
   return { ...settings, access: settings.access === 'full' ? 'auto' : settings.access }
 }
-const liveAddresses = new LiveAddresses({
-  getState: (key, fallback) => workspace.getAppState(key, fallback),
-  setState: (key, value) => workspace.setAppState(key, value),
-  healthPath: (projectId) => workspace.projectConfiguration(projectId).config.stack?.healthPath ?? null,
-})
 // Thread rows show their pull request, so a change there refreshes the thread lists.
 const pullRequestIndex = new PullRequestIndex(
   workspace,
@@ -2091,9 +2083,6 @@ const lifecycleFacts = new LifecycleFactsService({
   workspace,
   agents,
   changed: () => send('workspace:changed', {}),
-  // Read only once lists are answered, after Ship exists.
-  landed: (taskId) => ship.landedWork(taskId),
-  landsOnMain: async (taskId) => (await ship.projectDeliveryMode(workspace.getTask(taskId).projectId)) !== 'pr',
 })
 const pullRequestAlerts = new PullRequestAlerts({
   getState: (key, fallback) => workspace.getAppState(key, fallback),
@@ -2125,7 +2114,7 @@ const forgeTriggers = new ForgeTriggers(routines, {
   opened: (repo, event) => listOpened(repo.root, repo.slug, event === 'issue-opened' ? 'issues' : 'pulls'),
   viewer: async (repo) => pullRequestIndex.viewer(repo.repoId) ?? viewerLogin(repo.root),
 })
-// "Check failed" routines read CI through the same adapters Deliver uses, and wait while the host is under pressure.
+// "Check failed" routines read CI through the same adapters pull request checks use, and wait while the host is under pressure.
 const checkTriggers = new CheckTriggers(routines, {
   repositories: (projectId) => projectCheckRepositories(workspace, projectId),
   defaultBranch: async (repo) => (await commitBranchInfo(repo.root)).defaultBranch,
@@ -2188,101 +2177,6 @@ const followReview = (sessionId: string, cwd: string, repoId: string, url: strin
 }
 pullRequestWrites.reviewed = followReview
 pullRequestDrafts.reviewed = followReview
-// Made once plugins and connectors are, below; a landing before then deploys nothing.
-const later: { deployStages?: DeployStages } = {}
-const ship = new ShipService(
-  workspace,
-  agents,
-  pullRequestWatches,
-  {
-    get deploys() {
-      return later.deployStages
-    },
-    liveAddress: (projectId) => liveAddresses.address(projectId),
-    viewer: (repoId) => pullRequestIndex.viewer(repoId),
-    sendFixedReplies: (sessionId) => pullRequestDrafts.sendFixed(sessionId),
-    deleteReplies: (sessionId, url, commentIds) => pullRequestDrafts.deleteReplies(sessionId, url, commentIds),
-    waiting: (taskId, url) => pullRequestIndex.waitingOf(taskId, url),
-    proposeComment: async (sessionId, url, body) => {
-      await pullRequestWrites.propose(sessionId, url, { kind: 'comment', body })
-    },
-    publish: async (cwd, repoId, name) => {
-      await publishRepository(cwd, { name, visibility: 'private' })
-      noteCreatedRepository(workspace, repoId)
-    },
-    recordLive: (projectId, url) => liveAddresses.deployed(projectId, url),
-    protectedBranch: (root, branch) => branchProtected(root, branch),
-    runCheck: async (cwd, command, timeoutMs, signal) => {
-      const result = await agents.goalProbes.verify(cwd, command, signal ?? new AbortController().signal, timeoutMs)
-      return { ok: result.ok, output: result.output }
-    },
-    landerDir: (repoId, repoRoot) => workspace.landerDir(repoId, repoRoot),
-    heavy: async (taskId, command, work, signal) => {
-      // Landing/delivery checks run with delivery priority (their own reserved slot, ahead of normal commands and new
-      // agent starts) so delivery cannot starve behind agents or hold one lane while waiting on another. While a
-      // delivery check runs, CommandQueue also holds normal app/browser launches so none starts beside the suite.
-      const owner = { taskId, sessionId: `lander:${taskId}`, command }
-      const room = await commandQueue.acquire(owner, signal, undefined, 'delivery')
-      try {
-        return await work()
-      } finally {
-        commandQueue.release(room.id)
-      }
-    },
-    busy: () => admission.heavyLoad(),
-    archiveDelivered: async (taskId) => {
-      // A thread the person pinned stays where they put it.
-      if (workspace.getTask(taskId).pinnedAt) return
-      await origin.run({ network: false }, () => dispatcher.invoke('tasks.archive', [taskId, true, { kind: 'ramu' }]))
-      if (!(await workspace.releaseDeliveredWorktrees(taskId, removeDelivered))) return
-      // Its worktree is gone, so its agent reads the project's checkout from now on.
-      for (const session of agents.list(taskId))
-        if (!session.parentId)
-          await agents
-            .relocate(session.id, workspace.agentScope(taskId), 'Delivered, so its worktree was removed')
-            .catch((error: unknown) => console.error('Moving a delivered thread:', error))
-      send('workspace:changed', {})
-    },
-    markDone: async (taskId, done) => {
-      await origin.run({ network: false }, () => dispatcher.invoke('tasks.done', [taskId, done]))
-    },
-    handsOff: (taskId) => threads.handsOff(taskId),
-    // Set up checks asks the thread's own model only to settle what detection left open, as quiet upkeep work.
-    resolveChecks: async (taskId, prompt, signal) => {
-      const main = agents
-        .list(taskId)
-        .filter((session) => !session.parentId)
-        .at(-1)
-      const preferences = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
-      const settings = withWorkModel(
-        main?.settings ?? DEFAULT_AGENT_SETTINGS,
-        resolveWorkModel(upkeepChoice(preferences.intelligence), {
-          ...(main ? { thread: main.settings } : {}),
-          models: workspace.getAppState<ModelPreferences | null>('model-preferences', null),
-        }),
-      )
-      return (await agents.analyze(prompt, settings, 4000, { timeoutMs: 120_000, signal, purpose: 'other' })).message
-    },
-    // The pre-land review reads on the person's review model, as Review before pull requests does.
-    reviewLanding: async (taskId, prompt, { maxLength, timeoutMs, signal }) => {
-      const main = agents
-        .list(taskId)
-        .filter((session) => !session.parentId)
-        .at(-1)
-      const settings = await threads.reviewModel(main?.settings ?? DEFAULT_AGENT_SETTINGS)
-      const answer = await agents.analyze(prompt, settings, maxLength, { timeoutMs, signal, purpose: 'review' })
-      return { message: answer.message, model: answer.model, costUsd: answer.costUsd ?? null }
-    },
-  },
-  () => send('workspace:changed', {}),
-)
-agents.deliveryInstructions = (session) => ship.deliveryInstructions(session.taskId)
-pullRequestWatches.ship = ship
-pullRequestWrites.mayDecide = (sessionId, action) => ship.mayDecide(sessionId, action)
-agents.shipDeploys = {
-  may: (sessionId) => ship.mayDeploy(sessionId),
-  allowed: (sessionId) => ship.deployAllowed(sessionId),
-}
 const secretFiles = new SecretFiles(join(userData, 'secret-files'))
 agents.secretFiles = secretFiles
 secretFiles.start()
@@ -2633,49 +2527,6 @@ const projectRootFiles = async (projectId: string) => {
   const roots = workspace.listRepositories(projectId).map((repo) => repo.root)
   return [...new Set((await Promise.all(roots.map((root) => readdir(root).catch(() => [] as string[])))).flat())]
 }
-const deployStages = new DeployStages({
-  getState: (key, fallback) => workspace.getAppState(key, fallback),
-  setState: (key, value) => workspace.setAppState(key, value),
-  note: (thread, note) => {
-    if (!thread.deliveryId) return
-    try {
-      agents.deliveryStep(thread.sessionId, thread.deliveryId, { ...note, at: Date.now() })
-    } catch (error) {
-      console.error('Recording a deploy step:', error)
-    }
-  },
-  changed: () => send('workspace:changed', null),
-  target: (id) => {
-    const installed = plugins.deliverTargets().find((entry) => entry.target.id === id)
-    return installed ? cliDeliverTarget(installed, (name, projectId) => connectors.environment(name, projectId)) : null
-  },
-  build: async (cwd, command, signal) => {
-    const result = await agents.goalProbes.verify(cwd, command, signal ?? new AbortController().signal, 20 * 60_000)
-    return { ok: result.ok, output: result.output }
-  },
-  notify: (thread, title, body, url) => {
-    const state = title === 'Live' ? 'live' : title === 'Deploy failed' ? 'failed' : 'approval'
-    send('delivery:deploy', { taskId: thread.taskId, state, title, body, ...(url ? { url } : {}) })
-    void mobilePush
-      .deliverDeploy({
-        id: `${thread.taskId}:${Date.now()}`,
-        taskId: thread.taskId,
-        sessionId: thread.sessionId,
-        state,
-      })
-      .catch(() => {})
-  },
-  handBack: (thread, text) => {
-    try {
-      const cwd = agents.get(thread.sessionId).cwd
-      agents.enqueueBackground(thread.sessionId, text, { cwd, branch: '' }, ramuMessage('A deploy failed'), false)
-    } catch (error) {
-      console.error('Handing a failed deploy back:', error)
-    }
-  },
-})
-later.deployStages = deployStages
-deployStages.start()
 const issues = new IssueIndex(workspace, hostIssueSources(connectors), pullRequestIndex)
 const issueWriteBack = new IssueWriteBack({
   issueOf: (taskId) => trackerIssueOf(workspace, taskId),
@@ -2932,7 +2783,7 @@ threads.skillNamed = (taskId, name) => {
 threads.lifecycleFacts = lifecycleFacts
 threads.deliveries = {
   delivered: (taskId) => {
-    if (ship.landedWork(taskId) || lifecycleFacts.read(taskId)?.delivered) return true
+    if (lifecycleFacts.read(taskId)?.delivered) return true
     try {
       const pullRequest = pullRequestIndex.forTask(workspace.getTask(taskId))
       return !!pullRequest && pullRequest.state !== 'closed'
@@ -2940,14 +2791,11 @@ threads.deliveries = {
       return false
     }
   },
-  landedOn: (taskId) => ship.landedWork(taskId),
 }
-threads.ship = ship
 const threadForks = new ThreadForks({
   agents,
   workspace,
   threads,
-  ship,
   invoke: async (method, args) => await origin.run({ network: false }, () => dispatcher.invoke(method, args)),
 })
 const delegation = new Delegation({ db, agents, workspace, threads })
@@ -2984,7 +2832,6 @@ const workSplits = new WorkSplits({
     await pullRequestWrites.request(session.id, url, { kind: 'comment', body })
   },
   owns: (deviceId, taskId) => threads.ownedByHost(deviceId, taskId),
-  deliveryMode: (projectId) => ship.projectDeliveryMode(projectId),
   changed,
 })
 threads.useSplits(workSplits)
@@ -3369,7 +3216,6 @@ const dispatcher = createDispatcher(
     threadChatApp: (taskId) => threadChatApp(db, taskId),
     connectors,
     plugins,
-    deploys: deployStages,
     identities,
     account,
     browser: browserBroker,
@@ -3400,7 +3246,6 @@ const dispatcher = createDispatcher(
     threadCheckpoints,
     connectorTriggers,
     pullRequestWatches,
-    ship,
     livePullRequests,
     migrations: productionMigrations,
     pullRequestIndex,
@@ -3462,7 +3307,6 @@ async function stop(intentional = false, exitCode = 0, restart?: PreparedRestart
   await checkTriggers.stop()
   await routines.stop()
   await pullRequestWatches.stop()
-  await ship.stop()
   await pullRequestIndex.stop()
   secretFiles.stop()
   await threads.stop()
@@ -4022,8 +3866,6 @@ const mcpHttp = createServer(async (req, res) => {
   )
   const server = registry.server
   const browser = connection!.browser ?? DEFAULT_AGENT_BROWSER_PREFERENCES
-  // Each request builds its guides, so a thread reads its project's delivery as it is when it finishes.
-  const delivery = source.parentId ? null : ship.deliveryInstructions(source.taskId)
   registerToolGuides(server, {
     artifacts: ARTIFACT_TOOL_GUIDE,
     ...((browser.providerOverrides[source.provider] ?? browser.agentBrowser) === 'integrated'
@@ -4035,7 +3877,6 @@ const mcpHttp = createServer(async (req, res) => {
     threads: THREADS_GUIDE,
     resources: RESOURCES_TOOL_GUIDE,
     problems: PROBLEMS_GUIDE,
-    ...(delivery ? { delivery } : {}),
   })
   registerProblemTools(server, problems)
   registerInteractiveTools(server, interactive, source.id, {
@@ -4122,8 +3963,6 @@ const mcpHttp = createServer(async (req, res) => {
   )
   externalSkills.register(server, agents, source.id)
   pullRequestWatches.register(server, source.id)
-  // A chat has no branch of its own to ship; the threads it starts ship theirs.
-  if (!source.parentId && !isConversationThread(db, source.taskId)) registerShipTools(server, ship, source.id)
   registerPullRequestTools(
     server,
     source.id,
@@ -5041,7 +4880,6 @@ const tick = setInterval(() => {
   void connectorTriggers.tick().catch(console.error)
   void checkTriggers.tick().catch(console.error)
   void pullRequestWatches.tick().catch(console.error)
-  void ship.tick().catch(console.error)
   void pullRequestIndex.tick().catch(console.error)
   threads.tickRemote()
   void channels.tick().catch(console.error)

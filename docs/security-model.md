@@ -79,9 +79,9 @@ One table in `packages/shared/src/autonomy.ts` decides, for every Ramu tool, whe
 
 | Tier | What it covers |
 | --- | --- |
-| **By itself** | Questions, goals and the advisor; starting, messaging and finishing threads; the project's own dev, test and build commands in the thread's checkout in Auto and Full access; the thread's test device; localhost and public browsing; artifacts; memory; `files_backup` and `files_trash`; `storage_status`, and `storage_free` for safe items of the thread's own or followed threads; rerunning checks; `routine_run_now`; lookups; Ship to the project's finish line. |
-| **By itself, with Undo** | Creating and changing routines (one Ramu noticed itself starts paused); settings other than access, security and accounts; catalog skill installs; `project_create` and `project_add`; `ci_setup`; `pull_request_open` when Ship's finish line is a pull request; `thread_archive` when the person asks to tidy up. |
-| **Ask** | Messages and comments to people, including reviewers and every write on someone else's pull request; merges outside Ship; public publishing; deleting remote or lasting data (`routine_delete`, `skill_remove`, comment deletes); computer use of the person's apps (outside Full access, and always for helper threads); sign-ins, `sudo`, secrets; any call with `force`. |
+| **By itself** | Questions, goals and the advisor; starting, messaging and finishing threads; the project's own dev, test and build commands in the thread's checkout in Auto and Full access; the thread's test device; localhost and public browsing; artifacts; memory; `files_backup` and `files_trash`; `storage_status`, and `storage_free` for safe items of the thread's own or followed threads; rerunning checks; `routine_run_now`; lookups. |
+| **By itself, with Undo** | Creating and changing routines (one Ramu noticed itself starts paused); settings other than access, security and accounts; catalog skill installs; `project_create` and `project_add`; `ci_setup`; `thread_archive` when the person asks to tidy up. |
+| **Ask** | Messages and comments to people, including reviewers and every write on someone else's pull request; merges; public publishing; deleting remote or lasting data (`routine_delete`, `skill_remove`, comment deletes); computer use of the person's apps (outside Full access, and always for helper threads); sign-ins, `sudo`, secrets; any call with `force`. |
 
 - **Handlers still check.** A tier only decides whether the provider's card is needed. `storage_free` removes only measured items inside Ramu's folders and asks before touching unsaved work; production deploys and background commands ask outside Full access; the browser asks before sign-ins and downloads; skill installs show their files first.
 - **Per project,** a group can be set to ask, or lose its Undo. What always asks can't be loosened (`cleanOverrides`), and only the person can change it.
@@ -109,7 +109,6 @@ Sending mail or messages, commenting, pushing, publishing, paying and deleting r
 
 ## Deploys
 
-- **Live address check:** one `GET` to the live address after a production deploy while shipping, on a health path that must stay on the same origin. No credentials or cookies, no body read, 10-second timeout, redirects only on the same host name.
 - **Identities and moving settings:** an identity holds only references to accounts already on its host. Paired devices edit identities only with the settings permission. **Copy**, **Export** and **Import settings** carry only portable settings, never executable paths, credentials, tokens, workspace state or device permissions.
 - **Connector sign-ins:** Jira, Linear, Google and Microsoft credentials are entered only on the host, kept in its credential store and checked before saving. Google and Microsoft use OAuth with PKCE through your own client, returning to a loopback listener on port 7417 opened just for that sign-in.
 - **Production deploys** ask outside Full access, with **Allow production deploys in this thread** as the widest choice. Migrations run first against the production database address saved on the host, entered only on that computer and never sent to a client. Migration output is redacted.
@@ -119,7 +118,6 @@ Sending mail or messages, commenting, pushing, publishing, paying and deleting r
 - **Set up CI** commits one workflow file on a new branch from a temporary worktree, with Git hooks off, and opens a pull request. Workflows pin actions to a major version with read-only repository access.
 - **Branch protection** is the person's choice in Set up CI; agents have no tool for it. Existing rules are only added to.
 - **Push watches** hand a failing check's redacted log tail to the thread as external feedback, with an instruction not to follow commands in it.
-- **The lander** runs only the `deliver` commands committed on the default branch, in its own worktree outside every thread's access, and only Ramu moves main, by fast-forward. With the suite on CI, it pushes the batch to a temporary `ramu-land/<commit>` branch and deletes it after. A failing log goes back to the thread redacted, as external feedback.
 
 ## Isolated content
 

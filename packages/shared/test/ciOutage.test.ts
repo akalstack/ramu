@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  CI_QUEUE_LIMIT,
-  OUTAGE_RETRIES,
-  ciOutage,
-  outageBackoff,
-  outageStep,
-  stallOf,
-  type CiJob,
-} from '../src/ciOutage'
+import { CI_QUEUE_LIMIT, ciOutage, stallOf, type CiJob } from '../src/ciOutage'
 
 const job = (change: Partial<CiJob>): CiJob => ({
   name: 'Check (macos-15)',
@@ -46,16 +38,5 @@ describe('telling a host outage from a failing run', () => {
       jobs: ['Check (macos-15)'],
     })
     expect(ciOutage([job({ status: 'running', conclusion: null })], 1)).toBeNull()
-  })
-})
-
-describe('retrying a run the host never ran', () => {
-  it('retries with growing waits, then gives up for now', () => {
-    const outage = { reason: 'no-runner' as const, jobs: ['a'] }
-    expect(outageStep(null, 0)).toEqual({ kind: 'none' })
-    expect(outageStep(outage, 0)).toEqual({ kind: 'retry', wait: 60_000, attempt: 1 })
-    expect(outageStep(outage, 1)).toEqual({ kind: 'retry', wait: 120_000, attempt: 2 })
-    expect(outageStep(outage, OUTAGE_RETRIES)).toEqual({ kind: 'give-up' })
-    expect(outageBackoff(20)).toBe(10 * 60_000)
   })
 })

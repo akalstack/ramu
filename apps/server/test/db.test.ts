@@ -29,7 +29,7 @@ it('creates the 2.0 schema once and reopens it with its data', () => {
   expect(first.prepare("SELECT id FROM projects WHERE id = 'no-project'").get()).toBeDefined()
   first.exec("INSERT INTO projects (id, name, created_at) VALUES ('p', 'Project', 0)")
   first.close()
-  expect(versionOf(path)).toBe(2018)
+  expect(versionOf(path)).toBe(2019)
   const second = openDb(path)
   expect(second.prepare('SELECT COUNT(*) AS n FROM projects').get()).toEqual({ n: 2 })
   expect(second.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 })
@@ -202,7 +202,7 @@ it('drops the main chat’s, the morning brief’s and the abilities’ state wh
   const db = openDb(path)
   expect(db.prepare('SELECT key FROM app_state ORDER BY key').all()).toEqual([{ key: 'model-preferences' }])
   db.close()
-  expect(versionOf(path)).toBe(2018)
+  expect(versionOf(path)).toBe(2019)
 })
 
 it('keeps the built-in connectors and their keys when plugins go, and drops the other plugins’ records', () => {
@@ -274,7 +274,7 @@ it('marks a profile whose large tool output may be kept apart, keeping rows save
   const db = openDb(path)
   expect(db.prepare('SELECT event FROM agent_events').get()).toEqual({ event: whole })
   db.close()
-  expect(versionOf(path)).toBe(2018)
+  expect(versionOf(path)).toBe(2019)
   // An older Ramu, which would show a short form as it is, refuses the profile.
   expect(() => openDb(path, [])).toThrow('written by a newer Ramu')
 })
@@ -309,7 +309,7 @@ it('records who archived a thread on a profile made before that was recorded', (
     archivedBy: null,
   })
   db.close()
-  expect(versionOf(path)).toBe(2018)
+  expect(versionOf(path)).toBe(2019)
 })
 
 it('keeps review summaries apart from file contents, dropping one whose review is rewritten', () => {
@@ -330,7 +330,7 @@ it('keeps review summaries apart from file contents, dropping one whose review i
   db.exec("INSERT INTO change_review_summaries VALUES ('r', '{}'); DELETE FROM change_reviews WHERE id = 'r'")
   expect(db.prepare('SELECT COUNT(*) AS count FROM change_review_summaries').get()).toEqual({ count: 0 })
   db.close()
-  expect(versionOf(path)).toBe(2018)
+  expect(versionOf(path)).toBe(2019)
 })
 
 it('adds when a review lost its contents to an older profile, keeping its reviews', () => {
@@ -346,11 +346,38 @@ it('adds when a review lost its contents to an older profile, keeping its review
     removed: null,
   })
   db.close()
-  expect(versionOf(path)).toBe(2018)
+  expect(versionOf(path)).toBe(2019)
 })
 
 it('makes new profiles return free space in steps', () => {
   const db = openDb(profile())
   expect(db.prepare('PRAGMA auto_vacuum').get()).toEqual({ auto_vacuum: 2 })
   db.close()
+})
+
+it('takes delivery’s waiting messages and cards out of an upgraded profile, leaving other messages', () => {
+  const path = profile()
+  const db = openDb(path, [])
+  db.exec('PRAGMA foreign_keys = OFF')
+  const put = db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)')
+  const queue = (messages: object[], paused = false) => JSON.stringify({ kind: 'queue', messages, paused })
+  const landing = { id: 'l', text: 'CI failed', mode: 'queue', about: 'landing' }
+  const ship = { id: 's', text: 'Merge it', mode: 'queue', from: { kind: 'ramu', title: '{0} is merged' } }
+  const mine = { id: 'm', text: 'Keep going', mode: 'queue' }
+  put.run('a', 1, queue([landing, mine, ship]))
+  put.run('b', 1, queue([landing], true))
+  put.run('b', 2, JSON.stringify({ kind: 'delivery', id: 'd', state: 'queued' }))
+  db.prepare("INSERT INTO app_state (key, value) VALUES ('ship:t1', '{}'), ('landing', '[]'), ('kept', '1')").run()
+  db.close()
+
+  const upgraded = openDb(path)
+  const events = upgraded.prepare('SELECT session_id AS id, event FROM agent_events ORDER BY session_id, seq').all()
+  expect(events.map((row) => [row.id, JSON.parse(row.event as string)])).toEqual([
+    ['a', { kind: 'queue', messages: [mine], paused: false }],
+    ['b', { kind: 'queue', messages: [], paused: false }],
+  ])
+  expect(upgraded.prepare("SELECT key FROM app_state WHERE key IN ('ship:t1', 'landing', 'kept')").all()).toEqual([
+    { key: 'kept' },
+  ])
+  upgraded.close()
 })

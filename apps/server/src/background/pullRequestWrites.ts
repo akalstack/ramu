@@ -255,12 +255,6 @@ export class PullRequestWrites {
     private readonly guard: (taskId: string, cwd: string, action: string) => Promise<void>,
   ) {}
 
-  /**
-   * Ship's say on a decision, set by the server: a shipping thread whose project allows it may turn on the Git host's
-   * auto-merge without the person. Every other decision waits, whatever this returns for it.
-   */
-  mayDecide: (sessionId: string, action: string) => boolean = () => false
-
   /** Set by the server: a review went out from a thread, which then follows the author's answers. */
   reviewed: (sessionId: string, cwd: string, repoId: string, url: string) => void = () => {}
 
@@ -583,11 +577,8 @@ export class PullRequestWrites {
     }
     const write = item.write
     const session = this.agents.get(sessionId)
-    // The one decision Ship may make: the Git host's own auto-merge, which still waits for its reviews and checks.
-    const shipped =
-      write.kind === 'action' && write.action.kind === 'auto-merge' && this.mayDecide(sessionId, 'auto-merge')
     // Full access posts every write at once, decisions and words on someone else's pull request included.
-    if (shipped || session.settings.access === 'full') {
+    if (session.settings.access === 'full') {
       const posted = await this.post(card.id, [item.id])
       const after = posted.items.find((entry) => entry.id === item.id)!
       return {

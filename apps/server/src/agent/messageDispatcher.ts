@@ -1,6 +1,7 @@
 import { providerName, isAcpProvider } from '@ramu/shared/providers/providers'
 import { messageDecision, messageSource, type MessageDecision } from './automatedDelivery'
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { agentReadable } from '@ramu/shared/chat/visibleMessage'
 import type { AgentSessionInfo, QueuedMessage, Attachment, MessageOrigin } from '@ramu/shared/types'
 import { combineQueued, reportsOrigin, reportsText, splitReports, userEvent, withUpdates } from './inputQueue'
@@ -419,10 +420,11 @@ export class MessageDispatcher {
   private async validateCheckout(message: QueuedMessage): Promise<void> {
     // An update changes no files, so it is true on any branch.
     if (message.joins) return
-    if (message.checkout && (await currentBranch(message.checkout.cwd)) !== message.checkout.branch)
-      throw new BranchWait(
-        `Pull request feedback is waiting for branch ${message.checkout.branch}. Switch back to send it.`,
-      )
+    const { checkout } = message
+    if (!checkout || (await currentBranch(checkout.cwd)) === checkout.branch) return
+    // A removed folder has no branch to come back to: waiting for one would try again for ever.
+    if (!existsSync(checkout.cwd)) throw new Error(`The folder this message is for, ${checkout.cwd}, was removed.`)
+    throw new BranchWait(`Pull request feedback is waiting for branch ${checkout.branch}. Switch back to send it.`)
   }
 
   private recheckBranch(id: string): void {

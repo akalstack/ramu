@@ -1,8 +1,6 @@
 // A repository's `ramu.json` (or `.ramu/config.json`): the zod schema Ramu reads it with, and the JSON Schema
 // getramu.dev serves for editors, generated from it so the two cannot drift. Every field's description lives here.
 import { z } from 'zod'
-import { FULL_SUITE_PLACES } from './landing'
-import { FINISH_LINES, MAX_SHIP_ROUNDS } from './ship'
 import { STACK_IDS } from './stacks'
 import { validBranchPrefix } from './workspaceDefaults'
 
@@ -39,152 +37,6 @@ export const projectActionSchema = z
       ),
   })
   .describe('A command in the project menu.')
-
-const shipRounds = z.number().int().min(0).max(MAX_SHIP_ROUNDS)
-// `false` keeps the step with a person; `true` cannot grant more than the host allows.
-const keepWithPerson = (step: string) =>
-  z
-    .boolean()
-    .optional()
-    .describe(`\`false\` keeps ${step} with a person here, whatever the host is set to; \`true\` grants nothing.`)
-
-export const shipConfigSchema = z
-  .object({
-    finishLine: z
-      .enum(FINISH_LINES)
-      .optional()
-      .describe(
-        'The furthest an agent may carry a change here. `merged` or earlier also rules out `main`, which skips the pull request.',
-      ),
-    maxCiFixes: shipRounds.optional().describe('Most rounds of fixing failing checks.').meta({ default: 3 }),
-    maxReviewRounds: shipRounds.optional().describe('Most review rounds.').meta({ default: 5 }),
-    sendReplies: keepWithPerson('sending review replies'),
-    autoMerge: keepWithPerson('merging'),
-    autoDeploy: keepWithPerson('deploying'),
-    autoShip: keepWithPerson('starting Ship'),
-    push: keepWithPerson('pushing'),
-    archive: keepWithPerson('archiving the thread'),
-  })
-  .describe(
-    'How far Ship may carry a change in this repository. It can only lower what the host allows, and is read from the default branch; a `ship` Ramu cannot read stops at `pull-request` and keeps every step with a person.',
-  )
-export type ShipConfig = z.infer<typeof shipConfigSchema>
-
-const deployStage = z
-  .object({
-    target: z
-      .string()
-      .regex(/^[a-z0-9][a-z0-9-]{0,62}$/)
-      .describe('A deliver target from an installed plugin, such as `vercel`.'),
-    env: z
-      .string()
-      .regex(/^[a-z][a-z0-9_-]{0,39}$/)
-      .describe('The environment the target deploys to.')
-      .meta({ examples: ['preview', 'production'] }),
-    approve: z
-      .boolean()
-      .optional()
-      .describe(
-        'Wait for the person’s approval before this stage. Production waits unless this is `false`; other environments go by themselves unless it is `true`.',
-      ),
-    build: command().optional().describe('A command run before the deploy.'),
-    dir: z
-      .string()
-      .trim()
-      .min(1)
-      .max(300)
-      .refine((dir) => !dir.split(/[\\/]/).includes('..') && !/^([\\/]|[A-Za-z]:)/.test(dir), {
-        message: 'A folder inside the repository',
-      })
-      .optional()
-      .describe('The folder inside the repository to deploy from.'),
-  })
-  // A misspelt stage field would otherwise deploy without the approval or folder the team meant.
-  .strict()
-
-export const deliverConfigSchema = z
-  .object({
-    mode: z
-      .enum(['pr', 'merge', 'push'])
-      .optional()
-      .describe(
-        '`pr` opens a pull request, `merge` lands the work on the default branch here, `push` lands it and pushes.',
-      )
-      .meta({ default: 'pr' }),
-    checks: z
-      .array(
-        z.union([
-          command(),
-          z
-            .object({
-              run: command().describe('The command.'),
-              label: z
-                .string()
-                .trim()
-                .min(1)
-                .max(60)
-                .describe('How the delivery card names this check, such as `Desktop smoke test`.'),
-            })
-            .strict(),
-        ]),
-      )
-      .max(10)
-      .optional()
-      .describe(
-        'The full suite the repository’s lander runs once per batch before main moves; the stack’s test and build when absent. Each is a command, or `{ "run", "label" }` to name it on the delivery card.',
-      ),
-    generated: z
-      .array(
-        z
-          .object({
-            files: z.array(z.string().trim().min(1).max(300)).min(1).max(20).describe('Generated file paths.'),
-            run: command().describe('The command that rebuilds them.'),
-          })
-          .describe('Files rebuilt by `run` after every batch; a conflict in them takes the default branch’s copy.'),
-      )
-      .max(20)
-      .optional()
-      .describe('Generated files Ramu rebuilds after every batch and on a conflict.'),
-    keyed: z
-      .array(z.string().trim().min(1).max(300))
-      .max(20)
-      .optional()
-      .describe(
-        'Files, or globs, whose conflicts merge by key, such as translation catalogs with one `key: value,` per line.',
-      ),
-    fullSuite: z
-      .enum(FULL_SUITE_PLACES)
-      .optional()
-      .describe(
-        'Where `checks` run: `local` on this host, `ci`, or `auto` (on CI while the host is busy). A host’s delivery settings can override it.',
-      )
-      .meta({ default: 'local' }),
-    autoFix: z
-      .boolean()
-      .optional()
-      .describe(
-        'Hand a failed delivery (a conflict, a failing check, a landing that could not finish) to the thread’s agent once by itself, instead of waiting for **Fix with agent**.',
-      ),
-    after: z
-      .array(deployStage)
-      .max(6)
-      .optional()
-      .describe(
-        'Deploy stages after landing, in order: a plugin’s deliver target and an environment. Keys come from the plugin’s connector, never from here.',
-      ),
-  })
-  .describe(
-    'How **Deliver** carries a thread’s work. Read from the default branch, never a thread’s copy, since Ramu runs these commands itself.',
-  )
-export type DeliverConfig = z.infer<typeof deliverConfigSchema>
-
-/** The commands of `deliver.checks`, in order, without their labels. */
-export const deliverCheckCommands = (deliver: Pick<DeliverConfig, 'checks'>): string[] | undefined =>
-  deliver.checks?.map((check) => (typeof check === 'string' ? check : check.run))
-
-/** The labels `deliver.checks` gives its commands, by command. */
-export const deliverCheckLabels = (deliver: Pick<DeliverConfig, 'checks'>): Map<string, string> =>
-  new Map(deliver.checks?.flatMap((check) => (typeof check === 'string' ? [] : [[check.run, check.label] as const])))
 
 /** Repository configuration deliberately excludes credentials, binaries and permission escalation. */
 export const projectConfigSchema = z
@@ -261,20 +113,11 @@ export const projectConfigSchema = z
           .optional()
           .describe('An argument list run against the production database before each production deploy from Ramu.')
           .meta({ examples: [['npx', 'prisma', 'migrate', 'deploy']] }),
-        healthPath: z
-          .string()
-          .max(200)
-          .regex(/^\/(?!\/)[^\s\\#]*$/, 'A path on the live address, starting with one /')
-          .optional()
-          .describe('The path Ramu checks on the live address after a production deploy.')
-          .meta({ default: '/', examples: ['/api/health'] }),
       })
       .optional()
       .describe(
         'What the project was started with, so later threads know how to run, build, test and deploy it. The agent fills it in when it scaffolds a new project.',
       ),
-    ship: shipConfigSchema.optional(),
-    deliver: deliverConfigSchema.optional(),
     commit: z
       .object({
         commitStyle: commitStyleSchema.optional().describe('How commit messages are written.'),
@@ -311,7 +154,7 @@ export function projectConfigJsonSchema(id = PROJECT_CONFIG_SCHEMA_URL): JsonSch
 }
 
 /**
- * Keys in a parsed file this release doesn't know, as dotted paths (`deliver.foo`, `actions[0].bar`), so Ramu can
+ * Keys in a parsed file this release doesn't know, as dotted paths (`commit.foo`, `actions[0].bar`), so Ramu can
  * say once that it ignores them.
  */
 export function unknownProjectConfigKeys(value: unknown): string[] {

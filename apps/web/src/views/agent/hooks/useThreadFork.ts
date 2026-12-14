@@ -38,7 +38,7 @@ export function useThreadFork(session: AgentSessionInfo | null) {
     }
   }
 
-  const mergeBack = async (choice: { deliver: boolean; done: boolean }) => {
+  const mergeBack = async (choice: { done: boolean }) => {
     if (!task || !sourceId) return
     setMerging('busy')
     setMergeError(null)
@@ -48,7 +48,6 @@ export function useThreadFork(session: AgentSessionInfo | null) {
       await ws.refresh()
       notify.add({
         title: t('Merged back into {0}', { 0: source?.title ?? origin?.title ?? '' }),
-        ...(result.delivering ? { description: t('Delivering this fork’s branch.') } : {}),
         actionProps: { children: t('Open thread'), onClick: () => ws.openTask(result.threadId) },
       })
     } catch (error) {

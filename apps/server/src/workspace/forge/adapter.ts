@@ -10,7 +10,6 @@ import type {
   IssueChoices,
   MergeOptions,
   MergeQueueRemoval,
-  MergeQueueStatus,
   PublishRepositoryInput,
   PullRequestAction,
   PullRequestList,
@@ -89,19 +88,12 @@ export interface ForgeAdapter {
   /** The prompt for a default branch that a push broke, with the end of each failed job's log. */
   commitChecksFeedback?(cwd: string, sha: string, branch: string): Promise<string>
   /**
-   * The CI jobs on one commit with whether each got a runner, so a run the host never ran is told from one that
-   * failed; `host` names the service on the card. Absent where the service does not say.
-   */
-  ciJobs?(cwd: string, sha: string): Promise<{ host: string; jobs: import('@ramu/shared/ciOutage').CiJob[] }>
-  /**
    * The newest CI runs on `branch`, newest first and at most ten, with the jobs of each completed run that did not pass.
    * Absent where the service has no CI Ramu reads.
    */
   branchCiRuns?(cwd: string, branch: string): Promise<CiRun[]>
   /** The end of each failed job's log in one run from `branchCiRuns`, bounded, as fenced sections. */
   ciRunLogs?(cwd: string, run: CiRun): Promise<string[]>
-  /** Runs a commit's CI again after the host failed to run it. */
-  retryCi?(cwd: string, sha: string): Promise<void>
   /** The repository's open pull requests, and the latest closed and merged ones when asked. */
   listPullRequests(cwd: string, options: { includeClosed: boolean }): Promise<PullRequestList>
   /**
@@ -139,17 +131,6 @@ export interface ForgeAdapter {
    * where the service has no merge queue.
    */
   mergeQueueRemoval?(cwd: string, url: string): Promise<MergeQueueRemoval | null>
-  /**
-   * Whether `branch` takes changes only through a merge queue, so Deliver hands work to the queue instead of pushing.
-   * Absent where Deliver does not use the service's queue (a GitLab merge train), which lands as before.
-   */
-  requiresMergeQueue?(cwd: string, branch: string): Promise<boolean>
-  /** Adds `url` to its base branch's merge queue, or sets it to join once its own checks pass. */
-  enqueuePullRequest?(cwd: string, url: string): Promise<void>
-  /** Takes `url` out of its merge queue; throws once the queue has merged it. */
-  dequeuePullRequest?(cwd: string, url: string): Promise<void>
-  /** Where `url` stands with its base branch's merge queue. */
-  mergeQueueStatus?(cwd: string, url: string): Promise<MergeQueueStatus>
   /**
    * Whether `url` conflicts with its base, for a service whose status read does not say (`PullRequestInfo.mergeable`).
    */

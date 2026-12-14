@@ -87,15 +87,12 @@ const pr = {
 const render = (chats, props = {}) =>
   loadHeadline(chats)({ pr, service: 'github', stage: 'ready', computerId: 'mac', threadTaskId: 't1', ...props })
 
-test('the headline leads with stage, checks and Deliver, then the title, then quiet details', () => {
-  const chats = [{ computerId: 'mac', taskId: 't1', delivery: { position: 1, state: 'landing', step: 'ci' } }]
-  const tree = render(chats)
+test('the headline leads with stage and checks, then the title, then quiet details', () => {
+  const tree = render([])
   const [status, title, details] = tree.props.children.filter(Boolean)
   const statusNodes = deep(status)
   assert.ok(statusNodes.some((n) => n.type === 'StageText' && n.props.stage === 'ready'))
   assert.ok(statusNodes.some((n) => n.type === 'ChecksLine' && n.props.checks === 'success'))
-  assert.ok(statusNodes.some((n) => n.type === 'StatusGlyph' && n.props.status === 'running'))
-  assert.ok(statusNodes.some((n) => n.type === 'T' && n.props.children === 'Delivering · waiting for CI'))
   // The title keeps text selection and carries its number quietly.
   assert.equal(title.props.selectable, true)
   assert.equal(text(title), 'Polish pull requests #42')
@@ -121,19 +118,4 @@ test('a branch in the details copies itself on tap and says so to a screen reade
 test('a stage about the checks drops the separate checks word', () => {
   const status = render([], { stage: 'checks-failing', pr: { ...pr, checks: 'failure' } }).props.children[0]
   assert.equal(deep(status).find((n) => n.type === 'ChecksLine').props.checks, null)
-})
-
-test('Deliver shows its place in line, a delivery that came back, or nothing', () => {
-  const words = (chat) =>
-    deep(render(chat ? [{ computerId: 'mac', taskId: 't1', ...chat }] : []).props.children[0])
-      .filter((n) => n.type === 'T')
-      .map((n) => n.props.children)
-  assert.deepEqual(words({ delivery: { position: 2, state: 'queued' } }), ['In line to deliver · #2'])
-  assert.deepEqual(words({ deliveryReturn: { reason: 'checks', repo: 'ramu', files: [], at: 1 } }), [
-    'A check failed while delivering',
-  ])
-  assert.deepEqual(words({ deliveryReturn: { reason: 'conflict', repo: 'ramu', files: [], at: 1 } }), [
-    'Delivering conflicts with main',
-  ])
-  assert.deepEqual(words(null), [])
 })

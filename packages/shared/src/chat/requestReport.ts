@@ -3,8 +3,8 @@ import { asksPerson, type ThreadLifecycle } from './threadLifecycle'
 
 /**
  * The parts of one request's combined report, in the order the person reads them: what needs them (a question, an
- * approval, failed checks, a failure or a stop mid-work), what landed or is on its way (pushed, in a pull request, in
- * line, on the base branch), what finished without anything to land yet, and what was skipped (stopped by the person).
+ * approval, failed checks, a failure or a stop mid-work), what was delivered (pushed, merged or in a pull request),
+ * what finished with nothing delivered yet, and what was skipped (stopped by the person).
  */
 export type RequestSection = 'needs-you' | 'landed' | 'done' | 'skipped'
 
@@ -13,7 +13,7 @@ export const REQUEST_SECTIONS: readonly RequestSection[] = ['needs-you', 'landed
 /** Each section's heading, as English translation keys. */
 export const REQUEST_SECTION_LABELS: Record<RequestSection, string> = {
   'needs-you': 'Needs you',
-  landed: 'Landed or on its way',
+  landed: 'Delivered',
   done: 'Done',
   skipped: 'Skipped',
 }
@@ -24,9 +24,7 @@ export function requestSection(report: ThreadReportOrigin): RequestSection {
   if (report.outcome !== 'completed' || report.midWork) return 'needs-you'
   if (asksPerson(report.lifecycle?.waiting) || report.quickCheck === 'failed') return 'needs-you'
   if (report.lifecycle?.state === 'delivered' || report.lifecycle?.delivered) return 'landed'
-  return report.delivery === 'landed' || report.delivery === 'queued' || report.delivery === 'pull-request'
-    ? 'landed'
-    : 'done'
+  return report.delivery === 'landed' || report.delivery === 'pull-request' ? 'landed' : 'done'
 }
 
 /**
@@ -85,7 +83,7 @@ export function requestDigest(request: string, entries: readonly RequestEntry[],
       ({ section, reports }) =>
         `${REQUEST_SECTION_LABELS[section]}:\n${reports.map((report) => `- ${byOrigin.get(report)}`).join('\n')}`,
     ),
-    'Tell the person what a waiting thread asks; it waits for their answer. Call thread_status with a threadId for its last message and details. Work marked ready to deliver is handed to you, not delivered: deliver it with thread_deliver, combine it with branches_combine, or tell the person it waits for them.',
+    'Tell the person what a waiting thread asks; it waits for their answer. Call thread_status with a threadId for its last message and details. Finished work that is committed but not pushed or in a pull request is handed to you: push it, open a pull request or combine it with branches_combine when the person asked for that or approved it, or tell the person it waits for them.',
     ...followUps.map(
       (note) =>
         `Your follow-up is due: every thread it waited for has sent its final report. Check their state with thread_list, then act on your note: ${note}`,

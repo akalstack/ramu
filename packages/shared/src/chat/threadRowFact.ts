@@ -1,7 +1,4 @@
-import { ordinal, type Ordinal } from '../i18n'
-import type { DeliveryPlace } from '../ship'
 import { branchForTitle } from '../workspaceDefaults'
-import { DELIVERY_STEP_LABELS } from './threadLifecycle'
 
 /**
  * The one fact a thread row's second line shows after its project, the same on the desktop and the phone: its pull
@@ -106,39 +103,19 @@ export function rowStateWord<Status extends { short: string }>(status: Status): 
 }
 
 /** Which of a row's states takes its one status word. */
-export type ThreadRowStatus = 'state' | 'delivery' | 'pull-request'
+export type ThreadRowStatus = 'state' | 'pull-request'
 
 /**
- * The one status word a thread row shows, the same on the desktop and the phone. A state that asks the person (a
- * question, an approval, a failure) comes first, then a delivery under way or in line, which says more than the
- * Working that runs beside it; then the thread's state word, and with none of those the pull request's stage.
+ * The one status word a thread row shows, the same on the desktop and the phone: the thread's state word, and with
+ * none the pull request's stage.
  */
 export function threadRowStatus(parts: {
   /** Its state word, and whether it asks the person (needs them, or failed). */
   state?: { asks: boolean } | null
-  delivery?: DeliveryPlace | null
   pullRequest?: boolean
 }): ThreadRowStatus | null {
-  if (parts.state?.asks) return 'state'
-  if (parts.delivery) return 'delivery'
   if (parts.state) return 'state'
   return parts.pullRequest ? 'pull-request' : null
-}
-
-/**
- * A delivery's status word on a row: short, so it never needs cutting, with the step under way as its full words for
- * the tooltip and screen readers.
- */
-export function deliveryRowWord(place: DeliveryPlace): {
-  text: string
-  values?: Record<string, Ordinal>
-  full: string
-  fullValues?: Record<string, Ordinal>
-} {
-  if (place.state === 'landing')
-    return { text: 'Delivering', full: place.step ? DELIVERY_STEP_LABELS[place.step] : 'Delivering' }
-  const values = { 2: ordinal(place.position) }
-  return { text: 'In line to deliver · {2}', values, full: 'In line to deliver · {2}', fullValues: values }
 }
 
 /** Whether rows name the host each thread runs on: only with more than one, or every row would say the same. */

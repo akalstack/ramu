@@ -1375,13 +1375,10 @@ export interface RamuMethods extends ArtifactMethods {
    */
   'threads.fork'(sessionId: string, replySeq: number): StartedThread
   /**
-   * **Merge back**: sends the fork's latest reply, with a link to it, to the thread it came from. `deliver` takes a fork
-   * in its own worktree along the project's Deliver mode; `done` marks the fork done.
+   * **Merge back**: sends the fork's latest reply, with a link to it, to the thread it came from; `done` marks the fork
+   * done.
    */
-  'threads.mergeBack'(
-    forkTaskId: string,
-    options: { deliver?: boolean; done?: boolean },
-  ): import('./chat/threadFork').MergeBackResult
+  'threads.mergeBack'(forkTaskId: string, options: { done?: boolean }): import('./chat/threadFork').MergeBackResult
   /** Other hosts' threads this host holds a checkpoint of and could continue, newest first. */
   'threads.checkpoints'(): import('./continuation').CheckpointCopy[]
   /** Continues another host's thread here from its last checkpoint; that host's copy stops once it is back. */
@@ -1948,31 +1945,6 @@ export interface RamuMethods extends ArtifactMethods {
   'threads.splitAction'(splitId: string, action: import('./workCards').WorkSplitAction): import('./workCards').WorkSplit
   /** Start now: a start waiting for room on a host under pressure goes ahead at once; false when it was not waiting. */
   'threads.startNow'(threadId: string): { started: boolean }
-  /**
-   * **Deliver**: takes a thread's finished work along the project's committed `deliver.mode` (or `mode`): `merge` and
-   * `push` join the repository's line to land on main, `pr` tells the thread the steps to a pull request.
-   */
-  'threads.deliver'(
-    threadId: string,
-    mode?: 'pr' | 'merge' | 'push',
-  ): {
-    mode: 'pr' | 'merge' | 'push'
-    place: import('./ship').DeliveryPlace | null
-    /** The card the delivery's steps go to, so a client can swap its own pending card for it. */
-    deliveryId?: string
-  }
-  /**
-   * The person's controls on a thread's delivery: Stop before it lands, Retry (optionally without its checks), Skip
-   * the wait for CI or the checks, Move in its line, or Revert once landed. Each is safe to repeat.
-   */
-  'threads.deliveryAction'(
-    threadId: string,
-    action: import('./ship').DeliveryAction,
-  ): { place: import('./ship').DeliveryPlace | null }
-  /** Every repository's line to land on main, in order, for the Deliver queue view. */
-  'threads.deliveryQueues'(): import('./ship').DeliveryQueue[]
-  /** Deploy stages under way after landing, and those that finished within the hour. */
-  'threads.deployStages'(): import('./ship').DeployPipelineView[]
   /** **Take over** from the board: stops the thread's running turn so the person writes next; false when none ran. */
   'threads.takeOver'(threadId: string): { stopped: boolean }
   /** Stop on an automatic start's card ends what those threads are doing; Undo also marks them done. */
@@ -2038,47 +2010,6 @@ export interface RamuMethods extends ArtifactMethods {
    * was nothing to clear.
    */
   'chats.clear'(taskId: string): { cleared: boolean }
-  /** What Ship did without being asked in the last week, newest first. */
-  'ship.activity'(): import('./types/ship').ShipActivity[]
-  /** Reverts one fix Ship pushed with a revert commit, while nothing came after it on the branch. */
-  'ship.undo'(activityId: string): import('./types/ship').ShipActivity[]
-  /** Where Ship stops for the project: the person's choice, Ramu's suggestion and the repository's committed limit. */
-  'ship.project'(projectId: string): import('./types/ship').ShipProjectStatus
-  /** Chooses the project's finish line on this host; null follows the suggestion. The repository's limit still applies. */
-  'ship.setFinishLine'(
-    projectId: string,
-    finishLine: import('./ship').FinishLine | null,
-  ): import('./types/ship').ShipProjectStatus
-  /** Chooses what Ship may do for the project without asking; the repository's committed limits still apply. */
-  'ship.setOptions'(
-    projectId: string,
-    options: Partial<import('./ship').ShipOptions>,
-  ): import('./types/ship').ShipProjectStatus
-  /**
-   * Saves the project's delivery settings at once, as the person confirmed them when adding the project or from its
-   * Delivery menu, and stops offering to choose. Null keeps the current finish line and options.
-   */
-  'ship.setDelivery'(
-    projectId: string,
-    delivery: { finishLine: import('./ship').FinishLine; options: Partial<import('./ship').ShipOptions> } | null,
-  ): import('./types/ship').ShipProjectStatus
-  /** Where the project's lander runs a batch's full suite on this host; null follows the repository's `ramu.json`. */
-  'ship.setFullSuite'(
-    projectId: string,
-    place: import('./landing').FullSuitePlace | null,
-  ): import('./types/ship').ShipProjectStatus
-  /** Turns the project's pre-land review on or off on this host: a model reviews the change about to land. */
-  'ship.setPreLandReview'(projectId: string, on: boolean): import('./types/ship').ShipProjectStatus
-  /**
-   * Preview landing: what landing would put on main now, per repository, computed in a temporary checkout and changing
-   * nothing. For a thread, it and the threads ahead of it in line; for a repository, its whole line.
-   */
-  'ship.previewLanding'(target: { threadId: string } | { repoId: string }): import('./landingPreview').LandingPreview[]
-  /** How Deliver went for a repository over the last 7 or 30 days, from its delivery cards. */
-  'ship.insights'(
-    repoId: string,
-    days: import('./deliveryInsights').InsightWindow,
-  ): import('./deliveryInsights').DeliveryInsights
   /** What Set up CI checks on a repository of the project, from its last fetched default branch. */
   'ci.preview'(projectId: string, repoId: string): CiPreview
   /**
@@ -2755,14 +2686,6 @@ export type PushEvents = {
   'channels:changed': null
   /** A connector or plugin was added, removed, signed in or changed. */
   'connectors:changed': null
-  /** A deploy stage after landing went live, failed or waits for approval: the desktop shows a notification. */
-  'delivery:deploy': {
-    taskId: string
-    state: 'live' | 'failed' | 'approval'
-    title: string
-    body: string
-    url?: string
-  }
   /** Tools another host sent for review here, or which hosts a tool is kept on, changed. */
   'toolSync:changed': null
   /** The activity list of what agents did by themselves changed. */

@@ -168,7 +168,6 @@ const tools = (sessionId: string) => {
 
 beforeEach(async () => {
   db = openDb(':memory:')
-  ws = new Workspace(db, '/tmp/ramu-agent-threads-test')
   sessions = new Map()
   openQuestions = new Map()
   questionCards = []
@@ -201,6 +200,8 @@ beforeEach(async () => {
   personTurn = null
   startedLater = []
   const root = mkdtempSync(join(tmpdir(), 'ramu-agent-threads-'))
+  // Its own worktree folder per test: a shared one fills with leftovers until no thread name is free.
+  ws = new Workspace(db, join(root, 'worktrees'))
   for (const name of ['api', 'web']) mkdirSync(join(root, name))
   apiRoot = join(root, 'api')
   const run = (...args: string[]) => execFileSync('git', args, { cwd: apiRoot })
@@ -425,7 +426,7 @@ const callerIn = async (
 }
 
 describe('a chat', () => {
-  it('gets no tool that works on a thread’s own branch, and marks done or delivers only threads it names', async () => {
+  it('gets no tool that works on a thread’s own branch, and marks done only threads it names', async () => {
     const { task } = await callerIn(api)
     const asThread = tools('caller')
     expect(asThread.registered).toHaveProperty('thread_continue_in_worktree')
@@ -436,7 +437,6 @@ describe('a chat', () => {
     for (const kept of ['thread_start', 'thread_message', 'thread_status', 'thread_list', 'thread_board', 'follow_up'])
       expect(asChat.registered, kept).toHaveProperty(kept)
     await expect(asChat.call('thread_done', {})).rejects.toThrow('This is a chat, not a thread')
-    await expect(asChat.call('thread_deliver', {})).rejects.toThrow(/This is a chat, not a thread|cannot deliver/)
   })
 })
 
@@ -1975,9 +1975,9 @@ describe('related threads', () => {
       pushed: false,
       delivery: 'local',
     })
-    expect(submitted[0]!.text).toContain(`commit ${own.slice(0, 7)} · ready to deliver`)
-    // Ramu does not deliver it, so the report hands the work to the thread that started it.
-    expect(submitted[0]!.text).toContain('Its work waits on you: thread_deliver it')
+    expect(submitted[0]!.text).toContain(`commit ${own.slice(0, 7)} · not pushed`)
+    // The report hands the unpushed work to the thread that started it.
+    expect(submitted[0]!.text).toContain('Its work waits on you: merge it, push it or open a pull request')
   })
 
   it('spends no turn of the starting thread on a thread the person stopped', async () => {
@@ -2082,33 +2082,23 @@ describe('related threads', () => {
     expect(doneCards).toEqual([])
   })
 
-  it('leaves a thread whose committed work waits for Deliver, or is in line, open after it reports', async () => {
+  it('leaves a thread with committed work that was never pushed open after it reports', async () => {
     await callerIn(api)
-    for (const hold of ['undelivered', 'delivering'] as const) {
-      submitted.length = 0
-      service.ship = {
-        deliver: vi.fn(),
-        deliveryLine: () => [],
-        landedWork: () => null,
-        deliveryPlace: () => null,
-        doneHold: async () => hold,
-      }
-      const out = await tools('caller').call('thread_start', {
-        threads: [{ prompt: `Write the migration (${hold})`, checkout: 'worktree' }],
-      })
-      const threadId = out.started[0].threadId as string
-      await service.tick()
-      const cwd = ws.listBindings(threadId)[0]!.cwd
-      writeFileSync(join(cwd, 'migration.ts'), 'export {}\n')
-      execFileSync('git', ['add', 'migration.ts'], { cwd })
-      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'migration'], { cwd })
-      const session = [...sessions.values()].find((entry) => entry.taskId === threadId)!
-      finish(session.id, 'Migration committed.')
-      await service.tick()
-      await service.tick()
-      expect(submitted).toHaveLength(1)
-      expect(ws.getTask(threadId).doneAt ?? null).toBeNull()
-    }
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Write the migration', checkout: 'worktree' }],
+    })
+    const threadId = out.started[0].threadId as string
+    await service.tick()
+    const cwd = ws.listBindings(threadId)[0]!.cwd
+    writeFileSync(join(cwd, 'migration.ts'), 'export {}\n')
+    execFileSync('git', ['add', 'migration.ts'], { cwd })
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'migration'], { cwd })
+    const session = [...sessions.values()].find((entry) => entry.taskId === threadId)!
+    finish(session.id, 'Migration committed.')
+    await service.tick()
+    await service.tick()
+    expect(submitted).toHaveLength(1)
+    expect(ws.getTask(threadId).doneAt ?? null).toBeNull()
     expect(doneCards).toEqual([])
   })
 
@@ -2717,172 +2707,6 @@ describe('thread_archive', () => {
       /may mark done only itself and the threads it started/,
     )
     expect(ws.getTask(other.id).doneAt).toBeFalsy()
-  })
-
-  it('delivers a thread that asked to once its turn ends, before marking it done', async () => {
-    await callerIn(api)
-    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
-    const child = out.started[0].threadId as string
-    const order: string[] = []
-    const deliver = vi.fn(async (taskId: string) => {
-      order.push(`deliver:${ws.getTask(taskId).doneAt ? 'done' : 'open'}`)
-      return { mode: 'push' as const, place: null }
-    })
-    service.ship = {
-      deliver,
-      deliveryLine: () => [],
-      landedWork: () => null,
-      deliveryPlace: () => null,
-      doneHold: async () => null,
-    }
-    expect(await tools('started-1').call('thread_deliver', {})).toMatchObject({
-      threadId: child,
-      queued: true,
-      next: 'Delivers when this turn ends; end your turn.',
-    })
-    await tools('started-1').call('thread_done', {})
-    await service.tick()
-    await service.tick()
-    expect(deliver).not.toHaveBeenCalled()
-    sessions.get('started-1')!.state = 'idle'
-    said('started-1', 1, 'text', 'Committed and ready.')
-    await service.tick()
-    await service.tick()
-    expect(deliver).toHaveBeenCalledWith(child, undefined, 'thread')
-    expect(order).toEqual(['deliver:open'])
-    expect(ws.getTask(child).doneAt).toBeTruthy()
-  })
-
-  it('keeps a request to deliver at turn end through a restart that cut the turn short', async () => {
-    await callerIn(api)
-    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
-    const child = out.started[0].threadId as string
-    const deliver = vi.fn(async () => ({ mode: 'push' as const, place: null }))
-    service.ship = {
-      deliver,
-      deliveryLine: () => [],
-      landedWork: () => null,
-      deliveryPlace: () => null,
-      doneHold: async () => null,
-    }
-    await tools('started-1').call('thread_deliver', {})
-    // The service restarted mid-turn: the session reads as restored with its turn interrupted.
-    sessions.get('started-1')!.state = 'restored'
-    db.exec('PRAGMA foreign_keys = OFF')
-    db.prepare('INSERT OR IGNORE INTO agent_interrupted_turns (session_id, at) VALUES (?, ?)').run(
-      'started-1',
-      Date.now(),
-    )
-    db.exec('PRAGMA foreign_keys = ON')
-    await service.tick()
-    await service.tick()
-    expect(deliver).not.toHaveBeenCalled()
-    // Ramu resumes the turn, which then ends.
-    db.prepare('DELETE FROM agent_interrupted_turns WHERE session_id = ?').run('started-1')
-    sessions.get('started-1')!.state = 'idle'
-    said('started-1', 1, 'text', 'Committed and ready.')
-    await service.tick()
-    await service.tick()
-    expect(deliver).toHaveBeenCalledWith(child, undefined, 'thread')
-  })
-
-  it('pauses the goal of a thread queued to deliver, so its turn ends and the delivery is not dropped', async () => {
-    await callerIn(api)
-    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
-    const child = out.started[0].threadId as string
-    const deliver = vi.fn(async () => ({ mode: 'push' as const, place: null }))
-    service.ship = {
-      deliver,
-      deliveryLine: () => [],
-      deliveryPlace: () => null,
-      doneHold: async () => null,
-      landedWork: () => null,
-    }
-    sessionGoals.set('started-1', { status: 'active', objective: 'Write the migration' })
-    await tools('started-1').call('thread_deliver', {})
-    // The goal stops starting turns at once, so nothing can send the agent back to work before the turn ends: an
-    // active goal would keep the thread reading as still at work, and the delivery would never start.
-    expect(heldGoals).toEqual(['started-1'])
-    expect(sessionGoals.get('started-1')).toMatchObject({ status: 'paused' })
-    sessions.get('started-1')!.state = 'idle'
-    said('started-1', 1, 'text', 'Committed and ready.')
-    await service.tick()
-    await service.tick()
-    expect(deliver).toHaveBeenCalledWith(child, undefined, 'thread')
-  })
-
-  it('leaves a thread that joined the line to land open; the landing moves it to Done', async () => {
-    await callerIn(api)
-    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
-    const child = out.started[0].threadId as string
-    let inLine = false
-    const deliver = vi.fn(async () => {
-      inLine = true
-      return { mode: 'push' as const, place: { position: 1, state: 'queued' as const } }
-    })
-    service.ship = {
-      deliver,
-      deliveryLine: () => [],
-      landedWork: () => null,
-      deliveryPlace: () => null,
-      doneHold: async () => (inLine ? 'delivering' : null),
-    }
-    await tools('started-1').call('thread_deliver', {})
-    await tools('started-1').call('thread_done', {})
-    sessions.get('started-1')!.state = 'idle'
-    said('started-1', 1, 'text', 'Committed and ready.')
-    await service.tick()
-    await service.tick()
-    expect(deliver).toHaveBeenCalled()
-    expect(ws.getTask(child).doneAt).toBeFalsy()
-  })
-
-  it('refuses a thread marking itself done while its work waits to land, as pushing its own branch is not delivering', async () => {
-    await callerIn(api)
-    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
-    const child = out.started[0].threadId as string
-    let hold: 'delivering' | 'undelivered' | null = 'undelivered'
-    service.ship = {
-      deliver: vi.fn(),
-      deliveryLine: () => [],
-      landedWork: () => null,
-      deliveryPlace: () => null,
-      doneHold: async () => hold,
-    }
-    await expect(tools('started-1').call('thread_done', {})).rejects.toThrow(/Pushing its own branch does not deliver/)
-    hold = 'delivering'
-    expect(await tools('started-1').call('thread_done', {})).toMatchObject({ marking: false, threadId: child })
-    sessions.get('started-1')!.state = 'idle'
-    said('started-1', 1, 'text', 'Pushed.')
-    await service.tick()
-    await service.tick()
-    expect(ws.getTask(child).doneAt).toBeFalsy()
-    // Once nothing holds it, it marks itself done as before.
-    hold = null
-    expect(await tools('started-1').call('thread_done', {})).toMatchObject({ marking: true, threadId: child })
-  })
-
-  it('tells a thread its delivery did not start after its turn, and keeps it open', async () => {
-    await callerIn(api)
-    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
-    const child = out.started[0].threadId as string
-    service.ship = {
-      deliver: vi.fn(async () => {
-        throw new Error('This thread has no Git checkout to deliver.')
-      }),
-      deliveryLine: () => [],
-      landedWork: () => null,
-      deliveryPlace: () => null,
-      doneHold: async () => null,
-    }
-    await tools('started-1').call('thread_deliver', { mode: 'merge' })
-    await tools('started-1').call('thread_done', {})
-    sessions.get('started-1')!.state = 'idle'
-    said('started-1', 1, 'text', 'Committed and ready.')
-    await service.tick()
-    await service.tick()
-    expect(submitted.find((entry) => entry.id === 'started-1')?.text).toContain('no Git checkout to deliver')
-    expect(ws.getTask(child).doneAt).toBeFalsy()
   })
 })
 
@@ -3777,50 +3601,6 @@ describe('reports once per outcome', () => {
   })
 })
 
-describe('a thread delivered by another', () => {
-  it('reports where it landed to the thread that delivered it, once, and fires a follow-up waiting on it', async () => {
-    const { task } = await callerIn(api)
-    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
-    const child = out.started[0].threadId as string
-    sessions.get('started-1')!.state = 'idle'
-    db.exec('PRAGMA foreign_keys = OFF')
-    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 1, ?)').run(
-      'started-1',
-      JSON.stringify({ kind: 'text', text: 'Migration written.' }),
-    )
-    db.exec('PRAGMA foreign_keys = ON')
-    await service.tick()
-    let landed: { branch: string; commit: string; at: number; pushed: boolean } | null = null
-    service.ship = {
-      deliver: vi.fn(async () => ({ mode: 'push' as const, place: { position: 1, state: 'queued' as const } })),
-      deliveryLine: () => [],
-      landedWork: () => landed,
-      deliveryPlace: () => null,
-      doneHold: async () => null,
-    }
-    const delivered = await tools('caller').call('thread_deliver', { threadId: child })
-    expect(delivered.note).toContain('Ramu tells you once where it landed')
-    // Its final report is in, but the follow-up waits for the landing.
-    expect(
-      (await tools('caller').call('follow_up', { threadIds: [child], note: 'Tell the person.' })).waitingFor,
-    ).toEqual([child])
-    const before = submitted.length
-    await service.tick()
-    expect(submitted).toHaveLength(before)
-    landed = { branch: 'main', commit: 'abcdef1234', at: Date.now() + 1, pushed: true }
-    await service.tick()
-    await service.tick()
-    const told = submitted.slice(before)
-    expect(told).toHaveLength(1)
-    expect(told[0]).toMatchObject({ id: 'caller', from: { kind: 'thread-report', taskId: child, delivery: 'landed' } })
-    expect(told[0]!.text).toContain(
-      `Ramu landed the thread "Write the migration" (threadId ${child}) on main as abcdef1, pushed`,
-    )
-    expect(told[0]!.text).toContain('Tell the person.')
-    expect(ws.getTask(task.id).followUps).toEqual([])
-  })
-})
-
 describe('the person takes over a started thread', () => {
   const finish = (sessionId: string, text: string) => {
     sessions.get(sessionId)!.state = 'idle'
@@ -3849,7 +3629,6 @@ describe('the person takes over a started thread', () => {
     expect(await service.stopReporting(ids[0])).toEqual({ stopped: true })
     expect(ws.getTask(ids[0]).startedFrom).toBeUndefined()
     expect(ws.getTask(ids[0]).reportsTo).toBeUndefined()
-    expect(service.handsOff(ids[0])).toBe(false)
     expect(service.related(caller.id).map((entry) => entry.taskId)).toEqual([ids[1]])
     // The starter is told once, as a note from Ramu, so it does not wait for the thread.
     expect(submitted).toEqual([
@@ -4493,29 +4272,6 @@ describe('orchestrating threads', () => {
     await service.tick()
     await service.tick()
     expect(ws.getTask(child).doneAt).toBeTruthy()
-  })
-
-  it('delivers a thread it started once that thread’s turn ends, instead of refusing it as still working', async () => {
-    const child = await startOne()
-    const deliver = vi.fn(async () => ({ mode: 'push' as const, place: null }))
-    service.ship = {
-      deliver,
-      deliveryLine: () => [],
-      landedWork: () => null,
-      deliveryPlace: () => null,
-      doneHold: async () => null,
-    }
-    const out = await tools('caller').call('thread_deliver', { threadId: child })
-    expect(out).toMatchObject({ threadId: child, queued: true })
-    expect(out.next).toMatch(/once its current turn ends/)
-    await service.tick()
-    await service.tick()
-    expect(deliver).not.toHaveBeenCalled()
-    sessions.get('started-1')!.state = 'idle'
-    record('started-1', 2, { kind: 'text', text: 'Staged; the commit gate stopped me.' })
-    await service.tick()
-    await service.tick()
-    expect(deliver).toHaveBeenCalledWith(child, undefined, 'parent')
   })
 
   it('passes the person’s commit and push approval to a thread it started, and only one the person gave', async () => {

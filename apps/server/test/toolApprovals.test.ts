@@ -32,10 +32,9 @@ describe('mcpCallSkipsCard', () => {
       'thread_message',
       'files_trash',
       'pull_request_rerun_checks',
-      'ship',
     ])
       expect(mcpCallSkipsCard('edits', 'ramu', tool), tool).toBe(true)
-    // Always asks: people, publishing, merges outside Ship, deleting what cannot come back, unknown tools.
+    // Always asks: people, publishing, merges, deleting what cannot come back, unknown tools.
     for (const tool of [
       'pull_request_comment',
       'pull_request_merge',
@@ -45,7 +44,6 @@ describe('mcpCallSkipsCard', () => {
       'some_new_tool',
     ])
       expect(mcpCallSkipsCard('edits', 'ramu', tool), tool).toBe(false)
-    expect(mcpCallSkipsCard('edits', 'ramu', 'ship', { publishAs: 'shop' })).toBe(false)
   })
 
   it('never answers for another server', () => {

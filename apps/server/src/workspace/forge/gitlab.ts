@@ -793,18 +793,6 @@ export async function commitChecks(cwd: string, sha: string): Promise<ForgeCheck
   return pipelineJobs(await access(cwd), sha)
 }
 
-const latestPipeline = async (a: Access, sha: string) =>
-  ((await projectApi(a, `/pipelines?sha=${encode(sha)}&per_page=1`)) as { id: number; status?: string }[])[0] ?? null
-
-/** The latest pipeline's jobs on one commit, with why a failed job failed. */
-export async function ciJobs(cwd: string, sha: string): Promise<{ host: string; jobs: CiJob[] }> {
-  const a = await access(cwd)
-  const pipeline = await latestPipeline(a, sha)
-  if (!pipeline) return { host: 'GitLab', jobs: [] }
-  const jobs = (await projectApi(a, `/pipelines/${pipeline.id}/jobs?per_page=100`)) as RawJob[]
-  return { host: 'GitLab', jobs: jobs.map(gitlabCiJob) }
-}
-
 interface RawPipeline {
   id: number
   status?: string
@@ -861,16 +849,6 @@ export async function ciRunLogs(cwd: string, run: CiRun): Promise<string[]> {
     .filter((check) => check.state === 'failure')
     .slice(0, FAILED_STEPS)
   return failedJobSections(a, failed)
-}
-
-/** Retries the latest pipeline on a commit; one still waiting for a runner is cancelled first, as GitLab requires. */
-export async function retryCi(cwd: string, sha: string): Promise<void> {
-  const a = await access(cwd)
-  const pipeline = await latestPipeline(a, sha)
-  if (!pipeline) return
-  if (['created', 'pending', 'waiting_for_resource', 'preparing', 'running'].includes(pipeline.status ?? ''))
-    await projectApi(a, `/pipelines/${pipeline.id}/cancel`, { method: 'POST' }).catch(() => null)
-  await projectApi(a, `/pipelines/${pipeline.id}/retry`, { method: 'POST' })
 }
 
 export async function commitChecksFeedback(cwd: string, sha: string, branch: string): Promise<string> {
@@ -2413,10 +2391,8 @@ registerForgeAdapter({
   checksFeedback,
   commitChecks,
   commitChecksFeedback,
-  ciJobs,
   branchCiRuns,
   ciRunLogs,
-  retryCi,
   listPullRequests,
   pullRequestPage,
   mergeOptions,

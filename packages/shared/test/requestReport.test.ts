@@ -75,7 +75,7 @@ describe('a request’s combined report', () => {
       ['Tell the person both are live.'],
     )
     expect(text).toContain('Every thread you started for "Add dark mode" has settled (2)')
-    expect(text.indexOf('Needs you:\n- "API"')).toBeLessThan(text.indexOf('Landed or on its way:\n- "Web"'))
+    expect(text.indexOf('Needs you:\n- "API"')).toBeLessThan(text.indexOf('Delivered:\n- "Web"'))
     expect(text).toContain('act on your note: Tell the person both are live.')
   })
 })

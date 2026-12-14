@@ -23,6 +23,6 @@ Longer work gets a **goal**: the agent keeps going across turns and the goal cou
 
 ## Reviewing
 
-Every turn's changes are recorded. Open **Changes** to read the diff, comment inline to steer the agent, or undo just the parts you don't want. When the work is ready, [Deliver](/docs/deliver) takes it the rest of the way.
+Every turn's changes are recorded. Open **Changes** to read the diff, comment inline to steer the agent, or undo just the parts you don't want. When the work is ready, ask the agent to push it or open a pull request.
 
 Full guides: [Agents](https://github.com/akalstack/ramu/blob/main/docs/guide/working-with-agents.md), [Needs you](https://github.com/akalstack/ramu/blob/main/docs/guide/needs-you.md), [Goals](https://github.com/akalstack/ramu/blob/main/docs/guide/goals.md).

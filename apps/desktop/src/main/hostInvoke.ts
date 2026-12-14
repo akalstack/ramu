@@ -49,7 +49,6 @@ const DOMAINS = new Set([
   'ci',
   'toolSuggestions',
   'testDevices',
-  'ship',
   'recordings',
   'recaps',
   'models',

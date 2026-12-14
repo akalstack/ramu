@@ -18,7 +18,6 @@ import { supportsPullRequest, unsupportedPullRequestText } from '@ramu/shared/pu
 import type { Workspace } from '../workspace/workspace'
 import type { AgentService } from '../agent'
 import {
-  deleteComment,
   pullRequestStatus,
   replyBatch,
   replyToThread,
@@ -538,12 +537,7 @@ export class PullRequestDrafts {
    * failed push posts nothing. Each posted reply is recorded at once, and a reply already on the thread is never posted
    * again.
    */
-  async sendReplies(
-    batchId: string,
-    input: SendRepliesInput,
-    /** Only the drafts that report a fix, leaving the rest drafted for the person. */
-    only?: 'fixed',
-  ): Promise<SendRepliesResult & { postedIds: string[] }> {
+  async sendReplies(batchId: string, input: SendRepliesInput): Promise<SendRepliesResult & { postedIds: string[] }> {
     const found = this.list().find((entry) => entry.id === batchId)
     if (found?.kind !== 'replies')
       throw new Error('These replies were already sent or replaced. Refresh and try again.')
@@ -575,9 +569,7 @@ export class PullRequestDrafts {
       }
       this.upsert(batch)
     }
-    const due = batch.drafts.filter(
-      (draft) => draft.outcome !== 'skipped' && draft.postedId == null && (!only || draft.outcome === only),
-    )
+    const due = batch.drafts.filter((draft) => draft.outcome !== 'skipped' && draft.postedId == null)
     const { posted, failed, postedIds } = await this.postReplies(
       cwd,
       batch.url,
@@ -676,43 +668,6 @@ export class PullRequestDrafts {
       if (!draft.reply && draft.outcome === 'resolved' && !failed.some((entry) => entry.threadId === draft.threadId))
         record(draft.threadId, { postedId: '', error: null })
     return { posted, failed, postedIds }
-  }
-
-  /**
-   * For a shipping thread between turns: pushes its branch and posts the replies that only report a fix, on every pull
-   * request it has a round drafted for. A round whose push or post fails is left as drafted, for the person.
-   */
-  async sendFixed(sessionId: string): Promise<{ url: string; number: number; commentIds: string[] }[]> {
-    const sent: { url: string; number: number; commentIds: string[] }[] = []
-    for (const batch of this.list()) {
-      // Only the author's own fixes go out on their own; answers to someone else's pull request wait for the person.
-      if (batch.kind !== 'replies' || batch.sessionId !== sessionId || (batch.role ?? 'author') !== 'author') continue
-      if (!batch.drafts.some((draft) => draft.outcome === 'fixed' && !draft.postedId && draft.reply)) continue
-      try {
-        const result = await this.sendReplies(
-          batch.id,
-          { push: true, resolveFixed: true, requestReview: true, edits: [] },
-          'fixed',
-        )
-        sent.push({ url: batch.url, number: batch.number, commentIds: result.postedIds })
-      } catch (error) {
-        console.error('Ship replies:', batch.url, error)
-      }
-    }
-    return sent
-  }
-
-  /** Deletes replies posted for a thread on one of its pull requests. */
-  async deleteReplies(sessionId: string, url: string, commentIds: string[]): Promise<void> {
-    const session = this.agents.get(sessionId)
-    for (const binding of this.workspace.listBindings(session.taskId)) {
-      if (binding.folderOnly || binding.notGit) continue
-      const status = await pullRequestStatus(binding.cwd, url).catch(() => null)
-      if (status?.pullRequest?.url !== url) continue
-      for (const id of commentIds) await deleteComment(binding.cwd, url, id)
-      return
-    }
-    throw new Error('The pull request’s checkout is gone. Delete the replies on the Git host instead.')
   }
 
   /**

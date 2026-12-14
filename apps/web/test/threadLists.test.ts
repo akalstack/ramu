@@ -59,13 +59,3 @@ it('reads a shared section as closed from its own key or any host namespace, and
     'host:mini:section:done',
   ])
 })
-
-it('keeps a thread that is still delivering with the open threads, even when it was marked done', () => {
-  const result = sidebarThreads([
-    task('delivering', { doneAt: 10, delivery: { position: 1, state: 'landing', step: 'checking' } }),
-    task('in-line', { doneAt: 20, delivery: { position: 2, state: 'queued' } }),
-    task('landed', { doneAt: 30, delivery: null }),
-  ])
-  expect(result.active.map((entry) => entry.id)).toEqual(['delivering', 'in-line'])
-  expect(result.done.map((entry) => entry.id)).toEqual(['landed'])
-})

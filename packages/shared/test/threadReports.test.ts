@@ -22,14 +22,7 @@ it('sorts reports by what they ask of the starting thread', () => {
   expect(reportKind('cancelled')).toBe('status')
 })
 
-it('heads a card of several reports with how many finished and how many wait to be delivered', () => {
-  expect(
-    reportsHeadline([
-      report('completed', { delivery: 'local' }),
-      report('completed', { delivery: 'pushed' }),
-      report('completed', { delivery: 'landed' }),
-    ]),
-  ).toEqual({ text: '{0} threads finished · {1} ready to deliver', values: { '0': 3, '1': 2 } })
+it('heads a card of several reports with how many finished', () => {
   expect(reportsHeadline([report('completed', { delivery: 'none' }), report('completed')])).toEqual({
     text: '{0} threads finished',
     values: { '0': 2 },

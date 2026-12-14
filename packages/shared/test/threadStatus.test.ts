@@ -414,21 +414,6 @@ describe('heavy commands waiting for room', () => {
     expect(idWait.line).toContain('urutan ke-1')
     expect(idWait.line).toContain('12m')
 
-    const deliveryCommandHold: NonNullable<Task['hold']> = {
-      kind: 'command',
-      commands: [{ id: 'q', command: 'pnpm test', ahead: 0 }],
-      running: 1,
-      limit: 1,
-      since: now - 45_000,
-      holders: {
-        agents: [],
-        commands: [{ taskId: 'd1', title: 'Calm pulse animation', command: 'pnpm install', delivery: true }],
-      },
-    }
-    expect(holdWaitText(deliveryCommandHold, en, now).line).toBe(
-      'Waiting for room to run pnpm test: 1 delivery check (Calm pulse animation) · 1st in line · 45s',
-    )
-
     const appHold: NonNullable<Task['hold']> = {
       kind: 'command',
       commands: [{ id: 'q', command: 'pnpm test:desktop-smoke', ahead: 0 }],

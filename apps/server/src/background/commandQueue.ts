@@ -2,12 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { appLaunch } from '@ramu/shared/heavyCommands'
 import type { QueuedCommand, ThreadHold } from '@ramu/shared/types'
 
-/** Priority in the command queue: landing/delivery checks get a reserved slot and go ahead of normal agent commands. */
-export type CommandPriority = 'delivery' | 'normal'
-
 /**
  * How long a thread may sit idle, stopped or waiting on a usage limit before its held heavy-command or app slots are
- * released, so abandoned background terminals never block delivery or other threads forever.
+ * released, so abandoned background terminals never block other threads forever.
  */
 export const IDLE_HOLD_GRACE_MS = 30_000
 
@@ -42,7 +39,6 @@ interface Waiting extends CommandOwner {
   id: string
   /** It launches an app or a browser, so it waits in that line. */
   app: boolean
-  priority: CommandPriority
   since: number
   aheadAtStart: number
   admit: (how: 'room' | 'start-now', waitedMs: number) => void
@@ -53,7 +49,6 @@ interface Waiting extends CommandOwner {
 interface Running extends CommandOwner {
   id: string
   app: boolean
-  priority: CommandPriority
   since: number
   /** What the slot is waiting on to end: the call itself, or a background command it became. */
   until: { kind: 'call' } | { kind: 'task'; agentId?: string } | { kind: 'terminal'; terminalId: string }
@@ -65,9 +60,7 @@ interface Running extends CommandOwner {
  * own apps, slow down. Only `limit()` run at once; the rest wait, first come, first served, and each runs by itself
  * when one ends. Commands that launch a desktop app or a browser wait in a line of their own, `appLimit()` at a time:
  * each is most of a gigabyte, and a full line of builds must not keep a quick screenshot waiting, nor the other way
- * round. Landing/delivery checks have `delivery` priority with a reserved slot per lane so delivery cannot starve
- * behind agents' commands, and normal app launches wait while a delivery suite runs. **Start now** lets a thread's
- * commands through at once. Nothing is stored: after a restart the commands' processes are gone too.
+ * round. **Start now** lets a thread's commands through at once. Nothing is stored: after a restart the commands' processes are gone too.
  */
 export class CommandQueue {
   private line: Waiting[] = []
@@ -108,35 +101,12 @@ export class CommandQueue {
     return count
   }
 
-  private runningDeliveryOf(app: boolean): number {
-    let count = 0
-    for (const slot of this.running.values()) if (slot.app === app && slot.priority === 'delivery') count += 1
-    return count
-  }
-
-  private hasDeliveryRunning(): boolean {
-    for (const slot of this.running.values()) if (slot.priority === 'delivery') return true
-    return false
-  }
-
-  /** Whether any landing/delivery check is running or waiting in either lane. */
-  hasDelivery(): boolean {
-    return this.hasDeliveryRunning() || this.line.some((entry) => entry.priority === 'delivery')
-  }
-
-  private canAdmit(app: boolean, priority: CommandPriority): boolean {
-    if (priority === 'delivery') return this.runningDeliveryOf(app) === 0
-    if (this.runningDeliveryOf(app) > 0) return false
-    // Normal app/browser launches do not start beside a running delivery suite.
-    if (app && this.hasDeliveryRunning()) return false
+  private canAdmit(app: boolean): boolean {
     return this.runningOf(app) < this.limitOf(app)
   }
 
   private laneWaiters(app: boolean): Waiting[] {
-    return [
-      ...this.line.filter((entry) => entry.app === app && entry.priority === 'delivery'),
-      ...this.line.filter((entry) => entry.app === app && entry.priority === 'normal'),
-    ]
+    return this.line.filter((entry) => entry.app === app)
   }
 
   /**
@@ -151,7 +121,6 @@ export class CommandQueue {
       const now = this.now()
       const graceMs = this.idlePolicy.graceMs ?? IDLE_HOLD_GRACE_MS
       for (const slot of [...this.running.values()]) {
-        if (slot.priority === 'delivery') continue
         const idleAt = this.idlePolicy.idleSince(slot.taskId)
         if (idleAt === null || now - idleAt < graceMs) continue
         this.running.delete(slot.id)
@@ -178,24 +147,16 @@ export class CommandQueue {
    * Rejects when `signal` aborts (the turn was stopped), and the command leaves the line. The caller gives the room back
    * with `release`, `runsAsTask` or `runsAsTerminal`. `lane` puts it in the app or heavy line whatever it runs.
    */
-  acquire(
-    owner: CommandOwner,
-    signal?: AbortSignal,
-    lane?: 'app' | 'heavy',
-    priority: CommandPriority = 'normal',
-  ): Promise<CommandRoom> {
+  acquire(owner: CommandOwner, signal?: AbortSignal, lane?: 'app' | 'heavy'): Promise<CommandRoom> {
     const id = randomUUID()
     const since = this.now()
     if (signal?.aborted) return Promise.reject(new Error('Stopped waiting for room.'))
     this.reclaimIdle()
     // The lane is the command's own unless the caller holds a place in the other line on purpose.
     const app = lane ? lane === 'app' : appLaunch(owner.command)
-    const ahead =
-      priority === 'delivery'
-        ? this.line.filter((entry) => entry.app === app && entry.priority === 'delivery').length
-        : this.line.filter((entry) => entry.app === app).length
-    if (ahead === 0 && this.canAdmit(app, priority)) {
-      this.running.set(id, { ...owner, id, app, priority, since, until: { kind: 'call' } })
+    const ahead = this.line.filter((entry) => entry.app === app).length
+    if (ahead === 0 && this.canAdmit(app)) {
+      this.running.set(id, { ...owner, id, app, since, until: { kind: 'call' } })
       return Promise.resolve({ id, how: 'free', waitedMs: 0, aheadAtStart: 0 })
     }
     return new Promise((resolve, reject) => {
@@ -204,14 +165,12 @@ export class CommandQueue {
         if (!this.line.some((entry) => entry.id === id)) return
         this.line = this.line.filter((entry) => entry.id !== id)
         this.changed()
-        if (priority === 'delivery') this.pump()
         reject(new Error('Stopped waiting for room.'))
       }
       this.line.push({
         ...owner,
         id,
         app,
-        priority,
         since,
         aheadAtStart,
         admit: (how, waitedMs) => {
@@ -234,16 +193,10 @@ export class CommandQueue {
     return this.running.size
   }
 
-  /** Each command running now with its thread, lane and priority, for measuring and explaining what holds room. */
-  runningCommands(): { id: string; taskId: string; command: string; app: boolean; priority: CommandPriority }[] {
+  /** Each command running now with its thread and lane, for measuring and explaining what holds room. */
+  runningCommands(): { id: string; taskId: string; command: string; app: boolean }[] {
     this.reclaimIdle()
-    return [...this.running.values()].map(({ id, taskId, command, app, priority }) => ({
-      id,
-      taskId,
-      command,
-      app,
-      priority,
-    }))
+    return [...this.running.values()].map(({ id, taskId, command, app }) => ({ id, taskId, command, app }))
   }
 
   /** The commands waiting for room, first in line first, for a problem report. */
@@ -356,7 +309,6 @@ export class CommandQueue {
         ...(entry.toolUseId ? { toolUseId: entry.toolUseId } : {}),
         id: entry.id,
         app: entry.app,
-        priority: entry.priority,
         since: now,
         until: { kind: 'call' },
       })
@@ -367,13 +319,13 @@ export class CommandQueue {
     return true
   }
 
-  /** Gives room to the first in line while slots allow: delivery checks first, then normal commands FIFO. */
+  /** Gives room to the first in line while slots allow, first come, first served. */
   pump(): void {
     const admitted: { entry: Waiting; waitedMs: number }[] = []
     const now = this.now()
     for (const app of [false, true]) {
       for (const entry of this.laneWaiters(app)) {
-        if (!this.canAdmit(app, entry.priority)) break
+        if (!this.canAdmit(app)) break
         // Claim the running slot before firing callbacks so simultaneous releases or re-entrant callers never skip
         // a waiter or double-admit.
         this.running.set(entry.id, {
@@ -383,7 +335,6 @@ export class CommandQueue {
           ...(entry.toolUseId ? { toolUseId: entry.toolUseId } : {}),
           id: entry.id,
           app: entry.app,
-          priority: entry.priority,
           since: now,
           until: { kind: 'call' },
         })

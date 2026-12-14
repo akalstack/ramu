@@ -1,14 +1,6 @@
 import { closeSync, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs'
 import { isAbsolute, join, relative } from 'node:path'
-import {
-  deliverConfigSchema,
-  projectConfigSchema,
-  shipConfigSchema,
-  unknownProjectConfigKeys,
-  type DeliverConfig,
-  type ProjectConfig,
-  type ShipConfig,
-} from '@ramu/shared/projectConfig'
+import { projectConfigSchema, unknownProjectConfigKeys, type ProjectConfig } from '@ramu/shared/projectConfig'
 import { commitBranchInfo, git } from './git'
 
 export interface ProjectConfigResult {
@@ -73,18 +65,6 @@ export function loadProjectConfig(root: string | null): ProjectConfigResult {
   return { config: {} }
 }
 
-/** Shipping starts without the fresh copy when the Git host is this slow; the last fetched one applies then. */
-const FETCH_WAIT_MS = 15_000
-const UNREADABLE_SHIP: ShipConfig = {
-  finishLine: 'pull-request',
-  sendReplies: false,
-  autoMerge: false,
-  autoDeploy: false,
-  autoShip: false,
-  push: false,
-  archive: false,
-}
-
 /**
  * The project's own test or build command as committed on the default branch, for checking a goal Ramu gave a thread:
  * Ramu runs it itself, outside the thread's access, so the checkout's copy an agent could edit is never read.
@@ -93,7 +73,7 @@ export async function committedStackCommand(
   root: string,
   which: 'test' | 'build' | 'quickCheck',
 ): Promise<string | null> {
-  const ref = await committedConfigRef(root, false)
+  const ref = await committedConfigRef(root)
   if (!ref) return null
   for (const source of ['ramu.json', '.ramu/config.json']) {
     const text = await git(root, ['show', `${ref}:${source}`]).catch(() => null)
@@ -110,79 +90,11 @@ export async function committedStackCommand(
 }
 
 /** The default branch's committed ref: the Git host's copy when there is one, else the local branch. */
-export async function committedConfigRef(root: string, fetch: boolean): Promise<string | null> {
+async function committedConfigRef(root: string): Promise<string | null> {
   const { defaultBranch } = await commitBranchInfo(root).catch(() => ({ defaultBranch: null }))
   if (!defaultBranch) return null
-  // A local default branch can carry commits nobody reviewed. Fetched first when an agent starts shipping, so a
-  // remote-tracking ref rewritten in the checkout is replaced by what the host has.
   const remote = `refs/remotes/origin/${defaultBranch}`
-  if (fetch)
-    await Promise.race([
-      git(root, ['fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${defaultBranch}:${remote}`]).catch(() => {}),
-      new Promise((resolve) => setTimeout(resolve, FETCH_WAIT_MS).unref?.()),
-    ])
   return (await git(root, ['rev-parse', '--verify', '--quiet', remote]).catch(() => '')).trim()
     ? remote
     : `refs/heads/${defaultBranch}`
-}
-
-/**
- * The `ship` limits as committed on the default branch, never the checkout's copy: an agent works in the checkout and
- * could otherwise raise its own finish line. Null when there is no default branch or no file there.
- */
-export async function committedShipConfig(root: string, options: { fetch?: boolean } = {}): Promise<ShipConfig | null> {
-  const ref = await committedConfigRef(root, !!options.fetch)
-  if (!ref) return null
-  for (const source of ['ramu.json', '.ramu/config.json']) {
-    const text = await git(root, ['show', `${ref}:${source}`]).catch(() => null)
-    if (text === null) continue
-    // A limit the team wrote but Ramu cannot read stops at the earliest line rather than at none.
-    if (text.length > 256 * 1024) return UNREADABLE_SHIP
-    try {
-      const parsed = shipConfigSchema.safeParse((JSON.parse(text) as { ship?: unknown }).ship ?? {})
-      return parsed.success ? parsed.data : UNREADABLE_SHIP
-    } catch {
-      return UNREADABLE_SHIP
-    }
-  }
-  return null
-}
-
-/**
- * The `deliver` settings as committed on the default branch: Ramu runs its checks and generators itself, so a copy an
- * agent edited in its checkout is never read. Empty when there is none or it cannot be read.
- */
-export async function committedDeliverConfig(root: string): Promise<DeliverConfig> {
-  const ref = await committedConfigRef(root, false)
-  if (!ref) return {}
-  for (const source of ['ramu.json', '.ramu/config.json']) {
-    const text = await git(root, ['show', `${ref}:${source}`]).catch(() => null)
-    if (text === null) continue
-    if (text.length > 256 * 1024) return {}
-    try {
-      const parsed = deliverConfigSchema.safeParse((JSON.parse(text) as { deliver?: unknown }).deliver ?? {})
-      return parsed.success ? parsed.data : {}
-    } catch {
-      return {}
-    }
-  }
-  return {}
-}
-
-/**
- * The project configuration file committed on the default branch, by its name, with its text; `text` is null when the
- * branch has none, and `file` then names the one to create.
- */
-export async function committedConfigFile(
-  root: string,
-): Promise<{ ref: string; file: 'ramu.json' | '.ramu/config.json'; text: string | null } | null> {
-  const ref = await committedConfigRef(root, false)
-  if (!ref) return null
-  for (const file of ['ramu.json', '.ramu/config.json'] as const) {
-    const text = await git(root, ['show', `${ref}:${file}`]).catch(() => null)
-    if (text === null) continue
-    if (text.length > 256 * 1024) throw new Error(`${file} is too large to change.`)
-    return { ref, file, text }
-  }
-  return { ref, file: 'ramu.json', text: null }
 }

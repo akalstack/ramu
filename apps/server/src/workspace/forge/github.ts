@@ -1235,15 +1235,6 @@ export function githubCiJob(job: RawWorkflowJob, message?: string): CiJob {
   }
 }
 
-const workflowRuns = async (cwd: string, owner: string, repo: string, sha: string) =>
-  (
-    await githubRest<{ workflow_runs?: RawWorkflowRun[] } | null>(
-      cwd,
-      'GET',
-      `/repos/${owner}/${repo}/actions/runs?head_sha=${sha}&per_page=20`,
-    )
-  )?.workflow_runs ?? []
-
 const runJobsRaw = async (cwd: string, base: string, runId: number) =>
   (await githubRest<{ jobs?: RawWorkflowJob[] } | null>(cwd, 'GET', `${base}/actions/runs/${runId}/jobs?per_page=100`))
     ?.jobs ?? []
@@ -1262,17 +1253,6 @@ async function runJobs(cwd: string, base: string, runId: number): Promise<CiJob[
     jobs.push(githubCiJob(job, annotations?.find((annotation) => annotation.message)?.message))
   }
   return jobs
-}
-
-/** The Actions jobs that ran (or wait to run) on one commit, with the annotation that says why a job never started. */
-export async function ciJobs(cwd: string, sha: string): Promise<{ host: string; jobs: CiJob[] }> {
-  const remote = await forgeRemoteOf(cwd)
-  if (!remote) throw new ForgeError('This repository has no GitHub remote.', 'no-remote')
-  const base = `/repos/${remote.owner}/${remote.repo}`
-  const jobs: CiJob[] = []
-  for (const run of await workflowRuns(cwd, remote.owner, remote.repo, sha))
-    jobs.push(...(await runJobs(cwd, base, run.id)))
-  return { host: 'GitHub', jobs }
 }
 
 /** Whether a finished run or job passed, or was left out on purpose. */
@@ -1330,30 +1310,6 @@ export async function ciRunLogs(cwd: string, run: CiRun): Promise<string[]> {
   return failedCheckSections(cwd, failed)
 }
 
-/**
- * Runs a commit's workflow runs again after the host failed to run them: a run still queued is cancelled first, since
- * GitHub only reruns a finished run, and a finished one reruns its failed and cancelled jobs.
- */
-export async function retryCi(cwd: string, sha: string): Promise<void> {
-  const remote = await forgeRemoteOf(cwd)
-  if (!remote) throw new ForgeError('This repository has no GitHub remote.', 'no-remote')
-  const base = `/repos/${remote.owner}/${remote.repo}/actions/runs`
-  for (const run of await workflowRuns(cwd, remote.owner, remote.repo, sha)) {
-    if (run.status === 'completed' && run.conclusion === 'success') continue
-    if (run.status !== 'completed') {
-      await githubRest(cwd, 'POST', `${base}/${run.id}/cancel`).catch(() => null)
-      for (let wait = 0; wait < 12; wait++) {
-        await new Promise((resolve) => setTimeout(resolve, 5_000))
-        const now = await githubRest<RawWorkflowRun | null>(cwd, 'GET', `${base}/${run.id}`).catch(() => null)
-        if (now?.status === 'completed') break
-      }
-      await githubRest(cwd, 'POST', `${base}/${run.id}/rerun`)
-      continue
-    }
-    await githubRest(cwd, 'POST', `${base}/${run.id}/rerun-failed-jobs`)
-  }
-}
-
 interface RawProtection {
   required_status_checks?: { contexts?: string[]; checks?: { context: string }[] } | null
 }
@@ -1385,18 +1341,6 @@ export function protectionPlan(
   if (!required) return 'protected'
   const names = [...(required.contexts ?? []), ...(required.checks ?? []).map((entry) => entry.context)]
   return names.includes(check) ? 'already' : 'add'
-}
-
-/** Whether GitHub protects `branch`, as any account that can read the repository sees it; null when it cannot tell. */
-export async function branchProtected(cwd: string, branch: string): Promise<boolean | null> {
-  const remote = await forgeRemoteOf(cwd)
-  if (!remote) return null
-  const info = await githubRest<{ protected?: boolean }>(
-    cwd,
-    'GET',
-    `/repos/${remote.owner}/${remote.repo}/branches/${encodeURIComponent(branch)}`,
-  ).catch(() => null)
-  return typeof info?.protected === 'boolean' ? info.protected : null
 }
 
 /**
@@ -1613,10 +1557,6 @@ registerForgeAdapter({
   updatePullRequest: pulls.updatePullRequest,
   rerunChecks: pulls.rerunChecks,
   mergeQueueRemoval: pulls.mergeQueueRemoval,
-  requiresMergeQueue: pulls.requiresMergeQueue,
-  enqueuePullRequest: pulls.enqueuePullRequest,
-  dequeuePullRequest: pulls.dequeuePullRequest,
-  mergeQueueStatus: pulls.mergeQueueStatus,
   commitsBetween: pulls.commitsBetween,
   setFileViewed: pulls.setFileViewed,
   repositoryAccount,
@@ -1627,10 +1567,8 @@ registerForgeAdapter({
   checksFeedback,
   commitChecks,
   commitChecksFeedback,
-  ciJobs,
   branchCiRuns,
   ciRunLogs,
-  retryCi,
   listIssues,
   issueDetails,
   publishRepository,

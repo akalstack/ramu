@@ -87,20 +87,14 @@ describe('mergeBackMessage', () => {
     expect(detail).toBe('Dates work better as Date.')
   })
 
-  it('names the fork’s branch, and whether it is being delivered', () => {
+  it('names the fork’s branch and how to bring it in', () => {
     const waiting = mergeBackMessage({
       fork,
       reply: { text: 'Done', seq: 3 },
-      changes: { kind: 'branch', branch: 'fork-dates', delivering: false },
+      changes: { kind: 'branch', branch: 'fork-dates' },
     }).text
     expect(waiting).toContain('`fork-dates`')
-    expect(waiting).toContain('thread_deliver')
-    const delivering = mergeBackMessage({
-      fork,
-      reply: { text: 'Done', seq: 3 },
-      changes: { kind: 'branch', branch: 'fork-dates', delivering: true },
-    }).text
-    expect(delivering).toContain('Ramu is delivering them')
+    expect(waiting).toContain('merge its branch here')
   })
 
   it('shortens a long reply without a model call', () => {

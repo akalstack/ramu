@@ -1,11 +1,12 @@
 // SQLite metadata store (node:sqlite, built into Node and Electron).
 // Source files stay on disk; only projects, tasks, bindings, sessions and UI state live here.
 import { DatabaseSync } from 'node:sqlite'
+import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { isBuiltInConnector } from '@ramu/shared/builtInConnectors'
 import { commitArtifactFolders } from './interactive/folders'
 import { V1_LAST_RELEASE, convertV1Profile, isV1Schema, keepV1Copy } from './v1Profile'
-import { keepBodiesApart } from './agent/eventBodies'
+import { bodiesPathOf, keepBodiesApart } from './agent/eventBodies'
 
 /**
  * `PRAGMA user_version` of a 2.0 profile: 2000 plus the migrations below it has run. 1.x stamped 36 to 44, so a number
@@ -216,7 +217,56 @@ const MIGRATIONS: Migration[] = [
     if (!columns.some((column) => column.name === 'contents_removed_at'))
       db.exec('ALTER TABLE change_reviews ADD COLUMN contents_removed_at INTEGER')
   },
+  // Deliver, its landing line and Ship are gone: agents land work themselves. Their transcript cards, saved state and
+  // messages still waiting in a thread's queue have nothing left to show, resume or ask for.
+  (db, path) => {
+    dropDeliveryMessages(db, 'agent_events', 'event')
+    // A large queue's whole event is kept in the database of its own, and reads come from there.
+    if (existsSync(bodiesPathOf(path))) {
+      const bodies = new DatabaseSync(bodiesPathOf(path))
+      try {
+        dropDeliveryMessages(bodies, 'event_bodies', 'body')
+      } finally {
+        bodies.close()
+      }
+    }
+    db.exec(
+      `DELETE FROM agent_events WHERE json_extract(event, '$.kind') = 'delivery';
+DELETE FROM app_state WHERE key IN ('ship-runs', 'ship-activity', 'ship-delivery-queue', 'ship-archive-after', 'landing', 'delivery-main-ci', 'delivery-deploys')
+  OR key LIKE 'ship:%' OR key LIKE 'delivery-return:%' OR key LIKE 'delivery-landed:%' OR key LIKE 'delivery-last:%'
+  OR key LIKE 'delivery-failure:%' OR key LIKE 'delivery-landings:%' OR key LIKE 'deliver-checks-ask:%'
+  OR key LIKE 'deliver-checks-unasked:%' OR key LIKE 'delivery-flaky:%' OR key LIKE 'thread-deliver-after-turn:%'
+  OR key LIKE 'thread-landing-report:%'`,
+    )
+  },
 ]
+
+/** The titles of Ramu's delivery messages that were queued without saying they were about landing. */
+const DELIVERY_MESSAGE_TITLES = [
+  'Delivery did not start',
+  'Ship used all its rounds on {0}',
+  'You undid the fix pushed to {0}',
+  'A deploy failed',
+  '{0} reached the finish line',
+  '{0} is approved and its checks pass',
+  '{0} is merged',
+  '{0} was closed without merging',
+  '{0} is being worked on',
+  '{0} is waiting for review',
+]
+
+/** Takes delivery's messages out of the queues kept in `column`; an emptied queue is not left paused. */
+function dropDeliveryMessages(db: Db, table: string, column: string): void {
+  const stale = `(json_extract(value, '$.about') = 'landing' OR (json_extract(value, '$.from.kind') = 'ramu' AND json_extract(value, '$.from.title') IN (${DELIVERY_MESSAGE_TITLES.map(() => '?').join()})))`
+  const kept = `SELECT json_group_array(json(value)) FROM json_each(${column}, '$.messages') WHERE ${stale} IS NOT TRUE`
+  const queues = `json_extract(${column}, '$.kind') = 'queue'`
+  db.prepare(
+    `UPDATE ${table} SET ${column} = json_set(${column}, '$.messages', json((${kept}))) WHERE ${queues} AND EXISTS (SELECT 1 FROM json_each(${column}, '$.messages') WHERE ${stale})`,
+  ).run(...DELIVERY_MESSAGE_TITLES, ...DELIVERY_MESSAGE_TITLES)
+  db.exec(
+    `UPDATE ${table} SET ${column} = json_set(${column}, '$.paused', json('false')) WHERE ${queues} AND json_array_length(${column}, '$.messages') = 0 AND json_extract(${column}, '$.paused')`,
+  )
+}
 
 /**
  * Moves the built-in connectors out of the installed-plugin records into their own, and drops the rest: the other

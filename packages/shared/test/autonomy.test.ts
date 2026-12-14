@@ -31,11 +31,9 @@ describe('autonomy policy', () => {
     expect(autonomyTier('pull_request_reply', {}, { people: 'automatic' })).toBe('ask')
   })
 
-  it('asks for force and for a publish through Ship', () => {
+  it('asks for force', () => {
     expect(autonomyTier('thread_archive', { force: true })).toBe('ask')
-    expect(autonomyTier('ship', {})).toBe('automatic')
-    expect(autonomyTier('ship', { publishAs: 'shop' })).toBe('ask')
-    expect(autonomyTier('ship', { finishLine: 'live' })).toBe('ask')
+    expect(autonomyTier('thread_archive', {})).toBe('undo')
   })
 
   it('lets a project ask more, or drop Undo, but never loosen what always asks', () => {

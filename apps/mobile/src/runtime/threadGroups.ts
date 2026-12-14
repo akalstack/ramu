@@ -16,13 +16,10 @@ import type { WorkGroupKey } from '@ramu/shared/workGroups'
 /**
  * As on the desktop, threads marked done, and finished threads whose work landed (merged, or pushed onto main), leave
  * their states and Pinned for one Done list, most recently finished first. Sending a message reopens a thread, which
- * brings it back. One still delivering stays out until it lands.
+ * brings it back.
  */
-export function splitDone<T extends ChatThreadTask & { delivery?: unknown }>(
-  threads: readonly T[],
-): { open: T[]; done: T[] } {
-  const isDone = (thread: T) =>
-    shownDone(thread) || (!thread.delivery && thread.status !== 'archived' && landed(thread))
+export function splitDone<T extends ChatThreadTask>(threads: readonly T[]): { open: T[]; done: T[] } {
+  const isDone = (thread: T) => shownDone(thread) || (thread.status !== 'archived' && landed(thread))
   const finishedAt = (thread: T) => thread.doneAt ?? thread.lastActiveAt
   return {
     open: threads.filter((thread) => !isDone(thread)),

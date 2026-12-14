@@ -64,95 +64,13 @@ Actions on a pull request:
 
 On GitHub several replies go out as one review; other services post them one by one. A reply is never posted twice.
 
-### Shipping a change
+### Finished work
 
-Ask a thread to ship ("ship it", "get this to review", "put it live") and it carries the change to the project's finish line: it works on a branch, reviews its own diff, pushes and opens the pull request. Failing checks come back to the agent to fix, and review comments come back as one round once the reviewer has been quiet for five minutes.
+Agents commit, merge, push and open pull requests themselves, with `git`, the service's CLI, Ramu's [pull request tools](#agents-and-pull-requests) and your plugins. An agent commits its finished work on the thread's branch. It pushes or opens a pull request only when you asked for that or approved it, and the thread's access mode and [permission rules](../security-model.md) still apply.
 
-Choose the finish line with **Delivery…** in the project's menu:
+A thread that another thread started reports back with its branch, its commit and whether it is pushed. The starting thread merges the branch, combines several parts into one branch or pull request (`branches_combine`), or leaves it for you. A thread moves to **Done** when its report shows its work pushed, in a pull request or merged, or when you or the agent that started it marks it done.
 
-| Finish line | `ramu.json` | Stops when |
-| --- | --- | --- |
-| **Pull request (you merge)** | `pull-request` | The pull request is open, out of draft, with passing checks |
-| **Approved pull request (you merge)** | `review` | It is approved; never merges |
-| **Merge pull request after checks** | `merged` | It is approved and checks pass; asks you to merge, or merges with **Merge when approved** |
-| **Land on main (no PR)** | `main` | The work lands on main through the lander ([Deliver](#deliver)) |
-| **Merge and deploy a preview** | `preview` | A preview build is deployed and checked |
-| **Live in production** | `live` | It is deployed to production and the live address answers |
-
-Ramu marks one finish line **Suggested** based on the repository. An agent can ask for an earlier finish line, never a later one.
-
-A project on no Git host yet, asked to go live, gets its first release: the agent publishes it to a private repository on your account (asking first outside Full access), deploys it and saves the [live address](deploy.md#live-address).
-
-What Ship may do without stopping for you:
-
-- **Ship when a thread finishes** (off): when a thread's [goal](goals.md) is verified and its branch has new work, Ramu ships it.
-- **Push after merging** (**Land on main** only): pushes main after the work lands.
-- **Archive when delivered:** archives the thread and removes its worktree and branch, unless it is pinned or holds work found nowhere else.
-- **Send replies that report a fix** (on): posts replies that only say what was fixed. Replies that disagree or ask wait for you.
-- **Merge when approved** (off): turns on the service's auto-merge.
-- **Deploy to production without asking again** (on): only the first production deploy asks.
-
-While a shipped pull request waits on reviewers, the thread spends no turns. Once per wait, it asks up to three likely reviewers when nobody was asked, offers to re-ask a reviewer whose approval no longer stands, and after a working day drafts a reminder for you to post.
-
-Ship runs up to 3 rounds of fixing checks and 5 review rounds by default, then asks whether to continue. Approving always asks you. A team sets limits in `ramu.json` on the default branch ([Repository settings](configuration.md#repository-settings)); Ramu reads it from the Git host's copy, so an agent can't raise its own limit. What Ship did without asking is listed under **Done for you** with **Undo** ([Learned and Done for you](needs-you.md#learned-and-done-for-you)).
-
-### Deliver
-
-**Deliver** in a thread's header takes finished work along the project's `deliver.mode` in `ramu.json` ([Configuration](configuration.md)):
-
-- `pr` (default): the agent takes it to a pull request.
-- `merge`: lands it on main on this host.
-- `push`: lands it and pushes.
-
-Nothing is merged or pushed unless you choose **Deliver**, ask an agent (`thread_deliver`), or the project ships every finished thread. A thread started by another thread hands its work to the starter, which delivers it, combines parts into one branch or pull request (`branches_combine`), or leaves it for you.
-
-Each repository has one lander. A ready thread runs only the project's quick check and its own tests, then joins the line. The lander merges every waiting branch onto main in its own worktree and runs the full suite **once** for the batch:
-
-- **Passes:** main fast-forwards (and is pushed if the project says so). Each thread's delivery card reads **Landed on main as abc1234** and the thread moves to **Done** at once, without a turn of its own to repeat the card. A thread delivered by another thread with `thread_deliver` is reported to that thread once, as **Landed on main as abc1234**, so its agent never checks for itself.
-- **Fails:** the lander bisects the batch to find the branch at fault. When only some test files failed, each bisect step reruns just those files rather than the whole suite. Branches before the one at fault land (after one more full run when the bisect ran only the failing files); that branch goes back to its thread with the end of the log; the rest are retried. Every card in the batch says which thread was blamed and which check fails with it.
-- **Fails only in tests:** before anything goes back, Ramu reruns just the failing test files once, in their package with the package's own runner (vitest, jest or `node --test`, read from the output, including pnpm and turbo workspace prefixes). When the output names no file, it reruns the whole command once. The retry waits for the host's load to settle (up to five minutes) and runs in the host's line for heavy commands, so it doesn't retry into the same crowd. A pass lands the work, the card says **Passed on retry: 1 flaky test**, and the test joins the project's **Flaky tests** list in its delivery settings (how often, and when last). A type error, lint or build failure is never retried, and neither is a failure across more than ten test files.
-- **Main moved meanwhile:** if the batch merges cleanly and the new commits touched none of its files, only the quick check reruns; otherwise the full suite does. If the Git host's main also moved, the lander merges it in first.
-- **A real conflict** goes back to the owning thread with the files. The other threads land without it.
-
-The card of each thread in a batch says **Landing with 2 other threads** and links them.
-
-A thread working in the project's own checkout (not a worktree) shares it with you and other threads, so Ramu keeps the commits it makes in each of its turns, read from the checkout's history. Deliver lands those commits even when the thread committed on a branch and switched the checkout back to main: that branch goes through the lander like any other, and the checkout and what it holds uncommitted stay as they are. A thread that committed nothing reads **Nothing to land**; one whose commits are already on main says so with its own commit. When Ramu can't tell which commits are the thread's (they sit on several branches, or the thread ran before Ramu kept them), the delivery stops and says why instead of landing anything. The thread's report names its own last commit, not whatever the checkout has out.
-
-The full suite is `deliver.checks`, or the stack's `test` and `build` when there are none. When a repository has neither, a Deliver that lands on main (yours or an agent's) asks first on its card:
-
-- **Set up checks** reads the repository's build files on main (`package.json` with its lockfile, `go.mod`, `Cargo.toml`, `pyproject.toml`, `Makefile`, `Gemfile`, its scripts) and prefers what its CI already runs (`.github/workflows`, `.gitlab-ci.yml`, `bitbucket-pipelines.yml`). A short agent step is asked only when that leaves the commands unclear. Ramu tries each command once in a clean checkout of main, taking its turn with other heavy commands, and shows the ones that pass, the ones that failed, and the change to `ramu.json` (`deliver.checks`, plus `stack.test`, `stack.build` and `stack.quickCheck` where missing). **Use these checks** commits that change on the thread's branch, so it lands with this delivery, which runs them. **Edit** changes the list first; **Cancel** goes back to the choice.
-- **Deliver without checks** lands it now and asks again next time, unless you tick **Don't ask again for this project**.
-
-Files listed in `deliver.generated` are rebuilt by their command after every batch (such as `pnpm --filter @ramu/shared rpc-results`). Files in `deliver.keyed` (translation catalogs with one key per line) keep both sides' keys on a conflict, and a key both sides added is kept once, with main's value; the card says **Kept main's translation for N keys**. A thread handed work back rejoins the line once its fixing turn ends.
-
-`deliver.after` adds deploy stages that run once the batch lands, such as a preview deploy and then production behind an approval button ([Deploy stages after Deliver](deploy.md#deploy-stages-after-deliver)).
-
-**Full suite before main**, in the project's delivery settings, picks where the suite runs: **On this host**, **On CI** or **Automatic**. `deliver.fullSuite` in `ramu.json` sets the same; your choice wins. Here, each command of the suite waits for room in the host's line for heavy commands and holds the line for app and browser launches too, so no Electron, Playwright or perf run starts beside it. On CI the lander pushes a temporary `ramu-land/<commit>` branch and waits up to 90 minutes for its checks. CI only verifies; the lander still moves main.
-
-**Automatic** is CI first when the repository's CI runs on pushes to main (a GitHub workflow with a `push` trigger that takes main, or a GitLab pipeline), the landing pushes, and the stack has a quick check. The lander then runs only the suite's install commands, the quick check and the tests related to what the batch changed (`vitest run --changed` or `jest --changedSince` in each changed package; `node --test` has no such filter and is left to CI), lands, and CI runs the full suite on main. Ramu follows that run on the card. If it fails, the failing checks go to the threads that landed, and **Revert** on the card takes the landing back. Without CI on main, or without a quick check, Automatic keeps the full suite: on CI while this host is busy, here otherwise. Bitbucket and Azure DevOps commit checks aren't read yet, so their repositories keep the full suite too.
-
-**Review before landing**, in the project's delivery settings and on a delivery card, is off by default. When it is on, a model reads the exact change about to land (the batch merged onto main, without lockfiles, generated files and translation catalogs) for security problems, regressions and missing tests. It starts with the checks and is read once they pass, so it adds no wait when they are slower. Each finding is **blocking** or a **note**: a blocking one sends the thread that changed its file back like a failed check (the others in the batch are checked again without it), and notes show on the card. It uses the **Review model** in Settings, else a model from a second signed-in provider, else the thread's own. One review reads at most about 60,000 characters of diff, so its cost stays at a few cents, and the card shows what it cost. A review that can't run doesn't stop the landing, and the same change is never reviewed twice.
-
-**Preview landing**, on the **Ready to deliver** card, a delivery card waiting in line, or a repository's line in the **Deliver queue**, shows exactly what would land now: the threads ahead in line and this one, merged onto current main in a temporary worktree, with the combined diff, the files and their line counts, and any thread that would conflict. Nothing changes, and asking again before anything moves answers at once.
-
-**Delivery insights**, in the project's delivery settings, show for each repository over the last 7 or 30 days: how many deliveries landed, the median and 90th-percentile time in line and in checks, why work went back (conflict, check failed, flaky test, CI outage, blocked by the review), the slowest checks and the flaky tests. They're read from the threads' delivery cards.
-
-A CI job the Git host never ran isn't a failure. That covers a job no runner picked up (GitHub's "The job was not acquired by Runner", GitLab's runner and scheduler failures), one still queued after 15 minutes, and one the host cancelled before it started. Ramu runs CI again by itself after 1, 2, then 4 minutes, and the card says **Waiting for GitHub runners** (or GitLab's) instead of Failed. After three retries the batch goes back in line and tries again later; no thread is blamed. This works on GitHub and GitLab; Ramu doesn't read whether Bitbucket and Azure DevOps jobs started.
-
-**Merge queues.** When the project pushes (`push` mode) and the repository's main on GitHub takes changes only through a merge queue (a branch protection rule or ruleset that requires one), Deliver doesn't push main. Instead it runs only the quick check here, pushes the thread's branch, opens a pull request to main (or reuses the open one) and adds it to the queue. When the pull request's own required checks haven't passed yet, it's set to join the queue once they do. The queue's checks are the real gate, so the full suite doesn't run here. Ramu reads the rule from GitHub and checks it again every 10 minutes, or straight away when a push names the merge queue.
-
-The card follows the pull request in the queue, with a **Pull request** link: **In merge queue · position 3** while it waits, its checks running there, then **Merged by the queue into main as abc1234**. The thread is delivered with the commit the queue put on main. Dropped from the queue for failing checks, it goes back to the thread like a failed check, with GitHub's reason and the queue's failing logs. Dropped for a conflict, it goes back like a conflict. If GitHub never runs the queue's CI jobs, Ramu runs them again, as above. **Stop** takes the pull request out of the queue. A thread that lands in several repositories at once, and GitLab merge trains, still land and push as before. When the account can't add to the queue, the card says so and names the access it needs: write access to the repository, and a token with `repo` scope, or **Pull requests** and **Contents** write.
-
-The header shows **Running → Verified → Delivered** and one button for the next action. When a thread finishes with work to land, a **Ready to deliver** card at the end of the conversation sums it up (files changed, checks, where it goes) with **Deliver** too. Both Deliver buttons use the project's mode; their menu offers **Land on main**, **Land on main and push** and **Open pull request** for this one delivery.
-
-The moment you press Deliver, the **Delivering** card appears where the Ready card was, and the header says where it stands (**Delivering · 2nd in line**, **Delivering · waiting for CI**); pressing it brings the card into view. Each step reads in plain words with how long it took ("Installed dependencies and ran checks · 1m"); open a step to see its command and full output. While it runs you can:
-
-- **Stop** it before main moves. The branch and its commits stay as they were, and **Deliver again** picks it up later. Once it has landed, **Revert** makes one revert commit on main instead (pushed when the landing was), after you confirm; work that landed after it stays.
-- **Land without waiting for CI** or **Land without checks**, after a confirm that names the risk. The card, the report and the merge commit record the skip. A thread that commits after a skip gets its checks again. Merging main and resolving conflicts can't be skipped.
-- **Move to front** of the line, or open the **Deliver queue** (from the card, or **Pull requests** while threads wait) to reorder or remove threads per repository.
-- Open the **CI run** while it waits for CI.
-
-When a step fails, the card shows **Fix with agent**: the thread's agent gets the failed step's output, fixes it on the branch, commits, and the delivery rejoins the line in the same card. **Retry** tries again as it is, and a failed check also offers **Land without checks**. Threads Ramu delivers by itself (when the project ships every finished thread) still go back to their agent for fixes on their own; `deliver.autoFix` in `ramu.json` does that once for every delivery. Ramu sends a system notification when a delivery lands or fails while the app is in the background.
+Once a branch has a pull request, Ramu [follows its checks and reviews](#github) and wakes the thread that opened it.
 
 ### Agents and pull requests
 

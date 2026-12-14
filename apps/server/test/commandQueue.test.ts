@@ -271,58 +271,7 @@ describe('app and browser launches', () => {
   })
 })
 
-describe('delivery priority, idle reclamation, and simultaneous releases', () => {
-  it('gives landing/delivery checks a reserved slot and priority over normal commands and app launches', async () => {
-    const queue = new CommandQueue(
-      () => 1,
-      () => {},
-      Date.now,
-      () => 1,
-    )
-    const agentBuild = await queue.acquire({ taskId: 'agent-1', sessionId: 's-1', command: 'pnpm build' })
-    const agentApp = await queue.acquire({ taskId: 'agent-2', sessionId: 's-2', command: 'npx electron .' })
-    const normalQueued = queue.acquire({ taskId: 'agent-3', sessionId: 's-3', command: 'pnpm test' })
-    expect(await settled(normalQueued)).toBe(false)
-
-    // Delivery check runs immediately via its reserved slot even while normal heavy & app lanes are full.
-    const delivery = await queue.acquire(
-      { taskId: 'deliver-1', sessionId: 'lander:deliver-1', command: 'pnpm install --frozen-lockfile' },
-      undefined,
-      undefined,
-      'delivery',
-    )
-    expect(delivery.how).toBe('free')
-    expect(queue.hasDelivery()).toBe(true)
-
-    // A second delivery serializes behind the first, and jumps ahead of normal waiters.
-    const delivery2 = queue.acquire(
-      { taskId: 'deliver-2', sessionId: 'lander:deliver-2', command: 'pnpm test' },
-      undefined,
-      undefined,
-      'delivery',
-    )
-    expect(await settled(delivery2)).toBe(false)
-
-    // While a delivery check runs, releasing the agent's app does not admit another normal app launch.
-    const waitingApp = queue.acquire({ taskId: 'agent-4', sessionId: 's-4', command: 'pnpm test:desktop-smoke' })
-    queue.release(agentApp.id)
-    expect(await settled(waitingApp)).toBe(false)
-
-    // Releasing the first delivery wakes the second delivery, not the normal waiter.
-    queue.release(delivery.id)
-    const delivery2Room = await delivery2
-    expect(delivery2Room.how).toBe('room')
-    expect(await settled(normalQueued)).toBe(false)
-    expect(await settled(waitingApp)).toBe(false)
-
-    // Once the second delivery finishes and the agent build finishes, both normal waiters wake up.
-    queue.release(delivery2Room.id)
-    expect((await waitingApp).how).toBe('room')
-    queue.release(agentBuild.id)
-    expect((await normalQueued).how).toBe('room')
-    expect(queue.hasDelivery()).toBe(false)
-  })
-
+describe('idle reclamation and simultaneous releases', () => {
   it('releases heavy commands and Electron/app terminals of idle, stopped or usage-limit threads after grace', async () => {
     let clock = 1000
     const idleMap = new Map<string, number>()
@@ -402,7 +351,7 @@ describe('delivery priority, idle reclamation, and simultaneous releases', () =>
     expect(acquiredDuringChange.slice(-2)).toEqual([2, 2])
   })
 
-  it('simulated overload: delivery finishes without starving, idle Electron app reclaims, and queued threads drain cleanly', async () => {
+  it('simulated overload: an idle Electron app is reclaimed and queued threads drain cleanly', async () => {
     let clock = 0
     const working = new Set<string>(['agent-a', 'agent-b'])
     const idleSince = new Map<string, number>([['limit-reached-thread', 0]])
@@ -435,7 +384,6 @@ describe('delivery priority, idle reclamation, and simultaneous releases', () =>
           }),
         limit: () => 2,
         working: () => [...working],
-        deliveryActive: () => commandQueue.hasDelivery(),
       },
       () => {},
       () => clock,
@@ -464,31 +412,15 @@ describe('delivery priority, idle reclamation, and simultaneous releases', () =>
       expect(startedThreads).toEqual([])
       expect(admission.queued()).toEqual(['queued-1', 'queued-2'])
 
-      // Delivery check arrives for pnpm install: must NOT starve behind the idle Electron app or busy agents.
-      const delivery = await commandQueue.acquire(
-        {
-          taskId: 'delivering-thread',
-          sessionId: 'lander:delivering-thread',
-          command: 'pnpm install --frozen-lockfile',
-        },
-        undefined,
-        undefined,
-        'delivery',
-      )
-      expect(delivery.how).toBe('free')
-
-      // Even if one working agent finishes while delivery runs, delivery holds priority over new agent starts.
+      // One working agent finishes: there is room for one more, beside the idle app.
       working.delete('agent-a')
       admission.pump()
-      expect(startedThreads).toEqual([])
+      expect(startedThreads).toEqual(['queued-1'])
 
       // Grace period passes: limit-reached thread's Electron app is reclaimed and stopped.
       clock += IDLE_HOLD_GRACE_MS
       expect(commandQueue.reclaimIdle()).toBe(1)
       expect(stoppedTerminals).toEqual(['term-electron'])
-
-      // Delivery finishes: its slot frees, waking queued-1 immediately (1 working + 0 heavy -> room for 1).
-      commandQueue.release(delivery.id)
       expect(startedThreads).toEqual(['queued-1'])
 
       // Remaining working agent finishes: queued-2 wakes up too; nothing stuck.

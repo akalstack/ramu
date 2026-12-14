@@ -172,30 +172,6 @@ it('says why it stopped once, as a callout, without an Error: line', () => {
   expect(html).toContain('I could not write the build.')
 })
 
-it('offers Deliver while the thread has committed work to deliver, and hides it once in line or landed', () => {
-  expect(render(finished)).toContain('data-report-deliver=""')
-  ui.tasks = [
-    sidebar({
-      delivery: { position: 2, state: 'queued' },
-      lifecycle: { state: 'waiting', waiting: { on: 'delivery', position: 2 }, undelivered: { commits: 2 } } as never,
-    }),
-  ]
-  const queued = render(finished)
-  expect(queued).not.toContain('data-report-deliver=""')
-  expect(queued).toMatch(/data-report-delivery="">.*In line to land · /)
-  ui.tasks = [
-    sidebar({
-      lifecycle: { state: 'delivered', delivered: { via: 'merged', commit: '4d7899f', branch: 'main' } } as never,
-    }),
-  ]
-  const landed = render(finished)
-  expect(landed).not.toContain('data-report-deliver=""')
-  expect(landed).toMatch(/data-report-delivery="">.*On main/)
-  // Nothing committed: nothing to deliver.
-  ui.tasks = [sidebar({ lifecycle: { state: 'running', outcome: 'finished' } as never })]
-  expect(render({ ...finished, delivery: 'none', commit: undefined })).not.toContain('data-report-deliver=""')
-})
-
 it('folds a report the chat already answered to its first line, with one Show more', () => {
   const html = render({ ...finished, outcome: 'failed', detail: 'Tests failed. ![Error](/tmp/shots/error.png)' }, true)
   expect(html).toContain('data-thread-report="line"')
@@ -285,20 +261,4 @@ it('draws every sender the person is not as the same incoming message, with its 
     'Log…',
   )
   ui.open = false
-  // News the Deliver card already shows is left out.
-  expect(ramu({ kind: 'ramu', title: 'Merging main conflicts', detail: 'Merge main yourself…' })).toBe('')
-  // With nothing behind it, there is no Details to open.
-  expect(ramu({ kind: 'ramu', title: 'Pull request {0} was merged', values: { '0': '#4' } })).not.toContain('Details')
-
-  const routine = ramu({
-    kind: 'ramu',
-    title: 'Routine: {0}',
-    values: { '0': 'Daily' },
-    routine: { id: 'r1', name: 'Daily' },
-    detail: 'Summarise yesterday.',
-  })
-  expect(routine).toContain('data-incoming-kind="routine"')
-  expect(routine).toContain('Routine · Daily')
-  expect(routine).toContain('Summarise yesterday.')
-  expect(routine).not.toContain('Show more')
 })

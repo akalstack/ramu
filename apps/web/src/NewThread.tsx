@@ -85,7 +85,6 @@ import { useAgentDraft } from './composer/useAgentDraft'
 import { clearWorkspaceDraft } from './composer/workspaceDraft'
 import { useHost } from './workspace/HostProvider'
 import { useAddProject } from './workspace/addProject'
-import { askDelivery } from './live/DeliveryDialogs'
 import { useHostSelection } from './workspace/HostSelection'
 import { useComputers } from './workspace/computers'
 import { clearDraftDestination, rememberDraftDestination } from './startProject'
@@ -938,7 +937,6 @@ export function NewThread({
           })
           made = madeProject.current = { name: newName, projectId: createdProject.id }
           await ws.refresh()
-          askDelivery(host.id, createdProject.id)
         }
         target = {
           projectId: made.projectId,

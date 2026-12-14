@@ -45,7 +45,7 @@ In **New thread**, **Run on** (the host chip beside the project) lists this comp
 
 The message you were writing follows to that host, and the thread starts there in its own worktree, as on this computer.
 
-The agent runs on the other machine, so closing the lid or losing the network here doesn't stop it. When the tunnel drops, Ramu reopens it on the same address, the thread reads **Reconnecting to ‹host›…** meanwhile, and catches up once the host answers. **Deliver** pushes the branch from that host and lands it through that host's lander as for any thread there ([Deliver](git-hosting.md#deliver)). Its worktree is cleaned up there as on this computer: it goes when the work lands or the archived thread is deleted, and that host's **Free up space** offers worktrees of done and archived threads ([Storage](working-with-agents.md#cleanup-without-asking)).
+The agent runs on the other machine, so closing the lid or losing the network here doesn't stop it. When the tunnel drops, Ramu reopens it on the same address, the thread reads **Reconnecting to ‹host›…** meanwhile, and catches up once the host answers. Its worktree is cleaned up there as on this computer: it goes when the archived thread is deleted or its saved work is cleaned up, and that host's **Free up space** offers worktrees of done and archived threads ([Storage](working-with-agents.md#cleanup-without-asking)).
 
 Any VM you can reach over SSH works. Creating VMs at a cloud provider from Ramu is not part of this; make the VM there, then add it by its SSH name.
 

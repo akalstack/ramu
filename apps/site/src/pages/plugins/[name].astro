@@ -37,7 +37,6 @@ const nothingAdded =
   !plugin.skillCount &&
   !plugin.mcpServers.length &&
   !plugin.cli &&
-  !plugin.deliverTargets.length &&
   !plugin.routines.length
 ---
 
@@ -174,32 +173,6 @@ const nothingAdded =
                       {plugin.detailed && ' Anything not listed under permissions asks first.'}
                     </span>
                   </li>
-                </ul>
-              </div>
-            )
-          }
-          {
-            plugin.deliverTargets.length > 0 && (
-              <div class="plugin-part">
-                <h3>
-                  <Icon name="rocket" size={16} /> {plugin.deliverTargets.length === 1 ? 'Deploy target' : 'Deploy targets'}
-                </h3>
-                <ul>
-                  {plugin.deliverTargets.map((target) => (
-                    <li>
-                      <span class="part-name">{target.label}</span>
-                      {target.envs.length > 0 && (
-                        <span class="part-tags">
-                          {target.envs.map((env) => (
-                            <span>{env}</span>
-                          ))}
-                        </span>
-                      )}
-                      <span class="part-desc">
-                        Takes a landed commit live after Deliver, with a health check and rollback.
-                      </span>
-                    </li>
-                  ))}
                 </ul>
               </div>
             )

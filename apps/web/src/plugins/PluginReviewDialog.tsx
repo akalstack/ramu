@@ -17,7 +17,7 @@ import { displayName, ExtensionIcon } from '../connectors/parts'
 import { TrustBadge } from './TrustBadge'
 
 /** Kinds that let a plugin act, listed first and marked, so what it may do stands out from what it only adds. */
-const ACTING: readonly PermissionKind[] = ['commands', 'network', 'secrets', 'mcpServers', 'cli', 'deliverTargets']
+const ACTING: readonly PermissionKind[] = ['commands', 'network', 'secrets', 'mcpServers', 'cli']
 
 /**
  * The permission screen before a plugin is installed, or before an update that changes what it may do: who vouches

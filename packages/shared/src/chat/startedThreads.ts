@@ -114,13 +114,12 @@ export function startedChip(counts: StartedCounts): { part: StartedCountPart; mo
 }
 
 /** What a waiting started thread waits for. */
-export type StartedWait = 'room' | 'thread' | 'delivery' | 'person' | 'limit' | 'held'
+export type StartedWait = 'room' | 'thread' | 'person' | 'limit' | 'held'
 
 /** Each wait's words, English catalog keys. */
 export const STARTED_WAIT_LABELS: Record<StartedWait, string> = {
   room: 'Waits for a free slot',
   thread: 'Waits for another thread',
-  delivery: 'Waits to land',
   person: 'Waits for you',
   limit: 'Waits for usage to reset',
   held: 'Held',
@@ -132,7 +131,6 @@ export function startedWait(task: StartedTask, goal?: LifecycleGoal | null): Sta
   const wait = lifecycle.waiting
   if (wait?.on === 'room') return 'room'
   if (wait?.on === 'thread') return 'thread'
-  if (wait?.on === 'delivery') return 'delivery'
   if (wait?.on === 'person') return 'person'
   if (wait?.on === 'limit') return 'limit'
   return lifecycle.state === 'queued' ? 'held' : null

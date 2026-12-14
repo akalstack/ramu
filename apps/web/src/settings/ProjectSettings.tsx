@@ -15,7 +15,6 @@ import { errorText } from '../lib/errors'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { newProjectRequest } from '../composer/newProjectDraft'
-import { askDelivery } from '../live/DeliveryDialogs'
 import { showThreads } from '../sidebar/threadFilters'
 import { ManageActionsDialog } from '../WindowActions'
 import { useAddProject } from '../workspace/addProject'
@@ -319,7 +318,6 @@ function NewProjectDialog({ onClose }: { onClose: () => void }) {
         newProjectRequest({ name: name.trim() }, brief.trim(), null),
       )
       onClose()
-      askDelivery(host.id, project.id)
     } catch (e) {
       setError(errorText(e))
     } finally {

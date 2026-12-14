@@ -1,6 +1,5 @@
 import {
   Archive,
-  ArrowRight,
   CalendarClock,
   ChevronDown,
   ChevronRight,
@@ -9,7 +8,6 @@ import {
   Folder,
   GitBranch,
   GitFork,
-  GitMerge,
   GitPullRequest,
   IdCard,
   MessageCircle,
@@ -24,13 +22,7 @@ import { Linking, View } from 'react-native'
 import { copyText } from '../runtime/feedback'
 import { showError } from '../runtime/toast'
 import { useSay } from '../i18n'
-import {
-  DELIVERY_STEP_LABELS,
-  NEXT_ACTION_LABELS,
-  nextAction,
-  type NextAction,
-} from '@ramu/shared/chat/threadLifecycle'
-import { ordinal } from '@ramu/shared/i18n'
+import { NEXT_ACTION_LABELS, nextAction, type NextAction } from '@ramu/shared/chat/threadLifecycle'
 import { threadStatus } from '@ramu/shared/chat/threadStatus'
 import { reportsBackTo } from '@ramu/shared/workspace/followTargets'
 import { isConversation } from '@ramu/shared/chat/conversations'
@@ -128,7 +120,6 @@ export function ThreadInfoSheet({
     continue: Play,
     resume: Play,
     review: FileDiff,
-    deliver: GitMerge,
     'open-pr': GitPullRequest,
     archive: Archive,
   }
@@ -137,22 +128,9 @@ export function ThreadInfoSheet({
     if (action === 'resume' || action === 'continue') return store.toggleGoal(chat.id)
     if (action === 'open-pr' && lifecycle.delivered?.url) return void Linking.openURL(lifecycle.delivered.url)
     if (action === 'archive') return void commands.toggleArchive()
-    if (action === 'deliver')
-      void store
-        .invoke(chat.computerId, 'threads.deliver', chat.taskId)
-        .catch((error: unknown) => showError(error as string, { again: true }))
     // Answer and Reply: the sheet closes onto the thread, where the question or the message box waits; a message
     // resumes a blocked goal.
   }
-  const line = chat.delivery
-    ? store.chats
-        .filter((other) => other.computerId === chat.computerId && other.projectId === chat.projectId && other.delivery)
-        .sort((a, b) => a.delivery!.position - b.delivery!.position)
-    : []
-  const stepOf = (other: typeof chat) =>
-    other.delivery!.state === 'landing' && other.delivery!.step
-      ? say(DELIVERY_STEP_LABELS[other.delivery!.step])
-      : say('In line to deliver · {2}', { 2: ordinal(other.delivery!.position) })
   const row = (icon: Icon, value: string, label: string, onPress?: () => void) => (
     <SheetOption key={label} icon={icon} title={value} help={label} onPress={onPress} />
   )
@@ -182,30 +160,6 @@ export function ThreadInfoSheet({
             icon={NEXT_ICONS[next]}
             title={say(NEXT_ACTION_LABELS[next])}
             onPress={then(() => act(next))}
-          />
-        </SheetGroup>
-      ) : null}
-      {line.length ? (
-        <SheetGroup title={say('Line to deliver')}>
-          {line.map((other) => (
-            <SheetOption
-              key={other.id}
-              icon={other.id === chat.id ? GitMerge : ArrowRight}
-              title={`${other.delivery!.position}. ${other.title}`}
-              help={stepOf(other)}
-              onPress={other.id === chat.id || !onThread ? undefined : then(() => onThread(other.taskId))}
-            />
-          ))}
-        </SheetGroup>
-      ) : null}
-      {chat.deliveryReturn?.owner && !chat.delivery && onThread ? (
-        <SheetGroup>
-          <SheetOption
-            key="owner"
-            icon={GitFork}
-            title={say('Open thread')}
-            help={chat.deliveryReturn.owner.title}
-            onPress={then(() => onThread(chat.deliveryReturn!.owner!.taskId))}
           />
         </SheetGroup>
       ) : null}

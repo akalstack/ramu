@@ -240,12 +240,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'git',
-    title: 'Project delivery',
-    words: 'delivery finish line ship auto ship automatically merge main push archive worktree queue project',
-    help: 'Each project sets how its threads end: where shipping stops, whether a finished thread ships by itself, pushing and archiving. Set it from the project’s Delivery… menu.',
-  },
-  {
-    section: 'git',
     title: 'Branch prefix',
     path: 'worktreeBranchPrefix',
     help: 'Git namespace for new worktree branches, such as ramu/ or feature/. Empty means no prefix.',

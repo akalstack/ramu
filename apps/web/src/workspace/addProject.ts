@@ -6,7 +6,6 @@ import { errorText } from './TaskPane'
 import { useWorkspace, useWorkspaceOf } from './workspace'
 import { useHost } from './HostProvider'
 import { useHostSelection } from './HostSelection'
-import { askDelivery } from '../live/DeliveryDialogs'
 
 export type RepoChoice = { name: string; repos: string[]; resolve: (repos: string[] | null) => void }
 const choiceListeners = new Set<(choice: RepoChoice) => void>()
@@ -83,8 +82,6 @@ export function useAddProject(host?: string, { stay = false }: { stay?: boolean 
       }
     }
     if (!last) return
-    // A project added asks once how its threads end; one that was chosen for already says nothing.
-    askDelivery(target, last)
     if (stay) {
       await ws?.refresh()
       return

@@ -24,7 +24,6 @@ import {
   type WorkSplitPart,
   type WorkSplitPartState,
 } from '@ramu/shared/workCards'
-import type { DeliveryMode } from '@ramu/shared/ship'
 import type { AgentService } from '../agent'
 import { GitError, commitBranchInfo, continuationFacts, git } from '../workspace/git'
 import type { Workspace } from '../workspace/workspace'
@@ -205,8 +204,6 @@ export interface WorkSplitHost {
   comment: (taskId: string, url: string, body: string) => Promise<void>
   /** Whether a paired host started this thread here, so it may read and act on it. */
   owns: (deviceId: string, taskId: string) => boolean
-  /** How a project on this host delivers finished work, so its parts are told the same steps as any thread there. */
-  deliveryMode?: (projectId: string) => Promise<DeliveryMode>
   changed: () => void
 }
 
@@ -992,9 +989,8 @@ export class WorkSplits {
     needs: StoredPart[],
     byPerson: boolean,
   ): Promise<StartedThread> {
-    const mode = part.host ? null : await this.host.deliveryMode?.(part.projectId).catch(() => null)
     const context = [
-      `This is the part "${part.job}" of one request across projects: ${JSON.stringify(split.request)}. ${partDelivery(mode ?? null)}`,
+      `This is the part "${part.job}" of one request across projects: ${JSON.stringify(split.request)}. ${PART_FINISH}`,
       ...needs.map((need) => split.facts[need.id]?.handoff ?? ''),
     ]
       .filter(Boolean)
@@ -1385,13 +1381,7 @@ export class WorkSplits {
 }
 
 /**
- * What a part is told to do once its work is done, by its project's deliver mode: open a pull request only where the
- * project delivers through pull requests; where it lands on main, Deliver takes the committed branch there. A part on
- * another host, whose mode is read there, follows its own project's delivery steps.
+ * What a part is told to do once its work is done: the person started the card, whose parts build on each other's
+ * pushed branches and end in pull requests, so that start is their approval to push and open one.
  */
-function partDelivery(mode: DeliveryMode | null): string {
-  if (mode === 'pr') return "Push your branch, run the project's checks and open a pull request when it is done."
-  if (mode)
-    return "This project lands finished work on main through Ramu's Deliver: when it is done, run the project's checks, commit on your branch and end your turn. Do not push to the default branch or open a pull request; your report hands the branch back for delivery."
-  return 'When it is done, run the project\'s checks and deliver it the way its project delivers: read tool_guide with topic "delivery" for the steps, and open a pull request only when they say so.'
-}
+const PART_FINISH = "Push your branch, run the project's checks and open a pull request when it is done."

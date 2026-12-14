@@ -225,14 +225,9 @@ export class Workspace {
   }
 
   /**
-   * Where Deliver's lander keeps its checkout of a repository: beside that volume's worktrees, so its install links
-   * from the package store like theirs instead of copying gigabytes onto the home disk.
+   * Every folder where Deliver's lander kept its checkouts, one beside each worktrees folder. Nothing writes there any
+   * more; Free up space lists what is left so it can be removed.
    */
-  landerDir(repoId: string, repoRoot: string): string {
-    return join(dirname(this.roots.rootFor(repoRoot)), 'landers', repoId)
-  }
-
-  /** Every folder the lander's checkouts can be in, one beside each worktrees folder. */
   landerRoots(): string[] {
     return this.worktreeRoots().map((root) => join(dirname(root), 'landers'))
   }
@@ -563,11 +558,11 @@ export class Workspace {
   }
 
   /**
-   * A delivered thread gives up its own worktrees: each clean one is removed with its branch (when main or the Git
-   * host has every commit on it), and the thread then reads the project's checkout like a thread that never had one.
-   * A worktree with changes, or one other threads share, stays as it is.
+   * A thread gives up its own worktrees: each clean one is removed with its branch (when main or the Git host has every
+   * commit on it), and the thread then reads the project's checkout like a thread that never had one. A worktree with
+   * changes, or one other threads share, stays as it is.
    */
-  async releaseDeliveredWorktrees(
+  async releaseWorktrees(
     taskId: string,
     remove: (root: string, cwd: string, branch: string | null) => Promise<void>,
     /** Removes worktrees with changes too, once the caller has kept those changes elsewhere. */
@@ -935,7 +930,7 @@ export class Workspace {
         .run(id)
       this.db.prepare('DELETE FROM agent_sessions WHERE task_id = ?').run(id)
       this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id)
-      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?)').run(
         `branch-fallback:${id}`,
         `thread-subject:${id}`,
         scopeKey(id),
@@ -943,9 +938,7 @@ export class Workspace {
         threadFolderKey(id),
         channelThreadKey(id),
         conversationThreadKey(id),
-        // Its delivery's return, where it landed, and messages held for another thread's delivery.
-        `delivery-return:${id}`,
-        `delivery-landed:${id}`,
+        // Messages held for another thread's delivery.
         `message-after:${id}`,
       )
       forgetReadOnly(this.db, id)

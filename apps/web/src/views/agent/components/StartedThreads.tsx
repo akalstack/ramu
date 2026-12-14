@@ -15,9 +15,7 @@ import {
   ExternalLink,
   Eye,
   GitFork,
-  GitMerge,
   Hourglass,
-  LoaderCircle,
   GitCommitHorizontal,
   MessageCircle,
   MessageSquareShare,
@@ -75,7 +73,6 @@ import { stopReporting } from '../../../workspace/stopReporting'
 import { CardActions, CardBody, CardFold, CardHeader, CardLine, TranscriptCard } from '../../../chat/TranscriptCard'
 import { openReview, useReviews } from '../../../git/reviews'
 import { invoke as openOnThisComputer } from '../../../ipc'
-import { deliverThread, threadDeliverable } from '../../../workspace/deliverThread'
 
 /** The header chip on a thread an agent started: it opens the starting thread. */
 export function ThreadOriginChip({ taskId }: { taskId: string | undefined }) {
@@ -431,13 +428,12 @@ export function StartedThreadsActions({
 /**
  * How a started thread is doing now, so the starting thread shows progress without opening each one: the same state
  * its sidebar row reads (`threadStatus`), so a thread waiting on another reads as waiting here too, never as working or
- * finished; finished work that has not landed reads Ready to deliver rather than done.
+ * finished.
  */
 function startedState(task: Task): { label: string; values?: TranslationValues; glyph: StatusKind } | null {
   if (task.status === 'archived') return { label: 'Archived', glyph: 'idle' }
   const status = threadStatus(task, false, task.goalState)
   if (status) return { label: status.short, values: status.values, glyph: statusKind(status) }
-  if (threadDeliverable(task)) return { label: 'Ready to deliver', glyph: 'idle' }
   const lifecycle = threadLifecycle(task, task.goalState, task.lifecycle)
   if (lifecycle.state === 'delivered' || lifecycle.state === 'verified' || lifecycle.outcome === 'finished') {
     const chip = lifecycleChip(lifecycle)
@@ -574,7 +570,7 @@ const LONG_WORDS = 240
 /**
  * A thread's report as a thread card, the same card its start drew: the thread's status glyph, title and state word,
  * its branch and the time; then where its work stands and why it stopped, one line each; its own words, clamped. The
- * next step leads the action row (Deliver, Review request or Answer), then Open diff and Open thread, with Show more at
+ * next step leads the action row (Review request or Answer), then Open diff and Open thread, with Show more at
  * the end opening the words. A report the chat already answered, or one of a batch, folds to its header until opened.
  */
 function ThreadReportRow({
@@ -589,17 +585,12 @@ function ThreadReportRow({
   grouped?: boolean
 }) {
   const ws = useWorkspace()
-  const { invoke } = useHost()
-  const { canWrite, viewOnly } = useHostWriteAccess()
   const { reviews } = useReviews()
   const [open, setOpen] = useState(false)
-  const [delivering, setDelivering] = useState(false)
   const show = reportShow(report, { answered, grouped })
   const local = !report.host && !!report.taskId
   const task = local ? ws.tasks.find((entry) => entry.id === report.taskId) : undefined
-  const live: ReportLive | null = task
-    ? { lifecycle: threadLifecycle(task, task.goalState, task.lifecycle), delivery: task.delivery }
-    : null
+  const live: ReportLive | null = task ? { lifecycle: threadLifecycle(task, task.goalState, task.lifecycle) } : null
   const stateKey = reportState(report, live)
   const state = REPORT_STATES[stateKey]
   const where = reportDelivery(report, t, live)
@@ -609,20 +600,12 @@ function ThreadReportRow({
   const pullRequest = short.link?.kind === 'url' ? short.link : null
   const pictures = show === 'line' && !open ? [] : reportPictures(report)
   const review = local ? reviews.findLast((entry) => entry.taskId === report.taskId) : undefined
-  const deliverable = !!task && !viewOnly && threadDeliverable(task)
   const folded = show === 'line' && !open
   const message = words.message ?? ''
   const longMessage = message.length > LONG_WORDS || message.split('\n').length > 3
   const expandable = folded || longMessage
   const title = t(report.midWork ? '{0} stopped mid-work' : REPORT_TITLES[report.outcome], { '0': report.title })
   const ask = reportAsk(report, live)
-  const deliver = () => {
-    if (!canWrite()) return
-    setDelivering(true)
-    void deliverThread(invoke, report.taskId)
-      .catch((error: unknown) => notifyError(errorText(error), t('Deliver')))
-      .finally(() => setDelivering(false))
-  }
   const meta = [report.branch, report.host ? t('on {0}', { '0': report.host }) : ''].filter(Boolean).join(' · ')
   return (
     <TranscriptCard
@@ -707,7 +690,7 @@ function ThreadReportRow({
           )}
         </CardBody>
       )}
-      {(deliverable || (ask && task) || task || review || expandable) && (
+      {((ask && task) || task || review || expandable) && (
         <CardActions more={expandable ? { open, onToggle: () => setOpen(!open) } : undefined}>
           {ask && task && (
             <Button
@@ -718,16 +701,6 @@ function ThreadReportRow({
               data-report-ask={ask}
             >
               {t(REPORT_ASK_LABELS[ask])}
-            </Button>
-          )}
-          {deliverable && (
-            <Button variant="secondary" size="xs" disabled={delivering} onClick={deliver} data-report-deliver="">
-              {delivering ? (
-                <LoaderCircle className="spin [animation:spin_0.9s_linear_infinite]" data-icon="inline-start" />
-              ) : (
-                <GitMerge data-icon="inline-start" />
-              )}
-              {t('Deliver')}
             </Button>
           )}
           {review && (

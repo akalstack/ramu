@@ -21,8 +21,6 @@ export interface AdmissionSources {
   makeRoom?(): void
   /** The threads whose own agent starts or works on a turn now, so the line knows which of its starts are over. */
   working?(): readonly string[]
-  /** Whether a landing/delivery check is running or waiting: holds new queued starts so delivery cannot starve. */
-  deliveryActive?(): boolean
 }
 
 /**
@@ -206,7 +204,6 @@ export class AdmissionQueue {
   private fits(kind: AdmissionClass, since: number): boolean {
     const pressure = this.sources.pressure()
     if (pressure?.memory) return false
-    if (this.sources.deliveryActive?.()) return false
     if (this.loaded() && this.now() - this.lastLoaded < LOADED_SPACING_MS) return false
     if (this.running() >= this.sources.limit()) return false
     if (kind === 'delegated') return true
@@ -413,11 +410,10 @@ export class AdmissionQueue {
         admitted.push(entry)
         continue
       }
-      // Global blockers (memory, delivery priority, full count, loaded spacing) stop every entry behind this one too.
+      // Global blockers (memory, full count, loaded spacing) stop every entry behind this one too.
       const pressure = this.sources.pressure()
       if (
         pressure?.memory ||
-        this.sources.deliveryActive?.() ||
         this.running() >= this.sources.limit() ||
         (this.loaded() && now - this.lastLoaded < LOADED_SPACING_MS)
       )

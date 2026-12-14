@@ -42,7 +42,6 @@ it('opens every thread with the same text and puts what is its own after it', ()
       goal: goalInstructions(preferences, goal('Ship the login page')),
       memory: { protocol: PROTOCOL, index: '<pinned-memories>\n- [m1] user, global: Prefers bun\n</pinned-memories>' },
       rules: `${RULES_PREAMBLE}\n\n### Web\nUse the app's button wrapper.`,
-      delivery: true,
     }),
   )
   const second = sessionGuidance(
@@ -56,7 +55,7 @@ it('opens every thread with the same text and puts what is its own after it', ()
   // The whole goal policy is shared; only its state line is the thread's own.
   expect(shared).toContain('Keep the goal within the user-authorized scope')
   expect(shared).not.toContain('Current goal')
-  for (const own of ['Current goal', 'Prefers bun', '### Web', 'Delivery:'])
+  for (const own of ['Current goal', 'Prefers bun', '### Web'])
     expect(first.indexOf(own)).toBeGreaterThan(shared.length)
   for (const own of ['Current goal: none', '- [m2]', 'This thread has no project'])
     expect(second.indexOf(own)).toBeGreaterThan(shared.length)
@@ -86,7 +85,6 @@ it('keeps each always-sent section within its size, so none grows back unnoticed
     ['goal policy', added({}, { goal: null }), 5_400],
     ['artifacts and tool search', added({ nativeToolSearch: true }, { nativeToolSearch: false }), 1_250],
     ['orchestration', added({ orchestration: true }, { orchestration: false }), 650],
-    ['delivery', added({ delivery: true }), 500],
     ['chores', added({ chores: true }), 800],
   ]
   for (const [name, size, cap] of caps) {
@@ -99,12 +97,7 @@ it('keeps each always-sent section within its size, so none grows back unnoticed
 
 it('moves the thread, resource and storage details behind tool_guide and keeps their rules', () => {
   const managing = sessionGuidance(mainThread({}))
-  for (const text of [
-    'tool_guide with topic "threads"',
-    'tool_guide with topic "resources"',
-    '@opus',
-    'thread_deliver',
-  ])
+  for (const text of ['tool_guide with topic "threads"', 'tool_guide with topic "resources"', '@opus'])
     expect(managing).toContain(text)
   expect(managing).not.toContain('reportBack false')
   for (const text of ['reportBack false', 'follow_up', 'thread_message', 'race', 'askPerson'])

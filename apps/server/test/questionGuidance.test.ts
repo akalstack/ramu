@@ -106,9 +106,7 @@ it('serves a guide on demand, listed even when other tools are deferred, and onl
   registerToolGuides(registry.server, { artifacts: 'The artifact guide', computer: 'The computer guide' })
   const listed = registry.search('tool_guide')[0]!
   // One description for every session, so it stays in the provider's prompt cache.
-  expect(listed.description).toContain(
-    'artifacts, browser, computer, test-device, threads, resources, problems, delivery',
-  )
+  expect(listed.description).toContain('artifacts, browser, computer, test-device, threads, resources, problems')
   const extra = {}
   expect(await registry.invoke('tool_guide', { topic: 'artifacts' }, extra)).toEqual({
     content: [{ type: 'text', text: 'The artifact guide' }],
@@ -145,15 +143,13 @@ it('tells a managing thread how to start, follow and hand off threads, with repo
     'thread_start',
     'follow_up',
     'thread_message',
-    'thread_deliver',
     'tool_guide with topic "threads"',
     'tool_guide with topic "resources"',
     // A model named with @ sends the agent to the guide on running work on it.
     '@opus',
   ])
     expect(managing).toContain(text)
-  for (const text of ['reportBack false', 'follow_up', 'thread_message', 'thread_deliver', '@opus'])
-    expect(THREADS_GUIDE).toContain(text)
+  for (const text of ['reportBack false', 'follow_up', 'thread_message', '@opus']) expect(THREADS_GUIDE).toContain(text)
   expect(RESOURCES_TOOL_GUIDE).toContain('storage_free')
   expect(sessionGuidance(base)).not.toContain('topic "threads"')
   expect(sessionGuidance({ ...base, chores: true })).toContain('This thread has no project')
@@ -187,10 +183,10 @@ it('has threads end delivered work with thread_done, and archive other threads o
   expect(sessionGuidance({ ...base, done: false })).not.toContain('thread_done')
   const managing = sessionGuidance({ ...base, orchestration: true })
   expect(managing).toContain('call thread_done as your last step')
-  expect(managing).toContain('use thread_archive only when the person asks')
+  expect(managing).toContain('Use thread_archive only when the person asks')
 })
 
-it('tells a thread that pushing its own branch is not delivering it, where work lands through Deliver', () => {
+it('tells a thread to commit finished work, and to push or open a pull request only when asked', () => {
   const guidance = sessionGuidance({
     questions: 'async',
     advisor: false,
@@ -200,7 +196,6 @@ it('tells a thread that pushing its own branch is not delivering it, where work 
     learning: undefined,
     done: true,
   })
-  expect(guidance).toContain('call thread_done as your last step')
-  expect(guidance).toContain("pushing this thread's own branch is not delivering it")
-  expect(guidance).toContain('Ramu moves the thread to Done itself once it lands')
+  expect(guidance).toContain("commit it on this thread's branch")
+  expect(guidance).toContain('only when the person asked for it or approved it')
 })

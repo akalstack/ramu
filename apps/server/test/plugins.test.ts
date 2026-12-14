@@ -62,16 +62,6 @@ const vercelManifest = (network: string[]) => ({
       ],
       cli: { binaries: ['vercel'], npx: 'vercel', connector: 'vercel', reads: [['whoami'], ['ls']] },
       network,
-      deliverTargets: [
-        {
-          id: 'vercel',
-          label: 'Vercel',
-          envs: ['preview', 'production'],
-          start: { preview: ['deploy', '--yes'], production: ['deploy', '--prod', '--yes'] },
-          url: '(https://\\S+\\.vercel\\.app)',
-          rollback: { '*': ['rollback', '{deployment}', '--yes'] },
-        },
-      ],
       routines: [
         {
           id: 'weekly-usage',
@@ -252,7 +242,7 @@ describe('plugin index and trust', () => {
 })
 
 describe('installing', () => {
-  it('shows the permissions and installs an official plugin’s connector, skills, CLI and targets', async () => {
+  it('shows the permissions and installs an official plugin’s connector, skills and CLI', async () => {
     if (!haveKeys) return
     const { plugins, connectors, skills, connections } = setup()
     const review = await plugins.review('vercel')
@@ -262,7 +252,6 @@ describe('installing', () => {
     expect(review.permissions.network).toEqual(['api.vercel.com', 'mcp.vercel.com'])
     expect(review.permissions.commands).toEqual(['vercel whoami', 'vercel ls'])
     expect(review.permissions.secrets).toEqual(['Vercel token'])
-    expect(review.permissions.deliverTargets).toEqual(['Vercel (preview, production)'])
     expect(review.permissions.mcpServers).toEqual(['vercel: https://mcp.vercel.com'])
     const installed = await plugins.confirm(review.id)
     expect(installed.parts.connectors.map((connector) => connector.name)).toEqual(['vercel'])
@@ -272,7 +261,6 @@ describe('installing', () => {
     expect(connector.skills.map((entry) => entry.name)).toEqual(['vercel-deploy'])
     expect(skills.map((entry) => entry.name).sort()).toEqual(['vercel-deploy', 'vercel-logs'])
     expect(connections.map((entry) => entry.name)).toEqual(['vercel'])
-    expect(plugins.deliverTargets().map((target) => target.target.id)).toEqual(['vercel'])
     expect(plugins.routineTemplates().map((entry) => entry.template.id)).toEqual(['weekly-usage'])
     expect(connectors.available().find((entry) => entry.name === 'vercel')?.added).toBe(true)
   })
@@ -399,15 +387,10 @@ describe('plugin folders', () => {
       extensions: {
         'dev.getramu': {
           cli: { binaries: ['bad'], connector: 'missing' },
-          deliverTargets: [{ id: 'bad', label: 'Bad', envs: ['production'], start: { preview: ['x'] }, url: '(' }],
         },
       },
     })
     const contents = await readPluginFolder(dir)
-    expect(contents.problems).toEqual([
-      "The CLI's connector missing is not one of the plugin's connectors.",
-      'Deliver target bad cannot start production.',
-      "Deliver target bad's url is not a valid pattern.",
-    ])
+    expect(contents.problems).toEqual(["The CLI's connector missing is not one of the plugin's connectors."])
   })
 })

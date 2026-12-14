@@ -370,9 +370,9 @@ export type ThreadReportOutcome = 'completed' | 'needs-input' | 'failed' | 'inte
 
 /**
  * Where a thread's committed work stands against its base branch on the remote: nothing committed on its own branch,
- * committed but only here, pushed to its own branch, in a pull request, in the line to land, or on the base branch.
+ * committed but only here, pushed to its own branch, in a pull request, or on the base branch.
  */
-export type ReportDelivery = 'none' | 'local' | 'pushed' | 'pull-request' | 'queued' | 'landed'
+export type ReportDelivery = 'none' | 'local' | 'pushed' | 'pull-request' | 'landed'
 
 /** A thread's report to the thread or chat that started or follows it. */
 export interface ThreadReportOrigin {
@@ -469,7 +469,7 @@ export type MessageOrigin =
       /** It carries on the turn before (the commands that turn waited on ended), so that turn's clock keeps running. */
       continues?: true
       /**
-       * It is part of something asked of this thread just now (Deliver, a fix the person chose), or upkeep that changes
+       * It is part of something asked of this thread just now (a fix the person chose), or upkeep that changes
        * nothing for them, so it reaches a thread the person stopped or paused; what Ramu only noticed waits there.
        */
       asked?: true
@@ -643,11 +643,6 @@ type AgentEventBody =
       /** Ramu marked it done itself, once its report showed the work delivered. */
       reason?: 'delivered'
     }
-  /**
-   * A step of delivering this thread through its repository's line. Every step of one delivery shares `deliveryId`;
-   * the transcript shows them as one card where the delivery started, updated in place, each finished step a line.
-   */
-  | { kind: 'delivery'; deliveryId: string; entries: import('../ship').DeliveryEntry[] }
   /** A thread this one started waited for room on its host and has started by itself since. */
   | { kind: 'thread-room-started'; taskId: string; title: string }
   /**

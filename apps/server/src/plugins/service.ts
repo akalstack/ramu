@@ -25,7 +25,6 @@ import {
   widensPermissions,
   type IndexEntry,
   type InstalledPlugin,
-  type PluginDeliverTarget,
   type PluginCli,
   type PluginListing,
   type PluginOwner,
@@ -124,14 +123,6 @@ export interface PluginHost {
   run?: typeof git
 }
 
-/** An installed deliver target, with the plugin CLI that runs it and the connector that signs it in. */
-export interface InstalledDeliverTarget {
-  plugin: string
-  target: PluginDeliverTarget
-  cli: PluginCli
-  folder: string
-}
-
 export class PluginService {
   private readonly index: PluginIndex
   private readonly staged = new Map<string, Staged>()
@@ -209,11 +200,6 @@ export class PluginService {
           name: routine.name,
           description: routine.description,
         })),
-        deliverTargets: record.extension.deliverTargets.map((target) => ({
-          id: target.id,
-          label: target.label,
-          envs: target.envs,
-        })),
         cli: record.extension.cli?.binaries[0] ?? null,
       },
       update: record.update,
@@ -276,20 +262,6 @@ export class PluginService {
     return this.records().flatMap((record) =>
       record.extension.cli && pluginAppliesIn(record, projectId)
         ? [{ plugin: record.name, cli: record.extension.cli, connector: record.extension.cli.connector ?? null }]
-        : [],
-    )
-  }
-
-  /** Deliver targets of enabled plugins, by their id. */
-  deliverTargets(): InstalledDeliverTarget[] {
-    return this.records().flatMap((record) =>
-      record.enabled && record.extension.cli
-        ? record.extension.deliverTargets.map((target) => ({
-            plugin: record.name,
-            target,
-            cli: record.extension.cli!,
-            folder: record.folder,
-          }))
         : [],
     )
   }

@@ -207,22 +207,6 @@ describe("goals driven by the provider's own /goal", () => {
     expect(goal().native?.armed).toBe(true)
   })
 
-  it("clears the provider's goal when the thread is handed to Deliver, so its stop hook no longer restarts the turn", async () => {
-    service.setGoal(id, 'Implement and verify login')
-    done()
-    await tick()
-    expect(goal().native?.armed).toBe(true)
-    service.holdGoalForDelivery(id)
-    expect(clears).toBe(1)
-    expect(goal()).toMatchObject({ status: 'paused', native: { armed: false } })
-    const handed = sets.length
-    done()
-    await tick(10_000)
-    // Neither loop takes it up again: no new hand-over and no continuation of Ramu's own.
-    expect(sets).toHaveLength(handed)
-    expect(prompts).toHaveLength(1)
-  })
-
   it('Stop clears the goal at the provider before its process ends', async () => {
     service.setGoal(id, 'Implement and verify login')
     done()

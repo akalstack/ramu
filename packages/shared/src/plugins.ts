@@ -173,30 +173,6 @@ const routineTemplate = z.object({
 })
 export type PluginRoutineTemplate = z.infer<typeof routineTemplate>
 
-/**
- * A deliver target run through the plugin's CLI. `{ref}` is the landed commit, `{env}` the stage's environment and
- * `{deployment}` what `deployment` matched in the start's output. Ramu adds the connector's key to the environment.
- */
-const deliverTarget = z.object({
-  id: z.string().regex(PLUGIN_NAME),
-  label: z.string().min(1).max(60),
-  /** The environments it deploys to, such as `preview` and `production`. */
-  envs: z.array(z.string().regex(ID)).min(1).max(6),
-  /** Arguments to the plugin's CLI that start a deploy, by environment; `*` for any environment not listed. */
-  start: z.record(z.string().max(40), z.array(z.string().max(200)).min(1).max(30)),
-  /** A pattern in the start's output whose first group is the deployed address. */
-  url: z.string().min(1).max(300),
-  /** A pattern whose first group names the deployment, for rollback; the address is used without it. */
-  deployment: z.string().max(300).optional(),
-  /** A pattern whose first group is the provider's log page. */
-  logs: z.string().max(300).optional(),
-  /** A path fetched on the deployed address after the start; a 2xx or 3xx answer means it is live. */
-  health: z.object({ path: z.string().regex(/^\/[^\s]{0,200}$/) }).optional(),
-  /** Arguments that undo a deploy, by environment or `*`. */
-  rollback: z.record(z.string().max(40), z.array(z.string().max(200)).min(1).max(30)).optional(),
-})
-export type PluginDeliverTarget = z.infer<typeof deliverTarget>
-
 export const ramuExtension = z.object({
   category: z.string().max(40).optional(),
   connectors: z.array(pluginConnector).max(4).default([]),
@@ -204,7 +180,6 @@ export const ramuExtension = z.object({
   /** Every domain the plugin's servers, CLI and checks talk to, so the permission screen can name them. */
   network: z.array(z.string().regex(DOMAIN)).max(40).default([]),
   routines: z.array(routineTemplate).max(10).default([]),
-  deliverTargets: z.array(deliverTarget).max(4).default([]),
   /** Files whose presence in a project suggests this plugin there once, such as `fly.toml`. */
   signals: z
     .array(z.string().regex(/^[\w.*/-]{1,80}$/))
@@ -342,7 +317,6 @@ const entryExtension = z.object({
       mcpServers: z.array(z.string().max(60)).max(20).optional(),
       cli: z.string().max(40).optional(),
       routines: z.array(z.string().max(80)).max(10).optional(),
-      deliverTargets: z.array(z.string().max(60)).max(4).optional(),
     })
     .default({}),
 })
@@ -411,7 +385,6 @@ export interface PluginPermissions {
   /** Keys and sign-ins it keeps in the host's credential store. */
   secrets: string[]
   routines: string[]
-  deliverTargets: string[]
 }
 export const PERMISSION_KINDS = [
   'connectors',
@@ -420,7 +393,6 @@ export const PERMISSION_KINDS = [
   'commands',
   'cli',
   'secrets',
-  'deliverTargets',
   'skills',
   'routines',
 ] as const satisfies readonly (keyof PluginPermissions)[]
@@ -434,21 +406,12 @@ export const PERMISSION_LABEL: Record<PermissionKind, string> = {
   commands: 'Commands it runs without asking',
   cli: 'Command-line tools',
   secrets: 'Secrets it stores',
-  deliverTargets: 'Deploy targets',
   skills: 'Skills',
   routines: 'Routine templates',
 }
 
 /** Kinds whose additions let a plugin do more than before; an update adding any of them asks again. */
-const WIDENING: readonly PermissionKind[] = [
-  'connectors',
-  'mcpServers',
-  'network',
-  'commands',
-  'cli',
-  'secrets',
-  'deliverTargets',
-]
+const WIDENING: readonly PermissionKind[] = ['connectors', 'mcpServers', 'network', 'commands', 'cli', 'secrets']
 
 const hostOf = (url: string) => {
   try {
@@ -497,7 +460,6 @@ export function permissionsOf(contents: {
       ...(connector.key.fields ?? []).map((field) => field.label),
     ]),
     routines: extension.routines.map((routine) => routine.name),
-    deliverTargets: extension.deliverTargets.map((target) => `${target.label} (${target.envs.join(', ')})`),
   }
 }
 
@@ -607,7 +569,6 @@ export interface InstalledPlugin {
     skills: { id: string; name: string }[]
     mcp: { id: string; name: string }[]
     routines: { id: string; name: string; description: string }[]
-    deliverTargets: { id: string; label: string; envs: string[] }[]
     cli: string | null
   }
   /** A newer pinned commit waits; `widens` when applying it needs the permission screen. */

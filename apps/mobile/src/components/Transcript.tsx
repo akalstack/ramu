@@ -19,7 +19,7 @@ import {
   shortReport,
   type ReportLive,
 } from '@ramu/shared/chat/threadReport'
-import { nextAction, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
+import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { parseToolPicture } from '@ramu/shared/chat/toolPictures'
 import { copyText, openLink } from '../runtime/feedback'
 import { hasScheme, transcript } from '../runtime/transcript'
@@ -36,7 +36,6 @@ import { MessageSelectionMenuContext, TextMarkContext, nativeMarkdown } from './
 import { markSource } from '../runtime/textMark'
 import { ContinuedCard } from './ContinueOnHost'
 import { CheckoutClashCard } from './CheckoutClashCard'
-import { DeliveryCard } from './DeliveryCard'
 import { toolActivity } from '@ramu/shared/chat/toolActivity'
 import { toolRowWords } from '@ramu/shared/chat/toolSummary'
 import { ATTACHMENT_SIZE, attachmentPreview, attachmentTile } from '../runtime/attachmentPreviews'
@@ -176,7 +175,6 @@ import {
 } from '../runtime/startedThreads'
 import { useAccountLabel } from '../runtime/accountNames'
 import {
-  STANDALONE,
   providerNames,
   type Chat,
   type NoteIcon,
@@ -1079,15 +1077,6 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       return <PullRequestWritesCard computerId={chat.computerId} cardId={item.cardId} />
     case 'work-split':
       return <SplitCard splitId={item.splitId} computerId={chat.computerId} />
-    case 'delivery':
-      return (
-        <DeliveryCard
-          entries={item.entries}
-          computerId={chat.computerId}
-          taskId={chat.taskId}
-          projectId={chat.projectId === STANDALONE ? undefined : chat.projectId.slice(chat.projectId.indexOf(':') + 1)}
-        />
-      )
     case 'review-draft':
       return <ReviewDraftCard item={item} chat={chat} />
     case 'recording':
@@ -1645,12 +1634,10 @@ function ThreadReportCard({
   const latestStore = useLatestStore()
   const router = useRouter()
   const [open, setOpen] = useState(false)
-  const [delivering, setDelivering] = useState(false)
   const show = reportShow(report, { answered, grouped })
   const thread = report.host
     ? undefined
     : store.chats.find((other) => other.computerId === chat.computerId && other.taskId === report.taskId)
-  const writable = store.computers.find((computer) => computer.id === chat.computerId)?.access !== 'viewer'
   const lifecycle = thread
     ? threadLifecycle(
         thread,
@@ -1658,7 +1645,7 @@ function ThreadReportCard({
         thread.lifecycle,
       )
     : null
-  const live: ReportLive | null = lifecycle && thread ? { lifecycle, delivery: thread.delivery } : null
+  const live: ReportLive | null = lifecycle && thread ? { lifecycle } : null
   const stateKey = reportState(report, live)
   const state = REPORT_STATES[stateKey]
   const where = reportDelivery(report, say, live)
@@ -1671,11 +1658,6 @@ function ThreadReportCard({
   const message = words.message ?? ''
   const longMessage = message.length > LONG_REPORT_WORDS || message.split('\n').length > 3
   const expandable = folded || longMessage
-  const deliverable =
-    !!lifecycle &&
-    !!thread &&
-    writable &&
-    nextAction(lifecycle, !!thread.branch || !!thread.lifecycle?.verified || !!thread.pullRequest) === 'deliver'
   const ask = reportAsk(report, live)
   const title = say(report.midWork ? '{0} stopped mid-work' : REPORT_TITLES[report.outcome], { '0': report.title })
   const go = thread
@@ -1686,13 +1668,6 @@ function ThreadReportCard({
         })
       }
     : undefined
-  const deliver = () => {
-    setDelivering(true)
-    void store
-      .invoke(chat.computerId, 'threads.deliver', report.taskId)
-      .catch((error: unknown) => showError(error as string, { again: true }))
-      .finally(() => setDelivering(false))
-  }
   const meta = [report.branch, report.host ? say('on {0}', { '0': report.host }) : ''].filter(Boolean).join(' · ')
   return (
     <TranscriptCard label={title} style={grouped ? { marginVertical: 0 } : undefined}>
@@ -1770,7 +1745,6 @@ function ThreadReportCard({
       ) : null}
       <CardActions more={expandable ? { open, onToggle: () => setOpen((value) => !value) } : undefined}>
         {ask && go ? <CardAction label={say(REPORT_ASK_LABELS[ask])} onPress={go} tone="need" /> : null}
-        {deliverable ? <CardAction label={say('Deliver')} onPress={deliver} tone="accent" busy={delivering} /> : null}
         {go && !ask ? <CardAction label={say('Open thread')} onPress={go} /> : null}
       </CardActions>
     </TranscriptCard>

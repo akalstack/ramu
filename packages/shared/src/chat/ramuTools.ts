@@ -36,7 +36,6 @@ const KNOWN = new Set([
   'skill_create',
   'skill_remove',
   'ci_setup',
-  'ship',
   'skill_update',
   'session_recall',
   'session_search',
@@ -172,7 +171,6 @@ const KNOWN = new Set([
   'thread_archive',
   'thread_board',
   'thread_continue_in_worktree',
-  'thread_deliver',
   'thread_done',
   'thread_list',
   'thread_message',
@@ -467,12 +465,6 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
       return reply('Listed threads', 'Listing threads', 'message', text(args.project))
     case 'thread_board':
       return reply('Read the board', 'Reading the board', 'message', text(args.project))
-    case 'thread_deliver':
-      return data.queued
-        ? args.threadId
-          ? reply('Delivers a thread when its turn ends', 'Delivering a thread', 'message')
-          : reply('Delivers this thread after this turn', 'Delivering a thread', 'message')
-        : reply('Delivered a thread', 'Delivering a thread', 'message', text(data.mode))
     case 'thread_archive':
       return reply(
         data.archiving ? 'Archives this thread after this turn' : 'Archived a thread',
@@ -562,12 +554,6 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
       return reply('Read review drafts', 'Reading review drafts', 'review')
     case 'draft_review':
       return reply('Drafted a review', 'Drafting a review', 'review', quote(text(args.body)))
-    case 'ship':
-      return reply(
-        data.shipping === false ? 'Stopped shipping' : data.rounds === 'reset' ? 'Allowed more rounds' : 'Shipping',
-        'Starting to ship',
-        'review',
-      )
     case 'files_trash':
       return reply('Moved files to the trash', 'Moving files to the trash', 'wrench', undefined, [
         { label: 'Why', value: text(args.why) ?? '' },

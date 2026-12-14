@@ -1,4 +1,3 @@
-import type { DeliveryAction } from '@ramu/shared/ship'
 import { z } from 'zod'
 import type { AgentSettings } from '@ramu/shared/types'
 import type { WorkSplitAction } from '@ramu/shared/workCards'
@@ -84,76 +83,6 @@ export const registerThreadCardHandlers: RegisterHandlers = (ctx) => {
         const resumed = ctx.pauser?.resumeNow(threadId) ?? false
         return { started: (ctx.admission?.startNow(threadId) ?? false) || commands || resumed }
       },
-    },
-    // Deliver in the thread's header: along the project's committed deliver mode, or the one the person picked.
-    'threads.deliver': {
-      args: z.tuple([id, z.enum(['pr', 'merge', 'push']).optional()]),
-      run: async (threadId: string, mode?: 'pr' | 'merge' | 'push') => {
-        if (!ctx.ship) throw new Error('This host cannot deliver threads.')
-        return ctx.ship.deliver(threadId, mode)
-      },
-    },
-    // The Delivering card's and the line view's controls; the service checks each against the delivery's state now.
-    'threads.deliveryAction': {
-      args: z.tuple([
-        id,
-        z.discriminatedUnion('action', [
-          z.object({ action: z.literal('stop') }).strict(),
-          z.object({ action: z.literal('retry'), skip: z.literal('checks').optional() }).strict(),
-          z.object({ action: z.literal('skip'), skip: z.enum(['ci', 'checks']) }).strict(),
-          z.object({ action: z.literal('move'), position: z.number().int().min(1).max(1000) }).strict(),
-          z.object({ action: z.literal('revert') }).strict(),
-          z.object({ action: z.literal('fix') }).strict(),
-          z
-            .object({
-              action: z.literal('deploy'),
-              stage: z.number().int().min(0).max(5),
-              do: z.enum(['approve', 'retry', 'rollback', 'skip', 'fix']),
-            })
-            .strict(),
-          z
-            .object({
-              action: z.literal('checks'),
-              choice: z.enum(['skip', 'setup', 'cancel', 'use']),
-              always: z.boolean().optional(),
-              edited: z
-                .array(
-                  z
-                    .object({
-                      repoId: id,
-                      checks: z
-                        .array(
-                          z
-                            .string()
-                            .trim()
-                            .min(1)
-                            .max(1000)
-                            .regex(/^[^\n\r]+$/),
-                        )
-                        .max(10),
-                    })
-                    .strict(),
-                )
-                .max(20)
-                .optional(),
-            })
-            .strict(),
-        ]),
-      ]),
-      run: async (threadId: string, action: DeliveryAction) => {
-        if (!ctx.ship) throw new Error('This host cannot deliver threads.')
-        ctx.workspace.getTask(threadId)
-        return { place: await ctx.ship.deliveryAction(threadId, action) }
-      },
-    },
-    'threads.deliveryQueues': {
-      args: z.tuple([]),
-      run: () => ctx.ship?.deliveryQueues() ?? [],
-    },
-    // Deploy stages under way after landing, and those that finished within the hour, for the line's view.
-    'threads.deployStages': {
-      args: z.tuple([]),
-      run: () => ctx.deploys?.views() ?? [],
     },
     // Take over from the board: the thread's own turn stops, so the person writes the next message.
     'threads.takeOver': {

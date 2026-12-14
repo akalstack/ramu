@@ -213,23 +213,6 @@ function consistencyProblems(contents: Pick<PluginContents, 'extension' | 'skill
   }
   if (extension.cli?.connector && !connectors.has(extension.cli.connector))
     problems.push(`The CLI's connector ${extension.cli.connector} is not one of the plugin's connectors.`)
-  for (const target of extension.deliverTargets) {
-    if (!extension.cli) problems.push(`Deliver target ${target.id} needs the plugin's cli to run.`)
-    for (const env of target.envs)
-      if (!target.start[env] && !target.start['*']) problems.push(`Deliver target ${target.id} cannot start ${env}.`)
-    for (const [field, pattern] of [
-      ['url', target.url],
-      ['deployment', target.deployment],
-      ['logs', target.logs],
-    ] as const) {
-      if (!pattern) continue
-      try {
-        new RegExp(pattern)
-      } catch {
-        problems.push(`Deliver target ${target.id}'s ${field} is not a valid pattern.`)
-      }
-    }
-  }
   for (const routine of extension.routines)
     for (const name of routine.connectors)
       if (!known.has(name)) problems.push(`Routine template ${routine.id} needs connector ${name}, which is unknown.`)

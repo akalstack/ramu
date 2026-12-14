@@ -60,18 +60,12 @@ export function TaskEnd({
   task,
   unread,
   done,
-  ready = false,
   timeOnly = false,
   children,
 }: {
   task: Task
   unread: boolean
   done: boolean
-  /**
-   * Finished with work that has not landed: its row says Ready to deliver, so the end leaves out the check that would
-   * read as all done.
-   */
-  ready?: boolean
   /** The row's own line says what the thread waits for, so the end shows its time rather than saying it twice. */
   timeOnly?: boolean
   /**
@@ -85,11 +79,11 @@ export function TaskEnd({
   // Anything that needs the person shows at once; only a plain stop waits to see whether the turn carries on.
   const held = useHeld(isWorking(status)) && (!status || status.kind === 'finished')
   // Waiting on threads at work reads as work under way; one of them needing the person or failing takes its colour.
-  const waits = held || ready ? null : rowWaits(task)
-  const tone: RowEmphasis = held ? 'ongoing' : ready ? 'quiet' : rowEmphasis(status, waits)
+  const waits = held ? null : rowWaits(task)
+  const tone: RowEmphasis = held ? 'ongoing' : rowEmphasis(status, waits)
   const mark = held ? (
     <WorkingDot label={t('Agent working')} />
-  ) : ready ? null : waits ? (
+  ) : waits ? (
     <StatusGlyph
       status={waits.tone === 'need' ? 'needs-you' : waits.tone === 'bad' ? 'failed' : 'idle'}
       waiting={waits.tone === 'quiet'}

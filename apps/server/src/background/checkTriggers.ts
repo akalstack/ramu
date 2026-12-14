@@ -1,5 +1,5 @@
 // Routines started by a failed CI run ("Check failed"). Instead of a webhook, which needs an address the Git host can
-// reach, the host reads the CI runs on each routine's branches through the same adapters Deliver reads CI with, and
+// reach, the host reads the CI runs on each routine's branches through the same adapters pull request checks are read with, and
 // hands each run that failed on its own work to the routine service. A run no runner took is the CI host's outage, not
 // a failure, and starts nothing. Reads slow down while nothing changes, after errors and when the Git host asks for
 // it, stop for an hour after a refused permission, and wait while this computer is under pressure.

@@ -3,8 +3,6 @@ import type { MessageOrigin } from '../types/agent'
 /**
  * Ramu's own messages to an agent whose news the person already sees elsewhere, by title. They are written for the
  * agent, so the transcript leaves them out unless the person asks for Ramu's messages from the thread's menu:
- * - Landing steps (a conflict, failed checks, a landing that stopped, CI failing after landing, a revert): the Deliver
- *   card shows each one.
  * - Background commands that ended: their own rows say so.
  * - A tool run after approval, or declined: the approval card shows the person's decision.
  * - The person took over a thread: they did it themselves.
@@ -13,17 +11,9 @@ import type { MessageOrigin } from '../types/agent'
  * Everything else, and any title not listed, shows as one line: a thread Ramu started, an overlap with another thread,
  * failing checks or review comments on a pull request, a deploy that failed, a site answering again, a test device
  * given back, a part of a request that conflicts, a tool that did not run, older messages cleared, a move into a new
- * project and the first message of a thread started for a pull request, a revert, a rebase or checks set-up.
+ * project and the first message of a thread started for a pull request.
  */
 const ELSEWHERE: ReadonlySet<string> = new Set([
-  'Merging main conflicts',
-  'Fixing a merge conflict with {0} · {1}',
-  'Checks failed before merging into main',
-  'Landing: checks failed, sent back to fix',
-  'Could not merge into main',
-  'Landing stopped, sent back to fix',
-  'CI failed on {0} after landing',
-  'You reverted this thread’s landing',
   'Background commands ended',
   'Background commands ended: {0} failed',
   '{0} ran after approval',

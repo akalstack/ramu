@@ -7,7 +7,6 @@ import { mcpRequest, mcpServerDetails } from './agent/mcpStatus'
 import { latestTasks } from '@ramu/shared/chat/agentTasks'
 import { agentModelList } from '@ramu/shared/chat/modelChoice'
 import type { ActivityRow } from '@ramu/shared/usageAcrossHosts'
-import type { DeliveryEntry } from '@ramu/shared/ship'
 import { PermissionApprovals } from './agent/permissionApprovals'
 import {
   applyInlineUi,
@@ -156,8 +155,6 @@ export class AgentService {
   setupOmissions: ((session: AgentSessionInfo, settings: AgentSettings) => SetupOmission[]) | undefined
   /** Guidance on recalling past threads and on review chats. */
   learningInstructions: ((session: AgentSessionInfo) => string) | undefined
-  /** How the thread's project delivers finished work, when Ramu ships it by itself; null when the person ships. */
-  deliveryInstructions: ((session: AgentSessionInfo) => string | null) | undefined
   sessionCheckpoint: ((id: string) => { seq: number; summary: string } | null) | undefined
   /** Plan usage per provider. Without it (tests) nothing switches early. */
   usage: (Pick<UsageService, 'list' | 'update'> & Partial<Pick<UsageService, 'all'>>) | undefined
@@ -307,7 +304,6 @@ export class AgentService {
         return parts.registry.live
       },
       memoryInstructions: () => this.memoryInstructions,
-      deliveryInstructions: () => this.deliveryInstructions,
       rulesInstructions: () => this.rulesInstructions,
       mcpDestination: () => this.mcpDestination,
       setupOmissions: () => this.setupOmissions,
@@ -673,11 +669,6 @@ export class AgentService {
     this.record(sessionId, { kind: 'thread-done', ...note })
   }
 
-  /** A step of delivering the thread, kept in its transcript so the delivery reads there after a reload or elsewhere. */
-  deliveryStep(sessionId: string, deliveryId: string, entry: DeliveryEntry): void {
-    this.record(sessionId, { kind: 'delivery', deliveryId, entries: [entry] })
-  }
-
   /** A request split across projects appears where it was asked as one card, read from the host by id. */
   workSplitShown(sessionId: string, splitId: string): void {
     this.record(sessionId, { kind: 'work-split', splitId })
@@ -793,10 +784,6 @@ export class AgentService {
     return this.parts.goals.updateGoal(...args)
   }
 
-  holdGoalForDelivery(...args: Parameters<GoalManager['holdForDelivery']>) {
-    return this.parts.goals.holdForDelivery(...args)
-  }
-
   controlGoal(...args: Parameters<GoalManager['controlGoal']>) {
     // The user resuming a goal that sits at a usage limit means "try now", also when auto-resume is off.
     if (args[1] === 'resume' && this.parts.providerWaits.providerWait(args[0]))
@@ -891,9 +878,6 @@ export class AgentService {
   }
 
   /** Runs a thread's project's migrations against production before any production deploy goes out. */
-  set shipDeploys(ship: UserRequests['shipDeploys']) {
-    this.parts.requests.shipDeploys = ship
-  }
   set beforeProduction(run: UserRequests['beforeProduction']) {
     this.parts.requests.beforeProduction = run
   }

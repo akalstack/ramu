@@ -123,22 +123,10 @@ it('on the person’s own pull request, posts writes at once in Full access, mer
   expect(undone.items.find((item) => item.id === posted.id)?.state).toBe('undone')
 })
 
-it('lets a shipping thread turn on the Git host’s auto-merge without the person, and nothing else', async () => {
+it('keeps turning on auto-merge waiting for the person, like every decision', async () => {
   const auto = { kind: 'action', action: { kind: 'auto-merge', method: 'squash', deleteBranch: true } } as const
-  // Without Ship's say, it waits like every decision.
   expect((await writes.request('session', URL, auto)).state).toBe('waiting')
   expect(forge.pullRequestAction).not.toHaveBeenCalled()
-  writes.mayDecide = (sessionId, action) => sessionId === 'session' && action === 'auto-merge'
-  expect((await writes.request('session', URL, auto)).state).toBe('posted')
-  expect(forge.pullRequestAction).toHaveBeenCalledWith('/repo', URL, auto.action)
-  // A plain merge, a close and an approval still wait, whatever Ship says.
-  writes.mayDecide = () => true
-  const merge = await writes.request('session', URL, {
-    kind: 'action',
-    action: { kind: 'merge', method: 'squash', deleteBranch: true },
-  })
-  const approval = await writes.request('session', URL, { kind: 'review', verdict: 'approve', body: '', comments: [] })
-  expect([merge.state, approval.state]).toEqual(['waiting', 'waiting'])
 })
 
 it('keeps something Ramu drafted waiting for Post, even in Full access', async () => {
