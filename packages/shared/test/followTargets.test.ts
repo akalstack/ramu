@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Task } from '../src/types'
-import { followTargets, reportsBackTo } from '../src/workspace/followTargets'
+import { followTargets, reportsBackTo, reportsHere } from '../src/workspace/followTargets'
 
 const task = (id: string, extra: Partial<Task> = {}): Task =>
   ({ id, title: id.toUpperCase(), status: 'idle', lastActiveAt: 0, ...extra }) as Task
@@ -45,4 +45,13 @@ it('offers the person’s chats first, then other open threads, never one that w
   const targets = followTargets(me, tasks)
   expect(targets.chats.map((entry) => entry.id)).toEqual(['inapp', 'telegram'])
   expect(targets.threads.map((entry) => entry.id)).toEqual(['new', 'old'])
+})
+
+it('says whether a thread still reports to the one showing its report', () => {
+  const thread = { startedFrom: { groupId: 'g', taskId: 'starter', title: 'Plan' } }
+  expect(reportsHere(thread, 'starter')).toBe(true)
+  expect(reportsHere({ followedBy: [{ taskId: 'chat', title: 'Chat' }] }, 'chat')).toBe(true)
+  expect(reportsHere(thread, 'chat')).toBe(false)
+  expect(reportsHere({}, 'chat')).toBe(false)
+  expect(reportsHere(thread, undefined)).toBe(false)
 })

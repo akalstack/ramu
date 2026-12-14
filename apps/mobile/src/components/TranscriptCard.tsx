@@ -1,10 +1,13 @@
 import { useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
 import type { ReportTone } from '@ramu/shared/chat/threadReport'
+import type { AgentProvider } from '@ramu/shared/types'
 import { ago, useSay } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
+import { providerNames } from '../runtime/types'
+import { ProviderIcon } from './Logos'
 import { Disclosure } from './Motion'
-import { Card, T, tap, paletteTone, type Tone } from './ui'
+import { Card, T, tap, paletteTone, type Icon, type Tone } from './ui'
 import { canMask, gradientStyle, MaskedView } from './OverflowRow'
 
 /**
@@ -37,6 +40,7 @@ export function CardHeader({
   icon,
   title,
   meta,
+  mark,
   at,
   trailing,
   onPress,
@@ -44,7 +48,9 @@ export function CardHeader({
 }: {
   icon: ReactNode
   title: ReactNode
-  meta?: ReactNode
+  meta?: string
+  /** The provider of the thread the card is about, drawn beside the meta that names it. */
+  mark?: AgentProvider
   at?: number
   trailing?: ReactNode
   onPress?: () => void
@@ -80,13 +86,49 @@ export function CardHeader({
             ) : null}
           </View>
         </View>
-        {meta ? (
-          <T size={font.caption} tone="text2" numberOfLines={1}>
-            {meta}
-          </T>
-        ) : null}
+        {meta || mark ? <ThreadDetails provider={mark} words={meta ?? ''} lines={1} /> : null}
       </View>
     </Pressable>
+  )
+}
+
+/**
+ * A thread's second line: what comes first (its project), its provider's mark, then the words beside the mark that name
+ * its model or provider.
+ */
+export function ThreadDetails({
+  before,
+  provider,
+  words,
+  tone = 'text2',
+  lines = 2,
+}: {
+  before?: string
+  provider?: AgentProvider
+  words: string
+  tone?: Tone
+  lines?: number
+}) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.xs }}>
+      {before ? (
+        <T size={font.caption} tone={tone} numberOfLines={1} style={{ flexShrink: 1, maxWidth: '45%' }}>
+          {before} ·
+        </T>
+      ) : null}
+      {provider ? (
+        <View
+          accessible
+          accessibilityLabel={providerNames[provider]}
+          style={{ height: font.caption + 5, justifyContent: 'center' }}
+        >
+          <ProviderIcon provider={provider} size={12} />
+        </View>
+      ) : null}
+      <T size={font.caption} tone={tone} numberOfLines={lines} style={{ flex: 1, minWidth: 0 }}>
+        {words}
+      </T>
+    </View>
   )
 }
 
@@ -135,18 +177,26 @@ export function CardFold({ folded, children }: { folded: boolean; children: Reac
   )
 }
 
-/** One action in a card's action row, 44pt tall for a finger; the first one is the next step. */
+/**
+ * One action in a card's action row, 44pt tall for a finger; the first one is the next step, which `primary` fills as the
+ * desktop's secondary button.
+ */
 export function CardAction({
   label,
   onPress,
+  icon: ActionIcon,
   tone = 'text2',
+  primary = false,
   busy = false,
 }: {
   label: string
   onPress: () => void
+  icon?: Icon
   tone?: Tone
+  primary?: boolean
   busy?: boolean
 }) {
+  const { c } = useTheme()
   return (
     <Pressable
       onPress={() => {
@@ -155,11 +205,24 @@ export function CardAction({
       }}
       disabled={busy}
       accessibilityRole="button"
-      style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: space.s, opacity: busy ? 0.5 : 1 }}
+      style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: space.xs, opacity: busy ? 0.5 : 1 }}
     >
-      <T size={font.control} weight={tone === 'text2' ? '500' : '600'} tone={tone}>
-        {label}
-      </T>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.xs,
+          minHeight: 32,
+          paddingHorizontal: space.s,
+          borderRadius: radius.control,
+          ...(primary ? { backgroundColor: c.fill, paddingHorizontal: space.m } : null),
+        }}
+      >
+        {ActionIcon ? <ActionIcon size={14} color={c.text2} /> : null}
+        <T size={font.control} weight={primary ? '600' : '500'} tone={tone}>
+          {label}
+        </T>
+      </View>
     </Pressable>
   )
 }

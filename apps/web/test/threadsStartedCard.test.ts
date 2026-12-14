@@ -75,16 +75,21 @@ it('makes a thread on this host one row that opens it and says how it is doing',
           taskId: 'local-1',
           title: 'Release desktop and mobile, publish iOS',
           projectName: 'ramu',
+          provider: 'claude-code',
+          model: 'sonnet',
+          effort: 'medium',
         },
       ],
     }),
   )
   expect(html).toContain('Started a thread')
   expect(html).toContain('<button')
-  // One fixed row: the running glyph, the title, what it is doing, and where it runs.
+  // One fixed row: the running glyph, the title, where and on what it runs, and what it is doing.
   expect(html).toContain('data-status="running"')
-  expect(html).toMatch(/row-reason[^>]*>Working</)
-  expect(html).toMatch(/row-meta[^>]*>ramu</)
+  expect(html).toMatch(/row-reason[^>]*>ramu · /)
+  expect(html).toContain('title="Claude"')
+  expect(html).toContain('Sonnet · Medium')
+  expect(html).toMatch(/row-meta[^>]*><span[^>]*>Working</)
   // Started by an agent on its own: Stop and Undo sit on the card.
   expect(html).toContain('>Stop<')
   expect(html).toContain('>Undo<')
@@ -96,7 +101,8 @@ it('says a thread no longer reports back, and offers no menu to stop it', () => 
   const html = renderToStaticMarkup(
     createElement(ThreadsStartedCard, { threads: [{ taskId: 'taken', title: 'Taken over', projectName: 'ramu' }] }),
   )
-  expect(html).toMatch(/row-reason[^>]*>Working · Doesn&#x27;t report back</)
+  expect(html).toMatch(/row-reason[^>]*>ramu · Doesn&#x27;t report back</)
+  expect(html).toMatch(/row-meta[^>]*><span[^>]*>Working</)
   expect(html).not.toContain('Actions for')
 })
 
@@ -111,8 +117,8 @@ it('lists a thread on another host without an open button, with its host and wai
   )
   expect(html).toContain('Started 2 threads')
   expect(html).not.toContain('<button')
-  expect(html).toMatch(/row-reason[^>]*>Waiting for studio</)
-  expect(html).toMatch(/row-meta[^>]*>ramu · on studio</)
+  expect(html).toMatch(/row-reason[^>]*>ramu · on studio · Waiting for studio</)
+  expect(html).toMatch(/row-meta[^>]*><span class="text-bad">Failed</)
   expect(html).toContain('No provider signed in')
   expect(html).toContain('data-status="failed"')
 })
@@ -146,4 +152,16 @@ it('offers Review changes with line counts on a row, from its newest review or e
   expect(row()).toMatch(/Review changes.*\+40.*−5/)
   changes.reviews = []
   changes.checkout = { count: 0, added: 0, removed: 0 }
+})
+
+it('offers a chat no Review changes for uncommitted work in its checkout, which is not its own', () => {
+  const chat = { id: 'chat-1', title: 'Chat', status: 'idle', projectId: 'no-project', channel: { id: 'ramu-chat' } }
+  tasks.push(chat as (typeof tasks)[number])
+  changes.checkout = { count: 2, added: 7, removed: 1 }
+  const html = renderToStaticMarkup(
+    createElement(ThreadsStartedCard, { threads: [{ taskId: 'chat-1', title: 'Chat', projectName: 'ramu' }] }),
+  )
+  tasks.pop()
+  changes.checkout = { count: 0, added: 0, removed: 0 }
+  expect(html).not.toContain('Review changes')
 })
