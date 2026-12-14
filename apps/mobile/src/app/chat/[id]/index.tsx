@@ -98,7 +98,8 @@ import { commentSends, pendingComments } from '@ramu/shared/review/pendingCommen
 import { PendingReviewComments } from '../../../components/PendingReviewComments'
 import { turnPageStart } from '@ramu/shared/chat/turnPage'
 import { showToast } from '../../../runtime/toast'
-import { Composer, type QueuedEdit } from '../../../components/Composer'
+import { COMPOSER_INSET, Composer, type QueuedEdit } from '../../../components/Composer'
+import { ReadableColumn } from '../../../components/ReadableColumn'
 import {
   ParkedConversation,
   parkedChoice,
@@ -2570,60 +2571,68 @@ function ChatView({
                       />
                     )}
                   </ComposerDock>
-                  {/* One centered row floating just above the message box: Scroll to latest and Next, one height, so
-                      neither stacks over the other and the transcript never moves for them. */}
+                  {/* One row floating just above the message box, at its width. Scroll to latest rests at the box's right
+                      edge, like the send button under it; Next stays centred, kept clear of the button's place on both
+                      sides so it never reaches it and never moves when the button comes or goes. Nothing here takes
+                      room in the transcript, and the button only scales in and out. */}
                   <View
                     pointerEvents="box-none"
-                    style={{
-                      position: 'absolute',
-                      left: space.m,
-                      right: space.m,
-                      bottom: composerHeight + space.s,
-                      flexDirection: 'row',
-                      justifyContent: 'center',
-                      alignItems: 'center',
-                      gap: space.s,
-                    }}
+                    style={{ position: 'absolute', left: 0, right: 0, bottom: composerHeight + space.s }}
                   >
-                    <Presence visible={away} fade={false}>
-                      <NativePressable
-                        accessibilityRole="button"
-                        accessibilityLabel={running ? tr('Agent is working. Scroll to latest') : tr('Scroll to latest')}
-                        // The send button's size, so the round controls match; the slop keeps the target at 44 points.
-                        hitSlop={slopFor(control.floating)}
-                        onPress={() => {
-                          tap()
-                          setAway(false)
-                          toEnd(true)
+                    <ReadableColumn style={{ paddingHorizontal: COMPOSER_INSET }}>
+                      <View
+                        pointerEvents="box-none"
+                        style={{
+                          height: control.floating,
+                          flexDirection: 'row',
+                          justifyContent: 'center',
+                          alignItems: 'center',
+                          paddingHorizontal: control.floating + space.s,
                         }}
                       >
-                        {({ pressed }) => (
-                          <PressGrow pressed={pressed}>
-                            {/* Not interactive glass: its press bulge balloons a button this small over the transcript. */}
-                            <Glass
-                              floating
-                              radius={radius.full}
-                              style={{
-                                width: control.floating,
-                                height: control.floating,
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                              }}
-                            >
-                              {running ? (
-                                // While the agent works it is a spinner, so a reader scrolled up still sees the turn runs.
-                                <LoadingDots color={c.text} />
-                              ) : (
-                                <ArrowDown size={18} color={c.text} strokeWidth={2.4} />
-                              )}
-                            </Glass>
-                          </PressGrow>
-                        )}
-                      </NativePressable>
-                    </Presence>
-                    {chat.taskId && !chat.pending ? (
-                      <NextWaitingPill host={chat.computerId} taskId={chat.taskId} goRef={nextWaitingGo} />
-                    ) : null}
+                        {chat.taskId && !chat.pending ? (
+                          <NextWaitingPill host={chat.computerId} taskId={chat.taskId} goRef={nextWaitingGo} />
+                        ) : null}
+                        <Presence visible={away} fade={false} style={{ position: 'absolute', end: 0, bottom: 0 }}>
+                          <NativePressable
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                              running ? tr('Agent is working. Scroll to latest') : tr('Scroll to latest')
+                            }
+                            // The send button's size, so the round controls match; the slop keeps the target at 44 points.
+                            hitSlop={slopFor(control.floating)}
+                            onPress={() => {
+                              tap()
+                              setAway(false)
+                              toEnd(true)
+                            }}
+                          >
+                            {({ pressed }) => (
+                              <PressGrow pressed={pressed}>
+                                {/* Not interactive glass: its press bulge balloons a button this small over the transcript. */}
+                                <Glass
+                                  floating
+                                  radius={radius.full}
+                                  style={{
+                                    width: control.floating,
+                                    height: control.floating,
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                  }}
+                                >
+                                  {running ? (
+                                    // While the agent works it is a spinner, so a reader scrolled up still sees the turn runs.
+                                    <LoadingDots color={c.text} />
+                                  ) : (
+                                    <ArrowDown size={18} color={c.text} strokeWidth={2.4} />
+                                  )}
+                                </Glass>
+                              </PressGrow>
+                            )}
+                          </NativePressable>
+                        </Presence>
+                      </View>
+                    </ReadableColumn>
                   </View>
                 </KeyboardLift>
               </CancelPendingSettings.Provider>

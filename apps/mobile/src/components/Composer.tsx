@@ -2196,6 +2196,9 @@ export function Composer({
   )
 }
 
+/** How far the message box sits in from its column's edges; controls floating above it line up with its edge. */
+export const COMPOSER_INSET = space.s + 2
+
 /**
  * The message box's surface: iOS keeps its glass, floating over the conversation like the other bottom controls;
  * Android draws an opaque surface with one quiet hairline, as the desktop's message box.
@@ -2204,14 +2207,14 @@ function ComposerSurface({ children }: { children: ReactNode }) {
   const { c } = useTheme()
   if (Platform.OS === 'ios')
     return (
-      <Glass radius={radius.xl} style={{ marginHorizontal: space.s + 2 }}>
+      <Glass radius={radius.xl} style={{ marginHorizontal: COMPOSER_INSET }}>
         {children}
       </Glass>
     )
   return (
     <View
       style={{
-        marginHorizontal: space.s + 2,
+        marginHorizontal: COMPOSER_INSET,
         borderRadius: radius.xl,
         overflow: 'hidden',
         backgroundColor: c.raised2,

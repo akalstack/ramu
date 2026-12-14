@@ -32,7 +32,7 @@ import {
 import { anchorShift, readingNode } from '../lib/readingAnchor'
 import { rowType, transcriptOpening, type TranscriptAnchor, type TranscriptRow } from '../lib/transcriptRows'
 import { PANEL_TRANSCRIPT_CLASS, TRANSCRIPT_COLUMN_CLASS, TRANSCRIPT_VIEWPORT_CLASS } from '../styles'
-import { LATEST_BUTTON_BAND_CLASS, ScrollToLatestButton } from './ScrollToLatestButton'
+import { LATEST_BUTTON_BAND_CLASS, LATEST_BUTTON_INSET, ScrollToLatestButton } from './ScrollToLatestButton'
 import { OpenRows, rememberedRows } from '../lib/openRows'
 
 /**
@@ -60,8 +60,8 @@ const EARLIER_WITHIN = 1
  * panel beside it. Both are turns spaced alike.
  */
 const LAYOUT = {
-  thread: { viewport: TRANSCRIPT_VIEWPORT_CLASS, column: TRANSCRIPT_COLUMN_CLASS },
-  panel: { viewport: PANEL_TRANSCRIPT_CLASS, column: 'min-w-0' },
+  thread: { viewport: TRANSCRIPT_VIEWPORT_CLASS, column: TRANSCRIPT_COLUMN_CLASS, latest: LATEST_BUTTON_INSET.thread },
+  panel: { viewport: PANEL_TRANSCRIPT_CLASS, column: 'min-w-0', latest: LATEST_BUTTON_INSET.panel },
 }
 
 const editable = (target: EventTarget | null) =>
@@ -469,7 +469,12 @@ export function TranscriptList({
         // Hidden until it has landed where it opens, so the jump there is never seen.
         className={`w-full flex-1 min-h-0 min-w-0 overscroll-contain contain-content ${LATEST_BUTTON_BAND_CLASS} ${place.viewport} ${ready ? '' : 'invisible'}`}
       />
-      <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />
+      <ScrollToLatestButton
+        working={working}
+        active={away}
+        inset={place.latest}
+        onClick={() => toEnd(scrollMotion())}
+      />
     </OpenRows.Provider>
   )
 }
