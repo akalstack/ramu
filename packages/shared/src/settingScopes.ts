@@ -26,7 +26,6 @@ export const SETTING_SCOPES = {
   'startedThreads.switchProviders': 'everywhere',
   'startedThreads.excludedModels': 'everywhere',
   neverPaidOverage: 'everywhere',
-  projectProviders: 'everywhere',
   'intelligence.maintenanceModel': 'everywhere',
   'intelligence.upkeepModel': 'everywhere',
   'intelligence.toolSearch': 'everywhere',

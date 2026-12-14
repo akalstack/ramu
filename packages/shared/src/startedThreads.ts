@@ -26,9 +26,7 @@ export const PROVIDER_SWITCH_LABELS: Readonly<Record<ProviderSwitch, string>> = 
   never: 'Never',
 }
 
-type RulePreferences = Partial<
-  Pick<AppPreferences, 'startedThreads' | 'balanceProviders' | 'projectProviders' | 'visibleModels'>
->
+type RulePreferences = Partial<Pick<AppPreferences, 'startedThreads' | 'balanceProviders' | 'visibleModels'>>
 
 /**
  * The person's rules for started threads, from stored preferences of any age: before the rules existed, Balance across
@@ -43,14 +41,8 @@ export function startedThreadRules(preferences: RulePreferences): StartedThreadR
   }
 }
 
-/**
- * The providers a project's started threads may run on, or null for any: the person's allowed list, narrowed to the
- * project's own provider when one is set. A project provider outside the list leaves it the only one, as the narrower
- * rule.
- */
-export function allowedProviders(preferences: RulePreferences, projectId?: string): ReadonlySet<AgentProvider> | null {
-  const project = projectId ? preferences.projectProviders?.[projectId] : undefined
-  if (project) return new Set([project])
+/** The providers started threads may run on, or null for any. */
+export function allowedProviders(preferences: RulePreferences): ReadonlySet<AgentProvider> | null {
   const list = startedThreadRules(preferences).providers
   return list.length ? new Set(list) : null
 }
@@ -77,11 +69,16 @@ export function switchAllowedProvider(
   return next.length === all.length ? [] : next
 }
 
-/** A model's tier from its family name; a name Ramu does not know counts as mid-tier. */
+/**
+ * A model's tier from its family name, as its provider ranks the family; a name Ramu does not know counts as mid-tier.
+ * Names match whole words, so "mini" is not found in "gemini" or "minimax".
+ */
 export function modelSize(model: Pick<AgentModel, 'id' | 'name'>): TaskSize {
   const name = `${model.id} ${model.name}`.toLowerCase()
-  if (/haiku|mini\b|-mini|nano|lite\b|-lite|small/.test(name)) return 'small'
-  if (/opus|ultra|\bpro\b|-pro\b|\bmax\b/.test(name)) return 'strong'
+  if (/haiku|luna|\bmini\b|\bnano\b|\blite\b|\bsmall\b/.test(name)) return 'small'
+  // Gemini 4 names its large models after elements, without "Pro"; Hydrogen is its everyday one.
+  if (/opus|fable|mythos|astra|ultra|\bpro\b|\bmax\b|gemini[ -](?:4[ -])?(?:carbon|neon|argon)/.test(name))
+    return 'strong'
   return 'mid'
 }
 

@@ -385,6 +385,8 @@ export interface ThreadReportOrigin {
    * a command it waits on) and committed nothing: it stopped mid-work rather than finished.
    */
   midWork?: true
+  /** The thread can no longer be followed, so how it ended, or whether it did, is not known. */
+  unconfirmed?: true
   host?: string
   /** The thread's error and its latest reply, for the person to read without opening it. */
   detail?: string

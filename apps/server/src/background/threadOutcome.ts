@@ -30,7 +30,9 @@ export function threadOutcome(
   sessionId: string,
 ): { status: ThreadOutcome; error: string | null } {
   const session = agents.get(sessionId)
-  if (agents.isRecoveryPending(session.id)) return { status: 'running', error: null }
+  // Recovery after a restart, or a turn cut only so the next message can start: the work goes on.
+  if (agents.isRecoveryPending(session.id) || agents.redirecting?.(session.id))
+    return { status: 'running', error: null }
   if (session.state === 'needs-input') return { status: 'needs-input', error: null }
   // A run held at a usage limit is not done: it continues after the reset, or, with auto-resume off, stops there.
   // The limit's own error result must not read as a failure, so this comes before any error check.

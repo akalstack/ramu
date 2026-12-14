@@ -68,7 +68,7 @@ On GitHub several replies go out as one review; other services post them one by 
 
 Agents commit, merge, push and open pull requests themselves, with `git`, the service's CLI, Ramu's [pull request tools](#agents-and-pull-requests) and your plugins. An agent commits its finished work on the thread's branch. It pushes or opens a pull request only when you asked for that or approved it, and the thread's access mode and [permission rules](../security-model.md) still apply.
 
-A thread that another thread started reports back with its branch, its commit and whether it is pushed. The starting thread merges the branch, combines several parts into one branch or pull request (`branches_combine`), or leaves it for you. A thread moves to **Done** when its report shows its work pushed, in a pull request or merged, or when you or the agent that started it marks it done.
+A thread that another thread started reports back with its branch, its commit and whether it is pushed. The starting thread merges the branch, combines several parts into one branch or pull request (`branches_combine`), or leaves it for you. Once it has reported, a thread moves to **Done** by itself when its work is pushed or on the main branch, or it changed nothing ([details](working-with-agents.md)); you or the agent that started it can also mark it done.
 
 Once a branch has a pull request, Ramu [follows its checks and reviews](#github) and wakes the thread that opened it.
 

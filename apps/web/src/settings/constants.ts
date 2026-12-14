@@ -33,7 +33,6 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'startedThreads',
     'balanceProviders',
     'neverPaidOverage',
-    'projectProviders',
     'defaultAutoFallback',
     'fallback',
     'newModelNotices',

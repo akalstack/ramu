@@ -108,6 +108,21 @@ export class RestartRecovery {
       }
   }
 
+  /**
+   * Records turns that Ramu itself ended and that nothing resumes (the service stopped on purpose, or an agent freed
+   * the memory): they read as interrupted, never as stopped by the person or as finished.
+   */
+  markInterrupted(ids: readonly string[]): void {
+    const cut = this.db.prepare(
+      'INSERT OR IGNORE INTO agent_interrupted_turns (session_id, at) SELECT id, ? FROM agent_sessions WHERE id = ?',
+    )
+    const restored = this.db.prepare("UPDATE agent_sessions SET state = 'restored' WHERE id = ?")
+    for (const id of ids) {
+      restored.run(id)
+      cut.run(Date.now(), id)
+    }
+  }
+
   /** Capture only unfinished root chats, including a finished main turn with helpers still working. */
   prepareForRestart(): void {
     const roots = this.db

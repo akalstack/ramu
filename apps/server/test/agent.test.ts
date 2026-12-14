@@ -1,3 +1,4 @@
+import { threadOutcome } from '../src/background/threadOutcome'
 import { PermissionApprovals } from '../src/agent/permissionApprovals'
 import { ToolTokens } from '../src/agent/toolTokens'
 import { elicitationRequest, elicitationContent } from '../src/agent/elicitation'
@@ -1615,6 +1616,8 @@ describe('Conversation provider settings and handoffs', () => {
     await until(() => svc.get(s.id).state === 'needs-input')
     await svc.configure(s.id, { ...full, model: 'sonnet', effort: 'high' })
     expect(svc.events(s.id)).toContainEqual(expect.objectContaining({ kind: 'request-resolved', outcome: 'cancelled' }))
+    // Ramu restarted the turn itself: at no point did the thread read as stopped.
+    expect(svc.events(s.id).filter((e) => e.kind === 'state' && e.state === 'stopped')).toEqual([])
     await until(() => svc.get(s.id).state === 'idle')
     await svc.send(s.id, 'continue')
     await until(() => svc.get(s.id).state === 'idle')
@@ -3496,6 +3499,37 @@ describe('thread continuation after restart', () => {
     expect(restored.helperHistory).toHaveBeenCalledOnce()
   })
 
+  it('reports a provider process that ended mid-turn as failed, never as stopped by the person', async () => {
+    const svc = new AgentService(
+      db,
+      () => {},
+      ({ options }) => {
+        async function* run(): AsyncGenerator<SDKMessage, void> {
+          yield { type: 'system', subtype: 'init', session_id: 'p', model: 'fake', cwd: options.cwd! } as SDKMessage
+        }
+        return Object.assign(run(), { interrupt: async () => {}, close: () => {} }) as unknown as ReturnType<QueryFn>
+      },
+    )
+    const chat = svc.start('t', scopeOf(cwd), 'Run the edit', DEFAULT_AGENT_SETTINGS)
+    await until(() => svc.get(chat.id).state === 'failed')
+    expect(threadOutcome(db, svc, chat.id)).toEqual({
+      status: 'failed',
+      error: 'Claude Code ended before the turn finished.',
+    })
+    svc.stopAll()
+  })
+  it('reads a turn cut by stopping the service as interrupted, never as stopped by the person', async () => {
+    const original = new AgentService(db, () => {}, fakeQuery([]))
+    const chat = original.start('t', scopeOf(cwd), 'Run the edit', { ...DEFAULT_AGENT_SETTINGS, access: 'edits' })
+    await until(() => original.get(chat.id).state === 'needs-input')
+    original.beginShutdown()
+    original.stopAll()
+    const restored = new AgentService(db, () => {}, fakeQuery([]))
+    restored.markRestoredOnBoot()
+    expect(restored.get(chat.id).state).toBe('restored')
+    expect(threadOutcome(db, restored, chat.id).status).toBe('interrupted')
+    restored.stopAll()
+  })
   it('discards an outdated history read when the user resumes the thread during recovery', async () => {
     const original = new AgentService(db, () => {}, fakeQuery([]))
     const chat = original.start('t', scopeOf(cwd), 'Survey tests', { ...DEFAULT_AGENT_SETTINGS, access: 'full' })

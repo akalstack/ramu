@@ -559,6 +559,13 @@ function roomReason(wait: AdmissionWait): string {
 
 /** A thread that archived itself, kept until its turn ends so it is still archived after a restart. */
 const ARCHIVE_AFTER_TURN = 'thread-archive-after-turn:'
+/** When a started thread closed itself, and whether its worktree was freed since. */
+const CLOSED_ITSELF = 'thread-closed-itself:'
+/** The last message of a reopened thread when it was reopened: it does not close again before a newer one. */
+const STAYS_OPEN = 'thread-stays-open:'
+/** How often finished threads are looked at again, which asks Git. */
+const SWEEP_MS = 60_000
+const FREE_AFTER_MS = 10 * 60_000
 
 /** The turn that asked to archive its own thread: a later message from the person keeps the thread open. */
 interface ArchiveAfterTurn {
@@ -611,9 +618,9 @@ const DONE_ACTION: ThreadAction = {
 const CHAT_HAS_NO_WORK = (verb: string) =>
   `This is a chat, not a thread: it has no work of its own to ${verb}. Pass the threadId of the thread you mean.`
 
-const DONE_DESCRIPTION = `Mark a thread done, as the sidebar's Mark done does: it moves to Done, its queue pauses, its goal closes (completed only if its last checks passed; reopening brings it back paused), and what it still runs stops (background commands and their servers, helpers, browser tabs, computer use). Its checkout and transcript stay, the person can still review it in Done, and they see a card here with Undo. This is how finished work ends: call it as this thread's last step (leave threadId out) once its work is merged, pushed or otherwise delivered and nothing waits on the person; never just because a turn ended. For this thread it happens once this turn ends, so end your turn with a short final message: it still reaches whoever follows this thread. Archiving is left to the person and Ramu's cleanup, which archives done threads later. A thread may mark any thread here done when the person asks, and the threads it started once their work is delivered. Another thread that is running, or waits for the person, is marked done once its current turn ends (force stops a running one now instead; what the person was asked stays theirs to answer). One that still runs background commands, servers, helpers, browser tabs or computer use is refused unless force is true; pass force only when the person asked.`
+const DONE_DESCRIPTION = `Mark a thread done, as the sidebar's Mark done does: it moves to Done, its queue pauses, its goal closes (completed only if its last checks passed; reopening brings it back paused), and what it still runs stops (background commands and their servers, helpers, browser tabs, computer use). Its checkout and transcript stay, the person can still review it in Done, and they see a card here with Undo. This is how finished work ends: call it as this thread's last step (leave threadId out) once its work is merged, pushed or otherwise delivered and nothing waits on the person; never just because a turn ended. For this thread it happens once this turn ends, so end your turn with a short final message: it still reaches whoever follows this thread. Archiving is left to the person and Ramu's cleanup, which archives done threads later. A thread may mark any thread here done when the person asks, and the threads it started once their work is delivered. Another thread that is running, or waits for the person, is marked done once its current turn ends (force stops a running one now instead; what the person was asked stays theirs to answer). One that still runs background commands, servers, helpers, browser tabs or computer use is refused unless force is true (pass it only when the person asked), except a thread you started that has finished, whose leftovers stop with it. Threads you started close themselves once they report and their work is safe.`
 
-const MESSAGE_DESCRIPTION = `Send a message to a related thread (one this thread started or the one that started it) or to any thread of this project, for instance when a shared contract changes; it reads as from this thread. after names a thread of the same project whose work the message waits for: it reaches the thread once that one is delivered (pushed or in a pull request) or marked done, and Ramu first moves the receiving branch up to that work. When the person asks about work elsewhere, message any thread here by threadId (from thread_list); this thread then follows it, its reports come back here, and the person can stop that from the thread. A thread you started reads it as more of the brief you wrote it; any other thread sees it as from an agent, not from the person. threadId takes the thread's id, a unique start of it, or its exact title.
+const MESSAGE_DESCRIPTION = `Send a message to a related thread (one this thread started or the one that started it) or to any thread of this project, for instance when a shared contract changes; it reads as from this thread. after names a thread of the same project whose work the message waits for: it reaches the thread once that one is delivered (pushed or in a pull request) or marked done, and Ramu first moves the receiving branch up to that work. When the person asks about work elsewhere, message any thread here by threadId (from thread_list); this thread then follows it, its reports come back here, and the person can stop that from the thread. A thread you started that has moved to Done opens again and reads it. A thread you started reads it as more of the brief you wrote it; any other thread sees it as from an agent, not from the person. threadId takes the thread's id, a unique start of it, or its exact title.
 
 approval passes the person's own approval on to the thread: commit, push or both, only when the person asked for it in this thread or it was passed on to this one. The thread reads that the person approved it, so a commit gate that waits for the person's word lets it commit; never pass one the person did not give.
 
@@ -1011,6 +1018,9 @@ export class ThreadService {
       .at(-1)
     return !!latest && ['starting', 'running', 'needs-input'].includes(latest.state)
   }
+
+  /** Removes a thread's clean worktree, keeping any branch that holds commits of its own; false when it stays. */
+  releaseWorktree?: (taskId: string) => Promise<boolean>
 
   /** What the host knows about a thread's work; set once the host has it. */
   deliveries?: {
@@ -1461,6 +1471,9 @@ export class ThreadService {
    * thread it starts after still works keeps waiting for it.
    */
   rejoin(taskId: string): void {
+    const session = this.latestSession(taskId)
+    if (session) this.workspace.setAppState(`${STAYS_OPEN}${taskId}`, this.lastUserSeq(session.id))
+    this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`${CLOSED_ITSELF}${taskId}`)
     if (this.parkedStart(taskId)) this.launchWaiting(taskId)
   }
 
@@ -2475,7 +2488,16 @@ With continue (the default), a thread with no project moves into this project wh
           if (ACCESS_RANK[target.settings.access] > ACCESS_RANK[caller.settings.access])
             throw new Error('That thread has more access than this one, so only the person can message it.')
           this.countMessage(sessionId, text, threadId)
-          const delivery = await this.agents.submit(target.id, message, mode, [], undefined, false, {
+          // A done thread holds messages from agents. More work from its starter, or a message to one that closed
+          // itself, opens it again.
+          let note = message
+          const closed = this.workspace.getAppState<{ freed?: true } | null>(`${CLOSED_ITSELF}${threadId}`, null)
+          if (targetTask.doneAt && (fromStarter || closed)) {
+            await this.invoke('tasks.done', [threadId, false])
+            if (closed?.freed)
+              note = `${message}\n\nRamu: your worktree was removed after this thread finished, so you are now in the project’s own checkout, which others use. Do not change files there; for changes, continue in a new worktree.`
+          }
+          const delivery = await this.agents.submit(target.id, note, mode, [], undefined, false, {
             kind: 'thread-message',
             taskId: caller.taskId,
             title: from,
@@ -2632,7 +2654,12 @@ With continue (the default), a thread with no project moves into this project wh
       const outcome = target ? threadOutcome(this.db, this.agents, target.id).status : null
       if (outcome === 'needs-input') waitingTurn = target!.id
       if (outcome === 'running' && !force) runningTurn = target!.id
-      if (!force && !waitingTurn) {
+      // A thread it started that has finished has nothing to protect: what it left running stops with it.
+      const finished =
+        outcome === 'completed' &&
+        !this.writtenByPerson(task.id) &&
+        this.related(caller.taskId).some((entry) => entry.taskId === task.id && entry.relation === 'started')
+      if (!force && !waitingTurn && !finished) {
         const impact = (await this.invoke('tasks.doneImpact', [task.id])) as ThreadDoneImpact
         const holds = [
           ...(impact.commands
@@ -2686,7 +2713,7 @@ With continue (the default), a thread with no project moves into this project wh
         note: 'That thread is still running, so it is marked done once its current turn ends; its final report still reaches you. A message from the person to it, or a turn that fails or is stopped, keeps it open. force: true stops it now instead, only when the person asked.',
       }
     }
-    await this.invoke('tasks.done', [task.id, true, true])
+    await this.invoke('tasks.done', [task.id, true, true, true])
     this.changed()
     this.agents.threadDone(sessionId, { taskId: task.id, title: task.title })
     return { done: true, threadId: task.id, title: task.title, note: 'The person sees a card here with Undo.' }
@@ -2820,12 +2847,7 @@ With continue (the default), a thread with no project moves into this project wh
       if (settings && ACCESS_RANK[settings.access] > ACCESS_RANK[caller.settings.access])
         throw new Error('A thread cannot have more access than the one that changes it.')
       if (input.model && settings)
-        this.mustAllow(
-          this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}),
-          task.projectId,
-          settings,
-          'model',
-        )
+        this.mustAllow(this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}), settings, 'model')
       this.editParked(task.id, { ...(input.brief ? { prompt: input.brief } : {}), ...(settings ? { settings } : {}) })
       if (input.brief) changed.push('brief')
       if (settings) changed.push('model')
@@ -2843,7 +2865,7 @@ With continue (the default), a thread with no project moves into this project wh
         throw new Error(
           'That thread has started; only a thread still waiting to start can be cancelled. Mark it done instead.',
         )
-      await this.invoke('tasks.done', [task.id, true, true])
+      await this.invoke('tasks.done', [task.id, true, true, true])
       this.agents.threadDone(sessionId, { taskId: task.id, title: input.title ?? task.title })
       changed.push('state')
     } else if (input.state === 'done') {
@@ -3034,7 +3056,7 @@ With continue (the default), a thread with no project moves into this project wh
       try {
         await this.invoke(
           wish.done ? 'tasks.done' : 'tasks.archive',
-          wish.done ? [taskId, true] : [taskId, true, this.archivedByTurn(wish.sessionId)],
+          wish.done ? [taskId, true, false, true] : [taskId, true, this.archivedByTurn(wish.sessionId)],
         )
         this.changed()
       } catch (error) {
@@ -4400,7 +4422,7 @@ With continue (the default), a thread with no project moves into this project wh
         const handle = BRIEF_MENTION.exec(entry.prompt)?.[1]
         if (!handle || !findModelByHandle(models, handle)) return entry
         const settings = await this.localModel(base, handle)
-        this.mustAllow(prefs, entry.projectId, settings, 'model')
+        this.mustAllow(prefs, settings, 'model')
         return { ...entry, settings }
       }),
     )
@@ -4415,7 +4437,7 @@ With continue (the default), a thread with no project moves into this project wh
     const prefs = this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
     const rules = startedThreadRules(prefs)
     if (callModel) {
-      for (const entry of planned) this.mustAllow(prefs, entry.projectId, base, 'model')
+      this.mustAllow(prefs, base, 'model')
       return planned
     }
     const catalogs = await this.agents.catalog()
@@ -4437,7 +4459,7 @@ With continue (the default), a thread with no project moves into this project wh
     const mayPick = (model: AgentModel) => orchestrationAllows(prefs, model)
     const narrowed = catalogs.some((catalog) => catalog.models.some((model) => !model.isLegacy && !mayPick(model)))
     return planned.map((entry) => {
-      const allowed = allowedProviders(prefs, entry.projectId)
+      const allowed = allowedProviders(prefs)
       if (entry.settings && providerAllowed(allowed, entry.settings.provider)) return entry
       if (prefs.modelPerTask === false && !entry.settings && providerAllowed(allowed, base.provider)) return entry
       const size = taskSize(entry.prompt)
@@ -4450,7 +4472,7 @@ With continue (the default), a thread with no project moves into this project wh
         mayPick,
       })
       if (!routed) {
-        this.mustAllow(prefs, entry.projectId, base, 'routing')
+        this.mustAllow(prefs, base, 'routing')
         const { settings: _skillModel, ...rest } = entry
         if (!narrowed) return rest
         // An empty model is the provider's default.
@@ -4508,22 +4530,12 @@ With continue (the default), a thread with no project moves into this project wh
    * it may do instead.
    */
   /** Refuses a helper on a provider the person does not allow for threads agents start. */
-  checkAllowed(projectId: string, settings: AgentSettings): void {
-    this.mustAllow(
-      this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}),
-      projectId,
-      settings,
-      'model',
-    )
+  checkAllowed(settings: AgentSettings): void {
+    this.mustAllow(this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}), settings, 'model')
   }
 
-  private mustAllow(
-    prefs: Partial<AppPreferences>,
-    projectId: string,
-    settings: AgentSettings,
-    how: 'model' | 'routing',
-  ): void {
-    const allowed = allowedProviders(prefs, projectId)
+  private mustAllow(prefs: Partial<AppPreferences>, settings: AgentSettings, how: 'model' | 'routing'): void {
+    const allowed = allowedProviders(prefs)
     if (providerAllowed(allowed, settings.provider)) return
     const names = [...(allowed ?? [])].map(providerName).join(', ')
     if (how === 'routing')
@@ -4531,7 +4543,7 @@ With continue (the default), a thread with no project moves into this project wh
         `None of the providers the person allows for threads agents start (${names}) is signed in here, so no thread was started. Settings › Models › Models for started threads lists them; tell the person.`,
       )
     throw new Error(
-      `${providerName(settings.provider)} is not allowed for threads agents start${projectId && prefs.projectProviders?.[projectId] ? ' in this project' : ''}: the person allows ${names} (Settings › Models › Models for started threads). Leave model out so Ramu picks an allowed one, or name a model from ${names}. No thread was started.`,
+      `${providerName(settings.provider)} is not allowed for threads agents start: the person allows ${names} (Settings › Models › Models for started threads). Leave model out so Ramu picks an allowed one, or name a model from ${names}. No thread was started.`,
     )
   }
 
@@ -6347,6 +6359,7 @@ With continue (the default), a thread with no project moves into this project wh
       .then(() => this.startAfterOthers())
       .then(() => this.report())
       .then(() => this.archiveAfterTurns())
+      .then(() => this.closeFinished())
       .finally(() => {
         this.running = null
         if (this.reportAgain && !this.stopping) {
@@ -6597,8 +6610,8 @@ With continue (the default), a thread with no project moves into this project wh
                 ),
           followUps: due.map((followUp) => followUp.note),
         })
-        if (outcome.status === 'completed')
-          await this.settleReported(row.targetTaskId, source.id).catch((error: unknown) =>
+        if (outcome.status === 'completed' && 'started' in row)
+          await this.closeIfFinished(row.targetTaskId, source.id).catch((error: unknown) =>
             console.error('Thread report:', error),
           )
         continue
@@ -6632,8 +6645,8 @@ With continue (the default), a thread with no project moves into this project wh
       } catch (error) {
         console.error('Thread report:', error)
       }
-      if (outcome.status === 'completed')
-        await this.settleReported(row.targetTaskId, source.id).catch((error: unknown) =>
+      if (outcome.status === 'completed' && 'started' in row)
+        await this.closeIfFinished(row.targetTaskId, source.id).catch((error: unknown) =>
           console.error('Thread report:', error),
         )
     }
@@ -6709,63 +6722,149 @@ With continue (the default), a thread with no project moves into this project wh
   }
 
   /**
-   * Once a thread's final report has reached the thread that started or follows it, finished work leaves the open
-   * list. Delivered work (new commits on its own branch, all pushed, or a pull request open or merged) moves to Done,
-   * with an Undo card where the report arrived. A throwaway thread (a read-only review or advisor)
-   * is done and archived, unless its checkout holds work not yet on the remote. Pinned or kept threads, and ones
-   * still running commands, servers, helpers, tabs or computer use, are left for the person and cleanup.
+   * A thread another thread or chat started closes itself once its final report has reached it: it moves to Done,
+   * which stops the helpers, servers, tabs and commands it left and keeps its transcript, checkout and branch. It
+   * stays open while anything still waits on someone, while it has work only this host's branch holds, and when the
+   * person wrote in it or chose to keep it. A read-only review or advisor is archived as well.
    */
-  private async settleReported(taskId: string, sourceSessionId: string): Promise<void> {
+  private async closeIfFinished(taskId: string, sourceSessionId: string): Promise<void> {
     let task: Task
     try {
       task = this.workspace.getTask(taskId)
     } catch {
       return
     }
-    if (task.status === 'archived' || task.doneAt || task.pinnedAt !== null || isConversationThread(this.db, task.id))
-      return
-    if (this.keptByPerson(taskId)) return
-    const impact = (await this.invoke('tasks.doneImpact', [taskId])) as ThreadDoneImpact
-    if (impact.commands || impact.servers || impact.helpers || impact.browserTabs || impact.computer) return
+    if (task.status === 'archived' || task.doneAt || !this.mayClose(task)) return
     const readOnly = isReadOnlyThread(this.db, taskId)
     // A read-only thread cannot have changed its checkout; a shared one's changes are someone else's.
-    const unsaved = readOnly ? [] : await this.unsavedWork(taskId)
-    if (!readOnly && (unsaved.length || !(await this.delivered(task)))) return
-    await this.invoke('tasks.done', [taskId, true])
+    const work = readOnly ? 'unchanged' : await this.workKept(task)
+    if (work === 'unsaved') return
+    // Git was asked in between: a message may have started it again.
+    if (!this.mayClose(this.workspace.getTask(taskId))) return
+    await this.invoke('tasks.done', [taskId, true, false, true])
     if (readOnly) {
       await this.invoke('tasks.archive', [taskId, true, { kind: 'ramu' }])
       this.agents.threadArchived(sourceSessionId, { taskId, title: task.title })
-    } else this.agents.threadDone(sourceSessionId, { taskId, title: task.title, reason: 'delivered' })
+    } else {
+      this.workspace.setAppState(`${CLOSED_ITSELF}${taskId}`, { at: Date.now() })
+      const delivered = work === 'landed' || work === 'published'
+      this.agents.threadDone(sourceSessionId, {
+        taskId,
+        title: task.title,
+        ...(delivered ? { reason: 'delivered' as const } : {}),
+      })
+    }
     this.changed()
   }
 
+  /** Whether nothing but the state of its work keeps a started thread open. */
+  private mayClose(task: Task): boolean {
+    if (task.pinnedAt !== null || isConversationThread(this.db, task.id) || this.keptByPerson(task.id)) return false
+    if (this.writtenByPerson(task.id)) return false
+    const session = this.latestSession(task.id)
+    if (!session || threadOutcome(this.db, this.agents, session.id).status !== 'completed') return false
+    // Reopened and given nothing new since: whoever reopened it wants it open.
+    if (this.lastUserSeq(session.id) <= this.workspace.getAppState<number>(`${STAYS_OPEN}${task.id}`, -1)) return false
+    if (this.agents.list(task.id).some((entry) => entry.inputSummary?.count)) return false
+    // It waits on threads of its own: a follow-up it left, or one it started that is still open.
+    if (this.followUps.list(task.id).length) return false
+    return !this.db
+      .prepare(
+        "SELECT 1 FROM thread_links l JOIN tasks t ON t.id = l.target_task_id WHERE l.source_task_id = ? AND t.done_at IS NULL AND t.status != 'archived'",
+      )
+      .get(task.id)
+  }
+
+  /** Whether the person typed into the thread: it is theirs to close from then on. */
+  private writtenByPerson(taskId: string): boolean {
+    const typed = this.db.prepare(
+      "SELECT 1 FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'user' AND json_type(event, '$.from') IS NULL AND json_extract(event, '$.agentId') IS NULL LIMIT 1",
+    )
+    return this.agents.list(taskId).some((session) => !session.parentId && !!typed.get(session.id))
+  }
+
   /**
-   * An open or merged pull request, or new commits on the thread's own branch that are on a remote or in its base.
-   * In a repository with no remote, commits left only on the branch are still waiting for someone to merge them.
+   * Where a thread's work is. `unchanged`: it committed nothing. `landed`: every commit is on the main branch.
+   * `published`: every commit is on a remote, such as a pushed branch or a pull request. `unsaved`: a file is not
+   * committed, a commit is only on a local branch, or Git cannot say.
    */
-  private async delivered(task: Task): Promise<boolean> {
-    if (task.pullRequest && task.pullRequest.state !== 'closed') return true
-    const bindings = this.workspace
-      .listBindings(task.id)
-      .filter((binding) => binding.taskBranch && existsSync(binding.cwd))
-    for (const binding of bindings) {
+  private async workKept(task: Task): Promise<'unchanged' | 'landed' | 'published' | 'unsaved'> {
+    let kept: 'unchanged' | 'landed' | 'published' = 'unchanged'
+    for (const binding of this.workspace.listBindings(task.id)) {
+      if (binding.folderOnly || binding.notGit || !existsSync(binding.cwd)) continue
+      if (binding.setupState !== 'ready') return 'unsaved'
       try {
-        // The branch's reflog starts where the worktree was made, so its first entry is where the thread began.
-        const start = (await git(binding.cwd, ['reflog', 'show', '--format=%H', binding.taskBranch!]))
-          .trim()
-          .split('\n')
-          .at(-1)
+        if ((await gitStatus(binding.cwd)).entries.length) return 'unsaved'
         const head = (await git(binding.cwd, ['rev-parse', 'HEAD'])).trim()
-        if (!start || !head || start === head) continue
-        if ((await git(binding.cwd, ['for-each-ref', '--contains', head, 'refs/remotes'])).trim()) return true
-        if (!binding.baseRef) continue
-        await git(binding.cwd, ['merge-base', '--is-ancestor', head, binding.baseRef])
-        return true
+        if (await this.startedAt(binding, head)) continue
+        if (await this.onMain(binding, head)) {
+          if (kept === 'unchanged') kept = 'landed'
+          continue
+        }
+        if (!(await git(binding.cwd, ['for-each-ref', '--contains', head, 'refs/remotes'])).trim()) return 'unsaved'
+        kept = 'published'
       } catch {
-        // Not readable: not counted as delivered.
+        return 'unsaved'
       }
     }
+    return kept
+  }
+
+  /** Whether a worktree's HEAD is still where it was made, which its branch's reflog starts with. */
+  private async startedAt(binding: RepositoryBinding, head: string): Promise<boolean> {
+    if (!binding.taskBranch) return false
+    const reflog = await git(binding.cwd, ['reflog', 'show', '--format=%H', binding.taskBranch])
+    return reflog.trim().split('\n').at(-1) === head
+  }
+
+  /** Whether a checkout's HEAD adds nothing to the main branch, including commits merged there by cherry-pick. */
+  private async onMain(binding: RepositoryBinding, head: string): Promise<boolean> {
+    for (const main of [
+      'refs/remotes/origin/HEAD',
+      'refs/remotes/origin/main',
+      'refs/heads/main',
+      'refs/heads/master',
+    ]) {
+      const left = await git(binding.cwd, ['cherry', main, head]).catch(() => null)
+      if (left !== null && !/^\+/m.test(left)) return true
+    }
     return false
+  }
+
+  private nextSweep = 0
+
+  /**
+   * Closes started threads that could not when they reported, such as one whose commits the starting thread has merged
+   * since, and frees the worktree of one closed a while ago whose work is all on the main branch.
+   */
+  private async closeFinished(now = Date.now()): Promise<void> {
+    if (now < this.nextSweep) return
+    this.nextSweep = now + SWEEP_MS
+    const rows = this.db
+      .prepare(
+        "SELECT l.target_task_id AS taskId, l.source_session_id AS source FROM thread_links l JOIN tasks t ON t.id = l.target_task_id WHERE l.source_session_id IS NOT NULL AND l.reported IS NOT NULL AND t.status != 'archived' ORDER BY l.created_at DESC",
+      )
+      .all() as { taskId: string; source: string }[]
+    for (const row of rows) {
+      if (this.stopping) return
+      try {
+        const task = this.workspace.getTask(row.taskId)
+        if (!task.doneAt) await this.closeIfFinished(row.taskId, row.source)
+        else await this.freeWorktree(task, now)
+      } catch (error) {
+        console.error('Closing a finished thread:', messageOf(error))
+      }
+    }
+  }
+
+  private async freeWorktree(task: Task, now: number): Promise<void> {
+    const closed = this.workspace.getAppState<{ at: number; freed?: true } | null>(`${CLOSED_ITSELF}${task.id}`, null)
+    // Waited for, so an Undo right after it closed still finds the worktree.
+    if (!closed || closed.freed || now - closed.at < FREE_AFTER_MS || !this.releaseWorktree) return
+    // Pushed work keeps its worktree: review comments or failed checks on it are answered there.
+    if (!['unchanged', 'landed'].includes(await this.workKept(task))) return
+    if (await this.releaseWorktree(task.id))
+      this.workspace.setAppState(`${CLOSED_ITSELF}${task.id}`, { ...closed, freed: true })
   }
 
   /** An archived or deleted thread sends no more reports, so a follow-up does not wait for it. */

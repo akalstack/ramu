@@ -1653,7 +1653,14 @@ function ThreadReportCard({
   const longMessage = message.length > LONG_REPORT_WORDS || message.split('\n').length > 3
   const expandable = folded || longMessage
   const ask = reportAsk(report, live)
-  const title = say(report.midWork ? '{0} stopped mid-work' : REPORT_TITLES[report.outcome], { '0': report.title })
+  const title = say(
+    report.unconfirmed
+      ? 'Can’t confirm {0} is still running'
+      : report.midWork
+        ? '{0} stopped mid-work'
+        : REPORT_TITLES[report.outcome],
+    { '0': report.title },
+  )
   const go = thread
     ? () => {
         router.push({

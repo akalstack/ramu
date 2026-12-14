@@ -271,7 +271,7 @@ export class RemoteThreads {
         // A revoked pairing is final: the starting thread hears it once and this host stops asking.
         if (revoked(error)) {
           this.db.prepare("UPDATE remote_threads SET state = 'failed', error = ? WHERE id = ?").run(REVOKED, row.id)
-          await this.report(row, 'interrupted', REVOKED, '')
+          await this.report(row, 'interrupted', REVOKED, '', true)
         }
         continue
       }
@@ -288,7 +288,7 @@ export class RemoteThreads {
     await this.report(row, status.state, status.error ?? '', status.latest ?? '')
   }
 
-  private async report(row: Row, state: string, error: string, latest: string): Promise<void> {
+  private async report(row: Row, state: string, error: string, latest: string, unconfirmed = false): Promise<void> {
     if (!row.source_session_id) return
     let source
     try {
@@ -301,7 +301,7 @@ export class RemoteThreads {
     const host = this.hosts.list().find((entry) => entry.id === row.host_id)?.name ?? 'another host'
     // One line, as for a thread on this host: the report stays with the thread, and thread_status reads it on demand.
     const text = `Thread "${row.title}" on ${host} (threadId ${remoteThreadId(row.id)}): ${[
-      REPORTS[state] ?? state,
+      unconfirmed ? 'cannot confirm whether it is still running' : (REPORTS[state] ?? state),
       error ? clipText(error.replace(/\s+/g, ' '), 200) : '',
       latest ? `report ${latest.length.toLocaleString('en-US')} chars` : '',
     ]
@@ -321,6 +321,7 @@ export class RemoteThreads {
           taskId: row.remote_task_id ?? remoteThreadId(row.id),
           title: row.title,
           outcome: state as ThreadReportOutcome,
+          ...(unconfirmed ? { unconfirmed: true as const } : {}),
           host,
           ...(detail ? { detail: clipText(detail, 4000) } : {}),
         },

@@ -59,7 +59,22 @@ it('reads a model’s tier from its family name', () => {
   expect(modelSize({ id: 'opus', name: 'Opus 5.5' })).toBe('strong')
   expect(modelSize({ id: 'haiku', name: 'Haiku 5.5' })).toBe('small')
   expect(modelSize({ id: 'gpt-6-mini', name: 'GPT-6 mini' })).toBe('small')
-  expect(modelSize({ id: 'gpt-6-luna', name: 'GPT-6-Luna' })).toBe('mid')
+  for (const [id, name, size] of [
+    ['fable-5.2', 'Fable 5.2', 'strong'],
+    ['mythos-5.2', 'Mythos 5.2', 'strong'],
+    ['sonnet-5.5', 'Sonnet 5.5', 'mid'],
+    ['gpt-6-astra', 'GPT-6 Astra', 'strong'],
+    ['gpt-6.2-sol', 'GPT-6.2-Sol', 'mid'],
+    ['gpt-6.1-terra', 'GPT-6.1-Terra', 'mid'],
+    ['gpt-6-luna', 'GPT-6-Luna', 'small'],
+    ['gemini-4-carbon', 'Gemini 4 Carbon', 'strong'],
+    ['gemini-4-neon', 'Gemini 4 Neon', 'strong'],
+    ['gemini-pro-orchestrator-argon', 'Orchestrator (Argon)', 'strong'],
+    ['gemini-4-hydrogen', 'Gemini 4 Hydrogen', 'mid'],
+    ['gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite', 'small'],
+    ['minimax-m3', 'MiniMax M3', 'mid'],
+  ] as const)
+    expect(modelSize({ id, name }), name).toBe(size)
 })
 
 it('measures room against the pace that would last until the reset', () => {
@@ -104,7 +119,7 @@ it('never moves a thread onto a login that pays per token', () => {
   ).toBe('gpt-6-luna')
 })
 
-it('keeps a project’s threads on the one provider the person chose for it', () => {
+it('keeps threads on the providers the person allows, however tight they are', () => {
   const tight = [reading('codex', 95, 2), reading('claude-code', 5, 2)]
   expect(
     routeModel(catalogs, tight, 'small', 'claude-code', {
@@ -112,7 +127,7 @@ it('keeps a project’s threads on the one provider the person chose for it', ()
       now,
       allowed: new Set(['codex'] as const),
     })?.model.id,
-  ).toBe('gpt-6-mini')
+  ).toBe('gpt-6-luna')
 })
 
 const antigravity: ProviderCatalog = {
@@ -245,7 +260,6 @@ it('reads rules saved before they existed, and narrows them to a project’s pro
   expect(startedThreadRules({ balanceProviders: false, startedThreads: rules }).switchProviders).toBe('never')
   expect(allowedProviders({})).toBeNull()
   expect([...allowedProviders({ startedThreads: rules })!]).toEqual(['claude-code'])
-  expect([...allowedProviders({ startedThreads: rules, projectProviders: { p1: 'codex' } }, 'p1')!]).toEqual(['codex'])
 })
 
 it('switches providers on and off in the allowed list, never leaving none', () => {
