@@ -34,7 +34,7 @@ import { useStoreValue } from '../runtime/store'
 import { sameThread } from '../runtime/shareRows'
 import { useMinute } from '../runtime/useMinute'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
-import { PULL_REQUEST_STAGE_TONE, pullRequestStageDetail } from '@ramu/shared/pullRequests'
+import { pullRequestStageDetail, pullRequestStageTone } from '@ramu/shared/pullRequests'
 import {
   deliveryRowWord,
   rowEmphasis,
@@ -217,7 +217,7 @@ export const ChatRow = memo(function ChatRow({
         ? 'run'
         : 'accent'
       : pick === 'pull-request' && chat.pullRequest
-        ? paletteTone(PULL_REQUEST_STAGE_TONE[chat.pullRequest.stage])
+        ? paletteTone(pullRequestStageTone(chat.pullRequest))
         : working
           ? 'run'
           : tone
@@ -518,10 +518,15 @@ export const ChatRow = memo(function ChatRow({
                         accessibilityLabel={prLabel ?? undefined}
                         style={{ flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 1, minWidth: 0 }}
                       >
-                        <PullRequestGlyph pr={fact.pullRequest} stage={fact.pullRequest.stage} size={11} />
+                        <PullRequestGlyph
+                          pr={fact.pullRequest}
+                          stage={fact.pullRequest.stage}
+                          reviewStage={fact.pullRequest.reviewStage}
+                          size={11}
+                        />
                         <T
                           size={font.control}
-                          tone={paletteTone(PULL_REQUEST_STAGE_TONE[fact.pullRequest.stage])}
+                          tone={paletteTone(pullRequestStageTone(fact.pullRequest))}
                           numberOfLines={1}
                           style={{ flexShrink: 1, fontVariant: ['tabular-nums'] }}
                         >

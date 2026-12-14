@@ -7720,10 +7720,7 @@ for (const os of ['ios', 'android']) {
         './threadLifecycle': { DELIVERY_STEP_LABELS: { ci: 'Delivering · waiting for CI' } },
       }),
       '@ramu/shared/types': { NO_PROJECT: 'no-project' },
-      '@ramu/shared/pullRequests': {
-        PULL_REQUEST_STAGE_TONE: { review: 'accent' },
-        pullRequestStageDetail: () => 'Waiting on review',
-      },
+      '@ramu/shared/pullRequests': load('../../../packages/shared/src/pullRequests.ts', os),
       '../i18n': { useT: () => strings, ago: () => 'now' },
       '../runtime/store': {
         useStore: () => ({
@@ -7816,6 +7813,43 @@ for (const os of ['ios', 'android']) {
     })
     const labels = nodes(tree).map((node) => node.props?.label)
     assert.ok(labels.includes('1 command running'), JSON.stringify(labels))
+    // Pull request rows show review stages for review threads and Waiting on review only for author threads.
+    const authorRow = ChatRow({
+      chat: {
+        ...chat,
+        inputSummary: undefined,
+        pullRequest: { number: 42, stage: 'review-required', role: 'author', state: 'open', draft: false, url: 'u' },
+      },
+    })
+    assert.ok(nodes(authorRow).some((node) => node.props?.children === 'Waiting on review'))
+    for (const [reviewStage, label] of [
+      ['reviewing', 'Reviewing'],
+      ['review-sent', 'Review sent'],
+      ['approved', 'Approved'],
+      ['changes-requested', 'Changes requested'],
+      ['updated-since-review', 'Updated since your review'],
+    ]) {
+      const reviewRow = ChatRow({
+        chat: {
+          ...chat,
+          inputSummary: undefined,
+          pullRequest: {
+            number: 119,
+            stage: 'review-required',
+            role: 'reviewer',
+            reviewStage,
+            state: 'open',
+            draft: false,
+            url: 'u',
+          },
+        },
+      })
+      assert.ok(
+        nodes(reviewRow).some((node) => node.props?.children === label),
+        `expected ${label}`,
+      )
+      assert.ok(!nodes(reviewRow).some((node) => node.props?.children === 'Waiting on review'))
+    }
     assert.ok(nodes(tree).some((node) => node.props?.label === '2 agents at work' && node.props.children === '2'))
     // At work, the work is the mark beside its time, where every other state shows.
     tree = ChatRow({
@@ -7846,7 +7880,11 @@ for (const os of ['ios', 'android']) {
     const height = () => [find(tree, 'Row').props.style].flat(Infinity).find((style) => style?.height)?.height
     assert.equal(height(), 60)
     tree = ChatRow({
-      chat: { ...placed, branch: 'feat/a-very-long-branch-name', pullRequest: { number: 231, stage: 'review' } },
+      chat: {
+        ...placed,
+        branch: 'feat/a-very-long-branch-name',
+        pullRequest: { number: 231, stage: 'review-required' },
+      },
     })
     assert.equal(height(), 60)
     // The fact names the pull request; its stage is the row's one status word when nothing else is.

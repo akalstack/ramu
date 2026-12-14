@@ -143,9 +143,10 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
   const agentsText = task.providers?.length ? task.providers.map((provider) => providerName(provider)).join(', ') : ''
   const startedFromText = task.startedFrom ? threadOriginLabel(task.startedFrom, t) : ''
   const prTitle = task.pullRequest ? `#${task.pullRequest.number} ${task.pullRequest.title}` : ''
-  const prWaiting = task.pullRequest
-    ? pullRequestWaitingDetail(task.pullRequest.stage, task.pullRequest.waiting, t)
-    : null
+  const prWaiting =
+    task.pullRequest && !task.pullRequest.reviewStage
+      ? pullRequestWaitingDetail(task.pullRequest.stage, task.pullRequest.waiting, t)
+      : null
   return (
     <>
       {/* The title, then the state as a coloured word with how long it has worked, as the rows say it. */}
@@ -235,7 +236,11 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
               <span className="line-clamp-2 min-w-0 max-w-full break-words" title={prTitle}>
                 {prTitle}
               </span>
-              <StageChip stage={task.pullRequest.stage} className="max-w-full" />
+              <StageChip
+                stage={task.pullRequest.stage}
+                reviewStage={task.pullRequest.reviewStage}
+                className="max-w-full"
+              />
               {prWaiting && (
                 <span className="line-clamp-2 min-w-0 max-w-full break-words text-muted-foreground" title={prWaiting}>
                   {prWaiting}

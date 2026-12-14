@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { PullRequestSummary, RepositoryPullRequests } from '../src/types'
 import { translate } from '../src/i18n'
+import { indonesian } from '../src/locales/id'
 import {
+  PULL_REQUEST_REVIEW_STAGE_LABEL,
+  PULL_REQUEST_REVIEW_STAGE_TONE,
   headMoved,
   viewedNow,
   viewedOnService,
@@ -9,7 +12,11 @@ import {
   diffLineMatches,
   dismissedApprovals,
   groupPullRequestRows,
+  pullRequestNeedsReviewer,
+  pullRequestReviewStage,
   pullRequestRowDetail,
+  pullRequestStageDetail,
+  pullRequestStageTone,
   pullRequestWaiting,
   pullRequestWaitingDetail,
   pullRequestWaitingLine,
@@ -561,6 +568,108 @@ describe('what a pull request waits on people for', () => {
     // A stage that is the person's or the agent's keeps its own words.
     expect(pullRequestRowDetail({ number: 42, stage: 'checks-failing', waiting }, t)).toBe('#42 · Checks failing')
     expect(pullRequestRowDetail({ number: 42, stage: 'review-required' }, t)).toBe('#42 · Waiting on review')
+  })
+})
+
+describe('pullRequestReviewStage', () => {
+  const t = (key: string, values?: Record<string, string | number>) => translate('en', key, values)
+  const tid = (key: string, values?: Record<string, string | number>) => translate('id', key, values)
+
+  it('shows Reviewing while working, drafted, or before any review is sent', () => {
+    expect(pullRequestReviewStage({ state: 'open' })).toBe('reviewing')
+    expect(pullRequestReviewStage({ state: 'open' }, { agentWorking: true })).toBe('reviewing')
+    expect(pullRequestReviewStage({ state: 'open' }, { draftsReady: true })).toBe('reviewing')
+    expect(
+      pullRequestReviewStage(
+        { state: 'open', headCommit: 'aaa', reviewedCommit: 'aaa', reviewedVerdict: 'approve' },
+        { hasReviewDraft: true },
+      ),
+    ).toBe('reviewing')
+  })
+
+  it('shows Review sent, Approved, or Changes requested once submitted', () => {
+    expect(
+      pullRequestReviewStage({ state: 'open', headCommit: 'aaa', reviewedCommit: 'aaa', reviewedVerdict: 'comment' }),
+    ).toBe('review-sent')
+    expect(
+      pullRequestReviewStage({ state: 'open', headCommit: 'aaa', reviewedCommit: 'aaa', reviewedVerdict: 'approve' }),
+    ).toBe('approved')
+    expect(
+      pullRequestReviewStage({
+        state: 'open',
+        headCommit: 'aaa',
+        reviewedCommit: 'aaa',
+        reviewedVerdict: 'approve-with-suggestions',
+      }),
+    ).toBe('approved')
+    expect(
+      pullRequestReviewStage({
+        state: 'open',
+        headCommit: 'aaa',
+        reviewedCommit: 'aaa',
+        reviewedVerdict: 'request-changes',
+      }),
+    ).toBe('changes-requested')
+    expect(pullRequestReviewStage({ state: 'open', viewerReview: { verdict: 'approve', current: true } })).toBe(
+      'approved',
+    )
+  })
+
+  it('shows Updated since your review when the author pushed new commits after the review', () => {
+    expect(
+      pullRequestReviewStage({ state: 'open', headCommit: 'bbb', reviewedCommit: 'aaa', reviewedVerdict: 'approve' }),
+    ).toBe('updated-since-review')
+    expect(pullRequestReviewStage({ state: 'open', viewerReview: { verdict: 'comment', current: false } })).toBe(
+      'updated-since-review',
+    )
+    expect(
+      pullRequestReviewStage({
+        state: 'open',
+        viewerReview: { verdict: 'approve', current: true, reviewedAt: 1000, latestCommitAt: 2000 },
+      }),
+    ).toBe('updated-since-review')
+  })
+
+  it('lets a newer forge review supersede an older local record and drops reviewStage when closed or merged', () => {
+    expect(
+      pullRequestReviewStage({
+        state: 'open',
+        headCommit: 'bbb',
+        reviewedCommit: 'aaa',
+        reviewedVerdict: 'comment',
+        reviewedAt: 1000,
+        viewerReview: { verdict: 'approve', current: true, reviewedAt: 2000 },
+      }),
+    ).toBe('approved')
+    expect(pullRequestReviewStage({ state: 'merged', reviewedVerdict: 'approve' })).toBeUndefined()
+    expect(pullRequestReviewStage({ state: 'closed', reviewedVerdict: 'comment' })).toBeUndefined()
+  })
+
+  it('formats review stages in English and Indonesian while keeping Waiting on review for author threads', () => {
+    const cases = [
+      ['reviewing', 'Reviewing', 'Meninjau', 'accent'],
+      ['review-sent', 'Review sent', 'Review terkirim', 'muted'],
+      ['approved', 'Approved', 'Disetujui', 'ok'],
+      ['changes-requested', 'Changes requested', 'Perlu perubahan', 'warn'],
+      ['updated-since-review', 'Updated since your review', 'Diperbarui sejak tinjauanmu', 'warn'],
+    ] as const
+    for (const [reviewStage, en, indonesianLabel, tone] of cases) {
+      const taskPr = { number: 119, stage: 'review-required' as const, role: 'reviewer' as const, reviewStage }
+      expect(pullRequestStageDetail(taskPr, t)).toBe(en)
+      expect(pullRequestStageDetail(taskPr, tid)).toBe(indonesianLabel)
+      expect(indonesian[PULL_REQUEST_REVIEW_STAGE_LABEL[reviewStage]]).toBe(indonesianLabel)
+      expect(pullRequestStageTone(taskPr)).toBe(tone)
+      expect(PULL_REQUEST_REVIEW_STAGE_TONE[reviewStage]).toBe(tone)
+      expect(pullRequestNeedsReviewer(taskPr)).toBe(false)
+    }
+    const authorPr = {
+      number: 42,
+      stage: 'review-required' as const,
+      role: 'author' as const,
+      waiting: { approvals: 1, from: [], codeOwner: false, conversations: 0, changesBy: [], queue: false },
+    }
+    expect(pullRequestStageDetail({ stage: 'review-required' }, t)).toBe('Waiting on review')
+    expect(pullRequestNeedsReviewer(authorPr)).toBe(true)
   })
 })
 

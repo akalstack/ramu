@@ -114,6 +114,7 @@ const linkOf = (pr: PullRequestInfo) => ({
   state: pr.state,
   draft: pr.draft,
   reviewDecision: pr.reviewDecision,
+  ...(pr.headCommit ? { headCommit: pr.headCommit } : {}),
 })
 
 function checksSignature(pr: PullRequestInfo): string {
@@ -261,7 +262,7 @@ export class PullRequestWatchService {
       ...(side === 'reviewer' ? { role: side, ...(pr.headCommit ? { head: pr.headCommit } : {}) } : {}),
     }
     this.workspace.setAppState(KEY, [...this.list().filter((w) => w.cwd !== cwd || w.url !== url), watch])
-    this.index?.link(this.agents.get(sessionId).taskId, repoId, linkOf(pr))
+    this.index?.link(this.agents.get(sessionId).taskId, repoId, { ...linkOf(pr), role: side })
     this.changed()
     this.nextPoll = 0
   }
@@ -315,7 +316,7 @@ export class PullRequestWatchService {
     }
     if (!this.valid(watch)) return
     this.workspace.setAppState(KEY, [...this.list(), watch])
-    this.index?.link(taskId, repoId, linkOf(pr))
+    this.index?.link(taskId, repoId, { ...linkOf(pr), role: 'author' })
     this.nextPoll = 0
     this.changed()
   }

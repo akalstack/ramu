@@ -677,6 +677,8 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
               title: status.pullRequest.title,
               state: status.pullRequest.state,
               draft: status.pullRequest.draft,
+              role: 'author',
+              ...(status.pullRequest.headCommit ? { headCommit: status.pullRequest.headCommit } : {}),
             })
           ctx.pullRequestIndex?.invalidate(repoId)
           // PR creation succeeded even if watch setup fails; never encourage retrying the create action.
@@ -746,6 +748,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
             comments: review.comments.map((comment, index) => ({ id: String(index), ...comment })),
           }),
         )
+        ctx.pullRequestIndex?.recordReview(url, { verdict: review.verdict, commit: review.head })
         ctx.pullRequestIndex?.invalidate(repoId)
       },
     },
@@ -1130,6 +1133,8 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
           state: pr.state,
           draft: pr.draft,
           reviewDecision: pr.reviewDecision,
+          ...(purpose === 'review' ? { role: 'reviewer' as const } : {}),
+          ...(pr.headCommit ? { headCommit: pr.headCommit } : {}),
         })
         const session = agents.list(taskId).findLast((entry) => !entry.parentId)
         if (!session) return
@@ -1161,7 +1166,12 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
           url: place.url,
           number: place.number,
           title: place.title,
-          ...(pr && { state: pr.state, draft: pr.draft, reviewDecision: pr.reviewDecision }),
+          ...(pr && {
+            state: pr.state,
+            draft: pr.draft,
+            reviewDecision: pr.reviewDecision,
+            ...(pr.headCommit ? { headCommit: pr.headCommit } : {}),
+          }),
         })
         return ctx.pullRequestIndex.linksOf(task)
       },

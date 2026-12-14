@@ -249,6 +249,101 @@ describe('pull requests on thread rows', () => {
       prepared: { kind: 'replies', count: 2 },
     })
   })
+
+  it('tracks reviewer stages separately from author threads across drafting, sending and author pushes', async () => {
+    const waiting = { approvals: 1, from: ['me'], codeOwner: false, conversations: 0, changesBy: [], queue: false }
+    vi.mocked(listPullRequests).mockResolvedValue({
+      availability: 'ready',
+      viewer: 'me',
+      pullRequests: [
+        pr({
+          number: 1,
+          headBranch: 'feature',
+          group: 'mine',
+          checks: 'success',
+          reviewDecision: 'review-required',
+          waiting,
+        }),
+        pr({
+          number: 2,
+          url: 'https://github.com/o/r/pull/2',
+          headBranch: 'shared-branch',
+          group: 'review',
+          author: 'alice',
+          headCommit: 'commit-1',
+          checks: 'success',
+          reviewDecision: 'review-required',
+          waiting,
+        }),
+      ],
+    })
+    await at(0)
+
+    // Author thread keeps Waiting on review (no reviewStage) and preserves waiting.
+    const authorPr = index.forTask(tasks[0]!)
+    expect(authorPr).toMatchObject({ number: 1, stage: 'review-required', role: 'author', waiting })
+    expect(authorPr?.reviewStage).toBeUndefined()
+
+    // Review thread starts in Reviewing and drops author-side waiting.
+    const reviewTask = tasks[2]!
+    expect(index.forTask(reviewTask)).toMatchObject({
+      number: 2,
+      stage: 'review-required',
+      role: 'reviewer',
+      reviewStage: 'reviewing',
+    })
+    expect(index.forTask(reviewTask)?.waiting).toBeUndefined()
+
+    // Sending a comment-only review moves it to Review sent.
+    index.recordReview('https://github.com/o/r/pull/2', { verdict: 'comment', taskId: reviewTask.id })
+    expect(index.forTask(reviewTask)?.reviewStage).toBe('review-sent')
+
+    // Approving or requesting changes shows the submitted decision.
+    index.recordReview('https://github.com/o/r/pull/2', { verdict: 'approve', taskId: reviewTask.id })
+    expect(index.forTask(reviewTask)?.reviewStage).toBe('approved')
+
+    index.recordReview('https://github.com/o/r/pull/2', { verdict: 'request-changes', taskId: reviewTask.id })
+    expect(index.forTask(reviewTask)?.reviewStage).toBe('changes-requested')
+
+    // When the author pushes a new commit, comparing headCommit with reviewedCommit shows Updated since your review.
+    vi.mocked(listPullRequests).mockResolvedValue({
+      availability: 'ready',
+      viewer: 'me',
+      pullRequests: [
+        pr({
+          number: 2,
+          url: 'https://github.com/o/r/pull/2',
+          headBranch: 'shared-branch',
+          group: 'review',
+          author: 'alice',
+          headCommit: 'commit-2',
+          checks: 'success',
+          reviewDecision: 'review-required',
+        }),
+      ],
+    })
+    await at(10 * 60_000)
+    expect(index.forTask(reviewTask)?.reviewStage).toBe('updated-since-review')
+
+    // Once merged, the terminal Merged stage replaces reviewStage.
+    vi.mocked(listPullRequests).mockResolvedValue({
+      availability: 'ready',
+      viewer: 'me',
+      pullRequests: [
+        pr({
+          number: 2,
+          url: 'https://github.com/o/r/pull/2',
+          headBranch: 'shared-branch',
+          group: 'review',
+          author: 'alice',
+          state: 'merged',
+        }),
+      ],
+    })
+    await at(20 * 60_000)
+    expect(index.forTask(reviewTask)).toMatchObject({ state: 'merged', stage: 'merged' })
+    expect(index.forTask(reviewTask)?.reviewStage).toBeUndefined()
+  })
 })
 
 /** This repository's own checkout: the page lists only folders with Git. */

@@ -311,6 +311,10 @@ export type PullRequestStage =
   | 'merged'
   | 'closed'
 
+/** Where the person's review stands on an open pull request this thread is reviewing rather than authoring. */
+export type PullRequestReviewStage =
+  'reviewing' | 'review-sent' | 'approved' | 'changes-requested' | 'updated-since-review'
+
 /** What a thread row shows of the pull request for its branch. */
 export interface TaskPullRequest {
   repoId: string
@@ -320,6 +324,10 @@ export interface TaskPullRequest {
   state: PullRequestSummary['state']
   draft: boolean
   stage: PullRequestStage
+  /** Whether this thread opened the pull request (`author`) or is reviewing someone else's (`reviewer`). */
+  role?: PullRequestRole
+  /** Where the person's review stands, set for open pull requests in review flow. */
+  reviewStage?: PullRequestReviewStage
   /** Work an agent prepared that waits for the person to check and send: drafted replies, or a drafted review. */
   prepared?: { kind: 'replies'; count: number } | { kind: 'review' }
   /** What it waits on people for, when its stage is waiting on review or on requested changes. */
