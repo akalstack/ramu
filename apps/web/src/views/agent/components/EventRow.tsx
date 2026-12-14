@@ -380,6 +380,7 @@ export function EventRow({
           status={questionStates.get(e.requestId) ?? { answers: {}, drafts: {}, waiting: false }}
           pending={(e.responseMode === 'message' || live) && !outcomes.has(e.requestId)}
           onOpen={onOpenQuestion}
+          taskId={taskId}
         />
       )
     case 'result':

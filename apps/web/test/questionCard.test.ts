@@ -18,6 +18,8 @@ vi.mock('../src/chat/ChatCodeBlock', () => ({ chatCodeComponents: {} }))
 vi.mock('../src/ipc', () => ({ copyText: vi.fn() }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/chat/ActionPlaceButton', () => ({ ActionPlaceButton: () => null }))
+// A link in agent text opens files through the workspace, which needs a browser.
+vi.mock('../src/chat/ChatReferences', () => ({ ChatLink: () => null }))
 
 const state = vi.hoisted(() => ({ expanded: false }))
 vi.mock('@/components/ui/collapsible', async (importOriginal) => {
@@ -187,7 +189,7 @@ it('keeps an approval to one line and shows what it is about as rendered Markdow
       focus: null,
     }),
   )
-  expect(html).toContain('<legend>Change the skill worklog?</legend>')
+  expect(html).toContain('<p>Change the skill worklog?</p>')
   expect(html).toMatch(/class="[^"]*question-detail[^"]*"/)
   expect(html).toContain('<strong>Instructions</strong>')
   expect(html).toContain('Old step.')
@@ -235,6 +237,42 @@ it('tags the recommended option, heads each group and keeps the rest under More 
   // A folded option that is picked, such as with its number key, shows, and keeps its number.
   const picked = dock({ delivery: 'Land on main (no PR)' })
   expect(picked).toMatch(/question-option-group[^>]*>Straight to main</)
-  expect(picked).toMatch(/>4<\/kbd><span>Land on main \(no PR\)/)
+  expect(picked).toMatch(/>4<\/kbd><div[^>]*>Land on main \(no PR\)/)
   expect(picked).not.toContain('More options')
+})
+
+it('draws a question and its choices as Markdown, and lists the open one as plain words', () => {
+  const marked: QuestionRequest = {
+    ...request,
+    questions: [
+      {
+        id: 'target',
+        question: 'Which **layout**?\n\n- `compact`\n- wide',
+        multiSelect: false,
+        options: [{ label: 'Compact', description: 'Uses `one` column.' }],
+      },
+    ],
+  }
+  const dock = renderToStaticMarkup(
+    createElement(QuestionDock, {
+      sessionId: 's',
+      requests: [marked],
+      states: new Map(),
+      open: true,
+      onOpenChange: () => {},
+      focus: null,
+    }),
+  )
+  expect(dock).toContain('<strong>layout</strong>')
+  expect(dock).toContain('<li>wide</li>')
+  expect(dock).not.toContain('**layout**')
+  expect(dock).not.toContain('`one`')
+  const row = renderToStaticMarkup(
+    createElement(QuestionRow, {
+      request: marked,
+      status: { answers: {}, drafts: {}, waiting: false },
+      pending: true,
+    }),
+  )
+  expect(row).toContain('Which layout? compact wide')
 })

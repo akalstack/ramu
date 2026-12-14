@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import { Check } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
@@ -17,7 +18,8 @@ export function Option({
 }: {
   label: string
   tag?: string
-  description?: string
+  /** Plain words, or a drawn block such as a picture. */
+  description?: ReactNode
   selected: boolean
   multi: boolean
   onPress?: () => void
@@ -64,11 +66,13 @@ export function Option({
             </T>
           ) : null}
         </T>
-        {description ? (
+        {typeof description === 'string' && description ? (
           <T size={font.control} tone="text2" style={{ lineHeight: 18 }}>
             {description}
           </T>
-        ) : null}
+        ) : (
+          description
+        )}
       </View>
     </Pressable>
   )

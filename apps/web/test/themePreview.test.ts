@@ -4,6 +4,8 @@ import { expect, it, vi } from 'vitest'
 import { DEFAULT_THEME } from '@ramu/shared/theme'
 import { SettingsFieldContext } from '../src/settings/settingsField'
 
+// The preview draws a waiting question's one line; the card's Markdown needs a window.
+vi.mock('../src/chat/QuestionMarkdown', () => ({ QuestionMarkdown: () => null }))
 vi.mock('../src/i18n', () => ({
   t: (text: string) => text,
   useLanguage: () => {},

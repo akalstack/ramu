@@ -1,5 +1,6 @@
 import type { AgentEvent, AgentQuestion } from '../types'
 import { visibleMessage } from '@ramu/shared/chat/visibleMessage'
+import { replyPreview } from '@ramu/shared/chat/replyPreview'
 
 export type QuestionRequest = Extract<AgentEvent, { kind: 'question' }>
 export interface QuestionInput {
@@ -17,6 +18,20 @@ export interface QuestionState {
   reason?: string
 }
 export const questionKey = (question: AgentQuestion): string => question.id ?? question.question
+
+/**
+ * A question's Markdown as one plain line, for lists, notifications and other previews. A question that is only a
+ * picture reads as the picture's description.
+ */
+export const questionPreview = (text: string, chars = 240): string =>
+  replyPreview(text, chars) || replyPreview(text.replace(/!\[/g, '['), chars) || text.trim().slice(0, chars)
+
+/** A question on one line, as a late answer quotes it: the message pairs each question and answer by line. */
+const questionLine = (question: string) => question.trim().replace(/\s*\n\s*/g, ' ')
+
+/** The question a late answer quotes, among those its request asked. */
+export const askedQuestion = (questions: AgentQuestion[] | undefined, quoted: string): AgentQuestion | undefined =>
+  questions?.find((question) => questionLine(question.question) === quoted)
 export const questionAnswer = (answers: Record<string, string>, key: string): string | undefined =>
   Object.hasOwn(answers, key) ? answers[key] : undefined
 
@@ -59,7 +74,7 @@ export const questionState = (events: AgentEvent[], requestId: string): Question
 // Late answers reach the agent as a message; the chat shows only the answers, not the delivery note.
 const ANSWERS = /^Answer to your earlier questions? \(request ([\w-]+)\)\. [^\n]*\n\n([\s\S]*)$/
 export function answerMessage(requestId: string, answers: { question: string; answer: string }[]): string {
-  return `Answer to your earlier question${answers.length > 1 ? 's' : ''} (request ${requestId}). Apply these answers if still relevant; if work is already complete, explain any changes needed.\n\n${answers.map((entry) => `${entry.question}\n${entry.answer}`).join('\n\n')}`
+  return `Answer to your earlier question${answers.length > 1 ? 's' : ''} (request ${requestId}). Apply these answers if still relevant; if work is already complete, explain any changes needed.\n\n${answers.map((entry) => `${questionLine(entry.question)}\n${entry.answer}`).join('\n\n')}`
 }
 export function parseAnswerMessage(text: string): { requestId: string; body: string } | null {
   const match = ANSWERS.exec(text)

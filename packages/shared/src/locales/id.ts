@@ -3870,6 +3870,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Answer every question first': 'Jawab semua pertanyaan dulu',
   'Answer submitted: {0}': 'Jawaban terkirim: {0}',
   'Asked a question': 'Mengajukan pertanyaan',
+  Choices: 'Pilihan',
   'Asked {0} questions': 'Mengajukan {0} pertanyaan',
   'No longer needed': 'Tidak diperlukan lagi',
   Dismissed: 'Ditutup',
