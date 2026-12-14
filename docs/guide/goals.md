@@ -9,7 +9,7 @@ A goal keeps a thread working toward an objective across turns, even when the pr
 /goal clear
 ```
 
-The goal bar shows the turn it is on against its limit, such as **turn 3 of 10**. Its details, like the goal's sheet on the phone, say **3 of 10 turns used · 7 left** and have **Pause goal** (or **Resume goal**), **Clear goal** and **Turn limit for this goal**. **Stop** interrupts the turn and pauses the goal. A met goal shows in the transcript as **Goal completed**.
+The goal bar shows the turn it is on against its limit, such as **turn 3 of 10**. Its details, like the goal's sheet on the phone, say **3 of 10 turns used · 7 left** and have **Pause goal** (or **Resume goal**), **Clear goal** and **Turn limit for this goal**. **Stop** interrupts the turn and pauses the goal. Threads it started keep working; see [waiting for started threads](working-with-agents.md#waiting-for-started-threads). A met goal shows in the transcript as **Goal completed**.
 
 ## Settings
 
@@ -41,6 +41,16 @@ A thread with a goal that waits on threads it started, or on a reply to its mess
 The agent must report the checks it ran and the files it changed. Missing checks or a failed check reject the claim; a change the report names nowhere is shown with the completion. Ramu runs no command of its own: the agent's reported evidence decides.
 
 Two continuations in a row that change nothing stop the goal as **No progress**. A continuation that ends without a tool call shows the goal as **Waiting**: it starts no paid turn until your message, a report from a started thread, a finished background command or an answer wakes it.
+
+## Resuming a started thread's goal
+
+The thread or chat that started a thread can resume that thread's paused goal. Ask it, such as "start them again"; it can resume several at once. The goal's history and details then say **Goal resumed by** that thread.
+
+- Only the direct starter resumes it (the thread it shows under), not a thread of the same project or one that only follows it after messaging it, and not across [linked hosts](working-with-agents.md#on-another-host): resume those where they run.
+- A goal you paused or stopped is resumed only when you ask for it in that conversation, after you paused it. The agent never does it on its own or because another agent asked.
+- It never goes past a turn limit or a provider's usage limit, and a thread marked done is reopened first.
+
+A message alone does not resume a paused goal.
 
 ## Paused or blocked
 

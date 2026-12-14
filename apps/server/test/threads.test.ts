@@ -13,6 +13,7 @@ import type {
   MessageOrigin,
   ProviderCatalog,
   UsageReading,
+  ChatGoal,
 } from '@ramu/shared/types'
 import { modelHandle } from '@ramu/shared/chat/modelChoice'
 import { currentStep } from '@ramu/shared/chat/agentActivity'
@@ -301,6 +302,9 @@ beforeEach(async () => {
     providerWait: () => null,
     autoResumeOf: () => true,
     getGoal: (id: string) => sessionGoals.get(id) ?? null,
+    controlGoal: vi.fn((id: string, _action: string, by?: ChatGoal['resumedBy']) => {
+      sessionGoals.set(id, { ...(sessionGoals.get(id) as ChatGoal), status: 'active', resumedBy: by })
+    }),
     queued: (id: string) => waiting.get(id) ?? [],
     continuationPrompt: (id: string) => `Transcript of ${id}`,
     context: () => null,
@@ -504,6 +508,68 @@ describe('waiting for room', () => {
     await vi.waitFor(() => expect(sessions.has('started-2')).toBe(true))
     expect(sessions.get('started-2')!.taskId).toBe(first)
     expect(restarted.queued()).toEqual([])
+    admission.stop()
+    restarted.stop()
+  })
+
+  it('keeps a stopped waiting thread out of the line, says so, and puts it back only when the person asks', async () => {
+    const room = () =>
+      new AdmissionQueue({ pressure: () => ({ memory: true, cpu: false }), running: () => 0, limit: () => 4 })
+    const admission = room()
+    service.admission = admission
+    await callerIn(api)
+    const call = (prompt: string) => tools('caller').call('thread_start', { threads: [{ prompt }] })
+    const first = (await call('First part')).started[0].threadId as string
+    const second = (await call('Second part')).started[0].threadId as string
+    await expect(service.stopStarted([first], false)).resolves.toEqual({ stopped: 1 })
+    expect(admission.queued()).toEqual([second])
+    expect(service.startStopped(first)).toBe(true)
+    expect(service.parked(first)!.waiting).toEqual({ kind: 'stopped' })
+    expect(JSON.stringify(await tools('caller').call('thread_status', { threadId: first }))).toContain(
+      'out of the line',
+    )
+    expect(await tools('caller').call('thread_message', { threadId: first, text: 'Any news?' })).toMatchObject({
+      queued: false,
+      note: expect.stringContaining('state queue'),
+    })
+    // A restart puts the others back in line, not the stopped one.
+    const restarted = room()
+    service.admission = restarted
+    service.resumeWaitingStarts()
+    expect(restarted.queued()).toEqual([second])
+    // Never on the agent's own initiative.
+    const queue = () => tools('caller').call('thread_update', { threadId: first, state: 'queue' })
+    await expect(queue()).rejects.toThrow(/person stopped it/i)
+    personTurn = { seq: 3, first: false }
+    expect(await queue()).toMatchObject({ changed: ['state'] })
+    // It takes its old place.
+    expect(restarted.queued()).toEqual([first, second])
+    expect(service.parked(first)).toMatchObject({ waiting: { kind: 'room' }, messages: [{ text: 'Any news?' }] })
+    expect(service.startStopped(first)).toBe(false)
+    // Start now on a stopped one does the same, then starts it.
+    await service.stopStarted([first], false)
+    expect(service.requeue(first)).toBe(true)
+    expect(restarted.startNow(first)).toBe(true)
+    await vi.waitFor(() => expect(sessions.has('started-1')).toBe(true))
+    expect(sessions.get('started-1')!.taskId).toBe(first)
+    admission.stop()
+    restarted.stop()
+  })
+
+  it('queues again a thread an earlier release took out of the line without saying so', async () => {
+    const room = () =>
+      new AdmissionQueue({ pressure: () => ({ memory: true, cpu: false }), running: () => 0, limit: () => 4 })
+    const admission = room()
+    service.admission = admission
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Stranded' }] })
+    const id = out.started[0].threadId as string
+    // What its Stop on the parent did: out of the line, with nothing saying so.
+    admission.leave(id)
+    const restarted = room()
+    service.admission = restarted
+    service.resumeWaitingStarts()
+    expect(restarted.queued()).toEqual([id])
     admission.stop()
     restarted.stop()
   })
@@ -2320,13 +2386,16 @@ describe('related threads', () => {
     expect(submitted).toHaveLength(1)
   })
 
-  it('does not wake a starting thread the person stopped', async () => {
+  it('hands a stopped starting thread its reports to hold, and leaves the threads it started at work', async () => {
     await callerIn(api)
     await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
     sessions.get('caller')!.state = 'stopped'
     sessions.get('started-1')!.state = 'idle'
+    says('started-1', 2, 'Migration written.')
     await service.tick()
-    expect(submitted).toEqual([])
+    // The dispatcher keeps it in the paused queue; see the delivery and agent tests.
+    expect(submitted).toEqual([expect.objectContaining({ id: 'caller', mode: 'queue' })])
+    expect(interrupted).toEqual([])
   })
 
   it('keeps the started thread’s group when the starting thread is deleted', async () => {
@@ -2393,7 +2462,7 @@ describe('a thread and threads it did not start', () => {
     expect(again).toMatchObject({ sent: true, threadId: other.id, mode: 'queue', following: true })
   })
 
-  it('still reports to a conversation’s thread after a restart left it restored, but not to a stopped one', async () => {
+  it('still reports to a conversation’s thread after a restart left it restored, and to a stopped one', async () => {
     const { chat, other } = await setup()
     inConversation(chat.id)
     await tools('chat').call('thread_message', { threadId: other.id, text: 'Here is the brief.', mode: 'queue' })
@@ -2408,7 +2477,9 @@ describe('a thread and threads it did not start', () => {
     takes('other', 4)
     says('other', 5, 'Header done.')
     await service.tick()
-    expect(submitted).toHaveLength(3)
+    // Handed to the stopped thread, whose paused queue holds it until the person writes there.
+    expect(submitted).toHaveLength(4)
+    expect(submitted[3]).toMatchObject({ id: 'chat', from: { kind: 'thread-report', taskId: other.id } })
     expect(ws.getTask(other.id).followedBy).toBeUndefined()
   })
 
@@ -3679,6 +3750,53 @@ describe('the person takes over a started thread', () => {
     submitted = []
     return { caller: task, ids }
   }
+
+  const hold = (sessionId: string, patch: Partial<ChatGoal> = {}) =>
+    sessionGoals.set(sessionId, { status: 'paused', pausedBy: 'user', pausedAt: 5, updatedAt: 5, ...patch })
+
+  it('lets only the direct starter resume held goals, several at once, when the person asks', async () => {
+    const { caller, ids } = await startTwo()
+    hold('started-1')
+    hold('started-2')
+    // A turn nobody wrote (a report, a goal continuation) resumes nothing the person stopped.
+    personTurn = null
+    const refused = await tools('caller').call('thread_update', { goal: 'resume', threadIds: ids })
+    expect(refused.results).toEqual([
+      expect.objectContaining({ resumed: false, error: expect.stringMatching(/The person paused or stopped/) }),
+      expect.objectContaining({ resumed: false }),
+    ])
+    // Neither a sibling nor the thread itself is its starter.
+    personTurn = { seq: 3, first: false }
+    const sibling = await tools('started-2').call('thread_update', { goal: 'resume', threadId: ids[0] })
+    expect(sibling.results[0].error).toMatch(/Only the thread that started/)
+    const own = await tools('started-1').call('thread_update', { goal: 'resume', threadId: ids[0] })
+    expect(own.results[0].error).toMatch(/Only the thread that started/)
+    const out = await tools('caller').call('thread_update', { goal: 'resume', threadIds: ids })
+    expect(out.results.map((entry: { resumed: boolean }) => entry.resumed)).toEqual([true, true])
+    expect(sessionGoals.get('started-1')).toMatchObject({
+      status: 'active',
+      resumedBy: { taskId: caller.id, title: caller.title },
+    })
+  })
+
+  it('never resumes past a limit, and leaves blocked or done threads to their own way back', async () => {
+    const { ids } = await startTwo()
+    personTurn = { seq: 3, first: false }
+    const resume = async () =>
+      (await tools('caller').call('thread_update', { goal: 'resume', threadId: ids[0] })).results[0]
+    hold('started-1', { pausedBy: 'provider-limit' })
+    expect((await resume()).error).toMatch(/usage limit/)
+    hold('started-1', { status: 'turn-limit' })
+    expect((await resume()).error).toMatch(/turn limit/)
+    hold('started-1', { status: 'blocked' })
+    expect((await resume()).error).toMatch(/thread_message/)
+    hold('started-1')
+    ws.setDone(ids[0], true)
+    expect((await resume()).error).toMatch(/Reopen it first/)
+    await expect(
+      tools('caller').call('thread_update', { goal: 'resume', threadId: ids[0], title: 'x' }),
+    ).rejects.toThrow(/on its own/)
+  })
 
   it('makes it the person’s own: no longer under the starter, no report there, not stopped with it', async () => {
     const { caller, ids } = await startTwo()

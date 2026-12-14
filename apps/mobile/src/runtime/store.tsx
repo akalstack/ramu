@@ -2881,7 +2881,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       change((s) => ({ ...s, outbox: editOutboxItem(s.outbox, id, chat, text, files) ?? s.outbox }))
       void flush(item.computerId)
     },
-    stop: (id) => sessionAction(id, (pc, session) => invoke(pc, 'agent.stop', session)),
+    // The desktop's Stop: the turn and its helpers, keeping the agent for the next message.
+    stop: (id) => sessionAction(id, (pc, session) => invoke(pc, 'agent.interrupt', session)),
     answer: (id, request, answers) =>
       sessionAction(id, (pc, session) =>
         answers._ === 'Dismissed'

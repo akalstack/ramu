@@ -119,6 +119,7 @@ export function ParkedConversation({
   }
   const sender = messageSender(parked.from)
   const after = parked.waiting.kind === 'thread' ? parked.waiting : null
+  const stopped = parked.waiting.kind === 'stopped'
   const firstText = sender.kind === 'person' && sender.text ? sender.text : parked.prompt
   return (
     <View style={{ gap: space.xs, paddingTop: space.m }}>
@@ -155,14 +156,31 @@ export function ParkedConversation({
       >
         <Clock size={12} color={c.text2} />
         <T size={font.caption} tone="text2" style={{ flexShrink: 1 }}>
-          {after
-            ? say('Sends when it starts · after {0}', { 0: after.title })
-            : say('Sends when it starts · waiting for room')}
+          {stopped
+            ? say('Stopped before it started · not in the waiting line')
+            : after
+              ? say('Sends when it starts · after {0}', { 0: after.title })
+              : say('Sends when it starts · waiting for room')}
         </T>
         {editing === null && !readOnly ? (
           <IconButton icon={Pencil} size={16} label={say('Edit message')} onPress={() => setEditing(parked.prompt)} />
         ) : null}
-        {after && !readOnly ? (
+        {stopped && !readOnly ? (
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={{ top: 8, bottom: 8 }}
+            onPress={() =>
+              void store
+                .invoke(chat.computerId, 'threads.startNow', chat.taskId)
+                .catch((error: unknown) => showError(error instanceof Error ? error.message : String(error)))
+            }
+          >
+            <T size={font.caption} tone="text2" weight="600">
+              {say('Start now')}
+            </T>
+          </Pressable>
+        ) : null}
+        {(after || stopped) && !readOnly ? (
           <Pressable
             accessibilityRole="button"
             accessibilityHint={say('Marks it done; Undo puts it back in its place.')}

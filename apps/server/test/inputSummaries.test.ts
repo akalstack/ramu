@@ -320,6 +320,7 @@ it('sends the threads a thread waits on with their titles and where they stand, 
           ['pushed', [{ threadId: 'works', reported: false }]],
         ]),
       awaitsApproval: () => false,
+      startStopped: () => false,
     },
     lifecycleFacts: {
       refresh: () => {},

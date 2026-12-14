@@ -667,6 +667,21 @@ describe('Ramu goals', () => {
     expect(service.getGoal(id)?.status).toBe('active')
   })
 
+  it('records which thread resumed a goal and forgets it at the next pause', async () => {
+    service.setGoal(id, 'Login')
+    work()
+    await service.interrupt(id)
+    done()
+    const held = service.getGoal(id)!
+    expect(held.pausedAt).toEqual(expect.any(Number))
+    await tick(1000)
+    // Stopping it again keeps when the person's hold began.
+    expect(service.controlGoal(id, 'pause')!.pausedAt).toBe(held.pausedAt)
+    const by = { taskId: 'starter', title: 'Orchestrator' }
+    expect(service.controlGoal(id, 'resume', by)).toMatchObject({ status: 'active', resumedBy: by })
+    expect(service.controlGoal(id, 'pause')!.resumedBy).toBeUndefined()
+  })
+
   it('pauses the goal of a run stopped after it began working, as the person asked', async () => {
     service.setGoal(id, 'Login')
     work()
