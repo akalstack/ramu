@@ -10,6 +10,7 @@ import { goBackOrHome, type ThreadArrival } from '../../../runtime/navigation'
 import { rankHosts } from '@ramu/shared/continuation'
 import { ThreadInfoSheet } from '../../../components/ThreadInfo'
 import { ConversationLoading, ConversationState } from '../../../components/ConversationState'
+import { ChatStartView } from '../../../components/ChatStartView'
 import { missingThread, openThreadLoad } from '../../../runtime/conversationOpen'
 import { useThreadLookup } from '../../../runtime/useThreadLookup'
 import { archivedByText } from '../../../runtime/archivedThreads'
@@ -517,6 +518,7 @@ function ChatView({
     text: string
     files?: import('@ramu/shared/types').Attachment[]
     n: number
+    focus?: boolean
   }>()
   const computer = shown.computers.find((x) => x.id === chat?.computerId)
   const viewOnly = computer?.access === 'viewer'
@@ -1801,6 +1803,8 @@ function ChatView({
     },
   ]
 
+  // A chat nobody has written in yet looks like New chat: the greeting and starting points, with nothing to browse.
+  const emptyChat = isConversation(chat) && loadState === 'empty' && !pending.length && !parked.data && !hostStart.data
   return (
     <RunCommandProvider chat={chat} enabled={computer?.access !== 'viewer' && shown.terminal}>
       <ApprovalsAboveComposer.Provider value>
@@ -1864,7 +1868,7 @@ function ChatView({
                   }
             }
             right={
-              !chat.pending ? (
+              !chat.pending && !emptyChat ? (
                 <>
                   {chat.projectId !== STANDALONE ? (
                     <HeaderButton
@@ -2108,7 +2112,12 @@ function ChatView({
                             computerId={chat.computerId}
                             onRetry={hostStart.retry}
                           />
-                        ) : pending.length ? null : (
+                        ) : pending.length ? null : emptyChat ? (
+                          <ChatStartView
+                            computerId={chat.computerId}
+                            onPick={(text) => setRestore((r) => ({ text, n: (r?.n ?? 0) + 1, focus: true }))}
+                          />
+                        ) : (
                           <ConversationState
                             state={loadState}
                             error={openError}
@@ -2590,7 +2599,9 @@ function ChatView({
                                 )
                               : parked.data
                                 ? tr('Message this thread. It reads it after the first message when it starts.')
-                                : undefined
+                                : emptyChat
+                                  ? tr('Ask Ramu anything')
+                                  : undefined
                         }
                       />
                     )}

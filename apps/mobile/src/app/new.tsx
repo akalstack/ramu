@@ -30,6 +30,7 @@ import { useAgentDraft } from '../runtime/useAgentDraft'
 import { newComposerKey } from '../runtime/composerDrafts'
 import { routingChoiceLabels } from '../runtime/routingChoices'
 import { openingHost } from '../runtime/newChatHost'
+import { choiceSettings, draftChoice } from '../runtime/modelPick'
 import { prefillPrompt, promptLinkFrom, promptLinkProject } from '@ramu/shared/promptLink'
 import {
   encodeRouteChoice,
@@ -63,7 +64,7 @@ import {
   Search,
   Sparkles,
 } from '../icons'
-import { control, font, radius, slopFor, space, useTheme } from '../theme'
+import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { STANDALONE, type MobileProject } from '../runtime/types'
 import { useT, useSay } from '../i18n'
@@ -83,46 +84,7 @@ import { SheetGroup, SheetOption } from '../components/SheetOptions'
 import { otherHostTargets } from '../runtime/otherHostTargets'
 import { BranchNameControls } from '../components/BranchNameControls'
 import { WorkspaceNameSheet } from '../components/WorkspaceNameSheet'
-
-function TrayButton({
-  icon: I,
-  label,
-  onPress,
-  prompt,
-}: {
-  icon: typeof Folder
-  label: string
-  onPress: () => void
-  prompt?: boolean
-}) {
-  const { c } = useTheme()
-  return (
-    <Pressable
-      accessibilityRole="button"
-      hitSlop={slopFor(control.height.sm)}
-      onPress={() => {
-        tap()
-        onPress()
-      }}
-      style={({ pressed }) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        minHeight: control.height.sm,
-        paddingHorizontal: space.s + 2,
-        // Pills, like everything in and around the composer, as on the desktop.
-        borderRadius: radius.full,
-        backgroundColor: pressed ? c.pressed : prompt ? c.accentWash : 'transparent',
-      })}
-    >
-      <I size={control.icon.sm} color={prompt ? c.accent : c.text2} strokeWidth={1.8} />
-      <T size={control.label.sm} weight="500" tone={prompt ? 'accent' : 'text2'} numberOfLines={1}>
-        {label}
-      </T>
-      <ChevronDown size={13} color={c.text2} />
-    </Pressable>
-  )
-}
+import { TrayButton } from '../components/TrayButton'
 
 export default function NewChat() {
   const say = useSay()
@@ -370,28 +332,8 @@ export default function NewChat() {
   // Starts on the computer's default model step (Settings › Models), like the desktop; a pick here overrides it.
   const preset = store.defaults[selected]
   const agentDraft = useAgentDraft(selected, projectId, composerKey, preset ?? DEFAULT_AGENT_SETTINGS, !!preset)
-  const asModelChoice = (value: AgentSettings): ModelChoice => ({
-    provider: value.provider,
-    model: value.model,
-    effort: value.effort ?? '',
-    settings: {
-      access: value.access,
-      autoFallback: value.autoFallback,
-      serviceTier: value.serviceTier,
-      accountId: value.accountId,
-    },
-  })
-  const model = asModelChoice(agentDraft.settings)
-  const chooseModel = (next: ModelChoice) =>
-    agentDraft.change({
-      ...agentDraft.settings,
-      // Cleared before the choice, which may name a login of the new provider.
-      ...(next.provider !== model.provider ? { accountId: undefined, serviceTier: 'standard' as const } : {}),
-      ...next.settings,
-      provider: next.provider,
-      model: next.model,
-      effort: (next.effort || null) as AgentSettings['effort'],
-    })
+  const model = draftChoice(agentDraft.settings)
+  const chooseModel = (next: ModelChoice) => agentDraft.change(choiceSettings(agentDraft.settings, next))
   // A model handed over by a notice is chosen once, then leaves the route like a quote does.
   useEffect(() => {
     const provider = AGENT_PROVIDERS.find((entry) => entry === params.provider)
@@ -653,7 +595,7 @@ export default function NewChat() {
           workspaceId: undefined,
           attachments,
           context,
-          ...asModelChoice(verified),
+          ...draftChoice(verified),
         })
         if (storeRef.current.drafts[composerKey] === text) agentDraft.consume()
         openThread(id, 'rise')
@@ -735,7 +677,7 @@ export default function NewChat() {
           workspaceId: undefined,
           attachments,
           context,
-          ...asModelChoice(verified),
+          ...draftChoice(verified),
         })
         setChoices(null)
         clearChosen()
@@ -758,7 +700,7 @@ export default function NewChat() {
           say("{0}'s model default can't be used. Choose a model, then send again.", { 0: destinationProject.name }),
         )
       }
-      const sendModel = asModelChoice(routed)
+      const sendModel = draftChoice(routed)
       const options = await storeRef.current.invoke(selected, 'tasks.workspaceOptions', raw)
       const checkout = resolveCheckoutMode({
         defaultMode: options.defaultCheckoutMode ?? 'current',
@@ -1130,7 +1072,7 @@ export default function NewChat() {
                 setPicker('mode')
                 throw new Error(t.branchNameInvalid)
               }
-              const sendModel = asModelChoice(await agentDraft.verify())
+              const sendModel = draftChoice(await agentDraft.verify())
               const id = await createChat({
                 computerId: selected,
                 projectId,

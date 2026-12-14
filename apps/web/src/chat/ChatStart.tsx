@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { chatHostBlock } from '@ramu/shared/chat/conversations'
+import { chatGreeting, chatStarters } from '@ramu/shared/chat/chatStart'
 import { flushSync } from 'react-dom'
 import type { AgentSettings, Attachment, FileContext } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
@@ -25,7 +26,6 @@ import { startingThreads, type StartingThread } from '../workspace/startingThrea
 import { useWorkspace } from '../workspace/workspace'
 import { NEW_CHAT } from '../workspace/workspaceModel'
 import { AgentControls } from './AgentControls'
-import { chatStarters } from './chatStarters'
 
 /** The new chat's text, kept on this device per host until it is sent. */
 const DRAFT_KEY = draftKey.newChat(NEW_CHAT)
@@ -37,12 +37,6 @@ function moveComposer(update: () => void) {
   doc.startViewTransition(() => flushSync(update))
 }
 
-function greeting(hour: number): string {
-  if (hour < 5 || hour >= 18) return t('Good evening')
-  if (hour < 12) return t('Good morning')
-  return t('Good afternoon')
-}
-
 /** Above an empty chat's message box: Ramu's mark, a greeting for the time of day and what a chat can do. */
 export function ChatGreeting() {
   useLanguage()
@@ -50,7 +44,7 @@ export function ChatGreeting() {
   return (
     <div className="flex flex-col items-center gap-1.5 text-center">
       <StartMark mark={{ kind: 'ramu' }} size={44} />
-      <h1 className="m-0 text-hero leading-[1.3] font-semibold tracking-[-0.022em]">{greeting(hour)}</h1>
+      <h1 className="m-0 text-hero leading-[1.3] font-semibold tracking-[-0.022em]">{chatGreeting(hour, t)}</h1>
       <p className="m-0 max-w-[540px] text-control text-muted-foreground">
         {t('Ask a question, start work in a project, review pull requests or check on your threads.')}
       </p>

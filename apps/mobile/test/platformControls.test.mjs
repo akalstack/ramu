@@ -9951,6 +9951,68 @@ for (const os of ['ios', 'android']) {
   })
 }
 
+test('a chat’s first message carries the model picked for it to the agent it starts', async () => {
+  const hooks = hookHarness(),
+    refs = [],
+    calls = []
+  const initial = {
+    computers: [{ id: 'a', name: 'Host', status: 'online', access: 'owner' }],
+    chats: [{ id: 'a:chat', computerId: 'a', taskId: 'task', sessionId: null, items: [], queue: [] }],
+    projects: [],
+    drafts: {},
+    outbox: [],
+  }
+  const { StoreProvider } = load('runtime/store.tsx', 'ios', {
+    './hostConnection': hostConnection,
+    react: {
+      ...hooks.react,
+      createContext: () => ({ Provider: 'Store' }),
+      useEffect() {},
+      useRef(value) {
+        const ref = hooks.react.useRef(value)
+        refs.push(ref)
+        return ref
+      },
+    },
+    'react-native': { AppState: { currentState: 'active' } },
+    '../storage': {
+      readLocal: (defaults) => ({ ...defaults, ...initial }),
+      writeLocal() {},
+      readOutbox: () => null,
+      writeOutbox() {},
+      readSendJournal: () => [],
+      readDrafts: () => null,
+      writeDrafts: () => {},
+      writeSendJournal() {},
+    },
+    './transport': { HostError: class extends Error {}, SuspendedError: class extends Error {} },
+  })
+  const store = hooks.render(() => StoreProvider({ children: null })).props.store
+  refs[1].current.set('a', {
+    controller: new AbortController(),
+    client: {
+      invoke: async (...args) => {
+        calls.push(args)
+        return args[0] === 'agent.start' ? { id: 'session' } : []
+      },
+    },
+  })
+  refs[0].current.computers[0].status = 'online'
+  await store.send('a:chat', 'Hello', 'send', [], [], {
+    provider: 'codex',
+    model: 'gpt',
+    effort: 'high',
+    settings: { access: 'ask', autoFallback: false },
+  })
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  const settings = calls.find(([method]) => method === 'agent.start')[3]
+  assert.deepEqual(
+    [settings.provider, settings.model, settings.effort, settings.access, settings.autoFallback],
+    ['codex', 'gpt', 'high', 'ask', false],
+  )
+  hooks.dispose()
+})
+
 for (const os of ['ios', 'android']) {
   test(`${os} a message that cannot go out holds back its own thread only, and nothing is sent twice`, async () => {
     const hooks = hookHarness(),
@@ -16320,6 +16382,28 @@ test('Threads’ New offers chat or thread while chats are on, and opens New thr
   assert.equal(off.chats, false)
   off.press()
   assert.deepEqual(pushed, ['/new'])
+})
+
+test('New chat opens its screen on the host picked, without making a chat there', () => {
+  const pushed = []
+  const calls = []
+  const work = load('components/ChatsSection.tsx', 'ios', {
+    react: { ...require('react'), useState: () => [false, () => {}], useCallback: (callback) => callback },
+    'expo-router': { useRouter: () => ({ push: (to) => pushed.push(to) }) },
+    '../runtime/store': {
+      useStore: () => ({
+        appPreferences: { a: { inAppChat: true } },
+        invoke: async (...args) => calls.push(args),
+        computers: [{ id: 'a', name: 'Mac mini', status: 'online' }],
+        isOnline: () => true,
+      }),
+    },
+    './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
+  }).useNewWork(['a'], 'a')
+  const [newChat] = work.sheet.props.children.props.children.filter(Boolean)[0].props.children
+  newChat.props.onPress()
+  assert.equal(JSON.stringify(pushed), JSON.stringify([{ pathname: '/new-chat', params: { host: 'a' } }]))
+  assert.deepEqual(calls, [])
 })
 
 test('New chat’s host list greys out away hosts and those with chats turned off', () => {
