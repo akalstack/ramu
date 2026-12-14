@@ -47,8 +47,8 @@ import * as computerGestures from '../src/runtime/computerGestures.ts'
 import * as sharedViewerAccess from '../../../packages/shared/src/viewerAccess.ts'
 import * as viewerAccess from '../src/runtime/viewerAccess.ts'
 import * as routineModel from '../src/runtime/routineModel.ts'
-import * as forgeTriggers from '../../../packages/shared/src/forgeTriggers.ts'
 import * as routineTriggers from '../../../packages/shared/src/routineTriggers.ts'
+import * as routineStarts from '../../../packages/shared/src/routineStarts.ts'
 import * as branchActions from '../src/runtime/branchActions.ts'
 import * as navigation from '../src/runtime/navigation.ts'
 import * as usageAcrossHosts from '../../../packages/shared/src/usageAcrossHosts.ts'
@@ -9059,9 +9059,13 @@ for (const os of ['ios', 'android']) {
       '../runtime/store': { useStore: () => store, scoped: (host, id) => `${host}:${id}` },
       '../runtime/backgroundWork': { useBackgroundWork: () => ({}) },
       '../runtime/routineModel': routineModel,
-      '@ramu/shared/forgeTriggers': forgeTriggers,
       '@ramu/shared/routineTriggers': routineTriggers,
-      // The trigger presets, scope and limit ask the host; this test is about the form keeping its draft.
+      '@ramu/shared/routineStarts': routineStarts,
+      // The templates, scope and limit ask the host; this test is about the form keeping its draft.
+      '../components/RoutineTemplateField': {
+        TemplateField: 'TemplateField',
+        useRoutineStarts: () => ({ starts: [], connected: null }),
+      },
       '../components/RoutineOptions': new Proxy(
         { useTriggerStates: () => null },
         { get: (target, key) => (key in target ? target[key] : String(key)) },
@@ -9071,7 +9075,7 @@ for (const os of ['ios', 'android']) {
     })
     const render = () => hooks.render(() => RoutineEdit())
     nodes(render())
-      .find((node) => node.type === 'TextField' && node.props.maxLength === 200)
+      .find((node) => node.type === 'TextField' && node.props.maxLength === 100_000)
       .props.onChangeText('Keep my draft')
     computer.access = 'viewer'
     const readOnly = render()
@@ -9080,7 +9084,7 @@ for (const os of ['ios', 'android']) {
     assert.ok(nodes(readOnly).some((node) => node.props.children === routineModel.VIEW_ONLY_ROUTINE_NOTICE.en))
     computer.access = 'owner'
     assert.equal(
-      nodes(render()).find((node) => node.type === 'TextField' && node.props.maxLength === 200).props.value,
+      nodes(render()).find((node) => node.type === 'TextField' && node.props.maxLength === 100_000).props.value,
       'Keep my draft',
     )
     hooks.dispose()

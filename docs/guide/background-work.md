@@ -125,7 +125,7 @@ Remove a step with its **×**. To reorder, remove a step and add it again.
 
 ### When a request arrives
 
-A routine can start from a webhook instead of a clock. Choose **When a request arrives** as its frequency, then what starts it.
+A routine can start from a webhook instead of a clock. Choose **When something happens** and **When a request arrives**, then what starts it.
 
 - **Presets:** GitHub (CI failed on a pull request, review comment on a pull request, issue labeled `ramu`), GitLab (pipeline failed), Sentry (new error), or any request. A preset fills in the filters, what the agent reads, how the sender signs requests, and a first prompt.
 - **Address and secret:** the card's **Address and requests** shows where to send requests and the secret to paste into the sender. There is one address per address the host has: its [tunnel address](remote-hosts.md#your-own-tunnel) first, then each network address it listens on. **New address** replaces both. For a GitHub preset in a project with a GitHub repository, **Create on…** makes the repository webhook with the right address, secret and events, using the account Ramu already has for that repository. GitHub needs an HTTPS address it can reach from the internet, such as a tunnel address. The webhook is updated on **New address** and removed with the routine. Sentry gives you its own secret, so paste it on the card.
@@ -136,7 +136,7 @@ On the phone, webhook routines can be renamed, edited, paused and run. A webhook
 
 ### When a new issue or pull request is opened
 
-In a project with a repository on GitHub, a routine can start from new issues or pull requests without a webhook or an address GitHub can reach. Choose **When a new issue is opened** or **When a new pull request is opened** as its frequency on the desktop, or under **Or start from GitHub** on the phone. For a project without a GitHub repository the choices say they need one.
+In a project with a repository on GitHub, a routine can start from new issues or pull requests without a webhook or an address GitHub can reach. Choose **When something happens**, then **When a new issue is opened** or **When a new pull request is opened**. For a project without a GitHub repository the choices say they need one.
 
 - **How it finds them:** the host looks at the project's GitHub repositories every minute or two, with the account Ramu already uses for each repository. Routines watching the same repository share one look.
 - **What runs:** each item opened after the routine is saved starts one run. Items opened before it was saved, or while it was paused, never do. The host remembers how far it has read, so an item never starts a second run, also after a restart. A repository added to the project later starts from the moment it is first read.
@@ -147,7 +147,7 @@ An agent can set one up with `routine_create`, using the rule `{ kind: 'forge', 
 
 ### When a check fails
 
-In a project with a repository on GitHub, GitLab, Bitbucket or Azure DevOps, a routine can start from a failed CI run without a webhook. Choose **When a check fails** as its frequency on the desktop, or **Check failed** under **Start from a trigger** on the desktop or the phone. Its name and first prompt (find the cause and fix it on a new branch, without pushing) fill in where you haven't written your own.
+In a project with a repository on GitHub, GitLab, Bitbucket or Azure DevOps, a routine can start from a failed CI run without a webhook. Choose **When something happens** and **When a check fails**, or the **Check failed** template. Its name and first prompt (find the cause and fix it on a new branch, without pushing) fill in where you haven't written your own.
 
 - **Branches:** by default it watches every repository's default branch and the branches of your own open pull requests there. **Branches to watch** lists each repository with its default branch to untick, takes other branches by name (20 at most), and has **Also the branches of my open pull requests**.
 - **How it reads CI:** the host reads the newest runs on each branch with the account Ramu already uses for the repository: GitHub Actions workflow runs, GitLab pipelines, Bitbucket Pipelines and Azure Pipelines builds. A branch is read every two minutes while its runs change, and less often (up to every 15 minutes) while they don't. Reads wait while the computer is under memory or processor pressure.
@@ -158,9 +158,11 @@ In a project with a repository on GitHub, GitLab, Bitbucket or Azure DevOps, a r
 
 An agent can set one up with `routine_create`, using the rule `{ kind: 'checks' }`. `targets: [{ repo: 'owner/repo', branch: 'release' }]` keeps it to those branches (`branch: null` is the repository's default branch), and `myPullRequests: false` leaves pull requests out.
 
-### Triggers from connectors
+### Templates and triggers
 
-**Start from a trigger** in the editor, on the desktop and the phone, sets up a routine from a ready-made trigger, filling its name and first prompt where you haven't written your own. A trigger whose connector isn't connected on the routine's host shows what it needs with **Set up**, which opens **Customize → Connectors** (on the phone, **More → Customize**).
+A new routine starts **Blank** or from a template, chosen at the top of the form on the desktop and the phone. A template fills the task, when it runs and, where you haven't written one, the name. It asks before replacing a task you wrote, and **Undo** takes it back out. **All templates** searches the whole list, including those installed plugins bring. A template whose connector isn't connected on the routine's host offers to connect it (on the phone, **More → Customize**).
+
+**When** says what starts the routine: **On a schedule**, or **When something happens** with one of the events below, a failed CI run, a new issue or pull request, or a webhook request.
 
 - **Issue assigned to me** (any tracker in **Issues**: Jira, Linear, GitHub or GitLab) and **Review requested from me** (GitHub or GitLab signed in on the host): the host looks every minute or two with the saved sign-in and no model call, and starts one run for each issue or pull request that appears after the routine was saved or resumed. A tracker connected later is looked at once first, so the issues already assigned to you there don't all start runs. With more than one tracker connected, **Tracker** keeps an issue trigger to one of them. The run's prompt is the routine's prompt followed by the item's details, fenced as untrusted data. On GitLab, a review request is an open merge request that lists you as a reviewer, on every GitLab server the host signs in to with a token saved in **Settings → Git**, `glab` or `GITLAB_TOKEN`.
 - **New mail matching…** (Gmail or Outlook, in the Google or Microsoft connector with mail on): the host reads the newest inbox mail of each signed-in mailbox every minute or two, with no model call, and starts one run for each new message whose sender or subject contains the text you typed. Leave it empty to take any mail. Mail already there at the first look, mail more than two days old, and mail in a mailbox connected later until the host has looked at it once don't start runs. The run gets the mailbox, sender, subject, date, preview and message id; the agent reads the whole message with the connector's mail tools.

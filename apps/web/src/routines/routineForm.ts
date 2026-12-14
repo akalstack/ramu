@@ -5,7 +5,6 @@ import { currentLanguage } from '../i18n'
 import {
   NO_PROJECT,
   type AgentSettings,
-  type ConnectorEvent,
   type Routine,
   type RoutineInput,
   type RoutineRule,
@@ -13,68 +12,31 @@ import {
   type RoutineStep,
 } from '@ramu/shared/types'
 import { stepText } from '@ramu/shared/routineSteps'
-import {
-  SOURCE_DEFAULTS,
-  WEBHOOK_PRESETS,
-  webhookRule,
-  type WebhookPreset,
-  type WebhookTrigger,
-} from '@ramu/shared/webhooks'
-import { FORGE_EVENTS } from '@ramu/shared/forgeTriggers'
-import { CONNECTOR_EVENTS, describeConnector } from '@ramu/shared/routineTriggers'
+import { SOURCE_DEFAULTS, WEBHOOK_PRESETS, type WebhookPreset, type WebhookTrigger } from '@ramu/shared/webhooks'
+import { describeConnector } from '@ramu/shared/routineTriggers'
 import { describeChecks } from '@ramu/shared/checkTriggers'
 
 // The pure parts of the routine editor and list on the Routines page: defaults, how a rule changes with its kind, and when saving is allowed.
 
 const LOCAL_INPUT = "yyyy-MM-dd'T'HH:mm"
 
-export const RULE_KINDS: RoutineRule['kind'][] = ['once', 'daily', 'weekly', 'monthly', 'interval', 'webhook']
+export const RULE_KINDS: RoutineRule['kind'][] = ['once', 'daily', 'weekly', 'monthly', 'interval']
 
-/**
- * The trigger picker's value: a rule kind, or `forge:<event>` for the two new-item choices, which share one kind. The
- * new-item choices are offered only for a project with a repository on GitHub, where there is something to look at.
- */
-export function triggerChoices(
-  github: boolean,
-  current?: RoutineRule,
-): { value: string; label: string; disabled: boolean }[] {
+/** **On a schedule**'s frequencies. A custom timing comes from an agent's routine tools; it stays listed while it is
+ * the routine's, and is kept as it is. */
+export function scheduleChoices(current?: RoutineRule): { value: string; label: string }[] {
   return [
-    // A custom timing comes from an agent's routine tools; it stays listed while it is the routine's, and is kept as it is.
-    ...(current?.kind === 'timing' ? [{ value: 'timing', label: 'Custom timing', disabled: false }] : []),
+    ...(current?.kind === 'timing' ? [{ value: 'timing', label: 'Custom timing' }] : []),
     ...RULE_KINDS.map((value) => ({
       value,
-      label:
-        value === 'interval'
-          ? 'Every interval'
-          : value === 'webhook'
-            ? 'When a request arrives'
-            : value[0]!.toUpperCase() + value.slice(1),
-      disabled: false,
+      label: value === 'interval' ? 'Every interval' : value[0]!.toUpperCase() + value.slice(1),
     })),
-    ...FORGE_EVENTS.map((event) => ({
-      value: `forge:${event}`,
-      label: github
-        ? FORGE_LABELS[event]
-        : event === 'issue-opened'
-          ? 'When a new issue is opened (needs a GitHub repository)'
-          : 'When a new pull request is opened (needs a GitHub repository)',
-      disabled: !github,
-    })),
-    ...(Object.keys(CONNECTOR_EVENTS) as ConnectorEvent[]).map((event) => ({
-      value: `connector:${event}`,
-      label: CONNECTOR_EVENTS[event].label,
-      disabled: false,
-    })),
-    { value: 'checks', label: 'When a check fails', disabled: false },
   ]
 }
 const FORGE_LABELS = {
   'issue-opened': 'When a new issue is opened',
   'pull-request-opened': 'When a new pull request is opened',
 } as const
-export const triggerValue = (rule: RoutineRule) =>
-  rule.kind === 'forge' ? `forge:${rule.event}` : rule.kind === 'connector' ? `connector:${rule.event}` : rule.kind
-
 /** The preset a saved rule still matches, so the editor can show its name; null once filters were changed by hand. */
 export function presetOf(rule: WebhookTrigger): WebhookPreset | null {
   return (
@@ -150,8 +112,6 @@ export function ruleForKind(
       return { kind, time: '09:00', day: 1 }
     case 'interval':
       return { kind, minutes: 60, anchor: now.plus({ hours: 1 }).toISO()! }
-    case 'webhook':
-      return webhookRule(WEBHOOK_PRESETS[0]!)
     default:
       return { kind: 'daily', time: '09:00' }
   }
@@ -163,41 +123,33 @@ export function setWeekday(weekdays: number[], day: number, on: boolean): number
   return (on ? [...rest, day] : rest).sort((a, b) => a - b)
 }
 
+/** What still keeps a routine from being saved, said beside the field it is about. */
+export interface SaveProblem {
+  field: 'prompt' | 'steps' | 'when'
+  message: string
+}
+
 /**
- * Saving waits for a task or a message (a message alone is a reminder), every step's text, and a valid future
- * time (the host's preview is the check) unless an event starts the routine.
+ * Saving waits for a task or a message (a message alone is a reminder), every step's text, and a valid future time (the
+ * host's preview is the check) unless an event starts the routine. An empty message means the times are being read.
  */
-export function canSaveRoutine(form: {
-  busy: boolean
+export function saveProblem(form: {
   previewLoading: boolean
   preview: number[]
-  name: string
   prompt: string
   message?: string
   steps?: RoutineStep[]
   /** Started by requests, new items or a connector's events rather than a clock, so there is no time to check. */
   untimed?: boolean
-}): boolean {
-  const timed = form.untimed || (!form.previewLoading && form.preview.length > 0)
-  const stepsWritten = (form.steps ?? []).every((step) => stepText(step).trim())
+}): SaveProblem | null {
   const prompt = !!form.prompt.trim()
-  const work = prompt || (!!form.message?.trim() && !form.steps?.length)
-  return !form.busy && timed && work && stepsWritten
-}
-
-/** The name a routine saves under: the one written, else the first line of its task, shortened. */
-export function routineNameFor(input: {
-  name: string
-  prompt: string
-  message?: string
-  steps?: RoutineStep[]
-}): string {
-  const written = input.name.trim()
-  if (written) return written
-  const source =
-    input.prompt.trim() || input.message?.trim() || (input.steps ?? []).map(stepText).find((x) => x.trim()) || ''
-  const line = source.split('\n')[0]!.trim()
-  return line.length > 60 ? `${line.slice(0, 57).trimEnd()}…` : line
+  if (!prompt && !(form.message?.trim() && !form.steps?.length))
+    return { field: 'prompt', message: 'Write what the agent should do, or add a message under More options.' }
+  if (!(form.steps ?? []).every((step) => stepText(step).trim()))
+    return { field: 'steps', message: 'Every step needs its text.' }
+  if (!form.untimed && (form.previewLoading || !form.preview.length))
+    return { field: 'when', message: form.previewLoading ? '' : 'Choose a valid future time.' }
+  return null
 }
 
 /** Soonest next run first; routines with nothing upcoming go last. */

@@ -1,6 +1,8 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { routineStarts } from '@ramu/shared/routineStarts'
+import { BUILT_IN_ROUTINE_TEMPLATES } from '@ramu/shared/routineTemplates'
 
 vi.mock('../src/i18n', () => ({
   t: (text: string, values?: Record<string, string>) =>
@@ -11,9 +13,11 @@ vi.mock('../src/i18n', () => ({
 vi.mock('../src/ipc', () => ({ invokerFor: () => vi.fn(async () => null), ramu: { on: () => () => {} } }))
 vi.mock('../src/workspace/identities', () => ({ useIdentities: () => null }))
 
-const { TriggerPresets, presetState } = await import('../src/routines/RoutineOptions')
+const { TemplatePicker } = await import('../src/routines/RoutineTemplates')
 
-/** Each preset's row as a person reads it: its label, what it still needs, and its button. */
+const starts = routineStarts(BUILT_IN_ROUTINE_TEMPLATES)
+
+/** The open picker's rows as a person reads them: the name, its button and what it still needs. */
 function rows(markup: string): string[] {
   return [...markup.matchAll(/<li[^>]*>(.*?)<\/li>/g)].map((match) =>
     match[1]!
@@ -23,27 +27,39 @@ function rows(markup: string): string[] {
   )
 }
 
-describe('trigger presets in the routine editor', () => {
-  it('offers Use for connected triggers and folds the ones that need a connector behind one button', () => {
-    const markup = renderToStaticMarkup(
-      createElement(TriggerPresets, {
-        states: { issues: 'ready', github: 'set-up', mail: 'set-up', calendar: 'not-watched', slack: 'set-up' },
-        disabled: false,
-        onUse: () => {},
-      }),
-    )
-    const list = rows(markup)
-    expect(list).toContain('Issue assigned to me Use')
-    expect(list).toContain('Nightly dependency check Use')
-    expect(list).toContain('PagerDuty incident Use')
-    // What needs a connector (or cannot be watched yet) waits behind the fold, so the first choice stays short.
-    expect(list.some((row) => row.startsWith('Review requested from me'))).toBe(false)
-    expect(list.some((row) => row.startsWith('Before a meeting'))).toBe(false)
-    expect(markup).toMatch(/\d+ more triggers need a connector/)
-  })
+const picker = (open: boolean, selected: string | null = null) =>
+  renderToStaticMarkup(
+    createElement(TemplatePicker, {
+      starts,
+      states: { issues: 'ready', github: 'set-up', mail: 'set-up', calendar: 'not-watched', slack: 'set-up' },
+      connected: [],
+      selected,
+      open,
+      disabled: false,
+      onOpenChange: () => {},
+      onPick: () => {},
+    }),
+  )
 
-  it('treats a host that has not answered as not set up, except for triggers that need nothing', () => {
-    expect(presetState({ needs: 'issues' }, null)).toBe('set-up')
-    expect(presetState({ needs: null }, null)).toBe('ready')
+describe('the template picker in the routine form', () => {
+  it('starts on Blank with a few usable templates beside it', () => {
+    const markup = picker(false)
+    expect(markup).toMatch(/aria-pressed="true"[^>]*>Blank</)
+    expect(markup).toContain('Issue assigned to me')
+    expect(markup).not.toContain('Review requested from me')
+    expect(rows(markup)).toEqual([])
+  })
+  it('keeps a chosen template beside Blank even when it is not one of the first', () => {
+    expect(picker(false, 'pagerduty-incident')).toContain('PagerDuty incident')
+  })
+  it('lists usable templates first, and offers to connect what the others are missing', () => {
+    const list = rows(picker(true))
+    expect(list[0]).toBe('Issue assigned to me Use')
+    expect(list).toContain('Review requested from me Connect GitHub or GitLab Use')
+    expect(list.find((row) => row.startsWith('Before a meeting'))).toContain('cannot watch it yet')
+    expect(list.find((row) => row.startsWith('Daily Jira worklog'))).toContain('Connect Jira')
+    expect(list.findIndex((row) => row.startsWith('Daily Jira'))).toBeGreaterThan(
+      list.findIndex((row) => row.startsWith('PagerDuty')),
+    )
   })
 })
