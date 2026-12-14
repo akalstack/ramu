@@ -10966,10 +10966,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Let the agent set a goal for longer tasks. When off, start one with /goal.': 'Biarkan agent membuat goal untuk tugas panjang. Jika mati, mulai dengan /goal.',
   'Limits how many agents run in the background. Threads you start, and threads picking up their own reports or finished commands, start right away, so more can run for a while. Automatic fits this computer’s memory and moves with how busy it is.':
     'Membatasi berapa agent yang berjalan di latar belakang. Thread yang kamu mulai, dan thread yang melanjutkan laporan atau perintahnya sendiri yang sudah selesai, langsung berjalan, jadi yang berjalan bisa lebih banyak untuk sementara. Otomatis menyesuaikan memori komputer ini dan naik turun mengikuti kesibukannya.',
-  'Let agents search earlier threads across providers. Turning this off keeps your history and same-thread recall.':
-    'Izinkan agent mencari thread sebelumnya lintas provider. Jika dimatikan, riwayat dan ingatan dalam thread yang sama tetap ada.',
-  'Let the agent set a goal for longer tasks. When off, start one with /goal.':
-    'Biarkan agent membuat goal untuk tugas panjang. Jika mati, mulai dengan /goal.',
   'Limits how many agents run in the background. Threads you start always start. Automatic fits this computer’s memory.':
     'Membatasi berapa agent yang berjalan di latar belakang. Thread yang kamu mulai selalu dimulai. Otomatis menyesuaikan memori komputer ini.',
   'Model picker style on phones and tablets': 'Gaya pemilih model di ponsel dan tablet',
