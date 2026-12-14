@@ -152,7 +152,11 @@ export function GitDetailsView({
       ) : (
         patch && (
           <OverlayScrollArea className="min-h-0 flex-1">
-            <div ref={page} tabIndex={-1} className="outline-none mx-auto flex max-w-[1100px] flex-col gap-3 px-4 pt-2 pb-8">
+            <div
+              ref={page}
+              tabIndex={-1}
+              className="outline-none mx-auto flex max-w-[1100px] flex-col gap-3 px-4 pt-2 pb-8"
+            >
               {commit && (
                 <header className="flex flex-col gap-1.5">
                   <h2 className="m-0 text-[length:var(--font-title,18px)] font-semibold leading-snug [overflow-wrap:anywhere] select-text">
