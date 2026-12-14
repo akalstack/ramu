@@ -22,7 +22,7 @@ export function describeTools(tools: ToolUse[], results: Map<string, ToolResult>
       const tool = normalizeToolUse(rawTool)
       const result = results.get(tool.toolUseId)
       const call = ramuTool(tool)
-      const row = call ? describeRamuTool(call, result?.summary) : null
+      const row = call ? describeRamuTool(call, result) : null
       const file = call ? null : fileToolLine(tool, result)
       const summary =
         cwd && !tool.summary.trim().startsWith('{') ? tool.summary.split(`${cwd}/`).join('') : tool.summary

@@ -76,7 +76,7 @@ function toolRow(rawTool: ToolUse, r: ToolResult | undefined, cwd: string, activ
   const failed = failedResult(t, r)
   const summary = t.summary.split(`${cwd}/`).join('')
   const call = ramuTool(t)
-  const row = call ? describeRamuTool(call, r?.summary) : undefined
+  const row = call ? describeRamuTool(call, r) : undefined
   const { images: sent, details } = splitToolContent(r?.content ?? t.content)
   const imageTitle = sent.length || isViewImageTool(t.name) ? toolImageName(t) : undefined
   // Reads, edits and writes name just the file (and an edit its +/- lines) until the row is opened.
