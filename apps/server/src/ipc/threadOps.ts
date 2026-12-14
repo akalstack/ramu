@@ -326,7 +326,9 @@ export function threadOps({
               stopping.push(agents.stopAndWait(session.id).catch(() => {}))
         releaseThread(taskId, byAgent ? 'agent' : 'user')
         void Promise.all(stopping).then(() => {
-          if (stillDone(taskId)) dropEmptyFolder(taskId)
+          if (!stillDone(taskId)) return
+          agents.releaseIdle(taskId)
+          dropEmptyFolder(taskId)
         })
       })
     }

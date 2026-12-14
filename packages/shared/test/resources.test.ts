@@ -555,8 +555,8 @@ it('says why more runs than the limit instead of a bare figure', () => {
   ])
   // Eight agents on a host that allows three, five of them the person's own.
   expect(say({ used: 8.5, limit: 3, agents: 8, automatic: false, startedByPerson: 5 })).toEqual([
-    '8 agents running · limit 3 · 5 you started yourself',
-    'Threads you start yourself or push with Start now start right away. Threads agents start wait for room.',
+    '8 agents running · limit 3 · 5 did not wait for room',
+    'Threads you start or message, and threads picking up their own reports or finished commands, start right away. New work from agents waits for room.',
     true,
   ])
   // Over through builds and dev servers, or on a host that does not say who started what.

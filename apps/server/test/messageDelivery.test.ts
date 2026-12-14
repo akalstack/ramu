@@ -8,6 +8,7 @@ vi.mock('../src/workspace/git', () => ({ currentBranch: vi.fn() }))
 describe('what becomes of a message sent to a thread', () => {
   let state: string, paused: boolean, stopped: boolean, messages: QueuedMessage[], recorded: AgentEvent[]
   let steer: ReturnType<typeof vi.fn>, send: ReturnType<typeof vi.fn>
+  let room: boolean, wake: (() => void) | undefined
   let activeTools: Map<string, Set<string>>
   let dispatcher: MessageDispatcher
 
@@ -17,6 +18,8 @@ describe('what becomes of a message sent to a thread', () => {
     stopped = false
     messages = []
     recorded = []
+    room = true
+    wake = undefined
     activeTools = new Map()
     steer = vi.fn().mockResolvedValue(undefined)
     send = vi.fn().mockResolvedValue(undefined)
@@ -27,6 +30,11 @@ describe('what becomes of a message sent to a thread', () => {
       queuePaused: () => paused,
       stoppedByPerson: () => stopped,
       threadDone: () => false,
+      isRecoveryPending: () => false,
+      admitStart: (_taskId: string, next: () => void) => {
+        wake = next
+        return room
+      },
       providerWait: () => null,
       transitioning: new Set(),
       activeTools,
@@ -44,6 +52,33 @@ describe('what becomes of a message sent to a thread', () => {
     expect(await dispatcher.submit('session', 'Use cents', 'steer')).toBe('started')
     expect(send).toHaveBeenCalledOnce()
     expect(steer).not.toHaveBeenCalled()
+  })
+
+  it('holds another agent’s message to a resting thread until there is room', async () => {
+    const from = { kind: 'thread-message' as const, taskId: 'peer', title: 'Peer' }
+    room = false
+    expect(await dispatcher.submit('session', 'Do this too', 'queue', [], undefined, false, from)).toBe('queued')
+    expect(send).not.toHaveBeenCalled()
+    expect(paused).toBe(false)
+    room = true
+    wake!()
+    await vi.waitFor(() => expect(send).toHaveBeenCalledOnce())
+    expect(messages).toEqual([])
+  })
+
+  it('takes a waiting message along when the person writes, and never holds a thread’s own reports', async () => {
+    const from = { kind: 'thread-message' as const, taskId: 'peer', title: 'Peer' }
+    room = false
+    await dispatcher.submit('session', 'Do this too', 'queue', [], undefined, false, from)
+    await dispatcher.submit('session', 'Carry on', 'queue', [], undefined, true)
+    await vi.waitFor(() => expect(send).toHaveBeenCalledOnce())
+    expect(send.mock.calls[0]![1]).toBe('Do this too')
+    expect(messages.map((message) => message.text)).toEqual(['Carry on'])
+    await new Promise((resolve) => setImmediate(resolve))
+    messages = []
+    send.mockClear()
+    const report = { kind: 'thread-report' as const, taskId: 'a', title: 'A', outcome: 'needs-input' as const }
+    expect(await dispatcher.submit('session', 'A waits for you', 'queue', [], undefined, false, report)).toBe('started')
   })
 
   it('keeps another thread’s message waiting on a thread the person stopped or paused, and starts no turn', async () => {

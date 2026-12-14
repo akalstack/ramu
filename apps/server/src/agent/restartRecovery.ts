@@ -13,12 +13,14 @@ import type { UserRequests } from './userRequests'
 import type { SessionStarter } from './sessionStarter'
 import type { SessionStore } from './sessionStore'
 import type { AgentTasks } from './agentTasks'
+import type { GoalManagerHost } from './goalManager'
 import type { AgentService } from '../agent'
 import type { Db } from '../db'
 
 /** What RestartRecovery needs from the rest of the service. */
 export interface RestartRecoveryHost
   extends
+    Pick<GoalManagerHost, 'admitStart'>,
     Pick<MessageDispatcher, 'updateQueue' | 'workspaceBusy'>,
     Pick<SessionRecorder, 'record' | 'setState'>,
     Pick<SessionRegistry, 'live' | 'runners'>,
@@ -53,6 +55,10 @@ export class RestartRecovery {
   ) {}
 
   private recoveringChats = false
+  /** Room came for a chat while another was being resumed, so the list is read once more. */
+  private recoverAgain = false
+  /** One wake for every chat waiting for room, so asking again on each tick adds no callers to the line. */
+  private readonly resumeWhenRoom = () => void this.resumeInterruptedChats().catch(console.error)
 
   private readonly helperRecoveryPending = new Set<string>()
 
@@ -260,7 +266,11 @@ export class RestartRecovery {
 
   /** Continue the original session; pending chats sharing a checkout wait for its current writer. */
   async resumeInterruptedChats(): Promise<void> {
-    if (this.recoveringChats || this.host.shutdown()) return
+    if (this.host.shutdown()) return
+    if (this.recoveringChats) {
+      this.recoverAgain = true
+      return
+    }
     this.recoveringChats = true
     try {
       await this.restoreHelperTranscripts()
@@ -276,6 +286,9 @@ export class RestartRecovery {
         if (!this.host.isRecoveryPending(id)) continue
         const session = this.host.get(id)
         if (this.host.workspaceBusy(session.covers)) continue
+        // Every interrupted chat at once is what a restart would otherwise start, whatever the limit.
+        const pending = () => this.host.isRecoveryPending(id)
+        if (!this.host.admitStart(session.taskId, this.resumeWhenRoom, pending, 'delegated')) continue
         try {
           // Old requests belong to dead processes. Let the resumed provider ask again, without carrying approvals.
           const events = this.host.events(id)
@@ -360,6 +373,10 @@ export class RestartRecovery {
       }
     } finally {
       this.recoveringChats = false
+      if (this.recoverAgain) {
+        this.recoverAgain = false
+        this.resumeWhenRoom()
+      }
     }
   }
 }

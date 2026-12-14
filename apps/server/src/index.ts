@@ -937,6 +937,13 @@ function sweepDaemonsLater(taskId: string, state: AgentSessionState) {
   }
   look()
 }
+function releaseDoneAgent(taskId: string) {
+  try {
+    if (workspace.getTask(taskId).doneAt) agents.releaseIdle(taskId)
+  } catch {
+    // Deleted meanwhile, which stopped everything already.
+  }
+}
 let admissionReady = false
 // Heavy commands agents start wait here for room; the person changes how many run at once in Settings → System.
 const chosenHeavyLimit = () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).heavyCommandsAtOnce
@@ -998,6 +1005,9 @@ const agents = new AgentService(
       try {
         const session = agents.get(sessionId)
         if (!session.parentId) sweepDaemonsLater(session.taskId, event.state)
+        // A thread that marked itself done in the turn that just ended closes its agent once the turn's tail is over.
+        if (!session.parentId && event.state === 'idle' && workspace.getTask(session.taskId).doneAt)
+          setTimeout(() => releaseDoneAgent(session.taskId), 5000).unref()
       } catch {}
     if (event.kind === 'state')
       queueMicrotask(() => {
@@ -1371,7 +1381,7 @@ const resources: ResourceService = new ResourceService({
       ...counts,
       used: roomInUse(counts),
       limit: agentLimit(),
-      automatic: chosenAgentLimit() === undefined,
+      automatic: chosenAgentLimit() === null,
       ...roomReasons(),
       startedByPerson: admission.startedByPerson(workingThreads()),
       apps: commandQueue.apps(),
@@ -1588,7 +1598,9 @@ const roomReasons = (): Partial<HostRoom> => {
 /** App state saying the person dismissed the suggestion to use Automatic, so it is not offered again. */
 const AUTOMATIC_TIP_DISMISSED = 'automatic-limit-tip-dismissed'
 resources.dismissAutomaticTip = () => workspace.setAppState(AUTOMATIC_TIP_DISMISSED, true)
-const chosenAgentLimit = () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).agentsAtOnce
+/** The person's own number, or null on Automatic, also where the setting was never written. */
+const chosenAgentLimit = () =>
+  workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).agentsAtOnce ?? null
 const agentLimit = () =>
   room.limiter?.agents().limit ??
   chosenAgentLimit() ??

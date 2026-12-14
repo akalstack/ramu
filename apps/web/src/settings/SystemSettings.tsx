@@ -42,7 +42,7 @@ export function SystemSettings({
         <SettingsLabel
           title={t('Agents running at once')}
           help={t(
-            'Limits how many agents run in the background. Threads you start always start. Automatic fits this computer’s memory.',
+            'Limits how many agents run in the background. Threads you start, and threads picking up their own reports or finished commands, start right away, so more can run for a while. Automatic fits this computer’s memory and moves with how busy it is.',
           )}
         />
         <Dropdown

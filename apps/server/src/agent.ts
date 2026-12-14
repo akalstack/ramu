@@ -243,7 +243,9 @@ export class AgentService {
       catalog: (...a) => this.catalog(...a),
       modelSignals: () => this.modelSignals?.() ?? NO_SIGNALS,
       modelNews: () => this.modelNews,
-      admitStart: (taskId, wake, valid) => this.admission?.enter(taskId, wake, valid) ?? true,
+      // A chat app conversation is the person talking with Ramu, which the limit never counts, so it never waits.
+      admitStart: (taskId, wake, valid, kind) =>
+        isConversationThread(this.db, taskId) || (this.admission?.enter(taskId, wake, valid, kind) ?? true),
       goalDriver: (id) =>
         nativeGoalDriver(this.preferences?.(), this.get(id), parts.registry.runners.get(id), () =>
           parts.pump.goalDriver(id),
@@ -914,6 +916,11 @@ export class AgentService {
   async recoverOnBoot(): Promise<void> {
     await this.restoreHelperTranscripts()
     await this.resumeInterruptedChats()
+    this.parts.dispatcher.wakeWaitingMessages(
+      this.all()
+        .filter((session) => !session.parentId)
+        .map((session) => session.id),
+    )
     this.goalsSettingsChanged()
   }
 
@@ -1074,6 +1081,21 @@ export class AgentService {
       this.parts.dispatcher.pauseQueue(session.id)
       if (!session.parentId) this.parts.goals.closeForDone(session.id)
     }
+  }
+
+  /**
+   * A done thread's resting agent holds memory for nothing, so its process is closed; the thread's next message starts
+   * it again on the same conversation. A turn or helper still running, or a message about to go out, keeps it.
+   */
+  releaseIdle(taskId: string): void {
+    for (const session of this.listByTask().get(taskId) ?? [])
+      if (
+        !session.parentId &&
+        session.state === 'idle' &&
+        !this.parts.store.hasRunningTasks(session.id) &&
+        !(this.parts.store.queued(session.id).length && !this.parts.store.queuePaused(session.id))
+      )
+        this.parts.process.stop(session.id)
   }
 
   /** A reopened thread gets the goal closed with it back, paused: it never restarts by itself. */

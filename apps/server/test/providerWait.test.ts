@@ -13,6 +13,7 @@ import {
   type ProviderCatalog,
   type UsageReading,
 } from '@ramu/shared/types'
+import { AdmissionQueue } from '../src/background/admission'
 import { AgentService, type QueryFn } from '../src/agent'
 import type { AgentRunnerFactory } from '../src/agent/agentRunner'
 import { LIMIT_CONTINUATION, earlyTryBackoff } from '../src/agent/providerWait'
@@ -28,6 +29,8 @@ interface Script {
   low: number
   /** A runtime error thrown by `start` (as a rejected promise) while set. */
   throws: string | null
+  /** A turn that never ends, as one cut off by a restart. */
+  hang: boolean
 }
 interface Started {
   provider: AgentProvider
@@ -85,6 +88,7 @@ const factory: AgentRunnerFactory = (_scope, settings, emit) => {
       emit({ kind: 'result', text: "You've hit your usage limit.", isError: true, costUsd: null }, true)
       return
     }
+    if (script.hang) return
     if (script.low > 0) {
       script.low--
       emit({ kind: 'result', text: 'Rate limit exceeded?', isError: true, costUsd: null }, 'low')
@@ -139,7 +143,7 @@ const failed = (svc: AgentService, id: string) =>
 beforeEach(() => {
   db = openDb(':memory:')
   starts = []
-  script = { limit: false, low: 0, throws: null }
+  script = { limit: false, low: 0, throws: null, hang: false }
   services = []
   tmp = mkdtempSync(join(tmpdir(), 'ramu-wait-'))
   cwd = realpathSync(tmp)
@@ -914,5 +918,79 @@ describe('the host sleeping', () => {
     // Its wait fell due while the host slept: re-armed on waking, it continues now.
     expire(svc, waiting.id)
     await until(() => !waitOf(svc, waiting.id) && starts.length === 3)
+  })
+})
+
+describe('work Ramu resumes by itself waits for room', () => {
+  /** A line with `limit` slots, of which `running` are taken. */
+  const line = (svc: AgentService) => {
+    const host = { running: 0, limit: 1 }
+    const queue = new AdmissionQueue({
+      pressure: () => null,
+      running: () => host.running,
+      limit: () => host.limit,
+    })
+    svc.admission = queue
+    return { host, queue }
+  }
+
+  it('resumes the chats a restart interrupted only as many at a time as the limit allows', async () => {
+    script.hang = true
+    const first = make()
+    const a = first.start('t', scopeOf(cwd), 'task a', stay)
+    const b = first.start('t2', scopeOf(cwd), 'task b', stay)
+    await until(() => starts.length === 2)
+    first.stopAll(true)
+    script.hang = false
+    const restarted = make()
+    restarted.markRestoredOnBoot()
+    const { queue } = line(restarted)
+    await restarted.recoverOnBoot()
+    await until(() => starts.length === 3)
+    expect(queue.queued()).toEqual(['t2'])
+    expect(restarted.isRecoveryPending(b.id)).toBe(true)
+    // Asking again on a later tick starts nothing and leaves it where it was.
+    await restarted.resumeInterruptedChats()
+    expect(starts).toHaveLength(3)
+    queue.startNow('t2')
+    await until(() => starts.length === 4)
+    expect(restarted.isRecoveryPending(a.id)).toBe(false)
+    expect(restarted.isRecoveryPending(b.id)).toBe(false)
+    queue.stop()
+  })
+
+  it('holds a thread whose usage limit reset until there is room', async () => {
+    script.limit = true
+    const first = make()
+    const s = first.start('t', scopeOf(cwd), 'task', stay)
+    await until(() => !!waitOf(first, s.id))
+    first.stopAll(true)
+    script.limit = false
+    const restarted = make()
+    const { host, queue } = line(restarted)
+    host.running = 1
+    expire(restarted, s.id)
+    await restarted.recoverOnBoot()
+    await until(() => queue.waiting('t'))
+    expect(starts).toHaveLength(1)
+    host.running = 0
+    queue.pump()
+    await until(() => starts.length === 2 && !waitOf(restarted, s.id))
+    queue.stop()
+  })
+
+  it('closes a done thread’s resting agent, and its next message starts one again', async () => {
+    const svc = make()
+    const s = svc.start('t', scopeOf(cwd), 'task', stay)
+    await until(() => svc.get(s.id).state === 'idle')
+    const runners = (svc as unknown as { parts: { registry: { runners: Map<string, unknown> } } }).parts.registry
+      .runners
+    expect(runners.has(s.id)).toBe(true)
+    svc.holdThread('t')
+    svc.releaseIdle('t')
+    expect(runners.has(s.id)).toBe(false)
+    expect(svc.get(s.id).state).toBe('idle')
+    await svc.submit(s.id, 'one more thing', 'queue', [], undefined, true)
+    await until(() => starts.length === 2)
   })
 })

@@ -520,7 +520,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'system',
     title: 'Agents running at once',
     path: 'agentsAtOnce',
-    help: 'Limits how many agents run in the background. Threads you start always start. Automatic fits this computer’s memory.',
+    help: 'Limits how many agents run in the background. Threads you start, and threads picking up their own reports or finished commands, start right away, so more can run for a while. Automatic fits this computer’s memory and moves with how busy it is.',
     words: 'parallel agents concurrency limit memory cpu busy queue waiting for room start now hang freeze',
     options: [{ value: null, label: 'Automatic' }, ...counts([1, 2, 3, 4, 6, 8, 12, 16])],
   },

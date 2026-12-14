@@ -10777,7 +10777,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Leave it empty for no limit.': 'Kosongkan untuk tanpa batas.',
   'Let agents search earlier threads across providers. Turning this off keeps your history and same-thread recall.': 'Izinkan agent mencari thread sebelumnya lintas provider. Jika dimatikan, riwayat dan ingatan dalam thread yang sama tetap ada.',
   'Let the agent set a goal for longer tasks. When off, start one with /goal.': 'Biarkan agent membuat goal untuk tugas panjang. Jika mati, mulai dengan /goal.',
-  'Limits how many agents run in the background. Threads you start always start. Automatic fits this computer’s memory.': 'Membatasi berapa agent yang berjalan di latar belakang. Thread yang kamu mulai selalu dimulai. Otomatis menyesuaikan memori komputer ini.',
+  'Limits how many agents run in the background. Threads you start, and threads picking up their own reports or finished commands, start right away, so more can run for a while. Automatic fits this computer’s memory and moves with how busy it is.':
+    'Membatasi berapa agent yang berjalan di latar belakang. Thread yang kamu mulai, dan thread yang melanjutkan laporan atau perintahnya sendiri yang sudah selesai, langsung berjalan, jadi yang berjalan bisa lebih banyak untuk sementara. Otomatis menyesuaikan memori komputer ini dan naik turun mengikuti kesibukannya.',
   'Model picker style on phones and tablets': 'Gaya pemilih model di ponsel dan tablet',
   'Model picker style': 'Gaya pemilih model',
   'Model presets': 'Preset model',
@@ -10951,11 +10952,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   Continuing: 'Berlanjut',
   'Running {0} commands': 'Menjalankan {0} perintah',
   'Don’t pair': 'Jangan pasangkan',
-  '{2} agents running · limit {1} · {3} you started yourself':
-    '{2} agen berjalan · batas {1} · {3} Anda mulai sendiri',
+  '{2} agents running · limit {1} · {3} did not wait for room':
+    '{2} agen berjalan · batas {1} · {3} tidak menunggu tempat',
   '{0} in use · limit {1}': '{0} terpakai · batas {1}',
-  'Threads you start yourself or push with Start now start right away. Threads agents start wait for room.':
-    'Thread yang Anda mulai sendiri atau dorong dengan Mulai sekarang langsung berjalan. Thread yang dimulai agen menunggu tempat.',
+  'Threads you start or message, and threads picking up their own reports or finished commands, start right away. New work from agents waits for room.':
+    'Thread yang kamu mulai atau kirimi pesan, dan thread yang melanjutkan laporan atau perintahnya sendiri yang sudah selesai, langsung berjalan. Pekerjaan baru dari agent menunggu tempat.',
   'Waiting for room to run {3} · {2} in line · {0} of {1} app or browser launches running':
     'Menunggu tempat untuk menjalankan {3} · urutan ke-{2} · {0} dari {1} peluncuran aplikasi atau browser berjalan',
   'It runs by itself when the app or browser another thread launched closes, or choose Start now.':
@@ -10969,8 +10970,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Apps and browsers: {0} of {1} open · {2} waiting': 'Aplikasi dan browser: {0} dari {1} terbuka · {2} menunggu',
   '{0} commands aren’t held: builds and tests they start run at once.':
     'Perintah {0} tidak ditahan: build dan tes yang dimulainya langsung berjalan.',
-  'More is running than the limit allows, so threads agents start wait until there is room.':
-    'Yang berjalan melebihi batas, jadi thread yang dimulai agen menunggu sampai ada tempat.',
+  'Nothing running is stopped when the limit drops, and builds and dev servers count as half an agent. New work from agents waits for room.':
+    'Yang sedang berjalan tidak dihentikan saat batas turun, dan build serta server dev dihitung setengah agent. Pekerjaan baru dari agent menunggu tempat.',
   'Paused · host busy': 'Dijeda · host sibuk',
   'Paused {0} heavy commands · low on memory': '{0} perintah berat dijeda · memori hampir habis',
   'Paused a heavy command · low on memory': 'Satu perintah berat dijeda · memori hampir habis',

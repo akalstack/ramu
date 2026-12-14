@@ -214,14 +214,14 @@ export function roomSummary(room: Pick<HostRoom, 'used' | 'limit' | 'agents' | '
   if (room.used <= room.limit) return { headline: '{0} of {1}', note: chosen, values, over: false }
   if (room.agents > room.limit && values[3] > 0)
     return {
-      headline: '{2} agents running · limit {1} · {3} you started yourself',
-      note: 'Threads you start yourself or push with Start now start right away. Threads agents start wait for room.',
+      headline: '{2} agents running · limit {1} · {3} did not wait for room',
+      note: 'Threads you start or message, and threads picking up their own reports or finished commands, start right away. New work from agents waits for room.',
       values,
       over: true,
     }
   return {
     headline: '{0} in use · limit {1}',
-    note: 'More is running than the limit allows, so threads agents start wait until there is room.',
+    note: 'Nothing running is stopped when the limit drops, and builds and dev servers count as half an agent. New work from agents waits for room.',
     values,
     over: true,
   }
@@ -993,6 +993,9 @@ export function resourceReport(input: ResourceReportInput) {
             used: room.used,
             limit: room.limit,
             automatic: room.automatic,
+            // Why the limit stands where it does, so an agent can say why it moved.
+            ...(room.reason ? { limitReason: LIMIT_REASONS[room.reason] } : {}),
+            ...(room.moved ? { limitMoved: room.moved } : {}),
             ...(room.startedByPerson !== undefined ? { startedByPerson: room.startedByPerson } : {}),
             ...(room.unheld?.length ? { commandsNotHeld: room.unheld } : {}),
             ...(room.apps ? { appLaunches: room.apps } : {}),

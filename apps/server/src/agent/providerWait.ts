@@ -13,7 +13,7 @@ import { resolveStep, isOver, peakFor } from '@ramu/shared/providers/routing'
 import { goalContinuation } from './goals'
 import { WRITING_STATES } from './constants'
 import type { MessageDispatcher } from './messageDispatcher'
-import type { GoalManager } from './goalManager'
+import type { GoalManager, GoalManagerHost } from './goalManager'
 import type { SessionProcess } from './sessionProcess'
 import type { SessionRecorder } from './sessionRecorder'
 import type { SessionRegistry } from './sessionRegistry'
@@ -27,6 +27,7 @@ import type { Db } from '../db'
 /** What ProviderWaits needs from the rest of the service. */
 export interface ProviderWaitsHost
   extends
+    Pick<GoalManagerHost, 'admitStart'>,
     Pick<MessageDispatcher, 'dispatchQueued' | 'startingSends' | 'workspaceBusy'>,
     Pick<GoalManager, 'getGoal' | 'saveGoal'>,
     Pick<SessionProcess, 'fail' | 'halt'>,
@@ -94,6 +95,16 @@ export class ProviderWaits {
   private readonly groupOf = new Map<string, string>()
 
   private readonly resumeTimers = new Map<string, NodeJS.Timeout>()
+  /** One wake a session, so asking again while in line for room adds no callers. */
+  private readonly roomWakes = new Map<string, () => void>()
+
+  private roomWake(id: string): () => void {
+    const known = this.roomWakes.get(id)
+    if (known) return known
+    const wake = () => void this.resume(id).catch((error) => this.giveUp(id, error))
+    this.roomWakes.set(id, wake)
+    return wake
+  }
 
   private readonly noticeTimers = new Map<string, NodeJS.Timeout>()
 
@@ -328,6 +339,14 @@ export class ProviderWaits {
         this.scheduleProvider(id)
         return false
       }
+      // Every held thread comes back when the limit resets, so they wait for room like other work nobody started now;
+      // the person's own queued messages and Try anyway go at once.
+      if (
+        !manual &&
+        !this.host.queued(id).some((message) => !message.from) &&
+        !this.host.admitStart(session.taskId, this.roomWake(id), () => !!this.providerWait(id), 'delegated')
+      )
+        return false
       this.clearProviderWait(id)
       // Trying again on a timer is Ramu's doing; "Try again" is the person's, and its outcome is theirs to see.
       this.host.ownRetry(id, !manual)
