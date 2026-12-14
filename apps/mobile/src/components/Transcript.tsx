@@ -9,6 +9,7 @@ import {
   REPORT_ASK_LABELS,
   REPORT_GLYPHS,
   REPORT_STATES,
+  reportStateLabel,
   reportAsk,
   reportCommit,
   reportDelivery,
@@ -152,7 +153,7 @@ import { ReviewChanges } from './ReviewChanges'
 import { CreatePullRequest } from './CreatePullRequest'
 import { helperModelLabel } from '@ramu/shared/chat/helperPresentation'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
-import { reportsHeadline } from '@ramu/shared/chat/threadReports'
+import { collapseReports, earlierReportLines, reportsHeadline } from '@ramu/shared/chat/threadReports'
 import {
   REQUEST_SECTION_LABELS,
   requestHeadline,
@@ -1448,15 +1449,17 @@ function ThreadMessageCards({
   if (from.kind !== 'thread-report' || !from.also?.length)
     return <ThreadMessageCard from={from} chat={chat} answered={answered} at={at} />
   const { also, request, ...first } = from
-  if (request)
-    return <RequestReportCard request={request} reports={[first, ...also]} chat={chat} at={at} answered={answered} />
-  const headline = reportsHeadline([first, ...also])
+  // Chats recorded before reports were joined by thread can hold one thread twice.
+  const all = collapseReports([first, ...also])
+  if (request) return <RequestReportCard request={request} reports={all} chat={chat} at={at} answered={answered} />
+  if (all.length === 1) return <ThreadMessageCard from={all[0]!} chat={chat} answered={answered} at={at} />
+  const headline = reportsHeadline(all)
   return (
     <View style={{ marginVertical: space.s, gap: space.s }}>
       <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.xs }}>
         {say(headline.text, headline.values)}
       </T>
-      {[first, ...also].map((report) => (
+      {all.map((report) => (
         <ThreadMessageCard key={report.taskId} from={report} chat={chat} answered={answered} at={at} grouped />
       ))}
     </View>
@@ -1659,7 +1662,7 @@ function ThreadReportCard({
         meta={meta || undefined}
         trailing={
           <T size={font.caption} tone={cardTone(state.tone)}>
-            {say(state.label)}
+            {say(reportStateLabel(report, stateKey))}
           </T>
         }
         at={at}
@@ -1703,6 +1706,11 @@ function ThreadReportCard({
               </CardLine>
             </View>
           ) : null}
+          {earlierReportLines(report).map((line, index) => (
+            <CardLine key={`earlier-${index}`} icon={<CircleAlert size={13} color={c.text2} />} tone="text2">
+              {say(line.text, line.values)}
+            </CardLine>
+          ))}
           {report.followUps?.map((note, index) => (
             <CardLine key={index} icon={<Hourglass size={13} color={c.text2} />}>
               {say('Follow-up due: {0}', { '0': note })}

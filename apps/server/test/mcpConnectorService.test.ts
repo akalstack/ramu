@@ -346,6 +346,36 @@ it('names what a destination login still lacks without checking unreviewed conne
   expect(await manager.destinationAttention('codex', 'b', 'other-project')).toEqual([])
 })
 
+it('names nothing as left behind for a connection nobody approved, or one only waiting to be checked', async () => {
+  const { invoke, input, manager, connect } = fixture()
+  const connection = invoke('mcpConnectors.save', input) as McpConnectorConnection
+  invoke('mcpConnectors.account', { provider: 'codex', accountId: 'a', shareApprovals: true })
+  invoke('mcpConnectors.account', { provider: 'codex', accountId: 'c', shareApprovals: false })
+  expect(manager.leftBehind('codex', 'a', 'project')).toEqual([])
+
+  const inspection = (await invoke('mcpConnectors.check', connection.id, {
+    provider: 'codex',
+    accountId: 'a',
+    projectId: 'project',
+  })) as McpConnectorInspection
+  invoke('mcpConnectors.approve', {
+    connectionId: connection.id,
+    revision: inspection.revision,
+    catalogRevision: inspection.catalogRevision,
+    provider: 'codex',
+    accountId: 'a',
+    scope: input.scope,
+    tools: [{ name: 'inspect_environment', action: 'read', approval: 'connection' }],
+  })
+  // A restart forgets every check.
+  const restarted = new McpConnectorService(manager.storage, undefined, () => {}, connect)
+  cleanup.push(() => restarted.close())
+  expect(restarted.leftBehind('codex', 'a', 'project')).toEqual([])
+  expect(restarted.leftBehind('codex', 'c', 'project')).toEqual([
+    { name: 'Shared local service', status: 'approval-needed' },
+  ])
+})
+
 it("lists a chat app's own server in that chat app's threads only, and in an asker's only when others may use it", () => {
   const { manager, input } = fixture()
   const scope = { hostWide: false, projectIds: [], channels: [{ id: 'whatsapp', others: false }] }

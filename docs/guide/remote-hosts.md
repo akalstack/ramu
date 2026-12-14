@@ -37,7 +37,7 @@ When a device asks for a permission it lacks, the request shows at the top of **
 
 For a heavy project, or when this computer is busy, a thread can run on another machine you reach over SSH: a build server, a workstation or a cloud VM. Its worktree, agent, terminals and commands are all there, and the thread reads like any other: transcript, terminals, changes and files.
 
-In **New thread**, **Run on** (the host chip beside the project) lists this computer, your other hosts and, on the desktop, the hosts in `~/.ssh/config` not added yet, each marked **SSH**. Picking one:
+In **New thread**, **Run on** (the host chip beside the project) lists this computer, your other hosts and, on the desktop, the hosts in `~/.ssh/config` not added yet, each marked **SSH**. Git services are left out (GitHub, GitLab, Bitbucket and the like, and any entry that signs in as `git`), since nothing can run on them. Picking one:
 
 1. **Connects it**, for an SSH host not added yet, the same way **Add a host** does: system `ssh` with your keys, agent and `~/.ssh/config`, so Ramu never stores a private key. Ramu starts its server there and reaches it through an SSH tunnel; no port opens to the network. Before that it checks the machine for Git and Ramu (and Node.js, which installing Ramu needs) and names whatever is missing with the commands to run there, such as `sudo apt-get install -y git` and `npm install --global --allow-scripts=node-pty,esbuild @akalstack/ramu`.
 2. **Checks the agent** the thread will run. When its CLI is missing there, Ramu says so with that host's install command.

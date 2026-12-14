@@ -141,7 +141,9 @@ describe('Chat in Ramu', () => {
       expect(guidance).toContain('Answer questions and small lookups yourself.')
       expect(guidance).toContain("Don't read a project's files to plan work; the thread you start reads them.")
       expect(guidance).toContain('A vague bug report is work')
-      expect(guidance).toContain('When a report needs nothing from the person, end with only (quiet).')
+      expect(guidance).toContain(
+        'When a report or a note from Ramu needs nothing from the person, end with only (quiet).',
+      )
     }
   })
 

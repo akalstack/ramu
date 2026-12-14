@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { startedCounts, startedSplit, startedThreads } from '@ramu/shared/chat/startedThreads'
-import { reportsHeadline } from '@ramu/shared/chat/threadReports'
+import { collapseReports, earlierReportLines, reportsHeadline } from '@ramu/shared/chat/threadReports'
 import {
   REQUEST_SECTION_LABELS,
   requestHeadline,
@@ -33,6 +33,7 @@ import {
   REPORT_ASK_LABELS,
   REPORT_GLYPHS,
   REPORT_STATES,
+  reportStateLabel,
   reportAsk,
   reportCommit,
   reportDelivery,
@@ -544,8 +545,10 @@ function ThreadReports({
 }) {
   const { also, request, ...first } = report
   if (!also?.length) return <ThreadReportRow report={first} at={at} answered={answered} />
-  const all = [first, ...also]
+  // Chats recorded before reports were joined by thread can hold one thread twice.
+  const all = collapseReports([first, ...also])
   if (request) return <RequestReport request={request} reports={all} at={at} answered={answered} />
+  if (all.length === 1) return <ThreadReportRow report={all[0]!} at={at} answered={answered} />
   const headline = reportsHeadline(all)
   const label = t(headline.text, headline.values)
   return (
@@ -661,7 +664,7 @@ function ThreadReportRow({
         meta={meta ? <span className="font-mono">{meta}</span> : undefined}
         trailing={
           <span className={`flex-none text-caption ${TONE[state.tone]}`} data-report-state="">
-            {t(state.label)}
+            {t(reportStateLabel(report, stateKey))}
           </span>
         }
         at={at}
@@ -706,6 +709,11 @@ function ThreadReportRow({
               <span className="min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap">{words.reason}</span>
             </div>
           )}
+          {earlierReportLines(report).map((line, index) => (
+            <CardLine key={`earlier-${index}`} icon={<CircleAlert />} tone="muted" data-report-earlier="">
+              <span className="min-w-0 truncate">{t(line.text, line.values)}</span>
+            </CardLine>
+          ))}
           {report.followUps?.map((note, index) => (
             <CardLine key={index} icon={<Hourglass />}>
               <span className="min-w-0 truncate">{t('Follow-up due: {0}', { '0': note })}</span>
