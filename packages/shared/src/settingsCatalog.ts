@@ -1006,7 +1006,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   {
     section: 'remote',
     title: 'Devices on your Ramu account',
-    words: 'account signed in connect without a code ask me first view only trust',
+    words: 'account signed in connect ask to pair approve new device without address',
   },
   { section: 'remote', title: 'Linked hosts', words: 'agents host pairing start threads on another host' },
   {

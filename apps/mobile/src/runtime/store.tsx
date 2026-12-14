@@ -22,6 +22,7 @@ import {
 } from '@ramu/shared/chat/pendingChanges'
 import { relay as relayToHost } from './account'
 import { appForeground } from './chatViewport'
+import type { ListedHostInfo } from '@ramu/shared/account'
 import { requestPairing } from '@ramu/shared/pairRequest'
 import { SecureRandomUnavailable } from './pairingModel'
 import { secureRandom } from './secureRandom'
@@ -263,8 +264,7 @@ export interface Store extends State {
    */
   /** Asks a host listed in this person's Ramu account to pair, with no code to type; `onCode` shows the number. */
   pairThroughAccount(
-    name: string,
-    listedId: string,
+    listed: Pick<ListedHostInfo, 'id' | 'name' | 'hostKey'>,
     onCode: (code: string) => void,
     signal: AbortSignal,
   ): Promise<string>
@@ -2417,7 +2417,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         clearTimeout(timer)
       }
     },
-    pairThroughAccount: async (name, listedId, onCode, signal) => {
+    pairThroughAccount: async ({ id: listedId, name, hostKey }, onCode, signal) => {
       const random = await secureRandom()
       if (!random) throw new SecureRandomUnavailable()
       const result = await requestPairing({
@@ -2427,6 +2427,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         onCode,
         signal,
       })
+      // The account lists hosts, so it could name one of its own: the answer has to come from the host that was asked
+      // for, never from one posing as a host this phone already uses.
+      if (result.hostId !== hostKey)
+        throw new Error(translate(ref.current.language, '{name} is not the host your Ramu account listed.', { name }))
       const addresses = result.addresses ?? []
       if (!addresses.length) throw new Error('The host paired but sent no address. Turn on network access there.')
       // The first address that answers; the host's identity is checked on every address as after any pairing.

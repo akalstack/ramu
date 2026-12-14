@@ -11,6 +11,7 @@ import { translate } from '@ramu/shared/i18n'
 import { font, space, useTheme } from '../../../theme'
 import { useChat, useLatestStore, useStore } from '../../../runtime/store'
 import { returnUnsent } from '../../../runtime/unsentDraft'
+import { takeAside } from '../../../runtime/asideQuestion'
 import { canWriteHost, VIEW_ONLY_WRITE_NOTICE } from '../../../runtime/viewerAccess'
 import {
   questionCount,
@@ -38,13 +39,10 @@ export default function AsideScreen() {
     id,
     quote: quoteParam,
     from,
-    ask: askParam,
   } = useLocalSearchParams<{
     id: string
     quote?: string
     from?: 'user' | 'assistant'
-    /** A question typed as /btw in the thread, asked as this opens. */
-    ask?: string
   }>()
   // Opened from a long-pressed message: the next question is about that passage.
   const [pendingQuote, setPendingQuote] = useState(quoteParam ?? '')
@@ -85,22 +83,21 @@ export default function AsideScreen() {
   }, [asides])
   const boxKey = `${computerId}:aside:${sessionId}`
   const askNow = useRef<(question: string) => Promise<unknown>>(async () => {})
-  const asked = useRef(false)
   const ready = !!chat && !!sessionId
   useEffect(() => {
-    if (!ready || !askParam || asked.current) return
-    asked.current = true
+    const question = ready ? takeAside(id) : undefined
+    if (!question) return
     // The thread's message box has already let it go, so a failure leaves it in this one.
-    void askNow.current(askParam).then((sent) => {
+    void askNow.current(question).then((sent) => {
       if (sent === false)
         returnUnsent(
           boxKey,
-          { text: askParam, attachments: [], context: [], mentions: [] },
+          { text: question, attachments: [], context: [], mentions: [] },
           () => currentStore().drafts,
           setDraft,
         )
     })
-  }, [ready, askParam, boxKey, currentStore, setDraft])
+  }, [ready, id, boxKey, currentStore, setDraft])
 
   // While the thread loads, the bar already has its final shape (title, subtitle and Clear), so nothing in it moves or
   // pops in when the side chat arrives.

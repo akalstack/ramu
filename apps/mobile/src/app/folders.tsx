@@ -104,12 +104,16 @@ export default function HostFolders() {
   const cloneRun = useClone(computerId)
   // The repository's clone address is looked up once, while a folder is chosen, so Clone here starts at once.
   const cloneUrl = useRef<Promise<string> | null>(null)
+  // Shown before Clone here: a link can name a repository and give another address for it.
+  const [source, setSource] = useState<string | null>(null)
   useEffect(() => {
     if (!wanted) return
+    setSource(null)
     cloneUrl.current = store
       .invoke(computerId, 'forge.searchRepositories', wanted)
       .catch(() => [])
       .then((found) => repositoryCloneUrl(wanted, found, params.forge, params.cloneUrl))
+    cloneUrl.current.then(setSource, () => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `store` changes on every update; the address follows the host and repository only
   }, [computerId, wanted, params.forge, params.cloneUrl])
   useEffect(() => () => void browsing.current++, [])
@@ -532,6 +536,11 @@ export default function HostFolders() {
                     ? say('Clones into {0}', { 0: childPath(listing.path, cloneName) })
                     : listing.path}
             </T>
+            {wanted && !existing && source ? (
+              <T size={font.caption} tone="text2" numberOfLines={3}>
+                {say('From {0}', { 0: source })}
+              </T>
+            ) : null}
           </ReadableColumn>
         </KeyboardPadding>
       ) : null}

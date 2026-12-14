@@ -81,15 +81,20 @@ afterEach(() => {
 
 /**
  * Another host listed in the same Ramu account, with its own device list, answering relayed pairing messages as that
- * host does; `allowed` is its "Hosts on my Ramu account link without asking".
+ * host does; `allowed` is its "Let hosts on my Ramu account ask to link", and `person` is whether someone there
+ * approves what is asked.
  */
-function listedHost(allowed: () => boolean) {
+function listedHost(allowed: () => boolean, person = { approves: true }) {
   const dir = mkdtempSync(join(tmpdir(), 'ramu-agent-hosts-'))
   dirs.push(dir)
   const devices = new DeviceStore(join(dir, 'devices.json'))
-  const pairing = new PairingRequests({
+  const pairing: InstanceType<typeof PairingRequests> = new PairingRequests({
     devices,
     hostId: 'build-host',
+    changed: () =>
+      queueMicrotask(() => {
+        if (person.approves) for (const request of pairing.list()) pairing.approve(request.id, 'viewer')
+      }),
     accepting: (peer) => peer.startsWith('account:'),
     addresses: () => ['http://127.0.0.1:9'],
     hostLinkRefusal: () => (allowed() ? null : 'Turn on “Hosts on my Ramu account link without asking” on that host.'),
@@ -123,7 +128,7 @@ function listedHost(allowed: () => boolean) {
       }
     },
   }
-  return { devices, listing, account, relayed }
+  return { devices, pairing, listing, account, relayed }
 }
 
 it('links a host from the account listing as a host pairing and keeps its token in the credential store', async () => {
@@ -169,4 +174,50 @@ it('links a listed host an agent names that is not added yet, and passes on its 
 it('does not look in the account for a host when signed out', async () => {
   const hosts = service({ hosts: async () => [], relay: vi.fn() })
   expect(await hosts.resolve('Build box')).toBeNull()
+})
+
+it('gets nothing until a person at the other host approves, and tells an agent which number to approve', async () => {
+  const person = { approves: false }
+  const other = listedHost(() => true, person)
+  const codes: string[] = []
+  const stored: string[] = []
+  const workspaceState = new Map<string, unknown>()
+  const hosts = new AgentHostService(
+    {
+      getAppState: <T>(key: string, fallback: T) => (workspaceState.get(key) as T | undefined) ?? fallback,
+      setAppState: (key: string, value: unknown) => void workspaceState.set(key, value),
+    } as unknown as Workspace,
+    { put: async (_scope: unknown, token: string) => (stored.push(token), 'ref') } as unknown as HostCredentialStore,
+    other.account,
+    (_listedId, code) => codes.push(code),
+  )
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const asked = expect(hosts.resolve('Build box')).rejects.toThrow(/has not approved this link yet/)
+    await vi.waitFor(() => expect(other.pairing.list()).toHaveLength(1))
+    await vi.advanceTimersByTimeAsync(20_000)
+    await asked
+  } finally {
+    vi.useRealTimers()
+  }
+  const [request] = other.pairing.list()
+  expect(request).toMatchObject({ kind: 'host', viaAccount: true })
+  expect(codes).toEqual([request!.code])
+  expect(other.devices.list()).toEqual([])
+  expect(stored).toEqual([])
+
+  // Approved later: the link that was left waiting finishes by itself.
+  other.pairing.approve(request!.id, 'viewer')
+  await vi.waitFor(() => expect(hosts.list()).toHaveLength(1))
+  expect(other.devices.list()[0]).toMatchObject({ kind: 'host', maxAccess: 'edits' })
+})
+
+it('refuses an answer from a host other than the one the account listed', async () => {
+  const other = listedHost(() => true)
+  other.listing.hostKey = 'the-host-the-person-meant'
+  const stored: string[] = []
+  const hosts = service(other.account, stored)
+  await expect(hosts.addViaAccount(other.listing.id)).rejects.toThrow(/not the host your Ramu account listed/)
+  expect(hosts.list()).toEqual([])
+  expect(stored).toEqual([])
 })

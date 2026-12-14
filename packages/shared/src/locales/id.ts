@@ -7518,8 +7518,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'A host or phone that has your backup key shows the same number; approve there.':
     'Host atau ponsel yang punya kunci cadangan kamu menampilkan angka yang sama; setujui di sana.',
   'Add this host': 'Tambahkan host ini',
-  'Allow this computer on the host when it shows {code}.': 'Izinkan komputer ini di host saat host menampilkan {code}.',
-  'Allow this phone on {name} when it shows {code}.': 'Izinkan ponsel ini di {name} saat menampilkan {code}.',
   'Answer to see the number': 'Jawab untuk melihat angkanya',
   'Appearance, text size, language, themes and layout, sealed on this phone. Paired hosts and drafts are never included.':
     'Tampilan, ukuran teks, bahasa, tema, dan tata letak, disegel di ponsel ini. Host yang dipasangkan dan draf tidak pernah ikut.',
@@ -8123,23 +8121,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Could not switch back': 'Tidak bisa beralih kembali',
   Worktrees: 'Worktree',
   '{0} connected': '{0} terhubung',
-  'Signed in to your Ramu account {0}, so it paired with full access.':
-    'Masuk ke akun Ramu kamu {0}, jadi perangkat ini dipasangkan dengan akses penuh.',
-  'Signed in to your Ramu account {0}, so it paired with view-only access.':
-    'Masuk ke akun Ramu kamu {0}, jadi perangkat ini dipasangkan dengan akses hanya lihat.',
   'A listed host can be added from your other devices signed in to this account, with no code. The account learns its name, never its address, and you can remove any device in Remote access.':
     'Host yang terdaftar bisa ditambahkan tanpa kode dari perangkat lain yang masuk ke akun ini. Akun hanya tahu namanya, tidak pernah alamatnya, dan kamu bisa menghapus perangkat mana pun di Akses jarak jauh.',
   'When a device signed in to {0} asks': 'Saat perangkat yang masuk ke {0} meminta',
   'Connect it with full access': 'Hubungkan dengan akses penuh',
   'Connect it with view-only access': 'Hubungkan dengan akses hanya lihat',
   'Last seen {time} · asks before connecting': 'Terakhir terlihat {time} · bertanya sebelum terhubung',
-  'Last seen {time} · connects without asking': 'Terakhir terlihat {time} · terhubung tanpa bertanya',
-  'Optional. It keeps settings backups that only your devices can open, and lists your hosts so your signed-in devices connect without a code. The account is run by Akalstack; only a host you list lets your devices in, with the access you choose there.':
-    'Opsional. Menyimpan cadangan pengaturan yang hanya bisa dibuka perangkat kamu, dan mendaftar host kamu agar perangkat yang sudah masuk terhubung tanpa kode. Akun dijalankan oleh Akalstack; hanya host yang kamu daftarkan yang menerima perangkat kamu, dengan akses yang kamu pilih di sana.',
-  'Connecting to {0}…': 'Menghubungkan ke {0}…',
-  'Connecting to {name}… If it asks, allow this phone there when it shows {code}.':
-    'Menghubungkan ke {name}… Jika diminta, izinkan ponsel ini di sana saat menampilkan {code}.',
-  'Couldn’t connect to {name}: {reason}': 'Tidak bisa terhubung ke {name}: {reason}',
   'Connected to {name} through your Ramu account.': 'Terhubung ke {name} melalui akun Ramu kamu.',
   'This host is listed under another Ramu account.': 'Host ini terdaftar di akun Ramu lain.',
   'Optional. It keeps backups only your devices can open and connects this phone to the hosts you listed, as each host allows. Run by Akalstack.':
@@ -8698,8 +8685,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Deletes every version kept in the Ramu account. Backups on GitHub stay.':
     'Menghapus semua versi yang disimpan di akun Ramu. Cadangan di GitHub tetap ada.',
   'Devices on your Ramu account': 'Perangkat di akun Ramu-mu',
-  'Devices signed in to {0} find this host and connect. The account learns its name, never its address.':
-    'Perangkat yang masuk ke {0} menemukan host ini dan terhubung. Akun hanya tahu namanya, tidak pernah alamatnya.',
   'Finding backups…': 'Mencari cadangan…',
   'Finish signing in above. The backup turns on once you are signed in.':
     'Selesaikan proses masuk di atas. Pencadangan aktif setelah kamu masuk.',
@@ -8710,10 +8695,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Cadangan terakhir: {time}. Tema, model, aturan, gaya commit, dan identitas; tidak pernah kredensial.',
   'Listed. Devices on your account ask here before they connect.':
     'Terdaftar. Perangkat di akunmu meminta izin di sini sebelum terhubung.',
-  'Listed. Devices on your account connect with full access.':
-    'Terdaftar. Perangkat di akunmu terhubung dengan akses penuh.',
-  'Listed. Devices on your account connect with view-only access.':
-    'Terdaftar. Perangkat di akunmu terhubung dengan akses hanya-lihat.',
   'No Ramu account needed. Uses the GitHub account signed in on this host.':
     'Tidak perlu akun Ramu. Memakai akun GitHub yang masuk di host ini.',
   'Not listed. Your other devices pair with a code.': 'Tidak terdaftar. Perangkatmu yang lain dipasangkan dengan kode.',
@@ -8729,8 +8710,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Restore settings': 'Pulihkan pengaturan',
   'Run by Akalstack. Backups are sealed on this host before they leave it, so only your devices can open them.':
     'Dikelola oleh Akalstack. Cadangan dikunci di host ini sebelum keluar, jadi hanya perangkatmu yang bisa membukanya.',
-  'Sign in to your Ramu account and your phone and other computers signed in to it connect without a code.':
-    'Masuk ke akun Ramu-mu, dan ponsel serta komputer lain yang masuk ke akun itu terhubung tanpa kode.',
   'Sign in…': 'Masuk…',
   'The last 30 versions.': '30 versi terakhir.',
   'The last backup failed': 'Cadangan terakhir gagal',
@@ -8745,8 +8724,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} is asking for your backup key': '{0} meminta kunci cadanganmu',
   'Back up settings so only your devices can open them':
     'Cadangkan pengaturan agar hanya perangkatmu yang bisa membukanya',
-  'Your phone and other computers connect to your hosts without a code':
-    'Ponsel dan komputer lainmu terhubung ke host-mu tanpa kode',
   'A free Ramu Link address that reaches this host from anywhere':
     'Alamat Ramu Link gratis yang menjangkau host ini dari mana saja',
   Alpha: 'Alfa',
@@ -9049,18 +9026,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Remove {0} devices?': 'Hapus {0} perangkat?',
   'Every phone and computer paired here stops working right away and must pair again. This computer keeps working, and so do linked hosts.':
     'Setiap ponsel dan komputer yang dipasangkan di sini langsung berhenti bekerja dan harus dipasangkan lagi. Komputer ini tetap bekerja, begitu juga host yang ditautkan.',
-  'Connect devices on my Ramu account': 'Hubungkan perangkat di akun Ramu-ku',
-  'Each new device waits until you allow it here and both screens show the same number. Use it when this host holds anything sensitive.':
-    'Setiap perangkat baru menunggu sampai kamu mengizinkannya di sini dan kedua layar menampilkan angka yang sama. Pakai ini jika host ini menyimpan hal yang sensitif.',
-  'Connect them view-only': 'Hubungkan dengan akses hanya lihat',
-  'They read threads and answer requests, but can’t start threads, change files or run commands.':
-    'Perangkat itu bisa membaca thread dan menjawab permintaan, tapi tidak bisa memulai thread, mengubah file, atau menjalankan perintah.',
-  'Devices signed in to {0} find this host and connect view-only. The account learns its name, never its address.':
-    'Perangkat yang masuk ke {0} menemukan host ini dan terhubung dengan akses hanya lihat. Akun hanya tahu namanya, tidak pernah alamatnya.',
   'Linked hosts': 'Host yang ditautkan',
   'Choose This network or Anywhere under Reachable from first, so {0} can reach this computer.':
     'Pilih Jaringan ini atau Di mana saja di Bisa dijangkau dari dulu, agar {0} bisa menjangkau komputer ini.',
-  'Allow it only if it shows {0}.': 'Izinkan hanya jika menampilkan {0}.',
   'Asking to pair': 'Minta dipasangkan',
   'Connect and remove the devices paired with {0} from this phone. The person there allows it once.':
     'Hubungkan dan hapus perangkat yang terpasang dengan {0} dari ponsel ini. Orang di sana mengizinkannya sekali.',
@@ -9164,8 +9132,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Copied from {0}': 'Disalin dari {0}',
   '{0} already has this note or a newer version of it.': '{0} sudah punya catatan ini atau versi yang lebih baru.',
   'Follows you to your hosts': 'Ikut kamu ke host-host kamu',
-  'Signed in to your Ramu account {0}, so its agents can start threads here.':
-    'Masuk ke akun Ramu kamu {0}, jadi agent-nya bisa memulai thread di sini.',
   Linked: 'Tertaut',
   'Not linked': 'Belum tertaut',
   'Linking…': 'Menautkan…',
@@ -9177,14 +9143,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Agents on {0} stop starting threads there. Threads already started there keep running. Remove device {1} on that host to end the pairing there too.':
     'Agent di {0} berhenti memulai thread di sana. Thread yang sudah dimulai di sana tetap berjalan. Hapus perangkat {1} di host itu untuk mengakhiri pairing di sana juga.',
   'Connect to {0} under Hosts you use to link it': 'Hubungkan ke {0} di Host yang kamu pakai untuk menautkannya',
-  'Hosts on my Ramu account link without asking': 'Host di akun Ramu saya tertaut tanpa bertanya',
   'Link all': 'Tautkan semua',
   'Linked both ways': 'Tertaut dua arah',
   'No other hosts yet. Add one under Hosts you use, or sign in to your Ramu account on both, then link it here.':
     'Belum ada host lain. Tambahkan di Host yang kamu pakai, atau masuk ke akun Ramu di keduanya, lalu tautkan di sini.',
   'Waiting for {0} to allow it there': 'Menunggu {0} mengizinkannya di sana',
-  'Your other hosts signed in to {0} link to this one the first time their agents need it. Their threads get at most Allow edits unless you raise it on their card, and every start is still approved on the host that sends it.':
-    'Host lain milikmu yang masuk ke {0} tertaut ke host ini saat agent-nya pertama kali membutuhkannya. Thread mereka mendapat paling tinggi Edit diizinkan kecuali kamu menaikkannya di kartunya, dan setiap mulai tetap disetujui di host yang mengirimnya.',
   '{0} asks to let its agents start threads here. Choose the most access their threads get, then answer.':
     '{0} meminta agar agent-nya bisa memulai thread di sini. Pilih akses paling tinggi untuk thread-nya, lalu jawab.',
   'Link {0}': 'Tautkan {0}',
@@ -11543,4 +11506,33 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Watching for comments': 'Memantau komentar',
   'Stopped fixing checks on {0}': 'Berhenti memperbaiki pemeriksaan di {0}',
   'Stopped answering review comments on {0}': 'Berhenti menindaklanjuti komentar review di {0}',
+  'Its agents can now start threads here. Not you? Open Ramu and remove it.': 'Agent-nya sekarang bisa memulai thread di sini. Bukan kamu? Buka Ramu dan hapus.',
+  'It paired with full access. Not you? Open Ramu and remove it.': 'Perangkat ini dipasangkan dengan akses penuh. Bukan kamu? Buka Ramu dan hapus.',
+  'It paired with view-only access. Not you? Open Ramu and remove it.': 'Perangkat ini dipasangkan dengan akses lihat saja. Bukan kamu? Buka Ramu dan hapus.',
+  '{0} wants its agents to work here': '{0} ingin agent-nya bekerja di sini',
+  'Asked through your Ramu account. Allow it only if you just started this and it shows:': 'Diminta lewat akun Ramu kamu. Izinkan hanya jika kamu baru saja memulainya dan di sana tampil:',
+  'Allow it only if it shows:': 'Izinkan hanya jika di sana tampil:',
+  'A link filled this in': 'Diisi oleh sebuah tautan',
+  'Pair only if you expected it: this phone will connect to {0}.': 'Pasangkan hanya jika kamu memang menunggunya: ponsel ini akan terhubung ke {0}.',
+  'Allow this phone on {name}, or on a device already paired with it, when it shows {code}.': 'Izinkan ponsel ini di {name}, atau di perangkat yang sudah dipasangkan dengannya, saat menampilkan {code}.',
+  '{name} is not the host your Ramu account listed.': '{name} bukan host yang terdaftar di akun Ramu kamu.',
+  'Allow this computer on {name}, or on a device already paired with it, when it shows {code}.': 'Izinkan komputer ini di {name}, atau di perangkat yang sudah dipasangkan dengannya, saat menampilkan {code}.',
+  'Its agents can now start threads here. Not you? Remove it.': 'Agent-nya sekarang bisa memulai thread di sini. Bukan kamu? Hapus.',
+  'It paired with full access. Not you? Remove it.': 'Perangkat ini dipasangkan dengan akses penuh. Bukan kamu? Hapus.',
+  'It paired with view-only access. Not you? Remove it.': 'Perangkat ini dipasangkan dengan akses lihat saja. Bukan kamu? Hapus.',
+  'Asked through your Ramu account. Allow it only if you just started this and it shows this number.': 'Diminta lewat akun Ramu kamu. Izinkan hanya jika kamu baru saja memulainya dan di sana tampil angka ini.',
+  'Its agents could start threads here, up to the access you set for it. It can’t read your files or threads.': 'Agent-nya bisa memulai thread di sini, sampai batas akses yang kamu atur untuknya. Ia tidak bisa membaca file atau thread kamu.',
+  'This computer’s Ramu Link address is held under another key. Release it, then turn Ramu Link on again for a new address. If you did not expect this, check who is signed in to your Ramu account.': 'Alamat Ramu Link komputer ini dipegang dengan kunci lain. Lepaskan, lalu nyalakan lagi Ramu Link untuk alamat baru. Jika ini di luar dugaan, periksa siapa saja yang masuk ke akun Ramu kamu.',
+  'Release the address': 'Lepaskan alamatnya',
+  'Let devices on my Ramu account ask to connect': 'Izinkan perangkat di akun Ramu saya meminta terhubung',
+  'Sign in to your Ramu account and your phone and other computers signed in to it find this host without its address.': 'Masuk ke akun Ramu kamu, lalu ponsel dan komputer lain yang masuk ke akun itu menemukan host ini tanpa alamatnya.',
+  'Devices signed in to {0} find this host and ask. Each waits until you allow it here or on a paired device, after both show the same number.': 'Perangkat yang masuk ke {0} menemukan host ini lalu meminta. Masing-masing menunggu sampai kamu mengizinkannya di sini atau di perangkat yang sudah dipasangkan, setelah keduanya menampilkan angka yang sama.',
+  'Your account’s devices can’t reach this host': 'Perangkat di akun kamu tidak bisa menjangkau host ini',
+  'A link filled this in. Pair only if you expected it: this computer will connect to {0}.': 'Diisi oleh sebuah tautan. Pasangkan hanya jika kamu memang menunggunya: komputer ini akan terhubung ke {0}.',
+  'Allow it on {name}, or on a device paired with it, when it shows {code}': 'Izinkan di {name}, atau di perangkat yang dipasangkan dengannya, saat menampilkan {code}',
+  'Let hosts on my Ramu account ask to link': 'Izinkan host di akun Ramu saya meminta tertaut',
+  'Your other hosts signed in to {0} ask the first time their agents need this one, and wait until you allow them. Their threads get at most Allow edits unless you raise it on their card, and every start is still approved on the host that sends it.': 'Host lain milikmu yang masuk ke {0} meminta saat agent-nya pertama kali membutuhkan host ini, dan menunggu sampai kamu mengizinkannya. Thread mereka mendapat paling tinggi Edit diizinkan kecuali kamu menaikkannya di kartunya, dan setiap mulai tetap disetujui di host yang mengirimnya.',
+  'Your phone and other computers find your hosts, and each pairs once you allow it':
+    'Ponsel dan komputer lain menemukan host kamu, dan masing-masing dipasangkan setelah kamu izinkan',
+  'Don’t allow': 'Jangan izinkan',
 }

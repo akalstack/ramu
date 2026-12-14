@@ -436,3 +436,14 @@ it('names this host as chosen, and goes back to the computer’s own name', () =
   names.set('   ')
   expect(names.display()).toBe(systemHostName())
 })
+
+it('says each time a new device is let in, however it paired, so the person hears of it', () => {
+  const { devices } = store()
+  const joined: string[] = []
+  devices.joined = (device) => joined.push(device.name)
+  devices.redeem(devices.createCode().code, 'Typed code')
+  devices.redeem(devices.createCode().code, 'Studio (agents)', Date.now(), 'host')
+  expect(joined).toEqual(['Typed code', 'Studio (agents)'])
+  devices.redeem('AAAAA-AAAAA', 'Wrong code')
+  expect(joined).toHaveLength(2)
+})

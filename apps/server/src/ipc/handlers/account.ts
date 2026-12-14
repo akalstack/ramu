@@ -66,12 +66,18 @@ export const registerAccountHandlers: RegisterHandlers = (ctx) => {
     'account.answerKeyRequest': { args: z.tuple([id]), run: (request: string) => admin().answerKeyRequest(request) },
     'account.approveKeyRequest': { args: z.tuple([id]), run: (request: string) => admin().approveKeyRequest(request) },
     'account.denyKeyRequest': { args: z.tuple([id]), run: (request: string) => admin().denyKeyRequest(request) },
-    // Whether this host's own account may pair devices without asking is a host decision, like pairing itself.
+    // `trust` and `setTrust` are what older apps send; a person approves every device the account relays, so the value
+    // they pick is not kept.
     'account.setListed': {
       args: z.union([z.tuple([z.boolean()]), z.tuple([z.boolean(), trust])]),
-      run: (listed: boolean, chosen?: AccountTrust) => admin().setListed(listed, chosen),
+      run: (listed: boolean) => admin().setListed(listed),
     },
-    'account.setTrust': { args: z.tuple([trust]), run: (chosen: AccountTrust) => admin().setTrust(chosen) },
+    'account.setTrust': {
+      args: z.tuple([trust]),
+      run: () => {
+        admin()
+      },
+    },
     // Letting other hosts' agents start threads here is chosen at this host only, like a host pairing's code.
     'account.setHostAgents': {
       args: z.tuple([z.boolean()]),

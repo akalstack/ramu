@@ -148,7 +148,17 @@ export interface NetworkStatus {
    * Nearby devices asking to pair while an offer is open, each with the six-digit code it shows. Approve only when the
    * codes match.
    */
-  requests: { id: string; name: string; address: string; code: string; expiresAt: number }[]
+  requests: {
+    id: string
+    name: string
+    address: string
+    code: string
+    expiresAt: number
+    /** Asked through the Ramu account, so `address` says nothing about where it is. */
+    viaAccount?: true
+    /** Another host asking to start threads here, not a device that would control this one. */
+    kind?: 'host'
+  }[]
   /** What a newly paired full-access device holds. */
   defaultPermissions: import('../devicePermissions').DevicePermission[]
   /** Paired devices asking for a permission, waiting for a person here. */

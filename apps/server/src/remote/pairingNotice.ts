@@ -34,9 +34,11 @@ export function createPairingNotice(options: PairingNoticeOptions) {
     if (!fresh.length) return
     for (const request of fresh) {
       announced.add(request.id)
+      const digits = request.code.replace(/\s/g, '')
+      const who = `${request.name || 'a device'} (${request.viaAccount ? 'through your Ramu account' : request.address})`
       ;(options.log ?? console.log)(
-        `Pairing request from ${request.name || 'a device'} (${request.address}), code ${request.code}. ` +
-          `Allow it with \`ramu pair --approve ${request.id}\` or decline with \`ramu pair --deny ${request.id}\`.`,
+        `${request.kind === 'host' ? 'Request to link agents from' : 'Pairing request from'} ${who}, code ${request.code}. ` +
+          `If it shows the same code, allow it with \`ramu pair --approve ${digits}\` or decline with \`ramu pair --deny ${digits}\`.`,
       )
     }
     if (!options.desktopConnected() && options.desktopApp) (options.open ?? openDesktop)(options.desktopApp)

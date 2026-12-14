@@ -3,7 +3,7 @@ import { deviceChangeText } from '@ramu/shared/deviceChanges'
 import type { DeviceChange } from '@ramu/shared/types'
 import { t } from './localization'
 
-type PairingRequest = { id: string; name: string; code: string; expiresAt: number }
+type PairingRequest = { id: string; name: string; code: string; expiresAt: number; kind?: 'host' }
 
 /**
  * Raises a nearby device's pairing request when this host's window is not in front: a system notification that opens
@@ -36,18 +36,17 @@ export function createPairingNotifier(options: {
   return {
     /** The person opened the app themselves (Dock, menu); it is theirs now and stays open. */
     reveal,
-    /** A device on this host's Ramu account paired on its own; the window shows the same with Remove when in front. */
-    joined(device: { name: string; role: string; email: string; kind?: string }) {
+    /** A new device or host joined; the window shows the same with Remove when in front. */
+    joined(device: { name: string; role: string; kind?: string }) {
       if (inFront() || !Notification.isSupported()) return
       const notification = new Notification({
         title: t('{0} connected', { 0: device.name || t('A device') }),
         body: t(
           device.kind === 'host'
-            ? 'Signed in to your Ramu account {0}, so its agents can start threads here.'
+            ? 'Its agents can now start threads here. Not you? Open Ramu and remove it.'
             : device.role === 'owner'
-              ? 'Signed in to your Ramu account {0}, so it paired with full access.'
-              : 'Signed in to your Ramu account {0}, so it paired with view-only access.',
-          { 0: device.email },
+              ? 'It paired with full access. Not you? Open Ramu and remove it.'
+              : 'It paired with view-only access. Not you? Open Ramu and remove it.',
         ),
         silent: false,
       })
@@ -76,7 +75,9 @@ export function createPairingNotifier(options: {
         shown.add(request.id)
         if (inFront() || !Notification.isSupported()) continue
         const notification = new Notification({
-          title: t('{0} wants to pair', { 0: request.name || t('A device') }),
+          title: t(request.kind === 'host' ? '{0} wants its agents to work here' : '{0} wants to pair', {
+            0: request.name || t('A device'),
+          }),
           body: t('Code {0}. Open Ramu to allow or deny it.', { 0: request.code }),
           silent: false,
         })

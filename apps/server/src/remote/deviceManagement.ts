@@ -6,6 +6,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import { dirname } from 'node:path'
 import { z } from 'zod'
 import type { DeviceChange, NetworkStatus, PairingOffer } from '@ramu/shared/types'
+import { DEVICE_PERMISSIONS, type DevicePermission, type PermissionGrant } from '@ramu/shared/devicePermissions'
 import type { DeviceInfo, DeviceRole, OfferStatus } from './devices'
 import { hostNameInput } from './hostName'
 
@@ -68,16 +69,17 @@ export interface DeviceManagementHost {
     list(): DeviceInfo[]
     revoke(id: string): DeviceInfo[]
     rename(id: string, name: string | null): DeviceInfo
+    permissionsOf(id: string): Record<DevicePermission, PermissionGrant | null>
     offerStatus(id: string): OfferStatus
   }
   /** The host's status, as its own Settings reads it. */
   status(): NetworkStatus
   /** A new one-time code, the same as the host's own Connect a device makes. */
-  pair(role: DeviceRole, owner: string): Promise<PairingOffer> | PairingOffer
+  pair(role: DeviceRole, owner: string, ceiling: DevicePermission[]): Promise<PairingOffer> | PairingOffer
   cancelOffer(id: string): boolean
   /** Nearby devices waiting to pair, by the name each gave. */
   requests(): { id: string; name: string }[]
-  approve(requestId: string, access: DeviceRole): DeviceInfo
+  approve(requestId: string, access: DeviceRole, ceiling: DevicePermission[]): DeviceInfo
   deny(requestId: string): void
   /** Ends what the removed devices still hold here: open connections, forwards, invitations. */
   removed(ids: string[]): void
@@ -140,7 +142,7 @@ export class RemoteDeviceManagement {
       const access = role.nullish().parse(args[0]) ?? 'owner'
       const owner = z.string().min(1).max(60).nullish().parse(args[1])
       // Scoped to the device, so its next code replaces only its own and never one open on the host's screen.
-      const offer = await this.host.pair(access, `${caller.id}:${owner ?? 'device'}`)
+      const offer = await this.host.pair(access, `${caller.id}:${owner ?? 'device'}`, this.heldBy(caller))
       this.offers.set(offer.offerId, { byId: caller.id })
       while (this.offers.size > MAX_TRACKED_OFFERS) this.offers.delete(this.offers.keys().next().value!)
       return { value: offer }
@@ -159,7 +161,7 @@ export class RemoteDeviceManagement {
     }
     if (method === 'network.approveRequest') {
       const requestId = id.parse(args[0])
-      const device = this.host.approve(requestId, role.parse(args[1]))
+      const device = this.host.approve(requestId, role.parse(args[1]), this.heldBy(caller))
       this.host.changes.record({
         action: 'connected',
         byId: caller.id,
@@ -208,6 +210,15 @@ export class RemoteDeviceManagement {
       device: status.device.name,
       role: status.device.role,
     })
+  }
+
+  /**
+   * What this device keeps here for good. A device it lets in gets no more, so a phone without terminals cannot make
+   * itself one that has them; a grant allowed once does not pass on.
+   */
+  private heldBy(caller: DeviceInfo): DevicePermission[] {
+    const held = this.host.devices.permissionsOf(caller.id)
+    return DEVICE_PERMISSIONS.filter((permission) => held[permission]?.until === null && !held[permission]?.session)
   }
 
   private status(caller: DeviceInfo): NetworkStatus {

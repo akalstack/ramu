@@ -256,6 +256,13 @@ export function AddHostDialog({ link, repair, onClose }: { link?: string; repair
               </div>
             </form>
           )}
+          {link && mode === 'address' && address && (
+            <p className="m-0 text-caption text-need" role="status">
+              {t('A link filled this in. Pair only if you expected it: this computer will connect to {0}.', {
+                0: address,
+              })}
+            </p>
+          )}
           {error && (
             <p className="m-0 text-caption text-bad" role="alert">
               {error}

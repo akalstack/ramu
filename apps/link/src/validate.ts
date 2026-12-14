@@ -17,6 +17,10 @@ export const linkRequest = z.object({
   name: z.string().trim().min(1).max(80),
   port: z.number().int().min(1).max(65_535),
   https: z.boolean(),
+  secret: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
 }) satisfies z.ZodType<LinkRequest>
 
 export function parseHostId(value: string): string | null {

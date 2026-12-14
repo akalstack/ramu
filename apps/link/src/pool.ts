@@ -31,6 +31,8 @@ export interface Slot {
   suspendedUntil: number | null
   bytes: number
   countedAt: number
+  /** SHA-256 of the secret the host keeps; only a request with it gets this slot's tunnel. Null until one offers it. */
+  secretHash: string | null
 }
 
 export interface Waiting {
@@ -124,6 +126,7 @@ export function newSlot(userId: string, hostId: string, hostName: string, slug: 
     suspendedUntil: null,
     bytes: 0,
     countedAt: now,
+    secretHash: null,
   }
 }
 

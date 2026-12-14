@@ -44,7 +44,7 @@ const en = {
   welcomeManual: 'Enter address and code',
   welcomeWhere: 'On your computer, click the phone button at the foot of Ramu’s sidebar, then scan its code.',
   welcomeAccountHint:
-    'Signed in to a Ramu account on your computer? Sign in here with the same one and it connects on its own, at home or away.',
+    'Signed in to a Ramu account on your computer? Sign in here with the same one, choose Pair, then allow this phone on the computer.',
   welcomeLater: 'Look around first',
   onboardStepOf: 'Step {0} of {1}',
   onboardSkip: 'Skip',
@@ -83,7 +83,7 @@ const en = {
   onboardHowTo: 'How to set it up',
   onboardOnComputer: 'On your computer: Settings → Hosts and phones → Reachable from → Anywhere.',
   onboardAlsoSignIn: 'Also sign in to my Ramu account',
-  onboardAlsoSignInHint: 'Computers you list in your account then appear on this phone without a code.',
+  onboardAlsoSignInHint: 'Computers you list in your account then appear on this phone, ready to pair.',
   onboardNotifyTitle: 'Know when agents need you',
   onboardNotifyBody: 'Approvals, questions and finished work arrive as notifications, even when Ramu is closed.',
   onboardNotifyAllow: 'Turn on notifications',
@@ -550,7 +550,7 @@ const id: typeof en = {
   welcomeManual: 'Masukkan alamat dan kode',
   welcomeWhere: 'Di komputermu, klik tombol ponsel di bagian bawah sidebar Ramu, lalu pindai kodenya.',
   welcomeAccountHint:
-    'Sudah masuk ke akun Ramu di komputermu? Masuk di sini dengan akun yang sama dan ponsel terhubung sendiri, di rumah atau di luar.',
+    'Sudah masuk ke akun Ramu di komputermu? Masuk di sini dengan akun yang sama, pilih Pasangkan, lalu izinkan ponsel ini di komputer.',
   welcomeLater: 'Lihat-lihat dulu',
   onboardStepOf: 'Langkah {0} dari {1}',
   onboardSkip: 'Lewati',
@@ -589,7 +589,7 @@ const id: typeof en = {
   onboardHowTo: 'Cara menyiapkannya',
   onboardOnComputer: 'Di komputermu: Pengaturan → Perangkat & akses → Bisa dijangkau dari → Di mana saja.',
   onboardAlsoSignIn: 'Masuk juga ke akun Ramu-ku',
-  onboardAlsoSignInHint: 'Komputer yang kamu daftarkan di akunmu akan muncul di ponsel ini tanpa kode.',
+  onboardAlsoSignInHint: 'Komputer yang kamu daftarkan di akunmu akan muncul di ponsel ini, siap dipasangkan.',
   onboardNotifyTitle: 'Tahu saat agent membutuhkanmu',
   onboardNotifyBody:
     'Persetujuan, pertanyaan, dan pekerjaan yang selesai datang sebagai notifikasi, bahkan saat Ramu ditutup.',
