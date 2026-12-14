@@ -103,6 +103,7 @@ export function TaskRow({
   chat,
   inChats = false,
   underChat = false,
+  namesProject = false,
 }: {
   task: Task
   projectName?: string
@@ -143,8 +144,13 @@ export function TaskRow({
    * and its second line previews the latest message, as a messaging app's list does.
    */
   inChats?: boolean
-  /** Listed under a chat in the Chats section, so it starts where the chat's title does. */
+  /**
+   * Listed under a chat in the Chats section, so it starts where the chat's title does and keeps to one line: the
+   * title, then where it stands.
+   */
   underChat?: boolean
+  /** Under a chat whose threads span projects, so the row says which is its own. */
+  namesProject?: boolean
 }) {
   useLanguage()
   // The row reads only its own facts from its store, so another thread changing there leaves it alone.
@@ -235,19 +241,20 @@ export function TaskRow({
   const waitingLabel =
     waiting &&
     t(waiting.count === 1 ? '1 message waiting to send' : '{0} messages waiting to send', { '0': waiting.count })
+  const waitingMark = waiting && (
+    <span
+      className={`flex flex-none items-center gap-0.5 text-caption tabular-nums ${waiting.attention ? 'text-need' : 'text-muted-foreground'}`}
+      title={waitingLabel ?? undefined}
+      role="img"
+      aria-label={waitingLabel ?? undefined}
+    >
+      <Clock size={12} aria-hidden="true" />
+      {waiting.count}
+    </span>
+  )
   const markers = (
     <>
-      {waiting && (
-        <span
-          className={`flex flex-none items-center gap-0.5 text-caption tabular-nums ${waiting.attention ? 'text-need' : 'text-muted-foreground'}`}
-          title={waitingLabel ?? undefined}
-          role="img"
-          aria-label={waitingLabel ?? undefined}
-        >
-          <Clock size={12} aria-hidden="true" />
-          {waiting.count}
-        </span>
-      )}
+      {waitingMark}
       {/* Under the thread that started it, the indent already says where it came from. */}
       {task.startedFrom && depth === 0 && (
         <GitFork
@@ -490,13 +497,14 @@ export function TaskRow({
   // While its agent waits on threads it says which or how many.
   const waits = wide && !line ? rowWaits(task) : null
   const state = wide ? wideState(task, status, request, line, waits) : null
+  const compact = underChat && !!wide
   // One status word: one that asks the person, then the state, and with neither the pull request's stage, which its
   // fact then shows.
   const pick = threadRowStatus({
     state: state?.word ? { asks: state.tone === 'need' || state.tone === 'bad' } : null,
     pullRequest: !!task.pullRequest,
   })
-  const reason =
+  const reason: { word?: string; tone?: 'need' | 'bad' | 'run' | 'held'; title?: string } | null =
     pick === 'state'
       ? state
       : pick === 'pull-request' && task.pullRequest
@@ -531,6 +539,54 @@ export function TaskRow({
   const indent = depth
     ? (underChat ? CHAT_THREAD_PADDING - INDENT_PX : 8) + Math.min(depth, MAX_INDENT) * INDENT_PX
     : null
+  // A thread under a chat says in one word at its end why it is not simply working or finished; a working one shows how
+  // long its turn has run.
+  const endWord = compact && (waits || state?.tone !== 'run') ? reason : null
+  const compactContent = (
+    <TaskEnd
+      task={task}
+      unread={unread}
+      done={done}
+      word={
+        endWord?.word ? (
+          <span
+            className={cn('task-state-word max-w-36 truncate text-caption font-medium', wordTone(endWord.tone))}
+            title={endWord.title}
+          >
+            {endWord.word}
+          </span>
+        ) : undefined
+      }
+    >
+      {(end) => (
+        <span className="flex h-5 min-w-0 flex-1 items-baseline gap-1.5">
+          {title(
+            cn(
+              'task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap',
+              rowTitleBright(emphasis) ? 'text-foreground' : 'text-(--text-2) [.task-row.active_&]:text-foreground',
+              unread && 'font-medium',
+            ),
+          )}
+          {unread && (
+            <span
+              className="task-unread size-1.5 flex-none self-center rounded-full bg-foreground"
+              role="img"
+              aria-label={t('Unread')}
+            />
+          )}
+          {namesProject && chip && (
+            <span className="task-place max-w-[35%] flex-none truncate text-caption text-(--text-3)">{chip}</span>
+          )}
+          {waitingMark}
+          {end}
+          <span className={`${ROW_ACTIONS_CLASS} task-actions self-center`} hidden={viewOnly}>
+            <NeedsYouAction task={task} disabled={unavailable} />
+            {actionButtons}
+          </span>
+        </span>
+      )}
+    </TaskEnd>
+  )
   const wideContent = (
     <TaskEnd task={task} unread={unread} done={done} timeOnly>
       {/* Two lines on every row, as the phone's list reads, so the list keeps one rhythm. The first: the title, then the
@@ -642,7 +698,7 @@ export function TaskRow({
           data-task-id={task.id}
           aria-selected={selectable ? selected : undefined}
           onContextMenu={unavailable ? undefined : contextMenu.onContextMenu}
-          className={`task-row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] ${wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : ''}`}
+          className={`task-row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] ${compact ? COMPACT_ROW_CLASS : wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : ''}`}
           style={indent === null ? undefined : { paddingLeft: `${indent}px` }}
           role="button"
           tabIndex={0}
@@ -679,7 +735,9 @@ export function TaskRow({
               <MessagesSquare size={12} aria-hidden="true" />
             </span>
           )}
-          {wide ? (
+          {compact ? (
+            compactContent
+          ) : wide ? (
             wideContent
           ) : (
             <>
@@ -769,6 +827,10 @@ export function TaskRow({
  */
 const WIDE_ROW_CLASS =
   'h-12 min-h-12 items-start! py-1.5! [&_.task-mark]:h-5 [&_.task-mark]:self-center text-control leading-5 [&_.task-trailing]:h-5 [&_.task-trailing]:self-center [&_.task-actions]:h-5'
+
+/** A chat's threads keep to one line, at the height of a navigation row, so many of them still scan. */
+const COMPACT_ROW_CLASS =
+  'h-(--row-nav) min-h-(--row-nav) [&_.task-mark]:h-5 [&_.task-mark]:self-center text-control leading-5 [&_.task-trailing]:h-5 [&_.task-trailing]:self-center [&_.task-actions]:h-5'
 
 /** A status word's colour: amber when it needs the person, red when it failed, the run colour while it works. */
 const wordTone = (tone: 'need' | 'bad' | 'run' | 'held' | undefined) =>

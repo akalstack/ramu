@@ -2,6 +2,8 @@ import type { Task } from '../types/workspace'
 import { parentThreadId, nestUnderParents } from '../workThreads'
 import { chatThreadGroups, type ChatThreadTask } from './chatThreads'
 import { startedCounts, startedGroup, type StartedCounts } from './startedThreads'
+import { threadLifecycle } from './threadLifecycle'
+import { threadStatus } from './threadStatus'
 
 /** How many threads each part of a sidebar thread list shows before the rest wait behind Show more. */
 export const CHAT_THREADS_SHOWN = 5
@@ -78,12 +80,43 @@ export interface ChatThreadRow<T> {
   depth: number
 }
 
+/**
+ * How many working threads show under a chat before the rest wait behind its one "more" row, and how many unfinished
+ * threads of any kind a chat shows with nothing held back.
+ */
+export const CHAT_THREADS_AT_REST = 3
+
+/** How a chat's unfinished threads lead or fold, in the order they list: the first two show, the rest fold. */
+const BUCKETS = ['needs-you', 'working', 'waiting', 'stopped', 'finished'] as const
+type Bucket = (typeof BUCKETS)[number]
+
+/** Each bucket's words on the "more" row, English catalog keys with their count. */
+const MORE_LABELS: Record<Exclude<Bucket, 'needs-you'>, string> = {
+  working: '{0} working',
+  waiting: '{0} waiting',
+  stopped: '{0} stopped',
+  finished: '{0} finished',
+}
+
+/** The one row that holds a chat's quieter threads: what it holds, as "7 waiting · 2 finished", and whether open. */
+export interface ChatThreadsMore {
+  parts: { text: string; values: { 0: number } }[]
+  open: boolean
+}
+
 /** What a chat shows of the threads reporting to it, the same on the desktop and the phone. */
 export interface ChatThreadsUnder<T> {
   /** Whether they show under the chat: unfolded, or a filter is showing its matches whatever the fold says. */
   open: boolean
-  /** Needs you, then running, then finished and not yet done, every one of them; empty while folded. */
+  /**
+   * Unfinished threads that show: what needs the person, then working, and with `more` open the waiting, stopped and
+   * finished ones; empty while folded.
+   */
   live: ChatThreadRow<T>[]
+  /** The row for the ones held back; null with nothing to hold back. */
+  more: ChatThreadsMore | null
+  /** Whether the threads span several projects, so each row has to say which is its own. */
+  namesProject: boolean
   /** Every done thread, which the chat's own "N done" row counts. */
   doneCount: number
   doneOpen: boolean
@@ -98,15 +131,28 @@ export interface ChatThreadsUnder<T> {
   counts: StartedCounts
 }
 
+function bucketOf(task: Parameters<typeof startedGroup>[0] & Pick<Task, 'goalState'>): Bucket {
+  const group = startedGroup(task, task.goalState)
+  if (group === 'needs-you' || group === 'working' || group === 'waiting') return group
+  // A start still queued has not run, so it waits rather than finished.
+  if (threadLifecycle(task, task.goalState).state === 'queued') return 'waiting'
+  const kind = threadStatus(task, false, task.goalState)?.kind
+  return kind === 'stopped' || kind === 'paused' ? 'stopped' : 'finished'
+}
+
 /**
- * The threads reporting to a chat, as both apps list them under it: every live one in `chatThreadGroups`' order with no
- * Show more, since unfolding a chat asks to see all of it, and the done ones behind one "N done" row. A thread that
- * another of them started sits under that one, one level further in. Folded (`folded`), none show and the chat's row
- * keeps the count and the needs-you mark. A filter (`filtering`) shows its matches whatever the fold says, done ones
- * included, and the thread on screen (`selected`) is always listed once they show.
+ * The threads reporting to a chat, as both apps list them under it, short enough to scan however many there are: every
+ * one that needs the person, then the first few working ones, with the rest (waiting, stopped, finished and not yet
+ * done) behind one "more" row that opens them all (`allOpen`). A chat with only a few, or with just one to hold back,
+ * shows everything. Done ones stay behind their own "N done" row. A thread that another of them started sits under
+ * that one, one level further in. Folded (`folded`), none show and the chat's row keeps the count and the needs-you
+ * mark. A filter (`filtering`) shows its matches whatever the folds say, and the thread on screen (`selected`) is
+ * always listed once they show.
  */
 export function chatThreadsUnder<
-  T extends ChatThreadTask & Pick<Task, 'startedFrom' | 'createdAt' | 'step'> & Partial<Pick<Task, 'waitingOn'>>,
+  T extends ChatThreadTask &
+    Pick<Task, 'projectId' | 'startedFrom' | 'createdAt' | 'step'> &
+    Partial<Pick<Task, 'waitingOn'>>,
 >(
   threads: readonly T[],
   state: {
@@ -114,6 +160,8 @@ export function chatThreadsUnder<
     filtering: boolean
     selected: string | null
     doneOpen: boolean
+    /** Whether the "more" row is open. */
+    allOpen: boolean
     /** A thread's id as its host names it, which `startedFrom` uses; a phone's rows carry it apart. */
     idOf?: (task: T) => string
   },
@@ -128,14 +176,36 @@ export function chatThreadsUnder<
   })
   const needing = chatThreadGroups(threads).find((group) => group.key === 'needs-you')?.threads ?? []
   const open = !state.folded || state.filtering
+  const needs = new Set(needing.map((task) => task.id))
+  const sorted = list.live
+    .map((task) => ({ task, bucket: needs.has(task.id) ? ('needs-you' as const) : bucketOf(task) }))
+    .sort((a, b) => BUCKETS.indexOf(a.bucket) - BUCKETS.indexOf(b.bucket))
+  const working = sorted.filter((entry) => entry.bucket === 'working').slice(0, CHAT_THREADS_AT_REST)
+  const atRest = new Set([...sorted.filter((entry) => entry.bucket === 'needs-you'), ...working])
+  const held = sorted.filter((entry) => !atRest.has(entry) && entry.task.id !== state.selected)
+  // A row that would hold back a single thread costs as much room as the thread.
+  const folds = !state.filtering && sorted.length > CHAT_THREADS_AT_REST && held.length > 1
+  const shown = folds && !state.allOpen ? sorted.filter((entry) => !held.includes(entry)) : sorted
   const nest = (tasks: readonly T[]): ChatThreadRow<T>[] =>
     nestUnderParents(tasks, state.idOf ?? ((task) => task.id), parentThreadId).map((row) => ({
       task: row.thread,
       depth: row.depth + 1,
     }))
+  const projects = new Set([...list.live, ...list.done].map((task) => task.projectId))
   return {
     open,
-    live: open ? nest(list.live) : [],
+    live: open ? nest(shown.map((entry) => entry.task)) : [],
+    more:
+      open && folds
+        ? {
+            open: state.allOpen,
+            parts: BUCKETS.flatMap((bucket) => {
+              const count = held.filter((entry) => entry.bucket === bucket).length
+              return bucket !== 'needs-you' && count ? [{ text: MORE_LABELS[bucket], values: { 0: count } }] : []
+            }),
+          }
+        : null,
+    namesProject: projects.size > 1,
     doneCount: list.doneCount,
     doneOpen: list.doneOpen,
     done: open ? nest(list.done) : [],

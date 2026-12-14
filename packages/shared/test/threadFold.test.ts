@@ -80,7 +80,7 @@ describe('chatThreadList', () => {
 })
 
 describe('chatThreadsUnder', () => {
-  const under = { folded: false, filtering: false, selected: null, doneOpen: false }
+  const under = { folded: false, filtering: false, selected: null, doneOpen: false, allOpen: false }
   const threads = [
     task('ready', {
       executionState: 'idle',
@@ -100,17 +100,66 @@ describe('chatThreadsUnder', () => {
   ]
   const rows = (list: { task: Task; depth: number }[]) => list.map((row) => `${row.task.id}@${row.depth}`)
 
-  it('lists every live thread under its chat, needs you first, with no Show more', () => {
+  it('shows what needs the person and the first few working, and holds the rest behind one row', () => {
     const list = chatThreadsUnder(threads, under)
     expect(list.open).toBe(true)
-    expect(list.live).toHaveLength(9)
-    expect(rows(list.live).slice(0, 3)).toEqual(['question@1', 'helper@2', 'working@1'])
+    expect(rows(list.live)).toEqual(['question@1', 'helper@2', 'working@1', 'more3@1'])
+    expect(list.more).toEqual({
+      open: false,
+      parts: [
+        { text: '{0} working', values: { 0: 3 } },
+        { text: '{0} waiting', values: { 0: 1 } },
+        { text: '{0} finished', values: { 0: 1 } },
+      ],
+    })
     expect(list.doneCount).toBe(1)
     expect(list.done).toEqual([])
     expect(list.count).toBe(9)
     expect(list.attention).toBe(true)
     expect(list.needing).toEqual(['question'])
     expect(list.counts.needsYou).toBe(1)
+  })
+
+  it('opened, lists every unfinished thread: needs you, working, waiting, then finished', () => {
+    const list = chatThreadsUnder(threads, { ...under, allOpen: true })
+    expect(list.live).toHaveLength(9)
+    expect(list.live.slice(-2).map((row) => row.task.id)).toEqual(['waiting', 'ready'])
+    expect(list.more?.open).toBe(true)
+  })
+
+  it('keeps the thread on screen listed while the rest are held back', () => {
+    const list = chatThreadsUnder(threads, { ...under, selected: 'waiting' })
+    expect(rows(list.live)).toContain('waiting@1')
+    expect(list.more?.parts.map((part) => part.text)).toEqual(['{0} working', '{0} finished'])
+  })
+
+  it('folds a chat whose threads all wait into the one row, and counts stopped ones apart', () => {
+    const list = chatThreadsUnder(
+      [
+        ...Array.from({ length: 4 }, (_, index) => task(`w${index}`, { waitsOn: { threadId: 'o', title: 'O' } })),
+        task('halted', { executionState: 'stopped' }),
+      ],
+      under,
+    )
+    expect(list.live).toEqual([])
+    expect(list.more?.parts).toEqual([
+      { text: '{0} waiting', values: { 0: 4 } },
+      { text: '{0} stopped', values: { 0: 1 } },
+    ])
+  })
+
+  it('holds nothing back for a few threads, or for a single one', () => {
+    const waits = (id: string) => task(id, { waitsOn: { threadId: 'o', title: 'O' } })
+    expect(chatThreadsUnder([waits('a'), waits('b'), waits('c')], under).more).toBeNull()
+    const busy = (id: string) => task(id, { status: 'running' })
+    const list = chatThreadsUnder([busy('a'), busy('b'), busy('c'), waits('d')], under)
+    expect(list.live).toHaveLength(4)
+    expect(list.more).toBeNull()
+  })
+
+  it('names projects only when the threads span more than one', () => {
+    expect(chatThreadsUnder([task('a'), task('b')], under).namesProject).toBe(false)
+    expect(chatThreadsUnder([task('a'), task('b', { projectId: 'other' })], under).namesProject).toBe(true)
   })
 
   it('folded, shows none and keeps the count and the needs-you mark for the chat row', () => {
