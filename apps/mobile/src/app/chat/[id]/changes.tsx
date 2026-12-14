@@ -1,10 +1,10 @@
 import { Spinner } from '../../../components/Spinner'
 import { translate } from '@ramu/shared/i18n'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Alert, Platform, Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Stack, useLocalSearchParams } from 'expo-router'
-import { ChevronDown, ChevronRight, MessageSquarePlus, Undo2, X } from '../../../icons'
+import { useLocalSearchParams } from 'expo-router'
+import { ChevronDown, MessageSquarePlus, Undo2, X } from '../../../icons'
 import { control, font, radius, space, useTheme } from '../../../theme'
 import { useChat, useStore } from '../../../runtime/store'
 import { type ChangedFile } from '../../../runtime/types'
@@ -14,24 +14,31 @@ import { reviewRichKind } from '@ramu/shared/review/reviewRich'
 import { commentPlace, commentRange, type LinePick } from '@ramu/shared/review/pendingComments'
 import { ReviewRichDiff } from '../../../components/ReviewRichDiff'
 import { changedFile } from '../../../runtime/diff'
-import { GlassButton, Header, Screen, PageLegendList } from '../../../components/Screen'
+import { Header, Screen, PageLegendList } from '../../../components/Screen'
 import type { LegendListRef } from '@legendapp/list/react-native'
 import { resetToTopOffset, type ScrollMetrics } from '../../../runtime/revealOffset'
 import { ReadableColumn } from '../../../components/ReadableColumn'
-import { BottomFade, floatingChrome } from '../../../components/Glass'
-import { Button, Card, Divider, IconButton, Pill, Segmented, Sheet, T, tap, TextField } from '../../../components/ui'
+import { Button, IconButton, Segmented, Sheet, T, tap, TextField } from '../../../components/ui'
 import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
 import { useOpenFile } from '../../../runtime/openFile'
 import { DiffLines } from '../../../components/DiffLines'
 import { ElsewhereChanges } from '../../../components/ElsewhereChanges'
 import { useSay } from '../../../i18n'
+import {
+  FileReview,
+  ReviewComposer,
+  ReviewListRow,
+  ReviewProgress,
+  reviewRows,
+  type ReviewFile,
+} from '../../../components/ReviewFiles'
+import { useViewedFiles } from '../../../runtime/viewedFiles'
+import { changeViewed, changeViewedKey } from '@ramu/shared/review/viewed'
 
-function FileDiff({
+function FileChange({
   file,
   source,
   review,
-  open,
-  onToggle,
   onOpenFile,
   comments = [],
   onLine,
@@ -44,8 +51,6 @@ function FileDiff({
   /** The run's record of the file: whether it is binary, its sizes and, for an image, what to draw. */
   source?: ChangeFile
   review?: { id: string; computerId: string }
-  open: boolean
-  onToggle: () => void
   onOpenFile?: () => void
   comments?: ReviewComment[]
   onLine?: (line: import('../../../runtime/types').DiffLine) => void
@@ -58,14 +63,6 @@ function FileDiff({
 }) {
   const say = useSay()
   const { c } = useTheme()
-  const dir = file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/') + 1) : ''
-  const name = file.path.slice(dir.length)
-  const badge = {
-    modified: ['M', 'need'],
-    added: ['A', 'ok'],
-    deleted: ['D', 'bad'],
-  } as const
-  const [letter, tone] = badge[file.status]
   const binary = Boolean(source?.binary)
   const rich = source && review ? reviewRichKind(file.path) : undefined
   // Pictures, prose, tables, notebooks and models open drawn; when the file is also text its source diff is a tap away.
@@ -75,31 +72,8 @@ function FileDiff({
     .map(formatSize)
     .join(' → ')
   return (
-    <Card>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => {
-          tap()
-          onToggle()
-        }}
-        style={({ pressed }) => ({
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: space.s,
-          padding: space.m,
-          backgroundColor: pressed ? c.pressed : 'transparent',
-        })}
-      >
-        {open ? <ChevronDown size={15} color={c.text2} /> : <ChevronRight size={15} color={c.text2} />}
-        <Pill tone={tone}>{letter}</Pill>
-        <View style={{ flex: 1 }}>
-          <T size={font.body} weight="500" numberOfLines={1}>
-            {name}
-          </T>
-          <T size={font.caption} tone="text2" numberOfLines={1}>
-            {file.repo} · {dir}
-          </T>
-        </View>
+    <View style={{ gap: space.s }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.s }}>
         {binary ? (
           <T size={font.caption} tone="text2">
             {say('Binary')}
@@ -114,110 +88,103 @@ function FileDiff({
             </T>
           </>
         )}
-      </Pressable>
-      {open ? (
+        <View style={{ flex: 1 }} />
+        {onOpenFile ? (
+          <Button
+            kind="link"
+            size="sm"
+            title={say('Open file')}
+            onPress={() => {
+              tap()
+              onOpenFile()
+            }}
+          />
+        ) : null}
+      </View>
+      {rich && !binary ? (
+        <Segmented
+          small
+          value={view}
+          onChange={setView}
+          options={[
+            { key: 'rendered', label: say('Rendered') },
+            { key: 'source', label: say('Source') },
+          ]}
+          style={{ marginHorizontal: space.m, marginTop: space.s }}
+        />
+      ) : null}
+      {rich && (binary || view === 'rendered') ? (
+        <ReviewRichDiff kind={rich} computerId={review!.computerId} reviewId={review!.id} file={source!} />
+      ) : binary ? (
+        <T size={font.control} tone="text2" style={{ padding: space.m }}>
+          {say('This binary or large file has no text diff.')}
+          {sizes ? `  ${sizes}` : ''}
+        </T>
+      ) : (
         <>
-          <Divider />
-          {onOpenFile ? (
-            <Button
-              kind="link"
-              size="sm"
-              title={say('Open file')}
-              onPress={() => {
-                tap()
-                onOpenFile()
-              }}
-              style={{ paddingHorizontal: space.m, paddingVertical: space.s }}
-            />
-          ) : null}
-          {rich && !binary ? (
-            <Segmented
-              small
-              value={view}
-              onChange={setView}
-              options={[
-                { key: 'rendered', label: say('Rendered') },
-                { key: 'source', label: say('Source') },
-              ]}
-              style={{ marginHorizontal: space.m, marginTop: space.s }}
-            />
-          ) : null}
-          {rich && (binary || view === 'rendered') ? (
-            <ReviewRichDiff kind={rich} computerId={review!.computerId} reviewId={review!.id} file={source!} />
-          ) : binary ? (
-            <T size={font.control} tone="text2" style={{ padding: space.m }}>
-              {say('This binary or large file has no text diff.')}
-              {sizes ? `  ${sizes}` : ''}
-            </T>
-          ) : (
-            <>
-              {anchor ? (
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: space.s,
-                    marginHorizontal: space.m,
-                    marginTop: space.s,
-                    paddingLeft: space.m,
-                    borderRadius: radius.s,
-                    backgroundColor: c.accentSoft,
-                  }}
-                >
-                  <T size={font.caption} tone="accent" style={{ flex: 1 }}>
-                    {say('From line {0}: tap the last line to comment on', { 0: anchor.line })}
-                  </T>
-                  <Button kind="ghost" title={say('Cancel')} onPress={onCancelAnchor} />
-                </View>
-              ) : null}
-              <DiffLines
-                file={file}
-                onLine={onLine}
-                onLongLine={onLongLine}
-                selected={anchor?.side === 'new' ? anchor.line : null}
-                marked={
-                  new Set(
-                    comments
-                      .filter((x) => x.scope !== 'file')
-                      .flatMap((x) =>
-                        Array.from({ length: x.endLine - x.line + 1 }, (_, i) => `${x.side}:${x.line + i}`),
-                      ),
-                  )
-                }
-              />
-            </>
-          )}
-          {comments.map((x) => (
+          {anchor ? (
             <View
-              key={x.id}
               style={{
                 flexDirection: 'row',
-                alignItems: 'flex-start',
+                alignItems: 'center',
                 gap: space.s,
-                padding: space.m,
-                borderTopWidth: 0.5,
-                borderTopColor: c.line,
+                marginHorizontal: space.m,
+                marginTop: space.s,
+                paddingLeft: space.m,
+                borderRadius: radius.s,
+                backgroundColor: c.accentSoft,
               }}
             >
-              <MessageSquarePlus size={14} color={x.state === 'draft' ? c.need : c.text2} style={{ marginTop: 2 }} />
-              <View style={{ flex: 1, gap: 2 }}>
-                <T size={font.caption} tone="text2">
-                  {say(
-                    commentPlace(x.side, x.line, x.endLine, x.scope).source,
-                    commentPlace(x.side, x.line, x.endLine, x.scope).values,
-                  )}{' '}
-                  · {x.state === 'sent' ? say('sent') : x.state === 'resolved' ? say('resolved') : say('draft')}
-                </T>
-                <T size={font.control}>{x.text}</T>
-              </View>
-              {x.state === 'draft' && onRemove ? (
-                <IconButton icon={X} label={say('Remove comment')} size={28} onPress={() => onRemove(x.id)} />
-              ) : null}
+              <T size={font.caption} tone="accent" style={{ flex: 1 }}>
+                {say('From line {0}: tap the last line to comment on', { 0: anchor.line })}
+              </T>
+              <Button kind="ghost" title={say('Cancel')} onPress={onCancelAnchor} />
             </View>
-          ))}
+          ) : null}
+          <DiffLines
+            file={file}
+            onLine={onLine}
+            onLongLine={onLongLine}
+            selected={anchor?.side === 'new' ? anchor.line : null}
+            marked={
+              new Set(
+                comments
+                  .filter((x) => x.scope !== 'file')
+                  .flatMap((x) => Array.from({ length: x.endLine - x.line + 1 }, (_, i) => `${x.side}:${x.line + i}`)),
+              )
+            }
+          />
         </>
-      ) : null}
-    </Card>
+      )}
+      {comments.map((x) => (
+        <View
+          key={x.id}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'flex-start',
+            gap: space.s,
+            padding: space.m,
+            borderTopWidth: 0.5,
+            borderTopColor: c.line,
+          }}
+        >
+          <MessageSquarePlus size={14} color={x.state === 'draft' ? c.need : c.text2} style={{ marginTop: 2 }} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <T size={font.caption} tone="text2">
+              {say(
+                commentPlace(x.side, x.line, x.endLine, x.scope).source,
+                commentPlace(x.side, x.line, x.endLine, x.scope).values,
+              )}{' '}
+              · {x.state === 'sent' ? say('sent') : x.state === 'resolved' ? say('resolved') : say('draft')}
+            </T>
+            <T size={font.control}>{x.text}</T>
+          </View>
+          {x.state === 'draft' && onRemove ? (
+            <IconButton icon={X} label={say('Remove comment')} size={28} onPress={() => onRemove(x.id)} />
+          ) : null}
+        </View>
+      ))}
+    </View>
   )
 }
 
@@ -271,7 +238,8 @@ export default function Changes() {
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [open, setOpen] = useState<Record<string, boolean>>({})
+  // The file open full screen, by its id; null while the list shows.
+  const [current, setCurrent] = useState<string | null>(null)
   const [commenting, setCommenting] = useState<{
     file: ChangedFile
     side: 'old' | 'new'
@@ -425,13 +393,51 @@ export default function Changes() {
   const loading = !!chat?.sessionId && !error && (!listed || (!!reviewId && detail?.id !== reviewId))
   const add = changes.reduce((n, f) => n + f.additions, 0)
   const del = changes.reduce((n, f) => n + f.deletions, 0)
-  const renderFile = (f: ChangedFile) => (
-    <View style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
-      <FileDiff
+  const { viewedMarks, markViewed } = useViewedFiles(chat?.computerId, reviewId)
+  const sourceOf = (fileId: string) => (detail?.id === reviewId ? detail.files.find((x) => x.id === fileId) : undefined)
+  const severalRepos = new Set(changes.map((f) => f.repo)).size > 1
+  const reviewFiles: ReviewFile[] = loading
+    ? []
+    : changes.map((f) => {
+        const source = sourceOf(f.fileId!)
+        return {
+          key: f.fileId!,
+          path: f.path,
+          ...(severalRepos ? { repo: f.repo } : {}),
+          status: f.status === 'added' ? 'A' : f.status === 'deleted' ? 'D' : 'M',
+          additions: f.additions,
+          deletions: f.deletions,
+          binary: Boolean(source?.binary),
+          comments: review?.comments.filter((x) => x.fileId === f.fileId && x.author === 'human').length ?? 0,
+          viewed: !!source && changeViewed(viewedMarks, source),
+        }
+      })
+  const setViewed = (fileId: string, viewed: boolean) => {
+    const source = sourceOf(fileId)
+    if (source) markViewed(changeViewedKey(source), viewed)
+  }
+  const openReview = (fileId: string | null) => {
+    setCurrent(fileId)
+    setAnchor(null)
+    setCommenting(null)
+  }
+  // The transcript card that opened this screen named a file: open it once its diff is here.
+  const openedInitial = useRef(false)
+  useEffect(() => {
+    if (openedInitial.current || !initialFile || loading || !changes.some((f) => f.fileId === initialFile)) return
+    openedInitial.current = true
+    setCurrent(initialFile)
+  }, [initialFile, loading, changes])
+  const renderFile = (fileId: string) => {
+    const f = changes.find((each) => each.fileId === fileId)
+    if (!f) return null
+    return (
+      <FileChange
+        key={fileId}
         file={f}
-        source={detail?.files.find((x) => x.id === f.fileId)}
+        source={sourceOf(fileId)}
         review={detail && chat ? { id: detail.id, computerId: chat.computerId } : undefined}
-        comments={review?.comments.filter((x) => x.fileId === f.fileId && x.author === 'human') ?? []}
+        comments={review?.comments.filter((x) => x.fileId === fileId && x.author === 'human') ?? []}
         onRemove={(id) => void action(() => store.invoke(chat!.computerId, 'reviews.removeComment', review!.id, id))}
         anchor={anchor?.path === f.path ? anchor.pick : null}
         onCancelAnchor={() => setAnchor(null)}
@@ -457,16 +463,18 @@ export default function Changes() {
           setCommenting({ file: f, ...range, text })
           setDraft('')
         }}
-        onOpenFile={f.repoId && f.status !== 'deleted' ? () => openFile.open(f.repoId!, f.path) : undefined}
-        open={open[f.path] ?? (!!initialFile && f.fileId === initialFile)}
-        // The file a card opened starts open without an entry here, so the first tap must close it.
-        onToggle={() =>
-          setOpen((o) => ({ ...o, [f.path]: !(o[f.path] ?? (!!initialFile && f.fileId === initialFile)) }))
+        onOpenFile={
+          f.repoId && f.status !== 'deleted'
+            ? () => {
+                openReview(null)
+                openFile.open(f.repoId!, f.path)
+              }
+            : undefined
         }
       />
-    </View>
-  )
-  const extraData = useMemo(() => ({ open, review, detail, chat, anchor }), [open, review, detail, chat, anchor])
+    )
+  }
+  const rows = reviewRows(reviewFiles)
   return (
     <Screen bg="canvas">
       <Header
@@ -483,12 +491,10 @@ export default function Changes() {
       <PageLegendList
         ref={listRef}
         fullWidth
-        data={loading ? [] : changes}
-        keyExtractor={(f) => f.path}
-        renderItem={({ item }) => renderFile(item)}
-        estimatedItemSize={68}
-        // A row's open state, comments and review live beside the files, so every change to them redraws the rows.
-        extraData={extraData}
+        data={rows}
+        keyExtractor={(row) => row.file?.key ?? `folder:${row.folder}`}
+        renderItem={({ item }) => <ReviewListRow row={item} onOpen={openReview} onViewed={setViewed} />}
+        estimatedItemSize={44}
         onScroll={(event) => {
           const { contentOffset, layoutMeasurement, contentSize, contentInset } = event.nativeEvent
           scrollMetrics.current = {
@@ -508,7 +514,7 @@ export default function Changes() {
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{
           paddingTop: space.l,
-          paddingBottom: Platform.OS === 'ios' ? space.xl : insets.bottom + 90,
+          paddingBottom: space.l,
         }}
         style={{ backgroundColor: c.surface }}
         ListHeaderComponent={
@@ -589,6 +595,7 @@ export default function Changes() {
                 −{del}
               </T>
             </View>
+            {reviewFiles.length ? <ReviewProgress files={reviewFiles} onOpen={openReview} /> : null}
           </View>
         }
         ListFooterComponent={
@@ -627,90 +634,53 @@ export default function Changes() {
           ))}
         </SheetGroup>
       </Sheet>
-      {Platform.OS === 'ios' ? (
-        // The system's floating bottom toolbar, as Settings and Search use, with native buttons.
-        <Stack.Toolbar placement="bottom">
-          <Stack.Toolbar.Button
-            tintColor={c.text}
+      {/* In the layout rather than floating, so the list ends above it instead of running under it. */}
+      <View style={{ paddingTop: space.s, paddingBottom: Math.max(insets.bottom, space.m) }}>
+        <ReadableColumn style={{ flexDirection: 'row', gap: 10, paddingHorizontal: space.l }}>
+          <Button
+            kind="secondary"
+            size="lg"
+            icon={Undo2}
+            title={say('Undo run')}
             disabled={busy || !review || !!review.contentsRemovedAt}
-            accessibilityLabel={say('Undo run')}
             onPress={undo}
-          >
-            {say('Undo run')}
-          </Stack.Toolbar.Button>
-          <Stack.Toolbar.Spacer />
-          <Stack.Toolbar.Button
-            variant="prominent"
-            tintColor={c.primary}
+            style={{ flex: 1 }}
+          />
+          <Button
+            size="lg"
+            icon={MessageSquarePlus}
+            title={sendLabel}
             disabled={busy || !review || (!note.trim() && !drafts.length)}
             onPress={drafts.length ? sendDrafts : sendReview}
-          >
-            {sendLabel}
-          </Stack.Toolbar.Button>
-        </Stack.Toolbar>
-      ) : (
-        <>
-          <BottomFade height={insets.bottom + 96} color={c.surface} />
-          <View
-            style={[
-              {
-                position: 'absolute',
-                left: 0,
-                right: 0,
-                bottom: 0,
-                paddingBottom: Math.max(insets.bottom, space.m),
-              },
-              !floatingChrome && { backgroundColor: c.surface, paddingTop: space.m },
-            ]}
-          >
-            <ReadableColumn style={{ flexDirection: 'row', gap: 10, paddingHorizontal: space.l }}>
-              <GlassButton
-                icon={Undo2}
-                title={say('Undo run')}
-                disabled={busy || !review || !!review.contentsRemovedAt}
-                onPress={undo}
-                style={{ flex: 1 }}
-              />
-              <GlassButton
-                icon={MessageSquarePlus}
-                title={sendLabel}
-                disabled={busy || !review || (!note.trim() && !drafts.length)}
-                onPress={drafts.length ? sendDrafts : sendReview}
-                primary
-                style={{ flex: 1 }}
-              />
-            </ReadableColumn>
-          </View>
-        </>
-      )}
-      <Sheet
-        open={Boolean(commenting)}
-        onClose={() => setCommenting(null)}
-        title={
-          commenting
-            ? `${commenting.file.path.split('/').at(-1) ?? ''} · ${say(
+            style={{ flex: 1 }}
+          />
+        </ReadableColumn>
+      </View>
+      <FileReview
+        files={reviewFiles}
+        current={current}
+        onCurrent={openReview}
+        onViewed={setViewed}
+        renderFile={renderFile}
+        error={error}
+        composer={
+          commenting ? (
+            <ReviewComposer
+              title={`${commenting.file.path.split('/').at(-1) ?? ''} · ${say(
                 commentPlace(commenting.side, commenting.line, commenting.endLine).source,
                 commentPlace(commenting.side, commenting.line, commenting.endLine).values,
-              )}`
-            : say('Comment')
+              )}`}
+              quote={commenting.text}
+              value={draft}
+              onChange={setDraft}
+              submit={say('Add comment')}
+              disabled={busy}
+              onSubmit={saveComment}
+              onCancel={() => setCommenting(null)}
+            />
+          ) : undefined
         }
-      >
-        <View style={{ padding: space.l, gap: space.m }}>
-          {commenting ? (
-            <T size={font.caption} mono tone="text2" numberOfLines={4}>
-              {commenting.text}
-            </T>
-          ) : null}
-          <TextField
-            autoFocus
-            value={draft}
-            onChangeText={setDraft}
-            multiline
-            placeholder={say('Comment for the agent…')}
-          />
-          <Button title={say('Add comment')} disabled={!draft.trim() || busy} onPress={saveComment} />
-        </View>
-      </Sheet>
+      />
     </Screen>
   )
 }
