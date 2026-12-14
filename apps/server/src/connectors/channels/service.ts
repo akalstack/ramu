@@ -5,11 +5,13 @@ import type { InlineUiActionEvent } from '@ramu/shared/chat/inlineUi'
 import { inlineUiChannelCard } from '@ramu/shared/chat/inlineUiText'
 import { ACTION_CANT, ACTION_DONE } from '@ramu/shared/chat/questions'
 import { mergedNoticeText, type NoticeKind, type NoticeOrigin } from '@ramu/shared/chat/noticeRouting'
+import { chatTargetKey } from '@ramu/shared/chat/chatTargets'
 import {
   CHANNEL_APP_NAMES,
   type ChannelAccess,
   type ChannelAccount,
   type ChannelEntry,
+  type ChatTarget,
   type ChannelGroup,
   type ChannelIgnored,
   type ChannelInfo,
@@ -42,6 +44,7 @@ import { readImage, splitImages, type LocalImage } from './replyImages'
 import {
   ANSWER_REACTIONS,
   ChannelNotReady,
+  type ListedChat,
   type ChannelTransport,
   type IncomingChoice,
   type IncomingEvent,
@@ -105,6 +108,9 @@ const FYI: ReadonlySet<NoticeKind> = new Set(['usage', 'artifacts', 'quiet'])
 const MERGED_CHOICES = 5
 /** WhatsApp links a separate number as a device by QR code; its keys live in a folder the transport owns, not a token. */
 const TOKENLESS: ReadonlySet<ChannelKind> = new Set(['whatsapp'])
+/** The chats that wrote to each channel, so they can be posted in where the app lists none. */
+const SEEN_CHATS = 'channel-chats'
+const SEEN_KEPT = 500
 
 interface SavedChannel {
   id: string
@@ -577,6 +583,8 @@ export class ChannelService {
     await this.secret(id).remove()
     this.setState(`channel-secret-${id}`, null)
     this.people.dropChannel(id)
+    const { [id]: _gone, ...chats } = this.seenChats()
+    this.setState(SEEN_CHATS, chats)
     this.host.releaseConversations(id)
     this.dropCursors(id)
     this.setState(
@@ -586,36 +594,94 @@ export class ChannelService {
     this.save(this.saved().filter((channel) => channel.id !== id))
   }
 
-  /** The WhatsApp groups a linked number can post in, by name. */
-  async groupChats(): Promise<ChannelEntry[]> {
-    const lists = await Promise.all(this.connectedWhatsApp().map((transport) => transport.groups!()))
-    return unique(lists.flat()).sort((a, b) => a.name.localeCompare(b.name))
+  private seenChats(): Record<string, ListedChat[]> {
+    return this.getState<Record<string, ListedChat[]>>(SEEN_CHATS, {})
+  }
+
+  private seeChat(channelId: string, { id, kind, name }: IncomingMessage['conversation']) {
+    const chats = this.seenChats()
+    const own = chats[channelId] ?? []
+    if (own.some((chat) => chat.id === id && chat.name === name)) return
+    this.setState(SEEN_CHATS, {
+      ...chats,
+      [channelId]: [...own.filter((chat) => chat.id !== id), { id, kind, name }].slice(-SEEN_KEPT),
+    })
+  }
+
+  /** The chats a channel is known to reach without asking its app: who wrote, its groups and its owner. */
+  private knownChats(channel: SavedChannel): ListedChat[] {
+    const known = [
+      ...(channel.ownerChat && channel.owner
+        ? [{ id: channel.ownerChat, name: channel.owner.name, kind: 'direct' as const }]
+        : []),
+      ...channel.groups.map(({ id, name }) => ({ id, name, kind: 'group' as const })),
+      ...(this.seenChats()[channel.id] ?? []),
+    ]
+    return [...new Map(known.map((chat) => [chat.id, chat])).values()]
   }
 
   /**
-   * Posts a message a routine sends to a group, as written. Throws `ChannelNotReady` while nothing was sent and a later
-   * try can work, and a plain error when the message cannot reach the group.
+   * Every chat a message can be posted in, on each linked app: what the app lists and what is known here. An app that
+   * cannot be asked now still offers what is known.
    */
-  async post(chat: ChannelEntry, text: string): Promise<void> {
-    const linked = this.saved().filter((channel) => channel.kind === 'whatsapp')
-    if (!linked.length)
-      throw new Error('No WhatsApp number is linked. Link one in Settings → Hosts and devices → Chat apps.')
-    const connected = this.connectedWhatsApp()
-    for (const transport of connected) {
-      const groups = await transport.groups!().catch((error: unknown) => {
-        throw new ChannelNotReady(error instanceof Error ? error.message : String(error))
-      })
-      if (groups.some((group) => group.id === chat.id)) return void (await transport.send(chat.id, text))
-    }
-    if (connected.length < linked.length) throw new ChannelNotReady('WhatsApp is not connected right now.')
-    throw new Error(`WhatsApp cannot post in the group “${chat.name}”: the number left it, or only admins post there.`)
+  async chatTargets(): Promise<ChatTarget[]> {
+    const lists = await Promise.all(
+      this.saved().map(async (channel) => {
+        const listed = await this.live
+          .get(channel.id)
+          ?.transport?.chats?.()
+          .catch((error: unknown) => void logFailure(error))
+        let known = this.knownChats(channel)
+        // WhatsApp's list is every group the number can post in, so a known one missing from it was left.
+        if (channel.kind === 'whatsapp' && listed)
+          known = known.filter((chat) => chat.kind === 'direct' || listed.some((entry) => entry.id === chat.id))
+        return [...new Map([...known, ...(listed ?? [])].map((chat) => [chat.id, chat])).values()].map(
+          ({ id, kind, name }) => ({ channel: channel.kind, chatId: id, kind, name }),
+        )
+      }),
+    )
+    return [...new Map(lists.flat().map((target) => [chatTargetKey(target), target])).values()]
   }
 
-  private connectedWhatsApp(): ChannelTransport[] {
-    return this.saved().flatMap((channel) => {
-      const transport = channel.kind === 'whatsapp' ? this.live.get(channel.id)?.transport : null
-      return transport?.groups ? [transport] : []
-    })
+  /**
+   * Posts a message in a chat, as written. Throws `ChannelNotReady` while nothing was sent and a later try can work, and
+   * a plain error when the message cannot reach the chat.
+   */
+  async post(target: ChatTarget, text: string): Promise<void> {
+    const app = APP_NAMES[target.channel]
+    const linked = this.saved().filter((channel) => channel.kind === target.channel)
+    if (!linked.length)
+      throw new Error(`No ${app} account is linked. Link one in Settings → Hosts and devices → Chat apps.`)
+    // With several accounts on one app, the one that knows the chat sends to it.
+    const knowing = linked.filter((channel) => this.knownChats(channel).some((chat) => chat.id === target.chatId))
+    const candidates = knowing.length ? knowing : linked
+    const connected = candidates.flatMap((channel) => this.live.get(channel.id)?.transport ?? [])
+    const away = () => new ChannelNotReady(`${app} is not connected right now.`)
+    let [transport] = connected
+    // WhatsApp drops a message to a group it cannot post in without saying so, so its list is checked first. Another
+    // app says so itself; its list only picks between accounts.
+    const checked = target.channel === 'whatsapp' && target.kind === 'group'
+    if (checked || (!knowing.length && connected.length > 1)) {
+      let found: ChannelTransport | undefined
+      for (const candidate of connected) {
+        const chats = await candidate.chats?.().catch((error: unknown) => {
+          throw new ChannelNotReady(error instanceof Error ? error.message : String(error))
+        })
+        if (chats?.some((chat) => chat.id === target.chatId)) {
+          found = candidate
+          break
+        }
+      }
+      if (checked && !found) {
+        if (connected.length < candidates.length) throw away()
+        throw new Error(
+          `${app} cannot post in the group “${target.name}”: the number left it, or only admins post there.`,
+        )
+      }
+      transport = found ?? transport
+    }
+    if (!transport) throw away()
+    await transport.send(target.chatId, text)
   }
 
   /** Starts reading every linked channel. */
@@ -710,6 +776,7 @@ export class ChannelService {
     if (event.kind === 'deleted') return this.deleted(channelId, event.conversationId, event.messageId)
     const message = event.message
     let channel = this.channel(channelId)
+    this.seeChat(channelId, message.conversation)
     if (message.conversation.kind === 'group') this.remember(channelId, message, now)
     this.note({
       channelId,

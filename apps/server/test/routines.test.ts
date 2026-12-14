@@ -622,7 +622,12 @@ describe('reminders', () => {
     message: 'Review #491',
   })
 
-  const deliver = { kind: 'whatsapp' as const, chatId: '1203-99@g.us', name: 'Rumah Tangga' }
+  const deliver = {
+    channel: 'whatsapp' as const,
+    chatId: '1203-99@g.us',
+    kind: 'group' as const,
+    name: 'Rumah Tangga',
+  }
   const posted = (rule: RoutineInput['rule']): RoutineInput => ({ ...reminder(rule), deliver })
 
   it('posts each time to its group as a run, and not as a reminder for the person', async () => {
@@ -686,7 +691,7 @@ describe('reminders', () => {
     expect(() => service.save({ ...posted(timing()), prompt: 'Review' })).toThrow('message only')
     expect(() => service.save({ ...posted(timing()), message: '', prompt: 'x' })).toThrow('message only')
     expect(() => service.save({ ...posted(timing()), deliver: { ...deliver, chatId: '628@s.whatsapp.net' } })).toThrow(
-      '@g.us',
+      'not a chat id',
     )
   })
 

@@ -54,6 +54,24 @@ class FakeGateway {
 const ME = { id: '99', username: 'ramu', bot: true }
 
 describe('Discord channel', () => {
+  it('lists the text channels of its servers, naming the server when there are several', async () => {
+    const { request } = fakeRest({
+      'GET /users/@me/guilds': [
+        { id: '1', name: 'Home' },
+        { id: '2', name: 'Work' },
+      ],
+      'GET /guilds/1/channels': [
+        { id: '10', name: 'general', type: 0 },
+        { id: '11', name: 'voice', type: 2 },
+      ],
+      'GET /guilds/2/channels': [{ id: '20', name: 'news', type: 5 }],
+    })
+    expect(await new DiscordTransport('bot-secret', request).chats()).toEqual([
+      { id: '10', name: '#general (Home)', kind: 'group' },
+      { id: '20', name: '#news (Work)', kind: 'group' },
+    ])
+  })
+
   it('identifies with message content and reads messages, mentions, replies and button taps', async () => {
     const { calls, request } = fakeRest({
       'GET /users/@me': ME,

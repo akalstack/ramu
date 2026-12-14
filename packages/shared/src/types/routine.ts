@@ -2,14 +2,7 @@ import type { AgentSettings } from './agent'
 import type { ForgeProblem, ForgeService } from './forge'
 import type { WebhookTrigger } from '../webhooks'
 import type { TimingRule } from './timing'
-
-export interface RoutineDelivery {
-  kind: 'whatsapp'
-  /** The group's WhatsApp id, ending in `@g.us`. */
-  chatId: string
-  /** The group's name, as people know it. */
-  name: string
-}
+import type { ChatTarget } from './channels'
 
 export type RoutineRule =
   | { kind: 'once'; at: string }
@@ -133,10 +126,10 @@ export interface RoutineInput {
    */
   message?: string
   /**
-   * The chat group `message` is posted in, instead of reaching the person. Only for a routine with no prompt; each post
+   * The chat `message` is posted in, instead of reaching the person. Only for a routine with no prompt; each post
    * is a run, which fails when the message does not go out.
    */
-  deliver?: RoutineDelivery
+  deliver?: ChatTarget
   projectId: string
   workspaceId?: string | null
   sourceTaskId?: string | null

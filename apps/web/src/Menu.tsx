@@ -3,6 +3,7 @@ import { t, useLanguage, formatLocale } from './i18n'
 import { Separator } from '@/components/ui/separator'
 import { Dialog as ShadcnDialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
+import { Select as SelectPrimitive } from '@base-ui/react/select'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectGroup, SelectItem } from '@/components/ui/select'
 import {
   DropdownMenu,
@@ -571,7 +572,8 @@ export function Dropdown({
   label: string
   value: string
   /** `tag` marks one option inline, such as the one Ramu suggests, instead of listing it twice. */
-  options: { value: string; label: string; disabled?: boolean; tag?: string }[]
+  /** `group` heads the options that share it, which must be next to each other. */
+  options: { value: string; label: string; disabled?: boolean; tag?: string; group?: string }[]
   onChange: (value: string) => void
   icon?: ReactNode
   placeholder?: string
@@ -645,14 +647,27 @@ export function Dropdown({
         </SelectValue>
       </SelectTrigger>
       <SelectContent alignItemWithTrigger={false} align="start">
-        <SelectGroup className="p-0">
-          {options.map((option) => (
-            <SelectItem key={option.value || emptyValue} value={option.value || emptyValue} disabled={option.disabled}>
-              {isDefault(option) ? t('{0} (default)', { 0: option.label }) : option.label}
-              {option.tag && <OptionTag>{option.tag}</OptionTag>}
-            </SelectItem>
-          ))}
-        </SelectGroup>
+        {[...new Set(options.map((option) => option.group))].map((group) => (
+          <SelectGroup key={group ?? ''} className="p-0">
+            {group && (
+              <SelectPrimitive.GroupLabel className="px-2 py-1 text-caption text-muted-foreground">
+                {group}
+              </SelectPrimitive.GroupLabel>
+            )}
+            {options
+              .filter((option) => option.group === group)
+              .map((option) => (
+                <SelectItem
+                  key={option.value || emptyValue}
+                  value={option.value || emptyValue}
+                  disabled={option.disabled}
+                >
+                  {isDefault(option) ? t('{0} (default)', { 0: option.label }) : option.label}
+                  {option.tag && <OptionTag>{option.tag}</OptionTag>}
+                </SelectItem>
+              ))}
+          </SelectGroup>
+        ))}
       </SelectContent>
     </Select>
   )
