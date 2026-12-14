@@ -1,3 +1,4 @@
+import { ChannelNotReady } from '../src/connectors/channels/transport'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -27,6 +28,10 @@ const NOW = Date.UTC(2026, 11, 5, 12)
 
 class FakeTransport implements ChannelTransport {
   readMessage?: ChannelTransport['readMessage']
+  joined: { id: string; name: string }[] = []
+  async groups() {
+    return this.joined
+  }
   sent: { conversationId: string; text: string; options?: OutgoingOptions }[] = []
   marks: { messageId: string; mark: ChannelMark | null }[] = []
   async connect() {
@@ -233,6 +238,39 @@ const message = (over: Partial<IncomingMessage> = {}): IncomingMessage => ({
 async function linkOwner(service: ChannelService, channelId: string, code: string) {
   await service.receive(channelId, { kind: 'message', message: message({ text: `/start ${code}` }) }, NOW)
 }
+
+describe('posting to a group', () => {
+  const group = { id: '1203@g.us', name: 'Rumah Tangga' }
+  async function linked(groups: (typeof group)[]) {
+    const transport = new FakeTransport()
+    transport.joined = groups
+    const made = makeService(() => transport)
+    await made.service.add('whatsapp')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    return { ...made, transport }
+  }
+
+  it('sends the text as written to a group the number is in', async () => {
+    const { service, transport } = await linked([group])
+    expect(await service.groupChats()).toEqual([group])
+    await service.post(group, 'Buang sampah')
+    expect(transport.sent).toMatchObject([{ conversationId: group.id, text: 'Buang sampah' }])
+  })
+
+  it('fails for a group the number cannot post in, and asks to retry while not connected', async () => {
+    const { service, transport } = await linked([])
+    await expect(service.post(group, 'x')).rejects.toThrow(/cannot post/)
+    await expect(service.post(group, 'x')).rejects.not.toBeInstanceOf(ChannelNotReady)
+    await service.stop()
+    await expect(service.post(group, 'x')).rejects.toBeInstanceOf(ChannelNotReady)
+    expect(transport.sent).toEqual([])
+  })
+
+  it('fails without a linked number', async () => {
+    const { service } = makeService(() => new FakeTransport())
+    await expect(service.post(group, 'x')).rejects.toThrow(/No WhatsApp number/)
+  })
+})
 
 describe('channels', () => {
   it('keeps the token in the credential store and only its name in state', async () => {

@@ -3,6 +3,14 @@ import type { ForgeProblem, ForgeService } from './forge'
 import type { WebhookTrigger } from '../webhooks'
 import type { TimingRule } from './timing'
 
+export interface RoutineDelivery {
+  kind: 'whatsapp'
+  /** The group's WhatsApp id, ending in `@g.us`. */
+  chatId: string
+  /** The group's name, as people know it. */
+  name: string
+}
+
 export type RoutineRule =
   | { kind: 'once'; at: string }
   | { kind: 'daily'; time: string }
@@ -124,6 +132,11 @@ export interface RoutineInput {
    * fails. A routine with only a message is a reminder.
    */
   message?: string
+  /**
+   * The chat group `message` is posted in, instead of reaching the person. Only for a routine with no prompt; each post
+   * is a run, which fails when the message does not go out.
+   */
+  deliver?: RoutineDelivery
   projectId: string
   workspaceId?: string | null
   sourceTaskId?: string | null

@@ -21,6 +21,8 @@ export interface RoutedNotice {
   /** What a push stands for, so it clears once that is dealt with (`agent:<session>`, a question, a notice id). */
   key?: string
   taskId?: string
+  /** `taskId` is one of the person's chats, so a merged line calls it one. */
+  chat?: boolean
   title?: string
   body: string
   /** What a single push about it carries for the phone to open. */

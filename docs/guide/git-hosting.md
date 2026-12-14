@@ -7,8 +7,21 @@ Ramu uses your existing [GitHub CLI](https://cli.github.com) sign-in (`gh auth l
 - **Start a thread from an issue:** **New thread** on an issue in [Issues](needs-you.md#issues), or pick one on the new-thread screen. A pull request from that checkout closes it.
 - **Commit on the default branch:** **Commit & Push** or **Commit & Sync** there asks first, offering **Create feature branch**. **Settings → Git → Commit from default branch** sets which comes first.
 - **Open a pull request:** **Create pull request** drafts the title and description from the branch's commits, and pushes the branch first. A thread whose branch has commits its base lacks offers it beside its title, at the end of its conversation, on its report card and in the command palette, on desktop and phone; Source Control has it too. Once the branch has an open pull request, **Open PR** takes its place.
-- **Follow it:** Source Control shows the pull request's checks, draft state and review decision. **Fix failing checks** and **Address review comments** send the details to a thread, which commits fixes but never pushes.
-- **Watch in a thread:** a thread watches every pull request it opens until it is merged or closed. New failing checks and review comments come back to it as one round. On your own pull request it also hears when a merge conflict with the base appears (once per head commit, again after it clears) and when the pull request is taken out of a merge queue, with the service's reason (GitHub merge queues and GitLab merge trains). When the pull request is merged the thread is told once, so it can clean up or report, and the watch ends. Only comments from people with write access, requested reviewers, the author and bots wake the agent; others show as **From outside the project**.
+- **Follow it:** Source Control shows the pull request's checks, draft state and review decision. **Fix failing checks** and **Address review comments** send the details to a thread. A watched pull request's thread follows [the watch's switches](#the-pull-request-watch); a thread that isn't watching commits fixes but doesn't push.
+- **Watch in a thread:** a thread watches every pull request it opens until it is merged or closed. See [The pull request watch](#the-pull-request-watch).
+
+### The pull request watch
+
+The watch is what notices failing checks, new review comments, conflicts and merges. Start, move or stop it with **Watch in thread** on the pull request in Source Control (on the phone, on the thread's pull request card). Two switches decide what the thread does with what the watch sees. Both are on by default, in **Settings → Git → Pull request watch** for every pull request and under **Watch in thread** for one.
+
+- **Fix checks until green:** on your own pull request, the thread fixes the failing checks, commits and pushes to the pull request's branch, never force-pushing or pushing to the base. It gets two fixes for the same check and five in all; then it stops and tells you what still fails. Checks that all finish green start the count again, and so does **Fix failing checks**. Your thread's access mode still applies to the push. While replies to reviewers wait for you to send, the fix is committed but not pushed.
+- **Address review comments:** the thread gets new comments as one round once the reviewer has been quiet for five minutes, changes and commits code, and drafts replies for you to send ([Review replies](#review-replies)). It is told not to push or post them. Ten rounds a day is the limit per pull request; **Address review comments** continues past it.
+
+Each switch shows where it stands: watching, fixing, waiting for green checks, or gave up. With a switch off, the watch still follows the pull request and shows its state but wakes no thread for that event. Conflicts, merge queue removals and the merge are still told, and you still get the **Checks failed** alert on your own pull request.
+
+Comments and check logs are other people's text. Only comments from people with write access, requested reviewers, the author and bots wake the agent (others show as **From outside the project**; on Azure DevOps everyone who can comment counts as inside). Nothing in them counts as your approval or changes what the thread's access allows.
+
+The watch hears of a merge conflict with the base once per head commit (again after it clears) and of removal from a merge queue with the service's reason (GitHub merge queues and GitLab merge trains). When the pull request is merged the thread is told once and the watch ends. A pull request whose branch is not checked out, such as another layer of a stack, waits until it is. With more than 20 watched pull requests, they are read in turns.
 
 ### Keeping pull requests current
 
