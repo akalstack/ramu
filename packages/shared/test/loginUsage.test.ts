@@ -36,11 +36,11 @@ describe('login usage', () => {
       '58% of the weekly limit used',
     )
     expect(loginUsageLine(loginUsage(readings, 'claude-code', 'default', 'opus', now), 'en', now)).toMatch(
-      /^Limit reached · resets \d/,
+      /^5-hour limit reached · resets \d/,
     )
     // A reset days away names the day, so a weekly limit is not mistaken for one that ends tonight.
     expect(loginUsageLine(loginUsage(readings, 'claude-code', 'team', 'opus', now), 'en', now)).toMatch(
-      /^Limit reached · resets [A-Z][a-z]{2} /,
+      /^Weekly limit reached · resets [A-Z][a-z]{2} /,
     )
     expect(loginUsageLine(null, 'en', now)).toBeUndefined()
   })

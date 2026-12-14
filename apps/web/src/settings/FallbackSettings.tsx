@@ -35,13 +35,13 @@ import type {
   SwitchThreshold,
   UsageReading,
 } from '@ramu/shared/types'
-import { providerName } from '@ramu/shared/providers/providers'
 import { useAppSettings } from './AppSettings'
 import { Dropdown } from '../Menu'
 import { effortDisplayName, useModelSets } from '../models/ModelSets'
 import { missingModelOption, modelOption } from '../models/modelOptions'
 import { Combobox } from '@/components/combobox'
-import { peakUsage, usageTone, useUsage } from './Usage'
+import { useModelLimits } from './modelLimits'
+import { limitLines, usageTone, useUsage } from './Usage'
 import { defaultOrder } from '@ramu/shared/providers/routing'
 
 const newId = () => crypto.randomUUID()
@@ -58,14 +58,15 @@ function stepFor(model: AgentModel, previous?: FallbackStep | null): FallbackSte
   }
 }
 
-function UsageHint({ provider, usage }: { provider: AgentProvider; usage: UsageReading[] }) {
+function UsageHint({ provider, model, usage }: { provider: AgentProvider; model: string; usage: UsageReading[] }) {
   useLanguage()
-  const peak = peakUsage(usage, provider)
+  const own = usage.filter((reading) => reading.provider === provider)
+  const peak = useModelLimits().model(own, provider, model)
   // One width for every row, reading or not, so "Limited" does not narrow its row's pickers beside a "64%".
   return (
     <span
       className={`fallback-usage [&.warn]:text-need [&.bad]:text-bad w-16 flex-none truncate text-right text-caption tabular-nums text-muted-foreground ${peak ? usageTone(peak) : ''}`}
-      title={peak ? t('Highest usage window for {0}', { '0': providerName(provider) }) : undefined}
+      title={peak ? limitLines(own) : undefined}
     >
       {peak ? (peak.status === 'limited' ? t('Limited') : `${peak.usedPercent}%`) : ''}
     </span>
@@ -266,7 +267,7 @@ function OrderEditor({
                 disabled={disabled}
                 onChange={(next) => next && onChange(chain.map((entry) => (entry.id === step.id ? next : entry)))}
               />
-              <UsageHint provider={step.provider} usage={usage} />
+              <UsageHint provider={step.provider} model={step.model} usage={usage} />
               <span className="settings-step-actions flex gap-0.5">
                 <Button
                   variant="ghost"

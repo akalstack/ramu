@@ -8,6 +8,8 @@ export interface UsageReading {
   window: 'five_hour' | 'weekly' | 'monthly' | 'quota'
   /** Set for a model-specific window, e.g. Claude's Opus weekly limit. */
   scope?: string
+  /** The model ids a scoped limit covers, as the provider lists them; absent when it does not say. */
+  models?: string[]
   /** 0–100. */
   usedPercent: number
   resetsAt?: number

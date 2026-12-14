@@ -7,6 +7,7 @@ import { ModelBar } from '../src/models/ModelBar'
 vi.mock('../src/i18n', () => ({ t: (text: string) => text, useLanguage: () => 'en' }))
 vi.mock('../src/models/ModelBar', () => ({ ModelBar: () => null }))
 vi.mock('../src/Menu', () => ({ Menu: () => null }))
+vi.mock('../src/models/shownModel', () => ({ ReportShownModel: () => null }))
 
 const elements = (node: ReactNode): ReactElement<Record<string, unknown>>[] => {
   if (!isValidElement<Record<string, unknown>>(node)) return []

@@ -4,10 +4,11 @@ import { Glass } from './Glass'
 import { glimpsedFile, oneLine, queuedText } from '@ramu/shared/chat/queueActions'
 import { useAttachmentThumbnail } from './useAttachmentThumbnail'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
-import { choosesSpeed } from '@ramu/shared/providers/routing'
+import { choosesSpeed, isOver, loginReadings, peakFor } from '@ramu/shared/providers/routing'
 import { effortName } from '@ramu/shared/providers/providers'
 import { ProviderRouteChip, useNextRoute } from './ProviderRouteChip'
 import { UsageLimitChip, useNearLimit } from './UsageLimitChip'
+import { useAccountUsage } from '../runtime/useAccountUsage'
 import { REFERENCE_APPEARANCE } from '@ramu/shared/chat/presentation'
 import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useFocusEffect } from 'expo-router'
@@ -380,6 +381,17 @@ export function ModelChip({
       ? say('Search {0} {1} models', { 0: providerCount, 1: providerNames[provider] })
       : say('Search {0} models', { 0: providerCount }),
   }
+  // A limit can cover one group of a provider's models, so each row says whether its own is out.
+  const usage = useAccountUsage(hostId, open && !offline)
+  const atLimit = (m: ModelRow) => {
+    const own = loginReadings(
+      usage,
+      m.provider,
+      m.provider === value.provider ? value.settings?.accountId : undefined,
+      store.appPreferences[hostId]?.providerBinaries,
+    )
+    return isOver(peakFor(own, m.provider, m.model), null)
+  }
   const [limit, setLimit] = useState(MODEL_PAGE)
   useEffect(() => setLimit(MODEL_PAGE), [provider, query])
   const modelRow = (m: ModelRow) => {
@@ -400,6 +412,11 @@ export function ModelChip({
             <T weight={selected ? '600' : '400'} numberOfLines={1} style={{ flexShrink: 1 }}>
               {m.label}
             </T>
+            {atLimit(m) ? (
+              <Pill tone="need" wash={c.needWash}>
+                {say('Limit reached')}
+              </Pill>
+            ) : null}
             {m.tags.legacy ? <Pill>{say('Legacy')}</Pill> : null}
             {m.tags.isNew ? (
               <Pill tone="accent" wash={c.accentWash}>
@@ -498,7 +515,7 @@ export function ModelChip({
               <AccountRows
                 computerId={hostId}
                 provider={value.provider}
-                model={value.model}
+                model={current?.model ?? value.model}
                 accountId={value.settings?.accountId}
                 onPick={(accountId) => setDraft(withOptions(value, { accountId }))}
               />
@@ -548,6 +565,7 @@ export function ModelChip({
                 ) : null}
                 {inSteps ? (
                   <StepRows
+                    atLimit={atLimit}
                     steps={steps}
                     selected={step}
                     saved={stepOf(saved)}
@@ -2572,7 +2590,9 @@ function StepRows({
   setId,
   onSet,
   onPick,
+  atLimit,
 }: {
+  atLimit: (model: ModelRow) => boolean
   steps: ModelStep[]
   /** Its place in the steps, or -1. */
   selected: number
@@ -2619,9 +2639,11 @@ function StepRows({
               <T weight={index === selected ? '600' : '400'} numberOfLines={1}>
                 {`${entry.model.label} ${say(effortName(entry.step.effort ?? ''))}`.trim()}
               </T>
-              {index === saved ? (
-                <T size={font.caption} tone="text2">
-                  {say('In use now')}
+              {index === saved || atLimit(entry.model) ? (
+                <T size={font.caption} tone={atLimit(entry.model) ? 'need' : 'text2'}>
+                  {[index === saved && say('In use now'), atLimit(entry.model) && say('Limit reached')]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </T>
               ) : null}
             </View>

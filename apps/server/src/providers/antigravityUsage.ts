@@ -23,6 +23,7 @@ const usageOutput = z.object({
         .array(
           z.object({
             name: z.string().max(200).optional(),
+            description: z.string().max(4000).optional(),
             buckets: z
               .array(
                 z.object({
@@ -41,13 +42,40 @@ const usageOutput = z.object({
   }),
 })
 
+const EFFORT = 'minimal|low|medium|high|xhigh|max'
+
+/** `agy models` lines ("gemini-4-neon-high\tGemini 4 Neon (High)") as each model's name and the ids it runs under. */
+export function antigravityModelIds(stdout: string): Map<string, string[]> {
+  const ids = new Map<string, string[]>()
+  for (const line of stdout.split('\n')) {
+    const [id, label] = line.trim().toLowerCase().split('\t')
+    if (!id || !label) continue
+    const name = label.replace(new RegExp(`\\s*\\((?:${EFFORT})\\)$`), '')
+    const own = ids.get(name) ?? []
+    ids.set(name, [...new Set([...own, id, id.replace(new RegExp(`-(?:${EFFORT})$`), '')])])
+  }
+  return ids
+}
+
+/** The model names a group's description lists: "Models within this group: Claude Opus 5.5, Claude Sonnet 5.5". */
+const groupModels = (description: string | undefined): string[] =>
+  /models within this group:(.+)$/is
+    .exec(description ?? '')?.[1]
+    ?.split(',')
+    .map((name) => name.trim().replace(/\.$/, '').toLowerCase())
+    .filter(Boolean) ?? []
+
 const WINDOWS: Record<string, UsageReading['window']> = { '5h': 'five_hour', weekly: 'weekly' }
 
 /**
  * Readings from `agy usage --json`. Google meters model groups (Gemini, and Claude with GPT) apart, so each group's
  * windows carry its name as their scope. A disabled bucket is a window that does not apply right now.
  */
-export function antigravityUsageReadings(stdout: string, now = Date.now()): UsageReading[] {
+export function antigravityUsageReadings(
+  stdout: string,
+  now = Date.now(),
+  ids: ReadonlyMap<string, string[]> = new Map(),
+): UsageReading[] {
   let parsed: z.infer<typeof usageOutput>
   try {
     parsed = usageOutput.parse(JSON.parse(stdout.trim()))
@@ -55,8 +83,11 @@ export function antigravityUsageReadings(stdout: string, now = Date.now()): Usag
     throw new Error('Antigravity returned usage Ramu cannot read.')
   }
   if (parsed.status !== 'SUCCESS') throw new Error('Antigravity could not read its usage.')
-  return parsed.command.data.groups.flatMap((group) =>
-    (group.buckets ?? []).flatMap((bucket): UsageReading[] => {
+  return parsed.command.data.groups.flatMap((group) => {
+    // Only a list Ramu can name in full stands for the group; with a name it cannot place, the group's family decides.
+    const names = groupModels(group.description)
+    const models = names.every((name) => ids.has(name)) ? names.flatMap((name) => ids.get(name)!) : []
+    return (group.buckets ?? []).flatMap((bucket): UsageReading[] => {
       const fraction = bucket.remaining_fraction
       if (bucket.disabled || fraction === undefined || !Number.isFinite(fraction)) return []
       const usedPercent = Math.max(0, Math.min(100, Math.round((1 - fraction) * 100)))
@@ -69,15 +100,19 @@ export function antigravityUsageReadings(stdout: string, now = Date.now()): Usag
           provider: 'antigravity',
           window: WINDOWS[bucket.window ?? ''] ?? 'quota',
           ...(scope ? { scope } : {}),
+          ...(scope && models.length ? { models } : {}),
           usedPercent,
           ...(resetsAt ? { resetsAt } : {}),
           status: usedPercent >= 100 ? 'limited' : usedPercent >= 80 ? 'warning' : 'ok',
           updatedAt: now,
         },
       ]
-    }),
-  )
+    })
+  })
 }
+
+/** The last `agy models` list, read again only when a usage report names a model it lacks. */
+let knownModels = new Map<string, string[]>()
 
 function run(file: string, args: string[], env: NodeJS.ProcessEnv, cwd: string): Promise<string | null> {
   const start = runnable(file, args)
@@ -119,11 +154,21 @@ export async function antigravityUsage(accountId?: string): Promise<UsageReading
   mkdirSync(join(home, '.gemini', 'antigravity-cli'), { recursive: true, mode: 0o700 })
   copyFileSync(token, copy)
   chmodSync(copy, 0o600)
-  const stdout = await run(
-    binary,
-    ['usage', '--json'],
-    { ...env, HOME: home, USERPROFILE: home, AGY_ACP_FORCE_FILE_STORAGE: '1', AGY_CLI_DISABLE_AUTO_UPDATE: '1' },
-    home,
-  )
-  return stdout === null ? null : antigravityUsageReadings(stdout)
+  const own = {
+    ...env,
+    HOME: home,
+    USERPROFILE: home,
+    AGY_ACP_FORCE_FILE_STORAGE: '1',
+    AGY_CLI_DISABLE_AUTO_UPDATE: '1',
+  }
+  const stdout = await run(binary, ['usage', '--json'], own, home)
+  if (stdout === null) return null
+  const readings = antigravityUsageReadings(stdout, Date.now(), knownModels)
+  const unplaced = /models within this group/i.test(stdout) && readings.some((r) => r.scope && !r.models)
+  if (!unplaced) return readings
+  // The quota still stands when the model list cannot be read.
+  const listed = await run(binary, ['models'], own, home).catch(() => null)
+  if (!listed) return readings
+  knownModels = antigravityModelIds(listed)
+  return antigravityUsageReadings(stdout, Date.now(), knownModels)
 }
