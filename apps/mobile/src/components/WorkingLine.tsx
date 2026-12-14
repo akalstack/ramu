@@ -167,12 +167,13 @@ export function WorkingLine({
  * content, so nothing moves when it comes and goes. Quieter than the turn's status: nothing is wrong and nothing needs
  * the person, so it neither shimmers, spins nor takes the accent: the messages already shown are refreshed in place.
  */
-export function SyncLine({ reconnecting }: { reconnecting?: string }) {
+export function SyncLine({ reconnecting, label: given }: { reconnecting?: string; label?: string }) {
   const language = useAppLanguage()
   const label =
-    reconnecting === undefined
+    given ??
+    (reconnecting === undefined
       ? translate(language, 'Catching up on messages…')
-      : translate(language, 'Reconnecting to {host}…', { host: reconnecting })
+      : translate(language, 'Reconnecting to {host}…', { host: reconnecting }))
   return (
     <View
       pointerEvents="none"

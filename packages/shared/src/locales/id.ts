@@ -2578,7 +2578,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This project only': 'Hanya proyek ini',
   'Change sharing in Customize on the host.': 'Ubah pembagian di Kustomisasi di host.',
   'Ramu connections': 'Koneksi Ramu',
-  'The quoted message is not in the loaded turns.': 'Pesan yang dikutip tidak ada di giliran yang dimuat.',
+  'Loading that message…': 'Memuat pesan itu…',
+  'That message was cleared with the older messages after {0} days.':
+    'Pesan itu sudah dihapus bersama pesan lama setelah {0} hari.',
+  'That message is no longer in this conversation. It may have been cleared or edited.':
+    'Pesan itu sudah tidak ada di percakapan ini. Mungkin sudah dihapus atau diedit.',
+  '{host} can’t be read right now, so that message could not be loaded.':
+    '{host} sedang tidak bisa dibaca, jadi pesan itu tidak bisa dimuat.',
   'Live view. Drag, or use the arrow keys, to move it.':
     'Tampilan langsung. Geser, atau pakai tombol panah, untuk memindahkannya.',
   'New model: {0}': 'Model baru: {0}',

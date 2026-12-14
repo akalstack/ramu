@@ -4,6 +4,7 @@
 // the agent already summarized (before its latest compaction) and learning already read is ever touched, so neither
 // the agent nor learning loses anything it has not taken in, and what the person may still act on always stays.
 import type { DatabaseSync } from 'node:sqlite'
+import { TRIM_MARKER_TITLE } from '@ramu/shared/chat/messageJump'
 import type { AgentEvent } from '@ramu/shared/types'
 import { bodiesOf } from './eventBodies'
 import { UPDATE_EVENT_SQL } from './eventRevision'
@@ -319,7 +320,7 @@ export class HistoryTrim {
 }
 
 /** The note left where a chat's older messages were. */
-export const MARKER_TITLE = 'Older messages were cleared after {0} days'
+export const MARKER_TITLE = TRIM_MARKER_TITLE
 
 /** The attachments of `ids` no event row names any more. */
 export function unusedAttachments(prepare: DatabaseSync['prepare'], ids: Iterable<string>): string[] {

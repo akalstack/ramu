@@ -2675,7 +2675,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           (row) => row.event,
         )
         written.current.delete(key)
-        rebuild(computerId, sessionId)
+        // At once: what asked for it looks through the rows as soon as this answers.
+        rebuild(computerId, sessionId, undefined, true)
       }
     },
     send: async (id, text, mode, attachments, context, configure) => {
