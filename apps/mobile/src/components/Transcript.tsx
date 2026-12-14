@@ -7,7 +7,7 @@ import {
   threadNote,
   type ThreadNoteEvent,
 } from '@ramu/shared/chat/threadCard'
-import { allRamuMessagesShown, RAMU_MESSAGES_KEY, ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
+import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { toolOutput } from '@ramu/shared/chat/toolLog'
@@ -4650,12 +4650,11 @@ function RamuEventRow({
 }) {
   const { c } = useTheme()
   const say = useSay()
-  const all = useStoreValue((store) => allRamuMessagesShown(store.drafts[RAMU_MESSAGES_KEY]))
   const sender = messageSender(from)
   const label = senderLabel(sender as Exclude<typeof sender, { kind: 'person' }>, say)
   const detail = from.detail ?? ''
-  // Written for the agent: only news the person sees nowhere else shows, unless they asked for all of Ramu's messages.
-  if (!ramuMessageShown(from, all)) return null
+  // Written for the agent: only news the person sees nowhere else shows.
+  if (!ramuMessageShown(from)) return null
   const body = detail ? <Markdown text={detail} density="compact" /> : undefined
   if (sender.kind === 'routine')
     return (

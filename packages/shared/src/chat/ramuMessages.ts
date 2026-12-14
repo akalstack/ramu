@@ -2,7 +2,7 @@ import type { MessageOrigin } from '../types/agent'
 
 /**
  * Ramu's own messages to an agent whose news the person already sees elsewhere, by title. They are written for the
- * agent, so the transcript leaves them out unless the person asks for Ramu's messages from the thread's menu:
+ * agent, so the transcript leaves them out:
  * - Background commands that ended: their own rows say so.
  * - A tool run after approval, or declined: the approval card shows the person's decision.
  * - The person took over a thread: they did it themselves.
@@ -23,20 +23,12 @@ const ELSEWHERE: ReadonlySet<string> = new Set([
   'Pull request {0} was merged',
 ])
 
-/** Where each device keeps whether threads show every message Ramu sent their agent; nothing kept means only news. */
-export const RAMU_MESSAGES_KEY = 'ramu-messages'
-export const RAMU_MESSAGES_SHOWN = 'shown'
-
-/** Reads a saved choice: only Ramu's messages that bring news show unless this device asked for all of them. */
-export const allRamuMessagesShown = (saved: string | null | undefined): boolean => saved === RAMU_MESSAGES_SHOWN
-
 /**
  * Whether the transcript draws a message Ramu sent: a routine's always (its words are the person's), the compaction of
- * an idle thread never (its divider says it), and the rest when it brings news the person sees nowhere else, or when
- * they asked for all of Ramu's messages.
+ * an idle thread never (its divider says it), and the rest only when it brings news the person sees nowhere else.
  */
-export function ramuMessageShown(from: Extract<MessageOrigin, { kind: 'ramu' }>, all: boolean): boolean {
+export function ramuMessageShown(from: Extract<MessageOrigin, { kind: 'ramu' }>): boolean {
   if (from.routine) return true
   if (from.compaction) return false
-  return all || !ELSEWHERE.has(from.title)
+  return !ELSEWHERE.has(from.title)
 }

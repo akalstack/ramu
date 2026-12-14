@@ -2337,8 +2337,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open Ramu on': 'Buka Ramu di',
   'Choose what Ramu shows when it starts. Saved on this device only.': 'Pilih yang ditampilkan Ramu saat dibuka. Disimpan di perangkat ini saja.',
   'Show tool calls': 'Tampilkan pemanggilan alat',
-  'Show Ramu’s messages': 'Tampilkan pesan Ramu',
-  'Hide Ramu’s messages': 'Sembunyikan pesan Ramu',
   'Show cost on threads': 'Tampilkan biaya di thread',
   'Shows what each thread used so far in its header. The Cost page shows costs either way. Saved on this device only.':
     'Menampilkan biaya yang dipakai tiap thread sejauh ini di bagian atasnya. Halaman Biaya tetap menampilkan biaya. Hanya disimpan di perangkat ini.',

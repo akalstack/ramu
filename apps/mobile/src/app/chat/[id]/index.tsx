@@ -61,7 +61,6 @@ import { rowsShowRun } from '../../../runtime/turns'
 import { threadRows } from '../../../runtime/threadRows'
 import { TOOL_CALLS_KEY } from '../../../runtime/toolCallRows'
 import { TOOL_CALLS_HIDDEN, toolCallDisplayOf } from '@ramu/shared/chat/toolCallDisplay'
-import { allRamuMessagesShown, RAMU_MESSAGES_KEY, RAMU_MESSAGES_SHOWN } from '@ramu/shared/chat/ramuMessages'
 import { limitPlaceholderKey, limitTrayModel, limitWaitOf } from '../../../runtime/limitTray'
 import { fill, useT, useSay } from '../../../i18n'
 import { McpStatusSheet } from '../../../components/McpStatusSheet'
@@ -844,7 +843,6 @@ function ChatView({
   const rowsRunning = rowsShowRun(chat?.items ?? [], chat?.status === 'running', nextSent)
   // Hidden, the rows are only the conversation, so Find searches what is shown and the status line at the end counts.
   const toolCalls = useStoreValue((store) => toolCallDisplayOf(store.drafts[TOOL_CALLS_KEY]))
-  const ramuMessages = useStoreValue((store) => allRamuMessagesShown(store.drafts[RAMU_MESSAGES_KEY]))
   // The same function while the language stays, so turns that did not change keep the rows they folded to.
   const foldSay = useCallback(
     (text: string, values?: TranslationValues) => translate(shown.language, text, values),
@@ -1632,14 +1630,6 @@ function ChatView({
       symbol: toolCalls === 'shown' ? ('eye.slash' as const) : ('eye' as const),
       group: 'workspace' as const,
       onPress: () => store.setDraft(TOOL_CALLS_KEY, toolCalls === 'shown' ? TOOL_CALLS_HIDDEN : ''),
-    },
-    // Ramu's messages to the agent are written for it; the ones whose news shows elsewhere stay out unless asked.
-    {
-      icon: ramuMessages ? EyeOff : Eye,
-      label: tr(ramuMessages ? 'Hide Ramu’s messages' : 'Show Ramu’s messages'),
-      symbol: ramuMessages ? ('eye.slash' as const) : ('eye' as const),
-      group: 'workspace' as const,
-      onPress: () => store.setDraft(RAMU_MESSAGES_KEY, ramuMessages ? '' : RAMU_MESSAGES_SHOWN),
     },
     {
       icon: Folder,
