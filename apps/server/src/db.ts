@@ -278,7 +278,26 @@ DELETE FROM app_state WHERE key IN ('ship-runs', 'ship-activity', 'ship-delivery
        UPDATE thread_followers SET once = 1`,
     )
   },
+  // Artifact cards in transcripts still named Ramu 1's kinds, which fails the whole history read in the same way.
+  // Without a kind such a card opens as the Page its artifact was converted to.
+  (db, path) => {
+    dropOldArtifactKinds(db, 'agent_events', 'event')
+    if (existsSync(bodiesPathOf(path))) {
+      const bodies = new DatabaseSync(bodiesPathOf(path))
+      try {
+        dropOldArtifactKinds(bodies, 'event_bodies', 'body')
+      } finally {
+        bodies.close()
+      }
+    }
+  },
 ]
+
+function dropOldArtifactKinds(db: Db, table: string, column: string): void {
+  db.exec(
+    `UPDATE ${table} SET ${column} = json_remove(${column}, '$.reference.kind') WHERE json_extract(${column}, '$.kind') = 'interactive' AND json_extract(${column}, '$.reference.kind') != 'doc'`,
+  )
+}
 
 /** Takes the line to deliver out of every thread report saved in `column`, however deep it sits. */
 function dropDeliveryLine(db: Db, table: string, column: string): void {

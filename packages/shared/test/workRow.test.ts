@@ -12,7 +12,6 @@ it('gives a call the mark of its kind, a picture, Ramu or a failure', () => {
   expect(workRowIcon({ name: 'memory_save', kind: 'other', ramu: true })).toBe('ramu')
   // Ramu's tool that looks at a picture is a picture, not Ramu's mark.
   expect(workRowIcon({ name: 'mcp__ramu__view_image', kind: 'other', ramu: true })).toBe('image')
-  expect(workRowIcon({ name: 'Bash', kind: 'execute', failed: true })).toBe('failed')
 })
 
 it('keeps the tool mark and shimmers the words while a call runs', () => {
@@ -33,7 +32,7 @@ it('says how a call that is not running stands', () => {
   expect(toolWorkRow({ ...call, ended: true })).toMatchObject({ state: 'done', shimmer: false })
   expect(toolWorkRow({ ...call, pending: true })).toMatchObject({ state: 'pending', tag: { label: 'Pending' } })
   expect(toolWorkRow({ ...call, ended: false })).toMatchObject({ state: 'stopped', tag: { label: 'Stopped' } })
-  expect(toolWorkRow({ ...call, failed: true, ended: true })).toMatchObject({ state: 'failed', icon: 'failed' })
+  expect(toolWorkRow({ ...call, failed: true, ended: true })).toMatchObject({ state: 'failed', icon: 'execute' })
 })
 
 it('reads a finished thought as one line: Thought and its first sentence', () => {

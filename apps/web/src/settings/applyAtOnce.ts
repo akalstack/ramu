@@ -13,6 +13,9 @@ export interface SavedBefore {
   staged: StagedChange[]
 }
 
+/** A provider's program path is required wherever the provider has an entry; blank finds the program as if unset. */
+const PROGRAM_PATH = /^providerBinaries\.[^.]+\.binary$/
+
 /** What saving `paths` (and the model sets, when `models` is given) replaces in `saved`, for its Undo. */
 export function savedBefore(
   saved: AppPreferences,
@@ -23,7 +26,10 @@ export function savedBefore(
   return {
     paths: [...new Set(paths)]
       .filter((path) => path !== '$models')
-      .map((path): [string, unknown] => [path, structuredClone(settingValue(saved, path))]),
+      .map((path): [string, unknown] => [
+        path,
+        structuredClone(settingValue(saved, path) ?? (PROGRAM_PATH.test(path) ? '' : undefined)),
+      ]),
     models: models ? structuredClone(models) : null,
     staged: [...staged],
   }
@@ -45,6 +51,24 @@ export function undoTitle(before: SavedBefore): { title: string } | { many: true
   if (!changed.length && !before.staged.length) return null
   const entry = changed.length === 1 && !before.staged.length ? catalogEntryFor(changed[0]!) : undefined
   return entry ? { title: entry.title } : { many: true }
+}
+
+/**
+ * The unsaved changes by their content, so a refused write is recognised again. A save replaces the objects holding
+ * them (the marked paths, what is still staged) even when nothing in them changed.
+ */
+export function draftKey(
+  preferences: AppPreferences,
+  models: ModelPreferences,
+  paths: Iterable<string>,
+  staged: Iterable<[string, StagedChange]>,
+): string {
+  return JSON.stringify([
+    preferences,
+    models,
+    [...new Set(paths)].sort(),
+    [...staged].map(([key, change]) => [key, change.value]),
+  ])
 }
 
 /**

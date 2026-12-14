@@ -91,6 +91,8 @@ export function useAgentStream(sessionId: string, visible = true) {
   const [error, setError] = useState<string | null>(null)
   // Why the first read failed while nothing of the chat is on screen: the pane says so with Retry instead of a toast.
   const [loadError, setLoadError] = useState<string | null>(null)
+  // Why the last load failed, kept for the message box: it cannot send until the session is read.
+  const [sessionError, setSessionError] = useState<string | null>(null)
 
   // A hidden thread's streamed rows wait longer; they are put in before it is drawn again.
   const shown = useRef(visible)
@@ -121,6 +123,7 @@ export function useAgentStream(sessionId: string, visible = true) {
     setSyncing(false)
     setError(null)
     setLoadError(null)
+    setSessionError(null)
     let cancelled = false,
       revision = 0,
       latestState: AgentSessionState | undefined
@@ -201,9 +204,14 @@ export function useAgentStream(sessionId: string, visible = true) {
         setSyncing(true)
       }
       try {
-        const [s, changed] = await Promise.all([invoke('agent.get', sessionId), read(requestedAt)])
+        // Sending needs only the session, so a history that cannot be read does not hold the message box back.
+        const info = invoke('agent.get', sessionId).then((s) => {
+          if (cancelled) return
+          setSession({ ...s, state: latestState ?? s.state })
+          setSessionError(null)
+        })
+        const [, changed] = await Promise.all([info, read(requestedAt)])
         if (cancelled) return
-        setSession({ ...s, state: latestState ?? s.state })
         // Nothing new: the rows on screen stay the same objects, so a reopened chat renders nothing twice.
         if (changed || !cached) refreshEvents()
         setHydrating(false)
@@ -243,6 +251,7 @@ export function useAgentStream(sessionId: string, visible = true) {
       hydrate().catch((e) => {
         if (cancelled) return
         const told = failedFirstRead({ away: away.current, held: stored.size > 0 })
+        if (told !== 'wait') setSessionError(errorText(e))
         if (told === 'notice') setError(errorText(e))
         else if (told === 'pane') setLoadError(errorText(e))
         setHydrating(false)
@@ -334,6 +343,7 @@ export function useAgentStream(sessionId: string, visible = true) {
     error,
     setError,
     loadError,
+    sessionError,
     retry,
   }
 }

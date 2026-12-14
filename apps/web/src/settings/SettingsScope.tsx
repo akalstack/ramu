@@ -391,7 +391,8 @@ export function useSettingsScope(section: string, host?: string, only?: string) 
       setError(t('This device needs {0} on this host.', { 0: t('Change settings') }))
       return false
     }
-    const changes = [...paths, ...edited].map((path) => ({
+    // A save that failed leaves its paths marked as edited, and a host refuses a setting named twice.
+    const changes = [...new Set([...paths, ...edited])].map((path) => ({
       path,
       value: path === '$models' ? modelDraft : settingValue(draft, path),
     }))

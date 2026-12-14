@@ -17,9 +17,8 @@ import { FoldPanel } from '../../../chat/FoldPanel'
 import { blockOpenKeys, EventSequences, useKeptOpen, useRememberedOpen } from '../lib/openRows'
 import { Button } from '@/components/desktop-button'
 import { Check, ChevronRight, Lightbulb, X } from '@/icons'
-import { StatusGlyph } from '@/components/status-glyph'
 import { approvalOutcome, type MatchedApproval, type SavedApprovalScope } from '@ramu/shared/chat/resolvedApprovals'
-import { knownToolFailure, toolFailure, toolFailureLine } from '@ramu/shared/chat/toolFailure'
+import { knownToolFailure } from '@ramu/shared/chat/toolFailure'
 import { thoughtBlock, thoughtEnding, thoughtLine } from '@ramu/shared/chat/thoughtLine'
 import { describeRamuTool, normalizeToolUse, ramuTool } from '@ramu/shared/chat/ramuTools'
 import { toolIsRunning, toolVerb } from '@ramu/shared/chat/toolStatus'
@@ -29,7 +28,7 @@ import { type ToolResult, type ToolUse } from '../types'
 import { describeTools, toolFallbackTitle } from '../lib/toolSummary'
 import { useScrollFade } from '../hooks/useScrollFade'
 import { ShadowPre } from './ShadowPre'
-import { ToolIcon, WorkRowIcon } from './ToolIcon'
+import { ToolIcon } from './ToolIcon'
 import { ThinkingRow } from './ThinkingRow'
 import { mergeThoughts, rowSubjectIsCode, toolWorkRow, workRowParts } from '@ramu/shared/chat/workRow'
 import type { ToolEntry } from '../lib/toolThinking'
@@ -40,7 +39,7 @@ import {
   TOOL_CARD_CLASS,
   TOOL_CODE_CLASS,
   TOOL_DISCLOSURE_PANEL_CLASS,
-  TOOL_FAILED_EDGE_CLASS,
+  TOOL_FAILED_ICON_CLASS,
   TOOL_ICON_CLASS,
   TOOL_SECTION_LABEL_CLASS,
   TOOL_SUMMARY_CLASS,
@@ -120,21 +119,12 @@ function queuedHeadline(hold: Parameters<typeof queuedCall>[0], toolUseId: strin
   return queued ? translate(queued.full, queued.values) : null
 }
 
-/**
- * What a failed call said, at the end of its own row so the row stays one line: its exit code and the line that names
- * the error. The rest of the output is in the tooltip, and opening the row shows all of it.
- */
-function ToolFailureNote({ output }: { output: string | undefined }) {
-  const line = toolFailureLine(output, translate)
+/** A refusal by Ramu's own tools in the person's words, on its closed row. What a command printed stays in the row. */
+function ToolRefusal({ output }: { output: string | undefined }) {
+  const line = knownToolFailure(output, translate)
   if (!line) return null
-  const { exit, lines } = toolFailure(output)
-  // A refusal said in the person's words reads as words; what a command printed stays in the terminal's face.
-  const known = knownToolFailure(output, translate) !== null
   return (
-    <span
-      className={`tool-failure tool-state min-w-0 flex-initial truncate text-caption text-bad ${known ? '' : 'font-mono'}`}
-      title={[exit !== undefined ? translate('Exit code {0}', { 0: exit }) : '', ...lines].filter(Boolean).join('\n')}
-    >
+    <span className="tool-failure tool-state min-w-0 flex-initial truncate text-caption text-muted-foreground">
       {line}
     </span>
   )
@@ -216,11 +206,6 @@ export const ToolGroup = memo(function ToolGroup({
   // Until the live group settles, its latest thought stays under the headline, between calls too, instead of hiding in
   // the closed group the moment a call finishes.
   const lastThought = live && !thought ? entries.findLast((entry) => entry.kind === 'thinking') : undefined
-  const lastFailed = tools.findLast((tool) => failedResult(tool, results.get(tool.toolUseId)))
-  const lastFailedLine = lastFailed ? toolFailureLine(results.get(lastFailed.toolUseId)?.summary, translate) : null
-  // The failed step is named under the headline only when the headline does not already name it; then what it said.
-  const failedLine = lastFailed ? toolRow(lastFailed, results.get(lastFailed.toolUseId), cwd, active).line : ''
-  const failedStep = failedLine && !describeTools(tools, results, active, cwd).includes(failedLine) ? failedLine : ''
   const waitingHeadline =
     running && toolIsRunning(results.get(primaryTool.toolUseId), active)
       ? queuedHeadline(hold, primaryTool.toolUseId)
@@ -258,7 +243,7 @@ export const ToolGroup = memo(function ToolGroup({
               <ToolIcon
                 tool={markTool}
                 content={results.get(markTool.toolUseId)?.content}
-                className={TOOL_ICON_CLASS}
+                className={status.failed > 0 ? TOOL_FAILED_ICON_CLASS : TOOL_ICON_CLASS}
               />
             )}
             <span ref={headlineFade} className="flex min-w-0">
@@ -269,32 +254,17 @@ export const ToolGroup = memo(function ToolGroup({
               </ActivityText>
             </span>
             {status.failed > 0 && (
-              // The status glyph every thread and check fails with, and how many calls failed when more than one did.
-              <span className="flex flex-none items-center gap-1 text-caption text-bad tabular-nums">
-                <StatusGlyph
-                  status="failed"
-                  label={status.failed > 1 ? translate('{0} failed', { 0: status.failed }) : translate('Failed')}
-                />
-                {status.failed > 1 && <span aria-hidden="true">{status.failed}</span>}
+              <span className="sr-only">
+                {status.failed > 1 ? translate('{0} failed', { 0: status.failed }) : translate('Failed')}
               </span>
             )}
             <ChevronRight size={TOOL_GROUP_CARET_SIZE} className={CARET_CLASS} aria-hidden="true" />
           </CollapsibleTrigger>
         )}
-        {/* One line under the headline: a closed group's latest failure, so a failed step is never hidden behind "Ran 5
-            commands", or while the group is live its latest thought. The live group keeps that line even when it is
-            empty, so the end of the chat does not move as thoughts and steps come and go; it leaves with the newer row
-            that ends the group's turn. */}
-        {entries.length > 1 && !open && !running && lastFailed && (failedStep || lastFailedLine) ? (
-          <div
-            // Its words line up with the headline's, after the failed edge.
-            className={`${TOOL_FAILED_EDGE_CLASS} mb-1 ml-[6px] min-w-0 truncate pl-4 text-caption text-muted-foreground`}
-            title={[failedStep, lastFailedLine].filter(Boolean).join('\n')}
-          >
-            {failedStep && `${failedStep}${lastFailedLine ? ': ' : ''}`}
-            {lastFailedLine && <span className="font-mono text-bad">{lastFailedLine}</span>}
-          </div>
-        ) : entries.length > 1 && !open && live && active ? (
+        {/* While the group is live its latest thought stays under the headline. The line is kept even when empty, so
+            the end of the chat does not move as thoughts and steps come and go; it leaves with the newer row that ends
+            the group's turn. */}
+        {entries.length > 1 && !open && live && active ? (
           <div className="flex min-h-[1lh] min-w-0 items-center gap-2 pb-1 text-caption text-muted-foreground">
             {lastThought && thoughtEnding(lastThought.text) ? (
               <>
@@ -433,16 +403,17 @@ const ToolCall = memo(function ToolCall({
       memoryKey={`tool:${t.toolUseId}`}
       data-tool-use-id={t.toolUseId}
       data-failed={failed || undefined}
-      className={`${failed ? `${TOOL_FAILED_EDGE_CLASS} pl-2.5` : ''} tool [&[data-open]_>_.tool-failure]:hidden [&_[data-slot='collapsible-trigger']]:flex [&_[data-slot='collapsible-trigger']]:items-center [&_[data-slot='collapsible-trigger']]:cursor-pointer [&_[data-slot='collapsible-trigger']]:[list-style:none] [&_[data-slot='collapsible-trigger']]:min-w-0 [&_[data-slot='collapsible-trigger']]:m-0 [&_[data-slot='collapsible-trigger']]:p-[4px_6px] [&_[data-slot='collapsible-trigger']]:rounded-(--radius-s) [&_[data-slot='collapsible-trigger']]:gap-2 [&_[data-slot='collapsible-trigger']::-webkit-details-marker]:hidden [&_[data-slot='collapsible-trigger']:hover]:bg-hover [&_.caret]:text-muted-foreground [&_.caret]:flex-none [&_.caret]:[transition:transform_0.15s_var(--ease)] [&[data-open]_.caret]:[transform:rotate(90deg)] [&_>_[data-slot='collapsible-trigger']_.caret]:m-0 [&_>_[data-slot='collapsible-trigger']_.caret]:opacity-0 [&_>_[data-slot='collapsible-trigger']_.caret]:[transition:opacity_0.15s_var(--ease),_transform_0.15s_var(--ease)] [&_>_[data-slot='collapsible-trigger']]:m-0 [&_>_[data-slot='collapsible-trigger']]:p-[3px_0] [&_>_[data-slot='collapsible-trigger']]:[border-radius:0] [&_>_[data-slot='collapsible-trigger']]:gap-2 [&_>_[data-slot='collapsible-trigger']]:text-muted-foreground [&_>_[data-slot='collapsible-trigger']]:text-chat [&_>_[data-slot='collapsible-trigger']:hover]:bg-transparent [&_>_[data-slot='collapsible-trigger']:hover]:text-muted-foreground grid grid-cols-[minmax(0,1fr)_auto] items-center text-control text-muted-foreground rounded-(--radius-s)`}
+      className={`tool [&[data-open]_>_.tool-failure]:hidden [&_[data-slot='collapsible-trigger']]:flex [&_[data-slot='collapsible-trigger']]:items-center [&_[data-slot='collapsible-trigger']]:cursor-pointer [&_[data-slot='collapsible-trigger']]:[list-style:none] [&_[data-slot='collapsible-trigger']]:min-w-0 [&_[data-slot='collapsible-trigger']]:m-0 [&_[data-slot='collapsible-trigger']]:p-[4px_6px] [&_[data-slot='collapsible-trigger']]:rounded-(--radius-s) [&_[data-slot='collapsible-trigger']]:gap-2 [&_[data-slot='collapsible-trigger']::-webkit-details-marker]:hidden [&_[data-slot='collapsible-trigger']:hover]:bg-hover [&_.caret]:text-muted-foreground [&_.caret]:flex-none [&_.caret]:[transition:transform_0.15s_var(--ease)] [&[data-open]_.caret]:[transform:rotate(90deg)] [&_>_[data-slot='collapsible-trigger']_.caret]:m-0 [&_>_[data-slot='collapsible-trigger']_.caret]:opacity-0 [&_>_[data-slot='collapsible-trigger']_.caret]:[transition:opacity_0.15s_var(--ease),_transform_0.15s_var(--ease)] [&_>_[data-slot='collapsible-trigger']]:m-0 [&_>_[data-slot='collapsible-trigger']]:p-[3px_0] [&_>_[data-slot='collapsible-trigger']]:[border-radius:0] [&_>_[data-slot='collapsible-trigger']]:gap-2 [&_>_[data-slot='collapsible-trigger']]:text-muted-foreground [&_>_[data-slot='collapsible-trigger']]:text-chat [&_>_[data-slot='collapsible-trigger']:hover]:bg-transparent [&_>_[data-slot='collapsible-trigger']:hover]:text-muted-foreground grid grid-cols-[minmax(0,1fr)_auto] items-center text-control text-muted-foreground rounded-(--radius-s)`}
     >
       {/* Normal weight, as the group's own line: a button's default medium made each tool read bolder. */}
       <CollapsibleTrigger render={<Button variant="ghost" className="font-normal" />}>
-        {/* A failed call wears the failed status glyph in place of its tool's icon, as a thread or a check does. */}
-        {model.icon === 'failed' ? (
-          <WorkRowIcon icon="failed" />
-        ) : (
-          <ToolIcon tool={t} content={r?.content ?? t.content} className={TOOL_ICON_CLASS} />
-        )}
+        <ToolIcon
+          tool={t}
+          content={r?.content ?? t.content}
+          className={failed ? TOOL_FAILED_ICON_CLASS : TOOL_ICON_CLASS}
+        />
+        {/* A titled call keeps its title when it fails, so the failure is also said for a screen reader. */}
+        {failed && <span className="sr-only">{translate('Failed')}</span>}
         <ActivityText active={model.shimmer} className={TOOL_SUMMARY_CLASS}>
           <RowWords title={model.title} code={model.code} />
         </ActivityText>
@@ -463,7 +434,7 @@ const ToolCall = memo(function ToolCall({
             {translate(approvalInfo.markLabel)}
           </span>
         )}
-        {model.state === 'failed' && !toolRunning && !row && <ToolFailureNote output={r?.summary} />}
+        {model.state === 'failed' && !toolRunning && !row && <ToolRefusal output={r?.summary} />}
         {queued && (
           <span
             className="tool-state text-caption flex-none text-muted-foreground"
@@ -494,7 +465,6 @@ const ToolCall = memo(function ToolCall({
           tool={t}
           result={r}
           shown={shown}
-          failed={failed}
           approval={approval}
           taskId={taskId}
           onForgetApproval={onForgetApproval}
@@ -528,7 +498,6 @@ function ToolCallDetail({
   tool: t,
   result: r,
   shown: { toolRunning, summary, row, sent, details, file, imageTitle, humanTitle },
-  failed,
   approval,
   taskId,
   onForgetApproval,
@@ -536,7 +505,6 @@ function ToolCallDetail({
   tool: ToolUse
   result: ToolResult | undefined
   shown: ReturnType<typeof toolRow>
-  failed: boolean
   approval: MatchedApproval | undefined
 }) {
   const bash = toolKind(t) === 'execute'
@@ -605,9 +573,7 @@ function ToolCallDetail({
             // What was asked and what came back are two parts: a rule and a heading of its own keep a
             // long command from running straight into its output.
             <div className={inputText && !imageTitle && !builtDiffs.length ? 'border-t border-border pt-2.5' : 'pt-2'}>
-              <span className={`${TOOL_SECTION_LABEL_CLASS} block px-3 ${failed ? 'text-bad' : ''}`}>
-                {translate('Output')}
-              </span>
+              <span className={`${TOOL_SECTION_LABEL_CLASS} block px-3`}>{translate('Output')}</span>
               {details?.length ? (
                 <div className="tool-rich-content p-[6px_12px_8px]">
                   <AgentContentView content={details} taskId={taskId} plainText={bash} />

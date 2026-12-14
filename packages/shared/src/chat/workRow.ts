@@ -6,8 +6,8 @@ import type { AgentToolKind } from '../types'
  * its own icon component and draws the row; what the row says is decided here, so the two cannot drift.
  */
 
-/** The mark a row wears: its tool's kind, a picture, Ramu's own mark, or the failed status glyph. */
-export type WorkRowIcon = AgentToolKind | 'image' | 'ramu' | 'failed'
+/** The mark a row wears: its tool's kind, a picture or Ramu's own mark. */
+export type WorkRowIcon = AgentToolKind | 'image' | 'ramu'
 
 /** `queued` waits for room on the host; `pending` waits to start; `stopped` never finished. */
 export type WorkRowState = 'running' | 'queued' | 'pending' | 'stopped' | 'failed' | 'done'
@@ -79,18 +79,11 @@ function basename(path: string): string {
 }
 
 /**
- * The mark for a tool call. A failed call wears the failed glyph in place of its tool's, as a thread or a check does.
+ * The mark for a tool call, the same whether it failed: a failed row only tints it (see `state`).
  * Ramu's own tools wear its mark, so the agent using Ramu reads apart from the agent using the machine. A call that
  * shows or returns a picture is a picture; anything else is its kind.
  */
-export function workRowIcon(tool: {
-  name: string
-  kind: AgentToolKind
-  ramu?: boolean
-  image?: boolean
-  failed?: boolean
-}): WorkRowIcon {
-  if (tool.failed) return 'failed'
+export function workRowIcon(tool: { name: string; kind: AgentToolKind; ramu?: boolean; image?: boolean }): WorkRowIcon {
   const viewsImage = isViewImageTool(tool.name)
   if (tool.ramu && !viewsImage) return 'ramu'
   return viewsImage || tool.image || /image/i.test(tool.name) ? 'image' : tool.kind

@@ -29,7 +29,6 @@ function LogPreview({
   count,
   lines,
   long,
-  bad,
   onOpen,
 }: {
   label: string
@@ -39,7 +38,6 @@ function LogPreview({
   lines: number
   /** More than fits here, so a tap opens the whole. */
   long: boolean
-  bad?: boolean
   onOpen: () => void
 }) {
   const say = useSay()
@@ -67,7 +65,7 @@ function LogPreview({
       <T
         size={font.caption}
         mono
-        tone={bad ? 'bad' : 'text2'}
+        tone="text2"
         {...(long ? { numberOfLines: lines, ellipsizeMode: 'tail' as const } : { copyable: text })}
       >
         {long ? text.slice(0, PREVIEW_CHARACTERS) : text}
@@ -123,7 +121,6 @@ export function ToolLogPreview({
         count={output.shortened ? null : toolOutputLines(output.parts)}
         lines={OUTPUT_LINES}
         long={!!shown && more}
-        bad={failed}
         onOpen={() => onOpen('output')}
       />
     </View>
@@ -138,7 +135,6 @@ export function ToolLogSheet({
   title,
   input,
   output,
-  failed,
   read,
 }: {
   /** Closed while there is none. */
@@ -148,7 +144,6 @@ export function ToolLogSheet({
   title: string
   input?: string
   output: ToolOutput
-  failed: boolean
   /** Reads the whole of an output whose start alone is here. */
   read: (reference: string) => Promise<string | null>
 }) {
@@ -179,7 +174,6 @@ export function ToolLogSheet({
         input={input}
         output={answer?.text ?? start}
         complete={complete}
-        failed={failed}
         empty={say('No output')}
         notice={
           !complete ? (
@@ -212,7 +206,6 @@ export function LogBody({
   input,
   output,
   complete,
-  failed,
   follow = false,
   empty,
   header,
@@ -226,7 +219,6 @@ export function LogBody({
   output: string
   /** Everything there is to show is here, so it can be counted and copied as the whole. */
   complete: boolean
-  failed: boolean
   /** Output is still arriving: the log opens at its end and stays there until the person scrolls up. */
   follow?: boolean
   /** Said in place of an output that is empty. */
@@ -301,12 +293,7 @@ export function LogBody({
           >
             {item.line ?? ''}
           </T>
-          <T
-            size={font.caption}
-            mono
-            tone={failed && showing === 'output' ? 'bad' : 'text2'}
-            style={{ flex: wrap ? 1 : undefined }}
-          >
+          <T size={font.caption} mono tone="text2" style={{ flex: wrap ? 1 : undefined }}>
             {showing === 'output' && onLink ? linked(item.text, onLink) : item.text || ' '}
           </T>
         </View>
