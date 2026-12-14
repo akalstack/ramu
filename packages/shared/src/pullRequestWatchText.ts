@@ -11,8 +11,8 @@ export function fixChecksText({ on, state, attempts, limit, reason }: Fix): {
   if (!on) return { text: 'Off. Failing checks show here and wake no thread.' }
   if (state === 'gave-up')
     return reason === 'same-check'
-      ? { text: 'Gave up: the same check kept failing. Fix failing checks tries again.' }
-      : { text: 'Gave up after {0} fixes. Fix failing checks tries again.', values: { '0': attempts } }
+      ? { text: 'Gave up: the same check kept failing. Choose Fix failing checks to try again.' }
+      : { text: 'Gave up after {0} fixes. Choose Fix failing checks to try again.', values: { '0': attempts } }
   if (state === 'fixing') return { text: 'Fixing checks (fix {0} of {1})', values: { '0': attempts, '1': limit } }
   if (state === 'waiting')
     return { text: 'Waiting for green checks after fix {0} of {1}', values: { '0': attempts, '1': limit } }
@@ -22,5 +22,7 @@ export function fixChecksText({ on, state, attempts, limit, reason }: Fix): {
 /** Where the handing over of review comments stands. */
 export function addressReviewsText({ on, paused }: NonNullable<PullRequestWatchStatus['addressReviews']>): string {
   if (!on) return 'Off. New comments wake no thread.'
-  return paused ? 'Paused for today: too many rounds. Address review comments continues.' : 'Watching for comments'
+  return paused
+    ? 'Paused for today: too many rounds. Choose Address review comments to continue.'
+    : 'Watching for comments'
 }

@@ -366,6 +366,7 @@ export function PullRequestSection({
           </div>
           {watchQuery.data && (
             <div className="flex flex-col gap-1.5">
+              <span className="text-caption text-muted-foreground">{t('Watch in thread')}</span>
               <Dropdown
                 label={t('Watch in thread')}
                 placeholder={t('Watch in thread')}

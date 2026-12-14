@@ -36,7 +36,7 @@ export function WatchSwitches({
     },
   ]
   return (
-    <View style={{ gap: space.s }}>
+    <View style={{ gap: space.m, marginTop: space.m }}>
       {rows.map((row) => (
         <View key={row.kind} style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
           <View style={{ flex: 1 }}>
