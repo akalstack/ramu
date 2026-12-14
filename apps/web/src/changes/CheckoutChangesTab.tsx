@@ -47,7 +47,7 @@ export function CheckoutChangesTab({ taskId }: { taskId: string }) {
   return (
     <div className="flex flex-col flex-1 min-h-0 min-w-0" data-checkout-changes="">
       <OverlayScrollArea className="max-h-[30%] flex-none border-b border-border" contentClassName="p-1">
-        <ul aria-label={t('Changes')}>
+        <ul className="m-0 list-none p-0" aria-label={t('Changes')}>
           {changed.map((file) => (
             <li key={fileKey(file)}>
               <Button
