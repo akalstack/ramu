@@ -7494,7 +7494,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Starts once the parts it needs are pushed with passing checks':
     'Dimulai setelah bagian yang dibutuhkannya di-push dengan pemeriksaan lolos',
   'Branch {0}': 'Branch {0}',
-  'Open diff': 'Buka diff',
   Interrupted: 'Terhenti',
   'Stopped mid-work': 'Berhenti di tengah pekerjaan',
   '{0} is following this thread': '{0} mengikuti thread ini',

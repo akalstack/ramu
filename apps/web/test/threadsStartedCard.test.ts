@@ -9,6 +9,7 @@ vi.mock('../src/chat/MarkdownText', () => ({ MarkdownText: () => null }))
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
   formatLocale: () => 'en',
+  formatCount: (value: number) => String(value),
   t: (text: string, values?: Record<string, string | number | { ordinal: number }>) => translate('en', text, values),
 }))
 const tasks = [
@@ -45,8 +46,17 @@ const tasks = [
     },
   },
 ]
+/** Reviews the host lists, newest first, and what a checkout without one has uncommitted. */
+const changes = vi.hoisted(() => ({ reviews: [] as unknown[], checkout: { count: 0, added: 0, removed: 0 } }))
+vi.mock('../src/git/reviews', () => ({ useReviews: () => ({ reviews: changes.reviews }), openReview: vi.fn() }))
+vi.mock('../src/git/useGitChangeCount', () => ({
+  useGitChanges: (taskId: string | null) => (taskId ? changes.checkout : { count: 0, added: 0, removed: 0 }),
+}))
 vi.mock('../src/workspace/workspace', () => ({
   useWorkspace: () => ({
+    ui: { activeTaskId: 'starter' },
+    bindings: {},
+    refreshBindings: vi.fn(),
     tasks,
     task: (id: string) => tasks.find((task) => task.id === id),
     openTask: vi.fn(),
@@ -142,4 +152,24 @@ it('names what holds the room, the holding thread titles, and wait duration on a
   expect(html).toContain('Waiting for room: 3 agents working, 2 commands')
   expect(html).toContain('Fix login, Release build, Update docs +1')
   expect(html).toContain('12m')
+})
+
+const row = () =>
+  renderToStaticMarkup(
+    createElement(ThreadsStartedCard, { threads: [{ taskId: 'local-1', title: 'API', projectName: 'ramu' }] }),
+  )
+
+it('offers Review changes with line counts on a row, from its newest review or else its checkout', () => {
+  expect(row()).not.toContain('Review changes')
+
+  changes.checkout = { count: 2, added: 7, removed: 1 }
+  expect(row()).toMatch(/Review changes.*\+7.*−1/)
+
+  changes.reviews = [
+    { id: 'new', taskId: 'local-1', files: [{ binary: false, addedLines: 40, removedLines: 5 }] },
+    { id: 'old', taskId: 'local-1', files: [{ binary: false, addedLines: 900, removedLines: 900 }] },
+  ]
+  expect(row()).toMatch(/Review changes.*\+40.*−5/)
+  changes.reviews = []
+  changes.checkout = { count: 0, added: 0, removed: 0 }
 })

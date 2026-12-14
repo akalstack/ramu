@@ -14,6 +14,8 @@ export interface ReviewTarget {
   taskId?: string
   fileId?: string
   threadId?: string
+  /** The thread the person stays in, such as a chat, with the review in a tab beside it; its own thread otherwise. */
+  beside?: string
 }
 /** `hostInvoke` is the host of `ws` (`useHost().invoke`); it is only needed when `target` has no `taskId`. */
 export function openReview(
@@ -22,8 +24,9 @@ export function openReview(
   hostInvoke: RamuBridge['invoke'] = invoke,
 ) {
   const open = (taskId: string) => {
-    ws.openTask(taskId)
-    ws.openView(taskId, {
+    const at = target.beside ?? taskId
+    ws.openTask(at)
+    ws.openView(at, {
       kind: 'review',
       taskId,
       reviewId: target.id,
