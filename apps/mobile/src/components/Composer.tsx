@@ -2485,7 +2485,7 @@ function ArrivingFile({ file }: { file: PickedFile }) {
           />
         )
       ) : null}
-      <Spinner size="small" color={picture ? c.text : c.text2} style={{ transform: [{ scale: picture ? 1 : 0.7 }] }} />
+      <Spinner size={picture ? undefined : 12} color={picture ? c.text : c.text2} />
       {picture ? null : (
         <T size={font.control} weight="500" tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
           {file.name}

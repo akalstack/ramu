@@ -1,12 +1,13 @@
 import { useCallback, useState } from 'react'
-import { Platform, RefreshControl } from 'react-native'
+import { Platform } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
 import { lastThreadHost } from '@ramu/shared/resources'
 import { useSay } from '../i18n'
-import { space, useTheme } from '../theme'
+import { space } from '../theme'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from '../components/Screen'
 import { HostResources } from '../components/HostResources'
 import { useHostChoice } from '../components/SettingsChrome'
+import { PullRefresh } from '../components/PullRefresh'
 
 /**
  * Resources on one host at a time, as the desktop's Resources page: Ramu's total, the host's memory, CPU, room for
@@ -14,7 +15,6 @@ import { useHostChoice } from '../components/SettingsChrome'
  */
 export default function ResourcesScreen() {
   const say = useSay()
-  const { c } = useTheme()
   const edge = useScrolledUnderBar()
   const params = useLocalSearchParams<{ host?: string }>()
   const [refreshing, setRefreshing] = useState(false)
@@ -32,7 +32,7 @@ export default function ResourcesScreen() {
         fullWidth
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingBottom: Platform.OS === 'android' ? 96 : space.xl * 2 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.text2} />}
+        refreshControl={<PullRefresh refreshing={refreshing} onRefresh={onRefresh} />}
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
       >

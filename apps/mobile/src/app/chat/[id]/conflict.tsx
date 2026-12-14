@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { RefreshControl, ScrollView, View } from 'react-native'
+import { ScrollView, View } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { ArrowRight, CircleCheck, FileText, Sparkles } from '../../../icons'
 import type { ConflictChoice, ConflictHunk } from '@ramu/shared/conflicts'
@@ -12,6 +12,7 @@ import { useOpenFile } from '../../../runtime/openFile'
 import { useSay } from '../../../i18n'
 import { Header, Screen, PageScrollView, Revealed } from '../../../components/Screen'
 import { Button, Card, Divider, T } from '../../../components/ui'
+import { PullRefresh } from '../../../components/PullRefresh'
 
 const FILE_LABEL: Record<ConflictChoice, string> = {
   current: 'Accept current in this file',
@@ -212,9 +213,7 @@ export default function ConflictScreen() {
         fullWidth
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ padding: space.l, paddingTop: space.s, gap: space.l, paddingBottom: space.xl }}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => void pullToRefresh()} tintColor={c.text2} />
-        }
+        refreshControl={<PullRefresh refreshing={refreshing} onRefresh={() => void pullToRefresh()} />}
       >
         {!file && !fileError ? <T tone="text2">{say('Loading…')}</T> : null}
         {fileError && !resolved ? (

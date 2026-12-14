@@ -11,7 +11,7 @@ import { PullRequestTimeline } from '../../../components/PullRequestTimeline'
 import { PullRequestFilesList } from '../../../components/PullRequestFilesList'
 import { ReviewGuideCard } from '../../../components/ReviewGuideCard'
 import { PullRequestMarkdown } from '../../../components/PullRequestMarkdown'
-import { Alert, Platform, RefreshControl, useWindowDimensions, View, type ScrollViewInstance } from 'react-native'
+import { Alert, Platform, useWindowDimensions, View, type ScrollViewInstance } from 'react-native'
 import { boundedRevealOffset, type ScrollMetrics } from '../../../runtime/revealOffset'
 import { diffAnchorFile, forgeRepoOf, parseForgeLink, sameForgeRepo } from '@ramu/shared/forgeLinks'
 import { ReferenceContext, type ReferenceActions } from '../../../components/Markdown'
@@ -148,6 +148,7 @@ import { BrandIcon } from '../../../components/Logos'
 import { forgeBrand } from '@ramu/shared/brands'
 import { LoadingLine } from '../../../components/LoadingLine'
 import { PullRequestStackCard } from '../../../components/PullRequestStack'
+import { PullRefresh } from '../../../components/PullRefresh'
 
 const METHOD_LABEL: Record<MergeMethod, string> = {
   squash: 'Squash and merge',
@@ -1160,9 +1161,7 @@ export default function PullRequestScreen() {
             // The floating action bar sits over the page; the last content scrolls clear of it.
             paddingBottom: space.xl + ACTION_BAR_SPACE + insets.bottom,
           }}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={() => void pullToRefresh()} tintColor={c.text2} />
-          }
+          refreshControl={<PullRefresh refreshing={refreshing} onRefresh={() => void pullToRefresh()} />}
         >
           {!loaded ? <LoadingLine style={{ marginVertical: space.xl }} /> : null}
           {loaded && !pr ? (

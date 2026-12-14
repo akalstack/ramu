@@ -16,7 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { staysInView, workGroup } from '@ramu/shared/workGroups'
 import { firstNested, nestUnderParents, parentThreadId } from '@ramu/shared/workThreads'
 import { chatAppsToOpen, type ConversationGroup } from '@ramu/shared/chat/conversations'
-import { BackHandler, Platform, Pressable, RefreshControl, ScrollView as HScroll, View } from 'react-native'
+import { BackHandler, Platform, Pressable, ScrollView as HScroll, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { isArchivedThread } from '@ramu/shared/archivedThreads'
 import {
@@ -67,6 +67,7 @@ import {
   useInAppChat,
   useNewWork,
 } from './ChatsSection'
+import { PullRefresh } from './PullRefresh'
 
 type Position = { gap?: number }
 type HomeRow = { key: string } & Position &
@@ -707,7 +708,7 @@ export function WorkThreads() {
         // Read further down, the rows on screen stay put when the threads change above them, as they do all at once
         // when the person comes back from a thread. At the top a new thread shows at the top as it arrives.
         maintainVisibleContentPosition={edge.scrolled ? { data: true } : undefined}
-        refreshControl={<RefreshControl refreshing={pulling} onRefresh={pullToRefresh} tintColor={c.text2} />}
+        refreshControl={<PullRefresh refreshing={pulling} onRefresh={pullToRefresh} />}
         ListHeaderComponent={
           <>
             <LargeTitle>{say('Work')}</LargeTitle>

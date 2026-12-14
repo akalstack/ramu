@@ -216,7 +216,7 @@ export function WorkingSheet({ chat, onDone }: { chat: Chat; onDone(): void }) {
                     {entry.done ? (
                       <Check size={15} color={c.ok} />
                     ) : running ? (
-                      <Spinner size="small" style={{ transform: [{ scale: 0.75 }] }} />
+                      <Spinner size={12} />
                     ) : (
                       <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.text2 }} />
                     )}
