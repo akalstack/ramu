@@ -45,7 +45,7 @@ import {
 } from '../components/Screen'
 import { ReadableColumn } from '../components/ReadableColumn'
 import { KeyboardPadding } from '../components/Keyboard'
-import { Button, Divider, IconButton, Row, SectionLabel, T, TextField, tap, ROW_DIVIDER } from '../components/ui'
+import { Button, IconButton, Row, SectionLabel, T, TextField, tap } from '../components/ui'
 import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
 import { ListSearch } from '../components/ListSearch'
@@ -312,9 +312,8 @@ export default function HostFolders() {
       <PageLegendList
         data={listing?.folders ?? []}
         keyExtractor={(folder) => folder.path}
-        renderItem={({ item: folder, index }) => (
+        renderItem={({ item: folder }) => (
           <View>
-            {index ? <Divider {...ROW_DIVIDER} /> : null}
             <Row
               onPress={() => open(folder.path)}
               disabled={cloning}
@@ -381,11 +380,7 @@ export default function HostFolders() {
                     const firstProject = place.kind === 'project' && places[index - 1]?.kind !== 'project'
                     return (
                       <View key={place.path}>
-                        {firstProject ? (
-                          <SectionLabel>{say('Projects')}</SectionLabel>
-                        ) : index ? (
-                          <Divider {...ROW_DIVIDER} />
-                        ) : null}
+                        {firstProject ? <SectionLabel>{say('Projects')}</SectionLabel> : null}
                         <Row onPress={() => open(place.path)} accessibilityState={{ busy: opening === place.path }}>
                           <Icon size={16} color={c.text2} />
                           <View style={{ flex: 1 }}>
@@ -454,7 +449,6 @@ export default function HostFolders() {
                 {/* A repository asked for by name clones with the button below, with no search for it. */}
                 {choosing || wanted ? null : (
                   <>
-                    <Divider {...ROW_DIVIDER} />
                     <Row onPress={() => setSearching(true)} disabled={working}>
                       <Download size={16} color={c.accent} />
                       <T tone="accent" weight="500" style={{ flex: 1 }}>
@@ -463,7 +457,6 @@ export default function HostFolders() {
                     </Row>
                   </>
                 )}
-                <Divider {...ROW_DIVIDER} />
                 {pathRow}
                 <SectionLabel>{here}</SectionLabel>
               </>
@@ -644,11 +637,10 @@ function CloneRepository({
         </ActionError>
       ) : null}
       <View style={{ paddingTop: space.s }}>
-        {results?.map((repository, index) => {
+        {results?.map((repository) => {
           const mine = cloning === repository.cloneUrl
           return (
             <View key={repository.fullName}>
-              {index ? <Divider inset={space.l} /> : null}
               <Row
                 disabled={!!cloning}
                 onPress={() => void clone(repository.cloneUrl)}

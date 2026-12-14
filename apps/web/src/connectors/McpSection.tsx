@@ -820,7 +820,7 @@ function ServerDetail({
         <>
           <ul className="m-0 flex max-h-[420px] list-none flex-col overflow-auto p-0" aria-label={t('Tools')}>
             {tools.map((tool) => (
-              <li key={tool.name} className="flex h-[30px] flex-none items-center gap-2 border-t border-line">
+              <li key={tool.name} className="flex h-[30px] flex-none items-center gap-2">
                 <span
                   className="min-w-0 flex-1 truncate font-mono text-caption text-foreground"
                   title={tool.description || undefined}

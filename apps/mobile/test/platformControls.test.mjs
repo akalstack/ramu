@@ -98,6 +98,7 @@ const theme = {
   useTheme: () => ({ c: palette, scheme: 'light', textSize: 'normal' }),
   TEXT_SCALE: { normal: 1 },
   ROW_FONT_LIMIT: 1.3,
+  useRowHeight: (base) => base,
   font: phoneScale.typeScale,
 }
 const components = new Proxy({}, { get: (_, key) => String(key) })
@@ -7755,6 +7756,7 @@ for (const os of ['ios', 'android']) {
         '../workspaceDefaults': workspaceDefaults,
         '../i18n': { ordinal: (position) => ({ ordinal: position }) },
       }),
+      '@ramu/shared/tokens': load('../../../packages/shared/src/tokens.ts', os),
       '@ramu/shared/types': { NO_PROJECT: 'no-project' },
       '@ramu/shared/pullRequests': load('../../../packages/shared/src/pullRequests.ts', os),
       '../i18n': { useT: () => strings, ago: () => 'now' },
@@ -7836,9 +7838,8 @@ for (const os of ['ios', 'android']) {
     // Like the desktop's thread list, a row draws no agent marks, even for a thread handed from Claude to Codex.
     tree = ChatRow({ chat: { ...chat, providers: ['claude-code', 'codex'] } })
     assert.ok(!nodes(tree).some((node) => node.props?.agents))
-    // Its divider spans its content: from the title, further in under the thread that started it, to its end padding.
-    const divider = (depth) => find(ChatRow({ chat, divider: true, depth }), 'Divider').props
-    assert.deepEqual([divider(0).inset, divider(0).end, divider(1).inset, divider(1).end], [16, 16, 32, 16])
+    // Rows are told apart by space, never by a line between them.
+    assert.ok(!nodes(ChatRow({ chat, depth: 1, underChat: true })).some((node) => node.type === 'Divider'))
     tree = ChatRow({ chat: { ...chat, status: 'needs-input', inputSummary: undefined } })
     assert.match(find(tree, 'Row').props.accessibilityLabel, /Waiting for your input/)
     assert.ok(!nodes(tree).some((node) => node.props?.tone === 'need' && node.props.children === 'Approval'))
@@ -7910,7 +7911,7 @@ for (const os of ['ios', 'android']) {
     assert.ok(!says('No replies yet'))
     // Every row is the same height, whatever it carries; its pull request is the one fact after the project.
     const height = () => [find(tree, 'Row').props.style].flat(Infinity).find((style) => style?.height)?.height
-    assert.equal(height(), 60)
+    assert.equal(height(), 68)
     tree = ChatRow({
       chat: {
         ...placed,
@@ -7918,7 +7919,7 @@ for (const os of ['ios', 'android']) {
         pullRequest: { number: 231, stage: 'review-required' },
       },
     })
-    assert.equal(height(), 60)
+    assert.equal(height(), 68)
     // The fact names the pull request; its stage is the row's one status word when nothing else is.
     assert.ok(says('#231'))
     assert.equal(nodes(tree).filter((node) => node.props?.weight === '500').length, 1)
@@ -7948,13 +7949,13 @@ for (const os of ['ios', 'android']) {
     const ownChat = { ...telegram, channel: { id: 'ramu-chat', name: 'Chat', inApp: true } }
     for (const conversation of [telegram, ownChat]) {
       tree = ChatRow({ chat: conversation, inChats: true })
-      assert.equal(height(), 60)
+      assert.equal(height(), 68)
       assert.ok(!says('Telegram') && !says('Chat'))
       assert.ok(says('mac-mini'))
       assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Build, mac-mini')
     }
     tree = ChatRow({ chat: telegram })
-    assert.equal(height(), 60)
+    assert.equal(height(), 68)
     assert.ok(says('Telegram'))
     // The latest message is read in the chat, never on its row, whoever wrote it.
     tree = ChatRow({
@@ -7968,7 +7969,7 @@ for (const os of ['ios', 'android']) {
       chat: { ...telegram, status: 'needs-input', lastMessagePreview: { by: 'agent', text: 'Which branch?' } },
       inChats: true,
     })
-    assert.equal(height(), 60)
+    assert.equal(height(), 68)
     const drawn = nodes(tree)
     const stateWord = drawn.findIndex((node) => node.props?.tone === 'need' && node.props.children === 'Needs input')
     assert.ok(stateWord > drawn.findIndex((node) => node.props?.children === 'mac-mini'))
@@ -7976,7 +7977,7 @@ for (const os of ['ios', 'android']) {
     // With two hosts or more the chat still names only its own host.
     hosts = [{ id: 'b', name: 'MacBook', status: 'online' }]
     tree = ChatRow({ chat: ownChat, inChats: true })
-    assert.equal(height(), 60)
+    assert.equal(height(), 68)
     assert.ok(says('mac-mini') && !says('Chat · mac-mini'))
     hosts = []
     // A title is bright while its thread is not done and dim once it ended; unread only makes it heavier.

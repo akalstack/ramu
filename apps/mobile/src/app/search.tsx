@@ -20,7 +20,8 @@ import { useSay, useT } from '../i18n'
 import { Header, PageLegendList, Screen } from '../components/Screen'
 import { ChatRow } from '../components/ChatRow'
 import { Nothing, Section } from '../components/NeedsYouParts'
-import { Button, Divider, Row, T, Toggle, iconRowDivider } from '../components/ui'
+import { Button, Row, T, Toggle } from '../components/ui'
+import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 
 const RECENT = 10
 /** Message hits each host sends at a time. */
@@ -28,21 +29,20 @@ const MESSAGE_PAGE = 20
 
 type SearchRow =
   | { kind: 'head'; key: string; title: string; count: number }
-  | { kind: 'chat'; key: string; chat: Chat; divider: boolean }
-  | { kind: 'hit'; key: string; chat: Chat; hit: ChatSearchHit; divider: boolean }
+  | { kind: 'chat'; key: string; chat: Chat }
+  | { kind: 'hit'; key: string; chat: Chat; hit: ChatSearchHit }
   | { kind: 'more'; key: string }
-  | { kind: 'archived'; key: string; hostId: string; task: Task; divider: boolean }
-  | { kind: 'pull'; key: string; row: MergedPullRequestRow; divider: boolean }
+  | { kind: 'archived'; key: string; hostId: string; task: Task }
+  | { kind: 'pull'; key: string; row: MergedPullRequestRow }
   | {
       kind: 'setting'
       key: string
       title: string
       page: string
       href: ReturnType<typeof settingsHref>
-      divider: boolean
     }
-  | { kind: 'place'; key: string; place: (typeof SEARCH_PLACES)[number]; divider: boolean }
-  | { kind: 'file'; key: string; chat: Chat; file: ReturnType<typeof foundFiles>[number]; divider: boolean }
+  | { kind: 'place'; key: string; place: (typeof SEARCH_PLACES)[number] }
+  | { kind: 'file'; key: string; chat: Chat; file: ReturnType<typeof foundFiles>[number] }
 
 /**
  * Search across every paired computer, as the desktop's ⌘K: threads by title, last message, project or computer, what
@@ -250,30 +250,28 @@ export default function SearchScreen() {
     ...(results.length
       ? [
           { kind: 'head' as const, key: 'head:threads', title: q ? t.chats : t.recent, count: q ? results.length : 0 },
-          ...results.map((chat, i) => ({ kind: 'chat' as const, key: `chat:${chat.id}`, chat, divider: i > 0 })),
+          ...results.map((chat) => ({ kind: 'chat' as const, key: `chat:${chat.id}`, chat })),
         ]
       : []),
     ...(archivedHits.length
       ? [
           { kind: 'head' as const, key: 'head:archived', title: say('Archived'), count: archivedHits.length },
-          ...archivedHits.map((row, i) => ({
+          ...archivedHits.map((row) => ({
             kind: 'archived' as const,
             key: `archived:${row.key}`,
             hostId: row.hostId,
             task: row.task,
-            divider: i > 0,
           })),
         ]
       : []),
     ...(messageHits.length
       ? [
           { kind: 'head' as const, key: 'head:messages', title: t.inMessages, count: messageHits.length },
-          ...messageHits.map(({ chat, hit }, i) => ({
+          ...messageHits.map(({ chat, hit }) => ({
             kind: 'hit' as const,
             key: `hit:${chat.id}:${hit.sessionId}:${hit.seq}`,
             chat,
             hit,
-            divider: i > 0,
           })),
           ...(Object.keys(pending).length ? [{ kind: 'more' as const, key: 'more' }] : []),
         ]
@@ -286,43 +284,41 @@ export default function SearchScreen() {
             title: say('Files in {0}', { 0: fileChat.title }),
             count: files.length,
           },
-          ...files.map((file, i) => ({
+          ...files.map((file) => ({
             kind: 'file' as const,
             key: `file:${file.repoId}:${file.path}`,
             chat: fileChat,
             file,
-            divider: i > 0,
           })),
         ]
       : []),
     ...(pulls.length
       ? [
           { kind: 'head' as const, key: 'head:pulls', title: say('Pull requests'), count: pulls.length },
-          ...pulls.map((row, i) => ({ kind: 'pull' as const, key: `pull:${row.pr.url}`, row, divider: i > 0 })),
+          ...pulls.map((row) => ({ kind: 'pull' as const, key: `pull:${row.pr.url}`, row })),
         ]
       : []),
     ...(settings.length
       ? [
           { kind: 'head' as const, key: 'head:settings', title: say('Settings'), count: settings.length },
-          ...settings.map((entry, i) => ({ kind: 'setting' as const, ...entry, divider: i > 0 })),
+          ...settings.map((entry) => ({ kind: 'setting' as const, ...entry })),
         ]
       : []),
     ...(places.length
       ? [
           { kind: 'head' as const, key: 'head:places', title: say('Actions'), count: 0 },
-          ...places.map((place, i) => ({ kind: 'place' as const, key: `place:${place.key}`, place, divider: i > 0 })),
+          ...places.map((place) => ({ kind: 'place' as const, key: `place:${place.key}`, place })),
         ]
       : []),
   ]
   const renderRow = (row: SearchRow) => {
     if (row.kind === 'head') return <Section title={row.title} count={row.count || undefined} />
-    if (row.kind === 'chat') return <ChatRow chat={row.chat} divider={row.divider} />
+    if (row.kind === 'chat') return <ChatRow chat={row.chat} />
     if (row.kind === 'more')
       return <Button kind="ghost" title={say('Show more messages')} busy={loadingMore} onPress={moreMessages} />
     if (row.kind === 'archived')
       return (
         <FoundRow
-          divider={row.divider}
           icon={<Archive size={18} color={c.text2} />}
           title={row.task.title}
           detail={[
@@ -341,7 +337,6 @@ export default function SearchScreen() {
     if (row.kind === 'pull')
       return (
         <FoundRow
-          divider={row.divider}
           icon={<GitPullRequest size={18} color={c.text2} />}
           title={row.row.pr.title}
           detail={`${row.row.repoName} #${row.row.pr.number}`}
@@ -361,7 +356,6 @@ export default function SearchScreen() {
     if (row.kind === 'file')
       return (
         <FoundRow
-          divider={row.divider}
           icon={<FileText size={18} color={c.text2} />}
           title={row.file.name}
           detail={row.file.folder}
@@ -381,7 +375,6 @@ export default function SearchScreen() {
     if (row.kind === 'setting')
       return (
         <FoundRow
-          divider={row.divider}
           icon={<Settings size={18} color={c.text2} />}
           title={row.title}
           detail={row.page}
@@ -391,7 +384,6 @@ export default function SearchScreen() {
     if (row.kind === 'place')
       return (
         <FoundRow
-          divider={row.divider}
           icon={<ArrowRight size={18} color={c.text2} />}
           title={say(row.place.label)}
           onPress={() => router.push(row.place.pathname)}
@@ -400,12 +392,11 @@ export default function SearchScreen() {
     const { chat, hit } = row
     return (
       <View>
-        {row.divider ? <Divider inset={space.l} /> : null}
         <Row
           onPress={() => router.push({ pathname: '/chat/[id]', params: { id: chat.id } })}
-          style={{ paddingVertical: 11 }}
+          style={{ paddingVertical: 11, minHeight: ROW_HEIGHT.phone }}
         >
-          <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ flex: 1, gap: ROW_LINE_GAP }}>
             <T weight="500" numberOfLines={1}>
               {chat.title}
             </T>
@@ -480,13 +471,11 @@ export default function SearchScreen() {
 
 /** A file, pull request, setting or place Search found: its mark, name and where it is. */
 function FoundRow({
-  divider,
   icon,
   title,
   detail,
   onPress,
 }: {
-  divider: boolean
   icon: ReactNode
   title: string
   detail?: string
@@ -494,10 +483,9 @@ function FoundRow({
 }) {
   return (
     <View>
-      {divider ? <Divider {...iconRowDivider(18)} /> : null}
-      <Row onPress={onPress} style={{ paddingVertical: 11, gap: space.m }}>
+      <Row onPress={onPress} style={{ paddingVertical: 11, gap: space.m, minHeight: ROW_HEIGHT.phone }}>
         {icon}
-        <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flex: 1, gap: ROW_LINE_GAP }}>
           <T weight="500" numberOfLines={1}>
             {title}
           </T>

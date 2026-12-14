@@ -17,7 +17,7 @@ import {
 export type Shortcut = { id: string; title: string; category: string; keys?: string; defaultKeys?: string }
 
 const isMac = navigator.userAgent.includes('Mac')
-const ROW = 'flex min-h-10 items-center gap-3 py-1.5 [border-bottom:1px_solid_var(--line)]'
+const ROW = 'flex min-h-10 items-center gap-3 py-1.5'
 
 /** A key press waiting for the person to say it may move from the commands that use it now. */
 type Taking = { id: string; keys: string; from: string[] }
