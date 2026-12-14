@@ -13,3 +13,8 @@ it('saves the layout while any page that fills the main area is open', () => {
   for (const page of ['inbox', 'schedules', 'cost', 'settings'])
     expect(methods['ui.setWorkspace']!.args.safeParse(layout(page)).success).toBe(false)
 })
+
+it("saves a tab with another thread's uncommitted changes, so it comes back with the thread it was opened beside", () => {
+  const ui = { views: [{ kind: 'checkout', id: 'v', taskId: 'thread' }], activeViewId: 'v' }
+  expect(methods['ui.setTask']!.args.safeParse(['chat', ui]).success).toBe(true)
+})

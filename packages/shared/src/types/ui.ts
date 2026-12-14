@@ -44,6 +44,8 @@ export type ViewDescriptor =
       threadId?: string
       requestId?: string
     }
+  /** Another thread's uncommitted changes, opened beside the thread the person stays in, such as a chat. */
+  | { kind: 'checkout'; id: string; taskId: string }
   /** A kept artifact opened beside the thread, with the toolbar its kind has. */
   | { kind: 'artifact'; id: string; artifactId: string; title: string }
   /** An integrated-browser tab of this computer's desktop app. The page itself lives in the shell; `url` is where a restored tab reopens. */

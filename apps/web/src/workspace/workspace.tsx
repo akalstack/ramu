@@ -1039,7 +1039,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         return
       const owner = workspaceOf(taskId)
       const remembered = targets
-        .filter((view) => isPreviewable(view) || view.kind === 'review')
+        .filter((view) => isPreviewable(view) || view.kind === 'review' || view.kind === 'checkout')
         .map((view) => (isPreviewable(view) ? { ...view, preview: false } : view))
       closedEditors.current[owner] = [...(closedEditors.current[owner] ?? []), ...remembered].slice(-20)
       const closed = new Set(targets.map((view) => view.id))
