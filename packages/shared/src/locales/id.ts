@@ -11528,4 +11528,5 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Read script, then apply': 'Baca skrip, lalu terapkan',
   'Removes {0}': 'Menghapus {0}',
   'Removed files': 'File yang dihapus',
+  'Scripts its skills bring': 'Skrip bawaan skill-nya',
 }

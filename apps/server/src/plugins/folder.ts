@@ -1,8 +1,9 @@
 // Reading a plugin folder: its manifest (Claude Code's `.claude-plugin/plugin.json`, or `plugin.json`), its skills and
 // slash commands, its MCP servers and Ramu's own fields. Nothing in the folder runs while it is read; problems are
 // collected so `ramu plugin check` can name every one with its file.
+import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { lstat, readdir, readFile } from 'node:fs/promises'
+import { lstat, readdir, readFile, realpath } from 'node:fs/promises'
 import { basename, join, relative } from 'node:path'
 import { BUILT_IN_CONNECTORS } from '@ramu/shared/builtInConnectors'
 import {
@@ -16,6 +17,7 @@ import {
   type PluginPermissions,
   type RamuExtension,
 } from '@ramu/shared/plugins'
+import { isSkillScript } from '@ramu/shared/skillBundle'
 import { skillMetadata } from '../memory/skillFiles'
 
 /** Where a manifest may be, in the order they are read. */
@@ -42,6 +44,8 @@ export interface PluginSkill {
   files: Record<string, string>
   /** Paths of `files` that keep their executable bit. */
   executable?: string[]
+  /** The vendor's repository it was fetched from, as `owner/name`; absent for the plugin's own. */
+  from?: string
 }
 
 export interface PluginContents {
@@ -95,6 +99,34 @@ async function filesIn(
   return { files: out, executable }
 }
 
+/** One skill folder as a plugin brings it. */
+async function readSkill(folder: string, budget: { bytes: number; count: number }): Promise<PluginSkill> {
+  const { files, executable } = await filesIn(folder, budget)
+  const markdown = files['SKILL.md']!.toString('utf8')
+  const metadata = skillMetadata(markdown)
+  return {
+    name: metadata.name,
+    description: metadata.description,
+    markdown,
+    files: Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, bytes.toString('base64')])),
+    executable,
+  }
+}
+
+/** Skill folders of a fetched repository, refusing one that links outside it. */
+export async function readOfficialSkills(dir: string, repo: string, paths: string[]): Promise<PluginSkill[]> {
+  const budget = { bytes: TOTAL_LIMIT, count: FILE_COUNT }
+  const root = await realpath(dir)
+  const skills: PluginSkill[] = []
+  for (const path of paths) {
+    const folder = await realpath(join(root, path)).catch(() => '')
+    if (folder !== join(root, path) || !existsSync(join(folder, 'SKILL.md')))
+      throw new Error(`${repo} has no skill folder at ${path}.`)
+    skills.push({ ...(await readSkill(folder, budget)), from: repo })
+  }
+  return skills
+}
+
 /** A slash command's Markdown as a skill: Claude Code reads `commands/<name>.md` as `/name`. */
 function commandSkill(name: string, text: string): string {
   const body = text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')
@@ -138,16 +170,7 @@ export async function readPluginFolder(dir: string): Promise<PluginContents> {
       const folder = join(skillsDir, entry.name)
       if (!existsSync(join(folder, 'SKILL.md'))) continue
       try {
-        const { files, executable } = await filesIn(folder, budget)
-        const markdown = files['SKILL.md']!.toString('utf8')
-        const metadata = skillMetadata(markdown)
-        skills.push({
-          name: metadata.name,
-          description: metadata.description,
-          markdown,
-          files: Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, bytes.toString('base64')])),
-          executable,
-        })
+        skills.push(await readSkill(folder, budget))
       } catch (error) {
         problems.push(`skills/${entry.name}: ${(error as Error).message}`)
       }
@@ -232,6 +255,21 @@ function consistencyProblems(contents: Pick<PluginContents, 'extension' | 'skill
 export const contentsPermissions = (contents: Pick<PluginContents, 'extension' | 'skills' | 'mcpServers'>) =>
   permissionsOf({
     extension: contents.extension,
-    skills: contents.skills.map((skill) => skill.name),
+    skills: contents.skills.map((skill) => {
+      const scripts = skillScripts(skill)
+      const mark = scripts.length
+        ? ` #${createHash('sha256')
+            .update(JSON.stringify(scripts.map((path) => [path, skill.files[path]])))
+            .digest('hex')
+            .slice(0, 8)}`
+        : ''
+      return `${skill.name}${skill.from ? ` (${skill.from})` : ''}${mark}`
+    }),
     mcpServers: contents.mcpServers,
   }) satisfies PluginPermissions
+
+/** The paths of a plugin skill's programs, in a stable order. */
+export const skillScripts = (skill: PluginSkill) =>
+  Object.keys(skill.files)
+    .filter((path) => path !== 'SKILL.md' && (isSkillScript(path) || skill.executable?.includes(path)))
+    .sort()

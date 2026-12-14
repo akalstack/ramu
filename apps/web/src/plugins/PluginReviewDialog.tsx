@@ -177,6 +177,27 @@ export function PluginReviewDialog({
             </pre>
           </section>
         )}
+        {review.scripts.length > 0 && (
+          <section className="flex flex-col gap-1.5" aria-label={t('Scripts its skills bring')}>
+            <h4 className="m-0 text-caption font-medium text-(--text-3)">{t('Scripts its skills bring')}</h4>
+            {review.scripts.map((script) => (
+              <details key={`${script.skill}/${script.path}`}>
+                <summary className="cursor-pointer font-mono text-caption">
+                  {script.skill}/{script.path}
+                </summary>
+                {script.text === null ? (
+                  <p className="m-0 text-caption text-muted-foreground">
+                    {t('This file is binary or too large to show here.')}
+                  </p>
+                ) : (
+                  <pre className="m-0 max-h-48 overflow-auto rounded-(--radius-s) bg-(--code-bg) p-2.5 font-mono text-caption whitespace-pre-wrap text-foreground">
+                    {script.text}
+                  </pre>
+                )}
+              </details>
+            ))}
+          </section>
+        )}
         {review.unused.length > 0 && (
           <p className="m-0 text-caption text-muted-foreground">
             {t('Ramu does not run these parts: {0}.', { 0: review.unused.join(', ') })}

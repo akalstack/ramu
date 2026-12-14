@@ -7,6 +7,8 @@ import {
   mayAutoUpdate,
   needsExtraConfirm,
   permissionDiff,
+  permissionsOf,
+  ramuFields,
   pluginAppliesIn,
   pluginJsonSchema,
   PLUGIN_SCHEMA_URL,
@@ -114,4 +116,14 @@ describe('manifest JSON Schema', () => {
       expect.arrayContaining(['category', 'connectors', 'cli', 'network']),
     )
   })
+})
+
+it('asks again when an update brings new or changed scripts, not for a plain skill', () => {
+  const skills = (names: string[]) =>
+    permissionDiff(
+      permissionsOf({ extension: ramuFields({}), skills: ['deploy #00000000'], mcpServers: [] }),
+      permissionsOf({ extension: ramuFields({}), skills: names, mcpServers: [] }),
+    )
+  expect(widensPermissions(skills(['deploy #00000000', 'notes']))).toBe(false)
+  expect(widensPermissions(skills(['deploy #11111111']))).toBe(true)
 })
