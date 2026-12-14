@@ -18,6 +18,9 @@ export const GHOST_ICON_BUTTON_CLASS = `${GHOST_BUTTON_CLASS} icon p-0 size-(--a
 export const CHIP_CLASS =
   'chip inline-flex h-7 min-h-7 flex-none items-center gap-1.5 rounded-(--radius-control) border-transparent bg-hover px-3 text-[length:var(--font-control)] font-normal whitespace-nowrap text-muted-foreground shadow-none hover:bg-fill-hover hover:text-foreground aria-pressed:bg-(--selected) aria-pressed:text-foreground aria-expanded:bg-fill-hover aria-expanded:text-foreground'
 
+/** A chip on the start screens, beside the message box: no fill until hovered or open, so the box leads. */
+export const START_CHIP_CLASS = `chip-btn ${CHIP_CLASS} rounded-(--radius-full)! bg-transparent! shadow-none hover:bg-hover! aria-expanded:bg-hover! [&.on]:bg-hover! [&.on]:text-foreground [&.on]:shadow-none [&_svg]:text-muted-foreground`
+
 /** The quiet button with caption-size text, for chat toolbars and cards. */
 export const GHOST_TEXT_BUTTON_CLASS = `${GHOST_BUTTON_CLASS} small text-caption`
 

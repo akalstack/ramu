@@ -88,6 +88,8 @@ export interface RuntimeSocketOptions {
    * is not a host that is gone, and the views say so instead of showing it unreachable.
    */
   onLate?(late: boolean): void
+  /** Told why a ready connection ended without being closed here, for a debug log. Never carries the address or token. */
+  onDrop?(reason: string): void
   random?: () => number
   /** Calls sent and not yet answered before further ones wait here; the host's own limit by default. */
   maxInFlight?: number
@@ -150,6 +152,8 @@ export class RuntimeSocket {
   /** The host's clock was read for this run of refusals; the next refusal is final. */
   private resynced = false
   private lastCode: string | undefined
+  /** Why this side is closing the current connection; null when the host or the network ended it. */
+  private dropReason: string | null = null
   private readonly waiters = new Set<() => void>()
   /** This connection's place on the host's event stream, and the last event received on it. */
   private resumeId: string | null = null
@@ -211,6 +215,7 @@ export class RuntimeSocket {
         : { [RESUME_HEADER]: this.resumeId ? `${this.resumeId}:${this.lastEvent}` : 'new' }),
       ...(prover ? { [PROOF_HEADER]: prover.header(this.options.token, 'socket') } : {}),
     }
+    this.dropReason = null
     const deadline = this.after(this.options.connectTimeoutMs ?? 10_000, () => socket.close())
     const socket: SocketLike = this.options.factory(target, headers, {
       onopen: () => {
@@ -250,10 +255,13 @@ export class RuntimeSocket {
         } else if (frame.t === 'event') {
           // An older host's events have shapes this client does not read.
           if (this.olderHost) return
-          const payload = frame.channel === 'agent:event' ? this.texts.expand(frame.payload) : frame.payload
-          if (payload === null) {
+          const streamed = frame.channel === 'agent:event'
+          const payload = streamed ? this.texts.expand(frame.payload) : frame.payload
+          // Many events only say that something changed, with a null payload; only a streamed reply's null is a loss.
+          if (streamed && payload === null) {
             // A piece of a reply is missing here: a new stream, whose ready says nothing was replayed, reads it again.
             this.resumeId = null
+            this.dropReason = 'a piece of a streaming reply was missing'
             socket.close()
             return
           }
@@ -294,6 +302,7 @@ export class RuntimeSocket {
         }
         this.releaseAll()
         if (this.closed) return
+        if (wasReady) this.options.onDrop?.(this.dropReason ?? `the connection closed (${code ?? status ?? 'no code'})`)
         // A proof is refused when this device's clock is far from the host's. The host's clock is read once and the
         // connection tried again before the refusal is taken as final; where the refusal cannot be seen (a phone's
         // socket reports no status) the clock is read before the usual retry.
@@ -387,6 +396,7 @@ export class RuntimeSocket {
       // Three beats and a half of silence: a host held up by its own work for a minute keeps its connection (it is
       // shown busy meanwhile), and a route that really died is still noticed within a little over that.
       if (!late && Date.now() - this.lastHeard > every * SILENT_BEATS) {
+        this.dropReason = 'the host stopped answering'
         socket.close()
         return
       }
