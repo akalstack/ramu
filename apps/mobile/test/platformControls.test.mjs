@@ -6804,7 +6804,7 @@ test('a tool group and a single tool open with the same animation, and a group k
   assert.equal(find(view.block(single), 'Collapse').props.open, true)
 })
 
-test('a failed tool row wears the failed glyph and the failed edge, and uses a right arrow', () => {
+test('a failed tool row keeps its tool icon with a faint tint, and no red edge or output line', () => {
   const view = chatView()
   const failed = {
     kind: 'tool',
@@ -6817,11 +6817,15 @@ test('a failed tool row wears the failed glyph and the failed edge, and uses a r
     detail: 'Error: 2 tests failed',
   }
   const tree = view.block(failed)
-  // The row's mark is the shared row model's: a failed call wears the failed one in place of its tool's icon.
+  // The row's mark stays its tool's; only a faint tint and the screen reader's label say it failed.
   const mark = nodes(tree).find((node) => node.type?.name === 'WorkRowIcon')
-  assert.equal(mark?.props.icon, 'failed')
-  assert.equal(mark.type(mark.props).props.status, 'failed')
-  assert.equal(tree.props.style?.borderLeftWidth, 2)
+  assert.equal(mark?.props.icon, 'execute')
+  assert.equal(mark.props.failedLabel, 'Failed')
+  assert.equal(tree.props.style, undefined)
+  assert.equal(
+    nodes(tree).some((node) => node.props?.children === 'Error: 2 tests failed'),
+    false,
+  )
   assert.equal(find(tree, 'Disclosure').props.flip, undefined)
   assert.equal(find(tree, 'CircleX'), undefined)
 })
@@ -7621,7 +7625,6 @@ for (const os of ['ios', 'android']) {
     assert.equal(f.sheet().props.open, true)
     assert.equal(log.output, 'done')
     assert.equal(log.follow, false)
-    assert.equal(log.failed, true)
     assert.ok(nodes(log.header).some((node) => node.props?.children === 'Failed · Exit code 2'))
     assert.equal(find(log.header, 'HelperTime'), undefined)
     assert.equal(

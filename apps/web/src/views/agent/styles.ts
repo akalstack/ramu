@@ -24,14 +24,10 @@ export const CARET_CLASS =
 const STATUS_EDGE_CLASS =
   "relative before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:content-['']"
 
-/**
- * A failed call or a group's failure line: the failed tone down its leading edge, so a failure stands out in a column
- * of quiet rows before anyone reads it.
- */
-export const TOOL_FAILED_EDGE_CLASS = `${STATUS_EDGE_CLASS} before:bg-bad`
-
 /** Leading icon of a tool row. */
 export const TOOL_ICON_CLASS = 'tool-icon flex-none text-muted-foreground'
+/** A failed call differs only by this faint tint on its mark; its words and output read like any other's. */
+export const TOOL_FAILED_ICON_CLASS = `${TOOL_ICON_CLASS} text-bad/60`
 
 /** One-line summary text of a tool row. */
 export const TOOL_SUMMARY_CLASS =

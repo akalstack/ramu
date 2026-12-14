@@ -14,7 +14,6 @@ import {
   SquareTerminal,
 } from '@/icons'
 import { normalizeToolUse, ramuTool } from '@ramu/shared/chat/ramuTools'
-import { StatusGlyph } from '@/components/status-glyph'
 import { RamuGlyph } from '../../../Brand'
 import { type ToolResult, type ToolUse } from '../types'
 
@@ -37,15 +36,14 @@ const ICONS = {
   image: ImageIcon,
 }
 
-/** The mark of a row of work. A failed call wears the failed status glyph, and Ramu's own tools its mark. */
+/** The mark of a row of work: its tool's kind, or Ramu's own. */
 export function WorkRowIcon({ icon, className }: { icon: WorkRowMark; className?: string }) {
-  if (icon === 'failed') return <StatusGlyph status="failed" className="tool-icon" />
   if (icon === 'ramu') return <RamuGlyph size={14} className={className} />
   const Icon = ICONS[icon]
   return <Icon size={14} className={className} aria-hidden="true" />
 }
 
-/** The mark of a tool call that has not failed: by its kind, a picture it shows or returns, or Ramu's own. */
+/** The mark of a tool call: by its kind, a picture it shows or returns, or Ramu's own. */
 export const toolMark = (rawTool: ToolUse, content?: ToolResult['content']) => {
   const tool = normalizeToolUse(rawTool)
   return workRowIcon({

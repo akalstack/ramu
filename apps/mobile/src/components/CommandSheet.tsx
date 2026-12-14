@@ -84,7 +84,6 @@ export function CommandSheet({
         input={input}
         output={read.output ?? ''}
         complete={read.output !== null}
-        failed={task?.status === 'failed'}
         follow={running}
         empty={read.output === null ? '' : say(running ? 'No output to show yet.' : 'No output')}
         header={
