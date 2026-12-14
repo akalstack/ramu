@@ -12,6 +12,9 @@ import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
 import { ExpandRow } from '@/components/expand-row'
 import { AGENT_PROVIDERS, providerName, providerAccountRows } from '@ramu/shared/providers/providers'
 import { mcpLogins } from '@ramu/shared/toolSync'
+import { useHostLogins, useHostPreferences } from '../connectors/hostLogins'
+import { finishSignInFrom, PasteSignInAddress } from '../connectors/PasteSignInAddress'
+import { useHost } from '../workspace/HostProvider'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { Button } from '@/components/desktop-button'
 import { Input, Textarea } from '@/components/desktop-input'
@@ -27,10 +30,9 @@ import { errorText } from '../lib/errors'
 import { revocationNotice } from './mcpRevocation'
 import { openToolSettings } from '../connectors/openToolSettings'
 import { ramu } from '../ipc'
-import { useWorkspace } from '../workspace/workspace'
+import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { useModelSets } from '../models/ModelSets'
-import { useAppSettings } from './AppSettings'
-import { SettingsScopeContext, useSettingsEvents, useSettingsInvoke } from './SettingsScope'
+import { SettingsScopeContext, useSettingsInvoke } from './SettingsScope'
 import { SettingsCard, SettingsCardList, SettingsSectionHead } from './cards'
 import { ListCount, ListEmpty, ListToolbar, useListView } from './ListView'
 import { availabilityLabels, connectionAvailability } from './mcpAvailability'
@@ -49,35 +51,6 @@ const statusLabels = {
 }
 
 /** For a sign-in opened on another device than the host: the redirect fails to load there, and its address finishes it. */
-function PasteSignInAddress({ onSubmit }: { onSubmit(address: string): void }) {
-  const id = useId()
-  const [address, setAddress] = useState('')
-  return (
-    <Field>
-      <FieldLabel htmlFor={id}>{t('Signed in on another device? Paste the address the page ended on')}</FieldLabel>
-      <div className="flex gap-2">
-        <Input
-          id={id}
-          value={address}
-          onChange={(event) => setAddress(event.target.value)}
-          placeholder="http://127.0.0.1:…/callback?code=…"
-          autoComplete="off"
-        />
-        <Button
-          size="sm"
-          disabled={!address.trim()}
-          onClick={() => {
-            onSubmit(address)
-            setAddress('')
-          }}
-        >
-          {t('Finish sign-in')}
-        </Button>
-      </div>
-    </Field>
-  )
-}
-
 function CredentialFields({
   names,
   kind,
@@ -496,10 +469,11 @@ export function ConnectionEditor({
 
 export function McpSettings() {
   useLanguage()
-  const invoke = useSettingsInvoke(),
-    on = useSettingsEvents()
+  const invoke = useSettingsInvoke()
+  const { on } = useHostRuntime()
+  const host = useHost()
   const scope = useContext(SettingsScopeContext)
-  const hostKey = scope?.primaryId ?? ''
+  const hostKey = scope?.primaryId || host.id
   const viewOnly = scope?.targets?.some((target) => target.viewOnly) ?? false
   const ws = useWorkspace()
   // With two or more identities a server can hold an account per identity, each signed in on its own.
@@ -507,7 +481,8 @@ export function McpSettings() {
   const [adding, setAdding] = useState<{ connection: McpConnectorConnection; identityId: string } | null>(null)
   const models = useModelSets()
   const chatApps = useChatApps(invoke)
-  const preferences = useAppSettings().preferences
+  const preferences = useHostPreferences()
+  const hostLogins = useHostLogins()
   const loginLabel = useAccountLabel('picker')
   const defaultProvider =
     models.preferences.sets.flatMap((set) => set.steps).find((step) => step.id === models.preferences.defaultStepId)
@@ -595,7 +570,7 @@ export function McpSettings() {
               entry.status !== 'sign-in-required' &&
               entry.status !== 'insufficient-permission'
             ) {
-              const logins = mcpLogins(preferences, entry.connection)
+              const logins = await hostLogins(entry.connection)
               if (logins.length) await invoke('mcpConnectors.turnOn', entry.connection.id, logins).catch(() => {})
             }
             void refetch()
@@ -604,7 +579,7 @@ export function McpSettings() {
         }
         void refetch()
       }),
-    [on, refetch, invoke, preferences],
+    [on, refetch, invoke, hostLogins],
   )
   const data = query.data
   const canAdminister = data?.canAdminister === true && !viewOnly && (!scope || (scope.ready && !scope.stale))
@@ -632,7 +607,7 @@ export function McpSettings() {
       const saved = await invoke('mcpConnectors.save', definition, existingId)
       setEditing(null)
       if (!existingId) {
-        const logins = mcpLogins(preferences, saved)
+        const logins = await hostLogins(saved)
         if (logins.length) await invoke('mcpConnectors.turnOn', saved.id, logins).catch(() => {})
       }
     })
@@ -796,7 +771,9 @@ export function McpSettings() {
                       disabled={!canAdminister || busy || !mcpLogins(preferences, connection).length}
                       onClick={() =>
                         void act(() =>
-                          invoke('mcpConnectors.turnOn', connection.id, mcpLogins(preferences, connection)),
+                          hostLogins(connection).then((logins) =>
+                            invoke('mcpConnectors.turnOn', connection.id, logins),
+                          ),
                         )
                       }
                     >
@@ -817,7 +794,7 @@ export function McpSettings() {
                           setSigningIn(connection.id)
                           await ramu.invoke('app.openExternal', started.url)
                         } else {
-                          const logins = mcpLogins(preferences, connection)
+                          const logins = await hostLogins(connection)
                           if (logins.length) await invoke('mcpConnectors.turnOn', connection.id, logins).catch(() => {})
                         }
                       })
@@ -849,16 +826,11 @@ export function McpSettings() {
                     <PasteSignInAddress
                       onSubmit={(address) =>
                         void act(async () => {
-                          if (await invoke('mcpConnectors.completeSignIn', connection.id, address)) {
-                            pendingSignIn.current = null
-                            setSigningIn(null)
-                            const logins = mcpLogins(preferences, connection)
-                            if (logins.length)
-                              await invoke('mcpConnectors.turnOn', connection.id, logins).catch(() => {})
-                          } else
-                            throw new Error(
-                              t('That address did not finish the sign-in. Copy it again after the page fails to load.'),
-                            )
+                          await finishSignInFrom(invoke, connection.id, address)
+                          pendingSignIn.current = null
+                          setSigningIn(null)
+                          const logins = await hostLogins(connection)
+                          if (logins.length) await invoke('mcpConnectors.turnOn', connection.id, logins).catch(() => {})
                         })
                       }
                     />
@@ -971,9 +943,9 @@ export function McpSettings() {
           confirmDisabled={!approvedTools.length}
           onConfirm={() =>
             void act(
-              () => {
+              async () => {
                 if (approveAll) {
-                  const logins = mcpLogins(preferences, review.connection)
+                  const logins = await hostLogins(review.connection)
                   const targets = logins.length
                     ? logins
                     : [{ provider: review.selection.provider, accountId: review.selection.accountId }]

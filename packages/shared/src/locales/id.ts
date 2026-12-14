@@ -7400,6 +7400,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'One project': 'Satu proyek',
   'Paste {label}. It stays in this computer’s credential store.':
     'Tempel {label}. Disimpan di penyimpanan kredensial komputer ini.',
+  'Paste {label}. It stays in that computer’s credential store.':
+    'Tempel {label}. Disimpan di penyimpanan kredensial komputer itu.',
+  'This sign-in can only return to the computer it is saved on. Open Customize on that computer to sign in.':
+    'Login ini hanya bisa kembali ke komputer tempatnya disimpan. Buka Kustomisasi di komputer itu untuk login.',
   'Plugin source': 'Sumber konektor',
   'Plugins listed in the indexes below. Each one shows what it adds before anything is installed.':
     'Konektor yang terdaftar di indeks di bawah. Masing-masing menunjukkan apa yang ditambahkannya sebelum dipasang.',

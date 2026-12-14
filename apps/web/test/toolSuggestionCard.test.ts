@@ -1,6 +1,7 @@
 import { createElement, type ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
+import { RECOMMENDED_MCP_SERVERS } from '@ramu/shared/mcpCatalog'
 import type { ToolSuggestionView } from '@ramu/shared/toolSuggestions'
 import { ToolSuggestionCard } from '../src/views/agent/components/ToolSuggestionCard'
 import { OpenMemory } from '@ramu/shared/chat/openFolds'
@@ -11,6 +12,7 @@ const state = vi.hoisted(() => ({
   view: null as unknown,
   skillReviews: [] as unknown[][],
   invoke: vi.fn(),
+  host: 'local',
 }))
 vi.mock('../src/i18n', () => ({
   useLanguage: () => {},
@@ -18,9 +20,11 @@ vi.mock('../src/i18n', () => ({
     text.replace(/\{(\w+)\}/g, (_, key: string) => String(values?.[key] ?? '')),
 }))
 vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: state.view, refetch: vi.fn() }) }))
-vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local', invoke: state.invoke }) }))
+vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: state.host, invoke: state.invoke }) }))
 vi.mock('../src/workspace/workspace', () => ({ useHostRuntime: () => ({ on: () => () => {} }) }))
-vi.mock('../src/settings/AppSettings', () => ({ useAppSettings: () => ({ preferences: { providerBinaries: {} } }) }))
+vi.mock('../src/settings/AppSettings', () => ({
+  useOptionalAppSettings: () => ({ preferences: { providerBinaries: {} } }),
+}))
 vi.mock('../src/git/hostQuery', () => ({ queryInvokerFor: () => vi.fn() }))
 vi.mock('../src/dataQueries', () => ({ ipcQueryKeyOn: (...key: unknown[]) => key }))
 vi.mock('../src/ipc', () => ({ ramu: { invoke: vi.fn() } }))
@@ -43,6 +47,8 @@ vi.mock('@/components/desktop-button', () => ({
 beforeEach(() => {
   state.buttons = []
   state.skillReviews = []
+  state.host = 'local'
+  state.invoke.mockReset()
 })
 
 const view = (overrides: Partial<ToolSuggestionView> = {}): ToolSuggestionView => ({
@@ -143,4 +149,26 @@ it('shows the agent’s own reason, and opens a suggested skill’s review where
   expect(html).toContain('Suggested by the agent: It drafts release notes from commits.')
   state.buttons[1]!.onClick?.({} as never)
   expect(state.skillReviews).toEqual([['acme/skills', 'release-notes', undefined]])
+})
+
+it('turns a server on for the logins of the computer it is added on, not this one’s', async () => {
+  state.host = 'studio'
+  state.invoke.mockImplementation(async (method: string) => {
+    if (method === 'settings.app.get')
+      return { providerBinaries: { 'claude-code': { accounts: [{ id: 'studio-login' }] } } }
+    if (method === 'mcpConnectors.save') return { id: 'server', providers: ['claude-code'] }
+  })
+  render(
+    view({
+      card: { ...view().card, tool: { kind: 'mcp', name: RECOMMENDED_MCP_SERVERS[0]!.name }, title: 'Server' },
+    }),
+  )
+  state.buttons.find((button) => button.children === 'Turn on for this project')!.onClick!({} as never)
+  await vi.waitFor(() =>
+    expect(state.invoke).toHaveBeenCalledWith(
+      'mcpConnectors.turnOn',
+      'server',
+      expect.arrayContaining([{ provider: 'claude-code', accountId: 'studio-login' }]),
+    ),
+  )
 })

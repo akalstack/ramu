@@ -32,7 +32,10 @@ vi.mock('../src/workspace/workspace', () => {
   const on = () => () => {}
   return { useHostRuntime: () => ({ on }), useWorkspace: () => ({}) }
 })
-vi.mock('../src/settings/AppSettings', () => ({ useAppSettings: () => ({ preferences: {} }) }))
+vi.mock('../src/settings/AppSettings', () => ({
+  useAppSettings: () => ({ preferences: {} }),
+  useOptionalAppSettings: () => ({ preferences: {} }),
+}))
 
 const { CustomizePage } = await import('../src/connectors/CustomizePage')
 const { addConnector, openToolSettings } = await import('../src/connectors/openToolSettings')

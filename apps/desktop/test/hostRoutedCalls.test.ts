@@ -45,34 +45,17 @@ const THIS_WINDOW_METHODS = new Set([
  * Changing which plugins and connectors a host runs. `invokeOn` refuses these, though the Plugins & connectors screen
  * and a tool suggestion card still send them to the host they show; Settings reaches connectors its own way.
  */
-const ADMINISTRATION = new Set([
-  'mcpConnectors.check',
-  'mcpConnectors.import',
-  'mcpConnectors.remove',
-  'mcpConnectors.removeCredential',
-  'mcpConnectors.save',
-  'mcpConnectors.setCredential',
-  'mcpConnectors.setScope',
-  'mcpConnectors.share',
-  'mcpConnectors.signIn',
-  'mcpConnectors.turnOn',
-  'plugins.cancel',
-  'plugins.confirm',
+/** Released phones' plugin calls, and linking a plugin folder by its path for `ramu plugin dev`. */
+const KEPT_ON_HOST = new Set([
   'plugins.dev',
   'plugins.languages',
   'plugins.list',
-  'plugins.review',
-  'plugins.reviewUpdate',
-  'plugins.setAutoUpdate',
   'plugins.setEnabled',
-  'plugins.setProjectEnabled',
   'plugins.themes',
-  'plugins.turnOn',
-  'plugins.uninstall',
 ])
 const methods = Object.keys(RPC_RESULTS.methods)
 const staysHere = (method: string) =>
-  THIS_WINDOW_DOMAINS.has(method.split('.')[0]!) || THIS_WINDOW_METHODS.has(method) || ADMINISTRATION.has(method)
+  THIS_WINDOW_DOMAINS.has(method.split('.')[0]!) || THIS_WINDOW_METHODS.has(method) || KEPT_ON_HOST.has(method)
 
 /** Calls through a host's invoker that the screen only makes when that host is this one. */
 const OWN_HOST_ONLY = new Set([
@@ -135,7 +118,7 @@ describe('calls that name a host', () => {
         (method) => !isHostInvokeAllowed(method) && !isSettingsActionAllowed(method) && !staysHere(method),
       ),
     ).toEqual([])
-    const listed = [...THIS_WINDOW_METHODS, ...ADMINISTRATION]
+    const listed = [...THIS_WINDOW_METHODS, ...KEPT_ON_HOST]
     expect(listed.filter((method) => !methods.includes(method) || isHostInvokeAllowed(method))).toEqual([])
   })
 
@@ -148,7 +131,7 @@ describe('calls that name a host', () => {
       expect(calls.map((call) => call.method)).toContain(method)
     expect(
       calls
-        .filter(({ method }) => !isHostInvokeAllowed(method) && !ADMINISTRATION.has(method))
+        .filter(({ method }) => !isHostInvokeAllowed(method) && !KEPT_ON_HOST.has(method))
         .filter(({ at, method }) => !OWN_HOST_ONLY.has(`${at} ${method}`))
         .map(({ at, method }) => `${at} ${method}`),
     ).toEqual([])

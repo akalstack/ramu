@@ -26,6 +26,8 @@ const DOMAINS = new Set([
   'reviews',
   'skills',
   'connectors',
+  // That host's MCP servers. It refuses every change from a device that may not administer its integrations.
+  'mcpConnectors',
   'identities',
   'settingsTransfer',
   'toolSync',
@@ -101,13 +103,21 @@ export const isHostInvokeAllowed = (method: unknown): method is string =>
     'providers.updates',
     'providers.update',
     'providers.dismissUpdate',
-    'mcpConnectors.status',
-    // What that host has and could add, for its Plugins & connectors screen. Installing and removing are not here.
+    // That host's plugins. Reading is open; it refuses installing, removing and switching them unless this device may
+    // administer its integrations. `plugins.dev` links a folder by its path and stays with the host's own CLI.
     'plugins.installed',
     'plugins.listings',
     'plugins.suggestions',
     'plugins.dismissSuggestion',
     'plugins.checkUpdates',
+    'plugins.review',
+    'plugins.reviewUpdate',
+    'plugins.cancel',
+    'plugins.confirm',
+    'plugins.uninstall',
+    'plugins.turnOn',
+    'plugins.setProjectEnabled',
+    'plugins.setAutoUpdate',
     'settings.app.get',
     'settings.app.set',
     'settings.app.snapshot',
