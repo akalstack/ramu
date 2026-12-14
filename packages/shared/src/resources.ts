@@ -570,6 +570,21 @@ export function parseProcessTable(text: string): ProcessRow[] {
   return rows
 }
 
+const TOP_UNITS = { B: 1, K: 1024, M: 1024 ** 2, G: 1024 ** 3, T: 1024 ** 4 }
+
+/**
+ * Rows of `top -l 1 -stats pid,mem` on macOS: each process's footprint, the figure Activity Monitor shows. `ps` only
+ * counts what is resident, leaving out what the system compressed or swapped out: about half of a resting agent.
+ */
+export function parseTopMemory(text: string): Map<number, number> {
+  const bytes = new Map<number, number>()
+  for (const line of text.split('\n')) {
+    const match = /^\s*(\d+)\*?\s+([\d.]+)([BKMGT])[+-]?\s*$/.exec(line)
+    if (match) bytes.set(Number(match[1]), Math.round(Number(match[2]) * TOP_UNITS[match[3] as keyof typeof TOP_UNITS]))
+  }
+  return bytes
+}
+
 /** Linux: `MemAvailable` already allows for reclaimable cache, which `MemFree` does not. */
 export function parseMeminfo(text: string): HostMemory | null {
   const value = (key: string) => Number(new RegExp(`^${key}:\\s+(\\d+) kB`, 'm').exec(text)?.[1] ?? 0) * 1024

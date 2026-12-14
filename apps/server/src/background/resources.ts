@@ -18,6 +18,7 @@ import {
   parseMeminfo,
   parseVmStat,
   parseProcessTable,
+  parseTopMemory,
   type CpuCause,
   type HostMemory,
   type HostPressure,
@@ -121,6 +122,20 @@ export async function readProcesses(platform = process.platform, exec = run) {
   return parseProcessTable(String(stdout))
 }
 
+/**
+ * The process table with the memory each process really holds, for readings that show or plan by memory. macOS takes
+ * it from `top`, which costs a quarter second more than `ps`; without it, and elsewhere, `ps`'s resident size stands.
+ */
+export async function readMemoryProcesses(platform = process.platform, exec = run) {
+  if (platform !== 'darwin') return readProcesses(platform, exec)
+  const [rows, top] = await Promise.all([
+    readProcesses(platform, exec),
+    exec('/usr/bin/top', ['-l', '1', '-stats', 'pid,mem'], { timeout: 5000, maxBuffer: 8_000_000 }).catch(() => null),
+  ])
+  const footprints = parseTopMemory(String(top?.stdout ?? ''))
+  return rows.map((row) => ({ ...row, rssBytes: footprints.get(row.pid) ?? row.rssBytes }))
+}
+
 /** Each process's executable, on a host with `ps`: what tells a shell an agent ran a command in from its tool servers. */
 export async function readPrograms(exec = run): Promise<Map<number, string>> {
   const { stdout } = await exec('/bin/ps', ['-axo', 'pid=,comm='], { timeout: 3000, maxBuffer: 8_000_000 })
@@ -182,7 +197,7 @@ export class ResourceService {
   constructor(
     private readonly sources: ResourceSources,
     private readonly readMemory: () => Promise<HostMemory | null> = readHostMemory,
-    private readonly readTable: typeof readProcesses = readProcesses,
+    private readonly readTable: typeof readProcesses = readMemoryProcesses,
     /**
      * Load per core, averaged over the last minute: it counts every process on the host, simulators and dev servers
      * included, without running `ps`. Windows reports none, so its processor is never read as saturated.

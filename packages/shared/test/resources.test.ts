@@ -34,6 +34,7 @@ import {
   parseMeminfo,
   parseVmStat,
   parseProcessTable,
+  parseTopMemory,
   stopItemCall,
   threadActivity,
 } from '../src/resources'
@@ -618,4 +619,15 @@ describe('room lines', () => {
     const info = 'MemTotal: 1000 kB\nMemAvailable: 500 kB\nSwapTotal: 300 kB\nSwapFree: 100 kB\n'
     expect(parseMeminfo(info)?.swapOutBytes).toBe(200 * 1024)
   })
+})
+
+it("reads each process's footprint from top, past its header and marks", () => {
+  const text =
+    'Processes: 3 total\nPhysMem: 12G used.\n\nPID    MEM\n843    6578M+\n20270  569M \n9      1.5G-\n5*     512K\n'
+  expect([...parseTopMemory(text)]).toEqual([
+    [843, 6578 * 1024 ** 2],
+    [20270, 569 * 1024 ** 2],
+    [9, 1.5 * 1024 ** 3],
+    [5, 512 * 1024],
+  ])
 })
