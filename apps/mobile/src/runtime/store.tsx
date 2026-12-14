@@ -1462,7 +1462,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const session = await startAgent(
         item,
         chat.taskId,
-        chat.settings ?? settingsFor(chat.provider, chat.model, chat.effort),
+        item.settings ?? chat.settings ?? settingsFor(chat.provider, chat.model, chat.effort),
       )
       sessionId = session.id
     } else {
@@ -2699,6 +2699,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         context,
         state: 'waiting',
         ...(configure && chat.sessionId ? { configure } : {}),
+        // A thread not started yet starts on the pick, which a later read of the host's list does not know.
+        ...(configure && !chat.sessionId
+          ? {
+              settings: {
+                ...settingsFor(configure.provider, configure.model, configure.effort),
+                ...pickedOptions(configure.settings),
+              },
+            }
+          : {}),
       }
       if (configure && chat.sessionId) showModel(id, configure)
       change((s) => ({ ...s, outbox: [...s.outbox, item] }))
@@ -2954,7 +2963,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         change((s) => ({
           ...s,
           chats: s.chats.map((c) => (c.id === id ? { ...c, provider, model, effort, settings } : c)),
-          outbox: s.outbox.map((o) => (o.chatId === id && o.kind === 'chat' ? { ...o, settings } : o)),
+          outbox: s.outbox.map((o) => (o.chatId === id && (o.kind === 'chat' || o.settings) ? { ...o, settings } : o)),
         }))
         return Promise.resolve()
       }

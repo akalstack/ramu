@@ -6,7 +6,7 @@ import { shortHostName } from '@ramu/shared/hostLabel'
 import type { ChannelKind } from '@ramu/shared/types/channels'
 import { useSay, useT } from '../i18n'
 import { ChevronsDownUp, ChevronsUpDown, MessagesSquare, Monitor, Plus, Power, SquarePen } from '../icons'
-import { useLatestStore, useStore } from '../runtime/store'
+import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import type { WatchedChatApp } from '../runtime/threadGroups'
 import type { Chat } from '../runtime/types'
@@ -65,21 +65,10 @@ export function useChannelKinds(
   return (host, channelId) => kinds.get(`${host}:${channelId}`)
 }
 
-/** Starts a chat on `host` (turning chats on there when they are off) and opens it, as New thread opens a thread. */
+/** Opens a new chat on `host`; nothing is made there until its first message is sent. */
 function useStartChat() {
-  const latest = useLatestStore()
   const router = useRouter()
-  const say = useSay()
-  return (host: string) =>
-    void (async () => {
-      const { taskId } = await latest().invoke(host, 'chats.start')
-      await latest().refresh(host, true)
-      router.push({ pathname: '/chat/[id]', params: { id: latest().resolveChat(host, taskId) } })
-    })().catch((error: unknown) =>
-      showError(`${say('Could not start a chat')}: ${error instanceof Error ? error.message : String(error)}`, {
-        again: true,
-      }),
-    )
+  return (host: string) => router.push({ pathname: '/new-chat', params: { host } })
 }
 
 /**
