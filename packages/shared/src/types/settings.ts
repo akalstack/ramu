@@ -101,6 +101,10 @@ export interface AppPreferences extends WorkspaceDefaults {
   autoPull: boolean
   /** Keep agents' Co-authored-by trailers and "Generated with" footers out of commits and pull requests. */
   removeAgentCredits: boolean
+  /** A watched pull request's failing checks are fixed and pushed until they pass. */
+  fixChecksUntilGreen: boolean
+  /** New review comments on a watched pull request go to its thread, which drafts replies. */
+  addressReviewComments: boolean
   localCrashReports: boolean
   /** Send anonymous usage counts once a day (`telemetry.ts` lists every value); off until the person turns it on. */
   shareUsage: boolean
@@ -276,6 +280,8 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   pullMode: 'rebase',
   autoPull: true,
   removeAgentCredits: true,
+  fixChecksUntilGreen: true,
+  addressReviewComments: true,
   localCrashReports: false,
   shareUsage: false,
   commitStyle: 'conventional',

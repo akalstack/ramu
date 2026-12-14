@@ -148,6 +148,8 @@ export const appPreferences = z.object({
   pullMode: pullMode.default('rebase'),
   autoPull: z.boolean().default(true),
   removeAgentCredits: z.boolean().default(true),
+  fixChecksUntilGreen: z.boolean().default(true),
+  addressReviewComments: z.boolean().default(true),
   localCrashReports: z.boolean().default(false),
   shareUsage: z.boolean().default(false).meta(personOnly),
   commitStyle: commitStyleSchema.default('conventional'),
