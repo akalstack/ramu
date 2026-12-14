@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Sparkles } from '../icons'
 import type { LearningJob } from '@ramu/shared/types'
-import { readLearningProposal } from '@ramu/shared/learningReviews'
+import { readLearningProposal, writesScripts } from '@ramu/shared/learningReviews'
+import { codeFence } from '@ramu/shared/review/lineDiff'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { useBackgroundWork } from '../runtime/backgroundWork'
@@ -44,7 +45,7 @@ function useLearningActions(computerId: string) {
       onPress={() => act(action, jobId)}
     />
   )
-  return button
+  return { button, apply: disabled ? undefined : (jobId: string) => act('apply', jobId) }
 }
 
 /** One note or skill: what it is and its name, its text as the model wrote it, and why. */
@@ -66,7 +67,16 @@ function LearnedItem({ label, name, text, reason }: { label: string; name: strin
  * Details for one review, as on the desktop: what it saved by name, since the notes and skills may have changed since,
  * then each note and skill as it was written, or as it would be saved. A changed skill shows its current text too.
  */
-function LearningDetails({ computerId, jobId }: { computerId: string; jobId: string }) {
+function LearningDetails({
+  computerId,
+  jobId,
+  apply,
+}: {
+  computerId: string
+  jobId: string
+  /** Offered when the review writes a script, so it is applied from where the script is read. */
+  apply?: () => void
+}) {
   const say = useSay()
   const learning = useBackgroundWork().of(computerId).learning
   const [open, setOpen] = useState(false)
@@ -80,9 +90,9 @@ function LearningDetails({ computerId, jobId }: { computerId: string; jobId: str
   return (
     <>
       <Button
-        kind="ghost"
+        kind={apply ? 'secondary' : 'ghost'}
         size="sm"
-        title={say('Details')}
+        title={apply ? say('Read script, then apply') : say('Details')}
         onPress={() => {
           tap()
           setOpen(true)
@@ -135,6 +145,12 @@ function LearningDetails({ computerId, jobId }: { computerId: string; jobId: str
                     text={skill.content}
                     reason={skill.reason}
                   />
+                  {skill.files?.map((file) => (
+                    <LearnedItem key={file.path} label={say('File')} name={file.path} text={codeFence(file.content)} />
+                  ))}
+                  {skill.removeFiles?.length ? (
+                    <LearnedItem label={say('Removed files')} name={skill.removeFiles.join(', ')} />
+                  ) : null}
                 </View>
               )
             })}
@@ -152,6 +168,15 @@ function LearningDetails({ computerId, jobId }: { computerId: string; jobId: str
           <T tone="text2" style={{ padding: space.l }}>
             {say('Nothing to show.')}
           </T>
+        ) : null}
+        {apply ? (
+          <Button
+            title={say('Apply')}
+            onPress={() => {
+              setOpen(false)
+              apply()
+            }}
+          />
         ) : null}
       </Sheet>
     </>
@@ -192,9 +217,15 @@ export function LearningReviewActions({
   return (
     <View style={{ gap: space.m }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-        <Button title={say('Apply')} disabled={disabled} onPress={() => run('apply')} />
+        {writesScripts(job.proposal) ? null : (
+          <Button title={say('Apply')} disabled={disabled} onPress={() => run('apply')} />
+        )}
         <Button kind="secondary" title={say('Dismiss')} disabled={disabled} onPress={() => run('dismiss')} />
-        <LearningDetails computerId={computerId} jobId={job.id} />
+        <LearningDetails
+          computerId={computerId}
+          jobId={job.id}
+          apply={writesScripts(job.proposal) && !disabled ? () => run('apply') : undefined}
+        />
       </View>
       {chat ? (
         <Button
@@ -223,8 +254,12 @@ export function LearningTurnLine({
 }) {
   const { c } = useTheme()
   const say = useSay()
-  const button = useLearningActions(computerId)
+  const { button, apply } = useLearningActions(computerId)
   const { line, jobId } = item
+  const job = useBackgroundWork()
+    .of(computerId)
+    .learning?.jobs.find((entry) => entry.id === jobId)
+  const scripts = line.state === 'proposed' && writesScripts(job?.proposal ?? null)
   const actions: Action[] = line.state === 'saved' ? ['undo'] : line.state === 'proposed' ? ['apply', 'dismiss'] : []
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, marginVertical: space.s }}>
@@ -237,8 +272,12 @@ export function LearningTurnLine({
           </T>
         </View>
         <View style={{ flexDirection: 'row', gap: space.l, marginTop: 2 }}>
-          {actions.map((action) => button(action, jobId))}
-          <LearningDetails computerId={computerId} jobId={jobId} />
+          {actions.map((action) => (action === 'apply' && scripts ? null : button(action, jobId)))}
+          <LearningDetails
+            computerId={computerId}
+            jobId={jobId}
+            apply={scripts && apply ? () => apply(jobId) : undefined}
+          />
         </View>
       </View>
       <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.line2 }} />

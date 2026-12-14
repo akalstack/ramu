@@ -40,7 +40,7 @@ import { EVERY_USE, UseFor, useChatApps, type ChatAppChoice, type UseChoice } fr
 import { placeOfScope, scopeForPlace } from '@ramu/shared/chatAppTools'
 import { brandOf } from '@ramu/shared/brands'
 import { displayName } from '@ramu/shared/browseCatalog'
-import { Advanced, ToolSettingsHeader, ExtensionGrid, ExtensionIcon, ExtensionItem, Quiet, SectionTitle } from './parts'
+import { ToolSettingsHeader, ExtensionGrid, ExtensionIcon, ExtensionItem, Quiet, SectionTitle } from './parts'
 import { ProviderFound } from './ProviderFound'
 import { cn } from 'cn'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
@@ -348,9 +348,8 @@ export function McpSection({
               )}
             </>
           )}
-          <Advanced title={t('Advanced: accounts per identity, sign-in by address, and every server setting')}>
-            <McpSettings />
-          </Advanced>
+          <SectionTitle title={t('Accounts and server settings')} />
+          <McpSettings />
           <ProviderFound kind="mcp" />
         </div>
         {open && (

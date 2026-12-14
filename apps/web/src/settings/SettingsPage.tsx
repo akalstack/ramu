@@ -11,7 +11,6 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/desktop-button'
 import { Row } from '@/components/list-row'
 import { RowButton } from '@/components/row-button'
-import { openFoldAround } from '@/components/settings-row'
 import {
   Archive,
   Bell,
@@ -198,9 +197,7 @@ export function SettingsPage({
     let tries = 0
     const attempt = () => {
       const target = find()
-      // A folded row is found but has no place on screen until its Advanced fold opens.
-      if (target && tries++ < 40 && openFoldAround(target)) window.requestAnimationFrame(attempt)
-      else if (target) revealFound(target, target.closest<HTMLElement>('.settings-page-content'))
+      if (target) revealFound(target, target.closest<HTMLElement>('.settings-page-content'))
       else if (++tries < 40) window.requestAnimationFrame(attempt)
     }
     window.requestAnimationFrame(attempt)

@@ -26,6 +26,7 @@ import {
 } from '@ramu/shared/toolSync'
 import type { AgentEvent, ManagedSkill } from '@ramu/shared/types'
 import { skillExportName } from './memory/skillFiles'
+import { skillFilesKey, skillFilesSchema, supportingFiles } from '@ramu/shared/skillBundle'
 import { findExecutable } from './providers/providerBinaries'
 import { repositoryRemoteUrls } from './workspace/gitConfig'
 import type { Workspace } from './workspace/workspace'
@@ -122,6 +123,9 @@ export function portableTools(sources: ToolSources, kinds: readonly ToolKind[] =
       if (skill.projectId && !project) skipped.push({ kind: 'skill', name: skill.name, reason: 'project' })
       else if (skill.installation && localSource(skill.installation.source))
         skipped.push({ kind: 'skill', name: skill.name, reason: 'folder' })
+      else if (!skill.installation && !skillFilesSchema.nullable().safeParse(supportingFiles(skill.bundle)).success)
+        // A copy of a large installed skill: more than travels with a written one.
+        skipped.push({ kind: 'skill', name: skill.name, reason: 'files' })
       else
         tools.push({
           ...(project ? { project } : {}),
@@ -130,6 +134,7 @@ export function portableTools(sources: ToolSources, kinds: readonly ToolKind[] =
           description: skill.description,
           source: skill.installation?.source ?? null,
           content: skill.installation ? null : skill.content,
+          ...(skill.installation ? {} : { files: supportingFiles(skill.bundle) }),
         })
     }
   }
@@ -213,6 +218,7 @@ export function toolsHere(sources: ToolSources): ToolsHere {
         name: skill.name,
         source: skill.installation?.source ?? null,
         content: skill.content,
+        files: skillFilesKey(supportingFiles(skill.bundle)),
         projectId: skill.projectId ?? null,
       })),
     projectFor: (remote) => projectOn(sources.workspace, remote)?.id ?? null,

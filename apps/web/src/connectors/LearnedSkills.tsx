@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { DateTime } from 'luxon'
 import { BookOpen } from '@/icons'
 import type { AgentModel, ManagedSkill, Project } from '@ramu/shared/types'
@@ -10,6 +10,7 @@ import { Dialog } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { helperFields, SkillHelperChoice } from './SkillHelperChoice'
+import { bundleFiles, SkillFiles } from './SkillFiles'
 
 export const LEARNED_STATUSES = ['active', 'disabled', 'archived', 'all'] as const
 export type LearnedStatus = (typeof LEARNED_STATUSES)[number]
@@ -88,6 +89,7 @@ export function LearnedSkillDetail({
   useLanguage()
   const { invoke } = useHost()
   const [showText, setShowText] = useState(false)
+  const read = useCallback((path: string) => invoke('skills.fileText', { skillId: skill.id }, path), [invoke, skill.id])
   return (
     <Dialog title={skill.name} confirmLabel={t('Done')} cancellable={false} onConfirm={onClose} onCancel={onClose}>
       <div className="flex min-w-0 flex-col gap-3">
@@ -121,6 +123,11 @@ export function LearnedSkillDetail({
             <BookOpen size={13} />
             {t('Show what it tells agents')}
           </Button>
+        )}
+        {skill.bundle && (
+          <div className="dialog-wide">
+            <SkillFiles markdown={skill.content} files={bundleFiles(skill.bundle)} read={read} />
+          </div>
         )}
         <div className="flex flex-wrap gap-1.5">
           {skillActions(skill).map((action) => (

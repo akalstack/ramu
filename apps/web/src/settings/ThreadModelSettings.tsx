@@ -6,7 +6,7 @@ import {
   switchAllowedProvider,
 } from '@ramu/shared/startedThreads'
 import type { AppPreferences, ProviderSwitch, StartedThreadRules, TaskSize } from '@ramu/shared/types'
-import { SettingsAdvanced, SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
+import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Switch } from '@/components/ui/switch'
 import { t } from '../i18n'
 import { Dropdown } from '../Menu'
@@ -90,17 +90,15 @@ export function ThreadModelSettings({ draft, onChange }: { draft: AppPreferences
           onChange={(value) => set({ switchProviders: value as ProviderSwitch })}
         />
       </SettingsRow>
-      <SettingsAdvanced>
-        <AllowedProviders rules={rules} set={set} />
-        <ToggleRow
-          draft={draft}
-          onChange={onChange}
-          busy={false}
-          setting="neverPaidOverage"
-          title="Never move threads onto a paid login"
-          description="Threads won’t move to an API-key login that bills per token."
-        />
-      </SettingsAdvanced>
+      <AllowedProviders rules={rules} set={set} />
+      <ToggleRow
+        draft={draft}
+        onChange={onChange}
+        busy={false}
+        setting="neverPaidOverage"
+        title="Never move threads onto a paid login"
+        description="Threads won’t move to an API-key login that bills per token."
+      />
     </div>
   )
 }

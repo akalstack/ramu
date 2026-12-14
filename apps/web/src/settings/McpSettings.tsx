@@ -9,7 +9,6 @@ import { useChatApps, type ChatAppChoice } from '../connectors/UseFor'
 import { namesPrivateHost, serverNameFromUrl } from '@ramu/shared/mcp'
 import { Globe, KeyRound, Plus, RefreshCw, SquareTerminal } from '@/icons'
 import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
-import { ExpandRow } from '@/components/expand-row'
 import { AGENT_PROVIDERS, providerName, providerAccountRows } from '@ramu/shared/providers/providers'
 import { mcpLogins } from '@ramu/shared/toolSync'
 import { useHostLogins, useHostPreferences } from '../connectors/hostLogins'
@@ -176,7 +175,6 @@ export function ConnectionEditor({
   const [where, setWhere] = useState<'all' | 'chosen' | 'chat'>(
     scope.hostWide ? 'all' : !scope.projectIds.length && scope.channels?.length ? 'chat' : 'chosen',
   )
-  const [advanced, setAdvanced] = useState(!!(first?.type === 'http' && (first.oauthClientId || privateName)))
   const privateAddress = kind === 'http' && namesPrivateHost(url)
   const suggestedName = kind === 'http' ? serverNameFromUrl(url) : (command.trim().split('/').pop() ?? '')
   const live = initial?.transport
@@ -413,37 +411,26 @@ export function ConnectionEditor({
           </fieldset>
           {kind === 'http' && (
             <div className="flex flex-col gap-4 border-t border-(--line) pt-3">
-              <ExpandRow
-                expanded={advanced}
-                onToggle={() => setAdvanced((value) => !value)}
-                className="-ml-1.5 w-auto self-start rounded-(--radius-s) px-1.5"
-              >
-                {t('Advanced')}
-              </ExpandRow>
-              {advanced && (
-                <>
-                  <Field>
-                    <FieldLabel htmlFor={`${id}-client`}>{t('OAuth client ID')}</FieldLabel>
-                    <Input
-                      id={`${id}-client`}
-                      value={clientId}
-                      onChange={(event) => setClientId(event.target.value)}
-                      maxLength={500}
-                      autoComplete="off"
-                    />
-                    <FieldDescription>
-                      {t(
-                        'Only for servers that do not register apps automatically. Use the ID the service issued for Ramu.',
-                      )}
-                    </FieldDescription>
-                  </Field>
-                  {!privateAddress && (
-                    <label className={chip}>
-                      <Checkbox checked={privateName} onCheckedChange={(checked) => setPrivateName(checked === true)} />
-                      {t('Its name resolves to a private address on this host’s network')}
-                    </label>
+              <Field>
+                <FieldLabel htmlFor={`${id}-client`}>{t('OAuth client ID')}</FieldLabel>
+                <Input
+                  id={`${id}-client`}
+                  value={clientId}
+                  onChange={(event) => setClientId(event.target.value)}
+                  maxLength={500}
+                  autoComplete="off"
+                />
+                <FieldDescription>
+                  {t(
+                    'Only for servers that do not register apps automatically. Use the ID the service issued for Ramu.',
                   )}
-                </>
+                </FieldDescription>
+              </Field>
+              {!privateAddress && (
+                <label className={chip}>
+                  <Checkbox checked={privateName} onCheckedChange={(checked) => setPrivateName(checked === true)} />
+                  {t('Its name resolves to a private address on this host’s network')}
+                </label>
               )}
             </div>
           )}

@@ -1,4 +1,4 @@
-import { SettingsAdvanced, SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
+import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Input, Textarea } from '@/components/desktop-input'
 import { branchForTitle, validBranchPrefix } from '@ramu/shared/workspaceDefaults'
 import { t } from '../i18n'
@@ -118,65 +118,63 @@ export function GitSettings({ draft, onChange, busy, onOpenModels }: DraftProps 
           />
         </SettingsRow>
       )}
-      <SettingsAdvanced>
-        {draft.worktreeBranchNaming === 'fixed' && (
-          <SettingsRow setting="worktreeBranchPrefix" className="settings-stack">
-            <SettingsLabel
-              title={t('Branch prefix')}
-              help={
-                validBranchPrefix(draft.worktreeBranchPrefix)
-                  ? branchForTitle('Fix login timeout', draft.worktreeBranchPrefix)
-                  : t('Invalid Git branch prefix')
-              }
-            />
-            <Input
-              aria-label={t('Branch prefix')}
-              maxLength={120}
-              value={draft.worktreeBranchPrefix}
-              aria-invalid={!validBranchPrefix(draft.worktreeBranchPrefix)}
-              onChange={(event) => onChange({ ...draft, worktreeBranchPrefix: event.target.value })}
-            />
-          </SettingsRow>
-        )}
-        <SettingsRow setting="pullMode">
+      {draft.worktreeBranchNaming === 'fixed' && (
+        <SettingsRow setting="worktreeBranchPrefix" className="settings-stack">
           <SettingsLabel
-            title={t('Pull behavior')}
-            help={t(
-              'How Pull and Sync combine local and remote commits. Tracked edits are stashed and restored for you.',
-            )}
-          />
-          <Dropdown
-            label={t('Pull behavior')}
-            value={draft.pullMode}
-            options={[
-              { value: 'rebase', label: 'Rebase' },
-              { value: 'merge', label: 'Merge' },
-              { value: 'ff-only', label: t('Fast-forward only') },
-            ]}
-            onChange={(value) =>
-              onChange({ ...draft, pullMode: value === 'merge' || value === 'ff-only' ? value : 'rebase' })
+            title={t('Branch prefix')}
+            help={
+              validBranchPrefix(draft.worktreeBranchPrefix)
+                ? branchForTitle('Fix login timeout', draft.worktreeBranchPrefix)
+                : t('Invalid Git branch prefix')
             }
           />
-        </SettingsRow>
-        <LivePullRequestsSetting />
-        <SettingsRow setting="defaultCommitBranch">
-          <SettingsLabel
-            title={t('Commit from default branch')}
-            help={t('What to do when you commit and push while on the default branch.')}
-          />
-          <Dropdown
-            label={t('Commit from default branch')}
-            value={draft.defaultCommitBranch}
-            options={[
-              { value: 'new-branch', label: t('Create feature branch') },
-              { value: 'current', label: t('Continue on current branch') },
-            ]}
-            onChange={(value) =>
-              onChange({ ...draft, defaultCommitBranch: value === 'current' ? 'current' : 'new-branch' })
-            }
+          <Input
+            aria-label={t('Branch prefix')}
+            maxLength={120}
+            value={draft.worktreeBranchPrefix}
+            aria-invalid={!validBranchPrefix(draft.worktreeBranchPrefix)}
+            onChange={(event) => onChange({ ...draft, worktreeBranchPrefix: event.target.value })}
           />
         </SettingsRow>
-      </SettingsAdvanced>
+      )}
+      <SettingsRow setting="pullMode">
+        <SettingsLabel
+          title={t('Pull behavior')}
+          help={t(
+            'How Pull and Sync combine local and remote commits. Tracked edits are stashed and restored for you.',
+          )}
+        />
+        <Dropdown
+          label={t('Pull behavior')}
+          value={draft.pullMode}
+          options={[
+            { value: 'rebase', label: 'Rebase' },
+            { value: 'merge', label: 'Merge' },
+            { value: 'ff-only', label: t('Fast-forward only') },
+          ]}
+          onChange={(value) =>
+            onChange({ ...draft, pullMode: value === 'merge' || value === 'ff-only' ? value : 'rebase' })
+          }
+        />
+      </SettingsRow>
+      <LivePullRequestsSetting />
+      <SettingsRow setting="defaultCommitBranch">
+        <SettingsLabel
+          title={t('Commit from default branch')}
+          help={t('What to do when you commit and push while on the default branch.')}
+        />
+        <Dropdown
+          label={t('Commit from default branch')}
+          value={draft.defaultCommitBranch}
+          options={[
+            { value: 'new-branch', label: t('Create feature branch') },
+            { value: 'current', label: t('Continue on current branch') },
+          ]}
+          onChange={(value) =>
+            onChange({ ...draft, defaultCommitBranch: value === 'current' ? 'current' : 'new-branch' })
+          }
+        />
+      </SettingsRow>
     </div>
   )
 }

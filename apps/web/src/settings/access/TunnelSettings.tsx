@@ -144,7 +144,7 @@ export function TunnelStatus({
   )
 }
 
-/** Which tunnel reaches this host from anywhere, under Advanced, with what each one needs. */
+/** Which tunnel reaches this host from anywhere, with what each one needs. */
 export function TunnelChoiceRows({
   status,
   tunnel,

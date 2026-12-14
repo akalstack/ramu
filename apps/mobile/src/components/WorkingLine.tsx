@@ -102,10 +102,9 @@ export function WorkingLine({
       >
         <Shimmer size={font.control}>
           {counts && running && since
-            ? workingHeadline([], (text, values) => translate(language, text, values), {
+            ? workingHeadline((text, values) => translate(language, text, values), {
                 elapsed: elapsedText(now - since),
                 goal: chat.goal?.status === 'active',
-                thinking: chat.step?.label === 'Thinking',
               })
             : t(
                 working

@@ -27,15 +27,15 @@ it('names a development copy of Ramu holding the port and offers to stop it', ()
 it('names an older Ramu, and one it may not stop', () => {
   const older = { ...ramu, development: false, path: '/Applications/Ramu.app' }
   expect(listenErrorText(status({ pid: 5, name: 'Ramu', ramu: older, stoppable: false }))).toBe(
-    'Port 7788 is held by an older version of Ramu (1.1.0-beta.1, process 5) at /Applications/Ramu.app. Quit it, or choose another port under Advanced.',
+    'Port 7788 is held by an older version of Ramu (1.1.0-beta.1, process 5) at /Applications/Ramu.app. Quit it, or choose another port in Reachable from.',
   )
 })
 
 it('suggests another port when another program holds it, or when the holder is unknown', () => {
   expect(listenErrorText(status({ pid: 8, name: 'Docker', ramu: null, stoppable: false }))).toBe(
-    'Port 7788 is used by Docker (process 8). Quit it, or choose another port under Advanced.',
+    'Port 7788 is used by Docker (process 8). Quit it, or choose another port in Reachable from.',
   )
-  expect(listenErrorText(status(null))).toMatch(/choose another port under Advanced/)
+  expect(listenErrorText(status(null))).toMatch(/choose another port in Reachable from/)
   expect(listenErrorText(status(null, 'EADDRNOTAVAIL'))).toBe(
     'Cannot listen on 0.0.0.0:7788 (EADDRNOTAVAIL). Local use still works, and Ramu keeps retrying.',
   )

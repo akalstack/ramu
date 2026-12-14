@@ -51,7 +51,7 @@ export function TurnSummary({
 }
 
 /**
- * "Editing file.ts · 12s" at the top of a turn still running, drawn as the summary it becomes: when the turn ends the
+ * "Working for 12s" at the top of a turn still running, drawn as the summary it becomes: when the turn ends the
  * same line reads "Worked for 38s" and the steps under it fold, so nothing above the answer moves. It does not shimmer:
  * the working line at the end of the turn does, and two moving lines would compete.
  */

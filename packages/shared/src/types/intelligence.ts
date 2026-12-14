@@ -39,9 +39,20 @@ export const DEFAULT_INTELLIGENCE_PREFERENCES: IntelligencePreferences = {
 /** Its `SkillHelper` fields stay out of the SKILL.md Ramu exports, since providers read their own `model` key. */
 export interface ManagedSkill extends SkillHelper {
   /** Present only for approved external installs. Supporting files are base64, never executed by Ramu. */
-  installation?: { source: string; skill: string; cliVersion: string; markdown: string; files: Record<string, string> }
-  /** Approved files and original frontmatter retained by an independently editable copy. Updated only after explicit review. */
-  bundle?: { markdown: string; files: Record<string, string> }
+  installation?: {
+    source: string
+    skill: string
+    cliVersion: string
+    markdown: string
+    files: Record<string, string>
+    /** Paths of `files` that keep an executable bit wherever the skill is copied. */
+    executable?: string[]
+  }
+  /**
+   * Supporting files and original frontmatter of a skill that is not installed: written with it, or retained by an
+   * independently editable copy. Changed only after explicit review.
+   */
+  bundle?: { markdown: string; files: Record<string, string>; executable?: string[] }
   /** The exact managed source revision this editable copy last incorporated. */
   copiedFrom?: { id: string; revision: number }
   id: string

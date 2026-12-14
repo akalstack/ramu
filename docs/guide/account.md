@@ -11,7 +11,7 @@ Akalstack runs the account at `account.akalstack.com`.
 
 Choose **Sign in** in **Settings → Ramu account** on the desktop or phone, or run `ramu account login` on a host over SSH. Ramu shows a short code and opens the sign-in page. Sign in with GitHub, Google or a passkey, check the code matches, and choose **Approve**. No password is stored, and the identity provider's token is not kept.
 
-**Settings → Ramu account** shows the account, **Sign out** (this device only) and, under **Advanced**, **Delete account…**, which removes every backup, listed host and sign-in at once.
+**Settings → Ramu account** shows the account, **Sign out** (this device only) and **Delete account…**, which removes every backup, listed host and sign-in at once.
 
 ## Backing up settings
 
@@ -22,7 +22,7 @@ Choose **Sign in** in **Settings → Ramu account** on the desktop or phone, or 
 
 A backup holds the same settings as **Export settings** ([Moving settings](identities.md#moving-settings)). Paths, credentials, tokens and workspace state are never included, so a restored machine asks only for keys.
 
-Backups are encrypted on the host with a random backup key before they leave it. The first time, Ramu shows a **recovery code** once: keep it in a password manager. Without any of your devices and without the code, the backups cannot be opened. **New recovery code** under **Advanced** replaces it.
+Backups are encrypted on the host with a random backup key before they leave it. The first time, Ramu shows a **recovery code** once: keep it in a password manager. Without any of your devices and without the code, the backups cannot be opened. **New recovery code** replaces it.
 
 Your kept themes are backed up the same way and shared between your devices ([Themes](themes.md#your-themes-on-every-device)).
 
@@ -41,7 +41,7 @@ The phone backs up its own preferences (appearance, text size, language, themes,
 
 On each host, **Settings → Hosts and phones → Devices on your Ramu account** decides whether your signed-in devices may connect:
 
-- **Connect devices on my Ramu account:** devices on the same account pair with full access, and the host tells you each time. **Connect them view-only** under **Advanced** limits them.
+- **Connect devices on my Ramu account:** devices on the same account pair with full access, and the host tells you each time. **Connect them view-only** limits them.
 - **Ask me first:** the host shows each request with a six-digit number to match, and you choose the access.
 - Off: the host is not listed, and devices pair with a code as usual.
 

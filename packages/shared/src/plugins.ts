@@ -173,7 +173,26 @@ const routineTemplate = z.object({
 })
 export type PluginRoutineTemplate = z.infer<typeof routineTemplate>
 
+/**
+ * A skill the vendor publishes, used as it is instead of a copy kept by hand: one folder of a GitHub repository at one
+ * commit, fetched when the plugin is installed or updated. It comes beside the plugin's own `skills/`.
+ */
+const officialSkill = z.object({
+  repo: z
+    .string()
+    .max(100)
+    .regex(/^[\w-][\w.-]*\/[\w-][\w.-]*$/, 'A GitHub repository as owner/name'),
+  commit: z.string().regex(/^[0-9a-f]{40}$/, 'A full commit id'),
+  /** The folder that holds its SKILL.md. */
+  path: z
+    .string()
+    .max(200)
+    .refine((path) => path.split('/').every((part) => /^[\w-][\w.-]*$/.test(part)), 'A folder in the repository'),
+})
+export type OfficialSkill = z.infer<typeof officialSkill>
+
 export const ramuExtension = z.object({
+  officialSkills: z.array(officialSkill).max(12).default([]),
   category: z.string().max(40).optional(),
   connectors: z.array(pluginConnector).max(4).default([]),
   cli: cli.optional(),
@@ -480,7 +499,13 @@ export function permissionDiff(before: PluginPermissions, after: PluginPermissio
 }
 
 /** Whether an update lets the plugin do something it could not before, so it needs the permission screen again. */
-export const widensPermissions = (diff: PermissionDiff) => WIDENING.some((kind) => diff[kind].added.length > 0)
+export const widensPermissions = (diff: PermissionDiff) =>
+  WIDENING.some((kind) => diff[kind].added.length > 0) ||
+  // New or changed scripts are read by the person before agents can run them.
+  diff.skills.added.some((skill) => SCRIPTED_SKILL.test(skill))
+
+/** How `skills` names one that brings scripts: its name, then `#` and a fingerprint of them. */
+const SCRIPTED_SKILL = / #[0-9a-f]{8}$/
 
 export const diffIsEmpty = (diff: PermissionDiff) =>
   PERMISSION_KINDS.every((kind) => !diff[kind].added.length && !diff[kind].removed.length)
@@ -546,6 +571,8 @@ export interface PluginReview {
   extraConfirm: boolean
   /** Claude Code parts Ramu doesn't run, such as hooks. */
   unused: string[]
+  /** Every script its skills bring, to read before installing; `text` is null for a binary or very long one. */
+  scripts: { skill: string; path: string; text: string | null }[]
 }
 
 /** A plugin installed on this host. */

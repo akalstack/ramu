@@ -78,8 +78,8 @@ const en = {
     'Install Tailscale (free) on your computer and this phone, and sign in to the same account.',
   onboardAltOwnRelay: 'Run your own Ramu Link on a free Cloudflare account.',
   onboardAltQuick:
-    'Use a quick tunnel in Settings → Hosts and phones → Reachable from → Advanced. Its address changes each time Ramu starts.',
-  onboardAltNgrok: 'Use ngrok in Settings → Hosts and phones → Reachable from → Advanced.',
+    'Use a quick tunnel in Settings → Hosts and phones → Reachable from. Its address changes each time Ramu starts.',
+  onboardAltNgrok: 'Use ngrok in Settings → Hosts and phones → Reachable from.',
   onboardHowTo: 'How to set it up',
   onboardOnComputer: 'On your computer: Settings → Hosts and phones → Reachable from → Anywhere.',
   onboardAlsoSignIn: 'Also sign in to my Ramu account',
@@ -584,8 +584,8 @@ const id: typeof en = {
   onboardAltInstallTailscale: 'Pasang Tailscale (gratis) di komputermu dan ponsel ini, lalu masuk ke akun yang sama.',
   onboardAltOwnRelay: 'Jalankan Ramu Link sendiri di akun Cloudflare gratis.',
   onboardAltQuick:
-    'Pakai tunnel cepat di Pengaturan → Perangkat & akses → Bisa dijangkau dari → Lanjutan. Alamatnya berubah setiap kali Ramu dimulai.',
-  onboardAltNgrok: 'Pakai ngrok di Pengaturan → Perangkat & akses → Bisa dijangkau dari → Lanjutan.',
+    'Pakai tunnel cepat di Pengaturan → Perangkat & akses → Bisa dijangkau dari. Alamatnya berubah setiap kali Ramu dimulai.',
+  onboardAltNgrok: 'Pakai ngrok di Pengaturan → Perangkat & akses → Bisa dijangkau dari.',
   onboardHowTo: 'Cara menyiapkannya',
   onboardOnComputer: 'Di komputermu: Pengaturan → Perangkat & akses → Bisa dijangkau dari → Di mana saja.',
   onboardAlsoSignIn: 'Masuk juga ke akun Ramu-ku',

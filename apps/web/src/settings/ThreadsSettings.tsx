@@ -1,4 +1,4 @@
-import { SettingsAdvanced, SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
+import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { EfficiencySettings } from './IntelligenceSettings'
 import { t } from '../i18n'
 import { Dropdown } from '../Menu'
@@ -89,35 +89,33 @@ export function ThreadsSettings({ draft, onChange, busy }: DraftProps) {
         title="Suggest tools while threads run"
         description="Show a card in a thread when the agent or a link you share points to a tool that isn’t on. Turning one on is up to you."
       />
-      <SettingsAdvanced>
-        <SettingsRow setting="threadsPerRequest">
-          <SettingsLabel
-            title={t('Threads per request without asking')}
-            help={t(
-              'Agents start threads for one message of yours by themselves up to this many, then ask before starting more.',
-            )}
-          />
-          <Dropdown
-            label={t('Threads per request without asking')}
-            value={String(draft.threadsPerRequest)}
-            options={[
-              { value: '4', label: '4' },
-              { value: '8', label: '8' },
-              { value: '12', label: '12' },
-              { value: '20', label: '20' },
-              { value: '0', label: t('No limit') },
-            ]}
-            onChange={(value) => onChange({ ...draft, threadsPerRequest: Number(value) })}
-          />
-        </SettingsRow>
-        <EfficiencySettings value={draft.intelligence} onChange={setIntelligence} />
-        <ToggleRow
-          {...toggleProps}
-          setting="liveViewDesktop"
-          title="Float on desktop"
-          description="Adds Float to the Browser, Computer and test device chips: a small live view you open yourself, in a corner or a window above other apps. It follows what the agent uses and never opens by itself. Stop stays in reach."
+      <SettingsRow setting="threadsPerRequest">
+        <SettingsLabel
+          title={t('Threads per request without asking')}
+          help={t(
+            'Agents start threads for one message of yours by themselves up to this many, then ask before starting more.',
+          )}
         />
-      </SettingsAdvanced>
+        <Dropdown
+          label={t('Threads per request without asking')}
+          value={String(draft.threadsPerRequest)}
+          options={[
+            { value: '4', label: '4' },
+            { value: '8', label: '8' },
+            { value: '12', label: '12' },
+            { value: '20', label: '20' },
+            { value: '0', label: t('No limit') },
+          ]}
+          onChange={(value) => onChange({ ...draft, threadsPerRequest: Number(value) })}
+        />
+      </SettingsRow>
+      <EfficiencySettings value={draft.intelligence} onChange={setIntelligence} />
+      <ToggleRow
+        {...toggleProps}
+        setting="liveViewDesktop"
+        title="Float on desktop"
+        description="Adds Float to the Browser, Computer and test device chips: a small live view you open yourself, in a corner or a window above other apps. It follows what the agent uses and never opens by itself. Stop stays in reach."
+      />
     </div>
   )
 }

@@ -6,7 +6,7 @@ import { providerName } from '@ramu/shared/providers/providers'
 import { SettingsField, SettingTitleHosts } from './SettingsScope'
 import type { useSettingsScope } from './SettingsScope'
 import { Button } from '@/components/desktop-button'
-import { SettingsAdvanced, SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
+import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Plus, RotateCcw, Trash2 } from '@/icons'
 import type { Dispatch, SetStateAction } from 'react'
 import {
@@ -156,32 +156,30 @@ export function ModelSetsEditor({
               disabled={busy}
             />
           </SettingsRow>
-          <SettingsAdvanced>
-            <SettingsRow>
-              <SettingsLabel
-                title={t('Phones and tablets')}
-                help={t(
-                  'Applies to phones and tablets that use this computer. A phone with its own choice keeps it. Clear it on the phone to follow this one.',
-                )}
-              />
-              <Dropdown
-                label={t('Model picker style on phones and tablets')}
-                value={draft.mobileBarMode ?? 'inherit'}
-                options={[
-                  { value: 'inherit', label: t('Same as all devices') },
-                  { value: 'model', label: t('Presets') },
-                  { value: 'effort', label: t('Model, then effort') },
-                ]}
-                onChange={(mode) =>
-                  setDraft({
-                    ...draft,
-                    mobileBarMode: mode === 'inherit' ? undefined : mode === 'effort' ? 'effort' : 'model',
-                  })
-                }
-                disabled={busy}
-              />
-            </SettingsRow>
-          </SettingsAdvanced>
+          <SettingsRow>
+            <SettingsLabel
+              title={t('Phones and tablets')}
+              help={t(
+                'Applies to phones and tablets that use this computer. A phone with its own choice keeps it. Clear it on the phone to follow this one.',
+              )}
+            />
+            <Dropdown
+              label={t('Model picker style on phones and tablets')}
+              value={draft.mobileBarMode ?? 'inherit'}
+              options={[
+                { value: 'inherit', label: t('Same as all devices') },
+                { value: 'model', label: t('Presets') },
+                { value: 'effort', label: t('Model, then effort') },
+              ]}
+              onChange={(mode) =>
+                setDraft({
+                  ...draft,
+                  mobileBarMode: mode === 'inherit' ? undefined : mode === 'effort' ? 'effort' : 'model',
+                })
+              }
+              disabled={busy}
+            />
+          </SettingsRow>
         </div>
         <div className="flex flex-col gap-3">
           <SettingsGroupTitle>{t('Model presets')}</SettingsGroupTitle>

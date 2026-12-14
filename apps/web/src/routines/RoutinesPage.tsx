@@ -1,4 +1,5 @@
 import { cn } from 'cn'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input, Textarea } from '@/components/desktop-input'
 import { ListDetail } from '@/components/list-detail'
 import { showRoutine } from './routineLinks'
@@ -11,7 +12,6 @@ import { systemTimezone } from '@ramu/shared/workspace/timezone'
 import { Dialog, Dropdown, Menu, timeAgo } from '../Menu'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { Button } from '@/components/desktop-button'
-import { SettingsAdvanced } from '@/components/settings-row'
 import {
   ArrowRightLeft,
   CalendarClock,
@@ -1557,84 +1557,89 @@ function RoutineEditor({
           </div>
         )}
         {problemAt('steps')}
-        <SettingsAdvanced
-          label={t('More options')}
+        <Collapsible
+          className="routine-wide col-span-full mt-3"
           defaultOpen={!!(routine?.message || routine?.steps?.length || routine?.readOnly || routine?.thread === 'new')}
-          className="routine-wide col-span-full"
         >
-          <div className="grid min-w-0 gap-4 min-[640px]:grid-cols-2 [&_>_*]:min-w-0 [&_>_.routine-wide]:col-span-full">
-            <label className={cn('routine-wide col-span-full', filled('name'))}>
-              {t('Name')}
-              <Input
-                value={input.name}
-                maxLength={200}
-                placeholder={t('Optional: named from the task if empty')}
-                onChange={(e) => setInput({ ...input, name: e.target.value })}
-              />
-            </label>
-            <label className="routine-wide col-span-full">
-              {t('Message for you')}
-              <Textarea
-                rows={2}
-                maxLength={4000}
-                value={input.message ?? ''}
-                placeholder={t('Sent as written at each time, with no model call. Leave empty for work only.')}
-                onChange={(e) => setInput({ ...input, message: e.target.value })}
-              />
-            </label>
-            <RoutineStepsEditor steps={input.steps ?? []} onChange={(steps) => setInput({ ...input, steps })} />
-            {!untimed && (
-              <label className="routine-wide col-span-full">
-                {t('If the host is asleep or the service is stopped')}
-                <Dropdown
-                  label={t('Missed runs')}
-                  value={input.missedPolicy}
-                  onChange={(missedPolicy) => setInput({ ...input, missedPolicy: missedPolicy as 'latest' | 'skip' })}
-                  options={[
-                    { value: 'latest', label: t('Run the latest missed occurrence once') },
-                    { value: 'skip', label: t('Skip missed occurrences') },
-                  ]}
+          <CollapsibleTrigger render={<Button variant="ghost" size="sm" className="group/options" />}>
+            {t('More options')}
+            <ChevronDown size={14} className="transition-transform group-data-[panel-open]/options:rotate-180" />
+          </CollapsibleTrigger>
+          <CollapsibleContent keepMounted className="pt-2">
+            <div className="grid min-w-0 gap-4 min-[640px]:grid-cols-2 [&_>_*]:min-w-0 [&_>_.routine-wide]:col-span-full">
+              <label className={cn('routine-wide col-span-full', filled('name'))}>
+                {t('Name')}
+                <Input
+                  value={input.name}
+                  maxLength={200}
+                  placeholder={t('Optional: named from the task if empty')}
+                  onChange={(e) => setInput({ ...input, name: e.target.value })}
                 />
               </label>
-            )}
-            {rule.kind !== 'webhook' && standbyChoices.length > 0 && (
               <label className="routine-wide col-span-full">
-                {t('Standby host')}
-                <Dropdown
-                  label={t('Standby host')}
-                  value={input.standbyHostId === undefined ? 'auto' : (input.standbyHostId ?? 'none')}
-                  onChange={setStandby}
-                  options={[
-                    { value: 'auto', label: t('Automatic') },
-                    { value: 'none', label: t('None') },
-                    ...standbyChoices,
-                  ]}
+                {t('Message for you')}
+                <Textarea
+                  rows={2}
+                  maxLength={4000}
+                  value={input.message ?? ''}
+                  placeholder={t('Sent as written at each time, with no model call. Leave empty for work only.')}
+                  onChange={(e) => setInput({ ...input, message: e.target.value })}
                 />
-                <span className="muted text-muted-foreground small text-caption">
-                  {t(
-                    'Keeps a copy and runs this routine while its host is offline, with its own sign-ins. Automatic picks a linked host that keeps working while you are away.',
-                  )}
-                </span>
               </label>
-            )}
-            <RoutineScope
-              input={input}
-              hostId={runsOn}
-              routineId={runsOn === here.id ? routine?.id : undefined}
-              sendsIntoThread={!!target}
-              onChange={setInput}
-            />
-            {!target && (
-              <div className="routine-wide col-span-full">
-                <AgentControls
-                  settings={input.settings}
-                  onChange={(settings) => setInput({ ...input, settings })}
-                  disabled={busy}
-                />
-              </div>
-            )}
-          </div>
-        </SettingsAdvanced>
+              <RoutineStepsEditor steps={input.steps ?? []} onChange={(steps) => setInput({ ...input, steps })} />
+              {!untimed && (
+                <label className="routine-wide col-span-full">
+                  {t('If the host is asleep or the service is stopped')}
+                  <Dropdown
+                    label={t('Missed runs')}
+                    value={input.missedPolicy}
+                    onChange={(missedPolicy) => setInput({ ...input, missedPolicy: missedPolicy as 'latest' | 'skip' })}
+                    options={[
+                      { value: 'latest', label: t('Run the latest missed occurrence once') },
+                      { value: 'skip', label: t('Skip missed occurrences') },
+                    ]}
+                  />
+                </label>
+              )}
+              {rule.kind !== 'webhook' && standbyChoices.length > 0 && (
+                <label className="routine-wide col-span-full">
+                  {t('Standby host')}
+                  <Dropdown
+                    label={t('Standby host')}
+                    value={input.standbyHostId === undefined ? 'auto' : (input.standbyHostId ?? 'none')}
+                    onChange={setStandby}
+                    options={[
+                      { value: 'auto', label: t('Automatic') },
+                      { value: 'none', label: t('None') },
+                      ...standbyChoices,
+                    ]}
+                  />
+                  <span className="muted text-muted-foreground small text-caption">
+                    {t(
+                      'Keeps a copy and runs this routine while its host is offline, with its own sign-ins. Automatic picks a linked host that keeps working while you are away.',
+                    )}
+                  </span>
+                </label>
+              )}
+              <RoutineScope
+                input={input}
+                hostId={runsOn}
+                routineId={runsOn === here.id ? routine?.id : undefined}
+                sendsIntoThread={!!target}
+                onChange={setInput}
+              />
+              {!target && (
+                <div className="routine-wide col-span-full">
+                  <AgentControls
+                    settings={input.settings}
+                    onChange={(settings) => setInput({ ...input, settings })}
+                    disabled={busy}
+                  />
+                </div>
+              )}
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
         {!untimed && (
           <div className="routine-preview grid gap-[7px] [background:var(--field)] rounded-(--radius-s) p-3">
             <strong className="small text-caption">{t('Upcoming runs')}</strong>

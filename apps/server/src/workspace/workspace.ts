@@ -178,6 +178,24 @@ export function slugify(s: string): string {
 
 type ProjectRow = Omit<Project, 'aliases' | 'description'> & { aliases: string; description: string }
 
+/** Git refuses two branches that differ only in case here, or one named inside another. */
+function branchClashes(branch: string, names: readonly string[]): boolean {
+  const wanted = branch.toLowerCase()
+  return names.some((other) => {
+    const name = other.toLowerCase()
+    return name === wanted || name.startsWith(`${wanted}/`) || wanted.startsWith(`${name}/`)
+  })
+}
+
+function freeBranch(stem: string, names: readonly string[]): string {
+  let branch = stem
+  for (let n = 2; branchClashes(branch, names); n++) {
+    if (n > 1000) throw new Error('No available worktree branch name')
+    branch = `${stem}-${n}`
+  }
+  return branch
+}
+
 /** Aliases are stored as JSON; empty routing fields are left out. */
 function projectOf(row: ProjectRow): Project {
   let aliases: string[] = []
@@ -1036,6 +1054,9 @@ export class Workspace {
     const suffix = basename(taskDir).slice(slug.length) // "" or "-2", "-3"...
     // Each repository fetches its default branch over the network, so a project of several plans them side by side.
     const plan: (WorktreePlanEntry | undefined)[] = []
+    // Folders of one project can be worktrees of one Git repository, which then needs a branch for each of them.
+    const sources = await this.gitSources(projectId)
+    const existing = new Map<string, string[]>()
     await eachLimited(repoIds, REPOSITORY_SETUPS, async (repoId, index) => {
       const repo = this.getRepository(repoId)
       if (repo.projectId !== projectId) throw new Error(`Repository ${repo.name} is not in this project`)
@@ -1058,31 +1079,66 @@ export class Workspace {
       const baseOid = base?.oid ?? (await gitCli.headOid(repo.root))
       const baseRef = base?.ref ?? (await gitCli.currentBranch(repo.root)) ?? baseOid
       if (!baseRef || !baseOid) throw new Error(`${repo.name} has no commits to branch from`)
-      const stem = choice ? choice.name : `${branchForTitle(title, prefix)}${suffix}`
-      const reserved = (
+      existing.set(repoId, await this.takenBranches(repo, sources))
+      plan[index] = { repoId, repoName: repo.name, baseRef, baseOid, taskBranch: '', path: join(taskDir, repo.name) }
+    })
+    // Named one at a time in the order asked, so a preview and the creation after it agree.
+    const claimed = new Map<string, string[]>()
+    for (const entry of plan) {
+      if (!entry) continue
+      const source = sources.get(entry.repoId)!
+      const taken = claimed.get(source) ?? []
+      claimed.set(source, taken)
+      if (checkout?.repoId !== entry.repoId) {
+        const stem = choice ? choice.name : `${branchForTitle(title, prefix)}${suffix}`
+        // A manual name is refused when someone else holds it, and suffixed only for a sibling folder of this thread.
+        const elsewhere = existing.get(entry.repoId)!
+        if (choice?.source === 'manual' && branchClashes(choice.name, elsewhere))
+          throw new Error(`Branch ${choice.name} is already taken in ${entry.repoName}`)
+        entry.taskBranch = freeBranch(stem, [...elsewhere, ...taken, ...(checkout ? [checkout.branch] : [])])
+      }
+      taken.push(entry.taskBranch)
+    }
+    return plan.filter((entry) => entry !== undefined)
+  }
+
+  /** Each Git repository folder of a project with the repository it belongs to. */
+  private async gitSources(projectId: string): Promise<Map<string, string>> {
+    const sources = new Map<string, string>()
+    await eachLimited(this.listRepositories(projectId), REPOSITORY_SETUPS, async (repo) => {
+      if (await pathExists(join(repo.root, '.git'))) sources.set(repo.id, await gitCli.commonGitDir(repo.root))
+    })
+    return sources
+  }
+
+  /** Branch names a new one in `repo` must not clash with: Git's, and those reserved by worktrees still pending. */
+  private async takenBranches(repo: Repository, sources: Map<string, string>): Promise<string[]> {
+    const shared = [...sources].filter(([, source]) => source === sources.get(repo.id)).map(([id]) => id)
+    const reserved = shared.flatMap(
+      (id) =>
         this.db
           .prepare("SELECT task_branch AS branch FROM bindings WHERE repo_id = ? AND mode = 'worktree'")
-          .all(repoId) as { branch: string }[]
-      ).map((b) => b.branch.toLowerCase())
-      const names = new Set([...(await gitCli.branches(repo.root)).map((b) => b.name.toLowerCase()), ...reserved])
-      let taskBranch = stem
-      for (
-        let n = 2;
-        [...names].some(
-          (name) =>
-            name === taskBranch.toLowerCase() ||
-            name.startsWith(`${taskBranch.toLowerCase()}/`) ||
-            taskBranch.toLowerCase().startsWith(`${name}/`),
-        );
-        n++
-      ) {
-        if (choice?.source === 'manual') throw new Error(`Branch ${choice.name} is already taken in ${repo.name}`)
-        if (n > 1000) throw new Error('No available worktree branch name')
-        taskBranch = `${stem}-${n}`
-      }
-      plan[index] = { repoId, repoName: repo.name, baseRef, baseOid, taskBranch, path: join(taskDir, repo.name) }
-    })
-    return plan.filter((entry) => entry !== undefined)
+          .all(id) as { branch: string }[],
+    )
+    return [...(await gitCli.branches(repo.root)), ...reserved.map((b) => ({ name: b.branch }))].map((b) => b.name)
+  }
+
+  /**
+   * A thread made when two folders of one Git repository got the same branch name: the one still to be set up takes the
+   * next free name, so Retry finishes it.
+   */
+  private async renameSiblingBranch(taskId: string, binding: RepositoryBinding, repo: Repository): Promise<void> {
+    const sibling = this.listBindings(taskId).find(
+      (other) =>
+        other.repoId !== binding.repoId && other.taskBranch === binding.taskBranch && other.setupState === 'ready',
+    )
+    if (!sibling) return
+    const sources = await this.gitSources(this.projectIdOf(taskId))
+    if (sources.get(sibling.repoId) !== sources.get(binding.repoId)) return
+    binding.taskBranch = freeBranch(binding.taskBranch!, await this.takenBranches(repo, sources))
+    this.db
+      .prepare('UPDATE bindings SET task_branch = ? WHERE task_id = ? AND repo_id = ?')
+      .run(binding.taskBranch, this.workspaceIdOf(taskId)!, binding.repoId)
   }
 
   private async uniqueDir(base: string): Promise<string> {
@@ -1334,6 +1390,7 @@ export class Workspace {
           await mkdir(join(b.cwd, '..'), { recursive: true })
           if (!isWithin(root, await realpath(dirname(b.cwd))))
             throw new Error('Worktree directory escaped the managed root')
+          await this.renameSiblingBranch(taskId, b, repo)
           await gitCli.git(repo.root, ['check-ref-format', '--branch', b.taskBranch!])
           const adopted = this.getAppState<{ upstream: string | null } | null>(
             `worktree-checkout:${workspaceId}:${b.repoId}`,

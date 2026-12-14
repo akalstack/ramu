@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { TriangleAlert } from '@/icons'
+import { isSkillScript } from '@ramu/shared/skillBundle'
 import { RowButton } from '@/components/row-button'
 import { cn } from 'cn'
 import { ChatCodeBlock } from '../chat/ChatCodeBlock'
@@ -20,6 +21,14 @@ const size = (bytes: number) =>
     : bytes < 1024 * 1024
       ? `${Math.round(bytes / 1024)} KB`
       : `${(bytes / 1048576).toFixed(1)} MB`
+
+/** A saved skill's files as the list shows them. */
+export const bundleFiles = (bundle: { files: Record<string, string>; executable?: string[] }): SkillFile[] =>
+  Object.entries(bundle.files).map(([path, data]) => ({
+    path,
+    bytes: Math.floor((data.length * 3) / 4),
+    script: path !== 'SKILL.md' && (isSkillScript(path) || !!bundle.executable?.includes(path)),
+  }))
 
 /** The instructions without their name-and-description header, which the dialog already shows. */
 const body = (markdown: string) => markdown.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '').trim()
@@ -107,7 +116,7 @@ export function SkillFiles({
         {file?.script && (
           <p className="m-0 flex items-start gap-1.5 text-caption text-need">
             <TriangleAlert size={12} className="mt-0.5 flex-none" aria-hidden />
-            {t('A script: agents may be told to run it. Read it before you copy it.')}
+            {t('A script: agents may be told to run it. Read it first.')}
           </p>
         )}
         <div className="max-h-80 min-w-0 overflow-auto rounded-(--radius-s) border border-line p-3">

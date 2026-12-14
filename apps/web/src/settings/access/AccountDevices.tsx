@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { AccountStatus } from '@ramu/shared/account'
 import { Button } from '@/components/desktop-button'
-import { SettingsAdvanced, SettingsLabel, SettingsRow } from '@/components/settings-row'
+import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Switch } from '@/components/ui/switch'
 import { notifyError } from '../../chat/Notifications'
 import { useViewOnly } from '../../composer/useViewOnly'
@@ -16,7 +16,7 @@ const openAccount = () => window.dispatchEvent(new CustomEvent('ramu:settings', 
 /**
  * Whether devices signed in to this host's Ramu account connect without a code, and whether the person allows each
  * here first. Listing the host is what lets them find it, so turning it off unlists it. View-only access for them
- * waits under Advanced. Nothing for a host too old to have the account.
+ * comes with them. Nothing for a host too old to have the account.
  */
 export function AccountDevices() {
   const invoke = useSettingsInvoke()
@@ -108,20 +108,18 @@ export function AccountDevices() {
         </SettingsRow>
       )}
       {switches.connect && !switches.ask && (
-        <SettingsAdvanced className="mt-0">
-          <SettingsRow className="settings-toggle">
-            <SettingsLabel
-              title={t('Connect them view-only')}
-              help={t('They read threads and answer requests, but can’t start threads, change files or run commands.')}
-            />
-            <Switch
-              aria-label={t('Connect them view-only')}
-              checked={switches.viewOnly}
-              disabled={disabled}
-              onCheckedChange={(next) => set({ viewOnly: next })}
-            />
-          </SettingsRow>
-        </SettingsAdvanced>
+        <SettingsRow className="settings-toggle">
+          <SettingsLabel
+            title={t('Connect them view-only')}
+            help={t('They read threads and answer requests, but can’t start threads, change files or run commands.')}
+          />
+          <Switch
+            aria-label={t('Connect them view-only')}
+            checked={switches.viewOnly}
+            disabled={disabled}
+            onCheckedChange={(next) => set({ viewOnly: next })}
+          />
+        </SettingsRow>
       )}
     </AccessSection>
   )

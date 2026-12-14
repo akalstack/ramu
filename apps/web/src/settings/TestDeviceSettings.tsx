@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useState } from 'react'
 import { LocalInlineAction } from '../components/inline-action'
-import { Check, ChevronDown, CircleCheck, Copy, Hourglass, Smartphone, TriangleAlert } from '@/icons'
+import { Check, CircleCheck, Copy, Hourglass, Smartphone, TriangleAlert } from '@/icons'
 import {
   queuePlace,
   testDeviceFix,
@@ -14,7 +14,6 @@ import {
 } from '@ramu/shared/testDevices'
 import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Button } from '@/components/desktop-button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Switch } from '@/components/ui/switch'
 import { Dialog, Dropdown } from '../Menu'
 import { formatLocale, t, useLanguage } from '../i18n'
@@ -183,7 +182,7 @@ const minutes = (since: number) => Math.max(1, Math.round((Date.now() - since) /
 
 /**
  * Settings → Test devices on one host: the switch and a status line first, setup as a checklist, the threads holding
- * or waiting for a device, the model a thread gets by default, and Advanced folded. The page checks again whenever
+ * or waiting for a device, the model a thread gets by default, and how many run. The page checks again whenever
  * Ramu regains focus, so installing Xcode or the Android SDK elsewhere shows up without a refresh.
  */
 function TestDeviceSettings({
@@ -435,66 +434,58 @@ function TestDeviceSettings({
         </section>
       )}
       {status?.installed && (
-        <Collapsible className="mt-3">
-          <CollapsibleTrigger render={<Button variant="ghost" size="sm" className="group/options" />}>
-            {t('Advanced')}
-            <ChevronDown size={14} className="transition-transform group-data-[panel-open]/options:rotate-180" />
-          </CollapsibleTrigger>
-          <CollapsibleContent className="pt-2">
+        <>
+          <SettingsRow className="settings-toggle">
+            <SettingsLabel
+              title={t('Keep a spare device ready')}
+              help={t(
+                'The next thread gets its device in about half the time, but a spare simulator or emulator stays booted and holds memory.',
+              )}
+            />
+            <Switch
+              checked={status.keepWarm}
+              disabled={readOnly}
+              aria-label={t('Keep a spare device ready')}
+              onCheckedChange={(checked) => call(invokeOn(hostId, 'testDevices.setPreferences', { keepWarm: checked }))}
+            />
+          </SettingsRow>
+          <SettingsRow>
+            <SettingsLabel
+              title={t('Devices at once')}
+              help={t('Automatic follows this host’s memory; threads past the limit wait in line.')}
+            />
+            <Dropdown
+              label={t('Devices at once')}
+              value={status.maxRunning === null ? 'auto' : String(status.maxRunning)}
+              disabled={readOnly}
+              options={[
+                { value: 'auto', label: t('Automatic') },
+                ...[1, 2, 3, 4, 5, 6].map((count) => ({ value: String(count), label: String(count) })),
+              ]}
+              onChange={(value) =>
+                call(
+                  invokeOn(hostId, 'testDevices.setPreferences', {
+                    maxRunning: value === 'auto' ? null : Number(value),
+                  }),
+                )
+              }
+            />
+          </SettingsRow>
+          {!status.ios.unsupported && (
             <SettingsRow className="settings-toggle">
               <SettingsLabel
-                title={t('Keep a spare device ready')}
-                help={t(
-                  'The next thread gets its device in about half the time, but a spare simulator or emulator stays booted and holds memory.',
-                )}
+                title={t('Slim iOS Simulators')}
+                help={t('Quicker to start and lighter on memory, without some system apps such as Safari.')}
               />
               <Switch
-                checked={status.keepWarm}
+                checked={status.slim}
                 disabled={readOnly}
-                aria-label={t('Keep a spare device ready')}
-                onCheckedChange={(checked) =>
-                  call(invokeOn(hostId, 'testDevices.setPreferences', { keepWarm: checked }))
-                }
+                aria-label={t('Slim iOS Simulators')}
+                onCheckedChange={(checked) => call(invokeOn(hostId, 'testDevices.setPreferences', { slim: checked }))}
               />
             </SettingsRow>
-            <SettingsRow>
-              <SettingsLabel
-                title={t('Devices at once')}
-                help={t('Automatic follows this host’s memory; threads past the limit wait in line.')}
-              />
-              <Dropdown
-                label={t('Devices at once')}
-                value={status.maxRunning === null ? 'auto' : String(status.maxRunning)}
-                disabled={readOnly}
-                options={[
-                  { value: 'auto', label: t('Automatic') },
-                  ...[1, 2, 3, 4, 5, 6].map((count) => ({ value: String(count), label: String(count) })),
-                ]}
-                onChange={(value) =>
-                  call(
-                    invokeOn(hostId, 'testDevices.setPreferences', {
-                      maxRunning: value === 'auto' ? null : Number(value),
-                    }),
-                  )
-                }
-              />
-            </SettingsRow>
-            {!status.ios.unsupported && (
-              <SettingsRow className="settings-toggle">
-                <SettingsLabel
-                  title={t('Slim iOS Simulators')}
-                  help={t('Quicker to start and lighter on memory, without some system apps such as Safari.')}
-                />
-                <Switch
-                  checked={status.slim}
-                  disabled={readOnly}
-                  aria-label={t('Slim iOS Simulators')}
-                  onCheckedChange={(checked) => call(invokeOn(hostId, 'testDevices.setPreferences', { slim: checked }))}
-                />
-              </SettingsRow>
-            )}
-          </CollapsibleContent>
-        </Collapsible>
+          )}
+        </>
       )}
     </div>
   )

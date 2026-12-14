@@ -1547,7 +1547,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Pembaruan berlaku pada proses provider baru. Thread yang berjalan tetap terhubung.',
   'Auto-update {0} CLI': 'Perbarui CLI {0} otomatis',
   'Available version: {0}': 'Versi tersedia: {0}',
-  Advanced: 'Lanjutan',
   'Restart Ramu and the background service?': 'Restart Ramu dan layanan latar belakang?',
   'Only needed when something is stuck. Stops running agents; unfinished threads resume if restart recovery is enabled.':
     'Hanya perlu saat ada yang macet. Agent yang berjalan akan berhenti; thread yang belum selesai dilanjutkan jika pemulihan restart aktif.',
@@ -1897,7 +1896,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Working…': 'Sedang dikerjakan…',
   'Running…': 'Sedang berjalan…',
   'Starting…': 'Memulai…',
-  'Using {0}': 'Memakai {0}',
   'Preparing…': 'Menyiapkan…',
   Error: 'Error',
   Unknown: 'Tidak diketahui',
@@ -4168,7 +4166,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Enter an API key, or a Google Cloud project and location.':
     'Masukkan API key, atau project dan lokasi Google Cloud.',
   'This runtime updates itself outside Ramu.': 'Runtime ini memperbarui dirinya sendiri di luar Ramu.',
-  'Use a specific executable.': 'Pakai executable tertentu.',
   Content: 'Isi',
   Why: 'Alasan',
   Reply: 'Balasan',
@@ -7902,10 +7899,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Add a skill from its source': 'Tambahkan skill dari sumbernya',
   'Add the key each one asks for and it is ready.': 'Tambahkan kunci yang diminta tiap konektor dan konektor siap dipakai.',
   'Add {name}': 'Tambahkan {name}',
-  'Advanced: accounts per identity, sign-in by address, and every server setting':
-    'Lanjutan: akun per identitas, login lewat alamat, dan semua pengaturan server',
-  'Advanced: copies, their source changes and supporting files':
-    'Lanjutan: salinan, perubahan sumbernya, dan file pendukung',
   'Agents do not get it': 'Agent tidak mendapatkannya',
   'Agents lose its tools, and its saved sign-in is deleted from this host.':
     'Agent kehilangan alatnya, dan login tersimpannya dihapus dari host ini.',
@@ -8013,8 +8006,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Search comments, people or files': 'Cari komentar, orang, atau file',
   'No review thread matches “{0}”.': 'Tidak ada thread tinjauan yang cocok dengan “{0}”.',
   'No changed file or line matches “{0}”.': 'Tidak ada file atau baris berubah yang cocok dengan “{0}”.',
-  'A script: agents may be told to run it. Read it before you copy it.':
-    'Skrip: agen mungkin diminta menjalankannya. Baca dulu sebelum menyalinnya.',
+  'A script: agents may be told to run it. Read it first.':
+    'Skrip: agen bisa diminta menjalankannya. Baca dulu.',
   'Always allow': 'Selalu izinkan',
   'Always allow lets this tool run without asking. Change it back in Customize.':
     'Selalu izinkan membuat tool ini berjalan tanpa bertanya. Ubah kembali di Kustomisasi.',
@@ -9993,10 +9986,10 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Thread-nya, termasuk yang diarsipkan, dihapus beserta transkrip agennya, dan agen serta perintah yang sedang berjalan dihentikan. Aturan proyeknya juga dihapus.',
   'Its folder, worktrees and branches stay on the host. Adding the folder again brings the project back without its threads.':
     'Folder, worktree, dan branch-nya tetap ada di host. Menambahkan foldernya lagi mengembalikan proyek ini tanpa thread-nya.',
-  'Another app may be using this port; you can choose another port under Advanced.':
+  'Another app may be using this port; you can choose another port in Reachable from.':
     'Mungkin ada aplikasi lain yang memakai port ini; kamu bisa memilih port lain di Lanjutan.',
-  'Port {0} is used by {1} (process {2}). Quit it, or choose another port under Advanced.':
-    'Port {0} dipakai oleh {1} (proses {2}). Tutup aplikasi itu, atau pilih port lain di Lanjutan.',
+  'Port {0} is used by {1} (process {2}). Quit it, or choose another port in Reachable from.':
+    'Port {0} dipakai oleh {1} (proses {2}). Tutup aplikasi itu, atau pilih port lain di Bisa dijangkau dari.',
   'another app': 'aplikasi lain',
   'Port {0} is held by a development copy of Ramu ({1}, process {2}) at {3}.':
     'Port {0} dipakai oleh salinan pengembangan Ramu ({1}, proses {2}) di {3}.',
@@ -10004,7 +9997,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Port {0} dipakai oleh Ramu versi lama ({1}, proses {2}) di {3}.',
   'Port {0} is held by another Ramu ({1}, process {2}) at {3}.': 'Port {0} dipakai oleh Ramu lain ({1}, proses {2}) di {3}.',
   'Stop it so this Ramu can listen.': 'Hentikan agar Ramu ini bisa listen.',
-  'Quit it, or choose another port under Advanced.': 'Tutup, atau pilih port lain di Lanjutan.',
+  'Quit it, or choose another port in Reachable from.': 'Tutup, atau pilih port lain di Bisa dijangkau dari.',
   'Stop it': 'Hentikan',
   'Breadcrumb': 'Jejak navigasi',
   'Go back': 'Kembali',
@@ -10413,7 +10406,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} not known': '{0} belum diketahui',
   'Waiting for CI': 'Menunggu CI',
   'Merging main': 'Menggabungkan main',
-  'Running {0}': 'Menjalankan {0}',
   'Running checks': 'Menjalankan cek',
   '{0} failed, handed back to the thread': '{0} gagal, dikembalikan ke thread',
   'Checks failed': 'Pemeriksaan gagal',
@@ -10496,10 +10488,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'On it · {0}': 'Lagi dikerjakan · {0}',
   'On the goal': 'Lagi mengejar goal',
   'Editing a file': 'Mengedit 1 file',
-  'Editing {0} files': 'Mengedit {0} file',
-  'Running tests': 'Menjalankan tes',
   'Running a command': 'Menjalankan perintah',
-  'Reading the web': 'Membaca web',
   'Using a tool': 'Memakai alat',
   'Changed a file': '1 file diubah',
   'Changed {0} files': '{0} file diubah',
@@ -10942,21 +10931,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Worked for {0}': 'Dikerjakan selama {0}',
   'Failed after {0}': 'Gagal setelah {0}',
   'Working on goal': 'Mengerjakan goal',
+  'Working for {0}': 'Sudah bekerja {0}',
+  'Working on goal for {0}': 'Sudah mengerjakan goal {0}',
+  'Accounts and server settings': 'Akun dan pengaturan server',
+  'Copies and supporting files': 'Salinan dan file pendukung',
   Continuing: 'Berlanjut',
-  'Running command': 'Menjalankan perintah',
   'Running {0} commands': 'Menjalankan {0} perintah',
-  'Editing file': 'Mengedit file',
-  'Editing {0}': 'Mengedit {0}',
-  'Writing file': 'Menulis file',
-  'Writing {0}': 'Menulis {0}',
-  'Deleting file': 'Menghapus file',
-  'Deleting {0}': 'Menghapus {0}',
-  'Moving file': 'Memindahkan file',
-  'Moving {0}': 'Memindahkan {0}',
-  'Reading {0}': 'Membaca {0}',
-  'Reading {0} files': 'Membaca {0} file',
-  'Searching files': 'Mencari file',
-  'Using tool': 'Memakai alat',
   'Don’t pair': 'Jangan pasangkan',
   '{2} agents running · limit {1} · {3} you started yourself':
     '{2} agen berjalan · batas {1} · {3} Anda mulai sendiri',
@@ -11519,6 +11499,10 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Mengarsipkan skill buatan Ramu yang tidak dipakai.',
   'Shows what is safe to remove and the space freed, then asks first.':
     'Menampilkan yang aman dihapus dan ruang yang bebas, lalu bertanya dulu.',
+  'Read script, then apply': 'Baca skrip, lalu terapkan',
+  'Removes {0}': 'Menghapus {0}',
+  'Removed files': 'File yang dihapus',
+  'Scripts its skills bring': 'Skrip bawaan skill-nya',
   'Use in {name}': 'Pakai di {name}',
   'Sign in for its tools': 'Masuk untuk memakai tool-nya',
 }
