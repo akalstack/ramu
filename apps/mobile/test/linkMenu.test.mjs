@@ -1,6 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { linkChoices, linkMenuRequest, openLinkMenu, openWebLink, closeLinkMenu } from '../src/runtime/linkMenu.ts'
+import {
+  linkChoices,
+  linkMenuRequest,
+  openLinkMenu,
+  openWebLink,
+  closeLinkMenu,
+  tapPullRequest,
+} from '../src/runtime/linkMenu.ts'
 
 const PULL = 'https://github.com/akalstack/ramu/pull/49'
 const places = { openPullRequest: () => {}, openInRamuBrowser: () => {} }
@@ -33,4 +40,19 @@ test('the menu opens for a web link alone, and closes', () => {
   assert.equal(linkMenuRequest().url, PULL)
   closeLinkMenu()
   assert.equal(linkMenuRequest(), null)
+})
+
+test('a tapped pull request follows the phone’s setting, Ramu unless the service was chosen', () => {
+  const opened = []
+  const tap = (chosen) =>
+    tapPullRequest(
+      chosen,
+      PULL,
+      () => opened.push('ramu'),
+      () => opened.push('browser'),
+    )
+  for (const chosen of [undefined, 'app', 'service', 'nonsense']) tap(chosen)
+  assert.deepEqual(opened, ['ramu', 'ramu', 'browser', 'ramu'])
+  // The long press offers Ramu whatever a tap does.
+  assert.equal(linkChoices(PULL, places)[0].key, 'pull-request')
 })

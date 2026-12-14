@@ -40,7 +40,7 @@ import { QuoteSheet } from './QuoteSheet'
 import { pullRequestChipLink, quoteLink, shortQuote } from '../runtime/nativeMarkdownSource'
 import { openPullRequestLink } from '../runtime/openPullRequest'
 import { openThreadLink } from '../runtime/openThreadLink'
-import { openLinkMenu, openWebLink } from '../runtime/linkMenu'
+import { openLinkMenu, openWebLink, PULL_REQUEST_LINKS_DRAFT, tapPullRequest } from '../runtime/linkMenu'
 import { OpenHostPage } from './LinkMenu'
 import { ToolLogPreview, ToolLogSheet, type LogTab } from './ToolLog'
 import { CommandSheet } from './CommandSheet'
@@ -367,6 +367,9 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
   const actions = useMemo(() => {
     // Ramu's own view when the host lists the pull request, as the Pull requests page opens it; the service otherwise.
     const openPullRequest = (url: string) => openPullRequestLink(latestStore(), router, computerId, url)
+    // A tap follows the phone's setting; the long-press menu's Open in Ramu does not.
+    const tappedPullRequest = (url: string) =>
+      tapPullRequest(latestStore().drafts[PULL_REQUEST_LINKS_DRAFT], url, openPullRequest, (web) => void openLink(web))
     return {
       linkChecks,
       image: async (href: string) => {
@@ -386,11 +389,11 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
         return part ? latestStore().invoke(computerId, 'agent.toolText', part) : null
       },
       openFile: (href: string) => void latest.current.openLink(href),
-      openUrl: (url: string) => openWebLink(url, { openPullRequest }, (web) => void openLink(web)),
+      openUrl: (url: string) => openWebLink(url, { openPullRequest: tappedPullRequest }, (web) => void openLink(web)),
       linkMenu: (url: string) => openLinkMenu(url, { openPullRequest, openInRamuBrowser }),
       openThread: (threadId: string) =>
         openThreadLink(latestStore, router, computerId, threadId, (text) => translate(latestStore().language, text)),
-      openPullRequest,
+      openPullRequest: tappedPullRequest,
       openSkill: (name: string) => {
         if (!taskId) return
         const store = latestStore()

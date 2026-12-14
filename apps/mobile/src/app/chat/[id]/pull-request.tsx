@@ -4,7 +4,8 @@ import { draftsReady } from '@ramu/shared/pullRequestRoles'
 import { ownComment, threadWrite, withPullRequestWrite, withThreadWrite } from '@ramu/shared/pullRequestThreadWrites'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { copyText, openLink as openOutside, shareContent } from '../../../runtime/feedback'
-import { openLinkMenu } from '../../../runtime/linkMenu'
+import { openLinkMenu, PULL_REQUEST_LINKS_DRAFT } from '../../../runtime/linkMenu'
+import { pullRequestLinksFrom } from '@ramu/shared/browserLinks'
 import { openPullRequestLink } from '../../../runtime/openPullRequest'
 import { ThreadReply } from '../../../components/ThreadReply'
 import { CommentAvatar } from '../../../components/CommentAvatar'
@@ -899,6 +900,9 @@ export default function PullRequestScreen() {
       if (target) setFocusFile({ path: target.path, key: Date.now() })
       return
     }
+    // Another pull request: the service's page when this phone's setting says so.
+    if (link.kind === 'pull' && pullRequestLinksFrom(latestStore().drafts[PULL_REQUEST_LINKS_DRAFT]) === 'service')
+      return browser()
     if (link.kind === 'pull') {
       for (const closed of [false, true])
         for (const listed of pullRequestCopy.read(computerId, 'forge.allPullRequests', closed, false) ?? []) {

@@ -1,4 +1,4 @@
-import { isWebLink, pullRequestLinkKey } from '@ramu/shared/browserLinks'
+import { isWebLink, pullRequestLinkKey, pullRequestLinksFrom } from '@ramu/shared/browserLinks'
 
 /** What this place in the app can do with a web link besides opening it in the phone's browser. */
 export interface LinkPlaces {
@@ -12,6 +12,20 @@ export interface LinkChoice {
   key: 'pull-request' | 'ramu-browser' | 'browser' | 'copy'
   /** In English; the menu translates it. */
   label: string
+}
+
+/** This phone's choice of where a tapped pull request link opens, kept with its other view choices. */
+export const PULL_REQUEST_LINKS_DRAFT = 'pref-device:pullRequestLinks'
+
+/** A tapped pull request link: Ramu's page unless the person chose the service. The long-press menu offers both. */
+export function tapPullRequest(
+  chosen: string | undefined,
+  url: string,
+  inRamu: (url: string) => void,
+  external: (url: string) => void,
+): void {
+  if (pullRequestLinksFrom(chosen) === 'app') inRamu(url)
+  else if (isWebLink(url)) external(url)
 }
 
 /** Where a tapped link goes: only a web address opens, a pull request in Ramu when this place can show one. */
