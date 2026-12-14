@@ -68,7 +68,7 @@ On GitHub several replies go out as one review; other services post them one by 
 
 Ask a thread to ship ("ship it", "get this to review", "put it live") and it carries the change to the project's finish line: it works on a branch, reviews its own diff, pushes and opens the pull request. Failing checks come back to the agent to fix, and review comments come back as one round once the reviewer has been quiet for five minutes.
 
-Choose the finish line with **Delivery…** in the project's menu or its [Live card](deploy.md#the-live-card) menu:
+Choose the finish line with **Delivery…** in the project's menu:
 
 | Finish line | `ramu.json` | Stops when |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ Choose the finish line with **Delivery…** in the project's menu or its [Live c
 
 Ramu marks one finish line **Suggested** based on the repository. An agent can ask for an earlier finish line, never a later one.
 
-A project on no Git host yet, asked to go live, gets its first release: the agent publishes it to a private repository on your account (asking first outside Full access), deploys it and saves the [live address](deploy.md#live-address-and-uptime).
+A project on no Git host yet, asked to go live, gets its first release: the agent publishes it to a private repository on your account (asking first outside Full access), deploys it and saves the [live address](deploy.md#live-address).
 
 What Ship may do without stopping for you:
 
@@ -214,7 +214,7 @@ When several accounts could serve a repository and none is chosen, Ramu stops an
 
 ## Set up CI
 
-**Set up CI…** in a project's menu, or its [Live card](deploy.md#the-live-card) menu, starts a thread that writes `.github/workflows/ci.yml` or `.gitlab-ci.yml` for the repository's stack:
+**Set up CI…** in a project's menu starts a thread that writes `.github/workflows/ci.yml` or `.gitlab-ci.yml` for the repository's stack:
 
 - It reads the manifests, lockfiles, `ramu.json` ([Configuration](configuration.md)) commands and any existing CI file.
 - It uses the latest stable versions of actions, images and toolchains, honouring versions the repository pins.

@@ -560,7 +560,14 @@ export class SessionRecorder {
       })
     if (state === 'idle')
       queueMicrotask(() => {
-        void this.host.dispatchQueued(id)
+        // A settings change held for this turn goes first, so what waited behind the turn is sent with it.
+        void this.host
+          .applyWaiting(id)
+          .then(() => this.host.dispatchQueued(id))
+          // The service may have closed its database since.
+          .catch((error: unknown) => {
+            if ((error as { code?: unknown } | null)?.code !== 'ERR_INVALID_STATE') console.error(error)
+          })
       })
     if (['idle', 'failed', 'restored'].includes(state) && goalContinues(this.host.getGoal(id)))
       this.host.scheduleGoal(id)

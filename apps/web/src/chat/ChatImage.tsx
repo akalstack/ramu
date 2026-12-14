@@ -197,22 +197,45 @@ const CHAT_IMAGE_CLASS = 'block max-w-full max-h-80 object-contain rounded-(--ra
  */
 const CHAT_IMAGE_FRAME_CLASS = 'block h-80 max-w-full aspect-[8/5] rounded-(--radius-s) bg-fill'
 
+/**
+ * What each picture turned out to be, `null` when it could not be drawn, so a thread opened again lays it out at its
+ * final size from the first frame instead of holding the standard frame and then shrinking.
+ */
+const drawn = new Map<string, { width: number; height: number } | null>()
+function remember(key: string, size: { width: number; height: number } | null) {
+  drawn.delete(key)
+  drawn.set(key, size)
+  if (drawn.size > 500) drawn.delete(drawn.keys().next().value!)
+}
+/** An inline picture's address is its whole contents, which the cache must not keep alive. */
+const drawnKey = (source: string) => (source.length > 512 ? `${source.length}:${source.slice(-128)}` : source)
+/** The box CHAT_IMAGE_CLASS gives a picture of this size. */
+const drawnStyle = ({ width, height }: { width: number; height: number }) => ({
+  width: Math.min(width, (320 * width) / height),
+  aspectRatio: `${width} / ${height}`,
+})
+
 export function ChatImage({
   src,
   alt,
   className = CHAT_IMAGE_CLASS,
   onError,
+  cacheKey = drawnKey(src),
 }: {
   src: string
   alt?: string
   className?: string
   onError?: () => void
+  /** Names the picture across loads; a fetched one is named by the address it was asked for. */
+  cacheKey?: string
 }) {
   useLanguage()
   const opener = useRef<HTMLButtonElement>(null)
   // A picture drawn at its own look holds its frame until it loads; one sized by its caller (a thumbnail) needs none.
   const [loaded, setLoaded] = useState<string | null>(null)
-  const framed = className === CHAT_IMAGE_CLASS && loaded !== src
+  const plain = className === CHAT_IMAGE_CLASS
+  const known = plain ? drawn.get(cacheKey) : undefined
+  const framed = plain && !known && loaded !== src
   // Only where the window has no viewer layer of its own.
   const [local, setLocal] = useState<Gallery | null>(null)
   const label = alt || t('Image')
@@ -230,7 +253,8 @@ export function ChatImage({
       <Button
         ref={opener}
         variant="ghost"
-        className="h-auto max-w-full cursor-zoom-in border-0 p-0 hover:bg-transparent"
+        // Aligned to the top: on the text baseline it left room under the picture that its loading frame does not have.
+        className="h-auto max-w-full cursor-zoom-in border-0 p-0 align-top hover:bg-transparent"
         aria-label={t('Open {0} larger', { '0': label })}
         title={t('Open larger')}
         onClick={open}
@@ -242,7 +266,12 @@ export function ChatImage({
           alt={label}
           data-chat-image
           className={framed ? CHAT_IMAGE_FRAME_CLASS : className}
-          onLoad={() => setLoaded(src)}
+          style={known ? drawnStyle(known) : undefined}
+          onLoad={(event) => {
+            const { naturalWidth: width, naturalHeight: height } = event.currentTarget
+            if (plain && width && height) remember(cacheKey, { width, height })
+            setLoaded(src)
+          }}
           onError={onError}
         />
       </Button>
@@ -269,15 +298,28 @@ export function ChatMarkdownImage({
   const resolved = useChatImage(src, taskId)
   const [failed, setFailed] = useState(false)
   useEffect(() => setFailed(false), [resolved])
+  const key = `${taskId ?? ''}\n${drawnKey(src ?? '')}`
+  const known = className ? undefined : drawn.get(key)
+  const unavailable = failed || resolved === null || (resolved === undefined && known === null)
+  useEffect(() => {
+    if (src && (failed || resolved === null)) remember(key, null)
+  }, [src, key, failed, resolved])
   // Fetching from the host: the frame the picture will fill, so what follows does not move down when it arrives.
-  if (resolved === undefined)
-    return <span role="img" aria-label={alt || src} className={className ?? CHAT_IMAGE_FRAME_CLASS} />
-  if (!resolved || failed)
+  if (resolved === undefined && !unavailable)
+    return (
+      <span
+        role="img"
+        aria-label={alt || src}
+        className={className ?? (known ? 'block max-w-full rounded-(--radius-s) bg-fill' : CHAT_IMAGE_FRAME_CLASS)}
+        style={known ? drawnStyle(known) : undefined}
+      />
+    )
+  if (!resolved || unavailable)
     return (
       <span className="inline-flex items-center gap-2 rounded-(--radius-s) bg-fill p-2 text-caption text-muted-foreground">
         <ImageIcon size={14} />
         {alt || t('Image preview unavailable')}
       </span>
     )
-  return <ChatImage src={resolved} alt={alt} className={className} onError={() => setFailed(true)} />
+  return <ChatImage src={resolved} alt={alt} className={className} cacheKey={key} onError={() => setFailed(true)} />
 }

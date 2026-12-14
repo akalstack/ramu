@@ -39,6 +39,7 @@ const needsSetup = (connector: InstalledConnector) =>
 export function BuiltInConnectors({
   open: requested,
   add,
+  onTaken,
 }: {
   /** A connector whose card opens on arrival, by its id. */
   open?: { id: string } | null
@@ -47,6 +48,8 @@ export function BuiltInConnectors({
    * object each time, so asking for the same one again opens it again.
    */
   add?: { name: string } | null
+  /** Called once `open` or `add` is answered, so closing its card is final. */
+  onTaken: () => void
 }) {
   useLanguage()
   const { invoke } = useHost()
@@ -63,8 +66,10 @@ export function BuiltInConnectors({
   // The host reports a failed browser sign-in after the browser comes back, on the slot it was for.
   const [signInFailed, setSignInFailed] = useState<{ connectorId: string; slot: string; message: string } | null>(null)
   useEffect(() => {
-    if (requested) setOpenId(requested.id)
-  }, [requested])
+    if (!requested) return
+    setOpenId(requested.id)
+    onTaken()
+  }, [requested, onTaken])
   const load = useCallback(() => {
     void invoke('connectors.list').then(setInstalled, (reason) => setError(errorText(reason)))
     void invoke('connectors.available').then(setListings, (reason) => setError(errorText(reason)))
@@ -153,6 +158,7 @@ export function BuiltInConnectors({
     const added = installed.find((entry) => entry.name === add.name)
     if (added) setOpenId(added.id)
     else signIn(add.name)
+    onTaken()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- answers each request once, after the list is read
   }, [add, installed])
   const closeDetail = () => {

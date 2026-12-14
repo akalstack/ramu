@@ -5,9 +5,11 @@ export { RowLabel, Hint } from './SettingRowContent'
 import { useEffect, useState, type ReactNode } from 'react'
 import { reachMeOnOptions } from '@ramu/shared/chat/noticeRouting'
 import type { ChannelInfo } from '@ramu/shared/types'
+import { CHANNEL_APP_NAMES, CHANNEL_MUTE_NOTES } from '@ramu/shared/types/channels'
 import { translate } from '@ramu/shared/i18n'
 import { ModelFlowRow } from './ModelFlowRow'
 import { useStore, type Language } from '../runtime/store'
+import { showError } from '../runtime/toast'
 import { AGENT_PROVIDERS, modelStepLabel, providerAccountOrder, providerName } from '@ramu/shared/providers/providers'
 import {
   MODEL_TIER_NOTES,
@@ -815,7 +817,8 @@ function HostRow({ row: source, host, disabled }: { row: SettingRow; host: Host;
 
 /**
  * Reach me on: the phone, or the direct messages of a channel whose owner linked their account on this computer, by the
- * channel's name. A channel unlinked since it was chosen shows as the phone, where notices then go.
+ * channel's name. A channel unlinked since it was chosen shows as the phone, where notices then go. Under it, each
+ * linked chat app's Mute notifications.
  */
 function ReachMeOnRow({
   title,
@@ -848,15 +851,37 @@ function ReachMeOnRow({
     label: say(option.label, option.values),
   }))
   const shown = channels === null || options.some((option) => option.value === value) ? value : 'phone'
+  const mute = (channel: ChannelInfo, muted: boolean) =>
+    void store.invoke(host.computerId, 'channels.notifications', channel.id, muted ? 'muted' : 'all').then(
+      (next) => setChannels((list) => list?.map((entry) => (entry.id === next.id ? next : entry)) ?? null),
+      (error: unknown) => showError(error instanceof Error ? error.message : String(error), { again: true }),
+    )
   return (
-    <ChoiceRow
-      title={title}
-      help={help}
-      value={shown}
-      options={options}
-      disabled={disabled || channels === null}
-      onChange={(next) => host.set('notifications.reachMeOn', next)}
-    />
+    <>
+      <ChoiceRow
+        title={title}
+        help={help}
+        value={shown}
+        options={options}
+        disabled={disabled || channels === null}
+        onChange={(next) => host.set('notifications.reachMeOn', next)}
+      />
+      {channels?.map(
+        (channel) =>
+          channel.notifications && (
+            <ToggleRow
+              key={channel.id}
+              title={say('Mute {0} notifications', {
+                0: [CHANNEL_APP_NAMES[channel.kind], channel.account].filter(Boolean).join(' '),
+              })}
+              help={`${say('Only a question waiting for you and a finished answer notify.')} ${say(CHANNEL_MUTE_NOTES[channel.kind])}`}
+              value={channel.notifications === 'muted'}
+              disabled={disabled}
+              onChange={(muted) => mute(channel, muted)}
+            />
+          ),
+      )}
+    </>
   )
 }
 

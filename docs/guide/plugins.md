@@ -56,7 +56,7 @@ A plugin's details have an **On** switch and one switch per project under **Use 
 
 ## Routine templates
 
-**Routines → Templates** lists Ramu's own templates and those your installed plugins bring. **Add** saves the template as a routine with your default agent in one click, and you edit it like any other routine.
+**Routines → Templates** opens a new routine on its template list: Ramu's own and those your installed plugins bring. **Use** fills the form, and nothing is saved until you press **Create routine**.
 
 Ramu's own **Daily Jira worklog from my pull request activity** runs at 17:30 on weekdays. It reads the pull requests you authored, reviewed or approved that day through your Git host (the `pull_request_activity` tool), matches each one to its Jira issue from the issue key in the title or branch, and drafts worklogs with estimated time. It logs them in Jira only after you confirm. It needs the Jira connector signed in.
 

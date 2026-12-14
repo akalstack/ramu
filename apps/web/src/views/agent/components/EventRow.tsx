@@ -2,7 +2,6 @@ import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { RecordingCard } from '../../../chat/RecordingCard'
 import { ThreadMessageCard, ThreadsStartedCard } from './StartedThreads'
 import { WorkSplitEvent } from '../../../ramu/SplitCard'
-import { LiveChatCard } from '../../../live/LiveCard'
 import { ReviewDraftCard } from './ReviewDraftCard'
 import { CommandNote } from '../../../chat/CommandNote'
 import { RamuEventRow } from './RamuEventRow'
@@ -24,7 +23,7 @@ import { resumeTime } from '../../../models/limitCopy'
 import { AgentContentView } from '../../../chat/AgentContentView'
 import { failedResult } from '@ramu/shared/chat/turnResult'
 import { compactionLabel, compactionCounts, compactionSizes } from '@ramu/shared/chat/compaction'
-import { settingsReason } from '@ramu/shared/chat/settingsChanges'
+import { RETRY_ON_CHOICE, settingsReason } from '@ramu/shared/chat/settingsChanges'
 import { ArrowRightLeft, CircleAlert, Minimize2, RotateCcw, Settings2, Undo2 } from '@/icons'
 import type { Attachment, AgentEvent, AgentQuestion } from '@ramu/shared/types'
 import { RoutineChatCard } from '../../../routines/RoutinesPage'
@@ -201,8 +200,6 @@ export function EventRow({
       return <DeliveryCard event={e} taskId={taskId} interactive={!readOnly} />
     case 'work-split':
       return <WorkSplitEvent splitId={e.splitId} />
-    case 'live':
-      return <LiveChatCard card={e.card} />
     case 'pull-request-writes':
       return <PullRequestWritesCard cardId={e.cardId} />
     case 'review-draft':
@@ -259,7 +256,9 @@ export function EventRow({
                 />
               )}
             </span>
-            {settingsReason(e.reason) && <small>{settingsReason(e.reason)}</small>}
+            {settingsReason(e.reason) && (
+              <small>{e.reason === RETRY_ON_CHOICE ? translate(RETRY_ON_CHOICE) : settingsReason(e.reason)}</small>
+            )}
             {e.handoff && handoffLine(e.handoffInfo, translate) && (
               <small>{handoffLine(e.handoffInfo, translate)}</small>
             )}

@@ -19,11 +19,9 @@ function fakeHost(over: Partial<NoticeFixHost> = {}) {
   const notices: NeedsYouNotice[] = [check]
   const asked: { sessionId: string; brief: string }[] = []
   const started: Parameters<NoticeFixHost['start']>[0][] = []
-  const incidents: string[] = []
   const host: NoticeFixHost = {
     notices: () => notices,
     dismiss: (id) => void notices.splice(notices.findIndex((entry) => entry.id === id) >>> 0, 1),
-    fixIncident: async (projectId) => void incidents.push(projectId),
     threadOn: () => null,
     pullRequest: async () => ({
       projectId: 'api',
@@ -40,7 +38,7 @@ function fakeHost(over: Partial<NoticeFixHost> = {}) {
     },
     ...over,
   }
-  return { fixes: new NoticeFixes(host), notices, asked, started, incidents }
+  return { fixes: new NoticeFixes(host), notices, asked, started }
 }
 
 it('starts a thread on the pull request’s branch with its failing checks, and the notice is dealt with', async () => {
@@ -69,24 +67,10 @@ it('asks the thread already on the pull request instead of starting another', as
   expect(host.asked[0]!.brief).toContain('test failed in /wt/eta')
 })
 
-it('asks a live app’s incident thread, and offers nothing for notices it cannot fix', async () => {
+it('offers nothing for notices it cannot fix', async () => {
   const host = fakeHost()
-  host.notices.push(
-    {
-      id: 'incident:shop',
-      taskId: 't',
-      sessionId: 's',
-      kind: 'incident',
-      title: 'Down',
-      body: '',
-      at: 2,
-      projectId: 'shop',
-    },
-    { id: 'agent:s9', taskId: 't9', sessionId: 's9', kind: 'done', title: 'x', body: '', at: 3 },
-  )
+  host.notices.push({ id: 'agent:s9', taskId: 't9', sessionId: 's9', kind: 'done', title: 'x', body: '', at: 3 })
   expect(host.fixes.can('agent:s9')).toBe(false)
-  expect(await host.fixes.fix('incident:shop')).toEqual({ taskId: 't' })
-  expect(host.incidents).toEqual(['shop'])
 })
 
 it('starts a kind of fix by itself after the person chose Fix it on it three times in a row, until they dismiss one', async () => {

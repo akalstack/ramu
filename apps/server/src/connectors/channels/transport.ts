@@ -60,7 +60,15 @@ export interface OutgoingOptions {
   choices?: { label: string; data: string }[]
   /** The Slack thread or Telegram forum topic to send it in. */
   thread?: string
+  /**
+   * Whether the message notifies: `once` only with its last part, `never` not at all. Left out, every part does. Apps
+   * with no silent send ignore it.
+   */
+  notify?: 'once' | 'never'
 }
+
+export const isSilent = (notify: OutgoingOptions['notify'], lastPart: boolean): boolean =>
+  notify === 'never' || (notify === 'once' && !lastPart)
 
 /** The part of a channel that speaks one app's API. Everything else (who may talk, what runs) is the app's business. */
 export interface ChannelTransport {

@@ -67,6 +67,7 @@ import { type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import { ThreadHoverCard } from './ThreadHoverCard'
 import { NeedsYouAction, rowRequest, rowRequestText } from './NeedsYouAction'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
+import { HOVER_CLOSE_DELAY_MS, HOVER_OPEN_DELAY_MS, useHoverIntent } from '../../lib/hoverIntent'
 import { StatusGlyph } from '@/components/status-glyph'
 import { ProjectIcon } from '../../components/project-icon'
 import {
@@ -186,7 +187,6 @@ export function TaskRow({
     onOpen?.()
   }
   const [renaming, setRenaming] = useState(false)
-  const [hover, setHover] = useState(false)
   const [renamingWorkspace, setRenamingWorkspace] = useState<{
     host: string
     openedOn: string
@@ -405,6 +405,8 @@ export function TaskRow({
     : []
   const contextMenu = useContextMenu(`${task.title} actions`, group && !viewOnly ? groupItems : menu.entries)
 
+  // The preview stays away while the row is being renamed or its menu is open.
+  const hover = useHoverIntent(renaming || !!contextMenu.menu)
   const status = threadStatus(task, unread, task.goalState)
   // Finished with committed work its base branch does not hold yet: it reads as waiting on Deliver, not as all done.
   const ready = (!status || status.kind === 'finished') && threadDeliverable(task)
@@ -638,23 +640,17 @@ export function TaskRow({
   return (
     <>
       {/* The preview fills in what the row leaves out to stay short: the goal, the agents, the branch and the folder. */}
-      <HoverCard open={hover && !renaming} onOpenChange={setHover}>
+      <HoverCard open={hover.open} onOpenChange={hover.onOpenChange}>
         <HoverCardTrigger
-          delay={400}
-          closeDelay={120}
+          delay={HOVER_OPEN_DELAY_MS}
+          closeDelay={HOVER_CLOSE_DELAY_MS}
+          {...hover.triggerProps}
           render={<div />}
           data-thread-motion-row=""
           data-task-row=""
           data-task-id={task.id}
           aria-selected={selectable ? selected : undefined}
-          onContextMenu={
-            unavailable
-              ? undefined
-              : (e: React.MouseEvent<HTMLElement>) => {
-                  setHover(false)
-                  contextMenu.onContextMenu(e)
-                }
-          }
+          onContextMenu={unavailable ? undefined : contextMenu.onContextMenu}
           className={`task-row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] ${wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : ''}`}
           style={depth ? { paddingLeft: `${8 + Math.min(depth, MAX_INDENT) * INDENT_PX}px` } : undefined}
           role="button"
@@ -749,6 +745,7 @@ export function TaskRow({
           workspaceName={workspaceName}
           sharedWorkspace={sharedWorktree}
           offline={!onScreen && host.status !== 'connected'}
+          instant={hover.instant}
         />
       </HoverCard>
       {contextMenu.menu}

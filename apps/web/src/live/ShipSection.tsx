@@ -19,10 +19,11 @@ import { timeAgo } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
 import { ChoiceField, FinishLineField } from './FinishLineField'
 import { DeliveryInsightsPanel } from './DeliveryInsightsPanel'
+import { ProductionDatabaseSection } from './ProductionDatabase'
 import { PRE_LAND_REVIEW_HELP, PRE_LAND_REVIEW_TITLE } from '@ramu/shared/landingReview'
 
 /**
- * A project's delivery, on its Live card and its project menu: where shipping stops, whether Ramu ships each finished
+ * A project's delivery, from its project menu: where shipping stops, whether Ramu ships each finished
  * thread by itself, and what it may do on the way. Ramu suggests a finish line from the repository, and a limit
  * committed in the repository's `ramu.json` keeps later lines out of reach. A project nobody chose for yet offers
  * Ramu's recommendation once.
@@ -204,6 +205,8 @@ export function ShipSection({ projectId }: { projectId: string }) {
               />
             </label>
           )}
+          {/* Production deploys run the project's migrations first, against the database saved here. */}
+          {status.finishLine === 'live' && <ProductionDatabaseSection projectId={projectId} />}
           {status.finishLine === 'main' && <DeliveryInsightsPanel projectId={projectId} />}
           {status.finishLine === 'main' && !!status.flakyTests.length && (
             <div className="flex flex-col gap-1" aria-label={t('Flaky tests')}>

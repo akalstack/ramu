@@ -40,6 +40,8 @@ vi.mock('../src/views/agent/components/StartedThreads', () => ({
     createElement('div', { 'data-incoming': from.title }, from.detail),
 }))
 
+vi.mock('@tanstack/react-query', () => ({ useQuery: vi.fn(), useQueryClient: () => ({}) }))
+
 const { ParkedThreadView } = await import('../src/chat/ParkedThread')
 
 const task = { id: 'web', title: 'Show the ETA', createdAt: 1 } as unknown as Task

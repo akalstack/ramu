@@ -6,9 +6,12 @@ export { GHOST_TEXT_BUTTON_CLASS, GHOST_ICON_BUTTON_CLASS as ICON_BUTTON_CLASS }
 export const QUEUED_MESSAGE_CLASS =
   'queued-message [&_>_span]:flex-1 [&_>_span]:min-w-0 [&_>_span]:whitespace-pre-wrap [&_>_span]:[overflow-wrap:anywhere] [&_button]:flex-none [&_.queued-text]:flex-1 [&_.queued-text]:min-w-0 [&_.queued-text]:whitespace-nowrap [&_.queued-text]:overflow-hidden [&_.queued-text]:text-ellipsis [&_.queued-text]:text-foreground [&_.queued-mode]:flex-none [&_.queued-mode]:whitespace-nowrap [&_.queued-mode]:text-caption [&_.queued-mode]:text-muted-foreground flex items-center text-control gap-2 min-h-8'
 
-/** The "Working" status line. */
+/**
+ * The "Working" status line. With the space above it, it is as tall as a finished reply's actions, so when those take its
+ * place the conversation does not move.
+ */
 export const WORKING_CLASS =
-  'working [&_.shimmer]:text-chat [&_.shimmer]:leading-[inherit] text-chat leading-[inherit] p-[4px_0] min-h-6 flex items-center'
+  'working [&_.shimmer]:text-chat [&_.shimmer]:leading-[inherit] text-chat leading-[inherit] -mt-1 h-6 flex items-center'
 
 /** Disclosure caret (right arrow) that turns down when its collapsible is open. */
 export const CARET_CLASS =
@@ -144,3 +147,9 @@ export const DISCLOSURE_ROW_CLASS =
  */
 export const WORK_ROW_TAG_CLASS =
   'tool-state h-auto flex-none rounded-(--radius-s) border border-line px-1.5 py-px text-caption font-normal text-muted-foreground hover:bg-hover hover:text-foreground'
+
+/**
+ * A sent message and its row of time and actions, stacked at the right. The row keeps its height while hidden, so
+ * showing it on hover moves nothing. The host's copy and the pending one share this, so neither shifts on the swap.
+ */
+export const SENT_MESSAGE_CLASS = 'mt-3.5 data-[align=end]:flex-col items-end gap-1'

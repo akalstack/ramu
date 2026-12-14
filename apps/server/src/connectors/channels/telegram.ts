@@ -1,4 +1,11 @@
-import type { ChannelMark, ChannelTransport, IncomingEvent, IncomingMessage, OutgoingOptions } from './transport'
+import {
+  isSilent,
+  type ChannelMark,
+  type ChannelTransport,
+  type IncomingEvent,
+  type IncomingMessage,
+  type OutgoingOptions,
+} from './transport'
 
 const API = 'https://api.telegram.org'
 /** Telegram's longest message; a longer reply goes out in parts. */
@@ -247,6 +254,7 @@ export class TelegramTransport implements ChannelTransport {
         chat_id: conversationId,
         text: part,
         link_preview_options: { is_disabled: true },
+        ...(isSilent(options.notify, last) ? { disable_notification: true } : {}),
         ...(options.thread ? { message_thread_id: Number(options.thread) } : {}),
         ...(index === 0 && options.replyTo
           ? { reply_parameters: { message_id: Number(options.replyTo), allow_sending_without_reply: true } }

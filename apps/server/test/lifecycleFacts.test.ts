@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { AgentEvent, AgentSessionInfo, RepositoryBinding } from '@ramu/shared/types'
+import type { AgentEvent, AgentSessionInfo, RepositoryBinding, Task } from '@ramu/shared/types'
 import { LifecycleFactsService } from '../src/background/lifecycleFacts'
 
 const git = (cwd: string, ...args: string[]) =>
@@ -122,5 +122,22 @@ describe('LifecycleFactsService', () => {
     expect(await facts.observe({ id: 't1' }, session)).toEqual({ undelivered: { commits: 1 } })
     git(repo, 'merge', '-q', '--ff-only', 'ramu/fix')
     expect(await facts.observe({ id: 't1' }, session)).not.toHaveProperty('undelivered')
+  })
+
+  it('never lists a thread at rest again with the checks verdict of the turn before', async () => {
+    const { cwd } = worktree()
+    const events = run('1', 'pnpm test')
+    const facts = service(cwd, events)
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 500))
+    const tasks = [{ id: 't1' }] as Task[]
+    facts.refresh(tasks)
+    await settled()
+    expect(facts.read('t1')).toEqual({ verified: { checks: [] } })
+    // The next turn failed a check: the list that sees it rest already says so.
+    events.push(...run('2', 'pnpm lint', true))
+    facts.refresh(tasks)
+    expect(facts.read('t1')).toEqual({})
+    await settled()
+    expect(facts.read('t1')).toEqual({})
   })
 })

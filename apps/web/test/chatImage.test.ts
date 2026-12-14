@@ -1,6 +1,11 @@
-import { createElement } from 'react'
+// @vitest-environment jsdom
+import { fireEvent } from '@testing-library/dom'
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 vi.mock('../src/ipc', () => ({ invoke: vi.fn() }))
 vi.mock('../src/chat/ImageCanvas', () => ({ ImageCanvas: () => null }))
@@ -67,4 +72,23 @@ it('steps through the pictures of the same conversation in reading order, and le
     images: [{ src: 'x.png', alt: 'Only' }],
     index: 0,
   })
+})
+
+it('lays a picture seen before out at its own size from the first frame, so reopening a thread does not jump', () => {
+  const src = 'https://example.com/small.png'
+  const view = document.createElement('div')
+  const open = () => {
+    const root = createRoot(view)
+    act(() => root.render(createElement(ChatMarkdownImage, { src, alt: 'Small' })))
+    return { root, img: view.querySelector('img')! }
+  }
+  const first = open()
+  Object.defineProperties(first.img, { naturalWidth: { value: 120 }, naturalHeight: { value: 80 } })
+  act(() => void fireEvent.load(first.img))
+  act(() => first.root.unmount())
+  const again = open()
+  expect(again.img.className).not.toMatch(/(^| )h-80/)
+  expect(again.img.style.width).toBe('120px')
+  expect(again.img.style.aspectRatio).toBe('120 / 80')
+  act(() => again.root.unmount())
 })

@@ -32,7 +32,6 @@ import { startedSplit } from '@ramu/shared/chat/startedThreads'
 import { SidebarThreadsSection } from './SidebarThreadsSection'
 import { setThreadFilters, useThreadFilters, type ThreadShow } from '../sidebar/threadFilters'
 import { PendingThreadsSection, SendingThreadRow } from '../composer/WaitingThreads'
-import { WorkLive } from '../live/WorkLive'
 import { identityChoices, threadIdentity } from '@ramu/shared/identities'
 import { useHostsIdentities } from '../workspace/identities'
 
@@ -219,7 +218,6 @@ export function SidebarThreads({ onNewThread }: { onNewThread: () => void }) {
           </>
         }
       />
-      <WorkLive sources={sources} project={null} />
     </div>
   )
 }

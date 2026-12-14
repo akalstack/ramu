@@ -87,6 +87,46 @@ it('matches answers to calls by id, carries the operation key and delivers event
   socket.close()
 })
 
+it('keeps the connection for state changes that carry no payload', async () => {
+  const onDrop = vi.fn()
+  const { socket, opened, host, calls, events, states } = make({ onDrop })
+  socket.start()
+  host(0, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION })
+  const pending = socket.invoke('test.echo', [])
+  const channels = [
+    'account:changed',
+    'autonomy:changed',
+    'channels:changed',
+    'connectors:changed',
+    'identities:changed',
+    'toolSync:changed',
+    'workspace:changed',
+  ]
+  for (const channel of channels) host(0, { t: 'event', channel, payload: null })
+  host(0, { t: 'result', id: calls(0)[0]!.id, value: 'done' })
+  await expect(pending).resolves.toBe('done')
+  expect(events).toEqual(channels.map((channel) => [channel, null]))
+  expect(states).toEqual(['connecting', 'ready'])
+  expect(opened).toHaveLength(1)
+  expect(onDrop).not.toHaveBeenCalled()
+  socket.close()
+})
+
+it('reads a reply again, saying why, when a piece of its stream is missing', async () => {
+  const onDrop = vi.fn()
+  const { socket, opened, host } = make({ onDrop })
+  socket.start()
+  host(0, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION })
+  const append = { from: 3, text: 'def', tail: 'abc' }
+  const payload = { sessionId: 's', seq: 1, event: { kind: 'text', text: '' }, append }
+  host(0, { t: 'event', channel: 'agent:event', payload })
+  expect(opened[0]!.closed).toBe(true)
+  expect(onDrop).toHaveBeenCalledWith('a piece of a streaming reply was missing')
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(opened).toHaveLength(2)
+  socket.close()
+})
+
 it('settles pending calls as an unknown outcome when the connection drops, then reconnects with a growing delay', async () => {
   const { socket, opened, host, states } = make()
   socket.start()

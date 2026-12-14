@@ -3,6 +3,7 @@ import {
   IN_APP_CHAT_ID,
   chatAppFoldKey,
   chatAppsToOpen,
+  chatHostBlock,
   chatHostOf,
   chatsAttention,
   chatsLayout,
@@ -321,5 +322,17 @@ describe('chatHostOf', () => {
   it('offers no chat while no host is known to keep them', () => {
     expect(chatHostOf(['a', 'b'], on({ a: false, b: undefined }), 'a')).toBeNull()
     expect(chatHostOf([], on({}), null)).toBeNull()
+  })
+})
+
+describe('chatHostBlock', () => {
+  it('offers an online host with chats on or not yet known', () => {
+    expect(chatHostBlock(true, true)).toBeNull()
+    expect(chatHostBlock(true, undefined)).toBeNull()
+  })
+  it('says why a host cannot take a new chat, away before chats off', () => {
+    expect(chatHostBlock(true, false)).toBe('chats-off')
+    expect(chatHostBlock(false, true)).toBe('offline')
+    expect(chatHostBlock(false, false)).toBe('offline')
   })
 })

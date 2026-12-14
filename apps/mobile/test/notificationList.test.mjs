@@ -103,7 +103,6 @@ test('rows carry the desktop’s marks, labels and steps', () => {
           taskId: '',
           at: 1.5,
         }),
-        notice({ id: 'incident:p', kind: 'incident', projectId: 'p', at: 1 }),
       ],
     },
     ['a'],
@@ -117,7 +116,6 @@ test('rows carry the desktop’s marks, labels and steps', () => {
       ['reminder', 'Open', false, true, null],
       ['info', 'Open Usage', false, false, 'usage'],
       ['model', 'Open Models', false, false, null],
-      ['error', 'Open thread', true, false, 'incident'],
     ],
   )
   // A body that repeats the title is not shown twice.

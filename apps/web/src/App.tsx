@@ -911,6 +911,9 @@ function Shell() {
     : ws.tasks.filter((task) => task.status === 'running').length
   const openSettings = () => {
     setSettingsSection('appearance')
+    // What an earlier link asked for is not asked for again.
+    setSettingsTarget(undefined)
+    setSettingsHost(undefined)
     setSettingsOpen(true)
   }
   const newThread = () => {

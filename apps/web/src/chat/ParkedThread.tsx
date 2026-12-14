@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Textarea } from '@/components/desktop-input'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Clock, Gauge, PenLine, X } from '@/icons'
 import { limitedStartNote } from '@ramu/shared/chat/threadStatus'
 import { ownPeak } from '@ramu/shared/providers/routing'
@@ -50,7 +50,8 @@ export function useParkedThread(taskId: string) {
  */
 export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedThread }) {
   useLanguage()
-  const { invoke } = useHost()
+  const { invoke, id: host } = useHost()
+  const client = useQueryClient()
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
@@ -75,8 +76,19 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
     void act(t('Edit message'), () => invoke('threads.editParked', task.id, { prompt: text.trim() })).then(
       (saved) => saved && setEditing(null),
     )
-  const changeSettings = (settings: AgentSettings) =>
-    void act(t('Change model'), () => invoke('threads.editParked', task.id, { settings }))
+  // The picker shows the choice at once and stays usable while the host saves it; a refusal reads the start again.
+  const changeSettings = async (settings: AgentSettings) => {
+    const queryKey = ipcQueryKeyOn(host, 'threads.parked', task.id)
+    // Not awaited, so the label changes in this same click.
+    void client.cancelQueries({ queryKey }, { revert: false })
+    client.setQueryData(queryKey, { ...parked, settings })
+    try {
+      client.setQueryData(queryKey, await invoke('threads.editParked', task.id, { settings }))
+    } catch (error) {
+      notifyError(errorText(error), t('Change model'))
+      await client.invalidateQueries({ queryKey })
+    }
+  }
   const editor =
     editing === null ? undefined : (
       <MessageEditor

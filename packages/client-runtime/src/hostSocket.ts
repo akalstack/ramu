@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { debuglog } from 'node:util'
 import type { RuntimeEndpoint } from '@ramu/contracts'
 import { deviceProver } from './deviceProver'
 import { localSocketUrl } from './localSocket'
@@ -33,6 +34,9 @@ export interface HostSocketOptions {
  */
 const hosts = new Map<string, Entry>()
 
+/** Run with `NODE_DEBUG=ramu` to see why a host connection was dropped or replaced. */
+const debug = debuglog('ramu')
+
 const keyOf = (endpoint: RuntimeEndpoint) =>
   // The key never holds the token itself: a rotated token is a new socket, and the old one is closed with its entry.
   endpoint.kind === 'socket'
@@ -52,6 +56,7 @@ export function hostSocket(endpoint: RuntimeEndpoint, options: HostSocketOptions
   const listeners = held?.listeners ?? new Set<HostListener>()
   for (const [k, old] of hosts)
     if (k === key || k.startsWith(`${origin}#`)) {
+      debug('host connection replaced: its token, presence port or client identity changed')
       old.socket.close()
       hosts.delete(k)
       for (const l of old.listeners) listeners.add(l)
@@ -92,6 +97,7 @@ function open(
       onEvent: (channel, payload) => {
         for (const l of [...listeners]) l.event(channel, payload)
       },
+      onDrop: (reason) => debug('host connection lost, reconnecting: %s', reason),
       onState: (state, resumed) => {
         for (const l of [...listeners]) l.state?.(state, resumed)
       },
