@@ -538,6 +538,12 @@ describe('waiting for room', () => {
     expect(service.parked(second)).toMatchObject({ prompt: 'Second part, in integer cents' })
     expect(admission.queued()).toEqual([second, first])
     expect(ws.getTask(second).title).toBe('Cents')
+    // The model the person picked while it waits is theirs: an agent's later change does not replace it.
+    const settings = { ...service.parked(second)!.settings, model: 'picked-model' }
+    service.editParked(second, { settings }, true)
+    const kept = await tools('caller').call('thread_update', { threadId: second, effort: 'high' })
+    expect(JSON.stringify(kept)).toContain('keeps their choice')
+    expect(service.parked(second)!.settings).toEqual(settings)
     expect(await tools('caller').call('thread_update', { threadId: second, state: 'cancel' })).toMatchObject({
       changed: ['state'],
     })

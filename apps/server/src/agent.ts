@@ -337,6 +337,7 @@ export class AgentService {
         return prewarm && ((options) => prewarm({ ...options, pathToClaudeCodeExecutable: claudeExecutable() }))
       },
       providerWait: (...a) => parts.providerWaits.providerWait(...a),
+      retryLimitNow: (...a) => parts.providerWaits.retryLimitNow(...a),
       pump: (...a) => parts.pump.pump(...a),
       questionStatus: (...a) => parts.requests.questionStatus(...a),
       queuePaused: (...a) => parts.store.queuePaused(...a),

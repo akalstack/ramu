@@ -7,6 +7,7 @@ import {
   DEFAULT_APP_PREFERENCES,
   type AgentEvent,
   type AgentProvider,
+  type AgentSessionState,
   type AgentSettings,
   type ProviderCatalog,
 } from '@ramu/shared/types'
@@ -307,6 +308,26 @@ describe('what a switch carries', () => {
     record({ kind: 'agent', agentId: 'native', name: 'Explore', status: 'completed' })
     await until(() => svc.get(s.id).settings.model === codex.model)
     expect(svc.events(s.id).findLast((e) => e.kind === 'settings-waiting')).toMatchObject({ settings: null })
+  })
+
+  it('holds a model change while a question waits, and applies it when the turn ends', async () => {
+    const svc = make()
+    const s = svc.start('t', scopeOf(cwd), 'remember plum', codex)
+    await until(() => idle(svc, s.id))
+    const { recorder } = (
+      svc as unknown as { parts: { recorder: { setState(id: string, state: AgentSessionState): void } } }
+    ).parts
+    recorder.setState(s.id, 'needs-input')
+    const next = { ...codex, model: 'codex-next' }
+    await svc.configure(s.id, next)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(svc.get(s.id).settings.model).toBe(codex.model)
+    expect(svc.events(s.id).findLast((e) => e.kind === 'settings-waiting')).toMatchObject({
+      settings: next,
+      turn: true,
+    })
+    recorder.setState(s.id, 'idle')
+    await until(() => svc.get(s.id).settings.model === 'codex-next')
   })
 
   it('applies a held model change at once when asked to, and drops it when the person picks the current model', async () => {

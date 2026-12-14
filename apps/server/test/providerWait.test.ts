@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { RETRY_ON_CHOICE } from '@ramu/shared/chat/settingsChanges'
 import {
   DEFAULT_AGENT_SETTINGS,
   DEFAULT_APP_PREFERENCES,
@@ -552,6 +553,34 @@ describe('auto-resume policy', () => {
   })
 })
 
+describe('a model or login changed on a thread held at a limit', () => {
+  it('tries the unfinished request on the new choice at once, and says so', async () => {
+    script.limit = true
+    const svc = make({ autoResume: false })
+    const s = svc.start('t', scopeOf(cwd), 'task', stay)
+    await until(() => !!waitOf(svc, s.id))
+    const before = starts.length
+    script.limit = false
+    await svc.configure(s.id, { ...stay, model: 'codex-test' })
+    await until(() => starts.length > before && svc.get(s.id).state === 'idle')
+    expect(waitOf(svc, s.id)).toBeNull()
+    expect(svc.get(s.id).settings.model).toBe('codex-test')
+    expect(svc.events(s.id).findLast((e) => e.kind === 'settings')).toMatchObject({ reason: RETRY_ON_CHOICE })
+  })
+
+  it('keeps waiting when only the effort changes, which meets the same limit', async () => {
+    script.limit = true
+    const svc = make({ autoResume: false })
+    const s = svc.start('t', scopeOf(cwd), 'task', stay)
+    await until(() => !!waitOf(svc, s.id))
+    const before = starts.length
+    await svc.configure(s.id, { ...stay, effort: 'low' })
+    await sleep(50)
+    expect(starts.length).toBe(before)
+    expect(waitOf(svc, s.id)).not.toBeNull()
+  })
+})
+
 describe('agent.retryLimitNow', () => {
   const reading = (patch: Partial<UsageReading>): UsageReading => ({
     provider: 'codex',
@@ -620,7 +649,7 @@ describe('agent.retryLimitNow', () => {
     expect(failed(svc, s.id)).toBe(false)
   })
 
-  it('continues on another provider: choosing it, then trying again, hands the conversation over and runs there', async () => {
+  it('continues on another provider: choosing it hands the conversation over and runs there', async () => {
     script.limit = true
     const svc = make()
     vi.spyOn(svc, 'catalog').mockResolvedValue([
@@ -639,7 +668,6 @@ describe('agent.retryLimitNow', () => {
     script.limit = false
     await svc.configure(s.id, { ...stay, provider: 'opencode', model: 'oc', effort: 'low' })
     expect(svc.get(s.id).provider).toBe('opencode')
-    expect((await svc.retryLimitNow(s.id)).resumed).toBe(true)
     await until(() => starts.length === 2 && !waitOf(svc, s.id) && svc.get(s.id).state === 'idle')
     expect(starts[1]).toMatchObject({ provider: 'opencode', resume: null })
     expect(starts[1]!.prompt).toContain('<ramu-handoff')

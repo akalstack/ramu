@@ -38,6 +38,7 @@ import {
   type RouteDecision,
   type RouteContext,
 } from '@ramu/shared/providers/routing'
+import { RETRY_ON_CHOICE } from '@ramu/shared/chat/settingsChanges'
 import { connectionsUsed } from '../connectors/mcp/sessionTools'
 import { WRITING_STATES } from './constants'
 import { LIMIT_CONTINUATION } from './providerWait'
@@ -56,7 +57,7 @@ export interface FallbackRouterHost
   extends
     Pick<CatalogService, 'validateLaunch' | 'validateSettings'>,
     Pick<SessionProcess, 'fail' | 'halt' | 'launch' | 'planSwitch' | 'planTransition' | 'rememberSession'>,
-    Pick<ProviderWaits, 'waitForGoalProvider'>,
+    Pick<ProviderWaits, 'providerWait' | 'retryLimitNow' | 'waitForGoalProvider'>,
     Pick<SessionRecorder, 'record' | 'setState'>,
     Pick<SessionRegistry, 'draining' | 'revisions' | 'transitioning'>,
     Pick<SessionStore, 'get' | 'eventsOfKinds' | 'hasNativeWork' | 'latestEvent'> {
@@ -119,13 +120,26 @@ export class FallbackRouter {
       this.dropWaiting(id)
       return this.host.get(id)
     }
-    if (when !== 'now' && this.host.hasNativeWork(id)) {
-      this.host.record(id, { kind: 'settings-waiting', settings, previous: current })
+    // Changing what answers a turn restarts it, which would withdraw the question or approval it waits on. Access
+    // applies at once, since a person loosens it to get past exactly that.
+    const turn =
+      this.host.get(id).state === 'needs-input' &&
+      current.access === settings.access &&
+      current.autoFallback === settings.autoFallback
+    if (when !== 'now' && (turn || this.host.hasNativeWork(id))) {
+      this.host.record(id, {
+        kind: 'settings-waiting',
+        settings,
+        previous: current,
+        ...(turn ? { turn: true as const } : {}),
+      })
       return this.host.get(id)
     }
+    // A thread held at a usage limit is waiting on the choice it had: a new model or login is tried at once.
+    const unblocks = !!this.host.providerWait(id) && !sameRoute(current, settings)
     let updated: AgentSessionInfo
     try {
-      updated = await this.applySettings(id, settings)
+      updated = await this.applySettings(id, settings, unblocks ? RETRY_ON_CHOICE : undefined)
     } catch (error) {
       if (!refusedChange(error)) throw error
       // A refused change is part of the thread's story, shown where it happened rather than beside the composer.
@@ -134,6 +148,10 @@ export class FallbackRouter {
     }
     this.dropWaiting(id)
     this.holds.delete(id)
+    if (unblocks)
+      void this.host
+        .retryLimitNow(id)
+        .catch((error: unknown) => this.host.record(id, { kind: 'error', message: settingsFailure(error) }))
     return updated
   }
 
@@ -150,6 +168,7 @@ export class FallbackRouter {
   async applyWaiting(id: string): Promise<void> {
     const settings = this.waitingSettings(id)
     if (!settings || this.host.hasNativeWork(id) || this.host.transitioning.has(id)) return
+    if (this.host.get(id).state === 'needs-input') return
     try {
       await this.configure(id, settings)
     } catch (error) {

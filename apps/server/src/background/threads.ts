@@ -703,6 +703,8 @@ interface RoomStart {
   order?: number
   /** Waits for the person's answer on the card in the thread that started it; see `startThreads`. */
   approval?: true
+  /** The person picked its model, effort or login while it waited, so no agent changes them. */
+  chosen?: true
 }
 
 interface ParkedMessage {
@@ -1495,9 +1497,10 @@ export class ThreadService {
   }
 
   /** The person changes a parked thread's brief, or the model, effort and access its agent starts with. */
-  editParked(taskId: string, edit: { prompt?: string; settings?: AgentSettings }): ParkedThread {
+  editParked(taskId: string, edit: { prompt?: string; settings?: AgentSettings }, byPerson = false): ParkedThread {
     return this.updateParked(taskId, (start) => ({
       ...start,
+      ...(byPerson && edit.settings ? { chosen: true } : {}),
       args: [start.args[0], edit.prompt ?? start.args[1], edit.settings ?? start.args[2], ...start.args.slice(3)],
     }))
   }
@@ -2985,8 +2988,9 @@ With continue (the default), a thread with no project moves into this project wh
         )
       const caller = this.agents.get(sessionId)
       const current = start.args[2] as AgentSettings
-      const settings =
-        input.model || input.effort ? await this.localModel(current, input.model, input.effort) : undefined
+      const wanted = input.model || input.effort
+      if (wanted && start.chosen) notes.push("The person picked this thread's model, so it keeps their choice.")
+      const settings = wanted && !start.chosen ? await this.localModel(current, input.model, input.effort) : undefined
       if (settings && ACCESS_RANK[settings.access] > ACCESS_RANK[caller.settings.access])
         throw new Error('A thread cannot have more access than the one that changes it.')
       if (input.model && settings)

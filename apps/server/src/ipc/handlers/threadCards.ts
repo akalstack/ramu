@@ -189,7 +189,7 @@ export const registerThreadCardHandlers: RegisterHandlers = (ctx) => {
       ]),
       run: async (threadId: string, edit: { prompt?: string; settings?: AgentSettings }) => {
         if (edit.settings) await ctx.agents.validateSettings(edit.settings)
-        return ramuThreads().editParked(threadId, edit)
+        return ramuThreads().editParked(threadId, edit, true)
       },
     },
     'threads.queueParked': {

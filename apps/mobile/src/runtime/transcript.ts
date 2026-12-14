@@ -26,7 +26,7 @@ import { GOAL_NOTE_LABELS, goalChanges, goalFactLines } from '@ramu/shared/chat/
 import { failedResult, failureEchoes, goalCarriedOn, reportedStop, resumedTurns } from '@ramu/shared/chat/turnResult'
 import { automaticCompactionOrigin, compactionSizes } from '@ramu/shared/chat/compaction'
 import { providerWaitState, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
-import { foldSettingsChanges, settingsReason } from '@ramu/shared/chat/settingsChanges'
+import { foldSettingsChanges, RETRY_ON_CHOICE, settingsReason } from '@ramu/shared/chat/settingsChanges'
 import { foldRepeats } from '@ramu/shared/chat/repeats'
 import { foldDeliveries } from '@ramu/shared/chat/deliveryTimeline'
 import { foldThreadQuestions } from '@ramu/shared/chat/threadQuestions'
@@ -554,7 +554,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
           kind: 'note',
           id,
           title: '',
-          detail: 'Waits for sub-agents and commands',
+          detail: e.turn ? 'Applies when this turn ends' : 'Waits for sub-agents and commands',
           detailIsCopy: true,
           settings: e.settings,
           previous: e.previous,
@@ -570,7 +570,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         title: '',
         // A plain change says itself; only a reason or a handoff adds a second line.
         detail: settingsReason(e.reason) || (e.handoff ? 'Context handoff' : ''),
-        ...(settingsReason(e.reason) ? {} : { detailIsCopy: true as const }),
+        ...(settingsReason(e.reason) && e.reason !== RETRY_ON_CHOICE ? {} : { detailIsCopy: true as const }),
         settings: e.settings,
         previous: e.previous,
       })
