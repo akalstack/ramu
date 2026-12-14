@@ -151,18 +151,14 @@ function CleanupSettings({ draft, onChange, busy }: DraftProps) {
       <SettingsRow>
         <SettingsLabel
           title={t('Clean up now')}
-          help={t(
-            'Lists what Ramu can remove on this computer and how much space that frees, then removes what you check after you confirm.',
-          )}
+          help={t('Shows what can be removed and the space freed, then asks first.')}
         />
         <CleanUpNow />
       </SettingsRow>
       {row(
         'doneArchiveDays',
         t('Archive done threads after'),
-        t(
-          'Moves done threads you haven’t opened for this long to Archived. Nothing is deleted. Pinned, running and Kept threads stay, as do threads with work not committed or pushed. Never leaves them in Done; routine runs past the newest 20 are still archived.',
-        ),
+        t('Moves done threads you haven’t opened to Archived. Nothing is deleted.'),
         draft.doneArchiveDays,
         dayOptions([3, 7, 14, 30, 0]),
         (days) => onChange({ ...draft, doneArchiveDays: days }),
@@ -170,9 +166,7 @@ function CleanupSettings({ draft, onChange, busy }: DraftProps) {
       {row(
         'cleanupArchivedDays',
         t('Delete archived threads after'),
-        t(
-          'Deletes archived threads and their worktrees. Branches are kept, as are pinned, running and Kept threads and any with work not committed or pushed. Below 10% free disk space, finished threads go sooner, oldest first; Never stops that too.',
-        ),
+        t('Deletes threads and worktrees, sooner on a low disk. Can’t be undone.'),
         draft.cleanupArchivedDays,
         dayOptions([0, 7, 30, 90, 365]),
         (days) => onChange({ ...draft, cleanupArchivedDays: days }),
@@ -180,9 +174,7 @@ function CleanupSettings({ draft, onChange, busy }: DraftProps) {
       {row(
         'toolDetailsDays',
         t('Clear tool details after'),
-        t(
-          'Deletes tool calls, their output and thinking from every thread, pinned and Kept ones too. Messages, replies, cards, changes and reviews stay. Nothing is cleared before the agent has summarized it.',
-        ),
+        t('Deletes tool output and thinking from all threads. Can’t be undone.'),
         draft.toolDetailsDays,
         dayOptions([7, 30, 0]),
         (days) => onChange({ ...draft, toolDetailsDays: days }),
@@ -190,9 +182,7 @@ function CleanupSettings({ draft, onChange, busy }: DraftProps) {
       {row(
         'worktreeCleanupDays',
         t('Remove finished worktrees after'),
-        t(
-          'Removes the worktree folder of a done, archived or merged thread once nobody wrote in it this long, only when everything is committed and pushed or merged. The branch stays, and pinned, running and Kept threads are left alone.',
-        ),
+        t('Removes pushed or merged worktrees of finished threads. Branches stay.'),
         draft.worktreeCleanupDays,
         [
           { value: '1', label: t('1 day') },
@@ -206,9 +196,7 @@ function CleanupSettings({ draft, onChange, busy }: DraftProps) {
       {row(
         'cacheCleanupHours',
         t('Clear build caches after'),
-        t(
-          'Deletes node_modules, dist and other build folders Git ignores in finished threads; the next install or build makes them again. When the disk is low it happens within an hour, and idle open threads lose theirs too. Never stops both.',
-        ),
+        t('Removes node_modules and build folders; the next build remakes them.'),
         draft.cacheCleanupHours,
         [
           { value: '1', label: t('1 hour') },
@@ -225,14 +213,12 @@ function CleanupSettings({ draft, onChange, busy }: DraftProps) {
         busy={busy}
         setting="deleteMergedBranches"
         title="Delete merged branches"
-        description="Deletes Ramu’s own local branches once the default branch holds their commits. Checked-out branches, your other branches, branches of pinned and Kept threads and remote branches stay."
+        description="Deletes Ramu’s local branches already merged into the default branch."
       />
       {row(
         'chatHistoryDays',
         t('Keep chat history for'),
-        t(
-          'Older messages in your chats and chat app conversations are deleted. The newest 50 messages, anything waiting on you and what Ramu has not yet summarized or learned from always stay.',
-        ),
+        t('Deletes older chat messages. Can’t be undone.'),
         draft.chatHistoryDays,
         dayOptions([30, 7, 90, 0], t('Forever')),
         (days) => onChange({ ...draft, chatHistoryDays: days }),
@@ -240,9 +226,7 @@ function CleanupSettings({ draft, onChange, busy }: DraftProps) {
       {row(
         'mediaCleanupDays',
         t('Delete old screenshots and recordings after'),
-        t(
-          'Deletes pictures and videos in done and archived threads once they are this old; their messages then show them as unavailable. Open, pinned, running and Kept threads keep theirs. This cannot be undone.',
-        ),
+        t('Deletes media in done and archived threads. Can’t be undone.'),
         draft.mediaCleanupDays,
         [
           { value: '30', label: t('30 days') },
@@ -255,9 +239,7 @@ function CleanupSettings({ draft, onChange, busy }: DraftProps) {
       {row(
         'appFilesCleanupDays',
         t('Delete old app files after'),
-        t(
-          'Deletes old app updates, earlier background runtimes and rotated logs once they are this old. The running version and the current log stay.',
-        ),
+        t('Deletes old updates, runtimes and logs. Can’t be undone.'),
         draft.appFilesCleanupDays,
         [
           { value: '7', label: t('7 days') },
@@ -270,9 +252,7 @@ function CleanupSettings({ draft, onChange, busy }: DraftProps) {
       {row(
         'trashDays',
         t('Empty Ramu’s trash after'),
-        t(
-          'Files agents moved to Ramu’s trash are removed for good after this long, so Undo can no longer bring them back. Never keeps them until you empty the trash.',
-        ),
+        t('Removes files in Ramu’s trash for good. Can’t be undone.'),
         draft.trashDays,
         [
           { value: '7', label: t('7 days') },
@@ -286,9 +266,7 @@ function CleanupSettings({ draft, onChange, busy }: DraftProps) {
         row(
           'memory.staleAfterDays',
           t('Archive unused memories after'),
-          t(
-            'Archives project notes that were never used; you can restore them. Notes you wrote and essential memories are kept.',
-          ),
+          t('Archives never-used project notes; you can restore them.'),
           draft.memory.staleAfterDays,
           unused(draft.memory.staleAfterDays),
           (days) => onChange({ ...draft, memory: { ...draft.memory, staleAfterDays: days } }),
@@ -296,7 +274,7 @@ function CleanupSettings({ draft, onChange, busy }: DraftProps) {
       {row(
         'intelligence.archiveSkillDays',
         t('Archive unused skills after'),
-        t('Only skills Ramu created are archived. Pinned skills are kept.'),
+        t('Archives unused skills Ramu created.'),
         draft.intelligence.archiveSkillDays,
         unused(draft.intelligence.archiveSkillDays),
         (days) => onChange({ ...draft, intelligence: { ...draft.intelligence, archiveSkillDays: days } }),

@@ -52,9 +52,7 @@ export function CleanUpNow({ hostId, disabled }: { hostId: string; disabled?: bo
     <View style={{ paddingHorizontal: space.l, paddingTop: space.m, gap: space.s }}>
       <Button kind="secondary" title={say('Clean up now')} disabled={disabled} onPress={() => setOpen(true)} />
       <T size={font.caption} tone="text2">
-        {say(
-          'Lists what is safe to remove on this computer and how much space that frees, then removes it after you confirm.',
-        )}
+        {say('Shows what is safe to remove and the space freed, then asks first.')}
       </T>
       <Sheet open={open} onClose={() => setOpen(false)} title={say('Clean up now')}>
         {open ? <FreeSpace hostId={hostId} onFree={free} /> : null}

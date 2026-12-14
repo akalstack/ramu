@@ -1322,8 +1322,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Background model': 'Model latar belakang',
   'No skills yet. Ramu adds them here when it learns a repeatable procedure.':
     'Belum ada skill. Ramu menambahkannya di sini saat mempelajari prosedur yang berulang.',
-  'Only skills Ramu created are archived. Pinned skills are kept.':
-    'Hanya skill buatan Ramu yang diarsipkan. Skill yang disematkan tetap disimpan.',
   'Reviews per day': 'Tinjauan per hari',
   'Save automatically': 'Simpan otomatis',
   'Sending messages': 'Mengirim pesan',
@@ -11464,44 +11462,20 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Updated since your review': 'Diperbarui sejak tinjauanmu',
   'Archive done threads after':
     'Arsipkan thread selesai setelah',
-  'Moves done threads you haven’t opened for this long to Archived. Nothing is deleted. Pinned, running and Kept threads stay, as do threads with work not committed or pushed. Never leaves them in Done; routine runs past the newest 20 are still archived.':
-    'Memindahkan thread selesai yang tidak kamu buka selama ini ke Arsip. Tidak ada yang dihapus. Thread yang disematkan, sedang berjalan, atau ditandai Simpan tetap ada, begitu juga thread dengan perubahan yang belum di-commit atau di-push. Tidak pernah membiarkannya di Selesai; run rutinitas di luar 20 terbaru tetap diarsipkan.',
-  'Deletes archived threads and their worktrees. Branches are kept, as are pinned, running and Kept threads and any with work not committed or pushed. Below 10% free disk space, finished threads go sooner, oldest first; Never stops that too.':
-    'Menghapus thread arsip beserta worktree-nya. Branch tetap ada, begitu juga thread yang disematkan, sedang berjalan, ditandai Simpan, atau punya perubahan yang belum di-commit atau di-push. Jika ruang disk kosong di bawah 10%, thread yang sudah selesai dihapus lebih awal, mulai dari yang terlama; Tidak pernah juga menghentikan itu.',
-  'Deletes tool calls, their output and thinking from every thread, pinned and Kept ones too. Messages, replies, cards, changes and reviews stay. Nothing is cleared before the agent has summarized it.':
-    'Menghapus panggilan alat, keluarannya, dan proses berpikir dari semua thread, termasuk yang disematkan atau disimpan. Pesan, balasan, kartu, perubahan, dan ulasan tetap ada. Tidak ada yang dihapus sebelum agen meringkasnya.',
-  'Older messages in your chats and chat app conversations are deleted. The newest 50 messages, anything waiting on you and what Ramu has not yet summarized or learned from always stay.':
-    'Pesan lama di obrolanmu dan percakapan aplikasi obrolan dihapus. 50 pesan terbaru, apa pun yang menunggumu, dan yang belum diringkas atau dipelajari Ramu selalu disimpan.',
-  'Archives project notes that were never used; you can restore them. Notes you wrote and essential memories are kept.':
-    'Mengarsipkan catatan proyek yang tidak pernah dipakai; kamu bisa memulihkannya. Catatan yang kamu tulis dan memori penting tetap disimpan.',
   'Clean up now':
     'Bersihkan sekarang',
-  'Lists what Ramu can remove on this computer and how much space that frees, then removes what you check after you confirm.':
-    'Menampilkan apa yang bisa dihapus Ramu di komputer ini dan berapa ruang yang dibebaskan, lalu menghapus yang kamu centang setelah kamu konfirmasi.',
   'Remove finished worktrees after':
     'Hapus worktree selesai setelah',
-  'Removes the worktree folder of a done, archived or merged thread once nobody wrote in it this long, only when everything is committed and pushed or merged. The branch stays, and pinned, running and Kept threads are left alone.':
-    'Menghapus folder worktree dari thread yang selesai, diarsipkan, atau sudah digabung setelah tidak ada yang menulis di sana selama ini, hanya jika semuanya sudah di-commit dan di-push atau digabung. Branch tetap ada, dan thread yang disematkan, sedang berjalan, atau disimpan tidak disentuh.',
   'Clear build caches after':
     'Hapus cache build setelah',
-  'Deletes node_modules, dist and other build folders Git ignores in finished threads; the next install or build makes them again. When the disk is low it happens within an hour, and idle open threads lose theirs too. Never stops both.':
-    'Menghapus node_modules, dist, dan folder build lain yang diabaikan Git di thread yang sudah selesai; install atau build berikutnya membuatnya lagi. Saat disk hampir penuh, ini terjadi dalam satu jam, dan thread terbuka yang menganggur juga kehilangan cache-nya. Tidak pernah menghentikan keduanya.',
   'Delete merged branches':
     'Hapus branch yang sudah digabung',
-  'Deletes Ramu’s own local branches once the default branch holds their commits. Checked-out branches, your other branches, branches of pinned and Kept threads and remote branches stay.':
-    'Menghapus branch lokal milik Ramu setelah branch default memuat commit-nya. Branch yang sedang di-checkout, branch kamu yang lain, branch dari thread yang disematkan atau disimpan, dan branch remote tetap ada.',
   'Delete old screenshots and recordings after':
     'Hapus tangkapan layar dan rekaman lama setelah',
-  'Deletes pictures and videos in done and archived threads once they are this old; their messages then show them as unavailable. Open, pinned, running and Kept threads keep theirs. This cannot be undone.':
-    'Menghapus gambar dan video di thread selesai dan arsip setelah umurnya selama ini; pesannya lalu menampilkannya sebagai tidak tersedia. Thread yang terbuka, disematkan, sedang berjalan, atau disimpan tetap menyimpannya. Ini tidak bisa dibatalkan.',
   'Delete old app files after':
     'Hapus file aplikasi lama setelah',
-  'Deletes old app updates, earlier background runtimes and rotated logs once they are this old. The running version and the current log stay.':
-    'Menghapus pembaruan aplikasi lama, runtime latar belakang sebelumnya, dan log yang sudah dirotasi setelah umurnya selama ini. Versi yang sedang berjalan dan log saat ini tetap ada.',
   'Empty Ramu’s trash after':
     'Kosongkan sampah Ramu setelah',
-  'Files agents moved to Ramu’s trash are removed for good after this long, so Undo can no longer bring them back. Never keeps them until you empty the trash.':
-    'File yang dipindahkan agen ke sampah Ramu dihapus permanen setelah selama ini, sehingga Urungkan tidak bisa lagi mengembalikannya. Tidak pernah menyimpannya sampai kamu mengosongkan sampah.',
   '1 hour':
     '1 jam',
   'Old recordings':
@@ -11510,6 +11484,32 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Tangkapan layar dan gambar lama',
   'Review…':
     'Tinjau…',
-  'Lists what is safe to remove on this computer and how much space that frees, then removes it after you confirm.':
-    'Menampilkan apa yang aman dihapus di komputer ini dan berapa ruang yang dibebaskan, lalu menghapusnya setelah kamu konfirmasi.',
+  'Shows what can be removed and the space freed, then asks first.':
+    'Menampilkan yang bisa dihapus dan ruang yang bebas, lalu bertanya dulu.',
+  'Moves done threads you haven’t opened to Archived. Nothing is deleted.':
+    'Memindahkan thread selesai yang tidak dibuka ke Arsip. Tidak ada yang dihapus.',
+  'Deletes threads and worktrees, sooner on a low disk. Can’t be undone.':
+    'Menghapus thread dan worktree, lebih cepat saat disk penuh. Permanen.',
+  'Deletes tool output and thinking from all threads. Can’t be undone.':
+    'Menghapus output alat dan proses berpikir di semua thread. Permanen.',
+  'Removes pushed or merged worktrees of finished threads. Branches stay.':
+    'Menghapus worktree thread selesai yang sudah di-push atau digabung.',
+  'Removes node_modules and build folders; the next build remakes them.':
+    'Menghapus node_modules dan folder build; build berikutnya membuatnya lagi.',
+  'Deletes Ramu’s local branches already merged into the default branch.':
+    'Menghapus branch lokal Ramu yang sudah digabung ke branch default.',
+  'Deletes older chat messages. Can’t be undone.':
+    'Menghapus pesan obrolan lama. Permanen.',
+  'Deletes media in done and archived threads. Can’t be undone.':
+    'Menghapus media di thread selesai dan arsip. Permanen.',
+  'Deletes old updates, runtimes and logs. Can’t be undone.':
+    'Menghapus pembaruan, runtime, dan log lama. Permanen.',
+  'Removes files in Ramu’s trash for good. Can’t be undone.':
+    'Menghapus file di sampah Ramu secara permanen.',
+  'Archives never-used project notes; you can restore them.':
+    'Mengarsipkan catatan proyek yang tak pernah dipakai; bisa dipulihkan.',
+  'Archives unused skills Ramu created.':
+    'Mengarsipkan skill buatan Ramu yang tidak dipakai.',
+  'Shows what is safe to remove and the space freed, then asks first.':
+    'Menampilkan yang aman dihapus dan ruang yang bebas, lalu bertanya dulu.',
 }
