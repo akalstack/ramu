@@ -125,11 +125,28 @@ A conversation's thread can start other threads; their results arrive as later r
 
 A reply to an earlier message reads the reply chain (up to 12 messages), so "this one" means the message you replied to. Editing a message before Ramu answers updates the request. Deleting it before work starts cancels it. Telegram doesn't tell bots about deletions.
 
+## Notifications
+
+Each linked app, on the desktop under **Settings → Hosts and devices → Chats** and on the phone under **Reach me on**, has **Mute notifications**. It is on by default, for apps linked earlier too. Each allowed group can follow its channel or choose **Muted** or **All notifications** on the desktop.
+
+Muted, only a question waiting for you, a finished answer, a request from a **Can ask** sender and a notice that needs you notify, once each. Replies to your own commands and taps, extra parts of a long reply, cards after the first message, and notices only to read (a plan near its limit, an artifact, something gone quiet) don't. With mute off, every message notifies.
+
+Ramu sends no progress or tool messages: one answer comes when the turn ends. What muting does beyond that depends on the app:
+
+| App      | Muted                                                                                                                                                             |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Telegram | Other messages arrive silently: they show, without sound.                                                                                                           |
+| Discord  | Other messages send no push or desktop notification.                                                                                                                |
+| Slack    | Slack has no silent send for bots, so every message can notify. Ramu puts an answer and its cards in one message where they fit. To silence it, mute it in Slack.    |
+| WhatsApp | WhatsApp has no silent send, so every message can notify. Ramu puts an answer and its cards in one message and sets no status reactions. To silence it, mute the chat. |
+
+If **Reach me on** is the phone, a chat app's answer still replaces the phone push for that work, so you are not told twice.
+
 ## Reactions
 
 Each channel, and each allowed group, sets **Reactions**:
 
-- **Status only** (default): 👀 while working, then ✅ or ❌ (👍 and 👎 on Telegram).
+- **Status only** (default): 👀 while working, then ✅ or ❌ (👍 and 👎 on Telegram). A muted WhatsApp chat gets no status reactions.
 - **Like a person:** status, plus a reaction instead of a reply when the whole answer is an acknowledgement.
 - **Off.**
 

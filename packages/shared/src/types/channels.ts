@@ -17,6 +17,33 @@ export const CHANNEL_APP_NAMES: Record<ChannelKind, string> = {
 export const CHANNEL_REACTIONS = ['status', 'person', 'off'] as const
 export type ChannelReactions = (typeof CHANNEL_REACTIONS)[number]
 
+/**
+ * How much a chat app may notify the person. `muted` (the default): only a question waiting for them and the final
+ * result of a turn notify, once. `all`: every message Ramu sends notifies.
+ */
+export const CHANNEL_NOTIFICATIONS = ['muted', 'all'] as const
+export type ChannelNotifications = (typeof CHANNEL_NOTIFICATIONS)[number]
+
+/**
+ * Whether a bot can send a message without notifying: Telegram delivers it without sound, Discord without a push or
+ * desktop notification. Slack and WhatsApp have no such option.
+ */
+export const CHANNEL_SILENT_SEND: Record<ChannelKind, boolean> = {
+  telegram: true,
+  discord: true,
+  slack: false,
+  whatsapp: false,
+}
+
+/** What muted means on each app, a phrase to translate. */
+export const CHANNEL_MUTE_NOTES: Record<ChannelKind, string> = {
+  telegram: 'Telegram still shows other messages, without sound.',
+  discord: 'Discord sends no push or desktop notification for other messages.',
+  slack: 'Slack can’t send silently, so Ramu only sends fewer messages. Mute the conversation in Slack to silence it.',
+  whatsapp:
+    'WhatsApp can’t send silently, so Ramu only sends fewer messages and no reactions. Mute the chat in WhatsApp to silence it.',
+}
+
 /** Someone or some group in a chat app, by the app's own id and the name it shows. */
 export interface ChannelEntry {
   id: string
@@ -29,6 +56,7 @@ export interface ChannelEntry {
  */
 export interface ChannelGroup extends ChannelEntry {
   reactions?: ChannelReactions
+  notifications?: ChannelNotifications
   about?: string
   role?: string
   tone?: string
@@ -122,6 +150,8 @@ export interface ChannelInfo {
   /** Groups Ramu answers in, when an allowed sender mentions it or replies to it. */
   groups: ChannelGroup[]
   reactions: ChannelReactions
+  /** Absent on a host too old to mute chat apps. */
+  notifications?: ChannelNotifications
   /** The most Can ask senders' work may use in a calendar month, in US dollars at API prices. */
   limitUsd: number
   /** What their work used this month, in the same units. */
@@ -145,6 +175,7 @@ export interface ChannelsSummary {
 /** What a person can change on a linked channel. A null `owner` unlinks it and makes a new link code. */
 export interface ChannelUpdate {
   reactions?: ChannelReactions
+  notifications?: ChannelNotifications
   limitUsd?: number
   canAsk?: ChannelEntry[]
   groups?: ChannelGroup[]

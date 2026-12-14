@@ -31,6 +31,7 @@ import type {
   ChannelPersonUpdate,
   ChannelsSummary,
   ChannelUpdate,
+  ChannelNotifications,
 } from './types/channels'
 import type { LimitRetryResult } from './chat/providerWait'
 import type { ModelViewerLabels } from './interactive'
@@ -2047,6 +2048,7 @@ export interface RamuMethods extends ArtifactMethods {
   'channels.add'(kind: ChannelKind, token?: string, appToken?: string): ChannelInfo
   /** Changes who may talk on a channel, its reactions or its limit. */
   'channels.update'(id: string, update: ChannelUpdate): ChannelInfo
+  'channels.notifications'(id: string, notifications: ChannelNotifications): ChannelInfo
   /** Unlinks a channel and deletes its token, or signs WhatsApp's linked device out and deletes its keys. */
   'channels.remove'(id: string): ChannelsSummary
   /** People on the host's chat apps and what introductions taught Ramu this week; empty on a device that is not the host. */

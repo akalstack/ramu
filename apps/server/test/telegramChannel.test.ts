@@ -204,4 +204,17 @@ describe('Telegram channel', () => {
     await new TelegramTransport('t', send.request).send('-1001234', 'Half done.', { replyTo: '5', thread: '42' })
     expect(send.calls[0]!.body).toMatchObject({ chat_id: '-1001234', message_thread_id: 42 })
   })
+
+  it('sends silently when asked, buzzing once for a reply in parts', async () => {
+    const { calls, request } = fakeTelegram({ sendMessage: { message_id: 1 } })
+    const transport = new TelegramTransport('t', request)
+    const long = 'x'.repeat(5000)
+    const silent = () => calls.splice(0).map((call) => call.body.disable_notification ?? false)
+    await transport.send('500', long, { notify: 'once' })
+    expect(silent()).toEqual([true, false])
+    await transport.send('500', long, { notify: 'never' })
+    expect(silent()).toEqual([true, true])
+    await transport.send('500', long)
+    expect(silent()).toEqual([false, false])
+  })
 })

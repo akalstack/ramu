@@ -1,9 +1,18 @@
 import { messageParts } from './telegram'
-import type { ChannelMark, ChannelTransport, IncomingEvent, IncomingMessage, OutgoingOptions } from './transport'
+import {
+  isSilent,
+  type ChannelMark,
+  type ChannelTransport,
+  type IncomingEvent,
+  type IncomingMessage,
+  type OutgoingOptions,
+} from './transport'
 
 const API = 'https://discord.com/api/v10'
 /** Discord's longest message. */
 const MESSAGE_LIMIT = 2000
+/** Discord's message flag for one that sends no push or desktop notification. */
+const SUPPRESS_NOTIFICATIONS = 1 << 12
 /**
  * Server messages, direct messages, reactions in both and their text, which Discord sends only to bots with Message
  * Content turned on.
@@ -283,6 +292,7 @@ export class DiscordTransport implements ChannelTransport {
       const message = await this.call<{ id?: string } | undefined>('POST', `/channels/${conversationId}/messages`, {
         content: part,
         allowed_mentions: { parse: [] },
+        ...(isSilent(options.notify, last) ? { flags: SUPPRESS_NOTIFICATIONS } : {}),
         ...(index === 0 && options.replyTo
           ? { message_reference: { message_id: options.replyTo, fail_if_not_exists: false } }
           : {}),
