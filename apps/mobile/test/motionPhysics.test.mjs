@@ -6,6 +6,8 @@ import {
   flickPasses,
   motionMs,
   project,
+  pulseLevel,
+  pulsePhase,
   RELEASE_SPRING,
   rubberband,
   SETTLE_SPRING,
@@ -42,4 +44,20 @@ test('springs and exits come from the shared motion tokens, and Reduce Motion dr
   assert.ok(EXIT_MS < MOTION.enterMs)
   assert.equal(motionMs(MOTION.enterMs, false), MOTION.enterMs)
   assert.equal(motionMs(MOTION.enterMs, true), 0)
+})
+
+test('a tool pulse reads its phase off the clock, so a label that starts later carries on rather than restarting', () => {
+  const period = 2200
+  assert.equal(pulsePhase(0, period), 0)
+  assert.equal(pulsePhase(550, period), 0.25)
+  // A label mounted whole periods later stands at the same point of its pulse.
+  assert.equal(pulsePhase(550 + 7 * period, period), pulsePhase(550, period))
+  assert.equal(pulsePhase(-550, period), 0.75)
+})
+
+test('a tool pulse is dark at the start of its period, brightest halfway, and eases back', () => {
+  assert.equal(pulseLevel(0), 0)
+  assert.equal(pulseLevel(0.5), 1)
+  assert.ok(Math.abs(pulseLevel(1)) < 1e-9)
+  assert.ok(Math.abs(pulseLevel(0.25) - 0.5) < 1e-9)
 })

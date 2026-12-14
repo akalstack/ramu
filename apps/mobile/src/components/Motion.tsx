@@ -36,7 +36,7 @@ import { scheduleOnRN } from 'react-native-worklets'
 import { workRowParts } from '@ramu/shared/chat/workRow'
 import { PROSE } from '@ramu/shared/prose'
 import { TEXT_SCALE, font, useTheme } from '../theme'
-import { EXIT_MS, motionMs } from '../runtime/motionPhysics'
+import { EXIT_MS, motionMs, pulseLevel, pulsePhase } from '../runtime/motionPhysics'
 import { ChevronDown, ChevronRight } from '../icons'
 import { useScreenCovered } from './screenCovered'
 import { T } from './ui'
@@ -91,10 +91,20 @@ export function sharedLoop(start: (value: SharedValue<number>) => void) {
   }
 }
 
-/** The working label's glow, 0 to 1 and back: one slow breath every 2.2 s, on one clock for every label. */
+/**
+ * The working label's pulse phase, 0 to 1 once every `TOOL_MOTION.sweepMs`, read off the wall clock as the desktop's
+ * labels are. Started from 0 instead, it restarted from dark whenever one tool's label gave way to the next, so the
+ * glow flashed at the pace tools changed rather than breathing at its own.
+ */
 const glow = sharedLoop((value) => {
-  const half = { duration: TOOL_MOTION.sweepMs / 2, easing: ReEasing.inOut(ReEasing.sin) }
-  value.value = withRepeat(withSequence(withTiming(1, half), withTiming(0, half)), -1)
+  const period = TOOL_MOTION.sweepMs
+  const linear = ReEasing.linear
+  const from = pulsePhase(Date.now(), period)
+  value.value = from
+  value.value = withSequence(
+    withTiming(1, { duration: (1 - from) * period, easing: linear }),
+    withRepeat(withSequence(withTiming(0, { duration: 0 }), withTiming(1, { duration: period, easing: linear })), -1),
+  )
 })
 
 /**
@@ -118,9 +128,9 @@ export function Shimmer({
   // The clock keeps going for the screen on top, so a covered label does not follow it at all.
   const clock = glow.value
   // `covered` is named as a dependency: a label mounted under another screen must light up once it is uncovered.
-  const lit = useAnimatedStyle(() => ({ opacity: covered ? 0 : clock.value }), [covered])
+  const lit = useAnimatedStyle(() => ({ opacity: covered ? 0 : pulseLevel(clock.value) }), [covered])
   // The muted text fades out as the copy fades in: both at full opacity, their edges add up and the label looks bold.
-  const base = useAnimatedStyle(() => ({ opacity: covered ? 1 : 1 - clock.value }), [covered])
+  const base = useAnimatedStyle(() => ({ opacity: covered ? 1 : 1 - pulseLevel(clock.value) }), [covered])
   const textStyle = [{ fontVariant: ['tabular-nums' as const] }, style]
   return (
     <View style={{ minWidth: 0 }}>
