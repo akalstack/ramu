@@ -556,10 +556,12 @@ function ChatWithThreads({
   )
   // How its threads stand, "2 working · 6 waiting · 1 needs you": working is an agent actually running, waiting is a
   // thread in line for room, after another thread, in the line to land or held.
-  const summary =
-    startedSplit(under.counts)
-      .map((part) => t(part.text, part.values))
-      .join(' · ') || undefined
+  // The "more" row under the chat counts them already, so the chat's own line leaves them out.
+  const summary = under.more
+    ? undefined
+    : startedSplit(under.counts)
+        .map((part) => t(part.text, part.values))
+        .join(' · ') || undefined
   // The rows are focusable, so the arrows act on the one with focus, as in a tree.
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!threads.length || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return

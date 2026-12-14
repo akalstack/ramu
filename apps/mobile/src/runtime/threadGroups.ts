@@ -60,7 +60,7 @@ export function identityOfProject(
 }
 
 /** What a chat's row says of the threads under it: how many, whether they show and how they stand. */
-export type ChatRowThreads = Pick<ChatThreadsUnder<unknown>, 'count' | 'open' | 'attention' | 'counts'>
+export type ChatRowThreads = Pick<ChatThreadsUnder<unknown>, 'count' | 'open' | 'attention' | 'counts' | 'more'>
 
 /** One row of the Chats section that leads the Threads tab. */
 export type ChatsRow<T> =
@@ -207,7 +207,15 @@ export function chatsRows<
         first: index === 0,
         depth: 0,
         ...(threads.length
-          ? { threads: { count: under.count, open: under.open, attention: under.attention, counts: under.counts } }
+          ? {
+              threads: {
+                count: under.count,
+                open: under.open,
+                attention: under.attention,
+                counts: under.counts,
+                more: under.more,
+              },
+            }
           : {}),
       })
       const child = (row: { task: T; depth: number }) =>

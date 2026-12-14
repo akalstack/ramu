@@ -293,28 +293,23 @@ test("a chat's done threads wait behind its own row until it opens", () => {
   ])
 })
 
-test('A chat with many threads shows the first working ones and keeps the rest behind one row', () => {
+test('A chat with many threads shows what needs the person and keeps the rest behind one row', () => {
   const under = (id, extra) => thread(id, 'a', { reportsTo: 'chat', createdAt: 1, ...extra })
   const threads = [
     inApp('chat', 'a'),
     ...[1, 2, 3, 4, 5].map((index) => under(`w${index}`, { status: 'running', lastActiveAt: 10 - index })),
     under('ready', { executionState: 'idle', lastActiveAt: 1 }),
+    under('ask', { status: 'needs-input', lastActiveAt: 0 }),
   ]
-  assert.deepEqual(shape(rowsFor(threads).rows), [
-    'chats-head',
-    'chat:6',
-    '  w1',
-    '  w2',
-    '  w3',
-    '  2 working, 1 finished',
-  ])
+  assert.deepEqual(shape(rowsFor(threads).rows), ['chats-head', 'chat:7', '  ask', '  5 working, 1 finished'])
   assert.deepEqual(shape(rowsFor(threads, { allOpen: () => true }).rows).slice(2), [
+    '  ask',
     '  w1',
     '  w2',
     '  w3',
     '  w4',
     '  w5',
     '  ready',
-    '  2 working, 1 finished:open',
+    '  5 working, 1 finished:open',
   ])
 })

@@ -157,6 +157,7 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   a.threads?.count === b.threads?.count &&
   a.threads?.open === b.threads?.open &&
   a.threads?.attention === b.threads?.attention &&
+  !!a.threads?.more === !!b.threads?.more &&
   a.threads?.counts.working === b.threads?.counts.working &&
   a.threads?.counts.waiting === b.threads?.counts.waiting &&
   a.threads?.counts.needsYou === b.threads?.counts.needsYou &&
@@ -222,7 +223,9 @@ export const ChatRow = memo(function ChatRow({
   const started = useStartedCounts(chat, conversation)
   // The threads listed under the row are what it counts, as on the desktop.
   const counts = threads?.counts ?? started
-  const split = conversation && !selecting ? startedSplit(counts) : []
+  // A "more" row under the chat counts its threads already, so the chat's own row leaves them out.
+  const counted = !!threads?.more
+  const split = conversation && !selecting && !counted ? startedSplit(counts) : []
   const store = useStore()
   const threadsLabel = threads
     ? say(threads.open ? 'Hide {0} threads it started' : 'Show {0} threads it started', { 0: threads.count })
@@ -252,7 +255,7 @@ export const ChatRow = memo(function ChatRow({
   // One status word, the same choice as the desktop's rows: one that asks the person, then the state, and with neither
   // the pull request's stage.
   const pick = threadRowStatus({
-    state: stateWord ? { asks: tone === 'need' || tone === 'bad' } : null,
+    state: stateWord && !(counted && waits) ? { asks: tone === 'need' || tone === 'bad' } : null,
     pullRequest: !!chat.pullRequest,
   })
   const word = chat.pending
@@ -331,8 +334,9 @@ export const ChatRow = memo(function ChatRow({
   const titleLine = (
     <>
       <T
-        size={font.body}
-        weight={unread ? '600' : '500'}
+        // A thread under a chat reads quieter than the chat above it.
+        size={underChat ? font.control : font.body}
+        weight={unread ? '600' : underChat && emphasis !== 'needs-you' && emphasis !== 'failed' ? '400' : '500'}
         tone={rowTitleBright(emphasis) ? undefined : 'text2'}
         numberOfLines={stacked ? 2 : 1}
         style={{ flex: 1 }}
@@ -542,6 +546,8 @@ export const ChatRow = memo(function ChatRow({
           ) : null}
           {underChat ? (
             <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              {/* The state leads, in a column of its own, so a run of rows is read down one edge. */}
+              <View style={{ width: 14, alignItems: 'center' }}>{statusMark}</View>
               {titleLine}
               {namesProject && projectName ? (
                 <T size={font.caption} tone="text2" numberOfLines={1} style={{ maxWidth: '30%' }}>
@@ -559,7 +565,6 @@ export const ChatRow = memo(function ChatRow({
                   {String(queued.count)}
                 </Fact>
               ) : null}
-              {statusMark}
               {endWord ? (
                 <T
                   size={font.caption}

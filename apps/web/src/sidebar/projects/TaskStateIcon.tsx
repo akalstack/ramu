@@ -75,7 +75,7 @@ export function TaskEnd({
    * The row's content after the mark. As a function it is handed the mark and the age together to place them, so a
    * row of several lines can end its first line with them.
    */
-  children?: ReactNode | ((end: ReactNode) => ReactNode)
+  children?: ReactNode | ((end: ReactNode, parts: { mark: ReactNode; time: ReactNode }) => ReactNode)
 }) {
   useLanguage()
   const status = threadStatus(task, unread, task.goalState)
@@ -130,6 +130,7 @@ export function TaskEnd({
         {markSpan}
         {time}
       </>,
+      { mark: markSpan, time },
     )
   return (
     <>

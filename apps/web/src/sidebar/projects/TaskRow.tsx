@@ -558,13 +558,16 @@ export function TaskRow({
         ) : undefined
       }
     >
-      {(end) => (
+      {(_, { mark, time }) => (
         <span className="flex h-5 min-w-0 flex-1 items-baseline gap-1.5">
+          {/* The state leads, in a column of its own, so a run of rows is read down one edge. */}
+          <span className="flex w-3.5 flex-none justify-center self-center">{mark}</span>
           {title(
             cn(
-              'task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap',
+              // The title takes the room the project beside it leaves; a long project name is cut short.
+              'task-title min-w-0 flex-[1_1_auto] overflow-hidden whitespace-nowrap',
               rowTitleBright(emphasis) ? 'text-foreground' : 'text-(--text-2) [.task-row.active_&]:text-foreground',
-              unread && 'font-medium',
+              (unread || emphasis === 'needs-you' || emphasis === 'failed') && 'font-medium',
             ),
           )}
           {unread && (
@@ -575,10 +578,10 @@ export function TaskRow({
             />
           )}
           {namesProject && chip && (
-            <span className="task-place max-w-[35%] flex-none truncate text-caption text-(--text-3)">{chip}</span>
+            <span className="task-place max-w-16 flex-none truncate text-caption text-(--text-3)">{chip}</span>
           )}
           {waitingMark}
-          {end}
+          {time}
           <span className={`${ROW_ACTIONS_CLASS} task-actions self-center`} hidden={viewOnly}>
             <NeedsYouAction task={task} disabled={unavailable} />
             {actionButtons}

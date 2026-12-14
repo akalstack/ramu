@@ -100,14 +100,14 @@ describe('chatThreadsUnder', () => {
   ]
   const rows = (list: { task: Task; depth: number }[]) => list.map((row) => `${row.task.id}@${row.depth}`)
 
-  it('shows what needs the person and the first few working, and holds the rest behind one row', () => {
+  it('shows what needs the person and holds every other unfinished thread behind one row', () => {
     const list = chatThreadsUnder(threads, under)
     expect(list.open).toBe(true)
-    expect(rows(list.live)).toEqual(['question@1', 'helper@2', 'working@1', 'more3@1'])
+    expect(rows(list.live)).toEqual(['question@1'])
     expect(list.more).toEqual({
       open: false,
       parts: [
-        { text: '{0} working', values: { 0: 3 } },
+        { text: '{0} working', values: { 0: 6 } },
         { text: '{0} waiting', values: { 0: 1 } },
         { text: '{0} finished', values: { 0: 1 } },
       ],
@@ -123,6 +123,7 @@ describe('chatThreadsUnder', () => {
   it('opened, lists every unfinished thread: needs you, working, waiting, then finished', () => {
     const list = chatThreadsUnder(threads, { ...under, allOpen: true })
     expect(list.live).toHaveLength(9)
+    expect(rows(list.live).slice(0, 3)).toEqual(['question@1', 'helper@2', 'working@1'])
     expect(list.live.slice(-2).map((row) => row.task.id)).toEqual(['waiting', 'ready'])
     expect(list.more?.open).toBe(true)
   })
@@ -148,13 +149,15 @@ describe('chatThreadsUnder', () => {
     ])
   })
 
-  it('holds nothing back for a few threads, or for a single one', () => {
+  it('shows a single quiet thread instead of a row that would hold only it', () => {
     const waits = (id: string) => task(id, { waitsOn: { threadId: 'o', title: 'O' } })
-    expect(chatThreadsUnder([waits('a'), waits('b'), waits('c')], under).more).toBeNull()
-    const busy = (id: string) => task(id, { status: 'running' })
-    const list = chatThreadsUnder([busy('a'), busy('b'), busy('c'), waits('d')], under)
-    expect(list.live).toHaveLength(4)
-    expect(list.more).toBeNull()
+    const asks = task('q', { status: 'needs-input' })
+    const one = chatThreadsUnder([asks, waits('a')], under)
+    expect(one.live).toHaveLength(2)
+    expect(one.more).toBeNull()
+    const two = chatThreadsUnder([asks, waits('a'), waits('b')], under)
+    expect(rows(two.live)).toEqual(['q@1'])
+    expect(two.more?.parts).toEqual([{ text: '{0} waiting', values: { 0: 2 } }])
   })
 
   it('names projects only when the threads span more than one', () => {

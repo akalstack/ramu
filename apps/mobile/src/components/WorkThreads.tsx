@@ -137,7 +137,7 @@ function ChatThreadsToggle({ label, open, onPress }: { label: string; open: bool
         gap: space.s,
         paddingLeft: space.l + CHAT_THREAD_INDENT,
         paddingRight: space.l,
-        minHeight: 36,
+        minHeight: 44,
         backgroundColor: pressed ? c.pressed : 'transparent',
       })}
     >
