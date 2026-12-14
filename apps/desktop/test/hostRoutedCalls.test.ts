@@ -148,7 +148,7 @@ describe('calls that name a host', () => {
       expect(calls.map((call) => call.method)).toContain(method)
     expect(
       calls
-        .filter(({ at, method }) => !isHostInvokeAllowed(method) && !ADMINISTRATION.has(method))
+        .filter(({ method }) => !isHostInvokeAllowed(method) && !ADMINISTRATION.has(method))
         .filter(({ at, method }) => !OWN_HOST_ONLY.has(`${at} ${method}`))
         .map(({ at, method }) => `${at} ${method}`),
     ).toEqual([])
