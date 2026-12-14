@@ -9,8 +9,6 @@ import type { ChoreStep } from '@ramu/shared/types'
 import type { Db } from '../db'
 import { isInside, ramuFolder } from '../workspace/ramuFolder'
 
-/** Trash is kept this long, then removed by the host's periodic cleanup. */
-const KEEP_DAYS = 30
 /** Moving more than this many files at once asks the person first, in every access mode. */
 const ASK_ABOVE = 20
 const STEP_KEY = 'chore-step:'
@@ -72,6 +70,9 @@ const denied = (error: unknown) => ['EACCES', 'EPERM'].includes((error as NodeJS
  * person browsing the trash, and a record in app state, for listing and undoing it.
  */
 export class ChoreTrash {
+  /** Days trash is kept before the host's periodic cleanup removes it; 0 keeps it. The host sets the person's. */
+  keepDays = () => 30
+
   constructor(private readonly db: Db) {}
 
   private get root(): string {
@@ -124,7 +125,7 @@ export class ChoreTrash {
       const count = await countEntries(targets, ASK_ABOVE + 1)
       if (count > ASK_ABOVE) {
         const listed = targets.slice(0, 10).join('\n')
-        const detail = `Move more than ${ASK_ABOVE} files to Ramu's trash (kept ${KEEP_DAYS} days, with Undo): ${why}\n${listed}${targets.length > 10 ? `\n…and ${targets.length - 10} more` : ''}`
+        const detail = `Move more than ${ASK_ABOVE} files to Ramu's trash (${this.keepDays() ? `kept ${this.keepDays()} days, ` : ''}with Undo): ${why}\n${listed}${targets.length > 10 ? `\n…and ${targets.length - 10} more` : ''}`
         if (!(await confirm(count, detail)))
           throw new Error('The person chose not to move these files to the trash. Do not retry.')
       }
@@ -238,9 +239,10 @@ export class ChoreTrash {
     return rows.map((row) => this.visible(JSON.parse(row.value) as StepRecord))
   }
 
-  /** Removes trash older than {@link KEEP_DAYS} days and the records of its steps. */
-  async sweep(now = Date.now()): Promise<void> {
-    const cutoff = now - KEEP_DAYS * DAY
+  /** Removes trash older than `days` and the records of its steps. */
+  async sweep(now = Date.now(), days = this.keepDays()): Promise<void> {
+    if (!days) return
+    const cutoff = now - days * DAY
     const old = this.db
       .prepare(`SELECT key, value FROM app_state WHERE key LIKE '${STEP_KEY}%' AND json_extract(value, '$.at') < ?`)
       .all(cutoff) as { key: string; value: string }[]
@@ -299,7 +301,7 @@ export function registerChoreTools(server: McpServer, trash: ChoreTrash, host: C
   server.registerTool(
     'files_trash',
     {
-      description: `Delete files or folders by moving them to Ramu's trash (~/Ramu/.trash, kept ${KEEP_DAYS} days), where the person can undo it. Use this instead of rm whenever you delete something the person may want back. More than ${ASK_ABOVE} files at once ask the person first; if they decline, do not retry. Returns the step id that files_undo takes.`,
+      description: `Delete files or folders by moving them to Ramu's trash (~/Ramu/.trash, kept for the days the person chose, 30 by default), where the person can undo it. Use this instead of rm whenever you delete something the person may want back. More than ${ASK_ABOVE} files at once ask the person first; if they decline, do not retry. Returns the step id that files_undo takes.`,
       inputSchema: { paths: PATHS, why: WHY },
     },
     ({ paths, why }, extra) =>

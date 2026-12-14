@@ -88,7 +88,18 @@ it('gives the phone each fixed choice, marked Advanced and New threads as Settin
   ])
   expect(entry('defaultAccess').options?.map((option) => option.value)).toEqual(['edits', 'auto', 'full'])
   expect(entry('goals.maxTurns').options?.at(-1)).toEqual({ value: null, label: 'Unlimited' })
-  expect(entry('cleanupArchivedDays')).toMatchObject({ advanced: true })
+  // The cleanup limits are all on the Threads page, in view.
+  for (const path of [
+    'doneArchiveDays',
+    'cleanupArchivedDays',
+    'toolDetailsDays',
+    'chatHistoryDays',
+    'memory.staleAfterDays',
+    'intelligence.archiveSkillDays',
+  ]) {
+    expect(entry(path)).toMatchObject({ section: 'threads' })
+    expect(entry(path).advanced).toBeUndefined()
+  }
   expect(entry('goals.providerOverrides.cursor')).toMatchObject({ advanced: true })
   expect(entry('memory.enabled')).toMatchObject({ newThreads: true })
   for (const item of [...SETTINGS_CATALOG, ...AGENT_SETTINGS])

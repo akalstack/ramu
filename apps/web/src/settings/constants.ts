@@ -26,7 +26,7 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'terminalTabPosition',
   ],
   'agent-setup': ['defaultAccess', 'autonomy'],
-  'chat-apps': ['inAppChat', 'chatHistoryDays'],
+  'chat-apps': ['inAppChat'],
   browser: ['agentBrowser'],
   models: [
     'modelPerTask',
@@ -56,8 +56,16 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'asyncQuestions',
     'suggestNextMessage',
     'suggestTools',
+    'doneArchiveDays',
     'cleanupArchivedDays',
+    'worktreeCleanupDays',
+    'cacheCleanupHours',
+    'deleteMergedBranches',
+    'mediaCleanupDays',
+    'appFilesCleanupDays',
+    'trashDays',
     'toolDetailsDays',
+    'chatHistoryDays',
   ],
   git: [
     'defaultCheckoutMode',
@@ -75,9 +83,9 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
 }
 
 // Chats and Memory each own part of `intelligence`; reset only their own fields.
-export const THREADS_INTELLIGENCE_KEYS = ['toolSearch'] as const
+export const THREADS_INTELLIGENCE_KEYS = ['toolSearch', 'archiveSkillDays'] as const
 export const MODELS_INTELLIGENCE_KEYS = ['maintenanceModel', 'upkeepModel'] as const
-export const MEMORY_INTELLIGENCE_KEYS = ['crossThreadRecall', 'learning', 'dailyReviews', 'archiveSkillDays'] as const
+export const MEMORY_INTELLIGENCE_KEYS = ['crossThreadRecall', 'learning', 'dailyReviews'] as const
 
 export const MAX_MODEL_SETS = 20
 export const MAX_SET_STEPS = 20

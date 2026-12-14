@@ -71,7 +71,8 @@ const itemTitle = (item: StorageItem) =>
   item.category === 'logs' ||
   item.category === 'updates'
     ? item.label
-    : t(STORAGE_CATEGORY_LABEL[item.category])
+    : // The removable old pictures and recordings are named apart from the ones that stay with their messages.
+      t(item.removable && item.id.startsWith('old:') ? item.label : STORAGE_CATEGORY_LABEL[item.category])
 
 /** The quiet word after an item's name: a worktree's project, or the kind where the name is not already the kind. */
 const itemKind = (item: StorageItem) =>

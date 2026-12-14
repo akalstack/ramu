@@ -10,6 +10,7 @@ import {
   dueForDelete,
   heldStillDue,
   lowDiskOrder,
+  type CleanupDays,
   type CleanupThread,
   type HeldThread,
 } from '@ramu/shared/threadCleanup'
@@ -35,8 +36,8 @@ export interface ThreadCleanupHost {
   push(taskId: string): Promise<void>
   /** Free and total bytes on the host's data disk, or null when it cannot be read. */
   disk(): Promise<{ free: number; total: number } | null>
-  /** Days an archived thread is kept; 0 keeps it. */
-  archivedDays(): number
+  /** How long done threads stay unarchived and archived ones are kept; 0 is Never. */
+  days(): CleanupDays
   getState<T>(key: string, fallback: T): T
   setState(key: string, value: unknown): void
   /** Threads changed, so every device reads its lists again. */
@@ -76,8 +77,8 @@ export async function folderBytes(path: string, limit = 200_000): Promise<number
 }
 
 /**
- * Tidies finished threads with no model call: marks threads done by themselves, archives done ones nobody opened for a
- * week and old routine runs, deletes long-archived ones, and sooner when the disk is low. A thread that is running,
+ * Tidies finished threads with no model call: marks threads done by themselves, archives done ones nobody opened for
+ * the chosen days and old routine runs, deletes long-archived ones, and sooner when the disk is low. A thread that is running,
  * pinned, waiting on the person or holding work not committed and pushed is never touched; one past its time for the
  * last reason is held for the person's **Keep**, **Push** or **Discard**.
  */
@@ -159,12 +160,13 @@ export class ThreadCleanup {
       }
     }
 
-    for (const { id } of dueForArchive(threads, now)) await archive(byId.get(id)!)
-    for (const id of dueForDelete(threads, this.host.archivedDays(), now)) await remove(byId.get(id)!)
+    const days = this.host.days()
+    for (const { id } of dueForArchive(threads, days.done, now)) await archive(byId.get(id)!)
+    for (const id of dueForDelete(threads, days.archived, now)) await remove(byId.get(id)!)
 
     if (diskLow(await this.host.disk())) {
       let taken = 0
-      for (const id of lowDiskOrder(threads)) {
+      for (const id of lowDiskOrder(threads, days)) {
         if (taken >= LOW_DISK_BATCH || !diskLow(await this.host.disk())) break
         if (held.has(id) || deleted.has(id)) continue
         const thread = byId.get(id)!
@@ -250,7 +252,7 @@ export class ThreadCleanup {
     const results = this.host.results()
     const { kept, autoDone } = this.state()
     const threads = tasks.map((task) => this.cleanupThread(task, marks, results, new Set(kept), new Set(autoDone)))
-    const due = heldStillDue(stored, threads, this.host.archivedDays(), diskLow(await this.host.disk()), now)
+    const due = heldStillDue(stored, threads, this.host.days(), diskLow(await this.host.disk()), now)
     const checked = new Map<HeldThread, HeldThread | null>(stored.map((entry) => [entry, null]))
     for (const entry of due) {
       // Git refusing to answer is no evidence the work was saved, so the entry stays as it was.

@@ -61,6 +61,10 @@ export interface StorageItem {
   work?: StorageWork
   /** The thread is working now: its caches and worktree are in use. */
   busy?: boolean
+  /** Its thread is pinned or kept: never removed by itself or checked for the person. */
+  held?: boolean
+  /** When a file Ramu may delete by age was last written. */
+  modifiedAt?: number
   /** Whether Ramu can remove it from Free up space. */
   removable: boolean
   undo: StorageUndo
@@ -123,16 +127,19 @@ export const hasUnsavedWork = (item: Pick<StorageItem, 'category' | 'work'>) =>
 /**
  * Safe to remove without asking about anyone's work: a worktree whose thread is archived, done or landed and whose work
  * is all pushed or merged; a build cache Git ignores, unless its thread is working now; and old updates and logs, which
- * nothing reads again. Trash is not: the person put things there to get them back.
+ * nothing reads again; and pictures and recordings, which are removable only once past the age the person chose. Trash is
+ * not: the person put things there to get them back.
  */
 export function isSafeToFree(item: StorageItem): boolean {
-  if (!item.removable || item.busy) return false
+  if (!item.removable || item.busy || item.held) return false
   switch (item.category) {
     case 'worktree':
       return item.work === 'saved' && (item.thread === 'archived' || item.thread === 'done' || item.thread === 'landed')
     case 'build-cache':
     case 'updates':
     case 'logs':
+    case 'screenshots':
+    case 'recordings':
       return true
     default:
       return false
@@ -140,43 +147,60 @@ export function isSafeToFree(item: StorageItem): boolean {
 }
 
 const HOUR = 3_600_000
-/** A finished thread's build caches go once nobody wrote in it for this long, in case the person looks at once. */
-export const RECLAIM_CACHE_MS = HOUR
-/** A finished thread's worktree, all of it pushed or merged, goes once nobody wrote in it for this long. */
-export const RECLAIM_WORKTREE_MS = 24 * HOUR
 /** With the disk low, an open thread's build caches go too once nobody wrote in it for this long. */
 export const RECLAIM_IDLE_CACHE_MS = 24 * HOUR
 
-/** What reclaim knows of a thread beyond the measurement: when someone last wrote in it, and whether it is pinned. */
+/** How long the person has Ramu wait before it removes things by itself; 0 is Never. */
+export interface ReclaimLimits {
+  worktreeDays: number
+  cacheHours: number
+  appFilesDays: number
+  mediaDays: number
+}
+
+/** What reclaim knows of a thread beyond the measurement: when someone last wrote in it, and whether it is held. */
 export interface ReclaimThread {
   lastActiveAt: number
-  pinned: boolean
+  /** Pinned or kept. */
+  held: boolean
 }
 
 /**
- * What Ramu frees by itself, never anything holding work not committed and pushed: the build caches of a thread that is
- * archived, done or landed an hour after anyone last wrote in it, and its worktree a day after once every change in it
- * is on a remote or the default branch. With the disk low, the caches of open threads idle for a day and of folders no
- * thread uses go too. A busy, shared or pinned thread's folders stay; `threads` is read now, the items may be minutes
- * old, and freeing checks each again.
+ * What Ramu frees by itself, never anything holding work not committed and pushed, after the person's waits: the build
+ * caches and worktree of a thread that is archived, done or landed, once nobody wrote in it for that long; old app
+ * files; and old screenshots and recordings. With the disk low, a finished thread's caches go after an hour at most, and
+ * the caches of open threads idle for a day and of folders no thread uses go too, unless caches are never cleared. A
+ * busy, shared, pinned or kept thread's folders stay; `threads` is read now, the items may be minutes old, and freeing
+ * checks each again.
  */
 export function reclaimable(
   items: readonly StorageItem[],
   threads: ReadonlyMap<string, ReclaimThread>,
   low: boolean,
   now: number,
+  limits: ReclaimLimits,
 ): string[] {
   const finished = (state: StorageThreadState | undefined) =>
     state === 'archived' || state === 'done' || state === 'landed'
   const chosen = items.filter((item) => {
-    if (!item.removable || item.busy) return false
-    if (item.thread === 'none') return low && item.category === 'build-cache'
+    if (!item.removable || item.busy || item.held) return false
+    if (item.category === 'screenshots' || item.category === 'recordings') return limits.mediaDays > 0
+    if (item.category === 'updates' || item.category === 'logs')
+      return (
+        limits.appFilesDays > 0 &&
+        item.modifiedAt !== undefined &&
+        now - item.modifiedAt >= limits.appFilesDays * 24 * HOUR
+      )
+    const cache = item.category === 'build-cache'
+    if (cache ? !limits.cacheHours : item.category !== 'worktree' || !limits.worktreeDays) return false
+    if (item.thread === 'none') return low && cache
     const thread = item.taskId ? threads.get(item.taskId) : undefined
-    if (!thread || thread.pinned) return false
+    if (!thread || thread.held) return false
     const idle = now - thread.lastActiveAt
-    if (item.category === 'build-cache')
-      return finished(item.thread) ? idle >= RECLAIM_CACHE_MS : low && idle >= RECLAIM_IDLE_CACHE_MS
-    return item.category === 'worktree' && isSafeToFree(item) && idle >= RECLAIM_WORKTREE_MS
+    if (!cache) return isSafeToFree(item) && idle >= limits.worktreeDays * 24 * HOUR
+    return finished(item.thread)
+      ? idle >= (low ? Math.min(limits.cacheHours, 1) : limits.cacheHours) * HOUR
+      : low && idle >= RECLAIM_IDLE_CACHE_MS
   })
   // A cache inside a worktree that goes, goes with it.
   const trees = chosen.filter((item) => item.category === 'worktree')

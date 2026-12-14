@@ -6,6 +6,7 @@ import { SETTINGS_FORM_CLASS } from './constants'
 import { ToggleRow, type DraftProps } from './ToggleRow'
 import { Button } from '@/components/desktop-button'
 import { showArchivedThreads } from '../work/showArchivedThreads'
+import { CleanUpNow } from './CleanUpNow'
 
 /**
  * Settings → Threads: sending messages, how threads start other threads, and what happens while agents work. Autonomy
@@ -56,6 +57,7 @@ export function ThreadsSettings({ draft, onChange, busy }: DraftProps) {
         title="Include open tabs as context"
         description="Send the active file or selection with each message, plus the paths of other open tabs. Unsaved edits are included."
       />
+      <CleanupSettings {...toggleProps} />
       <SettingsGroupTitle>{t('While agents work')}</SettingsGroupTitle>
       <ToggleRow
         {...toggleProps}
@@ -115,43 +117,168 @@ export function ThreadsSettings({ draft, onChange, busy }: DraftProps) {
           title="Float on desktop"
           description="Adds Float to the Browser, Computer and test device chips: a small live view you open yourself, in a corner or a window above other apps. It follows what the agent uses and never opens by itself. Stop stays in reach."
         />
-        <SettingsRow setting="cleanupArchivedDays">
-          <SettingsLabel
-            title={t('Delete archived threads after')}
-            help={t('Their worktrees go too once everything in them is committed and pushed. Branches are kept.')}
-          />
-          <Dropdown
-            label={t('Delete archived threads after')}
-            value={String(draft.cleanupArchivedDays)}
-            options={[
-              { value: '0', label: t('Never') },
-              { value: '7', label: t('7 days') },
-              { value: '30', label: t('30 days') },
-              { value: '90', label: t('90 days') },
-              { value: '365', label: t('1 year') },
-            ]}
-            onChange={(value) => onChange({ ...draft, cleanupArchivedDays: Number(value) || 0 })}
-          />
-        </SettingsRow>
-        <SettingsRow setting="toolDetailsDays">
-          <SettingsLabel
-            title={t('Clear tool details after')}
-            help={t(
-              'Tool calls, their output and thinking are deleted from threads after this long; messages, replies, cards, changes and reviews stay until the thread is deleted. Nothing is cleared before the agent has summarized it.',
-            )}
-          />
-          <Dropdown
-            label={t('Clear tool details after')}
-            value={String(draft.toolDetailsDays)}
-            options={[
-              { value: '7', label: t('7 days') },
-              { value: '30', label: t('30 days') },
-              { value: '0', label: t('Never') },
-            ]}
-            onChange={(value) => onChange({ ...draft, toolDetailsDays: Number(value) || 0 })}
-          />
-        </SettingsRow>
       </SettingsAdvanced>
     </div>
+  )
+}
+
+const dayOptions = (values: readonly number[], never = t('Never')) =>
+  values.map((days) => ({
+    value: String(days),
+    label: days === 0 ? never : days === 365 ? t('1 year') : t('{0} days', { 0: days }),
+  }))
+
+/** Everything Ramu removes or archives by itself after a while, in one place. */
+function CleanupSettings({ draft, onChange, busy }: DraftProps) {
+  const row = (
+    setting: string,
+    title: string,
+    help: string,
+    value: number,
+    options: ReturnType<typeof dayOptions>,
+    set: (days: number) => void,
+  ) => (
+    <SettingsRow setting={setting}>
+      <SettingsLabel title={title} help={help} />
+      <Dropdown label={title} value={String(value)} options={options} onChange={(next) => set(Number(next))} />
+    </SettingsRow>
+  )
+  // A value set by an agent or another device stays listed beside the usual ones.
+  const unused = (current: number) => dayOptions([...new Set([30, 60, 90, 180, 365, current])].sort((a, b) => a - b))
+  return (
+    <>
+      <SettingsGroupTitle>{t('Cleanup')}</SettingsGroupTitle>
+      <SettingsRow>
+        <SettingsLabel
+          title={t('Clean up now')}
+          help={t('Shows what can be removed and the space freed, then asks first.')}
+        />
+        <CleanUpNow />
+      </SettingsRow>
+      {row(
+        'doneArchiveDays',
+        t('Archive done threads after'),
+        t('Moves done threads you haven’t opened to Archived. Nothing is deleted.'),
+        draft.doneArchiveDays,
+        dayOptions([3, 7, 14, 30, 0]),
+        (days) => onChange({ ...draft, doneArchiveDays: days }),
+      )}
+      {row(
+        'cleanupArchivedDays',
+        t('Delete archived threads after'),
+        t('Deletes threads and worktrees, sooner on a low disk. Can’t be undone.'),
+        draft.cleanupArchivedDays,
+        dayOptions([0, 7, 30, 90, 365]),
+        (days) => onChange({ ...draft, cleanupArchivedDays: days }),
+      )}
+      {row(
+        'toolDetailsDays',
+        t('Clear tool details after'),
+        t('Deletes tool output and thinking from all threads. Can’t be undone.'),
+        draft.toolDetailsDays,
+        dayOptions([7, 30, 0]),
+        (days) => onChange({ ...draft, toolDetailsDays: days }),
+      )}
+      {row(
+        'worktreeCleanupDays',
+        t('Remove finished worktrees after'),
+        t('Removes pushed or merged worktrees of finished threads. Branches stay.'),
+        draft.worktreeCleanupDays,
+        [
+          { value: '1', label: t('1 day') },
+          { value: '3', label: t('3 days') },
+          { value: '7', label: t('7 days') },
+          { value: '30', label: t('30 days') },
+          { value: '0', label: t('Never') },
+        ],
+        (value) => onChange({ ...draft, worktreeCleanupDays: value }),
+      )}
+      {row(
+        'cacheCleanupHours',
+        t('Clear build caches after'),
+        t('Removes node_modules and build folders; the next build remakes them.'),
+        draft.cacheCleanupHours,
+        [
+          { value: '1', label: t('1 hour') },
+          { value: '24', label: t('1 day') },
+          { value: '168', label: t('7 days') },
+          { value: '720', label: t('30 days') },
+          { value: '0', label: t('Never') },
+        ],
+        (value) => onChange({ ...draft, cacheCleanupHours: value }),
+      )}
+      <ToggleRow
+        draft={draft}
+        onChange={onChange}
+        busy={busy}
+        setting="deleteMergedBranches"
+        title="Delete merged branches"
+        description="Deletes Ramu’s local branches already merged into the default branch."
+      />
+      {row(
+        'chatHistoryDays',
+        t('Keep chat history for'),
+        t('Deletes older chat messages. Can’t be undone.'),
+        draft.chatHistoryDays,
+        dayOptions([30, 7, 90, 0], t('Forever')),
+        (days) => onChange({ ...draft, chatHistoryDays: days }),
+      )}
+      {row(
+        'mediaCleanupDays',
+        t('Delete old screenshots and recordings after'),
+        t('Deletes media in done and archived threads. Can’t be undone.'),
+        draft.mediaCleanupDays,
+        [
+          { value: '30', label: t('30 days') },
+          { value: '90', label: t('90 days') },
+          { value: '365', label: t('1 year') },
+          { value: '0', label: t('Never') },
+        ],
+        (value) => onChange({ ...draft, mediaCleanupDays: value }),
+      )}
+      {row(
+        'appFilesCleanupDays',
+        t('Delete old app files after'),
+        t('Deletes old updates, runtimes and logs. Can’t be undone.'),
+        draft.appFilesCleanupDays,
+        [
+          { value: '7', label: t('7 days') },
+          { value: '30', label: t('30 days') },
+          { value: '90', label: t('90 days') },
+          { value: '0', label: t('Never') },
+        ],
+        (value) => onChange({ ...draft, appFilesCleanupDays: value }),
+      )}
+      {row(
+        'trashDays',
+        t('Empty Ramu’s trash after'),
+        t('Removes files in Ramu’s trash for good. Can’t be undone.'),
+        draft.trashDays,
+        [
+          { value: '7', label: t('7 days') },
+          { value: '30', label: t('30 days') },
+          { value: '90', label: t('90 days') },
+          { value: '0', label: t('Never') },
+        ],
+        (value) => onChange({ ...draft, trashDays: value }),
+      )}
+      {draft.memory.enabled &&
+        row(
+          'memory.staleAfterDays',
+          t('Archive unused memories after'),
+          t('Archives never-used project notes; you can restore them.'),
+          draft.memory.staleAfterDays,
+          unused(draft.memory.staleAfterDays),
+          (days) => onChange({ ...draft, memory: { ...draft.memory, staleAfterDays: days } }),
+        )}
+      {row(
+        'intelligence.archiveSkillDays',
+        t('Archive unused skills after'),
+        t('Archives unused skills Ramu created.'),
+        draft.intelligence.archiveSkillDays,
+        unused(draft.intelligence.archiveSkillDays),
+        (days) => onChange({ ...draft, intelligence: { ...draft.intelligence, archiveSkillDays: days } }),
+      )}
+    </>
   )
 }

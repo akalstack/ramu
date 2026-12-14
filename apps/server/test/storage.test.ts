@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -15,6 +15,8 @@ let dir: string, origin: string, root: string, worktrees: string, userData: stri
 let threads: StorageThread[]
 let released: { taskId: string; force: boolean }[]
 let emptied: number
+let limits: ReturnType<StorageHost['limits']>
+let shown: string[]
 
 const commit = async (cwd: string, file: string, text: string) => {
   writeFileSync(join(cwd, file), text)
@@ -33,6 +35,7 @@ const thread = (taskId: string, cwd: string, over: Partial<StorageThread> = {}):
   shared: false,
   lastActiveAt: 0,
   pinned: false,
+  kept: false,
   worktrees: [{ cwd }],
   ...over,
 })
@@ -56,6 +59,8 @@ const service = (now?: () => number) => {
       emptied++
       rmSync(trash, { recursive: true, force: true })
     },
+    limits: () => limits,
+    attachmentsInUse: async () => new Set(shown),
   }
   return new StorageService(host, undefined, now)
 }
@@ -77,6 +82,8 @@ beforeEach(async () => {
   threads = []
   released = []
   emptied = 0
+  limits = { worktreeDays: 1, cacheHours: 1, appFilesDays: 0, mediaDays: 0 }
+  shown = []
   mkdirSync(userData, { recursive: true })
   await git(dir, ['init', '-q', '--bare', '-b', 'main', origin])
   await git(dir, ['clone', '-q', origin, root])
@@ -208,6 +215,7 @@ it('frees finished threads by itself: caches after an hour, saved worktrees afte
   writeFileSync(join(unpushed, 'draft.md'), 'not committed\n')
   const fresh = await withCache('fresh')
   const pinned = await withCache('pinned')
+  const kept = await withCache('kept')
   const open = await withCache('open')
   await commit(open, 'wip.md', 'local\n')
   const busy = await withCache('busy')
@@ -217,6 +225,7 @@ it('frees finished threads by itself: caches after an hour, saved worktrees afte
     thread('unpushed', unpushed, { lastActiveAt: now - 30 * 24 * HOUR }),
     thread('fresh', fresh, { archived: false, done: true, lastActiveAt: now - 10 * 60_000 }),
     thread('pinned', pinned, { pinned: true, lastActiveAt: now - 30 * 24 * HOUR }),
+    thread('kept', kept, { kept: true, lastActiveAt: now - 30 * 24 * HOUR }),
     thread('open', open, { archived: false, lastActiveAt: now - 30 * 24 * HOUR }),
     thread('busy', busy, { busy: true, lastActiveAt: now - 30 * 24 * HOUR }),
   ]
@@ -232,6 +241,41 @@ it('frees finished threads by itself: caches after an hour, saved worktrees afte
   // Unsaved work stays where it is, with nothing kept aside: only its rebuildable caches went.
   expect(existsSync(join(unpushed, 'draft.md'))).toBe(true)
   expect(await git(root, ['for-each-ref', 'refs/ramu/kept'])).toBe('')
-  for (const cwd of [fresh, pinned, open, busy]) expect(existsSync(join(cwd, 'node_modules', 'left-pad'))).toBe(true)
+  for (const cwd of [fresh, pinned, kept, open, busy])
+    expect(existsSync(join(cwd, 'node_modules', 'left-pad'))).toBe(true)
   expect(released).toEqual([{ taskId: 'landed', force: false }])
+})
+
+it('deletes old media, app files and earlier runtimes only past the age the person chose', async () => {
+  const DAY = 86_400_000
+  const now = Date.now() + 100 * DAY
+  const attachment = (id: string, file: string) => {
+    mkdirSync(join(userData, 'attachments', id), { recursive: true })
+    writeFileSync(join(userData, 'attachments', id, file), 'bytes')
+    return join(userData, 'attachments', id)
+  }
+  const old = attachment('old', 'content.png')
+  const inUse = attachment('in-use', 'content.png')
+  const document = attachment('document', 'content.pdf')
+  const video = attachment('video', 'content.mp4')
+  shown = ['in-use']
+  const runtimes = ['a', 'b'].map((name) => join(userData, 'background-runtimes', name))
+  for (const path of runtimes) {
+    mkdirSync(path, { recursive: true })
+    writeFileSync(join(path, 'app'), 'x')
+  }
+  utimesSync(runtimes[0]!, new Date(0), new Date(0))
+  writeFileSync(join(userData, 'background.log.1'), 'old')
+  const storage = service(() => now)
+  // Never: nothing goes by itself, and media is not even offered.
+  await storage.reclaim()
+  expect(storage.item('old:screenshots')).toBeNull()
+  for (const path of [old, video, ...runtimes, join(userData, 'background.log.1')]) expect(existsSync(path)).toBe(true)
+  await storage.settled()
+
+  limits = { ...limits, appFilesDays: 30, mediaDays: 30 }
+  await storage.reclaim()
+  expect([old, video, runtimes[0]!, join(userData, 'background.log.1')].filter((path) => existsSync(path))).toEqual([])
+  // What a thread still shows, other files and the newest runtime stay.
+  expect([inUse, document, runtimes[1]!].every((path) => existsSync(path))).toBe(true)
 })

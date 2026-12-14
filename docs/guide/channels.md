@@ -17,7 +17,7 @@ Skills and MCP servers kept to chat apps (**Where it works**) can include **Chat
 
 ## Chat history
 
-**Settings → Chats → Keep chat history for** (30 days by default; 7, 90 days or **Forever**) keeps a rolling window in every chat, in the app or a chat app:
+**Settings → Chats & threads → Cleanup → Keep chat history for** (30 days by default; 7, 90 days or **Forever**) keeps a rolling window in every chat, in the app or a chat app:
 
 - Tool calls, their output and the agent's thinking go after 7 days.
 - Older messages and cards go when the window ends. The start of the chat then says **Older messages were cleared after 30 days**.

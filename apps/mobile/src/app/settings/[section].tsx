@@ -51,6 +51,7 @@ import { ComputerUseSettings, TestDeviceSettings } from '../../components/Comput
 import { ThemeLibrary } from '../../components/ThemeLibrary'
 import { ChoiceRow, Hint, HostGroups, RowLabel, ToggleRow } from '../../components/SettingRows'
 import { CurrencyRow } from '../../components/CurrencyRow'
+import { CleanUpNow } from '../../components/WorkHosts'
 import { PermissionNeeded } from '../../components/DevicePermissions'
 import { SavedApprovals } from '../../components/SavedApprovals'
 import { UsageSharingRows } from '../../components/UsageSharing'
@@ -600,6 +601,7 @@ export default function SettingsSectionPage() {
         {section.scope === 'host' && id !== 'computer' && id !== 'devices' && id !== 'notifications' ? (
           <HostGroups section={id} host={host} name={name} locked={locked} withPanels={SECTION_PANELS.has(id)} />
         ) : null}
+        {id === 'threads' ? <CleanUpNow hostId={host.computerId} disabled={locked} /> : null}
         {id === 'models' ? <ModelSetSettings key={`ModelSetSettings:${shown}`} host={host} locked={locked} /> : null}
         {id === 'memory' ? (
           <>

@@ -16,6 +16,7 @@ export type ToggleKey =
   | 'modelPerTask'
   | 'neverPaidOverage'
   | 'newModelNotices'
+  | 'deleteMergedBranches'
   | 'liveViewDesktop'
   | 'resumeChatsOnRestart'
   | 'asyncQuestions'

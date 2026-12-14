@@ -118,8 +118,22 @@ export interface AppPreferences extends WorkspaceDefaults {
   autoTitles: boolean
   /** The model and login thread titles are written with; null uses the thread's own. */
   titleModel: WorkModelChoice
+  /** Done threads nobody opened for this many days are archived; 0 leaves them in Done. */
+  doneArchiveDays: number
   /** Threads archived this many days are deleted automatically; 0 keeps them forever. */
   cleanupArchivedDays: number
+  /** A finished thread's pushed or merged worktree is removed after this many quiet days; 0 keeps it. */
+  worktreeCleanupDays: number
+  /** A finished thread's build caches are cleared after this many quiet hours; 0 keeps them. */
+  cacheCleanupHours: number
+  /** Deletes Ramu's local thread branches once the default branch holds their commits. */
+  deleteMergedBranches: boolean
+  /** Screenshots and recordings of finished threads are deleted after this many days; 0 keeps them. */
+  mediaCleanupDays: number
+  /** Old app updates, background runtimes and rotated logs are deleted after this many days; 0 keeps them. */
+  appFilesCleanupDays: number
+  /** Files in Ramu's trash are removed for good after this many days; 0 keeps them. */
+  trashDays: number
   terminalTabPosition: 'top' | 'right'
   /** Default dock for terminals without a saved checkout position. */
   defaultTerminalDock: 'right' | 'bottom'
@@ -269,7 +283,14 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   asideModel: null,
   autoTitles: true,
   titleModel: null,
+  doneArchiveDays: 7,
   cleanupArchivedDays: 30,
+  worktreeCleanupDays: 1,
+  cacheCleanupHours: 1,
+  deleteMergedBranches: false,
+  mediaCleanupDays: 0,
+  appFilesCleanupDays: 0,
+  trashDays: 30,
   terminalTabPosition: 'top',
   defaultTerminalDock: 'bottom',
   defaultAccess: 'full',

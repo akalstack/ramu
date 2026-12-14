@@ -64,7 +64,7 @@ function fakeHost(
       const free = disk.length > 1 ? disk.shift()! : (disk[0] ?? 50)
       return { free, total: 100 }
     },
-    archivedDays: () => 30,
+    days: () => ({ done: 7, archived: 30 }),
     getState: <T>(key: string, fallback: T) => (state.has(key) ? (state.get(key) as T) : fallback),
     setState: (key, value) => void state.set(key, structuredClone(value)),
     changed: () => void changes.push(1),
