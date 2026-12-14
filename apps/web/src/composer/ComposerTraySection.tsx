@@ -6,7 +6,6 @@ import { Row } from '@/components/list-row'
 import { StatusGlyph } from '@/components/status-glyph'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { trayChip } from '@ramu/shared/chat/trayChip'
-import { t } from '../i18n'
 import { useInTrayStack, useTraySection } from './TrayStack'
 
 /**

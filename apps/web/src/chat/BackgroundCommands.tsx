@@ -3,7 +3,6 @@ import { StatusGlyph } from '@/components/status-glyph'
 import { useEffect, useRef, useState } from 'react'
 import type { BackgroundTerminalInfo } from '@ramu/shared/api'
 import {
-  commandAwaited,
   commandState,
   commandStatus,
   type BackgroundCommand,
