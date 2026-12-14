@@ -1,9 +1,3 @@
-/** How long the pointer rests on a control before its first tooltip shows. */
-export const TIP_OPEN_DELAY_MS = 500
-
-/** How long after a tip closes the next one still opens at once. */
-export const TIP_WARM_MS = 300
-
 const plain = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase()
 
 /** Whether the element or anything in it is cut off: an ellipsis, a fade or a line clamp hides some of its text. */
