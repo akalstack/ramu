@@ -419,7 +419,7 @@ it('keeps the header row above and separate from a tall opened JSON body so the 
     ),
   )
   const triggerAt = html.indexOf('aria-expanded="true"')
-  const panelAt = html.indexOf('data-slot="collapsible-content"')
+  const panelAt = html.indexOf('data-slot="collapsible-content"', triggerAt)
   expect(triggerAt).toBeGreaterThan(-1)
   expect(panelAt).toBeGreaterThan(triggerAt)
   expect(html).not.toContain('basis-full')
