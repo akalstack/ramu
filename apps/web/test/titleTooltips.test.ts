@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { Button } from '../src/components/desktop-button'
 import { Row } from '../src/components/list-row'
-import { isTruncated, tipText } from '../src/lib/titleTip'
+import { isTruncated, popupRow, tipText } from '../src/lib/titleTip'
 
 interface Box {
   scrollWidth: number
@@ -50,6 +50,12 @@ describe('tipText', () => {
     expect(tipText(element('Push', fits), 'Nothing to push')).toBe('Nothing to push')
   })
 
+  it('reads a name laid out in two parts, as a middle cut is, as the whole name', () => {
+    expect(
+      tipText(element('ramu/goal-prompt-crea\nte-only-when-asked', fits), 'ramu/goal-prompt-create-only-when-asked'),
+    ).toBeNull()
+  })
+
   it('always shows the label of a control with no visible text', () => {
     expect(tipText(element('', fits), 'Refresh')).toBe('Refresh')
   })
@@ -61,6 +67,17 @@ describe('tipText', () => {
 
   it('treats a one-pixel rounding difference as fitting', () => {
     expect(isTruncated(element('x', { scrollWidth: 121, clientWidth: 120 }))).toBe(false)
+  })
+})
+
+describe('popupRow', () => {
+  const target = (row: object | null) => ({ closest: () => row }) as unknown as Element
+
+  it('finds a row only inside a picker or menu', () => {
+    const listed = { closest: () => ({}) }
+    expect(popupRow(target(listed))).toBe(listed)
+    expect(popupRow(target({ closest: () => null }))).toBeNull()
+    expect(popupRow(target(null))).toBeNull()
   })
 })
 

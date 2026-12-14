@@ -821,6 +821,14 @@ kbd,
 [data-slot='tooltip-content'] svg {
   @apply hidden;
 }
+/* A cut picker row's full text: a card beside the list, lifted like the thread row's card. */
+[data-slot='tooltip-content'][data-row-tip] {
+  padding: 8px 12px;
+  border-radius: var(--radius-m);
+  box-shadow: var(--shadow-float);
+  font-size: var(--ui-font-size);
+  max-width: min(420px, calc(100vw - 24px));
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

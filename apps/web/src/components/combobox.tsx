@@ -7,6 +7,7 @@ import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@
 import { t, useLanguage } from '../i18n'
 import { useSettingsField } from '../settings/settingsField'
 import { filterComboboxOptions, type ComboboxOption } from './combobox-options'
+import { MiddleCut } from './middle-cut'
 
 export type { ComboboxOption }
 
@@ -142,7 +143,8 @@ function Row({ option, chosen, pick }: { option: ComboboxOption; chosen: boolean
       value={itemValue(option.value)}
       disabled={option.disabled}
       data-checked={chosen}
-      title={option.title}
+      // Also what a cut row's card shows, without the icon's own letters; `tipText` keeps it quiet while all of it fits.
+      title={option.title ?? [option.label, option.detail].filter(Boolean).join('\n')}
       aria-label={option.ariaLabel}
       className={cn(
         // A disabled row still shows its tooltip, which says why it cannot be chosen.
@@ -153,7 +155,7 @@ function Row({ option, chosen, pick }: { option: ComboboxOption; chosen: boolean
     >
       {option.icon && <span className="flex flex-none items-center">{option.icon}</span>}
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate">{option.label}</span>
+        <MiddleCut text={option.label} />
         {option.detail && <span className="truncate text-caption text-muted-foreground">{option.detail}</span>}
       </span>
     </CommandItem>

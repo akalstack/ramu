@@ -8,6 +8,7 @@ import { Target } from '@/icons'
 import { StageChip } from '../../git/PullRequestIcon'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { Button } from '@/components/desktop-button'
+import { MiddleCut } from '@/components/middle-cut'
 import type { RepositoryBinding, Task } from '@ramu/shared/types'
 import type { ThreadStatus } from '@ramu/shared/chat/threadStatus'
 import { describeInputCounts } from '@ramu/shared/chat/inputSummary'
@@ -67,8 +68,6 @@ function useThreadPlaces(task: Task, enabled: boolean) {
 }
 
 const MAX_REPOSITORIES = 3
-/** How much of a branch's end stays when its name is cut in the middle. */
-const BRANCH_TAIL = 12
 
 /**
  * One thread's context, shown next to its row on hover or focus: what it is doing, where it works and on which
@@ -278,7 +277,7 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
               // Several repositories are told apart by name; one is just the thread's branch.
               <Fact key={binding.repoId} label={list.length > 1 ? binding.repoName : t('Branch')}>
                 {isBranchName ? (
-                  <BranchValue text={branch} />
+                  <MiddleCut text={branch} title={branch} />
                 ) : (
                   <span className="block min-w-0 truncate" title={branchLabel}>
                     {branchLabel}
@@ -333,23 +332,6 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
       </dt>
       <dd className="m-0 min-w-0 break-words text-foreground/90">{children}</dd>
     </>
-  )
-}
-
-/** A branch name cut in the middle with one ellipsis so its prefix and distinctive end both stay readable. */
-function BranchValue({ text }: { text: string }) {
-  const cut = text.length > BRANCH_TAIL * 2 ? text.length - BRANCH_TAIL : text.length
-  return (
-    <span className="flex min-w-0 overflow-hidden whitespace-nowrap" title={text} aria-label={text}>
-      <span className="min-w-0 truncate" aria-hidden="true">
-        {text.slice(0, cut)}
-      </span>
-      {cut < text.length && (
-        <span className="flex-none" aria-hidden="true">
-          {text.slice(cut)}
-        </span>
-      )}
-    </span>
   )
 }
 

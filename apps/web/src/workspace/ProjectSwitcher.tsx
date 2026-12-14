@@ -7,6 +7,7 @@ import { Menu, type MenuEntry } from '../Menu'
 import { projectCtx, worktreeCtx, useWorkspace } from './workspace'
 import { worktreeMatches } from './workspaceModel'
 import { SearchInput } from '../SearchInput'
+import { MiddleCut } from '@/components/middle-cut'
 import { hostStorageFor, type HostStorage } from '../hostStorage'
 import { useHost } from './HostProvider'
 
@@ -99,14 +100,15 @@ export function CheckoutSwitcher({ taskId, isolated, path }: { taskId: string; i
   const choice = (context: string, name: string, branch?: string): MenuEntry => ({
     key: context,
     selected: context === workspace,
+    title: [name, branch].filter(Boolean).join('\n'),
     // The menu marks the selected entry itself. A worktree is named after its thread, so its branch goes beneath.
     label: (
       <span className="flex min-w-0 flex-1 flex-col text-left">
-        <span className="truncate">{name}</span>
+        <MiddleCut text={name} />
         {branch && (
           <span className="flex min-w-0 items-center gap-1 text-caption text-muted-foreground">
             <GitBranch size={12} aria-hidden className="flex-none" />
-            <span className="truncate">{branch}</span>
+            <MiddleCut text={branch} />
           </span>
         )}
       </span>

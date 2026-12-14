@@ -2,13 +2,15 @@ import { useEffect, useId, useState } from 'react'
 import { Tooltip } from '@/components/ui/tooltip'
 import { AnchoredTooltip } from '@/components/anchored-tooltip'
 import { HOVER_OPEN_DELAY_MS, HOVER_WARM_MS } from '@/lib/hoverIntent'
-import { tipText } from '@/lib/titleTip'
+import { popupRow, tipText } from '@/lib/titleTip'
 import { cn } from 'cn'
 
 interface Tip {
   text: string
   anchor: HTMLElement
   side: 'bottom' | 'right'
+  /** A picker or menu row, whose tip is a card beside the list. */
+  row: boolean
   /** Shown straight after another tip: no delay and no entrance, so moving along a toolbar reads at once. */
   instant: boolean
 }
@@ -23,7 +25,7 @@ const titleOf = (element: Element) => element.getAttribute(HELD) ?? element.getA
  * Shows every `title` attribute as Ramu's one tooltip, including on keyboard focus. While the pointer is on a titled
  * element, its title and every enclosing title are held aside until the pointer leaves, so neither a press, a scroll
  * nor a re-render brings the system's tooltip back on top of this one. A tip that would only repeat the visible text
- * stays hidden (`tipText`).
+ * stays hidden (`tipText`). A cut picker or menu row shows its whole text this way even without a title (`popupRow`).
  */
 export function TitleTooltips() {
   const [tip, setTip] = useState<Tip | null>(null)
@@ -73,32 +75,43 @@ export function TitleTooltips() {
       if (shown) warmUntil = Date.now() + HOVER_WARM_MS
       hide()
     }
-    const show = (element: HTMLElement, delay: number, instant: boolean) => {
+    /** What a tip for `target` hangs from, and the element inside it whose title it shows. */
+    const find = (target: Element | null) => {
+      const titled = target?.closest?.<HTMLElement>(TITLED) ?? null
+      const row = target?.closest ? popupRow(target) : null
+      if (!row) return { anchor: titled, source: titled, row: false }
+      return { anchor: row, source: titled && row.contains(titled) ? titled : row, row: true }
+    }
+    const show = (
+      { anchor: element, source, row }: { anchor: HTMLElement; source: HTMLElement; row: boolean },
+      delay: number,
+      instant: boolean,
+    ) => {
       if (element.closest('[data-slot="tooltip-trigger"]')) return
       current = element
       description = element.getAttribute('aria-describedby')
-      const side = element.closest('.rail') ? 'right' : 'bottom'
+      const side = row || element.closest('.rail') ? 'right' : 'bottom'
       timer = window.setTimeout(() => {
         if (!element.isConnected || current !== element) return
         // Measured when it would show, so a title that has since been cut off (or no longer is) decides correctly.
-        const text = tipText(element, titleOf(element))
+        const text = tipText(element, titleOf(source) ?? (row ? element.innerText : null))
         if (!text) return
         element.setAttribute('aria-describedby', [description, id].filter(Boolean).join(' '))
         shown = true
-        setTip({ text, anchor: element, side, instant })
+        setTip({ text, anchor: element, side, row, instant })
       }, delay)
     }
     const over = (event: MouseEvent) => {
-      const titled = (event.target as Element | null)?.closest?.<HTMLElement>(TITLED) ?? null
+      const { anchor, source, row } = find(event.target as Element | null)
       // Moving within the same element, including after a press, neither reopens nor restarts its tip.
-      if (titled === hovered) return
+      if (anchor === hovered) return
       const warm = shown || Date.now() < warmUntil
       leave()
       uncover()
-      hovered = titled
-      if (!titled) return
-      cover(titled)
-      show(titled, warm ? 0 : HOVER_OPEN_DELAY_MS, warm)
+      hovered = anchor
+      if (!anchor || !source) return
+      cover(source)
+      show({ anchor, source, row }, warm ? 0 : HOVER_OPEN_DELAY_MS, warm)
     }
     const out = (event: MouseEvent) => {
       // Leaving the window: the next mouseover handles every move inside it.
@@ -111,10 +124,10 @@ export function TitleTooltips() {
       const target = event.target as Element | null
       // Focus from a click is not keyboard focus; a tip left behind by it would cover the next row.
       if (!target?.matches?.(':focus-visible')) return
-      const titled = target.closest<HTMLElement>(TITLED)
-      if (!titled || titled === current) return
+      const { anchor, source, row } = find(target)
+      if (!anchor || !source || anchor === current) return
       hide()
-      show(titled, 0, true)
+      show({ anchor, source, row }, 0, true)
     }
     const blurred = (event: FocusEvent) => {
       if (!current || !(event.target instanceof Node) || !current.contains(event.target)) return
@@ -168,7 +181,8 @@ export function TitleTooltips() {
           id={id}
           anchor={tip.anchor}
           side={tip.side}
-          sideOffset={6}
+          sideOffset={tip.row ? 10 : 6}
+          data-row-tip={tip.row || undefined}
           className={cn(
             'ramu-tooltip [background:var(--float-bg)] [-webkit-backdrop-filter:var(--float-blur)] [backdrop-filter:var(--float-blur)] [&_>_svg]:hidden relative z-1300 max-w-[320px] p-[5px_9px] [border:0] rounded-(--radius-s) [background:color-mix(in_srgb,_var(--raised)_80%,_transparent)] [-webkit-backdrop-filter:blur(24px)_saturate(1.6)] [backdrop-filter:blur(24px)_saturate(1.6)] [box-shadow:var(--shadow-tip),_var(--float-highlight)] text-foreground text-caption leading-[16px] whitespace-pre-line pointer-events-none',
             tip.instant ? '[animation:none]' : '[animation:tip-in_125ms_var(--ease)]',

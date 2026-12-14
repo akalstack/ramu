@@ -196,7 +196,7 @@ function StandardMenuItems({ items }: { items: MenuEntry[] }) {
               title={it.title}
               onClick={() => it.onSelect?.()}
             >
-              {it.label}
+              <MenuLabel label={it.label} />
             </DropdownMenuRadioItem>
           )
         return (
@@ -207,13 +207,18 @@ function StandardMenuItems({ items }: { items: MenuEntry[] }) {
             variant={it.danger ? 'destructive' : 'default'}
             onClick={() => it.onSelect?.()}
           >
-            {it.label}
+            <MenuLabel label={it.label} />
             {it.keys && <MenuKeys keys={it.keys} />}
           </DropdownMenuItem>
         )
       })}
     </DropdownMenuRadioGroup>
   )
+}
+
+/** A plain name too long for the menu ends in an ellipsis; a row built by its caller cuts its own parts. */
+function MenuLabel({ label }: { label: ReactNode }) {
+  return typeof label === 'string' ? <span className="min-w-0 truncate">{label}</span> : label
 }
 
 function MenuKeys({ keys }: { keys: string }) {
