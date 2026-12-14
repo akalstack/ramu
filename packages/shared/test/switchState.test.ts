@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { connectorIsOn } from '../src/builtInConnectors'
-import { mcpServerIsOn } from '../src/mcp'
+import { mcpServerIsOn, mcpSwitchStep } from '../src/mcp'
 
 const key = (state: 'saved' | 'missing' | 'failed') => ({
   id: 'key',
@@ -24,5 +24,20 @@ describe('what a switch shows', () => {
     expect(mcpServerIsOn({ connection: { enabled: true }, granted: [] })).toBe(false)
     expect(mcpServerIsOn({ connection: { enabled: false }, granted: [login] })).toBe(false)
     expect(mcpServerIsOn({ connection: { enabled: true }, granted: [login] })).toBe(true)
+  })
+})
+
+describe('flipping a server switch', () => {
+  const granted = [{ provider: 'codex' as const, accountId: 'default', tools: [] }]
+  const server = { connection: { enabled: true }, status: 'not-connected' as const }
+
+  it('gives a server no agent has to them, after the sign-in it waits for', () => {
+    expect(mcpSwitchStep(server, true)).toBe('turn-on')
+    expect(mcpSwitchStep({ ...server, status: 'sign-in-required' }, true)).toBe('sign-in')
+  })
+
+  it('only saves one that agents already have, or one turned off', () => {
+    expect(mcpSwitchStep({ ...server, granted }, true)).toBe('save')
+    expect(mcpSwitchStep(server, false)).toBe('save')
   })
 })

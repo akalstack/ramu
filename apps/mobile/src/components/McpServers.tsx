@@ -3,7 +3,7 @@ import { ActionError } from './Screen'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
-import { mcpServerIsOn } from '@ramu/shared/mcp'
+import { mcpServerIsOn, mcpSwitchStep } from '@ramu/shared/mcp'
 import type { McpConnectorConnection, McpConnectorInspection, McpConnectorManagement } from '@ramu/shared/mcp'
 import { RECOMMENDED_MCP_SERVERS, recommendedConnection, serverAddress } from '@ramu/shared/mcpCatalog'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
@@ -104,16 +104,15 @@ export function McpServers({ hostId, ask, onTaken }: { hostId: string } & Custom
   // The switch shows whether agents really have the server, so turning it on also gives it to them.
   const toggle = (entry: Entry, on: boolean) => {
     const { connection } = entry
-    if (!on) return setEnabled(connection, false)
-    const granted = !!entry.granted?.length
+    const step = mcpSwitchStep(entry, on)
+    if (step === 'save') return setEnabled(connection, on)
     const save = () => call('mcpConnectors.save', { ...definitionOf(connection), enabled: true }, connection.id)
     // One that waits for a sign-in opens on it.
-    if (!granted && needsSignIn(entry)) {
+    if (step === 'sign-in') {
       setOpenId(connection.id)
       if (!connection.enabled) void act(connection.id, save)
       return
     }
-    if (granted) return setEnabled(connection, true)
     void optimistic({
       apply: () => setFlips((all) => ({ ...all, [connection.id]: true })),
       revert: () => setFlips(({ [connection.id]: _gone, ...rest }) => rest),

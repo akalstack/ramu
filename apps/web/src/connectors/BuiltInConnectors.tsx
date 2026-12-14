@@ -2,6 +2,7 @@ import { LoadingLine } from '@/components/loading-line'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, RefreshCw, Server } from '@/icons'
 import {
+  connectorIsOn,
   connectorNeedsSetup,
   connectorWaitsForKey,
   type ConnectorListing,
@@ -365,6 +366,7 @@ function ConnectorDetail({
       </Dialog>
     )
   const waitingForKey = connectorWaitsForKey(connector)
+  const isOn = connectorIsOn(connector)
   return (
     <Dialog
       title={connector.label}
@@ -412,8 +414,8 @@ function ConnectorDetail({
           </span>
           <Switch
             aria-label={t('Use {name}', { name: connector.label })}
-            checked={connector.enabled}
-            disabled={busy !== null}
+            checked={isOn}
+            disabled={busy !== null || waitingForKey}
             onCheckedChange={onToggle}
           />
         </div>
@@ -454,8 +456,8 @@ function ConnectorDetail({
                   )}
                   <Switch
                     aria-label={t('Use {name}', { name: part.label })}
-                    checked={part.on}
-                    disabled={busy !== null || !connector.enabled}
+                    checked={isOn && part.on}
+                    disabled={busy !== null || !isOn}
                     onCheckedChange={(on) => onPart(part.server, on)}
                   />
                 </span>

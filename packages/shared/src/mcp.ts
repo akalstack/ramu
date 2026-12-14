@@ -353,3 +353,15 @@ export const mcpServerIsOn = (entry: {
   connection: { enabled: boolean }
   granted?: McpConnectorManagement['connections'][number]['granted']
 }) => entry.connection.enabled && !!entry.granted?.length
+
+/**
+ * What flipping that switch takes: saving the server on or off, or, for one no agent has yet, giving it to them, after
+ * the sign-in it waits for.
+ */
+export const mcpSwitchStep = (
+  entry: Parameters<typeof mcpServerIsOn>[0] & Pick<McpConnectorManagement['connections'][number], 'status'>,
+  on: boolean,
+): 'save' | 'sign-in' | 'turn-on' => {
+  if (!on || entry.granted?.length) return 'save'
+  return entry.status === 'sign-in-required' || entry.status === 'insufficient-permission' ? 'sign-in' : 'turn-on'
+}
