@@ -1,10 +1,12 @@
 import { ChevronRight, UserRound } from '../icons'
-import { providerAccountOrder, providerName, startingAccountId } from '@ramu/shared/providers/providers'
+import { providerAccountOrder, providerName } from '@ramu/shared/providers/providers'
 import type { AgentProvider } from '@ramu/shared/types'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { useAccountLogins } from '../runtime/useAccountLogins'
-import { useAccountLabel } from '../runtime/accountNames'
+import { useAccountLabel, useAccountNamesShown } from '../runtime/accountNames'
+import { loginBadge, threadLogin } from '@ramu/shared/providers/loginBadge'
+import { LoginBadge } from './LoginBadge'
 import { AccountNamesToggle } from './AccountNamesToggle'
 import { useAccountUsage } from '../runtime/useAccountUsage'
 import { loginUsage, loginUsageLine } from '@ramu/shared/providers/loginUsage'
@@ -39,9 +41,8 @@ export function AccountRows({
   const logins = useAccountLogins([computerId], several)[computerId]?.[provider] ?? {}
   const readings = useAccountUsage(computerId, several)
   const label = useAccountLabel(computerId, 'picker')
-  if (!several) return null
-  const running = startingAccountId(config, provider, accountId)
-  const selected = order.includes(running) ? running : order[0]
+  const selected = threadLogin(config, provider, accountId)
+  if (!selected) return null
   // Several logins are on, so each has a name here: the label, the email or its place.
   const name = (id: string) => label(provider, id, logins[id]) ?? providerName(provider)
   return (
@@ -89,9 +90,9 @@ export function AccountRow({
   const several = order.length > 1
   const logins = useAccountLogins([computerId], several)[computerId]?.[provider] ?? {}
   const label = useAccountLabel(computerId, 'picker')
-  if (!several) return null
-  const running = startingAccountId(config, provider, accountId)
-  const selected = order.includes(running) ? running : order[0]!
+  const shown = useAccountNamesShown('picker')
+  const selected = threadLogin(config, provider, accountId)
+  if (!selected) return null
   const name = label(provider, selected, logins[selected]) ?? providerName(provider)
   return (
     <Row accessibilityLabel={`${say('Account')}: ${name}`} onPress={onPress}>
@@ -99,6 +100,7 @@ export function AccountRow({
       <T tone="text2" numberOfLines={1} style={{ flex: 1, textAlign: 'right' }}>
         {name}
       </T>
+      <LoginBadge badge={loginBadge(config, provider, selected, logins[selected], shown)} size={18} />
       <ChevronRight size={15} color={c.text3} />
     </Row>
   )

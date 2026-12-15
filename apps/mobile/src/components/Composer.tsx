@@ -129,6 +129,7 @@ import { useOpenFile } from '../runtime/openFile'
 import { GoalLimitTray } from './GoalLimitTray'
 import { AutoResumeRows, LimitTray } from './LimitTray'
 import { AccountRow, AccountRows } from './AccountRows'
+import { LoginBadge, useThreadLoginBadge } from './LoginBadge'
 import { goalContinues, goalRowStatus, isUserPaused } from '@ramu/shared/chat/goalHold'
 import { DictationStatus, MicButton } from './DictationControls'
 import { dictationBusy } from '@ramu/shared/voice/dictation'
@@ -241,6 +242,7 @@ export function ModelChip({
   const showing = useRef(false)
   const saving = useRef(false)
   const value = draft ?? saved
+  const login = useThreadLoginBadge(computerId ?? store.selected, value.provider, value.settings?.accountId, logins)
   const models = useMemo<ModelRow[]>(
     () =>
       (catalog ?? []).flatMap((p) =>
@@ -433,6 +435,7 @@ export function ModelChip({
           accessibilityRole="button"
           accessibilityLabel={
             say('Model: {0}', { 0: effort ? `${label}, ${say(effortName(effort))}` : label }) +
+            (login ? `, ${say('Account')}: ${login.name}` : '') +
             (offersAccess ? `, ${translate(store.language, 'Permissions: {0}', { 0: say(accessMode.label) })}` : '') +
             (limited ? `, ${t.limitReached}` : '')
           }
@@ -480,6 +483,7 @@ export function ModelChip({
               {say(effortName(effort))}
             </T>
           ) : null}
+          {login ? <LoginBadge badge={login.badge} /> : null}
           {offersAccess ? <AccessMark size={13} color={c.text2} strokeWidth={1.8} style={{ flexShrink: 0 }} /> : null}
           <ChevronDown size={12} color={c.text3} style={{ flexShrink: 0 }} />
         </NativePressable>

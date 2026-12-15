@@ -52,7 +52,23 @@ export function SecretSheet({
     }
   }
   return (
-    <Sheet open={open} onClose={onClose} title={say('Add a secret')} scroll={false}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={say('Add a secret')}
+      scroll={false}
+      footer={
+        <>
+          <T size={font.caption} tone={error ? 'bad' : 'text2'} accessibilityRole={error ? 'alert' : undefined}>
+            {error ?? say(NOTE)}
+          </T>
+          <View style={{ flexDirection: 'row', gap: space.m, justifyContent: 'flex-end' }}>
+            <Button title={say('Cancel')} kind="ghost" onPress={onClose} />
+            <Button title={say('Add to message')} icon={KeyRound} disabled={!ready} onPress={() => void save()} />
+          </View>
+        </>
+      }
+    >
       <SheetScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }}>
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
           <TextField
@@ -94,13 +110,6 @@ export function SecretSheet({
                 onPress={() => setShown(!shown)}
               />
             </View>
-          </View>
-          <T size={font.caption} tone={error ? 'bad' : 'text2'} accessibilityRole={error ? 'alert' : undefined}>
-            {error ?? say(NOTE)}
-          </T>
-          <View style={{ flexDirection: 'row', gap: space.m, justifyContent: 'flex-end' }}>
-            <Button title={say('Cancel')} kind="ghost" onPress={onClose} />
-            <Button title={say('Add to message')} icon={KeyRound} disabled={!ready} onPress={() => void save()} />
           </View>
         </View>
       </SheetScrollView>

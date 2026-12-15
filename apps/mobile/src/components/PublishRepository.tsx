@@ -84,7 +84,21 @@ export function PublishRepository({
           }}
         />
       </Card>
-      <Sheet open={open} onClose={() => !busy && setOpen(false)} title={say('Publish to GitHub')}>
+      <Sheet
+        open={open}
+        onClose={() => !busy && setOpen(false)}
+        title={say('Publish to GitHub')}
+        footer={
+          <>
+            {error ? <T tone="bad">{error}</T> : null}
+            <Button
+              title={busy ? say('Publishing…') : say('Publish to GitHub')}
+              disabled={busy || !GITHUB_REPOSITORY_NAME.test(name.trim()) || account?.ambiguous === true}
+              onPress={() => void publish()}
+            />
+          </>
+        }
+      >
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
           <T size={font.control} tone="text2">
             {account?.ambiguous
@@ -114,12 +128,6 @@ export function PublishRepository({
           <T size={font.caption} tone="text2">
             {say('Remote name: origin. Pushes the current branch and sets it to track the new repository.')}
           </T>
-          {error ? <T tone="bad">{error}</T> : null}
-          <Button
-            title={busy ? say('Publishing…') : say('Publish to GitHub')}
-            disabled={busy || !GITHUB_REPOSITORY_NAME.test(name.trim()) || account?.ambiguous === true}
-            onPress={() => void publish()}
-          />
         </View>
       </Sheet>
     </>

@@ -16,6 +16,7 @@ import { Menu, type MenuEntry } from '../Menu'
 import { openThread } from './openThread'
 import { CHAT_THREAD_PADDING, ICON_BUTTON_CLASS } from '../sidebar/projects/constants'
 import { TaskRow } from '../sidebar/projects/TaskRow'
+import { ThreadSelectionScope } from '../sidebar/projects/ThreadSelectionBar'
 import { useHandler } from '../lib/steadyProps'
 import { threadProjectIcon, threadProjectName } from '../sidebar/projects/threadLists'
 import { useComputers } from '../workspace/computers'
@@ -196,28 +197,30 @@ export function SidebarThreads({ onNewThread }: { onNewThread: () => void }) {
         />
       </div>
       {load.state === 'first-load' && <LoadingLine label={t('Loading threads…')} />}
-      <ThreadList
-        sources={sources}
-        many={many}
-        query={query}
-        show={show}
-        project={onlyProject}
-        identity={onlyIdentity}
-        identityOf={identityOf}
-        onNewThread={onNewThread}
-        waiting={
-          <>
-            {/* Threads sent from New thread that their host is still making. */}
-            {sources.map((source) => (
-              <SendingThreadRow key={source.host} hostId={source.host} />
-            ))}
-            {/* Threads started here while a host was away; each starts there once it is back. */}
-            {sources.map((source) => (
-              <PendingThreadsSection key={source.host} hostId={source.host} />
-            ))}
-          </>
-        }
-      />
+      <ThreadSelectionScope>
+        <ThreadList
+          sources={sources}
+          many={many}
+          query={query}
+          show={show}
+          project={onlyProject}
+          identity={onlyIdentity}
+          identityOf={identityOf}
+          onNewThread={onNewThread}
+          waiting={
+            <>
+              {/* Threads sent from New thread that their host is still making. */}
+              {sources.map((source) => (
+                <SendingThreadRow key={source.host} hostId={source.host} />
+              ))}
+              {/* Threads started here while a host was away; each starts there once it is back. */}
+              {sources.map((source) => (
+                <PendingThreadsSection key={source.host} hostId={source.host} />
+              ))}
+            </>
+          }
+        />
+      </ThreadSelectionScope>
     </div>
   )
 }

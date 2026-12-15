@@ -52,7 +52,24 @@ export function WorkspaceNameSheet({
     if (!pending.current) onClose()
   }
   return (
-    <Sheet open onClose={close} title={t.renameWorkspace}>
+    <Sheet
+      open
+      onClose={close}
+      title={t.renameWorkspace}
+      footer={
+        <>
+          {error ? <ActionError>{error}</ActionError> : null}
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space.m }}>
+            <Button title={t.cancel} kind="ghost" disabled={busy} onPress={close} />
+            <Button
+              title={t.save}
+              disabled={!online || busy || !name.trim() || name.trim().length > 200}
+              onPress={() => void save()}
+            />
+          </View>
+        </>
+      }
+    >
       <View style={{ paddingHorizontal: space.l, gap: space.m }}>
         <T tone="text2">{t.workspaceNameHint}</T>
         <TextField
@@ -68,15 +85,6 @@ export function WorkspaceNameSheet({
           onSubmitEditing={() => void save()}
         />
         {!online ? <T tone="text2">{t.workspaceRenameOffline}</T> : null}
-        {error ? <ActionError>{error}</ActionError> : null}
-        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space.m }}>
-          <Button title={t.cancel} kind="ghost" disabled={busy} onPress={close} />
-          <Button
-            title={t.save}
-            disabled={!online || busy || !name.trim() || name.trim().length > 200}
-            onPress={() => void save()}
-          />
-        </View>
       </View>
     </Sheet>
   )

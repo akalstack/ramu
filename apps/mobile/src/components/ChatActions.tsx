@@ -32,6 +32,7 @@ import {
   Square,
   SquarePen,
   SquareTerminal,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   UsersRound,
@@ -73,6 +74,7 @@ import { useBulkThreadActions } from './BulkThreadActions'
 import { confirmClearChat } from './clearChatAction'
 import type { HeaderMenuAction } from './Screen'
 import { FollowThreadSheet } from './FollowThreadSheet'
+import { BulkModelSheet } from './BulkModelSheet'
 import { afterDismissals } from '../runtime/presentation'
 
 /**
@@ -317,6 +319,7 @@ const MENU_ICONS: Record<ThreadMenuIcon, Icon> = {
   link: Link2,
   'pull-request': GitPullRequest,
   schedule: CalendarClock,
+  model: SlidersHorizontal,
   follow: MessageSquareShare,
   stop: Square,
   clear: MessageCircleDashed,
@@ -337,6 +340,7 @@ const MENU_SYMBOLS: Record<ThreadMenuIcon, HeaderMenuAction['icon']> = {
   link: 'link',
   'pull-request': 'arrow.triangle.pull',
   schedule: 'calendar.badge.clock',
+  model: 'slider.horizontal.3',
   follow: 'bubble.left.and.bubble.right',
   clear: 'eraser',
   done: 'checkmark.circle',
@@ -370,6 +374,7 @@ export function useChatMenu(
     onSelect,
     onRename,
     onFollow,
+    onChangeModel,
     onGone,
   }: {
     /** Closes the surface the menu opened from, before an action runs. */
@@ -378,6 +383,7 @@ export function useChatMenu(
     onSelect?: () => void
     onRename: () => void
     onFollow: () => void
+    onChangeModel?: () => void
     /** Runs once the thread is deleted or archived, so a thread screen can leave itself. */
     onGone?: () => void
   },
@@ -388,6 +394,7 @@ export function useChatMenu(
   const viewOnly = useStoreValue(
     (store) => store.computers?.find((host) => host.id === chat?.computerId)?.access === 'viewer',
   )
+  const online = useStoreValue((store) => (chat ? store.isOnline(chat.computerId) : false))
   // Two numbers-only reads, so the menu redraws only when what it offers to stop changes.
   const stoppable = !!chat && threadStopFacts(chat, []).stoppable
   const startedRunning = useStoreValue((store) =>
@@ -456,6 +463,9 @@ export function useChatMenu(
         router.push({ pathname: '/routine-edit', params: { computer: chat.computerId, thread: chat.id } }),
       )
     },
+    'change-model': () => {
+      if (writable()) onChangeModel?.()
+    },
     follow: () => {
       if (writable()) onFollow()
     },
@@ -495,7 +505,13 @@ export function useChatMenu(
       })
     },
   }
-  const facts = threadMenuFacts(chat, { viewOnly, list: !!onSelect, stoppable, startedRunning })
+  const facts = threadMenuFacts(chat, {
+    viewOnly,
+    list: !!onSelect,
+    stoppable,
+    startedRunning,
+    changeModel: online && !!onChangeModel,
+  })
   return threadMenu(facts).map((group) =>
     group.map((item) => ({
       action: item.action,
@@ -517,6 +533,7 @@ export function ChatActionsSheet({
   onClose,
   rename = false,
   follow = false,
+  changeModel = false,
   extras = [],
   onSelect,
   onGone,
@@ -527,6 +544,8 @@ export function ChatActionsSheet({
   rename?: boolean
   /** Shows only the choice of a chat to report to, as the header menu's Follow in chat… does; `onClose` ends it. */
   follow?: boolean
+  /** Opens only the bulk model/login sheet, as the header menu's Change model action does; `onClose` ends it. */
+  changeModel?: boolean
   /** Screen-specific actions listed above the shared ones; each runs once the sheet has closed. Each `group` is set apart by a divider. */
   extras?: Extra[]
   /** Selects the row, where the sheet opens from a list: Select leads the menu. */
@@ -589,6 +608,7 @@ export function ChatActionsSheet({
     )
   }
   const [following, setFollowing] = useState(false)
+  const [changingModel, setChangingModel] = useState(false)
   const menu = useChatMenu(chat, {
     close: onClose,
     ...(onSelect ? { onSelect } : {}),
@@ -596,6 +616,10 @@ export function ChatActionsSheet({
     onFollow: () => {
       onClose()
       setTimeout(() => setFollowing(true), 300)
+    },
+    onChangeModel: () => {
+      onClose()
+      setTimeout(() => setChangingModel(true), 300)
     },
     ...(onGone ? { onGone } : {}),
   })
@@ -721,6 +745,14 @@ export function ChatActionsSheet({
         onClose={() => {
           setFollowing(false)
           if (follow) onClose()
+        }}
+      />
+      <BulkModelSheet
+        target={{ kind: 'chat', chat }}
+        open={changingModel || changeModel}
+        onClose={() => {
+          setChangingModel(false)
+          if (changeModel) onClose()
         }}
       />
     </>

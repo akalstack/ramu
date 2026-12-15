@@ -3515,6 +3515,7 @@ const capabilities = (): Capability[] => [
   CAPABILITIES.hostBrowser,
   CAPABILITIES.hostRequests,
   CAPABILITIES.operationKeys,
+  CAPABILITIES.bulkConfigure,
   ...(reachable() ? [CAPABILITIES.remote, CAPABILITIES.pairing, CAPABILITIES.renewal, CAPABILITIES.webSocket] : []),
 ]
 // Event streams of network clients stay open, so a revoked device must be cut off here, not only refused on its next request.
