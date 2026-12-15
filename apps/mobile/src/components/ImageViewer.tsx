@@ -6,6 +6,7 @@ import Reanimated, {
   cancelAnimation,
   Easing,
   ReduceMotion,
+  useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
   withDecay,
@@ -27,7 +28,8 @@ import {
   fitBox,
   focalOffset,
   maxScale,
-  pageAfterSwipe,
+  pageAfterRelease,
+  pageAtOffset,
   panLimit,
   restBox,
   settleZoom,
@@ -121,16 +123,33 @@ export function ImageViewer({
   useEffect(() => {
     view.count.value = images.length
   }, [view.count, images.length])
-  // Turning the phone keeps the same page in view. A page turned by a swipe is already in place, and a new swipe may
-  // have begun by the time React hears of it, so the strip is left alone then.
+  const onSize = useCallback((uri: string, measured: Size | null) => {
+    setSizes((known) => (uri in known ? known : { ...known, [uri]: measured }))
+  }, [])
+  // Turning the phone keeps the same page in view. The strip itself decides the page, and React hears of it a moment
+  // later, possibly after a new swipe has begun, so only a change of width moves the strip.
   const placed = useRef(width)
   useEffect(() => {
-    if (placed.current === width && view.page.value === page) return
+    if (placed.current === width) return
     placed.current = width
     cancelAnimation(view.pager)
-    view.pager.value = -page * width
-    view.page.value = page
-  }, [view.pager, view.page, page, width])
+    view.pager.value = -view.page.value * width
+    view.heading.value = view.page.value
+  }, [view.pager, view.page, view.heading, width])
+  // The pages just past the ones drawn are measured ahead (and fetched, when remote), so a quick run of swipes finds
+  // each picture's size known and its bytes close.
+  useEffect(() => {
+    for (const at of [page - 2, page + 2]) {
+      const uri = images[at]?.uri
+      if (!uri || uri in sizes) continue
+      if (/^https?:/i.test(uri)) void Image.prefetch(uri).catch(() => {})
+      Image.getSize(
+        uri,
+        (w, h) => w && h && onSize(uri, { width: w, height: h }),
+        () => {},
+      )
+    }
+  }, [images, page, sizes, onSize])
   const close = useRef(onClose)
   close.current = onClose
   const { gesture: gestures, turn } = useViewerGestures(
@@ -139,9 +158,6 @@ export function ImageViewer({
     useCallback(() => setChrome((shown) => !shown), []),
     useCallback(() => close.current(), []),
   )
-  const onSize = useCallback((uri: string, measured: Size | null) => {
-    setSizes((known) => (uri in known ? known : { ...known, [uri]: measured }))
-  }, [])
   const backdrop = useAnimatedStyle(() => ({ opacity: backdropOpacity(view.drag.value, height) }))
   const bars = useAnimatedStyle(() => ({ opacity: view.drag.value > 4 ? 0 : 1 }))
   const strip = useAnimatedStyle(() => ({ transform: [{ translateX: view.pager.value }] }))
@@ -332,7 +348,10 @@ type Viewer = {
   y: SharedValue<number>
   /** The page strip's offset; at rest, minus the page's index times the screen's width. */
   pager: SharedValue<number>
+  /** The page nearest the strip: the one the title names, and the one a zoom belongs to. */
   page: SharedValue<number>
+  /** The page the strip is turning to, which a button press or a flick carries on from. */
+  heading: SharedValue<number>
   count: SharedValue<number>
   drag: SharedValue<number>
   frame: SharedValue<Frame>
@@ -344,12 +363,13 @@ function useViewer(index: number, width: number, count: number): Viewer {
   const y = useSharedValue(0)
   const pager = useSharedValue(-index * width)
   const page = useSharedValue(index)
+  const heading = useSharedValue(index)
   const shared = useSharedValue(count)
   const drag = useSharedValue(0)
   const frame = useSharedValue<Frame>({ width, height: 0, fitWidth: 1, fitHeight: 1, fill: 1, most: 5 })
   return useMemo(
-    () => ({ scale, x, y, pager, page, count: shared, drag, frame }),
-    [scale, x, y, pager, page, shared, drag, frame],
+    () => ({ scale, x, y, pager, page, heading, count: shared, drag, frame }),
+    [scale, x, y, pager, page, heading, shared, drag, frame],
   )
 }
 
@@ -364,20 +384,29 @@ function useViewerGestures(view: Viewer, onPage: (page: number) => void, onTap: 
   const rebase = useSharedValue(true)
   const mode = useSharedValue(NONE)
   const from = useSharedValue({ x: 0, y: 0 })
+  const { scale, x, y, pager, page, count, frame } = view
+  // The page follows the strip, not the end of its animation: it changes as the strip passes halfway, so the title
+  // is right at once and a swipe begun mid-turn counts from where the strip is. Not while looking around a zoomed
+  // picture, whose drag past its edge only leans the strip.
+  useAnimatedReaction(
+    () => (mode.value === LOOK ? page.value : pageAtOffset(pager.value, count.value, frame.value.width)),
+    (now) => {
+      if (now === page.value) return
+      // The page left is mostly off screen by now, so its zoom goes back to fit, as Photos does.
+      page.value = now
+      scale.value = 1
+      x.value = 0
+      y.value = 0
+      scheduleOnRN(onPage, now)
+    },
+  )
   return useMemo(() => {
-    const { scale, x, y, pager, page, count, drag, frame } = view
+    const { scale, x, y, pager, page, heading, count, drag, frame } = view
     const turnTo = (next: number, velocity = 0) => {
       'worklet'
       const target = -next * frame.value.width
-      pager.value = withSpring(target, { ...PAGE_TURN, velocity }, (finished) => {
-        if (!finished || next === page.value) return
-        // The page left is off screen by now, so its zoom goes back to fit unseen, as Photos does.
-        page.value = next
-        scale.value = 1
-        x.value = 0
-        y.value = 0
-        scheduleOnRN(onPage, next)
-      })
+      heading.value = next
+      pager.value = withSpring(target, { ...PAGE_TURN, velocity })
     }
     const zoomTo = (to: { scale: number; x: number; y: number }) => {
       'worklet'
@@ -459,7 +488,10 @@ function useViewerGestures(view: Viewer, onPage: (page: number) => void, onTap: 
         const base = -page.value * f.width
         if (mode.value === NONE) {
           if (scale.value > 1.01) mode.value = LOOK
-          else if (pager.value !== base || Math.abs(event.translationX) > Math.abs(event.translationY))
+          else if (
+            Math.abs(pager.value + heading.value * f.width) > 1 ||
+            Math.abs(event.translationX) > Math.abs(event.translationY)
+          )
             mode.value = PAGE
           else mode.value = event.translationY > 0 ? CLOSE : IDLE
           rebase.value = true
@@ -471,7 +503,7 @@ function useViewerGestures(view: Viewer, onPage: (page: number) => void, onTap: 
           cancelAnimation(pager)
           if (mode.value === LOOK)
             from.value = { x: x.value + pager.value - base - event.translationX, y: y.value - event.translationY }
-          else if (mode.value === PAGE) from.value = { x: pager.value - base - event.translationX, y: 0 }
+          else if (mode.value === PAGE) from.value = { x: pager.value - event.translationX, y: 0 }
           else from.value = { x: 0, y: drag.value - event.translationY }
         }
         const first = page.value === 0
@@ -491,8 +523,15 @@ function useViewerGestures(view: Viewer, onPage: (page: number) => void, onTap: 
           }
           y.value = clamp(from.value.y + event.translationY, panLimit(f.fitHeight, f.height, scale.value))
         } else if (mode.value === PAGE) {
+          // The strip's own offset, so a page passing halfway under the finger changes nothing about the drag.
           const moved = from.value.x + event.translationX
-          pager.value = base + ((moved > 0 && first) || (moved < 0 && last) ? rubberband(moved, f.width) : moved)
+          const lowest = -(count.value - 1) * f.width
+          pager.value =
+            moved > 0
+              ? rubberband(moved, f.width)
+              : moved < lowest
+                ? lowest + rubberband(moved - lowest, f.width)
+                : moved
         } else if (mode.value === CLOSE) {
           const down = from.value.y + event.translationY
           drag.value = down >= 0 ? down : rubberband(down, f.height)
@@ -504,7 +543,10 @@ function useViewerGestures(view: Viewer, onPage: (page: number) => void, onTap: 
         if (mode.value === LOOK || mode.value === PAGE) {
           const swiped = pager.value - base
           if (Math.abs(swiped) > 0.5 || mode.value === PAGE) {
-            turnTo(pageAfterSwipe(page.value, count.value, swiped, event.velocityX, f.width), event.velocityX)
+            turnTo(
+              pageAfterRelease(pager.value, count.value, event.translationX, event.velocityX, f.width),
+              event.velocityX,
+            )
             if (mode.value === PAGE) return
           }
           // Let go, the image glides on and stops at its edges.
@@ -554,14 +596,14 @@ function useViewerGestures(view: Viewer, onPage: (page: number) => void, onTap: 
     // A button press turns the page from React; the turn itself runs where the swipes do.
     const step = (direction: 1 | -1) => {
       'worklet'
-      const next = Math.min(count.value - 1, Math.max(0, page.value + direction))
-      if (next !== page.value) turnTo(next)
+      const next = Math.min(count.value - 1, Math.max(0, heading.value + direction))
+      if (next !== heading.value) turnTo(next)
     }
     return {
       gesture: Gesture.Race(Gesture.Simultaneous(pinch, pan), Gesture.Exclusive(doubleTap, singleTap)),
       turn: (direction: 1 | -1) => scheduleOnUI(step, direction),
     }
-  }, [view, onPage, onTap, onDismiss, start, focal, pinching, rebase, mode, from])
+  }, [view, onTap, onDismiss, start, focal, pinching, rebase, mode, from])
 }
 
 /** Steps to the previous or next picture: round, so it reads over the picture as well as over the black around it. */
