@@ -1,4 +1,5 @@
 import { messageSender } from '@ramu/shared/chat/messageSender'
+import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
 import { RamuEventRow } from './RamuEventRow'
 import { ThreadMessageCard } from './StartedThreads'
 import { UserMessage } from './UserMessage'
@@ -17,6 +18,8 @@ type Props = React.ComponentProps<typeof UserMessage> & {
 export function UserEntry({ answered = false, ...props }: Props) {
   const { event: e, actions } = props
   const sender = messageSender(e.from)
+  // Written for the agent: nothing is drawn, so nothing goes under it either.
+  if (e.from?.kind === 'ramu' && !ramuMessageShown(e.from)) return null
   if (e.from && (e.from.kind === 'ramu' || sender.kind !== 'person')) {
     const card =
       e.from.kind === 'ramu' ? (

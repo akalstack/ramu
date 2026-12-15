@@ -4,6 +4,7 @@ import { cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { QueuedMessage } from '@ramu/shared/types'
 import { queuedAsSent } from '@ramu/shared/chat/queueActions'
+import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
 import { terminalAttachmentBlock } from '@ramu/shared/chat/terminalContext'
 import { withHiddenContext } from '@ramu/shared/chat/visibleMessage'
 import { PendingSteer } from '../src/views/agent/components/PendingSteer'
@@ -78,4 +79,12 @@ it('draws nothing for a waiting message the transcript leaves out', () => {
     from: { kind: 'ramu', title: 'x', compaction: true },
   }
   expect(waiting(message).text).toBe('')
+})
+
+it('leaves no empty row where a delivered notice is meant for the agent alone', () => {
+  // A command's end shows on its own row.
+  const from = { kind: 'ramu' as const, title: 'Background commands ended' }
+  expect(ramuMessageShown(from)).toBe(false)
+  const element = createElement(UserEntry, { event: { kind: 'user', text: 'x', from, steered: true }, latest: false })
+  expect(render(element).container.innerHTML).toBe('')
 })
