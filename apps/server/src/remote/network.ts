@@ -49,6 +49,8 @@ export interface NetworkSetting {
   publicUrl: string | null
   /** A tunnel Ramu runs itself; its address replaces `publicUrl` while it runs. */
   tunnel: TunnelChoice | null
+  /** Refuse unsealed connections from outside this network; off until the person turns it on. */
+  sealedOnly?: boolean
 }
 export const DEFAULT_NETWORK_PORT = 7788
 export const DEFAULT_NETWORK_SETTING: NetworkSetting = {
@@ -110,7 +112,8 @@ export function validateNetworkSetting(input: unknown, tls: boolean, addresses =
   if (!isIP(host) || !known) throw new Error('Choose one of this host’s addresses, or all networks')
   if (enabled && !isLoopback(host) && !tls && !acceptUnencrypted)
     throw new Error('Confirm that you trust the network: Ramu does not encrypt this connection')
-  return { enabled, host, port, acceptUnencrypted, discoverable, publicUrl, tunnel }
+  const sealedOnly = value.sealedOnly === true ? { sealedOnly: true } : {}
+  return { enabled, host, port, acceptUnencrypted, discoverable, publicUrl, tunnel, ...sealedOnly }
 }
 
 const isLoopback = (host: string) => host === '::1' || /^127\./.test(host)

@@ -9877,8 +9877,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Change how many agents run at once': 'Ubah jumlah agen yang berjalan sekaligus',
   '“{0}” started.': '“{0}” sudah dimulai.',
   'Agents at once…': 'Agen sekaligus…',
-  'Waiting for room to run {3} · {2} in line · {0} of {1} heavy commands running':
-    'Menunggu tempat untuk menjalankan {3} · urutan ke-{2} · {0} dari {1} perintah berat berjalan',
+  'Waiting for room: {3} · {2} in line · {0} of {1} heavy commands running':
+    'Menunggu tempat: {3} · urutan ke-{2} · {0} dari {1} perintah berat berjalan',
   '{4} heavy commands waiting for room · the first is {2} in line':
     '{4} perintah berat menunggu tempat · yang pertama urutan ke-{2}',
   'It runs by itself when a heavy command ends, or choose Start now.':
@@ -11129,8 +11129,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} in use · limit {1}': '{0} terpakai · batas {1}',
   'Threads you start or message, and threads picking up their own reports or finished commands, start right away. New work from agents waits for room.':
     'Thread yang kamu mulai atau kirimi pesan, dan thread yang melanjutkan laporan atau perintahnya sendiri yang sudah selesai, langsung berjalan. Pekerjaan baru dari agent menunggu tempat.',
-  'Waiting for room to run {3} · {2} in line · {0} of {1} app or browser launches running':
-    'Menunggu tempat untuk menjalankan {3} · urutan ke-{2} · {0} dari {1} peluncuran aplikasi atau browser berjalan',
+  'Waiting for room: {3} · {2} in line · {0} of {1} app or browser launches running':
+    'Menunggu tempat: {3} · urutan ke-{2} · {0} dari {1} peluncuran aplikasi atau browser berjalan',
   'It runs by itself when the app or browser another thread launched closes, or choose Start now.':
     'Berjalan sendiri saat aplikasi atau browser yang diluncurkan thread lain ditutup, atau pilih Mulai sekarang.',
   'Left running after its thread moved on': 'Masih berjalan setelah thread-nya lanjut',
@@ -11606,8 +11606,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} test devices': '{0} perangkat uji',
   'Waiting for room: {0}': 'Menunggu tempat: {0}',
   'Next turn waits: {0}': 'Giliran berikutnya menunggu: {0}',
-  'Waiting for room to run {0}: {1}': 'Menunggu tempat untuk menjalankan {0}: {1}',
-  '{0} heavy commands waiting for room: {1}': '{0} perintah berat menunggu tempat: {1}',
+  '{0} heavy commands waiting for room': '{0} perintah berat menunggu tempat',
+  '“{0}” is running {1}': '“{0}” sedang menjalankan {1}',
+  '“{0}” is running {1}, and {2} more': '“{0}” sedang menjalankan {1}, dan {2} lainnya',
   '{0} in line': 'urutan ke-{0}',
   'File contents no longer kept': 'Isi file tidak lagi disimpan',
   'Ramu keeps the files of recent runs in open threads. This run’s files, line counts and comments are still here, but its diffs can’t be shown or undone.':
@@ -11856,4 +11857,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Write the message to send.': 'Tulis pesan yang akan dikirim.',
   'Say what the agent should do.': 'Tulis apa yang harus dikerjakan agen.',
   'Sent to you, as a notification and in Needs you. Link a chat app to post into a group.': 'Dikirim kepadamu, sebagai notifikasi dan di Perlu tindakanmu. Hubungkan aplikasi chat untuk mengirim ke grup.',
+  'Require end-to-end encryption from outside': 'Wajibkan enkripsi ujung ke ujung dari luar',
+  'Refuses phones, computers and browsers that connect from outside your network without it, such as apps not updated yet. A browser can’t be encrypted end to end, so it only works on your network.':
+    'Menolak ponsel, komputer, dan browser yang tersambung dari luar jaringanmu tanpanya, misalnya aplikasi yang belum diperbarui. Browser tidak bisa dienkripsi ujung ke ujung, jadi hanya bisa dipakai di jaringanmu.',
+  'Encrypted end to end': 'Terenkripsi ujung ke ujung',
+  'Connect once on your network, or pair again, to encrypt this connection end to end.':
+    'Sambungkan sekali lewat jaringanmu, atau pasangkan lagi, agar sambungan ini terenkripsi ujung ke ujung.',
 }

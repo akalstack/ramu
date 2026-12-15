@@ -999,6 +999,15 @@ function ErrorCard({ message, last, chat, repeats }: { message: string; last: bo
   )
 }
 
+/**
+ * Under another sender's message that joined a running turn: it waited with a status line there, so it keeps a line of
+ * that height once delivered.
+ */
+function DeliveredFooter({ text }: { text: string | undefined }) {
+  const say = useSay()
+  return <MessageFooter end text={text ?? ''} copyLabel={say('Copy message')} {...(text ? {} : { status: <View /> })} />
+}
+
 /** Above the person's bubble, the chat app they wrote it in. */
 function ViaNote({ via }: { via: string }) {
   const { c } = useTheme()
@@ -1016,16 +1025,25 @@ function ViaNote({ via }: { via: string }) {
 function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Chat; meta?: ItemMeta }) {
   switch (item.kind) {
     case 'user':
-      if (item.from?.kind === 'ramu') return <RamuEventRow from={item.from} at={item.at} />
-      if (item.from && messageSender(item.from).kind !== 'person')
+      if (item.from && (item.from.kind === 'ramu' || messageSender(item.from).kind !== 'person')) {
+        // Written for the agent: nothing is drawn, so nothing goes under it either.
+        if (item.from.kind === 'ramu' && !ramuMessageShown(item.from)) return null
+        // One still waiting has no time yet.
+        const at = item.at || undefined
         return (
-          <ThreadMessageCards
-            from={item.from}
-            chat={chat}
-            at={item.at}
-            answered={reportAnswered(chat.items, item.id)}
-          />
+          <>
+            {item.from.kind === 'ramu' ? (
+              <RamuEventRow from={item.from} at={at} />
+            ) : (
+              <ThreadMessageCards from={item.from} chat={chat} at={at} answered={reportAnswered(chat.items, item.id)} />
+            )}
+            {meta?.userFooter ??
+              (item.steered ? (
+                <DeliveredFooter text={item.from.kind === 'ramu' ? undefined : item.from.detail} />
+              ) : null)}
+          </>
         )
+      }
       {
         const answers = parseAnswerMessage(item.raw ?? item.text)
         if (answers) return <AnsweredNote requestId={answers.requestId} body={answers.body} />
@@ -1039,7 +1057,9 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
             <MessageActions text={sender.text ?? item.text} from="user" seq={item.seq} files={item.attachments}>
               <ViaNote via={via} />
               <UserBubble text={sender.text ?? item.text} attachments={item.attachments} chat={chat} />
-              <UserFooter at={item.at} text={sender.text ?? item.text} seq={item.seq} files={item.attachments} />
+              {meta?.userFooter ?? (
+                <UserFooter at={item.at} text={sender.text ?? item.text} seq={item.seq} files={item.attachments} />
+              )}
             </MessageActions>
           )
       }
