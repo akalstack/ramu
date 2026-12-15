@@ -790,7 +790,9 @@ export function GoalQueueTray({
               ? say('Held')
               : running && q.joins
                 ? say('Goes with the next message')
-                : null
+                : q.joins && q.brief
+                  ? say('Goes with other reports')
+                  : null
         return (
           <SwipeToRemove
             key={q.id}

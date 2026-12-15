@@ -11,6 +11,7 @@ import { ReadableColumn } from '../../../components/ReadableColumn'
 import { PullRequestGlyph, StageText } from '../../../components/PullRequestParts'
 import { Button, Card, Divider, IconButton, Row, T, TextField, iconRowDivider } from '../../../components/ui'
 import { X } from '../../../icons'
+import { useHostChanges } from '../../../runtime/useHostChanges'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -42,6 +43,11 @@ export default function ThreadPullRequests() {
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read once per thread
   }, [computerId, taskId])
+  // An agent links or opens a pull request while this page is up.
+  useHostChanges(computerId, ['workspace:changed', 'forge:changed'], () => {
+    if (computerId && taskId)
+      void store.invoke(computerId, 'forge.threadPullRequests', taskId).then(setLinked, () => {})
+  })
   const run = async (work: () => Promise<TaskPullRequest[]>) => {
     setBusy(true)
     setError(null)

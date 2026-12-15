@@ -427,6 +427,11 @@ export function SettingsPage({
                     {t('Retry')}
                   </Button>
                 )}
+                {(scope.status?.tone === 'bad' || scope.error) && (
+                  <Button variant="ghost" size="xs" className="flex-none" disabled={busy} onClick={scope.dismiss}>
+                    {t('Discard')}
+                  </Button>
+                )}
                 {picking && !scope.loading && (
                   <span className="min-w-0 grow">
                     <Menu

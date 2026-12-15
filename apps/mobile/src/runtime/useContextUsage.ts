@@ -22,15 +22,18 @@ export function useContextUsage(computerId: string, sessionId: string | null): C
     if (!sessionId || !online) return
     let alive = true
     const store = latest()
-    void store.invoke(computerId, 'agent.context', sessionId).then(
-      (value) => {
-        if (alive) setContext(value)
-      },
-      () => {},
-    )
+    const read = () =>
+      void store.invoke(computerId, 'agent.context', sessionId).then(
+        (value) => {
+          if (alive) setContext(value)
+        },
+        () => {},
+      )
+    read()
     const unwatch = store.watch(computerId, ['context:changed'], { 'context:changed': [sessionId] })
     const off = store.subscribe(computerId, (channel, payload) => {
       if (channel === 'context:changed' && payload.sessionId === sessionId) setContext(payload.context)
+      if (channel === 'background:connection') read()
     })
     return () => {
       alive = false

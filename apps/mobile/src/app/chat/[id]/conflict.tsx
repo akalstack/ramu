@@ -135,7 +135,7 @@ export default function ConflictScreen() {
       let timer: ReturnType<typeof setTimeout> | undefined
       const unwatch = store.watch(computerId, ['fs:changed'])
       const off = store.subscribe(computerId, (channel, payload) => {
-        if (channel !== 'fs:changed' || payload.cwd !== binding.cwd) return
+        if (channel !== 'background:connection' && (channel !== 'fs:changed' || payload.cwd !== binding.cwd)) return
         clearTimeout(timer)
         timer = setTimeout(() => void readRef.current(), 400)
       })

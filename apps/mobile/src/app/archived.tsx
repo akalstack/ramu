@@ -24,6 +24,7 @@ import { GroupRow } from '../components/ListRow'
 import { Button, IconButton, InsetGroup, T } from '../components/ui'
 import { Archive, ArchiveRestore, Trash2 } from '../icons'
 import { PullRefresh } from '../components/PullRefresh'
+import { useHostChanges } from '../runtime/useHostChanges'
 
 /**
  * Settings › Threads › Archived: every archived chat and thread on the hosts that answer now, newest archived first, read
@@ -76,6 +77,25 @@ export default function ArchivedThreadsScreen() {
     })
   }, [latest, onlineKey])
   useEffect(read, [read])
+  // Archived or unarchived elsewhere: the host's threads are read again, as many as are shown, so none drop off.
+  const shownPages = useRef(pages)
+  shownPages.current = pages
+  const reread = async (hostId: string) => {
+    const wanted = Math.max(ARCHIVED_PAGE, shownPages.current[hostId]?.tasks.length ?? 0)
+    let next: Record<string, ArchivedHostPages> = {}
+    let cursor: ReturnType<typeof nextArchivedCursor> = null
+    do {
+      const page = await latest().invoke(hostId, 'tasks.archived', cursor, ARCHIVED_PAGE)
+      next = withArchivedPage(next, hostId, page, !cursor)
+      cursor = nextArchivedCursor(next[hostId])
+    } while (cursor && (next[hostId]?.tasks.length ?? wanted) < wanted)
+    setPages((held) => ({ ...held, ...next }))
+  }
+  useHostChanges(
+    online.map((host) => host.id),
+    ['workspace:changed'],
+    (hostId) => void reread(hostId).catch(() => {}),
+  )
 
   const readMore = () => {
     if (loadingMore) return

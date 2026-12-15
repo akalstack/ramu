@@ -26,6 +26,7 @@ import { errorText } from '../lib/errors'
 import { useStagedValue } from './stagedChanges'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { t } from '../i18n'
+import { onHostChanges } from '../workspace/hostChanges'
 
 /** Runs one host-only change to paired devices and shows the host's updated status. */
 export type PermissionInvoke = (
@@ -409,7 +410,7 @@ export function useMayUse(permission: DevicePermission): boolean {
         () => !disposed && setView(null),
       )
     void load()
-    const off = on('device:permissions', () => void load())
+    const off = onHostChanges(on, ['device:permissions'], () => void load())
     return () => {
       disposed = true
       off()

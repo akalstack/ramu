@@ -40,6 +40,7 @@ vi.mock('react', async () => ({
 vi.mock('../src/settings/SettingsScope', async () => ({
   SettingsScopeContext: (await import('react')).createContext(null),
   useSettingsInvoke: () => state.invoke,
+  useSettingsEvents: () => () => () => {},
 }))
 vi.mock('../src/settings/cards', () => ({
   SettingsCard: 'SettingsCard',

@@ -6,6 +6,7 @@ import {
   type EnvironmentVariable,
   type ProviderEnvironmentStatus,
   type ProviderEnvironmentValues,
+  mergeEnvironment,
 } from '@ramu/shared/providers/environment'
 import { providerEnabled, providerName } from '@ramu/shared/providers/providers'
 import { ChevronRight, Eye, EyeOff, Plus } from '../icons'
@@ -24,6 +25,7 @@ import { ChoiceRow, Hint } from './SettingRows'
 import { SettingHighlight } from './SettingHighlight'
 import { RowLabel } from './SettingRowContent'
 import { Button, Card, Divider, IconButton, Row, SectionLabel, Sheet, T, TextField } from './ui'
+import { useHostChanges } from '../runtime/useHostChanges'
 
 /** The variable a sheet edits: `at` null adds one. */
 type Editing = { at: number | null; key: string; value: string }
@@ -74,14 +76,22 @@ export function EnvironmentSettings({ hostId, locked }: { hostId: string; locked
     if (online) void loadRef.current()
   }, [hostId, online])
 
+  // Edited on the desktop while the phone was away.
+  useHostChanges(hostId, [], () => void loadRef.current())
+
   const save = (next: ProviderEnvironmentValues) => {
     const asked = hostId
+    const base = values
     setValues(next)
     queue.current = queue.current.then(async () => {
       try {
-        const saved = await store.invoke(asked, 'providers.setEnvironment', next)
+        // The host takes the whole set, so what another device saved since this page read it is kept.
+        const fresh = await store.invoke(asked, 'providers.environment', false)
+        const merged = mergeEnvironment(next, base, fresh.values ?? base)
+        const saved = await store.invoke(asked, 'providers.setEnvironment', merged)
         if (live.current !== asked) return
-        confirmed.current = saved.values ?? next
+        confirmed.current = saved.values ?? merged
+        setValues((shown) => (shown === next ? confirmed.current : shown))
         setStatus(saved)
       } catch (error) {
         if (live.current !== asked) return

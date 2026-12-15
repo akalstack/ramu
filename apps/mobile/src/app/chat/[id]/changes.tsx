@@ -34,6 +34,7 @@ import {
 } from '../../../components/ReviewFiles'
 import { useViewedFiles } from '../../../runtime/viewedFiles'
 import { changeViewed, changeViewedKey } from '@ramu/shared/review/viewed'
+import { useHostChanges } from '../../../runtime/useHostChanges'
 
 function FileChange({
   file,
@@ -272,6 +273,8 @@ export default function Changes() {
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [chat?.computerId, chat?.sessionId] by design; the values it reads beyond these are current as of that run
   }, [chat?.computerId, chat?.sessionId])
+  // A turn that finishes while this page is open adds its review.
+  useHostChanges(chat?.computerId, ['background:changed'], () => void load().catch(() => {}))
   // `reviews.list` leaves file contents out to stay light (as desktop does); the opened review's diffs come from
   // `reviews.get`, re-read whenever the list changes after an action.
   const [detail, setDetail] = useState<ChangeReview | null>(null)

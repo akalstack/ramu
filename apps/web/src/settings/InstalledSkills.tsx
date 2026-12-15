@@ -9,7 +9,7 @@ import { Checkbox } from '@/components/desktop-checkbox'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, Dropdown } from '../Menu'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
-import { SettingsScopeContext, useSettingsInvoke } from './SettingsScope'
+import { SettingsScopeContext, useSettingsEvents, useSettingsInvoke } from './SettingsScope'
 import { SettingsCard, SettingsCardList, SettingsEmpty, SettingsSectionHead } from './cards'
 import { ListCount, ListEmpty, ListToolbar, useListView } from './ListView'
 import { useWorkspace } from '../workspace/workspace'
@@ -17,6 +17,7 @@ import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { t } from '../i18n'
 import { errorText } from '../lib/errors'
 import { openToolSettings } from '../connectors/openToolSettings'
+import { onHostChanges } from '../workspace/hostChanges'
 
 export function InstalledSkills() {
   const invoke = useSettingsInvoke(),
@@ -106,6 +107,11 @@ export function InstalledSkills() {
       .then((v) => setAvailable(v.available))
       .catch(() => {})
   }, [load, invoke, viewOnly])
+  const on = useSettingsEvents()
+  useEffect(
+    () => onHostChanges(on, ['memory:changed'], () => void load().catch((e) => setError(errorText(e)))),
+    [on, load],
+  )
   const { valueOf, stage: stageSetting } = useStaging()
   const act = async (work: () => Promise<unknown>) => {
     if (!allowed()) return

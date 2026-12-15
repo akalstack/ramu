@@ -21,6 +21,7 @@ import { Hint, ToggleRow } from './SettingRows'
 import { Button, Card, Divider, SectionLabel, Sheet, T } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { LoadingLine } from './LoadingLine'
+import { useHostChanges } from '../runtime/useHostChanges'
 
 type Status = ReturnType<RamuMethods['computer.status']>
 
@@ -60,6 +61,8 @@ export function ComputerUseSettings({ hostId }: { hostId: string }) {
     setStatus(null)
     if (online) void load()
   }, [load, online])
+  // Granted on that Mac while this page was up or the phone was away.
+  useHostChanges(hostId, ['settings:changed'], () => void load())
   const act = async (work: () => Promise<unknown>) => {
     if (busy || readOnly) return
     setBusy(true)

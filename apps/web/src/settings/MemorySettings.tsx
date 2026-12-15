@@ -33,6 +33,7 @@ import {
 import { MEMORY_IMPORT_NAMES } from '@ramu/shared/memoryImport'
 import { SettingsEmpty } from './cards'
 import { MemoryImport } from './MemoryImport'
+import { onHostChanges } from '../workspace/hostChanges'
 
 const KIND_LABELS: Record<MemoryKind, string> = {
   user: 'About you',
@@ -162,9 +163,13 @@ export function MemoryBrowser() {
   const snapshot = hosts?.find((host) => host.hostId === hostIds[0])?.snapshot ?? hosts?.[0]?.snapshot
   useEffect(() => {
     void reload().catch((e) => notifyError(errorText(e), 'Memory'))
-    const stops = hostKey
-      .split(',')
-      .map((hostId) => onHostEvent(hostId, 'memory:changed', () => void reload().catch(() => {})))
+    const stops = hostKey.split(',').map((hostId) =>
+      onHostChanges(
+        (channel, listener) => onHostEvent(hostId, channel, listener),
+        ['memory:changed'],
+        () => void reload().catch(() => {}),
+      ),
+    )
     return () => stops.forEach((stop) => stop())
   }, [reload, hostKey])
   const act = async (fn: () => Promise<unknown>) => {
