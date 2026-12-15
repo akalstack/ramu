@@ -20,8 +20,7 @@ vi.mock('../src/views/agent/components/MessageTime', () => ({ MessageTime: () =>
 vi.mock('../src/views/agent/components/CopyButton', () => ({ CopyButton: () => null }))
 vi.mock('../src/views/agent/components/MessageQuoteActions', () => ({ MessageQuoteActions: () => null }))
 vi.mock('../src/views/agent/components/UserMessage', () => ({
-  UserBubble: ({ children }: React.PropsWithChildren) => createElement('div', {}, children),
-  USER_MARKDOWN_CLASS: '',
+  UserMessage: ({ event }: { event: { text: string } }) => createElement('div', {}, event.text),
 }))
 vi.mock('../src/composer/Attachments', () => ({ Attachments: () => null }))
 import { AssistantText } from '../src/views/agent/components/AssistantText'

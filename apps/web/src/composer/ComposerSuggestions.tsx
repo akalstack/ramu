@@ -14,7 +14,7 @@ import { helperMentions } from './helperMentions'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
 import { NEW_CHAT } from '../workspace/workspaceModel'
-import { readBuffer, readSelection } from '../editor/editorBuffers'
+import { readBuffer } from '../editor/editorBuffers'
 import { buildComposerContext } from '@ramu/shared/chat/composerContext'
 import { acceptComposerTrigger, composerTrigger } from '@ramu/shared/chat/composerTrigger'
 import { slashCommand, type CommandLabel } from '@ramu/shared/chat/composerCommands'
@@ -416,18 +416,13 @@ export function useComposerSuggestions(
     onSecret,
   ])
   const hydrate = (): FileContext[] => {
-    const state = scope ? ws.taskUi[scope] : undefined
-    return buildComposerContext({
-      views: state?.views ?? [],
-      activeViewId: state?.activeViewId ?? null,
-      explicitFiles: [
+    return buildComposerContext(
+      [
         ...pinned,
         ...mentions.filter((mention) => value.includes(mention.insertion.trim())).map((mention) => mention.file),
       ],
-      includeTabContext: preferences.includeTabContext,
-      readBuffer: (file) => (scope ? readBuffer(ws.workspaceOf(scope), file.repoId, file.path) : undefined),
-      readSelection,
-    })
+      (file) => (scope ? readBuffer(ws.workspaceOf(scope), file.repoId, file.path) : undefined),
+    )
   }
   const mention = (file: { repoId: string; path: string }): string => {
     const insertion = `@"${repoName(file.repoId)}/${file.path}" `

@@ -352,7 +352,12 @@ export function FileViewer({
     // under the edit, and Save would then overwrite a change made on the host without asking.
     if (draft !== null && file.owner === readIdentity && file.value.kind === 'text') return
     let alive = true
-    setFile({ owner: readIdentity, value: { kind: 'loading' } })
+    // A file read again because it changed stays on screen until the new one is here.
+    setFile((shown) =>
+      shown.owner === readIdentity && shown.value.kind !== 'error'
+        ? shown
+        : { owner: readIdentity, value: { kind: 'loading' } },
+    )
     const run = async () => {
       if (mode !== 'file') {
         if (!gitAvailable) return { kind: 'unsupported' as const, note: t.fileNoGit }
@@ -399,6 +404,26 @@ export function FileViewer({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [readIdentity, online, binding, attempt] by design; the values it reads beyond these are current as of that run
   }, [readIdentity, online, binding, attempt])
+
+  // The agent or the desktop edits the file while it is read. A revision is fixed, and an edit in progress is left alone.
+  useEffect(() => {
+    if (!computerId || !binding || mode === 'revision' || draft !== null) return
+    const unwatch = store.watch(computerId, ['fs:changed'])
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const off = store.subscribe(computerId, (channel, payload) => {
+      if (channel !== 'background:connection') {
+        if (channel !== 'fs:changed' || payload.cwd !== binding.cwd || payload.path !== path) return
+      }
+      clearTimeout(timer)
+      timer = setTimeout(() => setAttempt((value) => value + 1), 300)
+    })
+    return () => {
+      clearTimeout(timer)
+      off()
+      unwatch()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- follows the open file and checkout; store.watch and subscribe keep one identity
+  }, [computerId, binding?.cwd, path, mode, draft !== null])
 
   // A file that could not be read: what Git knows of it, and a read again when it comes back on the host.
   const failure = state.kind === 'error' ? state.error : null

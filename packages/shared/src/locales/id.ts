@@ -1292,8 +1292,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Pull saat checkout bersih dan bisa fast-forward. Dilewati saat agent bekerja, ada file belum disimpan, atau Git sedang sibuk.',
   'Resume unfinished threads when the service restarts. Stopped and completed threads stay stopped.':
     'Lanjutkan thread yang belum selesai saat layanan restart. Thread yang dihentikan atau selesai tetap berhenti.',
-  'Send the active file or selection with each message, plus the paths of other open tabs. Unsaved edits are included.':
-    'Kirim file atau seleksi aktif di setiap pesan, beserta path tab lain yang terbuka. Perubahan yang belum disimpan ikut dikirim.',
   'Goals resume after a usage limit resets, and Stop pauses them. Changes also apply to goals already running.':
     'Goal berlanjut setelah batas penggunaan direset, dan Stop menjeda goal. Perubahan juga berlaku untuk goal yang sedang berjalan.',
   'How Pull and Sync combine local and remote commits. Tracked edits are stashed and restored for you.':
@@ -3466,8 +3464,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Ringkas thread terbaru dan pekerjaan yang belum selesai di Home. Menggunakan token model.',
   'Include open tabs as context': 'Sertakan tab terbuka sebagai konteks',
   'Change model': 'Ganti model',
-  'Include the active file or selection with each message. Other open tabs are listed by path. Unsaved edits are included.':
-    'Sertakan file aktif atau teks terpilih pada setiap pesan. Tab lain dicantumkan sebagai path. Edit yang belum disimpan ikut disertakan.',
   'Show Staged only when the index contains changes.': 'Tampilkan Staged hanya saat indeks berisi perubahan.',
   '+{0} more': '+{0} lainnya',
   'A {0} is in progress. Continue or abort it in Source Control.':
@@ -4754,6 +4750,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Earlier steps could not be loaded, so Find may miss some.':
     'Langkah sebelumnya tidak bisa dimuat, jadi pencarian mungkin melewatkan sebagian.',
   'Goes with the next message': 'Ikut terkirim bersama pesan berikutnya',
+  'Goes with other reports': 'Ikut terkirim bersama laporan lain',
+  'Waits a little for the others, or goes with your next message':
+    'Menunggu sebentar laporan lain, atau ikut bersama pesanmu berikutnya',
   'Goes with your next message to the agent.': 'Ikut terkirim bersama pesanmu berikutnya ke agent.',
   'Add or cancel your current draft first.': 'Tambahkan atau batalkan draf yang sedang ditulis dulu.',
   'Add or cancel your current draft before starting another comment.':
@@ -8399,7 +8398,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Stopped after {0}': 'Dihentikan setelah {0}',
   'Limit reached · resuming automatically': 'Batas tercapai · lanjut otomatis',
   'Message to {0}': 'Pesan untuk {0}',
-  'Routine created: {0}': 'Rutinitas dibuat: {0}',
   'Temporary profile · not shared': 'Profil sementara · tidak dibagikan',
   'Default profile · shared with other tabs': 'Profil bawaan · dibagikan dengan tab lain',
   'Named profile · shared with other tabs': 'Profil bernama · dibagikan dengan tab lain',
@@ -8970,6 +8968,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Suggested tool': 'Alat yang disarankan',
   'Hidden for this project': 'Disembunyikan untuk proyek ini',
   'Sign in to {0} to finish turning it on.': 'Masuk ke {0} untuk selesai menyalakannya.',
+  'Turn it on from Ramu on the desktop.': 'Nyalakan dari Ramu di desktop.',
   'Turn it on in Settings → Connectors and skills on the computer running Ramu.':
     'Nyalakan di Pengaturan → Konektor dan skill pada komputer yang menjalankan Ramu.',
   'Turn on everywhere': 'Nyalakan di mana saja',
@@ -9877,8 +9876,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Change how many agents run at once': 'Ubah jumlah agen yang berjalan sekaligus',
   '“{0}” started.': '“{0}” sudah dimulai.',
   'Agents at once…': 'Agen sekaligus…',
-  'Waiting for room to run {3} · {2} in line · {0} of {1} heavy commands running':
-    'Menunggu tempat untuk menjalankan {3} · urutan ke-{2} · {0} dari {1} perintah berat berjalan',
+  'Waiting for room: {3} · {2} in line · {0} of {1} heavy commands running':
+    'Menunggu tempat: {3} · urutan ke-{2} · {0} dari {1} perintah berat berjalan',
   '{4} heavy commands waiting for room · the first is {2} in line':
     '{4} perintah berat menunggu tempat · yang pertama urutan ke-{2}',
   'It runs by itself when a heavy command ends, or choose Start now.':
@@ -11129,8 +11128,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} in use · limit {1}': '{0} terpakai · batas {1}',
   'Threads you start or message, and threads picking up their own reports or finished commands, start right away. New work from agents waits for room.':
     'Thread yang kamu mulai atau kirimi pesan, dan thread yang melanjutkan laporan atau perintahnya sendiri yang sudah selesai, langsung berjalan. Pekerjaan baru dari agent menunggu tempat.',
-  'Waiting for room to run {3} · {2} in line · {0} of {1} app or browser launches running':
-    'Menunggu tempat untuk menjalankan {3} · urutan ke-{2} · {0} dari {1} peluncuran aplikasi atau browser berjalan',
+  'Waiting for room: {3} · {2} in line · {0} of {1} app or browser launches running':
+    'Menunggu tempat: {3} · urutan ke-{2} · {0} dari {1} peluncuran aplikasi atau browser berjalan',
   'It runs by itself when the app or browser another thread launched closes, or choose Start now.':
     'Berjalan sendiri saat aplikasi atau browser yang diluncurkan thread lain ditutup, atau pilih Mulai sekarang.',
   'Left running after its thread moved on': 'Masih berjalan setelah thread-nya lanjut',
@@ -11606,8 +11605,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} test devices': '{0} perangkat uji',
   'Waiting for room: {0}': 'Menunggu tempat: {0}',
   'Next turn waits: {0}': 'Giliran berikutnya menunggu: {0}',
-  'Waiting for room to run {0}: {1}': 'Menunggu tempat untuk menjalankan {0}: {1}',
-  '{0} heavy commands waiting for room: {1}': '{0} perintah berat menunggu tempat: {1}',
+  '{0} heavy commands waiting for room': '{0} perintah berat menunggu tempat',
+  '“{0}” is running {1}': '“{0}” sedang menjalankan {1}',
+  '“{0}” is running {1}, and {2} more': '“{0}” sedang menjalankan {1}, dan {2} lainnya',
   '{0} in line': 'urutan ke-{0}',
   'File contents no longer kept': 'Isi file tidak lagi disimpan',
   'Ramu keeps the files of recent runs in open threads. This run’s files, line counts and comments are still here, but its diffs can’t be shown or undone.':
@@ -11868,4 +11868,22 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} files changed': '{0} file berubah',
   'Its files could not be read.': 'Filenya tidak bisa dibaca.',
   'Read only: this file belongs to another thread’s checkout.': 'Hanya baca: file ini milik checkout thread lain.',
+  '{0}’s package manager installs Ramu updates. Update Ramu there with your other updates.': 'Pengelola paket {0} memasang pembaruan Ramu. Perbarui Ramu di sana bersama pembaruan lainnya.',
+  'The Ramu app on {0} cannot install updates itself. Install the release from GitHub there.': 'Aplikasi Ramu di {0} tidak bisa memasang pembaruan sendiri. Pasang rilisnya dari GitHub di sana.',
+  '{0} runs Ramu from npm. Run npm install --global {1} there and restart it.': '{0} menjalankan Ramu dari npm. Jalankan npm install --global {1} di sana lalu mulai ulang.',
+  'Ramu on {0} cannot install updates while its desktop app is closed. Open Ramu there, then try again.': 'Ramu di {0} tidak bisa memasang pembaruan selama aplikasi desktopnya tertutup. Buka Ramu di sana, lalu coba lagi.',
+  '{0} has Ramu {1}.': '{0} memakai Ramu {1}.',
+  '{0} is offline. Connect it to see its version and update it.': '{0} sedang offline. Sambungkan untuk melihat versinya dan memperbaruinya.',
+  'This device may only view {0}. Update Ramu on that host, in Settings → About.': 'Perangkat ini hanya boleh melihat {0}. Perbarui Ramu di host itu, di Pengaturan → Tentang.',
+  'Updating Ramu on {0} from here needs Change settings there.': 'Memperbarui Ramu di {0} dari sini perlu izin Ubah pengaturan di sana.',
+  'Version {0} on {1} · Alpha': 'Versi {0} di {1} · Alpha',
+  'Updates on {0}': 'Pembaruan di {0}',
+  '{0} didn’t accept a change to {1}, so it was dropped: {2}':
+    '{0} tidak menerima perubahan pada {1}, jadi perubahan itu dibuang: {2}',
+  'Require end-to-end encryption from outside': 'Wajibkan enkripsi ujung ke ujung dari luar',
+  'Refuses phones, computers and browsers that connect from outside your network without it, such as apps not updated yet. A browser can’t be encrypted end to end, so it only works on your network.':
+    'Menolak ponsel, komputer, dan browser yang tersambung dari luar jaringanmu tanpanya, misalnya aplikasi yang belum diperbarui. Browser tidak bisa dienkripsi ujung ke ujung, jadi hanya bisa dipakai di jaringanmu.',
+  'Encrypted end to end': 'Terenkripsi ujung ke ujung',
+  'Connect once on your network, or pair again, to encrypt this connection end to end.':
+    'Sambungkan sekali lewat jaringanmu, atau pasangkan lagi, agar sambungan ini terenkripsi ujung ke ujung.',
 }

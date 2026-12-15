@@ -87,6 +87,8 @@ export function ProviderLogins({
   const [acting, setActing] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [name, setName] = useState('')
+  // The name the rename sheet opened with; saving it untouched keeps what was set elsewhere meanwhile.
+  const [nameFrom, setNameFrom] = useState('')
   const [keying, setKeying] = useState<string | null>(null)
   const [googling, setGoogling] = useState<string | null>(null)
   const provider = status.provider
@@ -320,7 +322,9 @@ export function ProviderLogins({
                 onPress={() => {
                   const id = acting
                   after(() => {
-                    setName(accountCustomName(config, provider, id) ?? '')
+                    const from = accountCustomName(config, provider, id) ?? ''
+                    setName(from)
+                    setNameFrom(from)
                     setRenaming(id)
                   })
                 }}
@@ -421,7 +425,7 @@ export function ProviderLogins({
             accessibilityLabel={say('Account name')}
             returnKeyType="done"
             onSubmitEditing={() => {
-              if (renaming) apply({ kind: 'rename', id: renaming, name })
+              if (renaming && name !== nameFrom) apply({ kind: 'rename', id: renaming, name })
               setRenaming(null)
             }}
           />
@@ -433,7 +437,7 @@ export function ProviderLogins({
           <Button
             title={say('Rename')}
             onPress={() => {
-              if (renaming) apply({ kind: 'rename', id: renaming, name })
+              if (renaming && name !== nameFrom) apply({ kind: 'rename', id: renaming, name })
               setRenaming(null)
             }}
           />

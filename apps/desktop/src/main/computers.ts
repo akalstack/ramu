@@ -53,9 +53,14 @@ export interface ComputerDeps {
     args?: unknown[],
     options?: { signal?: AbortSignal; timeoutMs?: number },
   ): Promise<RuntimeResult<M>>
-  pair(url: string, code: string, deviceName: string): Promise<{ token: string; deviceId?: string; hostId?: string }>
+  pair(
+    url: string,
+    code: string,
+    deviceName: string,
+    sealKey?: string,
+  ): Promise<{ token: string; deviceId?: string; hostId?: string; sealKey?: string }>
   /** Swaps a computer's token for a fresh one; null when it declines (no longer paired). */
-  renew(url: string, token: string): Promise<{ token: string; bound?: boolean } | null>
+  renew(url: string, token: string, sealKey?: string): Promise<{ token: string; bound?: boolean } | null>
   /** This computer holds a device key, so a token no host has bound to it yet is renewed at once to bind it. */
   holdsKey?: () => boolean
   /** Computers reached over SSH keep a tunnel; the registry asks for it before connecting. */
@@ -292,7 +297,11 @@ export class ComputerRegistry {
     const endpoint = this.deps.servers.endpoint(id)
     if (!endpoint) return
     try {
-      const renewed = await this.deps.renew(endpoint.url, endpoint.token)
+      const renewed = await this.deps.renew(
+        endpoint.url,
+        endpoint.token,
+        ...(endpoint.sealKey ? [endpoint.sealKey] : []),
+      )
       if (renewed && !this.stopped && this.deps.servers.get(id))
         await this.deps.servers.rotate(id, renewed.token, now, renewed.bound === true)
     } catch {
@@ -403,6 +412,7 @@ export class ComputerRegistry {
           url: server.url,
           routes: this.deps.servers.routesOf(server.id),
           ...(server.routeMode === 'manual' ? { routeMode: 'manual' as const } : {}),
+          ...(server.encrypted ? { encrypted: true } : {}),
           ...(server.hostId ? { hostId: server.hostId } : {}),
           status: live?.status ?? 'offline',
           enabled: server.enabled,
@@ -439,7 +449,14 @@ export class ComputerRegistry {
    * Pairs with a code, proves the new token works, then connects. A pairing link's backup addresses are tried in turn
    * when the one before cannot be reached; the host is saved at the one that answered.
    */
-  async pair(address: string, code: string, label: string | undefined, alternates: string[] = []): Promise<Computer> {
+  async pair(
+    address: string,
+    code: string,
+    label: string | undefined,
+    alternates: string[] = [],
+    /** The host's key from its link or QR code: pairing itself then travels sealed. */
+    key?: string,
+  ): Promise<Computer> {
     const { pairAtFirstReachable, parseRemoteUrl } = await import('@ramu/contracts')
     const { isTransportFailure } = await import('@ramu/client-runtime')
     const urls = [parseRemoteUrl(address), ...alternates.map(parseRemoteUrl)]
@@ -449,10 +466,13 @@ export class ComputerRegistry {
       ['ENOTFOUND', 'EHOSTUNREACH', 'EAI_AGAIN'].includes(String((error as NodeJS.ErrnoException).code))
     const { url, result } = await pairAtFirstReachable(
       [...new Set(urls)],
-      (next) => this.deps.pair(next, code.trim(), this.deps.deviceName),
+      (next) => this.deps.pair(next, code.trim(), this.deps.deviceName, ...(key ? [key] : [])),
       unreachable,
     )
-    return this.savePaired(url, label, result)
+    const { onOwnNetwork } = await import('@ramu/shared/sealed')
+    // A key told in an unsealed answer is believed only where no public tunnel stood between.
+    const sealKey = key ?? (onOwnNetwork(url) ? result.sealKey : undefined)
+    return this.savePaired(url, label, { ...result, sealKey })
   }
 
   /**
@@ -542,12 +562,12 @@ export class ComputerRegistry {
   private async savePaired(
     url: string,
     label: string | undefined,
-    { token, deviceId, hostId }: { token: string; deviceId?: string; hostId?: string },
+    { token, deviceId, hostId, sealKey }: { token: string; deviceId?: string; hostId?: string; sealKey?: string },
   ): Promise<Computer> {
     // The code is spent once the token exists. If the first request fails, keep the credential and let the normal
     // connection retry reach the host, rather than discarding a valid grant the person cannot get again.
     const status = (await this.deps
-      .invoke({ kind: 'http', url, token }, 'background.status')
+      .invoke({ kind: 'http', url, token, ...(sealKey ? { sealKey } : {}) }, 'background.status')
       .catch((error: unknown) => {
         // A refused token is a real failure; an unreachable or slow host is not.
         if (/rejected|revoked|unauthori[sz]ed/i.test(error instanceof Error ? error.message : String(error)))
@@ -561,7 +581,7 @@ export class ComputerRegistry {
       token,
       Date.now(),
       undefined,
-      { deviceId, hostId },
+      { deviceId, hostId, sealKey },
       this.chosenHere(label, status?.hostname, hostId),
     )
     // Access was granted but never confirmed by a normal request: say so until the host answers, instead of
@@ -659,6 +679,7 @@ export class ComputerRegistry {
     const result = await this.verify(url, deviceId, endpoint.token, saved.hostId)
     // A host that does not have this device paired cannot prove it is the saved one.
     if (result.state !== 'verified') return result.state === 'forgotten' ? 'mismatch' : result.state
+    await this.learnSealKey(id, url, result.sealKey)
     this.deps.servers.setRoutes(id, result.routes)
     this.deps.servers.setUrl(id, url)
     if (manual) this.deps.servers.setRouting(id, 'manual')
@@ -689,6 +710,16 @@ export class ComputerRegistry {
     const result = await this.verify(saved.url, deviceId, endpoint.token, saved.hostId)
     if (result.state !== 'verified' || !this.deps.servers.get(id)) return
     this.deps.servers.setRoutes(id, result.routes)
+    if (await this.learnSealKey(id, saved.url, result.sealKey)) this.connect(id)
+  }
+
+  /** A host paired before now tells its key from the person's own network; from there on it is only spoken to sealed. */
+  private async learnSealKey(id: string, url: string, sealKey: string | undefined): Promise<boolean> {
+    if (!sealKey) return false
+    const { onOwnNetwork } = await import('@ramu/shared/sealed')
+    if (!onOwnNetwork(url) || !this.deps.servers.learnSealKey(id, sealKey)) return false
+    this.deps.changed()
+    return true
   }
 
   /**
@@ -709,6 +740,7 @@ export class ComputerRegistry {
       if (result?.state !== 'verified') continue
       if (this.deps.servers.get(id)?.url !== saved.url || this.deps.servers.get(id)?.routeMode === 'manual') return
       this.deps.servers.setRoutes(id, result.routes)
+      await this.learnSealKey(id, route, result.sealKey)
       this.deps.servers.setUrl(id, route)
       this.connect(id)
       this.deps.changed()

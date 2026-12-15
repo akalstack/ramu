@@ -16,6 +16,7 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { Markdown } from './Markdown'
 import { Button, Card, Divider, T, TextField } from './ui'
+import { saysChanged } from '../runtime/hostSubscription'
 
 const STATE_LABEL = {
   waiting: 'Waiting for you',
@@ -53,7 +54,7 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
     // The card changes as writes post, on this phone or elsewhere; the host announces it with the thread lists.
     let timer: ReturnType<typeof setTimeout> | undefined
     const off = subscribe(computerId, (...[channel]) => {
-      if (channel !== 'workspace:changed') return
+      if (!saysChanged(channel, 'workspace:changed')) return
       clearTimeout(timer)
       timer = setTimeout(() => void readRef.current(), 400)
     })

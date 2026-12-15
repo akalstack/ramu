@@ -1,19 +1,15 @@
 import { useState } from 'react'
 import { ChevronDown, CircleAlert, PenLine } from '@/icons'
-import { Message, MessageContent } from '@/components/ui/message'
 import { Button } from '@/components/desktop-button'
 import { t as translate } from '../../../i18n'
-import { Attachments } from '../../../composer/Attachments'
-import { UserBubble, USER_MARKDOWN_CLASS } from './UserMessage'
-import { ReferenceText } from '../../../chat/ChatReferences'
+import { UserMessage } from './UserMessage'
 import type { Attachment } from '@ramu/shared/types'
-import { unsentDetail, unsentReason } from '../lib/messages'
+import { unsentDetail, unsentReason, visibleText } from '../lib/messages'
 import type { PendingSubmission as Submission } from '../lib/pendingSubmission'
-import { useSentRise } from '../../../chat/ChatMotion'
 import { MessageActions } from './MessageActions'
 import { MessageTime } from './MessageTime'
 import { CopyButton } from './CopyButton'
-import { ICON_BUTTON_CLASS, SENT_MESSAGE_CLASS } from '../styles'
+import { ICON_BUTTON_CLASS } from '../styles'
 
 /**
  * A message shown the moment it is sent; the host's copy replaces it without a second one. A send that failed stays in
@@ -38,7 +34,7 @@ export function PendingSubmission({
   const [showDetail, setShowDetail] = useState(false)
   return (
     <SentMessage
-      text={submission.text}
+      text={submission.payload.outgoing}
       attachments={submission.attachments}
       at={submission.sentAt}
       start
@@ -95,40 +91,31 @@ export function SentMessage({
   at,
   start,
   failed = false,
-  aside,
   children,
 }: {
+  /** As it goes to the host, so its quotes and attached context show as they will. */
   text: string
   attachments: Attachment[]
   /** When it was sent, shown where the host's copy shows its time. */
   at?: number
   start: boolean
   failed?: boolean
-  /** The row under the bubble in place of the time and copy, while the message waits on something. */
-  aside?: React.ReactNode
   /** What a send that failed shows under the bubble, in place of the time and copy. */
   children?: React.ReactNode
 }) {
-  const rise = useSentRise<HTMLDivElement>(start)
   return (
-    // Spaced and sized as the host's copy is (UserShell), so the bubble neither moves nor re-wraps when it takes over.
-    <Message align="end" className={SENT_MESSAGE_CLASS} aria-busy={!failed}>
-      <MessageContent ref={rise} className="w-auto max-w-[80%] origin-bottom-right items-end gap-2">
-        <div className={`flex max-w-full min-w-0 flex-col items-end gap-2 ${failed ? 'opacity-60' : ''}`}>
-          {attachments.length > 0 && <Attachments files={attachments} />}
-          {text && (
-            <UserBubble>
-              <ReferenceText text={text} className={USER_MARKDOWN_CLASS} />
-            </UserBubble>
-          )}
-        </div>
-        {children}
-      </MessageContent>
-      {aside ??
-        (!children && !failed ? (
+    <UserMessage
+      event={{ kind: 'user', text, ...(attachments.length ? { attachments } : {}), ...(at ? { at } : {}) }}
+      latest
+      start={start}
+      failed={failed}
+      busy={!failed}
+      below={children}
+      actions={
+        failed ? null : (
           <MessageActions latest>
             <MessageTime at={at} />
-            <CopyButton text={text} />
+            <CopyButton text={visibleText(text)} />
             <Button
               variant="ghost"
               size="icon-xs"
@@ -139,7 +126,8 @@ export function SentMessage({
               <PenLine size={14} />
             </Button>
           </MessageActions>
-        ) : null)}
-    </Message>
+        )
+      }
+    />
   )
 }

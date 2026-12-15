@@ -49,10 +49,10 @@ export function AgentsSection({
             {t(helperStatusLabel(task))}
           </span>
           <ModelTag task={task} />
+          {/* Every row here is an agent already, so only another kind (or a named type, such as Explore) is worth a tag. */}
+          {(helperRole(task).role !== 'subagent' || helperRole(task).detail) && <RoleTag task={task} />}
         </span>
       }
-      // Every row here is an agent already, so only another kind (or a named type, such as Explore) is worth a tag.
-      aside={helperRole(task).role === 'subagent' && !helperRole(task).detail ? undefined : <RoleTag task={task} />}
       onClick={() => onOpen(task.agentId)}
       actions={
         stoppable &&

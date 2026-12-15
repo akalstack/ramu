@@ -219,6 +219,7 @@ export default function PageScreen() {
   useEffect(() => {
     if (!online) return
     return subscribe(computerId, (...[channel, payload]) => {
+      if (channel === 'background:connection') return void load()
       if (channel !== 'artifacts:changed') return
       const event = payload as { artifactId: string; run?: ArtifactRun }
       if (event.artifactId !== artifactId) return

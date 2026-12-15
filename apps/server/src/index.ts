@@ -198,6 +198,7 @@ import { isNamedPipe, runtimeInvoke, runtimeNetwork } from '@ramu/client-runtime
 import { HostPresence } from './remote/presence'
 import { completeOAuthCallback, HOSTED_CALLBACK_PATH, oauthPage } from './connectors/mcp/oauth'
 import { serveSockets, type EventSink, type SocketHost, type SocketInvokeResult } from './remote/socket'
+import { hostSealKey } from './remote/sealKey'
 import { systemErrorCode } from '@ramu/shared/systemErrors'
 import {
   CAPABILITIES,
@@ -403,9 +404,15 @@ const devices = new DeviceStore(config.devicesPath, config.deviceLifetimeMs)
 const hostId = readDiscoveryHostId(join(userData, 'discovery.json'))
 const hostNames = new HostName(join(userData, 'host-name.json'))
 useHostName(hostNames)
+const sealKeys = hostSealKey(
+  (key, fallback) => workspace.getAppState(key, fallback),
+  (key, value) => workspace.setAppState(key, value),
+)
+void sealKeys.secret().catch((error: unknown) => console.error(`The sealing key could not be read: ${String(error)}`))
 const pairingRequests: PairingRequests = new PairingRequests({
   devices,
   hostId,
+  sealKey: () => sealKeys.publicKey(),
   // Nearby devices may ask while this host lets itself be found, or while Pair a device is open. A request the Ramu
   // account relayed comes from the same person's signed-in device, to a host they listed; it needs approval here unless
   // the person here chose to let the account's devices in.
@@ -470,6 +477,8 @@ const pairBackInvites = new PairBackInvites(Date.now, (invites) => {
 const remoteAccess = new RemoteAccess({
   devices,
   hostId,
+  sealedOnly: () => network.sealedOnly === true,
+  sealKey: sealKeys.publicKey,
   pairing: pairingRequests,
   paired: () => syncDiscovery(),
   peer: (req) => clientAddress(req, publicTunnel()),
@@ -971,6 +980,10 @@ const commandQueue = new CommandQueue(
   () => send('workspace:changed', {}),
   Date.now,
   () => appLaunchLimit(totalmem()),
+  {
+    isChat: (taskId) => isConversationThread(db, taskId),
+    lowMemory: () => !!resources.pressure()?.memory,
+  },
 )
 /** When each thread became idle, stopped or limit-reached, for releasing its abandoned command/server room holds. */
 const threadIdleAt = new Map<string, number>()
@@ -1575,7 +1588,12 @@ const roomHolders = (kind: 'room' | 'command', app?: boolean): RoomHolders => {
   const commands = commandQueue
     .runningCommands()
     .filter((entry) => (kind === 'command' ? entry.app === !!app : true))
-    .map((entry) => ({ taskId: entry.taskId, title: taskTitle(entry.taskId), command: entry.command }))
+    .map(({ taskId, command, description }) => ({
+      taskId,
+      title: taskTitle(taskId),
+      command,
+      ...(description ? { description } : {}),
+    }))
   if (kind === 'command') return { agents: [], commands }
   const agentsList = workingThreads().map((taskId) => ({ taskId, title: taskTitle(taskId) }))
   const serversList = activeBackgroundServers().map((entry) => ({
@@ -4576,7 +4594,17 @@ const refusedCall = (error: unknown): SocketInvokeResult => {
 }
 /** Streams that arrived through Ramu Link, and their device, for the count Settings shows. */
 const linkStreams = new Map<object, string>()
+const answerRemote = handle()
+/** What a device may ask over a sealed connection besides the socket: what has to happen before there is one. */
+const SEALED_REQUESTS = new Set(['/health', '/identity', '/pair', '/renew', '/session'])
 const socketHost: SocketHost = {
+  sealed: {
+    secret: sealKeys.secret,
+    request: async (req, res) => {
+      if (SEALED_REQUESTS.has((req.url ?? '').split('?')[0]!)) await answerRemote(req, res)
+      else res.writeHead(404).end()
+    },
+  },
   accept: async (req, res) => {
     const device = await remoteAccess.accept(req, res)
     if (device && ramuLink?.routed(req.headers.host)) ramuLink.arrived(device.id)
@@ -4680,8 +4708,8 @@ function startRemote() {
   remoteError = null
   remoteHolder = null
   const server = (remote = config.tls
-    ? createHttpsServer({ cert: readFileSync(config.tls.cert), key: readFileSync(config.tls.key) }, handle())
-    : createServer(handle()))
+    ? createHttpsServer({ cert: readFileSync(config.tls.cert), key: readFileSync(config.tls.key) }, answerRemote)
+    : createServer(answerRemote))
   sockets = serveSockets(server, socketHost, socketOptions)
   listenRemote(server)
 }
@@ -4725,6 +4753,7 @@ function networkStatus() {
     port: network.port,
     source: config.listen ? ('command-line' as const) : ('settings' as const),
     tls: Boolean(config.tls),
+    sealedOnly: network.sealedOnly === true,
     error: remoteError,
     errorHolder: remoteHolder,
     addresses: localAddresses(),
@@ -4846,6 +4875,7 @@ async function networkMethod(method: string, args: unknown[]) {
             discoverable: input.discoverable ?? network.discoverable,
             publicUrl: input.publicUrl === undefined ? network.publicUrl : input.publicUrl,
             tunnel: input.tunnel === undefined ? network.tunnel : input.tunnel,
+            sealedOnly: (input as { sealedOnly?: unknown }).sealedOnly ?? network.sealedOnly,
           }
         : args[0],
       Boolean(config.tls),
@@ -4901,6 +4931,7 @@ async function networkMethod(method: string, args: unknown[]) {
       code,
       expiresAt,
       urls: direct,
+      ...(sealKeys.publicKey() ? { sealKey: sealKeys.publicKey()! } : {}),
     }
   }
   if (method === 'network.cancelOffer') {

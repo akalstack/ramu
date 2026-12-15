@@ -29,7 +29,6 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Dialog, Menu } from '../Menu'
 import { t, useLanguage } from '../i18n'
-import { registerSelection } from './editorBuffers'
 import type { monaco } from './monaco'
 import './markdown-editor.css'
 
@@ -236,42 +235,15 @@ export function MarkdownEditor({
       else void model.undo()
     }
     rich.view.dom.addEventListener('keydown', keydown, true)
-    const unregister = registerSelection(viewId, () => {
-      const { from, to, empty } = rich.state.selection
-      if (empty || !host.current?.getClientRects().length) return
-      const content = rich.state.doc.textBetween(from, to, '\n')
-      if (!content) return
-      const source = model.getValue()
-      const match = source.indexOf(content)
-      const offset =
-        match >= 0
-          ? match
-          : Math.min(
-              source.length,
-              metadata.prefix.length + (rich.markdown?.serialize(rich.state.doc.cut(0, from).toJSON()).length ?? 0),
-            )
-      const start = model.getPositionAt(offset),
-        end = model.getPositionAt(Math.min(source.length, offset + content.length))
-      return {
-        content,
-        selection: {
-          startLine: start.lineNumber,
-          startColumn: start.column,
-          endLine: end.lineNumber,
-          endColumn: end.column,
-        },
-      }
-    })
     return () => {
       disposed = true
       clearTimeout(boundary)
       if (!model.isDisposed()) model.pushStackElement()
-      unregister()
       changed.dispose()
       rich.view.dom.removeEventListener('keydown', keydown, true)
       rich.destroy()
     }
-  }, [model, viewId, path])
+  }, [model, path])
   const run = (action: (editor: Editor) => void) => {
     if (!editor) return
     model.pushStackElement()

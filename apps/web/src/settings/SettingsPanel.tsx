@@ -45,7 +45,16 @@ import { ProjectSettings } from './ProjectSettings'
 import { GitSettings } from './GitSettings'
 import { ModelSetsEditor } from './ModelSetsEditor'
 import { ResetDialog, ShorterDeleteDialog, type ResetTarget } from './ResetDialog'
-import { autoSaveStep, restoreBefore, savedBefore, undoTitle, type SavedBefore, draftKey } from './applyAtOnce'
+import {
+  autoSaveStep,
+  draftKey,
+  restoreBefore,
+  savedBefore,
+  shortensDeleteWindow,
+  undoTitle,
+  type SavedBefore,
+} from './applyAtOnce'
+import { rebaseDraft } from '@ramu/shared/settingScopes'
 import { inResetSection, resetSection } from './resetDefaults'
 import { ShortcutsSettings, type Shortcut } from './ShortcutsSettings'
 import { SystemSettings } from './SystemSettings'
@@ -147,8 +156,22 @@ export function SettingsPanel({
   const [error, setError] = useState<string | null>(store.error)
   // The drafts are taken from the loaded settings in an effect below. Until they are, the draft still holds what this
   // screen opened with, and comparing it would apply that as a change of its own.
-  const [draftedFrom, setDraftedFrom] = useState<string | null>(null)
-  const drafted = !scope.loading && draftedFrom === scope.loadKey
+  const [draftedFrom, setDraftedFrom] = useState<{
+    key: string
+    preferences: AppPreferences
+    models: ModelPreferences
+  } | null>(null)
+  const drafted = !scope.loading && draftedFrom?.key === scope.loadKey
+  // The saved settings also change under an open page (a host connects, another device or an agent changes one). The
+  // drafts follow while rendering, so nothing below ever sees the old value as an unsaved change and saves it back.
+  if (
+    drafted &&
+    !(sameValue(draftedFrom.preferences, scope.preferences) && sameValue(draftedFrom.models, scope.models))
+  ) {
+    setDraftedFrom({ key: scope.loadKey, preferences: scope.preferences, models: scope.models })
+    setAppDraft((current) => rebaseDraft(current, draftedFrom.preferences, scope.preferences))
+    setDraft((current) => rebaseDraft(current, draftedFrom.models, scope.models))
+  }
   const paths = !drafted
     ? []
     : (scope.targets
@@ -198,7 +221,7 @@ export function SettingsPanel({
     setSelected(scope.models.defaultSetId)
     setStaged(new Map())
     setError(null)
-    setDraftedFrom(scope.loadKey)
+    setDraftedFrom({ key: scope.loadKey, preferences: scope.preferences, models: scope.models })
     // A host never read in this window is still loading when it is chosen; the drafts are taken once it has loaded.
     // Taking them only when the host changed left the last host's drafts against this host's settings, which read as
     // unsaved changes and locked the host picker.
@@ -318,6 +341,11 @@ export function SettingsPanel({
    * Every change applies at once, as on the phone. A field being typed in waits until it loses focus or Enter is
    * pressed (`commit`), so a half-typed value is never saved; a change made while a save runs is saved after it.
    */
+  // A window shortened elsewhere to the one being asked about leaves nothing to confirm.
+  useEffect(() => {
+    if (askShorter !== null && !shortensDeleteWindow(scope.preferences.cleanupArchivedDays, askShorter))
+      setAskShorter(null)
+  }, [askShorter, scope.preferences])
   useEffect(() => {
     if (!hasChanges || busy || scope.saving || scope.loading || scope.stale || !scope.editable || !drafted) return
     if (askShorter !== null) return

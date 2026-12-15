@@ -2,11 +2,12 @@ import { ActionError } from './Screen'
 import { useCallback, useEffect, useState } from 'react'
 import { Linking, View } from 'react-native'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
+import { roomActionLabel } from '@ramu/shared/chat/threadStatus'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
 import { splitPartChip, type WorkSplit, type WorkSplitAction, type WorkSplitPart } from '@ramu/shared/workCards'
-import { CircleAlert, CircleCheck, GitPullRequest } from '../icons'
+import { CircleAlert, CircleCheck, GitPullRequest, Play, Workflow } from '../icons'
 import { useSay } from '../i18n'
-import { useStore } from '../runtime/store'
+import { useStore, useStoreValue } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { font, radius, space, useTheme } from '../theme'
 import { SheetGroup, SheetOption } from './SheetOptions'
@@ -22,9 +23,19 @@ const SPLIT_STATE: Record<WorkSplit['state'], string> = {
 const CHIP_TONE = { neutral: 'text2', accent: 'accent', ok: 'ok', warn: 'need', bad: 'bad' } as const
 
 /** A part's state in the desktop's words: Held, Starting, Running, Done, Failed and the rest. */
-function PartChip({ part }: { part: WorkSplitPart }) {
+/** The part's chip, read with its thread as this phone knows it, so a wait for room says so and offers Start now. */
+function usePartChip(part: WorkSplitPart, computerId: string) {
+  const live = useStoreValue((store) =>
+    part.taskId && !part.host
+      ? store.chats.find((chat) => chat.computerId === computerId && chat.taskId === part.taskId)
+      : undefined,
+  )
+  return splitPartChip(part, live)
+}
+
+function PartChip({ part, computerId }: { part: WorkSplitPart; computerId: string }) {
   const say = useSay()
-  const chip = splitPartChip(part)
+  const chip = usePartChip(part, computerId)
   return (
     <T
       size={font.caption}
@@ -33,6 +44,26 @@ function PartChip({ part }: { part: WorkSplitPart }) {
     >
       {say(chip.label, chip.values)}
     </T>
+  )
+}
+
+/** Start now for a part whose thread waits for room, as on the desktop. */
+function PartStartNow({ part, computerId }: { part: WorkSplitPart; computerId: string }) {
+  const say = useSay()
+  const store = useStore()
+  const how = usePartChip(part, computerId).startNow
+  if (!how || !part.taskId) return null
+  return (
+    <Button
+      kind="secondary"
+      icon={Play}
+      title={say(roomActionLabel(how))}
+      onPress={() =>
+        void store
+          .invoke(computerId, 'threads.startNow', part.taskId!)
+          .catch((reason: unknown) => showError(errorText(reason)))
+      }
+    />
   )
 }
 
@@ -94,6 +125,8 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
     )
   const jobOf = (id: string) => split.parts.find((part) => part.id === id)?.job ?? id
   const folded = !!split.withdrawn && !unfolded
+  // A card with one part shows that thread once, as on the desktop: its job names the card, its actions end it.
+  const single = split.parts.length === 1 ? split.parts[0] : undefined
   const unresolved = split.parts.some((part) => part.match && part.state === 'proposed')
   const working = split.parts.some((part) => part.state === 'running')
   const pulls = (split.mergeOrder ?? [])
@@ -102,12 +135,17 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
   return (
     <Card style={{ padding: space.m, gap: space.s, marginVertical: space.s }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+        <Workflow size={16} color={c.text2} />
         <T size={font.cardTitle} weight="600" numberOfLines={3} style={{ flex: 1 }}>
-          {split.request}
+          {single ? single.job : split.request}
         </T>
-        <T size={font.caption} tone="text2">
-          {say(split.withdrawn ? 'Withdrawn' : SPLIT_STATE[split.state])}
-        </T>
+        {single && !split.withdrawn ? (
+          <PartChip part={single} computerId={computerId} />
+        ) : (
+          <T size={font.caption} tone="text2">
+            {say(split.withdrawn ? 'Withdrawn' : SPLIT_STATE[split.state])}
+          </T>
+        )}
       </View>
       {split.withdrawn ? (
         <View style={{ gap: space.xs }}>
@@ -124,14 +162,20 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
       {(folded ? [] : split.parts).map((part) => (
         <View
           key={part.id}
-          style={{ gap: space.xs, borderRadius: radius.m, backgroundColor: c.raised2, padding: space.s }}
+          style={
+            single
+              ? { gap: space.xs }
+              : { gap: space.xs, borderRadius: radius.m, backgroundColor: c.raised2, padding: space.s }
+          }
         >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-            <T numberOfLines={2} style={{ flex: 1 }}>
-              {part.job}
-            </T>
-            <PartChip part={part} />
-          </View>
+          {single ? null : (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+              <T numberOfLines={2} style={{ flex: 1 }}>
+                {part.job}
+              </T>
+              <PartChip part={part} computerId={computerId} />
+            </View>
+          )}
           <T size={font.caption} tone="text2">
             {[
               part.host ? say('{0} on {1}', { 0: part.project.name, 1: part.host }) : part.project.name,
@@ -203,9 +247,11 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
                 kind="secondary"
                 title={say('Stop')}
                 disabled={busy}
-                onPress={() => act({ kind: 'stop', partId: part.id })}
+                // The only part's Stop stops the whole card.
+                onPress={() => act(single ? { kind: 'stop' } : { kind: 'stop', partId: part.id })}
               />
             ) : null}
+            {writable ? <PartStartNow part={part} computerId={computerId} /> : null}
             {/* A part on another linked host opens from that host. */}
             {part.taskId && !part.host ? (
               <Button
@@ -213,6 +259,9 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
                 title={say('Open')}
                 onPress={() => openThread(store.resolveChat(computerId, part.taskId!))}
               />
+            ) : null}
+            {writable && single && part.state === 'proposed' && !part.match && split.state === 'proposed' ? (
+              <Button icon={Play} title={say('Start')} disabled={busy} onPress={() => act({ kind: 'start' })} />
             ) : null}
           </View>
         </View>
@@ -262,7 +311,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
           </T>
         </View>
       ))}
-      {pulls.length ? (
+      {pulls.length > 1 ? (
         <View style={{ gap: space.xs }}>
           <T size={font.caption} tone="text2">
             {say('Merge in this order')}
@@ -278,7 +327,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
           ))}
         </View>
       ) : null}
-      {writable && split.state === 'proposed' ? (
+      {writable && !single && split.state === 'proposed' ? (
         <View style={{ gap: space.xs }}>
           {unresolved ? (
             <T size={font.caption} tone="text2">
@@ -288,7 +337,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
           <Button title={say('Start all')} disabled={busy || unresolved} onPress={() => act({ kind: 'start' })} />
         </View>
       ) : null}
-      {writable && split.state === 'running' && working ? (
+      {writable && !single && split.state === 'running' && working ? (
         <Button kind="secondary" title={say('Stop all')} disabled={busy} onPress={() => act({ kind: 'stop' })} />
       ) : null}
       <EditSheet

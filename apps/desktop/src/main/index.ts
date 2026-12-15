@@ -42,6 +42,7 @@ import {
   routeInvoke,
   routeTaskCommand,
   activityChannel,
+  usesThisAppsUpdater,
 } from './hostInvoke'
 import { DeviceState } from './deviceState'
 import { STARTUP_COLORS_KEY, parseStartupColors } from '@ramu/shared/startupColors'
@@ -120,6 +121,7 @@ import { RemoteServers, type Sealer } from './remoteServers'
 import type { DeviceOs } from '@ramu/shared/types'
 import { ComputerBroadcaster } from './computerBroadcast'
 import { ComputerRegistry, LOCAL } from './computers'
+import { isSealKey } from '@ramu/shared/sealed'
 import { BrowserImporter, IMPORT_SOURCE_IDS, type ImportSourceId } from './browserImport'
 import {
   ensureRuntime,
@@ -1140,8 +1142,8 @@ async function main() {
         },
       ),
     invoke: runtimeInvoke,
-    pair: runtimePair,
-    renew: (url, token) => runtimeRenew(url, token),
+    pair: (url, code, name, sealKey) => runtimePair(url, code, name, undefined, sealKey),
+    renew: runtimeRenew,
     holdsKey: () => deviceProver() !== null,
     deliver: (id, ...[channel, payload]) => {
       if (id === LOCAL && channel === 'pairing:requests') pairing.receive(payload.requests)
@@ -1509,6 +1511,8 @@ async function main() {
     let method: string = requestMethod,
       args: unknown[] = requestArgs
     let settingsComputer = self
+    // Settings acting on a host it was set to, rather than a call about this app's own window.
+    const chosenInSettings = method === 'computers.settings.invoke'
     if (method === 'computers.settings.invoke') {
       const [id, operation, parameters] = args
       if (typeof id !== 'string' || !computers.exists(id) || computers.status(id) !== 'connected')
@@ -1848,7 +1852,7 @@ async function main() {
       return openComputer(args[0])
     }
     if (method === 'computers.pair') {
-      const [address, code, label, offered] = args
+      const [address, code, label, offered, key] = args
       if (
         typeof address !== 'string' ||
         typeof code !== 'string' ||
@@ -1861,7 +1865,7 @@ async function main() {
         ? offered.filter((url): url is string => typeof url === 'string' && url.startsWith('https://')).slice(0, 3)
         : []
       const previous = servers.list()
-      await computers.pair(address, code, label, alternates)
+      await computers.pair(address, code, label, alternates, isSealKey(key) ? key : undefined)
       for (const server of previous) if (!computers.exists(server.id)) await closeComputer(server.id)
       return computers.list(self)
     }
@@ -2033,6 +2037,8 @@ async function main() {
       return
     }
     if (method === 'updates.restart') {
+      // Restarting here would update this computer, not the host Settings shows.
+      if (chosenInSettings && remote) throw new Error(t('Not available while connected to another host'))
       // The window asks this while it holds nothing unsaved; the rest is checked here, and anything busy waits.
       if (args[0] === 'idle') {
         const install =
@@ -2060,7 +2066,7 @@ async function main() {
       if (choice.response === 0) desktopUpdater.install()
       return
     }
-    if (['updates.status', 'updates.check', 'updates.skipWait', 'updates.download'].includes(method)) {
+    if (usesThisAppsUpdater(method, chosenInSettings && remote)) {
       updateStatus = (await runtimeInvoke(runtime, method, args)) as AppUpdateStatus
       await desktopUpdater.prepare(updateStatus!)
       return updateView(updateStatus!)

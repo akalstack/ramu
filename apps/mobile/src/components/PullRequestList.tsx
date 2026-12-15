@@ -83,6 +83,7 @@ import {
 } from '@ramu/shared/pullRequestViews'
 import { PullRefresh } from './PullRefresh'
 import { afterDismissals } from '../runtime/presentation'
+import { useHostChanges } from '../runtime/useHostChanges'
 
 /** The repository picker's choice: everything, one hosting service whole, or one repository on every host. */
 type Scope = { kind: 'all' } | { kind: 'service'; service: ForgeService } | { kind: 'repo'; key: string }
@@ -181,6 +182,12 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the store's invoke is stable for a host
     [closed],
+  )
+  // A merge, a check or a comment the host hears of while the list is open shows without a pull to refresh.
+  useHostChanges(
+    online.map((pc) => pc.id),
+    ['forge:changed'],
+    (id) => void load(id, false),
   )
   // Coming back from a pull request (merged, closed, replied to) shows where everything stands now.
   useFocusEffect(
