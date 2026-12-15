@@ -270,6 +270,8 @@ export interface PairingOffer {
   code: string
   expiresAt: number
   urls: { url: string; interface: string }[]
+  /** The host's sealing key, for the link and QR code. */
+  sealKey?: string
 }
 /**
  * `connecting`: reaching it now. `offline`: not answering; it keeps retrying. `rejected`: it no longer accepts this

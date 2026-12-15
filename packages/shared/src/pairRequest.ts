@@ -9,6 +9,7 @@ import { hkdf } from '@noble/hashes/hkdf.js'
 import { hmac } from '@noble/hashes/hmac.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js'
+import { isSealKey } from './sealed'
 
 /** Each is a JSON `POST`, accepted only while the host has an unused pairing offer. */
 export const PAIR_REQUEST_PATH = '/pair/request'
@@ -37,6 +38,9 @@ export type PairWaitAnswer =
        * account service: the device has no address yet, and the service must not learn one.
        */
       addresses?: string
+      /** The host's sealing key, bound to this exchange by `sealMac`. Apart from `mac`, so older devices still check it. */
+      sealKey?: string
+      sealMac?: string
     }
 
 /** How long a request waits for the person at the host. */
@@ -120,7 +124,12 @@ export interface PairByRequestResult {
   kind?: 'host'
   /** The host's addresses, when it sent them sealed (a request relayed by the account service). */
   addresses?: string[]
+  /** The host's sealing key, proven by this exchange. */
+  sealKey?: string
 }
+
+export const pairSealMac = (macKey: Uint8Array, sealKey: string): string =>
+  bytesToHex(hmac(sha256, macKey, utf8ToBytes(`ramu-pair-seal:1:${sealKey}`)))
 
 const addressKey = (macKey: Uint8Array) => hkdf(sha256, macKey, undefined, utf8ToBytes('ramu-pair-addresses:1'), 32)
 
@@ -212,7 +221,15 @@ export async function requestPairing(input: {
         } catch {
           throw new Error('The host’s answer did not match this pairing.')
         }
-      return { ...fields, token: secrets.token, ...(addresses ? { addresses } : {}) }
+      const { sealKey, sealMac } = result
+      if (isSealKey(sealKey) && sealMac !== pairSealMac(secrets.macKey, sealKey))
+        throw new Error('The host’s answer did not match this pairing.')
+      return {
+        ...fields,
+        token: secrets.token,
+        ...(addresses ? { addresses } : {}),
+        ...(isSealKey(sealKey) ? { sealKey } : {}),
+      }
     }
     if (result?.state === 'denied') throw new Error('The host declined this device.')
     // The host decides expiry; this device's clock may differ from the host's.

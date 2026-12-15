@@ -248,6 +248,8 @@ export interface PairInput {
   name?: string
   /** Other addresses of the same host to try when `url` cannot be reached, in order. Only https ones are kept. */
   alternates?: string[]
+  /** The host's sealing key: with it, pairing and everything after travel sealed to that host. */
+  key?: string
 }
 
 /** What a pairing link carries. */
@@ -257,6 +259,7 @@ export interface PairOffer {
   expiresAt?: number
   name?: string
   alternates?: string[]
+  key?: string
 }
 
 /** The most backup addresses a link carries. A host has one tunnel at a time; the rest is headroom. */
@@ -266,6 +269,7 @@ const pairParams = (offer: PairOffer) => {
   const params = new URLSearchParams({ url: offer.url, code: offer.code })
   if (offer.expiresAt) params.set('exp', String(offer.expiresAt))
   if (offer.name) params.set('name', offer.name)
+  if (offer.key) params.set('k', offer.key)
   // One comma-separated value: an origin never holds a comma, and a link opened from outside the app keeps one value
   // per name.
   const alternates = (offer.alternates ?? []).filter((url) => url !== offer.url).slice(0, MAX_ALTERNATES)
@@ -339,12 +343,16 @@ function offerFromParams(params: URLSearchParams, now: number): PairInput {
   if (expiresAt && expiresAt <= now) throw new Error('This pairing link has expired. Create a new one on the host.')
   const primary = parseRemoteUrl(url)
   const alternates = alternatesFrom(params.get('alt'), primary)
+  const key = params.get('k')
+  // A link meant to be sealed must never be used unsealed because its key was mangled.
+  if (key !== null && !/^[0-9a-f]{64}$/.test(key)) throw new Error('This pairing link is damaged. Create a new one.')
   return {
     url: primary,
     ...(code ? { code } : {}),
     ...(expiresAt ? { expiresAt } : {}),
     ...(params.get('name') ? { name: params.get('name')!.slice(0, 60) } : {}),
     ...(alternates.length ? { alternates } : {}),
+    ...(key ? { key } : {}),
   }
 }
 

@@ -403,9 +403,15 @@ const devices = new DeviceStore(config.devicesPath, config.deviceLifetimeMs)
 const hostId = readDiscoveryHostId(join(userData, 'discovery.json'))
 const hostNames = new HostName(join(userData, 'host-name.json'))
 useHostName(hostNames)
+const sealKeys = hostSealKey(
+  (key, fallback) => workspace.getAppState(key, fallback),
+  (key, value) => workspace.setAppState(key, value),
+)
+void sealKeys.secret().catch((error: unknown) => console.error(`The sealing key could not be read: ${String(error)}`))
 const pairingRequests: PairingRequests = new PairingRequests({
   devices,
   hostId,
+  sealKey: () => sealKeys.publicKey(),
   // Nearby devices may ask while this host lets itself be found, or while Pair a device is open. A request the Ramu
   // account relayed comes from the same person's signed-in device, to a host they listed; it needs approval here unless
   // the person here chose to let the account's devices in.
@@ -467,15 +473,11 @@ const pairBackInvites = new PairBackInvites(Date.now, (invites) => {
   const message = `data: ${JSON.stringify({ channel: 'pairBack:invites', payload: { invites } })}\n\n`
   for (const client of hostClients) if (!client.destroyed) writeEvent(client, message)
 })
-const sealKeys = hostSealKey(
-  (key, fallback) => workspace.getAppState(key, fallback),
-  (key, value) => workspace.setAppState(key, value),
-)
-void sealKeys.secret().catch((error: unknown) => console.error(`The sealing key could not be read: ${String(error)}`))
 const remoteAccess = new RemoteAccess({
   devices,
   hostId,
   sealedOnly: () => network.sealedOnly === true,
+  sealKey: sealKeys.publicKey,
   pairing: pairingRequests,
   paired: () => syncDiscovery(),
   peer: (req) => clientAddress(req, publicTunnel()),
@@ -4902,6 +4904,7 @@ async function networkMethod(method: string, args: unknown[]) {
       code,
       expiresAt,
       urls: direct,
+      ...(sealKeys.publicKey() ? { sealKey: sealKeys.publicKey()! } : {}),
     }
   }
   if (method === 'network.cancelOffer') {
