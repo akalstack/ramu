@@ -406,7 +406,7 @@ export function remoteWaitStatus(remote: NonNullable<AgentStep['remote']>, now =
  * qualify it rather than hiding it.
  */
 export function threadStatus(
-  task: LifecycleTask & Pick<Task, 'step'> & Partial<Pick<Task, 'waitingOn'>>,
+  task: LifecycleTask & Pick<Task, 'step'> & Partial<Pick<Task, 'waitingOn' | 'queueHeld'>>,
   unread: boolean,
   goal?: GoalLike | null,
   now = Date.now(),
@@ -415,12 +415,24 @@ export function threadStatus(
   const finished: ThreadStatus | null = unread
     ? { kind: 'finished', short: 'Finished', full: 'Finished, not viewed yet' }
     : null
+  // A paused queue keeps a thread at rest from carrying on, which says more than how its last turn ended.
+  const rested: ThreadStatus | null =
+    task.queueHeld && !task.doneAt
+      ? {
+          kind: 'paused',
+          short: 'Paused',
+          full: 'Queued messages paused',
+          next: 'Resume the queue to continue.',
+        }
+      : finished
   switch (lifecycle.state) {
     case 'waiting':
     case 'queued':
       // Every thread it waited on has ended without reporting yet: it no longer waits, whatever the follow-up says.
-      if (lifecycle.waiting?.on === 'thread' && threadWaitOver(task.waitingOn)) return finished
-      return lifecycle.waiting ? waitStatus(lifecycle.waiting) : finished
+      if (lifecycle.waiting?.on === 'thread' && threadWaitOver(task.waitingOn)) return rested
+      // Reports from the threads it waits on would only join the paused queue.
+      if (lifecycle.waiting?.on === 'thread' && rested?.kind === 'paused') return rested
+      return lifecycle.waiting ? waitStatus(lifecycle.waiting) : rested
     case 'running':
       if (lifecycle.outcome === 'failed')
         return { kind: 'failed', short: 'Failed', full: 'Agent failed', next: 'Retry, or send a message to continue.' }
@@ -431,12 +443,12 @@ export function threadStatus(
           full: 'Agent stopped',
           next: 'Send a message to continue where it stopped.',
         }
-      if (lifecycle.outcome === 'finished') return finished
+      if (lifecycle.outcome === 'finished') return rested
       if (task.step?.remote) return remoteWaitStatus(task.step.remote, now)
       if (lifecycle.goal) return { kind: 'goal', short: 'Goal', full: 'Working toward goal' }
       return { kind: 'working', short: 'Working', full: 'Agent working' }
     default:
-      return finished
+      return rested
   }
 }
 

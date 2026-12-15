@@ -11864,4 +11864,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Write the message to send.': 'Tulis pesan yang akan dikirim.',
   'Say what the agent should do.': 'Tulis apa yang harus dikerjakan agen.',
   'Sent to you, as a notification and in Needs you. Link a chat app to post into a group.': 'Dikirim kepadamu, sebagai notifikasi dan di Perlu tindakanmu. Hubungkan aplikasi chat untuk mengirim ke grup.',
+  'Queued messages paused': 'Pesan antrean dijeda',
+  'Resume the queue to continue.': 'Lanjutkan antrean untuk meneruskan.',
 }

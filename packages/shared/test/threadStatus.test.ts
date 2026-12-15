@@ -139,6 +139,19 @@ describe('threadStatus', () => {
     expect(threadStatus(task(), true)?.kind).toBe('finished')
     expect(threadStatus(task({ status: 'running', executionState: 'stopped' }), true)?.kind).toBe('working')
   })
+  it('says a resting thread with a paused queue is paused, whatever its pull request or last turn', () => {
+    const held = { status: 'idle' as const, queueHeld: true, executionState: 'idle' as const }
+    expect(threadStatus(task(held), false)).toMatchObject({ kind: 'paused', short: 'Paused' })
+    expect(threadStatus(task(held), true)).toMatchObject({ kind: 'paused' })
+    const pullRequest = { number: 1, state: 'open', url: 'u', stage: 'checks-failing' } as Task['pullRequest']
+    expect(threadStatus(task({ ...held, pullRequest }), false)).toMatchObject({ short: 'Paused' })
+    // Stopped, failed, working and done keep their own words.
+    expect(threadStatus(task({ ...held, executionState: 'stopped' }), false)).toMatchObject({ kind: 'stopped' })
+    expect(threadStatus(task({ ...held, status: 'failed' }), false)).toMatchObject({ kind: 'failed' })
+    expect(threadStatus(task({ ...held, status: 'running' }), false)).toMatchObject({ kind: 'working' })
+    expect(threadStatus(task({ ...held, doneAt: 1 }), false)).toBeNull()
+  })
+
   it('says what lets a stopped, held or waiting thread continue, and nothing for work or a finished result', () => {
     expect(threadStatus(task({ executionState: 'stopped' }), false)?.next).toBe(
       'Send a message to continue where it stopped.',

@@ -104,18 +104,21 @@ export function PullRequestIcon({
   reviewStage,
   size = 13,
   className,
+  tinted = false,
 }: {
   pr: Pick<PullRequestSummary, 'state' | 'draft'>
   stage?: PullRequestStage
   reviewStage?: PullRequestReviewStage
   size?: number
   className?: string
+  /** Draws the shape in its stage's colour instead of its state's, with no dot: a thread row's one sign of it. */
+  tinted?: boolean
 }) {
   const glyph = pullRequestGlyph(pr)
   const Icon = GLYPHS[glyph]
   const tone = reviewStage ? PULL_REQUEST_REVIEW_STAGE_TONE[reviewStage] : stage ? PULL_REQUEST_STAGE_TONE[stage] : null
   const working = !reviewStage && stage === 'agent-working'
-  const dot = pr.state === 'open' && tone && (tone === 'bad' || tone === 'warn' || working) ? tone : null
+  const dot = !tinted && pr.state === 'open' && tone && (tone === 'bad' || tone === 'warn' || working) ? tone : null
   // The dot scales with the icon and hangs one pixel past its corner; the gap around it is a fixed 1.5px.
   const diameter = Math.max(5, Math.round(size * 0.42))
   const center = size - diameter / 2 + 1
@@ -126,7 +129,7 @@ export function PullRequestIcon({
       <Icon
         size={size}
         strokeWidth={size <= 14 ? 1.85 : 2}
-        className={TONE_TEXT[GLYPH_TONE[glyph]]}
+        className={TONE_TEXT[(tinted && tone) || GLYPH_TONE[glyph]]}
         style={dot ? { maskImage: cut, WebkitMaskImage: cut } : undefined}
         aria-hidden="true"
       />

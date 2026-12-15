@@ -24,6 +24,8 @@ it('lists every agent that worked in a thread, from handoffs and helpers, with t
       helperSummaries: () => new Map(),
       goalOf: () => null,
       stoppedByPerson: () => false,
+      queuePaused: (id: string) => id === 'main',
+      queued: () => [{ id: 'm', text: 'next', mode: 'queue' }],
       // A Cursor helper started first; the main session began on Claude and handed off to Codex.
       listByTask: () => new Map([['t', [session('helper', 'cursor', 2), session('main', 'codex', 3)]]]),
       providerUses: () =>
@@ -42,6 +44,8 @@ it('lists every agent that worked in a thread, from handoffs and helpers, with t
     const tasks = (await dispatcher.invoke('tasks.list', [])) as Task[]
     expect(tasks.find((task) => task.id === 't')?.providers).toEqual(['cursor', 'claude-code', 'codex'])
     expect(tasks.find((task) => task.id === 'quiet')?.providers).toEqual([])
+    // A paused queue rides on the row, and a thread without one says so plainly.
+    expect(tasks.map((task) => task.queueHeld)).toEqual([true, false])
     // The branch rides along in the same list, so rows need no call of their own.
     expect(tasks.map((task) => task.branch)).toEqual(['ramu/fix-login', null])
   } finally {

@@ -1,5 +1,5 @@
 import { cn } from 'cn'
-import { pullRequestStageDetail, pullRequestStageTone, type PullRequestTone } from '@ramu/shared/pullRequests'
+import { pullRequestStageDetail } from '@ramu/shared/pullRequests'
 import {
   derivedBranch,
   rowEmphasis,
@@ -9,7 +9,6 @@ import {
   threadRowPlace,
   showsStateWord,
   threadRowFact,
-  threadRowStatus,
 } from '@ramu/shared/chat/threadRowFact'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { hostShape } from '@ramu/shared/deviceOs'
@@ -255,6 +254,27 @@ export function TaskRow({
       {waiting.count}
     </span>
   )
+  // Where its pull request stands is the icon's colour, with the words for those who hover or listen.
+  const pullLabel =
+    task.pullRequest &&
+    t('Pull request #{0}: {1}', {
+      '0': String(task.pullRequest.number),
+      '1': pullRequestStageDetail(task.pullRequest, t),
+    })
+  const pullIcon = task.pullRequest && (
+    <PullRequestIcon
+      pr={task.pullRequest}
+      stage={task.pullRequest.stage}
+      reviewStage={task.pullRequest.reviewStage}
+      size={12}
+      tinted
+    />
+  )
+  const pullMark = pullIcon && (
+    <span className="mode-icon flex-none inline-flex" role="img" title={pullLabel!} aria-label={pullLabel!}>
+      {pullIcon}
+    </span>
+  )
   const markers = (
     <>
       {waitingMark}
@@ -271,23 +291,7 @@ export function TaskRow({
       )}
       {/* A wide row names its pull request in its second line's fact. */}
       {task.pullRequest
-        ? !wide && (
-            <span
-              className="mode-icon flex-none inline-flex"
-              role="img"
-              aria-label={t('Pull request #{0}: {1}', {
-                '0': String(task.pullRequest.number),
-                '1': pullRequestStageDetail(task.pullRequest, t),
-              })}
-            >
-              <PullRequestIcon
-                pr={task.pullRequest}
-                stage={task.pullRequest.stage}
-                reviewStage={task.pullRequest.reviewStage}
-                size={12}
-              />
-            </span>
-          )
+        ? !wide && pullMark
         : // A worktree whose branch is not known yet; a branch the row leaves out is still there.
           task.mode === 'worktree' &&
           !ownBranch && (
@@ -501,21 +505,6 @@ export function TaskRow({
   const waits = wide && !line ? rowWaits(task) : null
   const state = wide ? wideState(task, status, request, line, waits) : null
   const compact = underChat && !!wide
-  // One status word: one that asks the person, then the state, and with neither the pull request's stage, which its
-  // fact then shows.
-  const pick = threadRowStatus({
-    state: state?.word ? { asks: state.tone === 'need' || state.tone === 'bad' } : null,
-    pullRequest: !!task.pullRequest,
-  })
-  const reason: { word?: string; tone?: 'need' | 'bad' | 'run' | 'held'; title?: string } | null =
-    pick === 'state'
-      ? state
-      : pick === 'pull-request' && task.pullRequest
-        ? {
-            word: pullRequestStageDetail(task.pullRequest, t),
-            tone: PULL_REQUEST_WORD_TONE[pullRequestStageTone(task.pullRequest)],
-          }
-        : null
   // A thread outside any project leaves the chip out; a chat app's conversation is named by its app instead.
   const chip = threadRowPlace({
     project: task.projectId === NO_PROJECT ? undefined : projectName,
@@ -544,7 +533,7 @@ export function TaskRow({
     : null
   // A thread under a chat says in one word at its end why it is not simply working or finished; a working one shows how
   // long its turn has run.
-  const endWord = compact && (waits || state?.tone !== 'run') ? reason : null
+  const endWord = compact && (waits || state?.tone !== 'run') ? state : null
   // One quiet word beside the title: the host when the thread runs elsewhere than its chat, else its project when the
   // chat's threads span several.
   const beside = otherHost ? hostName && shortHostName(hostName) : namesProject ? chip : undefined
@@ -587,6 +576,7 @@ export function TaskRow({
             <span className="task-place max-w-16 flex-none truncate text-caption text-(--text-3)">{beside}</span>
           )}
           {waitingMark}
+          {pullMark && <span className="flex flex-none self-center">{pullMark}</span>}
           {time}
           <span className={`${ROW_ACTIONS_CLASS} task-actions self-center`} hidden={viewOnly}>
             <NeedsYouAction task={task} disabled={unavailable} />
@@ -647,17 +637,10 @@ export function TaskRow({
                 <span
                   className="task-fact flex min-w-0 flex-[1_1_0] items-center gap-1 overflow-hidden"
                   role="img"
-                  aria-label={t('Pull request #{0}: {1}', {
-                    '0': String(fact.pullRequest.number),
-                    '1': pullRequestStageDetail(fact.pullRequest, t),
-                  })}
+                  title={pullLabel!}
+                  aria-label={pullLabel!}
                 >
-                  <PullRequestIcon
-                    pr={fact.pullRequest}
-                    stage={fact.pullRequest.stage}
-                    reviewStage={fact.pullRequest.reviewStage}
-                    size={12}
-                  />
+                  {pullIcon}
                   <span className="flex-none tabular-nums" aria-hidden="true">
                     #{fact.pullRequest.number}
                   </span>
@@ -669,16 +652,16 @@ export function TaskRow({
                 than the line itself is cut. */}
               <span className="ml-auto flex max-w-full flex-none items-center justify-end gap-1.5 overflow-hidden">
                 {/* A wait on threads is plain words like any other state; the whole row opens the thread. */}
-                {reason?.word && (
+                {state?.word && (
                   <span
                     className={cn(
                       'task-state-word min-w-0 truncate font-medium',
-                      pick === 'state' && waits && 'task-waits',
-                      wordTone(reason.tone),
+                      waits && 'task-waits',
+                      wordTone(state.tone),
                     )}
-                    title={reason.title}
+                    title={state.title}
                   >
-                    {reason.word}
+                    {state.word}
                   </span>
                 )}
                 <span className="task-marks flex flex-none items-center gap-1 empty:hidden">
@@ -930,15 +913,6 @@ function wideState(
       ? [t(step.label), step.detail].filter(Boolean).join(' · ')
       : null
   return { word, tone, title: [word, detail].filter(Boolean).join(' · ') || undefined }
-}
-
-/** A pull request's stage as a row's status word takes the colour of the state it is like. */
-const PULL_REQUEST_WORD_TONE: Record<PullRequestTone, 'need' | 'bad' | 'run' | undefined> = {
-  bad: 'bad',
-  warn: 'need',
-  accent: 'run',
-  ok: undefined,
-  muted: undefined,
 }
 
 /** Whether the thread waits on something other than the person, whose words then take the branch's place on its row. */

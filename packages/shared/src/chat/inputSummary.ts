@@ -100,6 +100,7 @@ export function changesThreadSummary(event: AgentEvent): boolean {
     'user',
     'provider-wait',
     'goal',
+    'queue',
     'permission-request',
     'question',
     'elicitation',

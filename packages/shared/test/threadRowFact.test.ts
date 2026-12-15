@@ -10,7 +10,6 @@ import {
   showsStatusMark,
   threadRowFact,
   threadRowPlace,
-  threadRowStatus,
 } from '../src/chat/threadRowFact'
 
 const pr = { number: 231 }
@@ -48,13 +47,6 @@ it('leaves out the branch Ramu named after the thread, and shows one the person 
     branch: 'ramu/Custom_Name',
   })
   expect(derivedBranch('fix-login-redirect', 'Fix login redirect')).toBe(false)
-})
-
-it('picks exactly one status word: the state, then the pull request', () => {
-  expect(threadRowStatus({ state: { asks: true } })).toBe('state')
-  expect(threadRowStatus({ state: { asks: false }, pullRequest: true })).toBe('state')
-  expect(threadRowStatus({ pullRequest: true })).toBe('pull-request')
-  expect(threadRowStatus({})).toBeNull()
 })
 
 it('names the host on rows only when there is more than one', () => {
