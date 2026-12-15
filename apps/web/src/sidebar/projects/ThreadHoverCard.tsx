@@ -235,11 +235,17 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
         {task.pullRequest && (
           <Fact label={t('Pull request')}>
             <span className="flex min-w-0 flex-col items-start gap-1">
-              <span className="line-clamp-2 min-w-0 max-w-full break-words" title={prTitle}>
-                {prTitle}
-              </span>
-              <StateBadge state={taskPullRequestState(task.pullRequest)} className="max-w-full" />
-              {task.pullRequest.otherCount ? <LinkedPullRequests pr={task.pullRequest} /> : null}
+              {/* With several linked, the list names every one, the row's own first, so the headline would repeat it. */}
+              {task.pullRequest.otherCount ? (
+                <LinkedPullRequests pr={task.pullRequest} />
+              ) : (
+                <>
+                  <span className="line-clamp-2 min-w-0 max-w-full break-words" title={prTitle}>
+                    {prTitle}
+                  </span>
+                  <StateBadge state={taskPullRequestState(task.pullRequest)} className="max-w-full" />
+                </>
+              )}
               {prWaiting && (
                 <span className="line-clamp-2 min-w-0 max-w-full break-words text-muted-foreground" title={prWaiting}>
                   {prWaiting}
@@ -327,25 +333,25 @@ function WorkingFor({ since, goal }: { since: number; goal: boolean }) {
 function LinkedPullRequests({ pr }: { pr: NonNullable<Task['pullRequest']> }) {
   const { items, hidden } = linkedPullRequests(pr)
   return (
-    <ul className="m-0 flex min-w-0 max-w-full list-none flex-col gap-1.5 p-0" aria-label={t('Linked pull requests')}>
+    <ul className="m-0 flex min-w-0 max-w-full list-none flex-col gap-2.5 p-0" aria-label={t('Linked pull requests')}>
       {items.map(({ pr: row, chosen, lifecycle, urgent }) => {
         const repo = outsideRepository(row.repoId)
         return (
           <li key={row.url} className="min-w-0">
             <button
               type="button"
-              className="flex min-w-0 max-w-full flex-col items-start gap-0.5 text-left hover:underline"
+              className="m-0 flex h-auto min-w-0 max-w-full flex-col items-start gap-0.5 rounded-none border-0 bg-transparent p-0 text-left shadow-none hover:bg-transparent hover:underline"
               onClick={() => void ramu.invoke('app.openExternal', row.url).catch(() => {})}
               aria-current={chosen ? 'true' : undefined}
             >
-              <span className="line-clamp-1 min-w-0 max-w-full break-words" title={row.title}>
+              <span className="line-clamp-2 min-w-0 max-w-full break-words" title={row.title}>
                 #{row.number} {row.title}
-                {chosen ? <span className="text-muted-foreground"> · {t('Shown on the row')}</span> : null}
               </span>
               {repo && <span className="max-w-full truncate text-muted-foreground">{repo}</span>}
               <span className="flex flex-wrap items-center gap-1">
                 <StateBadge state={lifecycle} />
                 {urgent && <StateBadge state={urgent} />}
+                {chosen ? <span className="text-muted-foreground">{t('Shown on the row')}</span> : null}
               </span>
             </button>
           </li>
