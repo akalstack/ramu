@@ -65,3 +65,11 @@ it('says a command that was asked to stop was stopped, not that it completed', (
   expect(state({ state: 'exited' })).toEqual(['Completed'])
   expect(state({ state: 'exited', stoppedBy: 'user' })).toEqual(['Stopped', 'Stop requested by you'])
 })
+
+it('shows a command run from the scratchpad by its place there, not the long host path', () => {
+  const scratchpad = '/home/me/.ramu/scratch/t1'
+  const command = only(terminal('s', { command: `node ${scratchpad}/merge.mjs --dry`, scratchpad }))
+  expect(command.name).toBe('node scratchpad/merge.mjs --dry')
+  expect(commandState(command)).toEqual(['Keeps running', 'Runs from the scratchpad'])
+  expect(only(terminal('plain')).name).toBe('run plain')
+})

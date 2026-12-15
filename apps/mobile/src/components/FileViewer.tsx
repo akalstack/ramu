@@ -2,6 +2,7 @@ import { ActionError } from './Screen'
 import { Spinner } from './Spinner'
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { HOST_FILES_REPO, hostFilesBinding } from '@ramu/shared/workspace/fileLinks'
+import { SCRATCHPAD_REPO, scratchpadFolderBinding } from '@ramu/shared/workspace/scratchpad'
 import {
   AccessibilityInfo,
   Alert,
@@ -187,7 +188,12 @@ export function FileViewer({
     loading: online,
   })
   const hostFiles = useMemo(
-    () => (repoId === HOST_FILES_REPO && taskId ? hostFilesBinding(taskId) : undefined),
+    () =>
+      repoId === HOST_FILES_REPO && taskId
+        ? hostFilesBinding(taskId)
+        : repoId === SCRATCHPAD_REPO && taskId
+          ? scratchpadFolderBinding(taskId)
+          : undefined,
     [repoId, taskId],
   )
   const binding = hostFiles ?? (scope.owner === identity ? scope.bindings.find((b) => b.repoId === repoId) : undefined)
@@ -544,6 +550,10 @@ export function FileViewer({
   const reveal = () => {
     if (activeIdentity.current !== identity) return
     // A file outside the thread's folders shows the folder around it, which the Explorer's trees do not hold.
+    if (repoId === SCRATCHPAD_REPO) {
+      router.push({ pathname: '/scratchpad', params: { computer: computerId, ctx: taskId } })
+      return
+    }
     if (repoId === HOST_FILES_REPO) {
       const slash = path.lastIndexOf('/')
       router.push({

@@ -110,6 +110,7 @@ const KNOWN = new Set([
   'files_undo',
   'storage_free',
   'storage_status',
+  'scratchpad_list',
   'platform_cli',
   'plugin_install',
   'plugin_search',
@@ -586,6 +587,8 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
     }
     case 'storage_status':
       return reply('Read disk use', 'Reading disk use', 'search')
+    case 'scratchpad_list':
+      return reply('Read the scratchpad', 'Reading the scratchpad', 'search', text(data.used))
     case 'problems_list':
       return reply('Read the problem log', 'Reading the problem log', 'search')
     case 'problem_read':

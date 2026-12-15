@@ -166,6 +166,10 @@ export class AgentService {
   modelNews: import('./providers/modelNews').ModelNews | undefined
   /** Told when a chat's transcript is cut back, so clients drop the events from `seq` on. */
   onRewound: ((id: string, seq: number) => void) | undefined
+  /** The thread's scratchpad, made now if it is not there yet; set by the host, absent in tests. */
+  scratchpad: ((taskId: string) => string) | undefined
+  /** What the agent is told once the thread's scratchpad is at its cap, or null while it has room. */
+  scratchpadFull: ((taskId: string) => Promise<string | null>) | undefined
   /** A note added to each message a chat's agent gets, such as the open work it started; set by the host. */
   turnNote: ((session: AgentSessionInfo) => string | null) | undefined
   /** A person's command the host handles instead of the agent, such as `/clear`; set by the host, absent in tests. */
@@ -387,6 +391,8 @@ export class AgentService {
       turnResult: (...a) => parts.recorder.turnResult(...a),
       dropQuietReply: (id) => this.dropQuietReply(id),
       turnNote: () => this.turnNote,
+      scratchpad: () => this.scratchpad,
+      scratchpadFull: () => this.scratchpadFull,
       settleTasks: (...a) => parts.tasks.settleTasks(...a),
       commandQueue: () => this.commandQueue,
       backgroundCommandEnded: (id, agentId, toolUseId) => this.commandQueue?.taskEnded(id, agentId, toolUseId),

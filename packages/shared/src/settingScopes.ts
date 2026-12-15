@@ -76,6 +76,7 @@ export const SETTING_SCOPES = {
   cleanupArchivedDays: 'everywhere',
   worktreeCleanupDays: 'everywhere',
   cacheCleanupHours: 'everywhere',
+  scratchpadCapMb: 'everywhere',
   deleteMergedBranches: 'everywhere',
   mediaCleanupDays: 'everywhere',
   appFilesCleanupDays: 'everywhere',

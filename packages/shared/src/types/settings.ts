@@ -1,3 +1,4 @@
+import { DEFAULT_SCRATCHPAD_CAP_MB } from '@ramu/shared/workspace/scratchpad'
 import { DEFAULT_WORKSPACE_PREFERENCES, type WorkspaceDefaults } from '../workspaceDefaults'
 import type { ProviderConfiguration } from '../providers/providers'
 import { DEFAULT_NOTIFICATION_PREFERENCES } from '../chat/noticeRouting'
@@ -132,6 +133,8 @@ export interface AppPreferences extends WorkspaceDefaults {
   worktreeCleanupDays: number
   /** A finished thread's build caches are cleared after this many quiet hours; 0 keeps them. */
   cacheCleanupHours: number
+  /** How much each thread's scratchpad may hold, in MB; 0 is no cap. */
+  scratchpadCapMb: number
   /** Deletes Ramu's local thread branches once the default branch holds their commits. */
   deleteMergedBranches: boolean
   /** Screenshots and recordings of finished threads are deleted after this many days; 0 keeps them. */
@@ -296,6 +299,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   cleanupArchivedDays: 30,
   worktreeCleanupDays: 1,
   cacheCleanupHours: 1,
+  scratchpadCapMb: DEFAULT_SCRATCHPAD_CAP_MB,
   deleteMergedBranches: false,
   mediaCleanupDays: 0,
   appFilesCleanupDays: 0,

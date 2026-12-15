@@ -10,9 +10,11 @@ import {
   needsConfirmation,
   preselected,
   selectedBytes,
-  STORAGE_CATEGORIES,
+  isScratchpadItem,
+  scratchpadItemName,
   STORAGE_CATEGORY_LABEL,
   STORAGE_UNDO_GROUP,
+  storageBreakdown,
   type FreeChoice,
   type StorageFreeResult,
   type StorageItem,
@@ -65,7 +67,12 @@ const UNDO_ICON: Record<StorageUndo, ReactNode> = {
 }
 
 /** What the person reads for an item: a worktree's thread, a cache's place, or the kind for what Ramu only counts. */
-const itemTitle = (item: StorageItem) =>
+const itemTitle = (item: StorageItem) => {
+  const scratchpad = scratchpadItemName(item)
+  return scratchpad ? t(scratchpad.text, scratchpad.values) : kindTitle(item)
+}
+
+const kindTitle = (item: StorageItem) =>
   item.category === 'worktree' ||
   item.category === 'build-cache' ||
   item.category === 'logs' ||
@@ -76,7 +83,7 @@ const itemTitle = (item: StorageItem) =>
 
 /** The quiet word after an item's name: a worktree's project, or the kind where the name is not already the kind. */
 const itemKind = (item: StorageItem) =>
-  item.category === 'worktree'
+  item.category === 'worktree' || isScratchpadItem(item)
     ? item.projectName
     : itemTitle(item) !== t(STORAGE_CATEGORY_LABEL[item.category])
       ? t(STORAGE_CATEGORY_LABEL[item.category])
@@ -346,7 +353,7 @@ export function StorageSection({ hostId, focus }: { hostId: string; focus?: numb
   const used = disk ? disk.totalBytes - disk.freeBytes : 0
   const ramu = disk ? Math.min(data?.ramuBytes ?? 0, used) : 0
   const otherFill = data?.low ? 'bg-need/70' : 'bg-(--line-2)'
-  const totals = STORAGE_CATEGORIES.filter((category) => (data?.totals[category] ?? 0) > 0)
+  const totals = data ? storageBreakdown(data) : []
   const biggest = (data?.items ?? []).filter((item) => item.category !== 'build-cache').slice(0, BIGGEST)
   const safe = data ? selectedBytes(data.items, preselected(data.items)) : 0
   const freeing = opened ?? safe >= WORTH_FREEING
@@ -431,11 +438,11 @@ export function StorageSection({ hostId, focus }: { hostId: string; focus?: numb
       ) : (
         <>
           <dl className="m-0 grid grid-cols-3 gap-x-5 gap-y-0.5 text-caption max-[1100px]:grid-cols-2">
-            {totals.map((category) => (
-              <div key={category} className="flex h-5 min-w-0 items-center gap-1.5">
-                <dt className="min-w-0 truncate text-(--text-3)">{t(STORAGE_CATEGORY_LABEL[category])}</dt>
+            {totals.map((row) => (
+              <div key={row.key} className="flex h-5 min-w-0 items-center gap-1.5">
+                <dt className="min-w-0 truncate text-(--text-3)">{t(row.label)}</dt>
                 <dd className="m-0 ml-auto flex-none font-medium tabular-nums text-foreground">
-                  {memorySize(data.totals[category] ?? 0)}
+                  {memorySize(row.bytes)}
                 </dd>
               </div>
             ))}

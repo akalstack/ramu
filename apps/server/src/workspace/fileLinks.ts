@@ -73,9 +73,12 @@ async function fileLinkMatches(
           .filter((binding) => binding.repoName && target.path.startsWith(`${binding.repoName}/`))
           .map((binding) => resolve(binding.cwd, target.path.slice(binding.repoName.length + 1))),
       ]
+  // A file the agent wrote to its scratchpad opens there, though the scratchpad is withheld from host files below.
+  const scratchpad = workspace.scratchpadBinding(taskId)
+  const searched = scratchpad ? [...bindings, scratchpad] : bindings
   const matches = new Map<string, FileLinkMatch>()
   for (const candidate of candidates)
-    for (const binding of bindings) {
+    for (const binding of searched) {
       if (binding.setupState !== 'ready') continue
       const path = relative(binding.cwd, candidate)
       try {

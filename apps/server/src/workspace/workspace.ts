@@ -9,6 +9,8 @@ import { scopeKey } from '../background/threadScopes'
 import { channelThreadKey, conversationThreadKey, keptThreadKey } from './channelThreads'
 import { ChoreTrash } from '../background/choreTrash'
 import { allocateFolder, ramuFolder, removeIfEmpty, threadFolderKey } from './ramuFolder'
+import { Scratchpads } from './scratchpad'
+import { DEFAULT_SCRATCHPAD_CAP_MB, SCRATCHPAD_REPO } from '@ramu/shared/workspace/scratchpad'
 import { KeyedLock } from '../ipc/keyedLock'
 import { eachLimited } from '../eachLimited'
 import { randomUUID } from 'node:crypto'
@@ -222,6 +224,8 @@ export class Workspace {
   private readonly allocation = new KeyedLock()
   /** Where chores and deleted threads with no project put files, so they can be undone. */
   readonly trash: ChoreTrash
+  /** Each thread's scratch folder, beside the worktrees and outside every checkout. */
+  readonly scratchpads: Scratchpads
   private readonly roots: WorktreeRoots
   constructor(
     private readonly db: Db,
@@ -232,6 +236,12 @@ export class Workspace {
   ) {
     this.trash = new ChoreTrash(db)
     this.roots = new WorktreeRoots(worktreesRoot, worktreesByVolume)
+    this.scratchpads = new Scratchpads(
+      join(worktreesRoot, '..', 'scratch'),
+      () =>
+        this.getAppState<{ scratchpadCapMb?: number }>('app-preferences', {}).scratchpadCapMb ??
+        DEFAULT_SCRATCHPAD_CAP_MB,
+    )
   }
 
   /**
@@ -977,6 +987,10 @@ export class Workspace {
       this.db.exec('ROLLBACK')
       throw err
     }
+    // Its scratchpad held only what its agent made along the way; callers stopped its agents and commands first.
+    await this.scratchpads
+      .remove(id)
+      .catch((error: unknown) => console.error('Removing a deleted thread’s scratchpad:', error))
     // The thread's own folder in the Ramu folder stays recoverable from the trash rather than lingering or vanishing.
     if (folder && (await pathExists(folder)))
       await this.trash
@@ -1501,9 +1515,9 @@ export class Workspace {
       .all() as unknown as { taskId: string; path: string }[]
   }
 
-  /** Folders Ramu manages for every thread: worktrees and project-free chat folders. */
+  /** Folders Ramu manages for every thread: worktrees, project-free chat folders and scratchpads. */
   managedFolders(): string[] {
-    return [...this.worktreeRoots(), join(this.worktreesRoot, '..', 'chats')]
+    return [...this.worktreeRoots(), join(this.worktreesRoot, '..', 'chats'), this.scratchpads.root]
   }
 
   /** Explorer must never allocate a project-free folder just by opening a read surface. */
@@ -1583,8 +1597,34 @@ export class Workspace {
     ]
   }
 
+  /**
+   * A thread's scratchpad as a folder its file views read and change, or null for a context that is no thread. It is
+   * not one of `fileBindings`, so the Explorer's tree, search and Source Control never include it.
+   */
+  scratchpadBinding(ctx: string): RepositoryBinding | null {
+    if (isProjectCtx(ctx) || isWorktreeCtx(ctx)) return null
+    if (!this.db.prepare('SELECT 1 FROM tasks WHERE id = ?').get(ctx)) return null
+    return {
+      taskId: ctx,
+      repoId: SCRATCHPAD_REPO,
+      repoName: 'Scratchpad',
+      folderOnly: true,
+      cwd: this.scratchpads.pathOf(ctx),
+      mode: 'current',
+      taskBranch: null,
+      baseRef: null,
+      setupState: 'ready',
+      setupError: null,
+    }
+  }
+
   /** The binding for (context, repo), which must be ready before any surface may use it. */
   getBinding(ctx: string, repoId: string): RepositoryBinding {
+    if (repoId === SCRATCHPAD_REPO) {
+      const scratchpad = this.scratchpadBinding(ctx)
+      if (!scratchpad) throw new Error('Only a thread has a scratchpad.')
+      return scratchpad
+    }
     const binding = this.fileBindings(ctx).find((b) => b.repoId === repoId)
     if (!binding) throw new Error('Repository is not part of this project')
     if (binding.setupState !== 'ready')

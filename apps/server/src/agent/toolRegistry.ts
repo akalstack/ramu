@@ -51,6 +51,7 @@ const ALIASES: Record<string, string> = {
   review: 'diff feedback discussion',
   advisor: 'advice consult opinion',
   resources: 'memory cpu processor ram load room slow busy idle stop free kill process server usage',
+  scratchpad: 'scratch temp temporary tmp scripts drafts logs downloads helper files folder',
   storage: 'disk space full cleanup clean worktree cache node_modules trash logs recordings delete free',
   session: 'history transcript checkpoint',
   request: 'secret token password credential key pin login',

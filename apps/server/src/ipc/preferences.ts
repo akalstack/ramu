@@ -164,6 +164,7 @@ export const appPreferences = z.object({
   cleanupArchivedDays: z.number().int().min(0).max(3650).default(DEFAULT_APP_PREFERENCES.cleanupArchivedDays),
   worktreeCleanupDays: z.number().int().min(0).max(3650).default(DEFAULT_APP_PREFERENCES.worktreeCleanupDays),
   cacheCleanupHours: z.number().int().min(0).max(87600).default(DEFAULT_APP_PREFERENCES.cacheCleanupHours),
+  scratchpadCapMb: z.number().int().min(0).max(1_000_000).default(DEFAULT_APP_PREFERENCES.scratchpadCapMb),
   deleteMergedBranches: z.boolean().default(DEFAULT_APP_PREFERENCES.deleteMergedBranches),
   mediaCleanupDays: z.number().int().min(0).max(3650).default(DEFAULT_APP_PREFERENCES.mediaCleanupDays),
   appFilesCleanupDays: z.number().int().min(0).max(3650).default(DEFAULT_APP_PREFERENCES.appFilesCleanupDays),

@@ -183,6 +183,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { registerQuestionTools } from './agent/questionTools'
 import { registerInlineUiTools } from './agent/inlineUiTools'
 import { registerSecretTools } from './agent/secretTools'
+import { registerScratchpadTools } from './agent/scratchpadTools'
+import { usesScratchpad } from '@ramu/shared/workspace/scratchpad'
 import { SecretFiles } from './agent/secretFiles'
 import {
   tracksBackgroundCommands,
@@ -1698,6 +1700,37 @@ const storage = new StorageService({
     })
   },
   releaseWorktrees: releaseThreadWorktrees,
+  scratchpadRoot: workspace.scratchpads.root,
+  scratchpadThreads: () => {
+    const projects = new Map(workspace.listProjects().map((project) => [project.id, project.name]))
+    const kept = keptThreads()
+    return new Map(
+      workspace.listTasks().map((task) => [
+        task.id,
+        {
+          title: task.title,
+          projectId: task.projectId,
+          projectName: projects.get(task.projectId) ?? '',
+          state:
+            task.status === 'archived'
+              ? ('archived' as const)
+              : task.doneAt != null
+                ? ('done' as const)
+                : ('active' as const),
+          busy: threadBusy(task.id),
+          held: task.pinnedAt !== null || kept.has(task.id),
+          lastActiveAt: task.lastActiveAt,
+        },
+      ]),
+    )
+  },
+  scratchpadInUse: (taskId) => {
+    const path = workspace.scratchpads.pathOf(taskId)
+    return terminals
+      .listBackground(taskId)
+      .some((command) => (command.state === 'running' || command.state === 'stopping') && usesScratchpad(command, path))
+  },
+  removeScratchpad: (taskId) => workspace.scratchpads.remove(taskId),
   emptyTrash: () => workspace.trash.sweep(Date.now() + 10 * 365 * 86_400_000, 1),
   limits: () => {
     const { worktreeCleanupDays, cacheCleanupHours, appFilesCleanupDays, mediaCleanupDays } = cleanupPreferences()
@@ -2977,6 +3010,8 @@ const historyTrim = new HistoryTrim(db, {
 })
 // A chat's agent is told with each message which work it already has going, so it continues that work there.
 // Each thread carries its agent's state, goal and wait for room, so one queued for a host slot never reads as finished.
+agents.scratchpad = (taskId) => workspace.scratchpads.ensure(taskId)
+agents.scratchpadFull = (taskId) => workspace.scratchpads.fullMessage(taskId)
 agents.turnNote = (session) => {
   if (!isConversationThread(db, session.taskId)) return null
   const holdOf = threadHolds({ computer, admission, agents, commandQueue, pauser, roomHolders })
@@ -4159,6 +4194,7 @@ const mcpHttp = createServer(async (req, res) => {
   }
   registerCiTools(server, source, () => agents.get(source.id))
   if (!source.parentId) registerSecretTools(server, agents, source.id)
+  if (!isReadOnlyThread(db, source.taskId)) registerScratchpadTools(server, workspace.scratchpads, source.taskId)
   // Cards belong to the thread the person reads, not to a helper's own transcript.
   if (!source.parentId) registerInlineUiTools(server, agents, source.id)
   // A chat keeps the settings it launched with, so its tools match its instructions until it relaunches. Turning a

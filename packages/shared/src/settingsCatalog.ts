@@ -845,6 +845,20 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'threads',
+    title: 'Scratchpad size per thread',
+    path: 'scratchpadCapMb',
+    help: 'How much a thread’s scratchpad may hold. At the cap, its agent is told to clear room.',
+    words: 'scratchpad scratch temporary files scripts logs drafts cap limit size disk space',
+    options: [
+      { value: 100, label: '100 MB' },
+      { value: 500, label: '500 MB' },
+      { value: 2048, label: '2 GB' },
+      { value: 10240, label: '10 GB' },
+      { value: 0, label: 'No limit' },
+    ],
+  },
+  {
+    section: 'threads',
     title: 'Delete merged branches',
     path: 'deleteMergedBranches',
     help: 'Deletes Ramu’s local branches already merged into the default branch.',
