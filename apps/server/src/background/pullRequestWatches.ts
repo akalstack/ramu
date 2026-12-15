@@ -1095,7 +1095,9 @@ export class PullRequestWatchService {
           mergedPrompt(pr),
           { cwd: watch.cwd, branch: watch.branch },
           ramuMessage('Pull request {0} was merged', { '0': watch.url }),
-          false,
+          // An update: it changes no files, and the branch is usually gone or left after a merge, so waiting for the
+          // checkout to be on it would keep the notice queued for ever.
+          true,
           `merged:${watch.url}`,
         )
       this.save(this.list().filter((entry) => entry.id !== watch.id))

@@ -3,7 +3,7 @@ import type { AgentEvent, QueuedMessage } from '@ramu/shared/types'
 import { MessageDispatcher, type MessageDispatcherHost } from '../src/agent/messageDispatcher'
 import { currentBranch } from '../src/workspace/git'
 vi.mock('../src/workspace/git', () => ({ currentBranch: vi.fn() }))
-let messages: QueuedMessage[], paused: boolean
+let messages: QueuedMessage[], paused: boolean, done: boolean
 let dispatcher: MessageDispatcher
 let send: ReturnType<typeof vi.fn>
 const feedback: QueuedMessage = {
@@ -16,6 +16,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   messages = []
   paused = false
+  done = false
   send = vi.fn().mockResolvedValue(undefined)
   dispatcher = new MessageDispatcher({
     shutdown: () => false,
@@ -23,7 +24,7 @@ beforeEach(() => {
     queued: () => messages,
     queuePaused: () => paused,
     stoppedByPerson: () => false,
-    threadDone: () => false,
+    threadDone: () => done,
     providerWait: () => null,
     transitioning: new Set(),
     activeWriter: () => null,
@@ -46,6 +47,23 @@ it('stops after one try when the folder a queued message is for was removed', as
   // Paused with the message kept: the person can read or delete it, and nothing tries again by itself.
   expect(messages).toHaveLength(1)
   expect(paused).toBe(true)
+})
+
+it('holds a notice Ramu queued before the thread was marked done, instead of reopening it', async () => {
+  done = true
+  messages = [{ ...feedback, from: { kind: 'ramu', title: 'Pull request {0} was merged' } as never, joins: true }]
+  await dispatcher.dispatchQueued('session')
+  expect(send).not.toHaveBeenCalled()
+  expect(messages).toHaveLength(1)
+  expect(paused).toBe(true)
+})
+
+it('sends a merged notice that joins, even when the checkout is on another branch', async () => {
+  vi.mocked(currentBranch).mockResolvedValue('main')
+  dispatcher.enqueueBackground('session', 'merged', feedback.checkout!, undefined, true, 'merged:url')
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(send).toHaveBeenCalledOnce()
+  expect(messages).toEqual([])
 })
 
 it('keeps background feedback durable and leaves a paused queue paused', async () => {
