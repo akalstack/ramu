@@ -5,7 +5,7 @@ import { taskPullRequestState } from '@ramu/shared/pullRequestState'
 import { PullRequestIcon } from '../src/git/PullRequestIcon'
 
 it('draws the attention dot inside its own box, so no row can cut it', () => {
-  const state = taskPullRequestState({ state: 'open', draft: false, stage: 'checks-failing' })
+  const state = taskPullRequestState({ stage: 'checks-failing' })
   for (const size of [13, 14, 15]) {
     const html = renderToStaticMarkup(
       createElement(PullRequestIcon, { pr: { state: 'open', draft: false }, state, size }),
