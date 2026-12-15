@@ -71,7 +71,6 @@ export const SETTING_SCOPES = {
   // What Ramu calls the person is the same on every host.
   nickname: 'everywhere',
   busyMessageAction: 'everywhere',
-  includeTabContext: 'everywhere',
   doneArchiveDays: 'everywhere',
   cleanupArchivedDays: 'everywhere',
   worktreeCleanupDays: 'everywhere',

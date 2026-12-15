@@ -13,7 +13,7 @@ import { ChatFind } from '../chat/ChatFind'
 const MermaidBlock = lazy(() => import('../chat/MermaidBlock').then((m) => ({ default: m.MermaidBlock })))
 import type { EditorConfigProps, RepositoryBinding, ViewDescriptor } from '@ramu/shared/types'
 import { useAppSettings } from '../settings/AppSettings'
-import { registerBuffer, registerSelection } from '../editor/editorBuffers'
+import { registerBuffer } from '../editor/editorBuffers'
 import { onWorkspaceVisibility, workspaceVisible } from '../workspace/workspaceLifetime'
 import { monaco } from '../editor/monaco'
 import { applyEditorConfig, normalizeForSave } from '../editor/editorConfig'
@@ -165,19 +165,6 @@ function TextFileView({
     const unregisterBuffer = registerBuffer(ws.workspaceOf(taskId), binding.repoId, view.path, () =>
       loaded.current ? model.getValue() : undefined,
     )
-    const unregisterSelection = registerSelection(view.id, () => {
-      const range = editor.getSelection()
-      if (!loaded.current || !host.current?.getClientRects().length || !range || range.isEmpty()) return undefined
-      return {
-        content: model.getValueInRange(range),
-        selection: {
-          startLine: range.startLineNumber,
-          startColumn: range.startColumn,
-          endLine: range.endLineNumber,
-          endColumn: range.endColumn,
-        },
-      }
-    })
     editorRef.current = editor
 
     const save = async () => {
@@ -325,7 +312,6 @@ function TextFileView({
       sub.dispose()
       editor.dispose()
       unregisterBuffer()
-      unregisterSelection()
       model.dispose()
       editorRef.current = null
     }
