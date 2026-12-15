@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import { Check, Copy, Play } from '../icons'
 import { codeBlockLabel, dedentCode } from '@ramu/shared/workspace/codeLanguage'
@@ -7,6 +7,7 @@ import { PROSE } from '@ramu/shared/prose'
 import { TEXT_SCALE, font, radius, space, useTheme } from '../theme'
 import { grammarFor, highlightLines, type Token } from '../runtime/highlight'
 import { Button, tap } from './ui'
+import { TouchRow } from './TouchRow'
 import { FileIcon } from './FileIcon'
 import { useSay } from '../i18n'
 import { runnableCommand } from '@ramu/shared/chat/runnableCommand'
@@ -245,14 +246,15 @@ export function CodeBlock({
         {code}
       </ScrollView>
       {total > COLLAPSE_OVER ? (
-        <Pressable
+        <TouchRow
+          height={36}
           accessibilityRole="button"
           accessibilityState={{ expanded }}
           onPress={() => {
             tap()
             setExpanded((open) => !open)
           }}
-          style={({ pressed }) => ({
+          style={(pressed) => ({
             minHeight: 36,
             justifyContent: 'center',
             paddingHorizontal: space.m,
@@ -264,7 +266,7 @@ export function CodeBlock({
           <Text style={{ color: c.accent, fontSize: font.caption, fontWeight: '500' }}>
             {expanded ? say('Show fewer lines') : say('Show all {0} lines', { 0: total })}
           </Text>
-        </Pressable>
+        </TouchRow>
       ) : null}
     </View>
   )

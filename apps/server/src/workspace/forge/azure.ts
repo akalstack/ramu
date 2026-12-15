@@ -870,6 +870,7 @@ interface RawIdentity {
   uniqueName?: string
   /** A group or team rather than a person. */
   isContainer?: boolean
+  imageUrl?: string
 }
 
 type RawReviewer = RawIdentity & { vote: number; isRequired?: boolean }
@@ -911,6 +912,7 @@ export function parseListPullRequest(
   const row: PullRequestSummary = {
     ...parsePullRequest(raw, [], repo),
     author: nameOf(raw.createdBy),
+    ...(raw.createdBy?.imageUrl ? { authorAvatarUrl: raw.createdBy.imageUrl } : {}),
     fork: raw.forkSource != null,
     checks: null,
     mergeable: azureMergeability(raw.mergeStatus),
