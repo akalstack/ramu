@@ -31,7 +31,9 @@ it('moves one-host-per-account slots and the waitlist to tables keyed by account
   const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()
   expect(tables.map((table) => table.name)).not.toContain('slots')
   // A second account host now fits beside the first, and opening the store again changes nothing.
-  store.putSlot(newSlot('alice', 'linux', 'Linux', 's2', 6))
+  store.putSlot({ ...newSlot('alice', 'linux', 'Linux', 's2', 6), secretHash: 'h' })
+  expect(store.slotOf('alice', 'mac')!.secretHash).toBeNull()
+  expect(store.slotOf('alice', 'linux')!.secretHash).toBe('h')
   expect(
     sqlStore(storage(db))
       .slotsOf('alice')

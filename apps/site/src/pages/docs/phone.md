@@ -17,7 +17,7 @@ The phone app connects to the computer that runs your agents. Follow threads, an
 
 1. On the computer, choose **Connect a phone** in the hosts list at the foot of Ramu's sidebar. A QR code appears.
 2. Open the app and scan the code, or scan it with the phone's camera.
-3. To reach the computer away from home, set **Settings → Hosts and phones → Reachable from** to **Anywhere**, or sign in to the same Ramu account on both.
+3. To reach the computer away from home, set **Settings → Hosts and phones → Reachable from** to **Anywhere**, or sign in to the same Ramu account on both and allow the phone on the computer.
 
 The computer must stay awake and reachable. Drafts and messages you send offline wait on the phone and go out in order once it's back.
 

@@ -137,6 +137,47 @@ export function exchangeSecrets(
   return { code: `${digits.slice(0, 3)} ${digits.slice(3)}`, key: okm.slice(4) }
 }
 
+/**
+ * One side of a key handoff, holding on to what the account service said first. The number the person compares is made
+ * from those values, so the key must be sealed or opened with the same ones: a service that answered differently the
+ * second time would otherwise swap its own key in after the person had looked.
+ */
+export interface KeyExchange {
+  keys: ExchangeKeys
+  requestId: string
+  commit: string
+  /** The other side's key, fixed the first time it is seen. */
+  peerKey?: string
+  code?: string
+}
+
+/**
+ * The number to show once the other side's key is known, or null before then. `approving` says which side this is. The
+ * first key seen is kept; later ones are ignored.
+ */
+export function exchangeCode(exchange: KeyExchange, peerKey: string | null, approving: boolean): string | null {
+  if (!exchange.peerKey && peerKey) {
+    exchange.code = secretsFor(exchange, peerKey, approving).code
+    exchange.peerKey = peerKey
+  }
+  return exchange.code ?? null
+}
+
+/** The key that seals the backup key, only once its number has been shown. */
+export function exchangeKey(exchange: KeyExchange, approving: boolean): Uint8Array {
+  if (!exchange.peerKey) throw new SealError('The new device has not shown its number yet.')
+  return secretsFor(exchange, exchange.peerKey, approving).key
+}
+
+function secretsFor({ keys, requestId, commit }: KeyExchange, peerKey: string, approving: boolean) {
+  return exchangeSecrets(keys.secret, peerKey, {
+    requestId,
+    commit,
+    requesterKey: approving ? peerKey : keys.publicKey,
+    approverKey: approving ? keys.publicKey : peerKey,
+  })
+}
+
 export const toBase64 = (bytes: Uint8Array): string => {
   let binary = ''
   for (const byte of bytes) binary += String.fromCharCode(byte)

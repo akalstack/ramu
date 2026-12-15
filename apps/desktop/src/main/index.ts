@@ -63,7 +63,7 @@ import { unloadLoginService } from './runtimeLauncher'
 import { createInvokeLog } from './invokeLog'
 import type { AppUpdateStatus } from '@ramu/shared/updates'
 import { configureDesktopLanguage, desktopLanguage, t } from './localization'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { homedir, release } from 'node:os'
 import { systemHostName } from '@ramu/server/hostName'
 import { type AppPreferences } from '@ramu/shared/types'
@@ -96,7 +96,6 @@ import { imageData, saveBytes, saveCopy, saveDownload, suggestedName } from './a
 import { terminalMenu } from './terminalMenu'
 import { createAgentNotifier } from './agentNotifier'
 import { createPairingNotifier } from './pairingNotifier'
-import { AccountHostConnector } from '@ramu/shared/accountHosts'
 import { createPermissionNotifier } from './permissionNotifier'
 import {
   runtimeInvoke,
@@ -1148,7 +1147,7 @@ async function main() {
       if (id === LOCAL && channel === 'pairing:requests') pairing.receive(payload.requests)
       if (id === LOCAL && channel === 'pairing:joined') pairing.joined(payload)
       if (id === LOCAL && channel === 'devices:changed') pairing.changed(payload)
-      if (id === LOCAL && channel === 'account:changed') void accountHosts.connect()
+      if (id === LOCAL && channel === 'account:changed') void readAccountHosts()
       if (id === LOCAL && channel === 'permission:requests') permissions.receive(payload.requests)
       observeHostActivity(id, ...([channel, payload] as PushArgs))
       sendTo(id, channel, payload)
@@ -1156,40 +1155,15 @@ async function main() {
     },
     changed: announce,
   })
-  // Hosts listed in this computer's Ramu account that let the account's devices in are added on their own, after
-  // sign-in and every few minutes; a host that asks first waits for Add this host.
-  const addedFile = join(userData, 'account-hosts-added.json')
-  const added = new Set<string>(
-    (() => {
-      try {
-        const saved: unknown = JSON.parse(readFileSync(addedFile, 'utf8'))
-        return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : []
-      } catch {
-        return []
-      }
-    })(),
-  )
-  const accountHosts = new AccountHostConnector({
-    hosts: async () => {
-      const hosts = await runtimeInvoke(runtime, 'account.hosts')
-      computers.useListing(hosts)
-      return hosts
-    },
-    added: {
-      has: (id) => added.has(id),
-      add: (id) => {
-        added.add(id)
-        writeFileSync(addedFile, JSON.stringify([...added]))
-      },
-    },
-    saved: (hostKey) => computers.byHostId(hostKey) !== null,
-    pair: async (host) => {
-      await computers.pairThroughAccount(host.id, host.name, () => {}, AbortSignal.timeout(60_000))
-      announce()
-    },
-  })
-  void accountHosts.connect()
-  setInterval(() => void accountHosts.connect(), 5 * 60_000).unref()
+  // The names hosts are listed under in this computer's Ramu account. A listed host is added only when the person
+  // chooses it: the account names the hosts, so one added by itself could be anybody's.
+  const readAccountHosts = () =>
+    runtimeInvoke(runtime, 'account.hosts').then(
+      (hosts) => computers.useListing(hosts),
+      () => {},
+    )
+  void readAccountHosts()
+  setInterval(() => void readAccountHosts(), 5 * 60_000).unref()
   const overviewReads = new HostOverviewQueue(async (id) => {
     if (!computers.exists(id) || computers.status(id) !== 'connected') throw new Error('That host is not connected')
     const endpoint = computers.endpoint(id)

@@ -10,6 +10,10 @@ through its tunnel, never through this Worker.
 - **Three slots per account.** A Ramu account session (checked with the account service, cached for five minutes by
   its hash) gets a slot, with its own address, for each of up to three hosts; the devices that connect to them do not
   count. A fourth host is told which hosts hold them, and any of the account's hosts may give back another's slot.
+- **A tunnel goes only to its host.** `secret` is 64 hex characters the host makes and keeps. The relay stores its hash
+  with the slot the first time it is offered, replacing a tunnel made without one, and refuses any other request for
+  that host with `not-this-host`, so another sign-in to the account cannot receive the host's traffic. Releasing the
+  slot forgets the hash and the address. Hosts that send none keep working until one binds the slot.
 - **Tunnels and DNS records exist only while hosts are online.** Cloudflare allows 1,000 tunnels per account, idle
   ones included, so a host's tunnel and its CNAME are deleted on a clean shutdown or after 10 minutes down, and made
   again under the same address when the host returns.
@@ -34,7 +38,7 @@ All bodies are JSON of at most 4 KB. Host requests carry `Authorization: Bearer 
 | Request | Answer |
 | --- | --- |
 | `GET /v1/pool` | `{ capacity, used, waiting }`, where `used` is hosts online; cached for a minute |
-| `POST /v1/links` with `{ hostId, name, port, https }` | `active` (200) with `hostname`, `token`, `releasesAt` and `usage`; `waitlisted` (200) with `position`; `taken` (409) with `hosts`, the account's hosts holding its slots; `suspended` (403) with `until`; `unavailable` (400, 401, 429 or 503) with a `reason` |
+| `POST /v1/links` with `{ hostId, name, port, https, secret }` | `active` (200) with `hostname`, `token`, `releasesAt` and `usage`; `waitlisted` (200) with `position`; `taken` (409) with `hosts`, the account's hosts holding its slots; `suspended` (403) with `until`; `unavailable` (400, 401, 403, 429 or 503) with a `reason` |
 | `DELETE /v1/links/:hostId/online` | 204: the tunnel and its DNS record are deleted, the slot and address kept |
 | `DELETE /v1/links/:hostId` | 204: that host's slot is released, or it leaves the waitlist; any of the account's hosts may name another |
 | `POST /v1/links/:hostId/seen` | 204: a paired device used the link; counted at most once an hour |
