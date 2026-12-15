@@ -220,6 +220,7 @@ import {
   tap,
   type Icon,
 } from './ui'
+import { TouchRow } from './TouchRow'
 import type { ElicitationField } from '@ramu/shared/types'
 import { ActivityText, Arrive, Collapse, Disclosure } from './Motion'
 import { StatusGlyph } from './StatusGlyph'
@@ -280,7 +281,8 @@ import { PullRequestWritesCard } from './PullRequestWritesCard'
 import { SettingsChangeCard } from './SettingsChangeCard'
 import { ToolSuggestionCard } from './ToolSuggestionCard'
 import { AttachmentTextSheet } from './AttachmentTextSheet'
-import AttachmentVideo from './AttachmentVideo'
+import { mediaKind } from '@ramu/shared/mediaFile'
+import AttachmentMedia from './AttachmentMedia'
 import { RecordingCard } from './Recording'
 import { playableMedia } from '@ramu/shared/playableMedia'
 import { MemoryTurnLine } from './MemoryTurnLine'
@@ -654,7 +656,8 @@ function AttachmentTile({ file, computerId }: { file: Attachment; computerId: st
         style={{ width: ATTACHMENT_SIZE, height: ATTACHMENT_SIZE, borderRadius: radius.s, backgroundColor: c.fill }}
       />
     )
-  if (playableMedia(file.mimeType)) return <AttachmentVideo file={file} computerId={computerId} />
+  if (playableMedia(file.mimeType) || mediaKind(file.name, file.mimeType) === 'pdf')
+    return <AttachmentMedia file={file} computerId={computerId} />
   if (isModelFile(file)) return <ModelTile file={file} computerId={computerId} />
   // Any other file opens its text, as the desktop's preview does.
   return (
@@ -1772,7 +1775,8 @@ function ThreadReportCard({
             </CardLine>
           ) : null}
           {pullRequest ? (
-            <Pressable
+            <TouchRow
+              height={32}
               onPress={() => void openLink(pullRequest.url)}
               accessibilityRole="link"
               style={{ minHeight: 32, justifyContent: 'center', paddingLeft: 16 + space.s }}
@@ -1780,7 +1784,7 @@ function ThreadReportCard({
               <T size={font.caption} tone="accent">
                 {pullRequest.text}
               </T>
-            </Pressable>
+            </TouchRow>
           ) : null}
           {words.reason ? (
             <View accessibilityRole="alert">
@@ -2639,7 +2643,8 @@ function PlanCard({ item }: { item: Extract<TranscriptItem, { kind: 'plan' }> })
   const [open, setOpen] = useState(true)
   return (
     <View style={{ gap: space.s }}>
-      <Pressable
+      <TouchRow
+        height={32}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         onPress={() => {
@@ -2652,7 +2657,7 @@ function PlanCard({ item }: { item: Extract<TranscriptItem, { kind: 'plan' }> })
           {translate(language, 'Plan')} · {planDone(item.entries)}/{item.entries.length}
         </T>
         <Disclosure open={open} color={c.text2} />
-      </Pressable>
+      </TouchRow>
       <Collapse open={open}>
         <View style={{ gap: space.s }}>
           {item.entries.map((entry, index) => (
@@ -4206,7 +4211,8 @@ function CommandNote({
         : say('Command finished')
   return (
     <View style={{ gap: space.s }}>
-      <Pressable
+      <TouchRow
+        height={32}
         accessibilityRole="button"
         accessibilityLabel={`${title}: ${commandLine(command.text)}`}
         accessibilityState={{ expanded: open }}
@@ -4229,7 +4235,7 @@ function CommandNote({
           </T>
         ) : null}
         <Disclosure open={open} color={c.text2} />
-      </Pressable>
+      </TouchRow>
       <Collapse open={open}>
         <View
           style={{ marginLeft: 14 + space.s, padding: space.s + 2, backgroundColor: c.code, borderRadius: radius.s }}
@@ -4281,7 +4287,8 @@ function GoalNote({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> })
   const title = item.titleCopy ? say(item.titleCopy.text, item.titleCopy.values) : say(GOAL_NOTE_LABELS[type])
   return (
     <View style={{ gap: space.s }}>
-      <Pressable
+      <TouchRow
+        height={32}
         accessibilityRole="button"
         accessibilityLabel={item.objective ? `${title}: ${item.objective}` : title}
         accessibilityState={{ expanded: open }}
@@ -4299,7 +4306,7 @@ function GoalNote({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> })
           {item.objective ?? ''}
         </T>
         <Disclosure open={open} color={c.text2} />
-      </Pressable>
+      </TouchRow>
       <Collapse open={open}>
         <View style={{ gap: space.s, paddingLeft: 14 + space.s }}>
           {item.objective ? <ClampedText text={item.objective} /> : null}
@@ -4317,7 +4324,8 @@ function GoalDone({ item }: { item: Extract<TranscriptItem, { kind: 'goal' }> })
   const [open, setOpen] = useState(false)
   return (
     <View style={{ gap: space.s }}>
-      <Pressable
+      <TouchRow
+        height={32}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         onPress={() => {
@@ -4334,7 +4342,7 @@ function GoalDone({ item }: { item: Extract<TranscriptItem, { kind: 'goal' }> })
           {item.objective}
         </T>
         <Disclosure open={open} color={c.text2} />
-      </Pressable>
+      </TouchRow>
       <Collapse open={open}>
         <View style={{ gap: space.s, paddingLeft: 14 + space.s }}>
           <ClampedText text={item.objective} />

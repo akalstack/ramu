@@ -241,7 +241,7 @@ describe('Slack channel', () => {
     expect(calls[0]?.method).toBe('chat.postMessage')
     expect(calls[0]?.params).toMatchObject({ channel: 'C1', text: 'Hi &lt;!channel&gt;', thread_ts: '5.1' })
     expect(JSON.parse(calls[0]!.params.blocks!)).toEqual([
-      { type: 'section', text: { type: 'plain_text', text: 'Hi <!channel>', emoji: true } },
+      { type: 'section', text: { type: 'mrkdwn', text: 'Hi &lt;!channel&gt;', verbatim: true } },
       {
         type: 'actions',
         elements: [
@@ -325,5 +325,14 @@ describe('Slack channel', () => {
       channel_id: 'C1',
       thread_ts: '1.5',
     })
+  })
+
+  it('writes bold, links and edits as mrkdwn', async () => {
+    const { calls, request } = fakeApi()
+    const transport = new SlackTransport('xoxb-bot', 'xapp-app', request)
+    await transport.send('D9', 'Itu **10 Des**: [PR #94](https://x.test/pr?a=1&b=2)')
+    expect(calls[0]!.params.text).toBe('Itu *10 Des*: <https://x.test/pr?a=1&amp;b=2|PR #94>')
+    await transport.edit('D9', '1.1', '## Done\n\n**yes** <!here>')
+    expect(calls[1]!.params.text).toBe('*Done*\n\n*yes* &lt;!here&gt;')
   })
 })

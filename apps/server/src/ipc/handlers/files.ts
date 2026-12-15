@@ -14,6 +14,7 @@ import {
   readTransferChunk,
   transferManifest,
 } from '../../workspace/transfer'
+import { readMediaChunk } from '../../mediaChunk'
 import { lockCheckout } from '../helpers'
 import type { ModelViewerLabels } from '@ramu/shared/interactive'
 import { modelViewerHtml } from '../../interactive/modelViewer'
@@ -207,6 +208,11 @@ export const registerFileHandlers: RegisterHandlers = (ctx) => {
     'files.media': {
       args: z.tuple([id, id, relPath]),
       run: (taskId: string, repoId: string, path: string) => files.readMedia(editorCwdOf(taskId, repoId, path), path),
+    },
+    'files.chunk': {
+      args: z.tuple([id, id, relPath, z.number().int().min(0)]),
+      run: async (taskId: string, repoId: string, path: string, offset: number) =>
+        readMediaChunk(await files.resolveInRoot(editorCwdOf(taskId, repoId, path), path), offset),
     },
     'files.modelViewer': {
       args: z.tuple([id, id, relPath, modelViewerLabels]),

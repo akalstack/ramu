@@ -133,7 +133,7 @@ export function PullRequestReadiness({
     pr.checks === 'success'
       ? { status: 'done', text: t('All checks passed') }
       : pr.checks === 'failure'
-        ? { status: 'failed', text: t('Checks failing') }
+        ? { status: 'failed', text: t('Checks failed') }
         : pr.checks === 'pending'
           ? { status: 'running', text: t('Checks running') }
           : { status: 'idle', text: t('No checks') }

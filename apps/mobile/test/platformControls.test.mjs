@@ -509,6 +509,9 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/chat/linkChips') return sharedModule('chat/linkChips')
       if (id === '@ramu/shared/workspace/followTargets') return sharedModule('workspace/followTargets')
       if (id === '@ramu/shared/routineWaits') return sharedModule('routineWaits')
+      // What kind of file a name or type is a plain rule, used as it is; the media viewers are drawn on their own.
+      if (id === '@ramu/shared/mediaFile') return sharedModule('mediaFile')
+      if (id.endsWith('/FileMedia')) return { FileMedia: 'FileMedia' }
       if (id === '@ramu/shared/routineDestination') return sharedModule('routineDestination')
       if (id === '@ramu/shared/routineKind') return sharedModule('routineKind')
       if (id === '@ramu/shared/chat/chatTargets') return sharedModule('chat/chatTargets')
@@ -7799,6 +7802,7 @@ for (const os of ['ios', 'android']) {
       '@ramu/shared/tokens': load('../../../packages/shared/src/tokens.ts', os),
       '@ramu/shared/types': { NO_PROJECT: 'no-project' },
       '@ramu/shared/pullRequests': load('../../../packages/shared/src/pullRequests.ts', os),
+      '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
       '../i18n': { useT: () => strings, ago: () => 'now' },
       '../runtime/store': {
         useStore: () => ({
@@ -16050,6 +16054,11 @@ test('a file attached to a message opens its text in a sheet, and a file that is
       }),
     },
     './ui': { Card: 'Card', Sheet: 'Sheet', T: 'T' },
+    // The viewer that offers a file with no text to be shared is drawn on its own.
+    './MediaViewer': {
+      MediaBody: 'MediaBody',
+      useOpenedMedia: () => ({ state: { phase: 'idle' }, retry() {}, share() {} }),
+    },
   })
   const file = { id: 'att-1', name: 'build.log', mimeType: 'text/plain', size: 17 }
   const render = (props) => hooks.render(() => AttachmentTextSheet({ computerId: 'a', file, onClose() {}, ...props }))
@@ -16065,7 +16074,9 @@ test('a file attached to a message opens its text in a sheet, and a file that is
   render({ file: { ...file, id: 'att-2', name: 'report.pdf' } })
   await settle()
   tree = render({ file: { ...file, id: 'att-2', name: 'report.pdf' } })
-  assert.ok(nodes(tree).some((node) => node.props?.children === 'This file cannot be shown here.'))
+  const offered = nodes(tree).find((node) => node.type?.name === 'CannotShowAttachment')
+  assert.equal(offered.props.file.name, 'report.pdf')
+  assert.equal(offered.props.computerId, 'a')
   // Closed, it shows nothing.
   assert.equal(find(render({ file: null }), 'Sheet').props.open, false)
   hooks.dispose()
