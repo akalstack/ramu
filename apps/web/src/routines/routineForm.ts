@@ -13,6 +13,7 @@ import {
   type ChatTarget,
   RoutineStep,
 } from '@ramu/shared/types'
+import type { RoutineKind } from '@ramu/shared/routineKind'
 import { stepText } from '@ramu/shared/routineSteps'
 import { SOURCE_DEFAULTS, WEBHOOK_PRESETS, type WebhookPreset, type WebhookTrigger } from '@ramu/shared/webhooks'
 import { describeConnector } from '@ramu/shared/routineTriggers'
@@ -127,15 +128,16 @@ export function setWeekday(weekdays: number[], day: number, on: boolean): number
 
 /** What still keeps a routine from being saved, said beside the field it is about. */
 export interface SaveProblem {
-  field: 'prompt' | 'steps' | 'when'
+  field: 'prompt' | 'message' | 'steps' | 'when' | 'destination'
   message: string
 }
 
 /**
- * Saving waits for a task or a message (a message alone is a reminder), every step's text, and a valid future time (the
+ * Saving waits for what the chosen kind needs (a message, or a task and its place), every step's text, and a valid future time (the
  * host's preview is the check) unless an event starts the routine. An empty message means the times are being read.
  */
 export function saveProblem(form: {
+  kind: RoutineKind
   previewLoading: boolean
   preview: number[]
   prompt: string
@@ -144,14 +146,20 @@ export function saveProblem(form: {
   deliver?: ChatTarget
   /** Started by requests, new items or a connector's events rather than a clock, so there is no time to check. */
   untimed?: boolean
+  /** Set while the form runs in an existing chat or thread: the one chosen, or null before one is. */
+  destination?: { taskId: string | null; lost: string | null }
 }): SaveProblem | null {
-  const prompt = !!form.prompt.trim()
-  if (form.deliver && (prompt || !form.message?.trim()))
-    return { field: 'prompt', message: 'A chat gets a message only: write the message and leave the task empty.' }
-  if (form.deliver && !isChatId(form.deliver))
-    return { field: 'prompt', message: 'Enter the chat’s id, or choose a chat from Send to.' }
-  if (!prompt && !(form.message?.trim() && !form.steps?.length))
-    return { field: 'prompt', message: 'Write what the agent should do, or add a message under More options.' }
+  if (form.kind === 'message') {
+    if (!form.message?.trim()) return { field: 'message', message: 'Write the message to send.' }
+    if (form.deliver && !isChatId(form.deliver))
+      return { field: 'message', message: 'Enter the chat’s id, or choose a chat from Send to.' }
+  } else {
+    if (!form.prompt.trim()) return { field: 'prompt', message: 'Say what the agent should do.' }
+    if (form.destination) {
+      if (!form.destination.taskId) return { field: 'destination', message: 'Choose the chat or thread it runs in.' }
+      if (form.destination.lost) return { field: 'destination', message: form.destination.lost }
+    }
+  }
   if (!(form.steps ?? []).every((step) => stepText(step).trim()))
     return { field: 'steps', message: 'Every step needs its text.' }
   if (!form.untimed && (form.previewLoading || !form.preview.length))

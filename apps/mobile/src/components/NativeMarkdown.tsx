@@ -6,6 +6,7 @@ type ContextMenuItem = NonNullable<ComponentProps<typeof EnrichedMarkdownText>['
 import { localFileLink } from '@ramu/shared/workspace/fileLinks'
 import { fileChip, fileChipLabel } from '@ramu/shared/chat/referenceChip'
 import { copyText } from '../runtime/feedback'
+import { openLinkMenu } from '../runtime/linkMenu'
 import { useSay } from '../i18n'
 import {
   copiedMarkdown,
@@ -320,6 +321,17 @@ export function NativeMarkdown({
           }
           if (/^https?:\/\//i.test(url)) return actions.openUrl(url)
           if (localFileLink(url)) actions.openFile(url)
+        }}
+        onLinkLongPress={({ url }) => {
+          let address = url
+          if (url.startsWith(PULL_REQUEST_SCHEME)) {
+            try {
+              address = decodeURIComponent(url.slice(PULL_REQUEST_SCHEME.length))
+            } catch {
+              return
+            }
+          }
+          if (/^https?:\/\//i.test(address)) (actions.linkMenu ?? openLinkMenu)(address)
         }}
         containerStyle={{ flexShrink: 1, minWidth: 0 }}
       />

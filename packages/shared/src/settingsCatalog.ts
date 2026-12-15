@@ -1,5 +1,6 @@
 import { settingsSectionOf, type SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { APP_AUTO_UPDATE } from '@ramu/shared/updates'
+import { PULL_REQUEST_LINK_OPTIONS } from '@ramu/shared/browserLinks'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { PROVIDER_SWITCH_LABELS } from '@ramu/shared/startedThreads'
 import { REPORTS_TOGETHER_CHOICES } from '@ramu/shared/reportGathering'
@@ -126,6 +127,12 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'microphone dictation speech voice dictate language transcribe record',
   },
   { section: 'browser', title: 'Open clicked links in', words: 'browser links system integrated web external' },
+  {
+    section: 'browser',
+    title: 'Pull request links',
+    words: 'pull request merge request pr link tap click open in ramu browser external github gitlab bitbucket azure',
+    options: PULL_REQUEST_LINK_OPTIONS,
+  },
   {
     section: 'browser',
     title: 'Agent browser',

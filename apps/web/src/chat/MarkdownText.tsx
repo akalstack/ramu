@@ -1,10 +1,11 @@
-import { memo, useMemo, type ComponentProps, type Ref } from 'react'
+import { memo, useContext, useMemo, type ComponentProps, type Ref } from 'react'
 import Markdown from 'react-markdown'
 import { markdownBlocks } from '@ramu/shared/chat/markdownBlocks'
 import remarkGfm from 'remark-gfm'
 import { cn } from 'cn'
 import type { ProseDensity } from '@ramu/shared/prose'
 import { chatMarkdownComponents } from './ChatMarkdown'
+import { stableContext } from '../lib/stableContext'
 
 /**
  * The reading frame (`prose.css`) for a block of Markdown or other long-form text. Spread it on the element that holds
@@ -13,6 +14,15 @@ import { chatMarkdownComponents } from './ChatMarkdown'
 export function proseProps(density: ProseDensity = 'reply', className?: string) {
   return { className: cn('ramu-prose', className), 'data-density': density }
 }
+
+/**
+ * How a conversation draws links in Markdown a surface did not take over: threads, files and pages an agent names open
+ * as they do in its reply. Provided by the conversation, so small cards need not load what opens them.
+ */
+export const MarkdownLinks = stableContext<Pick<ComponentProps<typeof Markdown>, 'components' | 'urlTransform'> | null>(
+  'MarkdownLinks',
+  null,
+)
 
 /**
  * Markdown as every surface in the app reads it: GitHub-flavoured, its tables, code, quotes and task lists drawn with the
@@ -40,7 +50,12 @@ export function MarkdownText({
   ref?: Ref<HTMLDivElement>
 }) {
   const blocks = useMemo(() => (streaming === undefined ? null : markdownBlocks(children)), [children, streaming])
-  const shared = { remarkPlugins, components: components ?? chatMarkdownComponents, ...markdown }
+  const linked = useContext(MarkdownLinks)
+  const shared = {
+    remarkPlugins,
+    ...(components ? { components } : (linked ?? { components: chatMarkdownComponents })),
+    ...markdown,
+  }
   return (
     <div ref={ref} {...proseProps(density, className)} data-streaming={streaming ? '' : undefined}>
       {blocks ? (
