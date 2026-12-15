@@ -1,0 +1,52 @@
+import { messageSender } from '@ramu/shared/chat/messageSender'
+import { RamuEventRow } from './RamuEventRow'
+import { ThreadMessageCard } from './StartedThreads'
+import { UserMessage } from './UserMessage'
+import { CopyButton } from './CopyButton'
+import { MessageActions } from './MessageActions'
+
+type Props = React.ComponentProps<typeof UserMessage> & {
+  /** A report from another thread that the agent answered since, shown folded to its result. */
+  answered?: boolean
+}
+
+/**
+ * A message the thread received, from whoever sent it. Waiting and delivered messages are both drawn here, so one takes
+ * its final layout as it appears, and only the row under it (`actions`) changes when the agent takes it.
+ */
+export function UserEntry({ answered = false, ...props }: Props) {
+  const { event: e, actions } = props
+  const sender = messageSender(e.from)
+  if (e.from && (e.from.kind === 'ramu' || sender.kind !== 'person')) {
+    const card =
+      e.from.kind === 'ramu' ? (
+        <RamuEventRow from={e.from} at={e.at} />
+      ) : (
+        <ThreadMessageCard from={e.from} at={e.at} answered={answered} here={props.taskId} />
+      )
+    // One that joined a running turn waited with a status row under it; it keeps a row of that height once delivered.
+    const row =
+      actions ??
+      (e.steered ? (
+        <MessageActions className="justify-end">{e.from.detail && <CopyButton text={e.from.detail} />}</MessageActions>
+      ) : null)
+    return row ? (
+      <div className="group/message flex min-w-0 flex-col">
+        {card}
+        {row}
+      </div>
+    ) : (
+      card
+    )
+  }
+  // The person's own words from a chat app of theirs keep their bubble, showing what they wrote there.
+  const via = sender.kind === 'person' ? sender.via : undefined
+  return (
+    <UserMessage
+      {...props}
+      event={via ? { ...e, text: sender.kind === 'person' && sender.text ? sender.text : e.text } : e}
+      via={via}
+      onEdit={via ? undefined : props.onEdit}
+    />
+  )
+}
