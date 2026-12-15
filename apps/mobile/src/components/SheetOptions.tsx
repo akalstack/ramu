@@ -33,11 +33,7 @@ export function SheetGroup({
         ))}
       </Card>
       {footer ? (
-        <T
-          size={font.caption}
-          tone="text2"
-          style={{ paddingHorizontal: space.l + 4, paddingTop: space.s, lineHeight: 18 }}
-        >
+        <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.s, lineHeight: 18 }}>
           {footer}
         </T>
       ) : null}
