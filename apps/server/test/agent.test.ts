@@ -160,6 +160,23 @@ describe('AgentService', () => {
     expect(svc.events(session.id).at(-1)).not.toMatchObject({ kind: 'state', state: 'stopped' })
   })
 
+  it('leaves an idle thread’s waiting reports ready to send after the service restarts', async () => {
+    for (const intentional of [false, true]) {
+      const svc = new AgentService(db, () => {}, demoQuery)
+      const session = svc.start('t', scopeOf(cwd), 'hello', DEFAULT_AGENT_SETTINGS)
+      await until(() => svc.get(session.id).state === 'idle')
+      const from = { kind: 'thread-report' as const, taskId: 't2', title: 'T2', outcome: 'completed' as const }
+      svc.submitGathered(session.id, 'Report', from, 'T2: finished', 60_000)
+      // What the service does as it stops.
+      svc.beginShutdown()
+      if (!intentional) svc.prepareForRestart()
+      svc.stopAll(!intentional)
+      await svc.stopAndWait(session.id)
+      expect(svc.queued(session.id)).toHaveLength(1)
+      expect(svc.queuePaused(session.id)).toBe(false)
+    }
+  })
+
   it('does not replace a failed outcome with stopped during provider cleanup', async () => {
     const svc = new AgentService(db, () => {}, demoQuery)
     const session = svc.start('t', scopeOf(cwd), 'hello', DEFAULT_AGENT_SETTINGS)
