@@ -46,12 +46,13 @@ import type { RoutineThread } from '../routines/RoutinesPage'
 import { offerThreadUndo } from '../sidebar/projects/threadUndo'
 import { errorText } from '../lib/errors'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
-import type { HostApi } from './HostProvider'
+import { useHost, type HostApi } from './HostProvider'
+import { useComputers } from './computers'
+import { useWorkspace, type WorkspaceApi } from './workspace'
 import { useFollowMenu } from './stopReporting'
 import { runThreadAction } from './threadActions'
 import { openReportProblem } from '../problems/reportProblem'
 import { animateThreadListChange } from './threadListMotion'
-import type { WorkspaceApi } from './workspace'
 
 /** The desktop's drawing of each icon the shared menu names. */
 const MENU_ICONS: Record<ThreadMenuIcon, typeof Pin> = {
@@ -341,4 +342,26 @@ export function useThreadMenu(input: ThreadMenuInput): {
     </>
   )
   return { entries: shown, dialogs, naming, actions: { togglePin, markDone, reopen, unarchive } }
+}
+
+/**
+ * The menu of the thread open in this window, with this window's host, open tabs and worktrees read for it: the same
+ * entries as its row in the list, for the thread's header to show.
+ */
+export function useOpenThreadMenu(task: Task) {
+  const ws = useWorkspace()
+  const host = useHost()
+  const computers = useComputers()
+  return useThreadMenu({
+    task,
+    host,
+    store: () => ws,
+    onScreen: true,
+    unavailable: false,
+    onOpen: () => {},
+    tabOpen: ws.ui.openTaskIds.includes(task.id),
+    sharedWorktree:
+      !!task.workspaceId && ws.tasks.some((entry) => entry.id !== task.id && entry.workspaceId === task.workspaceId),
+    hostName: computers?.computers.find((computer) => computer.id === host.id)?.name,
+  })
 }
