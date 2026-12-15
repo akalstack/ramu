@@ -450,7 +450,7 @@ function HostAbout() {
   if (reachable && !viewOnly && allowed)
     return (
       <HostUpdates
-        key={computer.id}
+        key={`about-${computer.id}`}
         hostId={computer.id}
         name={computer.name}
         running={counts(chats, computer.id).running}
