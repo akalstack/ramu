@@ -14,6 +14,7 @@ import { projectAgentDefaults } from '../../workspace/projectAgentDefaults'
 import { createProjectFolder } from '../../workspace/projectCreate'
 import { PROJECT_NAME, STACK_IDS, type StackId } from '@ramu/shared/stacks'
 import { z } from 'zod'
+import type { TouchedProjects } from '@ramu/shared/chat/touchedProjects'
 import {
   doneOrder,
   listedThreads,
@@ -779,6 +780,43 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
           roots.map((root) => `repo:${root}`),
           () => workspace.setupTask(taskId),
         )
+      },
+    },
+    'chats.touched': {
+      args: z.tuple([id]),
+      run: async (chatId: string): Promise<TouchedProjects> => {
+        const threads: TouchedProjects['threads'] = []
+        const gone: TouchedProjects['gone'] = []
+        for (const taskId of workspace.startedThreadIds(chatId)) {
+          // A thread deleted since it started has no row; it is simply not listed.
+          let title: string
+          try {
+            title = workspace.getTask(taskId).title
+          } catch {
+            continue
+          }
+          const present = await workspace.checkoutsOnDisk(taskId)
+          if (!present.length) {
+            gone.push({ taskId, title })
+            continue
+          }
+          threads.push({
+            taskId,
+            checkouts: await Promise.all(
+              present.map(async (binding) => ({
+                repoId: binding.repoId,
+                repoName: binding.repoName,
+                branch:
+                  binding.mode === 'worktree'
+                    ? binding.taskBranch
+                    : binding.folderOnly
+                      ? null
+                      : await currentBranch(binding.cwd).catch(() => null),
+              })),
+            ),
+          })
+        }
+        return { threads, gone, remote: ctx.remoteThreads?.touchedBy(chatId) ?? [] }
       },
     },
     'tasks.bindings': {

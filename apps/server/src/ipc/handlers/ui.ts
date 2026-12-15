@@ -19,6 +19,8 @@ const viewSchema = z.discriminatedUnion('kind', [
     repoId: id,
     path: relPath,
     preview: z.boolean().optional(),
+    taskId: id.optional(),
+    readOnly: z.literal(true).optional(),
     selection: z
       .object({
         line: z.number().int().positive(),

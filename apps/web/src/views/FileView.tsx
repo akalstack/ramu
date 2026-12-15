@@ -63,7 +63,10 @@ function TextFileView({
   onViewImage?: () => void
 }) {
   useLanguage()
-  const { viewOnly, canWrite } = useHostWriteAccess()
+  const { viewOnly: hostViewOnly, canWrite: hostCanWrite } = useHostWriteAccess()
+  // Another thread's file, opened from a chat's Explorer, is only read.
+  const viewOnly = hostViewOnly || !!view.readOnly
+  const canWrite = useCallback(() => !view.readOnly && hostCanWrite(), [view.readOnly, hostCanWrite])
   const ws = useWorkspace()
   const { invoke, status: hostStatus } = useHost()
   const { on: onHostEvent } = useHostRuntime()
@@ -465,6 +468,11 @@ function TextFileView({
           </Button>
         )}
       </div>
+      {view.readOnly && (
+        <div className="flex items-center gap-2 px-3 py-[7px] text-control text-muted-foreground" role="status">
+          {t('Read only: this file belongs to another thread’s checkout.')}
+        </div>
+      )}
       {error && <PaneBanner tone="bad">{error}</PaneBanner>}
       {problem && (
         <FileProblem

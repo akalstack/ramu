@@ -3387,6 +3387,7 @@ const dispatcher = createDispatcher(
     notifyAlert: (alert) => void mobilePush.deliverAlert({ ...alert, id: `${alert.id}:${hostId}` }).catch(() => {}),
     threads,
     threadForks,
+    remoteThreads,
     workSplits,
     channels,
     inAppChat,
