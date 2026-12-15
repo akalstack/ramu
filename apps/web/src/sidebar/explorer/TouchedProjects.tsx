@@ -168,6 +168,10 @@ function ThreadEntry({ chatId, row }: { chatId: string; row: Row }) {
   const state = startedState({}, task, task.goalState)
   const branch = checkouts.find((checkout) => checkout.branch)?.branch ?? null
   const pr = task.pullRequest
+  const facts = [
+    state.label ? t(state.label, state.values) : task.status === 'archived' ? t('Archived') : '',
+    changes.count === 1 ? t('1 file changed') : changes.count > 1 ? t('{0} files changed', { '0': changes.count }) : '',
+  ].filter(Boolean)
   return (
     <div className={REPO_TREE_CLASS} data-touched-thread={task.id}>
       <div className="group/touched flex min-w-0 items-center">
@@ -186,20 +190,14 @@ function ThreadEntry({ chatId, row }: { chatId: string; row: Row }) {
               {branch && (
                 <>
                   <GitBranch size={11} className="flex-none" aria-hidden="true" />
-                  <span className="truncate">{branch}</span>
-                  <span aria-hidden="true">·</span>
+                  <span className="min-w-0 truncate">{branch}</span>
                 </>
               )}
-              <span className="flex-none">
-                {state.label ? t(state.label, state.values) : task.status === 'archived' ? t('Archived') : ''}
-              </span>
-              {changes.count > 0 && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="flex-none tabular-nums">
-                    {changes.count === 1 ? t('1 file changed') : t('{0} files changed', { '0': changes.count })}
-                  </span>
-                </>
+              {facts.length > 0 && (
+                <span className="flex-none tabular-nums">
+                  {branch ? ' · ' : ''}
+                  {facts.join(' · ')}
+                </span>
               )}
             </span>
           </span>
