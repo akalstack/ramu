@@ -26,6 +26,7 @@ import { GlassButton, Screen, PageScrollView as ScrollView } from '../components
 import { ReadableColumn } from '../components/ReadableColumn'
 import { AnimatedMark } from '../components/AnimatedMark'
 import { AccountSettings } from '../components/AccountSettings'
+import { AccountHostList, useAccountHosts } from '../components/AccountHostList'
 import { RequestPermission } from '../components/DevicePermissions'
 import { Button, Card, IconButton, T, tap } from '../components/ui'
 import { UsageSharingPreviewRow } from '../components/UsageSharing'
@@ -208,9 +209,15 @@ function WelcomeStep({ t, onNext }: { t: Strings; onNext: () => void }) {
   )
 }
 
+/** The account's hosts once signed in; pairing one moves the steps on. */
+function AccountHosts() {
+  const { hosts } = useAccountHosts()
+  return <AccountHostList hosts={hosts} />
+}
+
 function ConnectStep({ t }: { t: Strings }) {
   const router = useRouter()
-  // Sign-in happens right here: the account's own form replaces the hint, and a host it lists connects this phone.
+  // Sign-in happens right here: the account's own form replaces the hint, and each host it lists offers Pair.
   const [signingIn, setSigningIn] = useState(false)
   const native = Platform.OS !== 'web'
   const pairWith = (method: 'qr' | 'nearby' | 'manual') =>
@@ -233,9 +240,12 @@ function ConnectStep({ t }: { t: Strings }) {
       <Heading title={t.welcomeTitle} />
       <Note icon={ScanQrCode}>{t.welcomeWhere}</Note>
       {signingIn ? (
-        <View style={{ marginHorizontal: -space.l }}>
-          <AccountSettings />
-        </View>
+        <>
+          <AccountHosts />
+          <View style={{ marginHorizontal: -space.l }}>
+            <AccountSettings />
+          </View>
+        </>
       ) : (
         <Note icon={UserRound}>{t.welcomeAccountHint}</Note>
       )}

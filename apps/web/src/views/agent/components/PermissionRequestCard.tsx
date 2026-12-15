@@ -124,6 +124,7 @@ export function PermissionRequestCard({
     }
   }
   const [linking, setLinking] = useState<LinkProgress | null>(null)
+  const [linkCode, setLinkCode] = useState('')
   const stopLinking = useRef<AbortController | null>(null)
   useEffect(() => () => stopLinking.current?.abort(), [])
   // Links from this window: its own host's agents, through this window's pairing there or the Ramu account.
@@ -151,7 +152,11 @@ export function PermissionRequestCard({
       if (!linkedAs(target, await invoke('network.agentHosts'))) {
         // Loaded on use: it talks to other hosts through this window's own connections.
         const { linkHost } = await import('../../../workspace/linkHost')
-        await linkHost(target, setLinking, controller.signal)
+        const onProgress = (next: LinkProgress, code?: string) => {
+          setLinking(next)
+          if (code) setLinkCode(code)
+        }
+        await linkHost(target, onProgress, controller.signal)
       }
       await act(true)
     } catch (reason) {
@@ -351,16 +356,21 @@ export function PermissionRequestCard({
         )
       }
       footer={
-        (e.hostLink && (linking === 'waiting' || !linksHere)) || sensitive || error ? (
+        (e.hostLink && (linking === 'waiting' || linking === 'approve' || !linksHere)) || sensitive || error ? (
           <>
-            {e.hostLink && (linking === 'waiting' || !linksHere) && (
+            {e.hostLink && (linking === 'waiting' || linking === 'approve' || !linksHere) && (
               <p className="m-0 text-caption text-muted-foreground" role="status">
-                {linking === 'waiting'
-                  ? translate(
-                      'Waiting for {0} to allow it. There, answer the request under Settings → Hosts and phones.',
-                      { '0': e.hostLink.name },
-                    )
-                  : translate('Link it from Ramu on the computer this thread runs on.')}
+                {linking === 'approve'
+                  ? translate('Allow it on {name}, or on a device paired with it, when it shows {code}', {
+                      name: e.hostLink.name,
+                      code: linkCode,
+                    })
+                  : linking === 'waiting'
+                    ? translate(
+                        'Waiting for {0} to allow it. There, answer the request under Settings → Hosts and phones.',
+                        { '0': e.hostLink.name },
+                      )
+                    : translate('Link it from Ramu on the computer this thread runs on.')}
               </p>
             )}
             {sensitive && (

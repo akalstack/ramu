@@ -1,5 +1,7 @@
 import { DEFAULT_THEME } from '@ramu/shared/theme'
+import { randomBytes } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
+import { exchangeCommit, exchangeKeys, exchangeSecrets, fromBase64, open } from '@ramu/shared/accountCrypto'
 import { HostCredentialStore } from '../src/credentials/store'
 import { AccountService } from '../src/account/service'
 import type { SettingsExport } from '@ramu/shared/settingsTransfer'
@@ -16,6 +18,7 @@ function fakeService() {
   const relayed: { id: string; path: string; body: unknown; from: string; account: string }[] = []
   const replies: { id: string; reply: unknown }[] = []
   let next = 1
+  let held: string | null = null
   let pollEvery: number | undefined
   let me: Record<string, unknown> = { id: 'u1', name: 'Ada', email: 'ada@example.com', image: null }
   let linked: unknown[] | null = []
@@ -65,7 +68,7 @@ function fakeService() {
       return json({ id: '00000000-0000-4000-8000-0000000000aa' })
     }
     const messages = /^\/api\/hosts\/[^/]+\/messages(?:\/([^/]+))?$/.exec(path)
-    if (messages && method === 'GET') return json(relayed.splice(0))
+    if (messages && method === 'GET') return held ? json({ error: held }, 409) : json(relayed.splice(0))
     if (messages && method === 'POST') {
       replies.push({ id: messages[1]!, reply: body.reply })
       return json({ ok: true })
@@ -119,6 +122,11 @@ function fakeService() {
   })
   return {
     fetcher,
+    holdMessages: (why: string) => {
+      held = why
+    },
+    keyRequest: (id: string) => requests.get(id)!,
+    tamper: (id: string, fields: Record<string, unknown>) => Object.assign(requests.get(id)!, fields),
     backups,
     listed,
     relayed,
@@ -347,41 +355,16 @@ describe('who is signed in on this host', () => {
 })
 
 describe('Your hosts on this host', () => {
-  it('lets the account’s devices in with the access chosen here, until one of them is removed', async () => {
+  it('lists this host as one that asks before every device, and keeps saying so to older apps', async () => {
     const service = fakeService()
     const { account } = await signedIn(service)
-    const paired = new Set<string>()
-    const stillPaired = (id: string) => paired.has(id)
-    // Not listed: every relayed request asks the person here.
-    expect(account.trustFor('account:phone', stillPaired)).toBeNull()
     await account.setListed(true)
     account.close()
-    // Listing defaults to connecting the account's devices with full access, and tells the account so.
-    expect(service.listed.at(-1)).toMatchObject({ hostKey: 'host-1234567890abcdef', trust: 'owner' })
-    expect((await account.status()).trust).toBe('owner')
-    expect(account.trustFor('account:phone', stillPaired)).toBe('owner')
-    // Only relayed requests: a nearby address is never let in this way.
-    expect(account.trustFor('192.168.1.50', stillPaired)).toBeNull()
-
-    await account.setTrust('viewer')
-    account.close()
-    expect(service.listed.at(-1)).toMatchObject({ trust: 'viewer' })
-    expect(account.trustFor('account:phone', stillPaired)).toBe('viewer')
-
-    account.pairedOnItsOwn('account:phone', 'device-1')
-    paired.add('device-1')
-    expect(account.trustFor('account:phone', stillPaired)).toBe('viewer')
-    // Removed here (or from the CLI, or expired): that device asks the person next time; others still connect.
-    paired.delete('device-1')
-    expect(account.trustFor('account:phone', stillPaired)).toBeNull()
-    expect(account.trustFor('account:laptop', stillPaired)).toBe('viewer')
-
-    await account.setTrust('ask')
-    expect(account.trustFor('account:laptop', stillPaired)).toBeNull()
-    account.close()
+    expect(service.listed.at(-1)).toMatchObject({ hostKey: 'host-1234567890abcdef', trust: 'ask' })
+    expect((await account.status()).trust).toBe('ask')
   })
 
-  it('tells the account its name on start when it was listed under another, and only then', async () => {
+  it('replaces a listing that let devices in without asking, or had another name, when it starts', async () => {
     const service = fakeService()
     const { account, state } = await signedIn(service, 'ada-mac')
     await account.setListed(true)
@@ -391,13 +374,14 @@ describe('Your hosts on this host', () => {
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(service.listed).toHaveLength(1)
 
-    const saved = state.get('account:v1') as object
-    state.set('account:v1', { ...saved, listedName: 'ip-192-168-1-15.compute.internal', trust: 'viewer' })
-    account.start()
-    account.close()
-    await vi.waitFor(() => expect(state.get('account:v1')).toMatchObject({ listedName: 'ada-mac', trust: 'viewer' }))
-    expect(service.listed).toHaveLength(2)
-    expect(service.listed.at(-1)).toMatchObject({ name: 'ada-mac', trust: 'viewer' })
+    for (const [index, saved] of [{ trust: 'owner' }, { listedName: 'ip-192-168-1-15.compute.internal' }].entries()) {
+      state.set('account:v1', { ...(state.get('account:v1') as object), ...saved })
+      account.start()
+      account.close()
+      await vi.waitFor(() => expect(state.get('account:v1')).toMatchObject({ listedName: 'ada-mac', trust: 'ask' }))
+      await vi.waitFor(() => expect(service.listed).toHaveLength(index + 2))
+      expect(service.listed.at(-1)).toMatchObject({ name: 'ada-mac', trust: 'ask' })
+    }
   })
 
   it('answers only relayed messages from its own account', async () => {
@@ -423,42 +407,23 @@ describe('Your hosts on this host', () => {
 })
 
 describe('other hosts on the account linking for their agents', () => {
-  it('is on until turned off here, and a removed link stays removed until the person turns it on again', async () => {
+  it('may ask only while this host is listed and the setting is on', async () => {
     const service = fakeService()
     const { account } = await signedIn(service)
-    const paired = new Set<string>()
-    const stillPaired = (id: string) => paired.has(id)
     expect((await account.status()).hostAgents).toBe(true)
     // Not listed: nothing reaches this host through the account.
-    account.setHostAgents(true)
-    expect(account.hostLinkRefusal('account:studio', stillPaired)).toMatch(/not listed/)
+    expect(account.hostLinkRefusal('account:studio')).toMatch(/not listed/)
     await account.setListed(true)
     account.close()
-    expect(account.hostLinkRefusal('account:studio', stillPaired)).toBeNull()
+    expect(account.hostLinkRefusal('account:studio')).toBeNull()
     // Only relayed requests, which `checkRelay` already checked come from this account.
-    expect(account.hostLinkRefusal('192.168.1.50', stillPaired)).not.toBeNull()
+    expect(account.hostLinkRefusal('192.168.1.50')).not.toBeNull()
 
     account.setHostAgents(false)
     expect((await account.status()).hostAgents).toBe(false)
-    expect(account.hostLinkRefusal('account:studio', stillPaired)).toMatch(
-      /Hosts on my Ramu account link without asking/,
-    )
-
+    expect(account.hostLinkRefusal('account:studio')).toMatch(/Let hosts on my Ramu account ask to link/)
     account.setHostAgents(true)
-    account.hostLinked('account:studio', 'device-1')
-    paired.add('device-1')
-    expect(account.hostLinkRefusal('account:studio', stillPaired)).toBeNull()
-    // Removed here (Devices & access or `ramu devices revoke`): that host is refused; others still link.
-    paired.delete('device-1')
-    expect(account.hostLinkRefusal('account:studio', stillPaired)).toMatch(/removed/)
-    expect(account.hostLinkRefusal('account:laptop', stillPaired)).toBeNull()
-    // Turning it on again is the person's fresh choice.
-    account.setHostAgents(false)
-    account.setHostAgents(true)
-    expect(account.hostLinkRefusal('account:studio', stillPaired)).toBeNull()
-    // Linking hosts is apart from connecting devices: a device removed here still asks the person.
-    account.pairedOnItsOwn('account:phone', 'device-2')
-    expect(account.trustFor('account:phone', stillPaired)).toBeNull()
+    expect(account.hostLinkRefusal('account:studio')).toBeNull()
   })
 
   it('never passes on a host link request relayed from another account', async () => {
@@ -531,5 +496,61 @@ describe('signing in with a code', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('refusals from the account service', () => {
+  it('says why this host cannot be reached while another sign-in answers for it', async () => {
+    const service = fakeService()
+    const { account } = await signedIn(service)
+    service.holdMessages('This host is answered by another sign-in. Try again in two minutes.')
+    await account.setListed(true)
+    await vi.waitFor(async () => expect((await account.status()).listingError).toMatch(/answered by another sign-in/))
+    account.close()
+    expect((await account.status()).listingError).toBeUndefined()
+  })
+})
+
+describe('handing the backup key to a new device', () => {
+  const random = (bytes: number) => new Uint8Array(randomBytes(bytes))
+
+  /** A new device asking through the service, which shows the approving host this device’s key. */
+  async function asking(service: ReturnType<typeof fakeService>, id?: string) {
+    const keys = exchangeKeys(random)
+    const commit = exchangeCommit(keys.publicKey)
+    const post = async (path: string, body: unknown) =>
+      (await (
+        await service.fetcher(`https://account.test${path}`, { method: 'POST', body: JSON.stringify(body) })
+      ).json()) as { id: string; approverKey: string; envelope: string }
+    const requestId = id ?? (await post('/api/key-requests', { name: 'New phone', commit })).id
+    return { keys, commit, requestId, post }
+  }
+
+  it('seals the key to the device whose number the person saw, whatever the service says afterwards', async () => {
+    const service = fakeService()
+    const { account } = await signedIn(service)
+    await account.setBackup({ account: true })
+    const phone = await asking(service)
+    await account.answerKeyRequest(phone.requestId)
+    await phone.post(`/api/key-requests/${phone.requestId}/reveal`, { requesterKey: phone.keys.publicKey })
+    const [shown] = await account.keyRequests()
+
+    // The service now answers with its own key and a commitment to it, after the person compared the numbers.
+    const thief = await asking(service, phone.requestId)
+    service.tamper(phone.requestId, { requesterKey: thief.keys.publicKey, commit: thief.commit })
+    await account.approveKeyRequest(phone.requestId)
+
+    const sent = service.keyRequest(phone.requestId)
+    const secrets = (device: typeof phone) =>
+      exchangeSecrets(device.keys.secret, sent.approverKey as string, {
+        requestId: device.requestId,
+        commit: device.commit,
+        requesterKey: device.keys.publicKey,
+        approverKey: sent.approverKey as string,
+      })
+    const envelope = fromBase64(sent.envelope as string)
+    expect(shown!.code).toBe(secrets(phone).code)
+    expect(open(secrets(phone).key, envelope, `key:${phone.requestId}`).plaintext).toHaveLength(32)
+    expect(() => open(secrets(thief).key, envelope, `key:${phone.requestId}`)).toThrow()
   })
 })

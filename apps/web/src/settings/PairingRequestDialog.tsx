@@ -47,21 +47,20 @@ export function PairingRequestDialog() {
       off()
     }
   }, [])
-  // A device signed in to this host's Ramu account paired on its own, as the person chose: say so, with a way back.
+  // Every new device or host is announced, however it joined, with a way back.
   useEffect(
     () =>
-      ramu.on('pairing:joined', ({ deviceId, name, role, email, kind }) =>
+      ramu.on('pairing:joined', ({ deviceId, name, role, kind }) =>
         notify.add({
           type: 'info',
           timeout: TOAST_MS.input,
           title: t('{0} connected', { 0: name || t('A device') }),
           description: t(
             kind === 'host'
-              ? 'Signed in to your Ramu account {0}, so its agents can start threads here.'
+              ? 'Its agents can now start threads here. Not you? Remove it.'
               : role === 'owner'
-                ? 'Signed in to your Ramu account {0}, so it paired with full access.'
-                : 'Signed in to your Ramu account {0}, so it paired with view-only access.',
-            { 0: email },
+                ? 'It paired with full access. Not you? Remove it.'
+                : 'It paired with view-only access. Not you? Remove it.',
           ),
           actionProps: {
             children: t('Remove'),
@@ -114,6 +113,7 @@ export function PairingRequestDialog() {
     )
   }
   const name = request.name || t('A device')
+  const host = request.kind === 'host'
   return (
     <Dialog
       open
@@ -124,9 +124,11 @@ export function PairingRequestDialog() {
     >
       <DialogContent className="sm:max-w-[440px]" aria-describedby="pairing-request-help">
         <DialogHeader>
-          <DialogTitle>{t('{0} wants to pair', { 0: name })}</DialogTitle>
+          <DialogTitle>{t(host ? '{0} wants its agents to work here' : '{0} wants to pair', { 0: name })}</DialogTitle>
           <DialogDescription id="pairing-request-help">
-            {t('Allow it only if it shows this number. From {0}.', { 0: request.address })}
+            {request.viaAccount
+              ? t('Asked through your Ramu account. Allow it only if you just started this and it shows this number.')
+              : t('Allow it only if it shows this number. From {0}.', { 0: request.address })}
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col items-center gap-2 py-2">
@@ -135,15 +137,23 @@ export function PairingRequestDialog() {
             {t('Expires in {0}', { 0: countdown(request.expiresAt, now) })}
           </div>
         </div>
-        <Dropdown
-          label={t('Device access')}
-          value={role}
-          options={[
-            { value: 'owner', label: t('Full access') },
-            { value: 'viewer', label: t('View threads and answer requests') },
-          ]}
-          onChange={(value) => setRole(value as 'owner' | 'viewer')}
-        />
+        {host ? (
+          <p className="m-0 text-caption text-muted-foreground">
+            {t(
+              'Its agents could start threads here, up to the access you set for it. It can’t read your files or threads.',
+            )}
+          </p>
+        ) : (
+          <Dropdown
+            label={t('Device access')}
+            value={role}
+            options={[
+              { value: 'owner', label: t('Full access') },
+              { value: 'viewer', label: t('View threads and answer requests') },
+            ]}
+            onChange={(value) => setRole(value as 'owner' | 'viewer')}
+          />
+        )}
         {error && (
           <p className="text-bad small text-caption" role="alert">
             {error}
@@ -151,10 +161,10 @@ export function PairingRequestDialog() {
         )}
         <DialogFooter>
           <Button variant="ghost" disabled={busy} onClick={() => answer(false)}>
-            {t('Don’t pair')}
+            {t(host ? 'Don’t allow' : 'Don’t pair')}
           </Button>
           <Button disabled={busy} onClick={() => answer(true)}>
-            {t('Pair')}
+            {t(host ? 'Allow' : 'Pair')}
           </Button>
         </DialogFooter>
       </DialogContent>

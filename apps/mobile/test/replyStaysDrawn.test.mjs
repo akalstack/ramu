@@ -44,6 +44,8 @@ const { Markdown } = real(new URL('../src/components/Markdown.tsx', import.meta.
   'react/jsx-runtime': { Fragment: 'Fragment', jsx: element, jsxs: element },
   'react-native': { ...stub, StyleSheet: { create: (styles) => styles } },
   '../runtime/feedback': {},
+  '../runtime/linkMenu': {},
+  './LinkMenu': { linkHold: () => ({}) },
   './ReferenceChip': { ReferenceBadge: 'ReferenceBadge' },
   './Code': { CodeBlock: 'CodeBlock' },
   './Motion': { Arrive: 'Arrive' },

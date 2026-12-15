@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { accountAccess, accountSwitches, type AccountAccess } from '../src/settings/access/accountTrust'
 import { chooseReach, reachOf, REACHES, type ListenDraft, type TunnelDraft } from '../src/settings/access/reach'
 
 const listen = (change: Partial<ListenDraft> = {}): ListenDraft => ({
@@ -75,25 +74,5 @@ describe('choosing where this host is reachable from', () => {
     )
     expect(chosen.listen).toEqual(listen({ enabled: false, port: '7790', discoverable: true }))
     expect(chosen.tunnel.mode).toBe('off')
-  })
-})
-
-describe('devices on the Ramu account as two switches', () => {
-  it('maps each saved choice to the switches and back', () => {
-    const cases: [AccountAccess, ReturnType<typeof accountSwitches>][] = [
-      ['off', { connect: false, ask: false, viewOnly: false }],
-      ['owner', { connect: true, ask: false, viewOnly: false }],
-      ['ask', { connect: true, ask: true, viewOnly: false }],
-      ['viewer', { connect: true, ask: false, viewOnly: true }],
-    ]
-    for (const [access, switches] of cases) {
-      expect(accountSwitches(access)).toEqual(switches)
-      expect(accountAccess(switches)).toBe(access)
-    }
-  })
-
-  it('lets asking first win over view-only, and turning off win over both', () => {
-    expect(accountAccess({ connect: true, ask: true, viewOnly: true })).toBe('ask')
-    expect(accountAccess({ connect: false, ask: true, viewOnly: true })).toBe('off')
   })
 })

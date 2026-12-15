@@ -10,7 +10,6 @@ import { openLink } from '../runtime/feedback'
 import * as account from '../runtime/account'
 import { secureRandom } from '../runtime/secureRandom'
 import { useStore } from '../runtime/store'
-import { connectAccountHosts } from './AccountHosts'
 import { BrandIcon } from './Logos'
 import { font, space, useTheme, type Appearance, type TextSize } from '../theme'
 import { RowLabel, TextRow } from './SettingRows'
@@ -74,7 +73,7 @@ function SignInMarks() {
 
 /**
  * The Ramu account on this phone: sign in, approve a new host's request for the backup key after the numbers match,
- * back up and restore this phone's own preferences, and add a host listed in the account without a code.
+ * back up and restore this phone's own preferences, and ask a host listed in the account to pair.
  */
 export function AccountSettings({ onConnected }: { onConnected?: () => void } = {}) {
   const store = useStore()
@@ -180,7 +179,6 @@ export function AccountSettings({ onConnected }: { onConnected?: () => void } = 
                   setSignIn(null)
                   if (!signed) throw new Error(t('The sign-in expired or was denied. Try again.'))
                   await refresh()
-                  connectAccountHosts()
                 })
               }
             />

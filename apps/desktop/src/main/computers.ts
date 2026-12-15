@@ -1,5 +1,6 @@
 // Every computer this app talks to: the one it runs on and each one it was paired with, all connected at once.
 // All computers share one shell; this module owns the connections, their health and their activity counts.
+import type { ListedHostInfo } from '@ramu/shared/account'
 import type { RuntimeEndpoint } from '@ramu/contracts'
 import type { RuntimeResult } from '@ramu/client-runtime'
 import type { Computer, ComputerStatus, Computers, DeviceOs } from '@ramu/shared/types'
@@ -505,6 +506,10 @@ export class ComputerRegistry {
       import('@ramu/shared/pairRequest'),
       import('node:crypto'),
     ])
+    const listed = ((await this.deps.invoke(this.deps.local, 'account.hosts')) as ListedHostInfo[]).find(
+      (host) => host.id === listedId,
+    )
+    if (!listed) throw new Error('That host is not listed in your Ramu account.')
     const result = await requestPairing({
       post: async (path, body) =>
         (await this.deps.invoke(this.deps.local, 'account.relay', [listedId, path, body])) as {
@@ -516,6 +521,9 @@ export class ComputerRegistry {
       onCode,
       signal,
     })
+    // The account lists hosts, so it could name one of its own: the answer has to come from the host that was asked
+    // for, never from one posing as a computer already saved here.
+    if (result.hostId !== listed.hostKey) throw new Error('That is not the host your Ramu account listed.')
     const addresses = result.addresses ?? []
     if (!addresses.length) throw new Error('The host paired but sent no address. Turn on network access there.')
     let url = addresses[0]!

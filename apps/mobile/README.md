@@ -14,9 +14,9 @@ The iOS and Android app for a Ramu host. The host runs your agents, providers, G
 2. Install the app from a store. From source, install a development build once (`pnpm --filter @ramu/mobile eas:ios`, `eas:android`, or locally `build:ios`, `build:android`) and run `pnpm dev:mobile` first.
 3. Open it. A phone with no host starts a short setup, one step per screen. **Look around first** (or **Skip** once paired) leaves it, and the **Pair a host** chip brings it back. A reopened app resumes at the step it left.
    1. **Welcome:** what the phone is for, and the language.
-   2. **Connect:** says where the code is on the computer (the phone button at the foot of Ramu's sidebar) and that a computer signed in to the same Ramu account connects on its own.
+   2. **Connect:** says where the code is on the computer (the phone button at the foot of Ramu's sidebar) and that a computer signed in to the same Ramu account can be paired from its listing.
       - **Scan QR code** pairs the moment it reads the host's code. The phone's own camera works too: the code opens getramu.dev, which opens the app (or its store page first). The host's address and code stay after `#` in that link, so the site never receives them.
-      - **Sign in with your Ramu account** adds the hosts that let your account's devices in, from anywhere, and returns to the setup once one is added. A host that can't be added says why, such as choosing **This network** or **Anywhere** there.
+      - **Sign in with your Ramu account** lists your listed hosts, from anywhere. Choose **Pair**, allow this phone on the host (or on a device already paired with it) when it shows the same number, and setup moves on. A host that can't be paired says why, such as choosing **This network** or **Anywhere** there.
       - **Find a computer nearby** lists hosts on the same network. Allow the phone on the host when both screens show the same six-digit number.
       - **Enter address and code** types them by hand. The host's pairing link pasted into either field fills in both, and **Paste link or code** pastes what the host's **Copy link** or **Copy code** copied.
       - **No Ramu on a computer yet?** shares the download link.

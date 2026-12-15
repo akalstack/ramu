@@ -218,7 +218,7 @@ import {
   type OwnerRecord,
 } from './ramuDaemons'
 import { newerVersion } from '@ramu/shared/version'
-import { DeviceStore, isHostAccess, validLifetime, type DeviceInfo, type DeviceRole } from './remote/devices'
+import { DeviceStore, isHostAccess, validLifetime, type DeviceInfo } from './remote/devices'
 import {
   RemoteAccess,
   accessOf,
@@ -414,36 +414,47 @@ const pairingRequests: PairingRequests = new PairingRequests({
       ...publicCandidates(),
       ...(network.enabled ? candidateUrls(network.host, network.port, Boolean(config.tls)) : []),
     ].map((candidate) => candidate.url),
-  // The person here can let devices signed in to this host's own Ramu account pair without asking (Settings → Ramu account).
-  autoApprove: (peer): DeviceRole | null =>
-    account.trustFor(peer, (id: string) => devices.list().some((device) => device.id === id)),
-  // Another host on the same account links itself for its agents only if the person here turned that on.
-  hostLinkRefusal: (peer) =>
-    account.hostLinkRefusal(peer, (id: string) => devices.list().some((device) => device.id === id)),
-  joined: (device, peer) => {
-    if (device.kind === 'host') account.hostLinked(peer, device.id)
-    else account.pairedOnItsOwn(peer, device.id)
-    const email = account.email() ?? ''
-    console.log(
-      device.kind === 'host'
-        ? `${device.name} linked through the Ramu account ${email}; its agents can start threads here.`
-        : `${device.name} connected through the Ramu account ${email} with ${device.role} access.`,
-    )
-    const message = `data: ${JSON.stringify({
-      channel: 'pairing:joined',
-      payload: {
-        deviceId: device.id,
-        name: device.name,
-        role: device.role,
-        email,
-        ...(device.kind === 'host' ? { kind: device.kind } : {}),
-      },
-    })}\n\n`
-    for (const client of hostClients) if (!client.destroyed) writeEvent(client, message)
-    syncDiscovery()
+  // Another host on the same account may ask to link itself for its agents unless the person here turned that off.
+  hostLinkRefusal: (peer) => account.hostLinkRefusal(peer),
+  changed: () => {
+    const requests = pairingRequests.list()
+    pairingNotice(requests)
+    // A phone paired here can answer, which is how a computer with no screen gets its approval.
+    for (const request of requests)
+      void mobilePush
+        .deliverDevice(
+          `pairing:${request.id}`,
+          'A device is asking to pair with a computer of yours. Compare its code under Hosts and phones → Devices.',
+        )
+        .catch(console.error)
   },
-  changed: () => pairingNotice(pairingRequests.list()),
 })
+// Every new device is announced here and to the phones already paired, whichever way it joined, so one the person did
+// not mean to let in is noticed and removed.
+devices.joined = (device) => {
+  console.log(
+    device.kind === 'host'
+      ? `${device.name} linked to this computer; its agents can start threads here.`
+      : `${device.name} paired with this computer with ${device.role} access.`,
+  )
+  const message = `data: ${JSON.stringify({
+    channel: 'pairing:joined',
+    payload: {
+      deviceId: device.id,
+      name: device.name,
+      role: device.role,
+      ...(device.kind === 'host' ? { kind: device.kind } : {}),
+    },
+  })}\n\n`
+  for (const client of hostClients) if (!client.destroyed) writeEvent(client, message)
+  syncDiscovery()
+  void mobilePush
+    .deliverDevice(
+      `paired:${device.id}`,
+      'A new device was paired with a computer of yours. Not you? Remove it in Hosts and phones.',
+    )
+    .catch(console.error)
+}
 // Only the desktop apps on this machine answer permission requests; paired devices never see them.
 /** What this host runs on; it does not change while the service runs. */
 const hostOs = readHostOs()
@@ -2819,7 +2830,9 @@ agents.setupOmissions = (session, settings) => {
 // Agent-started threads go through the same methods a person's client calls, with the host's own authority. The
 // dispatcher is read only when a thread starts, after it exists.
 // Signed in to the Ramu account, an agent naming a host listed there links it through the account, if that host allows.
-const agentHosts = new AgentHostService(workspace, undefined, account)
+const agentHosts = new AgentHostService(workspace, undefined, account, (listedId, code) =>
+  send('network:linking', { listedId, code }),
+)
 toolDelivery.changed = startToolDelivery({ workspace, connectors, getMcpConnector, learning }, agentHosts, () =>
   send('toolSync:changed', null),
 ).changed
@@ -4718,15 +4731,15 @@ const deviceChanges = new DeviceChanges(join(userData, 'device-changes.json'), (
 const deviceManagement = new RemoteDeviceManagement({
   devices,
   status: networkStatus,
-  pair: async (role, owner) => (await networkMethod('network.pair', [role, owner])) as PairingOffer,
+  pair: async (role, owner, ceiling) => (await networkMethod('network.pair', [role, owner, ceiling])) as PairingOffer,
   cancelOffer: (offerId) => {
     const cancelled = devices.cancelOffer(offerId)
     syncDiscovery()
     return cancelled
   },
   requests: () => pairingRequests.list(),
-  approve: (requestId, access) => {
-    const device = pairingRequests.approve(requestId, access)
+  approve: (requestId, access, ceiling) => {
+    const device = pairingRequests.approve(requestId, access, ceiling)
     syncDiscovery()
     return device
   },
@@ -4856,7 +4869,8 @@ async function networkMethod(method: string, args: unknown[]) {
     const role = args[0] ?? 'owner'
     if (role !== 'owner' && role !== 'viewer') throw new Error('Invalid device role')
     const owner = typeof args[1] === 'string' && args[1].length > 0 && args[1].length <= 80 ? args[1] : undefined
-    const { code, expiresAt, offerId } = devices.createCode(Date.now(), role, owner)
+    const ceiling = z.array(z.enum(DEVICE_PERMISSIONS)).optional().parse(args[2])
+    const { code, expiresAt, offerId } = devices.createCode(Date.now(), role, owner, ceiling)
     // Advertise for as long as the offer lasts; closing or using it stops that.
     syncDiscovery()
     setTimeout(syncDiscovery, expiresAt - Date.now() + 1000).unref()
@@ -4923,7 +4937,7 @@ async function networkMethod(method: string, args: unknown[]) {
     void advertiser.refresh().catch(() => {})
     void account
       .status()
-      .then((listing) => (listing.listed ? account.setListed(true, listing.trust) : undefined))
+      .then((listing) => (listing.listed ? account.setListed(true) : undefined))
       .catch(() => {})
     return hostNames.info()
   }
