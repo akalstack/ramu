@@ -8399,7 +8399,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Stopped after {0}': 'Dihentikan setelah {0}',
   'Limit reached · resuming automatically': 'Batas tercapai · lanjut otomatis',
   'Message to {0}': 'Pesan untuk {0}',
-  'Routine created: {0}': 'Rutinitas dibuat: {0}',
   'Temporary profile · not shared': 'Profil sementara · tidak dibagikan',
   'Default profile · shared with other tabs': 'Profil bawaan · dibagikan dengan tab lain',
   'Named profile · shared with other tabs': 'Profil bernama · dibagikan dengan tab lain',
@@ -8970,6 +8969,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Suggested tool': 'Alat yang disarankan',
   'Hidden for this project': 'Disembunyikan untuk proyek ini',
   'Sign in to {0} to finish turning it on.': 'Masuk ke {0} untuk selesai menyalakannya.',
+  'Turn it on from Ramu on the desktop.': 'Nyalakan dari Ramu di desktop.',
   'Turn it on in Settings → Connectors and skills on the computer running Ramu.':
     'Nyalakan di Pengaturan → Konektor dan skill pada komputer yang menjalankan Ramu.',
   'Turn on everywhere': 'Nyalakan di mana saja',

@@ -240,6 +240,7 @@ import {
   VolumeX as BaseVolumeX,
   WandSparkles as BaseWandSparkles,
   WifiOff as BaseWifiOff,
+  Workflow as BaseWorkflow,
   WrapText as BaseWrapText,
   Wrench as BaseWrench,
   X as BaseX,
@@ -485,6 +486,7 @@ export const Volume2 = themed('Volume2', BaseVolume2)
 export const VolumeX = themed('VolumeX', BaseVolumeX)
 export const WandSparkles = themed('WandSparkles', BaseWandSparkles)
 export const WifiOff = themed('WifiOff', BaseWifiOff)
+export const Workflow = themed('Workflow', BaseWorkflow)
 export const WrapText = themed('WrapText', BaseWrapText)
 export const Wrench = themed('Wrench', BaseWrench)
 export const X = themed('X', BaseX)
