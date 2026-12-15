@@ -3,7 +3,7 @@
 On the desktop, one sidebar runs down the left edge:
 
 - At the top: **New thread** (⌘N) and **Search** (⌘K, [below](#search)).
-- The places, each with its own shortcut: **Work**, **Needs you**, **Pull requests**, **Issues**, **Routines** and **Docs**.
+- The places, each with its own shortcut: **Work**, **Needs you**, **Pull requests**, **Issues**, **Routines** and **Artifacts**.
 - At the foot: **Customize** (⌘7: [Connectors](connectors.md), MCP servers and [Skills](memory-and-learning.md#skills)) and the [hosts footer](#hosts-footer).
 
 A place's own list is a column at the start of its page, and what you pick fills the rest. Each place remembers what you picked and its scroll position. **⌘N** starts what the place holds: a routine in **Routines**, a thread everywhere else. **⌘B** folds the sidebar to a rail of icons; narrow windows start folded. Back and Forward (⌘[ and ⌘], or the mouse's side buttons) move through what you opened, across places and hosts.
@@ -56,7 +56,7 @@ With no thread open, **Work** shows an overview for the hosts in its filter: pul
 
 **Done** lists 25 threads a page, newest first.
 
-**Pull requests** ([Git hosting](git-hosting.md#the-pull-requests-page)), **Routines** ([Background work](background-work.md#routines)) and **Docs** ([Artifacts](artifacts.md)) are their own places.
+**Pull requests** ([Git hosting](git-hosting.md#the-pull-requests-page)), **Routines** ([Background work](background-work.md#routines)) and **Artifacts** ([Artifacts](artifacts.md)) are their own places.
 
 ### Issues
 

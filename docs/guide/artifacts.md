@@ -1,6 +1,6 @@
 # Artifacts
 
-An **artifact** is a web app an agent makes for you to keep. Its source is one HTML file or a project folder that builds to HTML. Any thread can show one. It appears above the agent's reply with **Open**, is listed under **Docs** on the desktop and **Artifacts** on the phone, opens without its thread, changes by asking in any thread, and can keep records and use your host's AI when you allow it. Its controls run locally with no further model call.
+An **artifact** is a web app an agent makes for you to keep. Its source is one HTML file or a project folder that builds to HTML. Any thread can show one. It appears above the agent's reply with **Open**, is listed under **Artifacts** on the desktop and the phone, opens without its thread, changes by asking in any thread, and can keep records and use your host's AI when you allow it. Its controls run locally with no further model call.
 
 For a quick choice, a short form or a status summary used once in the conversation, the agent shows a [card](working-with-agents.md#cards-in-a-thread) instead, drawn with the app's own controls.
 
