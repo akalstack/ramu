@@ -6,7 +6,7 @@
 import { execFile } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AppUpdateStatus } from '@ramu/shared/updates'
+import type { AppInstallKind, AppUpdateStatus, RemoteUpdate } from '@ramu/shared/updates'
 import type { HostUpdateResult } from '@ramu/shared/types'
 
 export interface HostUpdateDeps {
@@ -15,6 +15,10 @@ export interface HostUpdateDeps {
   download(): Promise<AppUpdateStatus>
   /** True while this host's desktop app is open and can install. */
   desktopAttached(): boolean
+  /** Whether the app on this host installs a downloaded release itself. */
+  canInstall(): boolean
+  /** Which release file that app installs from. */
+  installKind(): AppInstallKind
   /** Asks the desktop app to install the prepared release; resolves once it accepted and is about to restart. */
   installOnDesktop(version: string): Promise<void>
   /**
@@ -86,6 +90,17 @@ export class HostUpdater {
   /** A release that failed to install here is not tried again from afar; the person retries on the host. */
   private failed: string | null = null
   constructor(private readonly deps: HostUpdateDeps) {}
+
+  /** Whether `apply` can install a release here, and why not, in the order it tries each way. */
+  remoteUpdate(): RemoteUpdate {
+    const installsItself = this.deps.canInstall()
+    const packaged = this.deps.installKind() === 'package'
+    const blocked = (reason: RemoteUpdate['blocked']) => ({ blocked: reason, installsItself })
+    if (this.deps.desktopAttached()) return blocked(installsItself ? null : packaged ? 'packageManager' : 'manual')
+    if (this.deps.openDesktopToInstall || this.deps.sourceRoot) return blocked(null)
+    if (this.deps.npmPackage) return { ...blocked('npm'), npmPackage: this.deps.npmPackage }
+    return blocked(packaged ? 'packageManager' : 'closed')
+  }
 
   async apply(): Promise<HostUpdateRun> {
     if (this.running) throw new Error('An update is already running on this host.')

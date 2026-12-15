@@ -42,6 +42,7 @@ import {
   routeInvoke,
   routeTaskCommand,
   activityChannel,
+  usesThisAppsUpdater,
 } from './hostInvoke'
 import { DeviceState } from './deviceState'
 import { STARTUP_COLORS_KEY, parseStartupColors } from '@ramu/shared/startupColors'
@@ -1509,6 +1510,8 @@ async function main() {
     let method: string = requestMethod,
       args: unknown[] = requestArgs
     let settingsComputer = self
+    // Settings acting on a host it was set to, rather than a call about this app's own window.
+    const chosenInSettings = method === 'computers.settings.invoke'
     if (method === 'computers.settings.invoke') {
       const [id, operation, parameters] = args
       if (typeof id !== 'string' || !computers.exists(id) || computers.status(id) !== 'connected')
@@ -2033,6 +2036,8 @@ async function main() {
       return
     }
     if (method === 'updates.restart') {
+      // Restarting here would update this computer, not the host Settings shows.
+      if (chosenInSettings && remote) throw new Error(t('Not available while connected to another host'))
       // The window asks this while it holds nothing unsaved; the rest is checked here, and anything busy waits.
       if (args[0] === 'idle') {
         const install =
@@ -2060,7 +2065,7 @@ async function main() {
       if (choice.response === 0) desktopUpdater.install()
       return
     }
-    if (['updates.status', 'updates.check', 'updates.skipWait', 'updates.download'].includes(method)) {
+    if (usesThisAppsUpdater(method, chosenInSettings && remote)) {
       updateStatus = (await runtimeInvoke(runtime, method, args)) as AppUpdateStatus
       await desktopUpdater.prepare(updateStatus!)
       return updateView(updateStatus!)

@@ -10,6 +10,7 @@ import {
 } from '@ramu/shared/updates'
 import { restartAndWait, workingThreadTitles } from '@ramu/shared/hostRestart'
 import { providerName } from '@ramu/shared/providers/providers'
+import { remoteUpdateBlockText } from '@ramu/shared/updateView'
 import { openLink } from '../runtime/feedback'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
@@ -24,19 +25,43 @@ import { useHostChanges } from '../runtime/useHostChanges'
  * A device that may only view gets no answer from the host, so it shows nothing here. A host on an older Ramu can do
  * nothing else, so it offers Update this host whatever its release check says, and installs a release in its first day.
  */
-export function HostUpdates({ hostId, name, running }: { hostId: string; name: string; running: number }) {
+export function HostUpdates({
+  hostId,
+  name,
+  running,
+  about = false,
+}: {
+  hostId: string
+  name: string
+  running: number
+  /** On About, which is about this host's version: it is named, can be checked, and says when it cannot be read. */
+  about?: boolean
+}) {
   const say = useSay()
   const store = useStore()
   const [summary, setSummary] = useState<HostUpdateSummary | null>(null)
   // What is updating: Ramu, every provider, or one provider by name.
   const [busy, setBusy] = useState<'ramu' | 'providers' | 'service' | AgentProvider | null>(null)
   const [service, setService] = useState<BackgroundStatus | null>(null)
+  const [unread, setUnread] = useState<string | null>(null)
+  const [checking, setChecking] = useState(false)
+  // A host on an older Ramu says why it cannot install only when asked to; then it is not offered again.
+  const [refused, setRefused] = useState<string | null>(null)
   const outdated = store.computers.find((computer) => computer.id === hostId)?.status === 'hostOutdated'
   const online = store.isOnline(hostId) || outdated
   const load = useCallback(() => {
     if (!online) return
     void Promise.all([
-      store.invoke(hostId, 'updates.status').catch(() => null),
+      store.invoke(hostId, 'updates.status').then(
+        (status) => {
+          setUnread(null)
+          return status
+        },
+        (error) => {
+          setUnread(error instanceof Error ? error.message : String(error))
+          return null
+        },
+      ),
       store.invoke(hostId, 'providers.updates').catch(() => []),
     ]).then(([app, providers]) => setSummary(app || outdated ? hostUpdateSummary(app, providers) : null))
     if (!outdated) void store.invoke(hostId, 'background.status').then(setService, () => setService(null))
@@ -44,15 +69,44 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
   }, [hostId, online, outdated])
   useEffect(load, [load])
   useHostChanges(hostId, ['providers:updates'], load)
-  if (!summary) return null
+  const label = about ? say('Updates on {0}', { 0: name }) : say('Updates')
+  if (!summary)
+    return about && unread ? (
+      <>
+        <SectionLabel>{label}</SectionLabel>
+        <Card style={{ marginHorizontal: space.l, padding: space.l }}>
+          <T size={font.caption} tone="text2">
+            {say(unread)}
+          </T>
+        </Card>
+      </>
+    ) : null
   const nextVersion =
     summary.nextVersion ??
     (outdated ? (summary.waiting.find((entry) => entry.provider === 'ramu')?.version ?? null) : null)
-  const report = (result: HostUpdateResult) =>
+  const block = remoteUpdateBlockText(
+    summary.remoteUpdate,
+    name,
+    nextVersion ?? summary.waiting.find((entry) => entry.provider === 'ramu')?.version ?? null,
+  )
+  const blocked = block ? say(block.text, block.values) : refused
+  const report = (result: HostUpdateResult) => {
+    if (result.outcome === 'unavailable') setRefused(result.message)
     Alert.alert(name, result.message, [
       ...(result.notesUrl ? [{ text: say('Open release'), onPress: () => void openLink(result.notesUrl!) }] : []),
       { text: say('OK') },
     ])
+  }
+  const check = () => {
+    setChecking(true)
+    store
+      .invoke(hostId, 'updates.check')
+      .catch((error) => showError(error instanceof Error ? error.message : String(error)))
+      .finally(() => {
+        setChecking(false)
+        load()
+      })
+  }
   const updateRamu = () =>
     Alert.alert(
       say('Update {0}?', { 0: name }),
@@ -156,7 +210,7 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
     <Button kind={urgent ? 'secondary' : 'ghost'} size="sm" title={label} disabled={!!busy} onPress={onPress} />
   )
   const rows: ReactNode[] = []
-  const row = (key: string, label: string, detail: string, button: ReactNode) =>
+  const row = (key: string, label: string, detail: string, button: ReactNode, full = false) =>
     rows.push(
       <View key={key}>
         {rows.length ? <Divider inset={space.l} /> : null}
@@ -164,7 +218,7 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
           <View style={{ flex: 1, gap: 2 }}>
             <T numberOfLines={1}>{label}</T>
             {detail ? (
-              <T size={font.caption} tone="text2" numberOfLines={2}>
+              <T size={font.caption} tone="text2" numberOfLines={full ? undefined : 2}>
                 {detail}
               </T>
             ) : null}
@@ -205,7 +259,8 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
       ],
     )
   }
-  if (nextVersion || outdated)
+  const checkButton = about ? action(checking ? say('Checking…') : say('Check for updates'), check, false) : null
+  if ((nextVersion || outdated) && !blocked)
     row(
       'ramu',
       nextVersion ? say('Ramu {0}', { 0: nextVersion }) : say('Update this host'),
@@ -221,8 +276,18 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
     row(
       'ramu',
       summary.currentVersion ? say('Ramu {0}', { 0: summary.currentVersion }) : 'Ramu',
-      summary.waiting.some((entry) => entry.provider === 'ramu') ? '' : say('Up to date'),
-      null,
+      [
+        nextVersion
+          ? say('Ramu {0} is available', { 0: nextVersion })
+          : summary.waiting.some((entry) => entry.provider === 'ramu') || blocked
+            ? ''
+            : say('Up to date'),
+        blocked,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      checkButton,
+      !!blocked,
     )
   // The service runs the Ramu it started with; only a newer installed app makes restarting it worth asking for.
   const behind = !!service && serviceBehindInstalledApp(service)
@@ -253,7 +318,9 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
       entry.until
         ? say('Out less than a day; offered in {0}h', { 0: hoursUntil(entry.until) })
         : say('Out less than a day'),
-      action(busy === entry.provider ? say('Updating…') : say('Update now'), () => installNow(entry), false),
+      entry.provider === 'ramu' && blocked
+        ? null
+        : action(busy === entry.provider ? say('Updating…') : say('Update now'), () => installNow(entry), false),
     )
   if (summary.providers.length > 1)
     row(
@@ -273,7 +340,7 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
     )
   return (
     <>
-      <SectionLabel>{say('Updates')}</SectionLabel>
+      <SectionLabel>{label}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>{rows}</Card>
     </>
   )

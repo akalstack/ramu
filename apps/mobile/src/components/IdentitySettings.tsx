@@ -47,6 +47,8 @@ export function IdentitySettings({ hostId, locked }: { hostId: string; locked: b
   const online = store.isOnline(hostId)
   const [snapshot, setSnapshot] = useState<IdentitySnapshot | null>(null)
   const [error, setError] = useState('')
+  // A failed read is its own line, which the next read that works takes away.
+  const [readError, setReadError] = useState('')
   const runtime = useRef(store)
   runtime.current = store
   useEffect(() => {
@@ -54,8 +56,12 @@ export function IdentitySettings({ hostId, locked }: { hostId: string; locked: b
     let active = true
     const read = () =>
       void runtime.current.invoke(hostId, 'identities.get').then(
-        (next) => active && setSnapshot(next),
-        (reason: unknown) => active && setError(reason instanceof Error ? reason.message : String(reason)),
+        (next) => {
+          if (!active) return
+          setSnapshot(next)
+          setReadError('')
+        },
+        (reason: unknown) => active && setReadError(reason instanceof Error ? reason.message : String(reason)),
       )
     read()
     const unsubscribe = runtime.current.subscribe(hostId, (...[channel]) => {
@@ -67,8 +73,12 @@ export function IdentitySettings({ hostId, locked }: { hostId: string; locked: b
     }
   }, [hostId, online])
   const act = (run: () => Promise<IdentitySnapshot>) =>
-    void run().then(setSnapshot, (reason: unknown) =>
-      setError(reason instanceof Error ? reason.message : String(reason)),
+    void run().then(
+      (next) => {
+        setSnapshot(next)
+        setError('')
+      },
+      (reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)),
     )
   const invoke = runtime.current.invoke
   // The identity being removed, while the person chooses where its projects go.
@@ -94,7 +104,9 @@ export function IdentitySettings({ hostId, locked }: { hostId: string; locked: b
     store.projects.find((project) => project.computerId === hostId && project.id.endsWith(`:${id}`))?.name ?? id
   return (
     <View>
-      {error ? <ActionError style={{ paddingHorizontal: space.l }}>{error}</ActionError> : null}
+      {error || readError ? (
+        <ActionError style={{ paddingHorizontal: space.l }}>{error || readError}</ActionError>
+      ) : null}
       {!identities.length ? (
         <T tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.l }}>
           {t(
