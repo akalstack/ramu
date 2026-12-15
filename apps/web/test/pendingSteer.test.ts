@@ -4,8 +4,8 @@ import { expect, it, vi } from 'vitest'
 import { PendingSteer } from '../src/views/agent/components/PendingSteer'
 
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
-vi.mock('../src/views/agent/components/PendingSubmission', () => ({
-  SentMessage: ({ aside }: { aside: ReactNode }) => aside,
+vi.mock('../src/views/agent/components/UserEntry', () => ({
+  UserEntry: ({ actions }: { actions: ReactNode }) => actions,
 }))
 vi.mock('../src/views/agent/components/MessageActions', () => ({
   MessageActions: ({ children }: { children: ReactNode }) => children,

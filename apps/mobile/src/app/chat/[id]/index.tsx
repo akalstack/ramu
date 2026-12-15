@@ -156,12 +156,12 @@ import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../componen
 import { useSendScroll } from '../../../components/sendScroll'
 import { OutboxFooter, outboxDelivering } from '../../../components/Outbox'
 import { PendingSteerFooter } from '../../../components/PendingSteerFooter'
-import { queuedText } from '@ramu/shared/chat/queueActions'
+import { queuedAsSent, queuedShows } from '@ramu/shared/chat/queueActions'
 import { forgetSteer, inConversation, releaseSteer, steerRows, steerTracker } from '@ramu/shared/chat/steerRows'
 import { QUEUE_HANDOVER_MS, forgetQueued, inQueueTray, queueHandover, queueRows } from '@ramu/shared/chat/queueHandover'
 import { useQueuedEdit } from '../../../components/queuedEdit'
 import { confirmClearGoal } from '../../../components/confirmClearGoal'
-import { QueuedOpening } from '../../../components/QueuedOpening'
+import { QueuedOpeningFooter } from '../../../components/QueuedOpeningFooter'
 import { PlanUsageSheet } from '../../../components/PlanUsage'
 import { ContextMeter } from '../../../components/ContextMeter'
 import {
@@ -1094,26 +1094,23 @@ function ChatView({
     const key = rowKey(item)
     const fresh = !seen.current.has(key)
     seen.current.add(key)
-    if (item.kind === 'opening') return <QueuedOpening message={item.message} />
     // A message still on the phone is drawn as the sent message it becomes: the same row, the same
     // bubble (its native Markdown view included) and a footer line of the same height, given only the words that say
     // where the message is. When the host's copy takes the row's key, React keeps every view, so the text is not drawn
     // again a beat later and the bottom of the row does not move.
     const pending = item.kind === 'pending' ? item.outbox : undefined
     const steer = item.kind === 'steer' ? item : undefined
-    const message: TranscriptItem = steer
-      ? {
-          kind: 'user',
-          id: item.id,
-          text: steer.message.from ? queuedText(steer.message, tr) : visibleText(steer.message.text),
-          at: 0,
-          attachments: steer.message.attachments,
-        }
+    // One the host holds: a steer, or a new thread's first message waiting on its checkout. Drawn from the same entry
+    // as once delivered, whoever sent it.
+    const held = item.kind === 'steer' || item.kind === 'opening' ? queuedAsSent(item.message) : undefined
+    const message: TranscriptItem = held
+      ? { ...held, id: item.id, text: visibleText(held.text), raw: held.text, at: 0 }
       : pending
         ? {
             kind: 'user',
             id: item.id,
             text: visibleText(pending.text),
+            raw: pending.text,
             at: pending.createdAt,
             attachments: pending.files,
           }
@@ -1159,6 +1156,8 @@ function ChatView({
                     },
                   })}
             />
+          ) : item.kind === 'opening' ? (
+            <QueuedOpeningFooter />
           ) : pending ? (
             <OutboxFooter item={pending} computer={computer?.name ?? 'the host'} onEdit={editPending} />
           ) : undefined
@@ -1437,7 +1436,7 @@ function ChatView({
   // A new thread whose first message waits on another thread in the same checkout still reads as started.
   const opening = pageRows.some((row) => row.kind === 'user')
     ? []
-    : (chat.queue ?? []).filter((message) => message.mode !== 'steer')
+    : (chat.queue ?? []).filter((message) => message.mode !== 'steer' && queuedShows(message))
   const onTheWay: ListRow[] = [
     ...opening.map((message) => ({ kind: 'opening' as const, id: `pending:${message.id}`, message })),
     ...inTranscript.map((outbox) => ({ kind: 'pending' as const, id: `pending:${sentId(outbox)}`, outbox })),
@@ -1447,13 +1446,15 @@ function ChatView({
   const tail: ListRow[] = [
     ...onTheWay,
     ...(turnStart && lastSent ? [turnTopRow(rowKey(lastSent), tr, turnStart.since)] : []),
-    ...steering.rows.map((row) => ({
-      kind: 'steer' as const,
-      id: `pending:${row.key}`,
-      key: row.key,
-      message: row.item,
-      local: row.local,
-    })),
+    ...steering.rows
+      .filter((row) => queuedShows(row.item))
+      .map((row) => ({
+        kind: 'steer' as const,
+        id: `pending:${row.key}`,
+        key: row.key,
+        message: row.item,
+        local: row.local,
+      })),
   ]
   // The rows on their way are built anew on every render; the same list while none of them changed keeps the list from
   // taking each store update (another thread streaming) as new data and drawing those rows again.
