@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  diskLow,
   doneByItself,
   dueForArchive,
   dueForDelete,
   heldStillDue,
-  lowDiskOrder,
   type CleanupThread,
   type HeldThread,
 } from '../src/threadCleanup'
@@ -186,34 +184,6 @@ describe('held threads', () => {
       held('old', 'delete'),
       held('back', 'delete'),
     ]
-    expect(heldStillDue(entries, threads, days, false, NOW).map((entry) => entry.taskId)).toEqual(['still', 'old'])
-  })
-
-  it('stay held for low disk while the disk is still low', () => {
-    const threads = [thread('early', { doneAt: NOW - DAY })]
-    expect(heldStillDue([held('early', 'archive')], threads, days, true, NOW)).toHaveLength(1)
-    expect(heldStillDue([held('early', 'archive')], threads, days, false, NOW)).toEqual([])
-  })
-})
-
-describe('low disk', () => {
-  it('is low below a tenth free', () => {
-    expect(diskLow({ free: 9, total: 100 })).toBe(true)
-    expect(diskLow({ free: 10, total: 100 })).toBe(false)
-    expect(diskLow(null)).toBe(false)
-  })
-
-  it('takes finished threads oldest first: archived ones, then done ones, never open ones', () => {
-    const threads = [
-      thread('done-new', { doneAt: 50 }),
-      thread('archived-new', { archived: true, archivedAt: 40 }),
-      thread('open'),
-      thread('done-old', { doneAt: 10 }),
-      thread('archived-old', { archived: true, archivedAt: 20 }),
-      thread('pinned', { archived: true, archivedAt: 1, pinned: true }),
-    ]
-    expect(lowDiskOrder(threads, days)).toEqual(['archived-old', 'archived-new', 'done-old', 'done-new'])
-    expect(lowDiskOrder(threads, { done: 0, archived: 30 })).toEqual(['archived-old', 'archived-new'])
-    expect(lowDiskOrder(threads, { done: 7, archived: 0 })).toEqual([])
+    expect(heldStillDue(entries, threads, days, NOW).map((entry) => entry.taskId)).toEqual(['still', 'old'])
   })
 })

@@ -23,14 +23,10 @@ const task = (id: string, fields: Partial<Task> = {}): Task => ({
   ...fields,
 })
 
-/** A host whose threads, disk and Git state the test sets, recording what cleanup does to them. */
-function fakeHost(
-  tasks: Task[],
-  options: { unsaved?: Record<string, HeldThread['reason']>; diskFree?: number[]; lasting?: string[] } = {},
-) {
+/** A host whose threads and Git state the test sets, recording what cleanup does to them. */
+function fakeHost(tasks: Task[], options: { unsaved?: Record<string, HeldThread['reason']>; lasting?: string[] } = {}) {
   const state = new Map<string, unknown>()
   const unsaved = { ...options.unsaved }
-  const disk = [...(options.diskFree ?? [])]
   const done: string[] = []
   const archived: string[] = []
   const removed: { id: string; discard: boolean }[] = []
@@ -59,10 +55,6 @@ function fakeHost(
     push: async (id) => {
       pushed.push(id)
       delete unsaved[id]
-    },
-    disk: async () => {
-      const free = disk.length > 1 ? disk.shift()! : (disk[0] ?? 50)
-      return { free, total: 100 }
     },
     days: () => ({ done: 7, archived: 30 }),
     getState: <T>(key: string, fallback: T) => (state.has(key) ? (state.get(key) as T) : fallback),
@@ -192,22 +184,15 @@ describe('cleanup without asking', () => {
     expect(await cleanup.held(NOW)).toEqual([])
   })
 
-  it('archives and deletes finished threads oldest first while the disk is below a tenth free', async () => {
-    const fake = fakeHost(
-      [
-        task('newer', { doneAt: NOW - DAY }),
-        task('newest', { doneAt: NOW - 1000 }),
-        task('open'),
-        task('older', { status: 'archived', lastActiveAt: NOW - 2 * DAY }),
-      ],
-      // Low until the two oldest have gone, then fine again.
-      { diskFree: [5, 5, 5, 20] },
-    )
-    const cleanup = new ThreadCleanup(fake.host)
-    await cleanup.run(NOW)
-    expect(fake.removed.map((entry) => entry.id)).toEqual(['older', 'newer'])
-    expect(fake.archived).toEqual(['archive:newer'])
-    expect(fake.tasks().map((entry) => entry.id)).toEqual(['newest', 'open'])
+  it('never takes a finished thread before its time', async () => {
+    const fake = fakeHost([
+      // A thread another one started, done the moment it reported back.
+      task('just-reported', { doneAt: NOW }),
+      task('archived-yesterday', { status: 'archived', lastActiveAt: NOW - DAY }),
+    ])
+    await new ThreadCleanup(fake.host).run(NOW)
+    expect(fake.archived).toEqual([])
+    expect(fake.removed).toEqual([])
   })
 })
 

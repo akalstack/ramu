@@ -1,4 +1,4 @@
-import { access, statfs } from 'node:fs/promises'
+import { access } from 'node:fs/promises'
 import { z } from 'zod'
 import { removalCommands, removalReview } from '@ramu/shared/chat/taskRemoval'
 import { ThreadCleanup } from '../../background/threadCleanup'
@@ -72,10 +72,6 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
           for (const binding of worktrees) if (await gitCli.unsavedCommits(binding.cwd)) await gitCli.push(binding.cwd)
         },
       )
-    },
-    disk: async () => {
-      const disk = await statfs(host.userData).catch(() => null)
-      return disk ? { free: disk.bavail * disk.bsize, total: disk.blocks * disk.bsize } : null
     },
     days: () => {
       const { doneArchiveDays, cleanupArchivedDays } = loadPreferences()
