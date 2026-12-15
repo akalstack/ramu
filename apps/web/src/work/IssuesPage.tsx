@@ -44,7 +44,8 @@ import { useWorkspace } from '../workspace/workspace'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { showPullRequest, useOpenPullRequestRows } from '../git/PullRequestsPage'
-import { PullRequestIcon, StageWord } from '../git/PullRequestIcon'
+import { pullRequestStageBadge, pullRequestStateOf, type PullRequestState } from '@ramu/shared/pullRequestState'
+import { PullRequestIcon, StateWord } from '../git/PullRequestIcon'
 import { keptPullRequestRead } from '../git/keptPullRequests'
 import { useHostThreads, type HostThreads } from './hostThreads'
 import { newThreadFromIssue } from '../NewThread'
@@ -704,9 +705,9 @@ function IssueView({
                 title={`#${pr.number} ${pr.title}`}
                 aside={
                   listed ? (
-                    <StageWord stage={listed.stage} yours={listed.pr.group === 'mine'} />
+                    <StateWord state={urgentBadge(pullRequestStateOf(listed.pr, {}, listed.stage))} />
                   ) : pr.state !== 'open' ? (
-                    <StageWord stage={pr.state} />
+                    <StateWord state={pullRequestStageBadge(pr.state)} />
                   ) : undefined
                 }
                 onClick={() => showPullRequest(ws, pr.url, pr.state !== 'open')}
@@ -721,3 +722,6 @@ function IssueView({
     </article>
   )
 }
+
+/** A linked pull request in one word: the badge its list row shows beside its lifecycle, or the lifecycle alone. */
+const urgentBadge = (state: PullRequestState) => state.urgent ?? state.lifecycle

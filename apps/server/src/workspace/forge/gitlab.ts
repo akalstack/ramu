@@ -1178,6 +1178,10 @@ interface RawUser {
 interface RawListMergeRequest extends RawMergeRequest {
   author?: RawUser | null
   reviewers?: RawUser[]
+  assignees?: RawUser[]
+  /** `auto_merge` is the current name; servers before GitLab 17 send only `merge_when_pipeline_succeeds`. */
+  auto_merge?: boolean
+  merge_when_pipeline_succeeds?: boolean
   updated_at?: string
   source_project_id?: number
   target_project_id?: number
@@ -1214,6 +1218,16 @@ export function parseListMergeRequest(raw: RawListMergeRequest, viewer: string |
   return {
     ...parseMergeRequest(raw, false, []),
     author,
+    ...(raw.author?.avatar_url ? { authorAvatarUrl: raw.author.avatar_url } : {}),
+    ...(raw.assignees?.length
+      ? {
+          assignees: raw.assignees.map((user) => ({
+            login: user.username,
+            ...(user.avatar_url ? { avatarUrl: user.avatar_url } : {}),
+          })),
+        }
+      : {}),
+    ...(raw.auto_merge || raw.merge_when_pipeline_succeeds ? { merging: 'auto' as const } : {}),
     fork: isFork(raw),
     checks: null,
     mergeable: gitlabMergeability(raw),

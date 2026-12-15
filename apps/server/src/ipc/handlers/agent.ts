@@ -452,6 +452,11 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         path: `${ATTACHMENT_STREAM_PATH}${attachmentStore.downloadToken(attachmentId)}`,
       }),
     },
+    // The same bytes in parts over the call connection itself, for a phone whose connection is sealed (a URL is not).
+    'attachments.chunk': {
+      args: z.tuple([id, z.number().int().min(0)]),
+      run: (attachmentId: string, offset: number) => attachmentStore.chunk(attachmentId, offset),
+    },
     'attachments.status': {
       args: z.tuple([z.array(id).max(10)]),
       run: (ids: string[]) => attachmentStore.status(ids),
