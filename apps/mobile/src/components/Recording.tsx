@@ -8,7 +8,7 @@ import type { Chat } from '../runtime/types'
 import { useRecording } from '../runtime/useRecording'
 import { font, radius, slopFor, space, useTheme } from '../theme'
 import { ActivityPill } from './ActivityPill'
-import AttachmentVideo from './AttachmentVideo'
+import AttachmentMedia from './AttachmentMedia'
 import { Card, T } from './ui'
 
 /** Says the agent is recording and what, with its Stop beside it, until it ends. */
@@ -89,7 +89,7 @@ export function RecordingCard({ recording, chat }: { recording: ThreadRecording;
           {say('Recording of {0}', { 0: recording.name })}
         </T>
       </View>
-      {recording.video ? <AttachmentVideo file={recording.video} computerId={chat.computerId} /> : null}
+      {recording.video ? <AttachmentMedia file={recording.video} computerId={chat.computerId} /> : null}
       {recording.error ? <T tone="bad">{say(recording.error)}</T> : null}
       {facts.length || ended ? (
         <T size={font.caption} tone="text2">

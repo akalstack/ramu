@@ -67,7 +67,8 @@ import {
   offlineHosts,
   pullRequestRepoLabel as repoLabel,
 } from '../runtime/pullRequestList'
-import { ChecksLine, StageText } from './PullRequestParts'
+import { pullRequestStateOf } from '@ramu/shared/pullRequestState'
+import { StateBadges } from './PullRequestParts'
 import { PullRequestListRow } from './PullRequestListRow'
 import { stackPlaces } from '@ramu/shared/pullRequestStacks'
 import { pullRequestCopy } from '../runtime/pullRequestCopy'
@@ -83,6 +84,7 @@ import {
 } from '@ramu/shared/pullRequestViews'
 import { PullRefresh } from './PullRefresh'
 import { afterDismissals } from '../runtime/presentation'
+import { useHostChanges } from '../runtime/useHostChanges'
 
 /** The repository picker's choice: everything, one hosting service whole, or one repository on every host. */
 type Scope = { kind: 'all' } | { kind: 'service'; service: ForgeService } | { kind: 'repo'; key: string }
@@ -181,6 +183,12 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the store's invoke is stable for a host
     [closed],
+  )
+  // A merge, a check or a comment the host hears of while the list is open shows without a pull to refresh.
+  useHostChanges(
+    online.map((pc) => pc.id),
+    ['forge:changed'],
+    (id) => void load(id, false),
   )
   // Coming back from a pull request (merged, closed, replied to) shows where everything stands now.
   useFocusEffect(
@@ -812,12 +820,7 @@ function PullRequestFacts({ row, hostName }: { row: MergedPullRequestRow; hostNa
         ) : null}
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-        <StageText stage={row.stage} pr={pr} size={font.rowSecondary} />
-        {pr.checks ? (
-          <View style={[fact, { borderRadius: radius.row, backgroundColor: c.hover }]}>
-            <ChecksLine checks={pr.checks} />
-          </View>
-        ) : null}
+        <StateBadges state={pullRequestStateOf(pr, {}, row.stage)} size={font.rowSecondary} />
         <View
           accessible
           accessibilityLabel={say('Open review threads')}

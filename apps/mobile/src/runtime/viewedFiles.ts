@@ -31,7 +31,11 @@ export function useViewedFiles(computerId: string | undefined, listId: string) {
     if (!computerId || !listId) return
     void list.load()
     return latest.current.subscribe(computerId, (channel, payload) => {
-      if (channel === 'reviews:viewed' && (payload as { id: string }).id === listId) void list.load()
+      if (
+        channel === 'background:connection' ||
+        (channel === 'reviews:viewed' && (payload as { id: string }).id === listId)
+      )
+        void list.load()
     })
   }, [list, computerId, listId])
   const viewedMarks = useSyncExternalStore(list.subscribe, list.marks, list.marks)

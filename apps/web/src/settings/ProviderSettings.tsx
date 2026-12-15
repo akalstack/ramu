@@ -38,6 +38,7 @@ import { AntigravitySignIn } from './AntigravitySignIn'
 import { ApiKeySignIn } from './ApiKeySignIn'
 import { supportsApiKey } from '@ramu/shared/providers/apiKeys'
 import { antigravityKeyName } from '@ramu/shared/providers/environment'
+import { onHostChanges } from '../workspace/hostChanges'
 
 export function ProviderSettings({
   value,
@@ -240,9 +241,14 @@ export function ProviderSettings({
     if (viewOnly) return
     const onFocus = () => recheckLogin(true)
     window.addEventListener('focus', onFocus)
-    return () => window.removeEventListener('focus', onFocus)
+    // A sign-in that landed while the connection was lost announces nothing afterwards.
+    const offGap = onHostChanges(on, [], () => recheckLogin(true))
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      offGap()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [config, invoke, viewOnly] by design; the values it reads beyond these are current as of that run
-  }, [config, invoke, viewOnly])
+  }, [config, invoke, viewOnly, on])
   // An install the host is running in the background (started here earlier, from another window or by auto-update)
   // keeps showing as installing, and its card settles when the host finishes.
   const installingKey = statuses

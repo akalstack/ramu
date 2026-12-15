@@ -55,6 +55,7 @@ function PartStartNow({ part, computerId }: { part: WorkSplitPart; computerId: s
   if (!how || !part.taskId) return null
   return (
     <Button
+      size="sm"
       kind="secondary"
       icon={Play}
       title={say(roomActionLabel(how))}
@@ -153,6 +154,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
             {say('Withdrawn: {0}', { 0: split.withdrawn })}
           </T>
           <Button
+            size="sm"
             kind="ghost"
             title={unfolded ? say('Hide parts') : say('Show parts')}
             onPress={() => setUnfolded((value) => !value)}
@@ -211,17 +213,20 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
               {writable ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
                   <Button
+                    size="sm"
                     kind="secondary"
                     title={say('Open')}
                     onPress={() => openThread(store.resolveChat(computerId, part.match!.taskId))}
                   />
                   <Button
+                    size="sm"
                     kind="secondary"
                     title={say('Start anyway')}
                     disabled={busy}
                     onPress={() => act({ kind: 'start-anyway', partId: part.id })}
                   />
                   <Button
+                    size="sm"
                     title={say('Wait for it')}
                     disabled={busy}
                     onPress={() => act({ kind: 'wait-for', partId: part.id })}
@@ -233,6 +238,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
             {part.pullRequest ? (
               <Button
+                size="sm"
                 kind="ghost"
                 icon={GitPullRequest}
                 title={pullRequestRowDetail(part.pullRequest, say)}
@@ -240,10 +246,11 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
               />
             ) : null}
             {writable && part.state === 'proposed' ? (
-              <Button kind="secondary" title={say('Edit')} disabled={busy} onPress={() => setEditing(part)} />
+              <Button size="sm" kind="secondary" title={say('Edit')} disabled={busy} onPress={() => setEditing(part)} />
             ) : null}
             {writable && part.state === 'running' ? (
               <Button
+                size="sm"
                 kind="secondary"
                 title={say('Stop')}
                 disabled={busy}
@@ -255,13 +262,20 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
             {/* A part on another linked host opens from that host. */}
             {part.taskId && !part.host ? (
               <Button
+                size="sm"
                 kind="secondary"
                 title={say('Open')}
                 onPress={() => openThread(store.resolveChat(computerId, part.taskId!))}
               />
             ) : null}
             {writable && single && part.state === 'proposed' && !part.match && split.state === 'proposed' ? (
-              <Button icon={Play} title={say('Start')} disabled={busy} onPress={() => act({ kind: 'start' })} />
+              <Button
+                size="sm"
+                icon={Play}
+                title={say('Start')}
+                disabled={busy}
+                onPress={() => act({ kind: 'start' })}
+              />
             ) : null}
           </View>
         </View>
@@ -288,12 +302,14 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
           ) : writable ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
               <Button
+                size="sm"
                 kind="secondary"
                 title={say('Rebase on the other')}
                 disabled={busy}
                 onPress={() => act({ kind: 'rebase', parts: conflict.parts })}
               />
               <Button
+                size="sm"
                 kind="secondary"
                 title={say('Keep both as separate pull requests')}
                 disabled={busy}
@@ -318,6 +334,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
           </T>
           {pulls.map((part, index) => (
             <Button
+              size="sm"
               key={part.id}
               kind="ghost"
               icon={GitPullRequest}
@@ -334,11 +351,22 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
               {say('Choose Start anyway or Wait for it first.')}
             </T>
           ) : null}
-          <Button title={say('Start all')} disabled={busy || unresolved} onPress={() => act({ kind: 'start' })} />
+          <Button
+            size="sm"
+            title={say('Start all')}
+            disabled={busy || unresolved}
+            onPress={() => act({ kind: 'start' })}
+          />
         </View>
       ) : null}
       {writable && !single && split.state === 'running' && working ? (
-        <Button kind="secondary" title={say('Stop all')} disabled={busy} onPress={() => act({ kind: 'stop' })} />
+        <Button
+          size="sm"
+          kind="secondary"
+          title={say('Stop all')}
+          disabled={busy}
+          onPress={() => act({ kind: 'stop' })}
+        />
       ) : null}
       <EditSheet
         part={editing}

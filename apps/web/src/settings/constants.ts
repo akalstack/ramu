@@ -57,7 +57,6 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
   threads: [
     'autoTitles',
     'busyMessageAction',
-    'includeTabContext',
     'threadsStartThreads',
     'threadsPerRequest',
     'liveViewDesktop',

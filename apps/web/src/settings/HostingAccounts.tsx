@@ -23,7 +23,7 @@ import { Input } from '@/components/desktop-input'
 import { Dialog } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
-import { useRemembered, useSettingsInvoke } from './SettingsScope'
+import { useRemembered, useSettingsEvents, useSettingsInvoke } from './SettingsScope'
 import { runProviderCommand } from '../models/ProviderSetupTerminal'
 import { invoke as openOnThisComputer } from '../ipc'
 import { githubTokenLink } from '@ramu/shared/githubTokenLink'
@@ -37,6 +37,7 @@ import {
 import { accountDetail, connectionHeadline, savedDetail, serviceAccountDetail } from './hostingStatus'
 import { accountKey, forgeAccountKey } from '@ramu/shared/identities'
 import { AccountIdentityPicker, IdentityDropdown, useAccountIdentities } from './AccountIdentity'
+import { onHostChanges } from '../workspace/hostChanges'
 
 type Form = { replace: ForgeSavedConnection | null }
 
@@ -302,6 +303,9 @@ export function HostingAccounts() {
       ++request.current
     }
   }, [check])
+
+  const on = useSettingsEvents()
+  useEffect(() => onHostChanges(on, ['forge:changed'], check), [on, check])
 
   const saved = summary?.saved ?? []
   const canAdminister = summary?.canAdminister !== false
@@ -805,6 +809,8 @@ function ServiceAccountsRow<S extends ServiceSummary>({
   const loadNow = useRef(load)
   loadNow.current = load
   useEffect(() => call(() => loadNow.current(false)), [call])
+  const on = useSettingsEvents()
+  useEffect(() => onHostChanges(on, ['forge:changed'], () => call(() => loadNow.current(false))), [on, call])
   const reload = () => call(() => loadNow.current(false))
   /** An account action, then the list read again so each account shows where it stands. */
   const act = (work: () => Promise<unknown>) =>

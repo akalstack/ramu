@@ -174,7 +174,6 @@ export const appPreferences = z.object({
   defaultAccess: agentSettings.shape.access.default(DEFAULT_APP_PREFERENCES.defaultAccess).meta(personOnly),
   defaultAutoFallback: z.boolean().default(DEFAULT_APP_PREFERENCES.defaultAutoFallback),
   busyMessageAction: z.enum(['queue', 'steer']).default('steer'),
-  includeTabContext: z.boolean().default(true),
   threadsStartThreads: z.boolean().default(true).meta(personOnly),
   inAppChat: z.boolean().default(true),
   chatHistoryDays: z.number().int().min(0).max(3650).default(DEFAULT_APP_PREFERENCES.chatHistoryDays),

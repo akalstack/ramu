@@ -632,6 +632,29 @@ it('replays to a returning client exactly what it missed, in order, and keeps it
   expect(sinks.size).toBe(1)
 })
 
+it('keeps a row sent while the connection is closing, so the returning client is not told it missed nothing', async () => {
+  const { sinks, port } = await start()
+  const first = resumable(port)
+  await first.until(() => !!first.ready() && sinks.size === 1)
+  const [sink] = [...sinks]
+  writeEvent(sink!, note(1))
+  await first.until(() => first.events().length === 1)
+  // The client says goodbye and then stops reading, so the host's side stays closing until the client is gone.
+  const transport = (first.ws as unknown as { _socket: { pause(): void } })._socket
+  first.ws.close()
+  transport.pause()
+  await settled()
+  expect(writeEvent(sink!, note(2))).toBe(true)
+  first.ws.terminate()
+  await settled()
+
+  const back = resumable(port, `${first.ready().resume}:1`)
+  await back.until(() => !!back.ready())
+  expect(back.ready().resumed).toBe(true)
+  await back.until(() => back.events().length === 1)
+  expect(back.events()).toEqual([[2, 2]])
+})
+
 it('leaves a tool’s picture out only for a client that asks for that, and replays around it after a drop', async () => {
   const { sinks, port } = await start()
   const picture = 'A'.repeat(700_000)

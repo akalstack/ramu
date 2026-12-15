@@ -84,6 +84,12 @@ export function queuedModeLabel(message: QueuedMessage, busyAgent: boolean): { l
   if (message.sending) return { label: translate('Sending…') }
   if (message.held) return { label: translate('Held while editing') }
   if (message.joins && busyAgent) return { label: translate('Goes with the next message') }
+  // An idle agent is left asleep for a little while, so reports finishing close together wake it once.
+  if (message.joins && message.brief)
+    return {
+      label: translate('Goes with other reports'),
+      tip: translate('Waits a little for the others, or goes with your next message'),
+    }
   return { label: translate('Send when done'), ...(busyAgent ? { tip: translate('Sends when this turn ends') } : {}) }
 }
 

@@ -35,7 +35,25 @@ Without signing variables the app is signed ad hoc, so its signature verifies bu
 
 ## Sign a Windows build
 
-Releases are signed through [SignPath Foundation](https://signpath.org) once the repository has the `SIGNPATH_API_TOKEN` secret and its `SIGNPATH_*` variables; until then the Windows build is unsigned and Windows asks before running it. The release job signs `Ramu-Setup.exe` (and `Ramu.exe` and Squirrel's `Update.exe` when `SIGNPATH_APP_CONFIGURATION_SLUG` is set), checks the signatures with `Get-AuthenticodeSignature`, then runs the install smoke on the signed installer. The `.nupkg` and `RELEASES` are not signed; updates check them against the release's `SHA256SUMS`.
+Windows releases are unsigned today, so SmartScreen asks before running the setup program. No free signing service is available to Ramu: SignPath Foundation didn't approve the application, and Azure Artifact Signing (about $9.99 a month, public certificates for individuals only in the US and Canada) and a Certum open-source certificate (about €69, hardware card) are paid. The release job therefore only signs when the repository has the `SIGNPATH_API_TOKEN` secret and its `SIGNPATH_*` variables (`SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG`, `SIGNPATH_INSTALLER_CONFIGURATION_SLUG`, and `SIGNPATH_APP_CONFIGURATION_SLUG` to sign `Ramu.exe` and `Update.exe`); forks, pull requests and a repository without them build an unsigned installer and need no secret. The `.nupkg` and `RELEASES` are never signed; updates check them against the release's `SHA256SUMS`.
+
+Instead, people check the download: each release's notes list the SHA-256 of every Windows file, and winget (below) checks the hash before it runs the setup program.
+
+### Submit to winget
+
+Every release run writes the winget manifests, with the setup program's URL and SHA-256, into `winget-manifests-<version>.zip` on the draft release. `scripts/release/winget.mjs <tag> <dir>` writes the same files for a published release. winget doesn't require a signed installer: it checks the hash and scans the file.
+
+`winget.yml` updates a package that is already in `microsoft/winget-pkgs`, so the first version goes in by hand, once:
+
+1. Publish the release, then fork `microsoft/winget-pkgs`.
+2. Unzip `winget-manifests-<version>.zip` into the fork's root, so the files land in `manifests/a/Akalstack/Ramu/<version>/`.
+3. Run `winget validate --manifest manifests/a/Akalstack/Ramu/<version>` on Windows, and optionally `winget install --manifest <that folder>` to try it.
+4. Open a pull request to `microsoft/winget-pkgs` and fix what its checks report.
+5. After it merges, set the `WINGET_TOKEN` secret (a classic token with `public_repo` from the account holding the fork) and optionally `WINGET_FORK_USER`; each later release then opens its own pull request.
+
+### Chocolatey (not built yet)
+
+The Chocolatey community repository is free and takes unsigned installers: a package is a `.nuspec` plus a `chocolateyInstall.ps1` that downloads the release's setup program and checks its SHA-256, pushed with an API key from a free chocolatey.org account and reviewed by moderators. It is a possible next channel after winget; it needs that account, so nothing here publishes to it.
 
 ## Versions and updates
 

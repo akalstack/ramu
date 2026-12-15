@@ -22,6 +22,7 @@ import type { CustomizeRequest } from './PluginBrowse'
 import { Hint, RowLabel } from './SettingRows'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Button, Card, Divider, Row, RowAction, SectionLabel, Sheet, T, TextField, Toggle } from './ui'
+import { saysChanged } from '../runtime/hostSubscription'
 
 const lacksKey = (connector: InstalledConnector) => connector.credentials.some((slot) => slot.state !== 'saved')
 
@@ -72,11 +73,11 @@ export function ConnectorSettings({ hostId, ask, onTaken }: { hostId: string } &
     read()
     readWaiting()
     return runtime.current.subscribe(hostId, (...[channel, payload]) => {
-      if (channel === 'connectors:changed') read()
+      if (channel === 'connectors:changed' || channel === 'background:connection') read()
       // An account sign-in finishes on the MCP connection the connector added.
       if (channel === 'mcp:changed') read()
       if (channel === 'connectors:signInFailed') setSignInFailed(payload)
-      if (channel === 'toolSync:changed' || channel === 'mcp:changed') readWaiting()
+      if (saysChanged(channel, 'toolSync:changed', 'mcp:changed')) readWaiting()
     })
   }, [hostId, online, read])
   const act = async (key: string, work: () => Promise<unknown>) => {

@@ -22,6 +22,7 @@ import { useT } from '../../i18n'
 import { Screen, useScrolledUnderBar, PageScrollView as ScrollView } from '../../components/Screen'
 import { GroupLabel, InsetGroup, RowAction, T } from '../../components/ui'
 import { GroupRow } from '../../components/ListRow'
+import { Marked } from '../../components/Marked'
 import { PhoneTag, SettingsHeader, sectionIcon, useSettingsAttention } from '../../components/SettingsChrome'
 
 /**
@@ -98,10 +99,25 @@ export default function SettingsMenu() {
                       'view' in hit ? `view:${hit.view}` : `${hit.page ? 'page' : 'row'}:${hit.section}:${hit.title}`
                     }
                     icon={'view' in hit ? Archive : sectionIcon(hit.section)}
-                    title={say(hit.title)}
-                    detail={say(
-                      'view' in hit ? 'Chats & threads' : hit.page ? groupOf(hit.section) : sectionLabel(hit.section),
-                    )}
+                    title={<Marked text={say(hit.title)} hits={hit.hits} />}
+                    detail={
+                      <>
+                        {say(
+                          'view' in hit
+                            ? 'Chats & threads'
+                            : hit.page
+                              ? groupOf(hit.section)
+                              : sectionLabel(hit.section),
+                        )}
+                        {hit.excerpt ? (
+                          <>
+                            {'\n'}
+                            <Marked text={hit.excerpt.text} hits={hit.excerpt.hits} />
+                          </>
+                        ) : null}
+                      </>
+                    }
+                    detailLines={hit.excerpt ? 2 : 1}
                     onPress={() => choose(hit)}
                   />
                 ))}

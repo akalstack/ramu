@@ -6,7 +6,8 @@ import {
   limitChoicePatch,
   type LimitChoice,
 } from '@ramu/shared/chat/limitPolicy'
-import { catalogEntryFor, settingsLinkSection } from '@ramu/shared/settingsCatalog'
+import { catalogEntryFor, SETTINGS_CATALOG, settingsLinkSection } from '@ramu/shared/settingsCatalog'
+import { matchSettings, settingsWords, type SettingsMatch } from '@ramu/shared/settingsMatch'
 import {
   HOST_ONLY_SECTIONS,
   PHONE_ELSEWHERE,
@@ -1178,6 +1179,8 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = Objec
 
 /** Settings that live on this phone, for search. Their pages draw them directly. */
 const PHONE_ENTRIES: { section: SettingsSection; title: string; words: string }[] = [
+  { section: 'account', title: 'Ramu account', words: '' },
+  { section: 'about', title: 'About Ramu', words: '' },
   {
     section: 'threads',
     title: 'Messages while working',
@@ -1291,83 +1294,82 @@ export function applyValue(snapshot: SettingsSnapshot, path: string, value: unkn
 }
 
 /** A settings row on a page, a whole page (`page`, when its own name matches), or the Archived screen. */
-export type SearchHit = { section: SettingsSection; title: string; page?: true } | { view: 'archived'; title: string }
+export type SearchHit = { title: string } & Pick<SettingsMatch<unknown>, 'hits' | 'excerpt'> &
+  ({ section: SettingsSection; page?: true } | { view: 'archived' })
 
 const ARCHIVED_VIEW = {
   title: 'Archived chats and threads',
   words: 'archived archive history restore unarchive delete archived threads',
 }
 
-const norm = (text: string) => text.toLowerCase()
+/** The desktop's search words for a row the phone draws too, so both find it by the same ones. */
+const sharedWords = (title: string, path?: string) => {
+  const entry = (path && catalogEntryFor(path)) || SETTINGS_CATALOG.find((row) => row.title === title)
+  return entry ? settingsWords(entry.words, entry.options) : ''
+}
+
 /**
- * Every word of the query must appear in the title (in English or the phone's language), the section name or the row's
- * search terms, as the desktop's search matches. Pages whose own name matches lead, so "git" opens Git itself first.
+ * The phone's rows as `matchSettings` ranks them, as the desktop's search does, in English or the phone's language.
+ * Pages whose own name matches lead, so "git" opens Git itself first.
  */
 export function searchSettings(
   query: string,
   settings: SharedSetting[] | null,
-  /** Translates a section name, so a search in the phone's language finds its page too. */
+  /** Translates copy, so a search in the phone's language finds its rows too. */
   say: (text: string) => string = (value) => value,
 ): SearchHit[] {
-  const words = norm(query).split(/\s+/).filter(Boolean)
-  if (!words.length) return []
   const known = settings ? new Set(settings.map((setting) => setting.path)) : null
-  const candidates: { section: SettingsSection; title: string; words: string }[] = [
-    ...Object.entries(SETTINGS_ROWS).flatMap(([section, groups]) =>
-      (groups ?? []).flatMap((group) =>
-        group.rows
-          // Before a computer has answered, offer every row; after, only the ones it has.
-          .filter((row) => !known || offered(row, known))
-          .map((row) => ({
-            section: section as SettingsSection,
-            title: row.title,
-            words: `${group.title ?? ''} ${row.words ?? ''}`,
-          })),
-      ),
-    ),
+  type Row = { title: string; words: string; help?: string; section?: SettingsSection }
+  const rows = new Map<string, Row>()
+  const add = (row: Row) => {
+    const key = `${row.section}:${row.title}`
+    const seen = rows.get(key)
+    rows.set(key, seen ? { ...seen, words: `${seen.words} ${row.words}` } : row)
+  }
+  // The phone's own entries come first, so between equals its own page leads.
+  for (const entry of [
     {
-      section: 'agent-setup',
+      section: 'agent-setup' as const,
       title: 'Rules',
       words: 'instructions guidance agent setup history revisions aturan instruksi',
     },
     ...PHONE_ENTRIES,
-  ]
-  const matches = (title: string, label: string, terms: string) => {
-    const haystack = `${norm(title)} ${norm(label)} ${norm(say(label))} ${norm(terms)}`
-    return words.every((word) => haystack.includes(word))
-  }
-  const views: SearchHit[] = matches(
-    say(ARCHIVED_VIEW.title),
-    'Chats & threads',
-    `${ARCHIVED_VIEW.title} ${ARCHIVED_VIEW.words}`,
+  ])
+    add({ ...entry, words: `${entry.words} ${sharedWords(entry.title)}` })
+  for (const [section, groups] of Object.entries(SETTINGS_ROWS))
+    for (const group of groups ?? [])
+      for (const row of group.rows)
+        // Before a computer has answered, offer every row; after, only the ones it has.
+        if (!known || offered(row, known))
+          add({
+            section: section as SettingsSection,
+            title: row.title,
+            words: [
+              group.title ?? '',
+              sharedWords(row.title, row.path),
+              settingsWords(row.words, 'options' in row ? row.options : []),
+            ].join(' '),
+            ...(row.help ? { help: row.help } : {}),
+          })
+  add(ARCHIVED_VIEW)
+
+  const found = matchSettings(query, [...rows.values()], (row) => {
+    const label = row.section ? sectionLabel(row.section) : 'Chats & threads'
+    return {
+      titles: [say(row.title), row.title],
+      words: row.words,
+      ...(row.help ? { help: [say(row.help), row.help] } : {}),
+      page: [say(label), label],
+    }
+  }).map(({ item, ...match }): SearchHit =>
+    item.section
+      ? { section: item.section, title: item.title, ...match }
+      : { view: 'archived', title: item.title, ...match },
   )
-    ? [{ view: 'archived', title: ARCHIVED_VIEW.title }]
-    : []
-  const pages = SETTINGS_SECTIONS.filter((section) => {
-    const name = `${norm(section.label)} ${norm(say(section.label))}`
-    return words.every((word) => name.includes(word))
-  }).map((section): SearchHit => ({ section: section.id, title: section.label, page: true }))
-  const rows = candidates
-    .map((entry) => {
-      const title = `${norm(entry.title)} ${norm(say(entry.title))}`
-      const label = sectionLabel(entry.section)
-      const haystack = `${title} ${norm(label)} ${norm(say(label))} ${norm(entry.words)}`
-      if (!words.every((word) => haystack.includes(word))) return null
-      return {
-        entry,
-        score:
-          words.filter((word) => title.includes(word)).length * 2 +
-          (norm(entry.title).startsWith(words[0]!) || norm(say(entry.title)).startsWith(words[0]!) ? 1 : 0),
-      }
-    })
-    .filter((hit): hit is NonNullable<typeof hit> => !!hit)
-    .sort((a, b) => b.score - a.score)
-    .map(({ entry }): SearchHit => ({ section: entry.section, title: entry.title }))
-  // The view leads when its title holds what was typed ("archived"), and follows the rows when only its terms do.
-  const leads = words.some(
-    (word) => norm(say(ARCHIVED_VIEW.title)).includes(word) || norm(ARCHIVED_VIEW.title).includes(word),
-  )
-  return [...pages, ...(leads ? [...views, ...rows] : [...rows, ...views])].slice(0, 12)
+  const pages = matchSettings(query, SETTINGS_SECTIONS, (section) => ({
+    titles: [say(section.label), section.label],
+  })).map(({ item, hits }): SearchHit => ({ section: item.id, title: item.label, page: true, hits }))
+  return [...pages, ...found].slice(0, 12)
 }
 
 /**

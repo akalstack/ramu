@@ -14,7 +14,7 @@ import { ChatFind } from '../chat/ChatFind'
 const MermaidBlock = lazy(() => import('../chat/MermaidBlock').then((m) => ({ default: m.MermaidBlock })))
 import type { EditorConfigProps, RepositoryBinding, ViewDescriptor } from '@ramu/shared/types'
 import { useAppSettings } from '../settings/AppSettings'
-import { registerBuffer, registerSelection } from '../editor/editorBuffers'
+import { registerBuffer } from '../editor/editorBuffers'
 import { onWorkspaceVisibility, workspaceVisible } from '../workspace/workspaceLifetime'
 import { monaco } from '../editor/monaco'
 import { applyEditorConfig, normalizeForSave } from '../editor/editorConfig'
@@ -30,6 +30,7 @@ import { editorThemeName } from '../editor/editorTheme'
 import { PaneBanner } from '../components/pane-banner'
 import { systemErrorKind } from '@ramu/shared/systemErrors'
 import { FileProblem } from './FileProblem'
+import { onHostChanges } from '../workspace/hostChanges'
 
 /** Word wrap is one choice for every editor, kept across sessions. */
 const WRAP_KEY = 'ramu.word-wrap'
@@ -166,19 +167,6 @@ function TextFileView({
     const unregisterBuffer = registerBuffer(ws.workspaceOf(taskId), binding.repoId, view.path, () =>
       loaded.current ? model.getValue() : undefined,
     )
-    const unregisterSelection = registerSelection(view.id, () => {
-      const range = editor.getSelection()
-      if (!loaded.current || !host.current?.getClientRects().length || !range || range.isEmpty()) return undefined
-      return {
-        content: model.getValueInRange(range),
-        selection: {
-          startLine: range.startLineNumber,
-          startColumn: range.startColumn,
-          endLine: range.endLineNumber,
-          endColumn: range.endColumn,
-        },
-      }
-    })
     editorRef.current = editor
 
     const save = async () => {
@@ -312,6 +300,8 @@ function TextFileView({
     const visibility = onWorkspaceVisibility(() => {
       if (workspaceVisible()) void readDisk()
     })
+    // A change made while the connection was lost has no event coming.
+    const offGap = onHostChanges(onHostEvent, [], () => (loaded.current ? void readDisk() : load()))
     reloadRef.current = readDisk
     // A file outside every project has no watcher on the host (the whole disk cannot be watched), so Reload from disk
     // is how such a file, a log say, is read again.
@@ -321,12 +311,12 @@ function TextFileView({
       loadRef.current = null
       reloadRef.current = null
       off()
+      offGap()
       visibility()
       window.removeEventListener('ramu:save-all', saveAll)
       sub.dispose()
       editor.dispose()
       unregisterBuffer()
-      unregisterSelection()
       model.dispose()
       editorRef.current = null
     }

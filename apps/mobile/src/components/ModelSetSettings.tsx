@@ -15,6 +15,7 @@ import type {
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Plus, RotateCcw, Trash2 } from '../icons'
 import { control, font, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
+import { useFollowing } from '../runtime/useFollowing'
 import { useStore } from '../runtime/store'
 import { correlationId } from '../runtime/correlationId'
 import type { useHostSettings } from '../runtime/useHostSettings'
@@ -190,6 +191,8 @@ function ModelSets({
   const defaultSet = value.sets.find((set) => set.id === value.defaultSetId) ?? value.sets[0]
   const bySteps = (host.read('$models.defaultBarMode') ?? value.defaultBarMode ?? 'model') !== 'effort'
   const set = value.sets.find((entry) => entry.id === open)
+  // A set removed elsewhere closes its sheet for good, so restoring it does not open the sheet by itself.
+  if (open && !set) setOpen(null)
   return (
     <SettingHighlight title="Model sets">
       {bySteps && defaultSet ? (
@@ -321,7 +324,7 @@ function SetEditor({
   const { c } = useTheme()
   const set = value.sets.find((entry) => entry.id === setId)!
   const automatic = isGeneratedModelSet(set)
-  const [name, setName] = useState(set.name)
+  const [name, setName] = useFollowing(set.name)
   const [editing, setEditing] = useState<string | null>(null)
   const step = set.steps.find((entry) => entry.id === editing)
   const rename = () => {

@@ -50,6 +50,7 @@ export function CheckoutClashCard({ path, taskId, chat }: { path: string; taskId
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
         <Button
+          size="sm"
           kind="ghost"
           title={say('Open thread')}
           onPress={() =>
@@ -57,7 +58,13 @@ export function CheckoutClashCard({ path, taskId, chat }: { path: string; taskId
           }
         />
         {canMove ? (
-          <Button kind="ghost" title={say('Move to a new worktree')} disabled={moving} onPress={() => void move()} />
+          <Button
+            size="sm"
+            kind="ghost"
+            title={say('Move to a new worktree')}
+            disabled={moving}
+            onPress={() => void move()}
+          />
         ) : null}
       </View>
       {error ? <ActionError size={font.caption}>{error}</ActionError> : null}

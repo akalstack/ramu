@@ -981,6 +981,10 @@ const commandQueue = new CommandQueue(
   () => send('workspace:changed', {}),
   Date.now,
   () => appLaunchLimit(totalmem()),
+  {
+    isChat: (taskId) => isConversationThread(db, taskId),
+    lowMemory: () => !!resources.pressure()?.memory,
+  },
 )
 /** When each thread became idle, stopped or limit-reached, for releasing its abandoned command/server room holds. */
 const threadIdleAt = new Map<string, number>()
@@ -1569,7 +1573,12 @@ const roomHolders = (kind: 'room' | 'command', app?: boolean): RoomHolders => {
   const commands = commandQueue
     .runningCommands()
     .filter((entry) => (kind === 'command' ? entry.app === !!app : true))
-    .map((entry) => ({ taskId: entry.taskId, title: taskTitle(entry.taskId), command: entry.command }))
+    .map(({ taskId, command, description }) => ({
+      taskId,
+      title: taskTitle(taskId),
+      command,
+      ...(description ? { description } : {}),
+    }))
   if (kind === 'command') return { agents: [], commands }
   const agentsList = workingThreads().map((taskId) => ({ taskId, title: taskTitle(taskId) }))
   const serversList = activeBackgroundServers().map((entry) => ({

@@ -101,6 +101,7 @@ import {
 import { stableContext } from '../lib/stableContext'
 import { deletedOpenThreads, sayThreadDeleted } from '../navigation/findThread'
 import type { HostDestination } from '@ramu/shared/hostOverview'
+import { onHostChanges } from './hostChanges'
 
 /** Reads one store runs at once per host; well under the calls one host connection allows in flight. */
 const HOST_READ_CONCURRENCY = 8
@@ -882,9 +883,14 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       setUnread((current) => commitUnread(storage, current, needsYouUnread(current, done, previous)))
       previous = done
     }
-    void invoke('notices.list').then(apply, () => {})
-    // The latest list wins, so a hidden host's burst of notice changes applies once.
-    return runtime.on('notices:changed', (list) => runtime.deliver('notices', () => apply(list)))
+    const read = () => void invoke('notices.list').then(apply, () => {})
+    read()
+    const offs = [
+      // The latest list wins, so a hidden host's burst of notice changes applies once.
+      runtime.on('notices:changed', (list) => runtime.deliver('notices', () => apply(list))),
+      onHostChanges(runtime.on, [], read),
+    ]
+    return () => offs.forEach((off) => off())
   }, [runtime, invoke, storage])
 
   // Chat badges follow authoritative session state, including background projects. Events come from this store's
