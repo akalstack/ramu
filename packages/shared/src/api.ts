@@ -16,6 +16,7 @@ import type { WorkModel } from './providers/workModel'
 import type { HostOverview, HostDestination, HostTaskMethod } from './hostOverview'
 import type { BulkModelChangeResult, BulkModelItemRequest } from './chat/bulkModelChange'
 import type { ThreadDoneImpact } from './chat/threadDone'
+import type { TouchedProjects } from './chat/touchedProjects'
 import type { PrivacyPane } from './privacyPanes'
 import type { TranscriptChanges } from './transcriptChanges'
 import type { SettingsSnapshot, SettingEdit } from './settingsCompatibility'
@@ -1650,6 +1651,8 @@ export interface RamuMethods extends ArtifactMethods {
   'projects.reorderActions'(projectId: string, actionIds: string[]): ProjectActionSettings
   'repos.remove'(repoId: string): void
   'tasks.bindings'(taskId: string): RepositoryBinding[]
+  /** The threads a chat started and what is left of their checkouts, for the chat's Explorer. */
+  'chats.touched'(chatId: string): TouchedProjects
   'settings.models.get'(): ModelPreferences | null
   'providers.status'(
     configuration?: ProviderConfiguration,

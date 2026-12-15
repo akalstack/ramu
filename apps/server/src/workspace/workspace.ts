@@ -1545,6 +1545,22 @@ export class Workspace {
     return rows.map((row) => ({ ...toBinding(row), taskId: ctx }))
   }
 
+  /** The threads on this host that `taskId` started, oldest first. */
+  startedThreadIds(taskId: string): string[] {
+    return (
+      this.db
+        .prepare(
+          'SELECT target_task_id AS id FROM thread_links WHERE source_task_id = ? AND source_host IS NULL GROUP BY target_task_id ORDER BY MIN(created_at)',
+        )
+        .all(taskId) as { id: string }[]
+    ).map((row) => row.id)
+  }
+
+  /** The folders of `taskId`'s checkout that are still on disk. */
+  async checkoutsOnDisk(taskId: string): Promise<RepositoryBinding[]> {
+    return onDisk(this.explorerBindings(taskId).filter((binding) => binding.setupState === 'ready'))
+  }
+
   /** Every thread's worktree folders, in one read, for telling what a thread's work started from them. */
   threadWorktrees(): { taskId: string; path: string }[] {
     return this.db

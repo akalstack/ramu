@@ -16,6 +16,13 @@ export type ViewDescriptor =
       repoId: string
       path: string
       preview?: boolean
+      /**
+       * A file of another thread's checkout, one a chat started, opened beside the chat without leaving it. `repoId` is
+       * that thread's; absent for the thread's own files.
+       */
+      taskId?: string
+      /** Shown to read only, so the other thread's work is never edited from here. */
+      readOnly?: true
       selection?: { line: number; column: number; endColumn: number; requestId: string }
     }
   | {
@@ -33,7 +40,16 @@ export type ViewDescriptor =
   /** A conflicted file, one conflict at a time, with a side to keep for each. */
   | { kind: 'conflict'; id: string; repoId: string; path: string }
   /** A pull request of the repository: its state, checks, review threads, drafted replies and actions. */
-  | { kind: 'pull-request'; id: string; repoId: string; url: string; number: number; title: string }
+  | {
+      kind: 'pull-request'
+      id: string
+      repoId: string
+      url: string
+      number: number
+      title: string
+      /** The thread whose repository it is, when that is another thread than the one showing it, such as one a chat started. */
+      taskId?: string
+    }
   | {
       kind: 'review'
       id: string

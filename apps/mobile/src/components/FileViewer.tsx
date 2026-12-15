@@ -123,6 +123,7 @@ export function FileViewer({
   initial,
   revision,
   composer,
+  readOnly,
 }: {
   computerId?: string
   contextId?: string
@@ -133,6 +134,8 @@ export function FileViewer({
   /** A file as one commit or stash changed it: opened from its row in Source Control, read-only. */
   revision?: Revision
   composer?: NewComposerOrigin
+  /** Another thread's file, opened from a chat's Explorer: never edited from here. */
+  readOnly?: boolean
 }) {
   const say = useSay()
   const insets = useSafeAreaInsets()
@@ -621,7 +624,7 @@ export function FileViewer({
   const svg = SVG.test(path) && mode === 'file'
   const rendered = (markdown || (svg && !svgBroken)) && preview
   // Editing on the phone: the whole file in one text field, saved only if nobody changed it on the host meanwhile.
-  const viewOnly = store.computers.find((host) => host.id === computerId)?.access === 'viewer'
+  const viewOnly = !!readOnly || store.computers.find((host) => host.id === computerId)?.access === 'viewer'
   const editable =
     state.kind === 'text' &&
     mode === 'file' &&

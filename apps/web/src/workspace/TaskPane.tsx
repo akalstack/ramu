@@ -107,6 +107,18 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
       (terminalDock === 'right' && terminalOpen && groups.some((group) => group.terminalIds[0] === v.id)),
   )
   const agentViews = tabs.filter((v) => v.kind === 'agent')
+  // A file of a thread this chat started, restored with the window, needs that thread's folders to open.
+  const borrowed = [
+    ...new Set(
+      state.views.flatMap((v) => ((v.kind === 'file' || v.kind === 'pull-request') && v.taskId ? [v.taskId] : [])),
+    ),
+  ]
+    .filter((id) => !ws.bindings[id])
+    .join(',')
+  useEffect(() => {
+    for (const id of borrowed ? borrowed.split(',') : []) void ws.refreshBindings(id).catch(() => undefined)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reads once per missing thread; the function is not stable
+  }, [borrowed])
   const [sessions, setSessions] = useState<AgentSessionInfo[]>(() => cachedDataOn(host, 'agent.list', taskId) ?? [])
   const startingThread = useStartingThread(taskId)
   // The host's copy of the first message has reached the thread, which draws it from then on.
@@ -613,7 +625,10 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                   .map((v) => {
                     const shown = editorView?.id === v.id && visible
                     const repoId = 'repoId' in v ? v.repoId : undefined
-                    const binding = repoId ? ws.binding(workspaceId, repoId) : undefined
+                    // A file of a thread this chat started belongs to that thread's checkout.
+                    const ownerId =
+                      (v.kind === 'file' || v.kind === 'pull-request') && v.taskId ? v.taskId : workspaceId
+                    const binding = repoId ? ws.binding(ownerId, repoId) : undefined
                     const ready =
                       v.kind === 'review' ||
                       v.kind === 'checkout' ||
@@ -633,9 +648,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                         ) : (
                           <VisitedView visible={shown}>
                             <ErrorBoundary resetKey={v.id}>
-                              {v.kind === 'file' && binding && (
-                                <FileView taskId={workspaceId} view={v} binding={binding} />
-                              )}
+                              {v.kind === 'file' && binding && <FileView taskId={ownerId} view={v} binding={binding} />}
                               {v.kind === 'diff' && binding && (
                                 <DiffView taskId={workspaceId} view={v} binding={binding} />
                               )}
@@ -646,7 +659,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                               {v.kind === 'git' && binding && (
                                 <GitDetailsView taskId={workspaceId} view={v} binding={binding} />
                               )}
-                              {v.kind === 'pull-request' && <PullRequestView taskId={workspaceId} view={v} />}
+                              {v.kind === 'pull-request' && <PullRequestView taskId={ownerId} view={v} />}
                               {v.kind === 'artifact' && (
                                 <PageView artifactId={v.artifactId} onBack={() => ws.closeView(workspaceId, v.id)} />
                               )}

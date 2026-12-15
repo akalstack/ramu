@@ -46,7 +46,7 @@ export function isPreviewable(
 export function viewKey(v: ViewInput | ViewDescriptor): string {
   switch (v.kind) {
     case 'file':
-      return `file:${v.repoId}:${v.path}`
+      return v.taskId ? `file:${v.taskId}:${v.repoId}:${v.path}` : `file:${v.repoId}:${v.path}`
     case 'diff':
       return `diff:${v.repoId}:${v.path}:${v.oid ?? v.staged}${v.stash ? ':stash' : ''}`
     case 'git':
@@ -58,7 +58,7 @@ export function viewKey(v: ViewInput | ViewDescriptor): string {
     case 'conflict':
       return `conflict:${v.repoId}:${v.path}`
     case 'pull-request':
-      return `pull-request:${v.repoId}:${v.url}`
+      return v.taskId ? `pull-request:${v.taskId}:${v.repoId}:${v.url}` : `pull-request:${v.repoId}:${v.url}`
     case 'artifact':
       return `artifact:${v.artifactId}`
     case 'agent':

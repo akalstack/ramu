@@ -3,6 +3,7 @@ import { threadLink, threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
 import { isTransportFailure } from '@ramu/client-runtime'
 import { clipText } from '@ramu/shared/text'
 import type { AgentSettings, ReasoningEffort, StartedThread, ThreadReportOutcome } from '@ramu/shared/types'
+import type { TouchedRemote } from '@ramu/shared/chat/touchedProjects'
 import type { Db } from '../db'
 import type { AgentService } from '../agent'
 import type { AgentHostService } from '../remote/agentHosts'
@@ -198,6 +199,21 @@ export class RemoteThreads {
     return this.db
       .prepare('SELECT * FROM remote_threads WHERE source_task_id = ? ORDER BY created_at')
       .all(taskId) as unknown as Row[]
+  }
+
+  /** What the chat's Explorer shows of the threads `taskId` started on linked hosts. */
+  touchedBy(taskId: string): TouchedRemote[] {
+    const hosts = this.hosts.list()
+    return this.startedBy(taskId).map((row) => {
+      const host = hosts.find((entry) => entry.id === row.host_id)
+      return {
+        hostId: host?.hostId ?? null,
+        hostName: host?.name ?? '',
+        taskId: row.remote_task_id,
+        title: row.title,
+        state: row.state,
+      }
+    })
   }
 
   /** The remote thread `named` means among those this thread started: its `remote:` id, or the link to it. */

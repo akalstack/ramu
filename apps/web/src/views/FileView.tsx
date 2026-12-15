@@ -65,7 +65,10 @@ function TextFileView({
   onViewImage?: () => void
 }) {
   useLanguage()
-  const { viewOnly, canWrite } = useHostWriteAccess()
+  const { viewOnly: hostViewOnly, canWrite } = useHostWriteAccess()
+  // Another thread's file, opened from a chat's Explorer, is read and never saved.
+  const readOnly = !!view.readOnly
+  const viewOnly = hostViewOnly || readOnly
   const ws = useWorkspace()
   const { invoke, status: hostStatus } = useHost()
   const { on: onHostEvent } = useHostRuntime()
@@ -175,7 +178,7 @@ function TextFileView({
     editorRef.current = editor
 
     const save = async () => {
-      if (!canWrite() || saving || !loaded.current || disposed) return
+      if (readOnly || !canWrite() || saving || !loaded.current || disposed) return
       saving = true
       // An earlier failed save has nothing to say once another is tried.
       setError(null)
@@ -241,7 +244,7 @@ function TextFileView({
             baseHash.current = f.hash
             savedVersion.current = model.getAlternativeVersionId()
             setDirty(view.id, false)
-            editor.updateOptions({ readOnly: !canWrite() })
+            editor.updateOptions({ readOnly: readOnly || !canWrite() })
             loaded.current = true
             setProblem(null)
             setLoading(false)
@@ -326,12 +329,12 @@ function TextFileView({
       editorRef.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [taskId, binding.repoId, source, view.path, view.id, setDirty, ...] by design; the values it reads beyond these are current as of that run
-  }, [taskId, binding.repoId, source, view.path, view.id, setDirty, invoke, onHostEvent, canWrite])
+  }, [taskId, binding.repoId, source, view.path, view.id, setDirty, invoke, onHostEvent, canWrite, readOnly])
 
   useEffect(() => {
     editorRef.current?.updateOptions({ readOnly: viewOnly || !loaded.current })
-    if (!viewOnly) loadRef.current?.()
-  }, [viewOnly, hostStatus])
+    if (!hostViewOnly) loadRef.current?.()
+  }, [viewOnly, hostViewOnly, hostStatus])
 
   const [wrap, setWrapState] = useState(readWrap)
   const setWrap = (on: boolean) => {
@@ -458,6 +461,11 @@ function TextFileView({
           </Button>
         )}
       </div>
+      {view.readOnly && (
+        <div className="flex items-center gap-2 px-3 py-[7px] text-control text-muted-foreground" role="status">
+          {t('Read only: this file belongs to another thread’s checkout.')}
+        </div>
+      )}
       {error && <PaneBanner tone="bad">{error}</PaneBanner>}
       {problem && (
         <FileProblem

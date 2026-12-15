@@ -118,6 +118,8 @@ export interface Services {
   threads?: import('../background/threads').ThreadService
   /** Fork from here on a reply, and Merge back from the fork. */
   threadForks?: import('../background/threadForks').ThreadForks
+  /** Threads agents here started on linked hosts. */
+  remoteThreads?: import('../background/remoteThreads').RemoteThreads
   /** Requests across projects that a thread split into parts. */
   workSplits?: import('../background/workSplits').WorkSplits
   rules?: RuleStore
