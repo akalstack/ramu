@@ -5,7 +5,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { NO_PROJECT } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
-import { isChoreThread, profileRamuFolder, threadFolderName } from '../src/workspace/ramuFolder'
+import {
+  isChoreThread,
+  profileRamuFolder,
+  renameFolder,
+  swapFolder,
+  threadFolderName,
+} from '../src/workspace/ramuFolder'
 
 let tmp: string, ramu: string, db: Db, ws: Workspace
 const saved = process.env.RAMU_FOLDER
@@ -120,6 +126,35 @@ describe('threads with no project', () => {
     expect(step).toMatchObject({ kind: 'trash', count: 1, undone: false })
     await ws.trash.undo(step!.id)
     expect(readFileSync(join(folder, 'list.txt'), 'utf8')).toBe('kept')
+  })
+})
+
+describe('renaming a folder after a title', () => {
+  it('takes the title, adds a number when the name is taken, and leaves a fitting name as it is', () => {
+    mkdirSync(join(ramu, 'New chat'), { recursive: true })
+    writeFileSync(join(ramu, 'New chat', 'a.txt'), 'a')
+    mkdirSync(join(ramu, 'Taxes'))
+    const moved = renameFolder(join(ramu, 'New chat'), 'Taxes: 2026?')
+    expect(moved).toBe(join(ramu, 'Taxes 2026'))
+    expect(readFileSync(join(moved, 'a.txt'), 'utf8')).toBe('a')
+    expect(renameFolder(moved, 'Taxes 2026')).toBe(moved)
+    // An empty folder someone else made is never replaced; a name another thread claimed is skipped too.
+    expect(renameFolder(moved, 'Taxes', new Set())).toBe(join(ramu, 'Taxes 2'))
+    expect(existsSync(join(ramu, 'Taxes'))).toBe(true)
+    mkdirSync(join(ramu, 'Other'))
+    expect(renameFolder(join(ramu, 'Other'), 'Budget', new Set([join(ramu, 'Budget')]))).toBe(join(ramu, 'Budget 2'))
+  })
+
+  it('changes only the case of a name', () => {
+    mkdirSync(join(ramu, 'budget'), { recursive: true })
+    expect(renameFolder(join(ramu, 'budget'), 'Budget')).toBe(join(ramu, 'Budget'))
+    expect(existsSync(join(ramu, 'Budget 2'))).toBe(false)
+  })
+
+  it('moves a path inside the folder, never one in a folder whose name only starts the same', () => {
+    expect(swapFolder('/r/New chat/a/b.md', '/r/New chat', '/r/Plan')).toBe('/r/Plan/a/b.md')
+    expect(swapFolder('/r/New chat', '/r/New chat', '/r/Plan')).toBe('/r/Plan')
+    expect(swapFolder('/r/New chat 2/b.md', '/r/New chat', '/r/Plan')).toBe('/r/New chat 2/b.md')
   })
 })
 

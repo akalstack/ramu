@@ -22,6 +22,7 @@ import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { useHost } from '../workspace/HostProvider'
 import { useOpenFileLink } from '../workspace/useOpenFileLink'
 import type { MarkdownLinkTarget } from '@ramu/shared/workspace/fileLinks'
+import { fileSource } from '@ramu/shared/workspace/explorer'
 import { MediaFileView, isMedia, isSvg } from './MediaFileView'
 import { deviceStorage } from '../deviceStorage'
 import { codeFontFamily, effectiveTheme, useEffectiveTheme } from '../theme/themes'
@@ -74,6 +75,10 @@ function TextFileView({
       openFileLink(target.kind === 'repository' ? `${binding.cwd.replace(/\/$/, '')}/${target.path}` : target.href),
     [openFileLink, binding.cwd],
   )
+  // A chat's folder may be renamed while the file is open; its changes are reported under the new path.
+  const cwd = useRef(binding.cwd)
+  cwd.current = binding.cwd
+  const source = fileSource(binding)
   const changingBuffer = useRef(false)
   const host = useRef<HTMLDivElement>(null)
   const diffHost = useRef<HTMLDivElement>(null)
@@ -302,8 +307,8 @@ function TextFileView({
         setConflict({ disk: disk?.content ?? null, diskHash })
       }
     }
-    const off = onHostEvent('fs:changed', ({ cwd, path }) => {
-      if (cwd !== binding.cwd || path !== view.path) return
+    const off = onHostEvent('fs:changed', ({ cwd: changed, path }) => {
+      if (changed !== cwd.current || path !== view.path) return
       // A file that could not be read, deleted say, opens once it is back, as when an agent writes it again.
       if (loaded.current) void readDisk()
       else load()
@@ -329,8 +334,8 @@ function TextFileView({
       model.dispose()
       editorRef.current = null
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [taskId, binding.repoId, binding.cwd, view.path, view.id, setDirty, ...] by design; the values it reads beyond these are current as of that run
-  }, [taskId, binding.repoId, binding.cwd, view.path, view.id, setDirty, invoke, onHostEvent, canWrite])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [taskId, binding.repoId, source, view.path, view.id, setDirty, ...] by design; the values it reads beyond these are current as of that run
+  }, [taskId, binding.repoId, source, view.path, view.id, setDirty, invoke, onHostEvent, canWrite])
 
   useEffect(() => {
     editorRef.current?.updateOptions({ readOnly: viewOnly || !loaded.current })
