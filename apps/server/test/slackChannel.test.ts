@@ -270,6 +270,41 @@ describe('Slack channel', () => {
     expect(calls[0]!.params).toEqual(calls[1]!.params)
   })
 
+  it('lists the channels it is in and each person once, across pages', async () => {
+    const { calls, request } = fakeApi({
+      'conversations.list': {
+        ok: true,
+        channels: [
+          { id: 'C1', name: 'team', is_member: true },
+          { id: 'C2', name: 'elsewhere', is_member: false },
+          { id: 'D1', is_im: true, user: 'U1' },
+        ],
+      },
+      'users.list': {
+        ok: true,
+        members: [
+          { id: 'U1', profile: { display_name: 'Budi' } },
+          { id: 'U2', real_name: 'Citra' },
+          { id: 'UBOT', is_bot: true },
+          { id: 'U3', deleted: true },
+          { id: 'USLACKBOT' },
+        ],
+      },
+    })
+    expect(await new SlackTransport('xoxb-bot', 'xapp-app', request).chats()).toEqual([
+      { id: 'C1', name: '#team', kind: 'group' },
+      { id: 'D1', name: 'Budi', kind: 'direct' },
+      { id: 'U2', name: 'Citra', kind: 'direct' },
+    ])
+    expect(calls.map((call) => call.method)).toEqual(['conversations.list', 'users.list'])
+
+    const pages = [{ ok: true, members: [{ id: 'U9' }], response_metadata: { next_cursor: 'next' } }, { ok: true }]
+    const paged = (async (url: string | URL | Request) =>
+      Response.json(String(url).endsWith('users.list') ? pages.shift() : { ok: true })) as typeof fetch
+    expect(await new SlackTransport('xoxb-bot', 'xapp-app', paged).chats()).toHaveLength(1)
+    expect(pages).toEqual([])
+  })
+
   it('uploads a picture and shares it in the thread', async () => {
     const { calls, request } = fakeApi({
       'files.getUploadURLExternal': { ok: true, upload_url: 'https://files.slack.test/up', file_id: 'F1' },

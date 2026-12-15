@@ -14,7 +14,7 @@ export type MessageSender =
   | { kind: 'thread'; title: string; taskId?: string; host?: string; ramuChat?: boolean }
   /** A thread's report back, or a digest of several: "Report from <title>". */
   | { kind: 'report'; title: string; taskId?: string; host?: string }
-  /** Ramu itself: a check failed, a follow-up is due, work landed or bounced. `title` is a phrase to translate. */
+  /** Ramu itself: a check failed, work landed or bounced. `title` is a phrase to translate. */
   | { kind: 'ramu'; title: string; values?: Record<string, string> }
   /** A routine's run: "Routine · <name>". */
   | { kind: 'routine'; name: string; routineId?: string }

@@ -13,6 +13,7 @@ import type {
   MessageOrigin,
   ProviderCatalog,
   UsageReading,
+  ChatGoal,
 } from '@ramu/shared/types'
 import { modelHandle } from '@ramu/shared/chat/modelChoice'
 import { currentStep } from '@ramu/shared/chat/agentActivity'
@@ -301,6 +302,9 @@ beforeEach(async () => {
     providerWait: () => null,
     autoResumeOf: () => true,
     getGoal: (id: string) => sessionGoals.get(id) ?? null,
+    controlGoal: vi.fn((id: string, _action: string, by?: ChatGoal['resumedBy']) => {
+      sessionGoals.set(id, { ...(sessionGoals.get(id) as ChatGoal), status: 'active', resumedBy: by })
+    }),
     queued: (id: string) => waiting.get(id) ?? [],
     continuationPrompt: (id: string) => `Transcript of ${id}`,
     context: () => null,
@@ -457,7 +461,7 @@ describe('a chat', () => {
     const asChat = tools('caller')
     expect(asChat.registered).not.toHaveProperty('thread_continue_in_worktree')
     expect(asChat.registered).not.toHaveProperty('review_before_pull_request')
-    for (const kept of ['thread_start', 'thread_message', 'thread_status', 'thread_list', 'thread_board', 'follow_up'])
+    for (const kept of ['thread_start', 'thread_message', 'thread_status', 'thread_list', 'thread_board'])
       expect(asChat.registered, kept).toHaveProperty(kept)
     await expect(asChat.call('thread_done', {})).rejects.toThrow('This is a chat, not a thread')
   })
@@ -504,6 +508,68 @@ describe('waiting for room', () => {
     await vi.waitFor(() => expect(sessions.has('started-2')).toBe(true))
     expect(sessions.get('started-2')!.taskId).toBe(first)
     expect(restarted.queued()).toEqual([])
+    admission.stop()
+    restarted.stop()
+  })
+
+  it('keeps a stopped waiting thread out of the line, says so, and puts it back only when the person asks', async () => {
+    const room = () =>
+      new AdmissionQueue({ pressure: () => ({ memory: true, cpu: false }), running: () => 0, limit: () => 4 })
+    const admission = room()
+    service.admission = admission
+    await callerIn(api)
+    const call = (prompt: string) => tools('caller').call('thread_start', { threads: [{ prompt }] })
+    const first = (await call('First part')).started[0].threadId as string
+    const second = (await call('Second part')).started[0].threadId as string
+    await expect(service.stopStarted([first], false)).resolves.toEqual({ stopped: 1 })
+    expect(admission.queued()).toEqual([second])
+    expect(service.startStopped(first)).toBe(true)
+    expect(service.parked(first)!.waiting).toEqual({ kind: 'stopped' })
+    expect(JSON.stringify(await tools('caller').call('thread_status', { threadId: first }))).toContain(
+      'out of the line',
+    )
+    expect(await tools('caller').call('thread_message', { threadId: first, text: 'Any news?' })).toMatchObject({
+      queued: false,
+      note: expect.stringContaining('state queue'),
+    })
+    // A restart puts the others back in line, not the stopped one.
+    const restarted = room()
+    service.admission = restarted
+    service.resumeWaitingStarts()
+    expect(restarted.queued()).toEqual([second])
+    // Never on the agent's own initiative.
+    const queue = () => tools('caller').call('thread_update', { threadId: first, state: 'queue' })
+    await expect(queue()).rejects.toThrow(/person stopped it/i)
+    personTurn = { seq: 3, first: false }
+    expect(await queue()).toMatchObject({ changed: ['state'] })
+    // It takes its old place.
+    expect(restarted.queued()).toEqual([first, second])
+    expect(service.parked(first)).toMatchObject({ waiting: { kind: 'room' }, messages: [{ text: 'Any news?' }] })
+    expect(service.startStopped(first)).toBe(false)
+    // Start now on a stopped one does the same, then starts it.
+    await service.stopStarted([first], false)
+    expect(service.requeue(first)).toBe(true)
+    expect(restarted.startNow(first)).toBe(true)
+    await vi.waitFor(() => expect(sessions.has('started-1')).toBe(true))
+    expect(sessions.get('started-1')!.taskId).toBe(first)
+    admission.stop()
+    restarted.stop()
+  })
+
+  it('queues again a thread an earlier release took out of the line without saying so', async () => {
+    const room = () =>
+      new AdmissionQueue({ pressure: () => ({ memory: true, cpu: false }), running: () => 0, limit: () => 4 })
+    const admission = room()
+    service.admission = admission
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Stranded' }] })
+    const id = out.started[0].threadId as string
+    // What its Stop on the parent did: out of the line, with nothing saying so.
+    admission.leave(id)
+    const restarted = room()
+    service.admission = restarted
+    service.resumeWaitingStarts()
+    expect(restarted.queued()).toEqual([id])
     admission.stop()
     restarted.stop()
   })
@@ -793,19 +859,51 @@ describe('starts the person asked for', () => {
 })
 
 describe('waitsOnOthers', () => {
-  it('is true once a thread started a thread or set a follow-up, so its turns keep the hour-long cache', async () => {
-    const make = (title: string) => ws.createTask({ projectId: NO_PROJECT, title, mode: 'current' })
-    const [starter, child, waiter, plain] = await Promise.all([make('S'), make('C'), make('W'), make('P')])
-    db.prepare(
-      'INSERT INTO thread_links (id, group_id, source_task_id, source_session_id, target_task_id, depth, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    ).run('link', 'g', starter.id, null, child.id, 1, Date.now())
-    db.prepare(
-      "INSERT INTO chat_follow_ups (id, task_id, note, thread_ids, created_at) VALUES ('f', ?, 'check', '[]', ?)",
-    ).run(waiter.id, Date.now())
+  const make = (title: string) => ws.createTask({ projectId: NO_PROJECT, title, mode: 'current' })
+  const link = (source: string, target: string) =>
+    db
+      .prepare(
+        'INSERT INTO thread_links (id, group_id, source_task_id, source_session_id, target_task_id, depth, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(`${source}:${target}`, 'g', source, null, target, 1, Date.now())
+
+  it('is true once a thread started a thread, so its turns keep the hour-long cache', async () => {
+    const [starter, child, plain] = await Promise.all([make('S'), make('C'), make('P')])
+    link(starter.id, child.id)
     expect(service.waitsOnOthers(starter.id)).toBe(true)
-    expect(service.waitsOnOthers(waiter.id)).toBe(true)
     expect(service.waitsOnOthers(child.id)).toBe(false)
     expect(service.waitsOnOthers(plain.id)).toBe(false)
+  })
+
+  it('awaits a report until a started thread has sent its final one', async () => {
+    const { task } = await callerIn(api)
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    expect(service.awaitsReports(task.id)).toBe(true)
+    expect(service.waitedOn().get(task.id)).toEqual([expect.objectContaining({ reported: false })])
+    // The person stops it: its final report is in, so nothing is left to wait for.
+    sessions.get('started-1')!.state = 'stopped'
+    await service.tick()
+    expect(service.awaitsReports(task.id)).toBe(false)
+  })
+
+  it('awaits another report once the starter gives a reported thread more work', async () => {
+    const { task } = await callerIn(api)
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    const child = sessions.get('started-1')!
+    child.state = 'idle'
+    db.exec('PRAGMA foreign_keys = OFF')
+    const record = (seq: number, event: object) =>
+      db
+        .prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)')
+        .run(child.id, seq, JSON.stringify(event))
+    record(1, { kind: 'text', text: 'Written.' })
+    await service.tick()
+    expect(service.awaitsReports(task.id)).toBe(false)
+    // It closed itself once it reported; more work from its starter opens it again.
+    await tools('caller').call('thread_message', { threadId: child.taskId, text: 'Add a test' })
+    child.state = 'running'
+    record(2, { kind: 'user', text: 'Add a test', from: { kind: 'thread-message', taskId: task.id, title: 'T' } })
+    expect(service.awaitsReports(task.id)).toBe(true)
   })
 })
 
@@ -1133,7 +1231,6 @@ describe('thread_start', () => {
     const threadId = first.started[0].threadId as string
     const sameBrief = await tools('caller').call('thread_start', {
       threads: [{ prompt: '  Add the   dueDate column ' }],
-      followUp: 'Check the column',
     })
     expect(sameBrief).toMatchObject({
       started: [],
@@ -1183,10 +1280,7 @@ describe('thread_start', () => {
     expect(settings.map((entry) => entry.model)).toEqual(['gpt-5.5', 'opus'])
     for (const entry of out.started as { threadId: string }[])
       expect(ws.listBindings(entry.threadId)[0]!.taskBranch).toBeTruthy()
-    expect(out.followUp).toBeTruthy()
-    expect(
-      service.followUps.list(ws.listTasks(api.id).find((task) => task.title === 'Plan the dueDate field')!.id)[0]!.note,
-    ).toContain('The race is in')
+    expect(out.race).toContain('Once the combined report is in')
   })
 
   it('stops the threads a thread started when that thread is stopped', async () => {
@@ -2292,13 +2386,16 @@ describe('related threads', () => {
     expect(submitted).toHaveLength(1)
   })
 
-  it('does not wake a starting thread the person stopped', async () => {
+  it('hands a stopped starting thread its reports to hold, and leaves the threads it started at work', async () => {
     await callerIn(api)
     await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
     sessions.get('caller')!.state = 'stopped'
     sessions.get('started-1')!.state = 'idle'
+    says('started-1', 2, 'Migration written.')
     await service.tick()
-    expect(submitted).toEqual([])
+    // The dispatcher keeps it in the paused queue; see the delivery and agent tests.
+    expect(submitted).toEqual([expect.objectContaining({ id: 'caller', mode: 'queue' })])
+    expect(interrupted).toEqual([])
   })
 
   it('keeps the started thread’s group when the starting thread is deleted', async () => {
@@ -2365,7 +2462,7 @@ describe('a thread and threads it did not start', () => {
     expect(again).toMatchObject({ sent: true, threadId: other.id, mode: 'queue', following: true })
   })
 
-  it('still reports to a conversation’s thread after a restart left it restored, but not to a stopped one', async () => {
+  it('still reports to a conversation’s thread after a restart left it restored, and to a stopped one', async () => {
     const { chat, other } = await setup()
     inConversation(chat.id)
     await tools('chat').call('thread_message', { threadId: other.id, text: 'Here is the brief.', mode: 'queue' })
@@ -2380,7 +2477,9 @@ describe('a thread and threads it did not start', () => {
     takes('other', 4)
     says('other', 5, 'Header done.')
     await service.tick()
-    expect(submitted).toHaveLength(3)
+    // Handed to the stopped thread, whose paused queue holds it until the person writes there.
+    expect(submitted).toHaveLength(4)
+    expect(submitted[3]).toMatchObject({ id: 'chat', from: { kind: 'thread-report', taskId: other.id } })
     expect(ws.getTask(other.id).followedBy).toBeUndefined()
   })
 
@@ -3381,7 +3480,7 @@ describe('work cards', () => {
   })
 })
 
-describe('follow-ups', () => {
+describe('threads started together', () => {
   const finish = (sessionId: string, text: string) => {
     sessions.get(sessionId)!.state = 'idle'
     db.exec('PRAGMA foreign_keys = OFF')
@@ -3399,45 +3498,29 @@ describe('follow-ups', () => {
     return chat
   }
 
-  it('wakes the chat once, with the note, on the report that completes the set', async () => {
-    const chat = await chatIn()
+  it('wakes the chat once, with every report, when the last one settles', async () => {
+    await chatIn()
     const out = await tools('chat').call('thread_start', {
       threads: [
         { prompt: 'API part', project: api.id },
         { prompt: 'Web part', project: web.id },
       ],
-      followUp: 'Verify both commits are on main, then push.',
     })
     const ids = out.started.map((entry: { threadId: string }) => entry.threadId)
-    expect(out.followUp).toMatchObject({ waitingFor: ids })
-    // The chat shows what it waits on, and thread_list names it.
-    expect(ws.getTask(chat.id).followUps).toEqual([
-      expect.objectContaining({ note: 'Verify both commits are on main, then push.', threadIds: ids, reported: [] }),
-    ])
-    expect((await tools('chat').call('thread_list', {})).followUps).toEqual([
-      { id: out.followUp.id, note: 'Verify both commits are on main, then push.', waitingFor: ids },
-    ])
     finish('started-1', 'API done.')
     await service.tick()
-    // Started together, they report together: the first one's report waits for the other.
     expect(submitted.filter((entry) => entry.id === 'chat')).toHaveLength(0)
-    expect(ws.getTask(chat.id).followUps![0]!.reported).toEqual([ids[0]])
-    finish('started-2', 'Web done.')
+    // The person stopping the other one settles it too: the finished report does not stay held.
+    sessions.get('started-2')!.state = 'stopped'
     await service.tick()
-    expect(submitted.filter((entry) => entry.id === 'chat')).toHaveLength(1)
-    const last = submitted.at(-1)!
-    expect(last).toMatchObject({
-      id: 'chat',
+    await service.tick()
+    const sent = submitted.filter((entry) => entry.id === 'chat')
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatchObject({
       from: { kind: 'thread-report', taskId: ids[0], also: [expect.objectContaining({ taskId: ids[1] })] },
     })
-    expect(last.from).toHaveProperty('request.text', 'API part · Web part')
-    expect(last.text).toContain('Every thread you started for "API part · Web part" has settled (2)')
-    expect(last.text).toContain('Your follow-up is due')
-    expect(last.text).toContain('Verify both commits are on main, then push.')
-    // It fires once and is gone.
-    expect(ws.getTask(chat.id).followUps).toEqual([])
-    await service.tick()
-    expect(submitted.filter((entry) => entry.text.includes('follow-up is due'))).toHaveLength(1)
+    expect(sent[0]!.from).toHaveProperty('request.text', 'API part · Web part')
+    expect(sent[0]!.text).toContain('Every thread you started for "API part · Web part" has settled (2)')
   })
 
   it('holds a request open while a settled thread works again, and puts what needs the person first', async () => {
@@ -3473,67 +3556,44 @@ describe('follow-ups', () => {
     expect(submitted.filter((entry) => entry.id === 'chat')).toHaveLength(1)
   })
 
-  it('waits past a thread that asks the person, and counts archived threads as done', async () => {
-    const chat = await chatIn()
+  it('counts a thread archived before it reported as settled', async () => {
+    await chatIn()
     const out = await tools('chat').call('thread_start', {
       threads: [
         { prompt: 'API part', project: api.id },
         { prompt: 'Web part', project: web.id },
       ],
     })
-    const ids = out.started.map((entry: { threadId: string }) => entry.threadId)
-    const followUp = await tools('chat').call('follow_up', { threadIds: ids, note: 'Sum up for the person.' })
-    expect(followUp.waitingFor).toEqual(ids)
-    ws.setTaskStatus(ids[1], 'archived')
+    ws.setTaskStatus(out.started[1].threadId, 'archived')
     finish('started-1', 'API done.')
     await service.tick()
-    expect(submitted.at(-1)!.text).toContain('Sum up for the person.')
-    expect(ws.getTask(chat.id).followUps).toEqual([])
+    expect(submitted.filter((entry) => entry.id === 'chat')).toHaveLength(1)
   })
 
-  it('refuses threads that do not report here or have all reported, and cancels by id', async () => {
-    const chat = await chatIn()
-    const stranger = await ws.createTask({ projectId: web.id, title: 'Someone else’s', mode: 'current' })
-    await expect(tools('chat').call('follow_up', { threadIds: [stranger.id], note: 'x' })).rejects.toThrow(
-      /does not report to you/,
-    )
-    const out = await tools('chat').call('thread_start', { threads: [{ prompt: 'API part', project: api.id }] })
-    const id = out.started[0].threadId
-    finish('started-1', 'API done.')
-    await service.tick()
-    await expect(tools('chat').call('follow_up', { threadIds: [id], note: 'x' })).rejects.toThrow(
-      /already sent its final report/,
-    )
-    sessions.get('started-1')!.state = 'running'
-    const followUp = await tools('chat').call('follow_up', { threadIds: [id], note: 'Push it.' })
-    await expect(tools('chat').call('follow_up_cancel', { id: 'nope' })).rejects.toThrow(/no follow-up/)
-    expect(await tools('chat').call('follow_up_cancel', { id: followUp.id })).toEqual({ cancelled: true })
-    expect(ws.getTask(chat.id).followUps).toEqual([])
-  })
-
-  it('lets any thread wait on the threads it started, even across a restart, and only on those', async () => {
-    const { task, session: caller } = await callerIn(api)
-    approvals.push(true)
-    const stranger = await ws.createTask({ projectId: web.id, title: 'Someone else’s', mode: 'current' })
-    await expect(tools('caller').call('follow_up', { threadIds: [stranger.id], note: 'x' })).rejects.toThrow(
-      /only the threads you started/,
-    )
-    const out = await tools('caller').call('thread_start', {
-      threads: [{ prompt: 'Migrate the API' }, { prompt: 'Migrate the web app' }],
-      followUp: 'Merge both branches, then run the checks.',
-    })
-    const ids = out.started.map((entry: { threadId: string }) => entry.threadId)
-    expect(out.followUp.waitingFor).toEqual(ids)
-    expect(ws.getTask(task.id).followUps).toHaveLength(1)
-    // A thread restored after a restart takes the reports it ended its turn to wait for.
+  it('reports to a thread restored after a restart, once', async () => {
+    const { session: caller } = await callerIn(api)
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Migrate the API' }] })
     caller.state = 'restored'
     finish('started-1', 'API done.')
-    finish('started-2', 'Web done.')
     await service.tick()
-    const woken = submitted.filter((entry) => entry.id === 'caller')
-    expect(woken.at(-1)!.text).toContain('Merge both branches, then run the checks.')
-    expect(woken.filter((entry) => entry.text.includes('follow-up is due'))).toHaveLength(1)
-    expect(ws.getTask(task.id).followUps).toEqual([])
+    await service.tick()
+    expect(submitted.filter((entry) => entry.id === 'caller')).toHaveLength(1)
+  })
+
+  it('keeps a finished thread open while a reply to its own message is still to come', async () => {
+    await callerIn(api)
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Ask the web thread' }] })
+    const peer = await ws.createTask({ projectId: web.id, title: 'Peer', mode: 'current' })
+    session('peer', peer.id).state = 'running'
+    const id = sessions.get('started-1')!.taskId
+    db.prepare(
+      'INSERT INTO thread_followers (follower_task_id, target_task_id, created_at, once, asked_at) VALUES (?, ?, ?, 1, ?)',
+    ).run(id, peer.id, Date.now(), Date.now())
+    finish('started-1', 'Asked; waiting for the answer.')
+    await service.tick()
+    await service.tick()
+    expect(ws.getTask(id).doneAt).toBeFalsy()
+    expect(service.awaitsReports(id)).toBe(true)
   })
 
   /** A thread started from the chat with no session to report to, as a delivery or cost group starts one. */
@@ -3545,30 +3605,6 @@ describe('follow-ups', () => {
     ).run('quiet-link', `${chatTaskId}:deliver`, chatTaskId, task.id, 'quiet', Date.now())
     return task.id
   }
-
-  it('fires a follow-up on a thread started with nowhere to report, by following it', async () => {
-    const chat = await chatIn()
-    const id = await unreported(chat.id)
-    expect((await tools('chat').call('follow_up', { threadIds: [id], note: 'Tell the person.' })).waitingFor).toEqual([
-      id,
-    ])
-    finish('quiet', 'Delivered.')
-    await service.tick()
-    expect(submitted.filter((entry) => entry.id === 'chat').at(-1)!.text).toContain('Tell the person.')
-    expect(ws.getTask(chat.id).followUps).toEqual([])
-  })
-
-  it('fires a follow-up already stuck on a thread that could never report', async () => {
-    const chat = await chatIn()
-    const id = await unreported(chat.id)
-    finish('quiet', 'Delivered.')
-    db.prepare(
-      "INSERT INTO chat_follow_ups (id, task_id, note, thread_ids, reported, created_at) VALUES ('stuck', ?, 'Sum up.', ?, '[]', ?)",
-    ).run(chat.id, JSON.stringify([id]), Date.now())
-    await service.tick()
-    expect(submitted.filter((entry) => entry.id === 'chat').at(-1)!.text).toContain('Sum up.')
-    expect(ws.getTask(chat.id).followUps).toEqual([])
-  })
 
   it('follows a thread it started with nowhere to report once it messages it', async () => {
     const chat = await chatIn()
@@ -3704,17 +3740,63 @@ describe('the person takes over a started thread', () => {
     )
     db.exec('PRAGMA foreign_keys = ON')
   }
-  const startTwo = async (followUp?: string) => {
+  const startTwo = async () => {
     const { task } = await callerIn(api)
     approvals.push(true, true)
     const out = await tools('caller').call('thread_start', {
       threads: [{ prompt: 'Migrate the API' }, { prompt: 'Migrate the web app' }],
-      ...(followUp ? { followUp } : {}),
     })
     const ids = out.started.map((entry: { threadId: string }) => entry.threadId) as [string, string]
     submitted = []
     return { caller: task, ids }
   }
+
+  const hold = (sessionId: string, patch: Partial<ChatGoal> = {}) =>
+    sessionGoals.set(sessionId, { status: 'paused', pausedBy: 'user', pausedAt: 5, updatedAt: 5, ...patch })
+
+  it('lets only the direct starter resume held goals, several at once, when the person asks', async () => {
+    const { caller, ids } = await startTwo()
+    hold('started-1')
+    hold('started-2')
+    // A turn nobody wrote (a report, a goal continuation) resumes nothing the person stopped.
+    personTurn = null
+    const refused = await tools('caller').call('thread_update', { goal: 'resume', threadIds: ids })
+    expect(refused.results).toEqual([
+      expect.objectContaining({ resumed: false, error: expect.stringMatching(/The person paused or stopped/) }),
+      expect.objectContaining({ resumed: false }),
+    ])
+    // Neither a sibling nor the thread itself is its starter.
+    personTurn = { seq: 3, first: false }
+    const sibling = await tools('started-2').call('thread_update', { goal: 'resume', threadId: ids[0] })
+    expect(sibling.results[0].error).toMatch(/Only the thread that started/)
+    const own = await tools('started-1').call('thread_update', { goal: 'resume', threadId: ids[0] })
+    expect(own.results[0].error).toMatch(/Only the thread that started/)
+    const out = await tools('caller').call('thread_update', { goal: 'resume', threadIds: ids })
+    expect(out.results.map((entry: { resumed: boolean }) => entry.resumed)).toEqual([true, true])
+    expect(sessionGoals.get('started-1')).toMatchObject({
+      status: 'active',
+      resumedBy: { taskId: caller.id, title: caller.title },
+    })
+  })
+
+  it('never resumes past a limit, and leaves blocked or done threads to their own way back', async () => {
+    const { ids } = await startTwo()
+    personTurn = { seq: 3, first: false }
+    const resume = async () =>
+      (await tools('caller').call('thread_update', { goal: 'resume', threadId: ids[0] })).results[0]
+    hold('started-1', { pausedBy: 'provider-limit' })
+    expect((await resume()).error).toMatch(/usage limit/)
+    hold('started-1', { status: 'turn-limit' })
+    expect((await resume()).error).toMatch(/turn limit/)
+    hold('started-1', { status: 'blocked' })
+    expect((await resume()).error).toMatch(/thread_message/)
+    hold('started-1')
+    ws.setDone(ids[0], true)
+    expect((await resume()).error).toMatch(/Reopen it first/)
+    await expect(
+      tools('caller').call('thread_update', { goal: 'resume', threadId: ids[0], title: 'x' }),
+    ).rejects.toThrow(/on its own/)
+  })
 
   it('makes it the person’s own: no longer under the starter, no report there, not stopped with it', async () => {
     const { caller, ids } = await startTwo()
@@ -3750,38 +3832,8 @@ describe('the person takes over a started thread', () => {
     expect(submitted).toEqual([])
   })
 
-  it('leaves no follow-up waiting on it: one that waited on it alone is cancelled, one now complete is due', async () => {
-    const { caller, ids } = await startTwo('Merge both branches.')
-    await tools('caller').call('follow_up', { threadIds: [ids[0]], note: 'Check the API landed.' })
-    finish('started-2', 'Web done.')
-    await service.tick()
-    expect(ws.getTask(caller.id).followUps).toHaveLength(2)
-    submitted = []
-    await service.stopReporting(ids[0])
-    expect(ws.getTask(caller.id).followUps).toEqual([])
-    expect(submitted).toHaveLength(1)
-    expect(submitted[0]!.text).toContain('Your follow-up that waited only on it was cancelled: Check the API landed.')
-    expect(submitted[0]!.text).toContain(`Your follow-up is due: every other thread it waited for (${ids[1]})`)
-    expect(submitted[0]!.text).toContain('Merge both branches.')
-  })
-
-  it('keeps a follow-up waiting on the threads still to report, and tells no starter the person stopped', async () => {
-    const { caller, ids } = await startTwo('Merge both branches.')
-    sessions.get('caller')!.state = 'stopped'
-    await service.stopReporting(ids[0])
-    expect(ws.getTask(caller.id).followUps).toEqual([
-      expect.objectContaining({ note: 'Merge both branches.', threadIds: [ids[1]], reported: [] }),
-    ])
-    expect(submitted).toEqual([])
-    sessions.get('caller')!.state = 'idle'
-    finish('started-2', 'Web done.')
-    await service.tick()
-    expect(submitted.at(-1)!.text).toContain('Your follow-up is due')
-    expect(ws.getTask(caller.id).followUps).toEqual([])
-  })
-
   it('lets the starting agent let one go with thread_update, exactly as the person can, and only its own', async () => {
-    const { caller, ids } = await startTwo('Merge both branches.')
+    const { caller, ids } = await startTwo()
     // Neither the thread itself nor an unrelated one lets it go.
     await expect(tools('started-1').call('thread_update', { reportBack: false })).rejects.toThrow(
       /does not let itself go/,
@@ -3793,9 +3845,6 @@ describe('the person takes over a started thread', () => {
     expect(out).toMatchObject({ threadId: ids[0], changed: ['reportBack'] })
     expect(out.note).toMatch(/lists as the person's own thread/)
     expect(ws.getTask(ids[0]).startedFrom).toBeUndefined()
-    expect(ws.getTask(caller.id).followUps).toEqual([
-      expect.objectContaining({ note: 'Merge both branches.', threadIds: [ids[1]] }),
-    ])
     // The agent asked for it in its own turn, so no note wakes it.
     expect(submitted).toEqual([])
     // Asked again, it changes nothing.
@@ -4405,10 +4454,9 @@ describe('orchestrating threads', () => {
     ).rejects.toThrow(/only to the threads it started/)
   })
 
-  it('moves a thread’s reports to another thread, cancelling the old parent’s follow-ups on it', async () => {
+  it('moves a thread’s reports to another thread', async () => {
     const child = await startOne()
     const caller = ws.getTask(child).startedFrom!.taskId!
-    await tools('caller').call('follow_up', { threadIds: [child], note: 'Check it landed.' })
     // The thread itself cannot move its reports, nor can an unrelated one.
     await expect(tools('started-1').call('thread_update', { reportTo: caller })).rejects.toThrow(
       /does not move its own/,
@@ -4422,10 +4470,7 @@ describe('orchestrating threads', () => {
     expect(out).toMatchObject({
       changed: ['reportTo'],
       reportTo: { threadId: chat.id },
-      cancelledFollowUps: [{ note: 'Check it landed.' }],
     })
-    expect(out.note).toMatch(/A follow-up that waited on it was cancelled/)
-    expect(service.followUps.list(caller)).toEqual([])
     const link = db.prepare('SELECT * FROM thread_links WHERE target_task_id = ?').get(child) as Record<string, unknown>
     expect(link).toMatchObject({ source_task_id: chat.id, source_session_id: 'chat', reported: null })
     expect(ws.getTask(child).startedFrom?.taskId).toBe(chat.id)
@@ -4775,15 +4820,6 @@ describe('one reply to a message, and no loops', () => {
     await service.tick()
     expect(reports()).toHaveLength(2)
     expect(ws.getTask(b).followedBy).toEqual([{ taskId: a, title: 'WhatsApp' }])
-  })
-
-  it('waits with a follow-up for the reply, not for what the thread had already said', async () => {
-    const { b } = await three()
-    says('b', 1, 'Finished long ago.')
-    await send('a', b, 'What is left?')
-    expect(await tools('a').call('follow_up', { threadIds: [b], note: 'Tell them' })).toMatchObject({
-      waitingFor: [b],
-    })
   })
 
   it('stops a message that has passed between agents too often, until the person writes', async () => {

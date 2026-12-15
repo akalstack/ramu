@@ -9,7 +9,7 @@ import { trayChip } from '@ramu/shared/chat/trayChip'
 import { useInTrayStack, useTraySection } from './TrayStack'
 
 /**
- * One accessible disclosure treatment for questions, follow-ups, the message queue and live work.
+ * One accessible disclosure treatment for questions, the message queue and live work.
  *
  * Inside a `TrayStack` the section is a chip in the tray's row; opening it shows its content above the row, in place,
  * so the transcript makes room and no message is covered. The chip is the only title, and the section's actions join

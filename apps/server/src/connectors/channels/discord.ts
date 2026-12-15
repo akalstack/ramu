@@ -6,10 +6,15 @@ import {
   type ChannelTransport,
   type IncomingEvent,
   type IncomingMessage,
+  type ListedChat,
   type OutgoingOptions,
 } from './transport'
 
 const API = 'https://discord.com/api/v10'
+/** Text and announcement channels, the ones a bot can post a message in. */
+const POSTABLE_CHANNELS = [0, 5]
+/** Servers whose channels are listed; each takes a request. */
+const LISTED_SERVERS = 50
 /** Discord's longest message. */
 const MESSAGE_LIMIT = 2000
 /** Discord's message flag for one that sends no push or desktop notification. */
@@ -284,6 +289,27 @@ export class DiscordTransport implements ChannelTransport {
     )
     this.channelNames.set(id, name)
     return name
+  }
+
+  /** The text channels of the bot's servers. Discord gives a bot no list of its direct messages. */
+  async chats(): Promise<ListedChat[]> {
+    const servers = await this.call<{ id: string; name: string }[]>('GET', '/users/@me/guilds')
+    const lists = await Promise.all(
+      servers.slice(0, LISTED_SERVERS).map(async (server) => {
+        const channels = await this.call<{ id: string; name: string; type: number }[]>(
+          'GET',
+          `/guilds/${server.id}/channels`,
+        )
+        return channels
+          .filter((channel) => POSTABLE_CHANNELS.includes(channel.type))
+          .map((channel) => ({
+            id: channel.id,
+            name: servers.length > 1 ? `#${channel.name} (${server.name})` : `#${channel.name}`,
+            kind: 'group' as const,
+          }))
+      }),
+    )
+    return lists.flat()
   }
 
   async sendImage(

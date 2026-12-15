@@ -1,3 +1,5 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Task, ViewDescriptor } from '@ramu/shared/types'
 import type { WorkspaceApi } from '../src/workspace/workspace'
@@ -7,7 +9,9 @@ vi.mock('../src/git/reviews', () => ({
   useReviews: () => ({ reviews: [] }),
   openReview: (_ws: unknown, target: { id: string }) => opened.push(target.id),
 }))
-vi.mock('../src/git/useGitChangeCount', () => ({ useGitChanges: () => ({ count: 0 }) }))
+vi.mock('../src/git/useGitChangeCount', () => ({
+  useGitChanges: (taskId: string | null) => ({ count: taskId === 'dirty' ? 1 : 0, added: 2, removed: 1 }),
+}))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/i18n', () => ({ t: (text: string) => text }))
 vi.mock('../src/workspace/workspace', () => ({ useWorkspace: vi.fn() }))
@@ -23,9 +27,15 @@ const tasks = [
   started('new', 4),
 ]
 const ui = { activeTaskId: 'chat' as string | null, sidebar: 'projects' }
+const openedViews: unknown[] = []
 const ws = {
   tasks,
   ui,
+  bindings: { dirty: [] },
+  openView: (at: string, view: { kind: string; taskId: string }) => {
+    openedViews.push({ at, ...view })
+    opened.push(`${view.kind}:${view.taskId}`)
+  },
   openTask: (id: string) => {
     ui.activeTaskId = id
   },
@@ -46,6 +56,7 @@ beforeEach(async () => {
   vi.resetModules()
   load = await import('../src/views/agent/reviewChanges')
   opened.length = 0
+  openedViews.length = 0
   fallback.mockClear()
   ui.activeTaskId = 'chat'
   ui.sidebar = 'projects'
@@ -66,9 +77,12 @@ it('reviews the newest started thread with changes, then the next on each press,
   // The chat stays, with the review beside it.
   expect(ui.activeTaskId).toBe('chat')
   await press(review('review-new'))
-  expect(opened.at(-1)).toBe('scm:dirty')
-  // Source Control is still shown, so the next press moves on from it.
-  await press()
+  // Uncommitted work alone opens beside the chat too, not in that thread's Source Control.
+  expect(openedViews).toEqual([{ at: 'chat', kind: 'checkout', taskId: 'dirty' }])
+  expect(ui.activeTaskId).toBe('chat')
+  expect(ui.sidebar).toBe('projects')
+  // Its changes are still shown, so the next press moves on from them.
+  await press({ kind: 'checkout', taskId: 'dirty' } as ViewDescriptor)
   expect(opened.at(-1)).toBe('review-old')
 })
 
@@ -76,7 +90,7 @@ it('carries on from where it was after going back to the chat', async () => {
   await press()
   ui.activeTaskId = 'chat'
   await press()
-  expect(opened.at(-1)).toBe('scm:dirty')
+  expect(opened.at(-1)).toBe('checkout:dirty')
 })
 
 it('leaves ⌘D to a thread the person is in, including one reviewed before and now used', async () => {
@@ -86,4 +100,27 @@ it('leaves ⌘D to a thread the person is in, including one reviewed before and 
   await press()
   ui.activeTaskId = 'dirty'
   expect(await press({ kind: 'agent' } as ViewDescriptor)).toBe(false)
+})
+
+it("opens a card's uncommitted changes beside the thread the person is in, and Source Control only for their own", async () => {
+  const workspace = await import('../src/workspace/workspace')
+  vi.mocked(workspace.useWorkspace).mockReturnValue(ws)
+  const card = () => {
+    let changes: ReturnType<typeof load.useThreadChanges> = null
+    renderToStaticMarkup(
+      createElement(() => {
+        changes = load.useThreadChanges('dirty')
+        return null
+      }),
+    )
+    return changes as unknown as { open: () => void }
+  }
+  card().open()
+  expect(openedViews).toEqual([{ at: 'chat', kind: 'checkout', taskId: 'dirty' }])
+  expect(ui.activeTaskId).toBe('chat')
+
+  ui.activeTaskId = 'dirty'
+  card().open()
+  expect(opened.at(-1)).toBe('scm:dirty')
+  expect(openedViews).toHaveLength(1)
 })

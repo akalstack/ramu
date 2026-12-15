@@ -1,6 +1,6 @@
 import type { LegendListRef } from '@legendapp/list/react-native'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { RefreshControl, View } from 'react-native'
+import { View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { AppWindow, Pin, Search } from '../icons'
 import { ARTIFACT_KINDS, type ArtifactInfo, type ArtifactKind } from '@ramu/shared/artifacts'
@@ -17,6 +17,7 @@ import { ListSearch } from './ListSearch'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { ArtifactKindMark, kindIcon, kindLabel } from './ArtifactKindMark'
 import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
+import { PullRefresh } from './PullRefresh'
 
 /** The column an artifact's emoji sits in, and where the row's text and divider start after it. */
 const ARTIFACT_ICON = 28
@@ -202,9 +203,8 @@ export function WorkArtifacts() {
         onEndReached={more ? loadMore : undefined}
         onEndReachedThreshold={1}
         refreshControl={
-          <RefreshControl
+          <PullRefresh
             refreshing={refreshing}
-            tintColor={c.text2}
             onRefresh={() => {
               setRefreshing(true)
               void Promise.all(online.map((id) => load(id))).finally(() => setRefreshing(false))

@@ -7,18 +7,18 @@ const session = '11111111-1111-4111-8111-111111111111'
 it.each([
   ['idle', 0],
   ['running', 1],
-] as const)('stopping a %s thread stops the threads it started %i times', async (state, times) => {
-  const stopChildren = vi.fn(async () => ({ stopped: 0 }))
+] as const)('stopping a %s thread stops its helpers %i times', async (state, times) => {
+  const stopHelpers = vi.fn(async () => ({ stopped: 0 }))
   const agents = {
     get: () => ({ taskId: 'task', state }),
     isRecoveryPending: () => false,
     hasRunningTasks: () => false,
     stopAndWait: vi.fn(async () => {}),
   }
-  const handler = registerAgentHandlers({ agents, threads: { stopChildren } } as unknown as HandlerContext)[
+  const handler = registerAgentHandlers({ agents, threads: { stopHelpers } } as unknown as HandlerContext)[
     'agent.stop'
   ]!
   await (handler.run as (id: string) => Promise<unknown>)(session)
   expect(agents.stopAndWait).toHaveBeenCalledWith(session)
-  expect(stopChildren).toHaveBeenCalledTimes(times)
+  expect(stopHelpers).toHaveBeenCalledTimes(times)
 })

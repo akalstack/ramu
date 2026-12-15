@@ -19,7 +19,7 @@ import {
 export interface ThreadCleanupHost {
   /** Every thread as the lists show it. */
   threads(): Promise<Task[]>
-  /** A chat app conversation's thread, which lives as long as the conversation: cleanup leaves it alone. */
+  /** A conversation's thread, or one a routine sends into: cleanup leaves it alone. */
   lasting(taskId: string): boolean
   /** When each thread was last opened and archived. */
   marks(): Map<string, { openedAt: number | null; archivedAt: number | null }>

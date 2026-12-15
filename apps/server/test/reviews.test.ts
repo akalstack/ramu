@@ -235,6 +235,20 @@ describe('saved reviews and live workspaces', () => {
     expect(listed?.files.every((f) => f.oldContent === '' && f.newContent === '')).toBe(true)
     expect(service.list().map((r) => r.id)).toEqual([review.id])
   })
+  it('reads who changed what once for calls that overlap, and again for one made after a change', async () => {
+    execFileSync('git', ['init', '-q'], { cwd })
+    const read = vi.spyOn(service as unknown as { readOwners: () => Promise<unknown> }, 'readOwners')
+    const results = await Promise.all(Array.from({ length: 5 }, () => service.uncommittedThreads(cwd)))
+    expect(read).toHaveBeenCalledTimes(2)
+    for (const result of results) expect([...result]).toEqual([review.taskId])
+    await service.uncommittedThreads(cwd)
+    expect(read).toHaveBeenCalledTimes(3)
+  })
+  it('leaves a deleted thread out of the list of every thread, but keeps its reviews', () => {
+    db.prepare("UPDATE change_reviews SET task_id='deleted'").run()
+    expect(service.list()).toEqual([])
+    expect(service.list('session').map((r) => r.id)).toEqual([review.id])
+  })
   it('summarises reviews saved before summaries were kept, in the background after a restart', async () => {
     const full = service.get(review.id)
     db.prepare('UPDATE change_reviews SET data=? WHERE id=?').run(

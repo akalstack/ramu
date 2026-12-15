@@ -131,7 +131,7 @@ Plugins are data, never code inside Ramu (`apps/server/src/plugins/`, model in `
 | `chat/` | Thread chrome shared across views: activity, find, goal bar, questions, notifications. |
 | `composer/` | Message composer, suggestions, attachments, drafts, the offline outbox. |
 | `models/` | Model and reasoning pickers, provider icons and setup. |
-| `ramu/` | Cards of the threads agents start (work cards and requests across projects) and follow-ups. |
+| `ramu/` | Cards of the threads agents start (work cards and requests across projects). |
 | `work/` | The Threads overview, the Issues page and cross-host thread rows. |
 | `routines/` | Routine list and editor, triggers and steps. |
 | `pages/` | Artifacts (Pages and Docs): viewer, editor, publishing. |
@@ -163,7 +163,7 @@ Background commands: Ramu's own `background_terminal_launch` tools give every pr
 
 Outside services stay out of callers, IPC and the UI. They live on the server, take their tokens from `credentials/`, and report in shared types so the desktop and the phone never depend on one service's API.
 
-- **Forges** (GitHub, GitLab, Bitbucket, Azure DevOps): `ForgeAdapter` in `workspace/forge/adapter.ts`, one file per forge, registered with `registerForgeAdapter`. Repositories, pull requests, issues, checks and reviews go through it. `commitChecks` reads the checks on one commit, which is also where hosting platforms connected to a repository report their deploys, so the push follow in `background/pullRequestWatches.ts` works for any platform without platform code.
+- **Forges** (GitHub, GitLab, Bitbucket, Azure DevOps): `ForgeAdapter` in `workspace/forge/adapter.ts`, one file per forge, registered with `registerForgeAdapter` (GitHub registers in `githubAdapter.ts`, so the modules its adapter calls don't import it back). The server is bundled into one scope, where an import cycle can leave a module-level value built from an import as `undefined`; `scripts/check-bundle-order.mjs` checks the built files for that. Repositories, pull requests, issues, checks and reviews go through it. `commitChecks` reads the checks on one commit, which is also where hosting platforms connected to a repository report their deploys, so the push follow in `background/pullRequestWatches.ts` works for any platform without platform code.
 - **Hosting platforms** are not Ramu code: agents deploy with the platform's own CLI in their shell or its MCP server.
 - **Production deploys** are recognised from the action by `packages/shared/src/deployActions.ts` (a shell command or an MCP tool call), and every path applies the same rule through `UserRequests`: `sessionRecorder.ts` marks a provider's permission request for a production deploy (no saved rule, at most Allow in this thread), and the MCP connector gateway sends a deploy tool through `approveProductionDeploy` even when it is set to Allow, which asks outside Full access. Each runs the project's migrations before the deploy goes out.
 - **Deploy loop** (`workspace/deploy/`): what stays platform-agnostic. `migrations.ts` keeps each project's production database address and runs the `migrate` command before every production deploy.

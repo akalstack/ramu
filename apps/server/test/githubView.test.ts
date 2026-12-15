@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { forgeRemoteOf, githubGraphql } from '../src/workspace/forge/github'
 import { pullRequestBody, pullRequestTimeline, reviewThreads } from '../src/workspace/forge/githubView'
 
-// Only what the readers call, so the module's adapter registration (which also loads this reader) stays out of it.
+// Only what the readers call.
 vi.mock('../src/workspace/forge/github', () => ({
   ForgeError: class extends Error {},
   forgeRemoteOf: vi.fn(),

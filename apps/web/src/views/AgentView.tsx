@@ -23,9 +23,7 @@ import { useDeferredRequests } from './agent/hooks/useDeferredRequests'
 import { HelperBreadcrumb } from './HelperBreadcrumb'
 import { NO_PROJECT } from '@ramu/shared/types'
 import { focusComposer } from '../composer/ComposerInput'
-import { quoteSource } from '@ramu/shared/chat/quoteSource'
-import { revealFound, revealQuote } from '../lib/revealFound'
-import { quoteRange } from '../lib/quoteRange'
+import { jumpLoadingText } from '@ramu/shared/chat/messageJump'
 import { ShowQuote } from '../chat/ChatReferences'
 import { ThreadAgents } from './agent/lib/threadAgents'
 import { Archive, CheckCircle2, RotateCcw } from '@/icons'
@@ -39,13 +37,12 @@ import type { FileContext } from '@ramu/shared/types'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useHandler, useSameFields } from '../lib/steadyProps'
 import type { Attachment, AgentEvent } from '@ramu/shared/types'
-import { agentActivityLabel, isTurnThinking, turnStartedAt } from '@ramu/shared/chat/agentActivity'
+import { agentActivityLabel, isTurnThinking, latestCall, turnStartedAt } from '@ramu/shared/chat/agentActivity'
 import { turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { GoalLimitNote } from '../chat/GoalBar'
 import { useReviewChanges, useReviewShortcut } from './agent/reviewChanges'
 import { GoalChip, useShownGoal } from '../chat/GoalChip'
 import { PermissionRequestCard } from './agent/components/PermissionRequestCard'
-import { FollowUpsSection } from '../ramu/FollowUps'
 import { waitsOnThreads } from '@ramu/shared/chat/goalHistory'
 import { AgentControls } from '../chat/AgentControls'
 import { useAppSettings } from '../settings/AppSettings'
@@ -136,7 +133,7 @@ import { NEW_CHAT } from '../workspace/workspaceModel'
 import { notify } from '@/components/app-toaster'
 import { MergeBackDialog } from './agent/components/MergeBackDialog'
 import { StartThreadDialog } from './agent/components/StartThreadDialog'
-import { firstSentenceTitle } from '@ramu/shared/chat/followUps'
+import { firstSentenceTitle } from '@ramu/shared/text'
 import { isConversation } from '@ramu/shared/chat/conversations'
 
 import { PendingQuestionsBar } from './agent/components/PendingQuestionsBar'
@@ -242,6 +239,7 @@ export const AgentView = memo(function AgentView({
   const { reviews } = useReviews()
   const {
     loadEarlierWork,
+    readHistory,
     session,
     setSession,
     events: sourceEvents,
@@ -419,10 +417,7 @@ export const AgentView = memo(function AgentView({
   const providerWait = threadDoneAt ? null : eventsWait
   // A done thread's goal is paused with it; its bar shows again when the thread is reopened.
   const doneNote = !!threadDoneAt && !viewOnly && !threadArchived
-  // A thread that waits on threads it started shows its follow-ups beside its goal.
   const liveGoal = goal && goal.status !== 'completed' && !threadDoneAt ? goal : null
-  const followUps = thread?.followUps ?? []
-  const followUpsDone = thread?.followUpsDone ?? []
   // The header's goal chip: an open goal, or one that just completed, for a moment.
   const shownGoal = useShownGoal(goal, !!threadDoneAt)
   const [goalOpen, setGoalOpen] = useState(false)
@@ -577,7 +572,8 @@ export const AgentView = memo(function AgentView({
       setStayedBusy(false)
     }
   }, [afterResult, statusLabel])
-  const { hiddenTurns, pageTurns, showEarlierTurns } = useTurnPaging({
+  const { offline: hostOffline, connecting: hostConnecting, name: hostName } = useHostConnection()
+  const { hiddenTurns, pageTurns, showEarlierTurns, showQuote, jumpNeedle, jumping } = useTurnPaging({
     view,
     visible,
     taskId: session?.taskId,
@@ -592,6 +588,9 @@ export const AgentView = memo(function AgentView({
     scroller,
     stick,
     reach,
+    readHistory,
+    readEarlierWork: loadEarlierWork,
+    hostName,
   })
   const statusGroup =
     working && !turns.at(-1)?.ended ? turns.at(-1)?.items.findLast((block) => block.kind === 'tools') : undefined
@@ -645,7 +644,6 @@ export const AgentView = memo(function AgentView({
       }),
     [liveGoal, events, ws],
   )
-  const { offline: hostOffline, connecting: hostConnecting, name: hostName } = useHostConnection()
   // A thread opened from what this client holds says so while the host catches it up, so a person does not act on
   // a transcript that may be behind. A first load has its spinner, and a host that is away has its own note below.
   const syncShown =
@@ -780,41 +778,6 @@ export const AgentView = memo(function AgentView({
     setPendingSettings(null)
   }
   prepareRetry.current = applyPendingSettings
-  /**
-   * Leads a quote back to where it was said: that message scrolls into view and lights up for a moment. A quote in a
-   * sent message (`from`) came from before it, and what other messages quote is not where it was said. It is looked for in every turn on the page, drawn for the search; a message in turns not on the page yet is
-   * found with Find instead, which reaches further back.
-   */
-  const showQuote = (quote: string, from: Element | null = null) => {
-    const holder = scroller.current?.contains(from) ? from?.closest<HTMLElement>('[data-block-index]') : null
-    // Kept as its place: searching draws every turn, which can replace the element itself.
-    const before = holder ? Number(holder.dataset.blockIndex) : Infinity
-    return reach({
-      everywhere: true,
-      find: () => {
-        const messages = [...(scroller.current?.querySelectorAll<HTMLElement>('[data-block-index]') ?? [])]
-          .filter((element) => Number(element.dataset.blockIndex) < before)
-          .map((element) => {
-            const quoted = [...element.querySelectorAll<HTMLElement>('[data-sent-quote]')]
-            return { element, text: quoted.reduce((text, part) => text.replace(part.innerText, ''), element.innerText) }
-          })
-        return quoteSource(messages, quote)?.element ?? null
-      },
-      reveal: (element) => {
-        const range = quoteRange(element, quote)
-        if (range) revealQuote(range)
-        else revealFound(element)
-      },
-      missing: () =>
-        openFind(
-          quote
-            .split('\n')
-            .map((line) => line.trim())
-            .find(Boolean)
-            ?.slice(0, 80),
-        ),
-    })
-  }
   const showSentQuote = useHandler(showQuote)
   /** Adds a Markdown quote to the message box and puts the cursor after it. */
   const quoteIntoDraft = (text: string) => {
@@ -1296,21 +1259,27 @@ export const AgentView = memo(function AgentView({
     const liveWorking = !turnHold && !compacting && !openingShown && (activityLabel === 'Working' || waitingStatus)
     const statusWaiting = lastTurn?.ended || waitingStatus ? waitingOn : undefined
     const statusThinking = thinking && !lastTurn?.ended && !waitingStatus
-    const liveLabel = liveWorking
-      ? workingHeadline(translate, {
-          goal: liveGoal?.status === 'active',
-          starting: session?.state === 'starting',
-          thinking: statusThinking,
-          waitingOn: statusWaiting,
-        })
-      : (statusLabel ?? '')
+    // With tool calls hidden this line is where the latest call shows: in place, until the next one or the turn's end.
+    const call = toolCalls === 'hidden' && liveWorking && !waitingStatus ? latestCall(events) : null
+    const liveLabel = call
+      ? 'words' in call
+        ? call.words
+        : translate(call.label)
+      : liveWorking
+        ? workingHeadline(translate, {
+            goal: liveGoal?.status === 'active',
+            starting: session?.state === 'starting',
+            thinking: statusThinking,
+            waitingOn: statusWaiting,
+          })
+        : (statusLabel ?? '')
     return () => (
       <ChatStatus
         label={liveLabel}
         compacting={compacting}
         // A running turn counts at its own top; this line then only names the phase. With tool calls hidden (or when
         // no top summary counts) this line counts instead.
-        since={liveWorking && !topCounts ? liveTurnStart : null}
+        since={liveWorking && !topCounts && !call ? liveTurnStart : null}
         goal={liveGoal?.status === 'active'}
         // The starting thread's view drew this line already; it stays rather than fading in again.
         enter={!openingShown}
@@ -1610,7 +1579,7 @@ export const AgentView = memo(function AgentView({
                       className={`transcript relative flex size-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${hydrating && !turns.length && !openingShown ? 'chat-loading' : ''}`}
                     >
                       {transcriptRows.length > 0 ? (
-                        <FindingText.Provider value={findNeedle}>
+                        <FindingText.Provider value={jumpNeedle || findNeedle}>
                           <EventSequences.Provider value={steadySequences}>
                             <TranscriptList
                               key={chatKey}
@@ -1652,7 +1621,11 @@ export const AgentView = memo(function AgentView({
                           onRetry={retryLoad}
                         />
                       )}
-                      {syncShown && <ChatSyncStatus label={translate('Catching up on messages…')} />}
+                      {jumping ? (
+                        <ChatSyncStatus label={jumpLoadingText(translate)} />
+                      ) : (
+                        syncShown && <ChatSyncStatus label={translate('Catching up on messages…')} />
+                      )}
                       {reconnectShown && (
                         <ChatSyncStatus label={translate('Reconnecting to {host}…', { host: hostName })} />
                       )}
@@ -1754,8 +1727,6 @@ export const AgentView = memo(function AgentView({
                   !!computerActivity.device ||
                   providerWait ||
                   liveGoal ||
-                  followUps.length > 0 ||
-                  followUpsDone.length > 0 ||
                   queueTray.rows.length > 0 ||
                   trayPending.length > 0 ||
                   (!!session && trayAgents.length > 0) ||
@@ -1791,17 +1762,8 @@ export const AgentView = memo(function AgentView({
                           }}
                         />
                       )}
-                      {/* One row of chips; what needs the person stays a full row above. Follow-ups lead: they last
-                        across turns, so they keep their place while servers and terminals come and go. */}
+                      {/* One row of chips; what needs the person stays a full row above. */}
                       <TrayStack>
-                        {(followUps.length > 0 || followUpsDone.length > 0) && (
-                          <FollowUpsSection
-                            key={view.sessionId}
-                            followUps={followUps}
-                            done={followUpsDone}
-                            readOnly={viewOnly}
-                          />
-                        )}
                         {session && trayAgents.length > 0 && (
                           <AgentsSection
                             agents={tasks}

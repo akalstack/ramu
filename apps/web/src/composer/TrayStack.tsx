@@ -64,7 +64,7 @@ const triggersIn = (row: HTMLElement) =>
   )
 
 /**
- * Follow-ups, live work and the message queue as one row of chips, like the project and checkout chips on the New
+ * Live work and the message queue as one row of chips, like the project and checkout chips on the New
  * thread box and the activity chips on the phone. Everything stays named in a single line, and a chip opens its content
  * above the row. Chips that do not fit move into a "+N" chip whose menu opens them the same way, so the chips never
  * wrap or scroll.

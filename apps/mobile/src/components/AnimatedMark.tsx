@@ -190,7 +190,7 @@ export function RamuGlyph({ size, color }: { size: number; color: string }) {
  * Waiting on Ramu itself, such as a thread opening: the desktop's loading mark. The stem traces over a faint copy while
  * the dot settles, on a calm 1.8 s loop; with reduced motion it holds still at full strength.
  */
-export function LoadingMark({ size = 28, color, label }: { size?: number; color: string; label: string }) {
+export function LoadingMark({ size = 20, color, label }: { size?: number; color: string; label: string }) {
   const reduced = useReducedMotion()
   const loop = useSharedValue(0)
   useEffect(() => {

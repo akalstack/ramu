@@ -43,6 +43,7 @@ import {
 } from '@/icons'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { ChangeReviewTab } from '../Changes'
+import { CheckoutChangesTab } from '../changes/CheckoutChangesTab'
 import { PageView } from '../pages/PageView'
 import { type AgentSettings, type AgentSessionInfo, type ViewDescriptor } from '@ramu/shared/types'
 import { formatKeys, type TaskAction } from '../commands'
@@ -615,6 +616,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                     const binding = repoId ? ws.binding(workspaceId, repoId) : undefined
                     const ready =
                       v.kind === 'review' ||
+                      v.kind === 'checkout' ||
                       v.kind === 'browser' ||
                       v.kind === 'screen' ||
                       binding?.setupState === 'ready'
@@ -638,6 +640,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                                 <DiffView taskId={workspaceId} view={v} binding={binding} />
                               )}
                               {v.kind === 'review' && <ChangeReviewTab view={v} visible={shown} />}
+                              {v.kind === 'checkout' && <CheckoutChangesTab taskId={v.taskId} />}
                               {v.kind === 'browser' && <BrowserView taskId={taskId} view={v} visible={shown} />}
                               {v.kind === 'screen' && <ScreenView taskId={taskId} screen={v.screen} visible={shown} />}
                               {v.kind === 'git' && binding && (
@@ -1008,7 +1011,7 @@ function ViewIcon({ kind, path }: { kind: ViewDescriptor['kind']; path?: string 
   if (kind === 'pull-request') return <GitPullRequest size={13} className="kind" />
   if (kind === 'artifact') return <AppWindow size={13} className="kind" />
   if (kind === 'conflict') return <GitMerge size={13} className="kind text-need" />
-  if (kind === 'review') return <FileDiff size={13} className="kind" />
+  if (kind === 'review' || kind === 'checkout') return <FileDiff size={13} className="kind" />
   if (kind === 'diff') return <FileDiff size={13} className={path ? `kind file-kind ${fileToneClass(path)}` : 'kind'} />
   if (kind === 'terminal') return <SquareTerminal size={13} className="kind" />
   if (kind === 'browser') return <Globe size={13} className="kind" />
@@ -1059,7 +1062,7 @@ function ViewLabel({
   if (v.kind === 'terminal') return <>{v.title ?? repoName(v.repoId)}</>
   if (v.kind === 'browser') return <>{t('Browser')}</>
   if (v.kind === 'screen') return v.screen === 'device' ? <DeviceLabel taskId={taskId} /> : <>{t('Computer')}</>
-  if (v.kind === 'review')
+  if (v.kind === 'review' || v.kind === 'checkout')
     return (
       <>
         {t('Changes')}

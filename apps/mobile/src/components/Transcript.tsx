@@ -7,7 +7,7 @@ import {
   threadNote,
   type ThreadNoteEvent,
 } from '@ramu/shared/chat/threadCard'
-import { allRamuMessagesShown, RAMU_MESSAGES_KEY, ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
+import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { toolOutput } from '@ramu/shared/chat/toolLog'
@@ -89,7 +89,6 @@ import {
   BellRing,
   GitCommitHorizontal,
   GitFork,
-  Hourglass,
   MessageCircle,
   MessageSquareShare,
   GitPullRequest,
@@ -1767,11 +1766,6 @@ function ThreadReportCard({
               {say(line.text, line.values)}
             </CardLine>
           ))}
-          {report.followUps?.map((note, index) => (
-            <CardLine key={index} icon={<Hourglass size={13} color={c.text2} />}>
-              {say('Follow-up due: {0}', { '0': note })}
-            </CardLine>
-          ))}
           {message ? (
             <CardFold folded={longMessage && !open}>
               <Markdown text={message} density="compact" />
@@ -1927,8 +1921,9 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
       ? (loginName(s) ?? say('the earlier login'))
       : label(s)
   const Icon = item.icon ? NOTE_ICONS[item.icon] : null
-  let title = item.goalNote ? say(GOAL_NOTE_LABELS[item.goalNote]) : item.title
-  if (!item.goalNote) title = item.titleCopy ? say(item.titleCopy.text, item.titleCopy.values) : say(item.title)
+  const title = item.titleCopy
+    ? say(item.titleCopy.text, item.titleCopy.values)
+    : say(item.goalNote ? GOAL_NOTE_LABELS[item.goalNote] : item.title)
   // As on the desktop, each model carries its provider's mark: "[Claude] Opus Medium → [Codex] GPT-5.5 High".
   let change: ReactNode = null
   if (item.settings) {
@@ -4252,7 +4247,7 @@ function GoalNote({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> })
           ? X
           : Target
   const color = warn ? c.need : type === 'paused' || type === 'cleared' || type === 'waiting' ? c.text2 : c.accent
-  const title = say(GOAL_NOTE_LABELS[type])
+  const title = item.titleCopy ? say(item.titleCopy.text, item.titleCopy.values) : say(GOAL_NOTE_LABELS[type])
   return (
     <View style={{ gap: space.s }}>
       <Pressable
@@ -4671,12 +4666,11 @@ function RamuEventRow({
 }) {
   const { c } = useTheme()
   const say = useSay()
-  const all = useStoreValue((store) => allRamuMessagesShown(store.drafts[RAMU_MESSAGES_KEY]))
   const sender = messageSender(from)
   const label = senderLabel(sender as Exclude<typeof sender, { kind: 'person' }>, say)
   const detail = from.detail ?? ''
-  // Written for the agent: only news the person sees nowhere else shows, unless they asked for all of Ramu's messages.
-  if (!ramuMessageShown(from, all)) return null
+  // Written for the agent: only news the person sees nowhere else shows.
+  if (!ramuMessageShown(from)) return null
   const body = detail ? <Markdown text={detail} density="compact" /> : undefined
   if (sender.kind === 'routine')
     return (

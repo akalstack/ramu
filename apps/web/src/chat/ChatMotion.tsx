@@ -106,7 +106,7 @@ export function ChatStatus({
 }) {
   return (
     <div className={WORKING_CLASS} role="status" aria-live="polite" data-compacting={compacting || undefined}>
-      <ChatFade identity="status" animate={enter}>
+      <ChatFade identity="status" animate={enter} className="min-w-0 max-w-full">
         <WorkingText>{since ? <WorkingClock since={since} goal={goal} /> : label}</WorkingText>
       </ChatFade>
     </div>

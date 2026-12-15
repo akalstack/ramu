@@ -50,6 +50,16 @@ export interface ChannelEntry {
   name: string
 }
 
+/** A chat a message can be posted in: a group or channel, or one person's direct messages. */
+export interface ChatTarget {
+  channel: ChannelKind
+  /** The app's own id for the chat. */
+  chatId: string
+  kind: 'group' | 'direct'
+  /** The chat's name, as people know it. */
+  name: string
+}
+
 /**
  * A group Ramu answers in; `reactions` there replaces the channel's own choice. Its profile tells Ramu what the group is
  * (`about`), what Ramu does there (`role`) and how to talk there (`tone`); empty parts are left out.

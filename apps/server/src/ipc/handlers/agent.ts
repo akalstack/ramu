@@ -583,7 +583,8 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         // go on. Stopping one with work going stops what it set going too.
         const working = WRITING_STATES.includes(state) || agents.isRecoveryPending(s) || agents.hasRunningTasks(s)
         const result = await agents.stopAndWait(s)
-        if (working) await ctx.threads?.stopChildren(taskId).catch(() => {})
+        // Only its helpers stop with it, as with agent.interrupt: threads it started work on and report to it later.
+        if (working) await ctx.threads?.stopHelpers(taskId).catch(() => {})
         return result
       },
     },

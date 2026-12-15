@@ -13,7 +13,7 @@ import {
 } from '@ramu/shared/types'
 import { isOver, peakFor } from '@ramu/shared/providers/routing'
 import { STALL_REASON } from '@ramu/shared/chat/goalHistory'
-import { goalContinues, goalReason, isLimitHold } from '@ramu/shared/chat/goalHold'
+import { goalContinues, goalReason, isLimitHold, isUserPaused } from '@ramu/shared/chat/goalHold'
 import { goalContinuation, nativeObjective, openGoal } from './goals'
 import type { AdmissionClass } from '../background/admission'
 import { isConversationThread } from '../workspace/channelThreads'
@@ -38,9 +38,12 @@ export function takesGoals(session: { parentId?: string | null }): boolean {
   return !session.parentId
 }
 
+/** How often a goal that waits for other threads' reports is looked at again. */
+const AWAIT_REPORTS_MS = 5000
+
 /** What a chat is told when it or the person asks it for a goal. */
 export const CHAT_GOAL_REFUSAL =
-  'A chat takes no goal: goals belong to threads. Start a thread for the work with thread_start and give it the goal there, then call follow_up to be woken when it reports.'
+  'A chat takes no goal: goals belong to threads. Start a thread for the work with thread_start and give it the goal there, its report wakes you.'
 
 /** A provider's own /goal loop in one running process, as GoalManager drives it. */
 export interface GoalDriver {
@@ -55,7 +58,7 @@ export interface GoalDriver {
 /** What GoalManager needs from the rest of the service. */
 export interface GoalManagerHost
   extends
-    Pick<MessageDispatcher, 'steering' | 'updateQueue' | 'workspaceBusy'>,
+    Pick<MessageDispatcher, 'resumeQueue' | 'steering' | 'updateQueue' | 'workspaceBusy'>,
     Pick<ProviderWaits, 'providerWait' | 'scheduleProvider'>,
     Pick<SessionRecorder, 'record'>,
     Pick<SessionRegistry, 'finalizing' | 'revisions' | 'transitioning'>,
@@ -64,6 +67,8 @@ export interface GoalManagerHost
     Pick<SessionStarter, 'send'>,
     Pick<SessionStore, 'get' | 'hasRunningTasks' | 'isRecoveryPending' | 'queuePaused' | 'queued' | 'threadDone'> {
   catalog(refresh?: boolean): Promise<ProviderCatalog[]>
+  /** Whether a report the thread waits for is still to come; see ThreadService.awaitsReports. */
+  awaitsReports(taskId: string): boolean
   goalProbes(): GoalProbes
   preferences(): AppPreferences | undefined
   shutdown(): AgentService['shutdown']
@@ -84,6 +89,9 @@ const RETIRED_FIELDS = ['verify', 'check', 'claim', 'quick', 'quickCommand', 'qu
 /** Whether a provider's goal is the copy Ramu handed it of this goal: its objective begins with the goal's own words. */
 const ownCopy = (goal: ChatGoal, objective: string) =>
   objective.startsWith(goal.objective.replace(/\s+/g, ' ').trim().slice(0, 200))
+
+/** When the person's hold on this goal began: now, unless they already hold it. */
+const heldSince = (goal: ChatGoal) => (isUserPaused(goal) && goal.pausedAt ? goal.pausedAt : Date.now())
 
 /** Chat goals: the durable goal record, its commands, and the timer that continues an active goal turn by turn. */
 export class GoalManager {
@@ -626,18 +634,21 @@ export class GoalManager {
     })!
   }
 
-  controlGoal(id: string, action: 'pause' | 'resume' | 'clear'): ChatGoal | null {
+  controlGoal(id: string, action: 'pause' | 'resume' | 'clear', by?: ChatGoal['resumedBy']): ChatGoal | null {
     const goal = this.getGoal(id)
     if (action === 'clear') return this.saveGoal(id, null)
     if (!goal) throw new Error('This thread has no goal.')
     if (action === 'resume' && goal.status === 'completed')
       throw new Error('This goal is already complete. Start a new goal.')
-    if (action === 'resume') this.host.updateQueue(id, this.host.queued(id), false)
+    // Sent, not only unpaused: a goal takes no turn while messages wait, such as reports held since a Stop.
+    if (action === 'resume' && this.host.queued(id).length) this.host.resumeQueue(id)
     return this.saveGoal(id, {
       ...goal,
       status: action === 'pause' ? 'paused' : 'active',
       // The user's pause replaces a limit hold, and a resume clears either: only the user's pause never resumes by itself.
       pausedBy: action === 'pause' ? 'user' : undefined,
+      pausedAt: action === 'pause' ? heldSince(goal) : undefined,
+      resumedBy: action === 'resume' ? by : undefined,
       turns: action === 'resume' && goal.status === 'turn-limit' ? 0 : goal.turns,
       retryAt: undefined,
       retryDelay: undefined,
@@ -662,6 +673,8 @@ export class GoalManager {
       ...goal,
       status: 'paused',
       pausedBy: 'user',
+      pausedAt: heldSince(goal),
+      resumedBy: undefined,
       retryAt: undefined,
       retryDelay: undefined,
       closed: { at: Date.now(), verified: false },
@@ -735,9 +748,12 @@ export class GoalManager {
     if (this.goalDispatching.has(id)) return
     const session = this.host.get(id)
     if (WRITING_STATES.includes(session.state)) return // The next terminal state re-arms the goal.
-    // A thread that left itself a follow-up waits for the threads it named: the report that completes the set wakes it,
-    // and that turn's end re-arms the goal, so a continuation meanwhile would only spend a turn checking on them.
-    if (this.db.prepare('SELECT 1 FROM chat_follow_ups WHERE task_id = ? LIMIT 1').get(session.taskId)) return
+    // A report it waits for wakes it, so a continuation meanwhile would only spend a turn checking. Looked at again
+    // rather than left to that report: a thread the person stops or takes over sends none.
+    if (this.host.awaitsReports(session.taskId)) {
+      this.scheduleGoal(id, AWAIT_REPORTS_MS)
+      return
+    }
     // A continuation that made no tool calls left the goal waiting: only new input since then starts another turn.
     if (goal.stall?.idle && !this.inputSince(id, goal.stall.seq)) return
     if (
