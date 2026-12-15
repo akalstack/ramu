@@ -570,6 +570,7 @@ export const ChatRow = memo(function ChatRow({
                 </Fact>
               ) : null}
               {screenMarks}
+              {chat.pinnedAt !== null ? <Pin size={11} color={c.text2} /> : null}
               {prGlyph ? (
                 <View accessible accessibilityRole="image" accessibilityLabel={prLabel!}>
                   {prGlyph}

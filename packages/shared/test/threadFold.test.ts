@@ -79,6 +79,32 @@ describe('chatThreadList', () => {
   })
 })
 
+describe('pinned threads', () => {
+  const many = Array.from({ length: 6 }, (_, index) =>
+    task(`run${index}`, { status: 'running', lastActiveAt: 9000 - index }),
+  )
+
+  it('lead the list, newest pin first, and never wait behind Show more', () => {
+    const list = chatThreadList(
+      [...many, task('old', { pinnedAt: 1, lastActiveAt: 1 }), task('new', { pinnedAt: 2, lastActiveAt: 2 })],
+      rest,
+    )
+    expect(ids(list.live).slice(0, 3)).toEqual(['new', 'old', 'run0'])
+    expect(list.live).toHaveLength(5)
+  })
+
+  it('lead the threads under a chat and are not folded with the quiet ones', () => {
+    const list = chatThreadsUnder([...many, task('kept', { pinnedAt: 1, lastActiveAt: 1 })], {
+      folded: false,
+      filtering: false,
+      selected: null,
+      doneOpen: false,
+      allOpen: false,
+    })
+    expect(list.live.map((row) => row.task.id)).toEqual(['kept'])
+  })
+})
+
 describe('chatThreadsUnder', () => {
   const under = { folded: false, filtering: false, selected: null, doneOpen: false, allOpen: false }
   const threads = [

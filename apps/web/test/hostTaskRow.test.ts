@@ -65,9 +65,13 @@ vi.mock('../src/Menu', () => ({
 vi.mock('../src/workspace/TaskPane', () => ({ errorText: String }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/sidebar/projects/TaskStateIcon', () => ({
-  TaskEnd: ({ children }: { children: ReactNode | ((time: ReactNode) => ReactNode) }) => {
+  TaskEnd: ({
+    children,
+  }: {
+    children: ReactNode | ((end: ReactNode, parts: { mark: ReactNode; time: ReactNode }) => ReactNode)
+  }) => {
     const time = createElement('span', { key: 'time', className: 'task-time' }, 'time')
-    return typeof children === 'function' ? children(time) : [children, time]
+    return typeof children === 'function' ? children(time, { mark: null, time }) : [children, time]
   },
 }))
 vi.mock('@/components/desktop-button', () => ({ Button: 'button' }))
@@ -552,4 +556,21 @@ it('names the threads a row waits on, as plain words of work under way, and stop
   // A host that sends no list keeps the plain words.
   expect(draw(waiting)).toContain('Waiting on another thread')
   expect(draw(waiting)).not.toContain('task-waits')
+})
+
+it('shows that a one-line row under a chat is pinned, and offers to pin a chat by that name', () => {
+  const under = renderToStaticMarkup(
+    TaskRow({ task: { ...task, pinnedAt: 1 }, projectName: 'ramu', wide: true, underChat: true }),
+  )
+  expect(under).toContain('aria-label="Pinned"')
+  const chat = renderToStaticMarkup(
+    TaskRow({
+      task: { ...task, projectId: NO_PROJECT, channel: { id: 'ramu-chat', name: 'Chat', inApp: true } },
+      projectName: '',
+      wide: true,
+      inChats: true,
+    }),
+  )
+  expect(chat).toContain('aria-label="Pin chat"')
+  expect(chat).not.toContain('Pin thread')
 })

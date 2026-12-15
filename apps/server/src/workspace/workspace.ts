@@ -64,7 +64,7 @@ const takesReports = (state: string, taskId: string) => `(${state} NOT IN ('stop
   AND (${state} != 'restored'
     OR EXISTS (SELECT 1 FROM app_state a WHERE a.key = 'channel-conversation-thread:' || ${taskId})))`
 
-const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generation_state AS titleGenerationState, t.title_source AS titleSource, t.mode, t.workspace_id AS workspaceId, t.status, t.created_at AS createdAt, t.pinned_at AS pinnedAt, t.done_at AS doneAt,
+const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generation_state AS titleGenerationState, t.title_source AS titleSource, t.mode, t.workspace_id AS workspaceId, t.status, t.created_at AS createdAt, t.pinned_at AS pinnedAt, t.position, t.done_at AS doneAt,
   t.archived_at AS archivedAt, t.archived_by AS archivedBy,
   COALESCE((SELECT MAX(COALESCE(json_extract(e.event, '$.at'), s.created_at))
     FROM agent_sessions s JOIN agent_events e ON e.session_id = s.id
@@ -793,8 +793,22 @@ export class Workspace {
 
   setPinned(id: string, pinned: boolean): Task {
     this.getTask(id)
-    this.db.prepare('UPDATE tasks SET pinned_at = ? WHERE id = ?').run(pinned ? Date.now() : null, id)
+    // It moves to another part of the list, where it arrives as a new row does.
+    this.db.prepare('UPDATE tasks SET pinned_at = ?, position = NULL WHERE id = ?').run(pinned ? Date.now() : null, id)
     return this.getTask(id)
+  }
+
+  /** Saves where the person dragged threads; one deleted meanwhile is left out. */
+  reorderTasks(places: readonly (readonly [string, number])[]): void {
+    const update = this.db.prepare('UPDATE tasks SET position = ? WHERE id = ?')
+    this.db.exec('BEGIN')
+    try {
+      for (const [id, place] of places) update.run(place, id)
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
   }
 
   setDone(id: string, done: boolean): Task {
@@ -1323,6 +1337,7 @@ export class Workspace {
       status: 'idle',
       createdAt: Date.now(),
       pinnedAt: null,
+      position: null,
       lastActiveAt: Date.now(),
     }
     const insertBinding = this.db.prepare(

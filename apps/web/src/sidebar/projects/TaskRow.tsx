@@ -275,6 +275,9 @@ export function TaskRow({
       {pullIcon}
     </span>
   )
+  const pinMark = task.pinnedAt && !archived && !hidePin && (
+    <Pin size={12} className="task-pin muted text-muted-foreground mode-icon flex-none" aria-label={t('Pinned')} />
+  )
   const markers = (
     <>
       {waitingMark}
@@ -286,9 +289,7 @@ export function TaskRow({
           aria-label={threadOriginLabel(task.startedFrom, t)}
         />
       )}
-      {task.pinnedAt && !archived && !hidePin && (
-        <Pin size={12} className="task-pin muted text-muted-foreground mode-icon flex-none" aria-label={t('Pinned')} />
-      )}
+      {pinMark}
       {/* A wide row names its pull request in its second line's fact. */}
       {task.pullRequest
         ? !wide && pullMark
@@ -437,7 +438,15 @@ export function TaskRow({
           size="icon-xs"
           className={ICON_BUTTON_CLASS}
           disabled={unavailable}
-          aria-label={task.pinnedAt ? t('Unpin thread') : t('Pin thread')}
+          aria-label={
+            isConversation(task)
+              ? task.pinnedAt
+                ? t('Unpin chat')
+                : t('Pin chat')
+              : task.pinnedAt
+                ? t('Unpin thread')
+                : t('Pin thread')
+          }
           title={task.pinnedAt ? t('Unpin') : t('Pin')}
           onClick={(e) => {
             e.stopPropagation()
@@ -576,6 +585,7 @@ export function TaskRow({
             <span className="task-place max-w-16 flex-none truncate text-caption text-(--text-3)">{beside}</span>
           )}
           {waitingMark}
+          {pinMark && <span className="flex flex-none self-center">{pinMark}</span>}
           {pullMark && <span className="flex flex-none self-center">{pullMark}</span>}
           {time}
           <span className={`${ROW_ACTIONS_CLASS} task-actions self-center`} hidden={viewOnly}>

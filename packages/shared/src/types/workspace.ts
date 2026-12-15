@@ -260,6 +260,8 @@ export interface Task {
    * late response cannot bring back stopped or completed work..
    */
   snapshotAt?: number
+  /** Where the person dragged it in their own order; null or absent until they have. Older hosts send none. */
+  position?: number | null
   /** Messages wait in a paused queue, so nothing continues until the person says. */
   queueHeld?: boolean
   /** Latest root execution outcome. */

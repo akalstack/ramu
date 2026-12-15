@@ -173,9 +173,14 @@ export function Menu({
 }
 function StandardMenuItems({ items }: { items: MenuEntry[] }) {
   useLanguage()
-  return (
-    <DropdownMenuRadioGroup value={items.find((i) => 'selected' in i && i.selected)?.key}>
-      {items.map((it) => {
+  // A radio group ticks one item, so each set between separators is its own: a filter and a sort order both show.
+  const sets: { key: string; items: MenuEntry[] }[] = []
+  for (const it of items)
+    if (it.separator || !sets.length) sets.push({ key: it.key, items: [it] })
+    else sets.at(-1)!.items.push(it)
+  return sets.map((set) => (
+    <DropdownMenuRadioGroup key={set.key} value={set.items.find((i) => 'selected' in i && i.selected)?.key}>
+      {set.items.map((it) => {
         if (it.separator) return <DropdownMenuSeparator key={it.key} />
         if (it.heading !== undefined) return <DropdownMenuLabel key={it.key}>{it.heading}</DropdownMenuLabel>
         if (it.submenu?.length)
@@ -214,7 +219,7 @@ function StandardMenuItems({ items }: { items: MenuEntry[] }) {
         )
       })}
     </DropdownMenuRadioGroup>
-  )
+  ))
 }
 
 /** A plain name too long for the menu ends in an ellipsis; a row built by its caller cuts its own parts. */
