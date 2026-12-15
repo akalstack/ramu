@@ -120,7 +120,11 @@ export function WorkArtifacts() {
       .filter(Boolean)
       .map((id) =>
         subscribe(id, (...[channel, payload]) => {
-          if (channel === 'artifacts:changed' && !(payload as { run?: unknown }).run) void load(id)
+          if (
+            channel === 'background:connection' ||
+            (channel === 'artifacts:changed' && !(payload as { run?: unknown }).run)
+          )
+            void load(id)
         }),
       )
     return () => offs.forEach((off) => off())

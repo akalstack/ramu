@@ -85,6 +85,7 @@ import { otherHostTargets } from '../runtime/otherHostTargets'
 import { BranchNameControls } from '../components/BranchNameControls'
 import { WorkspaceNameSheet } from '../components/WorkspaceNameSheet'
 import { TrayButton } from '../components/TrayButton'
+import { saysChanged } from '../runtime/hostSubscription'
 
 export default function NewChat() {
   const say = useSay()
@@ -227,7 +228,7 @@ export default function NewChat() {
     }
     read()
     const off = storeRef.current.subscribe(selected, (...[channel]) => {
-      if (channel === 'workspace:changed' || channel === 'settings:changed') read()
+      if (saysChanged(channel, 'workspace:changed', 'settings:changed')) read()
     })
     return () => {
       current = false

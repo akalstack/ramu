@@ -38,6 +38,7 @@ import { useComputers } from '../workspace/computers'
 import { PlanLimitList, usePlanLimits } from '../settings/Usage'
 import { AccountNamesToggle } from '../settings/accountNames'
 import { ownHostId } from '../hosts'
+import { eventsOf, onHostChanges } from '../workspace/hostChanges'
 
 const RANGES = [1, 7, 30, 90] as const
 type Range = (typeof RANGES)[number]
@@ -62,6 +63,30 @@ function useCostReports(days: Range) {
     missing: string[]
     catalogs: ProviderCatalog[]
   } | null>(null)
+  const [spent, setSpent] = useState(0)
+  const connected = hosts.flatMap((computer) => (computer.status === 'connected' ? [computer.id] : [])).join(',')
+  useEffect(() => {
+    // A turn that ends has added to what was spent; several ending together are read once.
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const again = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => setSpent((value) => value + 1), 500)
+    }
+    const offs = connected.split(',').flatMap((host) => {
+      if (!host) return []
+      const on = eventsOf(host)
+      return [
+        on('agent:event', ({ event }) => {
+          if (event.kind === 'result') again()
+        }),
+        onHostChanges(on, [], again),
+      ]
+    })
+    return () => {
+      clearTimeout(timer)
+      offs.forEach((off) => off())
+    }
+  }, [connected])
   useEffect(() => {
     let live = true
     void Promise.all(
@@ -90,7 +115,7 @@ function useCostReports(days: Range) {
       live = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the range, the hosts and their connection state
-  }, [key])
+  }, [key, spent])
   // Keeps the last reading while another period or host loads, so the page changes in place instead of blanking.
   return state
 }

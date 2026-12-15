@@ -48,7 +48,7 @@ import {
 } from 'react'
 import { buildCommands, formatKeys, useKeybindings } from './commands'
 import { applyShortcutOverrides, useShortcutOverrides } from './shortcutOverrides'
-import { useThreadMenu } from './workspace/threadMenu'
+import { useOpenThreadMenu } from './workspace/threadMenu'
 import { AppSidebar, SidebarTitle } from './navigation/AppSidebar'
 import { useChatHost } from './navigation/SidebarChats'
 import { ramuHosts } from './navigation/hostGroups'
@@ -1178,21 +1178,7 @@ function OpenThreadMenu({
   task: Task
   render: (onContextMenu: (event: MouseEvent<HTMLElement>) => void) => ReactNode
 }) {
-  const ws = useWorkspace()
-  const host = useHost()
-  const computers = useComputers()
-  const menu = useThreadMenu({
-    task,
-    host,
-    store: () => ws,
-    onScreen: true,
-    unavailable: false,
-    onOpen: () => {},
-    tabOpen: ws.ui.openTaskIds.includes(task.id),
-    sharedWorktree:
-      !!task.workspaceId && ws.tasks.some((entry) => entry.id !== task.id && entry.workspaceId === task.workspaceId),
-    hostName: computers?.computers.find((computer) => computer.id === host.id)?.name,
-  })
+  const menu = useOpenThreadMenu(task)
   const contextMenu = useContextMenu(isConversation(task) ? t('Chat actions') : t('Thread actions'), menu.entries)
   return (
     <>

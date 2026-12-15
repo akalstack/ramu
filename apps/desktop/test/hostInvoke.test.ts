@@ -4,6 +4,7 @@ import {
   activityChannel,
   isHostInvokeAllowed,
   isSettingsActionAllowed,
+  usesThisAppsUpdater,
   routeInvoke,
   routeTaskCommand,
 } from '../src/main/hostInvoke'
@@ -283,5 +284,15 @@ describe('isSettingsActionAllowed', () => {
   it('keeps thread, file and unlisted project actions out', () => {
     for (const operation of ['agent.start', 'files.write', 'projects.remove', 'settings.permissions.add', 'rulesx', 42])
       expect(isSettingsActionAllowed(operation)).toBe(false)
+  })
+})
+
+describe('usesThisAppsUpdater', () => {
+  it('answers update reads and downloads itself only when Settings did not choose another host', () => {
+    for (const method of ['updates.status', 'updates.check', 'updates.skipWait', 'updates.download']) {
+      expect(usesThisAppsUpdater(method, false)).toBe(true)
+      expect(usesThisAppsUpdater(method, true)).toBe(false)
+    }
+    expect(usesThisAppsUpdater('updates.apply', false)).toBe(false)
   })
 })

@@ -51,12 +51,6 @@ export function ThreadsSettings({ draft, onChange, busy }: DraftProps) {
         title="Name threads automatically"
         description="Gives each new thread a short title from its first exchange. Off keeps the first message as the title; Suggest a name in Rename still works."
       />
-      <ToggleRow
-        {...toggleProps}
-        setting="includeTabContext"
-        title="Include open tabs as context"
-        description="Send the active file or selection with each message, plus the paths of other open tabs. Unsaved edits are included."
-      />
       <CleanupSettings {...toggleProps} />
       <SettingsGroupTitle>{t('While agents work')}</SettingsGroupTitle>
       <ToggleRow

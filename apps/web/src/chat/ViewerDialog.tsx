@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check } from '@/icons'
+import { Check, ChevronLeft, ChevronRight } from '@/icons'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/desktop-button'
 import { cn } from 'cn'
@@ -93,6 +93,40 @@ export function ViewerAction({
     >
       {state === 'done' ? <Check size={14} className="text-ok" /> : icon}
       {label}
+    </Button>
+  )
+}
+
+/**
+ * The round arrow at either side of a viewer that steps to the one before or after, solid and lifted by its shadow so it
+ * reads over light and dark pictures. It has no border: the button's clear one would leave a gap inside the shadow's
+ * ring, which read as two rings.
+ */
+export function ViewerStep({
+  direction,
+  label,
+  disabled,
+  onClick,
+}: {
+  direction: -1 | 1
+  label: string
+  disabled: boolean
+  onClick: () => void
+}) {
+  return (
+    <Button
+      data-image-chrome
+      variant="ghost"
+      className={cn(
+        'absolute top-1/2 size-[30px] min-h-[30px] -translate-y-1/2 rounded-(--radius-full) border-0 bg-raised p-0 text-foreground shadow-(--shadow-float) transition-[opacity,background-color] hover:bg-[color-mix(in_srgb,var(--raised),var(--text)_8%)] hover:text-foreground disabled:pointer-events-none disabled:opacity-0 [&_svg]:size-4',
+        direction < 0 ? 'left-3' : 'right-3',
+      )}
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {direction < 0 ? <ChevronLeft /> : <ChevronRight />}
     </Button>
   )
 }

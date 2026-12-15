@@ -1,9 +1,11 @@
 import { rankHosts } from '@ramu/shared/continuation'
 import { useComputers } from '../../../workspace/computers'
 import { useHostOverviews } from '../../../workspace/hostOverview'
+import { useWorkspace } from '../../../workspace/workspace'
+import { ThreadAgentMark } from '../../../sidebar/projects/AgentStack'
 import { useHost } from '../../../workspace/HostProvider'
 import { t as translate, useLanguage } from '../../../i18n'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import {
@@ -19,9 +21,10 @@ import {
   Search,
   ShieldQuestion,
 } from '@/icons'
+import type { Task } from '@ramu/shared/types'
 import { formatKeys } from '../../../commands'
 import { CommitPushButton } from '../../../git/CommitPushButton'
-import { Menu } from '../../../Menu'
+import { Menu, type MenuEntry } from '../../../Menu'
 import { SessionChangesButton } from '../../../Changes'
 import { SessionCheckpointButton } from '../../../chat/SessionCheckpoint'
 import { setToolCallDisplay, useToolCallDisplay } from '../../../chat/toolCallDisplay'
@@ -30,6 +33,7 @@ import { ThreadCostLine } from '../../../settings/Usage'
 import type { ThreadCost } from '@ramu/shared/usageCost'
 import type { AgentSettings } from '@ramu/shared/types'
 import { LoginBadge, useThreadLoginBadge } from '../../../models/LoginBadge'
+import { useOpenThreadMenu } from '../../../workspace/threadMenu'
 import { useReportBackMenu } from '../../../workspace/stopReporting'
 import { AGENT_HEADER_CLASS, AGENT_HEADER_COMPACT_CLASS, GHOST_TEXT_BUTTON_CLASS, ICON_BUTTON_CLASS } from '../styles'
 import { newHeaderFit, nextHeaderFit, rowContentWidth } from '../lib/headerFit'
@@ -65,6 +69,69 @@ function useCompactHeader() {
     }
   }, [])
   return [ref, compact] as const
+}
+
+/**
+ * **More actions**: the header's own entries with the same thread actions the thread's row offers (rename, pin, pull
+ * requests, mark done, archive, stop reporting back…), set apart from them by a divider. Those come from the thread's
+ * menu, so the phone's and the list's stay in step.
+ */
+function MoreMenu({
+  task,
+  reportBack,
+  busy,
+  build,
+}: {
+  task: Task | undefined
+  /** What the thread reports to, for a thread whose menu is not available yet. */
+  reportBack: MenuEntry[]
+  busy: boolean
+  build: (thread: MenuEntry[]) => MenuEntry[]
+}) {
+  return task ? (
+    <ThreadMoreMenu task={task} busy={busy} build={build} />
+  ) : (
+    <MoreButton busy={busy} items={build(reportBack)} />
+  )
+}
+
+function ThreadMoreMenu({
+  task,
+  busy,
+  build,
+}: {
+  task: Task
+  busy: boolean
+  build: (thread: MenuEntry[]) => MenuEntry[]
+}) {
+  const menu = useOpenThreadMenu(task)
+  return (
+    <>
+      <MoreButton
+        busy={busy}
+        items={build(menu.entries.length ? [{ key: 'sep-thread', separator: true }, ...menu.entries] : [])}
+      />
+      {menu.dialogs}
+    </>
+  )
+}
+
+function MoreButton({ busy, items }: { busy: boolean; items: MenuEntry[] }): ReactNode {
+  return (
+    <Menu
+      label={translate('More actions')}
+      icon={
+        busy ? (
+          <LoaderCircle size={14} className="spin [animation:spin_0.9s_linear_infinite]" />
+        ) : (
+          <MoreHorizontal size={14} />
+        )
+      }
+      className={ICON_BUTTON_CLASS}
+      align="end"
+      items={items}
+    />
+  )
 }
 
 /**
@@ -143,8 +210,10 @@ export function AgentHeader({
   const [row, compact] = useCompactHeader()
   const toolCalls = useToolCallDisplay()
   const host = useHost()
+  const ws = useWorkspace()
   const reportBack = useReportBackMenu(taskId)
   const login = useThreadLoginBadge(settings)
+  const task = useWorkspace().task(taskId ?? '')
   const computers = useComputers()
   const connected = (computers?.computers ?? []).filter(
     (computer) => computer.id !== host.id && computer.status === 'connected',
@@ -256,6 +325,7 @@ export function AgentHeader({
       <ThreadFollowersChip taskId={taskId} />
       <StartedThreadCounts taskId={taskId} />
       <span className="grow flex-1 min-w-0 text-left" />
+      <ThreadAgentMark task={ws.tasks.find((task) => task.id === taskId)} />
       {!compact && <ThreadCostLine cost={cost} />}
       {login && <LoginBadge badge={login.badge} name={login.name} size={16} className="mx-1" />}
       {pendingQuestionCount > 0 && (
@@ -308,18 +378,11 @@ export function AgentHeader({
         </Button>
       )}
       {/* Always in its place, waiting while the thread loads: appearing later moved every button beside it. */}
-      <Menu
-        label={translate('More actions')}
-        icon={
-          continuing || forking ? (
-            <LoaderCircle size={14} className="spin [animation:spin_0.9s_linear_infinite]" />
-          ) : (
-            <MoreHorizontal size={14} />
-          )
-        }
-        className={ICON_BUTTON_CLASS}
-        align="end"
-        items={[
+      <MoreMenu
+        task={task}
+        reportBack={reportBack.entries}
+        busy={continuing || forking}
+        build={(thread) => [
           // The window's own search finds across Ramu; this one finds in this conversation, so it waits here with ⌘F.
           {
             key: 'find',
@@ -347,7 +410,7 @@ export function AgentHeader({
             onSelect: () => setToolCallDisplay(toolCalls === 'shown' ? 'hidden' : 'shown'),
           },
           ...moved,
-          ...reportBack.entries,
+          ...thread,
           ...(mergeTarget !== undefined && onMergeBack && !readOnly
             ? [
                 { key: 'sep-merge', separator: true as const },

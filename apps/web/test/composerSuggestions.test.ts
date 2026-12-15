@@ -41,7 +41,7 @@ vi.mock('../src/workspace/workspace', () => ({
 vi.mock('../src/settings/AppSettings', () => ({
   useAppSettings: () => ({ preferences: { memory: { enabled: false }, intelligence: { learning: 'off' } } }),
 }))
-vi.mock('../src/editor/editorBuffers', () => ({ readBuffer() {}, readSelection() {} }))
+vi.mock('../src/editor/editorBuffers', () => ({ readBuffer() {} }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError() {} }))
 vi.mock('../src/git/reviews', () => ({ openReview() {} }))
 vi.mock('../src/components/desktop-button', () => ({ Button: 'button' }))

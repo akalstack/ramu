@@ -137,14 +137,24 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
       readResources()
       const resourceTimer = setInterval(readResources, RESOURCES_MS)
       let timer: ReturnType<typeof setTimeout> | undefined
-      // Bursts of changes (a run starting, then its updates) are read once.
-      const soon = (what: Parameters<typeof load>[1]) => {
+      // Bursts of changes (a run starting, then its updates) are read once, with every part any of them touched.
+      const due = new Set<Part>()
+      const soon = (...parts: Part[]) => {
+        for (const part of parts) due.add(part)
         clearTimeout(timer)
-        timer = setTimeout(() => void load(id, what), 250)
+        timer = setTimeout(() => {
+          const what = [...due]
+          due.clear()
+          void load(id, what)
+        }, 250)
       }
       const off = storeRef.current.subscribe(id, (...[channel]) => {
-        if (channel === 'background:changed') soon(['routines'])
-        else if (channel === 'memory:changed') soon(['learning'])
+        if (channel === 'background:changed') soon('routines')
+        else if (channel === 'memory:changed') soon('learning')
+        else if (channel === 'background:connection') {
+          soon('learning', 'routines')
+          readResources()
+        }
       })
       return () => {
         clearTimeout(timer)

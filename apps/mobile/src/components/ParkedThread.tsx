@@ -208,7 +208,8 @@ export function ParkedConversation({
       </View>
       {parked.messages.map((message, index) => {
         const origin =
-          message.origin ?? (message.from ? { kind: 'thread-message' as const, title: message.from } : undefined)
+          message.origin ??
+          (message.from ? { kind: 'thread-message' as const, title: message.from, detail: message.text } : undefined)
         return (
           <View key={`${message.at}-${index}`} style={{ gap: space.xs, marginTop: space.s }}>
             {origin && messageSender(origin).kind !== 'person' ? (

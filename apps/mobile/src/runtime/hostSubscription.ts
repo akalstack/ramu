@@ -14,8 +14,6 @@ export const ON_DEMAND_CHANNELS: readonly string[] = [
 ]
 /** Channels no phone screen reads: a host that streams them wastes the link. */
 const UNUSED_CHANNELS: readonly string[] = [
-  'mcp:changed',
-  'providers:updates',
   // The phone's own connection state, never sent by a host.
   'background:connection',
 ]
@@ -28,6 +26,13 @@ export const BASE_CHANNELS: string[] = HOST_PUSH_CHANNELS.filter(
  * transcript shows and which a busy helper sends many times a minute. Opening the thread reads what it missed.
  */
 export const BRIEF_SKIP: readonly string[] = [...STREAMING_KINDS, 'agent']
+
+/**
+ * Whether what a screen read from a host may be out of date: one of its channels says so, or the host was just reached
+ * again. A new connection replays nothing, so whatever changed while the phone was away has no other event coming.
+ */
+export const saysChanged = (channel: string, ...channels: readonly string[]): boolean =>
+  channel === 'background:connection' || channels.includes(channel)
 
 /** A screen's need for some on-demand channels, optionally only for the resources (threads, terminals) it shows. */
 export interface Interest {

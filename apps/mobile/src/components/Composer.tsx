@@ -770,7 +770,8 @@ export function GoalQueueTray({
         const actions = [
           ...(steerable ? [{ id: 'steer', title: t.steer, image: 'arrow.turn.down.right' }] : []),
           ...(onSendNow ? [{ id: 'send', title: say('Send now'), image: 'paperplane' }] : []),
-          ...(onEdit ? [{ id: 'edit', title: say('Edit message'), image: 'pencil' }] : []),
+          // Another sender's message is worded for the agent, so it is not opened in the message box.
+          ...(onEdit && !q.from ? [{ id: 'edit', title: say('Edit message'), image: 'pencil' }] : []),
           // Held by an edit left unfinished elsewhere (another device, or the app closed mid-edit): it waits until released.
           ...(onEdit && q.held ? [{ id: 'release', title: say('Release message'), image: 'play' }] : []),
           ...(onMove && index > 0 ? [{ id: 'up', title: say('Move up'), image: 'arrow.up' }] : []),
@@ -793,7 +794,9 @@ export function GoalQueueTray({
               ? say('Held')
               : running && q.joins
                 ? say('Goes with the next message')
-                : null
+                : q.joins && q.brief
+                  ? say('Goes with other reports')
+                  : null
         return (
           <SwipeToRemove
             key={q.id}
