@@ -71,6 +71,8 @@ import {
   type RoutineFailoverStatus,
 } from '@ramu/shared/types'
 import { AgentControls } from '../chat/AgentControls'
+import { routineAgent } from '@ramu/shared/chat/threadProviders'
+import { ProviderIcon } from '../models/ProviderIcon'
 import { useModelSets } from '../models/ModelSets'
 import { useHostRuntime, useWorkspace, useWorkspacesOf } from '../workspace/workspace'
 import { HostProvider, useHost } from '../workspace/HostProvider'
@@ -499,6 +501,7 @@ function RoutineRow({
   const lead = routineLead(s, lastRun)
   const destination = s.destination ?? null
   const flag = destinationFlag(destination)
+  const agent = routineAgent(s)
   const state = lastRun ? (
     lastRun.status === 'running' ? (
       [t('Running'), lastRun.step && runStepText(lastRun.step, t)].filter(Boolean).join(' · ')
@@ -523,6 +526,16 @@ function RoutineRow({
     <span className="text-(--bad)">{t(flag)}</span>
   ) : (
     <>
+      {agent && (
+        <span
+          className="mr-1 inline-block align-[-2px] opacity-80"
+          title={agent.label}
+          role="img"
+          aria-label={agent.label}
+        >
+          <ProviderIcon provider={agent.provider} size={12} />
+        </span>
+      )}
       {t(KIND_TAGS[routineKind(s)])} ·{' '}
       {destination?.title && (
         <>{t(destination.kind === 'chat' ? 'In chat {0}' : 'In thread {0}', { 0: destination.title })} · </>
@@ -601,6 +614,7 @@ function RoutineDetail({
   const forge = s.rule.kind === 'forge'
   const checks = s.rule.kind === 'checks'
   const timed = !untimedRule(s.rule)
+  const agent = routineAgent(s)
   const wait = isWait(s)
   // Its whole history from the host, a page at a time; the recent list shared by every routine refreshes it.
   const history = useCursorPages({
@@ -875,6 +889,14 @@ function RoutineDetail({
                   {[ownThreadText(s, project, t), isolated].filter(Boolean).join(' · ')}
                 </span>
               )}
+            </Fact>
+          )}
+          {agent && kind === 'agent' && (
+            <Fact label={t('Runs on')}>
+              <span className="flex items-center gap-1.5 text-muted-foreground" title={agent.label}>
+                <ProviderIcon provider={agent.provider} size={13} />
+                <span className="truncate">{agent.label}</span>
+              </span>
             </Fact>
           )}
           {kind === 'agent' && s.message?.trim() && (

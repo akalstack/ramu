@@ -9142,6 +9142,8 @@ for (const os of ['ios', 'android']) {
     const opened = []
     const { RoutineRow } = load('components/RoutineRow.tsx', os, {
       './ui': { Row: 'Row', T: 'T', tap() {} },
+      './Logos': { ProviderIcon: 'ProviderIcon' },
+      '@ramu/shared/chat/threadProviders': { routineAgent: () => null },
       '../runtime/store': { useStore: () => ({ computers: [computer], language: 'en' }) },
       '../runtime/backgroundWork': { useBackgroundWork: () => ({}) },
       '../runtime/routineModel': routineModel,
