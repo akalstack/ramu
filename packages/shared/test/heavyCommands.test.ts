@@ -78,6 +78,12 @@ describe('heavyCommand', () => {
     ['flutter test', 'test'],
     ['cmake --build build', 'build'],
     ['npx expo run:ios', 'build'],
+    ['pnpm typecheck', 'build'],
+    ['cd /repo && pnpm run type-check 2>&1 | tail -20', 'build'],
+    ['pnpm -r typecheck', 'build'],
+    ['pnpm --filter "{apps/**}[origin/main]" --filter "{packages/**}[origin/main]" typecheck', 'build'],
+    ['pnpm --filter "./apps/*" typecheck', 'build'],
+    ['turbo run typecheck', 'build'],
   ])('%s is %s', (command, kind) => {
     expect(heavyCommand(command)).toBe(kind)
   })
@@ -92,7 +98,12 @@ describe('heavyCommand', () => {
     'pytest tests/test_queue.py',
     'go test ./... -run TestQueue',
     'tsc --noEmit',
-    'pnpm typecheck',
+    'pnpm --filter @ramu/web typecheck',
+    'pnpm -F=web run typecheck',
+    'pnpm --dir apps/web typecheck',
+    'npm run typecheck -w apps/web',
+    'turbo run typecheck --filter=web',
+    'pnpm typecheck --watch',
     'pnpm lint',
     'cat package.json | grep build',
     'echo pnpm install',

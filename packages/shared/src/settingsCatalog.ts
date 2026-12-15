@@ -542,7 +542,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'system',
     title: 'Heavy commands at once',
     path: 'heavyCommandsAtOnce',
-    help: 'Builds, installs and full test runs take turns so the computer stays responsive. Your own commands never wait.',
+    help: 'Builds, installs, full test runs and whole-project typechecks take turns so the computer stays responsive. Your own commands never wait.',
     words: 'heavy commands builds tests install queue waiting for room parallel cpu processor busy slow start now',
     options: [{ value: null, label: 'Automatic' }, ...counts([1, 2, 3, 4, 6, 8])],
   },

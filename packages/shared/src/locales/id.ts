@@ -9927,8 +9927,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   '90 seconds': '90 detik',
   '2 minutes': '2 menit',
   '5 minutes': '5 menit',
-  'Installs, full test suites and builds that agents start take turns past this, so the host stays responsive; the rest wait for room and run by themselves in order, and Start now runs them at once. A single test file, a typecheck or a dev server never waits. Commands you run yourself never wait. Automatic is a quarter of this host’s processor cores.':
-    'Lewat dari ini, instalasi, seluruh rangkaian tes, dan build yang dimulai agen bergiliran agar host tetap responsif; sisanya menunggu tempat lalu berjalan sendiri sesuai urutan, dan Mulai sekarang menjalankannya seketika. Satu file tes, typecheck, atau server dev tidak pernah menunggu. Perintah yang kamu jalankan sendiri tidak pernah menunggu. Otomatis adalah seperempat jumlah inti prosesor host ini.',
+  'Installs, full test suites, builds and whole-project typechecks that agents start take turns past this, so the host stays responsive; the rest wait for room and run by themselves in order, and Start now runs them at once. A single test file, one package’s typecheck or a dev server never waits. Commands you run yourself never wait. Automatic is a quarter of this host’s processor cores.':
+    'Lewat dari ini, instalasi, seluruh rangkaian tes, build, dan typecheck seluruh proyek yang dimulai agen bergiliran agar host tetap responsif; sisanya menunggu tempat lalu berjalan sendiri sesuai urutan, dan Mulai sekarang menjalankannya seketika. Satu file tes, typecheck satu paket, atau server dev tidak pernah menunggu. Perintah yang kamu jalankan sendiri tidak pernah menunggu. Otomatis adalah seperempat jumlah inti prosesor host ini.',
   'Adding {0}…': 'Menambahkan {0}…',
   'Not attached': 'Tidak terlampir',
   'Retry adding {0}': 'Coba tambahkan {0} lagi',
@@ -10937,8 +10937,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Archived threads older than {0} days are deleted, with their worktrees once everything in them is pushed. Deleted threads cannot be restored.':
     'Thread diarsipkan yang lebih lama dari {0} hari dihapus, beserta worktree-nya setelah semua isinya di-push. Thread yang dihapus tidak bisa dipulihkan.',
   'Automatic ({0} on this computer)': 'Otomatis ({0} di komputer ini)',
-  'Builds, installs and full test runs take turns so the computer stays responsive. Your own commands never wait.':
-    'Build, instalasi, dan tes lengkap bergantian agar komputer tetap responsif. Perintahmu sendiri tidak pernah menunggu.',
+  'Builds, installs, full test runs and whole-project typechecks take turns so the computer stays responsive. Your own commands never wait.':
+    'Build, instalasi, tes lengkap, dan typecheck seluruh proyek bergantian agar komputer tetap responsif. Perintahmu sendiri tidak pernah menunggu.',
   'Choose an account’s identity where you connect it: Accounts, Git, MCP, Connectors or Browser profiles. Until then it works for every identity.':
     'Pilih identitas akun di tempat kamu menghubungkannya: Akun, Git, MCP, Konektor, atau Profil browser. Sampai saat itu, akun berlaku untuk semua identitas.',
   'Copy default model list': 'Salin daftar model bawaan',

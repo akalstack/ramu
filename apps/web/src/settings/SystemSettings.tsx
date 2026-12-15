@@ -66,7 +66,7 @@ export function SystemSettings({
         <SettingsLabel
           title={t('Heavy commands at once')}
           help={t(
-            'Builds, installs and full test runs take turns so the computer stays responsive. Your own commands never wait.',
+            'Builds, installs, full test runs and whole-project typechecks take turns so the computer stays responsive. Your own commands never wait.',
           )}
         />
         <Dropdown
