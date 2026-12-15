@@ -35,7 +35,8 @@ import { useStore } from '../runtime/store'
 import type { useHostSettings } from '../runtime/useHostSettings'
 import { TOUCH_TARGET, font, space } from '../theme'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Button, Divider, IconButton, Pill, Sheet, T, tap, TextField } from './ui'
+import { NameForm } from './NameForm'
+import { Button, Divider, IconButton, Pill, Sheet, T, tap } from './ui'
 import { AntigravitySheet, ApiKeySheet } from './ProviderSignIn'
 import { afterDismissals } from '../runtime/presentation'
 
@@ -402,42 +403,31 @@ export function ProviderLogins({
       ) : null}
 
       <Sheet open={!!renaming} onClose={() => setRenaming(null)} title={say('Rename account')}>
-        <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-          <TextField
-            value={name}
-            onChangeText={setName}
-            autoFocus
-            maxLength={ACCOUNT_NAME_MAX}
+        {renaming ? (
+          <NameForm
+            key={renaming}
+            current={name}
+            label={say('Account name')}
             placeholder={
-              renaming
-                ? (loginLabel(
-                    provider,
-                    renaming,
-                    { email: status.signIn?.[renaming]?.email, apiKey: status.signIn?.[renaming]?.apiKey },
-                    unnamed,
-                  ) ?? undefined)
-                : undefined
+              loginLabel(
+                provider,
+                renaming,
+                { email: status.signIn?.[renaming]?.email, apiKey: status.signIn?.[renaming]?.apiKey },
+                unnamed,
+              ) ?? say('Account name')
             }
-            accessibilityLabel={say('Account name')}
-            returnKeyType="done"
-            onSubmitEditing={() => {
-              if (renaming) apply({ kind: 'rename', id: renaming, name })
-              setRenaming(null)
-            }}
-          />
-          <T size={font.caption} tone="text2">
-            {say(
+            maxLength={ACCOUNT_NAME_MAX}
+            allowEmpty
+            note={say(
               'Only how Ramu shows this account; its sign-in stays the same. Leave it empty to use the default name.',
             )}
-          </T>
-          <Button
-            title={say('Rename')}
-            onPress={() => {
-              if (renaming) apply({ kind: 'rename', id: renaming, name })
+            onSave={async (next) => {
+              apply({ kind: 'rename', id: renaming, name: next })
               setRenaming(null)
             }}
+            onCancel={() => setRenaming(null)}
           />
-        </View>
+        ) : null}
       </Sheet>
     </View>
   )

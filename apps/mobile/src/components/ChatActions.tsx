@@ -18,7 +18,7 @@ import { runsBy } from '../runtime/groupRuns'
 import { translate, type TranslationValues } from '@ramu/shared/i18n'
 import { readRemovalCommands, removalReview } from '@ramu/shared/chat/taskRemoval'
 import { useEffect, useRef, useState } from 'react'
-import { Alert, View } from 'react-native'
+import { Alert } from 'react-native'
 import {
   Archive,
   ArchiveRestore,
@@ -62,8 +62,10 @@ import { VIEW_ONLY_WRITE_NOTICE } from '../runtime/viewerAccess'
 import { useT, useSay } from '../i18n'
 import { confirmDone } from './confirmDone'
 import { runChatAction } from '../runtime/threadActions'
+import { suggestName as askForName } from '../runtime/renameDraft'
+import { NameForm } from './NameForm'
 import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
-import { Button, Sheet, T, TextField, type Icon } from './ui'
+import { Sheet, T, type Icon } from './ui'
 import { ProjectCommandSettings } from './ProjectCommandSettings'
 import { ProjectRoutingSettings } from './ProjectRoutingSettings'
 import { ProjectIconSheet } from './ProjectIconSheet'
@@ -536,18 +538,10 @@ export function ChatActionsSheet({
   const latest = useLatestStore()
   const language = useStoreValue((store) => store.language)
   const online = useStoreValue((store) => store.isOnline(chat.computerId))
-  const [naming, setNaming] = useState(false)
-  const titleRequest = useRef(false)
   const [renaming, setRenaming] = useState(false)
-  const [title, setTitle] = useState(chat.title)
-  // Set as the sheet opens, not when the title changes under it: a title the host generates while the person types
-  // a new one would otherwise close the form and drop what they typed.
+  // Set as the sheet opens; the form keeps its own draft, so a title the host generates meanwhile drops nothing typed.
   useEffect(() => {
-    if (open) {
-      setRenaming(rename)
-      setTitle(chat.title)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [open, rename] by design; the title is read as of that run
+    if (open) setRenaming(rename)
   }, [open, rename])
   const viewOnly = useStoreValue(
     (store) => store.computers?.find((host) => host.id === chat.computerId)?.access === 'viewer',
@@ -569,35 +563,30 @@ export function ChatActionsSheet({
       Alert.alert(couldNotUpdate(), error instanceof Error ? error.message : String(error))
     }
   }
-  const saveTitle = () => {
-    const next = title.trim()
-    if (!next || hostAway(latest(), chat) || !writable()) return
+  /** Names the thread at once in the list and header; a refusal puts the old title back and the form says why. */
+  const saveTitle = async (next: string) => {
+    if (hostAway(latest(), chat) || !writable()) throw new Error(say('Host is offline'))
+    await latest().changeChat(
+      chat.id,
+      { title: next },
+      () => latest().invoke(chat.computerId, 'tasks.rename', chat.taskId, next),
+      `${chat.id}:rename`,
+    )
     onClose()
-    if (next !== chat.title)
-      void runChatAction(
-        () => latest(),
-        chat.id,
-        { title: next },
-        () => latest().invoke(chat.computerId, 'tasks.rename', chat.taskId, next),
-        `${chat.id}:rename`,
-      )
   }
-  /** Asks the host for a title from the conversation: it names the thread at once and fills the field to keep or edit. */
+  /** A title to offer in the field. It stores nothing: only Save does. */
   const suggestName = () => {
-    if (!chat.settings || hostAway(latest(), chat) || !writable() || titleRequest.current) return
-    titleRequest.current = true
-    setNaming(true)
-    void latest()
-      .invoke(chat.computerId, 'tasks.generateTitle', chat.taskId, chat.settings, true)
-      .then((named) => {
-        setTitle(named.title)
-        return latest().refresh(chat.computerId, new Set([chat.taskId]))
-      })
-      .catch((error: unknown) => Alert.alert(couldNotUpdate(), error instanceof Error ? error.message : String(error)))
-      .finally(() => {
-        titleRequest.current = false
-        setNaming(false)
-      })
+    if (!chat.settings) return Promise.reject(new Error(say('Host is offline')))
+    const settings = chat.settings
+    const host = chat.computerId
+    return askForName(
+      {
+        suggest: () => latest().invoke(host, 'tasks.suggestTitle', chat.taskId, settings),
+        generate: () => latest().invoke(host, 'tasks.generateTitle', chat.taskId, settings, true),
+        rename: (title) => latest().invoke(host, 'tasks.rename', chat.taskId, title),
+      },
+      chat.title,
+    )
   }
   const [following, setFollowing] = useState(false)
   const menu = useChatMenu(chat, {
@@ -685,46 +674,22 @@ export function ChatActionsSheet({
   ]
     .filter(Boolean)
     .join(' · ')
-  const pendingName = naming || chat.titleGenerationState === 'pending'
+  const pendingName = chat.titleGenerationState === 'pending'
   return (
     <>
       <Sheet open={open} onClose={onClose} title={renaming ? say('Rename') : chat.title}>
         {viewOnly ? <T tone="text2">{VIEW_ONLY_WRITE_NOTICE[language]}</T> : null}
         {renaming ? (
-          <View style={{ padding: space.l, gap: space.m }}>
-            <TextField
-              autoFocus
-              editable={!viewOnly && !pendingName}
-              value={title}
-              onChangeText={setTitle}
-              placeholder={byNoun(noun, say('Chat title'), say('Thread title'))}
-              returnKeyType="done"
-              onSubmitEditing={saveTitle}
-            />
-            {titleSourceNote(chat.titleSource) ? (
-              <T size={font.caption} tone="text2">
-                {say(titleSourceNote(chat.titleSource)!)}
-              </T>
-            ) : null}
-            <View style={{ flexDirection: 'row', gap: space.s, alignItems: 'center' }}>
-              {chat.settings ? (
-                <Button
-                  kind="ghost"
-                  icon={Sparkles}
-                  title={pendingName ? byNoun(noun, say('Naming chat'), say('Naming thread')) : say('Suggest a name')}
-                  disabled={viewOnly || pendingName || !online}
-                  onPress={suggestName}
-                />
-              ) : null}
-              <View style={{ flex: 1 }} />
-              <Button kind="ghost" title={say('Cancel')} onPress={() => setRenaming(false)} />
-              <Button
-                title={say('Save')}
-                disabled={viewOnly || pendingName || !title.trim() || title.trim() === chat.title}
-                onPress={saveTitle}
-              />
-            </View>
-          </View>
+          <NameForm
+            current={chat.title}
+            label={byNoun(noun, say('Chat title'), say('Thread title'))}
+            placeholder={byNoun(noun, say('Chat title'), say('Thread title'))}
+            disabled={viewOnly || !online}
+            note={titleSourceNote(chat.titleSource) ? say(titleSourceNote(chat.titleSource)!) : null}
+            {...(chat.settings && !pendingName ? { suggest: suggestName } : {})}
+            onSave={saveTitle}
+            onCancel={() => setRenaming(false)}
+          />
         ) : (
           <>
             {/* What the desktop's hover card says: where the thread stands, what lets it go on, and who started it. */}
@@ -797,14 +762,12 @@ export function ProjectActionsSheet({
       !chat.doneAt,
   )
   const [renaming, setRenaming] = useState(false)
-  const [name, setName] = useState(project.name)
   useEffect(() => {
     if (open) {
       setManagingActions(false)
       setRouting(false)
       setChangingIcon(false)
       setRenaming(false)
-      setName(project.name)
     }
   }, [open, project.name])
   const raw = project.id.slice(project.id.indexOf(':') + 1)
@@ -1020,27 +983,19 @@ export function ProjectActionsSheet({
     <Sheet open={open} onClose={onClose} title={renaming ? say('Rename project') : project.name}>
       {viewOnly ? <T tone="text2">{VIEW_ONLY_WRITE_NOTICE[store.language]}</T> : null}
       {renaming ? (
-        <View style={{ padding: space.l, gap: space.m }}>
-          <TextField
-            autoFocus
-            editable={!viewOnly}
-            value={name}
-            onChangeText={setName}
-            placeholder={say('Project name')}
-            returnKeyType="done"
-            onSubmitEditing={() =>
-              name.trim() && void run(() => store.invoke(project.computerId, 'projects.rename', raw, name.trim()))
-            }
-          />
-          <View style={{ flexDirection: 'row', gap: space.s, justifyContent: 'flex-end' }}>
-            <Button kind="ghost" title={say('Cancel')} onPress={() => setRenaming(false)} />
-            <Button
-              title={say('Save')}
-              disabled={viewOnly || !name.trim() || name.trim() === project.name}
-              onPress={() => void run(() => store.invoke(project.computerId, 'projects.rename', raw, name.trim()))}
-            />
-          </View>
-        </View>
+        <NameForm
+          current={project.name}
+          label={say('Project name')}
+          placeholder={say('Project name')}
+          disabled={viewOnly || !store.isOnline(project.computerId)}
+          onSave={async (next) => {
+            if (!writable()) throw new Error(say('Host is offline'))
+            await store.invoke(project.computerId, 'projects.rename', raw, next)
+            await store.refresh(project.computerId)
+            onClose()
+          }}
+          onCancel={() => setRenaming(false)}
+        />
       ) : (
         runsBy(
           items.filter((item) => !viewOnly || item.viewer),
