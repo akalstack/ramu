@@ -11856,4 +11856,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Write the message to send.': 'Tulis pesan yang akan dikirim.',
   'Say what the agent should do.': 'Tulis apa yang harus dikerjakan agen.',
   'Sent to you, as a notification and in Needs you. Link a chat app to post into a group.': 'Dikirim kepadamu, sebagai notifikasi dan di Perlu tindakanmu. Hubungkan aplikasi chat untuk mengirim ke grup.',
+  'Search issues': 'Cari issue',
+  'Search title, description or number': 'Cari judul, deskripsi, atau nomor',
+  '{0} is offline.': '{0} sedang offline.',
+  'Update Ramu on {0} to search all its issues.': 'Perbarui Ramu di {0} untuk mencari di semua issue-nya.',
+  'Could not search {0}.': 'Tidak bisa mencari di {0}.',
+  'Showing matches in the issues already loaded.': 'Menampilkan yang cocok dari issue yang sudah dimuat.',
+  'No issues match “{0}”': 'Tidak ada issue yang cocok dengan “{0}”',
+  'Showing only the first matches from {0}': 'Hanya menampilkan hasil pertama dari {0}',
+  'Try other words, or another state.': 'Coba kata lain, atau status lain.',
 }

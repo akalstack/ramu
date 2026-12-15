@@ -9353,8 +9353,11 @@ test('the Issues tab says why it is empty: an older host, every host offline, or
           ...issues,
           reload: async () => {},
         }),
+        useIssueSearch: () => ({ answered: [], failed: [], searching: false, reload: async () => {} }),
       },
       './LoadMoreRow': { LoadMoreRow: 'LoadMoreRow' },
+      './ListSearch': { ListSearch: 'ListSearch' },
+      './Spinner': { Spinner: 'Spinner' },
       '../runtime/identities': {
         useIdentityView: () => ({ choices: null, only: null, toggle() {}, shows: () => true }),
       },
