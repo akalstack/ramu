@@ -1584,6 +1584,8 @@ export interface RamuMethods extends ArtifactMethods {
   'tasks.rename'(taskId: string, title: string): Task
   /** AI-written title. An automatic call leaves a title the user typed alone; `force` replaces it. */
   'tasks.generateTitle'(taskId: string, settings: AgentSettings, force?: boolean): Task
+  /** An AI-written title to offer in a rename field. It changes nothing: `tasks.rename` stores the name the person keeps. */
+  'tasks.suggestTitle'(taskId: string, settings: AgentSettings): { title: string }
   /**
    * `by` names who archived it when that is not the person: a thread's agent or Ramu on its own. Only the host's own
    * calls set it.
