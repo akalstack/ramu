@@ -16,7 +16,13 @@ function sharedModule(url) {
   loaded.set(path.href, module.exports)
   runInNewContext(
     ts.transpileModule(readFileSync(path, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText,
-    { exports: module.exports, require: (id) => sharedModule(new URL(id, path)) },
+    {
+      exports: module.exports,
+      require: (id) =>
+        sharedModule(
+          id.startsWith('@ramu/shared/') ? new URL(id.slice('@ramu/shared/'.length), shared) : new URL(id, path),
+        ),
+    },
   )
   return module.exports
 }
