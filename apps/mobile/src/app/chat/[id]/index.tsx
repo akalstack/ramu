@@ -2000,6 +2000,9 @@ function ChatView({
           <MessageMenuProvider
             actions={{
               readOnly: viewOnly,
+              offline,
+              hasSession: !!chat.sessionId,
+              inChat: isConversation(chat),
               showQuote: findQuote,
               fork: (seq) => void forkFromReply(seq),
               // A chat has no branch to fork: its replies start threads in a project instead.

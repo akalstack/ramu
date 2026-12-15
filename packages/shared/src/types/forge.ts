@@ -183,6 +183,13 @@ export interface PullRequestViewerReview {
   reRequestedAt?: number
 }
 
+/** Someone a pull request is assigned to. */
+export interface PullRequestAssignee {
+  login: string
+  /** Their picture on the service, shown through the host (`forge.avatar`). */
+  avatarUrl?: string
+}
+
 /** One row of a repository's pull request list. */
 export interface PullRequestSummary {
   number: number
@@ -194,11 +201,17 @@ export interface PullRequestSummary {
   headBranch: string
   headCommit?: string
   author: string | null
+  /** The author's picture on the service, shown through the host (`forge.avatar`); absent where the service gives none. */
+  authorAvatarUrl?: string
+  /** Who the service assigned it to, with their pictures where it gives them; absent where it has no assignees. */
+  assignees?: PullRequestAssignee[]
   /** Opened from a fork: its branch is not on this repository's remote, so it cannot be pushed to from here. */
   fork: boolean
   reviewDecision: PullRequestReviewDecision
   checks: PullRequestChecksState
   mergeable: PullRequestMergeability
+  /** It merges by itself: waiting in the service's merge queue, or set to merge once its checks and reviews pass. */
+  merging?: 'queued' | 'auto'
   /** Review threads nobody has resolved yet; null when the service does not say. */
   openThreads: number | null
   requestedReviewers: string[]

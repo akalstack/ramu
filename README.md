@@ -35,7 +35,7 @@ Start a thread and say what you want. Ramu runs it in the right project with **C
 | --- | --- |
 | macOS (Homebrew) | `brew install --cask akalstack/tap/ramu` |
 | macOS, Linux | `curl -fsSL https://getramu.dev/install.sh \| sh` ([read it first](scripts/install.sh)) |
-| Windows (x64) | [`win32-x64-Ramu-Setup.exe`](https://github.com/akalstack/ramu/releases/latest/download/win32-x64-Ramu-Setup.exe) (not yet code-signed, so Windows asks before running it) |
+| Windows (x64) | [`win32-x64-Ramu-Setup.exe`](https://github.com/akalstack/ramu/releases/latest/download/win32-x64-Ramu-Setup.exe) (not yet code-signed, so Windows asks before running it: **More info**, then **Run anyway**; [check the SHA-256](docs/guide/install.md#windows)) |
 | Server | `npx --allow-scripts=node-pty,esbuild @akalstack/ramu serve` ([headless server](docs/guide/remote-hosts.md#headless-server)) |
 | iPhone, iPad | [App Store](https://apps.apple.com/app/id6836786013) |
 | Android | [Closed testing on Google Play](#android-closed-testing) |

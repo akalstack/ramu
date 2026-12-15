@@ -103,6 +103,7 @@ import type {
   DiffContents,
   DiffOptions,
   DirEntry,
+  MediaChunk,
   TransferChunk,
   TransferManifest,
   TransferSource,
@@ -1848,6 +1849,8 @@ export interface RamuMethods extends ArtifactMethods {
   /** The 3D viewer for a `.glb` or `.gltf` file in the project. */
   'files.modelViewer'(taskId: string, repoId: string, path: string, labels: ModelViewerLabels): string
   'files.media'(taskId: string, repoId: string, path: string): { mimeType: string; size: number; url: string }
+  /** One part of a file's bytes (see `attachments.chunk`), for a phone to keep and open from its own storage. */
+  'files.chunk'(taskId: string, repoId: string, path: string, offset: number): MediaChunk
   'files.write'(taskId: string, repoId: string, path: string, content: string, baseHash: string | null): SaveResult
   'git.status'(taskId: string, repoId: string): GitStatus
   'git.lineStats'(taskId: string, repoId: string): { added: number; removed: number }
@@ -2442,6 +2445,12 @@ export interface RamuMethods extends ArtifactMethods {
   'attachments.stream'(id: string): { path: string; local?: string }
   /** A short-lived address that serves this one file, of any type, to be saved. */
   'attachments.download'(id: string): { path: string }
+  /**
+   * One part of an attachment's bytes, base64, for a phone to keep on its own storage and play, show or share from
+   * there. The bytes cross the same connection as every other call, so a sealed connection seals them too; `size` is
+   * the whole file's.
+   */
+  'attachments.chunk'(id: string, offset: number): MediaChunk
   'attachments.status'(ids: string[]): { id: string; available: boolean }[]
   'attachments.text'(attachmentId: string): string | null
   'attachments.preview'(id: string): string | null

@@ -1,5 +1,7 @@
 import { cn } from 'cn'
-import { pullRequestStageDetail, pullRequestStageTone, type PullRequestTone } from '@ramu/shared/pullRequests'
+import { pullRequestStageDetail, type PullRequestTone } from '@ramu/shared/pullRequests'
+import { taskPullRequestState } from '@ramu/shared/pullRequestState'
+import { TONE_TEXT } from '@/components/tone'
 import {
   derivedBranch,
   rowEmphasis,
@@ -43,7 +45,7 @@ import {
   X,
 } from '@/icons'
 import { useEffect, useState } from 'react'
-import { NO_PROJECT, type Task, type ThreadInputRequest } from '@ramu/shared/types'
+import { NO_PROJECT, type Task, type TaskPullRequest, type ThreadInputRequest } from '@ramu/shared/types'
 import { formatCount, t, useLanguage } from '../../i18n'
 import { useContextMenu, type MenuEntry } from '../../Menu'
 import { VIEW_ONLY_WRITE_NOTICE } from '../../composer/viewerAccess'
@@ -281,12 +283,7 @@ export function TaskRow({
                 '1': pullRequestStageDetail(task.pullRequest, t),
               })}
             >
-              <PullRequestIcon
-                pr={task.pullRequest}
-                stage={task.pullRequest.stage}
-                reviewStage={task.pullRequest.reviewStage}
-                size={12}
-              />
+              <PullRequestIcon pr={task.pullRequest} state={taskPullRequestState(task.pullRequest)} size={12} />
             </span>
           )
         : // A worktree whose branch is not known yet; a branch the row leaves out is still there.
@@ -517,15 +514,8 @@ export function TaskRow({
     state: state?.word ? { asks: state.tone === 'need' || state.tone === 'bad' } : null,
     pullRequest: !!task.pullRequest,
   })
-  const reason: { word?: string; tone?: 'need' | 'bad' | 'run' | 'held'; title?: string } | null =
-    pick === 'state'
-      ? state
-      : pick === 'pull-request' && task.pullRequest
-        ? {
-            word: pullRequestStageDetail(task.pullRequest, t),
-            tone: PULL_REQUEST_WORD_TONE[pullRequestStageTone(task.pullRequest)],
-          }
-        : null
+  const reason: { word?: string; tone?: 'need' | 'bad' | 'run' | 'held' | 'ok' | 'accent'; title?: string } | null =
+    pick === 'state' ? state : pick === 'pull-request' && task.pullRequest ? pullRequestReason(task.pullRequest) : null
   // A thread outside any project leaves the chip out; a chat app's conversation is named by its app instead.
   const chip = threadRowPlace({
     project: task.projectId === NO_PROJECT ? undefined : projectName,
@@ -662,12 +652,7 @@ export function TaskRow({
                     '1': pullRequestStageDetail(fact.pullRequest, t),
                   })}
                 >
-                  <PullRequestIcon
-                    pr={fact.pullRequest}
-                    stage={fact.pullRequest.stage}
-                    reviewStage={fact.pullRequest.reviewStage}
-                    size={12}
-                  />
+                  <PullRequestIcon pr={fact.pullRequest} state={taskPullRequestState(fact.pullRequest)} size={12} />
                   <span className="flex-none tabular-nums" aria-hidden="true">
                     #{fact.pullRequest.number}
                   </span>
@@ -852,17 +837,21 @@ const COMPACT_ROW_CLASS =
   'h-(--row-nav) min-h-(--row-nav) [&_.task-mark]:h-5 [&_.task-mark]:self-center text-control leading-5 [&_.task-trailing]:h-5 [&_.task-trailing]:self-center [&_.task-actions]:h-5'
 
 /** A status word's colour: amber when it needs the person, red when it failed, the run colour while it works. */
-const wordTone = (tone: 'need' | 'bad' | 'run' | 'held' | undefined) =>
+const wordTone = (tone: 'need' | 'bad' | 'run' | 'held' | 'ok' | 'accent' | undefined) =>
   tone === 'need'
     ? 'text-need'
     : tone === 'bad'
       ? 'text-bad'
-      : tone === 'run'
-        ? 'text-(--run)'
-        : tone === 'held'
-          ? // Waiting its turn is not done: the running colour, softened.
-            'text-(--run) opacity-70'
-          : 'text-muted-foreground'
+      : tone === 'ok'
+        ? 'text-ok'
+        : tone === 'accent'
+          ? TONE_TEXT.accent
+          : tone === 'run'
+            ? 'text-(--run)'
+            : tone === 'held'
+              ? // Waiting its turn is not done: the running colour, softened.
+                'text-(--run) opacity-70'
+              : 'text-muted-foreground'
 
 /** Each level a thread sits under the one that started it indents its row, up to a few levels. */
 const HOST_SHAPES = { computer: Monitor, laptop: Laptop, server: Server }
@@ -921,7 +910,7 @@ function wideState(
   request: ThreadInputRequest | null,
   line: { text: string; tone?: 'bad' } | null | undefined,
   waits: WaitedThreadsLine | null,
-): { word?: string; tone?: 'need' | 'bad' | 'run' | 'held'; title?: string } {
+): { word?: string; tone?: 'need' | 'bad' | 'run' | 'held' | 'ok' | 'accent'; title?: string } {
   if (line) return { word: line.text, tone: line.tone, title: line.text }
   if (waits) {
     const word = t(waits.text, waits.values)
@@ -943,12 +932,23 @@ function wideState(
 }
 
 /** A pull request's stage as a row's status word takes the colour of the state it is like. */
-const PULL_REQUEST_WORD_TONE: Record<PullRequestTone, 'need' | 'bad' | 'run' | undefined> = {
+const PULL_REQUEST_WORD_TONE: Record<PullRequestTone, 'need' | 'bad' | 'ok' | 'accent' | undefined> = {
   bad: 'bad',
   warn: 'need',
-  accent: 'run',
-  ok: undefined,
+  accent: 'accent',
+  ok: 'ok',
   muted: undefined,
+}
+
+/**
+ * A thread row's pull request word: the state's own label, the same one a list row and the detail badge say, with the
+ * reason it waits ("needs 1 more approval from @ana") in its tooltip.
+ */
+function pullRequestReason(pull: TaskPullRequest) {
+  const state = taskPullRequestState(pull)
+  const detail = pullRequestStageDetail(pull, t)
+  const word = t(state.label, state.values)
+  return { word, tone: PULL_REQUEST_WORD_TONE[state.tone], title: detail === word ? undefined : detail }
 }
 
 /** Whether the thread waits on something other than the person, whose words then take the branch's place on its row. */

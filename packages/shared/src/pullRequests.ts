@@ -142,22 +142,8 @@ export function pullRequestWaitingLine(
   return parts.join(' · ')
 }
 
-/** The colour a stage is drawn in: the theme's tokens, with merged in the accent like the hosting services do. */
+/** The colour a pull request badge is drawn in, named by its role in the theme (`pullRequestState.ts` picks it). */
 export type PullRequestTone = 'ok' | 'warn' | 'bad' | 'muted' | 'accent'
-
-export const PULL_REQUEST_STAGE_TONE: Record<PullRequestStage, PullRequestTone> = {
-  'replies-ready': 'warn',
-  'agent-working': 'accent',
-  conflicts: 'bad',
-  'checks-failing': 'bad',
-  'changes-requested': 'warn',
-  draft: 'muted',
-  'checks-pending': 'muted',
-  'review-required': 'ok',
-  ready: 'ok',
-  merged: 'accent',
-  closed: 'bad',
-}
 
 export const PULL_REQUEST_REVIEW_STAGE_TONE: Record<PullRequestReviewStage, PullRequestTone> = {
   reviewing: 'accent',
@@ -172,7 +158,7 @@ export const PULL_REQUEST_STAGE_LABEL: Record<PullRequestStage, string> = {
   'replies-ready': 'Replies ready',
   'agent-working': 'Agent working',
   conflicts: 'Has conflicts',
-  'checks-failing': 'Checks failing',
+  'checks-failing': 'Checks failed',
   'changes-requested': 'Changes requested',
   draft: 'Draft',
   'checks-pending': 'Checks running',
@@ -306,69 +292,6 @@ export function pullRequestRowTime(
   return pr.updatedAt
 }
 
-export interface PullRequestStageWord {
-  label: string
-  values?: Record<string, string | number>
-  tone: PullRequestTone
-  running: boolean
-}
-
-/**
- * A stage as the one coloured word a list row or header ends on (docs/contributing/ui.md): amber, red or green only while the next
- * step is the person's, quiet while it waits on others, with the running ring while checks run or an agent works. A
- * review asked of the person and still owed reads "Review requested"; once reviewed, it reads "Waiting on author" until
- * re-requested, new commits arrive, or someone replies to their threads (falling back to "You reviewed" when unknown).
- */
-export function pullRequestStageWord(
-  stage: PullRequestStage,
-  {
-    reviewed = false,
-    asked = false,
-    yours = true,
-    followUp = null,
-  }: {
-    reviewed?: boolean
-    asked?: boolean
-    yours?: boolean
-    followUp?: PullRequestReviewFollowUp | null
-  } = {},
-): PullRequestStageWord {
-  if (
-    stage !== 'merged' &&
-    stage !== 'closed' &&
-    stage !== 'replies-ready' &&
-    stage !== 'agent-working' &&
-    followUp &&
-    followUp.kind !== 'unknown'
-  ) {
-    switch (followUp.kind) {
-      case 'waiting':
-        return { label: 'Waiting on author', tone: 'muted', running: false }
-      case 're-requested':
-        return { label: 'Re-review requested', tone: 'warn', running: false }
-      case 'commits':
-        return { label: 'New commits since your review', tone: 'warn', running: false }
-      case 'replies':
-        return {
-          label: followUp.count === 1 ? '1 new reply' : '{0} new replies',
-          ...(followUp.count === 1 ? {} : { values: { 0: followUp.count } }),
-          tone: 'warn',
-          running: false,
-        }
-    }
-  }
-  const requested = asked && !reviewed && stage === 'review-required'
-  const own = PULL_REQUEST_STAGE_TONE[stage]
-  // Violet is kept for running work, which the ring already shows; merged keeps the services' own colour.
-  const tone: PullRequestTone =
-    stage === 'merged' ? 'accent' : !yours || reviewed ? 'muted' : requested ? 'warn' : own === 'accent' ? 'muted' : own
-  return {
-    label: reviewed ? 'You reviewed' : requested ? 'Review requested' : PULL_REQUEST_STAGE_LABEL[stage],
-    tone,
-    running: stage === 'checks-pending' || stage === 'agent-working',
-  }
-}
-
 /**
  * What a pull request waits on people for, as a line beside its stage; null when its stage is not a wait on people
  * or the service did not say. A stage badge stays short, and this says the rest.
@@ -380,11 +303,6 @@ export function pullRequestWaitingDetail(
 ): string | null {
   if (!waiting || (stage !== 'review-required' && stage !== 'changes-requested')) return null
   return pullRequestWaitingLine(waiting, t) || null
-}
-
-/** Tone of a thread's pull request stage, using the reviewer's stage when this thread is reviewing it. */
-export function pullRequestStageTone(pr: Pick<TaskPullRequest, 'stage' | 'reviewStage'>): PullRequestTone {
-  return pr.reviewStage ? PULL_REQUEST_REVIEW_STAGE_TONE[pr.reviewStage] : PULL_REQUEST_STAGE_TONE[pr.stage]
 }
 
 /**
