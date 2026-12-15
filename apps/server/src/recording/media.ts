@@ -3,8 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { BufferTarget, EncodedPacket, EncodedVideoPacketSource, Mp4OutputFormat, Output } from 'mediabunny'
-import { chromium, type Page } from 'playwright-core'
+import type { Page } from 'playwright-core'
 import { ensureInteractiveBrowser } from '../interactive/browser'
 
 const require = createRequire(import.meta.url)
@@ -72,6 +71,8 @@ export async function h264Video(
 ): Promise<RecordedVideo> {
   if (!frames[0]?.key) throw new Error('The recording has no readable video.')
   const { codec, description } = avcDescription(parametersOf(frames[0].nalus))
+  // Loaded on first use: Mediabunny costs the service about 20 MB at every start, and only recordings need it.
+  const { BufferTarget, EncodedPacket, EncodedVideoPacketSource, Mp4OutputFormat, Output } = await import('mediabunny')
   const target = new BufferTarget()
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target })
   const source = new EncodedVideoPacketSource('avc')
@@ -96,6 +97,7 @@ type Bunny = typeof import('mediabunny')
 /** A blank offline page with Mediabunny. WebCodecs needs a secure address, which the browser answers itself. */
 async function withMediaPage<T>(work: (page: Page) => Promise<T>): Promise<T> {
   const executablePath = await ensureInteractiveBrowser()
+  const { chromium } = await import('playwright-core')
   const browser = await chromium.launch({ executablePath, headless: true, chromiumSandbox: true, timeout: 10_000 })
   const timer = setTimeout(() => void browser.close().catch(() => {}), PAGE_LIMIT_MS)
   try {

@@ -4,7 +4,6 @@ import { homedir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { createRequire } from 'node:module'
 import { spawn } from 'node:child_process'
-import { chromium } from 'playwright-core'
 import type {
   BrowserBridgeCommand,
   BrowserBridgeRequest,
@@ -110,7 +109,8 @@ export class HostBrowser implements HostedBrowserBackend {
     const epoch = this.setupEpoch
     try {
       // Use an explicitly administered path or Playwright's installed compatible Chromium, never an agent path.
-      const executable = process.env.RAMU_BROWSER_EXECUTABLE || chromium.executablePath()
+      const executable =
+        process.env.RAMU_BROWSER_EXECUTABLE || (await import('playwright-core')).chromium.executablePath()
       if (!existsSync(executable)) {
         if (process.env.RAMU_BROWSER_EXECUTABLE)
           throw new Error(

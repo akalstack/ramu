@@ -22,9 +22,14 @@ const compilerLogger: Logger | undefined = process.env.RAMU_COMPILER_LOG
     }
   : undefined
 
+// Minified, the app's own code is about half its size. Function and class names survive, so the stacks that crash
+// reports carry (and count by hash) still name the code that failed.
+const minify = { compress: { keepNames: { function: true, class: true } }, mangle: { keepNames: true } }
+
 export default defineConfig({
   main: {
     build: {
+      minify: 'oxc',
       // The workspace server also ships inside the app (daemon.js) so a packaged install needs nothing else, and so does
       // its command line (cli.js), which Settings can put on the PATH; the two share their chunks.
       rollupOptions: {
@@ -51,16 +56,17 @@ export default defineConfig({
           'bufferutil',
           'utf-8-validate',
         ],
-        output: { entryFileNames: '[name].js' },
+        output: { entryFileNames: '[name].js', minify },
       },
     },
   },
   preload: {
     build: {
+      minify: 'oxc',
       rollupOptions: {
         input: resolve(__dirname, 'src/preload/index.ts'),
         // Sandboxed preload scripts cannot be ES modules.
-        output: { format: 'cjs', entryFileNames: '[name].cjs' },
+        output: { format: 'cjs', entryFileNames: '[name].cjs', minify },
       },
     },
   },
@@ -73,8 +79,15 @@ export default defineConfig({
     build: {
       outDir: resolve(__dirname, 'out/renderer'),
       emptyOutDir: true,
-      rollupOptions: { input: { index: resolve(web, 'index.html'), themeEditor: resolve(web, 'theme-editor.html') } },
+      minify: 'oxc',
+      // The window loads its code from disk, so the web's 500 kB chunk advice does not apply; this still flags a jump.
+      chunkSizeWarningLimit: 8_000,
+      rollupOptions: {
+        input: { index: resolve(web, 'index.html'), themeEditor: resolve(web, 'theme-editor.html') },
+        output: { minify },
+      },
     },
+    worker: { rollupOptions: { output: { minify } } },
     plugins: [react(), babel({ presets: [reactCompilerPreset({ logger: compilerLogger })] }), tailwindcss()],
   },
 })

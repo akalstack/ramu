@@ -8,6 +8,8 @@ import { previewInteractive, interactiveBrowserPath } from '../src/interactive/p
 import { forAgent } from '../src/interactive/tools'
 import { withoutAssetBytes } from '@ramu/shared/interactive'
 
+const browserInstalled = !!(await interactiveBrowserPath())
+
 /** The smallest GLB three can draw: one triangle facing the camera. */
 function triangleGlb(): Buffer {
   const positions = Buffer.alloc(36)
@@ -100,7 +102,7 @@ describe('Pages with 3D assets', () => {
     expect(JSON.stringify(forAgent(document))).not.toContain(model.content)
   }, 30_000)
 
-  it.skipIf(!interactiveBrowserPath())(
+  it.skipIf(!browserInstalled)(
     'draws a model loaded from its asset offline, and fails a 3D canvas that stays one color',
     { timeout: 60_000, retry: 2 },
     async () => {

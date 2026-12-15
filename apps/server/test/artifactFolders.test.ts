@@ -227,7 +227,7 @@ it('places a bundler’s stylesheets, scripts and the files they name inside one
   )
 })
 
-it.skipIf(!interactiveBrowserPath())(
+it.skipIf(!(await interactiveBrowserPath()))(
   'runs the built expense tracker in the isolated preview browser with no errors',
   { timeout: 60_000, retry: 2 },
   async () => {
