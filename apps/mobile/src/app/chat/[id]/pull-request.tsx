@@ -1945,7 +1945,30 @@ function MergeSheet({
   }
 
   return (
-    <Sheet open onClose={() => !busy && onClose(false)} title={say('Merge pull request')}>
+    <Sheet
+      open
+      onClose={() => !busy && onClose(false)}
+      title={say('Merge pull request')}
+      footer={
+        <>
+          {error ? <ActionError size={font.control}>{error}</ActionError> : null}
+          <Button
+            icon={GitMerge}
+            title={
+              queue
+                ? say('Add to merge queue')
+                : busy
+                  ? say('Merging…')
+                  : whenChecksPass
+                    ? say('Merge when checks pass')
+                    : say('Merge')
+            }
+            disabled={busy || (!chosen && !queue) || (!!blockers.length && !later)}
+            onPress={() => void merge()}
+          />
+        </>
+      }
+    >
       {!options && !error ? <LoadingLine style={{ marginVertical: space.l }} /> : null}
       {blockers.length ? (
         <View
@@ -2028,23 +2051,6 @@ function MergeSheet({
           ) : null}
         </SheetGroup>
       ) : null}
-      <View style={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.s }}>
-        {error ? <ActionError size={font.control}>{error}</ActionError> : null}
-        <Button
-          icon={GitMerge}
-          title={
-            queue
-              ? say('Add to merge queue')
-              : busy
-                ? say('Merging…')
-                : whenChecksPass
-                  ? say('Merge when checks pass')
-                  : say('Merge')
-          }
-          disabled={busy || (!chosen && !queue) || (!!blockers.length && !later)}
-          onPress={() => void merge()}
-        />
-      </View>
     </Sheet>
   )
 }

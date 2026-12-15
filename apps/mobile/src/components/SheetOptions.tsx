@@ -36,7 +36,7 @@ export function SheetGroup({
         <T
           size={font.caption}
           tone="text2"
-          style={{ paddingHorizontal: space.l + 4, paddingTop: space.s, lineHeight: 18 }}
+          style={{ paddingHorizontal: space.l, paddingTop: space.s, lineHeight: 18 }}
         >
           {footer}
         </T>
