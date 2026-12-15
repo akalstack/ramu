@@ -19,8 +19,7 @@ it('opens a closed desktop app once per request, prints each one for a headless 
   notice([request('a')])
   expect(opened).toHaveLength(1)
   expect(lines).toHaveLength(1)
-  expect(lines[0]).toContain('ramu pair --approve a')
-  expect(lines[0]).toContain('123456')
+  expect(lines[0]).toContain('ramu pair --approve 123456')
   // With the app open it shows the request itself; nothing is launched.
   connected = true
   notice([request('a'), request('b')])
@@ -39,4 +38,13 @@ it('never opens anything for a service that did not ship inside the desktop app'
   })
   notice([request('a')])
   expect(opened).toEqual([])
+})
+
+it('names a request from the Ramu account as such, and the code to compare for it', () => {
+  const lines: string[] = []
+  const notice = createPairingNotice({ push: () => {}, desktopConnected: () => false, log: (line) => lines.push(line) })
+  notice([{ ...request('a'), code: '123 456', address: 'account:x', viaAccount: true, kind: 'host' }])
+  expect(lines[0]).toContain('Request to link agents from Phone (through your Ramu account), code 123 456')
+  expect(lines[0]).toContain('ramu pair --approve 123456')
+  expect(lines[0]).not.toContain('account:x')
 })

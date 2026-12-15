@@ -197,6 +197,7 @@ import { isNamedPipe, runtimeInvoke, runtimeNetwork } from '@ramu/client-runtime
 import { HostPresence } from './remote/presence'
 import { completeOAuthCallback, HOSTED_CALLBACK_PATH, oauthPage } from './connectors/mcp/oauth'
 import { serveSockets, type EventSink, type SocketHost, type SocketInvokeResult } from './remote/socket'
+import { hostSealKey } from './remote/sealKey'
 import { systemErrorCode } from '@ramu/shared/systemErrors'
 import {
   CAPABILITIES,
@@ -218,7 +219,7 @@ import {
   type OwnerRecord,
 } from './ramuDaemons'
 import { newerVersion } from '@ramu/shared/version'
-import { DeviceStore, isHostAccess, validLifetime, type DeviceInfo, type DeviceRole } from './remote/devices'
+import { DeviceStore, isHostAccess, validLifetime, type DeviceInfo } from './remote/devices'
 import {
   RemoteAccess,
   accessOf,
@@ -402,9 +403,15 @@ const devices = new DeviceStore(config.devicesPath, config.deviceLifetimeMs)
 const hostId = readDiscoveryHostId(join(userData, 'discovery.json'))
 const hostNames = new HostName(join(userData, 'host-name.json'))
 useHostName(hostNames)
+const sealKeys = hostSealKey(
+  (key, fallback) => workspace.getAppState(key, fallback),
+  (key, value) => workspace.setAppState(key, value),
+)
+void sealKeys.secret().catch((error: unknown) => console.error(`The sealing key could not be read: ${String(error)}`))
 const pairingRequests: PairingRequests = new PairingRequests({
   devices,
   hostId,
+  sealKey: () => sealKeys.publicKey(),
   // Nearby devices may ask while this host lets itself be found, or while Pair a device is open. A request the Ramu
   // account relayed comes from the same person's signed-in device, to a host they listed; it needs approval here unless
   // the person here chose to let the account's devices in.
@@ -414,36 +421,47 @@ const pairingRequests: PairingRequests = new PairingRequests({
       ...publicCandidates(),
       ...(network.enabled ? candidateUrls(network.host, network.port, Boolean(config.tls)) : []),
     ].map((candidate) => candidate.url),
-  // The person here can let devices signed in to this host's own Ramu account pair without asking (Settings → Ramu account).
-  autoApprove: (peer): DeviceRole | null =>
-    account.trustFor(peer, (id: string) => devices.list().some((device) => device.id === id)),
-  // Another host on the same account links itself for its agents only if the person here turned that on.
-  hostLinkRefusal: (peer) =>
-    account.hostLinkRefusal(peer, (id: string) => devices.list().some((device) => device.id === id)),
-  joined: (device, peer) => {
-    if (device.kind === 'host') account.hostLinked(peer, device.id)
-    else account.pairedOnItsOwn(peer, device.id)
-    const email = account.email() ?? ''
-    console.log(
-      device.kind === 'host'
-        ? `${device.name} linked through the Ramu account ${email}; its agents can start threads here.`
-        : `${device.name} connected through the Ramu account ${email} with ${device.role} access.`,
-    )
-    const message = `data: ${JSON.stringify({
-      channel: 'pairing:joined',
-      payload: {
-        deviceId: device.id,
-        name: device.name,
-        role: device.role,
-        email,
-        ...(device.kind === 'host' ? { kind: device.kind } : {}),
-      },
-    })}\n\n`
-    for (const client of hostClients) if (!client.destroyed) writeEvent(client, message)
-    syncDiscovery()
+  // Another host on the same account may ask to link itself for its agents unless the person here turned that off.
+  hostLinkRefusal: (peer) => account.hostLinkRefusal(peer),
+  changed: () => {
+    const requests = pairingRequests.list()
+    pairingNotice(requests)
+    // A phone paired here can answer, which is how a computer with no screen gets its approval.
+    for (const request of requests)
+      void mobilePush
+        .deliverDevice(
+          `pairing:${request.id}`,
+          'A device is asking to pair with a computer of yours. Compare its code under Hosts and phones → Devices.',
+        )
+        .catch(console.error)
   },
-  changed: () => pairingNotice(pairingRequests.list()),
 })
+// Every new device is announced here and to the phones already paired, whichever way it joined, so one the person did
+// not mean to let in is noticed and removed.
+devices.joined = (device) => {
+  console.log(
+    device.kind === 'host'
+      ? `${device.name} linked to this computer; its agents can start threads here.`
+      : `${device.name} paired with this computer with ${device.role} access.`,
+  )
+  const message = `data: ${JSON.stringify({
+    channel: 'pairing:joined',
+    payload: {
+      deviceId: device.id,
+      name: device.name,
+      role: device.role,
+      ...(device.kind === 'host' ? { kind: device.kind } : {}),
+    },
+  })}\n\n`
+  for (const client of hostClients) if (!client.destroyed) writeEvent(client, message)
+  syncDiscovery()
+  void mobilePush
+    .deliverDevice(
+      `paired:${device.id}`,
+      'A new device was paired with a computer of yours. Not you? Remove it in Hosts and phones.',
+    )
+    .catch(console.error)
+}
 // Only the desktop apps on this machine answer permission requests; paired devices never see them.
 /** What this host runs on; it does not change while the service runs. */
 const hostOs = readHostOs()
@@ -458,6 +476,8 @@ const pairBackInvites = new PairBackInvites(Date.now, (invites) => {
 const remoteAccess = new RemoteAccess({
   devices,
   hostId,
+  sealedOnly: () => network.sealedOnly === true,
+  sealKey: sealKeys.publicKey,
   pairing: pairingRequests,
   paired: () => syncDiscovery(),
   peer: (req) => clientAddress(req, publicTunnel()),
@@ -959,6 +979,10 @@ const commandQueue = new CommandQueue(
   () => send('workspace:changed', {}),
   Date.now,
   () => appLaunchLimit(totalmem()),
+  {
+    isChat: (taskId) => isConversationThread(db, taskId),
+    lowMemory: () => !!resources.pressure()?.memory,
+  },
 )
 /** When each thread became idle, stopped or limit-reached, for releasing its abandoned command/server room holds. */
 const threadIdleAt = new Map<string, number>()
@@ -1547,7 +1571,12 @@ const roomHolders = (kind: 'room' | 'command', app?: boolean): RoomHolders => {
   const commands = commandQueue
     .runningCommands()
     .filter((entry) => (kind === 'command' ? entry.app === !!app : true))
-    .map((entry) => ({ taskId: entry.taskId, title: taskTitle(entry.taskId), command: entry.command }))
+    .map(({ taskId, command, description }) => ({
+      taskId,
+      title: taskTitle(taskId),
+      command,
+      ...(description ? { description } : {}),
+    }))
   if (kind === 'command') return { agents: [], commands }
   const agentsList = workingThreads().map((taskId) => ({ taskId, title: taskTitle(taskId) }))
   const serversList = activeBackgroundServers().map((entry) => ({
@@ -2819,7 +2848,9 @@ agents.setupOmissions = (session, settings) => {
 // Agent-started threads go through the same methods a person's client calls, with the host's own authority. The
 // dispatcher is read only when a thread starts, after it exists.
 // Signed in to the Ramu account, an agent naming a host listed there links it through the account, if that host allows.
-const agentHosts = new AgentHostService(workspace, undefined, account)
+const agentHosts = new AgentHostService(workspace, undefined, account, (listedId, code) =>
+  send('network:linking', { listedId, code }),
+)
 toolDelivery.changed = startToolDelivery({ workspace, connectors, getMcpConnector, learning }, agentHosts, () =>
   send('toolSync:changed', null),
 ).changed
@@ -4545,7 +4576,17 @@ const refusedCall = (error: unknown): SocketInvokeResult => {
 }
 /** Streams that arrived through Ramu Link, and their device, for the count Settings shows. */
 const linkStreams = new Map<object, string>()
+const answerRemote = handle()
+/** What a device may ask over a sealed connection besides the socket: what has to happen before there is one. */
+const SEALED_REQUESTS = new Set(['/health', '/identity', '/pair', '/renew', '/session'])
 const socketHost: SocketHost = {
+  sealed: {
+    secret: sealKeys.secret,
+    request: async (req, res) => {
+      if (SEALED_REQUESTS.has((req.url ?? '').split('?')[0]!)) await answerRemote(req, res)
+      else res.writeHead(404).end()
+    },
+  },
   accept: async (req, res) => {
     const device = await remoteAccess.accept(req, res)
     if (device && ramuLink?.routed(req.headers.host)) ramuLink.arrived(device.id)
@@ -4649,8 +4690,8 @@ function startRemote() {
   remoteError = null
   remoteHolder = null
   const server = (remote = config.tls
-    ? createHttpsServer({ cert: readFileSync(config.tls.cert), key: readFileSync(config.tls.key) }, handle())
-    : createServer(handle()))
+    ? createHttpsServer({ cert: readFileSync(config.tls.cert), key: readFileSync(config.tls.key) }, answerRemote)
+    : createServer(answerRemote))
   sockets = serveSockets(server, socketHost, socketOptions)
   listenRemote(server)
 }
@@ -4694,6 +4735,7 @@ function networkStatus() {
     port: network.port,
     source: config.listen ? ('command-line' as const) : ('settings' as const),
     tls: Boolean(config.tls),
+    sealedOnly: network.sealedOnly === true,
     error: remoteError,
     errorHolder: remoteHolder,
     addresses: localAddresses(),
@@ -4718,15 +4760,15 @@ const deviceChanges = new DeviceChanges(join(userData, 'device-changes.json'), (
 const deviceManagement = new RemoteDeviceManagement({
   devices,
   status: networkStatus,
-  pair: async (role, owner) => (await networkMethod('network.pair', [role, owner])) as PairingOffer,
+  pair: async (role, owner, ceiling) => (await networkMethod('network.pair', [role, owner, ceiling])) as PairingOffer,
   cancelOffer: (offerId) => {
     const cancelled = devices.cancelOffer(offerId)
     syncDiscovery()
     return cancelled
   },
   requests: () => pairingRequests.list(),
-  approve: (requestId, access) => {
-    const device = pairingRequests.approve(requestId, access)
+  approve: (requestId, access, ceiling) => {
+    const device = pairingRequests.approve(requestId, access, ceiling)
     syncDiscovery()
     return device
   },
@@ -4815,6 +4857,7 @@ async function networkMethod(method: string, args: unknown[]) {
             discoverable: input.discoverable ?? network.discoverable,
             publicUrl: input.publicUrl === undefined ? network.publicUrl : input.publicUrl,
             tunnel: input.tunnel === undefined ? network.tunnel : input.tunnel,
+            sealedOnly: (input as { sealedOnly?: unknown }).sealedOnly ?? network.sealedOnly,
           }
         : args[0],
       Boolean(config.tls),
@@ -4856,7 +4899,8 @@ async function networkMethod(method: string, args: unknown[]) {
     const role = args[0] ?? 'owner'
     if (role !== 'owner' && role !== 'viewer') throw new Error('Invalid device role')
     const owner = typeof args[1] === 'string' && args[1].length > 0 && args[1].length <= 80 ? args[1] : undefined
-    const { code, expiresAt, offerId } = devices.createCode(Date.now(), role, owner)
+    const ceiling = z.array(z.enum(DEVICE_PERMISSIONS)).optional().parse(args[2])
+    const { code, expiresAt, offerId } = devices.createCode(Date.now(), role, owner, ceiling)
     // Advertise for as long as the offer lasts; closing or using it stops that.
     syncDiscovery()
     setTimeout(syncDiscovery, expiresAt - Date.now() + 1000).unref()
@@ -4869,6 +4913,7 @@ async function networkMethod(method: string, args: unknown[]) {
       code,
       expiresAt,
       urls: direct,
+      ...(sealKeys.publicKey() ? { sealKey: sealKeys.publicKey()! } : {}),
     }
   }
   if (method === 'network.cancelOffer') {
@@ -4923,7 +4968,7 @@ async function networkMethod(method: string, args: unknown[]) {
     void advertiser.refresh().catch(() => {})
     void account
       .status()
-      .then((listing) => (listing.listed ? account.setListed(true, listing.trust) : undefined))
+      .then((listing) => (listing.listed ? account.setListed(true) : undefined))
       .catch(() => {})
     return hostNames.info()
   }

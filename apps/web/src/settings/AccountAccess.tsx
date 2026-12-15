@@ -11,8 +11,8 @@ import { SettingsCard, SettingsCardList } from './cards'
 const when = (time: number) => new Date(time).toLocaleString()
 
 /**
- * Hosts listed on this device's Ramu account that it does not use yet, under Hosts you use. Ones that let the account
- * in are added on their own; this offers the rest (a host that asks first, or one forgotten here) with one tap.
+ * Hosts listed on this device's Ramu account that it does not use yet, under Hosts you use: one tap asks the host to
+ * pair, and a person there, or on a device already paired with it, allows the number shown here.
  */
 export function AccountHostsList({ computers }: { computers: Computer[] }) {
   const [hosts, setHosts] = useState<ListedHostInfo[]>([])
@@ -48,14 +48,10 @@ export function AccountHostsList({ computers }: { computers: Computer[] }) {
           <SettingsCard
             key={host.id}
             title={host.name}
-            meta={
-              host.trust === 'ask'
-                ? t('Last seen {time} · asks before connecting', { time: when(host.lastSeen) })
-                : t('Last seen {time} · connects without asking', { time: when(host.lastSeen) })
-            }
+            meta={t('Last seen {time} · asks before connecting', { time: when(host.lastSeen) })}
             actions={
               <Button size="sm" variant="secondary" disabled={pairing !== null} onClick={() => void add(host)}>
-                {host.trust === 'ask' ? t('Add this host') : t('Connect')}
+                {t('Add this host')}
               </Button>
             }
           />
@@ -63,9 +59,12 @@ export function AccountHostsList({ computers }: { computers: Computer[] }) {
       </SettingsCardList>
       {pairing && (
         <p role="status" className="m-0 text-caption text-muted-foreground">
-          {pairing.trust !== 'ask' || !code
-            ? t('Connecting to {0}…', { 0: pairing.name })
-            : t('Allow this computer on the host when it shows {code}.', { code })}
+          {!code
+            ? t('Asking {0}…', { 0: pairing.name })
+            : t('Allow this computer on {name}, or on a device already paired with it, when it shows {code}.', {
+                name: pairing.name,
+                code,
+              })}
         </p>
       )}
     </div>

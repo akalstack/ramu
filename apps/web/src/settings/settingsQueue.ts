@@ -1,17 +1,21 @@
 import {
   dropSettingWrites,
   parseSettingQueue,
+  patchSettingEdits,
+  refusalNotice,
   queueSettingWrites,
   queuedConflicts,
   queuedEdits,
   takeSettingWrites,
   type QueuedSettingWrite,
+  type RefusedSetting,
 } from '@ramu/shared/settingScopes'
 import { catalogEntryFor } from '@ramu/shared/settingsCatalog'
 import { notify } from '@/components/app-toaster'
 import { deviceStorage } from '../deviceStorage'
 import { invoke, ramu } from '../ipc'
 import { t } from '../i18n'
+import { errorText } from '../lib/errors'
 
 /**
  * Setting changes made while a host was offline, kept on this device and applied when the host connects again. The
@@ -57,8 +61,9 @@ export function hostsWithHeldSettings(): string[] {
 const applying = new Set<string>()
 
 /**
- * Applies what is held for `host` against what it reports now; resolves true when nothing is left for it. A held change
- * stays held when the host refuses or cannot be reached, so the next connection tries it again.
+ * Applies what is held for `host` against what it reports now; resolves true when all of it is applied. A change the
+ * host refuses is dropped with a notice, so it never holds the others back; everything stays held while the host cannot
+ * be reached or this device may not change its settings.
  */
 export async function applyHeldSettings(host: string, name = host): Promise<boolean> {
   const { writes } = takeSettingWrites(read(), host)
@@ -68,16 +73,26 @@ export async function applyHeldSettings(host: string, name = host): Promise<bool
   try {
     const snapshot = await invoke('computers.settings.get', host)
     const edits = queuedEdits(writes, snapshot.settings)
-    const conflicts = queuedConflicts(writes, snapshot.settings)
-    if (edits.length) await invoke('computers.settings.patch', host, edits)
+    let refused: RefusedSetting[] = []
+    if (edits.length)
+      ({ refused } = await patchSettingEdits(
+        edits,
+        (batch) => invoke('computers.settings.patch', host, batch),
+        () => invoke('computers.settings.get', host),
+      ))
+    const conflicts = queuedConflicts(writes, snapshot.settings).filter(
+      (write) => !refused.some((entry) => entry.path === write.path),
+    )
     if (conflicts.length) notify.add({ type: 'warning', title: conflictNotice(name, conflicts) })
-    // Only what was applied leaves the queue; a change made meanwhile for the same host stays for next time.
+    if (refused.length)
+      notify.add({ type: 'warning', title: refusalNotice(name, refused, t, errorText(refused[0]!.reason)) })
+    // Only what was taken leaves the queue; a change made meanwhile for the same host stays for next time.
     write(
       read().filter(
         (entry) => !writes.some((done) => done.host === entry.host && done.path === entry.path && done.at === entry.at),
       ),
     )
-    return true
+    return !refused.length
   } catch {
     return false
   } finally {

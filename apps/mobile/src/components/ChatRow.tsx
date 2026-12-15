@@ -25,6 +25,7 @@ import { isTestDevice, screenWords } from '@ramu/shared/computerStatus'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import { rowGoal } from '../runtime/rowGoal'
 import { StatusGlyph } from './StatusGlyph'
+import { ProviderIcon } from './Logos'
 import { Row, T, paletteTone, tap } from './ui'
 import { ChatActionsSheet, useChatCommands } from './ChatActions'
 import { SwipeRow } from './SwipeRow'
@@ -338,6 +339,11 @@ export const ChatRow = memo(function ChatRow({
       >
         {chat.title}
       </T>
+      {chat.provider ? (
+        <View accessible accessibilityLabel={providerNames[chat.provider]} style={{ opacity: 0.8 }}>
+          <ProviderIcon provider={chat.provider} size={12} />
+        </View>
+      ) : null}
       {unread ? (
         <View
           accessible

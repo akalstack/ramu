@@ -188,56 +188,59 @@ it('a request the account relayed gets the host’s addresses sealed to that dev
   }
 })
 
-it('a relayed request from a device the host lets in pairs on its own, never showing a prompt, and says so once', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ramu-pair-trust-'))
-  try {
-    const devices = new DeviceStore(join(dir, 'devices.json'))
-    const joined: { name: string; role: string; peer: string }[] = []
-    let prompts = 0
-    const pairing = new PairingRequests({
-      devices,
-      hostId: 'host-1',
-      accepting: (peer) => peer.startsWith('account:'),
-      addresses: () => ['https://home.example.ts.net'],
-      autoApprove: (peer) => (peer === 'account:trusted' ? 'viewer' : null),
-      joined: (device, peer) => joined.push({ name: device.name, role: device.role, peer }),
-      changed: () => (prompts += pairing.list().length),
-    })
-    const relay = (peer: string) => async (path: string, body: unknown) => {
-      if (path === PAIR_REQUEST_PATH) return { status: 200, body: pairing.begin(peer, body) }
-      if (path === PAIR_REVEAL_PATH) {
-        pairing.reveal(peer, body)
-        return { status: 200, body: { ok: true } }
-      }
-      return { status: 200, body: await pairing.wait(peer, body, AbortSignal.timeout(200)) }
-    }
-    const result = await requestPairing({
-      post: relay('account:trusted'),
-      name: 'Phone',
-      random,
-      onCode: () => {},
-      signal: new AbortController().signal,
-    })
-    // The same checked exchange as an approval by hand: the host's answer and its sealed addresses.
-    expect(result).toMatchObject({ hostId: 'host-1', role: 'viewer', addresses: ['https://home.example.ts.net'] })
-    expect(joined).toEqual([{ name: 'Phone', role: 'viewer', peer: 'account:trusted' }])
-    expect(prompts).toBe(0)
-    expect(devices.list().map((device) => device.name)).toEqual(['Phone'])
-
-    // Any other asking device still waits for the person here.
-    const asking = requestPairing({
-      post: relay('account:other'),
-      name: 'Tablet',
-      random,
-      onCode: () => {},
-      signal: AbortSignal.timeout(2_000),
-    }).catch(() => null)
-    await answerAtHost(pairing, (id) => pairing.deny(id))
-    await asking
-    expect(joined).toHaveLength(1)
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
+/** A host that takes only what the account relays, and each way a sender named `peer` reaches it. */
+function relayedHost(options: Partial<ConstructorParameters<typeof PairingRequests>[0]> = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'ramu-pair-account-'))
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }))
+  const devices = new DeviceStore(join(dir, 'devices.json'))
+  const pairing = new PairingRequests({
+    devices,
+    hostId: 'host-1',
+    accepting: (peer) => peer.startsWith('account:'),
+    addresses: () => ['https://home.example.ts.net'],
+    ...options,
+  })
+  const ask = (peer: string, name = 'Phone', kind?: 'host') => {
+    const keys = pairKeys(random)
+    const { requestId } = pairing.begin(peer, { name, kind, commit: pairCommit(keys.publicKey) })
+    pairing.reveal(peer, { requestId, key: keys.publicKey })
+    return requestId
   }
+  return { devices, pairing, ask }
+}
+
+it('never lets in what the account relays until a person approves it: not a device, not another host', () => {
+  const { devices, pairing, ask } = relayedHost({ hostLinkRefusal: () => null })
+  ask('account:phone')
+  ask('account:studio', 'Studio (agents)', 'host')
+  expect(devices.list()).toEqual([])
+  expect(pairing.list()).toMatchObject([
+    { name: 'Phone', viaAccount: true },
+    { name: 'Studio (agents)', viaAccount: true, kind: 'host' },
+  ])
+  // A host pairing has one kind of access, whatever is picked for it.
+  pairing.approve(pairing.list()[1]!.id, 'viewer')
+  expect(devices.list()).toMatchObject([{ kind: 'host', maxAccess: 'edits' }])
+})
+
+it('limits what the account can put in front of the person, whatever senders it names', () => {
+  let now = 1_000
+  const { pairing, ask } = relayedHost({ now: () => now })
+  const first = ask('account:one')
+  ask('account:two')
+  expect(() => ask('account:three')).toThrow(/busy with other requests/)
+  pairing.deny(first)
+  // One decline holds off every sender the account can name, and a nearby device is not held up by it.
+  expect(() => ask('account:four')).toThrow(/declined/)
+  now += 5 * 60_000
+  expect(pairing.list()).toEqual([])
+  ask('account:four')
+})
+
+it('takes out of a device’s name what could rewrite the line it is shown in', () => {
+  const { pairing, ask } = relayedHost()
+  ask('account:phone', 'Ada\u001b[2K\u009b1A\u202e enohP\u2028x')
+  expect(pairing.list()[0]!.name).toBe('Ada[2K1A enohPx')
 })
 
 it('refuses a relayed request while no other device can reach this host, so no pairing is left that cannot connect', async () => {
@@ -249,7 +252,6 @@ it('refuses a relayed request while no other device can reach this host, so no p
       hostId: 'host-1',
       accepting: (peer) => peer.startsWith('account:'),
       addresses: () => [],
-      autoApprove: () => 'owner',
     })
     const keys = pairKeys(random)
     expect(() => pairing.begin('account:phone', { name: 'Phone', commit: pairCommit(keys.publicKey) })).toThrow(
@@ -266,16 +268,12 @@ it('links a host on the same account for its agents only while allowed here, as 
   try {
     const devices = new DeviceStore(join(dir, 'devices.json'))
     let allowed = false
-    const joined: string[] = []
     const pairing = new PairingRequests({
       devices,
       hostId: 'host-1',
       accepting: (peer) => peer.startsWith('account:'),
       addresses: () => ['https://home.example.ts.net'],
-      // Letting the account's devices in says nothing about other hosts' agents.
-      autoApprove: () => 'owner',
-      hostLinkRefusal: () => (allowed ? null : 'Turn on “Hosts on my Ramu account link without asking”.'),
-      joined: (device, peer) => joined.push(`${device.kind}:${peer}`),
+      hostLinkRefusal: () => (allowed ? null : 'Turn on “Let hosts on my Ramu account ask to link”.'),
     })
     const relay = (peer: string) => async (path: string, body: unknown) => {
       try {
@@ -299,15 +297,16 @@ it('links a host on the same account for its agents only while allowed here, as 
         signal: AbortSignal.timeout(2_000),
       })
 
-    await expect(link('account:studio')).rejects.toThrow(/Hosts on my Ramu account link without asking/)
+    await expect(link('account:studio')).rejects.toThrow(/Let hosts on my Ramu account ask to link/)
     // A nearby device can never ask for a host pairing, whatever is allowed.
     allowed = true
     await expect(link('192.168.1.50')).rejects.toThrow(/ramu pair/)
     expect(devices.list()).toEqual([])
 
-    const result = await link('account:studio')
+    const linking = link('account:studio')
+    await answerAtHost(pairing, (id) => pairing.approve(id, 'owner'))
+    const result = await linking
     expect(result).toMatchObject({ kind: 'host', role: 'owner', addresses: ['https://home.example.ts.net'] })
-    expect(joined).toEqual(['host:account:studio'])
     const [device] = devices.list()
     // A host pairing: no device permissions, Allow edits at most, and active on its own (no device's Agents to follow).
     expect(device).toMatchObject({ kind: 'host', maxAccess: 'edits', name: 'Studio (agents)' })

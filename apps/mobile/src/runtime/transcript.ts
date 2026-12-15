@@ -256,14 +256,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         ...(type === 'stalled' ? { detail: goal.reason } : {}),
         failed: type === 'blocked' || type === 'stalled',
       })
-    } else if (e.kind === 'routine')
-      items.push({
-        kind: 'note',
-        id,
-        icon: 'routine',
-        ...noteTitle('Routine created: {0}', { 0: e.routine.name }),
-        ...(e.routine.state === 'paused' ? { detail: 'Paused', detailIsCopy: true as const } : {}),
-      })
+    } else if (e.kind === 'routine') items.push({ kind: 'routine', id, routine: e.routine })
     else if (e.kind === 'thread-archived')
       items.push({
         kind: 'note',
@@ -352,6 +345,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
           questions: card.request.questions,
           ...(card.request.responseMode ? { responseMode: card.request.responseMode } : {}),
           ...(card.request.grouping ? { grouping: card.request.grouping } : {}),
+          ...(card.request.dependsOn ? { dependsOn: card.request.dependsOn } : {}),
           open: card.open,
           ...(card.outcome ? { outcome: card.outcome } : {}),
         })

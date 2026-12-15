@@ -16,6 +16,7 @@ import { AgentsPermissionChoice, HostCeiling, RequestAnswers, type PermissionInv
 import { useSettingsEvents, useSettingsInvoke } from '../SettingsScope'
 import { AccessSection } from './AccessSection'
 import { RemoveDevice } from './PairedDevices'
+import { onHostChanges } from '../../workspace/hostChanges'
 
 /**
  * Hosts whose agents work together, one card per host with both directions named: whether agents here start threads
@@ -37,6 +38,17 @@ export function LinkedHosts({
   const [linkAll, setLinkAll] = useState(0)
   const [forgetting, setForgetting] = useState<AgentHostSummary | null>(null)
   const refresh = useCallback(() => invoke('network.agentHosts').then(setHosts, () => setHosts([])), [])
+  const on = useSettingsEvents()
+  // A host links or unlinks from the other side; what announces it is its device, and coming back to the window.
+  useEffect(() => {
+    const again = () => void refresh()
+    window.addEventListener('focus', again)
+    const off = onHostChanges(on, ['devices:changed'], again)
+    return () => {
+      window.removeEventListener('focus', again)
+      off()
+    }
+  }, [on, refresh])
   useEffect(() => {
     void refresh()
     let alive = true
@@ -146,6 +158,7 @@ function HostLinkCard({
   change?: PermissionInvoke
 }) {
   const [progress, setProgress] = useState<LinkProgress | null>(null)
+  const [code, setCode] = useState('')
   const [error, setError] = useState('')
   const abort = useRef<AbortController | null>(null)
   useEffect(() => () => abort.current?.abort(), [])
@@ -155,7 +168,11 @@ function HostLinkCard({
     const controller = new AbortController()
     abort.current = controller
     setError('')
-    linkHost(row.target, setProgress, controller.signal).then(
+    const onProgress = (next: LinkProgress, shown?: string) => {
+      setProgress(next)
+      if (shown) setCode(shown)
+    }
+    linkHost(row.target, onProgress, controller.signal).then(
       (next) => {
         setProgress(null)
         onHosts(next)
@@ -192,13 +209,18 @@ function HostLinkCard({
           <span className="text-caption text-muted-foreground">
             {row.outgoing
               ? t('Linked')
-              : progress === 'waiting'
-                ? t('Waiting for {0} to allow it there', { 0: row.name })
-                : progress === 'linking'
-                  ? t('Linking…')
-                  : canLink
-                    ? t('Not linked')
-                    : t('Connect to {0} under Hosts you use to link it', { 0: row.name })}
+              : progress === 'approve'
+                ? t('Allow it on {name}, or on a device paired with it, when it shows {code}', {
+                    name: row.name,
+                    code,
+                  })
+                : progress === 'waiting'
+                  ? t('Waiting for {0} to allow it there', { 0: row.name })
+                  : progress === 'linking'
+                    ? t('Linking…')
+                    : canLink
+                      ? t('Not linked')
+                      : t('Connect to {0} under Hosts you use to link it', { 0: row.name })}
           </span>
         </span>
         {row.outgoing ? (
@@ -332,13 +354,13 @@ function AccountAutoLink() {
     return on('account:changed', () => void reload())
   }, [on, reload])
   if (!status?.signedIn || !status.listed) return null
-  const label = t('Hosts on my Ramu account link without asking')
+  const label = t('Let hosts on my Ramu account ask to link')
   return (
     <SettingsRow className="settings-toggle mt-2">
       <SettingsLabel
         title={label}
         help={t(
-          'Your other hosts signed in to {0} link to this one the first time their agents need it. Their threads get at most Allow edits unless you raise it on their card, and every start is still approved on the host that sends it.',
+          'Your other hosts signed in to {0} ask the first time their agents need this one, and wait until you allow them. Their threads get at most Allow edits unless you raise it on their card, and every start is still approved on the host that sends it.',
           { 0: status.user?.email ?? '' },
         )}
       />

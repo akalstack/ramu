@@ -154,6 +154,8 @@ interface PendingCode {
   expiresAt: number
   /** Made for this device's agents: it can only become a host pairing, which follows that device's Agents permission. */
   agentsOf?: string
+  /** The permissions the device that let this one in holds; the new one gets no more than these. */
+  ceiling?: DevicePermission[]
 }
 /** How an offer ended, kept briefly so the host can show exactly which offer was used or cancelled. */
 interface SettledOffer {
@@ -189,8 +191,8 @@ const sha256 = (value: string) => createHash('sha256').update(value).digest('hex
 const normalizeCode = (code: string) => code.toUpperCase().replace(/[^A-Z0-9]/g, '')
 const cleanName = (name: string | undefined) =>
   (name ?? '')
-    // eslint-disable-next-line no-control-regex -- strips control characters on purpose
-    .replace(/[\u0000-\u001f\u007f]/g, '')
+    // Controls and text-direction marks could rewrite the line a name is shown in, in a terminal or a dialog.
+    .replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, '')
     .trim()
     .slice(0, MAX_NAME) || 'Unnamed device'
 
@@ -200,6 +202,8 @@ export class DeviceStore {
   private readonly usedProofs = new Map<string, number>()
   /** Why the last `authenticate` or `renew` refused a token that was itself valid; null otherwise. */
   lastProofRefusal: ProofRefusal | null = null
+  /** Told of every device that joins, however it did, so the person here hears of it. */
+  joined?: (device: DeviceInfo) => void
 
   /** Checks the proof a bound token needs. A token with no key needs none. */
   private proves(record: DeviceRecord, key: string | undefined, token: string, proof: TokenProof, now: number) {
@@ -565,6 +569,7 @@ export class DeviceStore {
     now = Date.now(),
     role: DeviceRole = 'owner',
     owner?: string,
+    ceiling?: DevicePermission[],
   ): { code: string; expiresAt: number; offerId: string } {
     if (role !== 'owner' && role !== 'viewer') throw new Error('Invalid device role')
     const file = this.read()
@@ -577,7 +582,14 @@ export class DeviceStore {
     const expiresAt = now + PAIRING_TTL_MS
     file.pending = [
       ...file.pending.filter((p) => p.expiresAt > now),
-      { id: offerId, ...(owner ? { owner } : {}), codeHash: sha256(raw), expiresAt, role },
+      {
+        id: offerId,
+        ...(owner ? { owner } : {}),
+        codeHash: sha256(raw),
+        expiresAt,
+        role,
+        ...(ceiling ? { ceiling } : {}),
+      },
     ].slice(-MAX_PENDING)
     this.write(file)
     return { code: `${raw.slice(0, 5)}-${raw.slice(5)}`, expiresAt, offerId }
@@ -700,7 +712,9 @@ export class DeviceStore {
       ...(match.role === 'owner' && kind !== 'host'
         ? {
             permissions: Object.fromEntries(
-              (file.defaultPermissions ?? AUTOMATIC_PERMISSIONS).map((permission) => [permission, { until: null }]),
+              (file.defaultPermissions ?? AUTOMATIC_PERMISSIONS)
+                .filter((permission) => !match.ceiling || match.ceiling.includes(permission))
+                .map((permission) => [permission, { until: null }]),
             ),
           }
         : {}),
@@ -711,7 +725,10 @@ export class DeviceStore {
       pending: live.filter((p) => p !== match),
       settled: this.settle(file, [match], 'redeemed', now, record.id),
     })
-    return strip(record)
+    const paired = strip(record)
+    // The agents of a computer already paired here are not someone new.
+    if (!match.agentsOf) this.joined?.(paired)
+    return paired
   }
 
   /**

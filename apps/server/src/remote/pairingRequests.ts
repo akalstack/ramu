@@ -1,7 +1,8 @@
 // Pairing by request, on the host (see `@ramu/shared/pairRequest`). A nearby device asks while the host is discoverable
 // (or has Pair a device open); the request shows at the host only once the device has revealed the key it committed
-// to, with the six-digit code both screens show. A person at the host approves it with the access it should have, or,
-// for a request the Ramu account relayed from the same account, the host pairs it on its own if the person chose that.
+// to, with the six-digit code both screens show. A person approves it, at the host or on a device already paired with
+// it, with the access it should have. A request the Ramu account relayed is answered the same way and never on its own:
+// whoever holds the account, or the service that keeps it, must not be able to let themselves in.
 import { randomBytes, randomUUID } from 'node:crypto'
 import {
   PAIR_REQUEST_TTL_MS,
@@ -9,11 +10,13 @@ import {
   pairCommit,
   pairKeys,
   pairResultMac,
+  pairSealMac,
   sealAddresses,
   pairSecrets,
   type PairRequestAnswer,
   type PairWaitAnswer,
 } from '@ramu/shared/pairRequest'
+import type { DevicePermission } from '@ramu/shared/devicePermissions'
 import type { DeviceInfo, DeviceRole, DeviceStore } from './devices'
 
 /** A few at once, so one noisy neighbour cannot block a real request; one per network address. */
@@ -22,6 +25,20 @@ const MAX_REQUESTS = 4
 const WAIT_MS = 25_000
 /** After a decline the same address waits this long, so a neighbour cannot keep raising the prompt. */
 const DECLINED_COOLDOWN_MS = 60_000
+/** The account names whoever it likes as the sender, so its requests share a smaller limit and one cooldown. */
+const MAX_ACCOUNT_REQUESTS = 2
+/** A person may have to walk to the host or open another device; the account carries a request for ten minutes. */
+const ACCOUNT_REQUEST_TTL_MS = 5 * 60_000
+const ACCOUNT_PEERS = 'account:'
+const fromAccount = (peer: string) => peer.startsWith(ACCOUNT_PEERS)
+
+/** A name the asking device chose, without what could rewrite the line it is shown in: controls and text direction. */
+const plainName = (name: string) =>
+  name
+    .replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 60)
 
 interface Request {
   id: string
@@ -48,6 +65,10 @@ export interface PairingRequestView {
   address: string
   code: string
   expiresAt: number
+  /** Asked through the Ramu account, so `address` says nothing about where it is. */
+  viaAccount?: true
+  /** Another host asking to start threads here, not a device that would control this one. */
+  kind?: 'host'
 }
 
 export class PairingError extends Error {
@@ -70,15 +91,13 @@ export class PairingRequests {
       accepting?: (peer: string) => boolean
       /** The addresses to seal into an approval for a request the account service relayed (`account:` peers). */
       addresses?: () => string[]
-      /** The access to pair a request from `peer` with straight away, or null to ask the person here. */
-      autoApprove?: (peer: string) => DeviceRole | null
+      /** This host's sealing key, once read, for the new device to pin. */
+      sealKey?: () => string | null
       /**
-       * Why a host on the same Ramu account may not link itself here for its agents, or null to pair it straight away
-       * as a host pairing. Asked only for relayed (`account:`) requests; without it, every such request is refused.
+       * Why a host on the same Ramu account may not ask to link itself here for its agents, or null when it may. Asked
+       * only for relayed (`account:`) requests; without it, every such request is refused.
        */
       hostLinkRefusal?: (peer: string) => string | null
-      /** A device this host paired on its own, so the person here hears of it. */
-      joined?: (device: DeviceInfo, peer: string) => void
       changed?: () => void
       now?: () => number
       random?: (bytes: number) => Uint8Array
@@ -111,7 +130,7 @@ export class PairingRequests {
     const kind = input.kind === 'host' ? ('host' as const) : undefined
     // A host pairing by request is only for a host the account vouches is the same person's; it is never asked for.
     if (kind) {
-      const refused = peer.startsWith('account:')
+      const refused = fromAccount(peer)
         ? this.hostLinkRefusal(peer)
         : 'Pair another host with a code from `ramu pair` on this host and `ramu hosts add` on that one.'
       if (refused) throw new PairingError(403, refused)
@@ -124,28 +143,31 @@ export class PairingRequests {
       )
     // A device the account lets in reaches this host only at the addresses sealed into the answer. With none, it would
     // be paired here yet unable to connect, and removing that stray pairing makes its next request ask the person.
-    if (peer.startsWith('account:') && this.options.addresses && !this.options.addresses().length)
+    if (fromAccount(peer) && this.options.addresses && !this.options.addresses().length)
       throw new PairingError(
         409,
         'Other devices can’t reach this computer yet. On it, open Settings → Hosts and phones and choose This network or Anywhere, then try again.',
       )
-    if (this.declined.has(peer)) throw new PairingError(429, 'The host declined. Try again in a minute.')
+    const cooldown = fromAccount(peer) ? ACCOUNT_PEERS : peer
+    if (this.declined.has(cooldown)) throw new PairingError(429, 'The host declined. Try again in a minute.')
     // A new request from the same address replaces its unanswered one.
     for (const [id, request] of this.requests)
       if (request.peer === peer && request.state !== 'approved') {
         request.waiter?.({ state: 'expired' })
         this.requests.delete(id)
       }
-    if (this.requests.size >= MAX_REQUESTS) throw new PairingError(429, 'The host is busy with other requests.')
+    const fromSameRoute = [...this.requests.values()].filter((request) => fromAccount(request.peer)).length
+    if (this.requests.size >= MAX_REQUESTS || (fromAccount(peer) && fromSameRoute >= MAX_ACCOUNT_REQUESTS))
+      throw new PairingError(429, 'The host is busy with other requests.')
     const keys = pairKeys(this.options.random ?? ((bytes) => new Uint8Array(randomBytes(bytes))))
     const request: Request = {
       id: randomUUID(),
       peer,
-      name: typeof input.name === 'string' ? input.name.slice(0, 60) : '',
+      name: typeof input.name === 'string' ? plainName(input.name) : '',
       commit: input.commit,
       hostSecret: keys.secret,
       hostKey: keys.publicKey,
-      expiresAt: this.now() + PAIR_REQUEST_TTL_MS,
+      expiresAt: this.now() + (fromAccount(peer) ? ACCOUNT_REQUEST_TTL_MS : PAIR_REQUEST_TTL_MS),
       state: 'committed',
       ...(kind ? { kind } : {}),
     }
@@ -174,22 +196,13 @@ export class PairingRequests {
     request.code = secrets.code
     request.token = secrets.token
     request.macKey = secrets.macKey
-    // Checked again here: the person may have turned it off, or removed this host's earlier link, since it asked.
+    // Checked again here: the person may have turned it off since it asked.
     if (request.kind === 'host') {
       const refused = this.hostLinkRefusal(peer)
       if (refused) {
         this.requests.delete(request.id)
         throw new PairingError(403, refused)
       }
-      const device = this.approve(request.id, 'owner')
-      this.options.joined?.(device, peer)
-      return
-    }
-    // The same exchange as one a person approves, so the device still checks the host's answer and addresses.
-    const role = this.options.autoApprove?.(peer) ?? null
-    if (role) {
-      this.options.joined?.(this.approve(request.id, role), peer)
-      return
     }
     this.options.changed?.()
   }
@@ -212,6 +225,8 @@ export class PairingRequests {
               address: request.peer,
               code: request.code!,
               expiresAt: request.expiresAt,
+              ...(fromAccount(request.peer) ? { viaAccount: true as const } : {}),
+              ...(request.kind ? { kind: request.kind } : {}),
             },
           ]
         : [],
@@ -220,14 +235,16 @@ export class PairingRequests {
 
   /**
    * Pairs the device with the given access. It goes through a one-time offer like a typed code, so the device is
-   * created in the same single write. Host-only, like the rest of pairing.
+   * created in the same single write. A host pairing has one kind of access, so `access` does not apply to it.
+   * `ceiling` caps the permissions of a device another paired device lets in.
    */
-  approve(id: string, access: DeviceRole): DeviceInfo {
+  approve(id: string, access: DeviceRole, ceiling?: DevicePermission[]): DeviceInfo {
     this.sweep()
     const request = this.requests.get(id)
     if (!request || request.state !== 'revealed') throw new Error('That request expired. Ask the device to try again.')
     const now = this.now()
-    const { offerId } = this.options.devices.createCode(now, access, `request:${id}`)
+    const role = request.kind === 'host' ? 'owner' : access
+    const { offerId } = this.options.devices.createCode(now, role, `request:${id}`, ceiling)
     const device = this.options.devices.redeemOffer(
       offerId,
       request.name || undefined,
@@ -244,11 +261,12 @@ export class PairingRequests {
       ...(device.kind === 'host' ? { kind: device.kind } : {}),
     }
     request.state = 'approved'
-    const relayed = request.peer.startsWith('account:') && this.options.addresses
+    const relayed = fromAccount(request.peer) && this.options.addresses
     request.result = {
       state: 'approved',
       ...fields,
       mac: pairResultMac(request.macKey!, fields),
+      ...this.seal(request.macKey!),
       ...(relayed
         ? {
             addresses: sealAddresses(
@@ -271,7 +289,7 @@ export class PairingRequests {
     if (!request || request.state === 'approved') return
     request.state = 'denied'
     request.token = undefined
-    this.declined.set(request.peer, this.now() + DECLINED_COOLDOWN_MS)
+    this.declined.set(fromAccount(request.peer) ? ACCOUNT_PEERS : request.peer, this.now() + DECLINED_COOLDOWN_MS)
     request.waiter?.({ state: 'denied' })
     request.waiter = undefined
     this.options.changed?.()
@@ -303,5 +321,10 @@ export class PairingRequests {
       signal?.addEventListener('abort', aborted)
       request.waiter = finish
     })
+  }
+
+  private seal(macKey: Uint8Array): { sealKey: string; sealMac: string } | undefined {
+    const sealKey = this.options.sealKey?.()
+    return sealKey ? { sealKey, sealMac: pairSealMac(macKey, sealKey) } : undefined
   }
 }

@@ -450,43 +450,11 @@ describe('Ramu feedback while the agent works', () => {
     expect(messages).toEqual([feedback])
   })
 
-  describe('a note only for the turn at work', () => {
-    const note = (): Promise<unknown> =>
-      dispatcher.submit(
-        'session',
-        'Another thread may change the same files',
-        'queue',
-        [],
-        undefined,
-        false,
-        { kind: 'ramu', title: 'Runs beside this one' },
-        false,
-        true,
-      )
-
-    it('is steered into the running turn', async () => {
-      await note()
-      await settled()
-      expect(steer).toHaveBeenCalledWith('Another thread may change the same files', [])
-      expect(messages).toEqual([])
-    })
-
-    it('is dropped once the turn ended first, and never starts a turn', async () => {
-      const sent = note()
-      // The turn ends before the note is steered in.
-      state = 'idle'
-      await sent
-      await dispatcher.dispatchQueued('session')
-      expect(send).not.toHaveBeenCalled()
-      expect(messages).toEqual([])
-    })
-
-    it('never reaches an idle thread', async () => {
-      state = 'idle'
-      await note()
-      await settled()
-      expect(send).not.toHaveBeenCalled()
-      expect(messages).toEqual([])
-    })
+  it('drops a note an earlier version stored for one turn, instead of starting a turn with it', async () => {
+    state = 'idle'
+    messages = [{ id: 'note', text: 'Another thread may change the same files', mode: 'steer', whileWorking: true }]
+    await dispatcher.dispatchQueued('session')
+    expect(send).not.toHaveBeenCalled()
+    expect(messages).toEqual([])
   })
 })

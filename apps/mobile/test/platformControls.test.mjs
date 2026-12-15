@@ -88,6 +88,7 @@ import * as replyPreviews from '../../../packages/shared/src/chat/replyPreview.t
 import * as composerTriggers from '../../../packages/shared/src/chat/composerTrigger.ts'
 import * as agentDraftModel from '../../../packages/shared/src/workspace/agentDefaults.ts'
 import * as phoneScale from '../src/theme/scale.ts'
+import * as hostSubscription from '../src/runtime/hostSubscription.ts'
 // Done threads read the shared lifecycle rules, whose imports Node cannot resolve alone.
 const threadGroups = appModule('runtime/threadGroups')
 
@@ -319,6 +320,13 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/i18n') && id in mocks && !mocks[id].useSay) return { ...mocks[id], useSay: () => english }
       if (id.endsWith('/i18n') && !(id in mocks)) return { useT: () => ({}), useSay: () => english, ago: () => '' }
       if (id in mocks) return mocks[id]
+      if (id.endsWith('/hostSubscription')) return hostSubscription
+      // Re-reading on a host's events has its own tests (hostChanges.test.mjs).
+      if (id.endsWith('/useHostChanges')) return { useHostChanges() {} }
+      // No host in these tests has a sealing key, so requests go as they are.
+      if (id === './sealedHosts') return { holdSealKey() {} }
+      if (id === './phoneSealed') return { phoneSealed: { fetch: (plain) => plain } }
+      if (id === '@ramu/shared/sealed') return { onOwnNetwork: () => false }
       // The app's icon module wraps the icon library; tests draw the library's stand-ins for either.
       if (/^\.{1,2}\/(?:\.\.\/)*icons$/.test(id)) return mocks['lucide-react-native']
       // Opening a referenced file navigates; tests that follow a tap supply their own opener.
@@ -431,6 +439,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id === './profileSave') return profileSave
       if (id === '@ramu/shared/outbox') return sharedOutbox
       if (id.endsWith('runtime/unsentDraft')) return unsentDrafts
+      if (id.endsWith('runtime/asideQuestion')) return asideQuestion
       if (id === '@ramu/shared/mapBounded') return { mapBounded: (items, _limit, run) => Promise.all(items.map(run)) }
       if (id === './hostName') return load('runtime/hostName.ts', os, {}, globals)
       if (id === '@ramu/shared/hostLabel') return load('../../../packages/shared/src/hostLabel.ts', os, {}, globals)
@@ -2415,6 +2424,7 @@ for (const os of ['ios', 'android']) {
 }
 
 /** Real: one copy for every component, as in the app. */
+const asideQuestion = load('runtime/asideQuestion.ts', 'ios', {})
 const unsentDrafts = load('runtime/unsentDraft.ts', 'ios', { '@ramu/shared/chat/fileContext': fileContextKeys })
 
 function hookHarness() {
@@ -9136,6 +9146,8 @@ for (const os of ['ios', 'android']) {
     const opened = []
     const { RoutineRow } = load('components/RoutineRow.tsx', os, {
       './ui': { Row: 'Row', T: 'T', tap() {} },
+      './Logos': { ProviderIcon: 'ProviderIcon' },
+      '@ramu/shared/chat/threadProviders': { routineAgent: () => null },
       '../runtime/store': { useStore: () => ({ computers: [computer], language: 'en' }) },
       '../runtime/backgroundWork': { useBackgroundWork: () => ({}) },
       '../runtime/routineModel': routineModel,
@@ -12282,6 +12294,24 @@ test('a thread opened before its host is reached gets its answers live, and agai
   h.dispose()
 })
 
+test('a screen already open is told each time its host is reached, since nothing replays what it missed', async () => {
+  const h = reconnectingStore()
+  const store = h.render()
+  const heard = []
+  const off = store.subscribe('a', (channel) => heard.push(channel))
+  store.retry('a')
+  await h.settled()
+  assert.deepEqual(heard, ['background:connection'])
+  // Coming back to the app closes the connection and opens a new one while the host still reads as online.
+  store.retry('a')
+  await h.settled()
+  assert.deepEqual(heard, ['background:connection', 'background:connection'])
+  off()
+  h.state.current.computers = []
+  for (const client of h.clients) client.close()
+  h.dispose()
+})
+
 test('a thread starting work for a sent message shows the message in the same update as the running state', async () => {
   const h = reconnectingStore()
   const store = h.render()
@@ -13643,8 +13673,7 @@ test('a side question shows as asked before its host answers, and a failed one c
   const drafts = {}
   const { default: AsideScreen } = load('app/chat/[id]/aside.tsx', 'ios', {
     react: hooks.react,
-    // Typed as /btw in the thread, so it is asked as the side chat opens.
-    'expo-router': { useLocalSearchParams: () => ({ id: 'chat', ask: 'Why this way?' }) },
+    'expo-router': { useLocalSearchParams: () => ({ id: 'chat' }) },
     'react-native': { Alert: { alert: (...args) => alerts.push(args) } },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 59, bottom: 34 }) },
     '../../../runtime/store': {
@@ -13674,6 +13703,8 @@ test('a side question shows as asked before its host answers, and a failed one c
     'react-native-reanimated': { useSharedValue: (value) => ({ value, set() {} }) },
   })
   const render = () => hooks.render(() => AsideScreen())
+  // Typed as /btw in the thread, so it is asked as the side chat opens.
+  asideQuestion.handOverAside('chat', 'Why this way?')
   render()
   const shown = () => find(render(), 'PageKeyboardLegendList').props.data.map((message) => message.text)
   assert.deepEqual([...shown()], ['Why this way?'])
@@ -16505,4 +16536,169 @@ test('New chat’s host list greys out away hosts and those with chats turned of
     { title: 'Server', help: 'Chats off', disabled: true },
     { title: 'Laptop', help: 'Offline', disabled: true },
   ])
+})
+
+/** The real reload hook over a host's event listeners, which the test fires. */
+function hostEvents() {
+  const listeners = new Set()
+  const store = {
+    subscribe: (_host, listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  }
+  return {
+    listeners,
+    store,
+    tell: (channel, payload) => listeners.forEach((listener) => listener(channel, payload)),
+  }
+}
+const settleReload = () => new Promise((resolve) => setTimeout(resolve, 350))
+
+test('routines and Needs you are read again after the app was away, keeping every part that changed', async () => {
+  const hooks = hookHarness()
+  const host = hostEvents()
+  const calls = []
+  const state = {
+    ...host.store,
+    computers: [{ id: 'a', status: 'online' }],
+    chats: [],
+    appPreferences: {},
+    language: 'en',
+    invoke: async (_host, method) => {
+      calls.push(method)
+      return []
+    },
+  }
+  const { BackgroundWorkProvider } = load(
+    'runtime/backgroundWork.tsx',
+    'ios',
+    {
+      react: { ...require('react'), ...hooks.react },
+      'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
+      './store': { useStore: () => state },
+      './needsYouItems': { needsYouModel: () => null },
+      '../storage': { readLastVisit: () => 0, readFailuresSeen: () => ({}), saveLastVisit() {} },
+    },
+    { setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {} },
+  )
+  hooks.render(() => BackgroundWorkProvider({ children: null }))
+  await settle()
+  calls.length = 0
+  host.tell('background:connection', { connected: true })
+  await settleReload()
+  for (const method of ['routines.list', 'routines.runs', 'learning.get', 'resources.host'])
+    assert.ok(calls.includes(method), `${method} is read again`)
+  calls.length = 0
+  // A routine and a learned note changing together are both read.
+  host.tell('background:changed', {})
+  host.tell('memory:changed', {})
+  await settleReload()
+  assert.ok(calls.includes('routines.list') && calls.includes('learning.get'), calls.join(', '))
+  hooks.dispose()
+})
+
+test('a screen reads again on its own events and a reconnect, once per burst, and stops when it closes', async () => {
+  const hooks = hookHarness()
+  const host = hostEvents()
+  const reads = []
+  const { useHostChanges } = load(
+    'runtime/useHostChanges.ts',
+    'ios',
+    { react: hooks.react, './store': { useLatestStore: () => () => host.store } },
+    { setTimeout, clearTimeout },
+  )
+  hooks.render(() =>
+    useHostChanges(
+      'a',
+      ['forge:changed'],
+      (id) => reads.push(id),
+      (channel, payload) => channel === 'agent:event' && payload.event.kind === 'result',
+    ),
+  )
+  assert.equal(reads.length, 0, 'the first read stays the screen’s')
+  host.tell('workspace:changed', {})
+  host.tell('agent:event', { event: { kind: 'text' } })
+  await settleReload()
+  assert.deepEqual(reads, [])
+  for (const [channel, payload] of [
+    ['forge:changed', {}],
+    ['background:connection', { connected: true }],
+    ['agent:event', { event: { kind: 'result' } }],
+  ]) {
+    host.tell(channel, payload)
+    host.tell(channel, payload)
+    await settleReload()
+  }
+  assert.deepEqual(reads, ['a', 'a', 'a'])
+  hooks.dispose()
+  assert.equal(host.listeners.size, 0)
+})
+
+test('one held change a host refuses does not keep the others waiting', async () => {
+  const writes = scopeModules()['./settingScopeWrites']
+  const stored = writes.queueWrites(undefined, [
+    { host: 'c', path: 'threadsStartThreads', value: false, at: 1 },
+    { host: 'c', path: 'memory', value: true, at: 1 },
+  ])
+  const field = (path, value) => ({ path, value, schema: { type: 'boolean' }, agentMayChange: false })
+  const saved = []
+  const done = await writes.flushQueuedWrites(stored, 'c', {
+    snapshot: async () => ({ settings: [field('threadsStartThreads', true), field('memory', false)] }),
+    patch: async (edits) => {
+      if (edits.some((edit) => edit.path === 'memory')) throw new Error('Unsupported setting: memory')
+      saved.push(...edits.map((edit) => edit.path))
+      return { settings: [] }
+    },
+  })
+  assert.deepEqual(saved, ['threadsStartThreads'])
+  assert.equal(done.applied, 1)
+  // The queue code runs in its own realm, so compare the text rather than the objects.
+  assert.equal(JSON.stringify(done.refused), '[{"path":"memory","reason":"Unsupported setting: memory"}]')
+  assert.equal(writes.hasQueuedWrites(writes.withoutWrites(stored, done.taken), 'c'), false)
+})
+
+test('a row’s save line goes once the held change applied, and does not follow to another host', async () => {
+  const hooks = hookHarness()
+  const snapshot = {
+    protocol: 1,
+    settings: [{ path: 'threadsStartThreads', schema: { type: 'boolean' }, value: true, agentMayChange: false }],
+  }
+  const drafts = {}
+  const store = {
+    computers: [
+      { id: 'a', name: 'Laptop', status: 'online' },
+      { id: 'c', name: 'Mini', status: 'offline' },
+    ],
+    appPreferences: {},
+    drafts,
+    mayUse: () => true,
+    setDraft: (key, value) => {
+      drafts[key] = value
+    },
+    invoke: async () => snapshot,
+  }
+  const modules = scopeModules()
+  const queue = modules['./settingScopeWrites'].SETTING_QUEUE_KEY
+  const { useHostSettings } = load('runtime/useHostSettings.ts', 'ios', {
+    react: hooks.react,
+    './store': { useStore: () => store },
+    './toast': load('runtime/toast.ts', 'ios'),
+    './settingsModel': settingsModel,
+    ...modules,
+    '@ramu/shared/settingsCatalog': { catalogEntryFor: () => undefined },
+  })
+  const render = (id) => hooks.render(() => useHostSettings(id))
+  render('a')
+  await settle()
+  render('a').set('threadsStartThreads', false)
+  await settle()
+  assert.ok(render('a').write('threadsStartThreads'), 'Mini is offline, so the row says so')
+  const held = drafts[queue]
+  delete drafts[queue]
+  assert.equal(render('a').write('threadsStartThreads'), undefined, 'applied, so nothing to say or retry')
+  drafts[queue] = held
+  render('c')
+  await settle()
+  assert.equal(render('c').write('threadsStartThreads'), undefined, 'the line belonged to the other page')
 })

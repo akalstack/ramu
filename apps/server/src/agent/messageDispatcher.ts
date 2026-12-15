@@ -467,8 +467,6 @@ export class MessageDispatcher {
     fromUser = false,
     from?: MessageOrigin,
     update = false,
-    /** A note only for the turn running now: steered into it, and dropped rather than starting a turn of its own. */
-    whileWorking = false,
     /** The sending device's id for the message, which its queue entry and transcript entry carry. */
     messageId: string = randomUUID(),
   ): Promise<Delivery> {
@@ -481,10 +479,6 @@ export class MessageDispatcher {
     if (this.host.transitioning.has(id) && !this.startingSends.has(id))
       throw new Error('Provider switch in progress. Try again in a moment.')
     const session = this.host.get(id)
-    if (whileWorking) {
-      if (!WRITING_STATES.includes(session.state)) return 'queued'
-      mode = 'steer'
-    }
     if (update) mode = 'queue'
     const entry = (how: 'queue' | 'steer'): QueuedMessage => ({
       id: messageId,
@@ -494,7 +488,6 @@ export class MessageDispatcher {
       ...(reviewId ? { reviewId } : {}),
       ...(from ? { from } : {}),
       ...(update ? { joins: true as const } : {}),
-      ...(whileWorking ? { whileWorking: true as const } : {}),
     })
     // A thread the person finished, put away, stopped or paused takes no turn they did not start or ask for: the
     // message waits in the paused queue, and their next message there sends it along.
@@ -658,7 +651,7 @@ export class MessageDispatcher {
       (state !== 'idle' && (!resumeStopped || WRITING_STATES.includes(state)))
     )
       return
-    // A note meant only for a turn that has since ended is out of date: it never starts a turn of its own.
+    // An earlier version queued notes for one turn only; one still stored never starts a turn of its own.
     const stale = this.host
       .queued(id)
       .filter((message) => message.whileWorking && !this.sendingMessages.has(message.id))

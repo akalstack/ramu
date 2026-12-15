@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import type { IdentitySnapshot, ProjectIdentity } from '@ramu/shared/identities'
 import { useLatestStore, useStoreValue } from './store'
 import { identityChoices, identityOfProject } from './threadGroups'
+import { saysChanged } from './hostSubscription'
 
 // Each host's last read identities, so a chat or list mounting again shows its chips at once while they are read again.
 const known = new Map<string, IdentitySnapshot | null>()
@@ -39,7 +40,7 @@ export function useHostsIdentities(hostIds: readonly string[]): ReadonlyMap<stri
           )
       read()
       return runtime().subscribe(hostId, (...[channel]) => {
-        if (channel === 'identities:changed') read()
+        if (saysChanged(channel, 'identities:changed')) read()
       })
     })
     return () => {

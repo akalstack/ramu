@@ -236,7 +236,7 @@ export function TaskRow({
   // The thread's agents, as the phone shows them: an earlier agent stays tucked behind the leading one. They end
   // the row (after the time, or under it on the context line), so every row's agents share one right edge.
   // A chat's tree is narrow: its rows keep to the title, the mark and the time, with where the work lands under them.
-  const agents = hideAgents || chat ? null : <AgentStack task={task} />
+  const agents = hideAgents ? null : <AgentStack task={task} leadOnly={!!chat} />
   // Small marks (origin, review, pin, pull request or worktree) sit just before the agents in one icon group at the row's
   // right edge: after the time on a one-line row, under it on the context line of a two-line row.
   const waiting = useWaitingMessages(task.id, host.id)

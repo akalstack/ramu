@@ -42,6 +42,7 @@ import {
   routeInvoke,
   routeTaskCommand,
   activityChannel,
+  usesThisAppsUpdater,
 } from './hostInvoke'
 import { DeviceState } from './deviceState'
 import { STARTUP_COLORS_KEY, parseStartupColors } from '@ramu/shared/startupColors'
@@ -63,7 +64,7 @@ import { unloadLoginService } from './runtimeLauncher'
 import { createInvokeLog } from './invokeLog'
 import type { AppUpdateStatus } from '@ramu/shared/updates'
 import { configureDesktopLanguage, desktopLanguage, t } from './localization'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { homedir, release } from 'node:os'
 import { systemHostName } from '@ramu/server/hostName'
 import { type AppPreferences } from '@ramu/shared/types'
@@ -96,7 +97,6 @@ import { imageData, saveBytes, saveCopy, saveDownload, suggestedName } from './a
 import { terminalMenu } from './terminalMenu'
 import { createAgentNotifier } from './agentNotifier'
 import { createPairingNotifier } from './pairingNotifier'
-import { AccountHostConnector } from '@ramu/shared/accountHosts'
 import { createPermissionNotifier } from './permissionNotifier'
 import {
   runtimeInvoke,
@@ -121,6 +121,7 @@ import { RemoteServers, type Sealer } from './remoteServers'
 import type { DeviceOs } from '@ramu/shared/types'
 import { ComputerBroadcaster } from './computerBroadcast'
 import { ComputerRegistry, LOCAL } from './computers'
+import { isSealKey } from '@ramu/shared/sealed'
 import { BrowserImporter, IMPORT_SOURCE_IDS, type ImportSourceId } from './browserImport'
 import {
   ensureRuntime,
@@ -1141,14 +1142,14 @@ async function main() {
         },
       ),
     invoke: runtimeInvoke,
-    pair: runtimePair,
-    renew: (url, token) => runtimeRenew(url, token),
+    pair: (url, code, name, sealKey) => runtimePair(url, code, name, undefined, sealKey),
+    renew: runtimeRenew,
     holdsKey: () => deviceProver() !== null,
     deliver: (id, ...[channel, payload]) => {
       if (id === LOCAL && channel === 'pairing:requests') pairing.receive(payload.requests)
       if (id === LOCAL && channel === 'pairing:joined') pairing.joined(payload)
       if (id === LOCAL && channel === 'devices:changed') pairing.changed(payload)
-      if (id === LOCAL && channel === 'account:changed') void accountHosts.connect()
+      if (id === LOCAL && channel === 'account:changed') void readAccountHosts()
       if (id === LOCAL && channel === 'permission:requests') permissions.receive(payload.requests)
       observeHostActivity(id, ...([channel, payload] as PushArgs))
       sendTo(id, channel, payload)
@@ -1156,40 +1157,15 @@ async function main() {
     },
     changed: announce,
   })
-  // Hosts listed in this computer's Ramu account that let the account's devices in are added on their own, after
-  // sign-in and every few minutes; a host that asks first waits for Add this host.
-  const addedFile = join(userData, 'account-hosts-added.json')
-  const added = new Set<string>(
-    (() => {
-      try {
-        const saved: unknown = JSON.parse(readFileSync(addedFile, 'utf8'))
-        return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : []
-      } catch {
-        return []
-      }
-    })(),
-  )
-  const accountHosts = new AccountHostConnector({
-    hosts: async () => {
-      const hosts = await runtimeInvoke(runtime, 'account.hosts')
-      computers.useListing(hosts)
-      return hosts
-    },
-    added: {
-      has: (id) => added.has(id),
-      add: (id) => {
-        added.add(id)
-        writeFileSync(addedFile, JSON.stringify([...added]))
-      },
-    },
-    saved: (hostKey) => computers.byHostId(hostKey) !== null,
-    pair: async (host) => {
-      await computers.pairThroughAccount(host.id, host.name, () => {}, AbortSignal.timeout(60_000))
-      announce()
-    },
-  })
-  void accountHosts.connect()
-  setInterval(() => void accountHosts.connect(), 5 * 60_000).unref()
+  // The names hosts are listed under in this computer's Ramu account. A listed host is added only when the person
+  // chooses it: the account names the hosts, so one added by itself could be anybody's.
+  const readAccountHosts = () =>
+    runtimeInvoke(runtime, 'account.hosts').then(
+      (hosts) => computers.useListing(hosts),
+      () => {},
+    )
+  void readAccountHosts()
+  setInterval(() => void readAccountHosts(), 5 * 60_000).unref()
   const overviewReads = new HostOverviewQueue(async (id) => {
     if (!computers.exists(id) || computers.status(id) !== 'connected') throw new Error('That host is not connected')
     const endpoint = computers.endpoint(id)
@@ -1535,6 +1511,8 @@ async function main() {
     let method: string = requestMethod,
       args: unknown[] = requestArgs
     let settingsComputer = self
+    // Settings acting on a host it was set to, rather than a call about this app's own window.
+    const chosenInSettings = method === 'computers.settings.invoke'
     if (method === 'computers.settings.invoke') {
       const [id, operation, parameters] = args
       if (typeof id !== 'string' || !computers.exists(id) || computers.status(id) !== 'connected')
@@ -1874,7 +1852,7 @@ async function main() {
       return openComputer(args[0])
     }
     if (method === 'computers.pair') {
-      const [address, code, label, offered] = args
+      const [address, code, label, offered, key] = args
       if (
         typeof address !== 'string' ||
         typeof code !== 'string' ||
@@ -1887,7 +1865,7 @@ async function main() {
         ? offered.filter((url): url is string => typeof url === 'string' && url.startsWith('https://')).slice(0, 3)
         : []
       const previous = servers.list()
-      await computers.pair(address, code, label, alternates)
+      await computers.pair(address, code, label, alternates, isSealKey(key) ? key : undefined)
       for (const server of previous) if (!computers.exists(server.id)) await closeComputer(server.id)
       return computers.list(self)
     }
@@ -2059,6 +2037,8 @@ async function main() {
       return
     }
     if (method === 'updates.restart') {
+      // Restarting here would update this computer, not the host Settings shows.
+      if (chosenInSettings && remote) throw new Error(t('Not available while connected to another host'))
       // The window asks this while it holds nothing unsaved; the rest is checked here, and anything busy waits.
       if (args[0] === 'idle') {
         const install =
@@ -2086,7 +2066,7 @@ async function main() {
       if (choice.response === 0) desktopUpdater.install()
       return
     }
-    if (['updates.status', 'updates.check', 'updates.skipWait', 'updates.download'].includes(method)) {
+    if (usesThisAppsUpdater(method, chosenInSettings && remote)) {
       updateStatus = (await runtimeInvoke(runtime, method, args)) as AppUpdateStatus
       await desktopUpdater.prepare(updateStatus!)
       return updateView(updateStatus!)

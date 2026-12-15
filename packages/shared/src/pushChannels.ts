@@ -45,6 +45,7 @@ export const HOST_PUSH_CHANNELS = [
   'device:permissions',
   'pairing:requests',
   'pairing:joined',
+  'network:linking',
   'permission:requests',
   'pairBack:invites',
   'devices:changed',
@@ -128,7 +129,7 @@ const REQUIRED: Partial<Record<keyof PushEvents, Record<string, 'string' | 'numb
   'notify:inapp': { sessionId: 'string', taskId: 'string', title: 'string', body: 'string' },
   'notify:open': { sessionId: 'string', taskId: 'string' },
   'background:connection': { connected: 'boolean' },
-  'pairing:joined': { deviceId: 'string', name: 'string', role: 'string', email: 'string' },
+  'pairing:joined': { deviceId: 'string', name: 'string', role: 'string' },
   'devices:changed': { id: 'string', at: 'number', by: 'string', action: 'string' },
 }
 

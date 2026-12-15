@@ -1,8 +1,8 @@
 // This host's side of the optional Ramu account: sign-in by device code, settings backups sealed here before they go
 // to the account or to the person's own GitHub, the recovery code, handing the backup key to a new device after both
-// screens show the same number, restore, and listing this host under Your hosts so a signed-in device can pair without
-// a code. The account grants nothing itself: this host asks the person here, or, if they chose it here, pairs devices
-// signed in to the same account straight away with the access they picked.
+// screens show the same number, restore, and listing this host under Your hosts so a signed-in device can ask to pair
+// without a code. The account grants nothing: a person approves every device and host it relays, so neither its
+// sign-in nor the service itself is a way into this host.
 import { randomBytes } from 'node:crypto'
 import { deflateRawSync, inflateRawSync } from 'node:zlib'
 import { z } from 'zod'
@@ -13,7 +13,6 @@ import {
   type AccountProvider,
   type AccountSignIn,
   type AccountStatus,
-  type AccountTrust,
   type AccountUser,
   type BackupSlotInfo,
   type KeyRequestInfo,
@@ -24,9 +23,10 @@ import {
 import {
   SEALED_DEFLATE,
   SealError,
+  exchangeCode,
   exchangeCommit,
+  exchangeKey,
   exchangeKeys,
-  exchangeSecrets,
   fromBase64,
   newBackupKey,
   newRecoveryCode,
@@ -34,7 +34,7 @@ import {
   recoveryKey,
   seal,
   toBase64,
-  type ExchangeKeys,
+  type KeyExchange,
 } from '@ramu/shared/accountCrypto'
 import { settingsExportSchema, type SettingsExport } from '@ramu/shared/settingsTransfer'
 import {
@@ -82,23 +82,11 @@ interface State {
   listedId: string | null
   /** The name the account was last told; null when listed by a version that did not keep it. */
   listedName: string | null
-  trust: AccountTrust
-  /**
-   * Devices this host paired on its own: device id to the relay's name for the asking device. Once that device is no
-   * longer paired (removed here, from the CLI, or expired), the same asking device asks the person here again.
-   */
-  accountDevices: Record<string, string>
-  /** Whether hosts signed in to the same account link themselves here for their agents without asking. On by default. */
+  /** What the account was last told this host does when asked. Older versions could tell it to connect devices. */
+  trust: 'ask' | 'viewer' | 'owner'
+  /** Whether hosts signed in to the same account may ask to link here for their agents. On by default. */
   hostLinks: boolean
-  /**
-   * Host pairings made that way: device id to the relay's name for the asking host. Once one is gone, that host is
-   * refused until the person here turns the setting on again.
-   */
-  accountHosts: Record<string, string>
 }
-
-/** The account pairings remembered; the oldest are forgotten first. */
-const ACCOUNT_DEVICES_KEPT = 500
 
 export interface AccountHost {
   getState<T>(key: string, fallback: T): T
@@ -117,6 +105,16 @@ export interface AccountHost {
   url?: string
 }
 
+/** A request the account service turned down, with its status, so a refusal can be told from a network failure. */
+class ServiceRefusal extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
 export class AccountService {
   private readonly session: SavedCredential<{ token: string }>
   private readonly key: SavedCredential<{ token: string }>
@@ -129,10 +127,10 @@ export class AccountService {
   /** Relayed messages being answered, so a check while one waits does not answer it twice. */
   private inFlight = new Set<string>()
   /** This host asking another device for the backup key. */
-  private asking: { id: string; keys: ExchangeKeys; code: string | null; done: boolean; error: string | null } | null =
-    null
+  private listingError: string | null = null
+  private asking: { exchange: KeyExchange; done: boolean; error: string | null } | null = null
   /** Requests this host is answering, with its half of each exchange. */
-  private answering = new Map<string, ExchangeKeys>()
+  private answering = new Map<string, KeyExchange>()
 
   constructor(private readonly host: AccountHost) {
     const credentials = host.credentials ?? new HostCredentialStore()
@@ -167,11 +165,8 @@ export class AccountService {
       error: saved?.error ?? null,
       listedId: saved?.listedId ?? null,
       listedName: saved?.listedName ?? null,
-      trust: saved?.trust ?? 'owner',
-      accountDevices: saved?.accountDevices ?? {},
-      // Hosts on one account belong to one person, so their agents link without a second step unless turned off here.
+      trust: saved?.trust ?? 'ask',
       hostLinks: saved?.hostLinks ?? true,
-      accountHosts: saved?.accountHosts ?? {},
     }
     if (!saved?.slot) this.host.setState(STATE_KEY, state)
     return state
@@ -196,7 +191,8 @@ export class AccountService {
         hasKey: !!this.key.savedField(),
       },
       listed: !!state.listedId,
-      trust: state.trust,
+      ...(this.listingError ? { listingError: this.listingError } : {}),
+      trust: 'ask',
       hostAgents: state.hostLinks,
       pendingSignIn: this.signing?.started ?? null,
     }
@@ -225,7 +221,10 @@ export class AccountService {
       throw new Error('The Ramu account signed this host out. Sign in again.')
     }
     if (!response.ok)
-      throw new Error(parsed.error ?? parsed.message ?? `The account service answered ${response.status}.`)
+      throw new ServiceRefusal(
+        response.status,
+        parsed.error ?? parsed.message ?? `The account service answered ${response.status}.`,
+      )
     return parsed as T
   }
 
@@ -650,18 +649,20 @@ export class AccountService {
   /** This host asks the person's other devices for the backup key. */
   async requestKey() {
     const keys = exchangeKeys(random)
+    const commit = exchangeCommit(keys.publicKey)
     const { id } = await this.call<{ id: string }>('POST', '/api/key-requests', {
       name: this.host.hostName().slice(0, 60),
-      commit: exchangeCommit(keys.publicKey),
+      commit,
     })
-    this.asking = { id, keys, code: null, done: false, error: null }
+    this.asking = { exchange: { keys, requestId: id, commit }, done: false, error: null }
     this.host.changed()
     void this.followRequest()
     return { id }
   }
 
   keyRequestState() {
-    return this.asking ? { code: this.asking.code, done: this.asking.done, error: this.asking.error } : null
+    const asking = this.asking
+    return asking ? { code: asking.exchange.code ?? null, done: asking.done, error: asking.error } : null
   }
 
   private async followRequest() {
@@ -670,25 +671,21 @@ export class AccountService {
     while (asking && this.asking === asking && !asking.done && Date.now() < until) {
       await new Promise((resolve) => setTimeout(resolve, 1_000))
       try {
-        const request = await this.call<KeyRequestInfo>('GET', `/api/key-requests/${asking.id}`)
-        if (request.approverKey && !request.requesterKey) {
-          await this.call('POST', `/api/key-requests/${asking.id}/reveal`, { requesterKey: asking.keys.publicKey })
-          asking.code = exchangeSecrets(asking.keys.secret, request.approverKey, {
-            requestId: asking.id,
-            commit: request.commit,
-            requesterKey: asking.keys.publicKey,
-            approverKey: request.approverKey,
-          }).code
+        const { exchange } = asking
+        const request = await this.call<KeyRequestInfo>('GET', `/api/key-requests/${exchange.requestId}`)
+        if (request.approverKey && !exchange.peerKey) {
+          await this.call('POST', `/api/key-requests/${exchange.requestId}/reveal`, {
+            requesterKey: exchange.keys.publicKey,
+          })
+          exchangeCode(exchange, request.approverKey, false)
           this.host.changed()
         }
-        if (request.envelope && request.approverKey) {
-          const { key } = exchangeSecrets(asking.keys.secret, request.approverKey, {
-            requestId: asking.id,
-            commit: request.commit,
-            requesterKey: asking.keys.publicKey,
-            approverKey: request.approverKey,
-          })
-          const backup = open(key, fromBase64(request.envelope), `key:${asking.id}`).plaintext
+        if (request.envelope && exchange.peerKey) {
+          const backup = open(
+            exchangeKey(exchange, false),
+            fromBase64(request.envelope),
+            `key:${exchange.requestId}`,
+          ).plaintext
           await this.key.save({ token: toBase64(backup) })
           asking.done = true
           this.host.changed()
@@ -706,42 +703,29 @@ export class AccountService {
     if (!(await this.backupKey())) return []
     const requests = await this.call<KeyRequestInfo[]>('GET', '/api/key-requests')
     return requests.map((request) => {
-      const keys = this.answering.get(request.id)
-      const code =
-        keys && request.requesterKey
-          ? exchangeSecrets(keys.secret, request.requesterKey, {
-              requestId: request.id,
-              commit: request.commit,
-              requesterKey: request.requesterKey,
-              approverKey: keys.publicKey,
-            }).code
-          : null
+      const exchange = this.answering.get(request.id)
+      const code = exchange ? exchangeCode(exchange, request.requesterKey, true) : null
       return { id: request.id, name: request.name, code, expiresAt: request.expiresAt }
     })
   }
 
   /** Begins answering a request; both screens then show the same number. */
   async answerKeyRequest(id: string) {
+    // The new device's commitment is taken before this host shows its key, so no key can be chosen to fit it.
+    const request = (await this.call<KeyRequestInfo[]>('GET', '/api/key-requests')).find((entry) => entry.id === id)
+    if (!request) throw new Error('That request expired. Ask again from the new device.')
     const keys = exchangeKeys(random)
+    this.answering.set(id, { keys, requestId: id, commit: request.commit })
     await this.call('POST', `/api/key-requests/${id}/offer`, { approverKey: keys.publicKey })
-    this.answering.set(id, keys)
   }
 
   /** Sends the backup key, sealed to the new device, once the person saw the numbers match. */
   async approveKeyRequest(id: string) {
-    const keys = this.answering.get(id)
+    const exchange = this.answering.get(id)
     const backup = await this.backupKey()
-    if (!keys || !backup) throw new Error('Start answering this request first.')
-    const request = (await this.call<KeyRequestInfo[]>('GET', '/api/key-requests')).find((entry) => entry.id === id)
-    if (!request?.requesterKey) throw new Error('The new device has not shown its number yet.')
-    const { key } = exchangeSecrets(keys.secret, request.requesterKey, {
-      requestId: id,
-      commit: request.commit,
-      requesterKey: request.requesterKey,
-      approverKey: keys.publicKey,
-    })
+    if (!exchange || !backup) throw new Error('Start answering this request first.')
     await this.call('POST', `/api/key-requests/${id}/approve`, {
-      envelope: toBase64(seal(key, backup, random, `key:${id}`)),
+      envelope: toBase64(seal(exchangeKey(exchange, true), backup, random, `key:${id}`)),
     })
     this.answering.delete(id)
   }
@@ -754,21 +738,16 @@ export class AccountService {
   // ---- Your hosts ----
 
   /**
-   * List in my account: the account learns this host's name and id, what it does when the same account's devices ask,
-   * and when it was last seen; never an address. `trust` is chosen here only, by the person at this host.
+   * List in my account: the account learns this host's name and id, and when it was last seen; never an address. The
+   * account's devices can then ask to pair, and a person approves each one.
    */
-  async setListed(listed: boolean, trust?: AccountTrust) {
+  async setListed(listed: boolean) {
     const state = this.state()
     if (listed) {
       if (!state.user) throw new Error('Sign in to the Ramu account first.')
-      const next = trust ?? state.trust
       const name = this.host.hostName().slice(0, 80)
-      const { id } = await this.call<{ id: string }>('PUT', '/api/hosts', {
-        name,
-        hostKey: this.host.hostId,
-        trust: next,
-      })
-      this.save({ listedId: id, listedName: name, trust: next })
+      const { id } = await this.list(name)
+      this.save({ listedId: id, listedName: name, trust: 'ask' })
       this.startPolling()
     } else {
       if (state.listedId) await this.call('DELETE', `/api/hosts/${state.listedId}`).catch(() => {})
@@ -777,84 +756,44 @@ export class AccountService {
     }
   }
 
+  private list(name: string) {
+    // Older apps read `trust` to decide what to tell the person while they connect; this host always asks.
+    return this.call<{ id: string }>('PUT', '/api/hosts', { name, hostKey: this.host.hostId, trust: 'ask' })
+  }
+
   /** Tells the account this listed host's name now. It never lists a host taken off the list meanwhile. */
   private async renameListing() {
     const name = this.host.hostName().slice(0, 80)
-    const { id } = await this.call<{ id: string }>('PUT', '/api/hosts', {
-      name,
-      hostKey: this.host.hostId,
-      trust: this.state().trust,
-    })
-    if (this.state().listedId) this.save({ listedId: id, listedName: name })
+    const { id } = await this.list(name)
+    if (this.state().listedId) this.save({ listedId: id, listedName: name, trust: 'ask' })
     else await this.call('DELETE', `/api/hosts/${id}`)
   }
 
-  /** What this host does when a device on the same account asks; saved, and told to the account while listed. */
-  async setTrust(trust: AccountTrust) {
-    if (this.state().listedId) await this.setListed(true, trust)
-    else this.save({ trust })
-  }
-
-  /**
-   * The access to pair a relayed request with on its own, or null to ask the person here. Only while listed and signed
-   * in, and never for an asking device whose earlier pairing here is gone, so removing a device sticks.
-   */
-  trustFor(peer: string, stillPaired: (deviceId: string) => boolean): 'owner' | 'viewer' | null {
-    const state = this.state()
-    if (!peer.startsWith('account:') || !state.listedId || !state.user || state.trust === 'ask') return null
-    const from = peer.slice('account:'.length)
-    const removed = Object.entries(state.accountDevices).some(([id, asker]) => asker === from && !stillPaired(id))
-    return removed ? null : state.trust
-  }
-
-  /**
-   * Turns linking by the account's other hosts on or off. Turning it on starts afresh: a host whose earlier link was
-   * removed here may link again. Turning it off leaves existing links, which are removed one by one.
-   */
+  /** Turns asking by the account's other hosts on or off. Links already made are removed one by one. */
   setHostAgents(on: boolean) {
-    this.save(on ? { hostLinks: true, accountHosts: {} } : { hostLinks: false })
+    this.save({ hostLinks: on })
   }
 
   /**
-   * Why a relayed request from another host may not link itself here for its agents, or null when it may: only while
-   * listed and signed in with the setting on, and never for a host whose earlier link here is gone, so removing it
-   * sticks. The relay's account was already checked against this host's own (`checkRelay`).
+   * Why a relayed request from another host may not ask to link itself here for its agents, or null when it may: only
+   * while listed and signed in with the setting on.
    */
-  hostLinkRefusal(peer: string, stillPaired: (deviceId: string) => boolean): string | null {
+  hostLinkRefusal(peer: string): string | null {
     const state = this.state()
     if (!peer.startsWith('account:') || !state.listedId || !state.user)
       return 'That host is not listed in your Ramu account.'
     if (!state.hostLinks)
-      return 'That host does not let your account’s hosts link without asking. On it, turn on “Hosts on my Ramu account link without asking” under Settings → Hosts and phones → Linked hosts, or link it from a device connected to both.'
-    const from = peer.slice('account:'.length)
-    if (Object.entries(state.accountHosts).some(([id, asker]) => asker === from && !stillPaired(id)))
-      return 'That host removed the earlier link for your host’s agents. To link again, turn “Hosts on my Ramu account link without asking” off and on there, or link it from a device connected to both.'
+      return 'That host does not let your account’s hosts ask to link. On it, turn on “Let hosts on my Ramu account ask to link” under Settings → Hosts and phones → Linked hosts, or link it from a device connected to both.'
     return null
-  }
-
-  /** Remembers which asking host a host pairing made through the account belongs to. */
-  hostLinked(peer: string, deviceId: string) {
-    const entries = Object.entries({ ...this.state().accountHosts, [deviceId]: peer.slice('account:'.length) })
-    this.save({ accountHosts: Object.fromEntries(entries.slice(-ACCOUNT_DEVICES_KEPT)) })
-  }
-
-  /** The account this host is signed in to, for telling the person here which account paired a device. */
-  email(): string | null {
-    return this.state().user?.email ?? null
-  }
-
-  /** Remembers which asking device a pairing this host made on its own belongs to. */
-  pairedOnItsOwn(peer: string, deviceId: string) {
-    const entries = Object.entries({ ...this.state().accountDevices, [deviceId]: peer.slice('account:'.length) })
-    this.save({ accountDevices: Object.fromEntries(entries.slice(-ACCOUNT_DEVICES_KEPT)) })
   }
 
   /** Checks for relayed pairing requests while it runs, and refreshes who is signed in. */
   start() {
     if (this.state().listedId && this.state().user) {
       this.startPolling()
-      // Listed under another name, such as one a VPN gave this computer: the account learns the one it has now.
-      if (this.state().listedName !== this.host.hostName().slice(0, 80)) void this.renameListing().catch(() => {})
+      // Listed under another name, such as one a VPN gave this computer, or as connecting devices without asking.
+      if (this.state().listedName !== this.host.hostName().slice(0, 80) || this.state().trust !== 'ask')
+        void this.renameListing().catch(() => {})
     }
     // The name, picture and linked providers can change at the account; offline, the saved ones stay.
     if (this.state().user)
@@ -877,8 +816,14 @@ export class AccountService {
     void (async () => {
       while (!loop.stop && this.state().listedId && this.state().user) {
         const ok = await this.checkRelay(true).then(
-          () => true,
-          () => false,
+          () => (this.setListingError(null), true),
+          (error: unknown) => {
+            // Another sign-in holds this host, or the service will not have it: the person is told. A dropped
+            // connection is not; the next check finds out.
+            if (error instanceof ServiceRefusal && (error.status === 403 || error.status === 409))
+              this.setListingError(error.message)
+            return false
+          },
         )
         if (!ok && !loop.stop) await new Promise((resolve) => setTimeout(resolve, ACCOUNT_LIMITS.hostRetryMs).unref?.())
       }
@@ -886,7 +831,14 @@ export class AccountService {
     })()
   }
 
+  private setListingError(error: string | null) {
+    if (this.listingError === error) return
+    this.listingError = error
+    this.host.changed()
+  }
+
   private stopPolling() {
+    this.listingError = null
     if (this.polling) this.polling.stop = true
     this.polling = null
   }

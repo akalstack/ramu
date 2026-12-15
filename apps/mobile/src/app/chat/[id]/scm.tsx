@@ -500,11 +500,14 @@ export default function SourceControl() {
       let announces = false
       const unwatch = store.watch(chat.computerId, ['git:state', 'fs:changed'])
       const off = store.subscribe(chat.computerId, (channel, payload) => {
-        if (channel === 'git:state') {
-          announces = true
-          if (!payload.parts.some((part) => part !== 'lineStats')) return
-        } else if (channel !== 'fs:changed' || announces) return
-        if (payload.cwd !== binding.cwd || running.current) return
+        if (channel !== 'background:connection') {
+          if (channel === 'git:state') {
+            announces = true
+            if (!payload.parts.some((part) => part !== 'lineStats')) return
+          } else if (channel !== 'fs:changed' || announces) return
+          if (payload.cwd !== binding.cwd) return
+        }
+        if (running.current) return
         clearTimeout(timer)
         timer = setTimeout(() => void readRef.current().catch(() => {}), 400)
       })

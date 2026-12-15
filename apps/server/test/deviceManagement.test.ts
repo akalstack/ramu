@@ -2,7 +2,7 @@ import { afterEach, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DEVICE_MANAGEMENT_METHODS, refusedPermission } from '@ramu/shared/devicePermissions'
+import { DEVICE_MANAGEMENT_METHODS, DEVICE_PERMISSIONS, refusedPermission } from '@ramu/shared/devicePermissions'
 import { deviceChangeText } from '@ramu/shared/deviceChanges'
 import { translate } from '@ramu/shared/i18n'
 import type { DeviceChange, NetworkStatus, PairingOffer } from '@ramu/shared/types'
@@ -28,16 +28,16 @@ function setup() {
   const management = new RemoteDeviceManagement({
     devices,
     status: () => ({ devices: devices.panel() }) as unknown as NetworkStatus,
-    pair: (role, owner) => {
-      const offer = devices.createCode(Date.now(), role, owner)
+    pair: (role, owner, ceiling) => {
+      const offer = devices.createCode(Date.now(), role, owner, ceiling)
       return { ...offer, urls: [] } as PairingOffer
     },
     cancelOffer: (offerId) => devices.cancelOffer(offerId),
     requests: () => requests,
-    approve: (requestId, access) => {
+    approve: (requestId, access, ceiling) => {
       const request = requests.find((entry) => entry.id === requestId)
       if (!request) throw new Error('That request expired. Ask the device to try again.')
-      return devices.redeem(devices.createCode(Date.now(), access).code, request.name)!.device
+      return devices.redeem(devices.createCode(Date.now(), access, undefined, ceiling).code, request.name)!.device
     },
     deny: () => {},
     removed: () => {
@@ -241,4 +241,20 @@ it('keeps the most recent changes across a restart', () => {
   const reopened = new DeviceChanges(path, () => {}).list()
   expect(reopened).toHaveLength(50)
   expect(reopened[0]).toMatchObject({ count: 60 })
+})
+
+it('gives a device that another device lets in no more than that device holds itself', async () => {
+  const { devices, management, pair } = setup()
+  const phone = pair('Ahmad’s iPhone')
+  devices.setState(phone.id, 'terminal', 'ask')
+  const offer = (await management.invoke(phone, 'network.pair', ['owner'])).value as PairingOffer & { code: string }
+  const byCode = devices.redeem(offer.code, 'Added by code')!.device
+  await management.invoke(phone, 'network.approveRequest', ['request-1', 'owner'])
+  const byRequest = devices.list().find((device) => device.name === 'Pixel 9')!
+  const held = (id: string) => DEVICE_PERMISSIONS.filter((permission) => devices.allows(id, permission))
+  const atHost = held(pair('At the host').id)
+  // Pairing at the host itself is not capped by any device.
+  expect(atHost).toContain('terminal')
+  for (const added of [byCode.id, byRequest.id])
+    expect(held(added)).toEqual(atHost.filter((permission) => permission !== 'terminal'))
 })

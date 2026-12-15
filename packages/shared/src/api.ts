@@ -1248,7 +1248,7 @@ export interface RamuMethods extends ArtifactMethods {
   /** Brings a computer's window to the front. Rejects when it cannot be reached. */
   'computers.open'(id: string): void
   /** `alternates` are the link's https backup addresses, tried in turn only when the one before cannot be reached. */
-  'computers.pair'(url: string, code: string, name?: string, alternates?: string[]): Computers
+  'computers.pair'(url: string, code: string, name?: string, alternates?: string[], key?: string): Computers
   /** Asks a nearby host to pair; a person there allows it when both show the number sent as `computers:pairCode`. */
   'computers.pairByRequest'(url: string, name?: string): Computers
   /** Asks a host listed in this person's Ramu account to pair; the number to match arrives as `computers:pairCode`. */
@@ -2752,7 +2752,9 @@ export type PushEvents = {
   /** Nearby devices waiting for the person at this host to allow them. Sent only to apps on the host itself. */
   'pairing:requests': { requests: NetworkStatus['requests'] }
   /** A device signed in to this host's Ramu account that the host paired on its own. Sent only to apps on the host. */
-  'pairing:joined': { deviceId: string; name: string; role: 'owner' | 'viewer'; email: string; kind?: 'host' }
+  'pairing:joined': { deviceId: string; name: string; role: 'owner' | 'viewer'; kind?: 'host' }
+  /** A link to a host on the Ramu account waits there for a person, who allows the request showing `code`. */
+  'network:linking': { listedId: string; code: string }
   'pairBack:invites': { invites: import('./types').PairBackInvite[] }
   /** A paired device changed this host's devices. Sent only to apps on the host itself. */
   'devices:changed': import('./types').DeviceChange

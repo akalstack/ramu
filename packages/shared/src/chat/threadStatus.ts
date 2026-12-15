@@ -5,7 +5,7 @@ import type { UsageReading } from '../types/usage'
 import { providerName } from '../providers/providers'
 import { commandLine } from './commandLine'
 import type { AgentStep } from './agentActivity'
-import type { RemoteKind } from '../heavyCommands'
+import { heavyPart, type RemoteKind } from '../heavyCommands'
 import { threadLifecycle, type LifecycleGoal, type LifecycleTask, type LifecycleWait } from './threadLifecycle'
 import { threadWaitOver } from './waitedThreads'
 
@@ -34,6 +34,13 @@ export interface ThreadStatus {
 }
 
 /**
+ * A command as a waiting line names it: what it does in the agent's words, else the part of its line that makes it
+ * heavy, never the `set -e` or `cd` a script opens with.
+ */
+const commandName = ({ command, description }: { command: string; description?: string }): string =>
+  commandLine(description || heavyPart(command) || command, 60)
+
+/**
  * A heavy command waiting for room: its place in line, as its row and the thread's state both say it, in the words and
  * value slots a thread waiting for room uses (`{2}` the place, `{0}` of `{1}` running). `ahead` counts the commands
  * before it.
@@ -43,9 +50,9 @@ export function queuedCommandStatus(command: QueuedCommand, running: number, lim
     kind: 'waiting',
     short: 'Waiting for room · {2}',
     full: app
-      ? 'Waiting for room to run {3} · {2} in line · {0} of {1} app or browser launches running'
-      : 'Waiting for room to run {3} · {2} in line · {0} of {1} heavy commands running',
-    values: { 0: running, 1: limit, 2: ordinal(command.ahead + 1), 3: commandLine(command.command, 60) },
+      ? 'Waiting for room: {3} · {2} in line · {0} of {1} app or browser launches running'
+      : 'Waiting for room: {3} · {2} in line · {0} of {1} heavy commands running',
+    values: { 0: running, 1: limit, 2: ordinal(command.ahead + 1), 3: commandName(command) },
     next: app
       ? 'It runs by itself when the app or browser another thread launched closes, or choose Start now.'
       : 'It runs by itself when a heavy command ends, or choose Start now.',
@@ -204,6 +211,25 @@ export function roomHoldersSummary(
   return { counts: parts.join(', '), threads, threadsLabel }
 }
 
+/** A thread's waiting commands, then which thread's command holds the slot they wait for. */
+function heldCommandLead(
+  hold: Extract<ThreadHold, { kind: 'command' }>,
+  translate: (key: string, values?: Record<string, string | number | Ordinal>) => string,
+  counts: string,
+): string {
+  const waiting =
+    hold.commands.length > 1
+      ? translate('{0} heavy commands waiting for room', { 0: hold.commands.length })
+      : translate('Waiting for room: {0}', { 0: commandName(hold.commands[0]!) })
+  const [holder, ...others] = hold.holders?.commands ?? []
+  if (!holder?.command) return `${waiting} · ${counts}`
+  const values = { 0: holder.title, 1: commandName({ ...holder, command: holder.command }), 2: others.length }
+  const held = others.length
+    ? translate('“{0}” is running {1}, and {2} more', values)
+    : translate('“{0}” is running {1}', values)
+  return `${waiting} · ${held}`
+}
+
 /**
  * Formatted wait text for desktop and phone cards: names what holds the room (with the holding thread titles) and how
  * long it has waited, falling back to `holdStatus(hold).full` when the host did not report holders.
@@ -235,12 +261,7 @@ export function holdWaitText(
   }
   const lead =
     hold.kind === 'command'
-      ? hold.commands.length > 1
-        ? translate('{0} heavy commands waiting for room: {1}', { 0: hold.commands.length, 1: summary.counts })
-        : translate('Waiting for room to run {0}: {1}', {
-            0: commandLine(hold.commands[0]!.command, 60),
-            1: summary.counts,
-          })
+      ? heldCommandLead(hold, translate, summary.counts)
       : hold.kind === 'room' && hold.next
         ? translate('Next turn waits: {0}', { 0: summary.counts })
         : translate('Waiting for room: {0}', { 0: summary.counts })
@@ -250,7 +271,7 @@ export function holdWaitText(
       : hold.kind === 'room' && hold.position
         ? translate('{0} in line', { 0: ordinal(hold.position) })
         : null
-  const withThreads = summary.threadsLabel ? `${lead} (${summary.threadsLabel})` : lead
+  const withThreads = summary.threadsLabel && hold.kind !== 'command' ? `${lead} (${summary.threadsLabel})` : lead
   const line = [withThreads, place, elapsed].filter(Boolean).join(' · ')
   const compact = [lead, elapsed].filter(Boolean).join(' · ')
   return {

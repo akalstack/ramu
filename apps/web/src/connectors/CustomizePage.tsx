@@ -59,9 +59,11 @@ function useTabCounts(page: ToolSettingsSection) {
   useEffect(() => {
     const offConnectors = on('connectors:changed', refresh)
     const offMcp = on('mcp:changed', refresh)
+    const offMemory = on('memory:changed', refresh)
     return () => {
       offConnectors()
       offMcp()
+      offMemory()
     }
   }, [on, refresh])
   // Only a switch reads them again here; mounting already read them.

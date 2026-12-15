@@ -3,7 +3,7 @@
 The Ramu account is optional and free; everything works without it. Signing in adds:
 
 - **Settings backups** that only your own devices can open.
-- **Your hosts:** a phone or computer on the same account connects to your hosts without a code, only where you allowed it on the host.
+- **Your hosts:** a phone or computer on the same account finds your hosts without their address, and pairs once you allow it on the host or on a device already paired with it.
 
 Akalstack runs the account at `account.akalstack.com`.
 
@@ -39,12 +39,15 @@ The phone backs up its own preferences (appearance, text size, language, themes,
 
 ## Your hosts
 
-On each host, **Settings → Hosts and phones → Devices on your Ramu account** decides whether your signed-in devices may connect:
+On each host, **Settings → Hosts and phones → Devices on your Ramu account → Let devices on my Ramu account ask to connect** lists the host in your account. Your signed-in devices then find it and ask to pair.
 
-- **Connect devices on my Ramu account:** devices on the same account pair with full access, and the host tells you each time. **Connect them view-only** limits them.
-- **Ask me first:** the host shows each request with a six-digit number to match, and you choose the access.
-- Off: the host is not listed, and devices pair with a code as usual.
+Signing in to the account is never enough to get in. A device that asks shows a six-digit number, and waits until you compare it and allow it:
 
-While listed, your other hosts on the account can also link to it for their agents ([linked hosts](working-with-agents.md#on-another-host)). **Hosts on my Ramu account link without asking** under **Linked hosts** turns that off.
+- **On the host:** the dialog Ramu shows there, or `ramu pair --requests` and `ramu pair --approve <code>` on one with no desktop.
+- **On a phone or computer already paired with the host** that may manage its devices, under **Devices**.
 
-The account learns a listed host's name and id, never its address. Devices on the account add listed hosts on their own, then connect directly and check the host's identity. The host must be reachable from other devices (**This network** or **Anywhere** under **Reachable from**). A device you removed must be approved at the host again.
+A request waits five minutes. The host and your paired phones are told about every new device, and **Remove** ends it. Devices already paired keep working. Off, the host is not listed, and devices pair with a code as usual.
+
+While listed, your other hosts on the account can also link to it for their agents ([linked hosts](working-with-agents.md#on-another-host)). They wait for your approval the same way. **Let hosts on my Ramu account ask to link** under **Linked hosts** turns asking off.
+
+The account learns a listed host's name and id, never its address. A device asks only when you choose **Pair** on a listed host, then connects directly and checks the host's identity. The host must be reachable from other devices (**This network** or **Anywhere** under **Reachable from**).

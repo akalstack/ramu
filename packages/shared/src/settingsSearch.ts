@@ -1,6 +1,6 @@
 import { SETTINGS_MENU, type SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { SETTINGS_CATALOG, SETTINGS_VIEWS } from '@ramu/shared/settingsCatalog'
-import { fuzzy } from '@ramu/shared/fuzzy'
+import { matchSettings, settingsWords, type SettingsMatch } from '@ramu/shared/settingsMatch'
 
 export type SettingsSearchResult = {
   key: string
@@ -8,54 +8,47 @@ export type SettingsSearchResult = {
   /** The English title, which links name a row by (`target`). */
   target: string
   hits: number[]
+  /** The line of help that matched, where the title does not show why. */
+  excerpt?: SettingsMatch<unknown>['excerpt']
   label: string
 } & ({ kind: 'page'; section: SettingsMenuId } | { kind: 'view'; view: 'archived' })
 
 /**
- * The best dozen matches for `query` among every setting and view, by translated title first, then by its search words
- * and the page it is on. `label` names that page (an English copy key); `title` is already translated.
+ * The best dozen matches for `query` among every setting and view, translated or English (see `matchSettings`). `label`
+ * names the page a result is on (an English copy key); `title` is already translated.
  */
 export function searchSettings(
   query: string,
   translate: (text: string) => string,
   pageLabel: (section: SettingsMenuId) => string,
 ): SettingsSearchResult[] {
-  const q = query.trim()
-  if (!q) return []
   const candidates = [
     ...SETTINGS_CATALOG.map((source) => ({
-      kind: 'page' as const,
-      section: source.section,
-      key: `${source.section}:${source.title}`,
-      source,
-      label: pageLabel(source.section),
+      entry: {
+        kind: 'page' as const,
+        section: source.section,
+        key: `${source.section}:${source.title}`,
+        label: pageLabel(source.section),
+      },
+      title: source.title,
+      words: settingsWords(source.words, source.options),
+      help: source.help,
     })),
     ...SETTINGS_VIEWS.map((source) => ({
-      kind: 'view' as const,
-      view: source.view,
-      key: `view:${source.view}`,
-      source,
-      label: source.label,
+      entry: { kind: 'view' as const, view: source.view, key: `view:${source.view}`, label: source.label },
+      title: source.title,
+      words: source.words,
+      help: undefined,
     })),
   ]
-  return candidates
-    .map(({ source, ...entry }) => {
-      const title = translate(source.title)
-      const inTitle = fuzzy(q, title),
-        inWords = fuzzy(q, `${title} ${source.title} ${source.words ?? ''} ${translate(entry.label)}`)
-      if (!inTitle && !inWords) return null
-      return {
-        ...entry,
-        title,
-        target: source.title,
-        hits: inTitle?.hits ?? [],
-        score: (inTitle?.score ?? 0) * 2 + (inWords?.score ?? 0),
-      }
-    })
-    .filter((item): item is NonNullable<typeof item> => !!item)
-    .sort((a, b) => b.score - a.score)
+  return matchSettings(query, candidates, ({ entry, title, words, help }) => ({
+    titles: [translate(title), title],
+    words,
+    ...(help ? { help: [translate(help), help] } : {}),
+    page: [translate(entry.label), entry.label],
+  }))
     .slice(0, 12)
-    .map(({ score: _score, ...result }) => result)
+    .map(({ item, ...match }) => ({ ...item.entry, title: translate(item.title), target: item.title, ...match }))
 }
 
 /** The name of the page a result is on, as the menu shows it. */

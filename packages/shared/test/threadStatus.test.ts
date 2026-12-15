@@ -348,7 +348,7 @@ describe('heavy commands waiting for room', () => {
     const one = { ...hold, commands: [{ id: 'q', command: 'pnpm install', ahead: 0 }] }
     const first = holdStatus(one)
     expect(translate('en', first.full, first.values)).toBe(
-      'Waiting for room to run pnpm install · 1st in line · 2 of 2 heavy commands running',
+      'Waiting for room: pnpm install · 1st in line · 2 of 2 heavy commands running',
     )
     expect(translate('id', first.short, first.values)).toBe('Menunggu tempat · ke-1')
     // An app or browser launch names its own line.
@@ -360,7 +360,7 @@ describe('heavy commands waiting for room', () => {
       app: true,
     })
     expect(translate('en', launch.full, launch.values)).toBe(
-      'Waiting for room to run pnpm test:desktop-smoke · 2nd in line · 1 of 1 app or browser launches running',
+      'Waiting for room: pnpm test:desktop-smoke · 2nd in line · 1 of 1 app or browser launches running',
     )
   })
 
@@ -433,7 +433,24 @@ describe('heavy commands waiting for room', () => {
       },
     }
     expect(holdWaitText(appHold, en, now).line).toBe(
-      'Waiting for room to run pnpm test:desktop-smoke: 1 app open (Thread rendering) · 1st in line · 5m',
+      'Waiting for room: pnpm test:desktop-smoke · “Thread rendering” is running npx electron . · 1st in line · 5m',
+    )
+    // A script is named by what it does, else by its heavy part, never by its opening `set -e`.
+    const script: NonNullable<Task['hold']> = {
+      kind: 'command',
+      commands: [{ id: 'q', command: 'set -e\ncd app\npnpm test', ahead: 0, description: 'Run the app tests' }],
+      running: 2,
+      limit: 1,
+      holders: {
+        agents: [],
+        commands: [
+          { taskId: 'e1', title: 'Release', command: 'set -e; pnpm build' },
+          { taskId: 'e2', title: 'Docs', command: 'pnpm install' },
+        ],
+      },
+    }
+    expect(holdWaitText(script, en, now).line).toBe(
+      'Waiting for room: Run the app tests · “Release” is running pnpm build, and 1 more · 1st in line',
     )
     expect(waitDuration(undefined, now)).toBeNull()
     expect(waitDuration(now - 500, now)).toBeNull()

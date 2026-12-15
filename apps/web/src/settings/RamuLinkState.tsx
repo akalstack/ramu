@@ -237,6 +237,19 @@ export function RamuLinkState({
   // Without cloudflared the relay was never asked, so there is nothing to say about the link yet; the line about
   // installing it stands alone.
   if (link.state === 'unavailable' && (tunnel.state === 'missing' || !tunnel.tools.cloudflared)) return null
+  // The relay holds this address under another key: not something to retry, and worth the person's attention.
+  if (link.reason === 'not-this-host')
+    return (
+      <>
+        <p className={`${STATUS_LINE} text-need`} role="status">
+          {t(
+            'This computer’s Ramu Link address is held under another key. Release it, then turn Ramu Link on again for a new address. If you did not expect this, check who is signed in to your Ramu account.',
+          )}
+          <LocalInlineAction onClick={onRelease}>{t('Release the address')}</LocalInlineAction>
+        </p>
+        <OtherRoutes status={status} onChoose={onChoose} />
+      </>
+    )
   if (link.state === 'unavailable') {
     const known = link.reason ? LINK_REASON[link.reason] : undefined
     const reason = known ? t(known) : link.reason

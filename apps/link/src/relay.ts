@@ -153,7 +153,8 @@ export function createRelay(deps: RelayDeps) {
   async function ensure(request: Request, userId: string): Promise<Response> {
     const parsed = linkRequest.safeParse(await readJson(request))
     if (!parsed.success) return refuse('invalid-request', 400)
-    const { hostId, name, port, https } = parsed.data
+    const { hostId, name, port, https, secret } = parsed.data
+    const secretHash = secret ? await sha256(secret) : null
     return serial(userId, async () => {
       const now = deps.now()
       const decision = admission(store, userId, hostId, deps.capacity, now)
@@ -173,12 +174,19 @@ export function createRelay(deps: RelayDeps) {
         return json({ state: 'waitlisted', position: decision.position, capacity: deps.capacity } satisfies LinkReply)
       }
       let slot = decision.kind === 'slot' ? decision.slot : null
+      // Any sign-in to the account can name this host; only the host itself has its secret.
+      if (slot?.secretHash && slot.secretHash !== secretHash) return refuse('not-this-host', 403)
       store.deleteWaiting(userId, hostId)
       if (!slot) {
         slot = newSlot(userId, hostId, name, deps.slug(), now)
         store.putSlot(slot)
       }
       try {
+        if (secretHash && !slot.secretHash) {
+          // A tunnel token handed out before the address had a secret stops working.
+          slot = { ...(await removeTunnel(slot)), secretHash }
+          store.putSlot(slot)
+        }
         const reply = await connect(slot, port, https, name)
         return json(reply, reply.state === 'suspended' ? 403 : 200)
       } catch (error) {

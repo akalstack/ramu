@@ -130,6 +130,8 @@ export interface RoomHolder {
   title: string
   /** For a heavy command or app launch, the short command line when helpful. */
   command?: string
+  /** What that command does, in the agent's words, when known. */
+  description?: string
 }
 
 /** What currently holds room on the host, so a waiting thread's card names what it waits on. */
@@ -193,6 +195,8 @@ export interface QueuedCommand {
   command: string
   ahead: number
   toolUseId?: string
+  /** What the command does, in the agent's words, when the provider gives it; an older host leaves it out. */
+  description?: string
 }
 
 export interface Task {

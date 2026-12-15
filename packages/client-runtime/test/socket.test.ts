@@ -480,6 +480,41 @@ it('with text deltas asks for them, hands each streamed reply on whole, and star
   socket.close()
 })
 
+const changed = (n: number) => ({ t: 'event' as const, n, channel: 'workspace:changed', payload: {} })
+
+it('reads again when the event numbers jump, since the host left one out', () => {
+  let caughtUp = 0
+  const { socket, opened, host, events } = make({ onCatchUp: () => caughtUp++ })
+  socket.start()
+  host(0, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION, resume: 'seat-1' })
+  host(0, changed(1))
+  host(0, changed(2))
+  expect(caughtUp).toBe(0)
+  host(0, changed(4))
+  expect(caughtUp).toBe(1)
+  expect(events).toHaveLength(3)
+  // A jump the host already announced is read once, not twice.
+  host(0, { t: 'resync' })
+  host(0, changed(9))
+  expect(caughtUp).toBe(2)
+  host(0, changed(10))
+  expect(caughtUp).toBe(2)
+  expect(opened[0]!.closed).toBe(false)
+  socket.close()
+})
+
+it('without a catch-up handler starts a fresh stream when the event numbers jump', () => {
+  const { socket, opened, host } = make()
+  socket.start()
+  host(0, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION, resume: 'seat-1' })
+  host(0, changed(1))
+  host(0, changed(3))
+  expect(opened[0]!.closed).toBe(true)
+  vi.advanceTimersByTime(1000)
+  expect(opened[1]!.headers['x-ramu-resume']).toBe('new')
+  socket.close()
+})
+
 it('tells a host that stopped answering from one that is only running a long call', async () => {
   vi.useFakeTimers()
   try {

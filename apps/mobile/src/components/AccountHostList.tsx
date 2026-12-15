@@ -6,7 +6,6 @@ import { ChevronRight, Monitor } from '../icons'
 import * as account from '../runtime/account'
 import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
-import { CONNECTING } from './AccountHosts'
 import { Button, ConnectionDot, T } from './ui'
 
 /**
@@ -38,8 +37,8 @@ export function useAccountHosts(): { signedIn: boolean | undefined; hosts: Liste
 
 /**
  * Hosts on the Ramu account as rows, the way the desktop lists them: one this phone already uses opens it, and one it
- * does not connects with a tap (a host that asks first shows the number to allow there). Each such host reaches the
- * phone through its Ramu Link wherever the phone is, so the list does not depend on being on the same network.
+ * does not asks to pair with a tap, and shows the number to allow there. Each such host reaches the phone through its
+ * Ramu Link wherever the phone is, so the list does not depend on being on the same network.
  */
 export function AccountHostList({
   hosts,
@@ -71,13 +70,13 @@ export function AccountHostList({
     setStatus('')
     try {
       await store.pairThroughAccount(
-        host.name,
-        host.id,
+        host,
         (code) =>
           setStatus(
-            host.trust === 'ask'
-              ? t('Allow this phone on {name} when it shows {code}.', { name: host.name, code })
-              : t(CONNECTING, { name: host.name, code }),
+            t('Allow this phone on {name}, or on a device already paired with it, when it shows {code}.', {
+              name: host.name,
+              code,
+            }),
           ),
         controller.signal,
       )
@@ -121,9 +120,7 @@ export function AccountHostList({
                 <T size={font.caption} tone="text2" numberOfLines={2} style={{ flexShrink: 1 }}>
                   {computer
                     ? t('On your Ramu account · added on this phone')
-                    : host.trust === 'ask'
-                      ? t('Last seen {time} · asks before connecting', { time: lastSeen })
-                      : t('Last seen {time} · connects without asking', { time: lastSeen })}
+                    : t('Last seen {time} · asks before connecting', { time: lastSeen })}
                 </T>
               </View>
             </View>
@@ -132,12 +129,7 @@ export function AccountHostList({
                 <ChevronRight size={16} color={c.text2} />
               ) : null
             ) : (
-              <Button
-                kind="secondary"
-                title={host.trust === 'ask' ? t('Pair') : t('Connect')}
-                disabled={busy !== null}
-                onPress={() => void add(host)}
-              />
+              <Button kind="secondary" title={t('Pair')} disabled={busy !== null} onPress={() => void add(host)} />
             )}
           </Pressable>
         )

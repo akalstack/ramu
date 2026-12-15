@@ -33,6 +33,7 @@ export function AddHostDialog({ link, repair, onClose }: { link?: string; repair
   const [text, setText] = useState(link ?? repair?.url ?? '')
   const [address, setAddress] = useState(repair?.url ?? ''),
     [alternates, setAlternates] = useState<string[]>([]),
+    [sealKey, setSealKey] = useState<string>(),
     [code, setCode] = useState(''),
     [name, setName] = useState(repair?.name ?? '')
   const [focusCode, setFocusCode] = useState(!!repair)
@@ -55,11 +56,13 @@ export function AddHostDialog({ link, repair, onClose }: { link?: string; repair
     setText(value)
     setError(null)
     setAlternates([])
+    setSealKey(undefined)
     if (!value.trim() || isSshTarget(value, aliases)) return setAddress('')
     try {
       const parsed = parsePairInput(value)
       setAddress(parsed.url)
       setAlternates(parsed.alternates ?? [])
+      setSealKey(parsed.key)
       if (parsed.code) setCode(normalizePairCode(parsed.code))
       if (parsed.name) setName((current) => current || parsed.name!)
     } catch (reason) {
@@ -100,7 +103,7 @@ export function AddHostDialog({ link, repair, onClose }: { link?: string; repair
     if (busy) return
     if (ssh) void run(() => invoke('computers.pairSsh', text.trim(), name.trim() || undefined))
     else if (address && code.trim())
-      void run(() => invoke('computers.pair', address, code.trim(), name.trim() || undefined, alternates))
+      void run(() => invoke('computers.pair', address, code.trim(), name.trim() || undefined, alternates, sealKey))
   }
   const tabs: { mode: AddMode; label: string; icon: ReactNode }[] = [
     { mode: 'nearby', label: t('Nearby'), icon: <Radar size={14} /> },
@@ -255,6 +258,13 @@ export function AddHostDialog({ link, repair, onClose }: { link?: string; repair
                 />
               </div>
             </form>
+          )}
+          {link && mode === 'address' && address && (
+            <p className="m-0 text-caption text-need" role="status">
+              {t('A link filled this in. Pair only if you expected it: this computer will connect to {0}.', {
+                0: address,
+              })}
+            </p>
           )}
           {error && (
             <p className="m-0 text-caption text-bad" role="alert">
