@@ -3,6 +3,7 @@
 import { sameValue, type SettingEdit, type SettingSchema, type SharedSetting } from '@ramu/shared/settingsCompatibility'
 import type { SettingsMenuId } from './settingsMenu'
 import type { TranslationValues } from './i18n'
+import { catalogEntryFor } from './settingsCatalog'
 
 /**
  * - `everywhere`: one value on every connected host, written to all of them in one action.
@@ -409,16 +410,100 @@ export function parseSettingQueue(raw: string | null): QueuedSettingWrite[] {
   }
 }
 
+/** The two picker-style rows, which are also fields inside `$models`. */
+const MODEL_MODES: Record<string, 'defaultBarMode' | 'mobileBarMode'> = {
+  '$models.defaultBarMode': 'defaultBarMode',
+  '$models.mobileBarMode': 'mobileBarMode',
+}
+
+/**
+ * A host up to v1.1.0-rc.4 refuses a batch holding the model sets and a picker style together, so a picker style held
+ * beside the sets goes inside them.
+ */
+function foldModelModes(writes: readonly QueuedSettingWrite[]): readonly QueuedSettingWrite[] {
+  const sets = writes.find((write) => write.path === '$models')
+  const modes = writes.filter((write) => write.path in MODEL_MODES)
+  if (!sets || !sets.value || typeof sets.value !== 'object' || !modes.length) return writes
+  const value: Record<string, unknown> = { ...sets.value }
+  for (const mode of modes) {
+    // `inherit` is how the phone row says there is no separate phone style.
+    if (mode.value === 'inherit') delete value.mobileBarMode
+    else value[MODEL_MODES[mode.path]!] = mode.value
+  }
+  return writes
+    .filter((write) => !(write.path in MODEL_MODES))
+    .map((write) => (write === sets ? { ...sets, value } : write))
+}
+
 /**
  * The edits a host that just came back takes from what was held for it, against what it reports now. A setting it
  * already holds, or no longer knows, is dropped.
  */
 export function queuedEdits(writes: readonly QueuedSettingWrite[], settings: readonly SharedSetting[]): SettingEdit[] {
-  return writes.flatMap((write) => {
+  return foldModelModes(writes).flatMap((write) => {
     const field = settings.find((entry) => entry.path === write.path)
     return field && !sameValue(field.value, write.value)
       ? [{ path: write.path, schema: field.schema, before: field.value, value: write.value }]
       : []
+  })
+}
+
+/** A refusal about this device rather than the change, so what it holds is still good once the person allows it. */
+const DEVICE_REFUSAL = /This device (needs the \w+ permission|is a viewer)/
+
+/** A change its host would not take, with the host's reason. */
+export interface RefusedSetting {
+  path: string
+  reason: string
+}
+
+/**
+ * Saves these edits to one host without letting one it refuses hold back the rest: the batch goes first, and if it is
+ * refused each edit goes alone. Throws, with nothing to drop, when the host cannot be reached (`reachable`) or this
+ * device may not change its settings.
+ */
+export async function patchSettingEdits(
+  edits: readonly SettingEdit[],
+  patch: (edits: SettingEdit[]) => Promise<unknown>,
+  reachable: () => Promise<unknown>,
+): Promise<{ refused: RefusedSetting[] }> {
+  const attempt = async (batch: SettingEdit[]): Promise<string | null> => {
+    try {
+      await patch(batch)
+      return null
+    } catch (error) {
+      const reason = (error as { message?: string } | null)?.message ?? String(error)
+      if (DEVICE_REFUSAL.test(reason)) throw error
+      await reachable()
+      return reason
+    }
+  }
+  const reason = await attempt([...edits])
+  if (reason === null) return { refused: [] }
+  if (edits.length === 1) return { refused: [{ path: edits[0]!.path, reason }] }
+  const refused: RefusedSetting[] = []
+  for (const edit of edits) {
+    const alone = await attempt([edit])
+    if (alone !== null) refused.push({ path: edit.path, reason: alone })
+  }
+  return { refused }
+}
+
+/** The one line that tells the person which changes a host would not take, with the reason it gave. */
+export function refusalNotice(
+  host: string,
+  refused: readonly RefusedSetting[],
+  t: Translate,
+  reason = refused[0]?.reason ?? '',
+): string {
+  const titles = refused.map(({ path }) => {
+    const title = catalogEntryFor(path)?.title
+    return title ? t(title) : path
+  })
+  return t('{0} didn’t accept a change to {1}, so it was dropped: {2}', {
+    0: host,
+    1: titles.join(', '),
+    2: reason,
   })
 }
 

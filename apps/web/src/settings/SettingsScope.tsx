@@ -24,6 +24,7 @@ import {
 } from '@ramu/shared/settingsCompatibility'
 import {
   SECTION_SCOPES,
+  patchSettingEdits,
   planSettingWrites,
   settingScope,
   settingSpread,
@@ -377,6 +378,7 @@ export function useSettingsScope(section: string, host?: string, only?: string) 
   }
   const writeTo = (id: string, edits: SettingEdit[]) =>
     id ? invoke('computers.settings.patch', id, edits) : invoke('settings.app.patch', edits)
+  const readFrom = (id: string) => (id ? invoke('computers.settings.get', id) : invoke('settings.app.snapshot'))
   /**
    * Saves the page's changes where each setting lives: every connected host for an `everywhere` one (offline hosts get
    * it when back), every host without an override for a `hybrid` one, the page's host or this device otherwise.
@@ -392,14 +394,19 @@ export function useSettingsScope(section: string, host?: string, only?: string) 
       return false
     }
     // A save that failed leaves its paths marked as edited, and a host refuses a setting named twice.
-    const changes = [...new Set([...paths, ...edited])].map((path) => ({
+    const wanted = [...new Set([...paths, ...edited])]
+    const offered = wanted.filter((path) => common.some((field) => field.path === path))
+    // A setting the host stopped offering is reported, and doesn't keep the others from saving.
+    const gone = wanted.filter((path) => !offered.includes(path))
+    const outdated = gone.length ? t('Setting options changed. Reload before saving.') : null
+    if (!offered.length && outdated) {
+      setError(outdated)
+      return false
+    }
+    const changes = offered.map((path) => ({
       path,
       value: path === '$models' ? modelDraft : settingValue(draft, path),
     }))
-    if (changes.some((change) => !common.some((field) => field.path === change.path))) {
-      setError(t('Setting options changed. Reload before saving.'))
-      return false
-    }
     setSaving(true)
     setError(null)
     setMessage(null)
@@ -422,24 +429,36 @@ export function useSettingsScope(section: string, host?: string, only?: string) 
       at,
     })
     const entries = [...latest.current.targets, ...latest.current.peers]
-    const results = await Promise.all(
+    const written = await Promise.all(
       plan.writes.flatMap(({ host, edits }) => {
         const entry = entries.find((item) => item.id === host)
         if (!entry) return []
         return [
-          (async (): Promise<Target> => {
+          (async (): Promise<{ target: Target; unsaved: SettingEdit[] }> => {
+            let snapshot = entry.snapshot
             try {
-              const snapshot = await writeTo(host, edits)
-              if (edits.some((edit) => !sameValue(currentValue(snapshot, edit.path), edit.value)))
+              const { refused } = await patchSettingEdits(
+                edits,
+                async (batch) => void (snapshot = await writeTo(host, batch)),
+                async () => void (snapshot = await readFrom(host)),
+              )
+              const unsaved = edits.filter((edit) => refused.some(({ path }) => path === edit.path))
+              if (
+                edits.some(
+                  (edit) => !unsaved.includes(edit) && !sameValue(currentValue(snapshot!, edit.path), edit.value),
+                )
+              )
                 throw new Error(t('This host did not save every setting. Reload and check its supported options.'))
-              return { ...entry, snapshot, error: undefined }
+              const reasons = [...new Set(refused.map(({ reason }) => errorText(reason)))]
+              return { target: { ...entry, snapshot, error: reasons.join('\n') || undefined }, unsaved }
             } catch (reason) {
-              return { ...entry, error: errorText(reason) }
+              return { target: { ...entry, error: errorText(reason) }, unsaved: edits }
             }
           })(),
         ]
       }),
     )
+    const results = written.map((entry) => entry.target)
     replace(results)
     holdSettingWrites(plan.queued)
     if (offline) {
@@ -448,19 +467,15 @@ export function useSettingsScope(section: string, host?: string, only?: string) 
         .map((change) => change.path)
         .filter((path) => !plan.queued.some((write) => write.host === target && write.path === path))
       discardHeldSettings(target, back)
-      setEdited(new Set())
-      dirty.current = false
+      setEdited(new Set(gone))
+      dirty.current = gone.length > 0
+      setError(outdated)
       setSaving(false)
-      return true
+      return !outdated
     }
     const failed = results.filter((entry) => entry.error)
-    const refused = failed.flatMap((entry) =>
-      (plan.writes.find((write) => write.host === entry.id)?.edits ?? []).map((edit) => ({
-        host: entry.id,
-        path: edit.path,
-        value: edit.value,
-        at,
-      })),
+    const refused = written.flatMap(({ target, unsaved }) =>
+      unsaved.map((edit) => ({ host: target.id, path: edit.path, value: edit.value, at })),
     )
     const result = writeOutcome(
       plan,
@@ -470,14 +485,21 @@ export function useSettingsScope(section: string, host?: string, only?: string) 
     // With one host there is nowhere else a change could have gone, so the plain line says enough.
     if (available.length > 1 || failed.length) setOutcome({ ...result, held: plan.queued, refused })
     else setMessage(t('Settings saved.'))
-    setError(failed.length ? failed.map((entry) => `${entry.name}: ${entry.error}`).join('\n') : null)
-    // Held changes are saved as far as this page goes: they apply on their own when the host is back.
-    if (!failed.length) {
-      setEdited(new Set())
-      dirty.current = false
-    }
+    const errors = [...failed.map((entry) => `${entry.name}: ${entry.error}`), ...(outdated ? [outdated] : [])]
+    setError(errors.join('\n') || null)
+    // Only what no host took stays marked as edited. Held changes are saved as far as this page goes: they apply on
+    // their own when the host is back.
+    const unsaved = new Set([...refused.map((write) => write.path), ...gone])
+    setEdited((marked) => new Set([...marked].filter((path) => unsaved.has(path))))
+    if (!unsaved.size) dirty.current = false
     setSaving(false)
-    return !failed.length
+    return !errors.length
+  }
+  /** Lets go of what a save could not write: the page shows what the hosts hold again. */
+  const dismiss = () => {
+    setOutcome(null)
+    setError(null)
+    reload()
   }
   /** Drops the change held for one setting on the page's offline host; the row shows what the host last reported. */
   const discard = (path: string) => {
@@ -650,6 +672,7 @@ export function useSettingsScope(section: string, host?: string, only?: string) 
     edited,
     save,
     reload,
+    dismiss,
     dirty,
     setError,
     loadKey: `${target}:${revision}`,

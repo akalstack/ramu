@@ -14,6 +14,7 @@ import {
   queueSettingWrites,
   queuedConflicts,
   queuedEdits,
+  patchSettingEdits,
   rememberLastKnown,
   settingScope,
   settingSpread,
@@ -273,4 +274,65 @@ it('offers short value lists for overrides', () => {
     3,
   ])
   expect(overrideChoices({ type: 'string' })).toEqual([])
+})
+
+describe('changes a host refuses', () => {
+  const edit = (path: string, value: unknown) => ({ path, schema: {}, before: 0, value })
+  const bad = async (edits: { path: string }[]) => {
+    if (edits.some((entry) => entry.path === 'bad')) throw new Error('Unsupported setting: bad')
+  }
+
+  it('saves every other change when one is refused', async () => {
+    const saved: string[] = []
+    const { refused } = await patchSettingEdits(
+      [edit('agentsAtOnce', 8), edit('bad', 1), edit('autoPull', true)],
+      async (edits) => {
+        await bad(edits)
+        saved.push(...edits.map((entry) => entry.path))
+      },
+      async () => {},
+    )
+    expect(saved).toEqual(['agentsAtOnce', 'autoPull'])
+    expect(refused).toEqual([{ path: 'bad', reason: 'Unsupported setting: bad' }])
+  })
+
+  it('keeps every change while the host is unreachable or this device may not change it', async () => {
+    await expect(
+      patchSettingEdits([edit('bad', 1)], bad, async () => {
+        throw new Error('offline')
+      }),
+    ).rejects.toThrow('offline')
+    for (const message of [
+      'This device needs the settings permission on this host (Change settings). Request it, then allow it on the host.',
+      "Error invoking remote method 'x': Error: This device is a viewer. This action requires full access.",
+    ])
+      await expect(
+        patchSettingEdits(
+          [edit('autoPull', true)],
+          async () => {
+            throw new Error(message)
+          },
+          async () => {},
+        ),
+      ).rejects.toThrow(message)
+  })
+
+  it('sends the model sets and the picker style as one change, which released hosts accept', () => {
+    const settings = [
+      { path: '$models', schema: {}, value: { sets: [], defaultBarMode: 'model' }, agentMayChange: true },
+      { path: '$models.defaultBarMode', schema: {}, value: 'model', agentMayChange: true },
+      { path: '$models.mobileBarMode', schema: {}, value: 'effort', agentMayChange: true },
+    ]
+    const held = (path: string, value: unknown) => ({ host: 'mini', path, value, at: 1 })
+    expect(
+      queuedEdits(
+        [
+          held('$models.defaultBarMode', 'effort'),
+          held('$models', { sets: ['a'], defaultBarMode: 'model', mobileBarMode: 'effort' }),
+          held('$models.mobileBarMode', 'inherit'),
+        ],
+        settings,
+      ),
+    ).toEqual([expect.objectContaining({ path: '$models', value: { sets: ['a'], defaultBarMode: 'effort' } })])
+  })
 })

@@ -16505,3 +16505,26 @@ test('New chat’s host list greys out away hosts and those with chats turned of
     { title: 'Laptop', help: 'Offline', disabled: true },
   ])
 })
+
+test('one held change a host refuses does not keep the others waiting', async () => {
+  const writes = scopeModules()['./settingScopeWrites']
+  const stored = writes.queueWrites(undefined, [
+    { host: 'c', path: 'threadsStartThreads', value: false, at: 1 },
+    { host: 'c', path: 'memory', value: true, at: 1 },
+  ])
+  const field = (path, value) => ({ path, value, schema: { type: 'boolean' }, agentMayChange: false })
+  const saved = []
+  const done = await writes.flushQueuedWrites(stored, 'c', {
+    snapshot: async () => ({ settings: [field('threadsStartThreads', true), field('memory', false)] }),
+    patch: async (edits) => {
+      if (edits.some((edit) => edit.path === 'memory')) throw new Error('Unsupported setting: memory')
+      saved.push(...edits.map((edit) => edit.path))
+      return { settings: [] }
+    },
+  })
+  assert.deepEqual(saved, ['threadsStartThreads'])
+  assert.equal(done.applied, 1)
+  // The queue code runs in its own realm, so compare the text rather than the objects.
+  assert.equal(JSON.stringify(done.refused), '[{"path":"memory","reason":"Unsupported setting: memory"}]')
+  assert.equal(writes.hasQueuedWrites(writes.withoutWrites(stored, done.taken), 'c'), false)
+})
