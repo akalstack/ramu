@@ -64,3 +64,25 @@ it('lets Start now push a waiting provider command through', async () => {
   await tick()
   expect(ran).toEqual(['first', 'second'])
 })
+
+it('makes whole-project typechecks take turns, while one package’s or one file’s check runs at once', async () => {
+  const queue = new CommandQueue(() => 1)
+  const ran: string[] = []
+  const gates = new Map<string, ReturnType<typeof gateFor>>()
+  const run = (session: string, command: string) => {
+    gates.set(session, gateFor(queue, session))
+    whenRoom(gates.get(session), command, `call-${session}`, () => ran.push(command))
+  }
+  run('a', 'pnpm typecheck')
+  run('b', 'cargo check --workspace')
+  run('c', 'mypy .')
+  run('d', 'pnpm --filter @ramu/web typecheck')
+  run('e', 'mypy src/app.py')
+  await tick()
+  expect(ran).toEqual(['pnpm --filter @ramu/web typecheck', 'mypy src/app.py', 'pnpm typecheck'])
+  expect(queue.holdOf('task-b')).toMatchObject({ kind: 'command' })
+  gates.get('a')!.ended('call-a')
+  await tick()
+  expect(ran.at(-1)).toBe('cargo check --workspace')
+  expect(queue.holdOf('task-c')).toMatchObject({ kind: 'command' })
+})

@@ -154,6 +154,10 @@ function runnerKind(name: string, args: string[]): HeavyKind | null {
     case 'bazel':
     case 'deno':
     case 'zig':
+      // Checking every crate or package compiles all of them short of code; one `-p` crate or one folder is quick.
+      if (name === 'cargo' && (sub === 'check' || sub === 'clippy'))
+        return args.some((arg) => /^(-p|--package)(=|$)/.test(arg)) ? null : 'build'
+      if (name === 'go' && sub === 'vet') return args.includes('./...') ? 'build' : null
       return sub === 'test' || sub === 'nextest' ? 'test' : sub === 'build' || sub === 'publish' ? 'build' : null
     case 'cmake':
       return args.includes('--build') ? 'build' : null
@@ -211,7 +215,14 @@ function runnerKind(name: string, args: string[]): HeavyKind | null {
     case 'webpack':
     case 'rollup':
       return 'build'
+    case 'mypy':
+    case 'pyright':
+    case 'basedpyright':
+      // Given files, it checks those; otherwise the whole project.
+      return args.some((arg) => /\.pyi?$|^(--version|-V|--help|-h)$/.test(arg)) ? null : 'build'
     case 'tsc':
+    case 'vue-tsc':
+      // `tsc --noEmit` checks one tsconfig, one package's typecheck; `-b` follows every reference, as a build does.
       return args.includes('-b') || args.includes('--build') ? 'build' : null
     default:
       return null
