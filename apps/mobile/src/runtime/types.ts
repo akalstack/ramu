@@ -1,5 +1,5 @@
 import type { EarlierWork as EarlierWorkMarker } from '@ramu/shared/chat/earlierWork'
-import type { AgentProvider, AgentQuestion, ChatGoal, Project, QueuedMessage, Task } from '@ramu/shared/types'
+import type { AgentProvider, AgentQuestion, ChatGoal, Project, QueuedMessage, Task, Routine } from '@ramu/shared/types'
 
 // Native view models; host IDs are kept separately from computer-scoped UI IDs.
 
@@ -176,6 +176,7 @@ export type TranscriptItem = (
   | { kind: 'pull-request-writes'; id: string; cardId: string }
   /** A request a thread split across projects; the card is read from the host by id. */
   | { kind: 'work-split'; id: string; splitId: string }
+  | { kind: 'routine'; id: string; routine: Routine }
   | { kind: 'review-draft'; id: string; url: string; number: number; repoId: string; drafts: 'review' | 'replies' }
   /** A finished recording of the thread's test device or a browser tab. */
   | { kind: 'recording'; id: string; recording: import('@ramu/shared/recording').ThreadRecording }
@@ -238,6 +239,8 @@ export type TranscriptItem = (
       taskId: string
       title: string
       requestId: string
+      /** What the answer is needed for, previewed once the question has ended, as on the desktop. */
+      dependsOn?: string
       questions: AgentQuestion[]
       responseMode?: 'message' | 'ramu'
       grouping?: 'together' | 'independent'
@@ -399,7 +402,7 @@ export type TranscriptItem = (
 ) & { at?: number; requestSource?: { sessionId: string; agentId: string; name: string; requestId?: string } }
 
 /** What a status line is about, for its mark. */
-export type NoteIcon = 'compaction' | 'recovery' | 'stop' | 'command' | 'routine' | 'message' | 'answers' | 'card'
+export type NoteIcon = 'compaction' | 'recovery' | 'stop' | 'command' | 'message' | 'answers' | 'card'
 
 export interface Chat extends Task {
   executionState?: import('@ramu/shared/types').AgentSessionState
