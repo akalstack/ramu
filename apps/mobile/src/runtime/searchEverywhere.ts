@@ -38,6 +38,7 @@ export function findSettings<H>(
             {
               key: result.key,
               title: result.title,
+              hits: result.hits,
               page: say(result.label),
               href: href(result.section, result.target),
             },

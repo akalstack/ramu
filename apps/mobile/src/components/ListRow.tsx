@@ -192,6 +192,7 @@ export function GroupRow({
   title,
   tag,
   detail,
+  detailLines = 1,
   meta,
   action,
   onPress,
@@ -200,9 +201,10 @@ export function GroupRow({
   icon: LucideIcon
   /** `need` tints the tile amber, for what waits on the person. */
   tone?: 'need'
-  title: string
+  title: ReactNode
   tag?: ReactNode
   detail?: ReactNode
+  detailLines?: number
   /** Non-interactive things at the row's end, before the chevron: a count. */
   meta?: ReactNode
   action?: ReactNode
@@ -252,7 +254,7 @@ export function GroupRow({
             {tag}
           </View>
           {detail ? (
-            <T maxFontSizeMultiplier={ROW_FONT_LIMIT} size={font.rowSecondary} tone="text2" numberOfLines={1}>
+            <T maxFontSizeMultiplier={ROW_FONT_LIMIT} size={font.rowSecondary} tone="text2" numberOfLines={detailLines}>
               {detail}
             </T>
           ) : null}

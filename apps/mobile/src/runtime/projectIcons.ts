@@ -90,7 +90,7 @@ export function useProjectIcon(computerId: string, id: string): { src: string | 
     void loadProjectIcons(store, computerId)
     return store.subscribe(computerId, (...[channel, payload]) => {
       // A thread's own row changing never changes a project's icon.
-      if (channel === 'workspace:changed' && payload?.scope !== 'threads')
+      if (channel === 'background:connection' || (channel === 'workspace:changed' && payload?.scope !== 'threads'))
         void loadProjectIcons(store, computerId, true)
     })
   }, [store, computerId, online])

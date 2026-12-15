@@ -183,16 +183,22 @@ export const registerSettingsHandlers: RegisterHandlers = ({
       ]),
       run: async (sent: SettingEdit[]) => {
         // Released apps may still send a retired setting; it is accepted and ignored.
-        const edits = sent.filter((edit) => !retiredSetting(edit.path))
+        // v1.1.0-rc.4 apps name a changed setting twice; an identical copy is one change.
+        const named = new Map<string, SettingEdit>()
+        for (const edit of sent) {
+          if (retiredSetting(edit.path)) continue
+          const earlier = named.get(edit.path)
+          if (earlier && !sameValue(earlier, edit))
+            throw new Error(`Setting named twice: ${edit.path}. Reload before saving.`)
+          named.set(edit.path, edit)
+        }
+        const edits = [...named.values()]
         if (!edits.length) return settingsSnapshot()
         // Resolve dynamic choices before reading current values; comparison and persistence then stay synchronous.
         const catalogs = agents ? await agents.catalog() : null
         const MODEL_PATHS = ['$models', '$models.defaultBarMode', '$models.mobileBarMode']
         const modelEdits = edits.filter((edit) => MODEL_PATHS.includes(edit.path))
-        if (new Set(modelEdits.map((edit) => edit.path)).size !== modelEdits.length)
-          throw new Error('Duplicate model settings')
         const modelEdit = modelEdits.find((edit) => edit.path === '$models')
-        if (modelEdit && modelEdits.length > 1) throw new Error('Duplicate model settings')
         const modeEdit = modelEdits.find((edit) => edit.path === '$models.defaultBarMode')
         const mobileEdit = modelEdits.find((edit) => edit.path === '$models.mobileBarMode')
         if (modelEdit && schemaKey(modelEdit.schema) !== schemaKey(modelSettingsSchema))
@@ -209,21 +215,22 @@ export const registerSettingsHandlers: RegisterHandlers = ({
         const currentMobile = modelSettings()?.mobileBarMode ?? 'inherit'
         if (mobileEdit && !sameValue(currentMobile, mobileEdit.before) && !sameValue(currentMobile, mobileEdit.value))
           throw new Error('Model selection changed elsewhere. Reload before saving.')
-        const models = modelEdit
-          ? modelPreferences.parse(modelEdit.value)
-          : modeEdit || mobileEdit
-            ? modelPreferences.parse({
-                ...(modelSettings() ?? recommendedSets(catalogs ?? [])),
-                ...(modeEdit ? { defaultBarMode: selectionMode.parse(modeEdit.value) } : {}),
-                ...(mobileEdit
-                  ? {
-                      mobileBarMode: ((value) => (value === 'inherit' ? undefined : value))(
-                        mobileMode.parse(mobileEdit.value),
-                      ),
-                    }
-                  : {}),
-              })
-            : undefined
+        // Held changes can bring the model sets and a picker style together; the style applies on top of the sets.
+        const models = modelEdits.length
+          ? modelPreferences.parse({
+              ...(modelEdit
+                ? modelPreferences.parse(modelEdit.value)
+                : (modelSettings() ?? recommendedSets(catalogs ?? []))),
+              ...(modeEdit ? { defaultBarMode: selectionMode.parse(modeEdit.value) } : {}),
+              ...(mobileEdit
+                ? {
+                    mobileBarMode: ((value) => (value === 'inherit' ? undefined : value))(
+                      mobileMode.parse(mobileEdit.value),
+                    ),
+                  }
+                : {}),
+            })
+          : undefined
         const stored = loadPreferences()
         const preferences = applySettingEdits(
           appPreferencesSchema,

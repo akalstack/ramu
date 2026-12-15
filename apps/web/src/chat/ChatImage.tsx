@@ -1,14 +1,13 @@
 import { isToolPicture, parseToolPicture } from '@ramu/shared/chat/toolPictures'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Copy, Download, Image as ImageIcon } from '@/icons'
-import { cn } from 'cn'
+import { Copy, Download, Image as ImageIcon } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { invoke } from '../ipc'
 import { useHost } from '../workspace/HostProvider'
 import { copyImage } from './copyImage'
 import { ImageCanvas } from './ImageCanvas'
-import { ViewerAction, ViewerDialog } from './ViewerDialog'
+import { ViewerAction, ViewerDialog, ViewerStep } from './ViewerDialog'
 import { useContextMenu, type MenuEntry } from '../Menu'
 import { showInWindow } from './windowViewer'
 import { t, useLanguage } from '../i18n'
@@ -161,22 +160,13 @@ function ChatImageViewer({
         />
         {count > 1 &&
           ([-1, 1] as const).map((direction) => (
-            <Button
+            <ViewerStep
               key={direction}
-              data-image-chrome
-              variant="secondary"
-              size="icon"
-              className={cn(
-                'absolute top-1/2 -translate-y-1/2 rounded-full [box-shadow:var(--shadow-float)] disabled:opacity-0',
-                direction < 0 ? 'left-3' : 'right-3',
-              )}
-              aria-label={t(direction < 0 ? 'Previous image' : 'Next image')}
-              title={t(direction < 0 ? 'Previous image' : 'Next image')}
+              direction={direction}
+              label={t(direction < 0 ? 'Previous image' : 'Next image')}
               disabled={!gallery.images[gallery.index + direction]}
               onClick={() => step(direction)}
-            >
-              {direction < 0 ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
-            </Button>
+            />
           ))}
       </div>
     </ViewerDialog>

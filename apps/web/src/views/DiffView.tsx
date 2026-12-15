@@ -9,7 +9,6 @@ import { errorText } from '../workspace/TaskPane'
 import { useAppSettings } from '../settings/AppSettings'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { useHost } from '../workspace/HostProvider'
-import { registerSelection } from '../editor/editorBuffers'
 import {
   DiffLayoutToggle,
   DiffOptionToggles,
@@ -60,8 +59,7 @@ export function DiffView({
 
   useEffect(() => {
     let disposed = false,
-      request = 0,
-      loaded = false
+      request = 0
     setLoading(true)
     setError(null)
     setBinary(undefined)
@@ -95,29 +93,6 @@ export function DiffView({
     const updated = editor.onDidUpdateDiff(() => setChangeCount(editor.getLineChanges()?.length ?? 0))
 
     editorRef.current = editor
-    let selectionSide: 'original' | 'modified' = 'modified'
-    const originalFocus = editor.getOriginalEditor().onDidFocusEditorText(() => {
-      selectionSide = 'original'
-    })
-    const modifiedFocus = editor.getModifiedEditor().onDidFocusEditorText(() => {
-      selectionSide = 'modified'
-    })
-    const unregisterSelection = registerSelection(view.id, () => {
-      const pane = selectionSide === 'original' ? editor.getOriginalEditor() : editor.getModifiedEditor()
-      const range = pane.getSelection(),
-        model = pane.getModel()
-      if (!loaded || !host.current?.getClientRects().length || !model || !range || range.isEmpty()) return undefined
-      return {
-        content: model.getValueInRange(range),
-        selection: {
-          startLine: range.startLineNumber,
-          startColumn: range.startColumn,
-          endLine: range.endLineNumber,
-          endColumn: range.endColumn,
-          side: selectionSide,
-        },
-      }
-    })
     const load = async () => {
       const current = ++request
       try {
@@ -135,7 +110,6 @@ export function DiffView({
         if (original.getValue() !== diff.original) original.setValue(diff.original)
         if (modified.getValue() !== diff.modified) modified.setValue(diff.modified)
         setBinary(diff.binary)
-        loaded = true
         setError(null)
       } catch (reason) {
         if (!disposed && current === request) setError(errorText(reason))
@@ -157,9 +131,6 @@ export function DiffView({
       clearTimeout(timer)
       editorRef.current = null
       updated.dispose()
-      unregisterSelection()
-      originalFocus.dispose()
-      modifiedFocus.dispose()
       editor.setModel(null)
       editor.dispose()
       original.dispose()

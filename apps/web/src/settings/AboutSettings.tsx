@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { BookOpen, Bug, ExternalLink, Lightbulb, Scale } from '@/icons'
 import type { AppPreferences } from '@ramu/shared/types'
@@ -14,7 +14,9 @@ import { errorText } from '../lib/errors'
 import { AppUpdates } from './AppUpdates'
 import { REPO, SITE, bugReportUrl, releaseNotesUrl } from './aboutLinks'
 import { SETTINGS_FORM_CLASS, type DraftSetter } from './constants'
-import { useSettingsInvoke } from './SettingsScope'
+import { RemoteUpdateRows, useRemoteUpdates } from './RemoteUpdates'
+import { SettingsScopeContext, useSettingsInvoke } from './SettingsScope'
+import { useComputers } from '../workspace/computers'
 import { ToggleRow } from './ToggleRow'
 import { ProblemsSettings } from './ProblemsSettings'
 import { ShowAccountNamesRow } from './accountNames'
@@ -84,29 +86,37 @@ function V1Copy({ invoke }: { invoke: ReturnType<typeof useSettingsInvoke> }) {
   )
 }
 
+type AboutProps = { draft: AppPreferences; onChange: DraftSetter; busy: boolean }
+
 /**
  * Settings › About: which Ramu this is and its updates, where to get help or report a problem, the diagnostics a report
  * can carry, anonymous usage sharing, and the license. Updates, diagnostics and usage sharing are per host, so they
  * follow the host the page shows.
  */
-export function AboutSettings({
-  draft,
-  onChange,
-  busy,
-}: {
-  draft: AppPreferences
-  onChange: DraftSetter
-  busy: boolean
-}) {
+export function AboutSettings(props: AboutProps) {
+  // Nothing read from one host stays on screen for another.
+  const target = useContext(SettingsScopeContext)?.target
+  return <About key={target} {...props} />
+}
+
+function About({ draft, onChange, busy }: AboutProps) {
   useLanguage()
   const invoke = useSettingsInvoke()
-  const [version, setVersion] = useState<string | null>(null)
+  const scope = useContext(SettingsScopeContext)
+  const chosen = useComputers()?.computers.find((computer) => computer.id === scope?.target)
+  const other = chosen && !chosen.local ? chosen : undefined
+  const entry = scope?.targets.find((target) => target.id === other?.id)
+  const access = { viewOnly: !!entry?.viewOnly, needsPermission: !!entry?.needsPermission }
+  const updates = useRemoteUpdates(other, access.viewOnly)
+  const [ownVersion, setOwnVersion] = useState<string | null>(null)
   useEffect(() => {
+    if (other) return
     void invoke('updates.status').then(
-      (status) => setVersion(status.currentVersion),
+      (status) => setOwnVersion(status.currentVersion),
       () => {},
     )
-  }, [invoke])
+  }, [invoke, other])
+  const version = other ? (updates.state?.currentVersion ?? updates.service?.version ?? null) : ownVersion
   const available = useUsageSharingAvailable(invoke)
   const platform = navigator.userAgent.includes('Mac') ? 'macOS' : 'Linux'
   return (
@@ -116,7 +126,11 @@ export function AboutSettings({
         <div className="flex min-w-0 flex-col gap-1">
           <strong className="text-[17px] font-semibold">Ramu</strong>
           <span className="text-caption text-muted-foreground">
-            {version ? t('Version {0} · Alpha', { 0: version }) : t('Alpha')}
+            {!version
+              ? t('Alpha')
+              : other
+                ? t('Version {0} on {1} · Alpha', { 0: version, 1: other.name })
+                : t('Version {0} · Alpha', { 0: version })}
           </span>
           <span className="text-control text-muted-foreground">
             {t('Work with AI agents on any of your computers, from anywhere.')}
@@ -132,8 +146,19 @@ export function AboutSettings({
         </div>
       </div>
 
-      <SettingsGroupTitle>{t('Updates')}</SettingsGroupTitle>
-      <AppUpdates value={draft} onChange={onChange} />
+      <SettingsGroupTitle>{other ? t('Updates on {0}', { 0: other.name }) : t('Updates')}</SettingsGroupTitle>
+      <AppUpdates
+        value={draft}
+        onChange={onChange}
+        {...(other
+          ? {
+              remote: {
+                rows: <RemoteUpdateRows computer={other} access={access} updates={updates} />,
+                installsItself: updates.state?.remoteUpdate?.installsItself ?? true,
+              },
+            }
+          : {})}
+      />
       <V1Copy invoke={invoke} />
 
       <SettingsGroupTitle className="mt-4">{t('Help & feedback')}</SettingsGroupTitle>
@@ -150,7 +175,7 @@ export function AboutSettings({
           help={t(
             'Opens an issue on GitHub with this version and system filled in. Copy diagnostics below to attach them.',
           )}
-          url={bugReportUrl(version, platform)}
+          url={bugReportUrl(version, other ? 'a linked host' : platform)}
         />
         <LinkRow
           icon={<Lightbulb size={14} />}

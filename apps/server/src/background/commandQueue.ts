@@ -24,6 +24,8 @@ export interface CommandOwner {
   sessionId: string
   command: string
   toolUseId?: string
+  /** What it does, in the agent's words. */
+  description?: string
 }
 
 /** How a heavy command got its room: there was some, it waited its turn, or the person chose **Start now**. */
@@ -39,6 +41,8 @@ interface Waiting extends CommandOwner {
   id: string
   /** It launches an app or a browser, so it waits in that line. */
   app: boolean
+  /** A chat's command, which goes before threads'. */
+  chat: boolean
   since: number
   aheadAtStart: number
   admit: (how: 'room' | 'start-now', waitedMs: number) => void
@@ -60,7 +64,8 @@ interface Running extends CommandOwner {
  * own apps, slow down. Only `limit()` run at once; the rest wait, first come, first served, and each runs by itself
  * when one ends. Commands that launch a desktop app or a browser wait in a line of their own, `appLimit()` at a time:
  * each is most of a gigabyte, and a full line of builds must not keep a quick screenshot waiting, nor the other way
- * round. **Start now** lets a thread's commands through at once. Nothing is stored: after a restart the commands' processes are gone too.
+ * round. A chat is the person waiting for a reply, so its commands go before every thread's, and one of them may run
+ * past `limit()` rather than wait for a thread's long command to end, unless memory is short. **Start now** lets a thread's commands through at once. Nothing is stored: after a restart the commands' processes are gone too.
  */
 export class CommandQueue {
   private line: Waiting[] = []
@@ -68,6 +73,8 @@ export class CommandQueue {
   private idlePolicy?: IdleHoldPolicy
   private onSlotFreed?: () => void
   private reclaiming = false
+  private readonly isChat: (taskId: string) => boolean
+  private readonly lowMemory: () => boolean
 
   constructor(
     private readonly limit: () => number,
@@ -75,8 +82,17 @@ export class CommandQueue {
     private readonly changed: () => void = () => {},
     private readonly now: () => number = Date.now,
     private readonly appLimit: () => number = () => 1,
-    options?: { idlePolicy?: IdleHoldPolicy; onSlotFreed?: () => void },
+    options?: {
+      idlePolicy?: IdleHoldPolicy
+      onSlotFreed?: () => void
+      /** Whether the thread is one of the person's chats. */
+      isChat?: (taskId: string) => boolean
+      /** Whether memory is too short for a chat's command to run past the limit. */
+      lowMemory?: () => boolean
+    },
   ) {
+    this.isChat = options?.isChat ?? (() => false)
+    this.lowMemory = options?.lowMemory ?? (() => false)
     this.idlePolicy = options?.idlePolicy
     this.onSlotFreed = options?.onSlotFreed
   }
@@ -101,8 +117,11 @@ export class CommandQueue {
     return count
   }
 
-  private canAdmit(app: boolean): boolean {
-    return this.runningOf(app) < this.limitOf(app)
+  private canAdmit(app: boolean, chat: boolean): boolean {
+    const running = this.runningOf(app)
+    const limit = this.limitOf(app)
+    // One past the limit for a chat; never for app launches, which each hold most of a gigabyte.
+    return running < limit || (chat && !app && running === limit && !this.lowMemory())
   }
 
   private laneWaiters(app: boolean): Waiting[] {
@@ -154,8 +173,10 @@ export class CommandQueue {
     this.reclaimIdle()
     // The lane is the command's own unless the caller holds a place in the other line on purpose.
     const app = lane ? lane === 'app' : appLaunch(owner.command)
-    const ahead = this.line.filter((entry) => entry.app === app).length
-    if (ahead === 0 && this.canAdmit(app)) {
+    const chat = this.isChat(owner.taskId)
+    // A chat's command waits only behind other chats'.
+    const ahead = this.line.filter((entry) => entry.app === app && (entry.chat || !chat)).length
+    if (ahead === 0 && this.canAdmit(app, chat)) {
       this.running.set(id, { ...owner, id, app, since, until: { kind: 'call' } })
       return Promise.resolve({ id, how: 'free', waitedMs: 0, aheadAtStart: 0 })
     }
@@ -167,10 +188,12 @@ export class CommandQueue {
         this.changed()
         reject(new Error('Stopped waiting for room.'))
       }
-      this.line.push({
+      const thread = chat ? this.line.findIndex((entry) => !entry.chat) : -1
+      this.line.splice(thread < 0 ? this.line.length : thread, 0, {
         ...owner,
         id,
         app,
+        chat,
         since,
         aheadAtStart,
         admit: (how, waitedMs) => {
@@ -194,9 +217,15 @@ export class CommandQueue {
   }
 
   /** Each command running now with its thread and lane, for measuring and explaining what holds room. */
-  runningCommands(): { id: string; taskId: string; command: string; app: boolean }[] {
+  runningCommands(): { id: string; taskId: string; command: string; app: boolean; description?: string }[] {
     this.reclaimIdle()
-    return [...this.running.values()].map(({ id, taskId, command, app }) => ({ id, taskId, command, app }))
+    return [...this.running.values()].map(({ id, taskId, command, app, description }) => ({
+      id,
+      taskId,
+      command,
+      app,
+      ...(description ? { description } : {}),
+    }))
   }
 
   /** The commands waiting for room, first in line first, for a problem report. */
@@ -307,6 +336,7 @@ export class CommandQueue {
         sessionId: entry.sessionId,
         command: entry.command,
         ...(entry.toolUseId ? { toolUseId: entry.toolUseId } : {}),
+        ...(entry.description ? { description: entry.description } : {}),
         id: entry.id,
         app: entry.app,
         since: now,
@@ -325,7 +355,7 @@ export class CommandQueue {
     const now = this.now()
     for (const app of [false, true]) {
       for (const entry of this.laneWaiters(app)) {
-        if (!this.canAdmit(app)) break
+        if (!this.canAdmit(app, entry.chat)) break
         // Claim the running slot before firing callbacks so simultaneous releases or re-entrant callers never skip
         // a waiter or double-admit.
         this.running.set(entry.id, {
@@ -333,6 +363,7 @@ export class CommandQueue {
           sessionId: entry.sessionId,
           command: entry.command,
           ...(entry.toolUseId ? { toolUseId: entry.toolUseId } : {}),
+          ...(entry.description ? { description: entry.description } : {}),
           id: entry.id,
           app: entry.app,
           since: now,
@@ -366,6 +397,7 @@ export class CommandQueue {
           command: entry.command,
           ahead: index,
           ...(entry.toolUseId ? { toolUseId: entry.toolUseId } : {}),
+          ...(entry.description ? { description: entry.description } : {}),
         })
       }
     }

@@ -1,5 +1,7 @@
-import type { QueuedMessage } from '../types'
+import type { AgentEvent, QueuedMessage } from '../types'
 import { parseTaskReport } from './agentTasks'
+import { automaticCompactionOrigin } from './compaction'
+import { ramuMessageShown } from './ramuMessages'
 import { visibleMessage } from './visibleMessage'
 
 /** What the person just did with a queued message: steer it into the turn, send it now, or keep it for after the turn. */
@@ -23,13 +25,34 @@ export function withQueueActions(
   })
 }
 
-/** What a queued message says in its row: an update is named as its card will be, without the agent's wording. */
+/**
+ * A waiting message as the transcript entry it becomes, so it is drawn by the same rules before and after the agent
+ * takes it: who sent it, its words, its files.
+ */
+export function queuedAsSent(message: QueuedMessage): Extract<AgentEvent, { kind: 'user' }> {
+  return {
+    kind: 'user',
+    text: message.text,
+    ...(message.attachments?.length ? { attachments: message.attachments } : {}),
+    ...(message.from ? { from: message.from } : {}),
+  }
+}
+
+/** Whether the transcript will show a waiting message at all; some are news the person sees elsewhere. */
+export function queuedShows({ from }: QueuedMessage): boolean {
+  return !automaticCompactionOrigin(from) && (from?.kind !== 'ramu' || ramuMessageShown(from))
+}
+
+/**
+ * What a queued message says in its row: one the person did not write is named as its card will be, without the
+ * wording meant for the agent.
+ */
 export function queuedText(message: QueuedMessage, say: (text: string, values?: Record<string, string>) => string) {
   const report = parseTaskReport(message.text)
   if (report) return `${report.name}: ${report.body}`
   if (message.from?.kind === 'ramu') return say(message.from.title, message.from.values)
   if (message.from?.kind === 'channel-message') return `${message.from.sender}: ${message.from.detail}`
-  if (message.joins && message.from?.kind === 'thread-report')
+  if (message.from?.kind === 'thread-report' || message.from?.kind === 'thread-message')
     return [message.from.title, message.from.detail].filter(Boolean).join(': ')
   return visibleMessage(message.text).trim()
 }

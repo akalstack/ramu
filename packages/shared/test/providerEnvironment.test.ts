@@ -1,10 +1,11 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   environmentProblem,
   formatDotEnv,
   parseDotEnv,
   pasteDotEnv,
   scopedEnvironment,
+  mergeEnvironment,
 } from '../src/providers/environment'
 
 it('reads a pasted .env file with comments, export, quotes and multi-line values', () => {
@@ -81,4 +82,23 @@ it('lets a provider’s own variable win over the global one', () => {
   }
   expect(scopedEnvironment(values, 'codex')).toEqual({ HTTPS_PROXY: 'codex', SHARED: 'yes' })
   expect(scopedEnvironment(values, 'claude-code')).toEqual({ HTTPS_PROXY: 'global', SHARED: 'yes' })
+})
+
+describe('saving variables that changed elsewhere meanwhile', () => {
+  const v = (key: string, value: string) => ({ key, value })
+  const base = { global: [v('A', '1'), v('B', '2')], codex: [v('C', '3')] }
+
+  it('keeps what another device saved and applies only what the person changed', () => {
+    const fresh = { global: [v('A', '1'), v('B', '2'), v('OTHER', 'x')], codex: [v('C', '9')] }
+    const draft = { global: [v('A', 'mine'), v('NEW', 'n')], codex: [v('C', '3')] }
+    expect(mergeEnvironment(draft, base, fresh)).toEqual({
+      global: [v('A', 'mine'), v('OTHER', 'x'), v('NEW', 'n')],
+      codex: [v('C', '9')],
+    })
+  })
+
+  it('saves the draft as it is when nothing changed elsewhere', () => {
+    const draft = { global: [v('B', '2'), v('A', '1')] }
+    expect(mergeEnvironment(draft, base, base)).toEqual({ global: draft.global })
+  })
 })

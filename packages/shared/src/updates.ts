@@ -57,6 +57,27 @@ export interface AppUpdateStatus {
   packageManager?: boolean
   /** A newer release still inside its waiting period; offered once it has waited, or now when the person chooses. */
   waiting?: { version: string; notesUrl: string; settlesAt: string } | null
+  /** How this host takes an update asked for from another device; absent from a host on an older Ramu. */
+  remoteUpdate?: RemoteUpdate
+}
+
+/** Why a host cannot be updated from another device, so the page says how to do it there instead of offering it. */
+export type RemoteUpdateBlock =
+  /** The system's package manager owns the install. */
+  | 'packageManager'
+  /** Its desktop app cannot install updates itself, such as an unpacked ZIP. */
+  | 'manual'
+  /** It runs from npm, updated with a command there. */
+  | 'npm'
+  /** Its desktop app is closed and nothing there can open it. */
+  | 'closed'
+
+export interface RemoteUpdate {
+  blocked: RemoteUpdateBlock | null
+  /** The npm package to update, when `blocked` is `npm`. */
+  npmPackage?: string
+  /** Its app can install by itself, so turning on Auto-update does something there. */
+  installsItself: boolean
 }
 
 /** What a desktop app tells the service on its host: the version installed there, and whether it installs updates itself. */
@@ -80,6 +101,7 @@ export interface HostUpdateSummary {
   providers: { provider: import('./types').AgentProvider; version: string | null; latest: string | null }[]
   /** Releases still inside their waiting period, with when they will be offered; each can be installed now. */
   waiting: WaitingUpdate[]
+  remoteUpdate?: RemoteUpdate
 }
 
 /** A release out less than a day: Ramu itself, or a provider CLI, and when it will be offered. */
@@ -90,7 +112,7 @@ export interface WaitingUpdate {
 }
 
 export function hostUpdateSummary(
-  app: Pick<AppUpdateStatus, 'currentVersion' | 'release' | 'waiting'> | null,
+  app: Pick<AppUpdateStatus, 'currentVersion' | 'release' | 'waiting' | 'remoteUpdate'> | null,
   providers: readonly Pick<
     import('./providers/providers').ProviderStatus,
     | 'provider'
@@ -121,6 +143,7 @@ export function hostUpdateSummary(
           until: status.waitingUntil ?? null,
         })),
     ],
+    ...(app?.remoteUpdate ? { remoteUpdate: app.remoteUpdate } : {}),
   }
 }
 
