@@ -326,6 +326,8 @@ export function planSettingWrites({
         plan.queued.push({ host: host.id, path, value, at, ...(field ? { before: field.value } : {}) })
         continue
       }
+      // A host already holding the value needs nothing from here, whether or not this device may change it.
+      if (field && sameValue(field.value, value)) continue
       if (host.locked) {
         plan.skipped.push({ host: host.id, path, reason: 'locked' })
         continue
@@ -334,7 +336,6 @@ export function planSettingWrites({
         plan.skipped.push({ host: host.id, path, reason: 'unknown' })
         continue
       }
-      if (sameValue(field.value, value)) continue
       const edits = writes.get(host.id) ?? []
       edits.push({ path, schema: field.schema, before: field.value, value })
       writes.set(host.id, edits)
@@ -433,6 +434,24 @@ function foldModelModes(writes: readonly QueuedSettingWrite[]): readonly QueuedS
   return writes
     .filter((write) => !(write.path in MODEL_MODES))
     .map((write) => (write === sets ? { ...sets, value } : write))
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value)
+
+/**
+ * `draft` moved onto what is saved now: a value the person had not changed since `before` takes the value in `after`,
+ * so a change made elsewhere is never read as theirs, shown as unsaved or written back over. Their own changes stay.
+ */
+export function rebaseDraft<T>(draft: T, before: T, after: T): T {
+  if (sameValue(draft, before)) return structuredClone(after)
+  if (sameValue(before, after) || !isRecord(draft) || !isRecord(before) || !isRecord(after)) return draft
+  const next: Record<string, unknown> = {}
+  for (const key of new Set([...Object.keys(draft), ...Object.keys(after)])) {
+    const value = rebaseDraft(draft[key], before[key], after[key])
+    if (value !== undefined) next[key] = value
+  }
+  return next as T
 }
 
 /**
@@ -577,6 +596,8 @@ export interface SettingWriteOutcome {
   saved: string[]
   queued: string[]
   failed: string[]
+  /** The failed hosts this device may only view, which trying again would not change. */
+  readOnly?: string[]
 }
 
 /**
@@ -599,10 +620,14 @@ export function writeOutcome(
   const apart = (id: string) =>
     plan.skipped.some((skip) => skip.host === id && skip.reason === 'unknown') &&
     !plan.writes.some((write) => write.host === id)
+  const readOnly = plan.hosts
+    .filter((id) => !failed.includes(id) && plan.skipped.some((skip) => skip.host === id && skip.reason === 'locked'))
+    .map(name)
   return {
     saved: plan.hosts.filter((id) => online(id) && !refused.has(id) && !apart(id)).map(name),
     queued: plan.hosts.filter((id) => queued.has(id)).map(name),
     failed: plan.hosts.filter((id) => refused.has(id)).map(name),
+    ...(readOnly.length ? { readOnly } : {}),
   }
 }
 
@@ -629,7 +654,8 @@ export function writeStatus(
   const parts = [t('Saved on {0} of {1}', { 0: done, 1: total })]
   if (outcome.queued.length) parts.push(t('{0} offline, will apply when it’s back', { 0: names(outcome.queued) }))
   if (outcome.failed.length) parts.push(t('{0} didn’t save', { 0: names(outcome.failed) }))
-  return { text: parts.join(' · '), tone: outcome.failed.length ? 'bad' : 'pending', retry: true }
+  const retry = outcome.queued.length > 0 || outcome.failed.some((host) => !outcome.readOnly?.includes(host))
+  return { text: parts.join(' · '), tone: outcome.failed.length ? 'bad' : 'pending', retry }
 }
 
 /** "Differs on 1 host", or the hosts' count. */

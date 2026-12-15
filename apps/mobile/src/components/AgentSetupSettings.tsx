@@ -44,7 +44,11 @@ export function AgentSetupSettings({ hostId, kind }: { hostId: string; kind: 'mc
     let active = true
     const read = () =>
       void runtime.current.invoke(hostId, 'mcpConnectors.status').then(
-        (status) => active && setMcp(status),
+        (status) => {
+          if (!active) return
+          setMcp(status)
+          setError('')
+        },
         (reason: unknown) => active && setError(messageOf(reason)),
       )
     read()

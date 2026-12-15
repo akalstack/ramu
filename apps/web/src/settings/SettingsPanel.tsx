@@ -48,13 +48,13 @@ import { ResetDialog, ShorterDeleteDialog, type ResetTarget } from './ResetDialo
 import {
   autoSaveStep,
   draftKey,
-  rebaseDraft,
   restoreBefore,
   savedBefore,
   shortensDeleteWindow,
   undoTitle,
   type SavedBefore,
 } from './applyAtOnce'
+import { rebaseDraft } from '@ramu/shared/settingScopes'
 import { inResetSection, resetSection } from './resetDefaults'
 import { ShortcutsSettings, type Shortcut } from './ShortcutsSettings'
 import { SystemSettings } from './SystemSettings'

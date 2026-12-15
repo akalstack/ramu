@@ -1,5 +1,5 @@
 import { catalogEntryFor } from '@ramu/shared/settingsCatalog'
-import { sameValue, setSettingValue, settingValue } from '@ramu/shared/settingsCompatibility'
+import { setSettingValue, settingValue } from '@ramu/shared/settingsCompatibility'
 import type { AppPreferences, ModelPreferences } from '@ramu/shared/types'
 import type { StagedChange } from './stagedChanges'
 
@@ -69,24 +69,6 @@ export function draftKey(
     [...new Set(paths)].sort(),
     [...staged].map(([key, change]) => [key, change.value]),
   ])
-}
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === 'object' && !Array.isArray(value)
-
-/**
- * `draft` moved onto what is saved now: a value the person had not changed since `before` takes the value in `after`,
- * so a change made elsewhere is never read as theirs, shown as unsaved or written back over. Their own changes stay.
- */
-export function rebaseDraft<T>(draft: T, before: T, after: T): T {
-  if (sameValue(draft, before)) return structuredClone(after)
-  if (sameValue(before, after) || !isRecord(draft) || !isRecord(before) || !isRecord(after)) return draft
-  const next: Record<string, unknown> = {}
-  for (const key of new Set([...Object.keys(draft), ...Object.keys(after)])) {
-    const value = rebaseDraft(draft[key], before[key], after[key])
-    if (value !== undefined) next[key] = value
-  }
-  return next as T
 }
 
 /**

@@ -16528,3 +16528,48 @@ test('one held change a host refuses does not keep the others waiting', async ()
   assert.equal(JSON.stringify(done.refused), '[{"path":"memory","reason":"Unsupported setting: memory"}]')
   assert.equal(writes.hasQueuedWrites(writes.withoutWrites(stored, done.taken), 'c'), false)
 })
+
+test('a row’s save line goes once the held change applied, and does not follow to another host', async () => {
+  const hooks = hookHarness()
+  const snapshot = {
+    protocol: 1,
+    settings: [{ path: 'threadsStartThreads', schema: { type: 'boolean' }, value: true, agentMayChange: false }],
+  }
+  const drafts = {}
+  const store = {
+    computers: [
+      { id: 'a', name: 'Laptop', status: 'online' },
+      { id: 'c', name: 'Mini', status: 'offline' },
+    ],
+    appPreferences: {},
+    drafts,
+    mayUse: () => true,
+    setDraft: (key, value) => {
+      drafts[key] = value
+    },
+    invoke: async () => snapshot,
+  }
+  const modules = scopeModules()
+  const queue = modules['./settingScopeWrites'].SETTING_QUEUE_KEY
+  const { useHostSettings } = load('runtime/useHostSettings.ts', 'ios', {
+    react: hooks.react,
+    './store': { useStore: () => store },
+    './toast': load('runtime/toast.ts', 'ios'),
+    './settingsModel': settingsModel,
+    ...modules,
+    '@ramu/shared/settingsCatalog': { catalogEntryFor: () => undefined },
+  })
+  const render = (id) => hooks.render(() => useHostSettings(id))
+  render('a')
+  await settle()
+  render('a').set('threadsStartThreads', false)
+  await settle()
+  assert.ok(render('a').write('threadsStartThreads'), 'Mini is offline, so the row says so')
+  const held = drafts[queue]
+  delete drafts[queue]
+  assert.equal(render('a').write('threadsStartThreads'), undefined, 'applied, so nothing to say or retry')
+  drafts[queue] = held
+  render('c')
+  await settle()
+  assert.equal(render('c').write('threadsStartThreads'), undefined, 'the line belonged to the other page')
+})

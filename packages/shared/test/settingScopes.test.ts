@@ -20,6 +20,7 @@ import {
   settingSpread,
   takeSettingWrites,
   writeStatus,
+  writeOutcome,
   type ScopeHost,
 } from '../src/settingScopes'
 import type { SharedSetting } from '../src/settingsCompatibility'
@@ -335,4 +336,28 @@ describe('changes a host refuses', () => {
       ),
     ).toEqual([expect.objectContaining({ path: '$models', value: { sets: ['a'], defaultBarMode: 'effort' } })])
   })
+})
+
+it('counts a view-only host that already holds the value as saved, and offers no retry for one that differs', () => {
+  const locked = (id: string, value: number) => ({
+    id,
+    name: id,
+    online: true,
+    locked: true,
+    settings: fields({ agentsAtOnce: value }),
+  })
+  const own = { id: 'mine', name: 'mine', online: true, settings: fields({ agentsAtOnce: 4 }) }
+  const run = (other: number) => {
+    const hosts = [own, locked('theirs', other)]
+    const plan = planSettingWrites({
+      changes: [{ path: 'agentsAtOnce', value: 8 }],
+      hosts,
+      editing: 'mine',
+      device: 'mine',
+      at: 1,
+    })
+    return writeStatus(writeOutcome(plan, hosts, []), t)
+  }
+  expect(run(8)).toMatchObject({ tone: 'ok', retry: false })
+  expect(run(2)).toEqual({ text: 'Saved on 1 of 2 · theirs didn’t save', tone: 'bad', retry: false })
 })
