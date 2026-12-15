@@ -4754,6 +4754,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Earlier steps could not be loaded, so Find may miss some.':
     'Langkah sebelumnya tidak bisa dimuat, jadi pencarian mungkin melewatkan sebagian.',
   'Goes with the next message': 'Ikut terkirim bersama pesan berikutnya',
+  'Goes with other reports': 'Ikut terkirim bersama laporan lain',
+  'Waits a little for the others, or goes with your next message':
+    'Menunggu sebentar laporan lain, atau ikut bersama pesanmu berikutnya',
   'Goes with your next message to the agent.': 'Ikut terkirim bersama pesanmu berikutnya ke agent.',
   'Add or cancel your current draft first.': 'Tambahkan atau batalkan draf yang sedang ditulis dulu.',
   'Add or cancel your current draft before starting another comment.':
