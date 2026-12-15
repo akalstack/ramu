@@ -1474,6 +1474,7 @@ export const AgentView = memo(function AgentView({
               }
               sessionId={view.sessionId}
               cost={threadCost}
+              settings={session?.settings}
               pendingQuestionCount={pendingQuestions.length}
               showQuestions={showQuestions}
               onToggleQuestions={() => setShowQuestions((open) => !open)}

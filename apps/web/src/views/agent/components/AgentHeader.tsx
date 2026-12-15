@@ -31,6 +31,8 @@ import { setToolCallDisplay, useToolCallDisplay } from '../../../chat/toolCallDi
 import { StartedThreadCounts, ThreadFollowersChip, ThreadOriginChip } from './StartedThreads'
 import { ThreadCostLine } from '../../../settings/Usage'
 import type { ThreadCost } from '@ramu/shared/usageCost'
+import type { AgentSettings } from '@ramu/shared/types'
+import { LoginBadge, useThreadLoginBadge } from '../../../models/LoginBadge'
 import { useOpenThreadMenu } from '../../../workspace/threadMenu'
 import { useReportBackMenu } from '../../../workspace/stopReporting'
 import { AGENT_HEADER_CLASS, AGENT_HEADER_COMPACT_CLASS, GHOST_TEXT_BUTTON_CLASS, ICON_BUTTON_CLASS } from '../styles'
@@ -142,6 +144,7 @@ export function AgentHeader({
   goal,
   sessionId,
   cost = null,
+  settings,
   pendingQuestionCount,
   showQuestions,
   onToggleQuestions,
@@ -171,6 +174,8 @@ export function AgentHeader({
   sessionId: string
   /** What the thread used so far, shown quietly while the row has room. */
   cost?: ThreadCost | null
+  /** What the thread runs on now, for the badge of its login while its provider has several. */
+  settings?: Pick<AgentSettings, 'provider' | 'accountId'>
   pendingQuestionCount: number
   showQuestions: boolean
   onToggleQuestions: () => void
@@ -207,6 +212,7 @@ export function AgentHeader({
   const host = useHost()
   const ws = useWorkspace()
   const reportBack = useReportBackMenu(taskId)
+  const login = useThreadLoginBadge(settings)
   const task = useWorkspace().task(taskId ?? '')
   const computers = useComputers()
   const connected = (computers?.computers ?? []).filter(
@@ -321,6 +327,7 @@ export function AgentHeader({
       <span className="grow flex-1 min-w-0 text-left" />
       <ThreadAgentMark task={ws.tasks.find((task) => task.id === taskId)} />
       {!compact && <ThreadCostLine cost={cost} />}
+      {login && <LoginBadge badge={login.badge} name={login.name} size={16} className="mx-1" />}
       {pendingQuestionCount > 0 && (
         <Button
           variant="ghost"
