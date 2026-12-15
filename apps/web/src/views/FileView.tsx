@@ -29,6 +29,7 @@ import { editorThemeName } from '../editor/editorTheme'
 import { PaneBanner } from '../components/pane-banner'
 import { systemErrorKind } from '@ramu/shared/systemErrors'
 import { FileProblem } from './FileProblem'
+import { onHostChanges } from '../workspace/hostChanges'
 
 /** Word wrap is one choice for every editor, kept across sessions. */
 const WRAP_KEY = 'ramu.word-wrap'
@@ -311,6 +312,8 @@ function TextFileView({
     const visibility = onWorkspaceVisibility(() => {
       if (workspaceVisible()) void readDisk()
     })
+    // A change made while the connection was lost has no event coming.
+    const offGap = onHostChanges(onHostEvent, [], () => (loaded.current ? void readDisk() : load()))
     reloadRef.current = readDisk
     // A file outside every project has no watcher on the host (the whole disk cannot be watched), so Reload from disk
     // is how such a file, a log say, is read again.
@@ -320,6 +323,7 @@ function TextFileView({
       loadRef.current = null
       reloadRef.current = null
       off()
+      offGap()
       visibility()
       window.removeEventListener('ramu:save-all', saveAll)
       sub.dispose()

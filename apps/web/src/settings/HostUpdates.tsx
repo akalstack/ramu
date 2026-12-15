@@ -16,6 +16,7 @@ import { notify } from '@/components/app-toaster'
 import { TOAST_MS } from '../chat/notificationCenter'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
+import { eventsOf, onHostChanges } from '../workspace/hostChanges'
 
 /** A host's update state, read from that host: its own Ramu release check and its provider CLIs. */
 async function readSummary(id: string): Promise<HostUpdateSummary> {
@@ -89,6 +90,7 @@ export function HostUpdateLine({
       void invokeUncachedOn(computer.id, 'background.status').then(setService, () => setService(null))
   }, [computer.id, computer.local, computer.status, reachable])
   useEffect(load, [load])
+  useEffect(() => onHostChanges(eventsOf(computer.id), ['providers:updates'], load), [computer.id, load])
   if (!reachable || !summary) return null
   const nextVersion =
     summary.nextVersion ??

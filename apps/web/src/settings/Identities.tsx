@@ -21,6 +21,7 @@ import { errorText } from '../lib/errors'
 import { IdentityDot } from './IdentityChip'
 import { SettingsCard, SettingsCardList, SettingsEmpty, SettingsSectionHead } from './cards'
 import { useSettingsEvents, useSettingsInvoke } from './SettingsScope'
+import { onHostChanges } from '../workspace/hostChanges'
 
 const COLOR_NAMES: Record<Identity['color'], string> = {
   violet: 'Violet',
@@ -361,7 +362,7 @@ export function IdentitySettings() {
   useEffect(() => {
     reload()
     void invoke('projects.list').then(setProjects, () => {})
-    return on('identities:changed', reload)
+    return onHostChanges(on, ['identities:changed'], reload)
   }, [invoke, on, reload])
   const act = async (run: () => Promise<IdentitySnapshot | unknown>) => {
     setBusy(true)

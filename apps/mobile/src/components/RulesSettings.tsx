@@ -11,6 +11,7 @@ import { Button, Row, Segmented, Sheet, T, TextField } from './ui'
 import { ToggleRow } from './SettingRows'
 import { matchesWords, searchWords } from '@ramu/shared/listView'
 import { normalizeRulePaths, rulePathsProblem } from '@ramu/shared/rules'
+import { saysChanged } from '../runtime/hostSubscription'
 
 const ACTIVATION_LABELS = { always: 'Always', manual: 'Manual', paths: 'When files match' } as const
 
@@ -50,7 +51,7 @@ export function RulesSettings({ hostId }: { hostId: string }) {
     void read()
     const unsubscribe = hostId
       ? store.subscribe(hostId, (...[channel]) => {
-          if (channel === 'rules:changed') void read()
+          if (saysChanged(channel, 'rules:changed')) void read()
         })
       : () => {}
     return () => {

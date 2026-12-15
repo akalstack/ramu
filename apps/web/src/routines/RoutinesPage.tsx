@@ -126,6 +126,8 @@ import { ConnectorFields, ReminderTiming, RoutineScope, useTriggerStates } from 
 import { asksWhichTimes, filterRoutines, untimedRule } from '@ramu/shared/routineTriggers'
 import { isWait, waitLabel } from '@ramu/shared/routineWaits'
 import { BrandIcon } from '@/components/brand-icon'
+import { onHostChanges } from '../workspace/hostChanges'
+import { onHostEvent } from '../workspace/workspace'
 
 export function formatRoutineTime(at: number | null, zone: string): string {
   return at === null
@@ -152,10 +154,7 @@ export function useRoutines() {
   }, [invoke])
   useEffect(() => {
     void reload().catch((e) => notifyError(errorText(e), 'Routines'))
-    const off = on('background:changed', () => {
-      void reload().catch(() => {})
-    })
-    return off
+    return onHostChanges(on, ['background:changed'], () => void reload().catch(() => {}))
   }, [reload, on])
   return { routines, runs, failover, reload, loading }
 }
@@ -606,8 +605,8 @@ function RoutineDetail({
   // Its whole history from the host, a page at a time; the recent list shared by every routine refreshes it.
   const history = useCursorPages({
     key: s.id,
-    // A new run or the newest one changing is what moves the history; the list itself is rebuilt every render.
-    refresh: `${runs.length}:${runs[0]?.id}:${runs[0]?.status}`,
+    // A new run or any run changing is what moves the history; the list itself is rebuilt every render.
+    refresh: runs.map((run) => `${run.id}:${run.status}`).join(),
     load: (cursor) => invoke('routines.runsPage', s.id, cursor, RUN_PAGE),
     id: (run) => run.id,
     fallback: () => runs,
@@ -629,7 +628,7 @@ function RoutineDetail({
       disposed = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the rule's content; the routine object is rebuilt on every reload
-  }, [ruleKey, s.timezone, s.state, timed, offline, invoke])
+  }, [ruleKey, s.timezone, s.state, s.nextRunAt, timed, offline, invoke])
   const [requestsOpen, setRequestsOpen] = useState(false)
   const project =
     s.projectId === NO_PROJECT
@@ -1054,6 +1053,14 @@ function OtherHostRoutines({
   }, [reload, offline])
   // An offline host counts what was last read; the section says it is empty only when every host has nothing.
   const known = loaded || offline
+  useEffect(() => {
+    if (offline) return
+    return onHostChanges(
+      (channel, listener) => onHostEvent(host, channel, listener),
+      ['background:changed'],
+      () => void reload().catch(() => {}),
+    )
+  }, [host, offline, reload])
   useEffect(() => {
     onData(host, { routines, runs, failover, known, reload })
   }, [host, routines, runs, failover, known, reload, onData])

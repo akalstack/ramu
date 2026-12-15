@@ -30,6 +30,8 @@ import {
 } from './LearnedSkills'
 import { learnedByRamu } from './toolCounts'
 import { helperFields, SkillHelperChoice, skillHelperSummary, useHostModels } from './SkillHelperChoice'
+import { onHostChanges } from '../workspace/hostChanges'
+import { useHostRuntime } from '../workspace/workspace'
 
 /** The project a Where choice puts a skill in: none for every project or for chat apps alone. */
 const projectOfUse = (use: UseChoice) => (use.place && use.place !== CHAT_APPS_PLACE ? use.place : null)
@@ -105,6 +107,9 @@ export function SkillsSection({
     void invoke('projects.list').then(setProjects, () => {})
     invoke('skills.popular').then(setPopular, (reason) => setDirectoryError(errorText(reason)))
   }, [load, invoke])
+  const { on } = useHostRuntime()
+  // Ramu learns skills and agents change them while this is open.
+  useEffect(() => onHostChanges(on, ['memory:changed'], () => void load().catch(() => {})), [on, load])
   // The directory is searched once typing pauses, and only for two letters or more.
   const latest = useRef('')
   useEffect(() => {

@@ -26,6 +26,7 @@ import { ChoiceRow } from './SettingRows'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Nothing } from './NeedsYouParts'
 import { Button, Card, Chip, Divider, Row, Segmented, Sheet, T, TextField, tap } from './ui'
+import { saysChanged } from '../runtime/hostSubscription'
 
 const GLOBAL = 'global'
 const errorText = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason))
@@ -69,7 +70,7 @@ export function MemoryManager({ initialHost, initialNote }: { initialHost?: stri
       },
     )
     const off = runtime.current.subscribe(hostId, (...[channel]) => {
-      if (channel === 'memory:changed') setReload((value) => value + 1)
+      if (saysChanged(channel, 'memory:changed')) setReload((value) => value + 1)
     })
     return () => {
       active = false

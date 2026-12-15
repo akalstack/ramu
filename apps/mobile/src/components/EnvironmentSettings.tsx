@@ -24,6 +24,7 @@ import { ChoiceRow, Hint } from './SettingRows'
 import { SettingHighlight } from './SettingHighlight'
 import { RowLabel } from './SettingRowContent'
 import { Button, Card, Divider, IconButton, Row, SectionLabel, Sheet, T, TextField } from './ui'
+import { useHostChanges } from '../runtime/useHostChanges'
 
 /** The variable a sheet edits: `at` null adds one. */
 type Editing = { at: number | null; key: string; value: string }
@@ -73,6 +74,9 @@ export function EnvironmentSettings({ hostId, locked }: { hostId: string; locked
     confirmed.current = {}
     if (online) void loadRef.current()
   }, [hostId, online])
+
+  // Edited on the desktop while the phone was away.
+  useHostChanges(hostId, [], () => void loadRef.current())
 
   const save = (next: ProviderEnvironmentValues) => {
     const asked = hostId

@@ -16,6 +16,7 @@ import { showError } from '../runtime/toast'
 import { useSay } from '../i18n'
 import { font, space } from '../theme'
 import { Button, Card, Divider, SectionLabel, T } from './ui'
+import { useHostChanges } from '../runtime/useHostChanges'
 
 /**
  * A host's Ramu version and provider CLIs on its card, with Update for each when something is newer. The phone asks the
@@ -42,6 +43,7 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [hostId, online, outdated]; the store is current as of that run
   }, [hostId, online, outdated])
   useEffect(load, [load])
+  useHostChanges(hostId, ['providers:updates'], load)
   if (!summary) return null
   const nextVersion =
     summary.nextVersion ??

@@ -62,6 +62,7 @@ import { SheetGroup, SheetOption } from './SheetOptions'
 import { SettingHighlight } from './SettingHighlight'
 import { useSay } from '../i18n'
 import { useBackgroundWork } from '../runtime/backgroundWork'
+import { useHostChanges } from '../runtime/useHostChanges'
 
 type Host = ReturnType<typeof useHostSettings>
 
@@ -832,6 +833,8 @@ function ReachMeOnRow({
   const store = useStore()
   const say = useSay()
   const [channels, setChannels] = useState<ChannelInfo[] | null>(null)
+  const [changes, setChanges] = useState(0)
+  useHostChanges(host.computerId, ['channels:changed'], () => setChanges((value) => value + 1))
   useEffect(() => {
     let current = true
     store.invoke(host.computerId, 'channels.list').then(
@@ -841,7 +844,7 @@ function ReachMeOnRow({
     return () => {
       current = false
     }
-  }, [host.computerId, store])
+  }, [host.computerId, store, changes])
   const options = reachMeOnOptions(channels ?? []).map((option) => ({
     value: option.value,
     label: say(option.label, option.values),
