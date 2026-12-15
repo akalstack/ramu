@@ -136,7 +136,7 @@ export function BackgroundTerminals({
     refresh.current = { scope, run: load }
     void load()
     const off = latest().subscribe(hostId, (channel, value) => {
-      if (channel === 'term:changed' && value.taskId === taskId) void load()
+      if (channel === 'background:connection' || (channel === 'term:changed' && value.taskId === taskId)) void load()
     })
     return () => {
       active = false
@@ -210,6 +210,7 @@ export function BackgroundTerminals({
       if (!active) return
       if (channel === 'term:changed' && value.taskId === taskId) void load()
       if (channel === 'term:exit' && value.id === selected) void load()
+      if (channel === 'background:connection' && !hydrating) void load()
       // The host held output back from a slow connection.
       if (channel === 'term:behind' && value.id === selected && !hydrating) void load()
       if (channel === 'term:data' && value.id === selected && typeof value.data === 'string') {

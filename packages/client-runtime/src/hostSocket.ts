@@ -3,7 +3,7 @@ import { debuglog } from 'node:util'
 import type { RuntimeEndpoint } from '@ramu/contracts'
 import { deviceProver } from './deviceProver'
 import { localSocketUrl } from './localSocket'
-import { nodeSocketFactory } from './nodeSocket'
+import { nodeSealedSocketFactory, nodeSocketFactory } from './nodeSocket'
 import { RuntimeSocket, type SocketState } from './socket'
 
 /** What a consumer of a host's socket hears: its events and its connection state. */
@@ -41,7 +41,10 @@ const keyOf = (endpoint: RuntimeEndpoint) =>
   // The key never holds the token itself: a rotated token is a new socket, and the old one is closed with its entry.
   endpoint.kind === 'socket'
     ? `unix:${endpoint.path}#`
-    : `${new URL(endpoint.url).origin}#${createHash('sha256').update(endpoint.token).digest('hex').slice(0, 16)}`
+    : `${new URL(endpoint.url).origin}#${createHash('sha256')
+        .update(`${endpoint.token}:${endpoint.sealKey ?? ''}`)
+        .digest('hex')
+        .slice(0, 16)}`
 
 const same = (held: Entry, options: HostSocketOptions) =>
   (options.presencePort === undefined || held.presencePort === options.presencePort) &&
@@ -81,7 +84,7 @@ function open(
     socket: new RuntimeSocket({
       url: local ? localSocketUrl(endpoint.path) : endpoint.url,
       token: local ? '' : endpoint.token,
-      factory: nodeSocketFactory,
+      factory: !local && endpoint.sealKey ? nodeSealedSocketFactory(endpoint.sealKey) : nodeSocketFactory,
       epoch,
       // This device's key, when the app holds one; the service on this machine has no token to prove.
       ...(local ? {} : { prover: deviceProver() ?? undefined }),

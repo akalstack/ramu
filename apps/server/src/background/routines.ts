@@ -604,7 +604,8 @@ export class RoutineService {
   admission?: Pick<AdmissionQueue, 'enter'>
   /** A run that waited for room starts now, or at the next tick when one is under way. */
   private roomFor(run: RoutineRun, taskId: string): boolean {
-    if (!this.admission) return true
+    // A run in a chat answers the person there, which never waits for room.
+    if (!this.admission || isConversationThread(this.db, taskId)) return true
     const stillQueued = () =>
       !!this.db.prepare("SELECT 1 FROM routine_runs WHERE id=? AND status='queued'").get(run.id) &&
       this.threadExists(taskId)

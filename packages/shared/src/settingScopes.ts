@@ -3,6 +3,7 @@
 import { sameValue, type SettingEdit, type SettingSchema, type SharedSetting } from '@ramu/shared/settingsCompatibility'
 import type { SettingsMenuId } from './settingsMenu'
 import type { TranslationValues } from './i18n'
+import { catalogEntryFor } from './settingsCatalog'
 
 /**
  * - `everywhere`: one value on every connected host, written to all of them in one action.
@@ -71,7 +72,6 @@ export const SETTING_SCOPES = {
   // What Ramu calls the person is the same on every host.
   nickname: 'everywhere',
   busyMessageAction: 'everywhere',
-  includeTabContext: 'everywhere',
   doneArchiveDays: 'everywhere',
   cleanupArchivedDays: 'everywhere',
   worktreeCleanupDays: 'everywhere',
@@ -301,7 +301,8 @@ export function planSettingWrites({
 }): SettingWritePlan {
   const writes = new Map<string, SettingEdit[]>()
   const plan: SettingWritePlan = { hosts: [], writes: [], queued: [], skipped: [] }
-  for (const { path, value } of changes) {
+  // A host refuses a batch naming a setting twice, so each is planned once, with its latest value.
+  for (const { path, value } of new Map(changes.map((change) => [change.path, change])).values()) {
     const scope = scopeOf(path)
     const targets = hosts.filter((host) =>
       scope === 'host'
@@ -324,6 +325,8 @@ export function planSettingWrites({
         plan.queued.push({ host: host.id, path, value, at, ...(field ? { before: field.value } : {}) })
         continue
       }
+      // A host already holding the value needs nothing from here, whether or not this device may change it.
+      if (field && sameValue(field.value, value)) continue
       if (host.locked) {
         plan.skipped.push({ host: host.id, path, reason: 'locked' })
         continue
@@ -332,7 +335,6 @@ export function planSettingWrites({
         plan.skipped.push({ host: host.id, path, reason: 'unknown' })
         continue
       }
-      if (sameValue(field.value, value)) continue
       const edits = writes.get(host.id) ?? []
       edits.push({ path, schema: field.schema, before: field.value, value })
       writes.set(host.id, edits)
@@ -358,7 +360,15 @@ export function queueSettingWrites(
     const earlier = replaced(write)
     return earlier && 'before' in earlier ? { ...write, before: earlier.before } : write
   })
-  return [...next, ...added].slice(-QUEUE_LIMIT)
+  return onePerSetting([...next, ...added]).slice(-QUEUE_LIMIT)
+}
+
+/**
+ * The queue with one change per setting and host, the last one winning. v1.1.0-rc.4 could hold a setting twice, which
+ * its host then refused on every connection, so what it stored is read through this too.
+ */
+function onePerSetting(queue: readonly QueuedSettingWrite[]): QueuedSettingWrite[] {
+  return [...new Map(queue.map((held) => [JSON.stringify([held.host, held.path]), held])).values()]
 }
 
 /** The queue without the held changes to `paths` on `host`, as when the person discards them. */
@@ -384,8 +394,8 @@ export function parseSettingQueue(raw: string | null): QueuedSettingWrite[] {
   try {
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    return parsed
-      .filter(
+    return onePerSetting(
+      parsed.filter(
         (entry): entry is QueuedSettingWrite =>
           !!entry &&
           typeof entry === 'object' &&
@@ -393,11 +403,54 @@ export function parseSettingQueue(raw: string | null): QueuedSettingWrite[] {
           typeof (entry as QueuedSettingWrite).path === 'string' &&
           typeof (entry as QueuedSettingWrite).at === 'number' &&
           'value' in entry,
-      )
-      .slice(-QUEUE_LIMIT)
+      ),
+    ).slice(-QUEUE_LIMIT)
   } catch {
     return []
   }
+}
+
+/** The two picker-style rows, which are also fields inside `$models`. */
+const MODEL_MODES: Record<string, 'defaultBarMode' | 'mobileBarMode'> = {
+  '$models.defaultBarMode': 'defaultBarMode',
+  '$models.mobileBarMode': 'mobileBarMode',
+}
+
+/**
+ * A host up to v1.1.0-rc.4 refuses a batch holding the model sets and a picker style together, so a picker style held
+ * beside the sets goes inside them.
+ */
+function foldModelModes(writes: readonly QueuedSettingWrite[]): readonly QueuedSettingWrite[] {
+  const sets = writes.find((write) => write.path === '$models')
+  const modes = writes.filter((write) => write.path in MODEL_MODES)
+  if (!sets || !sets.value || typeof sets.value !== 'object' || !modes.length) return writes
+  const value: Record<string, unknown> = { ...sets.value }
+  for (const mode of modes) {
+    // `inherit` is how the phone row says there is no separate phone style.
+    if (mode.value === 'inherit') delete value.mobileBarMode
+    else value[MODEL_MODES[mode.path]!] = mode.value
+  }
+  return writes
+    .filter((write) => !(write.path in MODEL_MODES))
+    .map((write) => (write === sets ? { ...sets, value } : write))
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value)
+
+/**
+ * `draft` moved onto what is saved now: a value the person had not changed since `before` takes the value in `after`,
+ * so a change made elsewhere is never read as theirs, shown as unsaved or written back over. Their own changes stay.
+ */
+export function rebaseDraft<T>(draft: T, before: T, after: T): T {
+  if (sameValue(draft, before)) return structuredClone(after)
+  if (sameValue(before, after) || !isRecord(draft) || !isRecord(before) || !isRecord(after)) return draft
+  const next: Record<string, unknown> = {}
+  for (const key of new Set([...Object.keys(draft), ...Object.keys(after)])) {
+    const value = rebaseDraft(draft[key], before[key], after[key])
+    if (value !== undefined) next[key] = value
+  }
+  return next as T
 }
 
 /**
@@ -405,11 +458,70 @@ export function parseSettingQueue(raw: string | null): QueuedSettingWrite[] {
  * already holds, or no longer knows, is dropped.
  */
 export function queuedEdits(writes: readonly QueuedSettingWrite[], settings: readonly SharedSetting[]): SettingEdit[] {
-  return writes.flatMap((write) => {
+  return foldModelModes(writes).flatMap((write) => {
     const field = settings.find((entry) => entry.path === write.path)
     return field && !sameValue(field.value, write.value)
       ? [{ path: write.path, schema: field.schema, before: field.value, value: write.value }]
       : []
+  })
+}
+
+/** A refusal about this device rather than the change, so what it holds is still good once the person allows it. */
+const DEVICE_REFUSAL = /This device (needs the \w+ permission|is a viewer)/
+
+/** A change its host would not take, with the host's reason. */
+export interface RefusedSetting {
+  path: string
+  reason: string
+}
+
+/**
+ * Saves these edits to one host without letting one it refuses hold back the rest: the batch goes first, and if it is
+ * refused each edit goes alone. Throws, with nothing to drop, when the host cannot be reached (`reachable`) or this
+ * device may not change its settings.
+ */
+export async function patchSettingEdits(
+  edits: readonly SettingEdit[],
+  patch: (edits: SettingEdit[]) => Promise<unknown>,
+  reachable: () => Promise<unknown>,
+): Promise<{ refused: RefusedSetting[] }> {
+  const attempt = async (batch: SettingEdit[]): Promise<string | null> => {
+    try {
+      await patch(batch)
+      return null
+    } catch (error) {
+      const reason = (error as { message?: string } | null)?.message ?? String(error)
+      if (DEVICE_REFUSAL.test(reason)) throw error
+      await reachable()
+      return reason
+    }
+  }
+  const reason = await attempt([...edits])
+  if (reason === null) return { refused: [] }
+  if (edits.length === 1) return { refused: [{ path: edits[0]!.path, reason }] }
+  const refused: RefusedSetting[] = []
+  for (const edit of edits) {
+    const alone = await attempt([edit])
+    if (alone !== null) refused.push({ path: edit.path, reason: alone })
+  }
+  return { refused }
+}
+
+/** The one line that tells the person which changes a host would not take, with the reason it gave. */
+export function refusalNotice(
+  host: string,
+  refused: readonly RefusedSetting[],
+  t: Translate,
+  reason = refused[0]?.reason ?? '',
+): string {
+  const titles = refused.map(({ path }) => {
+    const title = catalogEntryFor(path)?.title
+    return title ? t(title) : path
+  })
+  return t('{0} didn’t accept a change to {1}, so it was dropped: {2}', {
+    0: host,
+    1: titles.join(', '),
+    2: reason,
   })
 }
 
@@ -483,6 +595,8 @@ export interface SettingWriteOutcome {
   saved: string[]
   queued: string[]
   failed: string[]
+  /** The failed hosts this device may only view, which trying again would not change. */
+  readOnly?: string[]
 }
 
 /**
@@ -505,10 +619,14 @@ export function writeOutcome(
   const apart = (id: string) =>
     plan.skipped.some((skip) => skip.host === id && skip.reason === 'unknown') &&
     !plan.writes.some((write) => write.host === id)
+  const readOnly = plan.hosts
+    .filter((id) => !failed.includes(id) && plan.skipped.some((skip) => skip.host === id && skip.reason === 'locked'))
+    .map(name)
   return {
     saved: plan.hosts.filter((id) => online(id) && !refused.has(id) && !apart(id)).map(name),
     queued: plan.hosts.filter((id) => queued.has(id)).map(name),
     failed: plan.hosts.filter((id) => refused.has(id)).map(name),
+    ...(readOnly.length ? { readOnly } : {}),
   }
 }
 
@@ -535,7 +653,8 @@ export function writeStatus(
   const parts = [t('Saved on {0} of {1}', { 0: done, 1: total })]
   if (outcome.queued.length) parts.push(t('{0} offline, will apply when it’s back', { 0: names(outcome.queued) }))
   if (outcome.failed.length) parts.push(t('{0} didn’t save', { 0: names(outcome.failed) }))
-  return { text: parts.join(' · '), tone: outcome.failed.length ? 'bad' : 'pending', retry: true }
+  const retry = outcome.queued.length > 0 || outcome.failed.some((host) => !outcome.readOnly?.includes(host))
+  return { text: parts.join(' · '), tone: outcome.failed.length ? 'bad' : 'pending', retry }
 }
 
 /** "Differs on 1 host", or the hosts' count. */

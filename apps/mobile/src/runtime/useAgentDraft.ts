@@ -10,6 +10,7 @@ import {
 } from '@ramu/shared/workspace/agentDefaults'
 import { useStore } from './store'
 import { useT } from '../i18n'
+import { saysChanged } from './hostSubscription'
 
 /** Active model intent stays device/host/scope qualified; queued settings are frozen by createChat. */
 export function useAgentDraft(
@@ -89,7 +90,7 @@ export function useAgentDraft(
     if (general || !online) return
     void read(version)
     const off = runtime.current.store.subscribe(host, (...[channel]) => {
-      if (channel === 'workspace:changed' || channel === 'settings:changed') void read(version)
+      if (saysChanged(channel, 'workspace:changed', 'settings:changed')) void read(version)
     })
     return () => {
       ++lifecycle.version

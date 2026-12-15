@@ -131,6 +131,13 @@ export const isHostInvokeAllowed = (method: unknown): method is string =>
   ].includes(method) ||
     (DOMAINS.has(method.split('.')[0]!) && method.includes('.')))
 
+/**
+ * Whether this app's own updater answers an update call, preparing what it downloads for this computer's restart.
+ * Settings showing another host (`elsewhere`) asks that host instead.
+ */
+export const usesThisAppsUpdater = (method: string, elsewhere: boolean) =>
+  !elsewhere && ['updates.status', 'updates.check', 'updates.skipWait', 'updates.download'].includes(method)
+
 /** Operations the Settings window may run on a chosen host through `computers.settings.invoke`. */
 export const isSettingsActionAllowed = (operation: unknown): operation is string =>
   typeof operation === 'string' &&

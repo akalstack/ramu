@@ -18,6 +18,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./socket": "./src/socket.ts",
+    "./sealed": "./src/sealed.ts",
     "./deviceProver": "./src/deviceProver.ts"
   },
   "scripts": {

@@ -57,7 +57,9 @@ export const pairCommand = leaf('pair', {
     const { code, offerId } =
       running ?? new DeviceStore(config().devicesPath, config().deviceLifetimeMs).createCode(Date.now(), args.role)
     const expiresAt = running?.expiresAt ?? Date.now() + PAIRING_TTL_MS
-    const links = urls.map(({ url }) => encodePairLink({ url, code, expiresAt }))
+    // The running service knows the key; without it the link pairs as before.
+    const key = running?.sealKey
+    const links = urls.map(({ url }) => encodePairLink({ url, code, expiresAt, ...(key ? { key } : {}) }))
     if (args.json) {
       const status = await tryInvoke('background.status')
       console.log(

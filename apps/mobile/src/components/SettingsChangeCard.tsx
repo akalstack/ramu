@@ -10,6 +10,7 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { Button, Card as Surface, Divider, T } from './ui'
 import { ResolvedBox, ResolvedPart, ResolvedRow } from './ResolvedRow'
+import { saysChanged } from '../runtime/hostSubscription'
 
 const STATE_LABEL = {
   waiting: 'Waiting for you',
@@ -48,7 +49,7 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
     // The card changes as it is applied on this phone or elsewhere; the host announces it with the thread lists.
     let timer: ReturnType<typeof setTimeout> | undefined
     const off = subscribe(computerId, (...[channel]) => {
-      if (channel !== 'workspace:changed') return
+      if (!saysChanged(channel, 'workspace:changed')) return
       clearTimeout(timer)
       timer = setTimeout(() => void readRef.current(), 400)
     })

@@ -69,7 +69,7 @@ export interface UserRequestsHost
     Pick<MessageDispatcher, 'canSteer' | 'dispatchSteering' | 'updateQueue' | 'wakeWorkspaceQueue' | 'workspaceQueue'>,
     Pick<SessionRecorder, 'record' | 'setState'>,
     Pick<SessionRegistry, 'live' | 'runners'>,
-    Pick<SessionStore, 'get' | 'queued' | 'requestEvents'> {
+    Pick<SessionStore, 'emit' | 'get' | 'queued' | 'requestEvents'> {
   preferences(): AppPreferences | undefined
   launchSettings(id: string): { asyncQuestions: boolean }
   shutdown(): AgentService['shutdown']
@@ -637,9 +637,26 @@ export class UserRequests {
 
   closeQuestion(id: string, requestId: string, outcome: 'dismissed' | 'obsolete', reason?: string): void {
     const child = this.forwarded(id, requestId)
-    if (child && child.childId !== id) return this.closeQuestion(child.childId, child.requestId, outcome, reason)
+    if (child && child.childId !== id) {
+      this.closeQuestion(child.childId, child.requestId, outcome, reason)
+      // This thread's copy of the helper's card closes with it.
+      if (!requestOutcomes(this.host.requestEvents(id)).has(requestId))
+        this.host.record(id, { kind: 'request-resolved', requestId, outcome })
+      return
+    }
+    // A Dismiss always takes the card away, even one whose question this thread no longer holds.
+    if (
+      outcome === 'dismissed' &&
+      !this.host.requestEvents(id).some((event) => event.kind === 'question' && event.requestId === requestId)
+    )
+      return this.host.record(id, { kind: 'request-resolved', requestId, outcome })
     const state = this.questionStatus(id, requestId)
-    if (state.outcome) throw new Error('This question is already closed.')
+    if (state.outcome) {
+      this.resendClosed(id, requestId)
+      // The person only wants the card gone; the agent is told its own call found nothing to close.
+      if (outcome === 'dismissed') return
+      throw new Error('This question is already closed.')
+    }
     if (!state.request.responseMode) {
       if (outcome !== 'dismissed') throw new Error('Only you can dismiss a question the agent waits on.')
       return this.dismissProviderQuestion(id, requestId, state.request.questions)
@@ -649,6 +666,21 @@ export class UserRequests {
     if (outcome === 'obsolete' && !reason?.trim()) throw new Error('Explain why this question is no longer needed.')
     this.host.record(id, { kind: 'question-state', requestId, reason })
     this.host.record(id, { kind: 'request-resolved', requestId, outcome })
+  }
+
+  /**
+   * A view that acts on a closed request still shows its card: it never got the rows that closed it, and it reads an
+   * open chat again only after a reconnect. Sending those rows again takes the card away.
+   */
+  private resendClosed(id: string, requestId: string): void {
+    const rows = this.db
+      .prepare(
+        `SELECT seq, event FROM agent_events WHERE session_id = ?
+         AND json_extract(event, '$.kind') IN ('question-state', 'request-resolved')
+         AND json_extract(event, '$.requestId') = ? ORDER BY seq`,
+      )
+      .all(id, requestId) as { seq: number; event: string }[]
+    for (const row of rows) this.host.emit(id, JSON.parse(row.event) as AgentEvent, row.seq)
   }
 
   /**
@@ -776,8 +808,10 @@ export class UserRequests {
     const request = this.permissionRequest(id, requestId)
     if (request.approvalSessionId && request.approvalSessionId !== id)
       return this.replyPermission(request.approvalSessionId, requestId, allow, message, scope, pattern)
-    if (requestOutcomes(this.host.requestEvents(id)).get(requestId))
+    if (requestOutcomes(this.host.requestEvents(id)).get(requestId)) {
+      this.resendClosed(id, requestId)
       throw new Error('This permission request is already closed.')
+    }
     if (
       scope !== 'once' &&
       (!allow ||
@@ -953,7 +987,10 @@ export class UserRequests {
     const request = events.find((event) => event.kind === 'elicitation' && event.requestId === requestId)
     if (!request || request.kind !== 'elicitation')
       throw new Error('This input request does not belong to this thread.')
-    if (questionState(events, requestId).outcome) throw new Error('This input request is already closed.')
+    if (questionState(events, requestId).outcome) {
+      this.resendClosed(id, requestId)
+      throw new Error('This input request is already closed.')
+    }
     return request
   }
 
@@ -988,7 +1025,10 @@ export class UserRequests {
     const child = this.forwarded(id, requestId)
     if (child && child.childId !== id) return this.replyQuestion(child.childId, child.requestId, answers, note)
     const status = this.questionStatus(id, requestId)
-    if (status.outcome) throw new Error('This question is already closed.')
+    if (status.outcome) {
+      this.resendClosed(id, requestId)
+      throw new Error('This question is already closed.')
+    }
     if (status.request.responseMode) {
       const available = status.request.questions.filter((q) => !status.answers[questionKey(q)])
       const valid = new Set(available.map(questionKey))

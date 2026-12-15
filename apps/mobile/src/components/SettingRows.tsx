@@ -62,6 +62,7 @@ import { SheetGroup, SheetOption } from './SheetOptions'
 import { SettingHighlight } from './SettingHighlight'
 import { useSay } from '../i18n'
 import { useBackgroundWork } from '../runtime/backgroundWork'
+import { useHostChanges } from '../runtime/useHostChanges'
 
 type Host = ReturnType<typeof useHostSettings>
 
@@ -115,13 +116,15 @@ export function ChoiceRow({
   const say = useSay()
   const [open, setOpen] = useState(false)
   const [typing, setTyping] = useState<string | null>(null)
+  // What the number field opened with, so saving it untouched never writes back a value changed elsewhere.
+  const [typingFrom, setTypingFrom] = useState('')
   const current = options.find((option) => option.value === value)
   const close = () => {
     setOpen(false)
     setTyping(null)
   }
   const number = typing === null || !/^\d+$/.test(typing.trim()) ? null : Number(typing.trim())
-  const valid = !!custom && number !== null && number >= custom.min && number <= custom.max
+  const valid = !!custom && typing !== typingFrom && number !== null && number >= custom.min && number <= custom.max
   const saveCustom = () => {
     if (!custom || !valid || number === null) return
     close()
@@ -167,7 +170,11 @@ export function ChoiceRow({
               <SheetOption
                 title={custom.label}
                 selected={!current && typeof value === 'number'}
-                onPress={() => setTyping(typeof value === 'number' ? String(value) : '')}
+                onPress={() => {
+                  const from = typeof value === 'number' ? String(value) : ''
+                  setTypingFrom(from)
+                  setTyping(from)
+                }}
               />
             ) : null}
           </SheetGroup>
@@ -307,11 +314,14 @@ export function TextRow({
 }) {
   const say = useSay()
   const { c } = useTheme()
-  const [draft, setDraft] = useState<string | null>(null)
+  // `from` is the value the sheet opened with, so a change made elsewhere is never saved back as the person's typing.
+  const [draft, setDraft] = useState<{ from: string; text: string } | null>(null)
+  const typed = !!draft && draft.text !== draft.from && draft.text !== value
+  const type = (text: string) => setDraft((current) => current && { ...current, text })
   const shown = value || placeholder || say('Not set')
   const close = () => setDraft(null)
   const save = () => {
-    if (draft !== null && draft !== value) onCommit(draft)
+    if (typed) onCommit(draft!.text)
     close()
   }
   return (
@@ -322,7 +332,7 @@ export function TextRow({
           accessibilityHint={help}
           disabled={disabled}
           style={{ paddingVertical: space.m, opacity: disabled ? control.disabledOpacity : 1 }}
-          onPress={() => setDraft(value)}
+          onPress={() => setDraft({ from: value, text: value })}
         >
           <View style={{ flex: 1, gap: space.xs }}>
             <RowLabel title={title} help={help} />
@@ -336,8 +346,8 @@ export function TextRow({
       <Sheet open={draft !== null} onClose={close} title={title}>
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
           <TextField
-            value={draft ?? value}
-            onChangeText={setDraft}
+            value={draft?.text ?? value}
+            onChangeText={type}
             multiline={multiline}
             maxLength={maxLength}
             placeholder={placeholder}
@@ -349,7 +359,7 @@ export function TextRow({
           />
           <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space.m }}>
             <Button title={say('Cancel')} kind="secondary" onPress={close} />
-            <Button title={say('Save')} disabled={draft === null || draft === value} onPress={save} />
+            <Button title={say('Save')} disabled={!typed} onPress={save} />
           </View>
         </View>
       </Sheet>
@@ -832,6 +842,8 @@ function ReachMeOnRow({
   const store = useStore()
   const say = useSay()
   const [channels, setChannels] = useState<ChannelInfo[] | null>(null)
+  const [changes, setChanges] = useState(0)
+  useHostChanges(host.computerId, ['channels:changed'], () => setChanges((value) => value + 1))
   useEffect(() => {
     let current = true
     store.invoke(host.computerId, 'channels.list').then(
@@ -841,7 +853,7 @@ function ReachMeOnRow({
     return () => {
       current = false
     }
-  }, [host.computerId, store])
+  }, [host.computerId, store, changes])
   const options = reachMeOnOptions(channels ?? []).map((option) => ({
     value: option.value,
     label: say(option.label, option.values),

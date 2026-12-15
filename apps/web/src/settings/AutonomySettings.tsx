@@ -17,6 +17,7 @@ import { Dropdown } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import type { DraftProps } from './ToggleRow'
+import { onHostChanges } from '../workspace/hostChanges'
 
 const TIER_LABEL: Record<AutonomyTier, string> = {
   automatic: 'By itself',
@@ -108,7 +109,7 @@ function AutonomyActivityList() {
   }, [invoke])
   useEffect(() => {
     load()
-    return on('autonomy:changed', load)
+    return onHostChanges(on, ['autonomy:changed'], load)
   }, [load, on])
   if (!entries?.length) return null
   const undo = (id: string) => {

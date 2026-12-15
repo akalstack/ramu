@@ -1246,6 +1246,8 @@ describe('requests across projects', () => {
       },
     ])
     expect(out.note).toMatch(/thread_message/)
+    // Only the caller learns of the overlap: nothing is sent to the running thread or the new one.
+    expect(submitted).toEqual([])
     expect(out.matched).toBeUndefined()
     expect(shown).toEqual([])
     expect(starts).toBe(1)

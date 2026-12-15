@@ -6,9 +6,10 @@ import { Dropdown } from '../Menu'
 import { t } from '../i18n'
 import { errorText } from '../lib/errors'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
-import { SettingsScopeContext, useSettingsInvoke } from './SettingsScope'
+import { SettingsScopeContext, useSettingsEvents, useSettingsInvoke } from './SettingsScope'
 import { SettingsCard, SettingsCardList, SettingsEmpty } from './cards'
 import { ListCount, ListToolbar, useListView } from './ListView'
+import { onHostChanges } from '../workspace/hostChanges'
 
 export function PermissionRules({ disabled }: { disabled: boolean }) {
   const invoke = useSettingsInvoke()
@@ -47,6 +48,18 @@ export function PermissionRules({ disabled }: { disabled: boolean }) {
     void load()
     return invalidate
   }, [load, invalidate, viewOnly])
+  const on = useSettingsEvents()
+  // "Always allow" given on a thread adds one; the host says only that the request was answered.
+  useEffect(() => {
+    if (viewOnly) return
+    const offs = [
+      on('agent:event', ({ event }) => {
+        if (event.kind === 'request-resolved') void load()
+      }),
+      onHostChanges(on, [], () => void load()),
+    ]
+    return () => offs.forEach((off) => off())
+  }, [on, load, viewOnly])
   const change = async (id?: string) => {
     if (!currentHost || access.current.host !== host || access.current.viewOnly || access.current.disabled) return
     setBusy(true)

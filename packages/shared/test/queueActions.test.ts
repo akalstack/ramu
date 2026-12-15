@@ -51,6 +51,11 @@ it('names a waiting update as its card will, without the wording the agent reads
   expect(
     text({ from: { kind: 'channel-message', channel: 'Telegram', sender: 'Budi', detail: 'fix the login' } }),
   ).toBe('Budi: fix the login')
+  // Another thread's words, never the framing its agent reads, on hosts that sent no words too.
+  expect(text({ from: { kind: 'thread-message', title: 'Planner', detail: 'Use the other host' } })).toBe(
+    'Planner: Use the other host',
+  )
+  expect(text({ from: { kind: 'thread-message', title: 'Planner' } })).toBe('Planner')
   expect(text({})).toBe('For the agent')
 })
 

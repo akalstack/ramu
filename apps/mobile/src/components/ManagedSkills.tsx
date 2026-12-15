@@ -24,6 +24,7 @@ import { useChatApps, WhereItWorks } from './WhereItWorks'
 import { CHAT_APPS_PLACE } from '@ramu/shared/chatAppTools'
 import { SkillDirectory } from './SkillDirectory'
 import { SkillEditor } from './SkillEditor'
+import { saysChanged } from '../runtime/hostSubscription'
 
 /** Models a skill's picker lists before a search narrows them. */
 const MODEL_ROWS = 100
@@ -104,7 +105,7 @@ export function ManagedSkills({
     load()
     // Learning, another device or an agent's skill tools change the library while this is open.
     return store.subscribe(hostId, (...[channel]) => {
-      if (channel === 'memory:changed') load()
+      if (saysChanged(channel, 'memory:changed')) load()
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- store.subscribe is stable; resubscribes per host and connection
   }, [hostId, online, viewer, load])
