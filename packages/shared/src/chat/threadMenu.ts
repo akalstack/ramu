@@ -17,6 +17,7 @@ export type ThreadMenuAction =
   | 'copy'
   | 'pull-requests'
   | 'schedule'
+  | 'change-model'
   | 'follow'
   | 'clear-chat'
   | 'stop'
@@ -52,6 +53,8 @@ export interface ThreadMenuFacts {
   stoppable?: boolean
   /** How many threads it started, and theirs, have a turn to stop. */
   startedRunning?: number
+  /** False when the chat's host cannot serve bulk model changes (offline or outdated), so the action stays hidden. */
+  changeModel?: boolean
 }
 
 /** The icon each platform draws for an action, by name. */
@@ -64,6 +67,7 @@ export type ThreadMenuIcon =
   | 'link'
   | 'pull-request'
   | 'schedule'
+  | 'model'
   | 'follow'
   | 'clear'
   | 'stop'
@@ -91,7 +95,10 @@ export const threadMenuKind = (task: Pick<Task, 'projectId' | 'channel'>): Threa
 /** The facts the menu reads from a task, the same on every device; `device` adds what only the surface knows. */
 export function threadMenuFacts(
   task: Pick<Task, 'projectId' | 'channel' | 'status' | 'doneAt' | 'pinnedAt' | 'pullRequest'>,
-  device: Pick<ThreadMenuFacts, 'viewOnly' | 'list' | 'workspace' | 'tabOpen' | 'stoppable' | 'startedRunning'>,
+  device: Pick<
+    ThreadMenuFacts,
+    'viewOnly' | 'list' | 'workspace' | 'tabOpen' | 'stoppable' | 'startedRunning' | 'changeModel'
+  >,
 ): ThreadMenuFacts {
   const archived = task.status === 'archived'
   const done = shownDone(task)
@@ -122,6 +129,8 @@ function item(action: ThreadMenuAction, facts: ThreadMenuFacts): ThreadMenuItem 
       return { action, label: 'Pull requests…', icon: 'pull-request' }
     case 'schedule':
       return { action, label: 'Schedule a message…', icon: 'schedule' }
+    case 'change-model':
+      return { action, label: 'Change model for this chat and its threads…', icon: 'model' }
     case 'follow':
       return { action, label: 'Follow in chat…', icon: 'follow' }
     case 'clear-chat':
@@ -160,9 +169,10 @@ function groups(facts: ThreadMenuFacts): ThreadMenuAction[][] {
   if (facts.kind !== 'thread') {
     // A conversation is kept and talked to, never finished: no Mark done, pull requests or reports to another chat.
     const leave: ThreadMenuAction[] = facts.kept ? [] : ['archive']
+    const model: ThreadMenuAction[] = facts.changeModel === false ? [] : ['change-model']
     return [
       ...select,
-      ['rename', 'pin', 'schedule', 'copy'],
+      ['rename', 'pin', 'schedule', ...model, 'copy'],
       ...stop,
       ['clear-chat', ...leave, ...close],
       ...(facts.kept ? [] : [['delete' as const]]),

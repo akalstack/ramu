@@ -16,6 +16,7 @@ import {
   Play,
   Receipt,
   Server,
+  SlidersHorizontal,
   type LucideIcon,
 } from '../icons'
 import { Linking, View } from 'react-native'
@@ -23,6 +24,7 @@ import { copyText } from '../runtime/feedback'
 import { showError } from '../runtime/toast'
 import { useSay } from '../i18n'
 import { CreatePullRequest } from './CreatePullRequest'
+import { BulkModelSheet } from './BulkModelSheet'
 import { NEXT_ACTION_LABELS, nextAction, pullRequestRepo, type NextAction } from '@ramu/shared/chat/threadLifecycle'
 import { threadStatus } from '@ramu/shared/chat/threadStatus'
 import { reportsBackTo } from '@ramu/shared/workspace/followTargets'
@@ -112,6 +114,7 @@ export function ThreadInfoSheet({
   const lifecycle = chatLifecycle(chat)
   const next = viewOnly ? null : nextAction(lifecycle, chatHasChanges(chat))
   const [creating, setCreating] = useState(false)
+  const [changingModel, setChangingModel] = useState(false)
   const createRepo = pullRequestRepo(lifecycle)
   const cost = useThreadCost(chat, open)
   const currency = useCurrency(store.language === 'id' ? 'id-ID' : 'en-US', chat.computerId)
@@ -191,6 +194,14 @@ export function ThreadInfoSheet({
             undefined,
             badge ? <LoginBadge badge={badge.badge} name={badge.name} size={18} /> : undefined,
           )}
+          {conversation && !viewOnly && store.isOnline(chat.computerId) ? (
+            <SheetOption
+              key="change-model"
+              icon={SlidersHorizontal}
+              title={say('Change model for this chat and its threads…')}
+              onPress={then(() => setChangingModel(true))}
+            />
+          ) : null}
           {costWords
             ? row(Receipt, say(costWords.line.key, costWords.line.values), `${say('Cost')} · ${say(costWords.hint)}`)
             : null}
@@ -250,6 +261,7 @@ export function ThreadInfoSheet({
           }}
         />
       ) : null}
+      <BulkModelSheet target={{ kind: 'chat', chat }} open={changingModel} onClose={() => setChangingModel(false)} />
     </>
   )
 }
