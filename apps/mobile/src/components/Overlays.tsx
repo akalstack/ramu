@@ -4,6 +4,7 @@ import { Plus, RefreshCw, Search } from '../icons'
 import { space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { useT } from '../i18n'
+import { LinkMenu } from './LinkMenu'
 import { HeaderButton } from './Screen'
 import { Row, Sheet, T, tap, type Icon } from './ui'
 import { afterDismissals } from '../runtime/presentation'
@@ -90,6 +91,7 @@ export function Overlays() {
   return (
     <>
       <NeedComputerSheet />
+      <LinkMenu />
     </>
   )
 }

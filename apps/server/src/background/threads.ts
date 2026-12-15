@@ -2292,9 +2292,10 @@ With continue (the default), a thread with no project moves into this project wh
           const remote = this.remote?.startedBy(taskId) ?? []
           const ids = [
             ...new Set(
-              [...(threadId ? [threadId] : []), ...(threadIds ?? [])].map((id) =>
-                remote.some((row) => remoteThreadId(row.id) === id) ? id : this.resolveThread(taskId, id),
-              ),
+              [...(threadId ? [threadId] : []), ...(threadIds ?? [])].map((id) => {
+                const away = this.remote?.ownedBy(taskId, id)
+                return away ? remoteThreadId(away.id) : this.resolveThread(taskId, id)
+              }),
             ),
           ]
           let chosen: { taskId: string; relation: string }[] = related
@@ -2382,7 +2383,7 @@ With continue (the default), a thread with no project moves into this project wh
         result(async () => {
           const caller = this.agents.get(sessionId)
           const remote = this.remote?.ownedBy(caller.taskId, named)
-          const threadId = remote ? named : this.resolveThread(caller.taskId, named)
+          const threadId = remote ? remoteThreadId(remote.id) : this.resolveThread(caller.taskId, named)
           const after = afterNamed ? this.resolveThread(caller.taskId, afterNamed) : undefined
           const text = approval?.length ? `${written}\n\n${this.passApproval(caller, threadId, approval)}` : written
           if (remote) {

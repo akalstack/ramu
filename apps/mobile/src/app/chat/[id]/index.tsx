@@ -89,6 +89,7 @@ import { BrowserNotice, useThreadBrowserTabs } from '../../../components/Browser
 import { useThreadToolActivity } from '../../../runtime/useThreadToolActivity'
 import { ComputerActivity } from '../../../components/ComputerActivity'
 import { OpenThreadViewer } from '../../../components/ActionPlaceButton'
+import { OpenHostPage } from '../../../components/LinkMenu'
 import { presentSurface } from '../../../runtime/presentation'
 import { threadViewerParam, type ThreadViewer } from '../../../runtime/actionPlace'
 import { RecordingNotice } from '../../../components/Recording'
@@ -579,6 +580,11 @@ function ChatView({
   // A server from the Servers sheet, opened as a tab in the thread's browser once the viewer is up.
   const [pageToOpen, setPageToOpen] = useState<string | null>(null)
   const [serversFor, setServersFor] = useState<string | null>(null)
+  // A web link's "Open in Ramu browser": the thread's browser viewer, with the page in a new tab.
+  const openHostPage = useCallback((url: string) => {
+    setPageToOpen(url)
+    setTool('browser')
+  }, [])
   const browserTabs = useThreadBrowserTabs(chat)
   const [backgroundFor, setBackgroundFor] = useState<string | null>(null)
   const [actions, setActions] = useState<'closed' | 'menu' | 'rename' | 'follow'>('closed')
@@ -2127,598 +2133,614 @@ function ChatView({
             }}
           >
             <OpenThreadViewer.Provider value={openViewer}>
-              <CancelPendingSettings.Provider value={() => setStaged(null)}>
-                <ImageGalleryProvider items={listRows.map((row) => row.id)}>
-                  <RevealOpened.Provider value={revealOpened}>
-                    <PageKeyboardLegendList
-                      key={chat.id}
-                      ref={scroll}
-                      // The list owns its insets: the thread's header keeps its own height above it, so the list starts
-                      // under it with none; the message box, the gap over it and the keyboard are its end, which it keeps
-                      // in view itself.
-                      contentInsetAdjustmentBehavior="never"
-                      automaticallyAdjustsScrollIndicatorInsets={false}
-                      scrollIndicatorInsets={{ top: 0, bottom: 0 }}
-                      contentInsetEndAdjustment={endInset}
-                      keyboardOffset={keyboardSlack}
-                      keyboardLiftBehavior="whenAtEnd"
-                      freeze={sendScroll.freeze}
-                      // RN 0.81+ drops touches in the inset area, which left the blank room after sending unscrollable.
-                      applyWorkaroundForContentInsetHitTestBug
-                      // A thread with no rows yet shows its first message while its agent waits to start, or how its conversation is loading.
-                      ListEmptyComponent={
-                        parked.data ? (
-                          <ParkedConversation
-                            parked={parked.data}
-                            chat={chat}
-                            readOnly={viewer}
-                            onSave={(prompt) => parked.edit({ prompt })}
-                            onRemove={(index) => void parked.unqueue(index)}
-                          />
-                        ) : hostStart.data ? (
-                          <StartingBrief
-                            start={hostStart.data}
-                            computerId={chat.computerId}
-                            onRetry={hostStart.retry}
-                          />
-                        ) : pending.length ? null : emptyChat ? (
-                          <ChatStartView
-                            computerId={chat.computerId}
-                            onPick={(text) => setRestore((r) => ({ text, n: (r?.n ?? 0) + 1, focus: true }))}
-                          />
-                        ) : (
-                          <ConversationState
-                            state={loadState}
-                            error={openError}
-                            hostName={hostName}
-                            onRetry={retryOpening}
-                          />
-                        )
-                      }
-                      ListHeaderComponent={
-                        <View style={{ gap: space.s, paddingBottom: space.m }}>
-                          {chat.branchNamingFallback ? (
-                            <T size={font.caption} tone="text2">
-                              {t.branchNamingFallback}
-                            </T>
-                          ) : null}
-                          {hiddenTurns > 0 ? (
-                            <Button
-                              kind="secondary"
-                              size="sm"
-                              title={tr('Show earlier turns')}
-                              onPress={() => {
-                                tap()
-                                setTurnsShown((n) => n + TURN_PAGE)
-                              }}
-                              style={{ alignSelf: 'center' }}
-                            />
-                          ) : null}
-                        </View>
-                      }
-                      data={listRows}
-                      // The rows on their way also read these from the screen.
-                      extraData={`${rowContext}|${viewOnly || offline}|${queuedEdit.edit?.id ?? ''}|${pendingDate?.id ?? ''}:${pendingDate?.date ?? ''}|${computer?.name ?? ''}`}
-                      viewabilityConfig={contentViewability}
-                      onViewableItemsChanged={contentViewabilityChanged}
-                      // Earlier turns arrive above what you are reading, and rows above grow as they are measured; neither moves it.
-                      maintainVisibleContentPosition
-                      keyExtractor={rowKey}
-                      renderItem={renderRow}
-                      // Each kind keeps its own measured size, so unmeasured rows above and below are estimated closely.
-                      // A message on its way is measured as the sent message it becomes.
-                      // A tool or thought that becomes a group keeps its key; one type for all three keeps it in its place instead of
-                      // moving it to another recycled container, which flashed the row as the group formed.
-                      getItemType={(item) =>
-                        item.kind === 'pending' || item.kind === 'steer'
-                          ? 'user'
-                          : item.kind === 'tool' || item.kind === 'tools' || item.kind === 'thinking'
-                            ? 'work'
-                            : item.kind
-                      }
-                      estimatedItemSize={260}
-                      drawDistance={400}
-                      // Lays out the newest rows first, and a chat shorter than the screen sits just above the message box.
-                      initialScrollAtEnd
-                      alignItemsAtEnd
-                      // Stuck to the end without motion while the reader is there: a new row, a row
-                      // growing (a reply streaming, a turn folding), the status line coming or going below them and a change of
-                      // the list's own size each land where they end. It lets go once the reader scrolls up and picks up again
-                      // at the end, or within a finger's nudge of it (2% of the view), so a reader a few points short of
-                      // the end, where a row's growth or the message box's new size left them, is still followed.
-                      maintainScrollAtEnd={{
-                        animated: false,
-                        on: { dataChange: true, itemLayout: true, footerLayout: true, layout: true },
-                      }}
-                      maintainScrollAtEndThreshold={FOLLOW_END_THRESHOLD}
-                      onReady={() => setListReady(true)}
-                      ItemSeparatorComponent={RowSeparator}
-                      refreshControl={
-                        chat?.taskId ? (
-                          // A thread not started yet has no history to wait for: a pull reads its place again without spinning.
-                          <PullRefresh
-                            refreshing={pulling && !parked.data && !hostStart.data}
-                            onRefresh={pullToRefresh}
-                          />
-                        ) : undefined
-                      }
-                      style={{ flex: 1 }}
-                      contentContainerStyle={{ padding: space.l }}
-                      onScroll={(event) => {
-                        const { contentOffset, contentSize, layoutMeasurement, contentInset } = event.nativeEvent
-                        settleReveal()
-                        // How far the end is: past the content, the list's own end inset (message box, gap and keyboard).
-                        const gap =
-                          contentSize.height + (contentInset?.bottom ?? 0) - contentOffset.y - layoutMeasurement.height
-                        setAway(gap > AWAY_GAP)
-                        endGap.current = gap
-                        setScrolled(contentOffset.y > 8)
-                      }}
-                      scrollEventThrottle={16}
-                      onScrollBeginDrag={() => scrollBusy.set(true)}
-                      onScrollEndDrag={(event) => {
-                        if (event.nativeEvent.velocity?.y) return
-                        scrollBusy.set(false)
-                        holdReading()
-                      }}
-                      onMomentumScrollEnd={() => {
-                        scrollBusy.set(false)
-                        holdReading()
-                      }}
-                      keyboardDismissMode="on-drag"
-                      keyboardShouldPersistTaps="handled"
-                      ListFooterComponent={
-                        // The running turn's status at its end, as on the desktop: a shimmering label, kept quiet while the
-                        // newest row (reasoning, or a tool group at work) already says what the agent is doing on a line of
-                        // its own. Quiet, it keeps its height, so the chat does not move as the agent turns from a step to
-                        // a reply and back.
-                        <View style={{ gap: space.m, paddingTop: space.m, zIndex: 2 }}>
-                          {readyRepo ? <PullRequestReady chat={chat} repoId={readyRepo} /> : null}
-                          {openRequest ? <PullRequestOpen chat={chat} /> : null}
-                          {lastShowsWork ? (
-                            <View style={{ height: WORKING_LINE_HEIGHT }} />
-                          ) : (
-                            <WorkingLine
-                              inline
-                              timed={!turnCounts && !turnStart}
-                              callShown={toolCalls === 'hidden'}
+              <OpenHostPage.Provider value={openHostPage}>
+                <CancelPendingSettings.Provider value={() => setStaged(null)}>
+                  <ImageGalleryProvider items={listRows.map((row) => row.id)}>
+                    <RevealOpened.Provider value={revealOpened}>
+                      <PageKeyboardLegendList
+                        key={chat.id}
+                        ref={scroll}
+                        // The list owns its insets: the thread's header keeps its own height above it, so the list starts
+                        // under it with none; the message box, the gap over it and the keyboard are its end, which it keeps
+                        // in view itself.
+                        contentInsetAdjustmentBehavior="never"
+                        automaticallyAdjustsScrollIndicatorInsets={false}
+                        scrollIndicatorInsets={{ top: 0, bottom: 0 }}
+                        contentInsetEndAdjustment={endInset}
+                        keyboardOffset={keyboardSlack}
+                        keyboardLiftBehavior="whenAtEnd"
+                        freeze={sendScroll.freeze}
+                        // RN 0.81+ drops touches in the inset area, which left the blank room after sending unscrollable.
+                        applyWorkaroundForContentInsetHitTestBug
+                        // A thread with no rows yet shows its first message while its agent waits to start, or how its conversation is loading.
+                        ListEmptyComponent={
+                          parked.data ? (
+                            <ParkedConversation
+                              parked={parked.data}
                               chat={chat}
-                              // Only a message going out now: one in doubt or waiting for a host says so on its own row.
-                              sending={going.length > 0}
-                              starting={turnStarting}
+                              readOnly={viewer}
+                              onSave={(prompt) => parked.edit({ prompt })}
+                              onRemove={(index) => void parked.unqueue(index)}
                             />
-                          )}
-                        </View>
-                      }
-                    />
-                  </RevealOpened.Provider>
-                </ImageGalleryProvider>
-                {/* A quiet line under the header while the thread catches up, over the list rather than in it, so the
-                    conversation does not move when it goes. */}
-                {(jump?.chat === id && jump.reading) || syncShown || reconnectShown ? (
-                  <View pointerEvents="none" style={{ position: 'absolute', top: space.xs, left: 0, right: 0 }}>
-                    <SyncLine
-                      label={jump?.chat === id && jump.reading ? jumpLoadingText(tr) : undefined}
-                      reconnecting={reconnectShown ? (computer?.name ?? '') : undefined}
-                    />
-                  </View>
-                ) : null}
-                {/* Covers the transcript while it settles at its end, then fades away; the composer stays above it. */}
-                <OpeningCover
-                  visible={!revealed}
-                  loading={loadState === 'loading'}
-                  color={c.window}
-                  top={0}
-                  bottom={composerHeight}
-                />
-                {/* Beside the thread list the header is part of the page, and a fade from the top would wash it out. */}
-                {ios || inPane ? null : <TopFade belowBar visible={scrolled} color={c.page} />}
-                {finding ? (
-                  <ChatFindBar
-                    rows={pageRows}
-                    top={space.s}
-                    onJump={jumpToMatch}
-                    onClose={() => {
-                      setFinding(false)
-                      // The highlight belongs to the find; closing it leaves plain text.
-                      setFound(null)
-                    }}
-                  />
-                ) : null}
-                <KeyboardLift keyboard={keyboard}>
-                  <BottomFade height={composerHeight * 0.75} color={c.page} />
-                  {/* iOS/web: the glass composer floats over the transcript, which scrolls beneath it. */}
-                  <ComposerDock onLayout={(e) => onComposerLayout(e.nativeEvent.layout.height)}>
-                    {chat.status === 'archived' && !viewer ? (
-                      // An archived thread takes no messages; it is unarchived first, which is offered right here.
-                      <Glass
-                        radius={radius.xl}
-                        style={{
-                          marginHorizontal: space.s + 2,
-                          padding: space.m,
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          gap: space.m,
-                        }}
-                      >
-                        <Archive size={18} color={c.text2} />
-                        <T tone="text2" style={{ flex: 1 }} accessibilityRole="text">
-                          {archivedBy ??
-                            (isConversation(chat) ? tr('This chat is archived.') : tr('This thread is archived.'))}
-                        </T>
-                        <Button
-                          kind="secondary"
-                          title={tr('Unarchive')}
-                          onPress={() =>
-                            void runChatAction(
-                              () => latestStore.current,
-                              chat.id,
-                              { status: 'idle' },
-                              () => latestStore.current.invoke(chat.computerId, 'tasks.archive', chat.taskId, false),
-                              `${chat.id}:archive`,
-                            )
-                          }
-                        />
-                      </Glass>
-                    ) : (
-                      <Composer
-                        onClearing={onComposerClearing}
-                        onSendNext={() => nextWaitingGo.current?.()}
-                        activity={
-                          <>
-                            {startSwitch ? (
-                              <T
-                                size={font.caption}
-                                tone="need"
-                                accessibilityRole="alert"
-                                style={{ paddingHorizontal: space.l, paddingVertical: space.xs }}
-                              >
-                                {startSwitch}
+                          ) : hostStart.data ? (
+                            <StartingBrief
+                              start={hostStart.data}
+                              computerId={chat.computerId}
+                              onRetry={hostStart.retry}
+                            />
+                          ) : pending.length ? null : emptyChat ? (
+                            <ChatStartView
+                              computerId={chat.computerId}
+                              onPick={(text) => setRestore((r) => ({ text, n: (r?.n ?? 0) + 1, focus: true }))}
+                            />
+                          ) : (
+                            <ConversationState
+                              state={loadState}
+                              error={openError}
+                              hostName={hostName}
+                              onRetry={retryOpening}
+                            />
+                          )
+                        }
+                        ListHeaderComponent={
+                          <View style={{ gap: space.s, paddingBottom: space.m }}>
+                            {chat.branchNamingFallback ? (
+                              <T size={font.caption} tone="text2">
+                                {t.branchNamingFallback}
                               </T>
                             ) : null}
-                            <ThreadActivity
-                              inlineStatus
-                              onShowRequest={showRequest}
-                              // The goal chip opens the goal's own sheet.
-                              onShowGoal={() => {
-                                setGoalOpen(true)
-                                return true
-                              }}
-                              // The goal is a chip in this row, which opens its sheet. A done thread's goal is paused with
-                              // it; it shows again when the thread is reopened.
-                              chat={chat.doneAt ? { ...chat, goal: null } : chat}
-                              onEditQueued={offline ? undefined : editQueued}
-                              leading={
-                                <>
-                                  <AsideNotice
-                                    chat={chat}
-                                    onOpen={() =>
-                                      router.push({ pathname: '/chat/[id]/aside', params: { id: chat.id } })
-                                    }
-                                  />
-                                  <BrowserNotice
-                                    chat={chat}
-                                    tabs={browserTabs.tabs}
-                                    onOpen={() => setTool('browser')}
-                                  />
-                                  <RecordingNotice chat={chat} />
-                                  <CheckpointNotice chat={chat} />
-                                  <ComputerUseNotice chat={chat} onOpen={setTool} />
-                                </>
-                              }
-                              actions={[
-                                ...(toolActivity.terminal
-                                  ? [{ label: tr('Terminal'), icon: SquareTerminal, onPress: openTerminal }]
-                                  : []),
-                              ]}
-                            >
-                              <ThreadServers
-                                key={`servers:${chat.computerId}:${chat.taskId}`}
-                                chat={chat}
-                                open={serversFor === chat.id}
-                                onOpen={() => setServersFor(chat.id)}
-                                onClose={() => setServersFor((current) => (current === chat.id ? null : current))}
-                                onOpenPage={(url) => {
-                                  setPageToOpen(url)
-                                  // iOS presents the browser only once the sheet has gone.
-                                  setTimeout(() => setTool('browser'), 300)
+                            {hiddenTurns > 0 ? (
+                              <Button
+                                kind="secondary"
+                                size="sm"
+                                title={tr('Show earlier turns')}
+                                onPress={() => {
+                                  tap()
+                                  setTurnsShown((n) => n + TURN_PAGE)
                                 }}
+                                style={{ alignSelf: 'center' }}
                               />
-                              <BackgroundTerminals
-                                key={`${chat.computerId}:${chat.taskId}`}
-                                chat={chat}
-                                open={backgroundFor === chat.id}
-                                onOpen={() => setBackgroundFor(chat.id)}
-                                onClose={() => setBackgroundFor((current) => (current === chat.id ? null : current))}
-                              />
-                            </ThreadActivity>
-                          </>
+                            ) : null}
+                          </View>
                         }
-                        running={running}
-                        model={staged?.chatId === chat.id ? staged.model : currentModel}
-                        onModel={changeModel}
-                        onSend={async (text, mode, attachments, context) => {
-                          if (queuedEdit.edit) return queuedEdit.submit(text, attachments)
-                          if (editing) return submitEdit(text, mode, attachments, context)
-                          // Its agent has not started: the message waits with the brief, shown as queued.
-                          if (parked.data) {
-                            if (attachments?.length) {
-                              showError(tr('Files go with a message once its agent starts.'))
-                              return false
-                            }
-                            return (await parked.queue(text)) ? undefined : false
-                          }
-                          const picked = staged?.chatId === chat.id ? staged.model : undefined
-                          if (picked) setStaged(null)
-                          // A thread with no session yet keeps its pick on this device; a started one's goes with the
-                          // message, which shows at once instead of after the host has changed the model.
-                          if (picked && !chat.sessionId)
-                            await store.setModel(chat.id, picked.provider, picked.model, picked.effort, picked.settings)
-                          // As on the desktop, a sent "/mcp" opens this thread's MCP servers instead of reaching the agent.
-                          if (text.trim() === '/mcp' && !attachments?.length) {
-                            setMcpOpen(true)
-                            return
-                          }
-                          // "/aside question" (or "/btw") asks beside the chat: the agent keeps working and never sees it.
-                          const side = /^\/(?:aside|btw)\s+(\S[\s\S]*)$/.exec(text.trim())
-                          if (side && !attachments?.length && chat.sessionId)
-                            // The side chat opens at once and asks it there, continuing the thread's one side chat.
-                            return router.push({
-                              pathname: '/chat/[id]/aside',
-                              params: { id: chat.id, ask: side[1]!.trim() },
-                            })
-                          const excerpts = readTerminalDraft(latest().drafts, terminalKey)
-                          // Comments on the diff go out with this message, as one request to the agent, as on the desktop.
-                          if (attachedComments.length) {
-                            if (!store.isOnline(chat.computerId)) {
-                              showError(tr('Review comments need the host. Reconnect it to send them.'))
-                              return false
-                            }
-                            followSend()
-                            const sends = commentSends(
-                              attachedComments.map((group) => ({ reviewId: group.review.id, ids: group.ids })),
-                              messageWithTerminal(text, excerpts),
-                              attachments ?? [],
-                              context ?? [],
-                            )
-                            for (const send of sends)
-                              await store.invoke(
-                                chat.computerId,
-                                'reviews.sendComments',
-                                send.reviewId,
-                                send.ids,
-                                send.note,
-                                send.attachments,
-                                send.context,
-                              )
-                            if (excerpts.length) store.setDraft(terminalKey, '[]')
-                            rereadReviews()
-                            return
-                          }
-                          followSend()
-                          const sent = await store.send(
-                            chat.id,
-                            messageWithTerminal(text, excerpts),
-                            mode,
-                            attachments,
-                            context,
-                            picked,
-                          )
-                          if (excerpts.length) store.setDraft(terminalKey, '[]')
-                          return sent
+                        data={listRows}
+                        // The rows on their way also read these from the screen.
+                        extraData={`${rowContext}|${viewOnly || offline}|${queuedEdit.edit?.id ?? ''}|${pendingDate?.id ?? ''}:${pendingDate?.date ?? ''}|${computer?.name ?? ''}`}
+                        viewabilityConfig={contentViewability}
+                        onViewableItemsChanged={contentViewabilityChanged}
+                        // Earlier turns arrive above what you are reading, and rows above grow as they are measured; neither moves it.
+                        maintainVisibleContentPosition
+                        keyExtractor={rowKey}
+                        renderItem={renderRow}
+                        // Each kind keeps its own measured size, so unmeasured rows above and below are estimated closely.
+                        // A message on its way is measured as the sent message it becomes.
+                        // A tool or thought that becomes a group keeps its key; one type for all three keeps it in its place instead of
+                        // moving it to another recycled container, which flashed the row as the group formed.
+                        getItemType={(item) =>
+                          item.kind === 'pending' || item.kind === 'steer'
+                            ? 'user'
+                            : item.kind === 'tool' || item.kind === 'tools' || item.kind === 'thinking'
+                              ? 'work'
+                              : item.kind
+                        }
+                        estimatedItemSize={260}
+                        drawDistance={400}
+                        // Lays out the newest rows first, and a chat shorter than the screen sits just above the message box.
+                        initialScrollAtEnd
+                        alignItemsAtEnd
+                        // Stuck to the end without motion while the reader is there: a new row, a row
+                        // growing (a reply streaming, a turn folding), the status line coming or going below them and a change of
+                        // the list's own size each land where they end. It lets go once the reader scrolls up and picks up again
+                        // at the end, or within a finger's nudge of it (2% of the view), so a reader a few points short of
+                        // the end, where a row's growth or the message box's new size left them, is still followed.
+                        maintainScrollAtEnd={{
+                          animated: false,
+                          on: { dataChange: true, itemLayout: true, footerLayout: true, layout: true },
                         }}
-                        extraContent={
-                          readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length > 0 ||
-                          (attachedComments.length > 0 && !editing && !queuedEdit.edit)
-                        }
-                        header={
-                          chat.hold ||
-                          attachedComments.length ||
-                          readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length ? (
-                            <>
-                              <WaitingChip chat={chat} parked={parked.data} readOnly={viewer} />
-                              {!editing && !queuedEdit.edit ? (
-                                <PendingReviewComments
-                                  groups={attachedComments}
-                                  onOpenChanges={openChanges}
-                                  onRemove={() =>
-                                    void Promise.all(
-                                      attachedComments.map((group) =>
-                                        store.invoke(
-                                          chat.computerId,
-                                          'reviews.select',
-                                          group.review.id,
-                                          group.ids,
-                                          false,
-                                        ),
-                                      ),
-                                    )
-                                      .then(rereadReviews)
-                                      .catch((error) =>
-                                        showError(error instanceof Error ? error.message : String(error)),
-                                      )
-                                  }
-                                />
-                              ) : null}
-                              {readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length ? (
-                                <TerminalExcerpts draftKey={terminalKey} />
-                              ) : null}
-                            </>
+                        maintainScrollAtEndThreshold={FOLLOW_END_THRESHOLD}
+                        onReady={() => setListReady(true)}
+                        ItemSeparatorComponent={RowSeparator}
+                        refreshControl={
+                          chat?.taskId ? (
+                            // A thread not started yet has no history to wait for: a pull reads its place again without spinning.
+                            <PullRefresh
+                              refreshing={pulling && !parked.data && !hostStart.data}
+                              onRefresh={pullToRefresh}
+                            />
                           ) : undefined
                         }
-                        taskId={chat.taskId || undefined}
-                        chatId={chat.id}
-                        onMcp={() => setMcpOpen(true)}
-                        onFindQuote={(quote) => findQuote(quote)}
-                        computerId={chat.computerId}
-                        draftKey={queuedEdit.draftKey}
-                        nextMessages={nextMessages}
-                        onStop={() => store.stop(chat.id)}
-                        // The goal is pinned under the header instead of sitting in the message box's tray.
-                        goal={null}
-                        queue={[...tray.rows, ...queueing.filter((item) => item.mode !== 'steer').map(outboxAsQueued)]}
-                        queuePaused={chat.queuePaused}
-                        onResumeQueue={
-                          chat.sessionId
-                            ? () =>
-                                void store
-                                  .invoke(chat.computerId, 'agent.resumeQueue', chat.sessionId!)
-                                  .then(() => store.refresh(chat.computerId))
-                                  .catch(() => {})
-                            : undefined
-                        }
-                        onToggleGoal={() => store.toggleGoal(chat.id)}
-                        onClearGoal={() => confirmClearGoal(tr, () => store.clearGoal(chat.id))}
-                        isQueuedOnPhone={onPhone}
-                        onRemoveQueued={(q) => {
-                          if (onPhone(q)) return store.cancelOutbox(q)
-                          forgetQueued(queueTray.current, q)
-                          store.removeQueued(chat.id, q)
+                        style={{ flex: 1 }}
+                        contentContainerStyle={{ padding: space.l }}
+                        onScroll={(event) => {
+                          const { contentOffset, contentSize, layoutMeasurement, contentInset } = event.nativeEvent
+                          settleReveal()
+                          // How far the end is: past the content, the list's own end inset (message box, gap and keyboard).
+                          const gap =
+                            contentSize.height +
+                            (contentInset?.bottom ?? 0) -
+                            contentOffset.y -
+                            layoutMeasurement.height
+                          setAway(gap > AWAY_GAP)
+                          endGap.current = gap
+                          setScrolled(contentOffset.y > 8)
                         }}
-                        // One still on its way to the host can only be acted on there once it has arrived.
-                        onSendQueuedNow={offline ? undefined : (q) => !onPhone(q) && store.sendQueuedNow(chat.id, q)}
-                        onSteerQueued={offline ? undefined : (q) => !onPhone(q) && store.steerQueued(chat.id, q)}
-                        onEditQueued={offline ? undefined : editQueued}
-                        onMoveQueued={
-                          offline || !chat.sessionId
-                            ? undefined
-                            : (queuedId: string, delta: -1 | 1) => {
-                                const order = moveQueued(
-                                  (chat.queue ?? []).map((message) => message.id),
-                                  (chat.queue ?? [])
-                                    .filter((message) => message.mode !== 'steer')
-                                    .map((message) => message.id),
-                                  queuedId,
-                                  delta,
-                                )
-                                if (!order) return
-                                tap()
-                                void store
-                                  .invoke(chat.computerId, 'agent.reorderQueued', chat.sessionId!, order)
-                                  .then(() => store.refresh(chat.computerId))
-                                  .catch((error) => showError(error instanceof Error ? error.message : String(error)))
-                              }
-                        }
-                        offline={offline}
-                        restore={restore}
-                        limited={!!limit && !running}
-                        resumeLabel={
-                          limit && !stopped ? (limit.action === 'resume' ? t.resume : t.tryAgain) : undefined
-                        }
-                        onResume={
-                          limit && !running && limit.primary && !stopped
-                            ? () => {
-                                followSend()
-                                void store.retryLimitNow(chat.id)
-                              }
-                            : stopped
-                              ? () => {
-                                  followSend()
-                                  void store.send(
-                                    chat.id,
-                                    '\n\n<ramu-context>\nContinue where you left off.\n</ramu-context>',
-                                    'steer',
-                                  )
-                                }
-                              : undefined
-                        }
-                        editing={
-                          queuedEdit.edit
-                            ? {
-                                label: tr(
-                                  queuedEdit.edit.kind === 'steer'
-                                    ? 'Editing a steering message · held until you save'
-                                    : 'Editing a queued message · held until you save',
-                                ),
-                              }
-                            : editing
-                              ? { label: tr('Rewound to before your message. Change it and send.') }
-                              : undefined
-                        }
-                        onCancelEdit={() => {
-                          if (queuedEdit.edit) return queuedEdit.cancel()
-                          setEditing(null)
-                          setRestore((r) => ({ text: '', files: [], n: (r?.n ?? 0) + 1 }))
+                        scrollEventThrottle={16}
+                        onScrollBeginDrag={() => scrollBusy.set(true)}
+                        onScrollEndDrag={(event) => {
+                          if (event.nativeEvent.velocity?.y) return
+                          scrollBusy.set(false)
+                          holdReading()
                         }}
-                        placeholder={
-                          offline
-                            ? tr('Message · sends when {0} is back', { 0: computer?.name ?? tr('the host') })
-                            : limit && !running
-                              ? fill(
-                                  t[limitPlaceholderKey(limit)],
-                                  limit.resetAt !== undefined
-                                    ? new Date(limit.resetAt).toLocaleTimeString([], {
-                                        hour: '2-digit',
-                                        minute: '2-digit',
-                                      })
-                                    : '',
-                                )
-                              : parked.data
-                                ? tr('Message this thread. It reads it after the first message when it starts.')
-                                : emptyChat
-                                  ? tr('Ask Ramu anything')
-                                  : undefined
+                        onMomentumScrollEnd={() => {
+                          scrollBusy.set(false)
+                          holdReading()
+                        }}
+                        keyboardDismissMode="on-drag"
+                        keyboardShouldPersistTaps="handled"
+                        ListFooterComponent={
+                          // The running turn's status at its end, as on the desktop: a shimmering label, kept quiet while the
+                          // newest row (reasoning, or a tool group at work) already says what the agent is doing on a line of
+                          // its own. Quiet, it keeps its height, so the chat does not move as the agent turns from a step to
+                          // a reply and back.
+                          <View style={{ gap: space.m, paddingTop: space.m, zIndex: 2 }}>
+                            {readyRepo ? <PullRequestReady chat={chat} repoId={readyRepo} /> : null}
+                            {openRequest ? <PullRequestOpen chat={chat} /> : null}
+                            {lastShowsWork ? (
+                              <View style={{ height: WORKING_LINE_HEIGHT }} />
+                            ) : (
+                              <WorkingLine
+                                inline
+                                timed={!turnCounts && !turnStart}
+                                callShown={toolCalls === 'hidden'}
+                                chat={chat}
+                                // Only a message going out now: one in doubt or waiting for a host says so on its own row.
+                                sending={going.length > 0}
+                                starting={turnStarting}
+                              />
+                            )}
+                          </View>
                         }
                       />
-                    )}
-                  </ComposerDock>
-                  {/* One centered row floating just above the message box: Next, then Scroll to latest on its right, one
+                    </RevealOpened.Provider>
+                  </ImageGalleryProvider>
+                  {/* A quiet line under the header while the thread catches up, over the list rather than in it, so the
+                    conversation does not move when it goes. */}
+                  {(jump?.chat === id && jump.reading) || syncShown || reconnectShown ? (
+                    <View pointerEvents="none" style={{ position: 'absolute', top: space.xs, left: 0, right: 0 }}>
+                      <SyncLine
+                        label={jump?.chat === id && jump.reading ? jumpLoadingText(tr) : undefined}
+                        reconnecting={reconnectShown ? (computer?.name ?? '') : undefined}
+                      />
+                    </View>
+                  ) : null}
+                  {/* Covers the transcript while it settles at its end, then fades away; the composer stays above it. */}
+                  <OpeningCover
+                    visible={!revealed}
+                    loading={loadState === 'loading'}
+                    color={c.window}
+                    top={0}
+                    bottom={composerHeight}
+                  />
+                  {/* Beside the thread list the header is part of the page, and a fade from the top would wash it out. */}
+                  {ios || inPane ? null : <TopFade belowBar visible={scrolled} color={c.page} />}
+                  {finding ? (
+                    <ChatFindBar
+                      rows={pageRows}
+                      top={space.s}
+                      onJump={jumpToMatch}
+                      onClose={() => {
+                        setFinding(false)
+                        // The highlight belongs to the find; closing it leaves plain text.
+                        setFound(null)
+                      }}
+                    />
+                  ) : null}
+                  <KeyboardLift keyboard={keyboard}>
+                    <BottomFade height={composerHeight * 0.75} color={c.page} />
+                    {/* iOS/web: the glass composer floats over the transcript, which scrolls beneath it. */}
+                    <ComposerDock onLayout={(e) => onComposerLayout(e.nativeEvent.layout.height)}>
+                      {chat.status === 'archived' && !viewer ? (
+                        // An archived thread takes no messages; it is unarchived first, which is offered right here.
+                        <Glass
+                          radius={radius.xl}
+                          style={{
+                            marginHorizontal: space.s + 2,
+                            padding: space.m,
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: space.m,
+                          }}
+                        >
+                          <Archive size={18} color={c.text2} />
+                          <T tone="text2" style={{ flex: 1 }} accessibilityRole="text">
+                            {archivedBy ??
+                              (isConversation(chat) ? tr('This chat is archived.') : tr('This thread is archived.'))}
+                          </T>
+                          <Button
+                            kind="secondary"
+                            title={tr('Unarchive')}
+                            onPress={() =>
+                              void runChatAction(
+                                () => latestStore.current,
+                                chat.id,
+                                { status: 'idle' },
+                                () => latestStore.current.invoke(chat.computerId, 'tasks.archive', chat.taskId, false),
+                                `${chat.id}:archive`,
+                              )
+                            }
+                          />
+                        </Glass>
+                      ) : (
+                        <Composer
+                          onClearing={onComposerClearing}
+                          onSendNext={() => nextWaitingGo.current?.()}
+                          activity={
+                            <>
+                              {startSwitch ? (
+                                <T
+                                  size={font.caption}
+                                  tone="need"
+                                  accessibilityRole="alert"
+                                  style={{ paddingHorizontal: space.l, paddingVertical: space.xs }}
+                                >
+                                  {startSwitch}
+                                </T>
+                              ) : null}
+                              <ThreadActivity
+                                inlineStatus
+                                onShowRequest={showRequest}
+                                // The goal chip opens the goal's own sheet.
+                                onShowGoal={() => {
+                                  setGoalOpen(true)
+                                  return true
+                                }}
+                                // The goal is a chip in this row, which opens its sheet. A done thread's goal is paused with
+                                // it; it shows again when the thread is reopened.
+                                chat={chat.doneAt ? { ...chat, goal: null } : chat}
+                                onEditQueued={offline ? undefined : editQueued}
+                                leading={
+                                  <>
+                                    <AsideNotice
+                                      chat={chat}
+                                      onOpen={() =>
+                                        router.push({ pathname: '/chat/[id]/aside', params: { id: chat.id } })
+                                      }
+                                    />
+                                    <BrowserNotice
+                                      chat={chat}
+                                      tabs={browserTabs.tabs}
+                                      onOpen={() => setTool('browser')}
+                                    />
+                                    <RecordingNotice chat={chat} />
+                                    <CheckpointNotice chat={chat} />
+                                    <ComputerUseNotice chat={chat} onOpen={setTool} />
+                                  </>
+                                }
+                                actions={[
+                                  ...(toolActivity.terminal
+                                    ? [{ label: tr('Terminal'), icon: SquareTerminal, onPress: openTerminal }]
+                                    : []),
+                                ]}
+                              >
+                                <ThreadServers
+                                  key={`servers:${chat.computerId}:${chat.taskId}`}
+                                  chat={chat}
+                                  open={serversFor === chat.id}
+                                  onOpen={() => setServersFor(chat.id)}
+                                  onClose={() => setServersFor((current) => (current === chat.id ? null : current))}
+                                  onOpenPage={(url) => {
+                                    setPageToOpen(url)
+                                    // iOS presents the browser only once the sheet has gone.
+                                    setTimeout(() => setTool('browser'), 300)
+                                  }}
+                                />
+                                <BackgroundTerminals
+                                  key={`${chat.computerId}:${chat.taskId}`}
+                                  chat={chat}
+                                  open={backgroundFor === chat.id}
+                                  onOpen={() => setBackgroundFor(chat.id)}
+                                  onClose={() => setBackgroundFor((current) => (current === chat.id ? null : current))}
+                                />
+                              </ThreadActivity>
+                            </>
+                          }
+                          running={running}
+                          model={staged?.chatId === chat.id ? staged.model : currentModel}
+                          onModel={changeModel}
+                          onSend={async (text, mode, attachments, context) => {
+                            if (queuedEdit.edit) return queuedEdit.submit(text, attachments)
+                            if (editing) return submitEdit(text, mode, attachments, context)
+                            // Its agent has not started: the message waits with the brief, shown as queued.
+                            if (parked.data) {
+                              if (attachments?.length) {
+                                showError(tr('Files go with a message once its agent starts.'))
+                                return false
+                              }
+                              return (await parked.queue(text)) ? undefined : false
+                            }
+                            const picked = staged?.chatId === chat.id ? staged.model : undefined
+                            if (picked) setStaged(null)
+                            // A thread with no session yet keeps its pick on this device; a started one's goes with the
+                            // message, which shows at once instead of after the host has changed the model.
+                            if (picked && !chat.sessionId)
+                              await store.setModel(
+                                chat.id,
+                                picked.provider,
+                                picked.model,
+                                picked.effort,
+                                picked.settings,
+                              )
+                            // As on the desktop, a sent "/mcp" opens this thread's MCP servers instead of reaching the agent.
+                            if (text.trim() === '/mcp' && !attachments?.length) {
+                              setMcpOpen(true)
+                              return
+                            }
+                            // "/aside question" (or "/btw") asks beside the chat: the agent keeps working and never sees it.
+                            const side = /^\/(?:aside|btw)\s+(\S[\s\S]*)$/.exec(text.trim())
+                            if (side && !attachments?.length && chat.sessionId)
+                              // The side chat opens at once and asks it there, continuing the thread's one side chat.
+                              return router.push({
+                                pathname: '/chat/[id]/aside',
+                                params: { id: chat.id, ask: side[1]!.trim() },
+                              })
+                            const excerpts = readTerminalDraft(latest().drafts, terminalKey)
+                            // Comments on the diff go out with this message, as one request to the agent, as on the desktop.
+                            if (attachedComments.length) {
+                              if (!store.isOnline(chat.computerId)) {
+                                showError(tr('Review comments need the host. Reconnect it to send them.'))
+                                return false
+                              }
+                              followSend()
+                              const sends = commentSends(
+                                attachedComments.map((group) => ({ reviewId: group.review.id, ids: group.ids })),
+                                messageWithTerminal(text, excerpts),
+                                attachments ?? [],
+                                context ?? [],
+                              )
+                              for (const send of sends)
+                                await store.invoke(
+                                  chat.computerId,
+                                  'reviews.sendComments',
+                                  send.reviewId,
+                                  send.ids,
+                                  send.note,
+                                  send.attachments,
+                                  send.context,
+                                )
+                              if (excerpts.length) store.setDraft(terminalKey, '[]')
+                              rereadReviews()
+                              return
+                            }
+                            followSend()
+                            const sent = await store.send(
+                              chat.id,
+                              messageWithTerminal(text, excerpts),
+                              mode,
+                              attachments,
+                              context,
+                              picked,
+                            )
+                            if (excerpts.length) store.setDraft(terminalKey, '[]')
+                            return sent
+                          }}
+                          extraContent={
+                            readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length > 0 ||
+                            (attachedComments.length > 0 && !editing && !queuedEdit.edit)
+                          }
+                          header={
+                            chat.hold ||
+                            attachedComments.length ||
+                            readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length ? (
+                              <>
+                                <WaitingChip chat={chat} parked={parked.data} readOnly={viewer} />
+                                {!editing && !queuedEdit.edit ? (
+                                  <PendingReviewComments
+                                    groups={attachedComments}
+                                    onOpenChanges={openChanges}
+                                    onRemove={() =>
+                                      void Promise.all(
+                                        attachedComments.map((group) =>
+                                          store.invoke(
+                                            chat.computerId,
+                                            'reviews.select',
+                                            group.review.id,
+                                            group.ids,
+                                            false,
+                                          ),
+                                        ),
+                                      )
+                                        .then(rereadReviews)
+                                        .catch((error) =>
+                                          showError(error instanceof Error ? error.message : String(error)),
+                                        )
+                                    }
+                                  />
+                                ) : null}
+                                {readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length ? (
+                                  <TerminalExcerpts draftKey={terminalKey} />
+                                ) : null}
+                              </>
+                            ) : undefined
+                          }
+                          taskId={chat.taskId || undefined}
+                          chatId={chat.id}
+                          onMcp={() => setMcpOpen(true)}
+                          onFindQuote={(quote) => findQuote(quote)}
+                          computerId={chat.computerId}
+                          draftKey={queuedEdit.draftKey}
+                          nextMessages={nextMessages}
+                          onStop={() => store.stop(chat.id)}
+                          // The goal is pinned under the header instead of sitting in the message box's tray.
+                          goal={null}
+                          queue={[
+                            ...tray.rows,
+                            ...queueing.filter((item) => item.mode !== 'steer').map(outboxAsQueued),
+                          ]}
+                          queuePaused={chat.queuePaused}
+                          onResumeQueue={
+                            chat.sessionId
+                              ? () =>
+                                  void store
+                                    .invoke(chat.computerId, 'agent.resumeQueue', chat.sessionId!)
+                                    .then(() => store.refresh(chat.computerId))
+                                    .catch(() => {})
+                              : undefined
+                          }
+                          onToggleGoal={() => store.toggleGoal(chat.id)}
+                          onClearGoal={() => confirmClearGoal(tr, () => store.clearGoal(chat.id))}
+                          isQueuedOnPhone={onPhone}
+                          onRemoveQueued={(q) => {
+                            if (onPhone(q)) return store.cancelOutbox(q)
+                            forgetQueued(queueTray.current, q)
+                            store.removeQueued(chat.id, q)
+                          }}
+                          // One still on its way to the host can only be acted on there once it has arrived.
+                          onSendQueuedNow={offline ? undefined : (q) => !onPhone(q) && store.sendQueuedNow(chat.id, q)}
+                          onSteerQueued={offline ? undefined : (q) => !onPhone(q) && store.steerQueued(chat.id, q)}
+                          onEditQueued={offline ? undefined : editQueued}
+                          onMoveQueued={
+                            offline || !chat.sessionId
+                              ? undefined
+                              : (queuedId: string, delta: -1 | 1) => {
+                                  const order = moveQueued(
+                                    (chat.queue ?? []).map((message) => message.id),
+                                    (chat.queue ?? [])
+                                      .filter((message) => message.mode !== 'steer')
+                                      .map((message) => message.id),
+                                    queuedId,
+                                    delta,
+                                  )
+                                  if (!order) return
+                                  tap()
+                                  void store
+                                    .invoke(chat.computerId, 'agent.reorderQueued', chat.sessionId!, order)
+                                    .then(() => store.refresh(chat.computerId))
+                                    .catch((error) => showError(error instanceof Error ? error.message : String(error)))
+                                }
+                          }
+                          offline={offline}
+                          restore={restore}
+                          limited={!!limit && !running}
+                          resumeLabel={
+                            limit && !stopped ? (limit.action === 'resume' ? t.resume : t.tryAgain) : undefined
+                          }
+                          onResume={
+                            limit && !running && limit.primary && !stopped
+                              ? () => {
+                                  followSend()
+                                  void store.retryLimitNow(chat.id)
+                                }
+                              : stopped
+                                ? () => {
+                                    followSend()
+                                    void store.send(
+                                      chat.id,
+                                      '\n\n<ramu-context>\nContinue where you left off.\n</ramu-context>',
+                                      'steer',
+                                    )
+                                  }
+                                : undefined
+                          }
+                          editing={
+                            queuedEdit.edit
+                              ? {
+                                  label: tr(
+                                    queuedEdit.edit.kind === 'steer'
+                                      ? 'Editing a steering message · held until you save'
+                                      : 'Editing a queued message · held until you save',
+                                  ),
+                                }
+                              : editing
+                                ? { label: tr('Rewound to before your message. Change it and send.') }
+                                : undefined
+                          }
+                          onCancelEdit={() => {
+                            if (queuedEdit.edit) return queuedEdit.cancel()
+                            setEditing(null)
+                            setRestore((r) => ({ text: '', files: [], n: (r?.n ?? 0) + 1 }))
+                          }}
+                          placeholder={
+                            offline
+                              ? tr('Message · sends when {0} is back', { 0: computer?.name ?? tr('the host') })
+                              : limit && !running
+                                ? fill(
+                                    t[limitPlaceholderKey(limit)],
+                                    limit.resetAt !== undefined
+                                      ? new Date(limit.resetAt).toLocaleTimeString([], {
+                                          hour: '2-digit',
+                                          minute: '2-digit',
+                                        })
+                                      : '',
+                                  )
+                                : parked.data
+                                  ? tr('Message this thread. It reads it after the first message when it starts.')
+                                  : emptyChat
+                                    ? tr('Ask Ramu anything')
+                                    : undefined
+                          }
+                        />
+                      )}
+                    </ComposerDock>
+                    {/* One centered row floating just above the message box: Next, then Scroll to latest on its right, one
                       height, so neither stacks over the other and the transcript never moves for them. */}
-                  <View
-                    pointerEvents="box-none"
-                    style={{
-                      position: 'absolute',
-                      left: space.m,
-                      right: space.m,
-                      bottom: composerHeight + space.s,
-                      flexDirection: 'row',
-                      justifyContent: 'center',
-                      alignItems: 'center',
-                      gap: space.s,
-                    }}
-                  >
-                    {chat.taskId && !chat.pending ? (
-                      <NextWaitingPill host={chat.computerId} taskId={chat.taskId} goRef={nextWaitingGo} />
-                    ) : null}
-                    <Presence visible={away} fade={false}>
-                      <NativePressable
-                        accessibilityRole="button"
-                        accessibilityLabel={running ? tr('Agent is working. Scroll to latest') : tr('Scroll to latest')}
-                        // The send button's size, so the round controls match; the slop keeps the target at 44 points.
-                        hitSlop={slopFor(control.floating)}
-                        onPress={() => {
-                          tap()
-                          setAway(false)
-                          toEnd(true)
-                        }}
-                      >
-                        {({ pressed }) => (
-                          <PressGrow pressed={pressed}>
-                            {/* Not interactive glass: its press bulge balloons a button this small over the transcript. */}
-                            <Glass
-                              floating
-                              radius={radius.full}
-                              style={{
-                                width: control.floating,
-                                height: control.floating,
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                              }}
-                            >
-                              {running ? (
-                                // While the agent works it is a spinner, so a reader scrolled up still sees the turn runs.
-                                <LoadingDots color={c.text} />
-                              ) : (
-                                <ArrowDown size={18} color={c.text} strokeWidth={2.4} />
-                              )}
-                            </Glass>
-                          </PressGrow>
-                        )}
-                      </NativePressable>
-                    </Presence>
-                  </View>
-                </KeyboardLift>
-              </CancelPendingSettings.Provider>
+                    <View
+                      pointerEvents="box-none"
+                      style={{
+                        position: 'absolute',
+                        left: space.m,
+                        right: space.m,
+                        bottom: composerHeight + space.s,
+                        flexDirection: 'row',
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                        gap: space.s,
+                      }}
+                    >
+                      {chat.taskId && !chat.pending ? (
+                        <NextWaitingPill host={chat.computerId} taskId={chat.taskId} goRef={nextWaitingGo} />
+                      ) : null}
+                      <Presence visible={away} fade={false}>
+                        <NativePressable
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            running ? tr('Agent is working. Scroll to latest') : tr('Scroll to latest')
+                          }
+                          // The send button's size, so the round controls match; the slop keeps the target at 44 points.
+                          hitSlop={slopFor(control.floating)}
+                          onPress={() => {
+                            tap()
+                            setAway(false)
+                            toEnd(true)
+                          }}
+                        >
+                          {({ pressed }) => (
+                            <PressGrow pressed={pressed}>
+                              {/* Not interactive glass: its press bulge balloons a button this small over the transcript. */}
+                              <Glass
+                                floating
+                                radius={radius.full}
+                                style={{
+                                  width: control.floating,
+                                  height: control.floating,
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                }}
+                              >
+                                {running ? (
+                                  // While the agent works it is a spinner, so a reader scrolled up still sees the turn runs.
+                                  <LoadingDots color={c.text} />
+                                ) : (
+                                  <ArrowDown size={18} color={c.text} strokeWidth={2.4} />
+                                )}
+                              </Glass>
+                            </PressGrow>
+                          )}
+                        </NativePressable>
+                      </Presence>
+                    </View>
+                  </KeyboardLift>
+                </CancelPendingSettings.Provider>
+              </OpenHostPage.Provider>
             </OpenThreadViewer.Provider>
           </MessageMenuProvider>
           {!chat.pending ? (

@@ -9,7 +9,7 @@ vi.mock('../src/chat/ChatCodeBlock', () => ({ chatCodeComponents: {}, ChatCodePr
 vi.mock('../src/ipc', () => ({ copyText: vi.fn() }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/i18n', () => ({ t: (text: string) => text, useLanguage() {} }))
-const { MarkdownText } = await import('../src/chat/MarkdownText')
+const { MarkdownLinks, MarkdownText } = await import('../src/chat/MarkdownText')
 const { PullRequestMarkdown } = await import('../src/git/PullRequestMarkdown')
 const { ReviewMarkdownDiff } = await import('../src/changes/ReviewMarkdownDiff')
 
@@ -25,6 +25,23 @@ describe('MarkdownText', () => {
       createElement(MarkdownText, { density: 'compact', className: 'text-muted-foreground', children: 'note' }),
     )
     expect(card).toBe('<div class="ramu-prose text-muted-foreground" data-density="compact"><p>note</p></div>')
+  })
+
+  it('draws links as the conversation around it says, unless a surface brings its own', () => {
+    const conversation = {
+      components: { a: () => createElement('button', null, 'opens') },
+      urlTransform: (url: string) => url,
+    }
+    const card = (own?: object) =>
+      html(
+        createElement(
+          MarkdownLinks.Provider,
+          { value: conversation },
+          createElement(MarkdownText, { children: '[Fix login](ramu-thread:abc)', ...own }),
+        ),
+      )
+    expect(card()).toContain('<button>opens</button>')
+    expect(card({ components: {} })).toContain('<a href="">Fix login</a>')
   })
 
   it('draws tables with the shared parts by default', () => {

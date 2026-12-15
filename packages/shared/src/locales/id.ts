@@ -11392,7 +11392,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   Unarchived: 'Batal diarsipkan',
   'Deleted “{0}”': '“{0}” dihapus',
   'Include archived': 'Sertakan yang diarsipkan',
+  'Open in Ramu': 'Buka di Ramu',
   'This thread was deleted.': 'Thread ini sudah dihapus.',
+  'Web link': 'Tautan web',
+  'Applies to this device only. In Ramu shows a pull request this host lists; any other opens in the browser. Long-press a link for the other way.':
+    'Hanya berlaku di perangkat ini. Di Ramu menampilkan pull request yang ada di daftar host ini; yang lain dibuka di browser. Tekan lama tautan untuk cara lainnya.',
+  'No host that can be reached has this thread.': 'Thread ini tidak ada di host yang bisa dihubungi.',
   'This thread was deleted': 'Thread ini sudah dihapus',
   'Got the element you picked': 'Menerima elemen yang Anda pilih',
   'Waiting for you to pick an element': 'Menunggu Anda memilih elemen',
