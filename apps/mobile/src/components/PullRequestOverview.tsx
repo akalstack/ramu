@@ -14,6 +14,7 @@ import {
 } from '../icons'
 import type { ForgeService, PullRequestStage, PullRequestSummary } from '@ramu/shared/types'
 import { pullRequestRef, pullRequestWaitingDetail } from '@ramu/shared/pullRequests'
+import { pullRequestStateOf } from '@ramu/shared/pullRequestState'
 import {
   READINESS_WAITING,
   readinessRows,
@@ -27,7 +28,8 @@ import { diffCount } from '../runtime/pullRequestList'
 import { font, radius, space, useTheme } from '../theme'
 import { ago, useSay } from '../i18n'
 import { Card, Divider, T, paletteTone, iconRowDivider } from './ui'
-import { ChecksLine, StageText } from './PullRequestParts'
+import { StateBadges } from './PullRequestParts'
+import { PullRequestOwners } from './PullRequestOwners'
 import { Glass } from './Glass'
 import { GlassButton } from './Screen'
 import { ReadableColumn } from './ReadableColumn'
@@ -68,18 +70,19 @@ function Dot() {
  * quiet line of who, which branches (each copies on tap), how big and when, for when the person needs them.
  */
 export function PullRequestHeadline({
+  computerId,
   pr,
   service,
   stage,
 }: {
+  /** The host its people's pictures are fetched through. */
+  computerId: string
   pr: PullRequestSummary
   service: ForgeService
   stage: PullRequestStage
 }) {
   const say = useSay()
   const { c } = useTheme()
-  // A stage about the checks already says how they stand.
-  const checks = pr.state === 'open' && stage !== 'checks-failing' && stage !== 'checks-pending' ? pr.checks : null
   const waiting = pullRequestWaitingDetail(stage, pr.waiting, say)
   const sized = pr.additions !== undefined && pr.deletions !== undefined
   return (
@@ -87,8 +90,7 @@ export function PullRequestHeadline({
       <View
         style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.m, rowGap: space.xs }}
       >
-        <StageText stage={stage} pr={pr} />
-        <ChecksLine checks={checks} />
+        <StateBadges state={pullRequestStateOf(pr, {}, stage)} />
       </View>
       {waiting ? (
         <T size={font.caption} tone="text2">
@@ -113,11 +115,9 @@ export function PullRequestHeadline({
           borderTopColor: c.line,
         }}
       >
-        {pr.author ? (
+        {pr.author || pr.assignees?.length ? (
           <>
-            <T size={font.caption} tone="text2">
-              {pr.author}
-            </T>
+            <PullRequestOwners computerId={computerId} pr={pr} />
             <Dot />
           </>
         ) : null}

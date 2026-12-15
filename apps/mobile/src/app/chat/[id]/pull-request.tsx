@@ -1162,7 +1162,7 @@ export default function PullRequestScreen() {
           ) : null}
           {pr && stage ? (
             <>
-              <PullRequestHeadline pr={pr} service={service} stage={stage} />
+              <PullRequestHeadline computerId={computerId} pr={pr} service={service} stage={stage} />
               {/* Where it lives: the hosting service's mark and name, then, with several hosts, the host its thread and
                   checkout are on, marked as thread and pull request rows mark a host. With its repository on several
                   hosts, the chip moves it to another one. */}

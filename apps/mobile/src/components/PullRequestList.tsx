@@ -67,7 +67,8 @@ import {
   offlineHosts,
   pullRequestRepoLabel as repoLabel,
 } from '../runtime/pullRequestList'
-import { ChecksLine, StageText } from './PullRequestParts'
+import { pullRequestStateOf } from '@ramu/shared/pullRequestState'
+import { StateBadges } from './PullRequestParts'
 import { PullRequestListRow } from './PullRequestListRow'
 import { stackPlaces } from '@ramu/shared/pullRequestStacks'
 import { pullRequestCopy } from '../runtime/pullRequestCopy'
@@ -812,12 +813,7 @@ function PullRequestFacts({ row, hostName }: { row: MergedPullRequestRow; hostNa
         ) : null}
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-        <StageText stage={row.stage} pr={pr} size={font.rowSecondary} />
-        {pr.checks ? (
-          <View style={[fact, { borderRadius: radius.row, backgroundColor: c.hover }]}>
-            <ChecksLine checks={pr.checks} />
-          </View>
-        ) : null}
+        <StateBadges state={pullRequestStateOf(pr, {}, row.stage)} size={font.rowSecondary} />
         <View
           accessible
           accessibilityLabel={say('Open review threads')}

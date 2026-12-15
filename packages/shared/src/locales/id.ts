@@ -10500,7 +10500,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Merging main': 'Menggabungkan main',
   'Running checks': 'Menjalankan cek',
   '{0} failed, handed back to the thread': '{0} gagal, dikembalikan ke thread',
-  'Checks failed': 'Pemeriksaan gagal',
+  'Checks failed': 'Check gagal',
   'Review request': 'Tinjau permintaan',
   'Stops them and marks them done': 'Menghentikannya dan menandainya selesai',
   'Threads and pull requests come from every connected host':
@@ -11863,4 +11863,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Encrypted end to end': 'Terenkripsi ujung ke ujung',
   'Connect once on your network, or pair again, to encrypt this connection end to end.':
     'Sambungkan sekali lewat jaringanmu, atau pasangkan lagi, agar sambungan ini terenkripsi ujung ke ujung.',
+  'In the merge queue': 'Dalam antrean merge',
+  'Auto-merge on': 'Merge otomatis aktif',
+  '+{0}': '+{0}',
+  'by {0}': 'oleh {0}',
+  'Assigned to {0}': 'Ditugaskan ke {0}',
+  'Also: {0}': 'Juga: {0}',
 }

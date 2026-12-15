@@ -7795,6 +7795,7 @@ for (const os of ['ios', 'android']) {
       '@ramu/shared/tokens': load('../../../packages/shared/src/tokens.ts', os),
       '@ramu/shared/types': { NO_PROJECT: 'no-project' },
       '@ramu/shared/pullRequests': load('../../../packages/shared/src/pullRequests.ts', os),
+      '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
       '../i18n': { useT: () => strings, ago: () => 'now' },
       '../runtime/store': {
         useStore: () => ({

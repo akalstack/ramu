@@ -222,7 +222,7 @@ export function PullRequestStackCard({
             {layer.checks === 'success' ? (
               <CircleCheck size={12} color={c.ok} accessibilityLabel={say('Checks passed')} />
             ) : layer.checks === 'failure' ? (
-              <CircleX size={12} color={c.bad} accessibilityLabel={say('Checks failing')} />
+              <CircleX size={12} color={c.bad} accessibilityLabel={say('Checks failed')} />
             ) : layer.checks === 'pending' ? (
               <View
                 accessibilityLabel={say('Checks running')}
