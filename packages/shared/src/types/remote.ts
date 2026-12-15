@@ -296,6 +296,8 @@ export interface Computer {
   ssh?: string
   /** The host's own id, which its listing on a Ramu account names; unknown for one paired before hosts said it. */
   hostId?: string
+  /** The connection is sealed to the host's key, so nothing in between reads it. */
+  encrypted?: boolean
   status: ComputerStatus
   enabled?: boolean
   retryMode?: 'events' | 'periodic'

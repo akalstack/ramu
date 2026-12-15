@@ -15,6 +15,8 @@ export { PresenceListener, presenceKey, presenceMessage } from './presence'
 export { RuntimeSocket, type SocketFactory, type SocketState } from './socket'
 export { nodeSealed, nodeSealedSocketFactory, nodeSocketFactory } from './nodeSocket'
 export { sealedRequest, sealedSocketFactory, type ByteSocketFactory, type SealedDevice } from './sealed'
+import { sealedRequest } from './sealed'
+import { nodeSealed } from './nodeSocket'
 export { DeviceProver, deviceKey, deviceProver, setDeviceProver, type DeviceKey, type Prover } from './deviceProver'
 import { PROOF_HEADER, deviceProver } from './deviceProver'
 export { closeHostSockets, forgetHostSocket, hostSocket, listenToHost } from './hostSocket'
@@ -139,7 +141,23 @@ export async function runtimeInvokeRecoverable<M extends string>(
 }
 
 /** Trades a pairing code for this device's own token. Save the token; it is not shown again. */
-export function runtimePair(serverUrl: string, code: string, name?: string, kind?: 'host'): Promise<PairResponse> {
+export function runtimePair(
+  serverUrl: string,
+  code: string,
+  name?: string,
+  kind?: 'host',
+  sealKey?: string,
+): Promise<PairResponse> {
+  if (sealKey)
+    return sealedRequest(`${parseRemoteUrl(serverUrl)}${PAIR_PATH}`, sealKey, nodeSealed, {
+      method: 'POST',
+      body: JSON.stringify({ code, name, ...(kind ? { kind } : {}) }),
+    }).then((answer) => {
+      if (answer.status === 429) throw new Error('Too many failed attempts; try again shortly')
+      const body = JSON.parse(answer.body || '{}') as PairResponse & { error?: string }
+      if (body.error || !body.token) throw new Error(body.error ?? 'The server did not return a token')
+      return body
+    })
   return new Promise((resolve, reject) => {
     const url = new URL(parseRemoteUrl(serverUrl))
     const req = (url.protocol === 'https:' ? httpsRequest : httpRequest)(
@@ -173,8 +191,30 @@ export function runtimePair(serverUrl: string, code: string, name?: string, kind
   })
 }
 
+function renewed(text: string): RenewResponse | null {
+  try {
+    const body = JSON.parse(text)
+    return typeof body.token === 'string' && /^[a-f0-9]{64}$/.test(body.token) ? body : null
+  } catch {
+    return null
+  }
+}
+
 /** Asks a host to swap this device's token for a fresh one. Save the new token before using it; null when the host says no. */
-export function runtimeRenew(serverUrl: string, token: string): Promise<RenewResponse | null> {
+export function runtimeRenew(serverUrl: string, token: string, sealKey?: string): Promise<RenewResponse | null> {
+  if (sealKey) {
+    const prover = deviceProver()
+    return sealedRequest(`${parseRemoteUrl(serverUrl)}${RENEW_PATH}`, sealKey, nodeSealed, {
+      method: 'POST',
+      token,
+      ...(prover
+        ? {
+            headers: { [PROOF_HEADER]: prover.header(token, 'renew') },
+            body: JSON.stringify({ key: prover.publicKey }),
+          }
+        : {}),
+    }).then((answer) => (answer.status === 200 ? renewed(answer.body) : null))
+  }
   return new Promise((resolve, reject) => {
     const url = new URL(parseRemoteUrl(serverUrl))
     // With a device key, the renewal binds the new token to it, and proves the key once the host has bound one.
@@ -203,13 +243,7 @@ export function runtimeRenew(serverUrl: string, token: string): Promise<RenewRes
         res.on('data', (c) => chunks.push(c))
         res.on('error', reject)
         res.on('end', () => {
-          if (res.statusCode !== 200) return resolve(null)
-          try {
-            const body = JSON.parse(Buffer.concat(chunks).toString())
-            resolve(typeof body.token === 'string' && /^[a-f0-9]{64}$/.test(body.token) ? body : null)
-          } catch {
-            resolve(null)
-          }
+          resolve(res.statusCode === 200 ? renewed(Buffer.concat(chunks).toString()) : null)
         })
       },
     )

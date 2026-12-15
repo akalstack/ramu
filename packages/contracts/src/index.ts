@@ -91,6 +91,8 @@ export interface PairRequest {
   kind?: 'host'
 }
 export interface PairResponse {
+  /** The host's sealing key, to keep only from a connection on the person's own network or a sealed one. */
+  sealKey?: string
   deviceId: string
   token: string
   /** The host's durable identifier, bound at this explicit pairing and checked later through IDENTITY_PATH. */
