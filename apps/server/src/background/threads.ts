@@ -2540,7 +2540,7 @@ With continue (the default), a thread with no project moves into this project wh
     const row = this.db
       .prepare(
         // What Ramu noticed by itself (a merged notice, failing checks) is not the person writing to the thread.
-        "SELECT MAX(seq) AS seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'user' AND NOT (json_extract(event, '$.from.kind') = 'ramu' AND json_extract(event, '$.from.asked') IS NOT 1)",
+        "SELECT MAX(seq) AS seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'user' AND NOT (json_extract(event, '$.from.kind') IS 'ramu' AND json_extract(event, '$.from.asked') IS NOT 1)",
       )
       .get(sessionId) as { seq: number | null } | undefined
     return row?.seq ?? 0
