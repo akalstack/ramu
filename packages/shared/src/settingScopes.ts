@@ -301,7 +301,8 @@ export function planSettingWrites({
 }): SettingWritePlan {
   const writes = new Map<string, SettingEdit[]>()
   const plan: SettingWritePlan = { hosts: [], writes: [], queued: [], skipped: [] }
-  for (const { path, value } of changes) {
+  // A host refuses a batch naming a setting twice, so each is planned once, with its latest value.
+  for (const { path, value } of new Map(changes.map((change) => [change.path, change])).values()) {
     const scope = scopeOf(path)
     const targets = hosts.filter((host) =>
       scope === 'host'
@@ -358,7 +359,15 @@ export function queueSettingWrites(
     const earlier = replaced(write)
     return earlier && 'before' in earlier ? { ...write, before: earlier.before } : write
   })
-  return [...next, ...added].slice(-QUEUE_LIMIT)
+  return onePerSetting([...next, ...added]).slice(-QUEUE_LIMIT)
+}
+
+/**
+ * The queue with one change per setting and host, the last one winning. v1.1.0-rc.4 could hold a setting twice, which
+ * its host then refused on every connection, so what it stored is read through this too.
+ */
+function onePerSetting(queue: readonly QueuedSettingWrite[]): QueuedSettingWrite[] {
+  return [...new Map(queue.map((held) => [JSON.stringify([held.host, held.path]), held])).values()]
 }
 
 /** The queue without the held changes to `paths` on `host`, as when the person discards them. */
@@ -384,8 +393,8 @@ export function parseSettingQueue(raw: string | null): QueuedSettingWrite[] {
   try {
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    return parsed
-      .filter(
+    return onePerSetting(
+      parsed.filter(
         (entry): entry is QueuedSettingWrite =>
           !!entry &&
           typeof entry === 'object' &&
@@ -393,8 +402,8 @@ export function parseSettingQueue(raw: string | null): QueuedSettingWrite[] {
           typeof (entry as QueuedSettingWrite).path === 'string' &&
           typeof (entry as QueuedSettingWrite).at === 'number' &&
           'value' in entry,
-      )
-      .slice(-QUEUE_LIMIT)
+      ),
+    ).slice(-QUEUE_LIMIT)
   } catch {
     return []
   }

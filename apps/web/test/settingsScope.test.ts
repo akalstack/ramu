@@ -294,3 +294,13 @@ it('names each setting once when saving again after a host refused', async () =>
   expect(state.patches.at(-1)!.edits.map((edit) => edit.path)).toEqual(['threadsStartThreads'])
   expect(scope!.edited.size).toBe(0)
 })
+
+it('names a setting once when its control also marked it as edited', async () => {
+  const settings = await open()
+  // What choosing from a control does: it marks the row, and the page also sees its value changed.
+  await act(async () => settings.mark('threadsStartThreads'))
+  state.values = { laptop: { threadsStartThreads: true }, server: { threadsStartThreads: true } }
+  await saveAs(scope!, { threadsStartThreads: false })
+  for (const patch of state.patches) expect(patch.edits.map((edit) => edit.path)).toEqual(['threadsStartThreads'])
+  expect(state.patches.length).toBeGreaterThan(0)
+})

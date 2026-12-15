@@ -88,6 +88,17 @@ describe('write planner', () => {
     expect(result.writes.map((write) => write.host)).toEqual(['laptop'])
     expect(result.queued.map((write) => write.host)).toEqual(['mini'])
   })
+  it('names a setting once on each host when a change lists it twice', () => {
+    const result = plan([
+      { path: 'agentsAtOnce', value: 6 },
+      { path: 'agentsAtOnce', value: 6 },
+    ])
+    expect(result.writes.map((write) => write.edits.map((edit) => edit.path))).toEqual([
+      ['agentsAtOnce'],
+      ['agentsAtOnce'],
+    ])
+    expect(result.queued.map((write) => write.path)).toEqual(['agentsAtOnce'])
+  })
   it('sends shared settings to the one host chosen for the page, and leaves host and device settings where they live', () => {
     const only = (changes: { path: string; value: unknown }[], chosen: string) =>
       planSettingWrites({ changes, hosts, editing: 'server', device: 'laptop', only: chosen, at: 1 })
@@ -220,6 +231,14 @@ describe('offline queue', () => {
     })
     expect(parseLastKnownEntry(JSON.stringify({ at: 1, value: 2 }))).toEqual({ at: 1, value: 2 })
     expect(parseLastKnownEntry('{"value":2}')).toBeUndefined()
+  })
+  it('frees changes v1.1.0-rc.4 held twice, which their host refused on every connection', () => {
+    // As that version stored them: one save put the same setting in the queue twice.
+    const held = { host: 'mini', path: 'agentsAtOnce', value: 8, at: 1, before: 4 }
+    const stored = parseSettingQueue(JSON.stringify([held, held]))
+    expect(stored).toEqual([held])
+    expect(queuedEdits(stored, fields({ agentsAtOnce: 4 }))).toHaveLength(1)
+    expect(queueSettingWrites([], [held, held])).toEqual([held])
   })
   it('reads a stored queue and drops anything unreadable', () => {
     expect(parseSettingQueue('nope')).toEqual([])
