@@ -1292,8 +1292,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Pull saat checkout bersih dan bisa fast-forward. Dilewati saat agent bekerja, ada file belum disimpan, atau Git sedang sibuk.',
   'Resume unfinished threads when the service restarts. Stopped and completed threads stay stopped.':
     'Lanjutkan thread yang belum selesai saat layanan restart. Thread yang dihentikan atau selesai tetap berhenti.',
-  'Send the active file or selection with each message, plus the paths of other open tabs. Unsaved edits are included.':
-    'Kirim file atau seleksi aktif di setiap pesan, beserta path tab lain yang terbuka. Perubahan yang belum disimpan ikut dikirim.',
   'Goals resume after a usage limit resets, and Stop pauses them. Changes also apply to goals already running.':
     'Goal berlanjut setelah batas penggunaan direset, dan Stop menjeda goal. Perubahan juga berlaku untuk goal yang sedang berjalan.',
   'How Pull and Sync combine local and remote commits. Tracked edits are stashed and restored for you.':
@@ -3466,8 +3464,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Ringkas thread terbaru dan pekerjaan yang belum selesai di Home. Menggunakan token model.',
   'Include open tabs as context': 'Sertakan tab terbuka sebagai konteks',
   'Change model': 'Ganti model',
-  'Include the active file or selection with each message. Other open tabs are listed by path. Unsaved edits are included.':
-    'Sertakan file aktif atau teks terpilih pada setiap pesan. Tab lain dicantumkan sebagai path. Edit yang belum disimpan ikut disertakan.',
   'Show Staged only when the index contains changes.': 'Tampilkan Staged hanya saat indeks berisi perubahan.',
   '+{0} more': '+{0} lainnya',
   'A {0} is in progress. Continue or abort it in Source Control.':

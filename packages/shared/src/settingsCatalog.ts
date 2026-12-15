@@ -799,13 +799,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'threads',
-    title: 'Include open tabs as context',
-    path: 'includeTabContext',
-    help: 'Send the active file or selection with each message, plus the paths of other open tabs. Unsaved edits are included.',
-    words: 'files mention',
-  },
-  {
-    section: 'threads',
     title: 'Clean up now',
     help: 'Shows what can be removed and the space freed, then asks first.',
     words: 'cleanup free up space disk storage now preview remove',
@@ -1197,7 +1190,7 @@ export const AGENT_SETTINGS: SettingsCatalogEntry[] = [
 ]
 
 /**
- * Settings that are gone because the thread's access mode decides what they did. A host ignores a value still stored
+ * Settings that are gone. A host ignores a value still stored
  * or sent for one, agents' settings tools say it is no longer a setting, and a link naming its row opens the page it
  * belonged with.
  */
@@ -1207,6 +1200,12 @@ const RETIRED_SETTINGS: readonly { path?: string; title: string; section: Settin
     title: 'Browser control',
     section: 'browser',
     note: 'Browser control is no longer a setting. Threads use Ramu’s browser the way their access mode says: at once in Full access, after the person approves a card in other modes.',
+  },
+  {
+    path: 'includeTabContext',
+    title: 'Include open tabs as context',
+    section: 'threads',
+    note: 'Open tabs are never attached to a message, so there is no setting. Add a file with @, Attach or drag and drop.',
   },
   {
     title: 'Let agents use this computer',

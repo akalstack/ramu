@@ -1,5 +1,6 @@
 import { REPLACE_CONTENT_LIMIT } from '@ramu/shared/search/searchLimits'
 // File access scoped to a binding's working directory.
+import { isUtf8 } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -508,6 +509,19 @@ export async function readText(root: string, relPath: string): Promise<FileConte
   // A NUL byte means binary data: decoding it as UTF-8 would show garbage and corrupt the file on save.
   if (buf.subarray(0, 8192).includes(0)) throw new Error('This is a binary file and cannot be shown as text.')
   return { content: buf.toString('utf8'), hash: hashOf(buf) }
+}
+
+/**
+ * A file's text to send along with a message, or null for one the agent should open by its path: media and PDF
+ * (binary whatever their first bytes say; SVG is markup), other binary data, and files too large to load.
+ */
+export async function readContextText(root: string, relPath: string): Promise<string | null> {
+  const abs = await resolveInRoot(root, relPath)
+  const { size } = await stat(abs)
+  const extension = extname(relPath).toLowerCase()
+  if ((extension !== '.svg' && extension in MEDIA_TYPES) || size > MAX_EDITABLE_BYTES) return null
+  const bytes = await readFile(abs)
+  return bytes.subarray(0, 8192).includes(0) || !isUtf8(bytes) ? null : bytes.toString('utf8')
 }
 
 /** Markdown assets use the same repository boundary as the editor. */

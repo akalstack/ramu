@@ -146,8 +146,6 @@ export interface AppPreferences extends WorkspaceDefaults {
   defaultAccess: AgentSettings['access']
   defaultAutoFallback: boolean
   busyMessageAction: 'queue' | 'steer'
-  /** Send the files open in editor tabs along with each message. */
-  includeTabContext: boolean
   /** Agents may start threads the person owns, here and on other hosts, and a paired host's agents may start them here. */
   threadsStartThreads: boolean
   /** Chats with Ramu inside the app, listed first under Chats, to orchestrate threads as a chat app does; on by default. */
@@ -327,7 +325,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   goals: DEFAULT_GOAL_PREFERENCES,
   memory: DEFAULT_MEMORY_PREFERENCES,
   intelligence: DEFAULT_INTELLIGENCE_PREFERENCES,
-  includeTabContext: true,
   threadsStartThreads: true,
   inAppChat: true,
   chatHistoryDays: 30,
