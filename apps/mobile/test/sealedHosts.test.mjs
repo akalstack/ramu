@@ -29,7 +29,9 @@ function host() {
           const request = JSON.parse(Buffer.from(channel.open(bytes).payload).toString())
           asked.push(request)
           const reply =
-            request.path === '/socket' ? { status: 101 } : { status: 200, headers: { 'x-test': 'yes' }, body: '{"ok":1}' }
+            request.path === '/socket'
+              ? { status: 101 }
+              : { status: 200, headers: { 'x-test': 'yes' }, body: '{"ok":1}' }
           handlers.onbytes(channel.seal(new TextEncoder().encode(JSON.stringify(reply))))
         })
       },

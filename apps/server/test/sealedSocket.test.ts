@@ -37,15 +37,13 @@ async function start() {
       request: async (req, res) => {
         const chunks: Buffer[] = []
         for await (const chunk of req) chunks.push(chunk as Buffer)
-        res
-          .writeHead(200, { 'Content-Type': 'application/json' })
-          .end(
-            JSON.stringify({
-              path: req.url,
-              authorization: req.headers.authorization,
-              body: String(Buffer.concat(chunks)),
-            }),
-          )
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+          JSON.stringify({
+            path: req.url,
+            authorization: req.headers.authorization,
+            body: String(Buffer.concat(chunks)),
+          }),
+        )
       },
     },
   }

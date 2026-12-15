@@ -751,7 +751,7 @@ it('keeps a host key from a link, and pairs sealed to it', async () => {
 it('believes a key told in an answer only on the person’s own network', async () => {
   const { servers, deps, registry } = setup()
   const key = 'c'.repeat(64)
-  deps.pair.mockResolvedValue({ token: 't'.repeat(64), deviceId: 'd1', hostId: 'h1', sealKey: key })
+  vi.mocked(deps.pair).mockResolvedValue({ token: 't'.repeat(64), deviceId: 'd1', hostId: 'h1', sealKey: key })
   const far = await registry.pair('https://ramu-abc.example.com', 'ABCDE-FGHJK', 'Far')
   expect(servers.endpoint(far.id)?.sealKey).toBeUndefined()
   const near = await registry.pair('http://10.0.0.2:7788', 'ABCDE-FGHJK', 'Near')
