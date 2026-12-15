@@ -25,8 +25,8 @@ export function PullRequestOwners({
             key={person.login}
             role="listitem"
             title={name(person)}
-            className="rounded-full ring-2 ring-background"
-            style={{ marginLeft: index ? -6 : 0, zIndex: shown.length - index }}
+            className="relative rounded-full ring-2 ring-background"
+            style={{ marginLeft: index ? -6 : 0 }}
           >
             <CommentAvatar name={person.login} url={person.avatarUrl} size={20} />
           </span>
@@ -35,7 +35,7 @@ export function PullRequestOwners({
           <span
             role="listitem"
             title={people.slice(shown.length).map(name).join(', ')}
-            className="-ml-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-fill px-1 text-micro font-medium text-muted-foreground ring-2 ring-background tabular-nums"
+            className="relative -ml-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-fill px-1 text-micro font-medium text-muted-foreground ring-2 ring-background tabular-nums"
           >
             {t('+{0}', { 0: extra })}
           </span>

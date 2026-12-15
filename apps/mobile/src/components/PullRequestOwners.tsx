@@ -44,7 +44,6 @@ export function PullRequestOwners({
             key={person.login}
             style={{
               marginLeft: index ? -6 : 0,
-              zIndex: shown.length - index,
               borderRadius: SIZE,
               borderWidth: 1.5,
               borderColor: c.window,

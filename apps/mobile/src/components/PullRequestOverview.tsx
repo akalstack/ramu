@@ -87,11 +87,7 @@ export function PullRequestHeadline({
   const sized = pr.additions !== undefined && pr.deletions !== undefined
   return (
     <View style={{ gap: space.s }}>
-      <View
-        style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.m, rowGap: space.xs }}
-      >
-        <StateBadges state={pullRequestStateOf(pr, {}, stage)} />
-      </View>
+      <StateBadges state={pullRequestStateOf(pr, {}, stage)} />
       {waiting ? (
         <T size={font.caption} tone="text2">
           {waiting}

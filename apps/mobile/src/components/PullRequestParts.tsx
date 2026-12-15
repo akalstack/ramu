@@ -167,7 +167,7 @@ export function StateBadge({
 /** Every badge a pull request has, in the shared order, wrapping on a narrow screen: a detail header's state. */
 export function StateBadges({ state, size }: { state: PullRequestState; size?: number }) {
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5 }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5, flexShrink: 1, minWidth: 0 }}>
       {state.badges.map((badge) => (
         <StateBadge key={badge.key} state={badge} {...(size ? { size } : {})} />
       ))}
