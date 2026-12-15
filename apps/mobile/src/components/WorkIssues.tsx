@@ -4,12 +4,19 @@ import { useMemo, useState } from 'react'
 import { Linking, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { CircleDot, ExternalLink, MessageSquare, SquarePen } from '../icons'
-import { issuesByOwner, mergedIssueRows, type IssueRow, type IssueState } from '@ramu/shared/issues'
+import {
+  issueSearchUnsupported,
+  issuesByOwner,
+  mergedIssueRows,
+  searchedIssueRows,
+  type IssueRow,
+  type IssueState,
+} from '@ramu/shared/issues'
 import { forgeBrand } from '@ramu/shared/brands'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
-import { useHostIssues } from '../runtime/issues'
+import { useHostIssues, useIssueSearch } from '../runtime/issues'
 import { useIdentityView } from '../runtime/identities'
 import { translate } from '@ramu/shared/i18n'
 import { ago, useSay } from '../i18n'
@@ -22,6 +29,8 @@ import { SheetGroup, SheetOption } from './SheetOptions'
 import { LoadMoreRow } from './LoadMoreRow'
 import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 import { PullRefresh } from './PullRefresh'
+import { ListSearch } from './ListSearch'
+import { Spinner } from './Spinner'
 import { afterDismissals } from '../runtime/presentation'
 
 const ALL = ''
@@ -42,14 +51,22 @@ export function WorkIssues() {
   const [picking, setPicking] = useState<'state' | 'tracker' | 'project' | null>(null)
   const [menu, setMenu] = useState<IssueRow | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  const [search, setSearch] = useState('')
   // Whether a host has a tracker connected; until one does, the page says how to connect one.
   const { lists, loaded, available, reload, more, loadingMore, capped, loadMore } = useHostIssues(state)
   const load = useLoadState({ hasData: lists.length > 0, loading: !loaded })
   const actions = useTabActions()
   const multi = store.computers.length > 1
-  const rows = mergedIssueRows(lists)
-  const trackers = [...new Map(lists.flatMap(({ list }) => list.trackers.map((entry) => [entry.id, entry]))).values()]
-  const projects = [...new Set(rows.flatMap((row) => (row.projectName ? [row.projectName] : [])))].sort()
+  const remote = useIssueSearch(search, state)
+  const searching = !!search.trim()
+  const loadedRows = mergedIssueRows(lists)
+  const rows = searching ? searchedIssueRows(loadedRows, mergedIssueRows(remote.answered), search) : loadedRows
+  const everyList = [...lists.map((entry) => entry.list), ...remote.answered.map((entry) => entry.list)]
+  const trackers = [...new Map(everyList.flatMap((list) => list.trackers.map((entry) => [entry.id, entry]))).values()]
+  // From every row, searched out or not, so the chosen project's chip stays while nothing matches.
+  const projects = [
+    ...new Set([...loadedRows, ...rows].flatMap((row) => (row.projectName ? [row.projectName] : []))),
+  ].sort()
   const hostIds = store.computers.map((pc) => pc.id).join('\n')
   const identities = useIdentityView(useMemo(() => (hostIds ? hostIds.split('\n') : []), [hostIds]))
   const shown = rows.filter(
@@ -58,28 +75,40 @@ export function WorkIssues() {
       (project === ALL || row.projectName === project) &&
       identities.shows(row.host, row.projectId),
   )
+  const hostName = (id: string) => shortHostName(store.computers.find((pc) => pc.id === id)?.name ?? '')
+  const loadedOnly = say('Showing matches in the issues already loaded.')
   // A host out of reach shows the issues this phone last read of it, and says so.
   const offline = lists.flatMap(({ host, stale }) =>
     stale
       ? [
           {
             key: `offline:${host}`,
-            text: `${multi ? say('{0} is offline', { 0: shortHostName(store.computers.find((pc) => pc.id === host)?.name ?? '') }) : say('Host is offline')}. ${say('Showing the issues this phone last read. They update when it is back.')}`,
+            text: `${multi ? say('{0} is offline', { 0: hostName(host) }) : say('Host is offline')}. ${searching ? loadedOnly : say('Showing the issues this phone last read. They update when it is back.')}`,
           },
         ]
       : [],
   )
-  const errors = [
-    ...offline,
-    ...lists.flatMap(({ host, list, stale }) =>
-      stale
-        ? []
-        : list.errors.map((error) => ({
-            key: `${host}:${error.tracker}:${error.message}`,
-            text: `${trackers.find((entry) => entry.id === error.tracker)?.name ?? error.tracker}: ${error.message}`,
-          })),
-    ),
-  ]
+  // A host that could not search (too old, or failing) is searched only in what this phone already has of it.
+  const unsearched = searching
+    ? remote.failed.map(({ host, error }) => {
+        const values = { 0: hostName(host) }
+        const why = issueSearchUnsupported(error)
+          ? say('Update Ramu on {0} to search all its issues.', values)
+          : `${say('Could not search {0}.', values)} ${error instanceof Error ? error.message : String(error)}`
+        return { key: `search:${host}`, text: `${why} ${loadedOnly}` }
+      })
+    : []
+  const failures = [
+    ...lists.flatMap(({ host, list, stale }) => (stale ? [] : [{ host, list }])),
+    ...remote.answered,
+  ].flatMap(({ host, list }) =>
+    list.errors.map((error) => ({
+      key: `${host}:${error.tracker}:${error.message}`,
+      text: `${trackers.find((entry) => entry.id === error.tracker)?.name ?? error.tracker}: ${error.message}`,
+    })),
+  )
+  const errors = [...offline, ...unsearched, ...new Map(failures.map((error) => [error.key, error])).values()]
+  const cappedMatches = [...new Set(remote.answered.flatMap(({ list }) => list.capped ?? []))]
   const stateLabel = { open: say('Open issues'), closed: say('Closed issues'), all: say('All issues') }
   const later = (run: () => void) => {
     setMenu(null)
@@ -122,12 +151,20 @@ export function WorkIssues() {
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true)
-              void reload().finally(() => setRefreshing(false))
+              void Promise.all([reload(), remote.reload()]).finally(() => setRefreshing(false))
             }}
           />
         }
       >
         <LargeTitle>{say('Issues')}</LargeTitle>
+        {available || searching ? (
+          <ListSearch
+            value={search}
+            onChangeText={setSearch}
+            label={say('Search issues')}
+            trailing={remote.searching ? <Spinner accessibilityLabel={say('Searching…')} /> : null}
+          />
+        ) : null}
         <View
           style={{
             flexDirection: 'row',
@@ -220,8 +257,15 @@ export function WorkIssues() {
             </View>
           ))}
         </View>
+        {remote.searching && !shown.length ? (
+          <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
+            {say('Searching…')}
+          </T>
+        ) : null}
         {load.state === 'first-load' ? (
-          <LoadingLine />
+          remote.searching ? null : (
+            <LoadingLine />
+          )
         ) : !lists.length ? (
           // No host gave a list: none is in reach, or the ones that are run a Ramu too old to list issues.
           store.computers.some((pc) => pc.status === 'online') ? (
@@ -245,6 +289,14 @@ export function WorkIssues() {
               'Connect GitHub, GitLab, Jira or Linear on the computer running Ramu, and your issues are listed here.',
             )}
           />
+        ) : !shown.length && searching ? (
+          remote.searching ? null : (
+            <Nothing
+              icon={CircleDot}
+              title={say('No issues match “{0}”', { 0: search.trim() })}
+              detail={say('Try other words, or another state.')}
+            />
+          )
         ) : !shown.length ? (
           <Nothing
             icon={CircleDot}
@@ -254,7 +306,13 @@ export function WorkIssues() {
             detail={say('Issues assigned to you, mentioning you or in your projects are listed here.')}
           />
         ) : null}
-        {lists.length && available ? (
+        {searching ? (
+          cappedMatches.map((name) => (
+            <T key={name} size={font.control} tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
+              {say('Showing only the first matches from {0}', { 0: name })}
+            </T>
+          ))
+        ) : lists.length && available ? (
           <LoadMoreRow
             label={say('Load more issues')}
             more={more}

@@ -29,7 +29,7 @@ import type { ConnectorDefinition, ConnectorKey } from './definition'
 import { OAUTH_REFERENCE_NAME } from './mcp/oauth'
 import { SUITES } from './suites/catalog'
 import { suiteApi, suitePartClient, type Suite, type SuiteApi, type SuitePart } from './suites/suite'
-import { KeyRefused, TRACKERS } from './trackers'
+import { KeyRefused, TRACKERS, type TrackerRead } from './trackers'
 
 export const CONNECTORS_STATE = 'connectors:v1'
 
@@ -922,10 +922,15 @@ export class ConnectorService {
   }
 
   /** The issues a signed-in tracker lists: the open ones, and the last month's finished ones when asked. */
-  async trackerIssues(name: BuiltInTracker, limit: number, closed: boolean): Promise<ConnectorIssueRow[]> {
+  async trackerIssues(
+    name: BuiltInTracker,
+    limit: number,
+    closed: boolean,
+    search?: TrackerRead['search'],
+  ): Promise<ConnectorIssueRow[]> {
     const key = await this.trackerKey(name)
     if (!key) throw new Error(`${TRACKERS[name].label} is not signed in on this host.`)
-    const issues = await TRACKERS[name].issues(key, this.fetcher, { limit, closed })
+    const issues = await TRACKERS[name].issues(key, this.fetcher, { limit, closed, search })
     return issues.map((issue) => ({ ...issue, id: issue.url, closed: null }))
   }
 }

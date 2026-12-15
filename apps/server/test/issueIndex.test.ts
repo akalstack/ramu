@@ -96,6 +96,9 @@ beforeEach(() => {
       ],
     })),
     connectors: vi.fn(() => [{ id: 'built-in:linear', label: 'Linear', tracker: 'linear' as const }]),
+    githubSearch: vi.fn(async () => ({ viewer: 'ada', issues: [] })),
+    githubIssue: vi.fn(async () => null),
+    gitlabSearch: vi.fn(async () => ({ viewer: 'ada', issues: [] })),
     connectorIssues: vi.fn(async () => [
       {
         id: 'lin-1',
@@ -414,5 +417,71 @@ describe('Work → Issues from the built-in Jira and Linear connectors', () => {
       key: 'ENG-1',
       url: 'https://linear.app/acme/issue/ENG-1',
     })
+  })
+})
+
+describe('searching issues', () => {
+  const old = githubIssue({
+    number: 900,
+    url: 'https://github.com/acme/api/issues/900',
+    title: 'Ancient login bug',
+    updatedAt: 5,
+  })
+  const found = (issues: ForgeTrackerIssue[], capped = false) => ({ viewer: 'ada', issues, capped })
+  beforeEach(() => {
+    sources.connectors = vi.fn(() => [])
+    sources.repository = vi.fn(async () => ({ viewer: 'ada', name: 'acme/api', issues: [githubIssue({})] }))
+  })
+
+  it('asks the repositories and the account once each, and keeps the answer for a minute', async () => {
+    sources.githubSearch = vi.fn(async (_root, names) => found(names ? [old] : []))
+    const issues = index()
+    await issues.list({})
+    const [first, again] = await Promise.all([issues.search('login', 'open'), issues.search('Login', 'open')])
+    expect(first.issues.map((issue) => [issue.key, issue.projectId])).toEqual([['acme/api#900', 'api']])
+    expect(again.issues).toEqual(first.issues)
+    expect(vi.mocked(sources.githubSearch).mock.calls.map((call) => call[1])).toEqual([['acme/api'], null])
+    // The search reads no tracker again, and what it found can start a thread although the list never held it.
+    expect(sources.repository).toHaveBeenCalledTimes(1)
+    tasks = [task('t1', 'Login')]
+    await issues.attach('t1', old.url)
+    expect(sources.repository).toHaveBeenCalledTimes(1)
+    await issues.search('login', 'open', true)
+    expect(sources.githubSearch).toHaveBeenCalledTimes(4)
+  })
+
+  it('looks a number up in each repository and keeps only the state asked for', async () => {
+    sources.githubIssue = vi.fn(async () => found([{ ...old, state: 'closed' as const }]))
+    const issues = index()
+    expect((await issues.search('#900', 'open')).issues).toEqual([])
+    expect((await issues.search('#900', 'all')).issues.map((issue) => issue.number)).toEqual([900])
+    expect(sources.githubIssue).toHaveBeenCalledWith(root, 900)
+  })
+
+  it('keeps the other matches when one service fails, asks it again next time and says a list was cut short', async () => {
+    sources.githubSearch = vi.fn(async (_root, names) => {
+      if (!names) throw new Error('rate limited')
+      return found([old], true)
+    })
+    const issues = index()
+    const list = await issues.search('login', 'open')
+    expect(list.issues).toHaveLength(1)
+    expect(list.errors).toEqual([{ tracker: 'github', message: 'rate limited' }])
+    expect(list.capped).toEqual(['GitHub'])
+    await issues.search('login', 'open')
+    expect(sources.githubSearch).toHaveBeenCalledTimes(4)
+  })
+
+  it('searches GitLab projects and built-in trackers with the text and state', async () => {
+    sources.service = vi.fn(async () => 'gitlab' as const)
+    sources.connectors = vi.fn(() => [{ id: 'built-in:linear', label: 'Linear', tracker: 'linear' as const }])
+    const issues = index()
+    await issues.search('build', 'closed')
+    expect(sources.gitlabSearch).toHaveBeenCalledWith(root, 'build', 'closed', true)
+    expect(sources.connectorIssues).toHaveBeenLastCalledWith('built-in:linear', 100, true, {
+      query: 'build',
+      state: 'closed',
+    })
+    expect(sources.githubSearch).not.toHaveBeenCalled()
   })
 })

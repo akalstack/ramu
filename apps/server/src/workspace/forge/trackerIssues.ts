@@ -2,6 +2,7 @@
 // pull requests: GitHub's GraphQL API (through `gh` or a saved token) and GitLab's REST API.
 import { forgeRemoteOf, githubAvailability, githubGraphql } from './github'
 import { LIST_PAGE, advanceCursor, startCursor, type ListCursor } from '@ramu/shared/listPages'
+import type { IssueState } from '@ramu/shared/issues'
 
 /** An issue as a forge gives it, before the host links it to projects, threads and pull requests. */
 export interface ForgeTrackerIssue {
@@ -23,7 +24,7 @@ export interface ForgeTrackerRead {
   issues: ForgeTrackerIssue[]
   /** Where the list continues after these issues; null or absent when they are all of it. */
   cursor?: ListCursor | null
-  /** The read holds only the first issues of a list the service cannot page. */
+  /** The read holds only the first issues of a list that cannot be read further. */
   capped?: boolean
 }
 
@@ -111,4 +112,56 @@ export async function githubRepositoryIssues(cwd: string, cursor?: ListCursor): 
 export async function githubInvolvedIssues(cwd: string, cursor?: ListCursor): Promise<ForgeTrackerRead | null> {
   if ((await githubAvailability(cwd)) !== 'ready') return null
   return searchIssues(cwd, 'is:issue is:open involves:@me archived:false', cursor)
+}
+
+/**
+ * The words of a search as GitHub terms: each quoted, so what is typed cannot add a qualifier such as `repo:` and
+ * widen the search. GitHub refuses long queries, so only the first words go.
+ */
+export const githubSearchWords = (query: string) =>
+  query
+    .replace(/["\\]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 8)
+    .map((word) => `"${word}"`)
+    .join(' ')
+
+/**
+ * GitHub's own search for issues matching `query`, newest change first, in the `owner/repo` repositories given or,
+ * without any, anywhere the account is involved. One request; `capped` says there are more matches than it returned.
+ */
+export async function githubSearchIssues(
+  cwd: string,
+  repositories: readonly string[] | null,
+  query: string,
+  state: IssueState | 'all',
+): Promise<ForgeTrackerRead | null> {
+  if ((await githubAvailability(cwd)) !== 'ready') return null
+  const scope = repositories ? repositories.map((name) => `repo:${name}`).join(' ') : 'involves:@me archived:false'
+  const only = state === 'all' ? '' : ` is:${state}`
+  const read = await searchIssues(cwd, `${scope} is:issue${only} ${githubSearchWords(query)}`, undefined)
+  return { viewer: read.viewer, issues: read.issues, capped: !!read.cursor }
+}
+
+/** The repository's issue with that number, which GitHub's text search does not find; null when it has none. */
+export async function githubIssueByNumber(cwd: string, number: number): Promise<ForgeTrackerRead | null> {
+  if ((await githubAvailability(cwd)) !== 'ready') return null
+  const remote = await forgeRemoteOf(cwd)
+  if (!remote) return null
+  try {
+    const raw = await githubGraphql<{ viewer: { login: string }; repository: { issue: unknown } | null }>(
+      cwd,
+      `query($owner: String!, $repo: String!, $number: Int!) {
+        viewer { login }
+        repository(owner: $owner, name: $repo) { issue(number: $number) { ${ISSUE_FIELDS} } }
+      }`,
+      { owner: remote.owner, repo: remote.repo, number },
+    )
+    return { viewer: raw.viewer.login, issues: parseGithubIssues([raw.repository?.issue]) }
+  } catch (error) {
+    // A repository without that number answers with an error rather than an empty issue.
+    if (error instanceof Error && /Could not resolve to an? (Issue|issue)/.test(error.message)) return null
+    throw error
+  }
 }

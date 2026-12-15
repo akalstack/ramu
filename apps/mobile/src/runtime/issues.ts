@@ -1,6 +1,12 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
-import { ISSUE_PAGE_MAX, issueListLimit, type IssueList } from '@ramu/shared/issues'
+import {
+  ISSUE_PAGE_MAX,
+  ISSUE_SEARCH_DEBOUNCE,
+  issueListLimit,
+  issueSearchTerm,
+  type IssueList,
+} from '@ramu/shared/issues'
 import { contentStorage } from '../storage'
 import { ISSUE_LIMIT, issueLists, type IssueListState } from './issueLists'
 import { useStore } from './store'
@@ -84,5 +90,62 @@ export function useHostIssues(state: IssueListState) {
     /** Whether a paired host has a tracker connected, as last read for any state; kept while the hosts read again. */
     available: issues.available(store.computers.map((pc) => pc.id)) || lists.some(({ list }) => list.available),
     reload: () => read(true),
+  }
+}
+
+interface SearchAnswer {
+  list?: IssueList
+  error?: unknown
+}
+
+/**
+ * The online hosts' own search for what is typed, asked once typing pauses; each host's answer shows as it arrives.
+ * `reload` asks them again past their cache.
+ */
+export function useIssueSearch(search: string, state: IssueListState) {
+  const store = useStore()
+  const term = issueSearchTerm(search)
+  const online = store.computers
+    .filter((pc) => pc.status === 'online')
+    .map((pc) => pc.id)
+    .join(',')
+  const key = term ? `${state}\n${online}\n${term}` : ''
+  const latest = useRef(key)
+  latest.current = key
+  const [answers, setAnswers] = useState<{ key: string; hosts: Record<string, SearchAnswer> }>({ key: '', hosts: {} })
+  const ask = useCallback(
+    async (force: boolean) => {
+      if (!key) return
+      await Promise.all(
+        online
+          .split(',')
+          .filter(Boolean)
+          .map(async (host) => {
+            const answer: SearchAnswer = await store.invoke(host, 'issues.search', term, state, force).then(
+              (list) => ({ list }),
+              (error: unknown) => ({ error }),
+            )
+            // An answer for text since changed is not shown.
+            if (latest.current !== key) return
+            setAnswers((previous) => ({
+              key,
+              hosts: { ...(previous.key === key ? previous.hosts : {}), [host]: answer },
+            }))
+          }),
+      )
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the key holds the term, state and hosts; invoke is stable
+    [key],
+  )
+  useEffect(() => {
+    const timer = setTimeout(() => void ask(false), ISSUE_SEARCH_DEBOUNCE)
+    return () => clearTimeout(timer)
+  }, [ask])
+  const hosts = answers.key === key ? answers.hosts : {}
+  return {
+    answered: Object.entries(hosts).flatMap(([host, { list }]) => (list ? [{ host, list }] : [])),
+    failed: Object.entries(hosts).flatMap(([host, { error }]) => (error === undefined ? [] : [{ host, error }])),
+    searching: !!key && online.split(',').some((host) => host && !hosts[host]),
+    reload: () => ask(true),
   }
 }
