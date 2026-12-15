@@ -1,31 +1,32 @@
 import {
+  ArrowDown,
   Bot,
   CircleCheck,
   CircleDot,
   CircleX,
   Eye,
+  GitCommitHorizontal,
   GitMerge,
   GitPullRequest,
   GitPullRequestClosed,
   GitPullRequestDraft,
+  ListOrdered,
+  Lock,
   MessageSquare,
   MessageSquareReply,
   TriangleAlert,
+  Zap,
 } from '@/icons'
-import type { PullRequestReviewStage, PullRequestStage, PullRequestSummary } from '@ramu/shared/types'
+import type { PullRequestSummary } from '@ramu/shared/types'
+import { pullRequestGlyph, type PullRequestTone } from '@ramu/shared/pullRequests'
 import {
-  PULL_REQUEST_REVIEW_STAGE_LABEL,
-  PULL_REQUEST_REVIEW_STAGE_TONE,
-  PULL_REQUEST_STAGE_LABEL,
-  PULL_REQUEST_STAGE_TONE,
-  pullRequestGlyph,
-  pullRequestStageWord,
-  type PullRequestReviewFollowUp,
-  type PullRequestTone,
-} from '@ramu/shared/pullRequests'
+  PULL_REQUEST_GLYPH_TONE,
+  type PullRequestBadge,
+  type PullRequestState,
+  type PullRequestStateIcon,
+} from '@ramu/shared/pullRequestState'
 import { cn } from 'cn'
 import { Pill, TONE_TEXT as APP_TONE_TEXT, type Tone } from '@/components/tone'
-import { StatusGlyph } from '@/components/status-glyph'
 import { t } from '../i18n'
 
 /** Pull request tones are app tones; `muted` is the app's neutral. */
@@ -52,27 +53,27 @@ const TONE_FILL: Record<PullRequestTone, string> = {
   accent: 'bg-brand',
 }
 
-/** One mark per stage, so the pill reads at a glance even before its words. */
-const STAGE_ICON: Record<PullRequestStage, typeof CircleX> = {
-  'replies-ready': MessageSquareReply,
-  'agent-working': Bot,
-  conflicts: TriangleAlert,
-  'checks-failing': CircleX,
-  'changes-requested': MessageSquare,
+/** One mark per badge, the same as the phone's, so a badge reads at a glance even before its words. */
+const STATE_ICON: Record<PullRequestStateIcon, typeof CircleX> = {
+  open: GitPullRequest,
   draft: GitPullRequestDraft,
-  'checks-pending': CircleDot,
-  'review-required': Eye,
-  ready: CircleCheck,
   merged: GitMerge,
   closed: GitPullRequestClosed,
-}
-
-const REVIEW_STAGE_ICON: Record<PullRequestReviewStage, typeof CircleX> = {
-  reviewing: Eye,
-  'review-sent': MessageSquare,
+  reply: MessageSquareReply,
+  agent: Bot,
+  eye: Eye,
+  comment: MessageSquare,
   approved: CircleCheck,
-  'changes-requested': MessageSquare,
-  'updated-since-review': CircleDot,
+  updated: GitCommitHorizontal,
+  running: CircleDot,
+  failed: CircleX,
+  passed: CircleCheck,
+  conflict: TriangleAlert,
+  behind: ArrowDown,
+  ready: GitMerge,
+  blocked: Lock,
+  queued: ListOrdered,
+  auto: Zap,
 }
 
 const GLYPHS = {
@@ -82,16 +83,6 @@ const GLYPHS = {
   closed: GitPullRequestClosed,
 }
 
-/** The colour of the pull request's shape: open, draft, merged and closed, as the hosting services draw them. */
-const GLYPH_TONE: Record<keyof typeof GLYPHS, PullRequestTone> = {
-  open: 'ok',
-  draft: 'muted',
-  merged: 'accent',
-  closed: 'bad',
-}
-
-export const stageLabel = (stage: PullRequestStage) => t(PULL_REQUEST_STAGE_LABEL[stage])
-
 /**
  * A pull request's shape in its state colour, with a dot when its stage needs attention (failing checks, conflicts,
  * replies ready) or an agent is working on it, so a row says both what it is and what it is waiting on. The dot sits in
@@ -100,15 +91,14 @@ export const stageLabel = (stage: PullRequestStage) => t(PULL_REQUEST_STAGE_LABE
  */
 export function PullRequestIcon({
   pr,
-  stage,
-  reviewStage,
+  state,
   size = 13,
   className,
   tinted = false,
 }: {
   pr: Pick<PullRequestSummary, 'state' | 'draft'>
-  stage?: PullRequestStage
-  reviewStage?: PullRequestReviewStage
+  /** Its most urgent badge, when the row knows: its tone puts a dot on the shape while it needs attention. */
+  state?: PullRequestBadge | null
   size?: number
   className?: string
   /** Draws the shape in its stage's colour instead of its state's, with no dot: a thread row's one sign of it. */
@@ -116,8 +106,8 @@ export function PullRequestIcon({
 }) {
   const glyph = pullRequestGlyph(pr)
   const Icon = GLYPHS[glyph]
-  const tone = reviewStage ? PULL_REQUEST_REVIEW_STAGE_TONE[reviewStage] : stage ? PULL_REQUEST_STAGE_TONE[stage] : null
-  const working = !reviewStage && stage === 'agent-working'
+  const tone = state?.tone ?? null
+  const working = state?.key === 'agent-working'
   const dot = !tinted && pr.state === 'open' && tone && (tone === 'bad' || tone === 'warn' || working) ? tone : null
   // The dot scales with the icon and sits in its corner, inside the box so no row can cut it; the gap is a fixed 1.5px.
   const diameter = Math.max(5, Math.round(size * 0.42))
@@ -129,7 +119,7 @@ export function PullRequestIcon({
       <Icon
         size={size}
         strokeWidth={size <= 14 ? 1.85 : 2}
-        className={TONE_TEXT[(tinted && tone) || GLYPH_TONE[glyph]]}
+        className={TONE_TEXT[(tinted && tone) || PULL_REQUEST_GLYPH_TONE[glyph]]}
         style={dot ? { maskImage: cut, WebkitMaskImage: cut } : undefined}
         aria-hidden="true"
       />
@@ -144,83 +134,99 @@ export function PullRequestIcon({
   )
 }
 
-/** A stage word's colour, from the theme's status roles. */
-const WORD_TONE: Record<PullRequestTone, string> = {
-  ok: 'text-ok',
-  warn: 'text-need',
-  bad: 'text-bad',
-  muted: 'text-(--text-3)',
-  accent: 'text-brand',
-}
+const label = (badge: PullRequestBadge) => t(badge.label, badge.values)
 
 /**
- * The stage as one coloured word at a row's end or under a pull request's title (docs/contributing/ui.md): amber, red or green
- * only while the next step is the person's, the third text colour while it waits on others, and the running ring while
- * checks run or an agent works on it.
+ * One side of a pull request's state as a small tinted badge with its mark. A list row and its detail header draw the
+ * same badges from the same shared state, so they always read alike.
  */
-export function StageWord({
-  stage,
-  reviewed = false,
-  asked = false,
-  yours = true,
-  followUp = null,
+export function StateBadge({
+  state,
   title,
   className,
 }: {
-  stage: PullRequestStage
-  /** The person has reviewed it as it stands (`reviewedByYou`). */
-  reviewed?: boolean
-  /** Their review was asked for and is still owed, which reads as "Review requested" rather than a wait. */
-  asked?: boolean
-  /** Whether its next step is the person's; otherwise it reads quietly whatever the stage. */
-  yours?: boolean
-  /** Post-review activity on a reviewed pull request, when known. */
-  followUp?: PullRequestReviewFollowUp | null
+  state: PullRequestBadge
   title?: string
   className?: string
 }) {
-  const word = pullRequestStageWord(stage, { reviewed, asked, yours, followUp })
+  const Icon = STATE_ICON[state.icon]
   return (
-    <span
-      className={cn('inline-flex flex-none items-center gap-1 whitespace-nowrap', WORD_TONE[word.tone], className)}
+    <Pill
+      tone={APP_TONE[state.tone]}
+      icon={<Icon strokeWidth={2.2} className={cn(state.running && 'animate-pulse motion-reduce:animate-none')} />}
       title={title}
+      data-pr-state={state.key}
+      className={className}
     >
-      {word.running && <StatusGlyph status="running" size={12} label={null} />}
-      {t(word.label, word.values)}
+      {label(state)}
+    </Pill>
+  )
+}
+
+/** Every badge a pull request has, in the shared order, wrapping where the header is narrow: a detail header's state. */
+export function StateBadges({ state, className }: { state: PullRequestState; className?: string }) {
+  return (
+    <span className={cn('inline-flex flex-wrap items-center gap-1', className)}>
+      {state.badges.map((badge) => (
+        <StateBadge key={badge.key} state={badge} />
+      ))}
     </span>
   )
 }
 
-/** The stage as a small tinted pill with its mark, the one place a list row or header says where a pull request stands. */
-export function StageChip({
-  stage,
-  reviewStage,
-  reviewed = false,
+/**
+ * A list row's state: the lifecycle badge, the most urgent other one and "+N" for the rest, which its tooltip names.
+ * The detail shows every badge.
+ */
+export function ListStateBadges({
+  state,
+  title,
   className,
 }: {
-  stage: PullRequestStage
-  /** Where the person's review stands on a pull request this thread is reviewing rather than authoring. */
-  reviewStage?: PullRequestReviewStage
-  /** The person has reviewed it as it stands (`reviewedByYou`). */
-  reviewed?: boolean
+  state: PullRequestState
+  /** What it waits on, added to the tooltip. */
+  title?: string
   className?: string
 }) {
-  if (reviewStage) {
-    const Icon = REVIEW_STAGE_ICON[reviewStage]
-    return (
-      <Pill
-        tone={APP_TONE[PULL_REQUEST_REVIEW_STAGE_TONE[reviewStage]]}
-        icon={<Icon strokeWidth={2.2} />}
-        className={className}
-      >
-        {t(PULL_REQUEST_REVIEW_STAGE_LABEL[reviewStage])}
-      </Pill>
-    )
-  }
-  const Icon = STAGE_ICON[stage]
+  const rest = state.more.length
+  const tip = [title, ...state.badges.map(label)].filter(Boolean).join(' · ')
   return (
-    <Pill tone={APP_TONE[PULL_REQUEST_STAGE_TONE[stage]]} icon={<Icon strokeWidth={2.2} />} className={className}>
-      {reviewed ? t('You reviewed') : stageLabel(stage)}
-    </Pill>
+    <span className={cn('inline-flex min-w-0 items-center gap-1', className)} title={tip}>
+      <StateBadge state={state.lifecycle} />
+      {state.urgent && <StateBadge state={state.urgent} className="min-w-0 flex-shrink" />}
+      {rest > 0 && (
+        <Pill tone="neutral" aria-label={t('Also: {0}', { 0: state.more.map(label).join(', ') })}>
+          {t('+{0}', { 0: rest })}
+        </Pill>
+      )}
+    </span>
+  )
+}
+
+/** A badge as its mark and one coloured word, where a row has no room for a badge: the same words and colour. */
+export function StateWord({
+  state,
+  title,
+  className,
+}: {
+  state: PullRequestBadge
+  title?: string
+  className?: string
+}) {
+  const Icon = STATE_ICON[state.icon]
+  return (
+    <span
+      className={cn('inline-flex flex-none items-center gap-1 whitespace-nowrap', TONE_TEXT[state.tone], className)}
+      title={title}
+      data-pr-state={state.key}
+    >
+      <Icon
+        size={12}
+        strokeWidth={2.2}
+        aria-hidden="true"
+        className={cn(state.running && 'animate-pulse motion-reduce:animate-none')}
+      />
+      {label(state)}
+    </span>
   )
 }

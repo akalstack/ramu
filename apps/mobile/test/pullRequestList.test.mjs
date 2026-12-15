@@ -6,14 +6,15 @@ import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import * as brands from '../../../packages/shared/src/brands.ts'
 import * as pullRequests from '../../../packages/shared/src/pullRequests.ts'
+import { sharedModule } from './tsModule.mjs'
+
+const pullRequestState = sharedModule('pullRequestState')
 import {
   PHONE_PULL_REQUEST_FILTERS,
-  checksAside,
   diffCount,
   hiddenAccess,
   offlineHosts,
   pullRequestRepoLabel,
-  pullRequestRowStage,
 } from '../src/runtime/pullRequestList.ts'
 
 const require = createRequire(import.meta.url)
@@ -28,108 +29,11 @@ test('a host kept on the phone but out of reach lists its last rows as offline',
   assert.deepEqual(offlineHosts(['a', 'b', 'c'], ['b']), ['a', 'c'])
 })
 
-test('a row adds its checks only when its stage is about something else', () => {
-  assert.equal(checksAside({ stage: 'checks-failing', pr: { checks: 'failure' } }), false)
-  assert.equal(checksAside({ stage: 'changes-requested', pr: { checks: 'failure' } }), true)
-  assert.equal(checksAside({ stage: 'ready', pr: { checks: 'success' } }), false)
+test('a row names its repository, and the phone lists its open pull requests first', () => {
   assert.equal(pullRequestRepoLabel({ projectName: 'ai-brain', repoName: 'ai-brain-web' }), 'ai-brain / ai-brain-web')
   assert.equal(pullRequestRepoLabel({ projectName: 'hydra', repoName: 'hydra' }), 'hydra')
   assert.equal(PHONE_PULL_REQUEST_FILTERS[0], 'open')
   assert.equal(new Set(PHONE_PULL_REQUEST_FILTERS).size, 5)
-})
-
-const row = (id, group, stage = 'review-required', extra = {}) => ({
-  id,
-  stage,
-  pr: { state: 'open', group, ...extra },
-})
-
-test('row stage matches the desktop StageWord wording, colour and running indicator', () => {
-  assert.deepEqual(pullRequestRowStage(row(1, 'review')), {
-    label: 'Review requested',
-    tone: 'need',
-    running: false,
-  })
-  assert.deepEqual(pullRequestRowStage(row(1, 'review', 'review-required', { viewerReview: { current: true } })), {
-    label: 'You reviewed',
-    tone: 'text2',
-    running: false,
-  })
-  assert.deepEqual(
-    pullRequestRowStage(row(1, 'review', 'review-required', { viewerReview: { current: true, reviewedAt: 1000 } })),
-    {
-      label: 'Waiting on author',
-      tone: 'text2',
-      running: false,
-    },
-  )
-  assert.deepEqual(
-    pullRequestRowStage(
-      row(1, 'review', 'review-required', {
-        viewerReview: { current: false, reviewedAt: 1000, latestCommitAt: 2000 },
-      }),
-    ),
-    {
-      label: 'New commits since your review',
-      tone: 'need',
-      running: false,
-    },
-  )
-  assert.deepEqual(
-    pullRequestRowStage(
-      row(1, 'review', 'review-required', {
-        viewerReview: { current: true, reviewedAt: 1000, latestReplyAt: 2000, replyCount: 2 },
-      }),
-    ),
-    {
-      label: '{0} new replies',
-      values: { 0: 2 },
-      tone: 'need',
-      running: false,
-    },
-  )
-  assert.deepEqual(
-    pullRequestRowStage(
-      row(1, 'review', 'review-required', {
-        viewerReview: { current: true, reviewedAt: 1000, reRequestedAt: 3000 },
-      }),
-    ),
-    {
-      label: 'Re-review requested',
-      tone: 'need',
-      running: false,
-    },
-  )
-  assert.deepEqual(pullRequestRowStage(row(1, 'mine', 'checks-failing')), {
-    label: 'Checks failing',
-    tone: 'bad',
-    running: false,
-  })
-  assert.deepEqual(pullRequestRowStage(row(1, 'mine', 'changes-requested')), {
-    label: 'Changes requested',
-    tone: 'need',
-    running: false,
-  })
-  assert.deepEqual(pullRequestRowStage(row(1, 'other', 'checks-failing')), {
-    label: 'Checks failing',
-    tone: 'text2',
-    running: false,
-  })
-  assert.deepEqual(pullRequestRowStage(row(1, 'mine', 'checks-pending')), {
-    label: 'Checks running',
-    tone: 'text2',
-    running: true,
-  })
-  assert.deepEqual(pullRequestRowStage(row(1, 'other', 'draft')), {
-    label: 'Draft',
-    tone: 'text2',
-    running: false,
-  })
-  assert.deepEqual(pullRequestRowStage(row(1, 'mine', 'merged', { state: 'merged' })), {
-    label: 'Merged',
-    tone: 'accent',
-    running: false,
-  })
 })
 
 test('a big diff reads in thousands, a small one in full', () => {
@@ -154,6 +58,7 @@ function loadRow() {
         'react-native': { View: 'View' },
         '@ramu/shared/brands': brands,
         '@ramu/shared/pullRequests': pullRequests,
+        '@ramu/shared/pullRequestState': pullRequestState,
         '../icons': { MessageSquare: 'MessageSquare', MessagesSquare: 'MessagesSquare' },
         '../theme': {
           ROW_FONT_LIMIT: 1.3,
@@ -168,13 +73,11 @@ function loadRow() {
         './ui': { T: 'T' },
         './ListRow': { ListRow: 'ListRow' },
         './Logos': { BrandIcon: 'BrandIcon' },
-        './PullRequestParts': { PullRequestGlyph: 'PullRequestGlyph' },
+        './PullRequestParts': { PullRequestGlyph: 'PullRequestGlyph', ListStateBadges: 'ListStateBadges' },
         './StatusGlyph': { StatusGlyph: 'StatusGlyph' },
         '../runtime/pullRequestList': {
-          checksAside,
           diffCount,
           pullRequestRepoLabel,
-          pullRequestRowStage,
         },
         'react/jsx-runtime': require('react/jsx-runtime'),
       })[id] ?? {},
@@ -233,12 +136,15 @@ test('PullRequestListRow places PR state and checks beside time on the first lin
   // Lead uses state shape without stage colour override, matching desktop PullRequestIcon.
   assert.equal(tree.props.lead.type, 'PullRequestGlyph')
   assert.equal(tree.props.lead.props.color, undefined)
-  // State word, compact failing checks glyph and time sit together in meta on line 1.
+  // Its most urgent badge with "+N" for the rest, and its time, sit together in meta on line 1.
   const metaNodes = flat(tree.props.meta)
-  assert.ok(
-    metaNodes.some((n) => n.type === 'T' && n.props.children === 'Changes requested' && n.props.tone === 'need'),
+  const listed = metaNodes.find((n) => n.type === 'ListStateBadges').props.state
+  assert.equal(listed.lifecycle.label, 'Open')
+  assert.equal(listed.urgent.label, 'Checks failed')
+  assert.deepEqual(
+    listed.more.map((badge) => [badge.label, badge.tone]),
+    [['Changes requested', 'warn']],
   )
-  assert.ok(metaNodes.some((n) => n.type === 'StatusGlyph' && n.props.status === 'failed'))
   assert.ok(metaNodes.some((n) => n.type === 'T' && n.props.children === '2h'))
   // Line 2 holds forge icon, repo + ref + author, open threads count and linked thread mark.
   const detailNodes = flat(tree.props.detailRow)
@@ -280,7 +186,10 @@ test('PullRequestListRow places PR state and checks beside time on the first lin
     onMenu() {},
   })
   const replyMeta = flat(withReplies.props.meta)
-  assert.ok(replyMeta.some((n) => n.type === 'T' && n.props.children === '3 new replies' && n.props.tone === 'need'))
+  const replies = replyMeta
+    .find((n) => n.type === 'ListStateBadges')
+    .props.state.badges.find((badge) => badge.dimension === 'review')
+  assert.deepEqual([replies.label, replies.values, replies.tone], ['{0} new replies', { 0: 3 }, 'warn'])
   assert.ok(replyMeta.some((n) => n.type === 'T' && n.props.children === '5m'))
 })
 
@@ -299,14 +208,16 @@ test('the pull request glyph draws its attention dot inside its own box, so no r
         'react/jsx-runtime': require('react/jsx-runtime'),
         'react-native': { View: 'View' },
         '@ramu/shared/pullRequests': pullRequests,
+        '@ramu/shared/pullRequestState': pullRequestState,
         '../theme': { useTheme: () => ({ c: {} }) },
         './ui': { paletteTone: (tone) => tone },
       })[id] ?? {},
   })
+  const state = pullRequestState.taskPullRequestState({ state: 'open', draft: false, stage: 'checks-failing' })
   for (const size of [11, 15, 18]) {
     const tree = module.exports.PullRequestGlyph({
       pr: { state: 'open', draft: false },
-      stage: 'checks-failing',
+      state,
       size,
     })
     const dot = flat(tree).find((node) => node.props?.style?.position === 'absolute')

@@ -1,28 +1,31 @@
 import { View } from 'react-native'
 import {
+  ArrowDown,
   Bot,
   CircleCheck,
   CircleDot,
   CircleX,
   Eye,
+  GitCommitHorizontal,
   GitMerge,
   GitPullRequest,
   GitPullRequestClosed,
   GitPullRequestDraft,
+  ListOrdered,
+  Lock,
   MessageSquare,
   MessageSquareReply,
   TriangleAlert,
+  Zap,
 } from '../icons'
-import type { PullRequestReviewStage, PullRequestStage, PullRequestSummary } from '@ramu/shared/types'
+import type { PullRequestSummary } from '@ramu/shared/types'
+import { pullRequestGlyph } from '@ramu/shared/pullRequests'
 import {
-  PULL_REQUEST_REVIEW_STAGE_TONE,
-  PULL_REQUEST_STAGE_TONE,
-  pullRequestGlyph,
-  pullRequestReviewFollowUp,
-  pullRequestStageWord,
-  reviewedByYou,
-  type PullRequestTone,
-} from '@ramu/shared/pullRequests'
+  PULL_REQUEST_GLYPH_TONE,
+  type PullRequestBadge,
+  type PullRequestState,
+  type PullRequestStateIcon,
+} from '@ramu/shared/pullRequestState'
 import { font, radius, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { StatusGlyph } from './StatusGlyph'
@@ -35,44 +38,36 @@ const GLYPHS = {
   closed: GitPullRequestClosed,
 }
 
-/** The shape's colour as the hosting services draw it: open green, draft grey, merged violet, closed red. */
-const GLYPH_TONE: Record<keyof typeof GLYPHS, PullRequestTone> = {
-  open: 'ok',
-  draft: 'muted',
-  merged: 'accent',
-  closed: 'bad',
-}
-
 /**
- * A pull request's shape in its state colour, with a small dot when its stage needs attention (failing checks,
+ * A pull request's shape in its state colour, with a small dot when its state needs attention (failing checks,
  * conflicts, replies ready) or an agent works on it, as the desktop draws it.
  */
 export function PullRequestGlyph({
   pr,
-  stage,
-  reviewStage,
+  state,
   size = 13,
   color,
 }: {
   pr: Pick<PullRequestSummary, 'state' | 'draft'>
-  stage?: PullRequestStage
-  reviewStage?: PullRequestReviewStage
+  /** Its most urgent badge, when the row knows: its tone puts a dot on the shape while it needs attention. */
+  state?: PullRequestBadge | null
   size?: number
-  /** Draws the shape in this colour (a list row's, tinted by its stage) instead of its state's, with no dot. */
+  /** Draws the shape in this colour (a list row's, tinted by its state) instead of its own, with no dot. */
   color?: string
 }) {
   const { c } = useTheme()
   const glyph = pullRequestGlyph(pr)
   const Icon = GLYPHS[glyph]
-  const tone = reviewStage ? PULL_REQUEST_REVIEW_STAGE_TONE[reviewStage] : stage ? PULL_REQUEST_STAGE_TONE[stage] : null
+  const tone = state?.tone ?? null
   const dot =
-    !color &&
-    pr.state === 'open' &&
-    tone &&
-    (tone === 'bad' || tone === 'warn' || (!reviewStage && stage === 'agent-working'))
+    !color && pr.state === 'open' && tone && (tone === 'bad' || tone === 'warn' || state?.key === 'agent-working')
   return (
     <View style={{ width: size, height: size }}>
-      <Icon size={size} color={color ?? c[paletteTone(GLYPH_TONE[glyph])]} strokeWidth={size <= 14 ? 1.85 : 2} />
+      <Icon
+        size={size}
+        color={color ?? c[paletteTone(PULL_REQUEST_GLYPH_TONE[glyph])]}
+        strokeWidth={size <= 14 ? 1.85 : 2}
+      />
       {dot ? (
         // The dot scales with the glyph and sits in its corner, inside the box so no row can cut it, ringed in the page
         // colour to part it from the shape.
@@ -94,57 +89,62 @@ export function PullRequestGlyph({
   )
 }
 
-/** One mark per stage, the same as the desktop's, so the pill reads at a glance. */
-const STAGE_ICON: Record<PullRequestStage, typeof CircleX> = {
-  'replies-ready': MessageSquareReply,
-  'agent-working': Bot,
-  conflicts: TriangleAlert,
-  'checks-failing': CircleX,
-  'changes-requested': MessageSquare,
+/** One mark per badge, the same as the desktop's, so a badge reads at a glance even before its words. */
+const STATE_ICON: Record<PullRequestStateIcon, typeof CircleX> = {
+  open: GitPullRequest,
   draft: GitPullRequestDraft,
-  'checks-pending': CircleDot,
-  'review-required': Eye,
-  ready: CircleCheck,
   merged: GitMerge,
   closed: GitPullRequestClosed,
+  reply: MessageSquareReply,
+  agent: Bot,
+  eye: Eye,
+  comment: MessageSquare,
+  approved: CircleCheck,
+  updated: GitCommitHorizontal,
+  running: CircleDot,
+  failed: CircleX,
+  passed: CircleCheck,
+  conflict: TriangleAlert,
+  behind: ArrowDown,
+  ready: GitMerge,
+  blocked: Lock,
+  queued: ListOrdered,
+  auto: Zap,
 }
 
 /**
- * The stage as a small tinted pill with its mark, for rows and headers, as the desktop draws it. Given the pull request,
- * it reads as the list row does: "Review requested" while the person's review is owed, "You reviewed" once given.
+ * One side of a pull request's state as a small tinted badge with its mark, as the desktop draws it. A list row and its
+ * detail header draw the same badges from the same shared state, so they always read alike.
  */
-export function StageText({
-  stage,
-  pr,
+export function StateBadge({
+  state,
   size = font.caption,
+  shrink = false,
 }: {
-  stage: PullRequestStage
-  pr?: Pick<PullRequestSummary, 'group' | 'viewerReview'> & Partial<Pick<PullRequestSummary, 'updatedAt'>>
+  state: PullRequestBadge
   size?: number
+  /** Lets the label give way (cut with an ellipsis) beside a title that needs the width. */
+  shrink?: boolean
 }) {
   const say = useSay()
   const { c } = useTheme()
-  const reviewed = pr ? reviewedByYou(pr, stage) : false
-  const followUp = pr
-    ? pullRequestReviewFollowUp({ group: pr.group, viewerReview: pr.viewerReview, updatedAt: pr.updatedAt ?? 0 })
-    : null
-  const word = pullRequestStageWord(stage, { reviewed, asked: pr?.group === 'review', followUp })
-  const requested = !reviewed && pr?.group === 'review' && stage === 'review-required'
-  const tone = followUp && followUp.kind !== 'unknown' ? word.tone : requested ? 'warn' : PULL_REQUEST_STAGE_TONE[stage]
-  const Icon = STAGE_ICON[stage]
-  const color = c[paletteTone(tone)]
+  const tone = paletteTone(state.tone)
+  const Icon = STATE_ICON[state.icon]
+  const color = c[tone]
   const wash =
-    tone === 'ok'
+    state.tone === 'ok'
       ? c.okWash
-      : tone === 'warn'
+      : state.tone === 'warn'
         ? c.needWash
-        : tone === 'bad'
+        : state.tone === 'bad'
           ? c.badWash
-          : tone === 'accent'
+          : state.tone === 'accent'
             ? c.accentWash
             : c.fill
   return (
     <View
+      accessible
+      accessibilityLabel={say(state.label, state.values)}
       style={{
         flexDirection: 'row',
         alignItems: 'center',
@@ -153,13 +153,50 @@ export function StageText({
         paddingVertical: 2,
         borderRadius: radius.full,
         backgroundColor: wash,
-        flexShrink: 0,
+        flexShrink: shrink ? 1 : 0,
+        minWidth: 0,
       }}
     >
       <Icon size={size - 1} color={color} strokeWidth={2.2} />
-      <T size={size - 1} weight="600" tone={paletteTone(tone)} numberOfLines={1}>
-        {say(word.label, word.values)}
+      <T size={size - 1} weight="600" tone={tone} numberOfLines={1} style={{ flexShrink: 1 }}>
+        {say(state.label, state.values)}
       </T>
+    </View>
+  )
+}
+
+/** Every badge a pull request has, in the shared order, wrapping on a narrow screen: a detail header's state. */
+export function StateBadges({ state, size }: { state: PullRequestState; size?: number }) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5, flexShrink: 1, minWidth: 0 }}>
+      {state.badges.map((badge) => (
+        <StateBadge key={badge.key} state={badge} {...(size ? { size } : {})} />
+      ))}
+    </View>
+  )
+}
+
+/**
+ * A list row's state, the most urgent badge and "+N" for the rest, which a long press shows in full. The row's lead
+ * mark is the lifecycle badge's own mark and colour, so the row has room for the title; with nothing more urgent to
+ * say, the lifecycle badge itself.
+ */
+export function ListStateBadges({ state }: { state: PullRequestState }) {
+  const say = useSay()
+  const rest = state.more.length
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1, minWidth: 0 }}>
+      <StateBadge state={state.urgent ?? state.lifecycle} shrink />
+      {rest > 0 ? (
+        <T
+          size={font.caption - 1}
+          weight="600"
+          tone="text2"
+          accessibilityLabel={say('Also: {0}', { 0: state.more.map((b) => say(b.label, b.values)).join(', ') })}
+        >
+          {say('+{0}', { 0: rest })}
+        </T>
+      ) : null}
     </View>
   )
 }
@@ -170,7 +207,7 @@ export function ChecksLine({ checks, compact }: { checks: PullRequestSummary['ch
   if (!checks) return null
   const [status, tone, label] =
     checks === 'failure'
-      ? (['failed', 'bad', 'Checks failing'] as const)
+      ? (['failed', 'bad', 'Checks failed'] as const)
       : checks === 'pending'
         ? (['running', 'run', 'Checks running'] as const)
         : (['done', 'ok', 'Checks passed'] as const)

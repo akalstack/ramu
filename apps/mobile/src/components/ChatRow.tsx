@@ -37,7 +37,8 @@ import { Disclosure } from './Motion'
 import { sameThread } from '../runtime/shareRows'
 import { useMinute } from '../runtime/useMinute'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
-import { pullRequestStageDetail, pullRequestStageTone } from '@ramu/shared/pullRequests'
+import { pullRequestStageDetail } from '@ramu/shared/pullRequests'
+import { taskPullRequestState } from '@ramu/shared/pullRequestState'
 import {
   rowEmphasis,
   rowStateWord,
@@ -268,10 +269,9 @@ export const ChatRow = memo(function ChatRow({
   const prGlyph = pr ? (
     <PullRequestGlyph
       pr={pr}
-      stage={pr.stage}
-      reviewStage={pr.reviewStage}
+      state={taskPullRequestState(pr)}
       size={11}
-      color={c[paletteTone(pullRequestStageTone(pr))]}
+      color={c[paletteTone(taskPullRequestState(pr).tone)]}
     />
   ) : null
   // Where it runs: the project, then the host when the list mixes several. A chat has no project, so its host is its
@@ -669,7 +669,7 @@ export const ChatRow = memo(function ChatRow({
                           {prGlyph}
                           <T
                             size={font.control}
-                            tone={paletteTone(pullRequestStageTone(fact.pullRequest))}
+                            tone={paletteTone(taskPullRequestState(fact.pullRequest).tone)}
                             numberOfLines={1}
                             style={{ flexShrink: 1, fontVariant: ['tabular-nums'] }}
                           >

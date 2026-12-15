@@ -50,6 +50,7 @@ import { FloatingActionButton } from './FloatingActionButton'
 import { CHAT_THREAD_INDENT, ChatRow, ChatThreadGuide } from './ChatRow'
 import { Disclosure } from './Motion'
 import { Button, Chip, Row, SectionLabel, Sheet, T } from './ui'
+import { TouchRow } from './TouchRow'
 import { FirstRunCard } from './FirstRunCard'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { inProject, projectChoices } from '../runtime/threadProjects'
@@ -132,12 +133,13 @@ const chatMoreKey = (chat: Chat) => `chat-more:${chat.computerId}:${chat.taskId}
 function ChatThreadsToggle({ label, open, onPress }: { label: string; open: boolean; onPress: () => void }) {
   const { c } = useTheme()
   return (
-    <Pressable
+    <TouchRow
+      height={36}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ expanded: open }}
       onPress={onPress}
-      style={({ pressed }) => ({
+      style={(pressed) => ({
         flexDirection: 'row',
         alignItems: 'center',
         gap: space.s,
@@ -152,7 +154,7 @@ function ChatThreadsToggle({ label, open, onPress }: { label: string; open: bool
       </T>
       <Disclosure open={open} size={12} color={c.text2} />
       <ChatThreadGuide />
-    </Pressable>
+    </TouchRow>
   )
 }
 

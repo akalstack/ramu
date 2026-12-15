@@ -106,7 +106,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   # Windows is new: its installer is attached when it builds, and a failure here does not hold back the other systems'
-  # release. It is signed through SignPath once SIGNPATH_API_TOKEN and the SIGNPATH_* repository variables are set
+  # release. SignPath did not approve Ramu and Azure Artifact Signing is paid, so no signing service is set; it is signed through SignPath once SIGNPATH_API_TOKEN and the SIGNPATH_* repository variables are set
   # (docs/contributing/packaging.md#sign-a-windows-build); without them it is built unsigned and Windows asks before
   # running it.
   build-windows:
@@ -244,13 +244,25 @@ jobs:
       - name: Verify downloaded checksums
         working-directory: dist/release
         run: sha256sum --check SHA256SUMS-*.txt
+      # The manifests for microsoft/winget-pkgs (docs/contributing/packaging.md#submit-to-winget), built from the checksum
+      # list just verified. The Windows build may have failed without holding back the release; then there is none.
+      - name: Write the winget manifests
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          if [ -f dist/release/SHA256SUMS-win32-x64.txt ]; then
+            RAMU_WINGET_SUMS=dist/release RAMU_RELEASE_REPO="$GITHUB_REPOSITORY" node scripts/release/winget.mjs "$RELEASE_TAG" /tmp/ramu-winget
+            (cd /tmp/ramu-winget && zip -r -q "$GITHUB_WORKSPACE/dist/release/winget-manifests-${RELEASE_TAG#v}.zip" manifests)
+          else
+            echo "::notice::No Windows build in this run; no winget manifests were written."
+          fi
       - name: Create or update a draft, then attach installers
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
-          node scripts/release/release.mjs notes "$RELEASE_TAG" "$GH_REPO" > /tmp/ramu-notes.md
+          node scripts/release/release.mjs notes "$RELEASE_TAG" "$GH_REPO" dist/release > /tmp/ramu-notes.md
           if gh release view "$RELEASE_TAG" --json isDraft > /tmp/ramu-release.json; then
             node -e "if (!JSON.parse(require('fs').readFileSync('/tmp/ramu-release.json')).isDraft) throw new Error('Refusing to change a published release')"
             gh release edit "$RELEASE_TAG" --title "Ramu $RELEASE_TAG" --notes-file /tmp/ramu-notes.md

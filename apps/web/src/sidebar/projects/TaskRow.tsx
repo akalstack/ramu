@@ -1,5 +1,7 @@
 import { cn } from 'cn'
 import { pullRequestStageDetail } from '@ramu/shared/pullRequests'
+import { taskPullRequestState } from '@ramu/shared/pullRequestState'
+import { TONE_TEXT } from '@/components/tone'
 import {
   derivedBranch,
   rowEmphasis,
@@ -41,7 +43,7 @@ import {
   X,
 } from '@/icons'
 import { useEffect, useState } from 'react'
-import { NO_PROJECT, type Task, type ThreadInputRequest } from '@ramu/shared/types'
+import { NO_PROJECT, type Task, type TaskPullRequest, type ThreadInputRequest } from '@ramu/shared/types'
 import { formatCount, t, useLanguage } from '../../i18n'
 import { useContextMenu, type MenuEntry } from '../../Menu'
 import { VIEW_ONLY_WRITE_NOTICE } from '../../composer/viewerAccess'
@@ -262,13 +264,7 @@ export function TaskRow({
       '1': pullRequestStageDetail(task.pullRequest, t),
     })
   const pullIcon = task.pullRequest && (
-    <PullRequestIcon
-      pr={task.pullRequest}
-      stage={task.pullRequest.stage}
-      reviewStage={task.pullRequest.reviewStage}
-      size={12}
-      tinted
-    />
+    <PullRequestIcon pr={task.pullRequest} state={taskPullRequestState(task.pullRequest)} size={12} tinted />
   )
   const pullMark = pullIcon && (
     <span className="mode-icon flex-none inline-flex" role="img" title={pullLabel!} aria-label={pullLabel!}>
@@ -835,17 +831,21 @@ const COMPACT_ROW_CLASS =
   'h-(--row-nav) min-h-(--row-nav) [&_.task-mark]:h-5 [&_.task-mark]:self-center text-control leading-5 [&_.task-trailing]:h-5 [&_.task-trailing]:self-center [&_.task-actions]:h-5'
 
 /** A status word's colour: amber when it needs the person, red when it failed, the run colour while it works. */
-const wordTone = (tone: 'need' | 'bad' | 'run' | 'held' | undefined) =>
+const wordTone = (tone: 'need' | 'bad' | 'run' | 'held' | 'ok' | 'accent' | undefined) =>
   tone === 'need'
     ? 'text-need'
     : tone === 'bad'
       ? 'text-bad'
-      : tone === 'run'
-        ? 'text-(--run)'
-        : tone === 'held'
-          ? // Waiting its turn is not done: the running colour, softened.
-            'text-(--run) opacity-70'
-          : 'text-muted-foreground'
+      : tone === 'ok'
+        ? 'text-ok'
+        : tone === 'accent'
+          ? TONE_TEXT.accent
+          : tone === 'run'
+            ? 'text-(--run)'
+            : tone === 'held'
+              ? // Waiting its turn is not done: the running colour, softened.
+                'text-(--run) opacity-70'
+              : 'text-muted-foreground'
 
 /** Each level a thread sits under the one that started it indents its row, up to a few levels. */
 const HOST_SHAPES = { computer: Monitor, laptop: Laptop, server: Server }
@@ -904,7 +904,7 @@ function wideState(
   request: ThreadInputRequest | null,
   line: { text: string; tone?: 'bad' } | null | undefined,
   waits: WaitedThreadsLine | null,
-): { word?: string; tone?: 'need' | 'bad' | 'run' | 'held'; title?: string } {
+): { word?: string; tone?: 'need' | 'bad' | 'run' | 'held' | 'ok' | 'accent'; title?: string } {
   if (line) return { word: line.text, tone: line.tone, title: line.text }
   if (waits) {
     const word = t(waits.text, waits.values)

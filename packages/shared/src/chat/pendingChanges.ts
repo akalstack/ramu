@@ -1,4 +1,4 @@
-import type { ThreadInputSummary } from '../types'
+import type { AgentProvider, AgentSettings, ThreadInputSummary } from '../types'
 
 /**
  * Changes a person made to rows (a thread marked done, pinned, archived, an approval answered) that show at once,
@@ -135,6 +135,8 @@ export interface ThreadPatch {
   title?: string
   /** The thread is being deleted: it leaves the lists. */
   removed?: true
+  /** A model, effort or login picked for a started thread: it shows at once and a read from before it cannot undo it. */
+  agent?: { provider: AgentProvider; model: string; effort: string; settings?: AgentSettings }
   /** A request the person answered from the list, which leaves the row's Needs you. */
   answered?: string
 }
@@ -147,10 +149,14 @@ export function applyThreadPatch<
     status: string
     title: string
     inputSummary?: ThreadInputSummary | null
+    provider?: AgentProvider
+    model?: string
+    effort?: string
+    settings?: AgentSettings
   },
 >(row: Row, patch: ThreadPatch): Row {
-  const { removed: _removed, answered, ...fields } = patch
-  const next = { ...row, ...fields }
+  const { removed: _removed, answered, agent, ...fields } = patch
+  const next = { ...row, ...fields, ...(agent ? { ...agent, settings: agent.settings ?? row.settings } : {}) }
   if (answered && row.inputSummary) {
     const left = row.inputSummary.requests.filter((request) => request.requestId !== answered)
     if (left.length !== row.inputSummary.requests.length) {
