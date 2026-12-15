@@ -1,5 +1,6 @@
 import { settingsSectionOf, type SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { APP_AUTO_UPDATE } from '@ramu/shared/updates'
+import { matchSettings, settingsWords } from '@ramu/shared/settingsMatch'
 import { PULL_REQUEST_LINK_OPTIONS } from '@ramu/shared/browserLinks'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { PROVIDER_SWITCH_LABELS } from '@ramu/shared/startedThreads'
@@ -185,7 +186,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     title: 'Keep local crash reports',
     path: 'localCrashReports',
     help: 'Off by default. Keeps sanitized service errors and Electron crash dumps on this device, never uploaded. Restart Ramu to apply. Native dumps may hold process memory and are left out of copied diagnostics.',
-    words: 'diagnostics privacy errors crash local export',
+    words: 'diagnostics privacy errors crash logs local export',
   },
   {
     section: 'about',
@@ -198,7 +199,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'about',
     title: 'Data from an earlier Ramu beta',
     help: 'Kept when Ramu converted this computer’s threads and settings from an earlier beta. Delete it once everything looks right.',
-    words: 'earlier beta 1.x v1 old version backup copy data migration convert delete remove disk space',
+    words: 'earlier beta 1.x v1 old backup copy data migration convert delete remove disk space',
   },
   {
     section: 'git',
@@ -271,7 +272,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     title: 'Address review comments',
     path: 'addressReviewComments',
     help: 'New review comments on a watched pull request go to its thread. It changes and commits code, and drafts replies for you to send; it is told not to post or push them.',
-    words: 'review comments reply reviewer feedback pull request watch automatic',
+    words: 'review comments reply reviewer pull request watch automatic',
   },
   {
     section: 'git',
@@ -287,7 +288,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
           title: 'Auto-update Ramu',
           path: 'appAutoUpdate',
           help: 'Download updates automatically, then restart on its own once nothing is running and you step away. Threads keep running.',
-          words: 'app update github release download restart background service version',
+          words: 'app update github release download restart background service',
         },
       ]
     : []),
@@ -424,7 +425,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     title: 'Never move threads onto a paid login',
     path: 'neverPaidOverage',
     help: 'Threads won’t move to an API-key login that bills per token.',
-    words: 'paid overage api key money cost billing balance never',
+    words: 'paid overage money cost billing balance never',
   },
   {
     section: 'models',
@@ -607,6 +608,28 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'appearance',
+    title: 'Theme',
+    help: 'Choose light or dark, or follow your device. Saved on this device only.',
+    words: 'light dark mode appearance match device color theme gallery import',
+  },
+  {
+    section: 'browser',
+    title: 'Search engine',
+    help: 'Applies to this device only. The address box searches with it when you type words instead of an address.',
+    words: 'google duckduckgo bing address bar web search',
+  },
+  {
+    section: 'system',
+    title: 'Keep running when Ramu closes',
+    words: 'background service close quit window keep working daemon',
+  },
+  {
+    section: 'providers',
+    title: 'Share MCP approvals between logins',
+    words: 'mcp approval connection switch account login share',
+  },
+  {
+    section: 'appearance',
     title: 'Primary color',
     path: 'accent',
     help: 'Used for primary actions, activity, and links.',
@@ -696,7 +719,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     title: 'Default access',
     path: 'defaultAccess',
     help: 'Starting access for new threads. Existing threads keep theirs.',
-    words: 'permissions edits auto full',
+    words: 'permissions edits auto full ask asking approval',
     options: (['edits', 'auto', 'full'] as const).map((value) => ({ value, label: ACCESS_LABELS[value] })),
     newThreads: true,
   },
@@ -1213,25 +1236,18 @@ const FINDABLE = [...SETTINGS_CATALOG, ...AGENT_SETTINGS]
 export const catalogEntryFor = (path: string) => FINDABLE.find((entry) => entry.path === path)
 
 /**
- * Rows matching every word of `query` in their title, words, path or page name, best first: title matches count
- * double. English only, for agents; people search translated titles in Settings itself.
+ * The rows `query` finds, as Settings search ranks them (see `matchSettings`), with the settings only agents name.
+ * English titles and help; a row's setting path finds it too.
  */
 export function findSettingsEntries(query: string, pageLabel: (section: SettingsMenuId) => string, limit = 12) {
-  const words = query
-    .toLowerCase()
-    .split(/[\s,]+/)
-    .filter(Boolean)
-  if (!words.length) return []
-  return FINDABLE.map((entry) => {
-    const title = entry.title.toLowerCase()
-    const haystack = `${title} ${entry.words ?? ''} ${entry.path ?? ''} ${pageLabel(entry.section)}`.toLowerCase()
-    if (!words.every((word) => haystack.includes(word))) return null
-    return { entry, score: words.filter((word) => title.includes(word)).length * 2 + (entry.path ? 1 : 0) }
-  })
-    .filter((hit): hit is NonNullable<typeof hit> => !!hit)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit)
-    .map((hit) => hit.entry)
+  const named = FINDABLE.find((entry) => entry.path === query.trim())
+  const found = matchSettings(query, FINDABLE, (entry) => ({
+    titles: [entry.title],
+    words: `${settingsWords(entry.words, entry.options)} ${entry.path?.replace(/([a-z])([A-Z])/g, '$1 $2') ?? ''} ${entry.path ?? ''}`,
+    ...(entry.help ? { help: [entry.help] } : {}),
+    page: [pageLabel(entry.section)],
+  })).map((match) => match.item)
+  return (named ? [named, ...found.filter((entry) => entry !== named)] : found).slice(0, limit)
 }
 
 /**
