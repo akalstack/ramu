@@ -85,6 +85,21 @@ describe('heavyCommand', () => {
     ['pnpm --filter "{apps/**}[origin/main]" --filter "{packages/**}[origin/main]" typecheck', 'build'],
     ['pnpm --filter "./apps/*" typecheck', 'build'],
     ['turbo run typecheck', 'build'],
+    ['pnpm check:quick', 'test'],
+    ['npm run typecheck', 'build'],
+    ['yarn typecheck', 'build'],
+    ['bun run typecheck', 'build'],
+    ['npx tsc -b', 'build'],
+    ['npx vue-tsc --build', 'build'],
+    ['cargo check', 'build'],
+    ['cargo check --workspace --all-targets 2>&1 | tail', 'build'],
+    ['cargo clippy -- -D warnings', 'build'],
+    ['mypy', 'build'],
+    ['mypy src', 'build'],
+    ['python -m mypy .', 'build'],
+    ['pyright', 'build'],
+    ['npx basedpyright', 'build'],
+    ['go vet ./...', 'build'],
   ])('%s is %s', (command, kind) => {
     expect(heavyCommand(command)).toBe(kind)
   })
@@ -113,7 +128,13 @@ describe('heavyCommand', () => {
     'node --test --test-name-pattern="queue order"',
     'cd apps/web && pnpm dev',
     'bash -c "git status"',
-    'cargo check',
+    'cargo check -p core',
+    'cargo clippy --package=core',
+    'mypy src/app.py',
+    'pyright app/models.py',
+    'mypy --version',
+    'go vet ./internal/queue',
+    'npx tsc --noEmit -p apps/web',
     'npx playwright install',
   ])('%s is light', (command) => {
     expect(heavyCommand(command)).toBeNull()
