@@ -298,6 +298,7 @@ export function InteractiveDocumentCard({
           <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
             {files.map((entry, index) => (
               <Button
+                size="sm"
                 key={entry.path}
                 title={entry.path}
                 kind={source.path === entry.path ? 'secondary' : 'ghost'}
@@ -380,6 +381,7 @@ export function InteractiveDocumentCard({
           </T>
           {carried.moved ? (
             <Button
+              size="sm"
               kind="ghost"
               title={t('Undo')}
               onPress={() => {
@@ -390,7 +392,7 @@ export function InteractiveDocumentCard({
               }}
             />
           ) : (
-            <Button kind="ghost" title={t('Dismiss')} onPress={() => setCarried(null)} />
+            <Button size="sm" kind="ghost" title={t('Dismiss')} onPress={() => setCarried(null)} />
           )}
         </View>
       ) : null}
@@ -408,7 +410,7 @@ export function InteractiveDocumentCard({
               ? t('Content stopped. Reload to try again.')
               : t('Other content is running. Reload to use this card.')}
           </T>
-          <Button title={t('Reload')} onPress={open} />
+          <Button size="sm" title={t('Reload')} onPress={open} />
         </View>
       ) : null}
       {mode === 'preview' && document?.preview && (failed || evicted || (Platform.OS === 'web' && !live)) ? (
@@ -653,8 +655,9 @@ export function InteractiveOlderVersion({
         {replacedBy.changes ? ` · ${replacedBy.changes}` : ''}
       </T>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Button kind="secondary" title={t('Go to latest')} onPress={onLatest} />
+        <Button size="sm" kind="secondary" title={t('Go to latest')} onPress={onLatest} />
         <Button
+          size="sm"
           kind="ghost"
           title={open ? t('Hide this version') : t('Show this version')}
           onPress={() => setOpen((value) => !value)}
@@ -668,6 +671,7 @@ export function InteractiveOlderVersion({
           {error ? <T tone="text2">{error}</T> : null}
           {readOnly ? null : (
             <Button
+              size="sm"
               title={translate(store.language, 'Restore v{version}', { version: reference.version })}
               disabled={busy}
               onPress={() => {

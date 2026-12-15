@@ -59,6 +59,7 @@ import * as modelLabels from '../../../packages/shared/src/providers/modelLabel.
 import * as providerNames from '../../../packages/shared/src/providers/providers.ts'
 import * as matchWords from '../../../packages/shared/src/search/matchWords.ts'
 import { test } from 'node:test'
+import { messageActionEntries, hasMoreMessageActions } from '../src/runtime/messageActions.ts'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -509,6 +510,9 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/chat/linkChips') return sharedModule('chat/linkChips')
       if (id === '@ramu/shared/workspace/followTargets') return sharedModule('workspace/followTargets')
       if (id === '@ramu/shared/routineWaits') return sharedModule('routineWaits')
+      // What kind of file a name or type is a plain rule, used as it is; the media viewers are drawn on their own.
+      if (id === '@ramu/shared/mediaFile') return sharedModule('mediaFile')
+      if (id.endsWith('/FileMedia')) return { FileMedia: 'FileMedia' }
       if (id === '@ramu/shared/routineDestination') return sharedModule('routineDestination')
       if (id === '@ramu/shared/routineKind') return sharedModule('routineKind')
       if (id === '@ramu/shared/chat/chatTargets') return sharedModule('chat/chatTargets')
@@ -6557,6 +6561,7 @@ function chatView() {
       useContext: () => openContext,
     },
     '../runtime/store': { useStore: () => store },
+    '../runtime/messageActions': { messageActionEntries, hasMoreMessageActions },
     '@ramu/shared/i18n': { translate: (_language, text) => text },
     '../i18n': { useT: () => ({}), fill: (text) => text },
     './ui': { ...components, tap() {}, T: 'T', Card: 'Card' },
@@ -7799,6 +7804,7 @@ for (const os of ['ios', 'android']) {
       '@ramu/shared/tokens': load('../../../packages/shared/src/tokens.ts', os),
       '@ramu/shared/types': { NO_PROJECT: 'no-project' },
       '@ramu/shared/pullRequests': load('../../../packages/shared/src/pullRequests.ts', os),
+      '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
       '../i18n': { useT: () => strings, ago: () => 'now' },
       '../runtime/store': {
         useStore: () => ({
@@ -9594,58 +9600,82 @@ for (const os of ['ios', 'android']) {
 }
 
 for (const os of ['ios', 'android']) {
-  test(`${os} viewer message menus keep copy/quote and refuse actions from an already open sheet`, () => {
+  test(`${os} viewer message menus keep copy/quote-new and refuse actions from an already open sheet`, () => {
     const calls = [],
-      sheets = [],
-      hooks = hookHarness()
+      providerHooks = hookHarness(),
+      sheetHooks = hookHarness(),
+      actionHooks = hookHarness()
     let menu = {
       readOnly: false,
+      hasSession: true,
       quote: () => calls.push('quote'),
       quoteNew: () => calls.push('new'),
       edit: () => calls.push('edit'),
       undo: () => calls.push('undo'),
       aside: () => calls.push('aside'),
     }
-    const component = load('components/Transcript.tsx', os, {
-      react: { ...require('react'), ...hooks.react, useContext: () => menu },
+    let currentMenu = null
+    const commonDeps = {
       './ui': { ...components, tap() {} },
-      'react-native': {
-        ActionSheetIOS: {
-          showActionSheetWithOptions: (options, select) => sheets.push({ options: options.options, select }),
+      './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+      '../runtime/messageActions': { messageActionEntries, hasMoreMessageActions },
+      '../runtime/presentation': {
+        afterDismissals: (run) => {
+          run()
+          return () => {}
         },
-        Alert: {
-          alert: (_title, _body, actions) =>
-            sheets.push({
-              options: actions.map((action) => action.text),
-              select: (index) => actions[index].onPress?.(),
-            }),
-        },
+        whenUncovered: (run) => run(),
       },
       'expo-clipboard': { setStringAsync: async () => calls.push('copy') },
+    }
+    const providerComponent = load('components/Transcript.tsx', os, {
+      react: { ...require('react'), ...providerHooks.react },
+      ...commonDeps,
     })
-    const root = component.TranscriptItemView({
+    const actionComponent = load('components/Transcript.tsx', os, {
+      react: { ...require('react'), ...actionHooks.react, useContext: () => currentMenu },
+      ...commonDeps,
+    })
+    const renderProvider = () =>
+      providerHooks.render(() => providerComponent.MessageMenuProvider({ actions: menu, children: null }))
+    let provider = renderProvider()
+    currentMenu = provider.props.value
+    const root = actionComponent.TranscriptItemView({
       item: { kind: 'user', seq: 7, text: 'Original request' },
       chat: { id: 'chat' },
     })
     const block = nodes(root).find((node) => node.type?.name === 'TranscriptBlock')
     const action = block.type(block.props)
-    const render = () => hooks.render(() => action.type(action.props))
-    // Without the native Markdown view (the web build), a long press opens the message's actions; in an app build the
-    // native selection menu's More opens the same sheet.
-    const openMore = () => find(render(), 'Pressable').props.onLongPress()
-    openMore()
-    assert.ok(sheets[0].options.includes('Change message'))
+    const actionTree = actionHooks.render(() => action.type(action.props))
+    const optionTitles = (tree) =>
+      nodes(tree)
+        .filter((node) => node.type === 'SheetOption')
+        .map((node) => node.props.title)
+    const pressOption = (tree, title) =>
+      nodes(tree)
+        .find((node) => node.type === 'SheetOption' && node.props.title === title)
+        .props.onPress()
+    // Without the native Markdown view (the web build), a long press or More button opens the bottom sheet.
+    find(actionTree, 'Pressable').props.onLongPress()
+    provider = renderProvider()
+    const sheetNode = provider.props.children[1]
+    const openTree = sheetHooks.render(() => sheetNode.type(sheetNode.props))
+    assert.ok(optionTitles(openTree).includes('Change message'))
+    // Read-only viewer cannot run mutating actions even from an already open sheet.
     menu = { ...menu, readOnly: true }
-    openMore()
-    assert.deepEqual(Array.from(sheets[1].options), ['Copy', 'Quote in reply', 'Quote in new thread', 'Cancel'])
-    for (const label of ['Change message', 'Undo file changes from here', 'Ask aside about this'])
-      sheets[0].select(sheets[0].options.indexOf(label))
+    provider = renderProvider()
+    const lockedSheet = provider.props.children[1]
+    const lockedTree = sheetHooks.render(() => lockedSheet.type(lockedSheet.props))
+    assert.deepEqual(optionTitles(lockedTree), ['Copy', 'Quote in new thread'])
+    for (const label of ['Change message', 'Undo file changes from here', 'Ask aside about this message'])
+      pressOption(openTree, label)
     assert.deepEqual(calls, [])
-    sheets[1].select(0)
-    sheets[1].select(1)
-    sheets[1].select(2)
-    assert.deepEqual(calls, ['copy', 'quote', 'new'])
-    hooks.dispose()
+    pressOption(lockedTree, 'Copy')
+    pressOption(lockedTree, 'Quote in new thread')
+    assert.deepEqual(calls, ['copy', 'new'])
+    providerHooks.dispose()
+    sheetHooks.dispose()
+    actionHooks.dispose()
   })
 }
 
@@ -9684,47 +9714,50 @@ test('a late answer shows as a note naming each question and its answer, and lea
 for (const os of ['ios', 'android']) {
   test(`${os} selecting message text uses the native menu, whose More opens the message's actions`, () => {
     const calls = [],
-      sheets = [],
-      hooks = hookHarness()
+      providerHooks = hookHarness(),
+      actionHooks = hookHarness()
     const { createContext } = require('react')
     const selectionMenu = createContext(null)
     let menu = {
       readOnly: false,
+      hasSession: true,
       quote: (text) => calls.push(`quote:${text}`),
       quoteNew: (text) => calls.push(`new:${text}`),
       edit: () => calls.push('edit'),
       undo: () => calls.push('undo'),
       aside: (text, from) => calls.push(`aside:${text}:${from}`),
     }
-    const component = load('components/Transcript.tsx', os, {
-      react: { ...require('react'), ...hooks.react, useContext: () => menu },
+    let currentMenu = null
+    const commonDeps = {
       './ui': { ...components, tap() {} },
+      './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+      '../runtime/messageActions': { messageActionEntries, hasMoreMessageActions },
       './NativeMarkdown': {
         nativeMarkdown: true,
         MessageSelectionMenuContext: selectionMenu,
         TextMarkContext: createContext(null),
       },
-      'react-native': {
-        ActionSheetIOS: {
-          showActionSheetWithOptions: (options, select) => sheets.push({ options: options.options, select }),
-        },
-        Alert: {
-          alert: (_title, _body, actions) =>
-            sheets.push({
-              options: actions.map((action) => action.text),
-              select: (index) => actions[index].onPress?.(),
-            }),
-        },
-      },
       'expo-clipboard': { setStringAsync: async () => calls.push('copy') },
+    }
+    const providerComponent = load('components/Transcript.tsx', os, {
+      react: { ...require('react'), ...providerHooks.react },
+      ...commonDeps,
     })
-    const root = component.TranscriptItemView({
+    const actionComponent = load('components/Transcript.tsx', os, {
+      react: { ...require('react'), ...actionHooks.react, useContext: () => currentMenu },
+      ...commonDeps,
+    })
+    const renderProvider = () =>
+      providerHooks.render(() => providerComponent.MessageMenuProvider({ actions: menu, children: null }))
+    let provider = renderProvider()
+    currentMenu = provider.props.value
+    const root = actionComponent.TranscriptItemView({
       item: { kind: 'user', seq: 7, text: 'Original request' },
       chat: { id: 'chat' },
     })
     const block = nodes(root).find((node) => node.type?.name === 'TranscriptBlock')
     const action = block.type(block.props)
-    const selecting = () => hooks.render(() => action.type(action.props))
+    const selecting = () => actionHooks.render(() => action.type(action.props))
     const provided = selecting()
     // No bar of its own: the message is wrapped only in the native menu's actions, with no long-press handler.
     assert.equal(provided.type, selectionMenu.Provider)
@@ -9736,11 +9769,16 @@ for (const os of ['ios', 'android']) {
     provided.props.value.aside('picked words')
     provided.props.value.more()
     assert.deepEqual(calls, ['quote:picked words', 'aside:picked words:user'])
-    assert.ok(sheets[0].options.includes('Change message'))
-    // A viewer can still quote, but the menu offers no aside.
+    provider = renderProvider()
+    const sheetNode = provider.props.children[1]
+    const openTree = providerHooks.render(() => sheetNode.type(sheetNode.props))
+    assert.ok(nodes(openTree).some((node) => node.type === 'SheetOption' && node.props.title === 'Change message'))
+    // A viewer can still quote in a new thread, but the menu offers no aside.
     menu = { ...menu, readOnly: true }
+    currentMenu = renderProvider().props.value
     assert.equal(selecting().props.value.aside, undefined)
-    hooks.dispose()
+    providerHooks.dispose()
+    actionHooks.dispose()
   })
 }
 
@@ -16050,6 +16088,11 @@ test('a file attached to a message opens its text in a sheet, and a file that is
       }),
     },
     './ui': { Card: 'Card', Sheet: 'Sheet', T: 'T' },
+    // The viewer that offers a file with no text to be shared is drawn on its own.
+    './MediaViewer': {
+      MediaBody: 'MediaBody',
+      useOpenedMedia: () => ({ state: { phase: 'idle' }, retry() {}, share() {} }),
+    },
   })
   const file = { id: 'att-1', name: 'build.log', mimeType: 'text/plain', size: 17 }
   const render = (props) => hooks.render(() => AttachmentTextSheet({ computerId: 'a', file, onClose() {}, ...props }))
@@ -16065,7 +16108,9 @@ test('a file attached to a message opens its text in a sheet, and a file that is
   render({ file: { ...file, id: 'att-2', name: 'report.pdf' } })
   await settle()
   tree = render({ file: { ...file, id: 'att-2', name: 'report.pdf' } })
-  assert.ok(nodes(tree).some((node) => node.props?.children === 'This file cannot be shown here.'))
+  const offered = nodes(tree).find((node) => node.type?.name === 'CannotShowAttachment')
+  assert.equal(offered.props.file.name, 'report.pdf')
+  assert.equal(offered.props.computerId, 'a')
   // Closed, it shows nothing.
   assert.equal(find(render({ file: null }), 'Sheet').props.open, false)
   hooks.dispose()

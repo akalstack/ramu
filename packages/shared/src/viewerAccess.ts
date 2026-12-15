@@ -99,6 +99,7 @@ const viewerMethods = new Set([
   'attachments.preview',
   'attachments.modelViewer',
   'attachments.stream',
+  'attachments.chunk',
   'forge.avatar',
   'reviews.list',
   'reviews.get',

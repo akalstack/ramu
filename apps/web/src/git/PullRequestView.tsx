@@ -49,11 +49,8 @@ import {
   outsideCloneUrl,
   outsidePlace,
   outsideRepository,
-  pullRequestGroupOf,
   pullRequestMergeOffer,
   pullRequestNextStep,
-  pullRequestReviewFollowUp,
-  reviewedByYou,
   pullRequestRef,
   pullRequestStage,
   shownReviewThreads,
@@ -81,7 +78,9 @@ import { errorText } from '../workspace/TaskPane'
 import { projectCtx, useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { useHost } from '../workspace/HostProvider'
 import { queryInvokerFor } from './hostQuery'
-import { StageWord } from './PullRequestIcon'
+import { pullRequestStateOf } from '@ramu/shared/pullRequestState'
+import { StateBadges } from './PullRequestIcon'
+import { PullRequestOwners } from './PullRequestOwners'
 import { MergeBlock, mergeLabel, useMergeForm } from './PullRequestMerge'
 import { ReviewDraftsCard } from './ReviewDraftsCard'
 import { openPullRequestThread } from './pullRequestThreads'
@@ -514,21 +513,11 @@ export function PullRequestView({
           <h2 className="m-0 text-heading leading-snug font-semibold tracking-[-0.01em] [overflow-wrap:anywhere]">
             {pr.title} <span className="font-normal text-(--text-3)">{pullRequestRef(service, pr.number)}</span>
           </h2>
-          {/* Where it stands, who wants what merged where, then when and how big: the order a reviewer reads it in. */}
+          {/* Every side of where it stands, then who wants what merged where, then when and how big: the order a
+              reviewer reads it in. */}
+          <StateBadges state={pullRequestStateOf(pr, {}, stage)} />
           <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-(--text-3)">
-            <StageWord
-              stage={stage}
-              reviewed={reviewedByYou(pr, stage)}
-              asked={pr.group === 'review'}
-              yours={(() => {
-                const group = pullRequestGroupOf({ pr, stage })
-                return group === 'review' || group === 'yours'
-              })()}
-              followUp={pullRequestReviewFollowUp(pr)}
-              className="font-medium"
-            />
-            <span aria-hidden="true">·</span>
-            {pr.author && <span className="text-muted-foreground">{pr.author}</span>}
+            <PullRequestOwners pr={pr} />
             {pr.author ? t('wants to merge') : null}
             <BranchName name={pr.headBranch} />
             <span aria-label={t('into')}>→</span>

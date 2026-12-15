@@ -1,6 +1,6 @@
 import { ActionError } from './Screen'
 import { useCallback, useEffect, useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { View } from 'react-native'
 import { Pencil, SmilePlus, Trash2 } from '../icons'
 import type { ForgeService, PullRequestConversationComment, PullRequestWrite } from '@ramu/shared/types'
 import { PULL_REQUEST_REACTIONS, supportsPullRequest } from '@ramu/shared/pullRequestSupport'
@@ -12,6 +12,7 @@ import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { pullRequestCopy } from '../runtime/pullRequestCopy'
 import { ThreadReply } from './ThreadReply'
 import { Button, Card, IconButton, T, TextField } from './ui'
+import { TouchRow } from './TouchRow'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -79,7 +80,8 @@ export function ReactionRow({
   const reactions = PULL_REQUEST_REACTIONS[service]
   if (!reactions.length) return null
   const chip = (reaction: (typeof reactions)[number]) => (
-    <Pressable
+    <TouchRow
+      height={32}
       key={reaction}
       accessibilityRole="button"
       accessibilityLabel={say('React {0}', { '0': REACTION_EMOJI[reaction] })}
@@ -88,7 +90,7 @@ export function ReactionRow({
         setOpen(false)
         onReact(reaction)
       }}
-      style={({ pressed }) => ({
+      style={(pressed) => ({
         minWidth: 36,
         minHeight: 32,
         alignItems: 'center',
@@ -99,7 +101,7 @@ export function ReactionRow({
       })}
     >
       <T size={font.control}>{REACTION_EMOJI[reaction]}</T>
-    </Pressable>
+    </TouchRow>
   )
   if (reactions.length === 1) return <View style={{ flexDirection: 'row' }}>{chip(reactions[0]!)}</View>
   return (

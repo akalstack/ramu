@@ -949,6 +949,7 @@ export function parseListPullRequest(raw: RawListPullRequest, viewer: RawUser | 
   return withPullRequestWaiting({
     ...parsePullRequest(raw, []),
     author: userName(raw.author),
+    ...(raw.author?.links?.avatar?.href ? { authorAvatarUrl: raw.author.links.avatar.href } : {}),
     fork: isFork(raw),
     checks: null,
     mergeable: 'unknown',

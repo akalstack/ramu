@@ -5,7 +5,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { collectAssets, compareVersions, releaseBody, run, versionOf, withCredits } from './release.mjs'
+import {
+  collectAssets,
+  compareVersions,
+  releaseBody,
+  run,
+  versionOf,
+  windowsChecksums,
+  withCredits,
+} from './release.mjs'
 import { importedPackages, npmManifest } from './npm-package.mjs'
 
 test('rejects malformed versions and tag/path injection', () => {
@@ -184,4 +192,20 @@ test('publishes the server with every dependency the bundle needs, versioned, an
 test('the release body leaves out the title GitHub already shows as the release name', () => {
   assert.equal(releaseBody('# Ramu v2\n\n## Changed\n\n- A thing.\n'), '## Changed\n\n- A thing.\n')
   assert.equal(releaseBody('## Changed\n'), '## Changed\n')
+})
+
+test('lists every Windows file’s checksum for the release notes, and nothing when there is no Windows build', () => {
+  const root = mkdtempSync(join(tmpdir(), 'ramu-sums-'))
+  try {
+    writeFileSync(join(root, 'SHA256SUMS-darwin-arm64.txt'), `${'cd'.repeat(32)}  darwin-arm64-Ramu.zip\n`)
+    assert.equal(windowsChecksums(root), '')
+    const setup = `${'ab'.repeat(32)}  win32-x64-Ramu-Setup.exe`
+    writeFileSync(join(root, 'SHA256SUMS-win32-x64.txt'), `${setup}\n`)
+    const section = windowsChecksums(root)
+    assert.match(section, /^## Windows checksums\n/)
+    assert.ok(section.includes(`\`\`\`\n${setup}\n\`\`\`\n`))
+    assert.ok(!section.includes('darwin'))
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })

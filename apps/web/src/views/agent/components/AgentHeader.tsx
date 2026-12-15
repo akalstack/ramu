@@ -31,7 +31,6 @@ import { setToolCallDisplay, useToolCallDisplay } from '../../../chat/toolCallDi
 import { StartedThreadCounts, ThreadFollowersChip, ThreadOriginChip } from './StartedThreads'
 import { ThreadCostLine } from '../../../settings/Usage'
 import type { ThreadCost } from '@ramu/shared/usageCost'
-import { useWorkspace } from '../../../workspace/workspace'
 import { useOpenThreadMenu } from '../../../workspace/threadMenu'
 import { useReportBackMenu } from '../../../workspace/stopReporting'
 import { AGENT_HEADER_CLASS, AGENT_HEADER_COMPACT_CLASS, GHOST_TEXT_BUTTON_CLASS, ICON_BUTTON_CLASS } from '../styles'
