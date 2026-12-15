@@ -138,12 +138,14 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
           <Divider />
           <View style={{ flexDirection: 'row', gap: space.s }}>
             <Button
+              size="sm"
               title={say('Dismiss all')}
               kind="ghost"
               disabled={busy}
               onPress={() => void run(() => invoke(computerId, 'forge.dismissWrites', card.id))}
             />
             <Button
+              size="sm"
               title={say('Post all')}
               disabled={busy}
               style={{ flex: 1 }}
@@ -220,11 +222,12 @@ function WriteRow({
       {item.error ? <ActionError size={font.caption}>{item.error}</ActionError> : null}
       {open ? (
         <View style={{ flexDirection: 'row', gap: space.s }}>
-          <Button title={say('Dismiss')} kind="ghost" disabled={busy} onPress={onDismiss} />
+          <Button size="sm" title={say('Dismiss')} kind="ghost" disabled={busy} onPress={onDismiss} />
           {editableWrite(item) && !editing ? (
-            <Button title={say('Edit')} kind="secondary" disabled={busy} onPress={onEdit} />
+            <Button size="sm" title={say('Edit')} kind="secondary" disabled={busy} onPress={onEdit} />
           ) : null}
           <Button
+            size="sm"
             title={item.state === 'failed' ? say('Try again') : say('Post')}
             disabled={busy}
             style={{ flex: 1 }}
@@ -232,7 +235,7 @@ function WriteRow({
           />
         </View>
       ) : item.state === 'posted' && item.undoable ? (
-        <Button title={say('Undo')} icon={Undo2} kind="secondary" disabled={busy} onPress={onUndo} />
+        <Button size="sm" title={say('Undo')} icon={Undo2} kind="secondary" disabled={busy} onPress={onUndo} />
       ) : null}
     </View>
   )

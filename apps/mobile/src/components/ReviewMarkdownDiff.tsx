@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import type { ChangeFile } from '@ramu/shared/types'
 import { proseDiff, proseSections, type ProseBlock, type WordPart } from '@ramu/shared/review/proseDiff'
 import { useSay } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
 import { Markdown } from './Markdown'
 import { T, tap } from './ui'
+import { TouchRow } from './TouchRow'
 
 const HEADING = [0, 22, 19, 17, 16, 15, 15]
 
@@ -85,14 +86,15 @@ export function ReviewMarkdownDiff({ file }: { computerId: string; reviewId: str
               ))}
             </View>
           ) : (
-            <Pressable
+            <TouchRow
+              height={36}
               key={index}
               accessibilityRole="button"
               onPress={() => {
                 tap()
                 setShown((value) => new Set(value).add(index))
               }}
-              style={({ pressed }) => ({
+              style={(pressed) => ({
                 minHeight: 36,
                 justifyContent: 'center',
                 paddingHorizontal: space.m,
@@ -103,7 +105,7 @@ export function ReviewMarkdownDiff({ file }: { computerId: string; reviewId: str
               <T size={font.caption} tone="text2">
                 {say('Show {count} unchanged sections', { count: section.entries.length })}
               </T>
-            </Pressable>
+            </TouchRow>
           )
         if (section.kind === 'same') return <Markdown key={index} text={section.block.source} />
         if (section.kind === 'changed')
