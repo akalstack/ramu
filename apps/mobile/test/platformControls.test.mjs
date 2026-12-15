@@ -347,6 +347,8 @@ function load(file, os, given = {}, globals = {}) {
         return { accessLevelIcon: (level) => mocks['lucide-react-native'][`AccessLevel${level}`] }
       // Logins name themselves only when a host answers; tests that need names supply them.
       if (id.endsWith('/useAccountLogins')) return { useAccountLogins: () => ({}) }
+      // A single login on, as for most people: no login badge, unless a test gives one.
+      if (id === './LoginBadge') return { LoginBadge: 'LoginBadge', useThreadLoginBadge: () => null }
       // Login names follow the shared rules with names hidden, until a test shows them.
       if (id.endsWith('/runtime/accountNames'))
         return {
@@ -3927,18 +3929,24 @@ test('the account row shows only while the model’s provider has several logins
   const { AccountRow } = load('components/AccountRows.tsx', 'ios', {
     '../runtime/store': { useStore: () => ({ appPreferences: { a: { providerBinaries: {} } } }) },
     '../runtime/useAccountLogins': { useAccountLogins: () => ({}) },
-    '../runtime/accountNames': { useAccountLabel: () => (_provider, id) => id },
+    '../runtime/accountNames': { useAccountLabel: () => (_provider, id) => id, useAccountNamesShown: () => true },
     './AccountNamesToggle': { AccountNamesToggle: 'AccountNamesToggle' },
     '../i18n': { useSay: () => (text) => text },
     '@ramu/shared/providers/providers': {
       providerName: (provider) => provider,
       providerAccountOrder: (_config, provider) => accounts[provider],
-      startingAccountId: (_config, provider, id) => id ?? accounts[provider][0],
+    },
+    '@ramu/shared/providers/loginBadge': {
+      threadLogin: (_config, provider, id) => (accounts[provider].length > 1 ? (id ?? accounts[provider][0]) : null),
+      loginBadge: (_config, _provider, id) => ({ letter: id[0].toUpperCase(), color: 0 }),
     },
   })
   const row = (provider) => AccountRow({ computerId: 'a', provider, onPress() {} })
   assert.equal(row('claude-code').props.accessibilityLabel, 'Account: work')
   assert.equal(typeof row('claude-code').props.onPress, 'function')
+  // The login's badge, the same one the composer's chip and the thread's details show.
+  const badge = row('claude-code').props.children.find((child) => child?.type === 'LoginBadge')
+  assert.deepEqual(badge.props.badge, { letter: 'W', color: 0 })
   // Another provider's logins never put a row under a model with a single one.
   assert.equal(row('codex'), null)
 })
@@ -3991,8 +3999,8 @@ test('the account list carries the picker’s eye toggle and names each login as
     '@ramu/shared/providers/providers': {
       providerName: () => 'Claude',
       providerAccountOrder: () => ['default', 'work'],
-      startingAccountId: () => 'default',
     },
+    '@ramu/shared/providers/loginBadge': { threadLogin: () => 'default' },
   })
   const group = AccountRows({ computerId: 'a', provider: 'claude-code', model: 'opus', onPick() {} })
   assert.equal(group.props.right.type, 'AccountNamesToggle')
@@ -16195,6 +16203,7 @@ test('the image viewer says an image was saved or copied, or why not, above the 
       Easing: { out: (easing) => easing },
       ReduceMotion: { System: 'system' },
       cancelAnimation() {},
+      useAnimatedReaction() {},
       useSharedValue: (value) => ({ value }),
       useAnimatedStyle: () => ({}),
       withSpring: (value) => value,

@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { AgentSettings, ReasoningEffort } from '@ramu/shared/types'
 import { ReasoningPicker } from './ReasoningPicker'
 import { AccountList, AccountRow, useLoginChoices } from './AccountPicker'
+import { LoginBadge } from './LoginBadge'
 import { ModelPicker } from './ModelPicker'
 import { takeModelListRequest } from './modelPickerRequest'
 import { ProviderIcon } from './ProviderIcon'
@@ -256,6 +257,7 @@ export function ModelBar({
               <span className={`max-w-[180px] truncate ${limit ? 'text-need' : ''}`}>{modelName}</span>
               <span className="muted flex-none text-muted-foreground">{effortName}</span>
             </span>
+            {logins && <LoginBadge badge={logins.badge(logins.current)} name={logins.name(logins.current)} />}
             {limit && <Clock3 size={12} className="flex-none text-need" role="img" aria-label={limit} />}
             <ChevronDown size={12} />
           </>

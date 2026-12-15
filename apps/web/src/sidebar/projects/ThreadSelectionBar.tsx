@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { finishThreads } from '../../chat/FinishThreadDialog'
-import { Archive, Check, Pin, PinOff, Trash2, X } from '@/icons'
+import { Archive, Check, Pin, PinOff, SlidersHorizontal, Trash2, X } from '@/icons'
 import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../../i18n'
@@ -12,6 +12,7 @@ import { useWorkspace } from '../../workspace/workspace'
 import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import { errorText } from '../../workspace/TaskPane'
 import { DeleteThreadDialog } from '../../chat/DeleteThreadDialog'
+import { BulkModelDialog } from '../../chat/LazyBulkModelDialog'
 import { ICON_BUTTON_CLASS } from './constants'
 import { useHostWriteAccess } from '../../composer/useHostWriteAccess'
 import { threadSelection, useThreadSelection } from './threadSelection'
@@ -31,6 +32,7 @@ export function useBulkThreadActions() {
   const { viewOnly, canWrite } = useHostWriteAccess()
   const [error, setError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<Task[]>([])
+  const [changingModel, setChangingModel] = useState<Task[]>([])
   const run = async (work: () => Promise<unknown>): Promise<boolean> => {
     if (!canWrite()) return false
     setError(null)
@@ -79,6 +81,7 @@ export function useBulkThreadActions() {
     error,
     viewOnly,
     deleting,
+    changingModel,
     clearError: () => setError(null),
     pin(tasks: Task[]) {
       const pin = !tasks.every((task) => task.pinnedAt)
@@ -154,6 +157,11 @@ export function useBulkThreadActions() {
       const doomed = tasks.filter(removable)
       if (canWrite() && doomed.length) setDeleting(doomed)
     },
+    requestChangeModel: (tasks: Task[]) => {
+      const eligible = tasks.filter((task) => task.status !== 'archived')
+      if (canWrite() && eligible.length) setChangingModel(eligible)
+    },
+    cancelChangeModel: () => setChangingModel([]),
     pick,
     finishDelete: async () => {
       ws.forgetTask(deleting[0]!.id)
@@ -216,7 +224,7 @@ function ThreadSelectionBar({ actions }: { actions: BulkThreadActions }) {
   }, [ids.size])
   const current = actions.deleting[0]
   const unavailable = actions.viewOnly || tasks.some((task) => task.status === 'archived')
-  if (!tasks.length && !current) return null
+  if (!tasks.length && !current && !actions.changingModel.length) return null
   const allPinned = tasks.every((task) => task.pinnedAt)
   const allDone = tasks.every((task) => task.doneAt)
   return (
@@ -251,6 +259,17 @@ function ThreadSelectionBar({ actions }: { actions: BulkThreadActions }) {
             onClick={() => actions.done(tasks)}
           >
             <Check size={14} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className={ICON_BUTTON_CLASS}
+            aria-label={t('Change model for selected…')}
+            title={t('Change model for selected…')}
+            disabled={unavailable}
+            onClick={() => actions.requestChangeModel(tasks)}
+          >
+            <SlidersHorizontal size={14} />
           </Button>
           <Button
             variant="ghost"
@@ -301,6 +320,15 @@ function ThreadSelectionBar({ actions }: { actions: BulkThreadActions }) {
           )}
           onCancel={actions.cancelDelete}
           onDeleted={actions.finishDelete}
+        />
+      )}
+      {actions.changingModel.length > 0 && (
+        <BulkModelDialog
+          target={{
+            kind: 'selection',
+            items: actions.changingModel.map((task) => ({ hostId: host.id, task })),
+          }}
+          onClose={actions.cancelChangeModel}
         />
       )}
     </>

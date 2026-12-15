@@ -38,6 +38,7 @@ import {
   Play,
   RotateCcw,
   Server,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   X,
@@ -372,6 +373,15 @@ export function TaskRow({
             </>
           ),
           onSelect: () => bulk!.done(group),
+        },
+        {
+          key: 'g-model',
+          label: (
+            <>
+              <SlidersHorizontal size={14} /> {t('Change model for selected…')}
+            </>
+          ),
+          onSelect: () => bulk!.requestChangeModel(group),
         },
         {
           key: 'g-archive',

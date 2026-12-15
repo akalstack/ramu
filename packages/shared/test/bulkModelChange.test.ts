@@ -1,0 +1,361 @@
+import { describe, expect, it, vi } from 'vitest'
+import {
+  buildBulkUndoItems,
+  bulkModelChoiceFromSettings,
+  collectChatScopeTasks,
+  executeBulkModelChange,
+  fillBulkTargets,
+  planBulkRows,
+  mergeBulkModelChoice,
+  previewBulkModelItem,
+  summarizeBulkModelResults,
+  validateBulkAccountOnConfig,
+  type BulkModelChoice,
+  type BulkModelItemResult,
+} from '../src/chat/bulkModelChange'
+import { IN_APP_CHAT_ID } from '../src/chat/conversations'
+import { viewerMayInvoke } from '../src/viewerAccess'
+import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type ProviderCatalog, type Task } from '../src/types'
+import type { ProviderConfiguration } from '../src/providers/providers'
+
+const task = (id: string, extra: Partial<Task> = {}): Task =>
+  ({
+    id,
+    projectId: 'proj-1',
+    title: id,
+    mode: 'current',
+    workspaceId: null,
+    status: 'idle',
+    createdAt: 1,
+    pinnedAt: null,
+    lastActiveAt: 1,
+    ...extra,
+  }) as Task
+
+const chatTask = (id: string, extra: Partial<Task> = {}): Task =>
+  task(id, {
+    projectId: NO_PROJECT,
+    channel: { id: IN_APP_CHAT_ID, name: 'Chat', inApp: true },
+    ...extra,
+  })
+
+describe('bulk model change scope and nesting', () => {
+  it('returns only the chat for chat-only scope, and the chat plus nested threads across depths and hosts for chat-and-threads', () => {
+    const hostByTask = new Map<string, string>([
+      ['chat-1', 'local'],
+      ['child-1', 'local'],
+      ['grandchild-1', 'local'],
+      ['remote-child', 'mac-studio'],
+      ['archived-child', 'local'],
+      ['unrelated', 'local'],
+    ])
+    const chat = chatTask('chat-1', { startedElsewhere: ['remote-child'] })
+    const all: Task[] = [
+      chat,
+      task('child-1', { reportsTo: 'chat-1' }),
+      task('grandchild-1', { startedFrom: { groupId: 'g1', taskId: 'child-1', title: 'child-1' } }),
+      task('remote-child', { startedFrom: { groupId: 'g2', taskId: 'chat-1', title: 'chat-1', host: 'local' } }),
+      task('archived-child', { reportsTo: 'chat-1', status: 'archived' }),
+      task('unrelated'),
+    ]
+
+    const only = collectChatScopeTasks(chat, all, (entry) => hostByTask.get(entry.id)!, 'chat-only')
+    expect(only.map((entry) => [entry.taskId, entry.hostId, entry.depth, entry.isRoot])).toEqual([
+      ['chat-1', 'local', 0, true],
+    ])
+
+    const withThreads = collectChatScopeTasks(chat, all, (entry) => hostByTask.get(entry.id)!, 'chat-and-threads')
+    expect(withThreads.map((entry) => [entry.taskId, entry.hostId, entry.depth, entry.isRoot])).toEqual([
+      ['chat-1', 'local', 0, true],
+      ['child-1', 'local', 1, false],
+      ['grandchild-1', 'local', 2, false],
+      ['remote-child', 'mac-studio', 1, false],
+    ])
+  })
+})
+
+describe('bulk model change validation and preview', () => {
+  const config: ProviderConfiguration = {
+    'claude-code': {
+      binary: '',
+      enabled: true,
+      defaultAccountEnabled: true,
+      accounts: [
+        { id: 'work', name: 'Work', enabled: true },
+        { id: 'disabled-acc', name: 'Old', enabled: false },
+      ],
+    },
+    codex: {
+      binary: '',
+      enabled: false,
+      defaultAccountEnabled: true,
+      accounts: [{ id: 'codex-team', name: 'Team', enabled: true }],
+    },
+  }
+  const catalogs: ProviderCatalog[] = [
+    {
+      provider: 'claude-code',
+      models: [
+        {
+          provider: 'claude-code',
+          id: 'claude-sonnet',
+          name: 'Sonnet',
+          efforts: ['low', 'medium', 'high'],
+          defaultEffort: 'medium',
+          isDefault: true,
+        },
+      ],
+    },
+  ]
+
+  it('rejects a login that belongs to another provider without silently substituting default', () => {
+    const check = validateBulkAccountOnConfig(config, 'claude-code', 'codex-team')
+    expect(check.ok).toBe(false)
+    if (!check.ok) {
+      expect(check.reason).toBe('account-mismatch')
+      expect(check.message).toMatch(/Codex/)
+    }
+  })
+
+  it('skips offline hosts, view-only hosts, disabled providers, disabled logins, unchanged items, and defers running items', () => {
+    const choice: BulkModelChoice = {
+      provider: 'claude-code',
+      model: 'claude-sonnet',
+      effort: 'high',
+      accountId: 'work',
+    }
+    expect(
+      previewBulkModelItem({
+        hostOnline: false,
+        viewOnly: false,
+        archived: false,
+        hasTarget: true,
+        state: 'idle',
+        choice,
+      }).reason,
+    ).toBe('host-offline')
+
+    expect(
+      previewBulkModelItem({
+        hostOnline: true,
+        viewOnly: true,
+        archived: false,
+        hasTarget: true,
+        state: 'idle',
+        choice,
+      }).reason,
+    ).toBe('view-only')
+
+    expect(
+      previewBulkModelItem({
+        hostOnline: true,
+        viewOnly: false,
+        archived: false,
+        hasTarget: true,
+        state: 'idle',
+        providerConfig: config,
+        choice: { provider: 'codex', model: 'gpt-5', effort: 'medium' },
+      }).reason,
+    ).toBe('provider-disabled')
+
+    expect(
+      previewBulkModelItem({
+        hostOnline: true,
+        viewOnly: false,
+        archived: false,
+        hasTarget: true,
+        state: 'idle',
+        providerConfig: config,
+        choice: { ...choice, accountId: 'disabled-acc' },
+      }).reason,
+    ).toBe('account-disabled')
+
+    expect(
+      previewBulkModelItem({
+        hostOnline: true,
+        viewOnly: false,
+        archived: false,
+        hasTarget: true,
+        state: 'idle',
+        providerConfig: config,
+        catalogs,
+        current: choice,
+        choice,
+      }).reason,
+    ).toBe('unchanged')
+
+    expect(
+      previewBulkModelItem({
+        hostOnline: true,
+        viewOnly: false,
+        archived: false,
+        hasTarget: true,
+        state: 'running',
+        providerConfig: config,
+        catalogs,
+        current: { provider: 'claude-code', model: 'claude-sonnet', effort: 'low', accountId: 'default' },
+        choice,
+      }).status,
+    ).toBe('defer')
+  })
+
+  it('preserves each thread’s access, autoFallback and autoResume when merging a bulk choice', () => {
+    const current = {
+      ...DEFAULT_AGENT_SETTINGS,
+      access: 'edits' as const,
+      autoFallback: false,
+      autoResume: true,
+      accountId: 'old',
+    }
+    const merged = mergeBulkModelChoice(current, {
+      provider: 'codex',
+      model: 'gpt-5',
+      effort: 'high',
+      accountId: 'team',
+    })
+    expect(merged).toEqual({
+      provider: 'codex',
+      model: 'gpt-5',
+      effort: 'high',
+      accountId: 'team',
+      serviceTier: 'standard',
+      access: 'edits',
+      autoFallback: false,
+      autoResume: true,
+    })
+    expect(bulkModelChoiceFromSettings(merged)).toEqual({
+      provider: 'codex',
+      model: 'gpt-5',
+      effort: 'high',
+      accountId: 'team',
+      serviceTier: 'standard',
+    })
+  })
+})
+
+describe('multi-host execution, older host fallback, undo and viewer permissions', () => {
+  it('groups items per host, skips offline/view-only hosts, falls back on older hosts, and builds per-item undo', async () => {
+    const choice: BulkModelChoice = {
+      provider: 'claude-code',
+      model: 'claude-sonnet',
+      effort: 'high',
+      accountId: 'work',
+    }
+    const configureBulk = vi.fn(async (hostId: string) => {
+      if (hostId === 'old-host') throw new Error('Unknown method agent.configureBulk')
+      return {
+        results: [
+          {
+            taskId: 't1',
+            status: 'applied' as const,
+            previous: { provider: 'codex' as const, model: 'gpt-5', effort: 'medium' as const },
+            applied: choice,
+          },
+          {
+            taskId: 't2',
+            status: 'applied' as const,
+            deferred: true,
+            previous: {
+              provider: 'claude-code' as const,
+              model: 'claude-opus',
+              effort: 'high' as const,
+              accountId: 'default',
+            },
+            applied: choice,
+          },
+        ],
+      }
+    })
+    const fallbackConfigure = vi.fn(
+      async (_hostId: string, item: { taskId: string }): Promise<BulkModelItemResult> => ({
+        taskId: item.taskId,
+        status: 'applied',
+        previous: { provider: 'claude-code', model: 'claude-haiku', effort: 'low' },
+        applied: choice,
+      }),
+    )
+
+    const results = await executeBulkModelChange(
+      [
+        { hostId: 'local', taskId: 't1', choice },
+        { hostId: 'offline-host', taskId: 't-off', choice },
+        { hostId: 'viewer-host', taskId: 't-view', choice },
+        { hostId: 'old-host', taskId: 't-old', choice },
+        { hostId: 'local', taskId: 't2', choice },
+      ],
+      {
+        isOnline: (id) => id !== 'offline-host',
+        isViewOnly: (id) => id === 'viewer-host',
+        configureBulk,
+        fallbackConfigure,
+      },
+    )
+
+    expect(configureBulk).toHaveBeenCalledTimes(2)
+    const localCall = configureBulk.mock.calls.find((call) => call[0] === 'local') as
+      [string, { taskId: string }[]] | undefined
+    expect(localCall?.[1].map((entry) => entry.taskId)).toEqual(['t1', 't2'])
+    expect(fallbackConfigure).toHaveBeenCalledTimes(1)
+    expect(results.map((r) => [r.taskId, r.hostId, r.status, r.deferred ?? false, r.reason])).toEqual([
+      ['t1', 'local', 'applied', false, undefined],
+      ['t-off', 'offline-host', 'skipped', false, 'host-offline'],
+      ['t-view', 'viewer-host', 'skipped', false, 'view-only'],
+      ['t-old', 'old-host', 'applied', false, undefined],
+      ['t2', 'local', 'applied', true, undefined],
+    ])
+    expect(summarizeBulkModelResults(results)).toEqual({ applied: 3, deferred: 1, skipped: 2 })
+
+    const undo = buildBulkUndoItems(results)
+    expect(undo).toEqual([
+      { hostId: 'local', taskId: 't1', choice: { provider: 'codex', model: 'gpt-5', effort: 'medium' } },
+      {
+        hostId: 'old-host',
+        taskId: 't-old',
+        choice: { provider: 'claude-code', model: 'claude-haiku', effort: 'low' },
+      },
+      {
+        hostId: 'local',
+        taskId: 't2',
+        choice: { provider: 'claude-code', model: 'claude-opus', effort: 'high', accountId: 'default' },
+      },
+    ])
+  })
+
+  it('denies agent.configureBulk to viewer-role devices', () => {
+    expect(viewerMayInvoke('agent.configureBulk')).toBe(false)
+    expect(viewerMayInvoke('agent.configure')).toBe(false)
+  })
+})
+
+describe('per-item targets', () => {
+  const base = { ...DEFAULT_AGENT_SETTINGS, provider: 'claude-code' as const, model: 'opus', effort: 'high' as const }
+  it("Set all fills only the listed rows, keeping each row's access and the other rows' own picks", () => {
+    const own = { ...base, provider: 'codex' as const, model: 'gpt', accountId: 'work' }
+    const targets = new Map([['b', own]])
+    const next = fillBulkTargets(
+      targets,
+      [
+        { key: 'a', base: { ...base, access: 'edits' as const } },
+        { key: 'c', base },
+      ],
+      { provider: 'claude-code', model: 'sonnet', effort: 'low', accountId: 'personal' },
+    )
+    expect(next.get('a')).toMatchObject({ model: 'sonnet', effort: 'low', accountId: 'personal', access: 'edits' })
+    expect(next.get('c')).toMatchObject({ model: 'sonnet', accountId: 'personal' })
+    expect(next.get('b')).toBe(own)
+    expect(targets.has('a')).toBe(false)
+  })
+
+  it('sends only ticked rows that change, counting no-change, deferred and skipped rows apart', () => {
+    const plan = planBulkRows([
+      { key: 'apply', ticked: true, preview: { status: 'apply' } },
+      { key: 'running', ticked: true, preview: { status: 'defer' } },
+      { key: 'same', ticked: true, preview: { status: 'skip', reason: 'unchanged' } },
+      { key: 'other-login', ticked: true, preview: { status: 'skip', reason: 'account-mismatch' } },
+      { key: 'unticked', ticked: false, preview: { status: 'apply' } },
+      { key: 'unticked-offline', ticked: false, preview: { status: 'skip', reason: 'host-offline' } },
+    ])
+    expect(plan.send).toEqual(['apply', 'running'])
+    expect(plan.counts).toEqual({ applied: 2, deferred: 1, unchanged: 1, skipped: 1 })
+  })
+})

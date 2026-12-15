@@ -12,7 +12,8 @@ import {
   imageExtension,
   imageSource,
   maxScale,
-  pageAfterSwipe,
+  pageAfterRelease,
+  pageAtOffset,
   panLimit,
   restBox,
   settleZoom,
@@ -142,14 +143,39 @@ test('a zoomed image moves to its edge and only what goes past it turns the page
 })
 
 test('a swipe turns the page when it went halfway or was flicked, never past the ends', () => {
-  assert.equal(pageAfterSwipe(1, 3, -50, 0, 400), 1)
-  assert.equal(pageAfterSwipe(1, 3, -250, 0, 400), 2)
-  assert.equal(pageAfterSwipe(1, 3, -40, -800, 400), 2)
-  assert.equal(pageAfterSwipe(1, 3, 40, 800, 400), 0)
+  // Page 1 of 3 is at -400 on a 400 wide screen.
+  assert.equal(pageAfterRelease(-400 + 50, 3, 50, 0, 400), 1)
+  assert.equal(pageAfterRelease(-400 - 250, 3, -250, 0, 400), 2)
+  assert.equal(pageAfterRelease(-400 - 40, 3, -40, -800, 400), 2)
+  assert.equal(pageAfterRelease(-400 + 40, 3, 40, 800, 400), 0)
   // A flick back the other way keeps the page.
-  assert.equal(pageAfterSwipe(1, 3, -120, 800, 400), 1)
-  assert.equal(pageAfterSwipe(0, 3, 300, 900, 400), 0)
-  assert.equal(pageAfterSwipe(2, 3, -300, -900, 400), 2)
+  assert.equal(pageAfterRelease(-400 - 120, 3, -120, 800, 400), 1)
+  assert.equal(pageAfterRelease(300, 3, 300, 900, 400), 0)
+  assert.equal(pageAfterRelease(-800 - 300, 3, -300, -900, 400), 2)
+})
+
+test('a swipe that starts while the last one is settling chains from where the strip is', () => {
+  // The strip is 60% of the way to page 1: the title already shows it, and a flick on carries it there, not back to 0.
+  assert.equal(pageAtOffset(-240, 3, 400), 1)
+  assert.equal(pageAfterRelease(-240 - 80, 3, -80, -900, 400), 1)
+  // A slow drag that has not passed halfway lets the previous swipe's target stand only if the finger says so.
+  assert.equal(pageAtOffset(-190, 3, 400), 0)
+  assert.equal(pageAfterRelease(-190 - 20, 3, -20, -900, 400), 1)
+  // Dragged past halfway and flicked the same way, it turns once, not twice.
+  assert.equal(pageAfterRelease(-240, 3, -240, -900, 400), 1)
+  // Back to a page it passed: a flick the other way returns to it.
+  assert.equal(pageAfterRelease(-240 + 60, 3, 60, 900, 400), 0)
+  // A second flick as the strip passes page 1 (already in the title) goes on to page 2, then 3 once that is passed.
+  assert.equal(pageAfterRelease(-410 - 30, 5, -30, -900, 400), 2)
+  assert.equal(pageAfterRelease(-810 - 30, 5, -30, -900, 400), 3)
+})
+
+test('the page in view is the one the strip is nearest, so the title turns at halfway', () => {
+  assert.equal(pageAtOffset(0, 3, 400), 0)
+  assert.equal(pageAtOffset(-199, 3, 400), 0)
+  assert.equal(pageAtOffset(-201, 3, 400), 1)
+  assert.equal(pageAtOffset(-4000, 3, 400), 2)
+  assert.equal(pageAtOffset(80, 3, 400), 0)
 })
 
 test('an image fits whole in its room, tall or wide, and fills it until its size is known', () => {
