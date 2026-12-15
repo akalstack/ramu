@@ -4,7 +4,7 @@
 import type { AgentEvent } from '../types'
 import { groupMarkIndex, toolKind } from './agentTools'
 import { fileToolLine } from './fileTools'
-import { describeRamuTool, normalizeToolUse, ramuTool, ramuToolHasOwnUi } from './ramuTools'
+import { describeRamuTool, normalizeToolUse, ramuPairedCalls, ramuTool } from './ramuTools'
 import { thoughtWorkRow } from './thoughtLine'
 import { compactTools, summarizeTools, type SummaryTool } from './toolSummary'
 import { isViewImageTool, toolImageName, workRowIcon, type WorkRowIcon } from './workRow'
@@ -58,6 +58,7 @@ const READ_BY_NAME = /artifact_|tool_invoke/
  * when a helper made it, since that helper's own screen reads it.
  */
 export function leaveOutWork<T extends Row>(rows: T[], edge: number, keep: ReadonlySet<string>): (T | Row)[] {
+  const { cardCalls } = ramuPairedCalls(rows.map(({ event }) => event))
   const calls = new Map<string, { used?: boolean; done?: boolean; kept?: boolean }>()
   for (const { seq, event } of rows) {
     if (seq > edge || event.agentId || (event.kind !== 'tool-use' && event.kind !== 'tool-result')) continue
@@ -90,7 +91,7 @@ export function leaveOutWork<T extends Row>(rows: T[], edge: number, keep: Reado
       else if (!UNSEEN.has(rows[next]!.event.kind)) break
     const between = rows.slice(start, end + 1)
     const run = between.filter(leaves)
-    const steps = run.filter(({ event }) => event.kind === 'tool-use' && !ramuToolHasOwnUi(event)).length
+    const steps = run.filter(({ event }) => event.kind === 'tool-use' && !cardCalls.has(event.toolUseId)).length
     // A run of output alone, or of calls shown elsewhere, has no row of its own to stand for.
     if (steps || run.some(({ event }) => event.kind === 'thinking' && event.text.trim())) {
       const at = run.find(({ event }) => event.at !== undefined)?.event.at
@@ -105,7 +106,10 @@ export function leaveOutWork<T extends Row>(rows: T[], edge: number, keep: Reado
           steps,
           ...(at === undefined ? {} : { at }),
           ...(endedAt === undefined ? {} : { endedAt }),
-          ...workLook(run.map(({ event }) => event)),
+          ...workLook(
+            run.map(({ event }) => event),
+            cardCalls,
+          ),
         },
       })
     }
@@ -122,14 +126,14 @@ const THOUGHT_START = 400
  * What a run's marker shows closed, as the folded group of the same calls shows it: the summary line and the mark of
  * its calls, or the start of its first thought when it has none. The calls Ramu draws on their own are not among them.
  */
-function workLook(run: AgentEvent[]): Pick<EarlierWork, 'tools' | 'mark' | 'thought'> {
+function workLook(run: AgentEvent[], cardCalls: ReadonlySet<string>): Pick<EarlierWork, 'tools' | 'mark' | 'thought'> {
   const results = new Map(
     run.flatMap((event) => (event.kind === 'tool-result' ? [[event.toolUseId, event] as const] : [])),
   )
   const calls = run
     .filter(
       (event): event is Extract<AgentEvent, { kind: 'tool-use' }> =>
-        event.kind === 'tool-use' && !ramuToolHasOwnUi(event),
+        event.kind === 'tool-use' && !cardCalls.has(event.toolUseId),
     )
     .map(normalizeToolUse)
   if (!calls.length) {

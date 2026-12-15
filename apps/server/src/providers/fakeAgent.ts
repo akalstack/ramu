@@ -883,6 +883,59 @@ export const fakeQuery: QueryFn = ({ prompt, options }) => {
         yield* ramuToolsTurn()
         continue
       }
+      if (text.includes('[emit tools]')) {
+        const server = options.mcpServers?.ramu
+        if (server && 'url' in server && 'headers' in server) {
+          const client = new Client({ name: 'ramu-smoke', version: '1' })
+          await client.connect(
+            new StreamableHTTPClientTransport(new URL(server.url), {
+              requestInit: { headers: { Authorization: server.headers?.Authorization ?? '' } },
+            }),
+          )
+          try {
+            const exposed = new Set((await client.listTools()).tools.map((tool) => tool.name))
+            let index = 0
+            for (const match of text.matchAll(/<tool-call>([\s\S]*?)<\/tool-call>/g)) {
+              const request = JSON.parse(match[1]!) as { name: string; arguments?: Record<string, unknown> }
+              const id = `emit-${Date.now()}-${index++}`
+              yield msg({
+                type: 'assistant',
+                parent_tool_use_id: null,
+                message: {
+                  content: [
+                    { type: 'tool_use', id, name: `mcp__ramu__${request.name}`, input: request.arguments ?? {} },
+                  ],
+                },
+              })
+              const reply = exposed.has(request.name)
+                ? await client.callTool({ name: request.name, arguments: request.arguments ?? {} })
+                : await client.callTool({
+                    name: 'tool_invoke',
+                    arguments: { name: request.name, arguments: request.arguments ?? {} },
+                  })
+              const blocks = (reply.content as { type: string; text?: string }[] | undefined) ?? []
+              const content = blocks.map((block) => block.text ?? '').join('')
+              yield msg({
+                type: 'user',
+                parent_tool_use_id: null,
+                message: {
+                  role: 'user',
+                  content: [{ type: 'tool_result', tool_use_id: id, content, is_error: Boolean(reply.isError) }],
+                },
+              })
+            }
+          } finally {
+            await client.close()
+          }
+        }
+        yield msg({
+          type: 'assistant',
+          parent_tool_use_id: null,
+          message: { content: [{ type: 'text', text: 'Set the goal and started the follow-up thread.' }] },
+        })
+        yield msg({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0 })
+        continue
+      }
       if (text.includes('[background checks]')) {
         // A turn that leaves its tests running in the background and says it will continue when they end.
         yield msg({

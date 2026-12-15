@@ -180,17 +180,19 @@ const KNOWN = new Set([
   'thread_update',
 ])
 
-/** Calls whose result Ramu already draws somewhere else in the chat: a card, the question dock, the goal tray. */
-const OWN_UI = new Set([
-  'ask_user',
-  'question_status',
-  'close_question',
-  'advisor',
-  // The card itself shows what the call drew.
-  'show_ui',
-  'routine_create',
-  'routine_update',
-])
+/** Ramu tools whose execution can emit a transcript card or row event that stands in for the call. */
+const CARD_EVENTS: Record<string, ReadonlySet<AgentEvent['kind']>> = {
+  thread_start: new Set(['threads-started', 'work-split']),
+  advisor: new Set(['threads-started']),
+  delegate: new Set(['threads-started']),
+  show_ui: new Set(['inline-ui']),
+  routine_create: new Set(['routine']),
+  routine_update: new Set(['routine']),
+  ask_user: new Set(['question']),
+}
+
+const GOAL_WRITE_TOOLS = new Set(['set_goal', 'update_goal'])
+const GOAL_TOOLS = new Set(['set_goal', 'update_goal', 'get_goal'])
 
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
@@ -371,10 +373,77 @@ export function ramuTool(tool: CallSource): RamuToolCall | null {
   return { name, args }
 }
 
-/** True when the call is Ramu's own and its outcome already has a place in the chat. */
-export const ramuToolHasOwnUi = (tool: CallSource): boolean => {
+/** True when the call is one of Ramu's goal tools (`set_goal`, `update_goal`, `get_goal`). */
+export const isGoalRamuTool = (tool: CallSource): boolean => {
   const call = ramuTool(tool)
-  return !!call && OWN_UI.has(call.name)
+  return !!call && GOAL_TOOLS.has(call.name)
+}
+
+/** True when the call can pair with a separate card or goal event in the transcript. */
+export const ramuToolMayHaveCard = (tool: CallSource): boolean => {
+  const call = ramuTool(tool)
+  return !!call && (Object.hasOwn(CARD_EVENTS, call.name) || GOAL_WRITE_TOOLS.has(call.name))
+}
+
+/**
+ * Pairs Ramu tool calls with the transcript cards or goal events they produced so every call shows once (never hidden
+ * with nothing in its place, and never duplicated beside its own card).
+ *
+ * - `cardCalls`: `toolUseId`s of non-failed calls whose card/row event (`threads-started`, `work-split`, `inline-ui`,
+ *   `routine`, `question`) IS visibly rendered in the transcript, so the card itself IS the row.
+ * - `pairedGoals`: `goal` events emitted during an open `set_goal`/`update_goal` tool call, so the tool row stands for
+ *   that change without a duplicate `GoalNote` splitting consecutive tool work.
+ */
+export function ramuPairedCalls(events: readonly AgentEvent[]): {
+  cardCalls: Set<string>
+  pairedGoals: Set<AgentEvent>
+} {
+  const failed = new Set<string>()
+  for (const event of events) {
+    if (event.agentId) continue
+    if (event.kind === 'tool-use' && event.status === 'failed') failed.add(event.toolUseId)
+    else if (event.kind === 'tool-result' && (event.isError || event.status === 'failed')) failed.add(event.toolUseId)
+  }
+  const surfaceDeleted = new Map<string, boolean>()
+  for (const event of events) {
+    if (!event.agentId && event.kind === 'inline-ui')
+      surfaceDeleted.set(event.surface.surfaceId, !!event.surface.deleted)
+  }
+  const openCardCalls: { toolUseId: string; name: string }[] = []
+  const openGoalCalls: string[] = []
+  const cardCalls = new Set<string>()
+  const pairedGoals = new Set<AgentEvent>()
+
+  for (const event of events) {
+    if (event.agentId) continue
+    if (event.kind === 'tool-use') {
+      if (failed.has(event.toolUseId)) continue
+      const call = ramuTool(event)
+      if (!call) continue
+      if (Object.hasOwn(CARD_EVENTS, call.name)) openCardCalls.push({ toolUseId: event.toolUseId, name: call.name })
+      else if (GOAL_WRITE_TOOLS.has(call.name)) openGoalCalls.push(event.toolUseId)
+    } else if (event.kind === 'tool-result') {
+      const cardIndex = openCardCalls.findIndex((entry) => entry.toolUseId === event.toolUseId)
+      if (cardIndex >= 0) openCardCalls.splice(cardIndex, 1)
+      const goalIndex = openGoalCalls.indexOf(event.toolUseId)
+      if (goalIndex >= 0) openGoalCalls.splice(goalIndex, 1)
+    } else if (event.kind === 'goal') {
+      if (openGoalCalls.length > 0 && event.goal) pairedGoals.add(event)
+    } else if (
+      event.kind === 'threads-started' ||
+      event.kind === 'work-split' ||
+      event.kind === 'routine' ||
+      event.kind === 'question' ||
+      event.kind === 'inline-ui'
+    ) {
+      if (event.kind === 'inline-ui' && (event.surface.deleted || surfaceDeleted.get(event.surface.surfaceId))) continue
+      const match =
+        openCardCalls.find((entry) => CARD_EVENTS[entry.name]?.has(event.kind) && !cardCalls.has(entry.toolUseId)) ??
+        openCardCalls.find((entry) => CARD_EVENTS[entry.name]?.has(event.kind))
+      if (match) cardCalls.add(match.toolUseId)
+    }
+  }
+  return { cardCalls, pairedGoals }
 }
 
 /** What a call returned, as its `tool-result` event holds it. */
@@ -646,45 +715,120 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
       return reply('Deleted a routine', 'Deleting a routine', 'calendar')
     case 'tool_search':
       return reply('Looked up Ramu tools', 'Looking up Ramu tools', 'search', quote(query))
-    case 'ask_user':
-      return reply('Asked a question', 'Asking a question', 'message')
+    case 'thread_start': {
+      const asked = Array.isArray(args.threads) ? args.threads.map(record) : []
+      const started = Array.isArray(data.started) ? data.started.map(record) : []
+      const many = started.length > 1 || asked.length > 1
+      const subject = quote(
+        text(args.request) ?? text(started[0]?.title) ?? text(asked[0]?.title) ?? text(asked[0]?.subject),
+      )
+      if (data.declined === true)
+        return reply(
+          many ? 'Did not start threads' : 'Did not start a thread',
+          many ? 'Starting threads' : 'Starting a thread',
+          'message',
+          subject,
+        )
+      return reply(
+        many ? 'Started threads' : 'Started a thread',
+        many ? 'Starting threads' : 'Starting a thread',
+        'message',
+        subject,
+      )
+    }
+    case 'show_ui': {
+      const msgs = Array.isArray(args.messages) ? args.messages.map(record) : []
+      const shown = Array.isArray(data.shown) ? data.shown.map(record) : []
+      const removed =
+        (shown.length > 0 && shown.every((entry) => entry.deleted === true)) ||
+        (msgs.length > 0 && msgs.every((entry) => 'deleteSurface' in entry || entry.type === 'deleteSurface'))
+      return removed
+        ? reply('Removed a card', 'Removing a card', 'sparkles')
+        : reply('Showed a card', 'Showing a card', 'sparkles')
+    }
+    case 'ask_user': {
+      const questions = Array.isArray(args.questions) ? args.questions.map(record) : []
+      const first = text(questions[0]?.question) ?? text(args.dependsOn)
+      return reply(
+        questions.length > 1 ? 'Asked questions' : 'Asked a question',
+        questions.length > 1 ? 'Asking questions' : 'Asking a question',
+        'message',
+        quote(first),
+        [{ label: 'Depends on', value: text(args.dependsOn) ?? '' }],
+      )
+    }
     case 'request_action':
       return reply('Asked you to do something', 'Asking you to do something', 'message', text(args.task))
     case 'request_secret':
       return reply('Asked for a secret', 'Asking for a secret', 'message', text(args.label))
-    case 'question_status':
+    case 'question_status': {
+      const status = text(data.status) ?? text(record(data.request).status)
+      const facts = [{ label: 'Status', value: status ?? '' }]
       return args.wait
-        ? reply('Waited for an answer', 'Waiting for an answer', 'message')
-        : reply('Checked a question', 'Checking a question', 'message')
+        ? reply('Waited for an answer', 'Waiting for an answer', 'message', undefined, facts)
+        : reply('Checked a question', 'Checking a question', 'message', undefined, facts)
+    }
     case 'close_question':
-      return reply('Closed a question', 'Closing a question', 'message')
+      return reply('Closed a question', 'Closing a question', 'message', quote(text(args.reason)), [
+        { label: 'Why', value: text(args.reason) ?? '' },
+      ])
     case 'set_goal':
-      return reply('Set a goal', 'Setting a goal', 'sparkles', quote(text(args.objective)), [
+      return reply('Set a goal', 'Setting a goal', 'sparkles', quote(text(args.objective) ?? text(data.objective)), [
         { label: 'Why', value: text(args.continuationReason) ?? '' },
       ])
     case 'get_goal':
       return reply('Checked the goal', 'Checking the goal', 'sparkles', quote(text(data.objective)), [
         { label: 'Status', value: text(data.status) ?? '' },
       ])
-    case 'update_goal':
+    case 'update_goal': {
       // Only a refusal or an error means the status it asked for did not happen; an unreadable result does not.
-      return failed
-        ? reply('Goal not updated', 'Updating the goal', 'sparkles')
-        : reply('Updated the goal', 'Updating the goal', 'sparkles', text(data.status) ?? text(args.status), [
-            { label: 'Why', value: text(args.reason) ?? '' },
-          ])
+      if (failed) return reply('Goal not updated', 'Updating the goal', 'sparkles')
+      const status = text(data.status) ?? text(args.status)
+      const reason = text(args.reason) ?? text(data.reason)
+      const objective = text(data.objective)
+      const facts = [
+        { label: 'Status', value: status ?? '' },
+        { label: 'Why', value: reason ?? '' },
+      ]
+      if (status === 'completed')
+        return reply('Completed the goal', 'Completing the goal', 'sparkles', quote(objective ?? reason), facts)
+      if (status === 'paused')
+        return reply('Paused the goal', 'Pausing the goal', 'sparkles', quote(reason ?? objective), facts)
+      if (status === 'blocked')
+        return reply('Blocked the goal', 'Updating the goal', 'sparkles', quote(reason ?? objective), facts)
+      return reply('Updated the goal', 'Updating the goal', 'sparkles', quote(reason) ?? status, facts)
+    }
     case 'routine_create':
-      return reply('Created a routine', 'Creating a routine', 'calendar', text(data.timing) ?? text(args.name))
-    case 'routine_update':
-      return args.paused === false
-        ? reply('Resumed a routine', 'Resuming a routine', 'calendar')
-        : args.paused
-          ? reply('Paused a routine', 'Pausing a routine', 'calendar')
-          : reply('Updated a routine', 'Updating a routine', 'calendar', text(data.timing))
+      return reply(
+        'Created a routine',
+        'Creating a routine',
+        'calendar',
+        quote(text(data.name) ?? text(args.name)) ?? text(data.timing),
+        [{ label: 'Timing', value: text(data.timing) ?? '' }],
+      )
+    case 'routine_update': {
+      const name = quote(text(data.name) ?? text(record(args.input).name)) ?? text(data.timing)
+      const facts = [{ label: 'Timing', value: text(data.timing) ?? '' }]
+      if (args.paused === false) return reply('Resumed a routine', 'Resuming a routine', 'calendar', name, facts)
+      if (args.paused) return reply('Paused a routine', 'Pausing a routine', 'calendar', name, facts)
+      if (args.skipNext) return reply('Skipped next routine run', 'Skipping next routine run', 'calendar', name, facts)
+      if (args.done) return reply('Marked a routine done', 'Marking a routine done', 'calendar', name, facts)
+      if (args.snoozeUntil) return reply('Snoozed a routine', 'Snoozing a routine', 'calendar', name, facts)
+      return reply('Updated a routine', 'Updating a routine', 'calendar', name, facts)
+    }
     case 'agent_models':
       return reply('Listed models', 'Listing models', 'search', quote(text(args.query)))
     case 'advisor':
-      return reply('Asked the advisor', 'Asking the advisor', 'message')
+      return reply(
+        'Asked the advisor',
+        'Asking the advisor',
+        'message',
+        quote(text(args.focus)) ?? text(data.model) ?? text(args.model),
+        [
+          { label: 'Model', value: text(data.model) ?? text(args.model) ?? '' },
+          { label: 'Focus', value: text(args.focus) ?? '' },
+        ],
+      )
     case 'background_terminal_launch':
       return reply('Started in the background', 'Starting in the background', 'terminal', command(args.command))
     case 'background_terminal_list':

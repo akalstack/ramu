@@ -30,7 +30,7 @@ const goal = JSON.stringify({
 })
 
 /** The markup of the call's row, its result recorded as the server records it. */
-const markup = (isError: boolean, text: string) => {
+const markup = (isError: boolean, text: string, onOpenGoal?: () => void) => {
   const result: ToolResult = {
     kind: 'tool-result',
     toolUseId: 't1',
@@ -42,15 +42,27 @@ const markup = (isError: boolean, text: string) => {
     createElement(
       OpenRows.Provider,
       { value: new OpenMemory([['tools:t1', true]]) },
-      createElement(ToolGroup, { tools: [call], results: new Map([['t1', result]]), cwd: '/p', active: false }),
+      createElement(ToolGroup, {
+        tools: [call],
+        results: new Map([['t1', result]]),
+        cwd: '/p',
+        active: false,
+        onOpenGoal,
+      }),
     ),
   )
 }
 
 it('never reads a successful goal update with a long result as refused', () => {
   const html = markup(false, goal)
-  expect(html).toContain('Updated the goal completed')
+  expect(html).toContain('Completed the goal')
   expect(html).not.toContain('Goal not updated')
+})
+
+it('links goal tool rows to the goal tray when a goal is active', () => {
+  const html = markup(false, goal, () => {})
+  expect(html).toContain('title="Open goal"')
+  expect(html).toContain('>Goal<')
 })
 
 it('reads a refused goal update as not updated', () => {
