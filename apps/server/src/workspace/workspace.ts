@@ -981,7 +981,7 @@ export class Workspace {
         .run(id)
       this.db.prepare('DELETE FROM agent_sessions WHERE task_id = ?').run(id)
       this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id)
-      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
         `branch-fallback:${id}`,
         `thread-subject:${id}`,
         scopeKey(id),
