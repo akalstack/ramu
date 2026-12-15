@@ -433,3 +433,53 @@ describe('idle reclamation and simultaneous releases', () => {
     }
   })
 })
+
+describe('a chat’s heavy commands', () => {
+  const owner = (taskId: string, command = 'pnpm test') => ({ taskId, sessionId: `session-${taskId}`, command })
+  const chats = new Set(['chat', 'chat-2', 'chat-3'])
+  const make = (lowMemory = () => false) =>
+    new CommandQueue(
+      () => 1,
+      () => {},
+      Date.now,
+      () => 1,
+      { isChat: (taskId) => chats.has(taskId), lowMemory },
+    )
+
+  it('does not wait behind a thread’s, but only one runs past the limit', async () => {
+    const queue = make()
+    const first = await queue.acquire(owner('thread'))
+    void queue.acquire(owner('thread-2'))
+    await expect(queue.acquire(owner('chat'))).resolves.toMatchObject({ how: 'free' })
+    void queue.acquire(owner('chat-2'))
+    expect(queue.runningCount()).toBe(2)
+    expect(queue.holdOf('chat-2')?.commands[0]?.ahead).toBe(0)
+    expect(queue.holdOf('thread-2')?.commands[0]?.ahead).toBe(1)
+    // The thread's command ends: the waiting chat goes, not the thread that waited longer.
+    queue.release(first.id)
+    expect(queue.holdOf('chat-2')).toBeNull()
+    expect(queue.holdOf('thread-2')).not.toBeNull()
+    expect(queue.runningCount()).toBe(2)
+  })
+
+  it('takes the next free slot ahead of threads when memory is short', async () => {
+    const queue = make(() => true)
+    const first = await queue.acquire(owner('thread'))
+    void queue.acquire(owner('thread-2'))
+    const chat = queue.acquire(owner('chat'))
+    expect(queue.runningCount()).toBe(1)
+    queue.release(first.id)
+    await expect(chat).resolves.toMatchObject({ how: 'room' })
+    expect(queue.holdOf('thread-2')?.commands[0]?.ahead).toBe(0)
+  })
+
+  it('goes first for an app launch, without a second launch past the limit', async () => {
+    const queue = make()
+    const open = await queue.acquire(owner('thread', 'electron .'))
+    void queue.acquire(owner('thread-2', 'electron .'))
+    const chat = queue.acquire(owner('chat', 'electron .'))
+    expect(queue.apps().running).toBe(1)
+    queue.release(open.id)
+    await expect(chat).resolves.toMatchObject({ how: 'room' })
+  })
+})
