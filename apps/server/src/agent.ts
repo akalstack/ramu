@@ -6,6 +6,7 @@ import { commandOutput } from './agent/commandOutput'
 import { mcpRequest, mcpServerDetails } from './agent/mcpStatus'
 import { latestTasks } from '@ramu/shared/chat/agentTasks'
 import { agentModelList } from '@ramu/shared/chat/modelChoice'
+import { agentProviderLogins, type AccountLogin } from '@ramu/shared/providers/providers'
 import type { ActivityRow } from '@ramu/shared/usageAcrossHosts'
 import { PermissionApprovals } from './agent/permissionApprovals'
 import {
@@ -15,7 +16,7 @@ import {
   type InlineUiActionEvent,
   type InlineUiResult,
 } from '@ramu/shared/chat/inlineUi'
-import { claudeExecutable } from './providers/providerBinaries'
+import { claudeExecutable, identityConfiguration } from './providers/providerBinaries'
 import { DEFAULT_RUNNERS, sameRunnerForAll } from './providers/runners'
 import { providerAdapter } from './providers/adapters'
 import type { AgentRunnerFactory, ProviderRunners } from './agent/agentRunner'
@@ -176,6 +177,8 @@ export class AgentService {
   refreshAccountUsage: ((provider: AgentProvider) => Promise<void>) | undefined
   /** Logins known to run on an API key, as `provider:account`; set by the host, absent in tests. */
   apiKeyLogins: (() => ReadonlySet<string>) | undefined
+  /** Sign-in email and API key flags per provider login; set by the host, absent in tests. */
+  accountLogins: (() => Promise<Record<string, Record<string, AccountLogin>>>) | undefined
   /**
    * Starts a thread that continues a provider's own sub-agent's task on other settings, reporting back to the thread
    * the sub-agent ran in; set by the host, absent in tests.
@@ -1496,15 +1499,26 @@ export class AgentService {
     return storedCostRows(this.db, since, sessions)
   }
 
-  /** agent_models: the host's providers and their current models, so the agent stops guessing handles. */
-  async agentModels(query?: string) {
+  /** agent_models: the host's providers, their current models, and their enabled logins with usage room. */
+  async agentModels(query?: string, taskId?: string) {
+    const [catalogs, logins] = await Promise.all([
+      this.catalog(),
+      this.accountLogins?.().catch(() => undefined) ?? Promise.resolve(undefined),
+    ])
+    const rawBinaries = this.preferences?.()?.providerBinaries
+    const binaries = rawBinaries && taskId ? identityConfiguration(rawBinaries, taskId) : rawBinaries
+    const readings = this.usage?.all?.() ?? []
+    const apiKeyLogins = this.apiKeyLogins?.()
     return {
       providers: agentModelList(
-        await this.catalog(),
+        catalogs,
         query,
         8,
         (provider, modelId) => providerAdapter(provider).native?.subagentModel?.(modelId) ?? null,
-      ),
+      ).map((entry) => ({
+        ...entry,
+        logins: agentProviderLogins(entry.provider, binaries, readings, { logins, apiKeyLogins }),
+      })),
     }
   }
 
