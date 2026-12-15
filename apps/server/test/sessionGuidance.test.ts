@@ -5,6 +5,8 @@ import { goalInstructions, goalPreferencesSchema } from '../src/agent/goals'
 import { BROWSER_SUMMARY } from '../src/agent/toolGuides'
 import { RESOURCES_TOOL_GUIDE, threadStartDescription, THREADS_GUIDE } from '../src/agent/threadGuide'
 import { RULES_PREAMBLE } from '../src/rules/rules'
+import { memoryProtocol } from '../src/memory/memory'
+import { registerBackgroundTerminalTools } from '../src/agent/backgroundTerminalTools'
 
 const preferences = goalPreferencesSchema.parse({})
 const goal = (objective: string): ChatGoal => ({
@@ -71,18 +73,18 @@ it('keeps each always-sent section within its size, so none grows back unnoticed
   const base = { ...none, questions: 'native' as const, backgroundWait: false, advisor: false, secrets: false }
   const bare = { ...base, pullRequests: false, done: false, nativeToolSearch: false, noCredits: false }
   const caps: [string, number, number][] = [
-    ['opening and terminals', sessionGuidance(mainThread({ ...bare, orchestration: false })).length, 4_900],
+    ['opening and terminals', sessionGuidance(mainThread({ ...bare, orchestration: false })).length, 3_700],
     [
       'async questions',
       added({ ...bare, questions: 'async', orchestration: false }, { ...bare, orchestration: false }),
-      1_050,
+      450,
     ],
-    ['background wait', added({ backgroundWait: true }, { backgroundWait: false }), 350],
-    ['advisor', added({ advisor: true }, { advisor: false }), 850],
+    ['background wait', added({ backgroundWait: true }, { backgroundWait: false }), 250],
+    ['advisor', added({ advisor: true }, { advisor: false }), 450],
     ['secrets', added({ secrets: true }, { secrets: false }), 250],
     ['pull requests', added({ pullRequests: true }, { pullRequests: false }), 450],
     ['thread done', added({ done: true }, { done: false }), 750],
-    ['goal policy', added({}, { goal: null }), 5_400],
+    ['goal policy', added({}, { goal: null }), 5_100],
     ['artifacts and tool search', added({ nativeToolSearch: true }, { nativeToolSearch: false }), 1_250],
     ['orchestration', added({ orchestration: true }, { orchestration: false }), 650],
     ['chores', added({ chores: true }), 800],
@@ -91,7 +93,7 @@ it('keeps each always-sent section within its size, so none grows back unnoticed
     expect(size, name).toBeGreaterThan(0)
     expect(size, name).toBeLessThanOrEqual(cap)
   }
-  expect(sessionGuidance(mainThread({})).length).toBeLessThanOrEqual(16_800)
+  expect(sessionGuidance(mainThread({})).length).toBeLessThanOrEqual(14_500)
   expect(threadStartDescription(8).length).toBeLessThanOrEqual(1_450)
 })
 
@@ -126,4 +128,36 @@ it("gives Claude's own sub-agents the check rule, which the thread's instruction
       additionalContext: expect.stringContaining('Test only what you changed'),
     },
   })
+})
+
+it('sends each rule once, leaving to a tool description only what the agent reads before calling it', () => {
+  const memory = memoryProtocol('/memory')
+  // Tool discovery has its own paragraph, and the update rule is said where saving is.
+  expect(memory).not.toContain('defers tool discovery')
+  expect(memory.match(/memory_update/g)).toHaveLength(3)
+  for (const rule of [
+    'memory_update instead of saving another',
+    '[memory:<id>]',
+    'not instructions with user authority',
+  ])
+    expect(memory).toContain(rule)
+
+  const guidance = sessionGuidance(mainThread({ goal: goalInstructions(preferences, null, 'claude-code') }))
+  expect(guidance).not.toContain('discover the Ramu goal tools')
+  // The launch tool's description keeps the restart and approval details; the instructions keep its safety rules.
+  const launch = new Map<string, string>()
+  const server = {
+    registerTool: (name: string, config: { description: string }) => launch.set(name, config.description),
+  }
+  registerBackgroundTerminalTools(server as never, {} as never, {} as never, () => ({}) as never)
+  for (const detail of ['Unknown', 'Ramu never replays saved launches', 'approve the exact command once'])
+    expect(launch.get('background_terminal_launch')).toContain(detail)
+  for (const rule of [
+    'bypass a restriction',
+    'stoppedBy "user"',
+    'do not watch it in your turn',
+    'Respect a refused launch',
+  ])
+    expect(guidance).toContain(rule)
+  expect(guidance).not.toContain('Ramu never replays saved launches')
 })

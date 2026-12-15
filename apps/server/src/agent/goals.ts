@@ -75,10 +75,10 @@ export function goalInstructions(
   native: AgentProvider | null = null,
 ): string {
   return `${continuationPolicy(native)}
-Use Ramu's MCP tools set_goal, get_goal and update_goal. When a goal is warranted, use set_goal rather than merely describing a goal in your response. If your runtime defers tool discovery, discover the Ramu goal tools before concluding they are unavailable.
+Use Ramu's MCP tools set_goal, get_goal and update_goal. When a goal is warranted, use set_goal rather than merely describing a goal in your response.
 ${preferences.mode === 'auto' ? AUTO_GOAL_POLICY : 'Only create a goal when the user explicitly requests one.'}
 Keep the goal within the user-authorized scope. Later instructions refine that scope; questions do not cancel unfinished work. The objective states the whole requested outcome: call set_goal again only when the user adds, removes or changes a requirement, and keep progress out of it. Record progress with update_goal instead.
-Before ending each turn that worked on an active goal, audit ALL requirements against files, tests, tool results or produced artifacts; a turn that only answered an unrelated side request leaves the goal as it was. Call update_goal with active and a reason naming what is done and the next concrete step, since the next continuation starts from that reason; completed only when everything requested is done, or blocked and the missing input or obstacle when no useful independent work remains. Completed needs structured evidence: the checks you actually ran for this goal, with whether each passed (evidence.checks), and every file you changed (evidence.changedFiles). Ramu rejects completion with no checks or with a failed check. Name files you did not change in evidence.otherChanges; anything changed in the workspace that you name in neither list is shown with the completion, so the person can see it. A finished turn, a proposed plan, or an exhausted budget does not establish completion. Pending required approvals/answers prevent completion: while one is pending, report active if useful work remains, else blocked naming what you wait for. Ramu blocks a goal whose continuations repeat the same tool calls and change nothing, and a continuation that makes no tool call leaves the goal waiting until a message, a thread's report or a finished command arrives.
+Before ending each turn that worked on an active goal, audit ALL requirements against files, tests, tool results or produced artifacts; a turn that only answered an unrelated side request leaves the goal as it was. Call update_goal with active and a reason naming what is done and the next concrete step, since the next continuation starts from that reason; completed only when everything requested is done, or blocked and the missing input or obstacle when no useful independent work remains. Completed needs the evidence update_goal describes: only checks you actually ran for this goal, and every file you changed. A finished turn, a proposed plan, or an exhausted budget does not establish completion. Pending required approvals/answers prevent completion: while one is pending, report active if useful work remains, else blocked naming what you wait for. Ramu blocks a goal whose continuations repeat the same tool calls and change nothing, and a continuation that makes no tool call leaves the goal waiting until a message, a thread's report or a finished command arrives.
 The user controls pause, resume, clear and turn limits. Ramu starts follow-up turns only while the thread is idle. Do not keep working on a paused goal unless the user requests it.
 ${goalState(goal)}`
 }
@@ -121,11 +121,12 @@ export function registerGoalTools(server: McpServer, agents: AgentService, sessi
   server.registerTool(
     'set_goal',
     {
-      // Automatic goals off: the long decision rule would only cost tokens on every request.
+      // The decision rule is in the session's instructions whenever automatic goals are on; repeating it here would
+      // send it twice with every request.
       description:
         agents.launchSettings(sessionId).goalMode === 'manual'
           ? 'Set or refine this thread’s Ramu goal. Automatic goals are off: call this only when the user explicitly requests a goal, and quote the person’s exact words in continuationReason. A /goal command has already created its goal. Never expand scope or resume a paused goal.'
-          : `Set or refine this thread’s Ramu goal from the user’s requested outcome. The thread's goal mode takes precedence: Manual requires an explicit user goal request; Auto uses the following decision rule. ${AUTO_GOAL_POLICY} Never expand scope or resume a paused goal.`,
+          : 'Set or refine this thread’s Ramu goal from the user’s requested outcome, when the goal decision rule in your instructions calls for one. A /goal command has already created its goal. Never expand scope or resume a paused goal.',
       inputSchema: {
         objective: z.string().trim().min(1).max(8000),
         continuationReason: z
