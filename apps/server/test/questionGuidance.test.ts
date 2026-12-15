@@ -12,6 +12,7 @@ import { selfGatedRamuTool } from '../src/agent/toolApprovals'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { NATIVE_TOOL_DISCOVERY_INSTRUCTIONS, TOOL_DISCOVERY_INSTRUCTIONS } from '../src/intelligence'
 import { QUESTION_INPUT_GUIDANCE } from '@ramu/shared/chat/questions'
+import { registerQuestionTools } from '../src/agent/questionTools'
 import { NO_AGENT_CREDITS_GUIDANCE } from '@ramu/shared/workspace/agentCredits'
 import { RESOURCES_TOOL_GUIDE, THREADS_GUIDE } from '../src/agent/threadGuide'
 
@@ -24,7 +25,21 @@ it.each(['async', 'blocking'] as const)('explains free-text-only questions with 
     toolSearch: false,
     learning: undefined,
   }
-  expect(sessionGuidance(sections)).toContain(QUESTION_INPUT_GUIDANCE)
+  const descriptions = new Map<string, string>()
+  const server = {
+    registerTool: (name: string, config: { description: string }) => descriptions.set(name, config.description),
+  }
+  const agents = { launchSettings: () => ({ asyncQuestions: questions === 'async' }) }
+  registerQuestionTools(server as never, agents as never, 'session')
+  // ask_user is always loaded, so its description carries the input rules and the instructions do not repeat them.
+  expect(descriptions.get('ask_user')).toContain(QUESTION_INPUT_GUIDANCE)
+  expect(descriptions.get('ask_user')).toContain('dependsOn')
+  const guidance = sessionGuidance(sections)
+  expect(guidance).toContain("Use Ramu's ask_user tool for clarification")
+  expect(guidance).toMatch(/never assume an unanswered required decision/i)
+  expect(guidance).not.toContain(QUESTION_INPUT_GUIDANCE)
+  expect(descriptions.has('close_question')).toBe(questions === 'async')
+  if (questions === 'async') expect(guidance).toContain('call close_question with a reason')
 })
 
 it('adds the selected integrated-browser policy without claiming native tools were suppressed', () => {

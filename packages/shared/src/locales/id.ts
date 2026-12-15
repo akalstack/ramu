@@ -7398,6 +7398,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Thread ini menjadi milik Anda dan tetap berjalan jika thread yang memulainya berhenti',
   'It becomes your own thread and keeps running if this thread stops':
     'Thread itu menjadi milik Anda dan tetap berjalan jika thread ini berhenti',
+  '{0} has gone quiet': '{0} sudah lama tidak ada aktivitas',
+  '{0} is waiting at a usage limit': '{0} menunggu batas pemakaian',
   'You took over {0}; it no longer reports here': 'Anda mengambil alih {0}; thread itu tidak lagi melapor ke sini',
   'Stopped a loop with {0}': 'Putaran dengan {0} dihentikan',
   'Working again': 'Bekerja lagi',

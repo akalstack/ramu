@@ -1,4 +1,4 @@
-import type { AgentProvider, AgentSettings, ReasoningEffort } from '../types/agent'
+import type { AgentModel, AgentProvider, AgentSettings, ReasoningEffort } from '../types/agent'
 import type { ModelPreferences } from '../types/settings'
 
 /** One model and the login it runs on; no login means the provider's first one. */
@@ -67,6 +67,41 @@ export function resolveWorkModel(
     : null
   const fallback = defaultWorkModel(context.models)
   return use === 'thread' ? (thread ?? fallback) : (fallback ?? thread)
+}
+
+/** Model classes made for quick, cheap answers, and the top classes a name like "Opus Mini" would still belong to. */
+const LIGHT_MODEL = /\b(haiku|mini|nano|flash|lite|small)\b/
+const TOP_MODEL = /\b(opus|max|ultra|pro)\b/
+
+/**
+ * A light model (Haiku, a mini, a Flash…) of the thread's own provider, for small work that needs no reasoning when the
+ * person chose no model for it: on the thread's Opus, a suggested next message cost several times as much. On OpenCode,
+ * whose ids name the upstream provider first, only that provider's models count, since another may not be signed in.
+ * The newest current one wins. Null when the provider offers none, or the thread already runs on one.
+ */
+export function lightWorkModel(
+  thread: Pick<AgentSettings, 'provider' | 'model' | 'accountId'>,
+  models: readonly AgentModel[],
+): WorkModel | null {
+  const upstream = thread.model.includes('/') ? `${thread.model.split('/')[0]}/` : ''
+  const light = (model: Pick<AgentModel, 'id' | 'name'>) => {
+    const name = `${model.id} ${model.name}`.toLowerCase()
+    return LIGHT_MODEL.test(name) && !TOP_MODEL.test(name)
+  }
+  const current = models.find((model) => model.id === thread.model)
+  if (light({ id: thread.model, name: current?.name ?? '' })) return null
+  const released = (model: AgentModel) => (model.releasedAt ? Date.parse(model.releasedAt) || 0 : 0)
+  const pick = models
+    .filter((model) => model.provider === thread.provider && model.id.startsWith(upstream) && light(model))
+    .sort((a, b) => Number(!!a.isLegacy) - Number(!!b.isLegacy) || released(b) - released(a))[0]
+  return pick
+    ? {
+        provider: thread.provider,
+        model: pick.id,
+        effort: pick.defaultEffort,
+        ...(thread.accountId ? { accountId: thread.accountId } : {}),
+      }
+    : null
 }
 
 /** `next` without a login chosen for another provider than its own: ids can match across providers. */

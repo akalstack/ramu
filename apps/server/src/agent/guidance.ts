@@ -3,7 +3,7 @@ import { ARTIFACTS_SUMMARY } from './toolGuides'
 import { BACKGROUND_TERMINAL_GUIDE } from './backgroundTerminalTools'
 import { BACKGROUND_WAIT_GUIDE } from './backgroundWaitTools'
 import { USER_TERMINAL_GUIDE } from './userTerminalTools'
-import { QUESTION_INPUT_GUIDANCE, QUESTION_PREAMBLE } from '@ramu/shared/chat/questions'
+import { QUESTION_PREAMBLE } from '@ramu/shared/chat/questions'
 import { ADVISOR_PREAMBLE } from './advisor'
 import {
   CHECKS_PREAMBLE,
@@ -20,7 +20,8 @@ import { CURRENT_GOAL } from './goals'
 import { QUIET_REPLY } from '@ramu/shared/chat/quietReply'
 
 // Async questions off: ask_user waits for answers, so the status, wait and close guidance would be unused tokens.
-const BLOCKING_QUESTION_PREAMBLE = `Use Ramu's ask_user tool for clarification, with each question in its questions array; it waits for the answer before returning. ${QUESTION_INPUT_GUIDANCE} Group related questions with grouping="together" when their answers must be used together; use "independent" only when each answer is independently useful. Set dependsOn to explain exactly which decision or work needs the answer. Native blocking questions and permission approvals still require an answer. Never assume an unanswered required decision.`
+// ask_user's own description, always loaded, carries the input rules (free text, grouping, dependsOn).
+const BLOCKING_QUESTION_PREAMBLE = `Use Ramu's ask_user tool for clarification; it waits for the answer before returning. Native blocking questions and permission approvals still require an answer. Never assume an unanswered required decision.`
 
 const SECRET_PREAMBLE =
   "A token, password, PIN or pairing code only the user can give: call Ramu's request_secret tool, never ask in chat or tell the user to set it up themselves. Not for access you already have."
@@ -34,7 +35,7 @@ const CHORE_SAFETY =
  * and cleanup's.
  */
 const THREAD_DONE_PREAMBLE =
-  "Finished work: once it is done and checked, commit it on this thread's branch. Push, merge or open a pull request only when the person asked for it or approved it (or the thread that started you says the person did), with git, gh or Ramu's pull request tools; Ramu's commit and push approvals still apply. When this thread's work is merged, pushed or otherwise delivered and nothing waits on the person, call thread_done as your last step and end the turn with a short final message; it still reaches whoever follows this thread, and the thread moves to Done, where the person can still review it. Never mark it done just because a turn ended, or while a question or approval is open. Archiving is left to the person and Ramu's automatic cleanup."
+  "Finished work: once it is done and checked, commit it on this thread's branch. Push, merge or open a pull request only when the person asked for it or approved it (or the thread that started you says the person did), with git, gh or Ramu's pull request tools; Ramu's commit and push approvals still apply. When this thread's work is merged, pushed or otherwise delivered and nothing waits on the person, call thread_done as your last step and end the turn with a short final message; the thread moves to Done, where the person can still review it. Never mark it done just because a turn ended, or while a question or approval is open. Archiving is left to the person and Ramu's cleanup."
 /**
  * Whoever starts and follows threads decides the product and design choices those threads raise, so a person running
  * many threads is asked only for what the autonomy policy reserves for them.

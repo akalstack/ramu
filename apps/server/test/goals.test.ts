@@ -771,8 +771,10 @@ describe('Ramu goals', () => {
       id,
     )
     expect([...calls.keys()]).toEqual(['set_goal', 'get_goal', 'update_goal'])
-    expect(descriptions.get('set_goal')).toContain('find and fix whatever is broken')
-    expect(descriptions.get('set_goal')).toContain('do not by themselves make a task need a goal')
+    // The decision rule reaches the agent once, in its instructions (see goalInstructions), not again with the tool.
+    expect(descriptions.get('set_goal')).toContain('goal decision rule in your instructions')
+    expect(descriptions.get('set_goal')).not.toContain('find and fix whatever is broken')
+    expect(descriptions.get('set_goal')!.length).toBeLessThanOrEqual(300)
     // Off is saved as Manual, so the tool never tells an agent that goals are prohibited.
     expect(descriptions.get('set_goal')).not.toContain('Off prohibits')
     expect((await calls.get('set_goal')!({ objective: 'Check a timestamp' })).isError).toBe(true)

@@ -857,6 +857,14 @@ describe('starts the person asked for', () => {
   })
 })
 
+describe('quiet threads', () => {
+  it('are looked for on the host’s thread tick', async () => {
+    const scan = vi.spyOn(service.quiet, 'scan')
+    await service.tick()
+    expect(scan).toHaveBeenCalled()
+  })
+})
+
 describe('waitsOnOthers', () => {
   const make = (title: string) => ws.createTask({ projectId: NO_PROJECT, title, mode: 'current' })
   const link = (source: string, target: string) =>

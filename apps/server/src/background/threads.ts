@@ -82,6 +82,7 @@ import { commitBranchInfo, continuationFacts, git, status as gitStatus } from '.
 import { ownCheckoutFacts } from './checkoutWork'
 import { unpackCheckpoint } from '../workspace/checkpointRefs'
 import { redactSecrets } from '@ramu/shared/secrets'
+import { QuietThreads } from './quietThreads'
 import { MID_WORK, NOT_STARTED, soundsMidWork, threadOutcome, type ThreadOutcome } from './threadOutcome'
 import { StateWaits, settledForTerminal } from './terminalWait'
 import { shownDone, type ThreadDoneImpact } from '@ramu/shared/chat/threadDone'
@@ -979,7 +980,12 @@ export class ThreadService {
     private readonly changed: () => void,
     /** Threads this host's agents start on other paired hosts; absent where none can be added. */
     private readonly remote?: RemoteThreads,
-  ) {}
+  ) {
+    this.quiet = new QuietThreads(db, workspace, agents)
+  }
+
+  /** Tells a starting thread when one it started goes quiet; the host says what else explains silence. */
+  readonly quiet: QuietThreads
 
   private groupStore?: ReportGroups
   /** Threads started together for one request, whose reports go to their chat once, together. */
@@ -6600,6 +6606,7 @@ With continue (the default), a thread with no project moves into this project wh
     this.running = this.moveThreads()
       .then(() => this.startAfterOthers())
       .then(() => this.report())
+      .then(() => this.quiet.scan())
       .then(() => this.markDoneAfterTurns())
       .then(() => this.closeFinished())
       .finally(() => {
