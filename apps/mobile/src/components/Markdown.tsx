@@ -1,12 +1,4 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react'
+import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Image, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native'
 import { openLink } from '../runtime/feedback'
 import { ReferenceBadge } from './ReferenceChip'
