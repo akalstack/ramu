@@ -131,7 +131,7 @@ export function ToolSuggestionCard({ computerId, cardId }: { computerId: string;
       ) : null}
       {canAnswer && status.state === 'open' ? (
         <View style={{ flexDirection: 'row', gap: space.s, flexWrap: 'wrap' }}>
-          <Button title={say('Not now')} kind="ghost" disabled={busy} onPress={() => void dismiss()} />
+          <Button size="sm" title={say('Not now')} kind="ghost" disabled={busy} onPress={() => void dismiss()} />
         </View>
       ) : null}
     </Card>

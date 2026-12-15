@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Image, View } from 'react-native'
+import { avatarInitials } from '@ramu/shared/pullRequestPeople'
 import { Bot } from '../icons'
 import { useStore } from '../runtime/store'
 import { useTheme } from '../theme'
@@ -49,13 +50,8 @@ export function CommentAvatar({
 }) {
   const { c } = useTheme()
   const picture = useHostPicture(computerId, url)
-  const initials = (name ?? '?')
-    .replace(/\[bot\]$/i, '')
-    .split(/[\s._-]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]!.toUpperCase())
-    .join('')
+  // A picture that will not draw falls back to the initials, as one the service never gave does.
+  const [broken, setBroken] = useState<string | null>(null)
   return (
     <View
       accessibilityElementsHidden
@@ -72,13 +68,13 @@ export function CommentAvatar({
         justifyContent: 'center',
       }}
     >
-      {picture ? (
-        <Image source={{ uri: picture }} style={{ width: size, height: size }} />
+      {picture && broken !== picture ? (
+        <Image source={{ uri: picture }} style={{ width: size, height: size }} onError={() => setBroken(picture)} />
       ) : bot ? (
         <Bot size={Math.round(size * 0.55)} color={c.text2} />
       ) : (
         <T size={Math.round(size * 0.4)} tone="text2" weight="600">
-          {initials || '?'}
+          {avatarInitials(name)}
         </T>
       )}
     </View>

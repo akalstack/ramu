@@ -14,7 +14,8 @@ import { X } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import type { ramu } from '../ipc'
-import { PullRequestIcon, StageChip } from './PullRequestIcon'
+import { taskPullRequestState } from '@ramu/shared/pullRequestState'
+import { PullRequestIcon, StateBadge } from './PullRequestIcon'
 
 /**
  * The pull requests a thread works on: linked on their own from its branch, by the agent or here. Linking takes a link
@@ -80,7 +81,7 @@ export function ThreadPullRequestsDialog({
           <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-label={t('Linked pull requests')}>
             {[...linked].reverse().map((pr) => (
               <li key={pr.url} className="flex min-w-0 items-center gap-2 rounded-(--radius-s) px-1 py-1">
-                <PullRequestIcon pr={pr} stage={pr.stage} reviewStage={pr.reviewStage} size={14} />
+                <PullRequestIcon pr={pr} state={taskPullRequestState(pr)} size={14} />
                 <Button
                   variant="link"
                   className="min-w-0 flex-1 justify-start truncate text-left text-foreground"
@@ -91,7 +92,7 @@ export function ThreadPullRequestsDialog({
                     #{pr.number} {pr.title}
                   </span>
                 </Button>
-                <StageChip stage={pr.stage} reviewStage={pr.reviewStage} />
+                <StateBadge state={taskPullRequestState(pr)} />
                 <Button
                   variant="ghost"
                   size="icon-sm"
