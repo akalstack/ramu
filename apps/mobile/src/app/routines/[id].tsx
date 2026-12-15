@@ -29,6 +29,8 @@ import { KIND_FACTS, routineKind } from '@ramu/shared/routineKind'
 import { chatTargetTitle } from '@ramu/shared/chat/chatTargets'
 import { runStepText } from '@ramu/shared/routineSteps'
 import { destinationLost, destinationNote, ownThreadText, routineDestination } from '@ramu/shared/routineDestination'
+import { routineAgent } from '@ramu/shared/chat/threadProviders'
+import { ProviderIcon } from '../../components/Logos'
 import { isWait, waitLabel } from '@ramu/shared/routineWaits'
 
 function FactLabel({ children }: { children: string }) {
@@ -108,6 +110,7 @@ function Detail({
   const destination = routineDestination(routine, target)
   const note = destinationNote(destination)
   const kind = routineKind(routine)
+  const agent = routineAgent(routine)
   const open = (run: (typeof runs)[number]) => {
     if (!run.taskId) return
     router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computer, run.taskId) } })
@@ -187,6 +190,15 @@ function Detail({
                 .join(' · ')}
             </Fact>
           )}
+          {agent && kind === 'agent' ? (
+            <View style={{ gap: 2 }} accessible accessibilityLabel={`${say('Runs on')} ${agent.label}`}>
+              <FactLabel>{say('Runs on')}</FactLabel>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+                <ProviderIcon provider={agent.provider} size={14} />
+                <T tone="text2">{agent.label}</T>
+              </View>
+            </View>
+          ) : null}
           {routine.state === 'paused' && routine.pausedReason ? (
             <ActionError size={font.control}>{routine.pausedReason}</ActionError>
           ) : null}

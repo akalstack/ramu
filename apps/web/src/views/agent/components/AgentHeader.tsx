@@ -1,6 +1,8 @@
 import { rankHosts } from '@ramu/shared/continuation'
 import { useComputers } from '../../../workspace/computers'
 import { useHostOverviews } from '../../../workspace/hostOverview'
+import { useWorkspace } from '../../../workspace/workspace'
+import { ThreadAgentMark } from '../../../sidebar/projects/AgentStack'
 import { useHost } from '../../../workspace/HostProvider'
 import { t as translate, useLanguage } from '../../../i18n'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -138,6 +140,7 @@ export function AgentHeader({
   const [row, compact] = useCompactHeader()
   const toolCalls = useToolCallDisplay()
   const host = useHost()
+  const ws = useWorkspace()
   const reportBack = useReportBackMenu(taskId)
   const computers = useComputers()
   const connected = (computers?.computers ?? []).filter(
@@ -250,6 +253,7 @@ export function AgentHeader({
       <ThreadFollowersChip taskId={taskId} />
       <StartedThreadCounts taskId={taskId} />
       <span className="grow flex-1 min-w-0 text-left" />
+      <ThreadAgentMark task={ws.tasks.find((task) => task.id === taskId)} />
       {!compact && <ThreadCostLine cost={cost} />}
       {pendingQuestionCount > 0 && (
         <Button
