@@ -55,7 +55,6 @@ export const TRANSFER_GROUPS = [
       'defaultAccess',
       'defaultAutoFallback',
       'busyMessageAction',
-      'includeTabContext',
       'threadsStartThreads',
       'threadsPerRequest',
       'warmHelpers',

@@ -1,3 +1,4 @@
+import { useFollowing } from '../lib/useFollowing'
 import { LoadingLine } from '@/components/loading-line'
 import { useContext, useEffect, useId, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -208,14 +209,9 @@ function PersonEditor({
   onUnlink: (channelId: string, id: string) => void
   onRemove: () => void
 }) {
-  const [called, setCalled] = useState(person.called)
-  const [about, setAbout] = useState(person.about)
-  const [tone, setTone] = useState(person.tone)
-  useEffect(() => {
-    setCalled(person.called)
-    setAbout(person.about)
-    setTone(person.tone)
-  }, [person.called, person.about, person.tone])
+  const [called, setCalled] = useFollowing(person.called)
+  const [about, setAbout] = useFollowing(person.about)
+  const [tone, setTone] = useFollowing(person.tone)
   const calledId = useId()
   const aboutId = useId()
   const toneId = useId()
@@ -446,9 +442,9 @@ export function GroupProfile({
   disabled: boolean
   onSave: (profile: Pick<ChannelGroup, 'about' | 'role' | 'tone'>) => void
 }) {
-  const [about, setAbout] = useState(group.about ?? '')
-  const [role, setRole] = useState(group.role ?? '')
-  const [tone, setTone] = useState(group.tone ?? '')
+  const [about, setAbout] = useFollowing(group.about ?? '')
+  const [role, setRole] = useFollowing(group.role ?? '')
+  const [tone, setTone] = useFollowing(group.tone ?? '')
   const aboutId = useId()
   const roleId = useId()
   const toneId = useId()

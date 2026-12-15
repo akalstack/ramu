@@ -129,6 +129,37 @@ export const sameEnvironment = (a: ProviderEnvironmentValues, b: ProviderEnviron
     return left.length === right.length && left.every((v, i) => v.key === right[i]!.key && v.value === right[i]!.value)
   })
 
+/**
+ * What to save when the person edited `draft` from `base` and the host now holds `fresh`: their additions, changes and
+ * removals applied to what is there now, so a variable saved from another device meanwhile is not lost. A host takes
+ * the whole set, so saving `draft` alone would replace it.
+ */
+export function mergeEnvironment(
+  draft: ProviderEnvironmentValues,
+  base: ProviderEnvironmentValues,
+  fresh: ProviderEnvironmentValues,
+): ProviderEnvironmentValues {
+  const merged: ProviderEnvironmentValues = {}
+  for (const scope of ENVIRONMENT_SCOPES) {
+    const mine = draft[scope] ?? []
+    const before = base[scope] ?? []
+    const now = fresh[scope] ?? []
+    const same = (a: EnvironmentVariable[], b: EnvironmentVariable[]) => sameEnvironment({ [scope]: a }, { [scope]: b })
+    let next = same(now, before) ? mine : now
+    if (!same(now, before) && !same(mine, before)) {
+      const was = new Map(before.map((variable) => [variable.key, variable.value]))
+      const changed = mine.filter((variable) => was.get(variable.key) !== variable.value)
+      const removed = before.filter((variable) => !mine.some((entry) => entry.key === variable.key))
+      next = now
+        .filter((variable) => !removed.some((entry) => entry.key === variable.key))
+        .map((variable) => changed.find((entry) => entry.key === variable.key) ?? variable)
+      next.push(...changed.filter((variable) => !next.some((entry) => entry.key === variable.key)))
+    }
+    if (next.length) merged[scope] = next
+  }
+  return merged
+}
+
 /** The ways the Antigravity runtime can sign in, as it advertises them over ACP. */
 export const ANTIGRAVITY_SIGN_IN_METHODS = [
   'oauth-personal',

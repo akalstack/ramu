@@ -1,3 +1,4 @@
+import { useFollowing } from '../lib/useFollowing'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Folder, GitBranch, Plus, Trash2, X } from '@/icons'
 import { cn } from 'cn'
@@ -21,6 +22,7 @@ import { errorText } from '../lib/errors'
 import { IdentityDot } from './IdentityChip'
 import { SettingsCard, SettingsCardList, SettingsEmpty, SettingsSectionHead } from './cards'
 import { useSettingsEvents, useSettingsInvoke } from './SettingsScope'
+import { onHostChanges } from '../workspace/hostChanges'
 
 const COLOR_NAMES: Record<Identity['color'], string> = {
   violet: 'Violet',
@@ -221,15 +223,10 @@ function IdentityCard({
   onChange: (patch: Partial<Identity>) => void
   onRemove: () => void
 }) {
-  const [name, setName] = useState(identity.name)
-  const [author, setAuthor] = useState(identity.gitAuthor.name)
-  const [email, setEmail] = useState(identity.gitAuthor.email)
-  // A save elsewhere (another window, the phone) shows here unless this card has unsaved edits.
-  useEffect(() => {
-    setName(identity.name)
-    setAuthor(identity.gitAuthor.name)
-    setEmail(identity.gitAuthor.email)
-  }, [identity.name, identity.gitAuthor.name, identity.gitAuthor.email])
+  // A save elsewhere (another window, the phone) shows in each field the person has not edited.
+  const [name, setName] = useFollowing(identity.name)
+  const [author, setAuthor] = useFollowing(identity.gitAuthor.name)
+  const [email, setEmail] = useFollowing(identity.gitAuthor.email)
   const caught = snapshot.projects.filter((entry) => entry.identityId === identity.id)
   const changed = name !== identity.name || author !== identity.gitAuthor.name || email !== identity.gitAuthor.email
   const valid = !!name.trim() && !!author.trim() && /^[^\s@]+@[^\s@]+$/.test(email.trim())
@@ -361,7 +358,7 @@ export function IdentitySettings() {
   useEffect(() => {
     reload()
     void invoke('projects.list').then(setProjects, () => {})
-    return on('identities:changed', reload)
+    return onHostChanges(on, ['identities:changed'], reload)
   }, [invoke, on, reload])
   const act = async (run: () => Promise<IdentitySnapshot | unknown>) => {
     setBusy(true)

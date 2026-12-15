@@ -74,6 +74,38 @@ function packageVerb(args: string[]): { verb: string; rest: string[] } | null {
   return verb === undefined ? null : { verb, rest: args.slice(index + 1) }
 }
 
+/** Runners whose plain arguments filter which test files run. */
+const FILTERING = new Set(['vitest', 'jest'])
+
+/** A command's words without where its output goes: `> log`, `2>&1`. */
+function withoutRedirects(all: string[]): string[] {
+  const kept: string[] = []
+  for (let index = 0; index < all.length; index += 1) {
+    const redirect = /^(\d*|&)(>>?|<)(.*)$/.exec(all[index]!)
+    if (!redirect) kept.push(all[index]!)
+    // `> log` names its file in the next word.
+    else if (!redirect[3]) index += 1
+  }
+  return kept
+}
+
+/**
+ * Whether Vitest or Jest is given files to run (`vitest run test/queue`), or a `test` script a name to hand on
+ * (`pnpm test queue`). A word after an option may be that option's value, so it does not count.
+ */
+function filtered(all: string[]): boolean {
+  const runner = all.findIndex((word) => FILTERING.has(word.split('/').at(-1)!))
+  const script = PACKAGE_MANAGERS.has(all[0] ?? '') ? all.indexOf('test', 1) : -1
+  const from = runner >= 0 ? runner : script
+  if (from < 0) return false
+  return all.slice(from + 1).some((word, index) => {
+    const before = all[from + index]!
+    if (word.startsWith('-') || (before.startsWith('-') && before !== '--')) return false
+    // Not a subcommand, a redirection, or the whole test folder.
+    return !/^(run|related)$|[&$]|^(\.\/)?(src|tests?|__tests__)?\/?$|^\.$/.test(word)
+  })
+}
+
 /**
  * Whether a package script runs for one package only: one filter that names it, or one folder. Several filters, a
  * pattern (`{apps/**}`, `[origin/main]`, `web...`), `-r` or nothing at all may be the whole project.
@@ -215,13 +247,102 @@ function segmentKind(segment: string): HeavyKind | null {
     kind = args[0] === '-m' ? runnerKind(args[1] ?? '', args.slice(2)) : null
   else if (name === 'make') kind = args.every((arg) => /^(all|build|test|check|-j\d*)$/.test(arg)) ? 'build' : null
   else kind = runnerKind(name, args)
-  return kind === 'test' && NARROWED.test(segment) && !GLOB.test(segment) ? null : kind
+  return kind === 'test' && (NARROWED.test(segment) || filtered(withoutRedirects(all))) && !GLOB.test(segment)
+    ? null
+    : kind
+}
+
+/** Shells whose heredoc is the script they run, so its lines count like the rest of the command. */
+const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash'])
+const HEREDOC = /^<<-?[ \t]*\\?(['"]?)([A-Za-z_][\w-]*)\1/
+
+/**
+ * A shell line's parts, split at `&&`, `||`, `;`, `|` and new lines. Quoted text stays whole, so the pattern of
+ * `grep -E "vitest|electron"` is never read as two commands, and comments and the text a heredoc writes are left out.
+ */
+function splitLine(line: string): string[] {
+  const parts: string[] = []
+  let part = ''
+  /** What is open, innermost last: a quote, or `(` for a `$(…)` inside double quotes. */
+  const open: string[] = []
+  let heredocs: { end: string; script: boolean }[] = []
+  const flush = () => {
+    parts.push(part)
+    part = ''
+  }
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index]!
+    const next = line[index + 1]
+    const inside = open.at(-1)
+    if (inside === "'") {
+      if (char === "'") open.pop()
+    } else if (char === '\\') {
+      part += char + (next ?? '')
+      index += 1
+      continue
+    } else if (inside === '"') {
+      if (char === '"') open.pop()
+      else if (char === '$' && next === '(') {
+        open.push('(')
+        flush()
+        index += 1
+        continue
+      }
+    } else if (char === '"' || char === "'") open.push(char)
+    else if (char === '(' && inside === '(') open.push(char)
+    else if (char === ')' && inside === '(') open.pop()
+    else if (char === '#' && (index === 0 || /[\s;&|(]/.test(line[index - 1]!))) {
+      const end = line.indexOf('\n', index)
+      index = (end < 0 ? line.length : end) - 1
+      continue
+    } else if (char === '<' && next === '<' && line[index + 2] !== '<' && line[index - 1] !== '<') {
+      const heredoc = HEREDOC.exec(line.slice(index))
+      if (heredoc) {
+        heredocs.push({ end: heredoc[2]!, script: SHELLS.has(words(part)[0] ?? '') })
+        part += heredoc[0]
+        index += heredoc[0].length - 1
+        continue
+      }
+    } else if (char === '\n') {
+      flush()
+      for (const { end, script } of heredocs) {
+        const body: string[] = []
+        while (index < line.length - 1) {
+          const stop = line.indexOf('\n', index + 1)
+          const text = line.slice(index + 1, stop < 0 ? line.length : stop)
+          index = stop < 0 ? line.length - 1 : stop
+          if (text.trim() === end) break
+          body.push(text)
+        }
+        if (script) parts.push(...splitLine(body.join('\n')))
+      }
+      heredocs = []
+      continue
+    } else if (char === ';' || char === '|' || (char === '&' && next === '&')) {
+      flush()
+      if (char !== ';' && next === char) index += 1
+      continue
+    }
+    part += char
+  }
+  flush()
+  return parts
 }
 
 /** The command's parts, with a line handed to a shell (`bash -c "pnpm test"`) split like the rest. */
 function segmentsOf(command: string): string[] {
   const inner = [...command.matchAll(SHELL_LINE)].map((match) => match[1] ?? match[2] ?? '')
-  return [command, ...inner].flatMap((line) => line.split(/&&|\|\||[;|\n]/))
+  return [command, ...inner].flatMap(splitLine)
+}
+
+/**
+ * The part of a command line that makes it heavy, without its wrappers and redirections: `pnpm test` of
+ * `set -e; cd app && env -u CI pnpm test > log 2>&1`. It names a command that came with no description.
+ */
+export function heavyPart(command: string): string | null {
+  const segment = segmentsOf(command).find((part) => segmentKind(part) !== null)
+  if (segment === undefined) return null
+  return withoutRedirects(words(segment)).join(' ') || null
 }
 
 const normalize = (command: string) => command.trim().replace(/\s+/g, ' ')

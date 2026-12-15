@@ -13,6 +13,7 @@ import { fileSearchThread, findPlaces, findPullRequests, findSettings, foundFile
 import { SEARCH_PLACES } from '../runtime/places'
 import { settingsHref } from '../runtime/settingsModel'
 import { font, space, useTheme } from '../theme'
+import { Marked } from '../components/Marked'
 import { ListSearch } from '../components/ListSearch'
 import { scoped, useStore } from '../runtime/store'
 import { STANDALONE, type Chat } from '../runtime/types'
@@ -38,6 +39,7 @@ type SearchRow =
       kind: 'setting'
       key: string
       title: string
+      hits: number[]
       page: string
       href: ReturnType<typeof settingsHref>
     }
@@ -369,7 +371,7 @@ export default function SearchScreen() {
       return (
         <FoundRow
           icon={<Settings size={18} color={c.text2} />}
-          title={row.title}
+          title={<Marked text={row.title} hits={row.hits} />}
           detail={row.page}
           onPress={() => router.push(row.href)}
         />
@@ -470,7 +472,7 @@ function FoundRow({
   onPress,
 }: {
   icon: ReactNode
-  title: string
+  title: ReactNode
   detail?: string
   onPress: () => void
 }) {

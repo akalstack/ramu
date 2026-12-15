@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   held: [] as { host: string; path: string; value: unknown; before?: unknown }[],
   known: {} as Record<string, { at: number; value: SettingsSnapshot }>,
   refusal: null as string | null,
+  refusedPath: null as string | null,
 }))
 const snapshot = (host: string): SettingsSnapshot => ({
   protocol: 1,
@@ -36,6 +37,8 @@ vi.mock('../src/ipc', () => ({
     if (method === 'computers.settings.patch') {
       state.patches.push({ host, edits: edits! })
       if (state.refusal) throw new Error(state.refusal)
+      if (edits!.some((edit) => edit.path === state.refusedPath))
+        throw new Error(`Unsupported setting: ${state.refusedPath}`)
       for (const edit of edits!) state.values[host]![edit.path] = edit.value
       return snapshot(host)
     }
@@ -117,6 +120,7 @@ beforeEach(() => {
   state.held = []
   state.known = {}
   state.refusal = null
+  state.refusedPath = null
   state.computers = {
     current: 'laptop',
     scope: null,
@@ -293,4 +297,41 @@ it('names each setting once when saving again after a host refused', async () =>
   await saveAs(scope!, { threadsStartThreads: false })
   expect(state.patches.at(-1)!.edits.map((edit) => edit.path)).toEqual(['threadsStartThreads'])
   expect(scope!.edited.size).toBe(0)
+})
+
+it('names a setting once when its control also marked it as edited', async () => {
+  const settings = await open()
+  // What choosing from a control does: it marks the row, and the page also sees its value changed.
+  await act(async () => settings.mark('threadsStartThreads'))
+  state.values = { laptop: { threadsStartThreads: true }, server: { threadsStartThreads: true } }
+  await saveAs(scope!, { threadsStartThreads: false })
+  for (const patch of state.patches) expect(patch.edits.map((edit) => edit.path)).toEqual(['threadsStartThreads'])
+  expect(state.patches.length).toBeGreaterThan(0)
+})
+
+it('saves the other settings when the host refuses one, until the person discards it', async () => {
+  state.values = { laptop: { threadsStartThreads: true, modelPerTask: true } }
+  state.computers!.computers = [host('laptop', 'Laptop')] as never
+  state.refusedPath = 'modelPerTask'
+  const settings = await open()
+  await saveAs(settings, { modelPerTask: false, threadsStartThreads: false })
+  expect(state.values.laptop).toEqual({ threadsStartThreads: false, modelPerTask: true })
+  expect(scope!.error).toContain('Unsupported setting: modelPerTask')
+  expect([...scope!.edited]).toEqual(['modelPerTask'])
+  await act(async () => scope!.dismiss())
+  for (let turn = 0; turn < 5; turn++) await act(async () => {})
+  expect(scope!.error).toBeNull()
+  expect([...scope!.edited]).toEqual([])
+  state.patches = []
+  await saveAs(scope!, { threadsStartThreads: true })
+  expect(state.patches.map((patch) => patch.edits.map((edit) => edit.path))).toEqual([['threadsStartThreads']])
+})
+
+it('saves the rest when a changed setting is no longer offered', async () => {
+  state.values = { laptop: { threadsStartThreads: true } }
+  state.computers!.computers = [host('laptop', 'Laptop')] as never
+  const settings = await open()
+  await saveAs(settings, { modelPerTask: false, threadsStartThreads: false })
+  expect(state.values.laptop).toEqual({ threadsStartThreads: false })
+  expect(scope!.error).toBe('Setting options changed. Reload before saving.')
 })

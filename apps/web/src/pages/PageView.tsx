@@ -44,6 +44,7 @@ import { DocOutline, docOutline } from './DocOutline'
 import { DocRichEditor, richTextFits } from './DocRichEditor'
 import { RefreshStatus } from './RefreshStatus'
 import { observeContentVisibility } from '../interactive/contentVisibility'
+import { onHostChanges } from '../workspace/hostChanges'
 
 const VIEWPORTS = [
   { id: 'fit', label: 'Fit to width', width: undefined, Icon: Monitor },
@@ -136,9 +137,13 @@ export function PageView({
   const bridgeRestore = useRef<((state: InteractiveState | null) => void) | null>(null)
   useEffect(() => {
     void load()
-    return on('artifacts:changed', (payload) => {
-      if (payload.artifactId === artifactId && !payload.run) void load()
-    })
+    const offs = [
+      on('artifacts:changed', (payload) => {
+        if (payload.artifactId === artifactId && !payload.run) void load()
+      }),
+      onHostChanges(on, [], () => void load()),
+    ]
+    return () => offs.forEach((off) => off())
   }, [load, on, artifactId])
   // A doc with more than one heading offers its outline to jump through.
   const outline = page?.kind === 'doc' && document ? docOutline(document.html) : []

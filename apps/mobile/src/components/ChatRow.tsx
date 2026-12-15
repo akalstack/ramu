@@ -25,6 +25,7 @@ import { isTestDevice, screenWords } from '@ramu/shared/computerStatus'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import { rowGoal } from '../runtime/rowGoal'
 import { StatusGlyph } from './StatusGlyph'
+import { ProviderIcon } from './Logos'
 import { Row, T, paletteTone, tap } from './ui'
 import { ChatActionsSheet, useChatCommands } from './ChatActions'
 import { SwipeRow } from './SwipeRow'
@@ -36,7 +37,8 @@ import { Disclosure } from './Motion'
 import { sameThread } from '../runtime/shareRows'
 import { useMinute } from '../runtime/useMinute'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
-import { pullRequestStageDetail, pullRequestStageTone } from '@ramu/shared/pullRequests'
+import { pullRequestStageDetail } from '@ramu/shared/pullRequests'
+import { taskPullRequestState } from '@ramu/shared/pullRequestState'
 import {
   rowEmphasis,
   rowStateWord,
@@ -267,14 +269,14 @@ export const ChatRow = memo(function ChatRow({
     : pick === 'state'
       ? stateWord
       : pick === 'pull-request' && chat.pullRequest
-        ? pullRequestStageDetail(chat.pullRequest, say)
+        ? (({ label, values }) => say(label, values))(taskPullRequestState(chat.pullRequest))
         : null
   const wordTone = chat.pending
     ? hostState === 'online'
       ? 'run'
       : 'text2'
     : pick === 'pull-request' && chat.pullRequest
-      ? paletteTone(pullRequestStageTone(chat.pullRequest))
+      ? paletteTone(taskPullRequestState(chat.pullRequest).tone)
       : working
         ? 'run'
         : tone
@@ -350,6 +352,11 @@ export const ChatRow = memo(function ChatRow({
       >
         {chat.title}
       </T>
+      {chat.provider ? (
+        <View accessible accessibilityLabel={providerNames[chat.provider]} style={{ opacity: 0.8 }}>
+          <ProviderIcon provider={chat.provider} size={12} />
+        </View>
+      ) : null}
       {unread ? (
         <View
           accessible
@@ -668,13 +675,12 @@ export const ChatRow = memo(function ChatRow({
                         >
                           <PullRequestGlyph
                             pr={fact.pullRequest}
-                            stage={fact.pullRequest.stage}
-                            reviewStage={fact.pullRequest.reviewStage}
+                            state={taskPullRequestState(fact.pullRequest)}
                             size={11}
                           />
                           <T
                             size={font.control}
-                            tone={paletteTone(pullRequestStageTone(fact.pullRequest))}
+                            tone={paletteTone(taskPullRequestState(fact.pullRequest).tone)}
                             numberOfLines={1}
                             style={{ flexShrink: 1, fontVariant: ['tabular-nums'] }}
                           >

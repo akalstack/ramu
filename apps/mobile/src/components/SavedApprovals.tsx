@@ -7,6 +7,7 @@ import { useSay } from '../i18n'
 import { showError } from '../runtime/toast'
 import { providerNames } from '../runtime/types'
 import { Button, Card, Divider, SectionLabel, T, tap } from './ui'
+import { useHostChanges } from '../runtime/useHostChanges'
 
 /**
  * The "Always allow" approvals saved on a host, as the desktop's Saved approvals lists them, so one given by mistake can
@@ -29,6 +30,13 @@ export function SavedApprovals({ hostId, locked }: { hostId: string; locked: boo
   useEffect(() => {
     if (online && !viewer) load()
   }, [online, viewer, load])
+  // "Always allow" given on a thread adds one; the host says only that the request was answered.
+  useHostChanges(
+    viewer ? undefined : hostId,
+    [],
+    load,
+    (channel, payload) => channel === 'agent:event' && payload.event.kind === 'request-resolved',
+  )
   if (!online || viewer || !rules) return null
   const change = (work: () => Promise<unknown>) => {
     if (busy || locked) return
