@@ -12,6 +12,7 @@ import { Row, T } from '../components/ui'
 import { useSay, useT } from '../i18n'
 import { useStore } from '../runtime/store'
 import { font, space, useTheme } from '../theme'
+import { useHostChanges } from '../runtime/useHostChanges'
 
 const parentOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
 
@@ -31,6 +32,9 @@ export default function HostFiles() {
   const [listing, setListing] = useState<{ folder: string; entries: DirEntry[]; truncated: boolean } | null>(null)
   const [error, setError] = useState('')
   const online = store.isOnline(params.computer)
+  const [changes, setChanges] = useState(0)
+  // Nothing announces files outside a project, so the folder is listed again once the host is reached after being away.
+  useHostChanges(params.computer, [], () => setChanges((value) => value + 1))
   useEffect(() => {
     if (!online) return
     let current = true
@@ -43,7 +47,7 @@ export default function HostFiles() {
       current = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- lists again when the folder, host or thread changes
-  }, [folder, params.computer, params.ctx, online])
+  }, [folder, params.computer, params.ctx, online, changes])
   const shown = listing?.folder === folder ? listing : null
   const absolute = `/${folder}`
 

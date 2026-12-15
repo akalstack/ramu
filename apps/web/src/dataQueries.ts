@@ -109,7 +109,11 @@ export function invalidateDataOn(host: string, ...domains: string[]) {
  * read again now, since no later event will say what changed meanwhile.
  */
 export function recoverDataOn(host: string) {
-  return queryClient.invalidateQueries({ queryKey: ['ipc', host], refetchType: 'active' })
+  // Pages keyed otherwise (Settings lists) do not say which host they read, so what is on screen of them is read too.
+  return queryClient.invalidateQueries({
+    predicate: (query) => query.queryKey[0] !== 'ipc' || query.queryKey[1] === host,
+    refetchType: 'active',
+  })
 }
 /** After a gap the host replayed: nothing is stale, but a read that failed during the gap is tried again. */
 export function retryFailedOn(host: string) {

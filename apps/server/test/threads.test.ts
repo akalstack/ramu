@@ -1300,7 +1300,7 @@ describe('thread_start', () => {
     expect(ws.getTask(threadId).doneAt).toEqual(expect.any(Number))
   })
 
-  it('tells a running thread and a new one whose declared scope meets about each other', async () => {
+  it('names a running thread with the same files to the caller, and sends neither thread a message', async () => {
     await callerIn(api)
     const running = await ws.createTask({ projectId: api.id, title: 'Rename the dueDate column', mode: 'current' })
     session('running-1', running.id).state = 'running'
@@ -1318,13 +1318,10 @@ describe('thread_start', () => {
     const out = await tools('caller').call('thread_start', {
       threads: [{ prompt: 'Add the dueDate index', scope: ['src/schema.ts'] }],
     })
-    expect(out.started).toHaveLength(1)
-    const toRunning = submitted.find((entry) => entry.id === 'running-1')
-    expect(toRunning?.text).toContain(out.started[0].threadId)
-    expect(toRunning?.text).toContain('src/schema.ts')
-    const toNew = submitted.find((entry) => entry.id === 'started-1')
-    expect(toNew?.text).toContain(running.id)
-    expect(toNew?.text).toContain('branch rename')
+    expect(out.started).toMatchObject([
+      { overlap: { threadId: running.id, branch: 'rename', files: ['src/schema.ts'] } },
+    ])
+    expect(submitted).toEqual([])
   })
 
   it('writes the brief with the starting request, and names no other threads', async () => {

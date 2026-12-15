@@ -158,6 +158,8 @@ export class RuntimeSocket {
   /** This connection's place on the host's event stream, and the last event received on it. */
   private resumeId: string | null = null
   private lastEvent = 0
+  /** The host said it held events back, so the jump in their numbers that follows is already being read again. */
+  private heldBack = false
   /** The texts streaming replies had on this stream, for the updates that carry only what they added. */
   private readonly texts = new StreamedTexts()
   state: SocketState = 'closed'
@@ -242,6 +244,7 @@ export class RuntimeSocket {
           if (this.epoch !== null && this.epoch !== frame.epoch) this.options.onRestart?.()
           this.epoch = frame.epoch
           const resumed = frame.resumed === true && !!this.resumeId && frame.resume === this.resumeId
+          this.heldBack = false
           if (!resumed) {
             this.lastEvent = 0
             this.texts.clear()
@@ -265,11 +268,26 @@ export class RuntimeSocket {
             socket.close()
             return
           }
-          if (typeof frame.n === 'number') this.lastEvent = frame.n
+          let missed = false
+          if (typeof frame.n === 'number') {
+            // Events are numbered one by one, so a jump means the host left one out. Nothing else would send it again.
+            missed = !this.heldBack && frame.n > this.lastEvent + 1
+            this.heldBack = false
+            this.lastEvent = frame.n
+          }
+          if (missed && !this.options.onCatchUp) {
+            this.resumeId = null
+            this.dropReason = 'an event was missing'
+            socket.close()
+            return
+          }
           this.options.onEvent(frame.channel, payload)
+          if (missed) this.options.onCatchUp?.()
           if (this.options.flowControl && frame.channel === 'term:data') this.acknowledge(socket, frame.payload)
-        } else if (frame.t === 'resync') this.options.onCatchUp?.()
-        else if (frame.t === 'result') {
+        } else if (frame.t === 'resync') {
+          this.heldBack = true
+          this.options.onCatchUp?.()
+        } else if (frame.t === 'result') {
           this.settle(frame.id, (call) => call.resolve(frame.value))
           this.release(frame.id)
         } else if (frame.t === 'error') {

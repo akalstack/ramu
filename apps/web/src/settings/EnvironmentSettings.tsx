@@ -10,6 +10,7 @@ import {
   formatDotEnv,
   parseDotEnv,
   pasteDotEnv,
+  mergeEnvironment,
   sameEnvironment,
   type EnvironmentScope,
   type EnvironmentVariable,
@@ -81,7 +82,11 @@ export function useProviderEnvironment(scope: SettingsScope, active: boolean) {
       throw new Error(t('The selected host changed. Reload environment variables before saving.'))
     if (!current()) throw new Error(t(VIEW_ONLY_WRITE_NOTICE))
     if (loadedKey !== key) throw new Error(t('Reload environment variables before saving.'))
-    const next = await invoke('providers.setEnvironment', draft)
+    // The host takes the whole set, so what another device saved since this page read it is kept.
+    const saved = status?.values ?? {}
+    const fresh = await invoke('providers.environment', false)
+    if (!current()) return
+    const next = await invoke('providers.setEnvironment', mergeEnvironment(draft, saved, fresh.values ?? saved))
     if (!current()) return
     setStatus(next)
     setDraft(next.values ?? {})

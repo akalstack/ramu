@@ -36,6 +36,7 @@ import { BrandIcon } from './Logos'
 import { Hint, RowLabel, ToggleRow } from './SettingRows'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Button, Card, Divider, Row, SectionLabel, Sheet, T, TextField } from './ui'
+import { useHostChanges } from '../runtime/useHostChanges'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -99,6 +100,7 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
     },
     [hostId],
   )
+  useHostChanges(hostId, ['forge:changed'], () => void load(false))
   useEffect(() => {
     setGithub(null)
     setGitlab(null)

@@ -1,6 +1,7 @@
 import {
   dropSettingWrites,
   parseSettingQueue,
+  patchSettingEdits,
   queuedConflicts,
   planSettingWrites,
   queueSettingWrites,
@@ -10,6 +11,7 @@ import {
   settingSpread,
   takeSettingWrites,
   type QueuedSettingWrite,
+  type RefusedSetting,
   type ScopeHost,
   type SettingScope,
   type SettingWritePlan,
@@ -96,8 +98,9 @@ export const queueWrites = (stored: string | undefined, writes: readonly QueuedS
 
 /**
  * Applies what was held for a host that is back: its fresh snapshot decides what still needs changing, and a setting it
- * already holds or no longer knows is dropped. Returns the changes it took, to remove from the queue once saved, and
- * those that replaced a value someone set on the host meanwhile; a failure leaves them queued for the next time.
+ * already holds or no longer knows is dropped. Returns the changes it took, to remove from the queue, those that
+ * replaced a value someone set on the host meanwhile, and those the host refused, which are dropped so they never hold
+ * the others back. A host that cannot be reached, or that this phone may not change, keeps them all queued.
  */
 export async function flushQueuedWrites(
   stored: string | undefined,
@@ -106,14 +109,21 @@ export async function flushQueuedWrites(
     snapshot(): Promise<SettingsSnapshot>
     patch(edits: SettingEdit[]): Promise<SettingsSnapshot>
   },
-): Promise<{ taken: QueuedSettingWrite[]; applied: number; conflicts: QueuedSettingWrite[] } | null> {
+): Promise<{
+  taken: QueuedSettingWrite[]
+  applied: number
+  conflicts: QueuedSettingWrite[]
+  refused: RefusedSetting[]
+} | null> {
   const { writes } = takeSettingWrites(parseSettingQueue(stored ?? null), host)
   if (!writes.length) return null
   const snapshot = await call.snapshot()
   const edits = queuedEdits(writes, snapshot.settings)
-  const conflicts = queuedConflicts(writes, snapshot.settings)
-  if (edits.length) await call.patch(edits)
-  return { taken: writes, applied: edits.length, conflicts }
+  const { refused } = edits.length ? await patchSettingEdits(edits, call.patch, call.snapshot) : { refused: [] }
+  const conflicts = queuedConflicts(writes, snapshot.settings).filter(
+    (write) => !refused.some((entry) => entry.path === write.path),
+  )
+  return { taken: writes, applied: edits.length - refused.length, conflicts, refused }
 }
 
 /** The stored queue without changes already applied; ones queued meanwhile stay. */

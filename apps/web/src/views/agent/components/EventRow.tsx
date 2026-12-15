@@ -1,11 +1,9 @@
 import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { RecordingCard } from '../../../chat/RecordingCard'
-import { ThreadMessageCard, ThreadsStartedCard } from './StartedThreads'
+import { ThreadsStartedCard } from './StartedThreads'
 import { WorkSplitEvent } from '../../../ramu/SplitCard'
 import { ReviewDraftCard } from './ReviewDraftCard'
 import { CommandNote } from '../../../chat/CommandNote'
-import { RamuEventRow } from './RamuEventRow'
-import { messageSender } from '@ramu/shared/chat/messageSender'
 import { LocalInlineAction } from '@/components/inline-action'
 import { ContinuedCard } from './ContinuedCard'
 import { CheckoutClashCard } from './CheckoutClashCard'
@@ -39,7 +37,7 @@ import { AssistantText } from './AssistantText'
 import { TurnDiff } from './TurnDiff'
 import { EarlierWork } from './EarlierWork'
 import { ThinkingRow } from './ThinkingRow'
-import { UserMessage } from './UserMessage'
+import { UserEntry } from './UserEntry'
 import { PlanCard } from './PlanCard'
 import { PermissionRequestCard } from './PermissionRequestCard'
 import { CONVERSATION_SEPARATOR_CLASS, TURN_END_CLASS } from '../styles'
@@ -297,26 +295,19 @@ export function EventRow({
           </span>
         </div>
       )
-    case 'user': {
-      if (e.from?.kind === 'ramu') return <RamuEventRow from={e.from} at={e.at} />
-      const sender = messageSender(e.from)
-      if (e.from && sender.kind !== 'person')
-        return <ThreadMessageCard from={e.from} at={e.at} answered={answered} here={taskId} />
-      // The person's own words from a chat app of theirs keep their bubble, showing what they wrote there.
-      const via = sender.kind === 'person' ? sender.via : undefined
+    case 'user':
       return (
-        <UserMessage
-          event={via ? { ...e, text: sender.kind === 'person' && sender.text ? sender.text : e.text } : e}
-          via={via}
+        <UserEntry
+          event={e}
+          answered={answered}
           taskId={taskId}
           latest={latest}
           askedQuestions={askedQuestions}
           editor={editor}
-          onEdit={via ? undefined : onEdit}
+          onEdit={onEdit}
           onOpenAgent={onOpenAgent}
         />
       )
-    }
     case 'text':
       return (
         <AssistantText

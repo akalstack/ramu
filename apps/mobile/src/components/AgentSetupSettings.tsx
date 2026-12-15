@@ -17,6 +17,7 @@ import { BottomSearch } from './BottomSearch'
 import { Button, Card, Chip, Divider, Row, SectionLabel, T, Toggle } from './ui'
 import { ExtensionIcon, EXTENSION_ROW_DIVIDER } from './ExtensionIcon'
 import { RowLabel } from './SettingRows'
+import { saysChanged } from '../runtime/hostSubscription'
 
 /** The host project id behind a phone project id (`<host>:<project>`). */
 const hostProjectId = (id: string) => id.slice(id.indexOf(':') + 1)
@@ -44,12 +45,16 @@ export function AgentSetupSettings({ hostId, kind }: { hostId: string; kind: 'mc
     let active = true
     const read = () =>
       void runtime.current.invoke(hostId, 'mcpConnectors.status').then(
-        (status) => active && setMcp(status),
+        (status) => {
+          if (!active) return
+          setMcp(status)
+          setError('')
+        },
         (reason: unknown) => active && setError(messageOf(reason)),
       )
     read()
     const unsubscribe = runtime.current.subscribe(hostId, (...[channel]) => {
-      if (channel === 'mcp:changed') read()
+      if (saysChanged(channel, 'mcp:changed')) read()
     })
     return () => {
       active = false
@@ -77,7 +82,7 @@ export function AgentSetupSettings({ hostId, kind }: { hostId: string; kind: 'mc
       )
     read()
     const unsubscribe = runtime.current.subscribe(hostId, (...[channel]) => {
-      if (channel === 'mcp:changed') read()
+      if (saysChanged(channel, 'mcp:changed')) read()
     })
     return () => {
       active = false
@@ -260,7 +265,7 @@ export function MemoryList({ hostId }: { hostId: string }) {
       () => active && setMemories([]),
     )
     const unsubscribe = runtime.current.subscribe(hostId, (...[channel]) => {
-      if (channel === 'memory:changed') setReload((value) => value + 1)
+      if (saysChanged(channel, 'memory:changed')) setReload((value) => value + 1)
     })
     return () => {
       active = false

@@ -44,6 +44,7 @@ import { ToolSettingsHeader, ExtensionGrid, ExtensionIcon, ExtensionItem, Quiet,
 import { ProviderFound } from './ProviderFound'
 import { cn } from 'cn'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
+import { onHostChanges } from '../workspace/hostChanges'
 
 type Entry = McpConnectorManagement['connections'][number]
 
@@ -105,6 +106,7 @@ export function McpSection({
   }, [invoke])
   const loginsFor = useHostLogins()
   const preferences = useHostPreferences()
+  useEffect(() => onHostChanges(on, [], load), [on, load])
   useEffect(() => {
     load()
     void invoke('projects.list').then(setProjects, () => {})

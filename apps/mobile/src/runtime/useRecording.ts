@@ -23,7 +23,7 @@ export function useRecording(host: string, task: string): ActiveRecording | null
     }
     read()
     const off = subscribe(host, (...[channel, payload]) => {
-      if (channel === 'recording:changed' && payload.taskId === task) read()
+      if (channel === 'background:connection' || (channel === 'recording:changed' && payload.taskId === task)) read()
     })
     return () => {
       active = false

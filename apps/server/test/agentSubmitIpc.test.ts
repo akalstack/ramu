@@ -37,7 +37,7 @@ describe('agent.submit, the app’s send path', () => {
     const { agents, handler } = setup()
     const args = handler.args.parse([session, 'Use cents', 'steer', [], []]) as unknown[]
     const answer: unknown = await (handler.run as (...input: unknown[]) => Promise<unknown>)(...args)
-    const sent = [session, 'Use cents', 'steer', [], undefined, true, undefined, false, false, undefined]
+    const sent = [session, 'Use cents', 'steer', [], undefined, true, undefined, false, undefined]
     expect(agents.submit).toHaveBeenCalledWith(...sent)
     // A client checks every answer against the declared result; "got string" here is what broke sending.
     expect(() => checkRpcResult(RPC_RESULTS, 'agent.submit', answer)).not.toThrow()

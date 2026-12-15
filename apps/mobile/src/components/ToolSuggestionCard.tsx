@@ -114,6 +114,16 @@ export function ToolSuggestionCard({ computerId, cardId }: { computerId: string;
           {say('Review its permissions in Customize → Browse on the desktop.')}
         </T>
       ) : null}
+      {canTurnOn && status.state === 'sign-in' ? (
+        <T size={font.caption} tone="text2">
+          {say('Sign in to {0} to finish turning it on.', { 0: card.title })}
+        </T>
+      ) : null}
+      {canTurnOn && !settled && card.tool.kind !== 'plugin' ? (
+        <T size={font.caption} tone="text2">
+          {say('Turn it on from Ramu on the desktop.')}
+        </T>
+      ) : null}
       {canAnswer && !settled && !canTurnOn ? (
         <T size={font.caption} tone="text2">
           {say(ADMINISTER_REFUSAL)}

@@ -1,4 +1,4 @@
-import { routineKind, type RoutineKind } from '@ramu/shared/routineKind'
+import { KIND_TAGS, routineKind, type RoutineKind } from '@ramu/shared/routineKind'
 import { isChatId } from '@ramu/shared/chat/chatTargets'
 import type { AgentSettings, Routine, RoutineInput, RoutineRule, RoutineRun } from '@ramu/shared/types'
 import { SOURCE_DEFAULTS, WEBHOOK_PRESETS, webhookRule } from '@ramu/shared/webhooks'
@@ -6,6 +6,7 @@ import { connectorRule, describeConnector } from '@ramu/shared/routineTriggers'
 import { stepText } from '@ramu/shared/routineSteps'
 import { forgeRule } from '@ramu/shared/forgeTriggers'
 import { checkRule, describeChecks } from '@ramu/shared/checkTriggers'
+import { isWait, waitLabel } from '@ramu/shared/routineWaits'
 import { describeTiming, type Say } from '@ramu/shared/timingWords'
 
 // Describing, validating and building routines for the phone. No React Native in here, so it is unit tested.
@@ -180,6 +181,39 @@ export function formatWhen(at: number, timezone?: string, lang: Lang = 'en'): st
   } catch {
     return new Date(at).toLocaleString()
   }
+}
+
+/** The lines of the chat's routine card, in the desktop card's order: its rule, cost, where it runs and what is next. */
+export function routineCardLines(routine: Routine, lang: Lang, say: Say): { facts: string[]; next: string } {
+  const { rule, timezone, destination } = routine
+  const worded =
+    rule.kind === 'once'
+      ? say('Runs once')
+      : rule.kind === 'webhook'
+        ? say('When a request arrives')
+        : describeRule(rule, lang, timezone, say)
+  const locale = lang === 'id' ? 'id-ID' : 'en-US'
+  return {
+    facts: [
+      // A rule that waits for an event has no timezone of its own to read it in.
+      rule.kind === 'webhook' || rule.kind === 'forge' || rule.kind === 'checks' ? worded : `${worded} · ${timezone}`,
+      say(KIND_TAGS[routineKind(routine)]),
+      ...(destination?.title
+        ? [say(destination.kind === 'chat' ? 'Runs in chat {0}' : 'Runs in thread {0}', { 0: destination.title })]
+        : []),
+    ],
+    next: isWait(routine)
+      ? waitLabel(routine, say, locale)
+      : routine.nextRunAt === null
+        ? say('No upcoming run')
+        : `${formatWhen(routine.nextRunAt, timezone, lang)} ${zoneName(routine.nextRunAt, timezone, locale)}`,
+  }
+}
+
+/** The zone as the desktop writes it after a run's time: "GMT+7", "WIB". */
+function zoneName(at: number, timeZone: string, locale: string): string {
+  const parts = new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: 'short' }).formatToParts(at)
+  return parts.find((part) => part.type === 'timeZoneName')?.value ?? ''
 }
 
 export function nextRunText(routine: Routine, lang: Lang = 'en'): string {

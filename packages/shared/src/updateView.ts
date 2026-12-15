@@ -1,4 +1,4 @@
-import type { AppUpdateStatus } from './updates'
+import type { AppUpdateStatus, RemoteUpdate } from './updates'
 
 /**
  * What the one update row in About says and offers, from the update state. Every state reads as a sentence about Ramu
@@ -115,4 +115,39 @@ export function downloadPercent(state: Pick<AppUpdateStatus, 'phase' | 'download
   const size = state.release?.size ?? 0
   if (state.phase !== 'downloading' || size <= 0) return null
   return Math.min(99, Math.floor((state.downloadedBytes / size) * 100))
+}
+
+/**
+ * How to update a host that cannot be updated from another device, as a catalog key and its values; null when it can.
+ * `host` is its name, and `version` the release to install there when one is known.
+ */
+export function remoteUpdateBlockText(
+  update: RemoteUpdate | undefined,
+  host: string,
+  version: string | null,
+): { text: string; values: Record<string, string> } | null {
+  switch (update?.blocked) {
+    case 'packageManager':
+      return {
+        text: '{0}’s package manager installs Ramu updates. Update Ramu there with your other updates.',
+        values: { 0: host },
+      }
+    case 'manual':
+      return {
+        text: 'The Ramu app on {0} cannot install updates itself. Install the release from GitHub there.',
+        values: { 0: host },
+      }
+    case 'npm':
+      return {
+        text: '{0} runs Ramu from npm. Run npm install --global {1} there and restart it.',
+        values: { 0: host, 1: `${update.npmPackage}@${version ?? 'latest'}` },
+      }
+    case 'closed':
+      return {
+        text: 'Ramu on {0} cannot install updates while its desktop app is closed. Open Ramu there, then try again.',
+        values: { 0: host },
+      }
+    default:
+      return null
+  }
 }
