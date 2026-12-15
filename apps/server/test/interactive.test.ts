@@ -116,7 +116,7 @@ it('publishes through the portable provider wrapper using the same canonical cal
   const forbidden = await registry.invoke('artifact_read', { id: 'forged', version: 1 }, extra)
   expect(forbidden.isError).toBe(true)
 })
-it.skipIf(!interactiveBrowserPath())(
+it.skipIf(!(await interactiveBrowserPath()))(
   'uses an isolated real preview browser to observe a working control and diagnose broken behavior',
   { timeout: 30_000, retry: BROWSER_RETRIES },
   async () => {
@@ -144,7 +144,7 @@ it.skipIf(!interactiveBrowserPath())(
     expect(blocked.wideScreenshot).toMatch(/^data:image\/png;base64,/)
   },
 )
-it.skipIf(!interactiveBrowserPath())(
+it.skipIf(!(await interactiveBrowserPath()))(
   "lets an app use the browser's own storage",
   { retry: BROWSER_RETRIES },
   async () => {

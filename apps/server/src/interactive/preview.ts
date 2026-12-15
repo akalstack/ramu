@@ -1,4 +1,4 @@
-import { chromium } from 'playwright-core'
+import type { Browser } from 'playwright-core'
 import type { InteractiveCheck, InteractivePreview, InteractiveNetwork } from '@ramu/shared/interactive'
 import { interactiveHtml, interactiveCsp, OFFLINE_NETWORK } from '@ramu/shared/interactive'
 
@@ -48,13 +48,14 @@ export async function previewInteractive(
     headersTimeout: 10_000,
     bodyTimeout: 15_000,
   })
-  let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined
+  let browser: Browser | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   const close = () => {
     void browser?.close().catch(() => {})
   }
   try {
     const executablePath = await ensureInteractiveBrowser(signal)
+    const { chromium } = await import('playwright-core')
     // SwiftShader draws WebGL in software, so a 3D page renders on a host with no GPU.
     browser = await chromium.launch({
       executablePath,

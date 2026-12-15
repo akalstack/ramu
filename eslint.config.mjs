@@ -87,6 +87,23 @@ export default tseslint.config(
     },
   },
   {
+    // Each of these costs the service tens of megabytes (Playwright also about 100 ms) at every start, and only a
+    // browser, preview, export or recording needs them, so they load on first use.
+    files: ['apps/server/src/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          paths: ['playwright-core', 'mediabunny'].map((name) => ({
+            name,
+            allowTypeImports: true,
+            message: `Load it where it is used: \`await import('${name}')\`.`,
+          })),
+        },
+      ],
+    },
+  },
+  {
     // Tests stub partial objects and private internals.
     files: ['**/test/**/*.{ts,tsx,mjs}'],
     rules: { '@typescript-eslint/no-explicit-any': 'off' },

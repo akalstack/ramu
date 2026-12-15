@@ -1,4 +1,3 @@
-import { chromium } from 'playwright-core'
 import type { JsonValue } from '@ramu/shared/interactive'
 import { interactiveCsp, interactiveHtml } from '@ramu/shared/interactive'
 import type { ArtifactInfo, ArtifactRecordQuery } from '@ramu/shared/artifacts'
@@ -27,6 +26,7 @@ export async function openHeadlessPage(
 ): Promise<HeadlessPage> {
   const document = pages.document(page.id)
   const executablePath = await ensureInteractiveBrowser(signal)
+  const { chromium } = await import('playwright-core')
   const browser = await chromium.launch({ executablePath, headless: true, chromiumSandbox: true, timeout: 10_000 })
   const close = async () => {
     await browser.close().catch(() => {})

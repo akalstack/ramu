@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { chromium, type Page } from 'playwright-core'
+import type { Page } from 'playwright-core'
 import { DOC_SOURCE_FILE, artifactKind } from '@ramu/shared/artifacts'
 import { interactiveCsp, interactiveHtml, type InteractiveDocument } from '@ramu/shared/interactive'
 import {
@@ -41,6 +41,7 @@ async function withPage<T>(
   limitMs = 90_000,
 ): Promise<T> {
   const executablePath = await ensureInteractiveBrowser()
+  const { chromium } = await import('playwright-core')
   const browser = await chromium.launch({ executablePath, headless: true, chromiumSandbox: true, timeout: 10_000 })
   const timer = setTimeout(() => void browser.close().catch(() => {}), limitMs)
   try {

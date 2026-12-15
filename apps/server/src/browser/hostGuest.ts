@@ -2,15 +2,7 @@ import { BrowserFrames } from './browserFrames'
 import { randomUUID } from 'node:crypto'
 import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import {
-  chromium,
-  type Browser,
-  type BrowserContext,
-  type Page,
-  type CDPSession,
-  type Dialog,
-  type LaunchOptions,
-} from 'playwright-core'
+import type { Browser, BrowserContext, Page, CDPSession, Dialog, LaunchOptions } from 'playwright-core'
 import { readdirSync, rmSync } from 'node:fs'
 import type {
   BrowserDiagnostics,
@@ -70,6 +62,7 @@ export class HostGuestFactory implements GuestFactory {
     }
   }
   private async temporary(partition: string): Promise<BrowserContext> {
+    const { chromium } = await import('playwright-core')
     const browser = await chromium.launch({
       executablePath: this.executable,
       ...LAUNCH,
@@ -88,6 +81,7 @@ export class HostGuestFactory implements GuestFactory {
     }
   }
   async preflight(): Promise<void> {
+    const { chromium } = await import('playwright-core')
     const browser = await chromium.launch({
       executablePath: this.executable,
       ...LAUNCH,
@@ -109,6 +103,7 @@ export class HostGuestFactory implements GuestFactory {
       context = (async () => {
         await Promise.allSettled([...this.closing])
         await mkdir(directory, { recursive: true, mode: 0o700 })
+        const { chromium } = await import('playwright-core')
         const launch = () =>
           chromium.launchPersistentContext(directory, {
             executablePath: this.executable,

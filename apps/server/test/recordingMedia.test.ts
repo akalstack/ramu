@@ -5,7 +5,7 @@ import { interactiveBrowserPath } from '../src/interactive/browser'
 import { h264Video, jpegVideo, videoPictures, type H264Frame } from '../src/recording/media'
 import { avccUnits, parameterSets } from '../src/testDevice/deviceVideo'
 
-const executablePath = interactiveBrowserPath()
+const executablePath = await interactiveBrowserPath()
 const times = [0, 16, 33, 400, 1200]
 
 /** One plain JPEG per frame, each a lighter grey than the one before. */
