@@ -28,7 +28,7 @@ import { threadStatus } from '@ramu/shared/chat/threadStatus'
 import { reportsBackTo } from '@ramu/shared/workspace/followTargets'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { STARTED_WAIT_LABELS, startedCounts, startedWait } from '@ramu/shared/chat/startedThreads'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useChatCommands } from './ChatActions'
 import { useStore } from '../runtime/store'
 import { chatHasChanges, chatLifecycle } from '../runtime/threadLifecycle'
@@ -39,6 +39,7 @@ import { SheetGroup, SheetOption } from './SheetOptions'
 import { Sheet, T, type Icon } from './ui'
 import { providerMarkIcon } from './Logos'
 import { useAccountLabel } from '../runtime/accountNames'
+import { LoginBadge, useThreadLoginBadge } from './LoginBadge'
 import { StartedSplit, useStartedThreads } from './StartedCounts'
 import { useCurrency } from '../runtime/useCurrency'
 import { THREAD_COST_KEY, threadCostShown, threadCostWords, type ThreadCost } from '@ramu/shared/usageCost'
@@ -92,6 +93,7 @@ export function ThreadInfoSheet({
     .find((entry) => entry.provider === chat.provider && entry.id === chat.model)
   const effort = chat.settings?.effort ?? chat.effort
   const login = useAccountLabel(chat.computerId, 'mention')(chat.provider, chat.settings?.accountId)
+  const badge = useThreadLoginBadge(chat.computerId, chat.provider, chat.settings?.accountId)
   const when = (at: number) =>
     new Date(at).toLocaleString(store.language === 'id' ? 'id-ID' : undefined, {
       dateStyle: 'medium',
@@ -137,8 +139,8 @@ export function ThreadInfoSheet({
     // Answer and Reply: the sheet closes onto the thread, where the question or the message box waits; a message
     // resumes a blocked goal.
   }
-  const row = (icon: Icon, value: string, label: string, onPress?: () => void) => (
-    <SheetOption key={label} icon={icon} title={value} help={label} onPress={onPress} />
+  const row = (icon: Icon, value: string, label: string, onPress?: () => void, trailing?: ReactNode) => (
+    <SheetOption key={label} icon={icon} title={value} help={label} onPress={onPress} trailing={trailing} />
   )
   const started = (
     <StartedThreadsGroup chat={chat} onThread={onThread && ((taskId) => then(() => onThread(taskId))!())} />
@@ -186,6 +188,8 @@ export function ThreadInfoSheet({
             // The login is named as every inline mention names it: only with several, while account names are shown.
             [model?.name ?? (chat.model || providerNames[chat.provider]), effort, login].filter(Boolean).join(' · '),
             say('Model'),
+            undefined,
+            badge ? <LoginBadge badge={badge.badge} name={badge.name} size={18} /> : undefined,
           )}
           {costWords
             ? row(Receipt, say(costWords.line.key, costWords.line.values), `${say('Cost')} · ${say(costWords.hint)}`)

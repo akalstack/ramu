@@ -28,6 +28,8 @@ import { setToolCallDisplay, useToolCallDisplay } from '../../../chat/toolCallDi
 import { StartedThreadCounts, ThreadFollowersChip, ThreadOriginChip } from './StartedThreads'
 import { ThreadCostLine } from '../../../settings/Usage'
 import type { ThreadCost } from '@ramu/shared/usageCost'
+import type { AgentSettings } from '@ramu/shared/types'
+import { LoginBadge, useThreadLoginBadge } from '../../../models/LoginBadge'
 import { useReportBackMenu } from '../../../workspace/stopReporting'
 import { AGENT_HEADER_CLASS, AGENT_HEADER_COMPACT_CLASS, GHOST_TEXT_BUTTON_CLASS, ICON_BUTTON_CLASS } from '../styles'
 import { newHeaderFit, nextHeaderFit, rowContentWidth } from '../lib/headerFit'
@@ -75,6 +77,7 @@ export function AgentHeader({
   goal,
   sessionId,
   cost = null,
+  settings,
   pendingQuestionCount,
   showQuestions,
   onToggleQuestions,
@@ -104,6 +107,8 @@ export function AgentHeader({
   sessionId: string
   /** What the thread used so far, shown quietly while the row has room. */
   cost?: ThreadCost | null
+  /** What the thread runs on now, for the badge of its login while its provider has several. */
+  settings?: Pick<AgentSettings, 'provider' | 'accountId'>
   pendingQuestionCount: number
   showQuestions: boolean
   onToggleQuestions: () => void
@@ -139,6 +144,7 @@ export function AgentHeader({
   const toolCalls = useToolCallDisplay()
   const host = useHost()
   const reportBack = useReportBackMenu(taskId)
+  const login = useThreadLoginBadge(settings)
   const computers = useComputers()
   const connected = (computers?.computers ?? []).filter(
     (computer) => computer.id !== host.id && computer.status === 'connected',
@@ -251,6 +257,7 @@ export function AgentHeader({
       <StartedThreadCounts taskId={taskId} />
       <span className="grow flex-1 min-w-0 text-left" />
       {!compact && <ThreadCostLine cost={cost} />}
+      {login && <LoginBadge badge={login.badge} name={login.name} size={16} className="mx-1" />}
       {pendingQuestionCount > 0 && (
         <Button
           variant="ghost"

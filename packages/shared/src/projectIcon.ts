@@ -91,14 +91,16 @@ export const PROJECT_TILE_COLORS: readonly { light: TileColors; dark: TileColors
   { light: { background: '#e6e9ee', foreground: '#3c4757' }, dark: { background: '#2e343d', foreground: '#c5ceda' } },
 ]
 
-/** The palette entry for a project's name: the same name always gets the same color, on every device. */
-export function projectTileColor(name: string): number {
-  // FNV-1a over UTF-16 units: stable everywhere and spreads similar names apart.
+/** A number for a name, the same on every device: FNV-1a over UTF-16 units, which spreads similar names apart. */
+export function stableHash(name: string): number {
   const key = name.trim().toLowerCase()
   let hash = 0x811c9dc5
   for (let index = 0; index < key.length; index++) {
     hash ^= key.charCodeAt(index)
     hash = Math.imul(hash, 0x01000193)
   }
-  return (hash >>> 0) % PROJECT_TILE_COLORS.length
+  return hash >>> 0
 }
+
+/** The palette entry for a project's name: the same name always gets the same color, on every device. */
+export const projectTileColor = (name: string): number => stableHash(name) % PROJECT_TILE_COLORS.length
