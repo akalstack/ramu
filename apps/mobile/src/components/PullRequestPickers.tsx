@@ -19,7 +19,7 @@ import {
   type PullRequestPickerKind,
   type PullRequestPickerOption,
 } from '@ramu/shared/pullRequestPickers'
-import { font, radius, space, useTheme } from '../theme'
+import { font, radius, slopFor, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { CommentAvatar } from './CommentAvatar'
@@ -84,7 +84,7 @@ function Choice({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={say('Remove {0}', { 0: option.label })}
-          hitSlop={8}
+          hitSlop={slopFor(22)}
           onPress={() => {
             tap()
             onRemove()

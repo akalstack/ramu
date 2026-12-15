@@ -2,6 +2,8 @@
 import { forgeKind, type ForgeKind } from '@ramu/shared/forgeHosts'
 import { forgeAdapter, type ForgeAdapter } from './adapter'
 import { forgeRemoteOf } from './github'
+// Registers GitHub's adapter; the other services' modules register their own.
+import './githubAdapter'
 import { gitlabProjectOf, knownGitlabHosts } from './gitlab'
 import { bitbucketRepositoryOf } from './bitbucket'
 import { azureRepositoryOf } from './azure'

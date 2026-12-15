@@ -105,6 +105,7 @@ export function useAgentStream(sessionId: string, visible = true) {
   const catchUp = useRef<() => void>(() => {})
   const retryLoad = useRef<() => void>(() => {})
   const readEarlier = useRef<() => Promise<void>>(() => Promise.resolve())
+  const readAll = useRef<() => Promise<void>>(() => Promise.resolve())
   // Another host streams a thread in full only while it is on screen. What a hidden chat missed is read when it returns,
   // after the host has been told, so nothing falls between that read and the stream.
   useEffect(() => {
@@ -220,6 +221,10 @@ export function useAgentStream(sessionId: string, visible = true) {
         if (announce && --reads === 0 && !cancelled) setSyncing(false)
       }
     }
+    // One read at a time: the first one and a jump's share it.
+    let reading: Promise<void> | null = null
+    const readHydrated = () => (reading ??= hydrate().finally(() => (reading = null)))
+    readAll.current = () => (away.current ? Promise.reject(new Error('Host is away')) : readHydrated())
     // A thread opened from what is held here was already drawn with these rows: the same ones are not drawn twice.
     const seeded = new Map([...stored].map(([seq, item]) => [item.event, seq]))
     const list = cached?.events ?? []
@@ -248,7 +253,7 @@ export function useAgentStream(sessionId: string, visible = true) {
       }
     }
     const firstRead = () =>
-      hydrate().catch((e) => {
+      readHydrated().catch((e) => {
         if (cancelled) return
         const told = failedFirstRead({ away: away.current, held: stored.size > 0 })
         if (told !== 'wait') setSessionError(errorText(e))
@@ -326,11 +331,14 @@ export function useAgentStream(sessionId: string, visible = true) {
 
   /** Reads the earlier work a long thread leaves on its host, for a search that must see all of it. */
   const loadEarlierWork = useCallback(() => readEarlier.current(), [])
+  /** Brings the whole history up to date, for a jump to a message not held yet; rejects when the host cannot be read. */
+  const readHistory = useCallback(() => readAll.current(), [])
   /** Reads the chat again after its first read failed. */
   const retry = useCallback(() => retryLoad.current(), [])
 
   return {
     loadEarlierWork,
+    readHistory,
     session,
     setSession,
     events,

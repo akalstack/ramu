@@ -117,8 +117,11 @@ export interface ParkedThread {
    * sent it on hosts that keep it. The person's have neither.
    */
   messages: { text: string; at: number; from?: string; origin?: import('./agent').MessageOrigin }[]
-  /** Room on its host, with its place in line while it is in line, or the thread it starts after. */
-  waiting: { kind: 'room'; position?: number } | { kind: 'thread'; taskId: string; title: string }
+  /**
+   * Room on its host, with its place in line while it is in line, or the thread it starts after; `stopped` when a Stop
+   * took it out of the line and only Start now puts it back.
+   */
+  waiting: { kind: 'room'; position?: number } | { kind: 'thread'; taskId: string; title: string } | { kind: 'stopped' }
 }
 
 /** One thread currently holding room on the host (working agent, heavy command, dev server or test device). */
@@ -275,10 +278,6 @@ export interface Task {
    * person asked to follow it. Absent when there are none.
    */
   followedBy?: { taskId: string; title: string }[]
-  /** The follow-ups this thread waits on, oldest first; empty when it waits on none. */
-  followUps?: ChatFollowUp[]
-  /** Follow-ups that fired lately, shown ticked in the checklist under the chat. */
-  followUpsDone?: FiredFollowUp[]
   /**
    * The thread this one reports its outcome to (the chat or thread that started or follows it), while that one is still
    * live to take the report. Its finish and failure reach the person through that chat, not on their own. Absent
@@ -303,34 +302,11 @@ export interface Task {
    */
   lastMessagePreview?: import('../chat/lastMessagePreview').LastMessagePreview | null
   /**
-   * The threads this one waits on (the ones a follow-up still waits to hear from, and the one whose delivery it waits
-   * for), with their titles and where they stand, so its row names them. Only the task list sets it; absent from older
-   * hosts and when it waits on none.
+   * The threads this one waits on (those it started or asked whose report is still to come, and the one whose delivery
+   * it waits for), with their titles and where they stand, so its row names them. Only the task list sets it, empty
+   * when it waits on none.
    */
   waitingOn?: import('../chat/waitedThreads').WaitedThread[]
-}
-
-/**
- * A note a thread left itself for when each of `threadIds` has sent its final report; the report that completes the
- * set carries it, waking the thread once. `reported` lists the threads that already have.
- */
-export interface ChatFollowUp {
-  id: string
-  note: string
-  /** A few words for the person, such as "Verify on main, then push"; the note is the agent's own instruction. */
-  label?: string
-  threadIds: string[]
-  reported: string[]
-  createdAt: number
-}
-
-/** A follow-up that fired, kept while the checklist it belongs to is still worth showing. */
-export interface FiredFollowUp {
-  id: string
-  label: string
-  threadIds: string[]
-  createdAt: number
-  firedAt: number
 }
 
 /** A linked channel by its id on the thread's host and the name it had then, such as "Telegram @ramu_bot". */

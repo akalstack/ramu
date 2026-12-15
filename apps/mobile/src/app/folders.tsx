@@ -325,7 +325,7 @@ export default function HostFolders() {
               <T style={{ flex: 1 }} numberOfLines={1}>
                 {folder.name}
               </T>
-              {opening === folder.path ? <Spinner size="small" /> : <ChevronRight size={15} color={c.text2} />}
+              {opening === folder.path ? <Spinner /> : <ChevronRight size={15} color={c.text2} />}
             </Row>
           </View>
         )}
@@ -389,11 +389,7 @@ export default function HostFolders() {
                               {place.path}
                             </T>
                           </View>
-                          {opening === place.path ? (
-                            <Spinner size="small" />
-                          ) : (
-                            <ChevronRight size={15} color={c.text2} />
-                          )}
+                          {opening === place.path ? <Spinner /> : <ChevronRight size={15} color={c.text2} />}
                         </Row>
                       </View>
                     )
@@ -481,7 +477,7 @@ export default function HostFolders() {
           <ReadableColumn style={{ paddingHorizontal: space.l, gap: 6, paddingBottom: space.s }}>
             {cloning ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 48 }}>
-                <Spinner size="small" />
+                <Spinner />
                 <T tone="accent" weight="500" numberOfLines={1} style={{ flex: 1 }} accessibilityLiveRegion="polite">
                   {cloneProgressText(cloneRun.progress, say)}
                 </T>
@@ -628,7 +624,7 @@ function CloneRepository({
         value={query}
         onChangeText={setQuery}
         label={say('Search GitHub repositories')}
-        trailing={searching ? <Spinner size="small" color={c.text2} /> : null}
+        trailing={searching ? <Spinner color={c.text2} /> : null}
         style={{ marginTop: 0 }}
       />
       {error ? (
@@ -670,7 +666,7 @@ function CloneRepository({
                     </T>
                   ) : null}
                 </View>
-                {mine ? <Spinner size="small" /> : <Download size={15} color={c.text2} />}
+                {mine ? <Spinner /> : <Download size={15} color={c.text2} />}
               </Row>
             </View>
           )

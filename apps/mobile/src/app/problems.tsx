@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Platform, RefreshControl, View } from 'react-native'
+import { Platform, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { PROBLEM_CATEGORY_LABEL, problemBrief, type ProblemSummary } from '@ramu/shared/problems'
 import { ago, useSay } from '../i18n'
-import { space, useTheme } from '../theme'
+import { space } from '../theme'
 import { useStoreFields } from '../runtime/store'
 import { copyText, failed } from '../runtime/feedback'
 import { useLoadState } from '../runtime/useLoadState'
@@ -14,6 +14,7 @@ import { Button, InsetGroup, T, TextField } from '../components/ui'
 import { GroupRow } from '../components/ListRow'
 import { CircleAlert } from '../icons'
 import { useHostChoice } from '../components/SettingsChrome'
+import { PullRefresh } from '../components/PullRefresh'
 
 /**
  * Settings › Problems on the phone: the host's problem log, newest first. A problem opens in place with Copy for an
@@ -28,7 +29,6 @@ export default function ProblemsScreen() {
 
 function ProblemLog({ host: chosen, subtitle, sheet }: ReturnType<typeof useHostChoice>) {
   const say = useSay()
-  const { c } = useTheme()
   const router = useRouter()
   const edge = useScrolledUnderBar()
   const { computers, invoke } = useStoreFields((store) => ({ computers: store.computers, invoke: store.invoke }))
@@ -77,7 +77,7 @@ function ProblemLog({ host: chosen, subtitle, sheet }: ReturnType<typeof useHost
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: Platform.OS === 'android' ? 96 : space.xl * 2, gap: space.m }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={read} tintColor={c.text2} />}
+        refreshControl={<PullRefresh refreshing={refreshing} onRefresh={read} />}
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
       >

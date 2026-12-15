@@ -1,6 +1,13 @@
 import { copyText, failed } from '../runtime/feedback'
 import { shownDone } from '@ramu/shared/chat/threadDone'
-import { threadMenu, threadMenuFacts, type ThreadMenuAction, type ThreadMenuIcon } from '@ramu/shared/chat/threadMenu'
+import {
+  stoppableStarted,
+  threadStopFacts,
+  threadMenu,
+  threadMenuFacts,
+  type ThreadMenuAction,
+  type ThreadMenuIcon,
+} from '@ramu/shared/chat/threadMenu'
 import { threadChipSource } from '@ramu/shared/chat/linkChips'
 import { byNoun, threadNoun } from '@ramu/shared/chat/threadNoun'
 import { SheetGroup, SheetOption } from './SheetOptions'
@@ -22,6 +29,7 @@ import {
   Pin,
   PinOff,
   Play,
+  Square,
   SquarePen,
   SquareTerminal,
   Sparkles,
@@ -308,6 +316,7 @@ const MENU_ICONS: Record<ThreadMenuIcon, Icon> = {
   'pull-request': GitPullRequest,
   schedule: CalendarClock,
   follow: MessageSquareShare,
+  stop: Square,
   clear: MessageCircleDashed,
   done: Check,
   reopen: RotateCcw,
@@ -332,6 +341,7 @@ const MENU_SYMBOLS: Record<ThreadMenuIcon, HeaderMenuAction['icon']> = {
   reopen: 'arrow.uturn.backward',
   archive: 'archivebox',
   unarchive: 'tray.and.arrow.up',
+  stop: 'stop.fill',
   close: 'xmark',
   problem: 'exclamationmark.bubble',
   delete: 'trash',
@@ -376,6 +386,18 @@ export function useChatMenu(
   const viewOnly = useStoreValue(
     (store) => store.computers?.find((host) => host.id === chat?.computerId)?.access === 'viewer',
   )
+  // Two numbers-only reads, so the menu redraws only when what it offers to stop changes.
+  const stoppable = !!chat && threadStopFacts(chat, []).stoppable
+  const startedRunning = useStoreValue((store) =>
+    chat
+      ? stoppableStarted(
+          chat.taskId,
+          (store.chats ?? [])
+            .filter((other) => other.computerId === chat.computerId)
+            .map((other) => ({ ...other, id: other.taskId })),
+        )
+      : 0,
+  )
   const deleting = useRef(false)
   // Called before a thread screen knows its thread, so its hooks run in the same order either way.
   if (!chat) return []
@@ -389,6 +411,13 @@ export function useChatMenu(
     if (!writable()) return Promise.resolve(false)
     close()
     return runChatAction(() => latest(), chat.id, patch, call, `${chat.id}:${kind}`)
+  }
+  const stop = (call: () => Promise<unknown>) => {
+    if (!writable()) return
+    close()
+    void call().catch((error: unknown) =>
+      Alert.alert(say('Stop'), error instanceof Error ? error.message : String(error)),
+    )
   }
   const archived = chat.status === 'archived'
   const actions: Record<ThreadMenuAction, () => void> = {
@@ -432,6 +461,8 @@ export function useChatMenu(
       close()
       confirmClearChat(chat, () => latest(), writable)
     },
+    stop: () => stop(() => latest().invoke(chat.computerId, 'threads.stopStarted', [chat.taskId], false)),
+    'stop-started': () => stop(() => latest().invoke(chat.computerId, 'threads.stopChildren', chat.taskId)),
     done: () => {
       if (!writable()) return
       close()
@@ -462,12 +493,13 @@ export function useChatMenu(
       })
     },
   }
-  return threadMenu(threadMenuFacts(chat, { viewOnly, list: !!onSelect })).map((group) =>
+  const facts = threadMenuFacts(chat, { viewOnly, list: !!onSelect, stoppable, startedRunning })
+  return threadMenu(facts).map((group) =>
     group.map((item) => ({
       action: item.action,
       icon: MENU_ICONS[item.icon],
       symbol: MENU_SYMBOLS[item.icon],
-      label: say(item.label),
+      label: say(item.label, item.values),
       ...(item.danger ? { danger: true } : {}),
       onPress: actions[item.action],
     })),

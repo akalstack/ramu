@@ -45,7 +45,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { Pressable as GesturePressable } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
 import { ChevronDown, ChevronsUpDown, X, type LucideProps, ChevronLeft } from '../icons'
-import { ROW_FONT_LIMIT, control, font, radius, slopFor, space, TEXT_SCALE, useTheme } from '../theme'
+import { ROW_FONT_LIMIT, control, font, iconButtonGlyph, radius, slopFor, space, TEXT_SCALE, useTheme } from '../theme'
 import type { ComputerStatus } from '../runtime/types'
 import { MaterialSheet } from './MaterialSheet'
 import { usePresentation } from '../runtime/usePresentation'
@@ -247,7 +247,7 @@ export function IconButton({
         style,
       ]}
     >
-      <I size={Math.round(size * 0.45)} color={c[tone]} strokeWidth={1.8} />
+      <I size={iconButtonGlyph(size)} color={c[tone]} strokeWidth={1.8} />
     </Press>
   )
 }

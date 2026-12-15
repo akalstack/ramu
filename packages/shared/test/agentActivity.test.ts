@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentActivityLabel, currentStep, turnStartedAt, turnSteps } from '../src/chat/agentActivity'
+import { agentActivityLabel, currentStep, latestCall, turnStartedAt, turnSteps } from '../src/chat/agentActivity'
 import { awaitedCommands, holdsTurn, turnWorkEnd } from '../src/chat/helperPresentation'
 import type { AgentEvent } from '../src/types'
 
@@ -233,5 +233,70 @@ describe('a step that only waits on remote work', () => {
       { kind: 'tool-result', toolUseId: 'a', isError: false, summary: '' },
     ]
     expect(currentStep('running', ended)?.remote).toBeUndefined()
+  })
+})
+
+describe('latestCall', () => {
+  const bash = (id: string, command: string, description?: string): AgentEvent => ({
+    kind: 'tool-use',
+    toolUseId: id,
+    name: 'Bash',
+    summary: command,
+    ...(description ? { title: description } : {}),
+    input: JSON.stringify({ command, ...(description ? { description } : {}) }),
+  })
+  const call = (events: AgentEvent[]) => latestCall([{ kind: 'user', text: 'Go' }, ...events])
+
+  it('says the newest call’s description, finished or not, until the next one starts', () => {
+    const first = bash('a', 'git status', 'Check the working tree')
+    const done: AgentEvent = { kind: 'tool-result', toolUseId: 'a', isError: false, summary: 'clean' }
+    expect(call([first])).toEqual({ words: 'Check the working tree' })
+    expect(call([first, done, { kind: 'text', text: 'Clean.' }])).toEqual({ words: 'Check the working tree' })
+    expect(call([first, done, bash('b', 'pnpm test', 'Run the tests')])).toEqual({ words: 'Run the tests' })
+    expect(call([first, { ...bash('c', 'ls', 'List a helper’s files'), agentId: 'helper' } as AgentEvent])).toEqual({
+      words: 'Check the working tree',
+    })
+  })
+
+  it('has nothing before the turn’s first call and once the turn has a result', () => {
+    const old = bash('a', 'ls', 'List files')
+    expect(call([])).toBeNull()
+    expect(latestCall([old, { kind: 'user', text: 'Next' }])).toBeNull()
+    expect(call([old, { kind: 'result', isError: false, text: '', costUsd: null }])).toBeNull()
+    expect(call([old, { kind: 'user', text: 'and this', steered: true }])).toEqual({ words: 'List files' })
+  })
+
+  it('never shows what a call was given', () => {
+    const tool = (fields: Partial<Extract<AgentEvent, { kind: 'tool-use' }>>): AgentEvent => ({
+      kind: 'tool-use',
+      toolUseId: 't',
+      name: 'Tool',
+      summary: '',
+      ...fields,
+    })
+    expect(call([bash('a', 'rm -rf build')])).toEqual({ label: 'Running a command' })
+    expect(call([tool({ name: 'Read', summary: '/repo/secret.env' })])).toEqual({ label: 'Reading a file' })
+    // A provider that titles a call with its command or path.
+    expect(call([tool({ toolKind: 'execute', title: '`pnpm test`', summary: 'pnpm test' })])).toEqual({
+      label: 'Running a command',
+    })
+    expect(
+      call([tool({ toolKind: 'read', title: 'Read src/app.ts', locations: [{ path: '/repo/src/app.ts' }] })]),
+    ).toEqual({ label: 'Reading a file' })
+    // An MCP tool's `description` argument is content, not a description of the call.
+    const text = 'Steps to reproduce the login bug'
+    expect(
+      call([tool({ name: 'mcp__jira__create_issue', title: text, input: JSON.stringify({ description: text }) })]),
+    ).toEqual({ label: 'Using a tool' })
+  })
+
+  it('takes a provider’s plain title, and puts Ramu’s own tools in their words', () => {
+    const events: AgentEvent[] = [
+      { kind: 'tool-use', toolUseId: 'a', name: 'Bash', summary: 'pnpm lint', title: 'Lint the workspace' },
+    ]
+    expect(call(events)).toEqual({ words: 'Lint the workspace' })
+    expect(
+      call([{ kind: 'tool-use', toolUseId: 'm', name: 'mcp__ramu__memory_save', summary: '{"title":"x"}' }]),
+    ).toEqual({ label: 'Saving memory' })
   })
 })

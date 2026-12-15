@@ -324,18 +324,16 @@ describe('Ramu goals', () => {
     expect(prompts).toHaveLength(4)
   })
 
-  it('spends no continuation while the thread waits on a follow-up, and continues once it fired', async () => {
+  it('spends no continuation while a report is still to come, and continues once none is', async () => {
+    let awaiting = true
+    service.awaitsReports = () => awaiting
     service.setGoal(id, 'Migrate both apps')
-    db.exec('PRAGMA foreign_keys = OFF')
-    db.prepare(
-      "INSERT INTO chat_follow_ups (id, task_id, note, thread_ids, reported, created_at) VALUES ('f', 't', 'Merge them.', '[\"a\"]', '[]', 0)",
-    ).run()
     done()
     await tick()
     expect(prompts).toHaveLength(1)
-    db.prepare("DELETE FROM chat_follow_ups WHERE id = 'f'").run()
-    done()
-    await tick()
+    // It looks again by itself: a thread the person stops sends nothing that would.
+    awaiting = false
+    await tick(5000)
     expect(prompts).toHaveLength(2)
   })
 
@@ -667,6 +665,21 @@ describe('Ramu goals', () => {
     expect(threadOutcome(db, service, id)).toEqual({ status: 'interrupted', error: NOT_STARTED })
     await service.send(id, 'Start again')
     expect(service.getGoal(id)?.status).toBe('active')
+  })
+
+  it('records which thread resumed a goal and forgets it at the next pause', async () => {
+    service.setGoal(id, 'Login')
+    work()
+    await service.interrupt(id)
+    done()
+    const held = service.getGoal(id)!
+    expect(held.pausedAt).toEqual(expect.any(Number))
+    await tick(1000)
+    // Stopping it again keeps when the person's hold began.
+    expect(service.controlGoal(id, 'pause')!.pausedAt).toBe(held.pausedAt)
+    const by = { taskId: 'starter', title: 'Orchestrator' }
+    expect(service.controlGoal(id, 'resume', by)).toMatchObject({ status: 'active', resumedBy: by })
+    expect(service.controlGoal(id, 'pause')!.resumedBy).toBeUndefined()
   })
 
   it('pauses the goal of a run stopped after it began working, as the person asked', async () => {

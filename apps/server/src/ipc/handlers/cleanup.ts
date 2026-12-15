@@ -41,7 +41,9 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
   }
   const cleanup = new ThreadCleanup({
     threads,
-    lasting: (taskId) => workspace.getAppState(conversationThreadKey(taskId), null) !== null,
+    // A chat's thread, or one a routine sends into, is still in use however long it has been quiet.
+    lasting: (taskId) =>
+      workspace.getAppState(conversationThreadKey(taskId), null) !== null || !!ctx.routines?.sendsInto(taskId),
     marks: () => workspace.cleanupMarks(),
     results: () => workspace.lastResults(),
     commandsLive: (taskId) => removalCommands(terminals.listBackground(taskId)).length > 0,

@@ -1,3 +1,5 @@
+import { routineKind, type RoutineKind } from '@ramu/shared/routineKind'
+import { isChatId } from '@ramu/shared/chat/chatTargets'
 import type { AgentSettings, Routine, RoutineInput, RoutineRule, RoutineRun } from '@ramu/shared/types'
 import { SOURCE_DEFAULTS, WEBHOOK_PRESETS, webhookRule } from '@ramu/shared/webhooks'
 import { connectorRule, describeConnector } from '@ramu/shared/routineTriggers'
@@ -265,18 +267,18 @@ export function toggleWeekday(weekdays: number[], day: number): number[] {
 }
 
 /** What is wrong with the form, in words, or null when it can be saved. The host validates again. */
-export function validateInput(input: RoutineInput, now = Date.now(), lang: Lang = 'en'): string | null {
+export function validateInput(
+  input: RoutineInput,
+  now = Date.now(),
+  lang: Lang = 'en',
+  kind: RoutineKind = routineKind(input),
+): string | null {
   const id = lang === 'id'
-  if (input.deliver && (input.prompt.trim() || !input.message?.trim()))
-    return id
-      ? 'Grup hanya menerima pesan: tulis pesannya dan kosongkan tugasnya.'
-      : 'A group gets a message only: write the message and leave the task empty.'
-  if (!input.prompt.trim() && !input.message?.trim())
-    return id
-      ? 'Tulis apa yang harus dikerjakan agen, atau pesan untuk kamu.'
-      : 'Say what the agent should do, or write a message for you.'
-  if (!input.prompt.trim() && input.steps?.length)
-    return id ? 'Langkah perlu perintah untuk agen.' : 'Steps need something for the agent to do.'
+  if (kind === 'message') {
+    if (!input.message?.trim()) return id ? 'Tulis pesan yang akan dikirim.' : 'Write the message to send.'
+    if (input.deliver && !isChatId(input.deliver))
+      return id ? 'Isi id chatnya, atau pilih chat di Kirim ke.' : 'Enter the chat’s id, or choose a chat from Send to.'
+  } else if (!input.prompt.trim()) return id ? 'Tulis apa yang harus dikerjakan agen.' : 'Say what the agent should do.'
   const { rule } = input
   if (rule.kind === 'forge' && input.projectId === NO_PROJECT)
     return id ? 'Pilih proyek yang repositorinya ada di GitHub.' : 'Choose a project whose repository is on GitHub.'
@@ -311,10 +313,14 @@ export function validateInput(input: RoutineInput, now = Date.now(), lang: Lang 
 }
 
 /** The field a `validateInput` message is about, so the editor says it there. */
-export function problemPlace(input: RoutineInput, now = Date.now()): 'prompt' | 'steps' | 'when' {
-  if (input.deliver && (input.prompt.trim() || !input.message?.trim())) return 'prompt'
-  if (!input.prompt.trim() && (!input.message?.trim() || input.steps?.length)) return 'prompt'
-  return validateInput({ ...input, steps: [] }, now) ? 'when' : 'steps'
+export function problemPlace(
+  input: RoutineInput,
+  now = Date.now(),
+  kind: RoutineKind = routineKind(input),
+): 'prompt' | 'message' | 'steps' | 'when' {
+  if (kind === 'message' && (!input.message?.trim() || (input.deliver && !isChatId(input.deliver)))) return 'message'
+  if (kind === 'agent' && !input.prompt.trim()) return 'prompt'
+  return validateInput({ ...input, steps: [] }, now, 'en', kind) ? 'when' : 'steps'
 }
 
 /** Active routines first (soonest next run on top), then paused, then completed. */

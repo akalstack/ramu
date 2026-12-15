@@ -1,10 +1,8 @@
 import { transcriptRowShown, type ToolCallDisplay, type TranscriptRowRole } from '@ramu/shared/chat/toolCallDisplay'
-import type { TranscriptItem, TranscriptTool } from './types'
+import type { TranscriptItem } from './types'
 
 /** The device setting (kept in drafts) that hides the agent's tool calls in every thread on this phone. */
 export const TOOL_CALLS_KEY = 'tool-calls'
-
-const toolRole = (tool: TranscriptTool): TranscriptRowRole => (tool.status === 'failed' ? 'failure' : 'tool')
 
 function itemRole(item: TranscriptItem): TranscriptRowRole {
   switch (item.kind) {
@@ -29,19 +27,19 @@ function itemRole(item: TranscriptItem): TranscriptRowRole {
     case 'thinking':
       return 'thinking'
     case 'earlier-work':
-      return 'tool'
     case 'tool':
-      return toolRole(item)
+    case 'tools':
+      return 'tool'
     case 'note':
-      return !item.command ? 'other' : item.command.state === 'failed' ? 'failure' : 'tool'
+      return item.command ? 'tool' : 'other'
     default:
       return 'other'
   }
 }
 
 /**
- * The rows `display` draws, from the folded turns. With tool calls hidden the agent's work goes: a group of calls keeps
- * only those that failed, sub-agents only those that failed, and a turn keeps the line naming what it came to, with
+ * The rows `display` draws, from the folded turns. With tool calls hidden the agent's work goes: tool calls, sub-agents
+ * but those that failed, and a turn keeps the line naming what it came to, with
  * nothing to open, once: a "Continued for" line after a steer, or a turn still counting, is its work too. What of the
  * conversation a summary folded (a reply a steer overtook, an answered question) follows where its line was.
  */
@@ -53,11 +51,6 @@ export function conversationRows(items: readonly TranscriptItem[], display: Tool
       const line = !summarized && transcriptRowShown(itemRole(item), display)
       summarized = true
       return [...(line ? [{ ...item, items: [] }] : []), ...item.items.flatMap(keep)]
-    }
-    if (item.kind === 'tools') {
-      const kept = item.tools.filter((tool) => transcriptRowShown(toolRole(tool), display))
-      if (kept.length < 2) return kept
-      return [kept.length === item.tools.length ? item : { ...item, tools: kept, entries: kept }]
     }
     if (item.kind === 'agents') {
       const failed = item.agents.filter((agent) => agent.status === 'failed')

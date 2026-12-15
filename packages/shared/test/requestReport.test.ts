@@ -63,18 +63,13 @@ describe('a request’s combined report', () => {
     })
   })
 
-  it('writes the agent’s digest under the same headings, with due follow-ups', () => {
-    const text = requestDigest(
-      'Add dark mode',
-      [
-        { from: report('web', { delivery: 'landed' }), brief: '"Web" (threadId web): finished · delivered' },
-        { from: report('api', { outcome: 'failed' }), brief: '"API" (threadId api): it failed · tests broke' },
-      ],
-      ['Tell the person both are live.'],
-    )
+  it('writes the agent’s digest under the same headings', () => {
+    const text = requestDigest('Add dark mode', [
+      { from: report('web', { delivery: 'landed' }), brief: '"Web" (threadId web): finished · delivered' },
+      { from: report('api', { outcome: 'failed' }), brief: '"API" (threadId api): it failed · tests broke' },
+    ])
     expect(text).toContain('Every thread you started for "Add dark mode" has settled (2)')
     expect(text.indexOf('Needs you:\n- "API"')).toBeLessThan(text.indexOf('Delivered:\n- "Web"'))
-    expect(text).toContain('act on your note: Tell the person both are live.')
   })
 })
 

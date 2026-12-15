@@ -51,18 +51,9 @@ const TOPIC_FOLDERS = `CREATE TABLE IF NOT EXISTS ramu_topic_folders (id TEXT PR
 ALTER TABLE ramu_topics ADD COLUMN position INTEGER;
 ALTER TABLE ramu_topics ADD COLUMN folder_id TEXT REFERENCES ramu_topic_folders(id) ON DELETE SET NULL;`
 
-/**
- * Follow-ups a thread waits on: a note it gets back once each named thread has sent its final report.
- * `reported` lists the threads that already have.
- */
-const CHAT_FOLLOW_UPS_DONE = `CREATE TABLE IF NOT EXISTS chat_follow_ups_done (id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, label TEXT NOT NULL, thread_ids TEXT NOT NULL, created_at INTEGER NOT NULL, fired_at INTEGER NOT NULL);
-CREATE INDEX IF NOT EXISTS chat_follow_ups_done_task ON chat_follow_ups_done(task_id);`
-/** As first released; the label column and the fired follow-ups came with a later entry. */
+/** Follow-ups, since removed: the older migrations below still read the table before the last one drops it. */
 const CHAT_FOLLOW_UPS_FIRST = `CREATE TABLE IF NOT EXISTS chat_follow_ups (id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, note TEXT NOT NULL, thread_ids TEXT NOT NULL, reported TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS chat_follow_ups_task ON chat_follow_ups(task_id);`
-const CHAT_FOLLOW_UPS = `CREATE TABLE IF NOT EXISTS chat_follow_ups (id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, note TEXT NOT NULL, thread_ids TEXT NOT NULL, reported TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL, label TEXT);
-CREATE INDEX IF NOT EXISTS chat_follow_ups_task ON chat_follow_ups(task_id);
-${CHAT_FOLLOW_UPS_DONE}`
 
 /**
  * Turns that were running when the service stopped and have not been resumed since. A session reads as restored after
@@ -196,12 +187,8 @@ const MIGRATIONS: Migration[] = [
   // A thread's sessions and routine runs looked up by thread: the thread list asks for them once per thread, and without
   // these each ask read every session and every run.
   (db) => db.exec(THREAD_LOOKUPS),
-  // A follow-up's short label for the person, and the ones that fired, kept while their checklist is still on screen.
-  (db) => {
-    const columns = db.prepare('PRAGMA table_info(chat_follow_ups)').all() as { name: string }[]
-    if (!columns.some((column) => column.name === 'label')) db.exec('ALTER TABLE chat_follow_ups ADD COLUMN label TEXT')
-    db.exec(CHAT_FOLLOW_UPS_DONE)
-  },
+  // Added to follow-ups, which the last migration drops; kept empty so later versions keep their numbers.
+  () => {},
   // Who archived each thread (the person, a thread's agent or Ramu), for the bar an archived thread opens with.
   (db) => {
     const columns = db.prepare('PRAGMA table_info(tasks)').all() as { name: string }[]
@@ -270,6 +257,8 @@ DELETE FROM app_state WHERE key IN ('ship-runs', 'ship-activity', 'ship-delivery
       db.exec(
         'ALTER TABLE thread_followers ADD COLUMN once INTEGER NOT NULL DEFAULT 0; ALTER TABLE thread_followers ADD COLUMN asked_at INTEGER',
       )
+    // A new profile has no follow-ups table any more; one upgraded from before has it already.
+    db.exec(CHAT_FOLLOW_UPS_FIRST)
     db.exec(
       `DELETE FROM thread_followers WHERE NOT EXISTS (
          SELECT 1 FROM chat_follow_ups f, json_each(f.thread_ids) waited
@@ -291,6 +280,8 @@ DELETE FROM app_state WHERE key IN ('ship-runs', 'ship-activity', 'ship-delivery
       }
     }
   },
+  // Follow-ups are gone: a thread's report wakes the thread that started or follows it by itself.
+  (db) => db.exec('DROP TABLE IF EXISTS chat_follow_ups; DROP TABLE IF EXISTS chat_follow_ups_done'),
 ]
 
 function dropOldArtifactKinds(db: Db, table: string, column: string): void {
@@ -501,7 +492,6 @@ CREATE TABLE routine_copies (
 CREATE TABLE thread_checkpoints (task_id TEXT PRIMARY KEY, host_id TEXT NOT NULL, device_id TEXT NOT NULL, data TEXT NOT NULL, received_at INTEGER NOT NULL);
 
 ${THREAD_FOLLOWERS}
-${CHAT_FOLLOW_UPS}
 ${INTERRUPTED_TURNS}
 ${SUBMITTED_REQUESTS}
 

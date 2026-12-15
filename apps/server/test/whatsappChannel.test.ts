@@ -167,9 +167,9 @@ describe('WhatsApp channel', () => {
       group('announcements', { announce: true }),
       group('mine', { announce: true, participants: [{ id: '99887766@lid', admin: 'admin' }] }),
     ]
-    expect(await transport.groups()).toEqual([
-      { id: 'family@g.us', name: 'family' },
-      { id: 'mine@g.us', name: 'mine' },
+    expect(await transport.chats()).toEqual([
+      { id: 'family@g.us', name: 'family', kind: 'group' },
+      { id: 'mine@g.us', name: 'mine', kind: 'group' },
     ])
     stop.abort()
     await done

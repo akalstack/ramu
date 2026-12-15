@@ -36,7 +36,7 @@ test('a running turn shows only its replies; the status line under the transcrip
   assert.deepEqual(kinds(conversationRows(running, 'hidden')), ['user', 'text:looking'])
 })
 
-test('a failed call stays, since nothing else shows it', () => {
+test('a failed call goes with the rest of the work; how the turn ended stays', () => {
   const events = [
     { kind: 'user', text: 'go', at: 0 },
     ...tool('a', 1_000),
@@ -44,9 +44,8 @@ test('a failed call stays, since nothing else shows it', () => {
     { kind: 'result', isError: true, text: 'interrupted', costUsd: null, at: 5_000 },
   ]
   const rows = conversationRows(foldTurns(transcript(events), false, false), 'hidden')
-  assert.deepEqual(kinds(rows), ['user', 'summary', 'tool'])
+  assert.deepEqual(kinds(rows), ['user', 'summary'])
   assert.equal(rows[1].label, 'Stopped after 5s')
-  assert.equal(rows[2].status, 'failed')
 })
 
 test('a steered turn keeps one summary line: "Continued for" is its work too', () => {

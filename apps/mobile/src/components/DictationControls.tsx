@@ -171,7 +171,7 @@ export function DictationStatus({
         accessibilityRole="progressbar"
         accessibilityLabel={state.phase === 'preparing' ? t.dictatePreparing : t.dictateTranscribing}
       >
-        <Spinner size="small" color={c.text2} />
+        <Spinner color={c.text2} />
         <T size={font.control} tone="text2" style={{ flex: 1 }}>
           {state.phase === 'preparing' ? t.dictatePreparing : t.dictateTranscribing}
         </T>

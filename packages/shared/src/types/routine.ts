@@ -2,14 +2,7 @@ import type { AgentSettings } from './agent'
 import type { ForgeProblem, ForgeService } from './forge'
 import type { WebhookTrigger } from '../webhooks'
 import type { TimingRule } from './timing'
-
-export interface RoutineDelivery {
-  kind: 'whatsapp'
-  /** The group's WhatsApp id, ending in `@g.us`. */
-  chatId: string
-  /** The group's name, as people know it. */
-  name: string
-}
+import type { ChatTarget } from './channels'
 
 export type RoutineRule =
   | { kind: 'once'; at: string }
@@ -133,10 +126,10 @@ export interface RoutineInput {
    */
   message?: string
   /**
-   * The chat group `message` is posted in, instead of reaching the person. Only for a routine with no prompt; each post
+   * The chat `message` is posted in, instead of reaching the person. Only for a routine with no prompt; each post
    * is a run, which fails when the message does not go out.
    */
-  deliver?: RoutineDelivery
+  deliver?: ChatTarget
   projectId: string
   workspaceId?: string | null
   sourceTaskId?: string | null
@@ -182,7 +175,16 @@ export interface RoutineInput {
   /** A wait's deadline, an ISO time with an offset; a span such as "in 3 days" is read into one when it is saved. */
   by?: string
 }
+/** The chat or thread a routine sends into, as its host reads it now. */
+export interface RoutineDestination {
+  kind: 'chat' | 'thread'
+  /** Null once it is deleted and the host no longer remembers it. */
+  title: string | null
+  state: 'open' | 'done' | 'archived' | 'deleted'
+}
 export interface Routine extends RoutineInput {
+  /** Set by the host on a routine with a `targetTaskId`; never stored. */
+  destination?: RoutineDestination
   id: string
   state: 'active' | 'paused' | 'completed'
   nextRunAt: number | null

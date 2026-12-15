@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Platform, RefreshControl, View } from 'react-native'
+import { Platform, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { ARCHIVED_PAGE } from '@ramu/shared/archivedThreads'
 import type { Task } from '@ramu/shared/types'
 import { ago, useSay } from '../i18n'
-import { space, useTheme } from '../theme'
+import { space } from '../theme'
 import { scoped, useLatestStore, useStoreFields } from '../runtime/store'
 import { STANDALONE } from '../runtime/types'
 import { useLoadState } from '../runtime/useLoadState'
@@ -23,6 +23,7 @@ import { LoadingLine } from '../components/LoadingLine'
 import { GroupRow } from '../components/ListRow'
 import { Button, IconButton, InsetGroup, T } from '../components/ui'
 import { Archive, ArchiveRestore, Trash2 } from '../icons'
+import { PullRefresh } from '../components/PullRefresh'
 
 /**
  * Settings › Threads › Archived: every archived chat and thread on the hosts that answer now, newest archived first, read
@@ -31,7 +32,6 @@ import { Archive, ArchiveRestore, Trash2 } from '../icons'
  */
 export default function ArchivedThreadsScreen() {
   const say = useSay()
-  const { c } = useTheme()
   const router = useRouter()
   const edge = useScrolledUnderBar()
   const latest = useLatestStore()
@@ -180,7 +180,7 @@ export default function ArchivedThreadsScreen() {
       <PageScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingBottom: Platform.OS === 'android' ? 96 : space.xl * 2, gap: space.m }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={read} tintColor={c.text2} />}
+        refreshControl={<PullRefresh refreshing={refreshing} onRefresh={read} />}
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
       >

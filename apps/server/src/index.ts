@@ -78,6 +78,8 @@ import { ProblemLog } from './background/problems'
 import { PROBLEMS_GUIDE, registerProblemTools } from './background/problemTools'
 import { TelemetryService } from './background/telemetry'
 import { telemetryKey } from '@ramu/shared/telemetry'
+import { canEnterChatId, chatTargetKey } from '@ramu/shared/chat/chatTargets'
+import { CHANNEL_APP_NAMES } from '@ramu/shared/types/channels'
 import {
   accountEnvironment,
   configureMcpSharing,
@@ -289,6 +291,7 @@ import { HolidayList, localeCountry } from './background/holidays'
 import { signalKey } from './providers/modelSignals'
 import { tokenCost } from '@ramu/shared/usageCost'
 import { RoutineFailover } from './background/routineFailover'
+import { keptTarget, sendsHere, tellsHere, type ToolRoutine } from './background/routineToolTarget'
 import { ThreadCheckpoints } from './background/threadCheckpoints'
 import { ForgeTriggers } from './background/forgeTriggers'
 import { CheckTriggers, projectCheckRepositories } from './background/checkTriggers'
@@ -1285,31 +1288,39 @@ const terminalCall = terminalCalls({
   replyPermission: (sessionId, requestId, allow) =>
     Promise.resolve(dispatcher.invoke('agent.replyPermission', [sessionId, requestId, allow])),
 })
-const sessionTask = (sessionId: string) => agents.all().find((session) => session.id === sessionId)?.taskId ?? null
+/** The thread a session belongs to, read by itself: the full agent list reads every session's history. */
+const sessionTask = (sessionId: string) =>
+  (
+    db.prepare('SELECT task_id AS taskId FROM agent_sessions WHERE id = ?').get(sessionId) as
+      { taskId: string } | undefined
+  )?.taskId ?? null
 /** Everything still running that this service started and a thread owns: agents, terminals, commands and test devices. */
 const threadRoots = (): ProcessRoot[] => {
-  const sessions = new Map(agents.all().map((session) => [session.id, session]))
   return [
     ...terminals.processes().map(({ pid, taskId, id, kind, name }) => ({ pid, taskId, item: { kind, id, name } })),
     ...testDevices
       .processes()
       .map(({ pid, taskId, id, name }) => ({ pid, taskId, item: { kind: 'device' as const, id, name } })),
     ...[...processRoots()].flatMap(([pid, sessionId]) => {
-      const session = sessions.get(sessionId)
-      return session
-        ? [
-            {
-              pid,
-              taskId: session.taskId,
-              item: {
-                kind: 'agent' as const,
-                id: sessionId,
-                name: session.title || session.provider,
-                provider: session.provider,
-              },
-            },
-          ]
-        : []
+      // One at a time: the full agent list reads every session's history. A session that is gone owns nothing.
+      let session: AgentSessionInfo
+      try {
+        session = agents.get(sessionId)
+      } catch {
+        return []
+      }
+      return [
+        {
+          pid,
+          taskId: session.taskId,
+          item: {
+            kind: 'agent' as const,
+            id: sessionId,
+            name: session.title || session.provider,
+            provider: session.provider,
+          },
+        },
+      ]
     }),
   ]
 }
@@ -1318,9 +1329,7 @@ const servers = new ServerService(threadRoots)
 servers.worktrees = () => workspace.threadWorktrees()
 // A leftover names the session that started it; the session's thread is read from the host's records, which outlive
 // this service's memory of what it started.
-servers.taskOf = (owner) =>
-  (db.prepare('SELECT task_id AS taskId FROM agent_sessions WHERE id = ?').get(owner) as { taskId: string } | undefined)
-    ?.taskId ?? null
+servers.taskOf = sessionTask
 /** Threads whose turn just ended, whose leftover apps and browsers are closed together a moment later. */
 const closingApps = new Set<string>()
 let closingAppsTimer: ReturnType<typeof setTimeout> | undefined
@@ -1998,6 +2007,17 @@ routines.waitEnded = (routine, { day }) => {
     .catch(() => {})
 }
 routines.unreadPaused = (routine) =>
+  notices.raise({
+    id: `routine-paused:${routine.id}`,
+    taskId: '',
+    sessionId: '',
+    routineId: routine.id,
+    kind: 'reminder',
+    title: routine.name,
+    body: routine.pausedReason ?? 'Paused',
+    at: Date.now(),
+  })
+routines.targetLost = (routine) =>
   notices.raise({
     id: `routine-paused:${routine.id}`,
     taskId: '',
@@ -2827,8 +2847,15 @@ const threads = new ThreadService(
   changed,
   remoteThreads,
 )
+routines.reopen = (taskId) => {
+  workspace.setDone(taskId, false)
+  threads.rejoin(taskId)
+  agents.reopenThread(taskId)
+  changed()
+}
 agents.continueNativeTask = (sessionId, work, settings) => threads.continueNative(sessionId, work, settings)
 agents.waitsOnOthers = (taskId) => threads.waitsOnOthers(taskId)
+agents.awaitsReports = (taskId) => threads.awaitsReports(taskId)
 threads.admission = admission
 threads.hostResources = () => resources.host()
 // The skills a thread can run with @name are the ones its composer offers: Ramu's own first, then its folders'.
@@ -3339,7 +3366,7 @@ const dispatcher = createDispatcher(
   },
 )
 // After the dispatcher exists: a message that arrives at once goes through it.
-routines.post = (target, text) => channels.post({ id: target.chatId, name: target.name }, text)
+routines.post = (target, text) => channels.post(target, text)
 channels.start()
 const startedAt = Date.now()
 let stopping = false
@@ -4136,15 +4163,8 @@ const mcpHttp = createServer(async (req, res) => {
         'true when Ramu noticed the need and the person did not ask: the routine waits, paused, for them to turn it on.',
       ),
   })
-  const resolve = ({
-    inThisThread,
-    ...value
-  }: Omit<RoutineInput, 'sourceTaskId' | 'targetTaskId' | 'projectId'> & {
-    projectId?: string
-    inThisThread?: boolean
-  }): RoutineInput =>
-    // A wait tells the thread that asked, as Schedule a message does, unless it only reads in threads of its own.
-    (inThisThread ?? (value.once === true && !value.readOnly))
+  const resolve = ({ inThisThread: _, ...value }: ToolRoutine, here: boolean): RoutineInput =>
+    here
       ? {
           ...value,
           // Each run is a message in this thread, from its own agent with its own settings.
@@ -4165,9 +4185,9 @@ const mcpHttp = createServer(async (req, res) => {
         }
   const descriptions = {
     routine_create:
-      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. 'Tell me when X' or 'remind me if not by Y' is one wait: routine_create with once and by, with the narrowest trigger. Call routine_list first for the current time and timezone, with context false unless you need project, workspace or WhatsApp group ids. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. To post the message into a WhatsApp group instead of reminding the person, add deliver {kind:'whatsapp', chatId, name} from routine_list's whatsappGroups, with a message and no prompt. For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends and public holidays), skipHolidays, exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start a run for each CI run that fails (GitHub Actions, GitLab, Bitbucket Pipelines or Azure Pipelines) on the project's default branches and the person's open pull requests, use {kind:'checks'}; targets [{repo:'owner/repo', branch}] (branch null for the default branch) keeps it to those branches, and myPullRequests false leaves pull requests out. A run the CI host never ran (no runner) does not count as a failure. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}; for new mail from a sender or with a subject, {kind:'connector', event:'mail-received', match}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
+      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. 'Tell me when X' or 'remind me if not by Y' is one wait: routine_create with once and by, with the narrowest trigger. Call routine_list first for the current time and timezone, with context false unless you need project or workspace ids, or a chat to post in. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. To post the message into a chat app's group or direct chat instead of reminding the person, add deliver {channel:'whatsapp'|'telegram'|'slack'|'discord', chatId, kind:'group'|'direct', name} copied from routine_list's chatTargets, with a message and no prompt. Telegram, Discord direct messages and WhatsApp contacts cannot all be listed: for one that is missing, ask the person for its id (WhatsApp: the number with country code as '<digits>@s.whatsapp.net'). For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends and public holidays), skipHolidays, exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. In a chat (this conversation has no project), a routine with a prompt sends into this chat, where its replies reach the person, unless you name a projectId or set inThisThread false for a new thread each run. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start a run for each CI run that fails (GitHub Actions, GitLab, Bitbucket Pipelines or Azure Pipelines) on the project's default branches and the person's open pull requests, use {kind:'checks'}; targets [{repo:'owner/repo', branch}] (branch null for the default branch) keeps it to those branches, and myPullRequests false leaves pull requests out. A run the CI host never ran (no runner) does not count as a failure. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}; for new mail from a sender or with a subject, {kind:'connector', event:'mail-received', match}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
     routine_update:
-      'Change a routine by its ID. Pass input for a full replacement ("all from now"), skipNext to skip only its next time, moveNextTo (ISO) to move only its next time (routines with only a message), paused to pause or resume, done when the person marked a reminder done, or snoozeUntil (ISO) to send its message again later. When several routines match what the person said, list them numbered and let the person pick.',
+      'Change a routine by its ID. Pass input for a full replacement ("all from now"; where it runs stays unless you set inThisThread or another projectId), skipNext to skip only its next time, moveNextTo (ISO) to move only its next time (routines with only a message), paused to pause or resume, done when the person marked a reminder done, or snoozeUntil (ISO) to send its message again later. When several routines match what the person said, list them numbered and let the person pick.',
   }
   const stepsHelp =
     ' steps (optional, at most 10) run in order after the prompt in the same thread, each once the one before has finished: {kind:"ask",prompt} sends another message, {kind:"check",command} runs a shell command in the thread\'s folder (a failure goes back to the agent to fix, twice at most, then the run fails), {kind:"approve",question} waits until the person approves; declining ends the run.'
@@ -4186,25 +4206,30 @@ const mcpHttp = createServer(async (req, res) => {
     )
     if (!allowed) throw new Error('The person declined the check command. Save the routine without it.')
   }
-  // Posting to a group is heard by other people, so a new group or wording needs the person's approval, except where
-  // this agent may already act without it. The group's name is the app's own, never the agent's.
+  // Posting to a chat is heard by other people, so a new chat or wording needs the person's approval, except where this
+  // agent may already act without it. A listed chat's name is the app's own, never the agent's.
   const approvePost = async (value: RoutineInput, previous?: RoutineInput): Promise<RoutineInput> => {
     const { deliver, message } = value
     if (!deliver) return value
-    if (previous?.deliver?.chatId === deliver.chatId && previous.message === message)
+    if (previous?.deliver && chatTargetKey(previous.deliver) === chatTargetKey(deliver) && previous.message === message)
       return { ...value, deliver: previous.deliver }
-    const group = (await channels.groupChats()).find((entry) => entry.id === deliver.chatId)
-    if (!group) throw new Error('WhatsApp cannot post in that group now. routine_list names the groups it can post in.')
+    const listed = (await channels.chatTargets()).find((entry) => chatTargetKey(entry) === chatTargetKey(deliver))
+    const app = CHANNEL_APP_NAMES[deliver.channel]
+    if (!listed && !canEnterChatId(deliver.channel, deliver.kind))
+      throw new Error(`${app} cannot post in that chat now. routine_list names the chats it can post in.`)
+    const target = listed ?? deliver
+    const where = target.kind === 'group' ? `the group “${target.name}”` : `the direct chat with “${target.name}”`
+    const unseen = listed ? '' : ` (chat id ${deliver.chatId}, which Ramu has not seen)`
     if (
       agents.get(source.id).settings.access !== 'full' &&
       !(await agents.requestPermission(
         source.id,
-        'WhatsApp group message',
-        `Post to the group “${group.name}” at each of this routine’s times:\n${message ?? ''}`,
+        `${app} message`,
+        `Post to ${where}${unseen} at each of this routine’s times:\n${message ?? ''}`,
       ))
     )
-      throw new Error('The person declined posting to that group.')
-    return { ...value, deliver: { ...deliver, name: group.name } }
+      throw new Error('The person declined posting to that chat.')
+    return { ...value, deliver: target }
   }
   const checkReview = (reviewId: string) => {
     const review = reviews.get(reviewId)
@@ -4233,7 +4258,9 @@ const mcpHttp = createServer(async (req, res) => {
     { description: descriptions.routine_create + stepsHelp, inputSchema: createInput.shape },
     async ({ startPaused, ...value }) => {
       await approveChecks(value.steps)
-      let saved = routines.save(await approvePost(resolve(value)))
+      let saved = routines.save(
+        await approvePost(resolve(value, sendsHere(value, isConversationThread(db, source.taskId)))),
+      )
       // Something Ramu noticed and the person did not ask for waits for them to turn it on.
       if (startPaused) saved = routines.pause(saved.id, true)
       agents.routineSaved(source.id, saved)
@@ -4262,7 +4289,12 @@ const mcpHttp = createServer(async (req, res) => {
       }
       if (replacement) {
         await approveChecks(replacement.steps, routines.get(id).steps)
-        const next = await approvePost(resolve(replacement), routines.get(id))
+        const old = routines.get(id)
+        const target = keptTarget(replacement, old)
+        const value = target
+          ? { ...resolve(replacement, false), ...target }
+          : resolve(replacement, tellsHere(replacement))
+        const next = await approvePost(value, old)
         agents.routineSaved(source.id, routines.save(next, id))
       }
       if (moveNextTo) routines.moveNext(id, at(moveNextTo))
@@ -4299,7 +4331,7 @@ const mcpHttp = createServer(async (req, res) => {
     'routine_list',
     {
       description:
-        "List routines and reminders with their timing in words and next times, plus the current time, timezone, this thread's project and settings, and the projects, workspaces and WhatsApp groups a routine can use.",
+        "List routines and reminders with their timing in words and next times, plus the current time, timezone, this thread's project and settings, and the projects, workspaces and chats a routine can use.",
       inputSchema: {
         query: z.string().trim().min(1).max(200).optional().describe('Words in the name, prompt or message.'),
         project: z.string().min(1).max(200).optional().describe('A project id or name.'),
@@ -4334,7 +4366,7 @@ const mcpHttp = createServer(async (req, res) => {
               currentSettings: source.settings,
               projects: workspace.listProjects(),
               workspaces: workspace.listWorkspaces(),
-              whatsappGroups: await channels.groupChats().catch(() => []),
+              chatTargets: await channels.chatTargets(),
               routines: listed,
             }
           : { ...time, routines: listed },

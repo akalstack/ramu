@@ -530,7 +530,7 @@ it('names the threads a row waits on, as plain words of work under way, and stop
   const waiting: Task = {
     ...task,
     executionState: 'idle',
-    followUps: [{ id: 'f', note: 'Check them', threadIds: ['a', 'b'], reported: [], createdAt: 1 }],
+    waitsOn: { threadId: 'a' },
     lastMessagePreview: { by: 'agent', text: 'Started two threads.' },
   }
   const draw = (own: Task, inChats = true) => renderToStaticMarkup(TaskRow({ task: own, wide: true, inChats }))

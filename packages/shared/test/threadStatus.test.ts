@@ -29,7 +29,7 @@ describe('threadStatus', () => {
     const waiting = task({
       status: 'ready-for-review',
       executionState: 'idle',
-      followUps: [{ id: 'f', note: 'report', threadIds: ['a', 'b'], reported: [], createdAt: 1 }],
+      waitsOn: { threadId: 'a' },
     })
     // No list from the host: it still waits, as an older host reads.
     expect(threadStatus(waiting, false)).toMatchObject({ kind: 'waiting', short: 'Waiting on another thread' })

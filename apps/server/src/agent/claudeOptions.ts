@@ -50,7 +50,7 @@ export interface ClaudeLaunch {
   /** Sub-agent hooks, set for main chats only. */
   hooks: Options['hooks'] | undefined
   /**
-   * Keep the prompt cache for an hour instead of five minutes: for a thread that starts threads or waits on follow-ups,
+   * Keep the prompt cache for an hour instead of five minutes: for a thread that starts threads,
    * whose next turn comes when their reports arrive, long after a five-minute cache has gone and must be written again.
    */
   longCache?: boolean
