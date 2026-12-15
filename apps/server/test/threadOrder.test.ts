@@ -33,3 +33,17 @@ it('keeps the places a drag gave threads, across a restart, and a pin starts on 
   workspace.setPinned(first.id, true)
   expect(positions(workspace)).toEqual({ first: null, second: 0, new: null })
 })
+
+it('keeps the order without changing the database an older Ramu opens, and forgets a deleted thread', async () => {
+  const db = openDb(join(tmp, 'ramu.db'))
+  const columns = () => db.prepare('PRAGMA table_info(tasks)').all().length
+  const version = () => db.prepare('PRAGMA user_version').get()
+  const before = { columns: columns(), version: version() }
+  const workspace = new Workspace(db, join(tmp, 'worktrees'))
+  const task = await workspace.createTask({ projectId: NO_PROJECT, title: 'one', mode: 'current' })
+  workspace.reorderTasks([[task.id, 3]])
+  expect(workspace.getTask(task.id).position).toBe(3)
+  expect({ columns: columns(), version: version() }).toEqual(before)
+  await workspace.deleteTask(task.id, false)
+  expect(db.prepare("SELECT key FROM app_state WHERE key LIKE 'thread-place:%'").all()).toEqual([])
+})

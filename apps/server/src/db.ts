@@ -282,11 +282,6 @@ DELETE FROM app_state WHERE key IN ('ship-runs', 'ship-activity', 'ship-delivery
   },
   // Follow-ups are gone: a thread's report wakes the thread that started or follows it by itself.
   (db) => db.exec('DROP TABLE IF EXISTS chat_follow_ups; DROP TABLE IF EXISTS chat_follow_ups_done'),
-  // Where the person dragged each thread in their own order; null until they have.
-  (db) => {
-    const columns = db.prepare('PRAGMA table_info(tasks)').all() as { name: string }[]
-    if (!columns.some((column) => column.name === 'position')) db.exec('ALTER TABLE tasks ADD COLUMN position INTEGER')
-  },
 ]
 
 function dropOldArtifactKinds(db: Db, table: string, column: string): void {
@@ -434,8 +429,7 @@ CREATE TABLE tasks (
     title_refinement_attempted INTEGER NOT NULL DEFAULT 0,
     opened_at INTEGER,
     archived_at INTEGER,
-    archived_by TEXT,
-    position INTEGER
+    archived_by TEXT
   );
 
 CREATE TABLE agent_events (

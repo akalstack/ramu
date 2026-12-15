@@ -64,7 +64,14 @@ const takesReports = (state: string, taskId: string) => `(${state} NOT IN ('stop
   AND (${state} != 'restored'
     OR EXISTS (SELECT 1 FROM app_state a WHERE a.key = 'channel-conversation-thread:' || ${taskId})))`
 
-const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generation_state AS titleGenerationState, t.title_source AS titleSource, t.mode, t.workspace_id AS workspaceId, t.status, t.created_at AS createdAt, t.pinned_at AS pinnedAt, t.position, t.done_at AS doneAt,
+/**
+ * Where the person dragged a thread in their own order. Kept beside the tables rather than in a new column, so a Ramu
+ * from before manual sorting still opens the profile, and the order is there again on the way back.
+ */
+const PLACE_KEY = 'thread-place:'
+
+const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generation_state AS titleGenerationState, t.title_source AS titleSource, t.mode, t.workspace_id AS workspaceId, t.status, t.created_at AS createdAt, t.pinned_at AS pinnedAt, t.done_at AS doneAt,
+  (SELECT CAST(p.value AS INTEGER) FROM app_state p WHERE p.key = '${PLACE_KEY}' || t.id) AS position,
   t.archived_at AS archivedAt, t.archived_by AS archivedBy,
   COALESCE((SELECT MAX(COALESCE(json_extract(e.event, '$.at'), s.created_at))
     FROM agent_sessions s JOIN agent_events e ON e.session_id = s.id
@@ -793,17 +800,20 @@ export class Workspace {
 
   setPinned(id: string, pinned: boolean): Task {
     this.getTask(id)
+    this.db.prepare('UPDATE tasks SET pinned_at = ? WHERE id = ?').run(pinned ? Date.now() : null, id)
     // It moves to another part of the list, where it arrives as a new row does.
-    this.db.prepare('UPDATE tasks SET pinned_at = ?, position = NULL WHERE id = ?').run(pinned ? Date.now() : null, id)
+    this.db.prepare('DELETE FROM app_state WHERE key = ?').run(PLACE_KEY + id)
     return this.getTask(id)
   }
 
   /** Saves where the person dragged threads; one deleted meanwhile is left out. */
   reorderTasks(places: readonly (readonly [string, number])[]): void {
-    const update = this.db.prepare('UPDATE tasks SET position = ? WHERE id = ?')
+    const save = this.db.prepare(
+      'INSERT OR REPLACE INTO app_state (key, value) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM tasks WHERE id = ?)',
+    )
     this.db.exec('BEGIN')
     try {
-      for (const [id, place] of places) update.run(place, id)
+      for (const [id, place] of places) save.run(PLACE_KEY + id, JSON.stringify(place), id)
       this.db.exec('COMMIT')
     } catch (error) {
       this.db.exec('ROLLBACK')
@@ -958,12 +968,13 @@ export class Workspace {
         .run(id)
       this.db.prepare('DELETE FROM agent_sessions WHERE task_id = ?').run(id)
       this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id)
-      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?)').run(
+      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
         `branch-fallback:${id}`,
         `thread-subject:${id}`,
         scopeKey(id),
         `pull-request-review:${id}`,
         threadFolderKey(id),
+        PLACE_KEY + id,
         channelThreadKey(id),
         conversationThreadKey(id),
         // Messages held for another thread's delivery.
