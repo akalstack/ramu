@@ -69,12 +69,12 @@ export function TouchedProjects({ chatId }: { chatId: string }) {
       }),
     [data, ws.tasks],
   )
-  // An older host has no list, and a chat that started nothing has nothing to show.
-  if (!data || (!rows.length && !data.gone.length && !data.remote.length)) return null
+  // An older host has no list, so the section is absent there.
+  if (!data) return null
   const groups = touchedByProject(rows)
   const gone = data.gone.length
   return (
-    <section className="mb-1.5 border-t border-(--line) pt-1.5" aria-label={t('Projects this chat touched')}>
+    <section className="mb-1.5 border-t border-(--line) pt-1.5" aria-label={t('Projects in this chat')}>
       <Button
         variant="tree"
         className="tree-root flex h-7 w-full items-center justify-start gap-1.5 rounded-(--radius-s) bg-transparent p-[3px_4px] text-left text-muted-foreground"
@@ -82,11 +82,16 @@ export function TouchedProjects({ chatId }: { chatId: string }) {
         onClick={() => setOpen(!open)}
       >
         <TreeCaret open={open} />
-        <span className="min-w-0 truncate font-medium">{t('Projects this chat touched')}</span>
+        <span className="min-w-0 truncate font-medium">{t('Projects in this chat')}</span>
         <span className="ml-auto flex-none text-caption tabular-nums">{rows.length + data.remote.length}</span>
       </Button>
       {open && (
         <div className="flex flex-col gap-1">
+          {!rows.length && !data.remote.length && !data.gone.length && (
+            <p className="m-0 px-2 py-1 text-caption text-muted-foreground" data-empty="">
+              {t('Threads this chat starts will show their project here.')}
+            </p>
+          )}
           {groups.map((group) => (
             <ProjectGroup key={group.projectId} chatId={chatId} projectId={group.projectId} threads={group.threads} />
           ))}
@@ -169,7 +174,7 @@ function ThreadEntry({ chatId, row }: { chatId: string; row: Row }) {
   const branch = checkouts.find((checkout) => checkout.branch)?.branch ?? null
   const pr = task.pullRequest
   const facts = [
-    state.label ? t(state.label, state.values) : task.status === 'archived' ? t('Archived') : '',
+    state.label ? t(state.label, state.values) : task.status === 'archived' ? t('Archived') : t('Idle'),
     changes.count === 1 ? t('1 file changed') : changes.count > 1 ? t('{0} files changed', { '0': changes.count }) : '',
   ].filter(Boolean)
   return (
@@ -179,7 +184,7 @@ function ThreadEntry({ chatId, row }: { chatId: string; row: Row }) {
           variant="tree"
           className="flex h-auto min-h-7 min-w-0 flex-1 items-center justify-start gap-1.5 rounded-(--radius-s) bg-transparent p-[3px_4px] text-left"
           aria-expanded={open}
-          title={t('Browse its files here, read only')}
+          title={t('Browse the files of {0} here, read only', { '0': task.title })}
           onClick={() => setOpen(!open)}
         >
           <TreeCaret open={open} />

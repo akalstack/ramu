@@ -53,11 +53,16 @@ export function TouchedProjects({ computerId, chatTaskId }: { computerId: string
       }),
     [touched, store.chats, computerId],
   )
-  if (!touched || (!rows.length && !touched.gone.length && !touched.remote.length)) return null
+  if (!touched) return null
   const gone = touched.gone.length
   return (
     <View style={{ marginTop: space.m }}>
-      <GroupLabel count={rows.length + touched.remote.length}>{say('Projects this chat touched')}</GroupLabel>
+      <GroupLabel count={rows.length + touched.remote.length}>{say('Projects in this chat')}</GroupLabel>
+      {!rows.length && !touched.remote.length && !gone ? (
+        <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l, paddingVertical: space.s }}>
+          {say('Threads this chat starts will show their project here.')}
+        </T>
+      ) : null}
       {touchedByProject(rows).map((group) => (
         <ProjectGroup
           key={group.projectId}
@@ -155,7 +160,11 @@ function ThreadRow({ computerId, entry }: { computerId: string; entry: Entry }) 
   const online = store.isOnline(computerId)
   const changed = useChangedFiles(computerId, task.taskId, online)
   const state = startedState({}, task, task.goal ?? task.goalState)
-  const stateLabel = state.label ? say(state.label, state.values) : task.status === 'archived' ? say('Archived') : ''
+  const stateLabel = state.label
+    ? say(state.label, state.values)
+    : task.status === 'archived'
+      ? say('Archived')
+      : say('Idle')
   const branch = checkouts.find((checkout) => checkout.branch)?.branch ?? null
   const id = store.resolveChat(computerId, task.taskId)
   return (
@@ -167,7 +176,7 @@ function ThreadRow({ computerId, entry }: { computerId: string; entry: Entry }) 
             params: { computer: computerId, ctx: task.taskId, readOnly: '1' },
           })
         }
-        accessibilityLabel={`${task.title}. ${say('Browse its files here, read only')}`}
+        accessibilityLabel={`${task.title}. ${say('Browse the files of {0} here, read only', { '0': task.title })}`}
         style={{ gap: space.s }}
       >
         <StatusGlyph status={state.glyph} label={null} />
