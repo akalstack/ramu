@@ -59,6 +59,7 @@ import * as modelLabels from '../../../packages/shared/src/providers/modelLabel.
 import * as providerNames from '../../../packages/shared/src/providers/providers.ts'
 import * as matchWords from '../../../packages/shared/src/search/matchWords.ts'
 import { test } from 'node:test'
+import { messageActionEntries, hasMoreMessageActions } from '../src/runtime/messageActions.ts'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -88,6 +89,7 @@ import * as replyPreviews from '../../../packages/shared/src/chat/replyPreview.t
 import * as composerTriggers from '../../../packages/shared/src/chat/composerTrigger.ts'
 import * as agentDraftModel from '../../../packages/shared/src/workspace/agentDefaults.ts'
 import * as phoneScale from '../src/theme/scale.ts'
+import * as hostSubscription from '../src/runtime/hostSubscription.ts'
 // Done threads read the shared lifecycle rules, whose imports Node cannot resolve alone.
 const threadGroups = appModule('runtime/threadGroups')
 
@@ -318,6 +320,9 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/i18n') && id in mocks && !mocks[id].useSay) return { ...mocks[id], useSay: () => english }
       if (id.endsWith('/i18n') && !(id in mocks)) return { useT: () => ({}), useSay: () => english, ago: () => '' }
       if (id in mocks) return mocks[id]
+      if (id.endsWith('/hostSubscription')) return hostSubscription
+      // Re-reading on a host's events has its own tests (hostChanges.test.mjs).
+      if (id.endsWith('/useHostChanges')) return { useHostChanges() {} }
       // No host in these tests has a sealing key, so requests go as they are.
       if (id === './sealedHosts') return { holdSealKey() {} }
       if (id === './phoneSealed') return { phoneSealed: { fetch: (plain) => plain } }
@@ -505,6 +510,9 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/chat/linkChips') return sharedModule('chat/linkChips')
       if (id === '@ramu/shared/workspace/followTargets') return sharedModule('workspace/followTargets')
       if (id === '@ramu/shared/routineWaits') return sharedModule('routineWaits')
+      // What kind of file a name or type is a plain rule, used as it is; the media viewers are drawn on their own.
+      if (id === '@ramu/shared/mediaFile') return sharedModule('mediaFile')
+      if (id.endsWith('/FileMedia')) return { FileMedia: 'FileMedia' }
       if (id === '@ramu/shared/routineDestination') return sharedModule('routineDestination')
       if (id === '@ramu/shared/routineKind') return sharedModule('routineKind')
       if (id === '@ramu/shared/chat/chatTargets') return sharedModule('chat/chatTargets')
@@ -6553,6 +6561,7 @@ function chatView() {
       useContext: () => openContext,
     },
     '../runtime/store': { useStore: () => store },
+    '../runtime/messageActions': { messageActionEntries, hasMoreMessageActions },
     '@ramu/shared/i18n': { translate: (_language, text) => text },
     '../i18n': { useT: () => ({}), fill: (text) => text },
     './ui': { ...components, tap() {}, T: 'T', Card: 'Card' },
@@ -9139,6 +9148,8 @@ for (const os of ['ios', 'android']) {
     const opened = []
     const { RoutineRow } = load('components/RoutineRow.tsx', os, {
       './ui': { Row: 'Row', T: 'T', tap() {} },
+      './Logos': { ProviderIcon: 'ProviderIcon' },
+      '@ramu/shared/chat/threadProviders': { routineAgent: () => null },
       '../runtime/store': { useStore: () => ({ computers: [computer], language: 'en' }) },
       '../runtime/backgroundWork': { useBackgroundWork: () => ({}) },
       '../runtime/routineModel': routineModel,
@@ -9589,58 +9600,82 @@ for (const os of ['ios', 'android']) {
 }
 
 for (const os of ['ios', 'android']) {
-  test(`${os} viewer message menus keep copy/quote and refuse actions from an already open sheet`, () => {
+  test(`${os} viewer message menus keep copy/quote-new and refuse actions from an already open sheet`, () => {
     const calls = [],
-      sheets = [],
-      hooks = hookHarness()
+      providerHooks = hookHarness(),
+      sheetHooks = hookHarness(),
+      actionHooks = hookHarness()
     let menu = {
       readOnly: false,
+      hasSession: true,
       quote: () => calls.push('quote'),
       quoteNew: () => calls.push('new'),
       edit: () => calls.push('edit'),
       undo: () => calls.push('undo'),
       aside: () => calls.push('aside'),
     }
-    const component = load('components/Transcript.tsx', os, {
-      react: { ...require('react'), ...hooks.react, useContext: () => menu },
+    let currentMenu = null
+    const commonDeps = {
       './ui': { ...components, tap() {} },
-      'react-native': {
-        ActionSheetIOS: {
-          showActionSheetWithOptions: (options, select) => sheets.push({ options: options.options, select }),
+      './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+      '../runtime/messageActions': { messageActionEntries, hasMoreMessageActions },
+      '../runtime/presentation': {
+        afterDismissals: (run) => {
+          run()
+          return () => {}
         },
-        Alert: {
-          alert: (_title, _body, actions) =>
-            sheets.push({
-              options: actions.map((action) => action.text),
-              select: (index) => actions[index].onPress?.(),
-            }),
-        },
+        whenUncovered: (run) => run(),
       },
       'expo-clipboard': { setStringAsync: async () => calls.push('copy') },
+    }
+    const providerComponent = load('components/Transcript.tsx', os, {
+      react: { ...require('react'), ...providerHooks.react },
+      ...commonDeps,
     })
-    const root = component.TranscriptItemView({
+    const actionComponent = load('components/Transcript.tsx', os, {
+      react: { ...require('react'), ...actionHooks.react, useContext: () => currentMenu },
+      ...commonDeps,
+    })
+    const renderProvider = () =>
+      providerHooks.render(() => providerComponent.MessageMenuProvider({ actions: menu, children: null }))
+    let provider = renderProvider()
+    currentMenu = provider.props.value
+    const root = actionComponent.TranscriptItemView({
       item: { kind: 'user', seq: 7, text: 'Original request' },
       chat: { id: 'chat' },
     })
     const block = nodes(root).find((node) => node.type?.name === 'TranscriptBlock')
     const action = block.type(block.props)
-    const render = () => hooks.render(() => action.type(action.props))
-    // Without the native Markdown view (the web build), a long press opens the message's actions; in an app build the
-    // native selection menu's More opens the same sheet.
-    const openMore = () => find(render(), 'Pressable').props.onLongPress()
-    openMore()
-    assert.ok(sheets[0].options.includes('Change message'))
+    const actionTree = actionHooks.render(() => action.type(action.props))
+    const optionTitles = (tree) =>
+      nodes(tree)
+        .filter((node) => node.type === 'SheetOption')
+        .map((node) => node.props.title)
+    const pressOption = (tree, title) =>
+      nodes(tree)
+        .find((node) => node.type === 'SheetOption' && node.props.title === title)
+        .props.onPress()
+    // Without the native Markdown view (the web build), a long press or More button opens the bottom sheet.
+    find(actionTree, 'Pressable').props.onLongPress()
+    provider = renderProvider()
+    const sheetNode = provider.props.children[1]
+    const openTree = sheetHooks.render(() => sheetNode.type(sheetNode.props))
+    assert.ok(optionTitles(openTree).includes('Change message'))
+    // Read-only viewer cannot run mutating actions even from an already open sheet.
     menu = { ...menu, readOnly: true }
-    openMore()
-    assert.deepEqual(Array.from(sheets[1].options), ['Copy', 'Quote in reply', 'Quote in new thread', 'Cancel'])
-    for (const label of ['Change message', 'Undo file changes from here', 'Ask aside about this'])
-      sheets[0].select(sheets[0].options.indexOf(label))
+    provider = renderProvider()
+    const lockedSheet = provider.props.children[1]
+    const lockedTree = sheetHooks.render(() => lockedSheet.type(lockedSheet.props))
+    assert.deepEqual(optionTitles(lockedTree), ['Copy', 'Quote in new thread'])
+    for (const label of ['Change message', 'Undo file changes from here', 'Ask aside about this message'])
+      pressOption(openTree, label)
     assert.deepEqual(calls, [])
-    sheets[1].select(0)
-    sheets[1].select(1)
-    sheets[1].select(2)
-    assert.deepEqual(calls, ['copy', 'quote', 'new'])
-    hooks.dispose()
+    pressOption(lockedTree, 'Copy')
+    pressOption(lockedTree, 'Quote in new thread')
+    assert.deepEqual(calls, ['copy', 'new'])
+    providerHooks.dispose()
+    sheetHooks.dispose()
+    actionHooks.dispose()
   })
 }
 
@@ -9679,47 +9714,50 @@ test('a late answer shows as a note naming each question and its answer, and lea
 for (const os of ['ios', 'android']) {
   test(`${os} selecting message text uses the native menu, whose More opens the message's actions`, () => {
     const calls = [],
-      sheets = [],
-      hooks = hookHarness()
+      providerHooks = hookHarness(),
+      actionHooks = hookHarness()
     const { createContext } = require('react')
     const selectionMenu = createContext(null)
     let menu = {
       readOnly: false,
+      hasSession: true,
       quote: (text) => calls.push(`quote:${text}`),
       quoteNew: (text) => calls.push(`new:${text}`),
       edit: () => calls.push('edit'),
       undo: () => calls.push('undo'),
       aside: (text, from) => calls.push(`aside:${text}:${from}`),
     }
-    const component = load('components/Transcript.tsx', os, {
-      react: { ...require('react'), ...hooks.react, useContext: () => menu },
+    let currentMenu = null
+    const commonDeps = {
       './ui': { ...components, tap() {} },
+      './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+      '../runtime/messageActions': { messageActionEntries, hasMoreMessageActions },
       './NativeMarkdown': {
         nativeMarkdown: true,
         MessageSelectionMenuContext: selectionMenu,
         TextMarkContext: createContext(null),
       },
-      'react-native': {
-        ActionSheetIOS: {
-          showActionSheetWithOptions: (options, select) => sheets.push({ options: options.options, select }),
-        },
-        Alert: {
-          alert: (_title, _body, actions) =>
-            sheets.push({
-              options: actions.map((action) => action.text),
-              select: (index) => actions[index].onPress?.(),
-            }),
-        },
-      },
       'expo-clipboard': { setStringAsync: async () => calls.push('copy') },
+    }
+    const providerComponent = load('components/Transcript.tsx', os, {
+      react: { ...require('react'), ...providerHooks.react },
+      ...commonDeps,
     })
-    const root = component.TranscriptItemView({
+    const actionComponent = load('components/Transcript.tsx', os, {
+      react: { ...require('react'), ...actionHooks.react, useContext: () => currentMenu },
+      ...commonDeps,
+    })
+    const renderProvider = () =>
+      providerHooks.render(() => providerComponent.MessageMenuProvider({ actions: menu, children: null }))
+    let provider = renderProvider()
+    currentMenu = provider.props.value
+    const root = actionComponent.TranscriptItemView({
       item: { kind: 'user', seq: 7, text: 'Original request' },
       chat: { id: 'chat' },
     })
     const block = nodes(root).find((node) => node.type?.name === 'TranscriptBlock')
     const action = block.type(block.props)
-    const selecting = () => hooks.render(() => action.type(action.props))
+    const selecting = () => actionHooks.render(() => action.type(action.props))
     const provided = selecting()
     // No bar of its own: the message is wrapped only in the native menu's actions, with no long-press handler.
     assert.equal(provided.type, selectionMenu.Provider)
@@ -9731,11 +9769,16 @@ for (const os of ['ios', 'android']) {
     provided.props.value.aside('picked words')
     provided.props.value.more()
     assert.deepEqual(calls, ['quote:picked words', 'aside:picked words:user'])
-    assert.ok(sheets[0].options.includes('Change message'))
-    // A viewer can still quote, but the menu offers no aside.
+    provider = renderProvider()
+    const sheetNode = provider.props.children[1]
+    const openTree = providerHooks.render(() => sheetNode.type(sheetNode.props))
+    assert.ok(nodes(openTree).some((node) => node.type === 'SheetOption' && node.props.title === 'Change message'))
+    // A viewer can still quote in a new thread, but the menu offers no aside.
     menu = { ...menu, readOnly: true }
+    currentMenu = renderProvider().props.value
     assert.equal(selecting().props.value.aside, undefined)
-    hooks.dispose()
+    providerHooks.dispose()
+    actionHooks.dispose()
   })
 }
 
@@ -10187,7 +10230,10 @@ for (const os of ['ios', 'android']) {
         react: {
           ...hooks.react,
           createContext: () => ({ Provider: 'Store' }),
-          useEffect() {},
+          // Only the subscription to waiting changes runs, as a render would pick up a change.
+          useEffect(run, deps) {
+            if (run.toString().includes('pending.subscribe')) hooks.react.useEffect(run, deps)
+          },
           useRef(value) {
             const ref = hooks.react.useRef(value)
             refs.push(ref)
@@ -10236,8 +10282,10 @@ for (const os of ['ios', 'android']) {
     await store.send('a:one', 'Steer it', 'steer', [], [], configure)
     assert.equal(calls.length, 0, 'shown before the host is asked for anything')
     assert.equal(current.current.outbox[0].text, 'Steer it')
-    assert.equal(current.current.chats[0].model, 'new')
+    assert.equal(render().chats[0].model, 'new')
     await later()
+    // A read that started before the host answered cannot bring the old model back.
+    assert.equal(render().chats[0].model, 'new')
     assert.deepEqual(
       calls.map(([method]) => method),
       ['agent.get', 'agent.configure'],
@@ -12280,6 +12328,24 @@ test('a thread opened before its host is reached gets its answers live, and agai
   assert.deepEqual(h.clients[1].asked, ['session'])
   close()
   assert.deepEqual(h.clients[1].asked, [])
+  h.state.current.computers = []
+  for (const client of h.clients) client.close()
+  h.dispose()
+})
+
+test('a screen already open is told each time its host is reached, since nothing replays what it missed', async () => {
+  const h = reconnectingStore()
+  const store = h.render()
+  const heard = []
+  const off = store.subscribe('a', (channel) => heard.push(channel))
+  store.retry('a')
+  await h.settled()
+  assert.deepEqual(heard, ['background:connection'])
+  // Coming back to the app closes the connection and opens a new one while the host still reads as online.
+  store.retry('a')
+  await h.settled()
+  assert.deepEqual(heard, ['background:connection', 'background:connection'])
+  off()
   h.state.current.computers = []
   for (const client of h.clients) client.close()
   h.dispose()
@@ -16027,6 +16093,11 @@ test('a file attached to a message opens its text in a sheet, and a file that is
       }),
     },
     './ui': { Card: 'Card', Sheet: 'Sheet', T: 'T' },
+    // The viewer that offers a file with no text to be shared is drawn on its own.
+    './MediaViewer': {
+      MediaBody: 'MediaBody',
+      useOpenedMedia: () => ({ state: { phase: 'idle' }, retry() {}, share() {} }),
+    },
   })
   const file = { id: 'att-1', name: 'build.log', mimeType: 'text/plain', size: 17 }
   const render = (props) => hooks.render(() => AttachmentTextSheet({ computerId: 'a', file, onClose() {}, ...props }))
@@ -16042,7 +16113,9 @@ test('a file attached to a message opens its text in a sheet, and a file that is
   render({ file: { ...file, id: 'att-2', name: 'report.pdf' } })
   await settle()
   tree = render({ file: { ...file, id: 'att-2', name: 'report.pdf' } })
-  assert.ok(nodes(tree).some((node) => node.props?.children === 'This file cannot be shown here.'))
+  const offered = nodes(tree).find((node) => node.type?.name === 'CannotShowAttachment')
+  assert.equal(offered.props.file.name, 'report.pdf')
+  assert.equal(offered.props.computerId, 'a')
   // Closed, it shows nothing.
   assert.equal(find(render({ file: null }), 'Sheet').props.open, false)
   hooks.dispose()
@@ -16509,4 +16582,169 @@ test('New chat’s host list greys out away hosts and those with chats turned of
     { title: 'Server', help: 'Chats off', disabled: true },
     { title: 'Laptop', help: 'Offline', disabled: true },
   ])
+})
+
+/** The real reload hook over a host's event listeners, which the test fires. */
+function hostEvents() {
+  const listeners = new Set()
+  const store = {
+    subscribe: (_host, listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  }
+  return {
+    listeners,
+    store,
+    tell: (channel, payload) => listeners.forEach((listener) => listener(channel, payload)),
+  }
+}
+const settleReload = () => new Promise((resolve) => setTimeout(resolve, 350))
+
+test('routines and Needs you are read again after the app was away, keeping every part that changed', async () => {
+  const hooks = hookHarness()
+  const host = hostEvents()
+  const calls = []
+  const state = {
+    ...host.store,
+    computers: [{ id: 'a', status: 'online' }],
+    chats: [],
+    appPreferences: {},
+    language: 'en',
+    invoke: async (_host, method) => {
+      calls.push(method)
+      return []
+    },
+  }
+  const { BackgroundWorkProvider } = load(
+    'runtime/backgroundWork.tsx',
+    'ios',
+    {
+      react: { ...require('react'), ...hooks.react },
+      'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
+      './store': { useStore: () => state },
+      './needsYouItems': { needsYouModel: () => null },
+      '../storage': { readLastVisit: () => 0, readFailuresSeen: () => ({}), saveLastVisit() {} },
+    },
+    { setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {} },
+  )
+  hooks.render(() => BackgroundWorkProvider({ children: null }))
+  await settle()
+  calls.length = 0
+  host.tell('background:connection', { connected: true })
+  await settleReload()
+  for (const method of ['routines.list', 'routines.runs', 'learning.get', 'resources.host'])
+    assert.ok(calls.includes(method), `${method} is read again`)
+  calls.length = 0
+  // A routine and a learned note changing together are both read.
+  host.tell('background:changed', {})
+  host.tell('memory:changed', {})
+  await settleReload()
+  assert.ok(calls.includes('routines.list') && calls.includes('learning.get'), calls.join(', '))
+  hooks.dispose()
+})
+
+test('a screen reads again on its own events and a reconnect, once per burst, and stops when it closes', async () => {
+  const hooks = hookHarness()
+  const host = hostEvents()
+  const reads = []
+  const { useHostChanges } = load(
+    'runtime/useHostChanges.ts',
+    'ios',
+    { react: hooks.react, './store': { useLatestStore: () => () => host.store } },
+    { setTimeout, clearTimeout },
+  )
+  hooks.render(() =>
+    useHostChanges(
+      'a',
+      ['forge:changed'],
+      (id) => reads.push(id),
+      (channel, payload) => channel === 'agent:event' && payload.event.kind === 'result',
+    ),
+  )
+  assert.equal(reads.length, 0, 'the first read stays the screen’s')
+  host.tell('workspace:changed', {})
+  host.tell('agent:event', { event: { kind: 'text' } })
+  await settleReload()
+  assert.deepEqual(reads, [])
+  for (const [channel, payload] of [
+    ['forge:changed', {}],
+    ['background:connection', { connected: true }],
+    ['agent:event', { event: { kind: 'result' } }],
+  ]) {
+    host.tell(channel, payload)
+    host.tell(channel, payload)
+    await settleReload()
+  }
+  assert.deepEqual(reads, ['a', 'a', 'a'])
+  hooks.dispose()
+  assert.equal(host.listeners.size, 0)
+})
+
+test('one held change a host refuses does not keep the others waiting', async () => {
+  const writes = scopeModules()['./settingScopeWrites']
+  const stored = writes.queueWrites(undefined, [
+    { host: 'c', path: 'threadsStartThreads', value: false, at: 1 },
+    { host: 'c', path: 'memory', value: true, at: 1 },
+  ])
+  const field = (path, value) => ({ path, value, schema: { type: 'boolean' }, agentMayChange: false })
+  const saved = []
+  const done = await writes.flushQueuedWrites(stored, 'c', {
+    snapshot: async () => ({ settings: [field('threadsStartThreads', true), field('memory', false)] }),
+    patch: async (edits) => {
+      if (edits.some((edit) => edit.path === 'memory')) throw new Error('Unsupported setting: memory')
+      saved.push(...edits.map((edit) => edit.path))
+      return { settings: [] }
+    },
+  })
+  assert.deepEqual(saved, ['threadsStartThreads'])
+  assert.equal(done.applied, 1)
+  // The queue code runs in its own realm, so compare the text rather than the objects.
+  assert.equal(JSON.stringify(done.refused), '[{"path":"memory","reason":"Unsupported setting: memory"}]')
+  assert.equal(writes.hasQueuedWrites(writes.withoutWrites(stored, done.taken), 'c'), false)
+})
+
+test('a row’s save line goes once the held change applied, and does not follow to another host', async () => {
+  const hooks = hookHarness()
+  const snapshot = {
+    protocol: 1,
+    settings: [{ path: 'threadsStartThreads', schema: { type: 'boolean' }, value: true, agentMayChange: false }],
+  }
+  const drafts = {}
+  const store = {
+    computers: [
+      { id: 'a', name: 'Laptop', status: 'online' },
+      { id: 'c', name: 'Mini', status: 'offline' },
+    ],
+    appPreferences: {},
+    drafts,
+    mayUse: () => true,
+    setDraft: (key, value) => {
+      drafts[key] = value
+    },
+    invoke: async () => snapshot,
+  }
+  const modules = scopeModules()
+  const queue = modules['./settingScopeWrites'].SETTING_QUEUE_KEY
+  const { useHostSettings } = load('runtime/useHostSettings.ts', 'ios', {
+    react: hooks.react,
+    './store': { useStore: () => store },
+    './toast': load('runtime/toast.ts', 'ios'),
+    './settingsModel': settingsModel,
+    ...modules,
+    '@ramu/shared/settingsCatalog': { catalogEntryFor: () => undefined },
+  })
+  const render = (id) => hooks.render(() => useHostSettings(id))
+  render('a')
+  await settle()
+  render('a').set('threadsStartThreads', false)
+  await settle()
+  assert.ok(render('a').write('threadsStartThreads'), 'Mini is offline, so the row says so')
+  const held = drafts[queue]
+  delete drafts[queue]
+  assert.equal(render('a').write('threadsStartThreads'), undefined, 'applied, so nothing to say or retry')
+  drafts[queue] = held
+  render('c')
+  await settle()
+  assert.equal(render('c').write('threadsStartThreads'), undefined, 'the line belonged to the other page')
 })

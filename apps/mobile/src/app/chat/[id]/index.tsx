@@ -74,6 +74,7 @@ import { handOverAside } from '../../../runtime/asideQuestion'
 import { commitAndPush, pushBranch } from '../../../runtime/gitQuick'
 import { chooseCommitBranch } from '../../../runtime/commitBranchPrompt'
 import { STANDALONE, providerNames } from '../../../runtime/types'
+import { ProviderIcon } from '../../../components/Logos'
 import { Header, HeaderButton, HeaderMenu, Screen, PageKeyboardLegendList } from '../../../components/Screen'
 import type { LegendListRef } from '@legendapp/list/react-native'
 import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
@@ -1276,6 +1277,12 @@ function ChatView({
       </T>
     </>
   ) : null
+  // Which agent leads the thread, quietly at the end of the line; the details name the model.
+  const headerMark = chat.provider ? (
+    <View accessible accessibilityLabel={providerNames[chat.provider]} style={{ opacity: 0.8 }}>
+      <ProviderIcon provider={chat.provider} size={12} />
+    </View>
+  ) : null
   const headerChip = startedChip(startedCounts) ? (
     <StartedChip
       counts={startedCounts}
@@ -1879,6 +1886,7 @@ function ChatView({
                   <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
                     {project}
                   </T>
+                  {headerMark}
                   {hostOnline ? null : (
                     <>
                       <ConnectionDot status={hostBusy ? 'connecting' : (computer?.status ?? 'offline')} size={5} />
@@ -1904,6 +1912,7 @@ function ChatView({
                   <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1, minWidth: 0 }}>
                     {hostName}
                   </T>
+                  {headerMark}
                 </View>
               )
             }
@@ -1990,6 +1999,9 @@ function ChatView({
           <MessageMenuProvider
             actions={{
               readOnly: viewOnly,
+              offline,
+              hasSession: !!chat.sessionId,
+              inChat: isConversation(chat),
               showQuote: findQuote,
               fork: (seq) => void forkFromReply(seq),
               // A chat has no branch to fork: its replies start threads in a project instead.

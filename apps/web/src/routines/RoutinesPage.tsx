@@ -71,6 +71,8 @@ import {
   type RoutineFailoverStatus,
 } from '@ramu/shared/types'
 import { AgentControls } from '../chat/AgentControls'
+import { routineAgent } from '@ramu/shared/chat/threadProviders'
+import { ProviderIcon } from '../models/ProviderIcon'
 import { useModelSets } from '../models/ModelSets'
 import { useHostRuntime, useWorkspace, useWorkspacesOf } from '../workspace/workspace'
 import { HostProvider, useHost } from '../workspace/HostProvider'
@@ -126,6 +128,8 @@ import { ConnectorFields, ReminderTiming, RoutineScope, useTriggerStates } from 
 import { asksWhichTimes, filterRoutines, untimedRule } from '@ramu/shared/routineTriggers'
 import { isWait, waitLabel } from '@ramu/shared/routineWaits'
 import { BrandIcon } from '@/components/brand-icon'
+import { onHostChanges } from '../workspace/hostChanges'
+import { onHostEvent } from '../workspace/workspace'
 
 export function formatRoutineTime(at: number | null, zone: string): string {
   return at === null
@@ -152,10 +156,7 @@ export function useRoutines() {
   }, [invoke])
   useEffect(() => {
     void reload().catch((e) => notifyError(errorText(e), 'Routines'))
-    const off = on('background:changed', () => {
-      void reload().catch(() => {})
-    })
-    return off
+    return onHostChanges(on, ['background:changed'], () => void reload().catch(() => {}))
   }, [reload, on])
   return { routines, runs, failover, reload, loading }
 }
@@ -500,6 +501,7 @@ function RoutineRow({
   const lead = routineLead(s, lastRun)
   const destination = s.destination ?? null
   const flag = destinationFlag(destination)
+  const agent = routineAgent(s)
   const state = lastRun ? (
     lastRun.status === 'running' ? (
       [t('Running'), lastRun.step && runStepText(lastRun.step, t)].filter(Boolean).join(' · ')
@@ -524,6 +526,16 @@ function RoutineRow({
     <span className="text-(--bad)">{t(flag)}</span>
   ) : (
     <>
+      {agent && (
+        <span
+          className="mr-1 inline-block align-[-2px] opacity-80"
+          title={agent.label}
+          role="img"
+          aria-label={agent.label}
+        >
+          <ProviderIcon provider={agent.provider} size={12} />
+        </span>
+      )}
       {t(KIND_TAGS[routineKind(s)])} ·{' '}
       {destination?.title && (
         <>{t(destination.kind === 'chat' ? 'In chat {0}' : 'In thread {0}', { 0: destination.title })} · </>
@@ -602,12 +614,13 @@ function RoutineDetail({
   const forge = s.rule.kind === 'forge'
   const checks = s.rule.kind === 'checks'
   const timed = !untimedRule(s.rule)
+  const agent = routineAgent(s)
   const wait = isWait(s)
   // Its whole history from the host, a page at a time; the recent list shared by every routine refreshes it.
   const history = useCursorPages({
     key: s.id,
-    // A new run or the newest one changing is what moves the history; the list itself is rebuilt every render.
-    refresh: `${runs.length}:${runs[0]?.id}:${runs[0]?.status}`,
+    // A new run or any run changing is what moves the history; the list itself is rebuilt every render.
+    refresh: runs.map((run) => `${run.id}:${run.status}`).join(),
     load: (cursor) => invoke('routines.runsPage', s.id, cursor, RUN_PAGE),
     id: (run) => run.id,
     fallback: () => runs,
@@ -629,7 +642,7 @@ function RoutineDetail({
       disposed = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the rule's content; the routine object is rebuilt on every reload
-  }, [ruleKey, s.timezone, s.state, timed, offline, invoke])
+  }, [ruleKey, s.timezone, s.state, s.nextRunAt, timed, offline, invoke])
   const [requestsOpen, setRequestsOpen] = useState(false)
   const project =
     s.projectId === NO_PROJECT
@@ -878,6 +891,14 @@ function RoutineDetail({
               )}
             </Fact>
           )}
+          {agent && kind === 'agent' && (
+            <Fact label={t('Runs on')}>
+              <span className="flex items-center gap-1.5 text-muted-foreground" title={agent.label}>
+                <ProviderIcon provider={agent.provider} size={13} />
+                <span className="truncate">{agent.label}</span>
+              </span>
+            </Fact>
+          )}
           {kind === 'agent' && s.message?.trim() && (
             <Fact label={t('Message for you')}>
               <span className="text-muted-foreground whitespace-pre-wrap [overflow-wrap:anywhere]">{s.message}</span>
@@ -1054,6 +1075,14 @@ function OtherHostRoutines({
   }, [reload, offline])
   // An offline host counts what was last read; the section says it is empty only when every host has nothing.
   const known = loaded || offline
+  useEffect(() => {
+    if (offline) return
+    return onHostChanges(
+      (channel, listener) => onHostEvent(host, channel, listener),
+      ['background:changed'],
+      () => void reload().catch(() => {}),
+    )
+  }, [host, offline, reload])
   useEffect(() => {
     onData(host, { routines, runs, failover, known, reload })
   }, [host, routines, runs, failover, known, reload, onData])

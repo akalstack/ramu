@@ -11,7 +11,6 @@ export type ToggleKey =
   | 'removeAgentCredits'
   | 'fixChecksUntilGreen'
   | 'addressReviewComments'
-  | 'includeTabContext'
   | 'autoTitles'
   | 'threadsStartThreads'
   | 'inAppChat'

@@ -153,6 +153,7 @@ import { LoadingLine } from '../../../components/LoadingLine'
 import { PullRequestStackCard } from '../../../components/PullRequestStack'
 import { PullRefresh } from '../../../components/PullRefresh'
 import { afterDismissals } from '../../../runtime/presentation'
+import { useHostChanges } from '../../../runtime/useHostChanges'
 
 const METHOD_LABEL: Record<MergeMethod, string> = {
   squash: 'Squash and merge',
@@ -422,6 +423,8 @@ export default function PullRequestScreen() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- subscribes once per host and pull request
   }, [read, computerId])
+
+  useHostChanges(computerId, ['forge:changed'], () => void read(false))
 
   // While the files are read, the list is asked every minute (the host keeps it, so this costs the service nothing
   // extra) for the head, so newer commits are offered without swapping the diff.

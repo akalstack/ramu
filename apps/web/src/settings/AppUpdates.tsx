@@ -1,7 +1,7 @@
 import { useSettingsEvents, useSettingsInvoke } from './SettingsScope'
 import { SettingsRow, SettingsTitle } from '@/components/settings-row'
 import { errorText } from '../lib/errors'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { CheckCircle2, CircleAlert, Clock, Download, LoaderCircle, RefreshCw } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Switch } from '@/components/ui/switch'
@@ -20,7 +20,16 @@ import { allWorkspaceCheckpoints } from '../workspace/workspaceCheckpoint'
 import { notifyError } from '../chat/Notifications'
 import { t, useLanguage } from '../i18n'
 
-export function AppUpdates({ value, onChange }: { value: AppPreferences; onChange: (value: AppPreferences) => void }) {
+export function AppUpdates({
+  value,
+  onChange,
+  remote,
+}: {
+  value: AppPreferences
+  onChange: (value: AppPreferences) => void
+  /** Another host is shown: its own rows stand in for this computer's, which would answer for the wrong machine. */
+  remote?: { rows: ReactNode; installsItself: boolean }
+}) {
   const invoke = useSettingsInvoke()
   const on = useSettingsEvents()
   useLanguage()
@@ -28,7 +37,9 @@ export function AppUpdates({ value, onChange }: { value: AppPreferences; onChang
     [service, setService] = useState<BackgroundStatus | null>(null)
   const [error, setError] = useState<string | null>(null),
     [busy, setBusy] = useState(false)
+  const elsewhere = !!remote
   useEffect(() => {
+    if (elsewhere) return
     void invoke('updates.status').then(setState, (reason) => setError(errorText(reason)))
     void invoke('background.status').then(setService, () => {})
     const off = on('updates:changed', setState)
@@ -39,7 +50,7 @@ export function AppUpdates({ value, onChange }: { value: AppPreferences; onChang
       off()
       clearInterval(timer)
     }
-  }, [invoke, on])
+  }, [invoke, on, elsewhere])
   const act = async (
     method: 'updates.check' | 'updates.skipWait' | 'updates.download' | 'updates.restart' | 'background.restartService',
   ) => {
@@ -82,6 +93,7 @@ export function AppUpdates({ value, onChange }: { value: AppPreferences; onChang
   const [confirmNow, setConfirmNow] = useState(false)
   return (
     <div className="settings-form [&_p]:m-[0_0_8px] [&_>_p.muted]:m-[12px_0] [&_>_p.muted]:leading-[1.55] flex flex-col gap-0">
+      {remote?.rows}
       {state && <UpdateStatusRow state={state} working={working} error={error} onAct={(method) => void act(method)} />}
       {state?.waiting && (
         <SettingsRow>
@@ -141,7 +153,7 @@ export function AppUpdates({ value, onChange }: { value: AppPreferences; onChang
           onCheckedChange={(updateWait) => onChange({ ...value, updateWait })}
         />
       </SettingsRow>
-      {APP_AUTO_UPDATE && (
+      {APP_AUTO_UPDATE && remote?.installsItself !== false && (
         <SettingsRow setting="appAutoUpdate" className="settings-toggle">
           <span>
             <SettingsTitle>{t('Auto-update Ramu')}</SettingsTitle>
@@ -158,7 +170,7 @@ export function AppUpdates({ value, onChange }: { value: AppPreferences; onChang
           />
         </SettingsRow>
       )}
-      {(!APP_AUTO_UPDATE || state?.supported === false) && (
+      {!remote && (!APP_AUTO_UPDATE || state?.supported === false) && (
         <p className="muted text-muted-foreground small text-caption">
           {state?.packageManager
             ? t('Your package manager (apt, dnf, the AUR or Flatpak) installs Ramu updates with your other updates.')
@@ -167,30 +179,32 @@ export function AppUpdates({ value, onChange }: { value: AppPreferences; onChang
               )}
         </p>
       )}
-      <SettingsRow className="">
-        <span>
-          <strong>{t('Service version')}</strong>
-          <span className="muted text-muted-foreground block block small text-caption">
-            {service?.version ?? '—'} · {service?.build ?? '—'}
-          </span>
-          <span className="muted text-muted-foreground block block small text-caption">
-            {service?.updateAvailable
-              ? t(
-                  'Service update available. Restart the service to apply it. Agents stop, and unfinished threads resume.',
-                )
-              : serviceReportsOlderVersion(service)
+      {!remote && (
+        <SettingsRow className="">
+          <span>
+            <strong>{t('Service version')}</strong>
+            <span className="muted text-muted-foreground block block small text-caption">
+              {service?.version ?? '—'} · {service?.build ?? '—'}
+            </span>
+            <span className="muted text-muted-foreground block block small text-caption">
+              {service?.updateAvailable
                 ? t(
-                    'Runs the same code as the installed app. It shows the older version until the service next restarts.',
+                    'Service update available. Restart the service to apply it. Agents stop, and unfinished threads resume.',
                   )
-                : t('Matches the installed app. App-only restarts keep threads running.')}
+                : serviceReportsOlderVersion(service)
+                  ? t(
+                      'Runs the same code as the installed app. It shows the older version until the service next restarts.',
+                    )
+                  : t('Matches the installed app. App-only restarts keep threads running.')}
+            </span>
           </span>
-        </span>
-        {service?.updateAvailable && (
-          <Button variant="secondary" disabled={working} onClick={() => void act('background.restartService')}>
-            {t('Restart service')}
-          </Button>
-        )}
-      </SettingsRow>
+          {service?.updateAvailable && (
+            <Button variant="secondary" disabled={working} onClick={() => void act('background.restartService')}>
+              {t('Restart service')}
+            </Button>
+          )}
+        </SettingsRow>
+      )}
     </div>
   )
 }

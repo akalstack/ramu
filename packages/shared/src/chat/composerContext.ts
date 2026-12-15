@@ -1,39 +1,24 @@
-import type { FileContext, ViewDescriptor } from '../types'
-
-export type EditorSelection = { content: string; selection: NonNullable<FileContext['selection']> }
+import type { FileContext } from '../types'
 
 type FileRef = Pick<FileContext, 'repoId' | 'path'>
 
-/** Explicit files come first, then the active editor, then path-only references to other tabs. */
-export function buildComposerContext({
-  views,
-  activeViewId,
-  explicitFiles,
-  includeTabContext,
-  readBuffer,
-  readSelection,
-}: {
-  views: ViewDescriptor[]
-  activeViewId: string | null
-  explicitFiles: FileRef[]
-  includeTabContext: boolean
-  readBuffer: (file: FileRef) => string | undefined
-  readSelection: (viewId: string) => EditorSelection | undefined
-}): FileContext[] {
-  const context: FileContext[] = []
-  const add = (file: FileContext, hydrate: () => Partial<FileContext>) => {
-    if (context.length >= 30 || context.some((entry) => entry.repoId === file.repoId && entry.path === file.path))
-      return
-    context.push({ ...file, ...hydrate() })
-  }
-  for (const file of explicitFiles) add({ ...file, source: 'mention' }, () => ({ content: readBuffer(file) }))
-  if (!includeTabContext) return context
-  const tabs = views.filter((view) => view.kind === 'file' || view.kind === 'diff')
-  const active = tabs.find((view) => view.id === activeViewId)
-  for (const view of [...(active ? [active] : []), ...tabs.filter((view) => view !== active)]) {
-    const file: FileContext = { repoId: view.repoId, path: view.path, source: 'tab', referenceOnly: view !== active }
-    if (view.kind === 'diff') file.diff = { staged: view.staged, oid: view.oid, ...(view.stash ? { stash: true } : {}) }
-    add(file, () => (view !== active ? {} : (readSelection(view.id) ?? { content: readBuffer(file) })))
-  }
-  return context
+/** The files the person added to a message, each once, with any unsaved edits. Open tabs are never attached. */
+export function buildComposerContext(
+  files: FileRef[],
+  readBuffer: (file: FileRef) => string | undefined,
+): FileContext[] {
+  const unique = new Map(files.map((file) => [`${file.repoId}\0${file.path}`, file]))
+  return [...unique.values()].slice(0, 30).map((file) => ({
+    ...file,
+    source: 'mention',
+    // The host takes no more than this and sends an excerpt anyway, so a huge unsaved buffer cannot fail the send.
+    content: readBuffer(file)?.slice(0, 1_000_000),
+  }))
 }
+
+/**
+ * A message saved by an earlier version can carry the open tabs it attached by itself; sending it again leaves them
+ * out, so a host that cannot take one of them still takes the message.
+ */
+export const withoutTabContext = (context: FileContext[] = []): FileContext[] =>
+  context.filter((file) => file.source !== 'tab')

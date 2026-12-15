@@ -29,6 +29,7 @@ import {
 } from './parts'
 import { openToolSettings } from './openToolSettings'
 import { TrustBadge } from '../plugins/TrustBadge'
+import { onHostChanges } from '../workspace/hostChanges'
 
 const words = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean)
 const matches = (text: string, query: string) => words(query).every((word) => text.toLowerCase().includes(word))
@@ -82,6 +83,7 @@ export function BuiltInConnectors({
       // An account sign-in finishes on the MCP connection the connector added.
       on('mcp:changed', load),
       on('connectors:signInFailed', setSignInFailed),
+      onHostChanges(on, [], load),
     ]
     return () => stops.forEach((stop) => stop())
   }, [load, on])

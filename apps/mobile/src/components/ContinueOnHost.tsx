@@ -425,14 +425,15 @@ export function ContinuedCard({ event, chat }: { event: ContinuedEvent; chat: Ch
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
         <Button
+          size="sm"
           kind="ghost"
           title={say('Open')}
           onPress={() =>
             router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(target, event.taskId) } })
           }
         />
-        <Button kind="ghost" title={say('Bring back result')} onPress={() => void bringBack()} />
-        <Button kind="ghost" title={say('Archive')} disabled={viewOnly} onPress={archive} />
+        <Button size="sm" kind="ghost" title={say('Bring back result')} onPress={() => void bringBack()} />
+        <Button size="sm" kind="ghost" title={say('Archive')} disabled={viewOnly} onPress={archive} />
       </View>
       {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
     </View>

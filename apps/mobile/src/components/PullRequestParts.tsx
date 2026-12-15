@@ -19,8 +19,7 @@ import {
   Zap,
 } from '../icons'
 import type { PullRequestSummary, TaskPullRequest } from '@ramu/shared/types'
-import { outsideRepository } from '@ramu/shared/pullRequests'
-import { pullRequestGlyph } from '@ramu/shared/pullRequests'
+import { outsideRepository, pullRequestGlyph } from '@ramu/shared/pullRequests'
 import {
   PULL_REQUEST_GLYPH_TONE,
   linkedPullRequests,

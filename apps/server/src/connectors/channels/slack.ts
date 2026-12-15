@@ -1,5 +1,5 @@
 import type { SocketFactory } from './discord'
-import { messageParts } from './telegram'
+import { chatMessage, chatMessages } from './format'
 import type {
   ChannelImage,
   ChannelMark,
@@ -17,6 +17,8 @@ const LIST_PAGES = 10
 const MESSAGE_LIMIT = 4000
 /** The most a plain-text section above buttons may hold. */
 const SECTION_LIMIT = 3000
+/** Slack's longest file title. */
+const TITLE_LIMIT = 255
 const MARKS: Record<ChannelMark, string> = {
   working: 'eyes',
   done: 'white_check_mark',
@@ -87,8 +89,6 @@ class SlackError extends Error {
   }
 }
 
-/** Slack reads `&`, `<` and `>` as markup (links and @channel), so they are escaped and nothing an agent writes pings anyone. */
-const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const unescape = (text: string) => text.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
 
 /**
@@ -411,7 +411,7 @@ export class SlackTransport implements ChannelTransport {
 
   async send(conversationId: string, text: string, options: OutgoingOptions = {}): Promise<string | void> {
     const choices = options.choices ?? []
-    const parts = messageParts(text, choices.length ? SECTION_LIMIT : MESSAGE_LIMIT)
+    const parts = chatMessages(text, 'slack', choices.length ? SECTION_LIMIT : MESSAGE_LIMIT)
     const thread = options.thread
       ? options.thread
       : options.replyTo
@@ -423,14 +423,14 @@ export class SlackTransport implements ChannelTransport {
       const last = index === parts.length - 1
       const message = await this.call<{ ts?: string }>('chat.postMessage', {
         channel: conversationId,
-        text: escape(part),
+        text: part.text,
         unfurl_links: false,
         unfurl_media: false,
         ...(thread ? { thread_ts: thread } : {}),
         ...(last && choices.length
           ? {
               blocks: [
-                { type: 'section', text: { type: 'plain_text', text: part, emoji: true } },
+                { type: 'section', text: { type: 'mrkdwn', text: part.text, verbatim: true } },
                 {
                   type: 'actions',
                   elements: choices.map((choice) => ({
@@ -468,7 +468,12 @@ export class SlackTransport implements ChannelTransport {
     })
     if (!sent.ok) throw new Error(`Slack refused the image: status ${sent.status}`)
     await this.call('files.completeUploadExternal', {
-      files: [{ id: upload.file_id, title: options.caption || image.name }],
+      files: [
+        {
+          id: upload.file_id,
+          title: options.caption ? chatMessage(options.caption, 'plain', TITLE_LIMIT).text : image.name,
+        },
+      ],
       channel_id: conversationId,
       thread_ts: options.thread,
     })
@@ -493,7 +498,7 @@ export class SlackTransport implements ChannelTransport {
     await this.call('chat.update', {
       channel: conversationId,
       ts: messageId,
-      text: escape(messageParts(text, MESSAGE_LIMIT)[0] ?? text),
+      text: chatMessage(text, 'slack', MESSAGE_LIMIT).text,
     })
   }
 

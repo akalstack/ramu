@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { holdsTurn } from '@ramu/shared/chat/helperPresentation'
@@ -8,6 +8,7 @@ import { useAppLanguage, useStoreValue } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { font, radius, space, useTheme } from '../theme'
 import { T, tap } from './ui'
+import { TouchRow } from './TouchRow'
 import { Shimmer } from './Motion'
 import { mobileThreadActivity } from '../runtime/threadActivity'
 import { StatusGlyph } from './StatusGlyph'
@@ -128,7 +129,9 @@ export function WorkingLine({
       </View>
     )
   return (
-    <Pressable
+    <TouchRow
+      height={28}
+      outer={{ flexShrink: 0, maxWidth: 320 }}
       accessibilityLiveRegion="polite"
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={[t(step.label), step.detail, since ? elapsedText(now - since) : null]
@@ -139,7 +142,7 @@ export function WorkingLine({
         tap()
         onPress?.()
       }}
-      style={({ pressed }) => ({
+      style={(pressed) => ({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
@@ -167,7 +170,7 @@ export function WorkingLine({
           {elapsedText(now - since)}
         </T>
       ) : null}
-    </Pressable>
+    </TouchRow>
   )
 }
 

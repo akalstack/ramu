@@ -35,6 +35,7 @@ import { useAppSettings } from './AppSettings'
 import { useAccountLabel, useAccountNamesShown } from './accountNames'
 import { workspaceVisible, onWorkspaceVisibility } from '../workspace/workspaceLifetime'
 import { LoadingLine } from '@/components/loading-line'
+import { onHostChanges } from '../workspace/hostChanges'
 
 // One shared usage subscription per host; provider logins and reset times belong to that host.
 const usageStores = new Map<string, ReturnType<typeof createUsageStore>>()
@@ -124,7 +125,7 @@ export function useAccountUsage(enabled = true): UsageReading[] {
     }
     load()
     // A login added, removed or signed into another account changes which rows exist before any new reading arrives.
-    const offs = [on('usage:changed', load), on('logins:changed', load), on('settings:changed', load)]
+    const offs = [onHostChanges(on, ['usage:changed', 'logins:changed', 'settings:changed'], load)]
     return () => {
       cancelled = true
       for (const off of offs) off()

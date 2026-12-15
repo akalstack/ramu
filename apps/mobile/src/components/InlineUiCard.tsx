@@ -577,6 +577,7 @@ function Node({ id, scope, context, depth }: { id: string; scope: InlineUiScope;
       const title = child?.component === 'Text' ? text(child.text).replace(/\*\*|__|`/g, '') : (label ?? component.id)
       return (
         <Button
+          size="sm"
           title={context.busy === component.id ? say('Sending…') : title}
           accessibilityLabel={label ?? title}
           busy={context.busy === component.id}

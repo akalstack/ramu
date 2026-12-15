@@ -25,6 +25,7 @@ import {
 import { font, space, useTheme } from '../theme'
 import { ago, useSay } from '../i18n'
 import { Button, T } from './ui'
+import { TouchRow } from './TouchRow'
 
 function EventIcon({ event }: { event: PullRequestTimelineEvent }) {
   const { c } = useTheme()
@@ -170,7 +171,8 @@ export function PullRequestTimeline({ timeline }: { timeline: PullRequestTimelin
       </T>
       <View>
         {hidden > 0 ? (
-          <Pressable
+          <TouchRow
+            height={32}
             accessibilityRole="button"
             onPress={() => setAll(true)}
             style={{
@@ -187,7 +189,7 @@ export function PullRequestTimeline({ timeline }: { timeline: PullRequestTimelin
             <T size={font.caption} tone="accent">
               {say('Show {0} earlier', { 0: hidden })}
             </T>
-          </Pressable>
+          </TouchRow>
         ) : null}
         {rows
           .slice(hidden)

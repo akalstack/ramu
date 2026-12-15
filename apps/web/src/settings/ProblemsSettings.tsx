@@ -13,7 +13,8 @@ import { errorText } from '../lib/errors'
 import { useLoadState } from '../lib/useLoadState'
 import { notifyError } from '../chat/Notifications'
 import { openReportProblem } from '../problems/reportProblem'
-import type { useSettingsInvoke } from './SettingsScope'
+import { useSettingsEvents, type useSettingsInvoke } from './SettingsScope'
+import { onHostChanges } from '../workspace/hostChanges'
 
 type Invoke = ReturnType<typeof useSettingsInvoke>
 
@@ -42,6 +43,17 @@ export function ProblemsSettings({ invoke }: { invoke: Invoke }) {
       .finally(() => setLoading(false))
   }, [invoke])
   useEffect(read, [read])
+  const on = useSettingsEvents()
+  // Agents note and fix problems during their turns, so the log is read again as a turn ends.
+  useEffect(() => {
+    const offs = [
+      on('agent:event', ({ event }) => {
+        if (event.kind === 'state' && event.state === 'idle') read()
+      }),
+      onHostChanges(on, [], read),
+    ]
+    return () => offs.forEach((off) => off())
+  }, [on, read])
   const { state, slow } = useLoadState({ hasData: problems !== null, loading, error: failed })
   const openCount = problems?.filter((entry) => entry.status === 'open').length ?? 0
 

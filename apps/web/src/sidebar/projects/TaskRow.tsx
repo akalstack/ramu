@@ -239,7 +239,7 @@ export function TaskRow({
   // The thread's agents, as the phone shows them: an earlier agent stays tucked behind the leading one. They end
   // the row (after the time, or under it on the context line), so every row's agents share one right edge.
   // A chat's tree is narrow: its rows keep to the title, the mark and the time, with where the work lands under them.
-  const agents = hideAgents || chat ? null : <AgentStack task={task} />
+  const agents = hideAgents ? null : <AgentStack task={task} leadOnly={!!chat} />
   // Small marks (origin, review, pin, pull request or worktree) sit just before the agents in one icon group at the row's
   // right edge: after the time on a one-line row, under it on the context line of a two-line row.
   const waiting = useWaitingMessages(task.id, host.id)
@@ -936,10 +936,6 @@ const PULL_REQUEST_WORD_TONE: Record<PullRequestTone, 'need' | 'bad' | 'ok' | 'a
   muted: undefined,
 }
 
-/**
- * A thread row's pull request word: the state's own label, the same one a list row and the detail badge say, with the
- * reason it waits ("needs 1 more approval from @ana") in its tooltip.
- */
 function otherPullRequestsNote(count?: number): string {
   return count ? `. ${t('{0} more linked pull requests', { 0: count })}` : ''
 }
@@ -958,6 +954,10 @@ function OtherPullRequests({ count }: { count?: number }) {
   )
 }
 
+/**
+ * A thread row's pull request word: the state's own label, the same one a list row and the detail badge say, with the
+ * reason it waits ("needs 1 more approval from @ana") in its tooltip.
+ */
 function pullRequestReason(pull: TaskPullRequest) {
   const state = taskPullRequestState(pull)
   const detail = pullRequestStageDetail(pull, t)

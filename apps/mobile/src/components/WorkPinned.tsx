@@ -41,7 +41,11 @@ export function WorkPinned() {
     for (const host of hosts) load(host)
     const offs = hosts.map((host) =>
       subscribe(host, (...[channel, payload]) => {
-        if (channel === 'artifacts:changed' && !(payload as { run?: unknown }).run) load(host)
+        if (
+          channel === 'background:connection' ||
+          (channel === 'artifacts:changed' && !(payload as { run?: unknown }).run)
+        )
+          load(host)
       }),
     )
     return () => offs.forEach((off) => off())

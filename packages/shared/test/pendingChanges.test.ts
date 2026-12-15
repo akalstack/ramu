@@ -124,4 +124,37 @@ describe('pending thread changes', () => {
     // A request the row no longer lists leaves it as it is.
     expect(applyThreadPatch(after, { answered: 'gone' }).inputSummary).toBe(after.inputSummary)
   })
+
+  describe('a model picked for a started thread', () => {
+    type Chat = Row & { provider?: 'claude-code'; model?: string; effort?: string }
+    const chat: Chat = { ...row('a'), provider: 'claude-code', model: 'sonnet', effort: 'medium' }
+    const patch: ThreadPatch = { agent: { provider: 'claude-code', model: 'opus', effort: 'high' } }
+    const seen = (pending: ReturnType<typeof createPendingChanges<ThreadPatch>>) =>
+      withPendingChanges([chat], pending, applyThreadPatch)[0]
+
+    it('stays over a read that started before the host answered, and over reopening', async () => {
+      const pending = createPendingChanges<ThreadPatch>()
+      const host = deferred<void>()
+      const staleRead = pending.readStarted()
+      const change = changeRow(pending, 'a', patch, () => host.promise)
+      expect(seen(pending)).toMatchObject({ model: 'opus', effort: 'high' })
+      host.resolve()
+      await change
+      // The stale read lands with the old model: the pick still shows.
+      pending.readLanded(staleRead)
+      expect(seen(pending)).toMatchObject({ model: 'opus', effort: 'high' })
+      // Reopening the thread reads the row again; the pick is still there until a read started after it lands.
+      expect(seen(pending)).toMatchObject({ model: 'opus' })
+      pending.readLanded(pending.readStarted())
+      expect(seen(pending)).toMatchObject({ model: 'sonnet' })
+    })
+
+    it('goes back when the host refuses', async () => {
+      const pending = createPendingChanges<ThreadPatch>()
+      await expect(changeRow(pending, 'a', patch, () => Promise.reject(new Error('No such login')))).rejects.toThrow(
+        'No such login',
+      )
+      expect(seen(pending)).toMatchObject({ model: 'sonnet', effort: 'medium' })
+    })
+  })
 })

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { AccountLogin } from '@ramu/shared/providers/providers'
 import { useStore } from './store'
+import { saysChanged } from './hostSubscription'
 
 type Logins = Record<string, Record<string, AccountLogin>>
 
@@ -25,7 +26,7 @@ export function useAccountLogins(hostIds: string[], enabled = true): Record<stri
     // A login signed in elsewhere, or a login added on the host, is named here at once.
     const offs = online.map((id) =>
       store.subscribe(id, (...[channel]) => {
-        if (channel === 'logins:changed' || channel === 'settings:changed') read([id])
+        if (saysChanged(channel, 'logins:changed', 'settings:changed')) read([id])
       }),
     )
     return () => {
