@@ -130,6 +130,8 @@ export interface RoomHolder {
   title: string
   /** For a heavy command or app launch, the short command line when helpful. */
   command?: string
+  /** What that command does, in the agent's words, when known. */
+  description?: string
 }
 
 /** What currently holds room on the host, so a waiting thread's card names what it waits on. */
@@ -193,6 +195,8 @@ export interface QueuedCommand {
   command: string
   ahead: number
   toolUseId?: string
+  /** What the command does, in the agent's words, when the provider gives it; an older host leaves it out. */
+  description?: string
 }
 
 export interface Task {
@@ -414,6 +418,13 @@ export interface TransferEntry {
 export interface TransferManifest {
   entries: TransferEntry[]
   bytes: number
+}
+
+/** Up to `MEDIA_CHUNK_BYTES` of a file from `offset`, base64; an empty `data` means the end. */
+export interface MediaChunk {
+  data: string
+  /** The whole file's size, so a reader knows when it has everything and can show progress. */
+  size: number
 }
 
 /** Up to one chunk of a file, base64-encoded and gzipped when that made it meaningfully smaller. */

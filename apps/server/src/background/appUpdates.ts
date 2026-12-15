@@ -200,6 +200,10 @@ export class AppUpdateService {
   canInstall() {
     return this.installs
   }
+  /** Which release file the app on this host installs from. */
+  installKind() {
+    return this.kind
+  }
   private change(patch: Partial<AppUpdateStatus>) {
     this.state = { ...this.state, ...patch }
     this.emit(this.status())

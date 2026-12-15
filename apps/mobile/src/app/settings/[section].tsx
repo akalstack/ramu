@@ -442,7 +442,53 @@ function phoneRelease(): string {
   return typeof release === 'string' ? release : (Constants.expoConfig?.version ?? '0.1.0')
 }
 
-/** This phone's Ramu: its version, then where to read more, ask or report, each opening in the browser. */
+/**
+ * The chosen host's Ramu on About: its version with checking and installing its update, or why this phone cannot do
+ * that and where to.
+ */
+function HostAbout() {
+  const say = useSay()
+  const { computers, chats, selected, mayUse } = useStore()
+  const computer = computers.find((entry) => entry.id === selected)
+  if (!computer) return null
+  const reachable = computer.status === 'online' || computer.status === 'hostOutdated'
+  const viewOnly = computer.access === 'viewer'
+  const allowed = mayUse(computer.id, 'settings')
+  if (reachable && !viewOnly && allowed)
+    return (
+      <HostUpdates
+        key={`about-${computer.id}`}
+        hostId={computer.id}
+        name={computer.name}
+        running={counts(chats, computer.id).running}
+        about
+      />
+    )
+  return (
+    <>
+      <SectionLabel>{say('Updates on {0}', { 0: computer.name })}</SectionLabel>
+      <Card style={{ marginHorizontal: space.l, padding: space.l, gap: space.xs }}>
+        {computer.version ? <T>{say('Ramu {0}', { 0: computer.version })}</T> : null}
+        <T size={font.caption} tone="text2">
+          {!reachable
+            ? say('{0} is offline. Connect it to see its version and update it.', { 0: computer.name })
+            : viewOnly
+              ? say('This device may only view {0}. Update Ramu on that host, in Settings → About.', {
+                  0: computer.name,
+                })
+              : say('Updating Ramu on {0} from here needs Change settings there.', { 0: computer.name })}
+        </T>
+      </Card>
+      {reachable && !viewOnly ? (
+        <View style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
+          <PermissionNeeded computerId={computer.id} permission="settings" />
+        </View>
+      ) : null}
+    </>
+  )
+}
+
+/** This phone's Ramu and the chosen host's, then where to read more, ask or report, each opening in the browser. */
 function About() {
   const say = useSay()
   const { c } = useTheme()
@@ -462,13 +508,14 @@ function About() {
   ]
   return (
     <>
-      <SectionLabel>Ramu</SectionLabel>
+      <SectionLabel>{say('This phone')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
         <Row>
           <T style={{ flex: 1 }}>{say('Version')}</T>
           <T tone="text2">{version}</T>
         </Row>
       </Card>
+      <HostAbout />
       <SectionLabel>{say('Help & feedback')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
         {links.map((link, index) => (

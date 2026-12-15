@@ -10,6 +10,7 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { Button, Card as Surface, Divider, T } from './ui'
 import { ResolvedBox, ResolvedPart, ResolvedRow } from './ResolvedRow'
+import { saysChanged } from '../runtime/hostSubscription'
 
 const STATE_LABEL = {
   waiting: 'Waiting for you',
@@ -48,7 +49,7 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
     // The card changes as it is applied on this phone or elsewhere; the host announces it with the thread lists.
     let timer: ReturnType<typeof setTimeout> | undefined
     const off = subscribe(computerId, (...[channel]) => {
-      if (channel !== 'workspace:changed') return
+      if (!saysChanged(channel, 'workspace:changed')) return
       clearTimeout(timer)
       timer = setTimeout(() => void readRef.current(), 400)
     })
@@ -155,15 +156,17 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
       {card.state === 'waiting' ? (
         <View style={{ flexDirection: 'row', gap: space.s, flexWrap: 'wrap' }}>
           <Button
+            size="sm"
             title={say('Dismiss')}
             kind="ghost"
             disabled={busy}
             onPress={() => void run('settings.changeCard.dismiss')}
           />
           {openSettings ? (
-            <Button title={say('Open in Settings')} kind="secondary" disabled={busy} onPress={openSettings} />
+            <Button size="sm" title={say('Open in Settings')} kind="secondary" disabled={busy} onPress={openSettings} />
           ) : null}
           <Button
+            size="sm"
             title={say('Apply')}
             disabled={busy}
             style={{ flex: 1 }}
@@ -173,9 +176,10 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
       ) : card.state === 'applied' ? (
         <View style={{ flexDirection: 'row', gap: space.s, flexWrap: 'wrap' }}>
           {problem && openSettings ? (
-            <Button title={say('Open in Settings')} kind="secondary" disabled={busy} onPress={openSettings} />
+            <Button size="sm" title={say('Open in Settings')} kind="secondary" disabled={busy} onPress={openSettings} />
           ) : null}
           <Button
+            size="sm"
             title={say('Undo')}
             icon={Undo2}
             kind="secondary"

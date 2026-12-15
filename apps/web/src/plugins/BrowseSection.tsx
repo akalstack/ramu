@@ -40,6 +40,7 @@ import {
 import { PluginDetail } from './PluginDetail'
 import { PluginReviewDialog } from './PluginReviewDialog'
 import { TrustBadge } from './TrustBadge'
+import { onHostChanges } from '../workspace/hostChanges'
 
 type Suggestion = PluginListing & { file: string; projectId: string; projectName: string }
 
@@ -127,7 +128,8 @@ export function BrowseSection({
       },
       () => {},
     )
-    return on('connectors:changed', () => load())
+    const offs = [on('connectors:changed', () => load()), onHostChanges(on, [], load)]
+    return () => offs.forEach((off) => off())
   }, [invoke, load, on])
   const items = useMemo(
     () =>

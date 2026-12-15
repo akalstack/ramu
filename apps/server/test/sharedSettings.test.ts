@@ -56,9 +56,15 @@ it('rejects unknown paths, prototype traversal and duplicate edits', () => {
     ).toThrow(/Unsupported/)
   }
   expect(() => applySettingEdits(schema, validator, current, [edit('accent', 'teal'), edit('accent', 'blue')])).toThrow(
-    /Unsupported/,
+    /named twice/,
   )
   expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+})
+
+it('saves a change an older app named twice in one batch', () => {
+  // v1.1.0-rc.4 desktop sends a changed control twice; those apps must still be able to save.
+  const change = edit('memory.days', 30)
+  expect(applySettingEdits(schema, validator, current, [change, structuredClone(change)]).memory.days).toBe(30)
 })
 
 it('patches optional provider fields and structured lists without replacing sibling configuration', () => {

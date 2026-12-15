@@ -36,6 +36,7 @@ import { SheetGroup, SheetOption } from './SheetOptions'
 import { SkillInstallSheet } from './SkillInstallSheet'
 import { TrustPill } from './TrustPill'
 import { Button, Card, Chip, Divider, IconButton, Pill, Row, RowAction, SectionLabel, Sheet, T } from './ui'
+import { saysChanged } from '../runtime/hostSubscription'
 
 /** Where Browse sends the person for what another part of Customize adds or changes. */
 export type CustomizeAsk =
@@ -214,7 +215,7 @@ export function PluginBrowse({
       () => {},
     )
     return subscribe(hostId, (...[channel]) => {
-      if (channel === 'connectors:changed' || channel === 'mcp:changed' || channel === 'memory:changed') load()
+      if (saysChanged(channel, 'connectors:changed', 'mcp:changed', 'memory:changed')) load()
     })
   }, [hostId, online, load])
   if (!online)

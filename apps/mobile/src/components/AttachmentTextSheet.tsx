@@ -2,10 +2,10 @@ import { Spinner } from './Spinner'
 import { useEffect, useState } from 'react'
 import { ScrollView } from 'react-native'
 import type { Attachment } from '@ramu/shared/types'
-import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
 import { Card, Sheet, T } from './ui'
+import { MediaBody, useOpenedMedia } from './MediaViewer'
 
 /** Longest text drawn: a long log or source file shows its start rather than stalling the sheet. */
 const SHOWN_CHARACTERS = 60_000
@@ -23,7 +23,6 @@ export function AttachmentTextSheet({
   file: Attachment | null
   onClose: () => void
 }) {
-  const say = useSay()
   const store = useStore()
   const { c } = useTheme()
   const [text, setText] = useState<string | null | undefined>(undefined)
@@ -50,7 +49,7 @@ export function AttachmentTextSheet({
         {text === undefined ? (
           <Spinner color={c.text2} style={{ marginTop: space.l }} />
         ) : text === null ? (
-          <T tone="text2">{say('This file cannot be shown here.')}</T>
+          <CannotShowAttachment computerId={computerId} file={file!} />
         ) : (
           <ScrollView style={{ maxHeight: 520, borderRadius: radius.s }} showsVerticalScrollIndicator>
             <T mono size={font.caption} selectable>
@@ -60,5 +59,24 @@ export function AttachmentTextSheet({
         )}
       </Card>
     </Sheet>
+  )
+}
+
+/** A file with no text to read: says so, and offers to share or save it. */
+function CannotShowAttachment({ computerId, file }: { computerId: string; file: Attachment }) {
+  const { state, retry, share } = useOpenedMedia(
+    computerId,
+    { from: 'attachment', id: file.id, name: file.name, mimeType: file.mimeType },
+    false,
+  )
+  return (
+    <MediaBody
+      computerId={computerId}
+      request={{ from: 'attachment', id: file.id, name: file.name, mimeType: file.mimeType }}
+      kind={null}
+      opened={state}
+      retry={retry}
+      share={() => void share()}
+    />
   )
 }
