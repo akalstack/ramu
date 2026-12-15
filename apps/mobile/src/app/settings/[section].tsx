@@ -367,7 +367,14 @@ function Computers() {
             <Row onPress={() => setAddressOpen(true)}>
               <RowLabel
                 title={say('Network')}
-                help={`${say(networkName(hostOfUrl(pc.address)))} · ${hostOfUrl(pc.address)}`}
+                help={[
+                  `${say(networkName(hostOfUrl(pc.address)))} · ${hostOfUrl(pc.address)}`,
+                  ...(pc.sealKey
+                    ? [say('Encrypted end to end')]
+                    : [pc.address, ...(pc.routes ?? [])].some((route) => networkName(hostOfUrl(route)) === 'Ramu Link')
+                      ? [say('Connect once on your network, or pair again, to encrypt this connection end to end.')]
+                      : []),
+                ].join(' · ')}
               />
               <ChevronRight size={16} color={c.text2} />
             </Row>

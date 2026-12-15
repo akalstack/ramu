@@ -70,7 +70,8 @@ function harness(os, options = {}) {
       useStore: () => ({
         computers: [],
         pair: (...args) => {
-          calls.push(args)
+          // Only what was passed: a link without a sealing key leaves the last one out.
+          calls.push(args.filter((arg) => arg !== undefined))
           return new Promise((resolve, reject) => {
             finish = (error) => (error ? reject(error) : resolve('id'))
           })

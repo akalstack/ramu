@@ -11871,4 +11871,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Updates on {0}': 'Pembaruan di {0}',
   '{0} didn’t accept a change to {1}, so it was dropped: {2}':
     '{0} tidak menerima perubahan pada {1}, jadi perubahan itu dibuang: {2}',
+  'Require end-to-end encryption from outside': 'Wajibkan enkripsi ujung ke ujung dari luar',
+  'Refuses phones, computers and browsers that connect from outside your network without it, such as apps not updated yet. A browser can’t be encrypted end to end, so it only works on your network.':
+    'Menolak ponsel, komputer, dan browser yang tersambung dari luar jaringanmu tanpanya, misalnya aplikasi yang belum diperbarui. Browser tidak bisa dienkripsi ujung ke ujung, jadi hanya bisa dipakai di jaringanmu.',
+  'Encrypted end to end': 'Terenkripsi ujung ke ujung',
+  'Connect once on your network, or pair again, to encrypt this connection end to end.':
+    'Sambungkan sekali lewat jaringanmu, atau pasangkan lagi, agar sambungan ini terenkripsi ujung ke ujung.',
 }

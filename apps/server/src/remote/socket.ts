@@ -19,6 +19,8 @@ import {
 import { OutputWindow } from '@ramu/shared/sync/streamSync'
 import type { DeviceInfo } from './devices'
 import type { StreamedText } from './eventStream'
+import { sealedUpgrades, type SealedHost } from './sealedSocket'
+import { SEALED_PATH } from '@ramu/shared/sealed'
 
 /** What the event broadcast needs from a connected client; an SSE response and a WebSocket both fit. */
 export interface EventSink {
@@ -46,6 +48,8 @@ export interface SocketHost {
   /** Registers the client for broadcast events (and presence, revocation) until `close`. */
   attach(sink: EventSink, req: IncomingMessage, device: DeviceInfo | undefined): void
   detach(sink: EventSink): void
+  /** Also takes connections sealed to this host's key. */
+  sealed?: SealedHost
 }
 
 export interface SocketOptions {
@@ -168,10 +172,28 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
   })
   const open = new Set<WebSocket>()
 
+  // The same authentication and seats for a socket that arrives sealed.
+  const sealed =
+    host.sealed &&
+    sealedUpgrades(
+      host.sealed,
+      {
+        async socket(req, res, ws) {
+          const device = await host.accept(req, res)
+          if (device !== undefined) arrive(ws(), req, device ?? undefined)
+        },
+      },
+      log,
+    )
+
   server.on('upgrade', (req, socket, head) => {
     // A reachability probe may cancel while authentication is still pending, before ws owns the connection.
     socket.on('error', () => socket.destroy())
     const path = (req.url ?? '/').split('?')[0]
+    if (path === SEALED_PATH && sealed) {
+      sealed.upgrade(req, socket, head)
+      return
+    }
     if (path !== SOCKET_PATH) {
       socket.destroy()
       return

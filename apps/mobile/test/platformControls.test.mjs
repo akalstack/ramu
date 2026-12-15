@@ -322,6 +322,10 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/hostSubscription')) return hostSubscription
       // Re-reading on a host's events has its own tests (hostChanges.test.mjs).
       if (id.endsWith('/useHostChanges')) return { useHostChanges() {} }
+      // No host in these tests has a sealing key, so requests go as they are.
+      if (id === './sealedHosts') return { holdSealKey() {} }
+      if (id === './phoneSealed') return { phoneSealed: { fetch: (plain) => plain } }
+      if (id === '@ramu/shared/sealed') return { onOwnNetwork: () => false }
       // The app's icon module wraps the icon library; tests draw the library's stand-ins for either.
       if (/^\.{1,2}\/(?:\.\.\/)*icons$/.test(id)) return mocks['lucide-react-native']
       // Opening a referenced file navigates; tests that follow a tap supply their own opener.

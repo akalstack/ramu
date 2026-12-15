@@ -2675,7 +2675,7 @@ describe('message ids', () => {
       )
       await until(() => service.get(chat.id).state === 'idle')
       const send = (messageId?: string) =>
-        service.submit(chat.id, 'same words', 'queue', [], undefined, true, undefined, false, false, messageId)
+        service.submit(chat.id, 'same words', 'queue', [], undefined, true, undefined, false, messageId)
       await send('second-id')
       await until(() => service.get(chat.id).state === 'idle')
       // A device that sends no id gets one from the host.
@@ -2711,7 +2711,7 @@ describe('message ids', () => {
       provider: 'codex',
     })
     const send = (messageId: string, mode: 'queue' | 'steer') =>
-      service.submit(chat.id, 'again', mode, [], undefined, true, undefined, false, false, messageId)
+      service.submit(chat.id, 'again', mode, [], undefined, true, undefined, false, messageId)
     await send('later', 'queue')
     expect(service.queued(chat.id).map((m) => m.id)).toEqual(['later'])
     await Promise.all([send('one', 'steer'), send('two', 'steer')])

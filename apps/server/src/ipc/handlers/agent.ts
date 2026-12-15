@@ -139,7 +139,6 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         true,
         undefined,
         false,
-        false,
         messageId,
       )
     })
