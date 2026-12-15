@@ -1,8 +1,8 @@
 import type { AgentToolKind } from '../types'
-import { KIND_LABEL, KIND_VERB, toolKind } from './agentTools'
-import { mcpToolWords } from './mcpToolWords'
-import { toolVerb } from './toolStatus'
-import { rowSubjectIsCode } from './workRow'
+import { KIND_LABEL, KIND_VERB, toolKind } from '@ramu/shared/chat/agentTools'
+import { mcpToolWords } from '@ramu/shared/chat/mcpToolWords'
+import { toolVerb } from '@ramu/shared/chat/toolStatus'
+import { rowSubjectIsCode } from '@ramu/shared/chat/workRow'
 
 /** One call in a group, as the summary needs it; each app fills this from its own rows. */
 export interface SummaryTool {
@@ -156,7 +156,8 @@ function extractedSubject(tool: SummaryTool, category: Category): string | undef
   return undefined
 }
 
-function cleanTitle(title: string | undefined, toolName: string): string | undefined {
+/** A call's title as words to show, or nothing when it only names the tool or repeats its JSON. */
+export function cleanTitle(title: string | undefined, toolName: string): string | undefined {
   const line = shortSubject(title)
   if (!line) return undefined
   const lower = line.toLowerCase()

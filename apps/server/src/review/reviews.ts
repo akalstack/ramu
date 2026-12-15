@@ -58,6 +58,7 @@ interface SnapshotFile {
   /** Missing from a Git checkout's working tree although HEAD still has it. */
   deleted?: true
 }
+type Owners = { paths: string[]; owners: Map<string, Set<string>> }
 interface ReviewData extends ChangeReview {
   roots: { repoId: string; repoName: string; cwd: string; checkout?: ReviewCheckout; targetBranch?: string | null }[]
   fileLocations?: Record<string, string>
@@ -304,8 +305,20 @@ export class ReviewService {
     const { paths, owners } = await this.uncommittedOwners(cwd)
     return new Set(paths.flatMap((path) => [...(owners.get(path) ?? [])]))
   }
-  /** `cwd`'s uncommitted files, and for each the threads whose turn changed it last. */
-  private async uncommittedOwners(cwd: string): Promise<{ paths: string[]; owners: Map<string, Set<string>> }> {
+  private readonly ownerReads = new Map<string, { running: Promise<Owners>; next?: Promise<Owners> }>()
+  /**
+   * `cwd`'s uncommitted files, and for each the threads whose turn changed it last. A read runs Git and parses many
+   * reviews, and a window asks again on every change, so calls made while one runs share the one that follows it.
+   */
+  private uncommittedOwners(cwd: string): Promise<Owners> {
+    const held = this.ownerReads.get(cwd)
+    // Not the running one: it may have read the checkout before what this caller has just seen change.
+    if (held) return (held.next ??= held.running.catch(() => undefined).then(() => this.uncommittedOwners(cwd)))
+    const running = this.readOwners(cwd).finally(() => this.ownerReads.delete(cwd))
+    this.ownerReads.set(cwd, { running })
+    return running
+  }
+  private async readOwners(cwd: string): Promise<Owners> {
     const dirty = await dirtyPaths({ cwd })
     const owners = new Map<string, Set<string>>()
     if (!dirty?.paths.length) return { paths: [], owners }
@@ -516,7 +529,9 @@ export class ReviewService {
   }
   list(sessionId?: string): ChangeReview[] {
     // Empty captures remain internal run boundaries, never pair-review entries.
-    const reviews = this.stored(sessionId).filter((review) => review.files.length > 0)
+    // The list of every thread leaves out deleted ones: nothing shows them, and they would be most of what is sent.
+    const stored = sessionId ? this.stored(sessionId) : this.summaries('WHERE r.task_id IN (SELECT id FROM tasks)', [])
+    const reviews = stored.filter((review) => review.files.length > 0)
     const missing = reviews.find(
       (r) =>
         !r.contentsRemovedAt &&

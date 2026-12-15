@@ -35,11 +35,11 @@ it('heads a card of several reports with how many finished', () => {
 })
 
 it('shows a thread that reported twice once, keeping what only the first carried', () => {
-  const first = report('failed', { taskId: 't', reason: 'Tests failed', followUps: ['Merge it'] })
+  const first = report('failed', { taskId: 't', reason: 'Tests failed' })
   const second = report('completed', { taskId: 't', detail: 'Fixed.' })
   const [only, ...rest] = collapseReports([first, second])
   expect(rest).toEqual([])
-  expect(only).toMatchObject({ outcome: 'completed', detail: 'Fixed.', followUps: ['Merge it'] })
+  expect(only).toMatchObject({ outcome: 'completed', detail: 'Fixed.' })
   expect(only).not.toHaveProperty('reason')
   expect(earlierReportLines(only!)).toEqual([
     { outcome: 'failed', text: 'Earlier it failed: {0}', values: { '0': 'Tests failed' } },

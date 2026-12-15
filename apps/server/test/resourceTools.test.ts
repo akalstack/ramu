@@ -73,7 +73,7 @@ function setup(states: Record<string, AgentSessionInfo['state']> = {}) {
   ]
   const stopIdleAgents = vi.fn(async (ids: string[]) => {
     live = new Set([...live].filter((id) => !ids.includes(id)))
-    return ids
+    return { stopped: ids, failed: [] as { taskId: string; why: string }[] }
   })
   const deps: ResourceToolDeps = {
     snapshot,

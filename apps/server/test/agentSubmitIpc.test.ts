@@ -121,6 +121,25 @@ describe('agent.interrupt, the stop button', () => {
   })
 })
 
+describe('agent.stop, the phone’s Stop button', () => {
+  it('stops only the turn’s helpers, never the threads this one started', async () => {
+    const agents = {
+      get: () => ({ id: session, taskId: 'task', state: 'running' }),
+      isRecoveryPending: () => false,
+      hasRunningTasks: () => false,
+      stopAndWait: vi.fn(async () => {}),
+    }
+    const threads = {
+      stopHelpers: vi.fn(async () => ({ stopped: 0 })),
+      stopChildren: vi.fn(async () => ({ stopped: 2 })),
+    }
+    const handler = registerAgentHandlers({ agents, threads } as unknown as HandlerContext)['agent.stop']!
+    await (handler.run as (...input: unknown[]) => Promise<unknown>)(session)
+    expect(threads.stopHelpers).toHaveBeenCalledWith('task')
+    expect(threads.stopChildren).not.toHaveBeenCalled()
+  })
+})
+
 describe('agent.start under a message id, a device sending a first message again', () => {
   it('starts one id once, and answers a repeat with the session the first one made', async () => {
     const started: { id: string }[] = []

@@ -11,8 +11,6 @@ const KEEP_MS = 14 * 24 * 60 * 60_000
 export interface HeldReport {
   from: ThreadReportOrigin
   brief: string
-  /** The follow-up notes its report completed. */
-  followUps: string[]
 }
 
 interface StoredGroup {

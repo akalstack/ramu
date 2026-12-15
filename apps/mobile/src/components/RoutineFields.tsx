@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native'
 import { Minus, Plus, X } from '../icons'
 import { MAX_ROUTINE_STEPS, type RoutineStep } from '@ramu/shared/types'
 import { emptyStep, STEP_KINDS, stepKindLabel, stepText, withStepText } from '@ramu/shared/routineSteps'
-import { control, font, radius, space, useTheme } from '../theme'
+import { control, font, radius, slopFor, space, useTheme } from '../theme'
 import { WEEKDAYS, parseTime, shiftTime, type Lang } from '../runtime/routineModel'
 import { Button, IconButton, T, TextField, tap } from './ui'
 import { useSay } from '../i18n'
@@ -114,6 +114,7 @@ export function WeekdayPicker({
             accessibilityRole="button"
             accessibilityState={{ selected: on }}
             accessibilityLabel={w.long[lang]}
+            hitSlop={slopFor(42)}
             onPress={() => {
               tap()
               onToggle(w.day)

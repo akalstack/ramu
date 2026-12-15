@@ -168,7 +168,6 @@ const KNOWN = new Set([
   'test_device_type',
   'delegate',
   'delegate_cancel',
-  'thread_archive',
   'thread_board',
   'thread_continue_in_worktree',
   'thread_done',
@@ -482,13 +481,6 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
       return reply('Listed threads', 'Listing threads', 'message', text(args.project))
     case 'thread_board':
       return reply('Read the board', 'Reading the board', 'message', text(args.project))
-    case 'thread_archive':
-      return reply(
-        data.archiving ? 'Archives this thread after this turn' : 'Archived a thread',
-        'Archiving a thread',
-        'message',
-        quote(text(data.title)),
-      )
     case 'thread_unarchive':
       return reply('Restored a thread', 'Restoring a thread', 'message', quote(text(data.title)))
     case 'thread_done':

@@ -79,5 +79,8 @@ export const control = {
   floating: 34,
 } as const
 
+/** The icon in an icon-only button of this size: in scale with it, and never smaller than the compact icon beside text. */
+export const iconButtonGlyph = (box: number) => Math.max(control.icon.sm, Math.round(box * 0.45))
+
 /** Hit slop that brings a control of this height up to the touch target. */
 export const slopFor = (height: number) => Math.max(0, Math.ceil((TOUCH_TARGET - height) / 2))

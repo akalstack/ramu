@@ -501,6 +501,9 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/chat/linkChips') return sharedModule('chat/linkChips')
       if (id === '@ramu/shared/workspace/followTargets') return sharedModule('workspace/followTargets')
       if (id === '@ramu/shared/routineWaits') return sharedModule('routineWaits')
+      if (id === '@ramu/shared/routineDestination') return sharedModule('routineDestination')
+      if (id === '@ramu/shared/routineKind') return sharedModule('routineKind')
+      if (id === '@ramu/shared/chat/chatTargets') return sharedModule('chat/chatTargets')
       if (id === '@ramu/shared/pullRequests') return sharedModule('pullRequests')
       if (id === '@ramu/shared/pullRequestThreadWrites') return sharedModule('pullRequestThreadWrites')
       // The send guard reads the draft with the real detection rules.
@@ -8064,7 +8067,7 @@ for (const os of ['ios', 'android']) {
     const waiting = {
       ...placed,
       inputSummary: undefined,
-      followUps: [{ id: 'f', note: 'Check them', threadIds: ['x', 'y'], reported: [], createdAt: 1 }],
+      waitsOn: { threadId: 'x' },
       lastMessagePreview: { by: 'agent', text: 'Started two threads.' },
     }
     const waitWords = (text) => nodes(tree).find((node) => node.type === 'T' && node.props.children === text)
@@ -9152,7 +9155,7 @@ for (const os of ['ios', 'android']) {
   test(`${os} a routine edit deep link becomes read-only without losing its local draft`, () => {
     const hooks = hookHarness()
     const computer = { id: 'a', status: 'online', access: 'owner', name: 'Host' }
-    const store = { computers: [computer], selected: 'a', defaults: {}, projects: [], language: 'en' }
+    const store = { computers: [computer], selected: 'a', defaults: {}, projects: [], chats: [], language: 'en' }
     const { default: RoutineEdit } = load('app/routine-edit.tsx', os, {
       react: { ...hooks.react, useEffect() {} },
       '../runtime/store': { useStore: () => store, scoped: (host, id) => `${host}:${id}` },
@@ -9870,6 +9873,12 @@ for (const os of ['ios', 'android']) {
     current.current.computers[0].access = 'owner'
     await retained.invoke('a', 'tasks.rename', 'task', 'New title')
     assert.equal(calls.at(-1)[0], 'tasks.rename')
+    // Stop is the desktop's: the turn, not agent.stop, which also closes the agent.
+    await retained.stop(current.current.chats[0].id)
+    assert.equal(
+      calls.find(([method]) => method.startsWith('agent.stop') || method === 'agent.interrupt')[0],
+      'agent.interrupt',
+    )
     hooks.dispose()
   })
 
@@ -12121,6 +12130,7 @@ function deliveryStoreHarness(client, missing = [], outbox = [], echo = false) {
       '@ramu/shared/chat/agentActivity': {
         agentActivityLabel: () => null,
         currentStep: () => null,
+        latestCall: () => null,
         turnSteps: () => [],
         turnStartedAt: () => null,
       },

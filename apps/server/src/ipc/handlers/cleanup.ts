@@ -1,4 +1,4 @@
-import { access, statfs } from 'node:fs/promises'
+import { access } from 'node:fs/promises'
 import { z } from 'zod'
 import { removalCommands, removalReview } from '@ramu/shared/chat/taskRemoval'
 import { ThreadCleanup } from '../../background/threadCleanup'
@@ -41,7 +41,9 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
   }
   const cleanup = new ThreadCleanup({
     threads,
-    lasting: (taskId) => workspace.getAppState(conversationThreadKey(taskId), null) !== null,
+    // A chat's thread, or one a routine sends into, is still in use however long it has been quiet.
+    lasting: (taskId) =>
+      workspace.getAppState(conversationThreadKey(taskId), null) !== null || !!ctx.routines?.sendsInto(taskId),
     marks: () => workspace.cleanupMarks(),
     results: () => workspace.lastResults(),
     commandsLive: (taskId) => removalCommands(terminals.listBackground(taskId)).length > 0,
@@ -70,10 +72,6 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
           for (const binding of worktrees) if (await gitCli.unsavedCommits(binding.cwd)) await gitCli.push(binding.cwd)
         },
       )
-    },
-    disk: async () => {
-      const disk = await statfs(host.userData).catch(() => null)
-      return disk ? { free: disk.bavail * disk.bsize, total: disk.blocks * disk.bsize } : null
     },
     days: () => {
       const { doneArchiveDays, cleanupArchivedDays } = loadPreferences()

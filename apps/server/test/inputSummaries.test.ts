@@ -279,13 +279,13 @@ it('sends the threads a thread waits on with their titles and where they stand, 
       title: 'Lead',
       projectId: 'p',
       status: 'idle',
-      followUps: [
-        { id: 'f', note: 'Check', threadIds: ['asks', 'works', 'done', 'gone'], reported: ['done'], createdAt: 1 },
-      ],
     },
     { id: 'asks', title: 'Plugins index', projectId: 'p', status: 'needs-input' },
     { id: 'works', title: 'Docs', projectId: 'p', status: 'running' },
-    { id: 'done', title: 'Reported', projectId: 'p', status: 'idle' },
+    { id: 'done', title: 'Reported', projectId: 'p', status: 'running' },
+    // Done while the thread they started still works.
+    { id: 'closed', title: 'Closed', projectId: 'p', status: 'idle', doneAt: 1 },
+    { id: 'pushed', title: 'Pushed', projectId: 'p', status: 'idle' },
   ]
   const dispatcher = createDispatcher({ userData: '/tmp/ramu-waited-threads', native: async () => null, send() {} }, {
     workspace: {
@@ -304,15 +304,44 @@ it('sends the threads a thread waits on with their titles and where they stand, 
       goalOf: () => null,
       stoppedByPerson: () => false,
     },
+    threads: {
+      waitsOn: (taskId: string) => (taskId === 'lead' ? { threadId: 'asks' } : null),
+      // `lead` started the other two as well; one of them has reported.
+      waitedOn: () =>
+        new Map([
+          [
+            'lead',
+            [
+              { threadId: 'works', reported: false },
+              { threadId: 'done', reported: true },
+            ],
+          ],
+          ['closed', [{ threadId: 'works', reported: false }]],
+          ['pushed', [{ threadId: 'works', reported: false }]],
+        ]),
+      awaitsApproval: () => false,
+      startStopped: () => false,
+    },
+    lifecycleFacts: {
+      refresh: () => {},
+      read: (taskId: string) => (taskId === 'pushed' ? { delivered: { via: 'pushed', branch: 'main' } } : undefined),
+    },
   } as unknown as Services)
   try {
     const tasks = (await dispatcher.invoke('tasks.list', [])) as Task[]
-    // A reported thread no longer holds it, and one that is gone is left out.
-    expect(tasks.find((task) => task.id === 'lead')?.waitingOn).toEqual([
+    const lead = tasks.find((task) => task.id === 'lead')
+    expect(lead?.waitingOn).toEqual([
       { threadId: 'asks', title: 'Plugins index', state: 'needs-you' },
       { threadId: 'works', title: 'Docs', state: 'working' },
     ])
-    expect(tasks.find((task) => task.id === 'works')).not.toHaveProperty('waitingOn')
+    expect(lead?.lifecycle?.waiting).toMatchObject({ on: 'thread' })
+    // Always sent, so a list read later clears the words of an earlier one.
+    expect(tasks.find((task) => task.id === 'works')?.waitingOn).toEqual([])
+    for (const id of ['closed', 'pushed']) {
+      const settled = tasks.find((task) => task.id === id)
+      expect(settled?.waitingOn).toEqual([])
+      expect(settled?.lifecycle?.state).not.toBe('waiting')
+    }
   } finally {
     dispatcher.close()
   }

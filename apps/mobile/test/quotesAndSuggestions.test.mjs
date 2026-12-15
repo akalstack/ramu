@@ -82,7 +82,7 @@ test('a quote leads to where it was said: before the message that quotes it, and
   const passage = 'Please run the tests again'
   const rows = [
     { id: 'said', kind: 'text', text: 'Please **run the tests** again.' },
-    { id: 'tool', kind: 'tools' },
+    { id: 'tool', kind: 'tools', tools: [], entries: [] },
     { id: 'earlier', kind: 'user', text: `> ${passage}\n\nWhy?` },
     { id: 'sent', kind: 'user', text: `> ${passage}\n\nOkay` },
     { id: 'again', kind: 'text', text: `You quoted "${passage}", so I ran them.` },
@@ -105,4 +105,28 @@ test('a quote leads to where it was said: before the message that quotes it, and
   )
   assert.deepEqual(found('Use the blue one', 'sent'), ['mine', 0])
   assert.deepEqual(found('All green', 'sent'), ['report', 1])
+})
+
+test('a quote of a reply folded into a finished turn is found, with the folds that hide it', () => {
+  const { quoteRow } = real(new URL('../src/runtime/quoteRow.ts', import.meta.url))
+  const rows = [
+    { id: 'ask', kind: 'user', text: 'Start' },
+    { id: 'worked', kind: 'summary', items: [{ id: 'said', kind: 'text', text: 'The cache key is wrong.' }] },
+    { id: 'answer', kind: 'text', text: 'Fixed.' },
+  ]
+  const found = quoteRow(rows, 'The cache key is wrong')
+  assert.deepEqual([found?.id, found?.index, [...(found?.folds ?? [])]], ['worked', 1, ['summary:worked']])
+})
+
+test('an older turn is drawn down to, and words quoted from reasoning are found where Find would find them', () => {
+  const { quoteRow, turnsToReach } = real(new URL('../src/runtime/quoteRow.ts', import.meta.url))
+  assert.equal(turnsToReach([0, 4, 8, 12], 5), 3)
+  assert.equal(turnsToReach([0, 4, 8, 12], 0), 4)
+  // Rows before the first message are drawn once no turn is hidden.
+  assert.equal(turnsToReach([2, 4], 0), 3)
+  const rows = [
+    { id: 'thought', kind: 'thinking', text: 'Maybe the lock is stale.' },
+    { id: 'sent', kind: 'user', text: '> Maybe the lock is stale.\n\nWhy?' },
+  ]
+  assert.deepEqual([...quoteRow(rows, 'the lock is stale', 'sent').folds], ['thinking:thought'])
 })

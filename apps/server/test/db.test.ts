@@ -30,7 +30,7 @@ it('creates the 2.0 schema once and reopens it with its data', () => {
   expect(first.prepare("SELECT id FROM projects WHERE id = 'no-project'").get()).toBeDefined()
   first.exec("INSERT INTO projects (id, name, created_at) VALUES ('p', 'Project', 0)")
   first.close()
-  expect(versionOf(path)).toBe(2022)
+  expect(versionOf(path)).toBe(2023)
   const second = openDb(path)
   expect(second.prepare('SELECT COUNT(*) AS n FROM projects').get()).toEqual({ n: 2 })
   expect(second.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 })
@@ -203,7 +203,7 @@ it('drops the main chat’s, the morning brief’s and the abilities’ state wh
   const db = openDb(path)
   expect(db.prepare('SELECT key FROM app_state ORDER BY key').all()).toEqual([{ key: 'model-preferences' }])
   db.close()
-  expect(versionOf(path)).toBe(2022)
+  expect(versionOf(path)).toBe(2023)
 })
 
 it('keeps the built-in connectors and their keys when plugins go, and drops the other plugins’ records', () => {
@@ -275,7 +275,7 @@ it('marks a profile whose large tool output may be kept apart, keeping rows save
   const db = openDb(path)
   expect(db.prepare('SELECT event FROM agent_events').get()).toEqual({ event: whole })
   db.close()
-  expect(versionOf(path)).toBe(2022)
+  expect(versionOf(path)).toBe(2023)
   // An older Ramu, which would show a short form as it is, refuses the profile.
   expect(() => openDb(path, [])).toThrow('written by a newer Ramu')
 })
@@ -327,7 +327,7 @@ it('records who archived a thread on a profile made before that was recorded', (
     archivedBy: null,
   })
   db.close()
-  expect(versionOf(path)).toBe(2022)
+  expect(versionOf(path)).toBe(2023)
 })
 
 it('keeps review summaries apart from file contents, dropping one whose review is rewritten', () => {
@@ -348,7 +348,7 @@ it('keeps review summaries apart from file contents, dropping one whose review i
   db.exec("INSERT INTO change_review_summaries VALUES ('r', '{}'); DELETE FROM change_reviews WHERE id = 'r'")
   expect(db.prepare('SELECT COUNT(*) AS count FROM change_review_summaries').get()).toEqual({ count: 0 })
   db.close()
-  expect(versionOf(path)).toBe(2022)
+  expect(versionOf(path)).toBe(2023)
 })
 
 it('adds when a review lost its contents to an older profile, keeping its reviews', () => {
@@ -364,7 +364,7 @@ it('adds when a review lost its contents to an older profile, keeping its review
     removed: null,
   })
   db.close()
-  expect(versionOf(path)).toBe(2022)
+  expect(versionOf(path)).toBe(2023)
 })
 
 it('makes new profiles return free space in steps', () => {
@@ -459,6 +459,7 @@ it('clears the standing follows of an older profile, keeping the ones a follow-u
   old.exec(`PRAGMA foreign_keys = OFF;
     ALTER TABLE thread_followers DROP COLUMN once;
     ALTER TABLE thread_followers DROP COLUMN asked_at;
+    CREATE TABLE chat_follow_ups (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, note TEXT NOT NULL, thread_ids TEXT NOT NULL, reported TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL, label TEXT);
     INSERT INTO thread_followers (follower_task_id, target_task_id, reported, created_at) VALUES ('chat', 'stale', NULL, 1), ('chat', 'awaited', NULL, 1), ('chat', 'heard', NULL, 1);
     INSERT INTO chat_follow_ups (id, task_id, note, thread_ids, reported, created_at) VALUES ('f', 'chat', 'Sum up', '["awaited","heard"]', '["heard"]', 1);
     PRAGMA user_version = 2020`)
@@ -467,6 +468,8 @@ it('clears the standing follows of an older profile, keeping the ones a follow-u
   expect(db.prepare('SELECT target_task_id AS target, once, asked_at AS asked FROM thread_followers').all()).toEqual([
     { target: 'awaited', once: 1, asked: null },
   ])
+  // Follow-ups are gone since: the upgrade drops what was stored of them.
+  expect(db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'chat_follow%'").all()).toEqual([])
   db.close()
-  expect(versionOf(path)).toBe(2022)
+  expect(versionOf(path)).toBe(2023)
 })

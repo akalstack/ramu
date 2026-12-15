@@ -122,17 +122,17 @@ const render = ({
   )
 }
 
-it('keeps a group of calls only for the ones that failed once tool calls are hidden', () => {
-  const results = new Map([
-    ['a', result('a')],
-    ['b', result('b', true)],
-  ])
-  expect(conversationBlocks([tools], results, 'shown')).toEqual([tools])
-  expect(conversationBlocks([tools], results, 'hidden')).toEqual([{ kind: 'tools', tools: [call('b', 'pnpm test')] }])
-  expect(conversationBlocks([tools], new Map([['a', result('a')]]), 'hidden')).toEqual([])
-  expect(conversationBlocks([thinking, progress, question, answer], results, 'hidden')).toEqual([
+it('drops every group of calls once tool calls are hidden, keeping what needs the person and errors', () => {
+  const error: ChatBlock = { kind: 'event', event: { kind: 'error', message: 'Sign in again' } }
+  const command: ChatBlock = {
+    kind: 'event',
+    event: { kind: 'background-command-end', failed: true } as unknown as AgentEvent,
+  }
+  expect(conversationBlocks([tools], 'shown')).toEqual([tools])
+  expect(conversationBlocks([thinking, progress, tools, command, question, error, answer], 'hidden')).toEqual([
     progress,
     question,
+    error,
     answer,
   ])
 })
@@ -155,15 +155,13 @@ it('reads a finished turn as the conversation: replies, what needed the person a
   expect(html.indexOf('Worked for 30s')).toBeLessThan(html.indexOf('I will check the files.'))
 })
 
-it('keeps a failed call in view, since nothing else shows it', () => {
-  const html = render({
-    results: new Map([
-      ['a', result('a')],
-      ['b', result('b', true)],
-    ]),
-  })
-  expect(html).toContain('Tools: pnpm test')
-  expect(html).not.toContain('git status')
+it('hides a failed call with the rest of the work, in a finished and a running turn', () => {
+  const results = new Map([
+    ['a', result('a')],
+    ['b', result('b', true)],
+  ])
+  expect(render({ results })).not.toContain('Tools:')
+  expect(render({ results, ended: false, working: true })).not.toContain('Tools:')
 })
 
 it('leaves a running turn without its working line, for the status line under the transcript to say it', () => {

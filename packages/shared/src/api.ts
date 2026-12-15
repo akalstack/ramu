@@ -29,7 +29,7 @@ import type {
   ChannelPeople,
   ChannelPersonUpdate,
   ChannelsSummary,
-  ChannelEntry,
+  ChatTarget,
   ChannelUpdate,
   ChannelNotifications,
 } from './types/channels'
@@ -1403,8 +1403,6 @@ export interface RamuMethods extends ArtifactMethods {
   'threads.stopReporting'(threadId: string): { stopped: boolean }
   /** A chat or another thread takes this thread's reports from now on. False when they already go there. */
   'threads.follow'(threadId: string, followerTaskId: string): { following: boolean }
-  /** Cancels a follow-up a thread waits on. */
-  'threads.cancelFollowUp'(followUpId: string): { cancelled: boolean }
   /** Labels the original thread once its continuation has started. */
   'threads.noteContinued'(taskId: string, event: import('./continuation').ContinuedEvent): void
   /** Where the folder picker starts: home, the computer's root, each mounted drive, then project folders. */
@@ -1971,6 +1969,8 @@ export interface RamuMethods extends ArtifactMethods {
   'threads.takeOver'(threadId: string): { stopped: boolean }
   /** Stop on an automatic start's card ends what those threads are doing; Undo also marks them done. */
   'threads.stopStarted'(threadIds: string[], undo: boolean): { stopped: number }
+  /** Stops the threads this one started, and theirs; `agent.stop` on the thread itself leaves them working. */
+  'threads.stopChildren'(threadId: string): { stopped: number }
   /** A thread whose agent has not started yet, waiting for room or for the thread it starts after; null otherwise. */
   'threads.parked'(threadId: string): import('./types').ParkedThread | null
   /** Changes a parked thread's brief, or the model, effort and access its agent starts with. */
@@ -1995,8 +1995,8 @@ export interface RamuMethods extends ArtifactMethods {
   ): import('./workCards').WorkCard
   /** Chat apps linked to this host, with who may talk there and what was ignored. */
   'channels.list'(): ChannelsSummary
-  /** The WhatsApp groups a routine can post in; empty without a connected number. */
-  'channels.groupChats'(): ChannelEntry[]
+  /** The chats on linked chat apps a routine can post in, groups and direct ones. */
+  'channels.chatTargets'(): ChatTarget[]
   /**
    * Links a chat app with its bot token (and Slack's app-level token), checked with the app first; tokens go to the host
    * credential store. WhatsApp takes no token: the channel shows a QR code to link a separate number as a device.

@@ -17,7 +17,7 @@ export interface ContextUsageTrackerHost extends Pick<SessionRegistry, 'live'>, 
   providerQuery: QueryFn
   shutdown(): AgentService['shutdown']
   usage(): AgentService['usage']
-  /** Whether a thread starts threads or waits on follow-ups: its sessions launch with the 1-hour prompt cache. */
+  /** Whether a thread has started threads: its sessions launch with the 1-hour prompt cache. */
   waitsOnOthers(taskId: string): boolean
 }
 

@@ -9,7 +9,7 @@ export const TOOL_PRESENTATION_PREAMBLE = `Ramu shows live tool and advisor acti
 export const FULL_TEXT_PREAMBLE = `Text you write before a tool call may reach the user only as a short summary. Put anything they must read in full, such as a draft, code or results, in your final reply, and put what a question refers to in the question itself.`
 
 /** Both apps open these links in Ramu's file viewer and load pictures from the host. */
-export const FILE_LINK_PREAMBLE = `Link files you cite or produce by absolute path, with the line when it helps, as in [http.ts:42](/absolute/path/http.ts:42), so the user can open them in Ramu. Show a picture with ![description](/absolute/path.png).`
+export const FILE_LINK_PREAMBLE = `Link files you cite or produce by absolute path, as in [http.ts:42](/absolute/path/http.ts:42), so the user can open them in Ramu. Show a picture with ![description](/absolute/path.png). Link threads as [title](ramu-thread:<threadId>).`
 
 /** Repeated whole-project checks are what keeps a host busy while several threads work. */
 export const CHECKS_PREAMBLE = `Check what you changed, once, when done; run the full suite only for changes across the project.`

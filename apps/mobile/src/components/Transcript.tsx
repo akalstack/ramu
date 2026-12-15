@@ -7,7 +7,7 @@ import {
   threadNote,
   type ThreadNoteEvent,
 } from '@ramu/shared/chat/threadCard'
-import { allRamuMessagesShown, RAMU_MESSAGES_KEY, ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
+import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { toolOutput } from '@ramu/shared/chat/toolLog'
@@ -39,6 +39,9 @@ import { GalleryItem } from './ImageGallery'
 import { QuoteSheet } from './QuoteSheet'
 import { pullRequestChipLink, quoteLink, shortQuote } from '../runtime/nativeMarkdownSource'
 import { openPullRequestLink } from '../runtime/openPullRequest'
+import { openThreadLink } from '../runtime/openThreadLink'
+import { openLinkMenu, openWebLink, PULL_REQUEST_LINKS_DRAFT, tapPullRequest } from '../runtime/linkMenu'
+import { OpenHostPage } from './LinkMenu'
 import { ToolLogPreview, ToolLogSheet, type LogTab } from './ToolLog'
 import { CommandSheet } from './CommandSheet'
 import { MessageSelectionMenuContext, TextMarkContext, nativeMarkdown } from './NativeMarkdown'
@@ -89,7 +92,6 @@ import {
   BellRing,
   GitCommitHorizontal,
   GitFork,
-  Hourglass,
   MessageCircle,
   MessageSquareShare,
   GitPullRequest,
@@ -355,8 +357,19 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
   )
   // Files change while the thread is away; what a reply names is checked again as it is drawn on the next visit.
   useEffect(() => () => linkChecks?.invalidate(), [linkChecks])
-  const actions = useMemo(
-    () => ({
+  const openHostPage = useContext(OpenHostPage)
+  const viewOnly = useStoreValue(
+    (store) => store.computers.find((computer) => computer.id === computerId)?.access === 'viewer',
+  )
+  // The thread's browser is the host's: only where a chat screen can show it, and for someone who may drive it.
+  const openInRamuBrowser = taskId && !viewOnly ? (openHostPage ?? undefined) : undefined
+  const actions = useMemo(() => {
+    // Ramu's own view when the host lists the pull request, as the Pull requests page opens it; the service otherwise.
+    const openPullRequest = (url: string) => openPullRequestLink(latestStore(), router, computerId, url)
+    // A tap follows the phone's setting; the long-press menu's Open in Ramu does not.
+    const tappedPullRequest = (url: string) =>
+      tapPullRequest(latestStore().drafts[PULL_REQUEST_LINKS_DRAFT], url, openPullRequest, (web) => void openLink(web))
+    return {
       linkChecks,
       image: async (href: string) => {
         const store = latestStore()
@@ -375,13 +388,11 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
         return part ? latestStore().invoke(computerId, 'agent.toolText', part) : null
       },
       openFile: (href: string) => void latest.current.openLink(href),
-      openUrl: (url: string) => void openLink(url),
-      // A thread the phone does not hold (archived, or finished long ago) is read from its host as it opens; only one
-      // the host no longer has says it was deleted.
+      openUrl: (url: string) => openWebLink(url, { openPullRequest: tappedPullRequest }, (web) => void openLink(web)),
+      linkMenu: (url: string) => openLinkMenu(url, { openPullRequest, openInRamuBrowser }),
       openThread: (threadId: string) =>
-        router.push({ pathname: '/chat/[id]', params: { id: latestStore().resolveChat(computerId, threadId) } }),
-      // Ramu's own view when the host lists the pull request, as the Pull requests page opens it; the service otherwise.
-      openPullRequest: (url: string) => openPullRequestLink(latestStore(), router, computerId, url),
+        openThreadLink(latestStore, router, computerId, threadId, (text) => translate(latestStore().language, text)),
+      openPullRequest: tappedPullRequest,
       openSkill: (name: string) => {
         if (!taskId) return
         const store = latestStore()
@@ -399,15 +410,11 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
           () => {},
         )
       },
-    }),
-    [computerId, taskId, latestStore, linkChecks, router],
-  )
+    }
+  }, [computerId, taskId, latestStore, linkChecks, router, openInRamuBrowser])
   const openRows = openRowsOf(chat.id)
   const { sessionId } = chat
-  const writable = useStoreValue(
-    (store) => store.computers.find((computer) => computer.id === computerId)?.access !== 'viewer',
-  )
-  const movable = chat.provider === 'claude-code' && chat.status === 'running' && !!sessionId && writable
+  const movable = chat.provider === 'claude-code' && chat.status === 'running' && !!sessionId && !viewOnly
   const background = useMemo(
     () =>
       movable
@@ -1767,11 +1774,6 @@ function ThreadReportCard({
               {say(line.text, line.values)}
             </CardLine>
           ))}
-          {report.followUps?.map((note, index) => (
-            <CardLine key={index} icon={<Hourglass size={13} color={c.text2} />}>
-              {say('Follow-up due: {0}', { '0': note })}
-            </CardLine>
-          ))}
           {message ? (
             <CardFold folded={longMessage && !open}>
               <Markdown text={message} density="compact" />
@@ -1927,8 +1929,9 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
       ? (loginName(s) ?? say('the earlier login'))
       : label(s)
   const Icon = item.icon ? NOTE_ICONS[item.icon] : null
-  let title = item.goalNote ? say(GOAL_NOTE_LABELS[item.goalNote]) : item.title
-  if (!item.goalNote) title = item.titleCopy ? say(item.titleCopy.text, item.titleCopy.values) : say(item.title)
+  const title = item.titleCopy
+    ? say(item.titleCopy.text, item.titleCopy.values)
+    : say(item.goalNote ? GOAL_NOTE_LABELS[item.goalNote] : item.title)
   // As on the desktop, each model carries its provider's mark: "[Claude] Opus Medium → [Codex] GPT-5.5 High".
   let change: ReactNode = null
   if (item.settings) {
@@ -2220,6 +2223,7 @@ export function UserBubble({
           key={index}
           chip={draftChip(part)}
           onPress={() => (actions.openPullRequest ?? actions.openUrl)(part.target!)}
+          onHold={() => (actions.linkMenu ?? openLinkMenu)(part.target!)}
         />
       )
     return part.kind === 'file' ? (
@@ -4252,7 +4256,7 @@ function GoalNote({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> })
           ? X
           : Target
   const color = warn ? c.need : type === 'paused' || type === 'cleared' || type === 'waiting' ? c.text2 : c.accent
-  const title = say(GOAL_NOTE_LABELS[type])
+  const title = item.titleCopy ? say(item.titleCopy.text, item.titleCopy.values) : say(GOAL_NOTE_LABELS[type])
   return (
     <View style={{ gap: space.s }}>
       <Pressable
@@ -4671,12 +4675,11 @@ function RamuEventRow({
 }) {
   const { c } = useTheme()
   const say = useSay()
-  const all = useStoreValue((store) => allRamuMessagesShown(store.drafts[RAMU_MESSAGES_KEY]))
   const sender = messageSender(from)
   const label = senderLabel(sender as Exclude<typeof sender, { kind: 'person' }>, say)
   const detail = from.detail ?? ''
-  // Written for the agent: only news the person sees nowhere else shows, unless they asked for all of Ramu's messages.
-  if (!ramuMessageShown(from, all)) return null
+  // Written for the agent: only news the person sees nowhere else shows.
+  if (!ramuMessageShown(from)) return null
   const body = detail ? <Markdown text={detail} density="compact" /> : undefined
   if (sender.kind === 'routine')
     return (

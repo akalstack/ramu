@@ -10,6 +10,9 @@ import {
 } from 'react'
 import type { HostDestination } from '@ramu/shared/hostOverview'
 import { ownHostId } from '../hosts'
+import { invokerFor } from '../ipc'
+import { threadListOptions } from '@ramu/shared/doneThreads'
+import { OtherHostThreads } from '../navigation/otherHostThreads'
 import { notifyError } from '../chat/Notifications'
 import { t } from '../i18n'
 import { useComputers } from './computers'
@@ -143,5 +146,22 @@ export function HostSelectionProvider({ children }: { children: (activeHost: str
   }, [computers, activeHost, own])
 
   const value = useMemo(() => ({ activeHost, select }), [activeHost, select])
-  return <Context.Provider value={value}>{children(activeHost)}</Context.Provider>
+  const otherHosts = useCallback(
+    (current: string) => ({
+      hosts: (computers?.computers ?? [])
+        .filter((computer) => computer.id !== current && computer.status !== 'rejected')
+        .map((computer) => ({ id: computer.id, reachable: computer.status === 'connected' })),
+      has: async (host: string, taskId: string) => {
+        const listed = await invokerFor(host)('tasks.list', { ...threadListOptions([taskId]), recentDone: 0 })
+        return listed.some((task) => task.id === taskId)
+      },
+      open: (host: string, taskId: string) => select(host, { kind: 'task', taskId }),
+    }),
+    [computers, select],
+  )
+  return (
+    <Context.Provider value={value}>
+      <OtherHostThreads.Provider value={otherHosts}>{children(activeHost)}</OtherHostThreads.Provider>
+    </Context.Provider>
+  )
 }

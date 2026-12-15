@@ -21,8 +21,11 @@ export async function retryThread(invoke: Invoke, thread: ThreadRef) {
 
 /** Stops the agents of threads with no turn in progress; each keeps its transcript and continues on the next message. */
 export async function stopIdleThreads(invoke: Invoke, hostId: string, taskIds: readonly string[]) {
+  let failure: unknown
   for (const taskId of taskIds) {
     const session = await latestSession(invoke, { hostId, taskId }).catch(() => null)
-    if (session) await invoke(hostId, 'agent.stop', session.id)
+    // One agent that will not stop never leaves the rest running; the first failure is still reported.
+    if (session) await invoke(hostId, 'agent.stop', session.id).catch((error: unknown) => (failure ??= error))
   }
+  if (failure) throw failure
 }

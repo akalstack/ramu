@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Platform, RefreshControl, View } from 'react-native'
+import { Platform, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { ARCHIVED_PAGE } from '@ramu/shared/archivedThreads'
 import type { Task } from '@ramu/shared/types'
 import { ago, useSay } from '../i18n'
-import { space, useTheme } from '../theme'
+import { space } from '../theme'
 import { scoped, useLatestStore, useStoreFields } from '../runtime/store'
 import { STANDALONE } from '../runtime/types'
 import { useLoadState } from '../runtime/useLoadState'
@@ -23,6 +23,7 @@ import { LoadingLine } from '../components/LoadingLine'
 import { GroupRow } from '../components/ListRow'
 import { Button, IconButton, InsetGroup, T } from '../components/ui'
 import { Archive, ArchiveRestore, Trash2 } from '../icons'
+import { PullRefresh } from '../components/PullRefresh'
 
 /**
  * Settings › Threads › Archived: every archived chat and thread on the hosts that answer now, newest archived first, read
@@ -31,14 +32,12 @@ import { Archive, ArchiveRestore, Trash2 } from '../icons'
  */
 export default function ArchivedThreadsScreen() {
   const say = useSay()
-  const { c } = useTheme()
   const router = useRouter()
   const edge = useScrolledUnderBar()
   const latest = useLatestStore()
-  const { computers, projects, chats } = useStoreFields((store) => ({
+  const { computers, projects } = useStoreFields((store) => ({
     computers: store.computers,
     projects: store.projects,
-    chats: store.chats,
   }))
   const online = computers.filter((host) => host.status === 'online')
   const onlineKey = online.map((host) => host.id).join(',')
@@ -170,8 +169,6 @@ export default function ArchivedThreadsScreen() {
       : projects.find((project) => project.id === scoped(hostId, task.projectId))?.name
   const hostName = (hostId: string) =>
     computers.length > 1 ? computers.find((host) => host.id === hostId)?.name : undefined
-  const titleOf = (hostId: string) => (taskId: string) =>
-    chats.find((chat) => chat.computerId === hostId && chat.taskId === taskId)?.title
   const viewer = (hostId: string) => computers.find((host) => host.id === hostId)?.access === 'viewer'
 
   return (
@@ -180,7 +177,7 @@ export default function ArchivedThreadsScreen() {
       <PageScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingBottom: Platform.OS === 'android' ? 96 : space.xl * 2, gap: space.m }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={read} tintColor={c.text2} />}
+        refreshControl={<PullRefresh refreshing={refreshing} onRefresh={read} />}
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
       >
@@ -216,7 +213,7 @@ export default function ArchivedThreadsScreen() {
                   detail={[
                     projectName(row.hostId, row.task),
                     hostName(row.hostId),
-                    archivedByText(row.task.archivedBy, titleOf(row.hostId), say),
+                    archivedByText(row.task.archivedBy, say),
                     row.task.archivedAt ? ago(row.task.archivedAt) : undefined,
                   ]
                     .filter(Boolean)

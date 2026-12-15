@@ -1,7 +1,13 @@
 import { useState, type ReactNode } from 'react'
 import { threadChipSource } from '@ramu/shared/chat/linkChips'
 import { shownDone } from '@ramu/shared/chat/threadDone'
-import { threadMenu, threadMenuFacts, type ThreadMenuAction, type ThreadMenuIcon } from '@ramu/shared/chat/threadMenu'
+import {
+  threadMenu,
+  threadMenuFacts,
+  threadStopFacts,
+  type ThreadMenuAction,
+  type ThreadMenuIcon,
+} from '@ramu/shared/chat/threadMenu'
 import { byNoun, threadNoun } from '@ramu/shared/chat/threadNoun'
 import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import type { Task } from '@ramu/shared/types'
@@ -21,6 +27,7 @@ import {
   Pin,
   PinOff,
   RotateCcw,
+  Square,
   Trash2,
   X,
 } from '@/icons'
@@ -58,6 +65,7 @@ const MENU_ICONS: Record<ThreadMenuIcon, typeof Pin> = {
   schedule: CalendarClock,
   follow: MessageSquareShare,
   clear: MessageCircleDashed,
+  stop: Square,
   done: Check,
   reopen: RotateCcw,
   archive: Archive,
@@ -169,6 +177,10 @@ export function useThreadMenu(input: ThreadMenuInput): {
       setNaming(false)
     }
   }
+  const stop = async (call: () => Promise<unknown>) => {
+    if (!canWrite()) return
+    await call().catch((reason) => notifyError(errorText(reason), t('Stop')))
+  }
   const later = (open: () => void) => () => afterMenuCloses(open)
   /** What each action does here; the shared model decides which show, in what groups, with which label and icon. */
   const actions: Record<ThreadMenuAction, () => void> = {
@@ -202,6 +214,8 @@ export function useThreadMenu(input: ThreadMenuInput): {
     'clear-chat': later(() => {
       if (canWrite()) setClearing(true)
     }),
+    stop: () => void stop(() => host.invoke('threads.stopStarted', [task.id], false)),
+    'stop-started': () => void stop(() => host.invoke('threads.stopChildren', task.id)),
     done: () => void (done ? reopen() : markDone()),
     archive: () => void (archived ? unarchive() : archive()),
     close: () => store()?.closeTask(task.id),
@@ -235,6 +249,7 @@ export function useThreadMenu(input: ThreadMenuInput): {
       list: !!input.onSelectRow,
       workspace: !!input.onRenameWorkspace,
       tabOpen: input.tabOpen,
+      ...threadStopFacts(task, ws?.tasks ?? []),
     }),
   )
   const shown: MenuEntry[] = groups.flatMap((group, index) => [
@@ -248,7 +263,7 @@ export function useThreadMenu(input: ThreadMenuInput): {
           key: item.action,
           label: (
             <>
-              <Icon size={14} /> {t(item.label)}
+              <Icon size={14} /> {t(item.label, item.values)}
             </>
           ),
           ...(titles[item.action] ? { title: titles[item.action] } : {}),

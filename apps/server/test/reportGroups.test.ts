@@ -12,7 +12,6 @@ function store() {
 const held = (taskId: string) => ({
   from: { kind: 'thread-report' as const, taskId, title: taskId, outcome: 'completed' as const },
   brief: taskId,
-  followUps: [],
 })
 
 describe('threads started together for one request', () => {

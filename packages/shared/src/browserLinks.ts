@@ -11,6 +11,11 @@ export function linkTargetFrom(value: string | null | undefined): LinkTarget {
 /** Device-state key for where a clicked pull request link opens: Ramu's own pull request view, or the service. */
 export const PULL_REQUEST_LINKS_KEY = 'ramu.pullRequestLinks'
 export type PullRequestLinkTarget = 'app' | 'service'
+/** The choices in the order both apps list them. */
+export const PULL_REQUEST_LINK_OPTIONS = [
+  { value: 'app', label: 'In Ramu' },
+  { value: 'service', label: 'On the service (GitHub, GitLab…)' },
+]
 
 /** Ramu's view unless the person chose the service; a link Ramu cannot show still opens as any other link does. */
 export function pullRequestLinksFrom(value: string | null | undefined): PullRequestLinkTarget {

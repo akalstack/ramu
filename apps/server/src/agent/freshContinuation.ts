@@ -54,8 +54,7 @@ const ONE_LINE = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 /**
  * The summary a continued session starts from, written from the record rather than by a model, so nothing is invented:
- * the goal, the threads this one started or follows that are still open (with ids and states), the follow-ups waiting
- * on them, the last compaction's summary (where the provider recorded one: the decisions so far), and the person's own
+ * the goal, the threads this one started or follows that are still open (with ids and states), the last compaction's summary (where the provider recorded one: the decisions so far), and the person's own
  * messages, newest kept first, as their standing instructions. Each part is bounded, and the whole fits `budget`.
  */
 export function continuationSummary(db: Db, input: ContinuationInput): string {
@@ -63,7 +62,6 @@ export function continuationSummary(db: Db, input: ContinuationInput): string {
   const sections: Section[] = [
     { title: 'Goal', cap: 2_000, lines: goalLines(input.goal) },
     { title: 'Open threads (thread_status with a threadId gives its full report)', cap: 10_000, lines: [] },
-    { title: 'Follow-ups waiting', cap: 4_000, lines: followUpLines(db, input.taskId) },
     { title: 'Summary of the work so far, from the last compaction', cap: 24_000, lines: [] },
     { title: "The person's messages, oldest first: their decisions and standing instructions", cap: budget, lines: [] },
   ]
@@ -76,11 +74,11 @@ export function continuationSummary(db: Db, input: ContinuationInput): string {
     .flatMap((part) => (part.type === 'text' ? [part.text] : []))
     .join('\n')
     .trim()
-  if (summary) sections[3]!.lines = [summary]
+  if (summary) sections[2]!.lines = [summary]
   let left = budget
   const blocks: string[] = []
   for (const [index, section] of sections.entries()) {
-    if (index === 4) {
+    if (index === 3) {
       const words = personLines(input.events, Math.max(0, left - section.title.length - 2))
       if (words.length) blocks.push(`${section.title}:\n${words.join('\n')}`)
       break
@@ -120,18 +118,6 @@ function threadLines(db: Db, taskId: string): string[] {
   return rows.map(
     (row) => `- "${clipText(ONE_LINE(row.title), 120)}" (threadId ${row.id}): ${row.state ?? 'not started'}`,
   )
-}
-
-function followUpLines(db: Db, taskId: string): string[] {
-  const rows = db
-    .prepare('SELECT note, thread_ids, reported FROM chat_follow_ups WHERE task_id = ? ORDER BY created_at')
-    .all(taskId) as { note: string; thread_ids: string; reported: string }[]
-  return rows.map((row) => {
-    const ids = JSON.parse(row.thread_ids) as string[]
-    const reported = new Set(JSON.parse(row.reported) as string[])
-    const waiting = ids.filter((id) => !reported.has(id))
-    return `- Waits on ${waiting.join(', ') || 'nothing more'}: ${clipText(ONE_LINE(row.note), 600)}`
-  })
 }
 
 /** The person's own messages, never another agent's or Ramu's, newest kept first within `room`, shown oldest first. */

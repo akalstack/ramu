@@ -26,7 +26,7 @@ import type { ListedHostInfo } from '@ramu/shared/account'
 import { requestPairing } from '@ramu/shared/pairRequest'
 import { SecureRandomUnavailable } from './pairingModel'
 import { secureRandom } from './secureRandom'
-import { agentActivityLabel, currentStep, turnStartedAt, turnSteps } from '@ramu/shared/chat/agentActivity'
+import { agentActivityLabel, currentStep, latestCall, turnStartedAt, turnSteps } from '@ramu/shared/chat/agentActivity'
 import { awaitedCommands, runningCommands } from '@ramu/shared/chat/helperPresentation'
 import './socketTransport'
 import { viewerMayInvoke } from '@ramu/shared/viewerAccess'
@@ -856,6 +856,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             activityLabel: agentActivityLabel(chat.executionState),
             turnStartedAt: facts.turnStartedAt,
             step: currentStep(chat.executionState, events),
+            call: latestCall(events),
             steps: facts.steps,
             preview: preview?.kind === 'text' ? preview.text.slice(-140) : chat.preview,
             lastReply: preview?.kind === 'text' ? replyPreview(preview.text) : chat.lastReply,
@@ -1193,6 +1194,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           activityLabel: agentActivityLabel(sessionState),
           turnStartedAt: turnStartedAt(events),
           step: currentStep(sessionState, events),
+          call: latestCall(events),
           steps: turnSteps(events),
           compacting: sessionState !== 'stopped' && sessionState !== 'failed' && isCompacting(events),
           commands: runningCommands(events),
@@ -2679,7 +2681,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           (row) => row.event,
         )
         written.current.delete(key)
-        rebuild(computerId, sessionId)
+        // At once: what asked for it looks through the rows as soon as this answers.
+        rebuild(computerId, sessionId, undefined, true)
       }
     },
     send: async (id, text, mode, attachments, context, configure) => {
@@ -2885,7 +2888,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       change((s) => ({ ...s, outbox: editOutboxItem(s.outbox, id, chat, text, files) ?? s.outbox }))
       void flush(item.computerId)
     },
-    stop: (id) => sessionAction(id, (pc, session) => invoke(pc, 'agent.stop', session)),
+    // The desktop's Stop: the turn and its helpers, keeping the agent for the next message.
+    stop: (id) => sessionAction(id, (pc, session) => invoke(pc, 'agent.interrupt', session)),
     answer: (id, request, answers) =>
       sessionAction(id, (pc, session) =>
         answers._ === 'Dismissed'

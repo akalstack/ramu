@@ -30,7 +30,7 @@ it('opens a thread an agent archived even when the window does not hold it, neve
   const archived = {
     ...task('archived'),
     status: 'archived',
-    archivedBy: { kind: 'thread', taskId: 'lead', title: 'Lead' },
+    archivedBy: { kind: 'ramu' },
   }
   const store = { task: () => undefined, showTask: vi.fn() }
   expect(await findThread(store, vi.fn(async () => [archived]) as never, 'archived')).toBe(true)

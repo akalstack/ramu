@@ -1,0 +1,55 @@
+// Registers GitHub behind the shared adapter boundary. Kept out of `github`, which `githubPulls` and `githubView` import:
+// registering there closed an import cycle, and the built bundle then ran `githubView` before the fields it asks for.
+import { registerForgeAdapter } from './adapter'
+import * as github from './github'
+import * as pulls from './githubPulls'
+import * as view from './githubView'
+
+/** GitHub behind the shared adapter boundary: `gh` when it is signed in, otherwise the direct API with a saved token. */
+registerForgeAdapter({
+  id: 'github',
+  listPullRequests: pulls.listPullRequests,
+  pullRequestPage: pulls.pullRequestPage,
+  mergeOptions: pulls.mergeOptions,
+  pullRequestAction: pulls.pullRequestAction,
+  mergedPullRequest: pulls.mergedPullRequest,
+  pullRequestBody: view.pullRequestBody,
+  pullRequestFiles: pulls.pullRequestFiles,
+  pullRequestTimeline: view.pullRequestTimeline,
+  reviewThreads: view.reviewThreads,
+  replyToThread: pulls.replyToThread,
+  replyBatch: pulls.replyBatch,
+  resolveThread: pulls.resolveThread,
+  requestReviews: pulls.requestReviews,
+  submitReview: pulls.submitReview,
+  conversation: pulls.conversation,
+  pullRequestCandidates: pulls.pullRequestCandidates,
+  searchPeople: pulls.searchPeople,
+  comment: pulls.comment,
+  lineComment: pulls.lineComment,
+  editComment: pulls.editComment,
+  deleteComment: pulls.deleteComment,
+  setThreadStatus: pulls.setThreadStatus,
+  react: pulls.react,
+  removeReviewers: pulls.removeReviewers,
+  withdrawReview: pulls.withdrawReview,
+  updatePullRequest: pulls.updatePullRequest,
+  rerunChecks: pulls.rerunChecks,
+  mergeQueueRemoval: pulls.mergeQueueRemoval,
+  commitsBetween: pulls.commitsBetween,
+  setFileViewed: pulls.setFileViewed,
+  repositoryAccount: github.repositoryAccount,
+  checkAccess: github.checkAccess,
+  pullRequestStatus: github.pullRequestStatus,
+  pullRequestDraft: github.pullRequestDraft,
+  createPullRequest: github.createPullRequest,
+  checksFeedback: github.checksFeedback,
+  commitChecks: github.commitChecks,
+  commitChecksFeedback: github.commitChecksFeedback,
+  branchCiRuns: github.branchCiRuns,
+  ciRunLogs: github.ciRunLogs,
+  listIssues: github.listIssues,
+  issueDetails: github.issueDetails,
+  publishRepository: github.publishRepository,
+  searchRepositories: github.searchRepositories,
+})

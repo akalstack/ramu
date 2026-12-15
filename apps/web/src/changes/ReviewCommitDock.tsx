@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Input } from '@/components/desktop-input'
 import { ChevronDown, LoaderCircle, Sparkles } from '@/icons'
 import type { CommitAction, GitStatus, RepositoryBinding } from '@ramu/shared/types'
@@ -35,6 +35,13 @@ export function ReviewCommitDock({ taskId, repoIds }: { taskId: string; repoIds:
   useLanguage()
   const ws = useWorkspace()
   const viewOnly = useViewOnly()
+  // A review read beside a chat belongs to a thread this window may never have opened, so its checkout is not read yet.
+  const unread = !ws.bindings[taskId]
+  const refreshBindings = ws.refreshBindings
+  useEffect(() => {
+    if (unread) void refreshBindings(taskId).catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once per thread; the function is not stable
+  }, [unread, taskId])
   const bindings = (ws.bindings[taskId] ?? []).filter(
     (binding) => binding.setupState === 'ready' && !binding.folderOnly && repoIds.includes(binding.repoId),
   )

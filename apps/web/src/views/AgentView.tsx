@@ -23,10 +23,9 @@ import { useDeferredRequests } from './agent/hooks/useDeferredRequests'
 import { HelperBreadcrumb } from './HelperBreadcrumb'
 import { NO_PROJECT } from '@ramu/shared/types'
 import { focusComposer } from '../composer/ComposerInput'
-import { quoteSource } from '@ramu/shared/chat/quoteSource'
-import { revealFound, revealQuote } from '../lib/revealFound'
-import { quoteRange } from '../lib/quoteRange'
-import { ShowQuote } from '../chat/ChatReferences'
+import { jumpLoadingText } from '@ramu/shared/chat/messageJump'
+import { linkedMarkdown, ShowQuote } from '../chat/ChatReferences'
+import { MarkdownLinks } from '../chat/MarkdownText'
 import { ThreadAgents } from './agent/lib/threadAgents'
 import { Archive, CheckCircle2, RotateCcw } from '@/icons'
 import { timeAgo } from '../Menu'
@@ -39,13 +38,12 @@ import type { FileContext } from '@ramu/shared/types'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useHandler, useSameFields } from '../lib/steadyProps'
 import type { Attachment, AgentEvent } from '@ramu/shared/types'
-import { agentActivityLabel, isTurnThinking, turnStartedAt } from '@ramu/shared/chat/agentActivity'
+import { agentActivityLabel, isTurnThinking, latestCall, turnStartedAt } from '@ramu/shared/chat/agentActivity'
 import { turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { GoalLimitNote } from '../chat/GoalBar'
 import { useReviewChanges, useReviewShortcut } from './agent/reviewChanges'
 import { GoalChip, useShownGoal } from '../chat/GoalChip'
 import { PermissionRequestCard } from './agent/components/PermissionRequestCard'
-import { FollowUpsSection } from '../ramu/FollowUps'
 import { waitsOnThreads } from '@ramu/shared/chat/goalHistory'
 import { AgentControls } from '../chat/AgentControls'
 import { useAppSettings } from '../settings/AppSettings'
@@ -136,7 +134,7 @@ import { NEW_CHAT } from '../workspace/workspaceModel'
 import { notify } from '@/components/app-toaster'
 import { MergeBackDialog } from './agent/components/MergeBackDialog'
 import { StartThreadDialog } from './agent/components/StartThreadDialog'
-import { firstSentenceTitle } from '@ramu/shared/chat/followUps'
+import { firstSentenceTitle } from '@ramu/shared/text'
 import { isConversation } from '@ramu/shared/chat/conversations'
 
 import { PendingQuestionsBar } from './agent/components/PendingQuestionsBar'
@@ -242,6 +240,7 @@ export const AgentView = memo(function AgentView({
   const { reviews } = useReviews()
   const {
     loadEarlierWork,
+    readHistory,
     session,
     setSession,
     events: sourceEvents,
@@ -419,10 +418,7 @@ export const AgentView = memo(function AgentView({
   const providerWait = threadDoneAt ? null : eventsWait
   // A done thread's goal is paused with it; its bar shows again when the thread is reopened.
   const doneNote = !!threadDoneAt && !viewOnly && !threadArchived
-  // A thread that waits on threads it started shows its follow-ups beside its goal.
   const liveGoal = goal && goal.status !== 'completed' && !threadDoneAt ? goal : null
-  const followUps = thread?.followUps ?? []
-  const followUpsDone = thread?.followUpsDone ?? []
   // The header's goal chip: an open goal, or one that just completed, for a moment.
   const shownGoal = useShownGoal(goal, !!threadDoneAt)
   const [goalOpen, setGoalOpen] = useState(false)
@@ -577,7 +573,8 @@ export const AgentView = memo(function AgentView({
       setStayedBusy(false)
     }
   }, [afterResult, statusLabel])
-  const { hiddenTurns, pageTurns, showEarlierTurns } = useTurnPaging({
+  const { offline: hostOffline, connecting: hostConnecting, name: hostName } = useHostConnection()
+  const { hiddenTurns, pageTurns, showEarlierTurns, showQuote, jumpNeedle, jumping } = useTurnPaging({
     view,
     visible,
     taskId: session?.taskId,
@@ -592,6 +589,9 @@ export const AgentView = memo(function AgentView({
     scroller,
     stick,
     reach,
+    readHistory,
+    readEarlierWork: loadEarlierWork,
+    hostName,
   })
   const statusGroup =
     working && !turns.at(-1)?.ended ? turns.at(-1)?.items.findLast((block) => block.kind === 'tools') : undefined
@@ -645,7 +645,6 @@ export const AgentView = memo(function AgentView({
       }),
     [liveGoal, events, ws],
   )
-  const { offline: hostOffline, connecting: hostConnecting, name: hostName } = useHostConnection()
   // A thread opened from what this client holds says so while the host catches it up, so a person does not act on
   // a transcript that may be behind. A first load has its spinner, and a host that is away has its own note below.
   const syncShown =
@@ -780,41 +779,6 @@ export const AgentView = memo(function AgentView({
     setPendingSettings(null)
   }
   prepareRetry.current = applyPendingSettings
-  /**
-   * Leads a quote back to where it was said: that message scrolls into view and lights up for a moment. A quote in a
-   * sent message (`from`) came from before it, and what other messages quote is not where it was said. It is looked for in every turn on the page, drawn for the search; a message in turns not on the page yet is
-   * found with Find instead, which reaches further back.
-   */
-  const showQuote = (quote: string, from: Element | null = null) => {
-    const holder = scroller.current?.contains(from) ? from?.closest<HTMLElement>('[data-block-index]') : null
-    // Kept as its place: searching draws every turn, which can replace the element itself.
-    const before = holder ? Number(holder.dataset.blockIndex) : Infinity
-    return reach({
-      everywhere: true,
-      find: () => {
-        const messages = [...(scroller.current?.querySelectorAll<HTMLElement>('[data-block-index]') ?? [])]
-          .filter((element) => Number(element.dataset.blockIndex) < before)
-          .map((element) => {
-            const quoted = [...element.querySelectorAll<HTMLElement>('[data-sent-quote]')]
-            return { element, text: quoted.reduce((text, part) => text.replace(part.innerText, ''), element.innerText) }
-          })
-        return quoteSource(messages, quote)?.element ?? null
-      },
-      reveal: (element) => {
-        const range = quoteRange(element, quote)
-        if (range) revealQuote(range)
-        else revealFound(element)
-      },
-      missing: () =>
-        openFind(
-          quote
-            .split('\n')
-            .map((line) => line.trim())
-            .find(Boolean)
-            ?.slice(0, 80),
-        ),
-    })
-  }
   const showSentQuote = useHandler(showQuote)
   /** Adds a Markdown quote to the message box and puts the cursor after it. */
   const quoteIntoDraft = (text: string) => {
@@ -1296,21 +1260,27 @@ export const AgentView = memo(function AgentView({
     const liveWorking = !turnHold && !compacting && !openingShown && (activityLabel === 'Working' || waitingStatus)
     const statusWaiting = lastTurn?.ended || waitingStatus ? waitingOn : undefined
     const statusThinking = thinking && !lastTurn?.ended && !waitingStatus
-    const liveLabel = liveWorking
-      ? workingHeadline(translate, {
-          goal: liveGoal?.status === 'active',
-          starting: session?.state === 'starting',
-          thinking: statusThinking,
-          waitingOn: statusWaiting,
-        })
-      : (statusLabel ?? '')
+    // With tool calls hidden this line is where the latest call shows: in place, until the next one or the turn's end.
+    const call = toolCalls === 'hidden' && liveWorking && !waitingStatus ? latestCall(events) : null
+    const liveLabel = call
+      ? 'words' in call
+        ? call.words
+        : translate(call.label)
+      : liveWorking
+        ? workingHeadline(translate, {
+            goal: liveGoal?.status === 'active',
+            starting: session?.state === 'starting',
+            thinking: statusThinking,
+            waitingOn: statusWaiting,
+          })
+        : (statusLabel ?? '')
     return () => (
       <ChatStatus
         label={liveLabel}
         compacting={compacting}
         // A running turn counts at its own top; this line then only names the phase. With tool calls hidden (or when
         // no top summary counts) this line counts instead.
-        since={liveWorking && !topCounts ? liveTurnStart : null}
+        since={liveWorking && !topCounts && !call ? liveTurnStart : null}
         goal={liveGoal?.status === 'active'}
         // The starting thread's view drew this line already; it stays rather than fading in again.
         enter={!openingShown}
@@ -1440,658 +1410,652 @@ export const AgentView = memo(function AgentView({
 
   return (
     <CommandThread.Provider value={view.sessionId}>
-      <RunCommandProvider taskId={session?.taskId}>
-        <div
-          ref={root}
-          className={`agent-view flex flex-col flex-1 min-h-0 min-w-0 relative${dropping ? ' dropping' : ''}`}
-          data-state={session?.state}
-          data-chat-visible={visible || undefined}
-          onDragOver={(event) => {
-            if (event.dataTransfer.types.includes(FILE_DRAG_TYPE) || event.dataTransfer.types.includes('Files')) {
+      <MarkdownLinks.Provider value={linkedMarkdown}>
+        <RunCommandProvider taskId={session?.taskId}>
+          <div
+            ref={root}
+            className={`agent-view flex flex-col flex-1 min-h-0 min-w-0 relative${dropping ? ' dropping' : ''}`}
+            data-state={session?.state}
+            data-chat-visible={visible || undefined}
+            onDragOver={(event) => {
+              if (event.dataTransfer.types.includes(FILE_DRAG_TYPE) || event.dataTransfer.types.includes('Files')) {
+                event.preventDefault()
+                setDropping(true)
+              }
+            }}
+            onDragLeave={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false)
+            }}
+            onDrop={(event) => {
+              setDropping(false)
+              // A drop on the message box is already handled by the box itself.
+              if ((event.target as Element).closest?.('.composer')) return
+              const dragged = event.dataTransfer.getData(FILE_DRAG_TYPE),
+                files = [...event.dataTransfer.files]
+              if (!dragged && !files.length) return
               event.preventDefault()
-              setDropping(true)
-            }
-          }}
-          onDragLeave={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false)
-          }}
-          onDrop={(event) => {
-            setDropping(false)
-            // A drop on the message box is already handled by the box itself.
-            if ((event.target as Element).closest?.('.composer')) return
-            const dragged = event.dataTransfer.getData(FILE_DRAG_TYPE),
-              files = [...event.dataTransfer.files]
-            if (!dragged && !files.length) return
-            event.preventDefault()
-            window.dispatchEvent(
-              new CustomEvent('ramu:chat-drop', { detail: { root: event.currentTarget, dragged, files } }),
-            )
-          }}
-        >
-          <DraftPersistence
-            draft={draft}
-            storageKey={draftKey.chat(view.sessionId)}
-            host={host.id}
-            drawn={drawnDraft}
-          />
-          {dropping && <DropOverlay label={translate('Drop to add to the message')} />}
-          {session?.parentId && <HelperBreadcrumb parentId={session.parentId} />}
-          <AgentHeader
-            history={history}
-            goal={
-              shownGoal && (
-                <GoalChip
-                  goal={shownGoal}
-                  open={goalOpen}
-                  onOpenChange={setGoalOpen}
-                  waitingOnThreads={goalWaitsOnThreads}
-                  readOnly={viewOnly}
-                  onControl={(action) => void act(() => invoke('agent.goal.control', view.sessionId, action))}
-                  onLimit={(limit) => void act(() => invoke('agent.goal.limit', view.sessionId, limit))}
-                />
+              window.dispatchEvent(
+                new CustomEvent('ramu:chat-drop', { detail: { root: event.currentTarget, dragged, files } }),
               )
-            }
-            sessionId={view.sessionId}
-            cost={threadCost}
-            pendingQuestionCount={pendingQuestions.length}
-            showQuestions={showQuestions}
-            onToggleQuestions={() => setShowQuestions((open) => !open)}
-            asideOpen={openAside !== null}
-            asideMark={asideMarkNow}
-            onToggleAside={toggleAside}
-            readOnly={viewOnly}
-            agentCount={tasks.length}
-            agentsRunning={runningTasks.length}
-            agentsOpen={openAgent === '*' || tasks.some((task) => task.agentId === openAgent)}
-            onToggleAgents={() => setOpenAgent((current) => (current === '*' ? null : '*'))}
-            onFind={() => openFind()}
-            taskId={session?.taskId}
-            canContinue={!!session && events.length > 0}
-            continuing={continuing}
-            onContinue={() => setConfirmContinue(true)}
-            onContinueOnHost={setContinueHost}
-            mergeTarget={threadFork.mergeTarget?.title}
-            onMergeBack={threadFork.openMerge}
-            forking={threadFork.forking}
-            chat={inChat}
-            latestRequest={
-              events.findLast(
-                (event): event is Extract<typeof event, { kind: 'user' }> =>
-                  event.kind === 'user' && !event.agentId && !event.from,
-              )?.text
-            }
-          />
-          <div className="agent-split [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:flex-none [&_>_.agent-panel]:w-[min(440px,_45%)] [&_>_.agent-panel]:h-auto [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[animation:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] relative flex flex-1 min-h-0 min-w-0 [container:agent-split_/_inline-size]">
-            <div className="agent-main relative flex flex-col [flex:1_1_0] min-w-0 min-h-0">
-              {mcpOpen && (
-                <McpStatusDialog
-                  key={`${host.id}:${view.sessionId}:${session?.provider}`}
-                  sessionId={view.sessionId}
-                  onClose={() => setMcpOpen(false)}
-                />
-              )}
-              {editing && (
-                <EditFromHereDialog
-                  edit={editing}
-                  readOnly={viewOnly}
-                  sessionId={view.sessionId}
-                  live={live || busyAgent}
-                  offlineHost={hostOffline ? hostName : undefined}
-                  onCancel={() => setEditing(null)}
-                  onRewound={editRewound}
-                />
-              )}
-              {finding && (
-                <ChatFind
-                  root={scroller}
-                  focusRequest={findRequest}
-                  initialQuery={findQuery}
-                  onQuery={setFindNeedle}
-                  onClose={closeFind}
-                />
-              )}
-
-              {confirmContinue && (
-                <ContinueChatDialog
-                  busy={continuing}
-                  chat={inChat}
-                  canUseWorktree={canUseWorktree}
-                  onCancel={() => setConfirmContinue(false)}
-                  onConfirm={(worktree) => void continueInNewChat(worktree)}
-                />
-              )}
-              {startFrom && (
-                <StartThreadDialog
-                  busy={startingThread}
-                  error={startThreadError}
-                  onCancel={() => setStartFrom(null)}
-                  onStart={(projectId) => void startThreadFrom(projectId)}
-                  onFork={
-                    startFrom.seq === undefined
-                      ? undefined
-                      : () => {
-                          const seq = startFrom.seq!
-                          setStartFrom(null)
-                          void threadFork.forkFromReply(seq)
-                        }
-                  }
-                />
-              )}
-              {threadFork.merging && threadFork.mergeTarget && (
-                <MergeBackDialog
-                  sourceTitle={threadFork.mergeTarget.title}
-                  ownCheckout={threadFork.ownCheckout}
-                  busy={threadFork.merging === 'busy'}
-                  error={threadFork.mergeError}
-                  onCancel={threadFork.closeMerge}
-                  onConfirm={(choice) => void threadFork.mergeBack(choice)}
-                />
-              )}
-              {continueHost && session && (
-                <ContinueOnHostDialog
-                  taskId={session.taskId}
-                  targetId={continueHost}
-                  onClose={() => setContinueHost(null)}
-                />
-              )}
-              {showQuestions && pendingQuestions.length > 0 && (
-                <PendingQuestionsBar
-                  questions={pendingQuestions}
-                  states={questionStates}
-                  scroller={scroller}
-                  reach={reach}
-                  onOpenQuestion={openQuestion}
-                />
-              )}
-              <ShowQuote.Provider value={showSentQuote}>
-                <ThreadAgents.Provider value={allTasks}>
-                  <div className="transcript-frame [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:flex-none [&_>_.agent-panel]:w-[min(440px,_45%)] [&_>_.agent-panel]:h-auto [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[animation:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] relative flex-1 min-h-0 min-w-0 flex [container:transcript-frame_/_inline-size] flex-col">
-                    <div
-                      className={`transcript relative flex size-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${hydrating && !turns.length && !openingShown ? 'chat-loading' : ''}`}
-                    >
-                      {transcriptRows.length > 0 ? (
-                        <FindingText.Provider value={findNeedle}>
-                          <EventSequences.Provider value={steadySequences}>
-                            <TranscriptList
-                              key={chatKey}
-                              rows={transcriptRows}
-                              header={
-                                hiddenTurns > 0 && (
-                                  <div className="pb-2">
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      className="mx-auto flex text-muted-foreground"
-                                      onClick={showEarlierTurns}
-                                    >
-                                      {hiddenTurns === 1
-                                        ? translate('Show 1 earlier turn')
-                                        : translate('Show {0} earlier turns', { '0': hiddenTurns })}
-                                    </Button>
-                                  </div>
-                                )
-                              }
-                              initial={savedPosition}
-                              stick={stick}
-                              anchor={anchor}
-                              everything={finding || reaching}
-                              pinned={pinned}
-                              working={working}
-                              scrollToEnd={scrollToEnd}
-                              onViewport={attach}
-                              conversation={chatKey}
-                              onEarlier={hiddenTurns > 0 ? showEarlierTurns : undefined}
-                            />
-                          </EventSequences.Provider>
-                        </FindingText.Provider>
-                      ) : (
-                        <ConversationState
-                          state={loadState}
-                          error={loadError}
-                          hostName={hostName}
-                          onRetry={retryLoad}
-                        />
-                      )}
-                      {syncShown && <ChatSyncStatus label={translate('Catching up on messages…')} />}
-                      {reconnectShown && (
-                        <ChatSyncStatus label={translate('Reconnecting to {host}…', { host: hostName })} />
-                      )}
-                    </div>
-                    <SelectionActions
-                      scroller={scroller}
-                      readOnly={viewOnly}
-                      chat={inChat}
-                      onQuote={quoteIntoDraft}
-                      onQuoteNew={quoteIntoNewChat}
-                      onAside={(quote, from) => setOpenAside({ quote, from })}
-                    />
-                  </div>
-                </ThreadAgents.Provider>
-              </ShowQuote.Provider>
-              <div className={COMPOSER_DOCK_CLASS}>
-                <ComposerStack>
-                  <ComputerGrantDialog state={computerActivity} />
-                  <ConfirmStopDialog
-                    command={stopping ? stopping.command.name : null}
-                    force={stopping?.force}
-                    onCancel={() => setStopping(null)}
-                    onConfirm={() => {
-                      if (stopping?.command.kind === 'provider') runStopTask(stopping.command.task)
-                      else if (stopping) void backgroundTerminals.stop(stopping.command.terminal, stopping.force)
-                      setStopping(null)
-                    }}
+            }}
+          >
+            <DraftPersistence
+              draft={draft}
+              storageKey={draftKey.chat(view.sessionId)}
+              host={host.id}
+              drawn={drawnDraft}
+            />
+            {dropping && <DropOverlay label={translate('Drop to add to the message')} />}
+            {session?.parentId && <HelperBreadcrumb parentId={session.parentId} />}
+            <AgentHeader
+              history={history}
+              goal={
+                shownGoal && (
+                  <GoalChip
+                    goal={shownGoal}
+                    open={goalOpen}
+                    onOpenChange={setGoalOpen}
+                    waitingOnThreads={goalWaitsOnThreads}
+                    readOnly={viewOnly}
+                    onControl={(action) => void act(() => invoke('agent.goal.control', view.sessionId, action))}
+                    onLimit={(limit) => void act(() => invoke('agent.goal.limit', view.sessionId, limit))}
                   />
-                  {!doneNote && <HostNotes task={thread} readOnly={viewOnly} />}
-                  {/* A pane that already says why the conversation did not load is not repeated here. */}
-                  {!session && sessionError && loadState !== 'error' && (
-                    <div
-                      role="status"
-                      className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-center gap-2 px-4 text-control text-muted-foreground"
-                    >
-                      <span className="min-w-0 flex-1">
-                        {translate('You can’t send yet, because this conversation didn’t load: {error}', {
-                          error: sessionError,
-                        })}
-                      </span>
-                      <Button size="sm" variant="ghost" onClick={retryLoad}>
-                        {translate('Retry')}
-                      </Button>
-                    </div>
-                  )}
-                  {/* Above the tray, which sits on the message box: between the two it was drawn over. */}
-                  {doneNote && (
-                    // A done thread holds automatic turns; sending a message or Reopen continues it.
-                    <div className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-center gap-2 px-4 text-control text-muted-foreground">
-                      <CheckCircle2 size={14} className="flex-none text-muted-foreground" />
-                      <span className="min-w-0 flex-1 truncate">
-                        {inChat ? translate('This chat is done.') : translate('This thread is done.')}{' '}
-                        <span className="text-muted-foreground">{timeAgo(threadDoneAt)}</span>
-                        {queued.length > 0 && (
-                          <>
-                            {' · '}
-                            {translate('{count} queued messages held', { count: queued.length })}
-                          </>
-                        )}
-                      </span>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() =>
-                          void act(() =>
-                            ws.changeThread(
-                              session!.taskId,
-                              { doneAt: null },
-                              () => invoke('tasks.done', session!.taskId, false),
-                              `${session!.taskId}:done`,
-                            ),
-                          )
-                        }
+                )
+              }
+              sessionId={view.sessionId}
+              cost={threadCost}
+              pendingQuestionCount={pendingQuestions.length}
+              showQuestions={showQuestions}
+              onToggleQuestions={() => setShowQuestions((open) => !open)}
+              asideOpen={openAside !== null}
+              asideMark={asideMarkNow}
+              onToggleAside={toggleAside}
+              readOnly={viewOnly}
+              agentCount={tasks.length}
+              agentsRunning={runningTasks.length}
+              agentsOpen={openAgent === '*' || tasks.some((task) => task.agentId === openAgent)}
+              onToggleAgents={() => setOpenAgent((current) => (current === '*' ? null : '*'))}
+              onFind={() => openFind()}
+              taskId={session?.taskId}
+              canContinue={!!session && events.length > 0}
+              continuing={continuing}
+              onContinue={() => setConfirmContinue(true)}
+              onContinueOnHost={setContinueHost}
+              mergeTarget={threadFork.mergeTarget?.title}
+              onMergeBack={threadFork.openMerge}
+              forking={threadFork.forking}
+              chat={inChat}
+              latestRequest={
+                events.findLast(
+                  (event): event is Extract<typeof event, { kind: 'user' }> =>
+                    event.kind === 'user' && !event.agentId && !event.from,
+                )?.text
+              }
+            />
+            <div className="agent-split [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:flex-none [&_>_.agent-panel]:w-[min(440px,_45%)] [&_>_.agent-panel]:h-auto [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[animation:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] relative flex flex-1 min-h-0 min-w-0 [container:agent-split_/_inline-size]">
+              <div className="agent-main relative flex flex-col [flex:1_1_0] min-w-0 min-h-0">
+                {mcpOpen && (
+                  <McpStatusDialog
+                    key={`${host.id}:${view.sessionId}:${session?.provider}`}
+                    sessionId={view.sessionId}
+                    onClose={() => setMcpOpen(false)}
+                  />
+                )}
+                {editing && (
+                  <EditFromHereDialog
+                    edit={editing}
+                    readOnly={viewOnly}
+                    sessionId={view.sessionId}
+                    live={live || busyAgent}
+                    offlineHost={hostOffline ? hostName : undefined}
+                    onCancel={() => setEditing(null)}
+                    onRewound={editRewound}
+                  />
+                )}
+                {finding && (
+                  <ChatFind
+                    root={scroller}
+                    focusRequest={findRequest}
+                    initialQuery={findQuery}
+                    onQuery={setFindNeedle}
+                    onClose={closeFind}
+                  />
+                )}
+
+                {confirmContinue && (
+                  <ContinueChatDialog
+                    busy={continuing}
+                    chat={inChat}
+                    canUseWorktree={canUseWorktree}
+                    onCancel={() => setConfirmContinue(false)}
+                    onConfirm={(worktree) => void continueInNewChat(worktree)}
+                  />
+                )}
+                {startFrom && (
+                  <StartThreadDialog
+                    busy={startingThread}
+                    error={startThreadError}
+                    onCancel={() => setStartFrom(null)}
+                    onStart={(projectId) => void startThreadFrom(projectId)}
+                    onFork={
+                      startFrom.seq === undefined
+                        ? undefined
+                        : () => {
+                            const seq = startFrom.seq!
+                            setStartFrom(null)
+                            void threadFork.forkFromReply(seq)
+                          }
+                    }
+                  />
+                )}
+                {threadFork.merging && threadFork.mergeTarget && (
+                  <MergeBackDialog
+                    sourceTitle={threadFork.mergeTarget.title}
+                    ownCheckout={threadFork.ownCheckout}
+                    busy={threadFork.merging === 'busy'}
+                    error={threadFork.mergeError}
+                    onCancel={threadFork.closeMerge}
+                    onConfirm={(choice) => void threadFork.mergeBack(choice)}
+                  />
+                )}
+                {continueHost && session && (
+                  <ContinueOnHostDialog
+                    taskId={session.taskId}
+                    targetId={continueHost}
+                    onClose={() => setContinueHost(null)}
+                  />
+                )}
+                {showQuestions && pendingQuestions.length > 0 && (
+                  <PendingQuestionsBar
+                    questions={pendingQuestions}
+                    states={questionStates}
+                    scroller={scroller}
+                    reach={reach}
+                    onOpenQuestion={openQuestion}
+                  />
+                )}
+                <ShowQuote.Provider value={showSentQuote}>
+                  <ThreadAgents.Provider value={allTasks}>
+                    <div className="transcript-frame [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:flex-none [&_>_.agent-panel]:w-[min(440px,_45%)] [&_>_.agent-panel]:h-auto [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[animation:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] relative flex-1 min-h-0 min-w-0 flex [container:transcript-frame_/_inline-size] flex-col">
+                      <div
+                        className={`transcript relative flex size-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${hydrating && !turns.length && !openingShown ? 'chat-loading' : ''}`}
                       >
-                        <RotateCcw size={14} /> {translate('Reopen')}
-                      </Button>
-                    </div>
-                  )}
-                  {/* An approval waits above the message box, where Enter, A and Esc answer it and typing redirects. */}
-                  {pendingApprovals.length > 0 && (
-                    <div className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) flex-col gap-2 px-4">
-                      {pendingApprovals.map((request) => (
-                        <PermissionRequestCard
-                          key={request.requestId}
-                          event={request}
-                          sessionId={view.sessionId}
-                          pending
-                          outcome={undefined}
-                        />
-                      ))}
-                    </div>
-                  )}
-                  {hostOffline ||
-                  recording ||
-                  commands.length > 0 ||
-                  threadServers.servers.length > 0 ||
-                  browserActivity.tabs.length > 0 ||
-                  !!computerActivity.session ||
-                  !!computerActivity.device ||
-                  providerWait ||
-                  liveGoal ||
-                  followUps.length > 0 ||
-                  followUpsDone.length > 0 ||
-                  queueTray.rows.length > 0 ||
-                  trayPending.length > 0 ||
-                  (!!session && trayAgents.length > 0) ||
-                  dockQuestions.length > 0 ? (
-                    <ComposerTray className="chat-tray">
-                      {dockQuestions.length > 0 && (
-                        <QuestionDock
-                          sessionId={view.sessionId}
-                          taskId={session?.taskId}
-                          requests={dockQuestions}
-                          states={questionStates}
-                          open={questionDockOpen}
-                          onOpenChange={setQuestionDockOpen}
-                          focus={questionFocus}
-                        />
-                      )}
-                      {hostOffline && <HostWaitNote name={hostName} hostId={host.id} />}
-                      {recording && session && (
-                        <RecordingNote taskId={session.taskId} recording={recording} readOnly={viewOnly} />
-                      )}
-                      {providerWait && (
-                        <ProviderWaitNote retry={limitRetry} autoResume={autoResume} readOnly={viewOnly} />
-                      )}
-                      {liveGoal && (
-                        <GoalLimitNote
-                          goal={liveGoal}
-                          readOnly={viewOnly}
-                          onResume={() => {
-                            void act(() => invoke('agent.goal.control', view.sessionId, 'resume'))
-                          }}
-                          onLimit={(limit) => {
-                            void act(() => invoke('agent.goal.limit', view.sessionId, limit))
-                          }}
-                        />
-                      )}
-                      {/* One row of chips; what needs the person stays a full row above. Follow-ups lead: they last
-                        across turns, so they keep their place while servers and terminals come and go. */}
-                      <TrayStack>
-                        {(followUps.length > 0 || followUpsDone.length > 0) && (
-                          <FollowUpsSection
-                            key={view.sessionId}
-                            followUps={followUps}
-                            done={followUpsDone}
-                            readOnly={viewOnly}
-                          />
-                        )}
-                        {session && trayAgents.length > 0 && (
-                          <AgentsSection
-                            agents={tasks}
-                            readOnly={viewOnly}
-                            onOpen={(agentId) => setOpenAgent(agentId)}
-                            onOpenAll={helperSelection.selected.length > 0 ? () => setOpenAgent('*') : undefined}
-                            onStop={runStopTask}
-                          />
-                        )}
-                        {browserActivity.tabs.length > 0 && <BrowserActivity state={browserActivity} />}
-                        {visible && browserActivity.taskId && <OpenAskedBrowser taskId={browserActivity.taskId} />}
-                        <ComputerActivity state={computerActivity} />
-                        {threadServers.servers.length > 0 && <ThreadServersSection state={threadServers} />}
-                        {commands.length > 0 && (
-                          <BackgroundCommandsSection
-                            commands={commands}
-                            stale={backgroundTerminals.stale}
-                            error={backgroundTerminals.error}
-                            readOnly={viewOnly}
-                            onOpen={(command) => setOpenAgent(panelId(command))}
-                            onStop={stopCommand}
-                          />
-                        )}
-                        {(queueTray.rows.length > 0 || trayPending.length > 0) && (
-                          <QueuedMessages
-                            sessionId={view.sessionId}
-                            queued={queueTray.rows}
-                            leaving={queueTray.leaving}
-                            onRemoved={queueTray.forget}
-                            readOnly={viewOnly}
-                            pending={trayPending}
-                            paused={queuePaused}
+                        {transcriptRows.length > 0 ? (
+                          <FindingText.Provider value={jumpNeedle || findNeedle}>
+                            <EventSequences.Provider value={steadySequences}>
+                              <TranscriptList
+                                key={chatKey}
+                                rows={transcriptRows}
+                                header={
+                                  hiddenTurns > 0 && (
+                                    <div className="pb-2">
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="mx-auto flex text-muted-foreground"
+                                        onClick={showEarlierTurns}
+                                      >
+                                        {hiddenTurns === 1
+                                          ? translate('Show 1 earlier turn')
+                                          : translate('Show {0} earlier turns', { '0': hiddenTurns })}
+                                      </Button>
+                                    </div>
+                                  )
+                                }
+                                initial={savedPosition}
+                                stick={stick}
+                                anchor={anchor}
+                                everything={finding || reaching}
+                                pinned={pinned}
+                                working={working}
+                                scrollToEnd={scrollToEnd}
+                                onViewport={attach}
+                                conversation={chatKey}
+                                onEarlier={hiddenTurns > 0 ? showEarlierTurns : undefined}
+                              />
+                            </EventSequences.Provider>
+                          </FindingText.Provider>
+                        ) : (
+                          <ConversationState
+                            state={loadState}
+                            error={loadError}
                             hostName={hostName}
-                            hostOffline={hostOffline}
-                            busyAgent={busyAgent}
-                            supportsSteering={supportsSteering}
-                            configuring={configuring}
-                            act={act}
-                            onSend={sendQueued}
-                            onEditPending={(item) => queuedEdit.start(item, 'outbox')}
-                            editingId={queuedEdit.edit?.id ?? null}
-                            onEdit={(message) =>
-                              queuedEdit.start(message, message.mode === 'steer' ? 'steer' : 'queued')
-                            }
+                            onRetry={retryLoad}
                           />
                         )}
-                      </TrayStack>
-                    </ComposerTray>
-                  ) : null}
-                  {threadArchived && !viewOnly ? (
-                    // An archived thread takes no messages; it is unarchived first, which is offered here.
-                    <div className="mx-auto mb-3 flex w-full max-w-(--chat-column-width) items-center gap-3 rounded-(--radius-m) bg-card px-4 py-3 text-control shadow-[inset_0_0_0_1px_var(--line)]">
-                      <Archive size={16} className="text-muted-foreground" />
-                      <span className="flex-1 text-muted-foreground">
-                        {archivedByText(thread?.archivedBy, (taskId) => ws.task(taskId)?.title)}
-                      </span>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() =>
-                          void act(() =>
-                            ws.changeThread(
-                              session!.taskId,
-                              { status: 'idle' },
-                              () => invoke('tasks.archive', session!.taskId, false),
-                              `${session!.taskId}:archive`,
-                            ),
-                          )
-                        }
-                      >
-                        {translate('Unarchive')}
-                      </Button>
-                    </div>
-                  ) : (
-                    <>
-                      <DraftComposer
-                        draft={draft}
-                        attachments={attachments}
-                        onAttachmentsChange={setAttachments}
-                        attachmentsDraft={{ key: `files:${view.sessionId}`, host: host.id }}
-                        stop={{
-                          // Unreachable, the host can neither stop nor resume: a message to it can still be written.
-                          active: live && busyAgent && !hostOffline,
-                          onStop: () => {
-                            setInterrupted(true)
-                            void act(async () => {
-                              try {
-                                await invoke('agent.interrupt', view.sessionId)
-                              } catch (error) {
-                                // It was not stopped, so the turn does not say so.
-                                setInterrupted(false)
-                                throw error
-                              }
-                            })
-                          },
-                        }}
-                        resume={{
-                          ...limitResume(limitView),
-                          active: !busyAgent && !!session && !hostOffline && (stopped || limitResume(limitView).active),
-                          onResume: () => {
-                            if (limitResume(limitView).active) {
-                              stick.current = true
-                              limitRetry.tryNow()
-                              return
-                            }
-                            stick.current = true
-                            resume()
-                          },
-                        }}
-                        nextMessages={nextMessages}
-                        allowEmpty={
-                          attached.length > 0 || terminalAttachments.length > 0 || elementAttachments.length > 0
-                        }
-                        chips={
-                          <>
-                            {queuedEdit.edit && (
-                              <QueuedEditChip kind={queuedEdit.edit.kind} onCancel={queuedEdit.cancel} />
-                            )}
-                            {session && (
-                              <ProviderRouteChip
-                                sessionId={view.sessionId}
-                                settings={pendingSettings ?? session.settings}
-                                limited={!!providerWait}
-                                readOnly={viewOnly}
-                                // At a limit the note above the message box holds Auto-resume; offered here too, it was
-                                // one choice in three places.
-                                autoResume={providerWait ? undefined : autoResume}
-                                onSession={setSession}
-                              />
-                            )}
-                            {contentAttachments.map((attachment) => (
-                              <InteractiveAttachmentChip
-                                key={`${attachment.id}:${attachment.version}`}
-                                attachment={attachment}
-                                onRemove={() =>
-                                  setContentAttachments((current) => current.filter((item) => item !== attachment))
-                                }
-                              />
-                            ))}
-                            {terminalAttachments.map((attachment) => (
-                              <TerminalAttachmentChip
-                                key={attachment.id}
-                                attachment={attachment}
-                                onRemove={() =>
-                                  setTerminalAttachments((current) => current.filter((item) => item !== attachment))
-                                }
-                              />
-                            ))}
-                            {elementAttachments.map((attachment) => (
-                              <ElementAttachmentChip
-                                key={attachment.id}
-                                element={attachment}
-                                onRemove={() =>
-                                  setElementAttachments((current) => current.filter((item) => item !== attachment))
-                                }
-                              />
-                            ))}
-                            {attached.length > 0 && (
-                              <CommentsChip
-                                groups={attached}
-                                onRemove={() =>
-                                  void act(async () => {
-                                    for (const group of attached)
-                                      await invoke('reviews.select', group.review.id, group.ids, false)
-                                  })
-                                }
-                              />
-                            )}
-                          </>
-                        }
-                        disabled={!session}
-                        controls={
-                          session && (
-                            <AgentControls
-                              // A change the host still holds is the person's choice, so the picker keeps naming it.
-                              settings={pendingSettings ?? heldSettings ?? session.settings}
-                              current={session.settings}
-                              onChange={changeSettings}
-                              disabled={viewOnly}
-                              running={working}
-                              trailing={<ContextMeter context={context} />}
-                            />
-                          )
-                        }
-                        onShowQuote={showQuote}
-                        history={viewOnly ? undefined : sentPrompts}
-                        chat
-                        helpers={composerHelpers}
-                        onSubmit={(context) => (queuedEdit.save() ? undefined : send(action, context))}
-                        onAlternateSubmit={
-                          queuedEdit.edit
-                            ? undefined
-                            : busyAgent && supportsSteering && !hostOffline
-                              ? (context) => send(opposite, context)
-                              : sendThenNext(nextWaiting.go, (context: FileContext[]) => send(action, context))
-                        }
-                        alternateDisabled={!session}
-                        alternateLabel={
-                          busyAgent && supportsSteering && !hostOffline
-                            ? opposite === 'queue'
-                              ? 'Queue'
-                              : 'Steer'
-                            : 'Send and open the next waiting thread'
-                        }
-                        placeholder={
-                          !session
-                            ? translate('You can write once the conversation loads')
-                            : hostOffline
-                              ? translate('Message · sends when {0} is back', { 0: hostName })
-                              : limitView
-                                ? limitPlaceholder(limitView, autoResume.effective.value)
-                                : live || busyAgent
-                                  ? translate('Reply to the agent')
-                                  : translate('Message the agent')
-                        }
-                        submitLabel={
-                          queuedEdit.edit
-                            ? 'Save'
-                            : hostOffline || limitView
-                              ? 'Queue'
-                              : busyAgent
-                                ? action === 'queue'
-                                  ? 'Queue'
-                                  : 'Steer'
-                                : 'Send'
-                        }
+                        {jumping ? (
+                          <ChatSyncStatus label={jumpLoadingText(translate)} />
+                        ) : (
+                          syncShown && <ChatSyncStatus label={translate('Catching up on messages…')} />
+                        )}
+                        {reconnectShown && (
+                          <ChatSyncStatus label={translate('Reconnecting to {host}…', { host: hostName })} />
+                        )}
+                      </div>
+                      <SelectionActions
+                        scroller={scroller}
+                        readOnly={viewOnly}
+                        chat={inChat}
+                        onQuote={quoteIntoDraft}
+                        onQuoteNew={quoteIntoNewChat}
+                        onAside={(quote, from) => setOpenAside({ quote, from })}
                       />
-                    </>
-                  )}
-                </ComposerStack>
+                    </div>
+                  </ThreadAgents.Provider>
+                </ShowQuote.Provider>
+                <div className={COMPOSER_DOCK_CLASS}>
+                  <ComposerStack>
+                    <ComputerGrantDialog state={computerActivity} />
+                    <ConfirmStopDialog
+                      command={stopping ? stopping.command.name : null}
+                      force={stopping?.force}
+                      onCancel={() => setStopping(null)}
+                      onConfirm={() => {
+                        if (stopping?.command.kind === 'provider') runStopTask(stopping.command.task)
+                        else if (stopping) void backgroundTerminals.stop(stopping.command.terminal, stopping.force)
+                        setStopping(null)
+                      }}
+                    />
+                    {!doneNote && <HostNotes task={thread} readOnly={viewOnly} />}
+                    {/* A pane that already says why the conversation did not load is not repeated here. */}
+                    {!session && sessionError && loadState !== 'error' && (
+                      <div
+                        role="status"
+                        className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-center gap-2 px-4 text-control text-muted-foreground"
+                      >
+                        <span className="min-w-0 flex-1">
+                          {translate('You can’t send yet, because this conversation didn’t load: {error}', {
+                            error: sessionError,
+                          })}
+                        </span>
+                        <Button size="sm" variant="ghost" onClick={retryLoad}>
+                          {translate('Retry')}
+                        </Button>
+                      </div>
+                    )}
+                    {/* Above the tray, which sits on the message box: between the two it was drawn over. */}
+                    {doneNote && (
+                      // A done thread holds automatic turns; sending a message or Reopen continues it.
+                      <div className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-center gap-2 px-4 text-control text-muted-foreground">
+                        <CheckCircle2 size={14} className="flex-none text-muted-foreground" />
+                        <span className="min-w-0 flex-1 truncate">
+                          {inChat ? translate('This chat is done.') : translate('This thread is done.')}{' '}
+                          <span className="text-muted-foreground">{timeAgo(threadDoneAt)}</span>
+                          {queued.length > 0 && (
+                            <>
+                              {' · '}
+                              {translate('{count} queued messages held', { count: queued.length })}
+                            </>
+                          )}
+                        </span>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            void act(() =>
+                              ws.changeThread(
+                                session!.taskId,
+                                { doneAt: null },
+                                () => invoke('tasks.done', session!.taskId, false),
+                                `${session!.taskId}:done`,
+                              ),
+                            )
+                          }
+                        >
+                          <RotateCcw size={14} /> {translate('Reopen')}
+                        </Button>
+                      </div>
+                    )}
+                    {/* An approval waits above the message box, where Enter, A and Esc answer it and typing redirects. */}
+                    {pendingApprovals.length > 0 && (
+                      <div className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) flex-col gap-2 px-4">
+                        {pendingApprovals.map((request) => (
+                          <PermissionRequestCard
+                            key={request.requestId}
+                            event={request}
+                            sessionId={view.sessionId}
+                            pending
+                            outcome={undefined}
+                          />
+                        ))}
+                      </div>
+                    )}
+                    {hostOffline ||
+                    recording ||
+                    commands.length > 0 ||
+                    threadServers.servers.length > 0 ||
+                    browserActivity.tabs.length > 0 ||
+                    !!computerActivity.session ||
+                    !!computerActivity.device ||
+                    providerWait ||
+                    liveGoal ||
+                    queueTray.rows.length > 0 ||
+                    trayPending.length > 0 ||
+                    (!!session && trayAgents.length > 0) ||
+                    dockQuestions.length > 0 ? (
+                      <ComposerTray className="chat-tray">
+                        {dockQuestions.length > 0 && (
+                          <QuestionDock
+                            sessionId={view.sessionId}
+                            taskId={session?.taskId}
+                            requests={dockQuestions}
+                            states={questionStates}
+                            open={questionDockOpen}
+                            onOpenChange={setQuestionDockOpen}
+                            focus={questionFocus}
+                          />
+                        )}
+                        {hostOffline && <HostWaitNote name={hostName} hostId={host.id} />}
+                        {recording && session && (
+                          <RecordingNote taskId={session.taskId} recording={recording} readOnly={viewOnly} />
+                        )}
+                        {providerWait && (
+                          <ProviderWaitNote retry={limitRetry} autoResume={autoResume} readOnly={viewOnly} />
+                        )}
+                        {liveGoal && (
+                          <GoalLimitNote
+                            goal={liveGoal}
+                            readOnly={viewOnly}
+                            onResume={() => {
+                              void act(() => invoke('agent.goal.control', view.sessionId, 'resume'))
+                            }}
+                            onLimit={(limit) => {
+                              void act(() => invoke('agent.goal.limit', view.sessionId, limit))
+                            }}
+                          />
+                        )}
+                        {/* One row of chips; what needs the person stays a full row above. */}
+                        <TrayStack>
+                          {session && trayAgents.length > 0 && (
+                            <AgentsSection
+                              agents={tasks}
+                              readOnly={viewOnly}
+                              onOpen={(agentId) => setOpenAgent(agentId)}
+                              onOpenAll={helperSelection.selected.length > 0 ? () => setOpenAgent('*') : undefined}
+                              onStop={runStopTask}
+                            />
+                          )}
+                          {browserActivity.tabs.length > 0 && <BrowserActivity state={browserActivity} />}
+                          {visible && browserActivity.taskId && <OpenAskedBrowser taskId={browserActivity.taskId} />}
+                          <ComputerActivity state={computerActivity} />
+                          {threadServers.servers.length > 0 && <ThreadServersSection state={threadServers} />}
+                          {commands.length > 0 && (
+                            <BackgroundCommandsSection
+                              commands={commands}
+                              stale={backgroundTerminals.stale}
+                              error={backgroundTerminals.error}
+                              readOnly={viewOnly}
+                              onOpen={(command) => setOpenAgent(panelId(command))}
+                              onStop={stopCommand}
+                            />
+                          )}
+                          {(queueTray.rows.length > 0 || trayPending.length > 0) && (
+                            <QueuedMessages
+                              sessionId={view.sessionId}
+                              queued={queueTray.rows}
+                              leaving={queueTray.leaving}
+                              onRemoved={queueTray.forget}
+                              readOnly={viewOnly}
+                              pending={trayPending}
+                              paused={queuePaused}
+                              hostName={hostName}
+                              hostOffline={hostOffline}
+                              busyAgent={busyAgent}
+                              supportsSteering={supportsSteering}
+                              configuring={configuring}
+                              act={act}
+                              onSend={sendQueued}
+                              onEditPending={(item) => queuedEdit.start(item, 'outbox')}
+                              editingId={queuedEdit.edit?.id ?? null}
+                              onEdit={(message) =>
+                                queuedEdit.start(message, message.mode === 'steer' ? 'steer' : 'queued')
+                              }
+                            />
+                          )}
+                        </TrayStack>
+                      </ComposerTray>
+                    ) : null}
+                    {threadArchived && !viewOnly ? (
+                      // An archived thread takes no messages; it is unarchived first, which is offered here.
+                      <div className="mx-auto mb-3 flex w-full max-w-(--chat-column-width) items-center gap-3 rounded-(--radius-m) bg-card px-4 py-3 text-control shadow-[inset_0_0_0_1px_var(--line)]">
+                        <Archive size={16} className="text-muted-foreground" />
+                        <span className="flex-1 text-muted-foreground">{archivedByText(thread?.archivedBy)}</span>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            void act(() =>
+                              ws.changeThread(
+                                session!.taskId,
+                                { status: 'idle' },
+                                () => invoke('tasks.archive', session!.taskId, false),
+                                `${session!.taskId}:archive`,
+                              ),
+                            )
+                          }
+                        >
+                          {translate('Unarchive')}
+                        </Button>
+                      </div>
+                    ) : (
+                      <>
+                        <DraftComposer
+                          draft={draft}
+                          attachments={attachments}
+                          onAttachmentsChange={setAttachments}
+                          attachmentsDraft={{ key: `files:${view.sessionId}`, host: host.id }}
+                          stop={{
+                            // Unreachable, the host can neither stop nor resume: a message to it can still be written.
+                            active: live && busyAgent && !hostOffline,
+                            onStop: () => {
+                              setInterrupted(true)
+                              void act(async () => {
+                                try {
+                                  await invoke('agent.interrupt', view.sessionId)
+                                } catch (error) {
+                                  // It was not stopped, so the turn does not say so.
+                                  setInterrupted(false)
+                                  throw error
+                                }
+                              })
+                            },
+                          }}
+                          resume={{
+                            ...limitResume(limitView),
+                            active:
+                              !busyAgent && !!session && !hostOffline && (stopped || limitResume(limitView).active),
+                            onResume: () => {
+                              if (limitResume(limitView).active) {
+                                stick.current = true
+                                limitRetry.tryNow()
+                                return
+                              }
+                              stick.current = true
+                              resume()
+                            },
+                          }}
+                          nextMessages={nextMessages}
+                          allowEmpty={
+                            attached.length > 0 || terminalAttachments.length > 0 || elementAttachments.length > 0
+                          }
+                          chips={
+                            <>
+                              {queuedEdit.edit && (
+                                <QueuedEditChip kind={queuedEdit.edit.kind} onCancel={queuedEdit.cancel} />
+                              )}
+                              {session && (
+                                <ProviderRouteChip
+                                  sessionId={view.sessionId}
+                                  settings={pendingSettings ?? session.settings}
+                                  limited={!!providerWait}
+                                  readOnly={viewOnly}
+                                  // At a limit the note above the message box holds Auto-resume; offered here too, it was
+                                  // one choice in three places.
+                                  autoResume={providerWait ? undefined : autoResume}
+                                  onSession={setSession}
+                                />
+                              )}
+                              {contentAttachments.map((attachment) => (
+                                <InteractiveAttachmentChip
+                                  key={`${attachment.id}:${attachment.version}`}
+                                  attachment={attachment}
+                                  onRemove={() =>
+                                    setContentAttachments((current) => current.filter((item) => item !== attachment))
+                                  }
+                                />
+                              ))}
+                              {terminalAttachments.map((attachment) => (
+                                <TerminalAttachmentChip
+                                  key={attachment.id}
+                                  attachment={attachment}
+                                  onRemove={() =>
+                                    setTerminalAttachments((current) => current.filter((item) => item !== attachment))
+                                  }
+                                />
+                              ))}
+                              {elementAttachments.map((attachment) => (
+                                <ElementAttachmentChip
+                                  key={attachment.id}
+                                  element={attachment}
+                                  onRemove={() =>
+                                    setElementAttachments((current) => current.filter((item) => item !== attachment))
+                                  }
+                                />
+                              ))}
+                              {attached.length > 0 && (
+                                <CommentsChip
+                                  groups={attached}
+                                  onRemove={() =>
+                                    void act(async () => {
+                                      for (const group of attached)
+                                        await invoke('reviews.select', group.review.id, group.ids, false)
+                                    })
+                                  }
+                                />
+                              )}
+                            </>
+                          }
+                          disabled={!session}
+                          controls={
+                            session && (
+                              <AgentControls
+                                // A change the host still holds is the person's choice, so the picker keeps naming it.
+                                settings={pendingSettings ?? heldSettings ?? session.settings}
+                                current={session.settings}
+                                onChange={changeSettings}
+                                disabled={viewOnly}
+                                running={working}
+                                trailing={<ContextMeter context={context} />}
+                              />
+                            )
+                          }
+                          onShowQuote={showQuote}
+                          history={viewOnly ? undefined : sentPrompts}
+                          chat
+                          helpers={composerHelpers}
+                          onSubmit={(context) => (queuedEdit.save() ? undefined : send(action, context))}
+                          onAlternateSubmit={
+                            queuedEdit.edit
+                              ? undefined
+                              : busyAgent && supportsSteering && !hostOffline
+                                ? (context) => send(opposite, context)
+                                : sendThenNext(nextWaiting.go, (context: FileContext[]) => send(action, context))
+                          }
+                          alternateDisabled={!session}
+                          alternateLabel={
+                            busyAgent && supportsSteering && !hostOffline
+                              ? opposite === 'queue'
+                                ? 'Queue'
+                                : 'Steer'
+                              : 'Send and open the next waiting thread'
+                          }
+                          placeholder={
+                            !session
+                              ? translate('You can write once the conversation loads')
+                              : hostOffline
+                                ? translate('Message · sends when {0} is back', { 0: hostName })
+                                : limitView
+                                  ? limitPlaceholder(limitView, autoResume.effective.value)
+                                  : live || busyAgent
+                                    ? translate('Reply to the agent')
+                                    : translate('Message the agent')
+                          }
+                          submitLabel={
+                            queuedEdit.edit
+                              ? 'Save'
+                              : hostOffline || limitView
+                                ? 'Queue'
+                                : busyAgent
+                                  ? action === 'queue'
+                                    ? 'Queue'
+                                    : 'Steer'
+                                  : 'Send'
+                          }
+                        />
+                      </>
+                    )}
+                  </ComposerStack>
+                </div>
+              </div>
+              <div
+                ref={dock}
+                className={`agent-dock [&.open]:w-[min(440px,_45cqw)] [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:w-[min(440px,_45cqw)] [&_>_.agent-panel]:h-full [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[animation:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] flex-none w-0 min-h-0 overflow-hidden ${panelOpen ? ' open' : ''}`}
+                inert={!panelOpen}
+                aria-hidden={!panelOpen}
+              >
+                {openAside && (
+                  <AsidePanel
+                    sessionId={view.sessionId}
+                    asides={asides}
+                    readOnly={viewOnly}
+                    open={openAside}
+                    chat={inChat}
+                    taskId={session?.taskId}
+                    settings={pendingSettings ?? session?.settings}
+                    onClose={() => setOpenAside(null)}
+                    onQuote={quoteIntoDraft}
+                    onPromote={draftIntoNewChat}
+                  />
+                )}
+                {openCommand && (
+                  <CommandPanel
+                    key={openAgent}
+                    command={openCommand}
+                    input={commandInput(openCommand, events)}
+                    stale={backgroundTerminals.stale}
+                    error={backgroundTerminals.error}
+                    readOnly={viewOnly}
+                    onStop={stopCommand}
+                    onOpenTerminal={
+                      openCommand.kind === 'terminal' ? () => backgroundTerminals.open(openCommand.terminal) : undefined
+                    }
+                    onClose={closePanel}
+                  />
+                )}
+                {openAgent && !openCommand && (
+                  <AgentTaskPanel
+                    tasks={tasks}
+                    openId={openAgent}
+                    events={events}
+                    results={results}
+                    cwd={session?.cwd ?? ''}
+                    live={live}
+                    taskId={session?.taskId}
+                    onSelect={setOpenAgent}
+                    onClose={closePanel}
+                    onStop={runStopTask}
+                    readOnly={viewOnly}
+                    sessionId={view.sessionId}
+                    onMessage={(task, text) =>
+                      act(() => invoke('agent.messageTask', view.sessionId, task.agentId, text), true)
+                    }
+                  />
+                )}
               </div>
             </div>
-            <div
-              ref={dock}
-              className={`agent-dock [&.open]:w-[min(440px,_45cqw)] [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:w-[min(440px,_45cqw)] [&_>_.agent-panel]:h-full [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[animation:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] flex-none w-0 min-h-0 overflow-hidden ${panelOpen ? ' open' : ''}`}
-              inert={!panelOpen}
-              aria-hidden={!panelOpen}
-            >
-              {openAside && (
-                <AsidePanel
-                  sessionId={view.sessionId}
-                  asides={asides}
-                  readOnly={viewOnly}
-                  open={openAside}
-                  chat={inChat}
-                  taskId={session?.taskId}
-                  settings={pendingSettings ?? session?.settings}
-                  onClose={() => setOpenAside(null)}
-                  onQuote={quoteIntoDraft}
-                  onPromote={draftIntoNewChat}
-                />
-              )}
-              {openCommand && (
-                <CommandPanel
-                  key={openAgent}
-                  command={openCommand}
-                  input={commandInput(openCommand, events)}
-                  stale={backgroundTerminals.stale}
-                  error={backgroundTerminals.error}
-                  readOnly={viewOnly}
-                  onStop={stopCommand}
-                  onOpenTerminal={
-                    openCommand.kind === 'terminal' ? () => backgroundTerminals.open(openCommand.terminal) : undefined
-                  }
-                  onClose={closePanel}
-                />
-              )}
-              {openAgent && !openCommand && (
-                <AgentTaskPanel
-                  tasks={tasks}
-                  openId={openAgent}
-                  events={events}
-                  results={results}
-                  cwd={session?.cwd ?? ''}
-                  live={live}
-                  taskId={session?.taskId}
-                  onSelect={setOpenAgent}
-                  onClose={closePanel}
-                  onStop={runStopTask}
-                  readOnly={viewOnly}
-                  sessionId={view.sessionId}
-                  onMessage={(task, text) =>
-                    act(() => invoke('agent.messageTask', view.sessionId, task.agentId, text), true)
-                  }
-                />
-              )}
-            </div>
           </div>
-        </div>
-      </RunCommandProvider>
+        </RunCommandProvider>
+      </MarkdownLinks.Provider>
     </CommandThread.Provider>
   )
 })

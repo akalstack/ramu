@@ -16,6 +16,7 @@ import {
 import type { ThreadServer } from '@ramu/shared/servers'
 import { NO_PROJECT, type AgentSessionInfo, type Task } from '@ramu/shared/types'
 import { z } from 'zod'
+import type { IdleStop } from './idleAgents'
 
 export const RESOURCES_GUIDE = `resources_status shows what Ramu's work uses on each host you can reach: memory, CPU, room for agents and who waits for it (with what it needs), Ramu's own total, idle agents and the heaviest threads. Pass detail or a threadId for each thread's processes and dev servers. resources_free stops an idle agent, a thread's dev servers, a process resources_status listed, or every idle agent. It never touches processes Ramu did not start, and a working turn stops only after the person approves.
 
@@ -32,6 +33,14 @@ const RUNNING = new Set(['starting', 'running', 'needs-input'])
 type Relation = { taskId: string; relation: string }
 
 /** What the resource tools read and stop. Each stop goes through the path the person's own Stop takes. */
+/** Why a thread's agent is still running after it was asked to stop. */
+const keptWhy = (result: IdleStop, threadId: string) => {
+  const failure = result.failed.find((entry) => entry.taskId === threadId)
+  return failure
+    ? `stopping it failed: ${failure.why}`
+    : 'it started working, its goal carries on or messages wait for it'
+}
+
 export interface ResourceToolDeps {
   /** `fresh` reads again rather than reuse the last few seconds' reading, so a stop's effect is measured. */
   snapshot(fresh?: boolean): Promise<ResourceSnapshot>
@@ -39,8 +48,8 @@ export interface ResourceToolDeps {
   servers(): Promise<ThreadServer[]>
   stopServer(taskId: string, pid: number, port: number): Promise<void>
   stopDaemons(taskId: string): Promise<{ stopped: number; busy: number }>
-  /** Stops these threads' agents where they rest with nothing waiting on them; returns the threads it stopped. */
-  stopIdleAgents(taskIds: string[]): Promise<string[]>
+  /** Stops these threads' agents where they rest with nothing waiting on them. */
+  stopIdleAgents(taskIds: string[]): Promise<IdleStop>
   stopAgent(sessionId: string): Promise<void>
   stopCommand(taskId: string, id: string): void
   closeTerminal(id: string): void
@@ -288,7 +297,8 @@ export class ResourceTools {
           `Stop the idle agents of ${others.map((id) => `"${this.title(id, before)}"`).join(', ')}; each starts again with its thread's next message.`,
         )
       work.push(async () => {
-        const done = new Set(await this.deps.stopIdleAgents(idle))
+        const result = await this.deps.stopIdleAgents(idle)
+        const done = new Set(result.stopped)
         for (const id of idle) {
           touched.add(id)
           if (done.has(id)) stopped.push({ threadId: id, title: this.title(id, before), what: 'agent' })
@@ -296,7 +306,7 @@ export class ResourceTools {
             kept.push({
               threadId: id,
               title: this.title(id, before),
-              why: 'it started working, its goal carries on or messages wait for it',
+              why: keptWhy(result, id),
             })
         }
       })
@@ -319,13 +329,14 @@ export class ResourceTools {
           stopped.push({ threadId, title: this.title(threadId, before), what: 'agent' })
           return
         }
-        const done = await this.deps.stopIdleAgents([threadId])
-        if (done.includes(threadId)) stopped.push({ threadId, title: this.title(threadId, before), what: 'agent' })
+        const result = await this.deps.stopIdleAgents([threadId])
+        if (result.stopped.includes(threadId))
+          stopped.push({ threadId, title: this.title(threadId, before), what: 'agent' })
         else
           kept.push({
             threadId,
             title: this.title(threadId, before),
-            why: 'it started working, its goal carries on or messages wait for it',
+            why: keptWhy(result, threadId),
           })
       })
     } else if (input.action === 'servers') {

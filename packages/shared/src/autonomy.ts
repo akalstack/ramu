@@ -96,8 +96,6 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
       'thread_status',
       'thread_board',
       'resources_free',
-      'follow_up',
-      'follow_up_cancel',
       'card_update',
       'card_cancel',
       'branches_combine',
@@ -311,13 +309,6 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     label: 'Open pull requests',
     detail: 'Only when the person asked for a pull request or approved one.',
     tools: ['pull_request_open', 'pull_request_update', 'pull_request_revert', 'pull_request_stack_rebase'],
-  },
-  {
-    id: 'archive',
-    tier: 'undo',
-    label: 'Archive threads',
-    detail: 'A thread archives another only when the person asks to tidy up. With force, it asks.',
-    tools: ['thread_archive'],
   },
   {
     id: 'people',

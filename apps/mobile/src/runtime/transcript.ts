@@ -22,7 +22,7 @@ import {
   type MatchedApproval,
 } from '@ramu/shared/chat/resolvedApprovals'
 import { latestSurfaces, parseInlineUiActionMessage } from '@ramu/shared/chat/inlineUi'
-import { GOAL_NOTE_LABELS, goalChanges } from '@ramu/shared/chat/goalHistory'
+import { goalChanges, goalNoteCopy } from '@ramu/shared/chat/goalHistory'
 import { failedResult, failureEchoes, goalCarriedOn, reportedStop, resumedTurns } from '@ramu/shared/chat/turnResult'
 import { automaticCompactionOrigin, compactionSizes } from '@ramu/shared/chat/compaction'
 import { providerWaitState, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
@@ -245,11 +245,11 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       )
     } else if (e.kind === 'goal' && goals.has(e)) {
       const { type, goal } = goals.get(e)!
-      const verb = GOAL_NOTE_LABELS[type]
+      const [verb, values] = goalNoteCopy({ type, goal })
       items.push({
         kind: 'note',
         id,
-        title: verb,
+        ...noteTitle(verb, values),
         goalNote: type,
         objective: goal.objective,
         // A stall says what happened beneath the title; the others name the goal.
@@ -269,9 +269,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         kind: 'note',
         id,
         thread: e,
-        ...(e.afterTurn
-          ? noteTitle('Archives “{0}” when this turn ends.', { 0: e.title })
-          : noteTitle('Archived “{0}”.', { 0: e.title })),
+        ...noteTitle('Archived “{0}”.', { 0: e.title }),
       })
     else if (e.kind === 'thread-done')
       items.push({

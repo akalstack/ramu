@@ -405,8 +405,6 @@ export interface ThreadReportOrigin {
   landed?: string
   /** Where its committed work stands, read from Git when it reported; absent from older hosts. */
   delivery?: ReportDelivery
-  /** The follow-up notes this report completed: every thread they waited for has now reported. */
-  followUps?: string[]
   /**
    * Questions and failures the same thread reported before this one, while these reports waited to be read; each is
    * kept when the reports are shown as one.
@@ -640,12 +638,12 @@ type AgentEventBody =
       /** Threads started together for one request report back once, all together, as that request's report. */
       request?: ReportRequest
     }
+  /** Ramu archived a read-only thread this one started, once its report arrived. The card offers Undo. */
+  | { kind: 'thread-archived'; taskId: string; title: string }
   /**
-   * An agent archived a thread with `thread_archive`; `afterTurn` when the thread archived itself, which happens once
-   * its turn ends. The card offers Undo.
+   * An agent marked a thread done with `thread_done`; `afterTurn` when that waits for a turn to end. The card offers
+   * Undo.
    */
-  | { kind: 'thread-archived'; taskId: string; title: string; afterTurn?: boolean }
-  /** An agent marked a thread done with `thread_done`; `afterTurn` as for `thread-archived`. The card offers Undo. */
   | {
       kind: 'thread-done'
       taskId: string

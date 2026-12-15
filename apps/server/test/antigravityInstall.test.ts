@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, pbkdf2 } from 'node:crypto'
 import {
   chmodSync,
   existsSync,
@@ -197,7 +197,11 @@ it.skipIf(!unix)(
 )
 
 /** Serves `body`, honoring Range requests, and drops the first response after `cut` bytes. */
-async function flakyServer(body: Buffer, cut: number): Promise<{ server: Server; url: string; ranges: string[] }> {
+async function flakyServer(
+  body: Buffer,
+  cut: number,
+  beforeDrop?: () => void,
+): Promise<{ server: Server; url: string; ranges: string[] }> {
   const ranges: string[] = []
   let first = true
   const server = createServer((request, response) => {
@@ -208,6 +212,7 @@ async function flakyServer(body: Buffer, cut: number): Promise<{ server: Server;
     if (first) {
       first = false
       response.write(body.subarray(0, cut))
+      beforeDrop?.()
       setTimeout(() => response.destroy(), 20)
       return
     }
@@ -227,6 +232,38 @@ it('resumes a dropped download from where it stopped instead of starting over', 
     expect(ranges[0]).toBe('')
     expect(ranges[1]).toMatch(/^bytes=\d+-$/)
     expect(Number(/\d+/.exec(ranges[1]!)![0])).toBeGreaterThan(0)
+  } finally {
+    server.close()
+  }
+})
+
+it('keeps what arrived when the connection drops while the disk is busy', async () => {
+  const body = Buffer.alloc(200_000, 7)
+  // File operations share a small thread pool with these, so nothing reaches the disk until after the drop.
+  const busy = () => {
+    for (let i = 0; i < Number(process.env.UV_THREADPOOL_SIZE ?? 4); i++)
+      pbkdf2('a', 'b', 600_000, 64, 'sha512', () => {})
+  }
+  const { server, url, ranges } = await flakyServer(body, 50_000, busy)
+  try {
+    const file = join(root, 'cli.part')
+    await downloadResumable(url, file, undefined, { retryDelayMs: 1 })
+    expect(readFileSync(file).equals(body)).toBe(true)
+    expect(ranges[1]).toMatch(/^bytes=[1-9]\d*-$/)
+  } finally {
+    server.close()
+  }
+})
+
+it('starts the file over when the server ignores the range', async () => {
+  const body = Buffer.alloc(10_000, 5)
+  const server = createServer((_request, response) => response.end(body))
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const file = join(root, 'cli.part')
+    writeFileSync(file, 'left over from an earlier attempt')
+    await downloadResumable(`http://127.0.0.1:${(server.address() as AddressInfo).port}/x`, file)
+    expect(readFileSync(file).equals(body)).toBe(true)
   } finally {
     server.close()
   }

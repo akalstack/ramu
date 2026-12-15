@@ -140,7 +140,7 @@ export interface SessionProcessHost
   turnNote(): AgentService['turnNote']
   preferences(): AppPreferences | undefined
   preferencesSource(): (() => AppPreferences) | undefined
-  /** Whether a thread starts threads or waits on follow-ups, so its turns come far apart. */
+  /** Whether a thread has started threads, so its turns come far apart. */
   waitsOnOthers(taskId: string): boolean
   providerQuery: QueryFn
   /** Starts a parked Claude Code process for the next helper; absent where helpers start cold. */

@@ -24,7 +24,7 @@ import { Header, HeaderButton, PageKeyboardLegendList, Screen } from '../../../c
 import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../components/Keyboard'
 import { Markdown } from '../../../components/Markdown'
 import { Shimmer } from '../../../components/Motion'
-import { UserBubble } from '../../../components/Transcript'
+import { UserBubble, ChatReferences } from '../../../components/Transcript'
 import { Button, IconButton, T } from '../../../components/ui'
 import { Composer, type ModelChoice } from '../../../components/Composer'
 
@@ -275,7 +275,13 @@ export default function AsideScreen() {
               </View>
             ) : (
               <View style={{ gap: space.s, alignItems: 'flex-start' }}>
-                <Markdown text={m.text} />
+                {chat ? (
+                  <ChatReferences chat={chat}>
+                    <Markdown text={m.text} />
+                  </ChatReferences>
+                ) : (
+                  <Markdown text={m.text} />
+                )}
                 {viewOnly ? null : (
                   <Button
                     kind="ghost"

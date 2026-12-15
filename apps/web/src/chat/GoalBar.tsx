@@ -9,13 +9,13 @@ import { Button } from '@/components/desktop-button'
 import { ClampedText } from '@/components/clamped-text'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { GOAL_LIMIT_CHOICES, goalLimitNotice, goalTurnsCopy, type ChatGoal } from '@ramu/shared/types'
-import { type GoalChange, type GoalChangeType } from '@ramu/shared/chat/goalHistory'
+import { goalNoteCopy, type GoalChange, type GoalChangeType } from '@ramu/shared/chat/goalHistory'
 import { t, useLanguage } from '../i18n'
 import { Dialog, Dropdown, Menu } from '../Menu'
 import { useAppSettings } from '../settings/AppSettings'
 import { resumeTime } from '../models/limitCopy'
 import { goalContinues, goalIdle, goalReason, goalState, isLimitHold } from '@ramu/shared/chat/goalHold'
-import { goalLabel, GOAL_NOTE_LABELS } from './goalLabels'
+import { goalLabel } from './goalLabels'
 
 /** A goal's state as the one status glyph: done, waiting on you (blocked, a limit), paused or waiting its turn, or running. */
 const goalGlyph = (goal: ChatGoal, waitingOnThreads: boolean): StatusKind => {
@@ -41,6 +41,11 @@ function GoalDetails({ goal, onLimit }: { goal: ChatGoal; onLimit?: (limit: numb
       {/* An objective runs to thousands of characters: six lines keep the state and limit below in view. */}
       <ClampedText text={goal.objective} className="goal-objective-full text-foreground" />
       {reason && <ClampedText text={reason} className="goal-reason text-muted-foreground" />}
+      {goal.resumedBy && goal.status !== 'completed' && (
+        <span className="text-caption text-muted-foreground [overflow-wrap:anywhere]">
+          {t('Resumed by “{0}”', { '0': goal.resumedBy.title })}
+        </span>
+      )}
       {goal.status !== 'completed' && <GoalLoopLine goal={goal} />}
       {turns && <span className="goal-turns text-caption text-muted-foreground tabular-nums">{t(...turns)}</span>}
       <span className="goal-meta flex flex-wrap items-center gap-x-1.5 text-muted-foreground text-caption">
@@ -260,7 +265,6 @@ const NOTE_STYLE: Record<GoalChangeType, { Icon: typeof Target; tone: string }> 
 export function GoalNote({ change }: { change: GoalChange }) {
   useLanguage()
   const { Icon, tone } = NOTE_STYLE[change.type]
-  const label = GOAL_NOTE_LABELS[change.type]
   return (
     <Collapsible
       className="goal-note chat-activity-disclosure [&_.goal-details]:pl-[22px] [&_.goal-details]:text-chat"
@@ -268,7 +272,7 @@ export function GoalNote({ change }: { change: GoalChange }) {
     >
       <CollapsibleTrigger render={<ChatActivityButton />}>
         <Icon size={14} className={`goal-icon ${tone}`} />
-        <span className="tool-group-label text-[length:inherit]">{t(label)}</span>
+        <span className="tool-group-label text-[length:inherit]">{t(...goalNoteCopy(change))}</span>
         <span
           className="goal-objective chat-activity-meta flex-initial min-w-0 overflow-hidden text-ellipsis whitespace-nowrap"
           title={change.goal.objective}

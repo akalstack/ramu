@@ -1,10 +1,10 @@
-import { waitedThreadState } from '@ramu/shared/chat/waitedThreads'
+import { waitedOnThread, waitedThreadState, type WaitedThread } from '@ramu/shared/chat/waitedThreads'
 import { toolOutputFiles } from '../agent/toolOutputCap'
 import type { ArchivedBy } from '@ramu/shared/archivedThreads'
 import { z } from 'zod'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { mergeInputSummaries } from '@ramu/shared/chat/inputSummary'
-import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
+import { threadLifecycle, waitsForNoThread } from '@ramu/shared/chat/threadLifecycle'
 import { threadProviders, type ProviderUse } from '@ramu/shared/chat/threadProviders'
 import type { TaskRemovalReview } from '@ramu/shared/chat/taskRemoval'
 import type { AgentSessionInfo, ThreadHold } from '@ramu/shared/types'
@@ -213,13 +213,14 @@ export function threadOps({
     const sessionsOf = (taskId: string) => sessionsByTask.get(taskId) ?? []
     const holdOf = threadHoldsWith({ computer, admission, commandQueue, pauser, roomHolders }, sessionsOf)
     lifecycleFacts?.refresh(tasks, sessionsOf)
-    const summarize = (task: HostTask) => {
+    const summarize = (task: HostTask, waitingOn: WaitedThread[] = []) => {
       const sessions = sessionsByTask.get(task.id) ?? []
       const main = sessions.at(-1)
       const inputSummary = mergeInputSummaries(sessions.map((session) => session.inputSummary))
       const goal = main ? agents.goalOf(main.id) : null
       // Resting after a turn the person stopped reads as stopped, as it does in the transcript, not as finished.
-      const executionState = main?.state === 'idle' && agents.stoppedByPerson(main.id) ? 'stopped' : main?.state
+      const stopped = main ? main.state === 'idle' && agents.stoppedByPerson(main.id) : threads?.startStopped(task.id)
+      const executionState = stopped ? 'stopped' : main?.state
       // The thread's cast: each session (the main agent and its helpers) at its creation, plus every provider a
       // session handed off between, with the main agent's provider leading.
       const providers = threadProviders(
@@ -239,6 +240,7 @@ export function threadOps({
         helperSummary: helpers.get(task.id) ?? null,
         hold: holdOf(task.id),
         waitsOn: threads?.waitsOn(task.id) ?? null,
+        waitingOn,
         // What it does now, for the board's live rows: read from the newest events of a working main agent only.
         step: main && WORKING_STATES.has(main.state) ? agents.currentStep(main.id, main.state) : null,
         ...(main && WORKING_STATES.has(main.state) ? withTurnStart(agents.turnStartedAt(main.id)) : {}),
@@ -271,7 +273,7 @@ export function threadOps({
         },
       }
     }
-    const summaries = tasks.map(summarize)
+    const summaries = tasks.map((task) => summarize(task))
     // A row waiting on threads names them with where they stand, read here so no row fetches them; a waited thread the
     // list leaves out is read on its own.
     const byId = new Map(summaries.map((summary) => [summary.id, summary]))
@@ -285,19 +287,24 @@ export function threadOps({
       }
       return summary
     }
-    return summaries.map((summary) => {
-      if (summary.lifecycle.waiting?.on !== 'thread') return summary
-      const ids = new Set([
-        ...(summary.waitsOn ? [summary.waitsOn.threadId] : []),
-        ...(summary.followUps ?? []).flatMap((followUp) =>
-          followUp.threadIds.filter((threadId) => !followUp.reported.includes(threadId)),
-        ),
-      ])
-      const waitingOn = [...ids].flatMap((threadId) => {
-        const waited = summaryOf(threadId)
-        return waited ? [{ threadId, title: waited.title, state: waitedThreadState(waited.lifecycle) }] : []
+    const waited = threads?.waitedOn()
+    const waitingOnOf = (summary: (typeof summaries)[number]): WaitedThread[] => {
+      const delivery = summary.waitsOn ? summaryOf(summary.waitsOn.threadId) : null
+      // Sent empty for a done thread, since only this host sees every way its work was delivered.
+      const started = waitsForNoThread(summary, summary.lifecycle.delivered) ? [] : (waited?.get(summary.id) ?? [])
+      const reports = started.flatMap(({ threadId, reported }) => {
+        const thread = threadId === delivery?.id ? null : summaryOf(threadId)
+        if (!thread) return []
+        const { title, lifecycle, doneAt } = thread
+        return waitedOnThread({ threadId, title, lifecycle, reported, done: !!doneAt }) ?? []
       })
-      return waitingOn.length ? { ...summary, waitingOn } : summary
+      return delivery
+        ? [{ threadId: delivery.id, title: delivery.title, state: waitedThreadState(delivery.lifecycle) }, ...reports]
+        : reports
+    }
+    return summaries.map((summary, index) => {
+      const waitingOn = waitingOnOf(summary)
+      return waitingOn.length ? summarize(tasks[index]!, waitingOn) : summary
     })
   }
   /**
@@ -326,7 +333,9 @@ export function threadOps({
               stopping.push(agents.stopAndWait(session.id).catch(() => {}))
         releaseThread(taskId, byAgent ? 'agent' : 'user')
         void Promise.all(stopping).then(() => {
-          if (stillDone(taskId)) dropEmptyFolder(taskId)
+          if (!stillDone(taskId)) return
+          agents.releaseIdle(taskId)
+          dropEmptyFolder(taskId)
         })
       })
     }

@@ -13,9 +13,9 @@ const request = (fields: Partial<Request>): Request => ({
   ...fields,
 })
 
-const PROMPT = `Add a thread_archive tool so agents can archive threads they started.
+const PROMPT = `Add a thread_board tool so agents can read the threads they started.
 
-**Who may archive what:**
+**Who may read what:**
 - A thread it started
 - Never the person's own threads
 
@@ -46,26 +46,26 @@ describe('threadStartBrief', () => {
 
   it('asks in plain words, names the thread, and lists only the facts that are set', () => {
     const brief = threadStartBrief(
-      [{ prompt: PROMPT, title: 'Add thread_archive tool for agents', project: 'ramu', checkout: 'worktree' }],
+      [{ prompt: PROMPT, title: 'Add thread_board tool for agents', project: 'ramu', checkout: 'worktree' }],
       { model: 'Opus 5.5', effort: 'high', access: 'auto' },
     )
     expect(brief.question).toEqual({ text: 'Start a thread in {0}?', values: { '0': 'ramu' } })
-    expect(brief.subject).toBe('Add thread_archive tool for agents')
+    expect(brief.subject).toBe('Add thread_board tool for agents')
     expect(brief.facts).toEqual([
       { kind: 'project', text: 'ramu' },
       { kind: 'checkout', text: 'Separate worktree' },
       { kind: 'model', text: 'Opus 5.5 · high' },
       { kind: 'access', text: 'Auto' },
     ])
-    expect(brief.summary).toBe('Add a thread_archive tool so agents can archive threads they started.')
+    expect(brief.summary).toBe('Add a thread_board tool so agents can read the threads they started.')
     expect(brief.details).toBe(PROMPT)
     expect(brief.detailsAs).toBe('markdown')
   })
 
   it('summarizes with the goal when there is one', () => {
-    const brief = threadStartBrief([{ prompt: PROMPT, project: 'ramu', goal: 'thread_archive works', readOnly: true }])
-    expect(brief.summary).toBe('thread_archive works')
-    expect(brief.subject).toBe('Add a thread_archive tool so agents can archive threads the…')
+    const brief = threadStartBrief([{ prompt: PROMPT, project: 'ramu', goal: 'thread_board works', readOnly: true }])
+    expect(brief.summary).toBe('thread_board works')
+    expect(brief.subject).toBe('Add a thread_board tool so agents can read the threads they…')
     expect(brief.facts).toContainEqual({ kind: 'checkout', text: 'Read-only' })
   })
 

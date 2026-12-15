@@ -1,6 +1,6 @@
 import type { LegendListRef } from '@legendapp/list/react-native'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Linking, RefreshControl, ScrollView, View } from 'react-native'
+import { Linking, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import {
@@ -81,6 +81,7 @@ import {
   type PullRequestSavedView,
   type PullRequestViewState,
 } from '@ramu/shared/pullRequestViews'
+import { PullRefresh } from './PullRefresh'
 import { afterDismissals } from '../runtime/presentation'
 
 /** The repository picker's choice: everything, one hosting service whole, or one repository on every host. */
@@ -107,7 +108,6 @@ export type PullRequestTarget = { computer: string; project: string; repoId: str
 export function PullRequestList({ pane }: { pane?: { openUrl: string; open(target: PullRequestTarget): void } }) {
   const say = useSay()
   const router = useRouter()
-  const { c } = useTheme()
   const store = useStore()
   const edge = useScrolledUnderBar<LegendListRef>(40)
   const insets = useSafeAreaInsets()
@@ -301,9 +301,8 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
 
   // With no host in reach there is nothing to read again; the notices say each host is offline.
   const refreshControl = online.length ? (
-    <RefreshControl
+    <PullRefresh
       refreshing={refreshing}
-      tintColor={c.text2}
       onRefresh={() => {
         setRefreshing(true)
         void Promise.all(online.map((pc) => load(pc.id, true))).finally(() => setRefreshing(false))

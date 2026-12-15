@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { threadLink, threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
 import { isTransportFailure } from '@ramu/client-runtime'
 import { clipText } from '@ramu/shared/text'
 import type { AgentSettings, ReasoningEffort, StartedThread, ThreadReportOutcome } from '@ramu/shared/types'
@@ -199,8 +200,12 @@ export class RemoteThreads {
       .all(taskId) as unknown as Row[]
   }
 
-  ownedBy(taskId: string, threadId: string): Row | undefined {
-    return this.startedBy(taskId).find((row) => remoteThreadId(row.id) === threadId)
+  /** The remote thread `named` means among those this thread started: its `remote:` id, or the link to it. */
+  ownedBy(taskId: string, named: string): Row | undefined {
+    const linked = threadLinkTaskId(named)
+    return this.startedBy(taskId).find(
+      (row) => remoteThreadId(row.id) === named || (!!linked && row.remote_task_id === linked),
+    )
   }
 
   /** Where one of these threads lives: its host's name, its id there (null until it started) and how its start went. */
@@ -213,7 +218,14 @@ export class RemoteThreads {
 
   async status(row: Row): Promise<Record<string, unknown>> {
     const host = this.hosts.list().find((entry) => entry.id === row.host_id)
-    const base = { threadId: remoteThreadId(row.id), title: row.title, relation: 'started', host: host?.name ?? null }
+    const base = {
+      threadId: remoteThreadId(row.id),
+      title: row.title,
+      relation: 'started',
+      host: host?.name ?? null,
+      // The `remote:` id means something only to agents here; the person's app finds the thread by its id there.
+      ...(row.remote_task_id ? { link: threadLink(row.remote_task_id) } : {}),
+    }
     if (row.state === 'pending')
       return { ...base, state: 'waiting for the host', ...(row.error ? { error: row.error } : {}) }
     if (row.state === 'failed') return { ...base, state: 'failed', error: row.error }
@@ -296,8 +308,8 @@ export class RemoteThreads {
     } catch {
       return
     }
-    // A starting thread the person stopped is not woken up by the threads it started.
-    if (['stopped', 'failed', 'restored'].includes(source.state)) return
+    // A stopped starting thread keeps the report in its paused queue, which does not wake it.
+    if (['failed', 'restored'].includes(source.state)) return
     const host = this.hosts.list().find((entry) => entry.id === row.host_id)?.name ?? 'another host'
     // One line, as for a thread on this host: the report stays with the thread, and thread_status reads it on demand.
     const text = `Thread "${row.title}" on ${host} (threadId ${remoteThreadId(row.id)}): ${[

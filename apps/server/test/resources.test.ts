@@ -1,6 +1,6 @@
 import { totalmem } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
-import { ResourceService } from '../src/background/resources'
+import { AUTO_STOP_IDLE_MS, ResourceService } from '../src/background/resources'
 import { viewerMayInvoke } from '@ramu/shared/viewerAccess'
 import {
   automaticAgentLimit,
@@ -430,4 +430,30 @@ it('frees agents resting a few minutes at once when a start waits for memory, at
   expect(stopAgents).toHaveBeenCalledOnce()
   await service.makeRoom(170_000)
   expect(stopAgents).toHaveBeenLastCalledWith(['b'])
+})
+
+it("stops long-idle agents under the system's memory pressure, though memory still reads as available", async () => {
+  const stopAgents = vi.fn(async (taskIds: string[]) => taskIds)
+  const service = new ResourceService(
+    {
+      ...sources(),
+      roots: () => [{ pid: 10, taskId: 'a', item: { kind: 'agent', id: 's', name: 'Agent' } }],
+      idleThreads: () => new Set(['a']),
+      idleFor: () => AUTO_STOP_IDLE_MS,
+      stopAgents,
+    },
+    async () => ({ totalBytes: 16 * gb, availableBytes: 6 * gb }),
+    async () => [{ pid: 10, ppid: 1, rssBytes: gb, cpu: 0 }],
+  )
+  let level: 'normal' | 'warn' = 'normal'
+  service.memoryLevel = async () => level
+  await service.check()
+  await service.check()
+  level = 'warn'
+  await service.check()
+  expect(stopAgents).not.toHaveBeenCalled()
+  await service.check()
+  expect(stopAgents).toHaveBeenCalledWith(['a'])
+  // Memory is not low, so nothing is announced or held back for it.
+  expect(service.host().low).toBeNull()
 })

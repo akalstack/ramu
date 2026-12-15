@@ -321,14 +321,7 @@ export default function SearchScreen() {
         <FoundRow
           icon={<Archive size={18} color={c.text2} />}
           title={row.task.title}
-          detail={[
-            label(row.hostId, row.task.projectId),
-            archivedByText(
-              row.task.archivedBy,
-              (taskId) => store.chats.find((x) => x.computerId === row.hostId && x.taskId === taskId)?.title,
-              say,
-            ),
-          ]
+          detail={[label(row.hostId, row.task.projectId), archivedByText(row.task.archivedBy, say)]
             .filter(Boolean)
             .join(' · ')}
           onPress={() => router.push({ pathname: '/chat/[id]', params: { id: scoped(row.hostId, row.task.id) } })}
