@@ -11856,4 +11856,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Write the message to send.': 'Tulis pesan yang akan dikirim.',
   'Say what the agent should do.': 'Tulis apa yang harus dikerjakan agen.',
   'Sent to you, as a notification and in Needs you. Link a chat app to post into a group.': 'Dikirim kepadamu, sebagai notifikasi dan di Perlu tindakanmu. Hubungkan aplikasi chat untuk mengirim ke grup.',
+  '{0}’s package manager installs Ramu updates. Update Ramu there with your other updates.': 'Pengelola paket {0} memasang pembaruan Ramu. Perbarui Ramu di sana bersama pembaruan lainnya.',
+  'The Ramu app on {0} cannot install updates itself. Install the release from GitHub there.': 'Aplikasi Ramu di {0} tidak bisa memasang pembaruan sendiri. Pasang rilisnya dari GitHub di sana.',
+  '{0} runs Ramu from npm. Run npm install --global {1} there and restart it.': '{0} menjalankan Ramu dari npm. Jalankan npm install --global {1} di sana lalu mulai ulang.',
+  'Ramu on {0} cannot install updates while its desktop app is closed. Open Ramu there, then try again.': 'Ramu di {0} tidak bisa memasang pembaruan selama aplikasi desktopnya tertutup. Buka Ramu di sana, lalu coba lagi.',
+  '{0} has Ramu {1}.': '{0} memakai Ramu {1}.',
+  '{0} is offline. Connect it to see its version and update it.': '{0} sedang offline. Sambungkan untuk melihat versinya dan memperbaruinya.',
+  'This device may only view {0}. Update Ramu on that host, in Settings → About.': 'Perangkat ini hanya boleh melihat {0}. Perbarui Ramu di host itu, di Pengaturan → Tentang.',
+  'Updating Ramu on {0} from here needs Change settings there.': 'Memperbarui Ramu di {0} dari sini perlu izin Ubah pengaturan di sana.',
+  'Version {0} on {1} · Alpha': 'Versi {0} di {1} · Alpha',
+  'Updates on {0}': 'Pembaruan di {0}',
+  '{0} didn’t accept a change to {1}, so it was dropped: {2}':
+    '{0} tidak menerima perubahan pada {1}, jadi perubahan itu dibuang: {2}',
 }

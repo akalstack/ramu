@@ -7,6 +7,7 @@ import {
   serviceBehindInstalledApp,
   type HostUpdateSummary,
 } from '@ramu/shared/updates'
+import { remoteUpdateBlockText } from '@ramu/shared/updateView'
 import { providerName } from '@ramu/shared/providers/providers'
 import { Button } from '@/components/desktop-button'
 import { Dialog as ConfirmDialog } from '../Menu'
@@ -43,7 +44,8 @@ function reportRamu(host: string, result: HostUpdateResult) {
   if (result.notesUrl) void ramu.invoke('app.openExternal', result.notesUrl).catch(() => {})
 }
 
-const confirmText = (computer: Computer, version: string | null) =>
+/** What updating a host does, said before it is done. */
+export const updateConfirmText = (computer: Computer, version: string | null) =>
   [
     version
       ? t('Ramu {0} installs on {1}, which restarts and reconnects.', { 0: version, 1: computer.name })
@@ -94,6 +96,8 @@ export function HostUpdateLine({
     summary.nextVersion ??
     (outdated ? (summary.waiting.find((entry) => entry.provider === 'ramu')?.version ?? null) : null)
   const providers = summary.providers.map((entry) => providerName(entry.provider)).join(', ')
+  // This computer updates from its own window; another host may only be updatable there.
+  const blocked = computer.local ? null : remoteUpdateBlockText(summary.remoteUpdate, computer.name, nextVersion)
   const parts = [
     summary.currentVersion ? t('Ramu {0}', { 0: summary.currentVersion }) : null,
     summary.nextVersion ? t('{0} available', { 0: summary.nextVersion }) : null,
@@ -117,7 +121,8 @@ export function HostUpdateLine({
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2 text-caption text-muted-foreground">
       <span className="min-w-0 truncate">{parts.join(' · ') || t('Up to date')}</span>
-      {(nextVersion || outdated) && (
+      {(nextVersion || outdated) && blocked && <span>{t(blocked.text, blocked.values)}</span>}
+      {(nextVersion || outdated) && !blocked && (
         <Button variant="secondary" size="xs" disabled={!!busy} onClick={() => setConfirming(true)}>
           <Download size={12} />
           {busy === 'ramu' ? t('Updating…') : outdated ? t('Update this host') : t('Update Ramu')}
@@ -151,7 +156,7 @@ export function HostUpdateLine({
             void run('ramu')
           }}
         >
-          <p className="m-0 text-caption text-muted-foreground">{confirmText(computer, nextVersion)}</p>
+          <p className="m-0 text-caption text-muted-foreground">{updateConfirmText(computer, nextVersion)}</p>
         </ConfirmDialog>
       )}
     </div>
