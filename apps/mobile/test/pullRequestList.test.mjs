@@ -283,3 +283,34 @@ test('PullRequestListRow places PR state and checks beside time on the first lin
   assert.ok(replyMeta.some((n) => n.type === 'T' && n.props.children === '3 new replies' && n.props.tone === 'need'))
   assert.ok(replyMeta.some((n) => n.type === 'T' && n.props.children === '5m'))
 })
+
+test('the pull request glyph draws its attention dot inside its own box, so no row can cut it', () => {
+  const module = { exports: {} }
+  const code = ts.transpileModule(
+    readFileSync(new URL('../src/components/PullRequestParts.tsx', import.meta.url), 'utf8'),
+    {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
+    },
+  ).outputText
+  runInNewContext(code, {
+    exports: module.exports,
+    require: (id) =>
+      ({
+        'react/jsx-runtime': require('react/jsx-runtime'),
+        'react-native': { View: 'View' },
+        '@ramu/shared/pullRequests': pullRequests,
+        '../theme': { useTheme: () => ({ c: {} }) },
+        './ui': { paletteTone: (tone) => tone },
+      })[id] ?? {},
+  })
+  for (const size of [11, 15, 18]) {
+    const tree = module.exports.PullRequestGlyph({
+      pr: { state: 'open', draft: false },
+      stage: 'checks-failing',
+      size,
+    })
+    const dot = flat(tree).find((node) => node.props?.style?.position === 'absolute')
+    assert.ok(dot.props.style.right >= 0 && dot.props.style.bottom >= 0)
+    assert.ok(dot.props.style.width < size && dot.props.style.height < size)
+  }
+})

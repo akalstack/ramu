@@ -119,9 +119,9 @@ export function PullRequestIcon({
   const tone = reviewStage ? PULL_REQUEST_REVIEW_STAGE_TONE[reviewStage] : stage ? PULL_REQUEST_STAGE_TONE[stage] : null
   const working = !reviewStage && stage === 'agent-working'
   const dot = !tinted && pr.state === 'open' && tone && (tone === 'bad' || tone === 'warn' || working) ? tone : null
-  // The dot scales with the icon and hangs one pixel past its corner; the gap around it is a fixed 1.5px.
+  // The dot scales with the icon and sits in its corner, inside the box so no row can cut it; the gap is a fixed 1.5px.
   const diameter = Math.max(5, Math.round(size * 0.42))
-  const center = size - diameter / 2 + 1
+  const center = size - diameter / 2
   const gap = diameter / 2 + 1.5
   const cut = `radial-gradient(circle at ${center}px ${center}px, transparent ${gap}px, black ${gap + 0.5}px)`
   return (
@@ -136,7 +136,7 @@ export function PullRequestIcon({
       {dot && (
         <span
           className={cn('absolute rounded-full', TONE_FILL[dot], working && 'animate-pulse motion-reduce:animate-none')}
-          style={{ width: diameter, height: diameter, right: -1, bottom: -1 }}
+          style={{ width: diameter, height: diameter, right: 0, bottom: 0 }}
           aria-hidden="true"
         />
       )}
