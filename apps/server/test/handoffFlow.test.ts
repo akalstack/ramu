@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,6 +13,7 @@ import {
 } from '@ramu/shared/types'
 import { AgentService, type QueryFn } from '../src/agent'
 import { ResumeUnavailable, type AgentRunnerFactory } from '../src/agent/agentRunner'
+import { followSessionsToFolder } from '../src/agent/folderFollow'
 import { openDb, type Db } from '../src/db'
 import type { SelectionTransition } from '../src/providers/selectionTransition'
 
@@ -25,6 +26,7 @@ interface Started {
   model: string
   prompt: string
   resume: string | null
+  cwd: string
 }
 let db: Db
 let tmp: string
@@ -71,9 +73,9 @@ const codex: AgentSettings = {
 }
 const cursor: AgentSettings = { ...codex, provider: 'cursor', model: 'cursor-m' }
 
-const factory: AgentRunnerFactory = (_scope, settings, emit) => {
+const factory: AgentRunnerFactory = (scope, settings, emit) => {
   const run = async (prompt: string, resume: string | null) => {
-    starts.push({ provider: settings.provider, model: settings.model, prompt, resume })
+    starts.push({ provider: settings.provider, model: settings.model, prompt, resume, cwd: scope.cwd })
     if (resume && unresumable.has(resume)) throw new ResumeUnavailable('gone')
     if (nativeIds)
       emit({ kind: 'init', providerSessionId: `${settings.provider}-${starts.length}`, model: 'fake', cwd })
@@ -614,6 +616,69 @@ describe('moving a thread into another folder', () => {
     expect(sent.resume).toBeNull()
     expect(sent.prompt).toContain('ALPHA plan the work')
     expect(sent.prompt).toContain('moved into a new project folder')
+  })
+})
+
+describe('following a renamed chat folder', () => {
+  const rename = (from: string, name: string) => () => {
+    const to = join(tmp, name)
+    renameSync(from, to)
+    return { realTo: realpathSync(to) }
+  }
+
+  it('starts the next turn in the new folder on the same provider session, with nothing handed over', async () => {
+    const svc = make()
+    const folder = realpathSync(mkdtempSync(join(tmp, 'New chat ')))
+    const s = svc.start('t', scopeOf(folder), 'ALPHA plan the trip', codex)
+    await until(() => idle(svc, s.id))
+    db.prepare('INSERT INTO session_checkpoints (session_id, data) VALUES (?, ?)').run(
+      s.id,
+      JSON.stringify({ seq: 1, summary: `Wrote ${folder}/plan.md and ${folder} 2/other.md` }),
+    )
+    const before = stopped
+    const moved = await svc.followFolder('t', folder, rename(folder, 'Plan the trip'))
+    const to = moved!.realTo
+    // The resting process closed so the next turn starts where the folder is now.
+    expect(stopped).toBe(before + 1)
+    expect(svc.get(s.id)).toMatchObject({ cwd: to, covers: [to], state: 'idle' })
+    expect(
+      JSON.parse((db.prepare('SELECT data FROM session_checkpoints').get() as { data: string }).data).summary,
+    ).toBe(`Wrote ${to}/plan.md and ${folder} 2/other.md`)
+    const sent = await say(svc, s.id, 'BRAVO book the hotel')
+    expect(sent).toMatchObject({ cwd: to, resume: 'codex-1' })
+    expect(sent.prompt).not.toContain('<ramu-handoff>')
+    expect(settingsEvents(svc, s.id)).toEqual([])
+  })
+
+  it('changes nothing while a turn runs or a message waits to go', async () => {
+    const svc = make()
+    const folder = realpathSync(mkdtempSync(join(tmp, 'New chat ')))
+    const s = svc.start('t', scopeOf(folder), 'ALPHA', codex)
+    const move = vi.fn(rename(folder, 'Plan'))
+    await until(() => idle(svc, s.id))
+    for (const state of ['running', 'needs-input'] as const) {
+      db.prepare('UPDATE agent_sessions SET state = ? WHERE id = ?').run(state, s.id)
+      expect(await svc.followFolder('t', folder, move)).toBeNull()
+    }
+    expect(move).not.toHaveBeenCalled()
+    expect(svc.get(s.id).cwd).toBe(folder)
+  })
+
+  it('hands the conversation over when the provider cannot carry its session to the new folder', async () => {
+    const svc = make()
+    const folder = realpathSync(mkdtempSync(join(tmp, 'New chat ')))
+    const s = svc.start('t', scopeOf(folder), 'ALPHA plan the trip', codex)
+    await until(() => idle(svc, s.id))
+    // The resting process closes first, as a rename does; this provider cannot carry its session.
+    expect(await svc.followFolder('t', folder, () => null)).toBeNull()
+    const { realTo } = rename(folder, 'Plan the trip')()
+    followSessionsToFolder(db, 't', folder, realTo, () => false)
+    expect(db.prepare('SELECT COUNT(*) AS n FROM session_provider_sessions WHERE session_id = ?').get(s.id)).toEqual({
+      n: 0,
+    })
+    const sent = await say(svc, s.id, 'BRAVO book the hotel')
+    expect(sent).toMatchObject({ cwd: realTo, resume: null })
+    expect(sent.prompt).toContain('ALPHA plan the trip')
   })
 })
 

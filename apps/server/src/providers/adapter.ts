@@ -147,6 +147,12 @@ export interface ProviderAdapter {
    * when the session is not on disk under `from`.
    */
   copySession?(sessionId: string, from: NodeJS.ProcessEnv, to: NodeJS.ProcessEnv): (() => void) | null
+  /**
+   * For a provider that keeps its sessions by working folder: makes the session of folder `from` resumable in `to`,
+   * after a chat's folder was renamed. False when it cannot, and the next message hands the provider the conversation.
+   * Absent for providers that find a session by its id alone.
+   */
+  followFolder?(sessionId: string, from: string, to: string, env: NodeJS.ProcessEnv): boolean
   /** Final environment adjustments applied to every provider environment. */
   extendEnvironment?(
     env: NodeJS.ProcessEnv,

@@ -12,6 +12,7 @@ import type { TerminalInfo, BackgroundTerminalInfo, BackgroundTerminalState } fr
 import { userEnvironment } from '../userEnvironment'
 import { lowerPriority } from '../agent/lowPriority'
 import { OWNER_ENV } from '@ramu/shared/servers'
+import { swapFolder } from './ramuFolder'
 export type { TerminalInfo, BackgroundTerminalInfo } from '@ramu/shared/api'
 
 interface BackgroundMeta {
@@ -546,6 +547,35 @@ export class TerminalService {
     return [...this.terms.values()]
       .filter((entry) => entry.taskId === taskId && !entry.bg)
       .map((entry) => ({ id: entry.id, cwd: entry.cwd, exited: entry.exited, running: foreground(entry) }))
+  }
+
+  /** Whether a command runs in one of the thread's terminals: a background command, or a program in a shell. */
+  commandsRunning(taskId: string): boolean {
+    return [...this.terms.values()].some(
+      (entry) => entry.taskId === taskId && !entry.exited && (!!entry.bg || !!foreground(entry)),
+    )
+  }
+
+  /**
+   * The thread's folder `from` was renamed to `to`. A shell's own process follows the folder, as any process working
+   * in a renamed folder does; its record and the saved records of finished commands name the new place, so a command
+   * run again starts there.
+   */
+  followFolder(taskId: string, from: string, to: string): void {
+    for (const entry of this.terms.values()) if (entry.taskId === taskId) entry.cwd = swapFolder(entry.cwd, from, to)
+    for (const [id, record] of this.history) {
+      if (record.taskId !== taskId) continue
+      const cwd = swapFolder(record.cwd, from, to)
+      if (cwd === record.cwd) continue
+      const moved = { ...record, cwd }
+      this.history.set(id, moved)
+      try {
+        this.storage?.save(moved)
+      } catch (error) {
+        console.warn('Could not save a moved background terminal.', error)
+      }
+    }
+    this.onChange(taskId)
   }
 
   /** The shell of this thread that printed most recently. */

@@ -71,6 +71,7 @@ import { IdleCompaction } from './agent/idleCompaction'
 import { CONTINUATION_EXCHANGES, continuationSummary, freshContinuationDue } from './agent/freshContinuation'
 import { bodiesOf } from './agent/eventBodies'
 import { deleteConversation } from './agent/historyTrim'
+import { followSessionsToFolder } from './agent/folderFollow'
 import { isConversationThread } from './workspace/channelThreads'
 import { isQuietReply } from '@ramu/shared/chat/quietReply'
 import type { CommandQueue } from './background/commandQueue'
@@ -1638,6 +1639,45 @@ export class AgentService {
     })
     // Stopping holds queued messages; a move is not a stop, so they go on to the new folder.
     if (!paused && this.queuePaused(id)) this.resumeQueue(id)
+  }
+
+  /**
+   * Carries a thread's agents along when its folder is renamed, as when a chat's folder takes the chat's title. Returns
+   * null, with nothing changed, while one of them is working, about to start, or being recovered. Otherwise each resting
+   * process closes, as before a fresh continuation, leaving goals and queued messages as they were; then `move` renames
+   * the folder (null when it did not) and, with nothing awaited in between, the sessions follow: their next message
+   * starts in the new folder and resumes the same provider session (see {@link followSessionsToFolder}).
+   */
+  async followFolder<T extends { realTo: string }>(
+    taskId: string,
+    realFrom: string,
+    move: () => T | null,
+  ): Promise<T | null> {
+    const { store, process, registry } = this.parts
+    const ids = (
+      this.db.prepare('SELECT id FROM agent_sessions WHERE task_id = ?').all(taskId) as { id: string }[]
+    ).map((row) => row.id)
+    const busy = () =>
+      ids.some(
+        (id) =>
+          WRITING_STATES.includes(this.get(id).state) ||
+          store.hasNativeWork(id) ||
+          store.hasRunningTasks(id) ||
+          store.isRecoveryPending(id) ||
+          this.restarting(id) ||
+          this.parts.dispatcher.steering.has(id) ||
+          (store.queued(id).length > 0 && !store.queuePaused(id)),
+      )
+    if (busy()) return null
+    for (const id of ids) process.halt(id)
+    for (const id of ids) {
+      await registry.draining.get(id)
+      await registry.finalizing.get(id)
+    }
+    if (busy()) return null
+    const moved = move()
+    if (moved) followSessionsToFolder(this.db, taskId, realFrom, moved.realTo)
+    return moved
   }
 
   /**
