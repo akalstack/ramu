@@ -96,7 +96,7 @@ import { ADVISOR_TOOL_DESCRIPTION, ASK_MODEL_TOOL_DESCRIPTION, advisorBrief } fr
 import { remoteThreadId, type RemoteRequest, type RemoteStatus, type RemoteThreads } from './remoteThreads'
 import type { DeviceInfo } from '../remote/devices'
 import { roomNeeded, type HostResources } from '@ramu/shared/resources'
-import type { RunningMatch, SplitPartRequest, ThreadWaiting, WorkSplits } from './workSplits'
+import type { SplitPartRequest, ThreadWaiting, WorkSplits } from './workSplits'
 import { ReportGroups, type MemberState } from './reportGroups'
 import { requestDigest } from '@ramu/shared/chat/requestReport'
 import { agentSettings } from '../ipc/schemas'
@@ -1360,53 +1360,6 @@ export class ThreadService {
     this.workspace.setAppState(`${ROOM_START}${taskId}`, change(start))
     this.changed()
     return this.parked(taskId)!
-  }
-
-  /**
-   * Two threads whose declared scope meets learn of each other when the second starts, so briefs need no hand-written
-   * coordination notes: the running one gets a note naming the new thread and the files both may change, and the new
-   * one gets the same about the running one with its branch, read with its brief. Each note reaches only a turn at
-   * work: one that ended first drops it, so a note never starts a turn of its own.
-   */
-  private async coordinate(newTaskId: string, newTitle: string, match: RunningMatch): Promise<void> {
-    const files = `${match.files.join(', ')}${match.more ? ` and ${match.more} more` : ''}`
-    const running = this.latestSession(match.taskId)
-    if (running && ['starting', 'running'].includes(running.state))
-      await this.agents
-        .submit(
-          running.id,
-          `Ramu: the thread "${newTitle}" (threadId ${newTaskId}) just started in this project and may also change ${files}. Commit and push what you change there early, and message it with thread_message if a shared contract changes.`,
-          'steer',
-          [],
-          undefined,
-          false,
-          {
-            kind: 'ramu',
-            title: 'Started beside this one and may change the same files: {0}',
-            values: { 0: newTitle },
-            detail: clipText(files, 4000),
-          },
-          false,
-          true,
-        )
-        .catch(() => {})
-    const note = `Ramu: the running thread "${match.title}" (threadId ${match.taskId}${match.branch ? `, branch ${match.branch}` : ''}) may also change ${files}. Build on its latest commit for those files, keep your changes there small, and message it with thread_message before changing a shared contract.`
-    const origin: MessageOrigin = {
-      kind: 'ramu',
-      title: 'Runs beside this one and may change the same files: {0}',
-      values: { 0: match.title },
-      detail: clipText(files, 4000),
-    }
-    if (this.parkedStart(newTaskId) && this.wantsRoom(newTaskId)) {
-      this.updateParked(newTaskId, (start) => ({
-        ...start,
-        messages: [...(start.messages ?? []), { text: note, at: Date.now(), origin }],
-      }))
-      return
-    }
-    const fresh = this.latestSession(newTaskId)
-    if (fresh)
-      await this.agents.submit(fresh.id, note, 'steer', [], undefined, false, origin, false, true).catch(() => {})
   }
 
   /**
@@ -5261,12 +5214,6 @@ With continue (the default), a thread with no project moves into this project wh
         )
       : null
     this.agents.threadsStarted(sessionId, started, group ?? undefined)
-    await Promise.all(
-      started.map((entry, index) => {
-        const match = toStart[index]?.match
-        return match && entry.taskId ? this.coordinate(entry.taskId, entry.title, match) : null
-      }),
-    )
     const hinted = toStart.some(({ match }) => match)
     return {
       started: started.map((entry, index) => {

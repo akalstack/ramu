@@ -56,11 +56,17 @@ describe('the Needs you action on a thread row', () => {
     expect(openRequest).not.toHaveBeenCalled()
   })
 
-  it('opens the thread on the question card to answer a question', () => {
+  it('offers no button for a question, which the row itself opens', () => {
+    const invoke = vi.fn(async () => undefined) as unknown as Parameters<typeof rowActions>[1]['invoke']
+    expect(rowActions(question, { invoke, openRequest: vi.fn() })).toEqual([])
+    expect(render(task([question]))).toBe('')
+  })
+
+  it('opens the thread on its card to sign in', () => {
     const invoke = vi.fn(async () => undefined) as unknown as Parameters<typeof rowActions>[1]['invoke']
     const openRequest = vi.fn()
-    const actions = rowActions(question, { invoke, openRequest })
-    expect(actions.map((action) => action.label)).toEqual(['Answer'])
+    const actions = rowActions({ ...question, kind: 'connector' }, { invoke, openRequest })
+    expect(actions.map((action) => action.label)).toEqual(['Sign in'])
     void actions[0]!.run()
     expect(openRequest).toHaveBeenCalledOnce()
     expect(invoke).not.toHaveBeenCalled()
@@ -70,12 +76,11 @@ describe('the Needs you action on a thread row', () => {
     const html = render(task([approval]))
     expect(html).toContain('aria-label="Allow once: Run pnpm test"')
     expect(html).toContain('aria-label="Deny: Run pnpm test"')
-    expect(render(task([question]))).toContain('aria-label="Open to answer: Which database?"')
   })
 
   it('answers approvals first when a thread waits on both', () => {
     expect(rowRequest(task([approval, question]))).toBe(approval)
-    expect(render(task([approval, question]))).not.toContain('>Answer<')
+    expect(render(task([approval, question]))).toContain('>Allow once<')
   })
 
   it('shows nothing for a thread that waits on nothing, is done or archived, or on a view-only device', () => {

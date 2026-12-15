@@ -507,6 +507,16 @@ export const AgentView = memo(function AgentView({
   // A predicted next message, asked for only while this thread is on screen and its last turn ended cleanly: a view kept
   // for a quick switch back, or a window in the background, asks nothing. The host makes one per turn for every device.
   const pageShown = useSyncExternalStore(subscribePageVisibility, pageVisible, () => true)
+  // A chat that stays open is not read again, so a card can outlive a request whose closing rows this window missed.
+  // Coming back to one that still waits on the person reads what it missed.
+  const cardsInView = visible && pageShown && pendingQuestions.length + pendingApprovals.length > 0
+  useEffect(() => {
+    if (!cardsInView) return
+    const read = () => void readHistory().catch(() => {})
+    read()
+    window.addEventListener('focus', read)
+    return () => window.removeEventListener('focus', read)
+  }, [cardsInView, readHistory])
   const nextPoint = useMemo(
     () =>
       session && !viewOnly && !hydrating && visible && pageShown
