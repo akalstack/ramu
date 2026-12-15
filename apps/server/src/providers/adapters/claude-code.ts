@@ -1,4 +1,4 @@
-import { cpSync, existsSync, readdirSync, readFileSync, symlinkSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { defineAdapter, npmLatest, runCli, selfUpdate } from '../adapter'
@@ -35,6 +35,34 @@ export function claudeSessionCopy(sessionId: string, from: NodeJS.ProcessEnv, to
       if (existsSync(join(source, path)))
         cpSync(join(source, path), join(target, path), { recursive: true, force: true })
   }
+}
+
+/** Longest folder name Claude Code keeps a working folder's sessions under before it shortens the name with a hash. */
+const CLAUDE_PROJECT_NAME = 200
+
+/** The folder under `projects/` holding the sessions of `cwd`: each character but a letter or digit is a dash. */
+export const claudeProjectFolder = (cwd: string): string | null => {
+  const name = cwd.replace(/[^a-zA-Z0-9]/g, '-')
+  return name.length <= CLAUDE_PROJECT_NAME ? name : null
+}
+
+/**
+ * Claude Code resumes only the sessions of the folder it runs in, so a session of a renamed folder is copied under the
+ * new folder's name: its transcript and the sub-agent transcripts and tool results beside it. The originals stay.
+ * False when either folder's name is one Claude shortens or the session is not there.
+ */
+export function claudeSessionFollow(sessionId: string, from: string, to: string, env: NodeJS.ProcessEnv): boolean {
+  const source = claudeProjectFolder(from),
+    target = claudeProjectFolder(to)
+  if (!source || !target || !/^[\w-]+$/.test(sessionId)) return false
+  const projects = join(claudeConfigHome(env), 'projects')
+  if (!existsSync(join(projects, source, `${sessionId}.jsonl`))) return false
+  if (source === target) return true
+  mkdirSync(join(projects, target), { recursive: true })
+  for (const name of [`${sessionId}.jsonl`, sessionId])
+    if (existsSync(join(projects, source, name)))
+      cpSync(join(projects, source, name), join(projects, target, name), { recursive: true, force: true })
+  return true
 }
 
 /**
@@ -77,6 +105,7 @@ export const claudeCodeAdapter = defineAdapter({
   accountEnv: (root) => ({ CLAUDE_CONFIG_DIR: root }),
   accountClearedEnv: ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN'],
   copySession: claudeSessionCopy,
+  followFolder: claudeSessionFollow,
   /** A Claude account keeps your user-level settings, skills, agents and rules by linking them in; credentials and history stay its own. */
   prepareAccount(root) {
     const shared = claudeConfigHome()

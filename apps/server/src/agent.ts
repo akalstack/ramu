@@ -6,6 +6,7 @@ import { commandOutput } from './agent/commandOutput'
 import { mcpRequest, mcpServerDetails } from './agent/mcpStatus'
 import { latestTasks } from '@ramu/shared/chat/agentTasks'
 import { agentModelList } from '@ramu/shared/chat/modelChoice'
+import { agentProviderLogins, type AccountLogin } from '@ramu/shared/providers/providers'
 import type { ActivityRow } from '@ramu/shared/usageAcrossHosts'
 import { PermissionApprovals } from './agent/permissionApprovals'
 import {
@@ -15,7 +16,7 @@ import {
   type InlineUiActionEvent,
   type InlineUiResult,
 } from '@ramu/shared/chat/inlineUi'
-import { claudeExecutable } from './providers/providerBinaries'
+import { claudeExecutable, identityConfiguration } from './providers/providerBinaries'
 import { DEFAULT_RUNNERS, sameRunnerForAll } from './providers/runners'
 import { providerAdapter } from './providers/adapters'
 import type { AgentRunnerFactory, ProviderRunners } from './agent/agentRunner'
@@ -70,6 +71,7 @@ import { IdleCompaction } from './agent/idleCompaction'
 import { CONTINUATION_EXCHANGES, continuationSummary, freshContinuationDue } from './agent/freshContinuation'
 import { bodiesOf } from './agent/eventBodies'
 import { deleteConversation } from './agent/historyTrim'
+import { followSessionsToFolder } from './agent/folderFollow'
 import { isConversationThread } from './workspace/channelThreads'
 import { isQuietReply } from '@ramu/shared/chat/quietReply'
 import type { CommandQueue } from './background/commandQueue'
@@ -176,6 +178,8 @@ export class AgentService {
   refreshAccountUsage: ((provider: AgentProvider) => Promise<void>) | undefined
   /** Logins known to run on an API key, as `provider:account`; set by the host, absent in tests. */
   apiKeyLogins: (() => ReadonlySet<string>) | undefined
+  /** Sign-in email and API key flags per provider login; set by the host, absent in tests. */
+  accountLogins: (() => Promise<Record<string, Record<string, AccountLogin>>>) | undefined
   /**
    * Starts a thread that continues a provider's own sub-agent's task on other settings, reporting back to the thread
    * the sub-agent ran in; set by the host, absent in tests.
@@ -1496,15 +1500,26 @@ export class AgentService {
     return storedCostRows(this.db, since, sessions)
   }
 
-  /** agent_models: the host's providers and their current models, so the agent stops guessing handles. */
-  async agentModels(query?: string) {
+  /** agent_models: the host's providers, their current models, and their enabled logins with usage room. */
+  async agentModels(query?: string, taskId?: string) {
+    const [catalogs, logins] = await Promise.all([
+      this.catalog(),
+      this.accountLogins?.().catch(() => undefined) ?? Promise.resolve(undefined),
+    ])
+    const rawBinaries = this.preferences?.()?.providerBinaries
+    const binaries = rawBinaries && taskId ? identityConfiguration(rawBinaries, taskId) : rawBinaries
+    const readings = this.usage?.all?.() ?? []
+    const apiKeyLogins = this.apiKeyLogins?.()
     return {
       providers: agentModelList(
-        await this.catalog(),
+        catalogs,
         query,
         8,
         (provider, modelId) => providerAdapter(provider).native?.subagentModel?.(modelId) ?? null,
-      ),
+      ).map((entry) => ({
+        ...entry,
+        logins: agentProviderLogins(entry.provider, binaries, readings, { logins, apiKeyLogins }),
+      })),
     }
   }
 
@@ -1624,6 +1639,45 @@ export class AgentService {
     })
     // Stopping holds queued messages; a move is not a stop, so they go on to the new folder.
     if (!paused && this.queuePaused(id)) this.resumeQueue(id)
+  }
+
+  /**
+   * Carries a thread's agents along when its folder is renamed, as when a chat's folder takes the chat's title. Returns
+   * null, with nothing changed, while one of them is working, about to start, or being recovered. Otherwise each resting
+   * process closes, as before a fresh continuation, leaving goals and queued messages as they were; then `move` renames
+   * the folder (null when it did not) and, with nothing awaited in between, the sessions follow: their next message
+   * starts in the new folder and resumes the same provider session (see {@link followSessionsToFolder}).
+   */
+  async followFolder<T extends { realTo: string }>(
+    taskId: string,
+    realFrom: string,
+    move: () => T | null,
+  ): Promise<T | null> {
+    const { store, process, registry } = this.parts
+    const ids = (
+      this.db.prepare('SELECT id FROM agent_sessions WHERE task_id = ?').all(taskId) as { id: string }[]
+    ).map((row) => row.id)
+    const busy = () =>
+      ids.some(
+        (id) =>
+          WRITING_STATES.includes(this.get(id).state) ||
+          store.hasNativeWork(id) ||
+          store.hasRunningTasks(id) ||
+          store.isRecoveryPending(id) ||
+          this.restarting(id) ||
+          this.parts.dispatcher.steering.has(id) ||
+          (store.queued(id).length > 0 && !store.queuePaused(id)),
+      )
+    if (busy()) return null
+    for (const id of ids) process.halt(id)
+    for (const id of ids) {
+      await registry.draining.get(id)
+      await registry.finalizing.get(id)
+    }
+    if (busy()) return null
+    const moved = move()
+    if (moved) followSessionsToFolder(this.db, taskId, realFrom, moved.realTo)
+    return moved
   }
 
   /**

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import {
   explorerKey,
+  fileSource,
   sortEntries,
   searchExplorerFiles,
   projectExplorerContext,
@@ -61,4 +62,11 @@ it('searches paths case-insensitively, keeps same-named files in different repos
   expect(searchExplorerFiles(files, '   ')).toEqual([])
   expect(searchExplorerFiles(files, 'missing')).toEqual([])
   expect(searchExplorerFiles(files, 'src', 1)).toEqual([files[0]])
+})
+
+it("keeps an open file's text across a chat folder's rename, but reads it again from another checkout", () => {
+  const chat = { taskId: 't', repoId: 'general', folderOnly: true }
+  expect(fileSource({ ...chat, cwd: '/Ramu/New chat' })).toBe(fileSource({ ...chat, cwd: '/Ramu/Plan the trip' }))
+  const repo = { taskId: 't', repoId: 'r' }
+  expect(fileSource({ ...repo, cwd: '/repo' })).not.toBe(fileSource({ ...repo, cwd: '/worktrees/repo-2' }))
 })

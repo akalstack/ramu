@@ -1,4 +1,5 @@
-import type { AgentProvider, ModelStep, ProviderCatalog } from '../types'
+import type { AgentProvider, ModelStep, ProviderCatalog, UsageReading } from '../types'
+import { usageHit } from '@ramu/shared/usage/limits'
 import type { CompatibilityResult } from './compatibility'
 
 export const AGENT_PROVIDERS = ['claude-code', 'codex', 'opencode', 'cursor', 'antigravity'] as const
@@ -388,4 +389,171 @@ export const SUBSCRIPTION_TERMS: Partial<Record<AgentProvider, { owner: string; 
   'claude-code': { owner: 'Anthropic', url: 'https://www.anthropic.com/legal/consumer-terms' },
   codex: { owner: 'OpenAI', url: 'https://openai.com/policies/terms-of-use/' },
   cursor: { owner: 'Cursor', url: 'https://cursor.com/terms-of-service' },
+}
+
+const englishLoginText = (text: string, values: Record<string, string | number> = {}) =>
+  text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''))
+
+const isLoginEnabled = (config: ProviderConfiguration | undefined, provider: AgentProvider, id: string): boolean => {
+  const entry = config?.[provider]
+  return id === 'default'
+    ? entry?.defaultAccountEnabled !== false
+    : !!entry?.accounts?.some((account) => account.id === id && account.enabled !== false)
+}
+
+const loginInfoFor = (
+  provider: AgentProvider,
+  id: string,
+  logins?: Readonly<Record<string, Record<string, AccountLogin>>>,
+  apiKeyLogins?: ReadonlySet<string>,
+): AccountLogin | undefined => {
+  const base = logins?.[provider]?.[id]
+  const apiKey = base?.apiKey || apiKeyLogins?.has(`${provider}:${id}`)
+  if (!base && !apiKey) return undefined
+  return { ...base, ...(apiKey ? { apiKey: true } : {}) }
+}
+
+const matchesLogin = (
+  config: ProviderConfiguration | undefined,
+  provider: AgentProvider,
+  id: string,
+  wanted: string,
+  info: AccountLogin | undefined,
+): boolean => {
+  if (id.toLowerCase() === wanted) return true
+  const custom = accountCustomName(config, provider, id)?.toLowerCase()
+  if (custom === wanted) return true
+  if (info?.email?.toLowerCase() === wanted) return true
+  return accountName(config, provider, id, info, englishLoginText).toLowerCase() === wanted
+}
+
+export interface AgentLoginRoom {
+  window: UsageReading['window']
+  remainingPercent: number
+  resetsAt?: string
+  scope?: string
+  atLimit?: true
+}
+
+export interface AgentLoginListing {
+  id: string
+  name: string
+  default?: true
+  apiKey?: true
+  room?: AgentLoginRoom[]
+}
+
+/**
+ * Enabled logins for `provider` as `agent_models` shows them: id, display name, whether it is the default or an API
+ * key, and remaining usage room per current window when known.
+ */
+export function agentProviderLogins(
+  provider: AgentProvider,
+  config: ProviderConfiguration | undefined,
+  readings: readonly UsageReading[] = [],
+  options: {
+    logins?: Readonly<Record<string, Record<string, AccountLogin>>>
+    apiKeyLogins?: ReadonlySet<string>
+    now?: number
+  } = {},
+): AgentLoginListing[] {
+  if (!providerEnabled(config, provider)) return []
+  const now = options.now ?? Date.now()
+  const enabledIds = providerAccountRows(config, provider).filter((id) => isLoginEnabled(config, provider, id))
+  const orderedIds = providerAccountOrder(config, provider).filter((id) => enabledIds.includes(id))
+  const ids = orderedIds.length ? orderedIds : enabledIds
+  const defaultId = usableAccountId(config, provider, config?.[provider]?.accountId)
+  return ids.map((id) => {
+    const info = loginInfoFor(provider, id, options.logins, options.apiKeyLogins)
+    const name = accountName(config, provider, id, info, englishLoginText)
+    const room = readings
+      .filter(
+        (reading) =>
+          reading.provider === provider &&
+          (reading.accountId ?? 'default') === id &&
+          (!reading.resetsAt || reading.resetsAt > now),
+      )
+      .map((reading): AgentLoginRoom => ({
+        window: reading.window,
+        remainingPercent: Math.max(0, Math.round(100 - reading.usedPercent)),
+        ...(reading.resetsAt ? { resetsAt: new Date(reading.resetsAt).toISOString() } : {}),
+        ...(reading.scope ? { scope: reading.scope } : {}),
+        ...(usageHit(reading, now) ? { atLimit: true as const } : {}),
+      }))
+    return {
+      id,
+      name,
+      ...(id === defaultId ? { default: true as const } : {}),
+      ...(info?.apiKey ? { apiKey: true as const } : {}),
+      ...(room.length ? { room } : {}),
+    }
+  })
+}
+
+/**
+ * Resolves an agent's `login` choice (by display name, email, or id) for `provider`. Refuses turned-off,
+ * identity-restricted, wrong-provider, or unknown logins with a clear error rather than falling back.
+ */
+export function resolveProviderLogin(
+  wantedLogin: string,
+  provider: AgentProvider,
+  config: ProviderConfiguration | undefined,
+  options: {
+    restricted?: ProviderConfiguration
+    logins?: Readonly<Record<string, Record<string, AccountLogin>>>
+    apiKeyLogins?: ReadonlySet<string>
+  } = {},
+): { accountId: string; name: string } {
+  const raw = wantedLogin.trim()
+  const wanted = raw.toLowerCase()
+  if (!providerEnabled(config, provider)) {
+    throw new Error(`${providerName(provider)} is turned off in Settings → Providers.`)
+  }
+  const rows = providerAccountRows(config, provider)
+  const matchedId = rows.find((id) =>
+    matchesLogin(config, provider, id, wanted, loginInfoFor(provider, id, options.logins, options.apiKeyLogins)),
+  )
+  if (matchedId !== undefined) {
+    if (!isLoginEnabled(config, provider, matchedId)) {
+      throw new Error(
+        `Login "${raw}" for ${providerName(provider)} is turned off. Choose an enabled login from agent_models.`,
+      )
+    }
+    if (options.restricted && !isLoginEnabled(options.restricted, provider, matchedId)) {
+      throw new Error(`Login "${raw}" for ${providerName(provider)} is not allowed for this project's identity.`)
+    }
+    const info = loginInfoFor(provider, matchedId, options.logins, options.apiKeyLogins)
+    return { accountId: matchedId, name: accountName(config, provider, matchedId, info, englishLoginText) }
+  }
+  const otherProviders = AGENT_PROVIDERS.filter(
+    (other) =>
+      other !== provider &&
+      providerEnabled(config, other) &&
+      providerAccountRows(config, other).some(
+        (id) =>
+          isLoginEnabled(config, other, id) &&
+          matchesLogin(config, other, id, wanted, loginInfoFor(other, id, options.logins, options.apiKeyLogins)),
+      ),
+  )
+  if (otherProviders.length) {
+    const names = otherProviders.map(providerName).join(' or ')
+    throw new Error(
+      `"${raw}" is a login for ${names}, not ${providerName(provider)}. Choose a ${providerName(provider)} login or pass a ${providerName(otherProviders[0]!)} model.`,
+    )
+  }
+  const activeConfig = options.restricted ?? config
+  const available = providerAccountRows(activeConfig, provider)
+    .filter((id) => isLoginEnabled(activeConfig, provider, id))
+    .map((id) =>
+      accountName(
+        config,
+        provider,
+        id,
+        loginInfoFor(provider, id, options.logins, options.apiKeyLogins),
+        englishLoginText,
+      ),
+    )
+  throw new Error(
+    `"${raw}" is not an enabled ${providerName(provider)} login. Available: ${available.join(', ') || 'none'}. agent_models lists them.`,
+  )
 }

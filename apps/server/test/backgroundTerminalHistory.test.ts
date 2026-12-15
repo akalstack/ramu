@@ -207,3 +207,33 @@ it('refuses a managed launch before spawning if ownership cannot be saved', () =
   expect(() => service.launchBackground('a', null, tmpdir(), 'echo must-not-run')).toThrow('disk full')
   expect(service.list('a')).toEqual([])
 })
+
+it('follows a renamed chat folder: saved commands name the new place, and only that thread’s', () => {
+  const fixture = database()
+  const store = new SqliteBackgroundTerminalHistory(fixture.db)
+  const from = join(tmpdir(), 'Ramu', 'New chat')
+  const to = join(tmpdir(), 'Ramu', 'Plan the trip')
+  const inside = record({ state: 'exited', endedAt: 2, exitCode: 0, cwd: join(from, 'site') })
+  const sibling = record({ state: 'exited', endedAt: 2, exitCode: 0, cwd: `${from} 2` })
+  const other = record({ taskId: 'b', state: 'exited', endedAt: 2, exitCode: 0, cwd: from })
+  for (const entry of [inside, sibling, other]) store.save(entry)
+  const changed: string[] = []
+  const terminals = new TerminalService(
+    () => {},
+    () => {},
+    (taskId) => changed.push(taskId),
+    store,
+  )
+  cleanup.push(() => terminals.closeAll())
+  expect(terminals.commandsRunning('a')).toBe(false)
+  terminals.followFolder('a', from, to)
+  const cwds = Object.fromEntries(terminals.listBackground('a').map((entry) => [entry.id, entry.cwd]))
+  expect(cwds[inside.id]).toBe(join(to, 'site'))
+  // "New chat 2" is another folder that only starts the same.
+  expect(cwds[sibling.id]).toBe(`${from} 2`)
+  expect(terminals.listBackground('b')[0]!.cwd).toBe(from)
+  expect(changed).toEqual(['a'])
+  // The saved record moved too, so a restart and Run again start in the new folder.
+  const saved = new SqliteBackgroundTerminalHistory(fixture.reopen()).load().find((entry) => entry.id === inside.id)
+  expect(saved?.cwd).toBe(join(to, 'site'))
+})
