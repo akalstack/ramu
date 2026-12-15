@@ -8148,9 +8148,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Press a key to send it. Long press to add or remove it on the key rail; highlighted keys are on the rail.':
     'Tekan tombol untuk mengirimnya. Tekan lama untuk menambah atau menghapusnya di rel tombol; tombol yang disorot ada di rel.',
   'Quote in reply': 'Kutip di balasan',
+  'Quote in your message': 'Kutip di pesanmu',
   'Quote in new thread': 'Kutip di thread baru',
   'Undo file changes from here': 'Batalkan perubahan file dari sini',
   'Ask aside about this': 'Tanya terpisah soal ini',
+  'Ask aside about this message': 'Tanya terpisah soal pesan ini',
+  'Message actions': 'Tindakan pesan',
   'Could not switch back': 'Tidak bisa beralih kembali',
   Worktrees: 'Worktree',
   '{0} connected': '{0} terhubung',
