@@ -126,7 +126,7 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
             <div key={`${message.at}-${index}`} className="flex flex-col" data-parked-message="">
               <ParkedMessage
                 text={message.text}
-                from={message.origin ?? (message.from ? fromThread(message.from) : undefined)}
+                from={message.origin ?? (message.from ? fromThread(message.from, message.text) : undefined)}
                 at={message.at}
                 taskId={task.id}
               />
@@ -160,7 +160,7 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
 }
 
 /** A queued message whose host named only the sending thread's title. */
-const fromThread = (title: string): MessageOrigin => ({ kind: 'thread-message', title })
+const fromThread = (title: string, detail: string): MessageOrigin => ({ kind: 'thread-message', title, detail })
 
 /**
  * One message the thread will read, drawn by the same rows the transcript uses once it is sent: the person's bubble, or

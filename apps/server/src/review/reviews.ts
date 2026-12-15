@@ -1433,7 +1433,6 @@ export class ReviewService {
         false,
         undefined,
         false,
-        false,
         messageId,
       )
       // Read again after awaiting dispatch; never overwrite comments added concurrently.

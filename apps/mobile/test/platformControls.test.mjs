@@ -88,6 +88,7 @@ import * as replyPreviews from '../../../packages/shared/src/chat/replyPreview.t
 import * as composerTriggers from '../../../packages/shared/src/chat/composerTrigger.ts'
 import * as agentDraftModel from '../../../packages/shared/src/workspace/agentDefaults.ts'
 import * as phoneScale from '../src/theme/scale.ts'
+import * as hostSubscription from '../src/runtime/hostSubscription.ts'
 // Done threads read the shared lifecycle rules, whose imports Node cannot resolve alone.
 const threadGroups = appModule('runtime/threadGroups')
 
@@ -318,6 +319,13 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/i18n') && id in mocks && !mocks[id].useSay) return { ...mocks[id], useSay: () => english }
       if (id.endsWith('/i18n') && !(id in mocks)) return { useT: () => ({}), useSay: () => english, ago: () => '' }
       if (id in mocks) return mocks[id]
+      if (id.endsWith('/hostSubscription')) return hostSubscription
+      // Re-reading on a host's events has its own tests (hostChanges.test.mjs).
+      if (id.endsWith('/useHostChanges')) return { useHostChanges() {} }
+      // No host in these tests has a sealing key, so requests go as they are.
+      if (id === './sealedHosts') return { holdSealKey() {} }
+      if (id === './phoneSealed') return { phoneSealed: { fetch: (plain) => plain } }
+      if (id === '@ramu/shared/sealed') return { onOwnNetwork: () => false }
       // The app's icon module wraps the icon library; tests draw the library's stand-ins for either.
       if (/^\.{1,2}\/(?:\.\.\/)*icons$/.test(id)) return mocks['lucide-react-native']
       // Opening a referenced file navigates; tests that follow a tap supply their own opener.
@@ -9134,6 +9142,8 @@ for (const os of ['ios', 'android']) {
     const opened = []
     const { RoutineRow } = load('components/RoutineRow.tsx', os, {
       './ui': { Row: 'Row', T: 'T', tap() {} },
+      './Logos': { ProviderIcon: 'ProviderIcon' },
+      '@ramu/shared/chat/threadProviders': { routineAgent: () => null },
       '../runtime/store': { useStore: () => ({ computers: [computer], language: 'en' }) },
       '../runtime/backgroundWork': { useBackgroundWork: () => ({}) },
       '../runtime/routineModel': routineModel,
@@ -12275,6 +12285,24 @@ test('a thread opened before its host is reached gets its answers live, and agai
   assert.deepEqual(h.clients[1].asked, ['session'])
   close()
   assert.deepEqual(h.clients[1].asked, [])
+  h.state.current.computers = []
+  for (const client of h.clients) client.close()
+  h.dispose()
+})
+
+test('a screen already open is told each time its host is reached, since nothing replays what it missed', async () => {
+  const h = reconnectingStore()
+  const store = h.render()
+  const heard = []
+  const off = store.subscribe('a', (channel) => heard.push(channel))
+  store.retry('a')
+  await h.settled()
+  assert.deepEqual(heard, ['background:connection'])
+  // Coming back to the app closes the connection and opens a new one while the host still reads as online.
+  store.retry('a')
+  await h.settled()
+  assert.deepEqual(heard, ['background:connection', 'background:connection'])
+  off()
   h.state.current.computers = []
   for (const client of h.clients) client.close()
   h.dispose()
@@ -16504,6 +16532,103 @@ test('New chat’s host list greys out away hosts and those with chats turned of
     { title: 'Server', help: 'Chats off', disabled: true },
     { title: 'Laptop', help: 'Offline', disabled: true },
   ])
+})
+
+/** The real reload hook over a host's event listeners, which the test fires. */
+function hostEvents() {
+  const listeners = new Set()
+  const store = {
+    subscribe: (_host, listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  }
+  return {
+    listeners,
+    store,
+    tell: (channel, payload) => listeners.forEach((listener) => listener(channel, payload)),
+  }
+}
+const settleReload = () => new Promise((resolve) => setTimeout(resolve, 350))
+
+test('routines and Needs you are read again after the app was away, keeping every part that changed', async () => {
+  const hooks = hookHarness()
+  const host = hostEvents()
+  const calls = []
+  const state = {
+    ...host.store,
+    computers: [{ id: 'a', status: 'online' }],
+    chats: [],
+    appPreferences: {},
+    language: 'en',
+    invoke: async (_host, method) => {
+      calls.push(method)
+      return []
+    },
+  }
+  const { BackgroundWorkProvider } = load(
+    'runtime/backgroundWork.tsx',
+    'ios',
+    {
+      react: { ...require('react'), ...hooks.react },
+      'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
+      './store': { useStore: () => state },
+      './needsYouItems': { needsYouModel: () => null },
+      '../storage': { readLastVisit: () => 0, readFailuresSeen: () => ({}), saveLastVisit() {} },
+    },
+    { setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {} },
+  )
+  hooks.render(() => BackgroundWorkProvider({ children: null }))
+  await settle()
+  calls.length = 0
+  host.tell('background:connection', { connected: true })
+  await settleReload()
+  for (const method of ['routines.list', 'routines.runs', 'learning.get', 'resources.host'])
+    assert.ok(calls.includes(method), `${method} is read again`)
+  calls.length = 0
+  // A routine and a learned note changing together are both read.
+  host.tell('background:changed', {})
+  host.tell('memory:changed', {})
+  await settleReload()
+  assert.ok(calls.includes('routines.list') && calls.includes('learning.get'), calls.join(', '))
+  hooks.dispose()
+})
+
+test('a screen reads again on its own events and a reconnect, once per burst, and stops when it closes', async () => {
+  const hooks = hookHarness()
+  const host = hostEvents()
+  const reads = []
+  const { useHostChanges } = load(
+    'runtime/useHostChanges.ts',
+    'ios',
+    { react: hooks.react, './store': { useLatestStore: () => () => host.store } },
+    { setTimeout, clearTimeout },
+  )
+  hooks.render(() =>
+    useHostChanges(
+      'a',
+      ['forge:changed'],
+      (id) => reads.push(id),
+      (channel, payload) => channel === 'agent:event' && payload.event.kind === 'result',
+    ),
+  )
+  assert.equal(reads.length, 0, 'the first read stays the screen’s')
+  host.tell('workspace:changed', {})
+  host.tell('agent:event', { event: { kind: 'text' } })
+  await settleReload()
+  assert.deepEqual(reads, [])
+  for (const [channel, payload] of [
+    ['forge:changed', {}],
+    ['background:connection', { connected: true }],
+    ['agent:event', { event: { kind: 'result' } }],
+  ]) {
+    host.tell(channel, payload)
+    host.tell(channel, payload)
+    await settleReload()
+  }
+  assert.deepEqual(reads, ['a', 'a', 'a'])
+  hooks.dispose()
+  assert.equal(host.listeners.size, 0)
 })
 
 test('one held change a host refuses does not keep the others waiting', async () => {

@@ -5,6 +5,7 @@ import {
   automaticHeavyLimit,
   commandsHeld,
   heavyCommand,
+  heavyPart,
   longRunningCommand,
   remoteWait,
   remoteWork,
@@ -204,5 +205,39 @@ describe('remote work', () => {
     expect(remoteWait('node scripts/prepare.mjs && gh workflow run ci.yml')).toBeNull()
     expect(remoteWait('gh run list')).toBeNull()
     expect(remoteWait('git status')).toBeNull()
+  })
+})
+
+describe('text that only mentions a heavy command', () => {
+  it('does not wait', () => {
+    for (const command of [
+      'ps -axo pid,command | grep -iE "gradle|ninja|xcodebuild|electron"',
+      "git log --oneline -i --grep='test\\|slow\\|vitest' | head",
+      'git commit -m "Fix the queue; pnpm test passes"',
+      "cat > notes.md <<'EOF'\npnpm install\nEOF\ngit status",
+      "# don't run it: pnpm build\ngit status",
+      'npx vitest run test/commandQueue 2>&1',
+      'pnpm test claudeOptions',
+    ])
+      expect(heavyCommand(command), command).toBeNull()
+  })
+
+  it('still sees what a shell, a substitution or a later line runs', () => {
+    for (const command of [
+      "bash <<'EOF'\npnpm test\nEOF",
+      'out="$(pnpm test 2>&1)"',
+      'cat > a <<EOF\nhello\nEOF\npnpm test',
+      "echo 'a|b'; # it's fine\npnpm test",
+      'npx vitest run --reporter dot',
+      'npx vitest run test/ 2>&1',
+    ])
+      expect(heavyCommand(command), command).toBe('test')
+  })
+
+  it('names a script by the part that made it heavy', () => {
+    expect(heavyPart('set -e\nexport PATH="$N:$PATH"\ncd app && env -u CI pnpm test > /tmp/x.log 2>&1')).toBe(
+      'pnpm test',
+    )
+    expect(heavyPart('git status')).toBeNull()
   })
 })

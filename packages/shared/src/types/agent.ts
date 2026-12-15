@@ -516,7 +516,7 @@ export interface QueuedMessage {
    * replaces this one while it waits, so the agent reads only how things stand now.
    */
   about?: string
-  /** Only for the turn running when it was sent: dropped once that turn ends rather than starting one of its own. */
+  /** On a note an earlier version queued for the turn then running: dropped once that turn ends rather than starting one. */
   whileWorking?: true
   /** The person is editing it; it is not sent until they save or remove it. */
   held?: boolean

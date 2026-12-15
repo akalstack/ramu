@@ -84,6 +84,7 @@ export function ReachableFrom({
       host: status.host || ALL_NETWORKS,
       port: String(status.port || DEFAULT_PORT),
       discoverable: status.discovery?.discoverable,
+      sealedOnly: !!status.sealedOnly,
     },
     async ({ port: chosen, discoverable, ...rest }) => {
       if (!validPort(Number(chosen))) throw new Error(t('Use a number from 1024 to 65535.'))
@@ -281,6 +282,21 @@ export function ReachableFrom({
             value={listen.host}
             options={networks}
             onChange={(next) => stageListen({ ...listen, host: next })}
+          />
+        </SettingsRow>
+      )}
+      {!managed && reach === 'anywhere' && (
+        <SettingsRow className="settings-toggle">
+          <SettingsLabel
+            title={t('Require end-to-end encryption from outside')}
+            help={t(
+              'Refuses phones, computers and browsers that connect from outside your network without it, such as apps not updated yet. A browser can’t be encrypted end to end, so it only works on your network.',
+            )}
+          />
+          <Switch
+            aria-label={t('Require end-to-end encryption from outside')}
+            checked={!!listen.sealedOnly}
+            onCheckedChange={(sealedOnly) => stageListen({ ...listen, sealedOnly })}
           />
         </SettingsRow>
       )}

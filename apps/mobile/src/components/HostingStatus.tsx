@@ -10,6 +10,7 @@ import { useStore } from '../runtime/store'
 import { font, space } from '../theme'
 import { Button, Card, Divider, SectionLabel, T } from './ui'
 import { BrandIcon } from './Logos'
+import { useHostChanges } from '../runtime/useHostChanges'
 
 /** Last answer per host, so an unreachable host still shows what was known, marked as stale. */
 const lastKnown = new Map<string, ForgeConnectionSummary>()
@@ -71,6 +72,7 @@ export function HostingStatus({ hostId }: { hostId: string }) {
   }, [hostId, online, load])
 
   // A sign-in runs in the host's terminal; coming back from it reads the accounts again.
+  useHostChanges(hostId, ['forge:changed'], () => void load())
   useFocusEffect(
     useCallback(() => {
       if (!signing.current) return

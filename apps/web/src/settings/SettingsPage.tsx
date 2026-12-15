@@ -342,6 +342,11 @@ export function SettingsPage({
                         <span className="settings-result-title text-foreground">
                           {title(result.title, result.hits)}
                         </span>
+                        {result.excerpt && (
+                          <span className="settings-result-help text-caption whitespace-normal text-muted-foreground">
+                            {title(result.excerpt.text, result.excerpt.hits)}
+                          </span>
+                        )}
                         <span className="text-caption text-(--text-3)">{t(result.label)}</span>
                       </span>
                     </RowButton>

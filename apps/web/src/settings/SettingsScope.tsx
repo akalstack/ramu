@@ -53,6 +53,8 @@ import { invoke, invokeOn, ramu, invokerFor } from '../ipc'
 import { isViewOnly, VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { mayUse } from '@ramu/shared/devicePermissions'
 import { useComputers } from '../workspace/computers'
+import { eventsOf } from '../workspace/hostChanges'
+import { isHostPushChannel } from '@ramu/shared/pushChannels'
 import { errorText } from '../lib/errors'
 import { useHostId } from '../workspace/HostProvider'
 import { ownHostId } from '../hosts'
@@ -793,12 +795,18 @@ export function useScopedInvoke(scope: SettingsScope | null): typeof invoke {
   }, [origin, scoped, scope?.target, scope?.ready, access])
 }
 
-const NO_SETTINGS_EVENTS: typeof ramu.on = () => () => {}
-
+/** The events of the host being set up: a linked host's own, so its pages follow it as this computer's do. */
 export function useSettingsEvents(): typeof ramu.on {
   const scope = useContext(SettingsScopeContext)
   const computers = useComputers()
-  return scope?.primaryId && scope.primaryId !== computers?.current ? NO_SETTINGS_EVENTS : ramu.on
+  const other = scope?.primaryId && scope.primaryId !== computers?.current ? scope.primaryId : null
+  return useMemo<typeof ramu.on>(
+    () =>
+      other
+        ? (event, listener) => (isHostPushChannel(event) ? eventsOf(other)(event, listener as never) : () => {})
+        : ramu.on,
+    [other],
+  )
 }
 
 /** What each page last read from each host, for this window; see `useRemembered`. */

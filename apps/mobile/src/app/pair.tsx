@@ -77,11 +77,13 @@ export default function Pair() {
     exp?: string
     name?: string
     alt?: string
+    k?: string
     method?: string
     from?: string
   }>()
   // The backup addresses the link that filled the form named, tried in turn when its address cannot be reached.
-  const [linkAlternates, setLinkAlternates] = useState<{ url: string; alternates: string[] } | null>(null)
+  // What a link said besides the address and code, for that address only: its backups and the host's sealing key.
+  const [linkAlternates, setLinkAlternates] = useState<{ url: string; alternates: string[]; key?: string } | null>(null)
   const [address, setAddress] = useState('')
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
@@ -151,15 +153,15 @@ export default function Pair() {
       ).toString()
       const offer = parsePairInput(`ramu://pair?${query}`)
       setAddress(offer.url)
-      setLinkAlternates({ url: offer.url, alternates: offer.alternates ?? [] })
+      setLinkAlternates({ url: offer.url, alternates: offer.alternates ?? [], key: offer.key })
       if (offer.code) setCode(normalizePairCode(offer.code))
       if (offer.name) setName((current) => current || offer.name!)
       setMethod('manual')
     } catch (error) {
       setProblem(error instanceof Error && /expired/i.test(error.message) ? { kind: 'expired' } : { kind: 'invalid' })
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [params.url, params.code, params.exp, params.name, params.alt] by design; the values it reads beyond these are current as of that run
-  }, [params.url, params.code, params.exp, params.name, params.alt])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [params.url, params.code, params.exp, params.name, params.alt, params.k] by design; the values it reads beyond these are current as of that run
+  }, [params.url, params.code, params.exp, params.name, params.alt, params.k])
   const ready = address.trim().length > 3 && code.length === LENGTH
 
   const { width } = useWindowDimensions()
@@ -193,7 +195,13 @@ export default function Pair() {
     setScanning(true)
   }
   // A scanned code needs no review: pairing starts the moment it is read.
-  const pairScanned = async (url: string, scannedCode: string, offeredName?: string, alternates: string[] = []) => {
+  const pairScanned = async (
+    url: string,
+    scannedCode: string,
+    offeredName?: string,
+    alternates: string[] = [],
+    key?: string,
+  ) => {
     if (pairing.current) return
     pairing.current = true
     const host = pairedName({ url, name: offeredName })
@@ -202,7 +210,7 @@ export default function Pair() {
     try {
       await pairAtFirstReachable(
         [url, ...alternates],
-        (next) => pair(offeredName?.trim() ?? '', next, scannedCode),
+        (next) => pair(offeredName?.trim() ?? '', next, scannedCode, key),
         unreachable,
       )
       if (mounted.current) done(host)
@@ -225,10 +233,11 @@ export default function Pair() {
     setProblem(null)
     const offer = result.offer
     setAddress(offer.url)
-    setLinkAlternates({ url: offer.url, alternates: offer.alternates ?? [] })
+    setLinkAlternates({ url: offer.url, alternates: offer.alternates ?? [], key: offer.key })
     setCode(normalizePairCode(offer.code ?? ''))
     if (offer.name) setName((current) => current || offer.name!)
-    if (result.kind === 'pair') return void pairScanned(offer.url, result.offer.code, offer.name, offer.alternates)
+    if (result.kind === 'pair')
+      return void pairScanned(offer.url, result.offer.code, offer.name, offer.alternates, offer.key)
     setOfferScanned(scannedNow)
     Keyboard.dismiss()
     animateLayout()
@@ -764,10 +773,10 @@ export default function Pair() {
                   setBusy(true)
                   setProblem(null)
                   try {
-                    const backups = linkAlternates?.url === address.trim() ? linkAlternates.alternates : []
+                    const link = linkAlternates?.url === address.trim() ? linkAlternates : null
                     await pairAtFirstReachable(
-                      [address.trim(), ...backups],
-                      (next) => pair(name.trim(), next, code),
+                      [address.trim(), ...(link?.alternates ?? [])],
+                      (next) => pair(name.trim(), next, code, link?.key),
                       unreachable,
                     )
                     done(name.trim() || pairedName({ url: address.trim() }))

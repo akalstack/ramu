@@ -16,6 +16,7 @@ import { AgentsPermissionChoice, HostCeiling, RequestAnswers, type PermissionInv
 import { useSettingsEvents, useSettingsInvoke } from '../SettingsScope'
 import { AccessSection } from './AccessSection'
 import { RemoveDevice } from './PairedDevices'
+import { onHostChanges } from '../../workspace/hostChanges'
 
 /**
  * Hosts whose agents work together, one card per host with both directions named: whether agents here start threads
@@ -37,6 +38,17 @@ export function LinkedHosts({
   const [linkAll, setLinkAll] = useState(0)
   const [forgetting, setForgetting] = useState<AgentHostSummary | null>(null)
   const refresh = useCallback(() => invoke('network.agentHosts').then(setHosts, () => setHosts([])), [])
+  const on = useSettingsEvents()
+  // A host links or unlinks from the other side; what announces it is its device, and coming back to the window.
+  useEffect(() => {
+    const again = () => void refresh()
+    window.addEventListener('focus', again)
+    const off = onHostChanges(on, ['devices:changed'], again)
+    return () => {
+      window.removeEventListener('focus', again)
+      off()
+    }
+  }, [on, refresh])
   useEffect(() => {
     void refresh()
     let alive = true

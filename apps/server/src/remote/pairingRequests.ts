@@ -10,6 +10,7 @@ import {
   pairCommit,
   pairKeys,
   pairResultMac,
+  pairSealMac,
   sealAddresses,
   pairSecrets,
   type PairRequestAnswer,
@@ -90,6 +91,8 @@ export class PairingRequests {
       accepting?: (peer: string) => boolean
       /** The addresses to seal into an approval for a request the account service relayed (`account:` peers). */
       addresses?: () => string[]
+      /** This host's sealing key, once read, for the new device to pin. */
+      sealKey?: () => string | null
       /**
        * Why a host on the same Ramu account may not ask to link itself here for its agents, or null when it may. Asked
        * only for relayed (`account:`) requests; without it, every such request is refused.
@@ -263,6 +266,7 @@ export class PairingRequests {
       state: 'approved',
       ...fields,
       mac: pairResultMac(request.macKey!, fields),
+      ...this.seal(request.macKey!),
       ...(relayed
         ? {
             addresses: sealAddresses(
@@ -317,5 +321,10 @@ export class PairingRequests {
       signal?.addEventListener('abort', aborted)
       request.waiter = finish
     })
+  }
+
+  private seal(macKey: Uint8Array): { sealKey: string; sealMac: string } | undefined {
+    const sealKey = this.options.sealKey?.()
+    return sealKey ? { sealKey, sealMac: pairSealMac(macKey, sealKey) } : undefined
   }
 }

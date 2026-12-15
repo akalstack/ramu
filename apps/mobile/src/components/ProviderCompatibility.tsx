@@ -16,6 +16,7 @@ import { Hint } from './SettingRows'
 import { ProviderLogins } from './ProviderLogins'
 import { ProviderIcon } from './Logos'
 import { useHostSettings } from '../runtime/useHostSettings'
+import { useHostChanges } from '../runtime/useHostChanges'
 
 /** Last result per host, so an unreachable host still shows what was known, marked as stale. */
 const lastKnown = new Map<string, ProviderStatus[]>()
@@ -92,6 +93,7 @@ export function ProviderCompatibility({ hostId, locked }: { hostId: string; lock
 
   // A sign-in runs in the host's terminal; coming back from it reads every login again.
   const signing = useRef(false)
+  useHostChanges(hostId, ['logins:changed'], () => void load(false))
   useFocusEffect(
     useCallback(() => {
       if (!signing.current) return

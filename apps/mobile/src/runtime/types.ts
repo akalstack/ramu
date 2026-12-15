@@ -1,5 +1,5 @@
 import type { EarlierWork as EarlierWorkMarker } from '@ramu/shared/chat/earlierWork'
-import type { AgentProvider, AgentQuestion, ChatGoal, Project, QueuedMessage, Task } from '@ramu/shared/types'
+import type { AgentProvider, AgentQuestion, ChatGoal, Project, QueuedMessage, Task, Routine } from '@ramu/shared/types'
 
 // Native view models; host IDs are kept separately from computer-scoped UI IDs.
 
@@ -37,6 +37,8 @@ export interface Computer {
   /** What pairing bound: this phone's id on the host and, when the host gave one, its durable id. */
   deviceId?: string
   hostId?: string
+  /** The host's sealing key: once held, everything to this host travels sealed to it, whatever the address. */
+  sealKey?: string
   /** Other addresses the host named in a proven identity answer; tried only when the saved one stops answering. */
   routes?: string[]
   /**
@@ -174,6 +176,7 @@ export type TranscriptItem = (
   | { kind: 'pull-request-writes'; id: string; cardId: string }
   /** A request a thread split across projects; the card is read from the host by id. */
   | { kind: 'work-split'; id: string; splitId: string }
+  | { kind: 'routine'; id: string; routine: Routine }
   | { kind: 'review-draft'; id: string; url: string; number: number; repoId: string; drafts: 'review' | 'replies' }
   /** A finished recording of the thread's test device or a browser tab. */
   | { kind: 'recording'; id: string; recording: import('@ramu/shared/recording').ThreadRecording }
@@ -236,6 +239,8 @@ export type TranscriptItem = (
       taskId: string
       title: string
       requestId: string
+      /** What the answer is needed for, previewed once the question has ended, as on the desktop. */
+      dependsOn?: string
       questions: AgentQuestion[]
       responseMode?: 'message' | 'ramu'
       grouping?: 'together' | 'independent'
@@ -397,7 +402,7 @@ export type TranscriptItem = (
 ) & { at?: number; requestSource?: { sessionId: string; agentId: string; name: string; requestId?: string } }
 
 /** What a status line is about, for its mark. */
-export type NoteIcon = 'compaction' | 'recovery' | 'stop' | 'command' | 'routine' | 'message' | 'answers' | 'card'
+export type NoteIcon = 'compaction' | 'recovery' | 'stop' | 'command' | 'message' | 'answers' | 'card'
 
 export interface Chat extends Task {
   executionState?: import('@ramu/shared/types').AgentSessionState

@@ -24,6 +24,7 @@ import type { McpScope } from '@ramu/shared/mcp'
 import { Hint, RowLabel } from './SettingRows'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Button, Card, Divider, Row, RowAction, SectionLabel, Sheet, T, TextField, Toggle } from './ui'
+import { saysChanged } from '../runtime/hostSubscription'
 
 type Status = McpConnectorManagement & { canAdminister: boolean }
 type Entry = McpConnectorManagement['connections'][number]
@@ -70,7 +71,7 @@ export function McpServers({ hostId, ask, onTaken }: { hostId: string } & Custom
     if (!online) return
     void load()
     return latest.current.subscribe(hostId, (...[channel]) => {
-      if (channel === 'mcp:changed') void load()
+      if (saysChanged(channel, 'mcp:changed')) void load()
     })
   }, [hostId, online, load])
   const preferences = store.appPreferences[hostId]
