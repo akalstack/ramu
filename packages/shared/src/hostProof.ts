@@ -3,7 +3,6 @@
 import { hmac } from '@noble/hashes/hmac.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
-import { isSealKey } from './sealed'
 
 /** The key both sides hold for one device: the SHA-256 of its token, in hex. The host stores exactly this value. */
 export const deviceProofKey = (token: string): string => bytesToHex(sha256(utf8ToBytes(token)))
@@ -89,7 +88,7 @@ export async function verifyHost(input: {
     hostId: body.hostId,
     routes: learnedRoutes(body.routes),
     // For the caller to keep only when this address is on the person's own network (`onOwnNetwork`).
-    ...(isSealKey(body.sealKey) ? { sealKey: body.sealKey } : {}),
+    ...(typeof body.sealKey === 'string' && /^[0-9a-f]{64}$/.test(body.sealKey) ? { sealKey: body.sealKey } : {}),
   }
 }
 

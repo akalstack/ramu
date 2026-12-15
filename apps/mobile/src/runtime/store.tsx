@@ -29,6 +29,9 @@ import { secureRandom } from './secureRandom'
 import { agentActivityLabel, currentStep, latestCall, turnStartedAt, turnSteps } from '@ramu/shared/chat/agentActivity'
 import { awaitedCommands, runningCommands } from '@ramu/shared/chat/helperPresentation'
 import './socketTransport'
+import { holdSealKey } from './sealedHosts'
+import { phoneSealed } from './phoneSealed'
+import { onOwnNetwork } from '@ramu/shared/sealed'
 import { viewerMayInvoke } from '@ramu/shared/viewerAccess'
 import { mayUse, type DevicePermission, type DevicePermissionsView } from '@ramu/shared/devicePermissions'
 import { VIEW_ONLY_WRITE_NOTICE } from './viewerAccess'
@@ -171,7 +174,8 @@ import { settleLater } from './laterStart'
 import { DONE_PAGE, doneCursor, isDoneThread, threadListOptions } from '@ramu/shared/doneThreads'
 import { heldThreads } from './archivedThreads'
 
-const expoFetch = nativeFetch as unknown as typeof globalThis.fetch
+// A request that carries a sealed host's token travels sealed; everything else goes as it is.
+const expoFetch = phoneSealed.fetch(nativeFetch as unknown as typeof globalThis.fetch)
 
 /** Expo metadata also works in bridgeless builds where SourceCode is not exposed through NativeModules. */
 function developmentBundleUrl(): string | undefined {
@@ -257,7 +261,7 @@ export interface Store extends State {
   resolveChat(computerId: string, taskId: string): string
   select(id: string): void
   setLanguage(language: Language): void
-  pair(name: string, address: string, code: string): Promise<string>
+  pair(name: string, address: string, code: string, key?: string): Promise<string>
   /**
    * Asks a nearby host to pair this phone; `onCode` shows the number the host must match. Rejects with
    * `SecureRandomUnavailable` when this phone cannot ask, so the person types a code instead.
@@ -1669,6 +1673,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return true
   }
 
+  async function hostToken(id: string): Promise<string | null> {
+    const token = await readToken(id)
+    if (token) holdSealKey(token, ref.current.computers.find((c) => c.id === id)?.sealKey)
+    return token
+  }
+
+  /**
+   * A host paired before this phone could know its key tells it from the person's own network; from there on it is only
+   * spoken to sealed. Its token may have been read on the way until now, so it is renewed at once.
+   */
+  async function learnSealKey(id: string, address: string, sealKey: string | undefined) {
+    const computer = ref.current.computers.find((c) => c.id === id)
+    if (!sealKey || !computer || computer.sealKey || !onOwnNetwork(address)) return
+    await saveRenewedAt(id, 0)
+    const sealed: Computer = { ...computer, sealKey }
+    change((s) => ({ ...s, computers: s.computers.map((c) => (c.id === id ? sealed : c)) }))
+    void connect(sealed, true).catch(report)
+  }
+
   /** While the host answers, keep the other addresses it names. Only a proven answer is believed. */
   async function learnRoutes(id: string) {
     const computer = ref.current.computers.find((c) => c.id === id)
@@ -1676,7 +1699,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // A connection that just chose its route already learned the others; it still looks for a faster one now, not at
     // the next minute's poll, so coming home or back to the app moves to the local network at once.
     if (!due(`learn:${id}`, 60_000)) return void upgradeRoute(id)
-    const token = await readToken(id)
+    const token = await hostToken(id)
     if (!token) return
     const result = await verifyHost({
       fetch: (target, init) => expoFetch(target, init) as ReturnType<Parameters<typeof verifyHost>[0]['fetch']>,
@@ -1688,6 +1711,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       signal: AbortSignal.timeout(8000),
     }).catch(() => null)
     if (result?.state !== 'verified' || !active.current) return
+    await learnSealKey(id, computer.address, result.sealKey)
     change((s) => ({
       ...s,
       computers: shareRows(
@@ -1712,7 +1736,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const candidates = upgradeRoutes(computer.address, computer.routes ?? [])
     if (!candidates.length) return
     if (!due(`upgrade:${id}`, 60_000)) return
-    const token = await readToken(id)
+    const token = await hostToken(id)
     if (!token) return
     const best = routeSpeed(candidates[0]!)
     const found = await findHostRoute({
@@ -1774,7 +1798,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (mayConnect(computer.status)) void connect(computer, true).catch(report)
         continue
       }
-      const token = await readToken(computer.id)
+      const token = await hostToken(computer.id)
       if (!token || !active.current) continue
       const answer = await verifyHost({
         fetch: (target, init) => expoFetch(target, init) as ReturnType<Parameters<typeof verifyHost>[0]['fetch']>,
@@ -1800,7 +1824,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   async function savePairing(
     name: string,
     url: string,
-    result: { deviceId: string; token: string; hostId?: unknown },
+    result: { deviceId: string; token: string; hostId?: unknown; sealKey?: string },
   ): Promise<string> {
     // The host's own id says which computer this is, so pairing it again at a new address keeps its entry (and the
     // drafts, unread state and queued messages keyed to it). The address decides only for a host without an id.
@@ -1813,6 +1837,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ? new Error(translate(ref.current.language, CREDENTIAL_NOT_SAVED))
         : error
     })
+    // A host this phone already seals to stays sealed, even if pairing it again brought no key.
+    const sealKey = result.sealKey ?? (known?.hostId && known.hostId === result.hostId ? known.sealKey : undefined)
+    holdSealKey(result.token, sealKey)
     const computer: Computer = {
       id,
       name: name || (known?.named ? known.name : new URL(url).hostname),
@@ -1824,6 +1851,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       lastSeen: 0,
       deviceId: result.deviceId,
       ...(typeof result.hostId === 'string' ? { hostId: result.hostId } : {}),
+      ...(sealKey ? { sealKey } : {}),
     }
     // Another host joins the lists where it is; the one being looked at stays, so pairing does not swap the screen for
     // a host whose threads are still loading.
@@ -1843,7 +1871,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (url === computer.address) return 'unchanged'
     if (routeRefused(computer.address, url)) return 'refused'
     if (!computer.deviceId) return 'unsupported'
-    const token = await readToken(id)
+    const token = await hostToken(id)
     if (!token) return 'unsupported'
     let failure: ReviewRouteResult = 'unreachable'
     const result = await findHostRoute({
@@ -1906,7 +1934,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const shown = ref.current.computers.find((c) => c.id === computer.id)?.status ?? computer.status
     const starting = attemptStatus(shown, retries > 0)
     if (starting && (!resuming || shown !== 'online')) status(computer.id, starting)
-    const token = await readToken(computer.id)
+    const token = await hostToken(computer.id)
     if (generations.current.get(computer.id) !== generation || !active.current) return
     if (!token) {
       status(computer.id, 'revoked', 'Missing device credential. Pair again.')
@@ -2005,7 +2033,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                   useToken: (next) => connection.client.useToken(next),
                 },
                 connection.client.fetch,
-                (next) => saveToken(computer.id, next),
+                (next) => {
+                  holdSealKey(next, ref.current.computers.find((c) => c.id === computer.id)?.sealKey)
+                  return saveToken(computer.id, next)
+                },
                 async (at, nowBound) => {
                   await saveRenewedAt(computer.id, at)
                   await saveKeyBound(computer.id, nowBound)
@@ -2398,12 +2429,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       scoped(computerId, taskId),
     select: (selected) => change((s) => ({ ...s, selected })),
     setLanguage: (language) => change((s) => ({ ...s, language })),
-    pair: async (name, address, code) => {
+    pair: async (name, address, code, key) => {
       const url = normalizeAddress(address)
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), 15_000)
       try {
-        const response = await expoFetch(`${url}/pair`, {
+        const send = key ? (input: string, init: RequestInit) => phoneSealed.fetchSealed(input, key, init) : expoFetch
+        const response = await send(`${url}/pair`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) },
           body: JSON.stringify({ name: Device.deviceName || Device.modelName || 'Ramu phone', code }),
@@ -2414,7 +2446,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           throw new Error('Too many pairing attempts. Wait a minute, then use a fresh code from the host.')
         if (!response.ok || !result.token || !result.deviceId)
           throw new Error(result.error || `Pairing failed (${response.status})`)
-        return await savePairing(name, url, result)
+        // The key from the link or code; one told in an unsealed answer is believed only on the person's own network.
+        const sealKey = key ?? (onOwnNetwork(url) ? result.sealKey : undefined)
+        return await savePairing(name, url, { ...result, sealKey })
       } finally {
         clearTimeout(timer)
       }

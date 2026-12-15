@@ -9,7 +9,6 @@ import { hkdf } from '@noble/hashes/hkdf.js'
 import { hmac } from '@noble/hashes/hmac.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js'
-import { isSealKey } from './sealed'
 
 /** Each is a JSON `POST`, accepted only while the host has an unused pairing offer. */
 export const PAIR_REQUEST_PATH = '/pair/request'
@@ -222,13 +221,13 @@ export async function requestPairing(input: {
           throw new Error('The host’s answer did not match this pairing.')
         }
       const { sealKey, sealMac } = result
-      if (isSealKey(sealKey) && sealMac !== pairSealMac(secrets.macKey, sealKey))
+      if (isPairKey(sealKey) && sealMac !== pairSealMac(secrets.macKey, sealKey))
         throw new Error('The host’s answer did not match this pairing.')
       return {
         ...fields,
         token: secrets.token,
         ...(addresses ? { addresses } : {}),
-        ...(isSealKey(sealKey) ? { sealKey } : {}),
+        ...(isPairKey(sealKey) ? { sealKey } : {}),
       }
     }
     if (result?.state === 'denied') throw new Error('The host declined this device.')
