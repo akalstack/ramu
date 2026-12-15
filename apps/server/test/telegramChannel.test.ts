@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TelegramTransport, messageParts } from '../src/connectors/channels/telegram'
+import { TelegramTransport } from '../src/connectors/channels/telegram'
 import type { IncomingEvent } from '../src/connectors/channels/transport'
 
 type Call = { method: string; body: Record<string, unknown> }
@@ -168,7 +168,7 @@ describe('Telegram channel', () => {
     ])
   })
 
-  it('sends plain text quoting the message, with buttons, in parts under the limit', async () => {
+  it('sends text with its styles beside it, quoting the message, with buttons, in parts under the limit', async () => {
     const { calls, request } = fakeTelegram({ sendMessage: { message_id: 1 } })
     const transport = new TelegramTransport('123:secret', request)
     await transport.send('500', 'Hello *there*', { replyTo: '7', choices: [{ label: 'Run it', data: 'run:1' }] })
@@ -176,14 +176,16 @@ describe('Telegram channel', () => {
       method: 'sendMessage',
       body: {
         chat_id: '500',
-        text: 'Hello *there*',
+        text: 'Hello there',
+        entities: [{ type: 'italic', offset: 6, length: 5 }],
         link_preview_options: { is_disabled: true },
         reply_parameters: { message_id: 7, allow_sending_without_reply: true },
         reply_markup: { inline_keyboard: [[{ text: 'Run it', callback_data: 'run:1' }]] },
       },
     })
-    expect(messageParts(`${'a'.repeat(3000)}\n${'b'.repeat(3000)}`)).toEqual(['a'.repeat(3000), 'b'.repeat(3000)])
-    expect(messageParts('x'.repeat(5000)).map((part) => part.length)).toEqual([4096, 904])
+    calls.length = 0
+    await transport.send('500', `${'a'.repeat(3000)}\n${'b'.repeat(3000)}`)
+    expect(calls.map((call) => call.body.text)).toEqual(['a'.repeat(3000), 'b'.repeat(3000)])
   })
 
   it('sets and clears its status reaction with Telegram’s own emoji', async () => {
@@ -237,5 +239,30 @@ describe('Telegram channel', () => {
       },
     ])
     expect((calls[0]!.body.photo as File).name).toBe('shot.png')
+  })
+
+  it('sends bold as entities, so no asterisk shows and nothing is parsed', async () => {
+    const { calls, request } = fakeTelegram({ sendMessage: { message_id: 1 } })
+    const transport = new TelegramTransport('123:secret', request)
+    await transport.send('500', 'Itu **10 Des**: <b> & _x_')
+    expect(calls[0]!.body).toMatchObject({
+      text: 'Itu 10 Des: <b> & x',
+      entities: [
+        { type: 'bold', offset: 4, length: 6 },
+        { type: 'italic', offset: 18, length: 1 },
+      ],
+    })
+    expect(calls[0]!.body).not.toHaveProperty('parse_mode')
+    await transport.edit('500', '1', '**Done**')
+    expect(calls[1]!.body).toMatchObject({ text: 'Done', entities: [{ type: 'bold', offset: 0, length: 4 }] })
+    await transport.sendImage(
+      '500',
+      { name: 'a.png', mime: 'image/png', data: Buffer.from('png') },
+      { caption: '**After**' },
+    )
+    expect(calls[2]!.body).toMatchObject({
+      caption: 'After',
+      caption_entities: JSON.stringify([{ type: 'bold', offset: 0, length: 5 }]),
+    })
   })
 })

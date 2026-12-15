@@ -173,6 +173,8 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
             new Error('Ramu on this host cannot install updates itself. Install the release from GitHub there.'),
           ),
     desktopAttached: () => host.desktopApp?.attached() === true,
+    canInstall: () => updates.canInstall(),
+    installKind: () => updates.installKind(),
     installOnDesktop: (version) =>
       host.desktopApp ? host.desktopApp.installUpdate(version) : Promise.reject(new Error('No desktop app here')),
     // A service a packaged app started knows that app (its executable, or its AppImage); opened with this flag it

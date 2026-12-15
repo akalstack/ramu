@@ -48,6 +48,15 @@ export function collectAssets(source, destination, platform, arch) {
   }
   writeFileSync(join(destination, `SHA256SUMS-${platform}-${arch}.txt`), sums.join('\n') + '\n')
 }
+/** A notes section listing the SHA-256 of every Windows file, read from the SHA256SUMS-win32-*.txt files in `dir`; empty when there are none. */
+export function windowsChecksums(dir) {
+  const lines = readdirSync(dir)
+    .filter((name) => /^SHA256SUMS-win32-[\w]+\.txt$/.test(name))
+    .sort()
+    .flatMap((name) => readFileSync(join(dir, name), 'utf8').split('\n').filter(Boolean))
+  if (!lines.length) return ''
+  return `## Windows checksums\n\nSHA-256 of each Windows file. Check yours with \`Get-FileHash <file>\` in PowerShell ([install guide](https://github.com/akalstack/ramu/blob/main/docs/guide/install.md#windows)).\n\n\`\`\`\n${lines.join('\n')}\n\`\`\`\n`
+}
 const isBot = (login) => !login || login.endsWith('[bot]')
 // GitHub's generated notes credit only pull requests, so authors who pushed commits directly are added beside them.
 /** The release body: the notes without their `# Ramu vX` title, which GitHub already shows as the release's name. */
@@ -125,7 +134,7 @@ export function run(args) {
   const [command, input] = args
   if (!command || args.includes('--help')) {
     console.log(
-      'Usage: pnpm release:prepare <version> [--dry-run]\n       pnpm release:verify <tag>\n       node scripts/release/release.mjs notes <tag> <owner/repo>\n       pnpm release:draft <tag> [--dry-run]\n       pnpm release:assets <platform> <arch>',
+      'Usage: pnpm release:prepare <version> [--dry-run]\n       pnpm release:verify <tag>\n       node scripts/release/release.mjs notes <tag> <owner/repo> [<release files dir>]\n       pnpm release:draft <tag> [--dry-run]\n       pnpm release:assets <platform> <arch>',
     )
     return
   }
@@ -140,7 +149,10 @@ export function run(args) {
     const notesPath = resolve('releases', `${tag}.md`)
     if (!existsSync(notesPath)) throw new Error(`Missing release notes: ${notesPath}`)
     const { generated, authors } = releaseCredits(tag, repo)
-    process.stdout.write(withCredits(releaseBody(readFileSync(notesPath, 'utf8')), generated, authors))
+    const body = withCredits(releaseBody(readFileSync(notesPath, 'utf8')), generated, authors)
+    // An optional directory of release files adds the Windows checksums, so people can check a download without signing.
+    const checksums = args[3] ? windowsChecksums(resolve(args[3])) : ''
+    process.stdout.write(checksums ? `${body.trimEnd()}\n\n${checksums}` : body)
     return
   }
   if (!['prepare', 'verify', 'draft'].includes(command)) throw new Error(`Unknown command: ${command}`)

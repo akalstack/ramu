@@ -27,7 +27,7 @@ import { PullRequestIcon } from './PullRequestIcon'
 function ChecksMark({ checks }: { checks: PullRequestSummary['checks'] }) {
   if (checks === 'success')
     return <CircleCheck size={12} className="flex-none text-ok" aria-label={t('Checks passed')} />
-  if (checks === 'failure') return <CircleX size={12} className="flex-none text-bad" aria-label={t('Checks failing')} />
+  if (checks === 'failure') return <CircleX size={12} className="flex-none text-bad" aria-label={t('Checks failed')} />
   if (checks === 'pending')
     return <span className="size-2 flex-none rounded-full bg-(--run)" aria-label={t('Checks running')} />
   return null

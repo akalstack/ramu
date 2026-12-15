@@ -107,7 +107,10 @@ export const registerBackgroundHandlers: RegisterHandlers = ({
       else activity.cancel(activityId)
     },
   },
-  'updates.status': { args: z.tuple([]), run: () => updates.status() },
+  'updates.status': {
+    args: z.tuple([]),
+    run: () => ({ ...updates.status(), remoteUpdate: hostUpdates.remoteUpdate() }),
+  },
   'updates.check': { args: z.tuple([]), run: () => updates.check() },
   'updates.v1Copy': { args: z.tuple([]), run: () => hasV1Copy(host.userData) },
   'updates.removeV1Copy': { args: z.tuple([]), run: () => removeV1Copy(host.userData) },

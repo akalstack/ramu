@@ -17,6 +17,7 @@ import {
   changeRow,
   createPendingChanges,
   threadRemoved,
+  type PendingChange,
   withPendingChanges,
   type ThreadPatch,
 } from '@ramu/shared/chat/pendingChanges'
@@ -1338,22 +1339,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const info = await invoke(computerId, 'agent.get', sessionId)
     await invoke(computerId, 'agent.configure', sessionId, withModel(info.settings, picked))
   }
-  /** Shows a pick on its thread before the host has it. */
-  const showModel = (id: string, picked: ModelChange) =>
-    change((s) => ({
-      ...s,
-      chats: s.chats.map((c) =>
-        c.id === id
-          ? {
-              ...c,
-              provider: picked.provider,
-              model: picked.model,
-              effort: picked.effort,
-              settings: c.settings ? withModel(c.settings, picked) : c.settings,
-            }
-          : c,
-      ),
-    }))
+  /** A model picked with a message shows on its thread until the host has taken it, whatever reads land meanwhile. */
+  const modelHolds = useRef(new Map<string, PendingChange>())
+  const releaseModel = (outboxId: string, how: 'settle' | 'fail') => {
+    modelHolds.current.get(outboxId)?.[how]()
+    modelHolds.current.delete(outboxId)
+  }
+  const pickedPatch = (chat: Chat, picked: ModelChange): ThreadPatch => ({
+    agent: {
+      provider: picked.provider,
+      model: picked.model,
+      effort: picked.effort,
+      ...(chat.settings ? { settings: withModel(chat.settings, picked) } : {}),
+    },
+  })
   const deliver = async (waiting: OutboxItem): Promise<Promise<void> | undefined> => {
     const chat = ref.current.chats.find((c) => c.id === waiting.chatId)
     if (!chat) throw new Error('Thread not found')
@@ -1475,9 +1474,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (item.configure) {
         await configureSession(item.computerId, sessionId, item.configure).catch((error: unknown) => {
           // The host kept its model, so the thread shows that again.
+          releaseModel(item.id, 'fail')
           void refresh(item.computerId, true).catch(() => {})
           throw error
         })
+        releaseModel(item.id, 'settle')
         // A retry of the message never sets the model again, over one picked since.
         change((s) => ({
           ...s,
@@ -2059,6 +2060,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           watches.connected(computer.id, (channels, keys) => connection.client.watch(channels, keys))
           // Reachability and history synchronization are separate. A long transcript must not keep the host Connecting.
           status(computer.id, 'online')
+          // Screens already open keep what they read before; nothing replays what changed while this host was away.
+          for (const listener of listeners.current.get(computer.id) ?? [])
+            listener('background:connection', { connected: true })
           void flush(computer.id)
           void learnRoutes(computer.id)
           if (pushToken.current) void registerPushOn(computer.id).catch(report)
@@ -2750,7 +2754,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             }
           : {}),
       }
-      if (configure && chat.sessionId) showModel(id, configure)
+      if (configure && chat.sessionId) modelHolds.current.set(item.id, pending.add(id, pickedPatch(chat, configure)))
       change((s) => ({ ...s, outbox: [...s.outbox, item] }))
       void flush(chat.computerId)
     },
@@ -2895,6 +2899,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             ? s.chats.filter((c) => c.id !== item.chatId)
             : s.chats,
       }))
+      releaseModel(id, 'fail')
       // It may have been holding back the rest of its thread.
       void flush(item.computerId)
       return item.text
@@ -3009,15 +3014,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }))
         return Promise.resolve()
       }
-      // Show the choice at once, then let the computer apply it; a refusal puts the old values back and says why.
-      const before = { provider: chat.provider, model: chat.model, effort: chat.effort, settings: chat.settings }
-      showModel(id, picked)
-      return configureSession(chat.computerId, chat.sessionId, picked)
+      // Shown at once and kept over any read that started before the host answered, so a refresh that was already on its
+      // way never puts the old model back; a refusal takes it away again and says why.
+      return changeRow(pending, id, pickedPatch(chat, picked), () =>
+        configureSession(chat.computerId, chat.sessionId!, picked),
+      )
         .then(() => refresh(chat.computerId, true))
-        .catch((error) => {
-          change((s) => ({ ...s, chats: s.chats.map((c) => (c.id === id ? { ...c, ...before } : c)) }))
-          report(error)
-        })
+        .catch((error) => report(error))
     },
     clearComposerDraft: (key, expected) => {
       if (!ref.current.computers.some((host) => key.startsWith(`${host.id}:`))) return false

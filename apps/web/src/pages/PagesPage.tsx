@@ -27,6 +27,7 @@ import { ImportPageDialog } from './ImportPageDialog'
 import { Button } from '../components/desktop-button'
 import { useViewOnly } from '../composer/useViewOnly'
 import { ArtifactKindMark, artifactKindLabel } from './ArtifactKindMark'
+import { onHostChanges } from '../workspace/hostChanges'
 
 /** Artifacts each host sends at a time. */
 const ARTIFACT_PAGE = 50
@@ -90,9 +91,13 @@ function useArtifactPages(filter: ArtifactFilter) {
   )
   useEffect(() => {
     void read(null).catch(() => setState({ key, pages: [], next: null, kinds: [] }))
-    return on('artifacts:changed', (payload) => {
-      if (!payload.run) void read(null).catch(() => {})
-    })
+    const offs = [
+      on('artifacts:changed', (payload) => {
+        if (!payload.run) void read(null).catch(() => {})
+      }),
+      onHostChanges(on, [], () => void read(null).catch(() => {})),
+    ]
+    return () => offs.forEach((off) => off())
   }, [read, on, key])
   const next = state?.key === key ? state.next : null
   const loadMore = useCallback(() => {

@@ -389,4 +389,26 @@ describe('WhatsApp channel', () => {
     stop.abort()
     await done
   })
+
+  it('writes bold, edits and captions with WhatsApp’s own marks', async () => {
+    const { transport, link, stop, done } = await listening()
+    const jid = '6281200000000@s.whatsapp.net'
+    await transport.send(
+      jid,
+      'Yang terakhir ke-log itu **10 Des**:\n\n- DEV-626: 1 jam\n\nDraft **14 Des (1,5 jam)**, tapi **belum di-post**.',
+    )
+    expect(link.sent.at(-1)?.text).toBe(
+      'Yang terakhir ke-log itu *10 Des*:\n\n- DEV-626: 1 jam\n\nDraft *14 Des (1,5 jam)*, tapi *belum di-post*.',
+    )
+    await transport.edit(jid, 'S1', '**Done** ~~now~~')
+    expect(link.edits.at(-1)?.text).toBe('*Done* ~now~')
+    await transport.sendImage(
+      jid,
+      { name: 'a.png', mime: 'image/png', data: Buffer.from('png') },
+      { caption: '**After**' },
+    )
+    expect(link.images.at(-1)?.caption).toBe('*After*')
+    stop.abort()
+    await done
+  })
 })

@@ -17,9 +17,9 @@ const COVERED = '-mr-[5px] [mask-image:radial-gradient(circle_at_13px_50%,transp
  * stack's room show as "+N"; the label and tooltip name all of them. The marks are softened, so a white mark does not
  * outshine the thread's title.
  */
-export function AgentStack({ task }: { task: Task }) {
+export function AgentStack({ task, leadOnly = false }: { task: Task; leadOnly?: boolean }) {
   const all = task.providers ?? []
-  const agents = providerStack(all)
+  const agents = leadOnly ? all.slice(-1) : providerStack(all)
   if (!agents.length) return null
   const names = all.map((provider) => providerName(provider)).join(', ')
   const hidden = all.length - agents.length
@@ -37,6 +37,19 @@ export function AgentStack({ task }: { task: Task }) {
           </span>
         ),
       )}
+    </span>
+  )
+}
+
+/**
+ * The thread's leading agent as one quiet mark for a header; the tooltip and label name every agent that worked in it.
+ * Nothing while the host sent no providers (an older host), so the header never guesses.
+ */
+export function ThreadAgentMark({ task }: { task: Task | undefined }) {
+  if (!task?.providers?.length) return null
+  return (
+    <span className="header-fit flex-none opacity-80">
+      <AgentStack task={task} leadOnly />
     </span>
   )
 }

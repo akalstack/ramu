@@ -1366,7 +1366,8 @@ body {
 }
 
 /* Settings navigation: an icon per page, search results that name the exact setting. */
-.settings-result-title mark {
+.settings-result-title mark,
+.settings-result-help mark {
   @apply [background:none];
   @apply text-brand;
   @apply font-semibold;

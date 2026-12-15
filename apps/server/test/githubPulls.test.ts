@@ -190,6 +190,28 @@ describe('GitHub pull request lists', () => {
     expect('additions' in bare || 'labels' in bare).toBe(false)
   })
 
+  it('carries the author’s and assignees’ pictures and auto-merge when GitHub sends them, and leaves them out when not', () => {
+    expect(
+      parseListPullRequest(
+        raw({
+          author: { login: 'me', avatarUrl: 'https://avatars.githubusercontent.com/u/1?s=64' },
+          assignees: {
+            nodes: [{ login: 'bo', avatarUrl: 'https://avatars.githubusercontent.com/u/2?s=64' }, { login: 'cy' }],
+          },
+          autoMergeRequest: { enabledAt: '2026-12-01T00:00:00Z' },
+        }),
+        'me',
+        new Set(),
+      ),
+    ).toMatchObject({
+      authorAvatarUrl: 'https://avatars.githubusercontent.com/u/1?s=64',
+      assignees: [{ login: 'bo', avatarUrl: 'https://avatars.githubusercontent.com/u/2?s=64' }, { login: 'cy' }],
+      merging: 'auto',
+    })
+    const bare = parseListPullRequest(raw(), 'me', new Set())
+    expect('authorAvatarUrl' in bare || 'assignees' in bare || 'merging' in bare).toBe(false)
+  })
+
   it('reads the server, repository and number from a pull request link and refuses anything else', () => {
     expect(pullRequestLink('https://github.com/o/r/pull/12/files')).toEqual({
       origin: 'github.com',

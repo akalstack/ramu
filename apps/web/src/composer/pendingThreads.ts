@@ -3,6 +3,7 @@
 // retry after a lost reply never makes a second thread.
 import { useSyncExternalStore } from 'react'
 import type { AgentSettings, FileContext } from '@ramu/shared/types'
+import { withoutTabContext } from '@ramu/shared/chat/composerContext'
 import { NO_PROJECT } from '@ramu/shared/types'
 
 const KEY = 'ramu.pendingThreads'
@@ -37,11 +38,12 @@ export function createPendingThreads(store: Store | null) {
       // One cut off mid-send by closing the window may exist on the host already, so it needs a person to decide.
       return saved
         .filter((item) => item && typeof item.id === 'string' && typeof item.hostId === 'string')
-        .map((item) =>
-          item.state === 'sending'
+        .map((saved) => {
+          const item = { ...saved, context: withoutTabContext(saved.context) }
+          return item.state === 'sending'
             ? { ...item, state: 'failed', error: 'The app closed while starting this thread. Check the host first.' }
-            : item,
-        )
+            : item
+        })
     } catch {
       return []
     }

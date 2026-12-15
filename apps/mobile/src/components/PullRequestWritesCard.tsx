@@ -16,6 +16,7 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { Markdown } from './Markdown'
 import { Button, Card, Divider, T, TextField } from './ui'
+import { saysChanged } from '../runtime/hostSubscription'
 
 const STATE_LABEL = {
   waiting: 'Waiting for you',
@@ -53,7 +54,7 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
     // The card changes as writes post, on this phone or elsewhere; the host announces it with the thread lists.
     let timer: ReturnType<typeof setTimeout> | undefined
     const off = subscribe(computerId, (...[channel]) => {
-      if (channel !== 'workspace:changed') return
+      if (!saysChanged(channel, 'workspace:changed')) return
       clearTimeout(timer)
       timer = setTimeout(() => void readRef.current(), 400)
     })
@@ -137,12 +138,14 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
           <Divider />
           <View style={{ flexDirection: 'row', gap: space.s }}>
             <Button
+              size="sm"
               title={say('Dismiss all')}
               kind="ghost"
               disabled={busy}
               onPress={() => void run(() => invoke(computerId, 'forge.dismissWrites', card.id))}
             />
             <Button
+              size="sm"
               title={say('Post all')}
               disabled={busy}
               style={{ flex: 1 }}
@@ -219,11 +222,12 @@ function WriteRow({
       {item.error ? <ActionError size={font.caption}>{item.error}</ActionError> : null}
       {open ? (
         <View style={{ flexDirection: 'row', gap: space.s }}>
-          <Button title={say('Dismiss')} kind="ghost" disabled={busy} onPress={onDismiss} />
+          <Button size="sm" title={say('Dismiss')} kind="ghost" disabled={busy} onPress={onDismiss} />
           {editableWrite(item) && !editing ? (
-            <Button title={say('Edit')} kind="secondary" disabled={busy} onPress={onEdit} />
+            <Button size="sm" title={say('Edit')} kind="secondary" disabled={busy} onPress={onEdit} />
           ) : null}
           <Button
+            size="sm"
             title={item.state === 'failed' ? say('Try again') : say('Post')}
             disabled={busy}
             style={{ flex: 1 }}
@@ -231,7 +235,7 @@ function WriteRow({
           />
         </View>
       ) : item.state === 'posted' && item.undoable ? (
-        <Button title={say('Undo')} icon={Undo2} kind="secondary" disabled={busy} onPress={onUndo} />
+        <Button size="sm" title={say('Undo')} icon={Undo2} kind="secondary" disabled={busy} onPress={onUndo} />
       ) : null}
     </View>
   )
