@@ -654,6 +654,10 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
         return threadTitles ? threadTitles.rename(t, title) : workspace.renameTask(t, title)
       },
     },
+    'tasks.reorder': {
+      args: z.tuple([z.array(z.tuple([id, z.number().int().min(0).max(1_000_000)])).max(5000)]),
+      run: (places: [string, number][]) => workspace.reorderTasks(places),
+    },
     'tasks.pin': {
       args: z.tuple([id, z.boolean()]),
       run: (t: string, pinned: boolean) => workspace.setPinned(t, pinned),

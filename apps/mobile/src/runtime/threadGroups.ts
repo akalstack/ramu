@@ -1,4 +1,5 @@
 import { shownDone } from '@ramu/shared/chat/threadDone'
+import { listOrder, type ThreadSort } from '@ramu/shared/chat/threadOrder'
 import { landed, type ChatThreadTask } from '@ramu/shared/chat/chatThreads'
 import {
   chatThreadsFoldKey,
@@ -31,6 +32,81 @@ export function splitDone<T extends ChatThreadTask>(threads: readonly T[]): { op
     open: threads.filter((thread) => !isDone(thread)),
     done: threads.filter(isDone).sort((a, b) => finishedAt(b) - finishedAt(a)),
   }
+}
+
+/**
+ * The open threads split for the list: pinned ones for their own section, narrowed like the rest, then the others, in
+ * the order the list is sorted by.
+ */
+export function pinnedSplit<T extends { pinnedAt: number | null; position?: number | null; createdAt?: number }>(
+  open: readonly T[],
+  sort: ThreadSort,
+  shown: (thread: T) => boolean,
+): { pinned: T[]; unpinned: T[] } {
+  const ordered = listOrder(open.filter(shown), sort)
+  return {
+    pinned: ordered.filter((thread) => thread.pinnedAt !== null),
+    unpinned: ordered.filter((thread) => thread.pinnedAt === null),
+  }
+}
+
+/** One group a person can drag within: a catalog key for its heading, or a chat app's or chat's own name. */
+export interface ArrangeSection<T> {
+  key: string
+  title: string
+  /** `title` as it stands, or a catalog key with `{0}`. */
+  name?: string
+  items: T[]
+}
+
+/**
+ * The lists as the person arranges them by hand, every group open: the chats, each chat app's conversations, the
+ * threads under each chat, then pinned and other open threads. Done threads keep their own order, so none are here.
+ */
+export function arrangeSections<
+  T extends Parameters<typeof chatsRows>[0][number] & { title: string; pinnedAt: number | null },
+>(
+  threads: readonly T[],
+  options: Pick<Parameters<typeof chatsRows<T>>[1], 'hostOf' | 'hosts' | 'inAppOn' | 'preferred'>,
+): ArrangeSection<T>[] {
+  const { rows, rest } = chatsRows(threads, {
+    ...options,
+    folded: false,
+    appFolded: () => false,
+    threadsFolded: () => false,
+    doneOpen: () => false,
+    allOpen: () => true,
+    quiet: false,
+    needOf: () => 'idle' as WorkGroupKey,
+    sort: 'manual',
+  })
+  const chats: ArrangeSection<T> = { key: 'chats', title: 'Chats', items: [] }
+  const apps: ArrangeSection<T>[] = []
+  const under: ArrangeSection<T>[] = []
+  let own = chats
+  let chat: T | undefined
+  for (const row of rows) {
+    if (row.kind === 'chats-group') {
+      own = { key: `app:${row.group.key}`, title: row.group.name, items: [] }
+      apps.push(own)
+    } else if (row.kind === 'conversation' && row.depth === 0) {
+      chat = row.chat
+      own.items.push(chat)
+    } else if (row.kind === 'conversation' && chat) {
+      const key = `under:${chat.id}`
+      let section = under.find((entry) => entry.key === key)
+      if (!section) under.push((section = { key, title: 'Under {0}', name: chat.title, items: [] }))
+      section.items.push(row.chat)
+    }
+  }
+  const { pinned, unpinned } = pinnedSplit(splitDone(rest).open, 'manual', () => true)
+  return [
+    chats,
+    ...apps,
+    ...under,
+    { key: 'pinned', title: 'Pinned', items: pinned },
+    { key: 'threads', title: 'Threads', items: unpinned },
+  ].filter((section) => section.items.length > 0)
 }
 
 /**
@@ -152,6 +228,7 @@ export function chatsRows<
     /** Whether a chat's waiting, stopped and finished threads show, for this visit to the list. */
     allOpen: (host: string, chatId: string) => boolean
     quiet: boolean
+    sort?: ThreadSort
     needOf: (thread: T) => WorkGroupKey
   },
 ): { rows: ChatsRow<T>[]; rest: T[]; apps: WatchedChatApp[]; chats: WatchedChatApp[] } {
@@ -166,7 +243,7 @@ export function chatsRows<
   )
   const below = new Set(section.rest)
   const rest = orphaned.size ? threads.filter((thread) => below.has(thread) || orphaned.has(thread)) : section.rest
-  const parts = chatsParts(layout.groups)
+  const parts = chatsParts(layout.groups, options.sort)
   const apps = parts.apps.map((part) => ({
     key: part.group.key,
     folded: options.appFolded(part.group.key),
@@ -203,6 +280,7 @@ export function chatsRows<
         selected: null,
         doneOpen: options.doneOpen(host, chat.taskId),
         allOpen: options.allOpen(host, chat.taskId),
+        sort: options.sort,
         idOf,
       })
       if (threads.length) chats.push({ key: chatThreadsFoldedKey(host, chat.taskId), folded, needing: under.needing })

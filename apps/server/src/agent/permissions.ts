@@ -1,7 +1,7 @@
 import { matchesCommand } from './permissionApprovals'
 import { randomUUID } from 'node:crypto'
 import type { CanUseTool, Options, PermissionResult } from '@anthropic-ai/claude-agent-sdk'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, normalize, relative, resolve } from 'node:path'
 import { readFileSync, realpathSync } from 'node:fs'
 import { isInside } from '../workspace/ramuFolder'
 import { parseReads, readsOnly } from './autoCommandRules'
@@ -28,6 +28,8 @@ export interface PermissionHost {
   projectRoots?: () => string[]
   /** Whether a file is one of this thread's saved tool outputs, which Read and Grep open without a card. */
   savedOutput?: (path: string) => boolean
+  /** The thread's scratchpad, where its file tools write without a card in every access mode. */
+  scratchpad?: string
 }
 
 /**
@@ -118,6 +120,31 @@ export function claudeHooks(...sets: (Options['hooks'] | undefined)[]): Options[
   return Object.keys(merged).length ? merged : undefined
 }
 
+/**
+ * Whether an absolute path is in the scratchpad once links are followed, judged by its deepest existing folder, so a
+ * link placed there cannot carry a write somewhere else.
+ */
+export function inScratchpad(scratchpad: string, path: string): boolean {
+  if (!isAbsolute(path) || !isInside(scratchpad, normalize(path))) return false
+  try {
+    const root = realpathSync(scratchpad)
+    let probe = normalize(path)
+    for (;;) {
+      try {
+        return isInside(root, join(realpathSync(probe), relative(probe, normalize(path))))
+      } catch {
+        if (dirname(probe) === probe) return false
+        probe = dirname(probe)
+      }
+    }
+  } catch {
+    return false
+  }
+}
+
+/** Claude's file tools that may write in the scratchpad without a card. */
+const SCRATCHPAD_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Read'])
+
 /** Claude tools a read-only session may not use, even with full access, because each can change files. */
 export const READ_ONLY_DENIED = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']
 
@@ -165,6 +192,7 @@ export function createCanUseTool({
   cwd,
   projectRoots,
   savedOutput,
+  scratchpad,
 }: PermissionHost): CanUseTool {
   return (
     toolName,
@@ -193,6 +221,10 @@ export function createCanUseTool({
         typeof toolInput.command === 'string' &&
         readsInWorkspace(toolInput.command, cwd, projectRoots?.() ?? [])
       )
+        return resolve({ behavior: 'allow', updatedInput: toolInput })
+      // The scratchpad is the thread's own: writing there never needs the person, whatever the access mode.
+      const writePath = SCRATCHPAD_TOOLS.has(toolName) ? (toolInput.file_path ?? toolInput.notebook_path) : undefined
+      if (scratchpad && typeof writePath === 'string' && inScratchpad(scratchpad, writePath))
         return resolve({ behavior: 'allow', updatedInput: toolInput })
       // A cut tool result names the file with the rest of it; reading that file is part of reading the result.
       const readPath = toolName === 'Read' ? toolInput.file_path : toolName === 'Grep' ? toolInput.path : undefined

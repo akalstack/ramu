@@ -237,6 +237,8 @@ export function threadOps({
         providers,
         inputSummary,
         executionState,
+        // Sent as false too, so a client that holds an older true lets it go.
+        queueHeld: !!main && !task.doneAt && agents.queuePaused(main.id) && agents.queued(main.id).length > 0,
         helperSummary: helpers.get(task.id) ?? null,
         hold: holdOf(task.id),
         waitsOn: threads?.waitsOn(task.id) ?? null,

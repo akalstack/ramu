@@ -333,3 +333,15 @@ test('a thread a chat started on another host sits under it and says so', () => 
   )
   assert.deepEqual(rest, [])
 })
+
+test('a pinned chat leads the chats, and the person’s own order holds when they sort by hand', () => {
+  const chats = [
+    inApp('recent', 'a', { lastActiveAt: 9, position: 0 }),
+    inApp('pinned', 'a', { lastActiveAt: 1, pinnedAt: 5, position: 2 }),
+    inApp('older', 'a', { lastActiveAt: 3, position: 1 }),
+  ]
+  const order = (options) => shape(rowsFor(chats, options).rows).slice(1)
+  assert.deepEqual(order({}), ['pinned', 'recent', 'older'])
+  const swapped = [chats[0], chats[1], { ...chats[2], position: -1 }]
+  assert.deepEqual(shape(rowsFor(swapped, { sort: 'manual' }).rows).slice(1), ['pinned', 'older', 'recent'])
+})

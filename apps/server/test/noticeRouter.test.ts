@@ -230,20 +230,20 @@ describe('one notice across linked hosts', () => {
 
   it('notifies once when two hosts see the same event, from the host that saw it first', async () => {
     const [a, b] = linkedHosts()
-    const failing = notice('check:https://github.com/o/r/pull/7:abc', { kind: 'check' })
-    await b.routes.notify(failing)
+    const review = notice('review:https://github.com/o/r/pull/7:abc', { kind: 'review' })
+    await b.routes.notify(review)
     vi.advanceTimersByTime(1000)
-    await a.routes.notify(failing)
-    expect(b.sent).toEqual([[failing.id]])
+    await a.routes.notify(review)
+    expect(b.sent).toEqual([[review.id]])
     expect(a.sent).toEqual([])
   })
 
   it('agrees on one host when both see the event at the same moment', async () => {
     const [a, b] = linkedHosts()
-    const failing = notice('check:https://github.com/o/r/pull/8:def', { kind: 'check' })
-    await Promise.all([b.routes.notify(failing), a.routes.notify(failing)])
+    const review = notice('review:https://github.com/o/r/pull/8:def', { kind: 'review' })
+    await Promise.all([b.routes.notify(review), a.routes.notify(review)])
     // The smaller host id wins a tie on every host.
-    expect(a.sent).toEqual([[failing.id]])
+    expect(a.sent).toEqual([[review.id]])
     expect(b.sent).toEqual([])
   })
 
@@ -257,7 +257,7 @@ describe('one notice across linked hosts', () => {
       { list: () => [{ id: 'away' }], invoke: () => Promise.reject(new Error('offline')) },
       'host-a',
     )
-    expect(await claims.claim('check:x')).toBe(true)
+    expect(await claims.claim('review:x')).toBe(true)
   })
 })
 

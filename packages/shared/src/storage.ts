@@ -84,6 +84,8 @@ export interface StorageSnapshot {
   /** Every byte Ramu holds that was measured. */
   ramuBytes: number
   totals: Partial<Record<StorageCategory, number>>
+  /** What threads' scratchpads hold, already part of `totals.caches`; absent from hosts without scratchpads. */
+  scratchpadBytes?: number
   /** Everything measured, biggest first. */
   items: StorageItem[]
   /** When the figures were measured; 0 before the first measurement. */
@@ -133,6 +135,8 @@ export const hasUnsavedWork = (item: Pick<StorageItem, 'category' | 'work'>) =>
 export function isSafeToFree(item: StorageItem): boolean {
   if (!item.removable || item.busy || item.held) return false
   switch (item.category) {
+    case 'caches':
+      return isScratchpadItem(item) && item.thread !== 'active'
     case 'worktree':
       return item.work === 'saved' && (item.thread === 'archived' || item.thread === 'done' || item.thread === 'landed')
     case 'build-cache':
@@ -144,6 +148,37 @@ export function isSafeToFree(item: StorageItem): boolean {
     default:
       return false
   }
+}
+
+/**
+ * A thread's scratchpad, listed among Ramu's other caches so apps from before scratchpads show it under a kind they
+ * know; its id names the thread.
+ */
+export const isScratchpadItem = (item: Pick<StorageItem, 'id'>): boolean => item.id.startsWith('scratchpad:')
+
+/** A scratchpad item's name as copy to translate, or null for any other item. */
+export function scratchpadItemName(item: StorageItem): { text: string; values: Record<string, string> } | null {
+  if (!isScratchpadItem(item)) return null
+  return item.thread === 'none'
+    ? { text: item.label, values: {} }
+    : { text: 'Scratchpad · {0}', values: { 0: item.label } }
+}
+
+/**
+ * The breakdown apps show: each kind holding something, biggest kinds first as they usually are, with threads'
+ * scratchpads apart from Ramu's other caches, which count them. Labels are copy to translate.
+ */
+export function storageBreakdown(
+  snapshot: Pick<StorageSnapshot, 'totals' | 'scratchpadBytes'>,
+): { key: string; label: string; bytes: number }[] {
+  const scratchpads = snapshot.scratchpadBytes ?? 0
+  return STORAGE_CATEGORIES.flatMap((category) => {
+    const bytes = (snapshot.totals[category] ?? 0) - (category === 'caches' ? scratchpads : 0)
+    const row = bytes > 0 ? [{ key: category, label: STORAGE_CATEGORY_LABEL[category], bytes }] : []
+    return category === 'caches' && scratchpads > 0
+      ? [{ key: 'scratchpads', label: 'Scratchpads', bytes: scratchpads }, ...row]
+      : row
+  })
 }
 
 const HOUR = 3_600_000
@@ -167,7 +202,8 @@ export interface ReclaimThread {
 
 /**
  * What Ramu frees by itself, never anything holding work not committed and pushed, after the person's waits: the build
- * caches and worktree of a thread that is archived, done or landed, once nobody wrote in it for that long; old app
+ * caches and worktree of a thread that is archived, done or landed, once nobody wrote in it for that long; the
+ * scratchpads of archived and deleted threads, and of done ones after the worktree wait; old app
  * files; and old screenshots and recordings. With the disk low, a finished thread's caches go after an hour at most, and
  * the caches of open threads idle for a day and of folders no thread uses go too, unless caches are never cleared. A
  * busy, shared, pinned or kept thread's folders stay; `threads` is read now, the items may be minutes old, and freeing
@@ -191,6 +227,18 @@ export function reclaimable(
         item.modifiedAt !== undefined &&
         now - item.modifiedAt >= limits.appFilesDays * 24 * HOUR
       )
+    // A scratchpad holds only what an agent made along the way: it goes with an archived or deleted thread, and with a
+    // done one after the same wait as its worktree.
+    if (item.category === 'caches') {
+      if (!isScratchpadItem(item)) return false
+      if (item.thread === 'none') return true
+      const owner = item.taskId ? threads.get(item.taskId) : undefined
+      if (!owner || owner.held) return false
+      if (item.thread === 'archived') return true
+      return (
+        item.thread === 'done' && limits.worktreeDays > 0 && now - owner.lastActiveAt >= limits.worktreeDays * 24 * HOUR
+      )
+    }
     const cache = item.category === 'build-cache'
     if (cache ? !limits.cacheHours : item.category !== 'worktree' || !limits.worktreeDays) return false
     if (item.thread === 'none') return low && cache

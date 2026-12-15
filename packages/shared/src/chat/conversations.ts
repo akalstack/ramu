@@ -1,4 +1,5 @@
 import { parentThreadId } from '../workThreads'
+import { listOrder, type ThreadSort } from './threadOrder'
 import { NO_PROJECT, type Task } from '../types/workspace'
 
 /**
@@ -148,14 +149,18 @@ export interface ChatAppPart<T> {
  * with no heading, the most recently active first. `apps`: each linked chat app's conversations as a group of its own,
  * the most recently active first inside. Either way each chat has the threads that report to it right under it.
  */
-export function chatsParts<T extends Pick<Task, 'id' | 'lastActiveAt'>>(
-  groups: readonly ConversationGroup<T>[],
-): { own: ChatRow<T>[]; apps: ChatAppPart<T>[] } {
-  const byRecency = (list: readonly ConversationGroup<T>[]): ChatRow<T>[] =>
-    list
-      .flatMap((group) => group.tasks.map((task) => ({ task, work: group.work[task.id] ?? [] })))
-      .sort((a, b) => b.task.lastActiveAt - a.task.lastActiveAt)
-      .flatMap(({ task, work }) => [{ task, depth: 0 }, ...work.map((thread) => ({ task: thread, depth: 1 }))])
+export function chatsParts<
+  T extends Pick<Task, 'id' | 'lastActiveAt'> & Partial<Pick<Task, 'pinnedAt' | 'position' | 'createdAt'>>,
+>(groups: readonly ConversationGroup<T>[], sort: ThreadSort = 'auto'): { own: ChatRow<T>[]; apps: ChatAppPart<T>[] } {
+  const byRecency = (list: readonly ConversationGroup<T>[]): ChatRow<T>[] => {
+    const chats = list.flatMap((group) => group.tasks.map((task) => ({ task, work: group.work[task.id] ?? [] })))
+    const work = new Map(chats.map((chat) => [chat.task, chat.work]))
+    const recent = chats.map((chat) => chat.task).sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+    return listOrder(recent, sort).flatMap((task) => [
+      { task, depth: 0 },
+      ...work.get(task)!.map((thread) => ({ task: thread, depth: 1 })),
+    ])
+  }
   const apps = groups.filter((group) => group.kind === 'chat-app')
   return {
     own: byRecency(groups.filter((group) => group.kind === 'in-app')),

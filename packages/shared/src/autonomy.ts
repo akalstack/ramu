@@ -264,6 +264,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
       'review_drafts',
       'run_script',
       'storage_status',
+      'scratchpad_list',
       'problems_list',
       'problem_read',
     ],

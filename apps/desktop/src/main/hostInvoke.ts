@@ -72,6 +72,8 @@ const DOMAINS = new Set([
   // Safety checks of that host's tools and skills, and what Ramu did there on its own.
   'tools',
   'autonomy',
+  // Each thread's scratchpad lives on the host running that thread.
+  'scratchpad',
 ])
 /** Methods inside an allowed domain that still open a native dialog or menu on this machine. */
 const NATIVE = new Set([

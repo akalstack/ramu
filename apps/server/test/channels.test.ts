@@ -718,28 +718,13 @@ describe('notices in the owner’s direct messages', () => {
     expect(transport.sent.at(-1)!.text).toBe('1 thread needs you, 2 threads finished')
   })
 
-  it('offers Fix it on a failing check and starts the fix when the owner taps it, once', async () => {
-    const { service, transport, host, channel } = await setup()
+  it('handles a stale Fix it tap from an older message gracefully', async () => {
+    const { service, transport, channel } = await setup()
     await linkOwner(service, channel.id, channel.linkCode!)
-    host.fixable.add('check:pr:abc')
-    await service.notify(channel.id, [
-      { kind: 'check', key: 'check:pr:abc', title: '#7 Delivery ETA', body: 'Checks failed on your pull request.' },
-    ])
-    const [choice] = transport.sent.at(-1)!.options!.choices!
-    expect(choice!.label).toBe('Fix it')
-    // Short enough for Telegram's 64-byte button data, whatever the notice's id.
-    expect(choice!.data.length).toBeLessThanOrEqual(64)
-    const tap = (senderId: string) =>
-      service.receive(channel.id, {
-        kind: 'choice',
-        choice: { conversationId: '500', sender: { id: senderId, name: 'x' }, data: choice!.data },
-      })
-    await tap('777')
-    expect(host.fixed).toEqual([])
-    await tap('500')
-    expect(host.fixed).toEqual(['check:pr:abc'])
-    await tap('500')
-    expect(host.fixed).toEqual(['check:pr:abc'])
+    await service.receive(channel.id, {
+      kind: 'choice',
+      choice: { conversationId: '500', sender: { id: '500', name: 'x' }, data: 'fix:old' },
+    })
     expect(transport.sent.at(-1)!.text).toBe('That was already dealt with.')
   })
 

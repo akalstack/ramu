@@ -317,9 +317,9 @@ export function Notifications() {
             ? t('New model: {0}', { '0': entry.title })
             : !pullRequest
               ? entry.title
-              : entry.kind === 'check'
-                ? t('Checks failed: {0}', { 0: entry.title })
-                : t('Review requested: {0}', { 0: entry.title })
+              : entry.kind === 'review'
+                ? t('Review requested: {0}', { 0: entry.title })
+                : entry.title
         const description =
           entry.kind === 'model'
             ? entry.provider
@@ -336,33 +336,23 @@ export function Notifications() {
           ) : entry.kind === 'reminder' ? (
             <BellRing size={16} />
           ) : undefined
-        // The one step that deals with it: Fix it starts or asks a thread, and the thread opens.
+        // The one step that deals with it: Open Usage, Open pull request, etc.
         const action = noticeAction(entry)
-        const fix = () => {
-          notify.close(entry.id)
-          void invoke('notices.fix', entry.id)
-            .then(({ taskId }) => {
-              if (taskId) openThread(latest.current.ws, taskId)
-            })
-            .catch((reason) => notifyError(errorText(reason), t('Fix it')))
-        }
         const about = entry.taskId ? latest.current.ws.task(entry.taskId) : undefined
         const openNoun = about ? threadNoun(about) : 'thread'
         const actionLabel =
-          action === 'fix'
-            ? t('Fix it')
-            : action === 'usage'
-              ? t('Open Usage')
-              : entry.kind === 'model'
-                ? t('Open Models')
-                : pullRequest
-                  ? t('Open pull request')
-                  : entry.kind === 'reminder' || entry.kind === 'artifact'
-                    ? t('Open')
-                    : openNoun === 'chat'
-                      ? t('Open chat')
-                      : t('Open thread')
-        const onAction = action === 'fix' ? fix : open
+          action === 'usage'
+            ? t('Open Usage')
+            : entry.kind === 'model'
+              ? t('Open Models')
+              : pullRequest
+                ? t('Open pull request')
+                : entry.kind === 'reminder' || entry.kind === 'artifact'
+                  ? t('Open')
+                  : openNoun === 'chat'
+                    ? t('Open chat')
+                    : t('Open thread')
+        const onAction = open
         // The host saw this for itself, so no thread event raised a banner for it: the app shows its own, once.
         if (
           !first &&
@@ -375,23 +365,20 @@ export function Notifications() {
             title,
             description: entry.kind === 'model' ? description : undefined,
             timeout: entry.kind === 'model' ? TOAST_MS.update : TOAST_MS.error,
-            type: entry.kind === 'check' ? 'error' : 'info',
+            type: 'info',
             priority: entry.kind === 'model' ? undefined : 'high',
             data: {
               ...(entry.kind === 'model' ? { icon } : {}),
               onDismiss: () => dismissHost(entry.id),
-              ...(action === 'fix' ? {} : { open: onAction }),
+              open: onAction,
             },
-            ...(action === 'fix' || entry.kind === 'model'
-              ? { actionProps: { children: actionLabel, onClick: onAction } }
-              : {}),
+            ...(entry.kind === 'model' ? { actionProps: { children: actionLabel, onClick: onAction } } : {}),
           })
         return {
           id: entry.id,
           title,
           description,
-          type:
-            entry.kind === 'failed' || entry.kind === 'check' ? 'error' : entry.kind === 'done' ? 'success' : 'info',
+          type: entry.kind === 'failed' ? 'error' : entry.kind === 'done' ? 'success' : 'info',
           icon,
           at: entry.at,
           ...(done && snooze

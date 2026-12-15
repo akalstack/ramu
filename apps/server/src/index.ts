@@ -12,9 +12,7 @@ import {
   forgetPullRequestStatus,
   githubReadToken,
   listOpened,
-  pullRequestFeedback,
   pullRequestStatus,
-  serviceOf,
   updateRepoHook,
   viewerLogin,
   branchCiRuns,
@@ -101,7 +99,6 @@ import {
   DEFAULT_AGENT_SETTINGS,
   DEFAULT_APP_PREFERENCES,
   DEFAULT_FALLBACK_PREFERENCES,
-  type AgentSettings,
   type AppPreferences,
   type ModelPreferences,
   type RoomHolders,
@@ -171,19 +168,20 @@ import { availableParallelism, homedir, totalmem, uptime as systemUptime } from 
 import { NeedsYouNotices } from './background/notices'
 import { NoticeRouter } from './background/noticeRouter'
 import { NoticeClaims } from './background/noticeClaims'
-import { NoticeFixes } from './background/noticeFixes'
 import { PlanLimitNotices } from './background/planLimits'
 import { providerEnabled, providerName } from '@ramu/shared/providers/providers'
 import { PullRequestAlerts } from './background/pullRequestAlerts'
 import { DEFAULT_NOTIFICATION_PREFERENCES } from '@ramu/shared/chat/noticeRouting'
 import { join } from 'node:path'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { prewarm, query } from '@anthropic-ai/claude-agent-sdk'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { registerQuestionTools } from './agent/questionTools'
 import { registerInlineUiTools } from './agent/inlineUiTools'
 import { registerSecretTools } from './agent/secretTools'
+import { registerScratchpadTools } from './agent/scratchpadTools'
+import { usesScratchpad } from '@ramu/shared/workspace/scratchpad'
 import { SecretFiles } from './agent/secretFiles'
 import {
   tracksBackgroundCommands,
@@ -1724,6 +1722,37 @@ const storage = new StorageService({
     })
   },
   releaseWorktrees: releaseThreadWorktrees,
+  scratchpadRoot: workspace.scratchpads.root,
+  scratchpadThreads: () => {
+    const projects = new Map(workspace.listProjects().map((project) => [project.id, project.name]))
+    const kept = keptThreads()
+    return new Map(
+      workspace.listTasks().map((task) => [
+        task.id,
+        {
+          title: task.title,
+          projectId: task.projectId,
+          projectName: projects.get(task.projectId) ?? '',
+          state:
+            task.status === 'archived'
+              ? ('archived' as const)
+              : task.doneAt != null
+                ? ('done' as const)
+                : ('active' as const),
+          busy: threadBusy(task.id),
+          held: task.pinnedAt !== null || kept.has(task.id),
+          lastActiveAt: task.lastActiveAt,
+        },
+      ]),
+    )
+  },
+  scratchpadInUse: (taskId) => {
+    const path = workspace.scratchpads.pathOf(taskId)
+    return terminals
+      .listBackground(taskId)
+      .some((command) => (command.state === 'running' || command.state === 'stopping') && usesScratchpad(command, path))
+  },
+  removeScratchpad: (taskId) => workspace.scratchpads.remove(taskId),
   emptyTrash: () => workspace.trash.sweep(Date.now() + 10 * 365 * 86_400_000, 1),
   limits: () => {
     const { worktreeCleanupDays, cacheCleanupHours, appFilesCleanupDays, mediaCleanupDays } = cleanupPreferences()
@@ -2171,26 +2200,6 @@ const livePullRequests: LivePullRequests = new LivePullRequests({
   // The settings list reads its status through the forge reads, which this refreshes on screen.
   statusChanged: () => send('forge:changed', { cwd: '' }),
 })
-/** The project's most recently active thread that can still take a message. */
-const latestThread = (projectId: string): string | null => {
-  for (const task of workspace
-    .listTasks()
-    .filter((entry) => entry.projectId === projectId && entry.status !== 'archived')
-    .sort((a, b) => b.lastActiveAt - a.lastActiveAt)) {
-    const session = agents.list(task.id).findLast((entry) => !entry.parentId && entry.state !== 'stopped')
-    if (session) return session.id
-  }
-  return null
-}
-/**
- * A thread the host starts in Ramu's name runs on the project's latest thread's model, with no more than Auto access:
- * nobody asked for it in words, and what it may do that matters (a rollback, a push) still asks the person.
- */
-const ramuThreadSettings = (projectId: string): AgentSettings => {
-  const latest = latestThread(projectId)
-  const settings: AgentSettings = latest ? agents.get(latest).settings : DEFAULT_AGENT_SETTINGS
-  return { ...settings, access: settings.access === 'full' ? 'auto' : settings.access }
-}
 // Thread rows show their pull request, so a change there refreshes the thread lists.
 const pullRequestIndex = new PullRequestIndex(
   workspace,
@@ -3003,6 +3012,8 @@ const historyTrim = new HistoryTrim(db, {
 })
 // A chat's agent is told with each message which work it already has going, so it continues that work there.
 // Each thread carries its agent's state, goal and wait for room, so one queued for a host slot never reads as finished.
+agents.scratchpad = (taskId) => workspace.scratchpads.ensure(taskId)
+agents.scratchpadFull = (taskId) => workspace.scratchpads.fullMessage(taskId)
 agents.turnNote = (session) => {
   if (!isConversationThread(db, session.taskId)) return null
   const holdOf = threadHolds({ computer, admission, agents, commandQueue, pauser, roomHolders })
@@ -3060,95 +3071,6 @@ const channels = new ChannelService(
   () => send('channels:changed', null),
   channelLanguage,
 )
-/** How many times in a row the person chose Fix it, per kind of notice and place. */
-const NOTICE_FIX_STREAKS = 'notice-fix-streaks'
-// Fix it on a failing check: the thread already on it, or a new one in Ramu's name.
-const noticeFixes = new NoticeFixes({
-  notices: () => notices.list(),
-  dismiss: (id) => notices.dismiss(id),
-  threadOn: (url, repoId) => {
-    for (const taskId of pullRequestIndex.threadsFor(url).reverse())
-      try {
-        if (workspace.getTask(taskId).status === 'archived') continue
-        const session = agents.list(taskId).findLast((entry) => !entry.parentId)
-        if (session) return { taskId, sessionId: session.id, cwd: workspace.getBinding(taskId, repoId).cwd }
-      } catch {
-        // A thread deleted meanwhile, or one without this repository.
-      }
-    return null
-  },
-  pullRequest: async (repoId, url) => {
-    const repo = workspace.getRepository(repoId)
-    const list = await pullRequestIndex.list(repo.root, repoId, { includeClosed: false, force: false })
-    const pr = list.pullRequests.find((entry) => entry.url === url)
-    if (!pr) return null
-    const service = await serviceOf(repo.root)
-    const fetchRef =
-      service === 'github'
-        ? `refs/pull/${pr.number}/head`
-        : service === 'gitlab'
-          ? `refs/merge-requests/${pr.number}/head`
-          : null
-    return {
-      projectId: repo.projectId,
-      root: repo.root,
-      number: pr.number,
-      title: pr.title,
-      checkout: !pr.fork
-        ? { repoId, branch: pr.headBranch }
-        : fetchRef
-          ? { repoId, branch: `pr/${pr.number}`, fetchRef }
-          : null,
-    }
-  },
-  checksFeedback: (cwd, url) => pullRequestFeedback(cwd, 'checks', url),
-  ask: async (sessionId, brief, url) => {
-    await agents.submit(
-      sessionId,
-      brief,
-      'queue',
-      [],
-      undefined,
-      false,
-      ramuMessage('Failing checks on {0}', { '0': url }),
-    )
-  },
-  start: async ({ projectId, repoId, url, number, title, brief, requestId, checkout }) => {
-    const started = await threads.startForRamu(
-      {
-        projectId,
-        title,
-        prompt: brief,
-        subject: `checks:${url}`,
-        requestId: createHash('sha256').update(requestId).digest('hex').slice(0, 32),
-        branch: checkout,
-      },
-      ramuThreadSettings(projectId),
-    )
-    // The thread follows its pull request like one a person opened on it, so new failures reach it too.
-    pullRequestIndex.link(started.taskId, repoId, { url, number, title })
-    await pullRequestWatches
-      .watch(workspace.getBinding(started.taskId, repoId).cwd, repoId, url, started.sessionId)
-      .catch((error: unknown) => console.error('Could not start pull request watch:', error))
-    return { taskId: started.taskId }
-  },
-  streaks: {
-    read: () => workspace.getAppState<Record<string, number>>(NOTICE_FIX_STREAKS, {}),
-    write: (streaks) => workspace.setAppState(NOTICE_FIX_STREAKS, streaks),
-  },
-  asksFirst: (notice) => {
-    let projectId: string | null = null
-    try {
-      if (notice.repoId) projectId = workspace.getRepository(notice.repoId).projectId
-    } catch {
-      return true
-    }
-    const all = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).autonomy ?? {}
-    return !projectId || autonomyTier('thread_start', {}, cleanOverrides(all[projectId])) === 'ask'
-  },
-})
-channelBridge.fixes = noticeFixes
-notices.raised = (notice) => void noticeFixes.noticed(notice)
 // Work asked in a channel conversation gets its answer there, which is its notice.
 mobilePush.originOf = (sessionId) => channels.originOf(sessionId)
 // Every linked host that sees the same event agrees which of them tells the person.
@@ -3400,7 +3322,6 @@ const dispatcher = createDispatcher(
     rules,
     ruleFiles,
     notices,
-    noticeFixes,
     pauser,
     notifyAlert: (alert) => void mobilePush.deliverAlert({ ...alert, id: `${alert.id}:${hostId}` }).catch(() => {}),
     threads,
@@ -4187,6 +4108,7 @@ const mcpHttp = createServer(async (req, res) => {
   }
   registerCiTools(server, source, () => agents.get(source.id))
   if (!source.parentId) registerSecretTools(server, agents, source.id)
+  if (!isReadOnlyThread(db, source.taskId)) registerScratchpadTools(server, workspace.scratchpads, source.taskId)
   // Cards belong to the thread the person reads, not to a helper's own transcript.
   if (!source.parentId) registerInlineUiTools(server, agents, source.id)
   // A chat keeps the settings it launched with, so its tools match its instructions until it relaunches. Turning a

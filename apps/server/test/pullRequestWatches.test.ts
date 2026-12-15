@@ -694,6 +694,8 @@ describe('merge state on a watched pull request', () => {
     expect(enqueue).toHaveBeenCalledTimes(1)
     expect(enqueue.mock.calls[0]![1]).toContain('was merged into main')
     expect(enqueue.mock.calls[0]![3]).toMatchObject({ title: 'Pull request {0} was merged' })
+    // An update, so it is not held for a branch the merge has left (the thread would never receive it).
+    expect(enqueue.mock.calls[0]![4]).toBe(true)
     expect(service.status('/repo', pr.url).sessionId).toBeNull()
     await service.pollNow()
     expect(enqueue).toHaveBeenCalledTimes(1)

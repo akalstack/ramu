@@ -3,6 +3,8 @@ import { permissionKey } from '../agent/permissionApprovals'
 // same event, permission and transcript paths as the real adapter without spending model usage.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
 import { elicitationRequest, elicitationContent } from '../agent/elicitation'
 import type { Options, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { QueryFn } from '../agent'
@@ -449,19 +451,20 @@ if (cores > 0) {
 } else setTimeout(() => {}, seconds * 1000)
 `
 
-/** Runs the hooks Claude runs around a Bash call, in order; true when a PreToolUse hook denied the call. */
+/** Runs the hooks Claude runs around a tool call (Bash unless named), in order; true when a PreToolUse hook denied it. */
 async function bashHooks(
   options: Options,
   event: 'PreToolUse' | 'PostToolUse',
   id: string,
   input: Record<string, unknown>,
+  tool = 'Bash',
 ): Promise<boolean> {
   let denied = false
   for (const matcher of options.hooks?.[event] ?? [])
-    if (!matcher.matcher || new RegExp(`^(?:${matcher.matcher})$`).test('Bash'))
+    if (!matcher.matcher || new RegExp(`^(?:${matcher.matcher})$`).test(tool))
       for (const hook of matcher.hooks) {
         const output = await hook(
-          { hook_event_name: event, tool_name: 'Bash', tool_input: input, tool_use_id: id, tool_response: {} } as never,
+          { hook_event_name: event, tool_name: tool, tool_input: input, tool_use_id: id, tool_response: {} } as never,
           id,
           { signal: options.abortController?.signal ?? new AbortController().signal },
         )
@@ -470,6 +473,68 @@ async function bashHooks(
         if (decision === 'deny') denied = true
       }
   return denied
+}
+
+/**
+ * A turn that writes into the thread's scratchpad (the launch's extra folder under `scratch/`) through Write calls that
+ * pass the same hooks and permission check as Claude's: a helper script, a log and a draft. `[scratchpad mb=120]` also
+ * writes a file that large, to fill the scratchpad past its cap.
+ */
+async function* scratchpadTurn(options: Options, spec: string): AsyncGenerator<SDKMessage, void> {
+  const dir = options.additionalDirectories?.findLast((d) => basename(dirname(d)) === 'scratch')
+  if (!dir) {
+    yield msg({
+      type: 'assistant',
+      parent_tool_use_id: null,
+      message: { content: [{ type: 'text', text: 'No scratchpad.' }] },
+    })
+    yield msg({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0 })
+    return
+  }
+  const mb = Number(/mb=(\d+)/.exec(spec)?.[1] ?? 0)
+  const files: [string, string | Buffer][] = [
+    ['probe.mjs', "import { readdirSync } from 'node:fs'\nconsole.log(readdirSync('.').length, 'entries')\n"],
+    ['probe.log', 'checked 42 routes\n3 slow responses over 800 ms\n'],
+    ['notes/release-draft.md', '# Release notes draft\n\n- Faster search\n- Scratchpad per thread\n'],
+    ...(mb ? [['dump.bin', Buffer.alloc(mb * 1024 * 1024, 1)] as [string, Buffer]] : []),
+  ]
+  const written: string[] = []
+  for (const [name, content] of files) {
+    const id = `scratch-${randomUUID()}`
+    const input = { file_path: join(dir, name), content: typeof content === 'string' ? content : `<${mb} MB>` }
+    yield msg({
+      type: 'assistant',
+      parent_tool_use_id: null,
+      message: { content: [{ type: 'tool_use', id, name: 'Write', input }] },
+    })
+    const denied = await bashHooks(options, 'PreToolUse', id, input, 'Write')
+    const allowed =
+      !denied &&
+      (options.permissionMode === 'auto' ||
+        options.permissionMode === 'bypassPermissions' ||
+        (await options.canUseTool!('Write', input, { signal: options.abortController!.signal, toolUseID: id } as never))
+          ?.behavior === 'allow')
+    if (allowed) {
+      await mkdir(dirname(input.file_path), { recursive: true })
+      await writeFile(input.file_path, content)
+      written.push(name)
+      await bashHooks(options, 'PostToolUse', id, input, 'Write')
+    }
+    yield msg({
+      type: 'user',
+      parent_tool_use_id: null,
+      message: {
+        role: 'user',
+        content: [{ type: 'tool_result', tool_use_id: id, content: allowed ? 'written' : 'denied' }],
+      },
+    })
+  }
+  yield msg({
+    type: 'assistant',
+    parent_tool_use_id: null,
+    message: { content: [{ type: 'text', text: `Wrote ${written.join(', ') || 'nothing'} to the scratchpad.` }] },
+  })
+  yield msg({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0 })
 }
 
 /**
@@ -842,6 +907,11 @@ export const fakeQuery: QueryFn = ({ prompt, options }) => {
       const load = /\[load([^\]]*)\]/.exec(text.replace(/<tool-call>[\s\S]*?<\/tool-call>/g, ''))
       if (load) {
         yield* loadTurn(options, load[1]!)
+        continue
+      }
+      const scratch = /\[scratchpad([^\]]*)\]/.exec(text)
+      if (scratch) {
+        yield* scratchpadTurn(options, scratch[1]!)
         continue
       }
       const stream = /\[stream([^\]]*)\]/.exec(text)

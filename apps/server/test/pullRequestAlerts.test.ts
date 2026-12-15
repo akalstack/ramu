@@ -44,8 +44,8 @@ const watch = () => {
   return { alerts, raised, notified, cleared }
 }
 
-it('alerts on a failing check of the person’s own pull request and a review asked of them, per commit', () => {
-  expect(pullRequestAlert(pr(1, { checks: 'failure' }))).toMatchObject({ kind: 'check', id: `check:${pr(1).url}:c1` })
+it('alerts only on a review asked of the person, per commit', () => {
+  expect(pullRequestAlert(pr(1, { checks: 'failure' }))).toBeNull()
   expect(pullRequestAlert(pr(2, { group: 'review' }))).toMatchObject({ kind: 'review' })
   expect(pullRequestAlert(pr(3, { group: 'review', viewerReview: { verdict: 'approve', current: true } }))).toBeNull()
   expect(pullRequestAlert(pr(4, { group: 'review', draft: true }))).toBeNull()
@@ -55,18 +55,17 @@ it('alerts on a failing check of the person’s own pull request and a review as
 
 it('learns what is already so on the first look, then tells each new event once and clears what no longer stands', () => {
   const { alerts, raised, notified, cleared } = watch()
-  alerts.observe('repo', list(pr(1, { checks: 'failure' })))
+  alerts.observe('repo', list(pr(1, { group: 'review' })))
   expect([raised, notified]).toEqual([[], []])
 
-  alerts.observe('repo', list(pr(1, { checks: 'failure' }), pr(2, { group: 'review' })))
-  alerts.observe('repo', list(pr(1, { checks: 'failure' }), pr(2, { group: 'review' })))
+  alerts.observe('repo', list(pr(1, { group: 'review' }), pr(2, { group: 'review' })))
+  alerts.observe('repo', list(pr(1, { group: 'review' }), pr(2, { group: 'review' })))
   expect(notified).toEqual([`review:${pr(2).url}:c1`])
   expect(raised).toMatchObject([{ kind: 'review', title: '#2 Change 2', url: pr(2).url, taskId: '' }])
 
-  // A new push that fails again is a new event; the old commit's alert no longer stands.
-  alerts.observe('repo', list(pr(1, { checks: 'failure', headCommit: 'c2' })))
-  expect(notified.at(-1)).toBe(`check:${pr(1).url}:c2`)
-  // Its repository is where Fix it starts a thread.
-  expect(raised.at(-1)).toMatchObject({ kind: 'check', repoId: 'repo' })
-  expect(cleared).toEqual(expect.arrayContaining([`check:${pr(1).url}:c1`, `review:${pr(2).url}:c1`]))
+  // A new push that still asks for review is a new event; the old commit's alert no longer stands.
+  alerts.observe('repo', list(pr(1, { group: 'review', headCommit: 'c2' })))
+  expect(notified.at(-1)).toBe(`review:${pr(1).url}:c2`)
+  expect(raised.at(-1)).toMatchObject({ kind: 'review', repoId: 'repo' })
+  expect(cleared).toEqual(expect.arrayContaining([`review:${pr(1).url}:c1`, `review:${pr(2).url}:c1`]))
 })

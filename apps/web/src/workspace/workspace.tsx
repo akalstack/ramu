@@ -1,6 +1,7 @@
 import { warmModelSets } from '../models/modelSetsCache'
 import { openOn } from '../openOn'
 import { HOST_FILES_REPO, hostFilesBinding } from '@ramu/shared/workspace/fileLinks'
+import { isScratchpadRepo, scratchpadFolderBinding } from '@ramu/shared/workspace/scratchpad'
 import { latestOnly } from '@ramu/shared/latestOnly'
 import { showsThread } from '@ramu/shared/sections'
 import { mapBounded } from '@ramu/shared/mapBounded'
@@ -1459,7 +1460,9 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       binding: (taskId, repoId) =>
         repoId === HOST_FILES_REPO
           ? hostFilesBinding(taskId)
-          : sharedBindings[taskId]?.find((b) => b.repoId === repoId),
+          : isScratchpadRepo(repoId)
+            ? scratchpadFolderBinding(taskId, repoId)
+            : sharedBindings[taskId]?.find((b) => b.repoId === repoId),
       task: (taskId) => shownTasks.find((t) => t.id === taskId),
       changeThread: (taskId, patch, call, key) =>
         changeRow(

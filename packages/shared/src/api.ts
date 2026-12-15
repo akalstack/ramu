@@ -8,6 +8,7 @@ import type {
   BrowserTabInfo,
 } from './types/browser'
 import type { RoutingCandidate, RoutingOutcome } from './workspace/projectRouting'
+import type { ScratchpadListing } from './workspace/scratchpad'
 import type { HostFolderListing, HostPlace } from './workspace/hostFolders'
 import type { BranchChoice, BranchNamingIntent, BranchNamingStrategy } from './workspaceDefaults'
 import type { AntigravitySignIn, ProviderEnvironmentStatus, ProviderEnvironmentValues } from './providers/environment'
@@ -191,6 +192,8 @@ export interface BackgroundTerminalInfo {
   endedAt: number | null
   exitCode: number | null
   cursor: number
+  /** The thread's scratchpad, when the command runs from it, so lists can show the script's place there. */
+  scratchpad?: string
   /** Who asked it to stop. A command the person stopped must not be relaunched without a new instruction. */
   stoppedBy?: 'user' | 'agent'
   /** Set when a sub-agent (helper), not the thread's main agent, launched the command. */
@@ -1601,6 +1604,8 @@ export interface RamuMethods extends ArtifactMethods {
     query?: string,
   ): { tasks: Task[]; remaining: number }
   'tasks.pin'(taskId: string, pinned: boolean): Task
+  /** Saves the person's own list order: each thread with its place. */
+  'tasks.reorder'(places: [taskId: string, place: number][]): void
   /**
    * `stopTurn` also stops the turn the thread's agent is working on, which the person agreed to. `byAgent` records
    * the commands it stops as stopped by an agent or Ramu, not by the person.
@@ -1837,6 +1842,14 @@ export interface RamuMethods extends ArtifactMethods {
   'files.writer'(taskId: string, repoId: string): { active: boolean }
   'files.reveal'(taskId: string, repoId: string, path: string): void
   'files.explorerBindings'(context: string): RepositoryBinding[]
+  /** The thread's scratchpad: its files, newest first, and how full it is. Never makes the folder. */
+  'scratchpad.list'(taskId: string): ScratchpadListing
+  /** Deletes one file or folder in the scratchpad. */
+  'scratchpad.delete'(taskId: string, path: string): void
+  /** Empties the scratchpad; refused while a command runs from it. */
+  'scratchpad.clear'(taskId: string): void
+  /** Moves a scratchpad file into the thread's working folder at `target`; returns where it landed. */
+  'scratchpad.moveToProject'(taskId: string, path: string, repoId: string, target: string): string
   'files.browse'(
     context: string,
     repoId: string,

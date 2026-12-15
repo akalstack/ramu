@@ -8,6 +8,8 @@ import { forgetReadOnly } from '../agent/readOnlyThreads'
 import { scopeKey } from '../background/threadScopes'
 import { channelThreadKey, conversationThreadKey, isInAppChat, keptThreadKey } from './channelThreads'
 import { ChoreTrash } from '../background/choreTrash'
+import { Scratchpads } from './scratchpad'
+import { DEFAULT_SCRATCHPAD_CAP_MB, SCRATCHPAD_REPO, scratchpadThreadOf } from '@ramu/shared/workspace/scratchpad'
 import {
   allocateFolder,
   folderIdentity,
@@ -72,7 +74,14 @@ const takesReports = (state: string, taskId: string) => `(${state} NOT IN ('stop
   AND (${state} != 'restored'
     OR EXISTS (SELECT 1 FROM app_state a WHERE a.key = 'channel-conversation-thread:' || ${taskId})))`
 
+/**
+ * Where the person dragged a thread in their own order. Kept beside the tables rather than in a new column, so a Ramu
+ * from before manual sorting still opens the profile, and the order is there again on the way back.
+ */
+const PLACE_KEY = 'thread-place:'
+
 const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generation_state AS titleGenerationState, t.title_source AS titleSource, t.mode, t.workspace_id AS workspaceId, t.status, t.created_at AS createdAt, t.pinned_at AS pinnedAt, t.done_at AS doneAt,
+  (SELECT CAST(p.value AS INTEGER) FROM app_state p WHERE p.key = '${PLACE_KEY}' || t.id) AS position,
   t.archived_at AS archivedAt, t.archived_by AS archivedBy,
   COALESCE((SELECT MAX(COALESCE(json_extract(e.event, '$.at'), s.created_at))
     FROM agent_sessions s JOIN agent_events e ON e.session_id = s.id
@@ -230,6 +239,8 @@ export class Workspace {
   private readonly allocation = new KeyedLock()
   /** Where chores and deleted threads with no project put files, so they can be undone. */
   readonly trash: ChoreTrash
+  /** Each thread's scratch folder, beside the worktrees and outside every checkout. */
+  readonly scratchpads: Scratchpads
   private readonly roots: WorktreeRoots
   constructor(
     private readonly db: Db,
@@ -240,6 +251,12 @@ export class Workspace {
   ) {
     this.trash = new ChoreTrash(db)
     this.roots = new WorktreeRoots(worktreesRoot, worktreesByVolume)
+    this.scratchpads = new Scratchpads(
+      join(worktreesRoot, '..', 'scratch'),
+      () =>
+        this.getAppState<{ scratchpadCapMb?: number }>('app-preferences', {}).scratchpadCapMb ??
+        DEFAULT_SCRATCHPAD_CAP_MB,
+    )
   }
 
   /**
@@ -807,7 +824,24 @@ export class Workspace {
   setPinned(id: string, pinned: boolean): Task {
     this.getTask(id)
     this.db.prepare('UPDATE tasks SET pinned_at = ? WHERE id = ?').run(pinned ? Date.now() : null, id)
+    // It moves to another part of the list, where it arrives as a new row does.
+    this.db.prepare('DELETE FROM app_state WHERE key = ?').run(PLACE_KEY + id)
     return this.getTask(id)
+  }
+
+  /** Saves where the person dragged threads; one deleted meanwhile is left out. */
+  reorderTasks(places: readonly (readonly [string, number])[]): void {
+    const save = this.db.prepare(
+      'INSERT OR REPLACE INTO app_state (key, value) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM tasks WHERE id = ?)',
+    )
+    this.db.exec('BEGIN')
+    try {
+      for (const [id, place] of places) save.run(PLACE_KEY + id, JSON.stringify(place), id)
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
   }
 
   setDone(id: string, done: boolean): Task {
@@ -957,12 +991,13 @@ export class Workspace {
         .run(id)
       this.db.prepare('DELETE FROM agent_sessions WHERE task_id = ?').run(id)
       this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id)
-      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
         `branch-fallback:${id}`,
         `thread-subject:${id}`,
         scopeKey(id),
         `pull-request-review:${id}`,
         threadFolderKey(id),
+        PLACE_KEY + id,
         folderNamingKey(id),
         channelThreadKey(id),
         conversationThreadKey(id),
@@ -991,6 +1026,10 @@ export class Workspace {
       this.db.exec('ROLLBACK')
       throw err
     }
+    // Its scratchpad held only what its agent made along the way; callers stopped its agents and commands first.
+    await this.scratchpads
+      .remove(id)
+      .catch((error: unknown) => console.error('Removing a deleted thread’s scratchpad:', error))
     // The thread's own folder in the Ramu folder stays recoverable from the trash rather than lingering or vanishing.
     if (folder && (await pathExists(folder)))
       await this.trash
@@ -1337,6 +1376,7 @@ export class Workspace {
       status: 'idle',
       createdAt: Date.now(),
       pinnedAt: null,
+      position: null,
       lastActiveAt: Date.now(),
     }
     const insertBinding = this.db.prepare(
@@ -1531,9 +1571,9 @@ export class Workspace {
       .all() as unknown as { taskId: string; path: string }[]
   }
 
-  /** Folders Ramu manages for every thread: worktrees and project-free chat folders. */
+  /** Folders Ramu manages for every thread: worktrees, project-free chat folders and scratchpads. */
   managedFolders(): string[] {
-    return [...this.worktreeRoots(), join(this.worktreesRoot, '..', 'chats')]
+    return [...this.worktreeRoots(), join(this.worktreesRoot, '..', 'chats'), this.scratchpads.root]
   }
 
   /** Explorer must never allocate a project-free folder just by opening a read surface. */
@@ -1619,8 +1659,42 @@ export class Workspace {
     ]
   }
 
+  /**
+   * A thread's scratchpad as a folder its file views read and change, or null when `repoId` names none in `ctx`. A bare
+   * {@link SCRATCHPAD_REPO} is the context's own thread; a {@link scratchpadRepoId} names a thread working in `ctx`,
+   * whose checkout's file tabs other threads share. It is not one of `fileBindings`, so the Explorer's tree, search and
+   * Source Control never include it.
+   */
+  scratchpadBinding(ctx: string, repoId: string = SCRATCHPAD_REPO): RepositoryBinding | null {
+    const thread = scratchpadThreadOf(repoId, ctx)
+    if (!thread || isProjectCtx(thread) || isWorktreeCtx(thread)) return null
+    const row = this.db
+      .prepare('SELECT project_id AS projectId, workspace_id AS workspaceId FROM tasks WHERE id = ?')
+      .get(thread) as { projectId: string; workspaceId: string | null } | undefined
+    if (!row) return null
+    const checkout = row.workspaceId ? `${WORKTREE_PREFIX}${row.workspaceId}` : `${PROJECT_PREFIX}${row.projectId}`
+    if (thread !== ctx && ctx !== checkout) return null
+    return {
+      taskId: ctx,
+      repoId,
+      repoName: 'Scratchpad',
+      folderOnly: true,
+      cwd: this.scratchpads.pathOf(thread),
+      mode: 'current',
+      taskBranch: null,
+      baseRef: null,
+      setupState: 'ready',
+      setupError: null,
+    }
+  }
+
   /** The binding for (context, repo), which must be ready before any surface may use it. */
   getBinding(ctx: string, repoId: string): RepositoryBinding {
+    if (scratchpadThreadOf(repoId, ctx)) {
+      const scratchpad = this.scratchpadBinding(ctx, repoId)
+      if (!scratchpad) throw new Error('Only a thread has a scratchpad.')
+      return scratchpad
+    }
     const binding = this.fileBindings(ctx).find((b) => b.repoId === repoId)
     if (!binding) throw new Error('Repository is not part of this project')
     if (binding.setupState !== 'ready')

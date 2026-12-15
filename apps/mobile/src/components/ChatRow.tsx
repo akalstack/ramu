@@ -48,7 +48,6 @@ import {
   showsStatusMark,
   threadRowFact,
   threadRowPlace,
-  threadRowStatus,
 } from '@ramu/shared/chat/threadRowFact'
 import { NO_PROJECT } from '@ramu/shared/types'
 import { hostShape } from '@ramu/shared/deviceOs'
@@ -71,7 +70,6 @@ const HOST_SHAPES = { computer: Monitor, laptop: Laptop, server: Server }
 const SHORT = {
   working: ['threadWorking', 'threadWorkingFull'],
   goal: ['threadGoal', 'threadGoalFull'],
-  paused: ['threadPaused', 'threadPausedFull'],
   blocked: ['threadInput', 'threadBlockedFull'],
   'turn-limit': ['threadTurnLimit', 'threadTurnLimitFull'],
   approval: ['threadApproval', 'threadApprovalFull'],
@@ -243,7 +241,7 @@ export const ChatRow = memo(function ChatRow({
     ? []
     : waits
       ? [say(waits.text, waits.values), say(waits.text, waits.values)]
-      : status.kind === 'waiting' || status.kind === 'checks'
+      : status.kind === 'waiting' || status.kind === 'checks' || status.kind === 'paused'
         ? [say(rowStateWord(status), status.values), say(status.full, status.values)]
         : [strings[SHORT[status.kind][0]], strings[SHORT[status.kind][1]]]
   const working = status?.kind === 'working' || status?.kind === 'goal'
@@ -258,38 +256,27 @@ export const ChatRow = memo(function ChatRow({
   // seen has nothing to report, and unread shows in its title's weight.
   // A new thread whose host is reachable is being started there, not waiting.
   const stateWord = showsStateWord(status) ? shortText! : null
-  // One status word, the same choice as the desktop's rows: one that asks the person, then the state, and with neither
-  // the pull request's stage.
-  const pick = threadRowStatus({
-    state: stateWord && !(counted && waits) ? { asks: tone === 'need' || tone === 'bad' } : null,
-    pullRequest: !!chat.pullRequest,
-  })
-  const word = chat.pending
-    ? say(hostState === 'online' ? 'Starting…' : 'Waiting to send')
-    : pick === 'state'
-      ? stateWord
-      : pick === 'pull-request' && chat.pullRequest
-        ? (({ label, values }) => say(label, values))(taskPullRequestState(chat.pullRequest))
-        : null
-  const wordTone = chat.pending
-    ? hostState === 'online'
-      ? 'run'
-      : 'text2'
-    : pick === 'pull-request' && chat.pullRequest
-      ? paletteTone(taskPullRequestState(chat.pullRequest).tone)
-      : working
-        ? 'run'
-        : tone
+  const word = chat.pending ? say(hostState === 'online' ? 'Starting…' : 'Waiting to send') : stateWord
+  const wordTone = chat.pending ? (hostState === 'online' ? 'run' : 'text2') : working ? 'run' : tone
   // Waiting its turn: the running colour, softened.
-  const wordSoft = !chat.pending && pick === 'state' && emphasis === 'held' ? { opacity: HELD_OPACITY } : null
+  const wordSoft = !chat.pending && emphasis === 'held' ? { opacity: HELD_OPACITY } : null
   // The one fact after the project, the same rule as the desktop's rows: its pull request, else a branch whose name
   // says more than the title.
   const fact = threadRowFact({ pullRequest: chat.pullRequest, branch: chat.branch, title: chat.title })
   const pr = chat.pullRequest ?? null
+  // Where its pull request stands is the glyph's colour, with the words for VoiceOver.
   const prLabel = pr
     ? say('Pull request #{0}: {1}', { 0: pr.number, 1: pullRequestStageDetail(pr, say) }) +
       (pr.otherCount ? `. ${say('{0} more linked pull requests', { 0: pr.otherCount })}` : '')
     : null
+  const prGlyph = pr ? (
+    <PullRequestGlyph
+      pr={pr}
+      state={taskPullRequestState(pr)}
+      size={11}
+      color={c[paletteTone(taskPullRequestState(pr).tone)]}
+    />
+  ) : null
   // Where it runs: the project, then the host when the list mixes several. A chat has no project, so its host is its
   // place and it always names it. A host that cannot be reached says so beside its name.
   const hostName = useStoreValue(({ computers }) =>
@@ -592,6 +579,12 @@ export const ChatRow = memo(function ChatRow({
                 </Fact>
               ) : null}
               {screenMarks}
+              {chat.pinnedAt !== null ? <Pin size={11} color={c.text2} /> : null}
+              {prGlyph ? (
+                <View accessible accessibilityRole="image" accessibilityLabel={prLabel!}>
+                  {prGlyph}
+                </View>
+              ) : null}
               {endWord ? (
                 <T
                   size={font.caption}
@@ -676,11 +669,7 @@ export const ChatRow = memo(function ChatRow({
                           accessibilityLabel={prLabel ?? undefined}
                           style={{ flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 1, minWidth: 0 }}
                         >
-                          <PullRequestGlyph
-                            pr={fact.pullRequest}
-                            state={taskPullRequestState(fact.pullRequest)}
-                            size={11}
-                          />
+                          {prGlyph}
                           <T
                             size={font.control}
                             tone={paletteTone(taskPullRequestState(fact.pullRequest).tone)}

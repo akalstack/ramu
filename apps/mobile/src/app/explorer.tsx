@@ -67,6 +67,7 @@ import { Button, IconButton, Row, Segmented, Sheet, T, TextField } from '../comp
 import { worktreeRemoval } from '../runtime/worktreeRemoval'
 import { showError } from '../runtime/toast'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
+import { ScratchpadEntry } from '../components/ScratchpadEntry'
 
 type ExplorerScope = { host: string; context: string; label?: string }
 /**
@@ -954,7 +955,7 @@ export default function Explorer() {
               </View>
             }
             ListFooterComponent={
-              !searching && folder ? (
+              !searching && (folder || multiRoot) ? (
                 <View>
                   {listed === undefined && folderLoading ? <LoadingLine /> : null}
                   {listed?.length === 0 && rows.length > 0 ? (
@@ -972,6 +973,10 @@ export default function Explorer() {
                       {continuation.loading ? <Spinner /> : null}
                       <T tone="accent">{t.loadMoreFiles}</T>
                     </Row>
+                  ) : null}
+                  {/* The thread's scratchpad sits beside its folders' top level, outside the project. */}
+                  {scope && (multiRoot ? !folder : folder?.path === '') ? (
+                    <ScratchpadEntry host={scope.host} context={scope.context} />
                   ) : null}
                 </View>
               ) : undefined

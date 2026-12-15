@@ -129,6 +129,8 @@ export class ActionCancelled extends Error {}
 export interface ThreadPatch {
   doneAt?: number | null
   pinnedAt?: number | null
+  /** Where a drag put it in the person's own order. */
+  position?: number
   status?: 'archived' | 'idle'
   title?: string
   /** The thread is being deleted: it leaves the lists. */

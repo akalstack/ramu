@@ -94,21 +94,24 @@ export function PullRequestIcon({
   state,
   size = 13,
   className,
+  tinted = false,
 }: {
   pr: Pick<PullRequestSummary, 'state' | 'draft'>
   /** Its most urgent badge, when the row knows: its tone puts a dot on the shape while it needs attention. */
   state?: PullRequestBadge | null
   size?: number
   className?: string
+  /** Draws the shape in its stage's colour instead of its state's, with no dot: a thread row's one sign of it. */
+  tinted?: boolean
 }) {
   const glyph = pullRequestGlyph(pr)
   const Icon = GLYPHS[glyph]
   const tone = state?.tone ?? null
   const working = state?.key === 'agent-working'
-  const dot = pr.state === 'open' && tone && (tone === 'bad' || tone === 'warn' || working) ? tone : null
-  // The dot scales with the icon and hangs one pixel past its corner; the gap around it is a fixed 1.5px.
+  const dot = !tinted && pr.state === 'open' && tone && (tone === 'bad' || tone === 'warn' || working) ? tone : null
+  // The dot scales with the icon and sits in its corner, inside the box so no row can cut it; the gap is a fixed 1.5px.
   const diameter = Math.max(5, Math.round(size * 0.42))
-  const center = size - diameter / 2 + 1
+  const center = size - diameter / 2
   const gap = diameter / 2 + 1.5
   const cut = `radial-gradient(circle at ${center}px ${center}px, transparent ${gap}px, black ${gap + 0.5}px)`
   return (
@@ -116,14 +119,14 @@ export function PullRequestIcon({
       <Icon
         size={size}
         strokeWidth={size <= 14 ? 1.85 : 2}
-        className={TONE_TEXT[PULL_REQUEST_GLYPH_TONE[glyph]]}
+        className={TONE_TEXT[(tinted && tone) || PULL_REQUEST_GLYPH_TONE[glyph]]}
         style={dot ? { maskImage: cut, WebkitMaskImage: cut } : undefined}
         aria-hidden="true"
       />
       {dot && (
         <span
           className={cn('absolute rounded-full', TONE_FILL[dot], working && 'animate-pulse motion-reduce:animate-none')}
-          style={{ width: diameter, height: diameter, right: -1, bottom: -1 }}
+          style={{ width: diameter, height: diameter, right: 0, bottom: 0 }}
           aria-hidden="true"
         />
       )}

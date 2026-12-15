@@ -222,6 +222,7 @@ test('Chats on the phone turns chat in Ramu on or off, and Cleanup holds every l
       'Clear tool details after',
       'Remove finished worktrees after',
       'Clear build caches after',
+      'Scratchpad size per thread',
       'Delete merged branches',
       'Keep chat history for',
       'Delete old screenshots and recordings after',

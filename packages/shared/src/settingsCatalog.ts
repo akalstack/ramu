@@ -491,7 +491,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'notifications',
     title: 'Quiet until needed',
     path: 'notifications.quietUntilNeeded.onlyUrgent',
-    help: 'Only urgent notices reach you: a question, an approval, a failure or a failing check. Everything else waits in Needs you.',
+    help: 'Only urgent notices reach you: a question, an approval or a failure. Everything else waits in Needs you.',
     words: 'notify notification quiet until needed urgent only important interrupt focus calm',
   },
   {
@@ -857,6 +857,20 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
       { value: 168, label: '7 days' },
       { value: 720, label: '30 days' },
       { value: 0, label: 'Never' },
+    ],
+  },
+  {
+    section: 'threads',
+    title: 'Scratchpad size per thread',
+    path: 'scratchpadCapMb',
+    help: 'How much a thread’s scratchpad may hold. At the cap, its agent is told to clear room.',
+    words: 'scratchpad scratch temporary files scripts logs drafts cap limit size disk space',
+    options: [
+      { value: 100, label: '100 MB' },
+      { value: 500, label: '500 MB' },
+      { value: 2048, label: '2 GB' },
+      { value: 10240, label: '10 GB' },
+      { value: 0, label: 'No limit' },
     ],
   },
   {

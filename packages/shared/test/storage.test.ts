@@ -13,7 +13,9 @@ import {
   parseDu,
   preselected,
   reclaimable,
+  scratchpadItemName,
   selectedBytes,
+  storageBreakdown,
   storageFreeDecision,
   type StorageItem,
 } from '../src/storage'
@@ -247,4 +249,66 @@ it('keeps the checked items in step with a fresh measurement, on top of what the
   const after = [worktree({ id: 'b', taskId: 'b' }), worktree({ id: 'new', taskId: 'new' })]
   expect(checkedItems(after, choice)).toEqual(['new'])
   expect(checkedItems(after, { unchecked: [], checked: [] })).toEqual(['b', 'new'])
+})
+
+const scratchpad = (over: Partial<StorageItem> = {}): StorageItem => ({
+  id: `scratchpad:${over.taskId ?? 't1'}`,
+  category: 'caches',
+  label: 'Merge the reports',
+  path: '/home/me/.ramu/scratch/t1',
+  bytes: 50 * 1024 ** 2,
+  taskId: 't1',
+  thread: 'archived',
+  removable: true,
+  undo: 'none',
+  ...over,
+})
+
+it('frees a scratchpad with its archived or deleted thread, and a done one after the worktree wait', () => {
+  const limits = { worktreeDays: 1, cacheHours: 1, appFilesDays: 0, mediaDays: 0 }
+  const now = 10 * 24 * 3_600_000
+  const threads = new Map([
+    ['t1', { lastActiveAt: now, held: false }],
+    ['t2', { lastActiveAt: now - 2 * 24 * 3_600_000, held: false }],
+    ['t3', { lastActiveAt: now, held: false }],
+    ['t4', { lastActiveAt: 0, held: true }],
+  ])
+  const items = [
+    scratchpad(),
+    scratchpad({ taskId: 't2', id: 'scratchpad:t2', thread: 'done' }),
+    scratchpad({ taskId: 't3', id: 'scratchpad:t3', thread: 'done' }),
+    scratchpad({ taskId: 't4', id: 'scratchpad:t4' }),
+    scratchpad({ taskId: undefined, id: 'scratchpad:gone', thread: 'none' }),
+    scratchpad({ taskId: 't5', id: 'scratchpad:t5', thread: 'active', removable: false }),
+    { ...scratchpad(), id: 'other:Cache', thread: undefined, taskId: undefined, removable: false },
+  ]
+  expect(reclaimable(items, threads, false, now, limits).sort()).toEqual([
+    'scratchpad:gone',
+    'scratchpad:t1',
+    'scratchpad:t2',
+  ])
+  expect(reclaimable(items, threads, false, now, { ...limits, worktreeDays: 0 }).sort()).toEqual([
+    'scratchpad:gone',
+    'scratchpad:t1',
+  ])
+  expect(isSafeToFree(scratchpad())).toBe(true)
+  expect(isSafeToFree(scratchpad({ thread: 'active' }))).toBe(false)
+})
+
+it('shows scratchpads apart from the other caches that count them, and names each by its thread', () => {
+  expect(storageBreakdown({ totals: { worktree: 4 * GB, caches: 3 * GB }, scratchpadBytes: 2 * GB })).toEqual([
+    { key: 'worktree', label: 'Worktrees', bytes: 4 * GB },
+    { key: 'scratchpads', label: 'Scratchpads', bytes: 2 * GB },
+    { key: 'caches', label: 'Other Ramu caches', bytes: GB },
+  ])
+  // A host from before scratchpads reports none.
+  expect(storageBreakdown({ totals: { caches: GB } })).toEqual([
+    { key: 'caches', label: 'Other Ramu caches', bytes: GB },
+  ])
+  expect(scratchpadItemName(scratchpad())).toEqual({ text: 'Scratchpad · {0}', values: { 0: 'Merge the reports' } })
+  expect(scratchpadItemName(scratchpad({ thread: 'none', label: 'Scratchpad of a deleted thread' }))).toEqual({
+    text: 'Scratchpad of a deleted thread',
+    values: {},
+  })
+  expect(scratchpadItemName(worktree())).toBeNull()
 })

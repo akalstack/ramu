@@ -61,6 +61,7 @@ const staysHere = (method: string) =>
 const OWN_HOST_ONLY = new Set([
   // "Reveal in Finder" is offered for this computer's folders only.
   'sidebar/explorer/HostFolderTree.tsx files.reveal',
+  'sidebar/explorer/ScratchpadTree.tsx files.reveal',
   'workspace/useOpenFileLink.ts files.reveal',
   // Linking a host is offered on this window's own threads only.
   'views/agent/components/PermissionRequestCard.tsx computers.list',

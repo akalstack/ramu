@@ -9,6 +9,7 @@ import { space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { type Chat } from '../runtime/types'
 import { paneThreads, showsSplit } from '../runtime/splitLayout'
+import { threadSortOf } from '../runtime/threadSort'
 import { useSay, useT } from '../i18n'
 import { ChatRow } from './ChatRow'
 import { Button, IconButton, SectionLabel } from './ui'
@@ -79,7 +80,8 @@ function ThreadListPane({ openId }: { openId: string }) {
     store.selected,
   )
   const [limit, setLimit] = useState(PAGE)
-  const list = useMemo(() => paneThreads(chats, openId, limit), [chats, openId, limit])
+  const sort = threadSortOf(store.drafts)
+  const list = useMemo(() => paneThreads(chats, openId, limit, sort), [chats, openId, limit, sort])
   type PaneRow =
     { key: string; kind: 'label'; text: string } | { key: string; kind: 'chat'; chat: Chat; first: boolean }
   const rows: PaneRow[] = [

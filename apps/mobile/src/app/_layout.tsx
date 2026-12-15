@@ -141,6 +141,7 @@ function Navigator() {
           <Stack.Screen name="explorer" />
           <Stack.Screen name="file" />
           <Stack.Screen name="host-files" />
+          <Stack.Screen name="scratchpad" />
           <Stack.Screen
             name="chat/[id]/index"
             options={({ route }) => ({
@@ -170,6 +171,7 @@ function Navigator() {
           <Stack.Screen name="new" options={{ presentation: 'card' }} />
           <Stack.Screen name="new-chat" />
           <Stack.Screen name="search" />
+          <Stack.Screen name="arrange" />
           <Stack.Screen name="routine-edit" options={{ presentation: 'modal' }} />
           <Stack.Screen name="devices" options={{ presentation: 'modal' }} />
           <Stack.Screen name="folders" options={{ presentation: 'modal' }} />

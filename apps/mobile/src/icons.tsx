@@ -13,6 +13,7 @@ import {
   ArrowRight as BaseArrowRight,
   ArrowRightLeft as BaseArrowRightLeft,
   ArrowUp as BaseArrowUp,
+  ArrowUpDown as BaseArrowUpDown,
   ArrowUpRight as BaseArrowUpRight,
   BedDouble as BaseBedDouble,
   Bell as BaseBell,
@@ -105,6 +106,7 @@ import {
   GitCompareArrows as BaseGitCompareArrows,
   GitFork as BaseGitFork,
   GitMerge as BaseGitMerge,
+  GripVertical as BaseGripVertical,
   GitPullRequest as BaseGitPullRequest,
   GitPullRequestClosed as BaseGitPullRequestClosed,
   GitPullRequestDraft as BaseGitPullRequestDraft,
@@ -259,6 +261,8 @@ export const ArrowLeft = themed('ArrowLeft', BaseArrowLeft)
 export const ArrowRight = themed('ArrowRight', BaseArrowRight)
 export const ArrowRightLeft = themed('ArrowRightLeft', BaseArrowRightLeft)
 export const ArrowUp = themed('ArrowUp', BaseArrowUp)
+export const GripVertical = themed('GripVertical', BaseGripVertical)
+export const ArrowUpDown = themed('ArrowUpDown', BaseArrowUpDown)
 export const ArrowUpRight = themed('ArrowUpRight', BaseArrowUpRight)
 export const BedDouble = themed('BedDouble', BaseBedDouble)
 export const Bell = themed('Bell', BaseBell)

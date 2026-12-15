@@ -10,6 +10,7 @@ import {
   identityOfProject,
   splitDone,
   type ChatRowThreads,
+  pinnedSplit,
 } from '../runtime/threadGroups'
 import type { ChatThreadsMore } from '@ramu/shared/chat/threadFold'
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
@@ -19,8 +20,11 @@ import { firstNested, nestUnderParents, parentThreadId } from '@ramu/shared/work
 import { chatAppsToOpen, type ConversationGroup } from '@ramu/shared/chat/conversations'
 import { BackHandler, Platform, Pressable, ScrollView as HScroll, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
+import { listOrder } from '@ramu/shared/chat/threadOrder'
+import { startManualOrder, THREAD_SORT_KEY, threadSortOf } from '../runtime/threadSort'
 import { isArchivedThread } from '@ramu/shared/archivedThreads'
 import {
+  ArrowUpDown,
   MessagesSquare,
   Search,
   Plus,
@@ -36,7 +40,7 @@ import {
   Trash2,
 } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
-import { useStore } from '../runtime/store'
+import { useLatestStore, useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { useT } from '../i18n'
 import { Header, HeaderButton, LargeTitle, Screen, useScrolledUnderBar, PageLegendList } from './Screen'
@@ -164,7 +168,7 @@ function ChatThreadsToggle({ label, open, onPress }: { label: string; open: bool
  * their menus are in New thread's project picker, as on the desktop.
  */
 /** Whether the list shows only the selected host, kept with this device's other list preferences. */
-const ONE_HOST_KEY = 'pref-device:threadsOneHost'
+export const ONE_HOST_KEY = 'pref-device:threadsOneHost'
 
 export function WorkThreads() {
   const { c } = useTheme()
@@ -172,6 +176,7 @@ export function WorkThreads() {
   const router = useRouter()
   const edge = useScrolledUnderBar<LegendListRef>(40)
   const store = useStore()
+  const latest = useLatestStore()
   const { projects, selected, computers, outbox: allOutbox } = store
   const chats = store.chats
   // With several hosts the list merges all of them by default; picking one host shows just that host, remembered on
@@ -284,6 +289,8 @@ export function WorkThreads() {
     identityOfProject(identities, computerId, projectId)
   // Conversations lead the list under Chats whatever they are doing, so the sections below never list them again.
   const inAppOn = useInAppChat()
+  const sort = threadSortOf(store.drafts)
+  const [sorting, setSorting] = useState(false)
   const { drafts, setDraft } = store
   const chatsFolded = drafts?.[CHATS_FOLDED_KEY] === '1'
   // The folded chat app groups as one value, so typing a draft elsewhere does not build the list again.
@@ -306,9 +313,22 @@ export function WorkThreads() {
         doneOpen: (host, id) => expanded.has(`chat-done:${host}:${id}`),
         allOpen: (host, id) => expanded.has(`chat-more:${host}:${id}`),
         quiet: filtering || shownProject !== null,
+        sort,
         needOf: (chat) => workGroup(chat, rowGoal(chat)),
       }),
-    [mine, shownHosts, inAppOn, selected, chatsFolded, foldedApps, foldedThreads, expanded, filtering, shownProject],
+    [
+      mine,
+      shownHosts,
+      inAppOn,
+      selected,
+      chatsFolded,
+      foldedApps,
+      foldedThreads,
+      expanded,
+      filtering,
+      shownProject,
+      sort,
+    ],
   )
   // A folded chat app's group opens by itself when a chat inside starts needing the person.
   const neededBefore = useRef(new Map<string, ReadonlySet<string>>())
@@ -335,13 +355,6 @@ export function WorkThreads() {
         .filter((host) => host.count > 0),
     [merged, store.computers, store.doneRemaining, selected],
   )
-  const { pinned, unpinned } = useMemo(() => {
-    const isPinned = (x: Chat) => x.pinnedAt !== null
-    return {
-      pinned: open.filter(isPinned).sort((a, b) => b.pinnedAt! - a.pinnedAt!),
-      unpinned: open.filter((x) => !isPinned(x)),
-    }
-  }, [open])
   const live = scoped
   // Each status lists only threads not marked done, so it counts only those: a failed thread marked done is dealt with.
   const unfinished = live.filter((x) => !x.doneAt)
@@ -396,6 +409,11 @@ export function WorkThreads() {
                 : { ...row, gap, key: row.kind },
       )
     }
+    // Narrowed to one identity, threads of another identity's projects leave the list, pinned ones too.
+    const { pinned, unpinned } = pinnedSplit(open, sort, (chat) => {
+      const identity = identityOf(chat.computerId, chat.projectId)
+      return !only || !identity || identity === only
+    })
     if (pinned.length) {
       out.push({ key: 'label:pinned', kind: 'label', text: 'Pinned' })
       group(
@@ -447,7 +465,7 @@ export function WorkThreads() {
         })
         group(
           'recent',
-          recent.threads.map((chat) => ({ key: chat.id, kind: 'chat', chat }) as HomeRow),
+          listOrder(recent.threads, sort).map((chat) => ({ key: chat.id, kind: 'chat', chat }) as HomeRow),
         )
         if (recent.more) group('more', [{ key: 'more', kind: 'more' }])
       }
@@ -466,21 +484,15 @@ export function WorkThreads() {
     const all = expanded.has(OPEN_KEY)
     // What needs the person, works or waits for room is never folded behind Show more.
     const keep = (chat: Chat) => staysInView(chat, rowGoal(chat))
-    // Narrowed to one identity, threads of another identity's projects leave the list.
-    const ofIdentity = (chat: Chat) => {
-      const identity = identityOf(chat.computerId, chat.projectId)
-      return !only || !identity || identity === only
-    }
-    const work = unpinned.filter(ofIdentity)
     // A thread sits under the thread that started it, as on the desktop.
     const nested = nestUnderParents(
-      work.filter((chat) => all || shownRuns.has(chat)),
+      unpinned.filter((chat) => all || shownRuns.has(chat)),
       threadKey,
       parentKey,
     )
     const shown = all ? nested : firstNested(nested, OPEN_LIMIT, keep)
     // Folded runs count toward Show more, so it can open them too.
-    const hidden = all ? 0 : nested.length - shown.length + work.filter((chat) => !shownRuns.has(chat)).length
+    const hidden = all ? 0 : nested.length - shown.length + unpinned.filter((chat) => !shownRuns.has(chat)).length
     // One Threads section, as on the desktop: open threads, then the done ones folded behind one row at its foot.
     if (nested.length || done.length) out.push({ key: 'label:open', kind: 'label', text: 'Threads' })
     if (nested.length) {
@@ -505,8 +517,8 @@ export function WorkThreads() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mount only] by design; the values it reads beyond these are current as of that run
   }, [
     chatsPart.rows,
-    pinned,
-    unpinned,
+    open,
+    sort,
     done,
     olderDone,
     historyLimit,
@@ -734,6 +746,13 @@ export function WorkThreads() {
           right={
             <>
               <HeaderButton
+                actionId="sort-threads"
+                icon={ArrowUpDown}
+                label={say('Sort')}
+                systemIcon="arrow.up.arrow.down"
+                onPress={() => setSorting(true)}
+              />
+              <HeaderButton
                 actionId="search"
                 icon={Search}
                 label={newWork.chats ? t.search : say('Search threads')}
@@ -753,6 +772,39 @@ export function WorkThreads() {
           }
         />
       )}
+      <Sheet open={sorting} onClose={() => setSorting(false)} title={say('Sort')}>
+        <SheetGroup footer={say('Dragged order is the same on every device that sorts by dragging.')}>
+          <SheetOption
+            title={say('Sort automatically')}
+            selected={sort === 'auto'}
+            onPress={() => {
+              store.setDraft(THREAD_SORT_KEY, 'auto')
+              setSorting(false)
+            }}
+          />
+          <SheetOption
+            title={say('Sort by dragging')}
+            selected={sort === 'manual'}
+            onPress={() => {
+              if (sort !== 'manual') startManualOrder(() => latest(), onHosts, shownHosts, inAppOn, selected)
+              store.setDraft(THREAD_SORT_KEY, 'manual')
+              setSorting(false)
+            }}
+          />
+        </SheetGroup>
+        {sort === 'manual' ? (
+          <SheetGroup>
+            <SheetOption
+              icon={ArrowUpDown}
+              title={say('Arrange…')}
+              onPress={() => {
+                setSorting(false)
+                router.push('/arrange')
+              }}
+            />
+          </SheetGroup>
+        ) : null}
+      </Sheet>
       <PageLegendList
         ref={edge.ref}
         fullWidth
