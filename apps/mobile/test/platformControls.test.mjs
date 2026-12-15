@@ -16191,6 +16191,7 @@ test('the image viewer says an image was saved or copied, or why not, above the 
       Easing: { out: (easing) => easing },
       ReduceMotion: { System: 'system' },
       cancelAnimation() {},
+      useAnimatedReaction() {},
       useSharedValue: (value) => ({ value }),
       useAnimatedStyle: () => ({}),
       withSpring: (value) => value,
