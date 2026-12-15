@@ -34,6 +34,7 @@ import {
   parseMeminfo,
   parseVmStat,
   parseProcessTable,
+  parseTopMemory,
   stopItemCall,
   threadActivity,
 } from '../src/resources'
@@ -555,8 +556,8 @@ it('says why more runs than the limit instead of a bare figure', () => {
   ])
   // Eight agents on a host that allows three, five of them the person's own.
   expect(say({ used: 8.5, limit: 3, agents: 8, automatic: false, startedByPerson: 5 })).toEqual([
-    '8 agents running · limit 3 · 5 you started yourself',
-    'Threads you start yourself or push with Start now start right away. Threads agents start wait for room.',
+    '8 agents running · limit 3 · 5 did not wait for room',
+    'Threads you start or message, and threads picking up their own reports or finished commands, start right away. New work from agents waits for room.',
     true,
   ])
   // Over through builds and dev servers, or on a host that does not say who started what.
@@ -618,4 +619,15 @@ describe('room lines', () => {
     const info = 'MemTotal: 1000 kB\nMemAvailable: 500 kB\nSwapTotal: 300 kB\nSwapFree: 100 kB\n'
     expect(parseMeminfo(info)?.swapOutBytes).toBe(200 * 1024)
   })
+})
+
+it("reads each process's footprint from top, past its header and marks", () => {
+  const text =
+    'Processes: 3 total\nPhysMem: 12G used.\n\nPID    MEM\n843    6578M+\n20270  569M \n9      1.5G-\n5*     512K\n'
+  expect([...parseTopMemory(text)]).toEqual([
+    [843, 6578 * 1024 ** 2],
+    [20270, 569 * 1024 ** 2],
+    [9, 1.5 * 1024 ** 3],
+    [5, 512 * 1024],
+  ])
 })

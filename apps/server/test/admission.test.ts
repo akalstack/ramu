@@ -559,3 +559,25 @@ it('does not head-of-line block a delegated start behind an overtaken unattended
   expect(delegatedWoken).toHaveBeenCalledTimes(1)
   expect(queue.queued()).toEqual(['routine'])
 })
+
+it('keeps a thread in line while any of the things waiting on it is still wanted, and wakes each', () => {
+  const { state, queue } = host({ running: 4 })
+  let goal = true
+  const woken: string[] = []
+  queue.enter(
+    'a',
+    () => woken.push('goal'),
+    () => goal,
+  )
+  queue.enter(
+    'a',
+    () => woken.push('message'),
+    () => true,
+    'delegated',
+  )
+  goal = false
+  expect(queue.waiting('a')).toBe(true)
+  state.running = 0
+  queue.pump()
+  expect(woken).toEqual(['goal', 'message'])
+})

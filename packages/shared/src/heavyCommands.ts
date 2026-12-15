@@ -1,8 +1,8 @@
 /**
- * What makes a command heavy: it installs dependencies, runs a whole test suite or builds a project. These are the
- * commands that, started by several threads at once, keep a host's processor and disk saturated for minutes, so the
- * host runs only a few at a time and the rest wait their turn. Anything else (a single test file, a typecheck, git,
- * a dev server or a watcher) never waits.
+ * What makes a command heavy: it installs dependencies, runs a whole test suite, builds a project or typechecks all of
+ * one. These are the commands that, started by several threads at once, keep a host's processor and disk saturated for minutes, so the
+ * host runs only a few at a time and the rest wait their turn. Anything else (a single test file, one package's
+ * typecheck, git, a dev server or a watcher) never waits.
  *
  * `app` is a command that launches a desktop app or a browser to check something in it: an Electron app, a browser
  * test run, a smoke test or a screenshot script. Each is hundreds of megabytes and a busy processor for as long as it
@@ -26,6 +26,9 @@ const APP_SCRIPT_FILE = /(launch|shots?|screenshots?|smoke|e2e|perf|playwright|p
 const MARKED_APP = /(^|\s)RAMU_HEAVY=app(\s|$)/
 const APP_BINARIES = new Set(['electron', 'chromium', 'chrome', 'google-chrome', 'chromium-browser', 'msedge'])
 const BUILD_SCRIPT = /^(build|dist|package|compile)(:.+)?$/
+const TYPECHECK_SCRIPT = /^(typecheck|type-check|check-types)$/
+/** Options that run a package script in one named folder or workspace. */
+const ONE_PACKAGE_FLAGS = /^(-C|--dir|--prefix|--cwd|--workspace)(=|$)/
 /** Runs that keep going until stopped hold no turn: they never end, so they would keep their room forever. */
 const WATCHING = /(^|\s)(--watch|--watchAll|watch|dev|serve|start)(\s|$)|--watch=/
 /** A run narrowed to some files or names is a quick check, not the suite. */
@@ -69,6 +72,21 @@ function packageVerb(args: string[]): { verb: string; rest: string[] } | null {
     verb = args[index]
   }
   return verb === undefined ? null : { verb, rest: args.slice(index + 1) }
+}
+
+/**
+ * Whether a package script runs for one package only: one filter that names it, or one folder. Several filters, a
+ * pattern (`{apps/**}`, `[origin/main]`, `web...`), `-r` or nothing at all may be the whole project.
+ */
+function onePackage(manager: string, args: string[]): boolean {
+  if (args.includes('-r') || args.includes('--recursive')) return false
+  const filters = args.flatMap((arg, index) => {
+    const flag = /^(?:--filter|-F)(?:=(.*))?$/.exec(arg)
+    return flag ? [flag[1] ?? args[index + 1] ?? ''] : []
+  })
+  if (filters.length) return filters.length === 1 && !/[*[!]|\.\.\./.test(filters[0]!)
+  // `-w` names a workspace to npm; to pnpm it means the root.
+  return args.some((arg) => ONE_PACKAGE_FLAGS.test(arg) || (manager === 'npm' && arg === '-w'))
 }
 
 function runnerKind(name: string, args: string[]): HeavyKind | null {
@@ -142,7 +160,9 @@ function runnerKind(name: string, args: string[]): HeavyKind | null {
     case 'turbo':
     case 'nx': {
       const target = args.find((arg) => /^(test|build|check)(:|$)/.test(arg))
-      return target ? (target.startsWith('build') ? 'build' : 'test') : null
+      if (target) return target.startsWith('build') ? 'build' : 'test'
+      const narrowed = args.some((arg) => /^(--filter|-F|--projects?)(=|$)/.test(arg))
+      return !narrowed && args.some((arg) => TYPECHECK_SCRIPT.test(arg)) ? 'build' : null
     }
     case 'next':
     case 'vite':
@@ -182,6 +202,8 @@ function segmentKind(segment: string): HeavyKind | null {
     else if (name === 'bun' && run.verb !== 'run' && APP_SCRIPT_FILE.test(run.verb)) kind = 'app'
     else if (TEST_SCRIPT.test(run.verb)) kind = 'test'
     else if (BUILD_SCRIPT.test(run.verb)) kind = 'build'
+    // Every package's compiler at once holds gigabytes, as a build does; one package's is a quick check.
+    else if (TYPECHECK_SCRIPT.test(run.verb)) kind = onePackage(name, args) ? null : 'build'
     else if (run.verb === 'exec' || run.verb === 'dlx' || run.verb === 'x')
       kind = runnerKind(run.rest[0] ?? '', run.rest.slice(1))
     else kind = runnerKind(run.verb, run.rest)

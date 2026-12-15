@@ -123,7 +123,12 @@ describe('agent.interrupt, the stop button', () => {
 
 describe('agent.stop, the phone’s Stop button', () => {
   it('stops only the turn’s helpers, never the threads this one started', async () => {
-    const agents = { get: () => ({ id: session, taskId: 'task' }), stopAndWait: vi.fn(async () => {}) }
+    const agents = {
+      get: () => ({ id: session, taskId: 'task', state: 'running' }),
+      isRecoveryPending: () => false,
+      hasRunningTasks: () => false,
+      stopAndWait: vi.fn(async () => {}),
+    }
     const threads = {
       stopHelpers: vi.fn(async () => ({ stopped: 0 })),
       stopChildren: vi.fn(async () => ({ stopped: 2 })),

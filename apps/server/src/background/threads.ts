@@ -598,7 +598,9 @@ function roomReason(wait: AdmissionWait): string {
   if (wait.why === 'memory') return 'because the host is low on memory'
   if (wait.why === 'disk') return 'because the host’s disk is nearly full; free up space in Resources'
   if (wait.why === 'processor') return 'because the host’s processor is busy, so waiting threads start one at a time'
-  return `because ${wait.running} of ${wait.limit} agents already run here`
+  return wait.running > wait.limit
+    ? `because ${wait.running} agents already run here and the limit is ${wait.limit}`
+    : `because ${wait.running} of ${wait.limit} agents already run here`
 }
 
 /** A thread that archived itself, kept until its turn ends so it is still archived after a restart. */
@@ -2546,7 +2548,9 @@ With continue (the default), a thread with no project moves into this project wh
             state: this.agents.get(target.id).state,
             ...this.progress(target.id),
             note: [
-              DELIVERY_NOTES[delivery],
+              this.admission?.waiting(threadId)
+                ? `It waits for room ${roomReason(this.admission.waitOf(threadId)!)} and reads this when its turn comes; the person can press Start now on it.`
+                : DELIVERY_NOTES[delivery],
               fromStarter && isUserPaused(this.agents.getGoal(target.id))
                 ? 'Its goal stays paused: if the person asked you to resume it, use thread_update goal resume.'
                 : '',

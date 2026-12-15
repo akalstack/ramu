@@ -11,7 +11,7 @@ const commandOf = (input: unknown): string | null => {
 }
 
 /**
- * Holds Claude's heavy Bash calls (installs, test suites, builds) until the host has room for them, and gives the room
+ * Holds Claude's heavy Bash calls (installs, test suites, builds, whole-project typechecks) until the host has room for them, and gives the room
  * back when each call ends. A call that moves its command to the background keeps the room until that command ends.
  * `projectCommands` reads the project's own commands marked heavy, at the time of each call.
  */

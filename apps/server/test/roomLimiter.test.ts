@@ -191,6 +191,18 @@ describe('RoomLimiter', () => {
     expect(limiter.expected()).toMatchObject({ agentBytes: GB, heavyBytes: 3 * GB })
   })
 
+  it("lets a test device's learned size come down once devices hold less", async () => {
+    const { state, tick } = host({ load: () => ({ device: { bytes: 10 * GB, samples: 3 } }) })
+    state.working = [{ taskId: 'a', projectId: 'p' }]
+    state.threads = [
+      { taskId: 'a', rssBytes: 2 * GB, cpu: 0, items: [{ kind: 'device', id: 'd', name: 'Phone', rssBytes: 2 * GB }] },
+    ]
+    for (let index = 0; index < 3; index++) await tick()
+    state.threads = []
+    for (let index = 0; index < 3; index++) await tick()
+    expect(state.saved.device).toEqual({ bytes: Math.round(9.2 * GB), samples: 4 })
+  })
+
   it('does not read an idle host', async () => {
     let reads = 0
     const { limiter } = host({

@@ -260,7 +260,7 @@ export class RoomLimiter {
     this.sources.save(this.peaks)
   }
 
-  /** Follows each agent at work and each heavy command to its end, and records the most it held. */
+  /** Follows each agent at work, heavy command and test device to its end, and records the most it held. */
   private async learn(at: number): Promise<void> {
     const working = this.sources.working()
     const heavy = this.sources.heavy()
@@ -298,10 +298,8 @@ export class RoomLimiter {
         bytes,
       )
     }
-    let devices = 0
     for (const thread of threads.values())
-      for (const item of thread.items) if (item.kind === 'device') devices = Math.max(devices, item.rssBytes)
-    if (devices > (this.peaks.device?.bytes ?? 0)) this.record('device', devices)
+      for (const item of thread.items) if (item.kind === 'device') follow(`device:${item.id}`, 'device', item.rssBytes)
     for (const [id, open] of this.open) {
       if (seen.has(id)) continue
       this.open.delete(id)

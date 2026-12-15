@@ -15,6 +15,7 @@ import { isOver, peakFor } from '@ramu/shared/providers/routing'
 import { STALL_REASON } from '@ramu/shared/chat/goalHistory'
 import { goalContinues, goalReason, isLimitHold, isUserPaused } from '@ramu/shared/chat/goalHold'
 import { goalContinuation, nativeObjective, openGoal } from './goals'
+import type { AdmissionClass } from '../background/admission'
 import { isConversationThread } from '../workspace/channelThreads'
 import type { NativeGoalControl, NativeGoalReport } from './agentRunner'
 import { changedSince, evidenceProblem, fingerprintOf, turnActivity, unlistedChanges } from './goalEvidence'
@@ -72,8 +73,11 @@ export interface GoalManagerHost
   preferences(): AppPreferences | undefined
   shutdown(): AgentService['shutdown']
   usage(): AgentService['usage']
-  /** Whether a turn nobody started just now may begin; otherwise it waits for room and `wake` is called on its turn. */
-  admitStart(taskId: string, wake: () => void, valid: () => boolean): boolean
+  /**
+   * Whether a turn nobody started just now may begin; otherwise it waits for room and `wake` is called on its turn.
+   * `kind` is `unattended` unless the turn carries on work already asked for.
+   */
+  admitStart(taskId: string, wake: () => void, valid: () => boolean, kind?: AdmissionClass): boolean
   /** The provider's own /goal loop for the session's running process, when settings and the runtime allow it. */
   goalDriver(id: string): GoalDriver | null
 }

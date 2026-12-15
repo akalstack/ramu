@@ -18,6 +18,7 @@ import {
   parseMeminfo,
   parseVmStat,
   parseProcessTable,
+  parseTopMemory,
   type CpuCause,
   type HostMemory,
   type HostPressure,
@@ -30,6 +31,7 @@ import {
   type LowMemory,
   type ProcessRoot,
   type ResourceSnapshot,
+  type ThreadResources,
   strainedLoad,
 } from '@ramu/shared/resources'
 
@@ -120,6 +122,20 @@ export async function readProcesses(platform = process.platform, exec = run) {
   return parseProcessTable(String(stdout))
 }
 
+/**
+ * The process table with the memory each process really holds, for readings that show or plan by memory. macOS takes
+ * it from `top`, which costs a quarter second more than `ps`; without it, and elsewhere, `ps`'s resident size stands.
+ */
+export async function readMemoryProcesses(platform = process.platform, exec = run) {
+  if (platform !== 'darwin') return readProcesses(platform, exec)
+  const [rows, top] = await Promise.all([
+    readProcesses(platform, exec),
+    exec('/usr/bin/top', ['-l', '1', '-stats', 'pid,mem'], { timeout: 5000, maxBuffer: 8_000_000 }).catch(() => null),
+  ])
+  const footprints = parseTopMemory(String(top?.stdout ?? ''))
+  return rows.map((row) => ({ ...row, rssBytes: footprints.get(row.pid) ?? row.rssBytes }))
+}
+
 /** Each process's executable, on a host with `ps`: what tells a shell an agent ran a command in from its tool servers. */
 export async function readPrograms(exec = run): Promise<Map<number, string>> {
   const { stdout } = await exec('/bin/ps', ['-axo', 'pid=,comm='], { timeout: 3000, maxBuffer: 8_000_000 })
@@ -146,7 +162,7 @@ export interface ResourceSources {
   room?(): HostRoom
 }
 
-/** A thread idle this long has its agent stopped while the host is low on memory; one idle a moment may be read now. */
+/** A thread idle this long has its agent stopped while the host is short of memory; one idle a moment may be read now. */
 export const AUTO_STOP_IDLE_MS = 10 * 60_000
 /**
  * While the processor stays saturated, a thread idle this long whose processes still use more than a core has the dev
@@ -168,6 +184,7 @@ export class ResourceService {
   private cached: { at: number; value: ResourceSnapshot } | null = null
   private reading: Promise<ResourceSnapshot> | null = null
   private lowChecks = 0
+  private tightChecks = 0
   private cpu: CpuLoadState = { busy: false, streak: 0 }
   private load: HostResources['load']
   private cpuSamples: { at: number; times: CpuTimes }[] = []
@@ -181,7 +198,7 @@ export class ResourceService {
   constructor(
     private readonly sources: ResourceSources,
     private readonly readMemory: () => Promise<HostMemory | null> = readHostMemory,
-    private readonly readTable: typeof readProcesses = readProcesses,
+    private readonly readTable: typeof readProcesses = readMemoryProcesses,
     /**
      * Load per core, averaged over the last minute: it counts every process on the host, simulators and dev servers
      * included, without running `ps`. Windows reports none, so its processor is never read as saturated.
@@ -289,6 +306,9 @@ export class ResourceService {
   /** The person dismissed the suggestion to use Automatic; set by the host, which keeps it. */
   dismissAutomaticTip: () => void = () => {}
 
+  /** The system's memory pressure level, where it gives one. */
+  memoryLevel: () => Promise<'normal' | 'warn' | 'critical' | null> = async () => null
+
   /** Whether the service itself kept pausing over the last minute, from its loop watch. */
   servicePaused: () => boolean = () => false
 
@@ -325,6 +345,8 @@ export class ResourceService {
   async check(): Promise<void> {
     const memory = await this.readMemory()
     this.lowChecks = memory && isLowMemory(memory) ? this.lowChecks + 1 : 0
+    const level = await this.memoryLevel().catch(() => null)
+    this.tightChecks = level === 'warn' || level === 'critical' ? this.tightChecks + 1 : 0
     const perCore = this.readLoad()
     const cores = this.cores()
     // Windows reports no load average; a zero there would read as an idle processor.
@@ -353,19 +375,14 @@ export class ResourceService {
       }
     }
     let low: LowMemory | null = null
-    if (memory && this.lowChecks >= 2) {
-      let { threads } = await this.snapshot().catch(() => ({ threads: [] as ResourceSnapshot['threads'] }))
-      // Low for two minutes running: agents of threads idle a while are stopped, as the person would from Resources.
-      // Servers and terminals keep running, since something may be using them.
-      const quiet = idleAgents(
-        threads.filter((thread) => (this.sources.idleFor?.(thread.taskId) ?? 0) >= AUTO_STOP_IDLE_MS),
-      )
-      if (quiet.taskIds.length && this.sources.stopAgents) {
-        await this.sources.stopAgents(quiet.taskIds).catch(() => {})
-        this.stopped = { threads: quiet.taskIds.length, bytes: quiet.bytes, at: Date.now() }
-        this.cached = null
-        threads = (await this.snapshot().catch(() => ({ threads: [] as ResourceSnapshot['threads'] }))).threads
-      }
+    const isLow = !!memory && this.lowChecks >= 2
+    // Low, or under the system's own memory pressure, for two minutes running: agents of threads idle a while are
+    // stopped, as the person would from Resources. A Mac warns long before little reads as available, and resting
+    // agents are what Ramu can give back without stopping work. Servers and terminals keep running, since something
+    // may be using them.
+    if (isLow || this.tightChecks >= 2) await this.stopRested()
+    if (memory && isLow) {
+      const { threads } = await this.snapshot().catch(() => ({ threads: [] as ResourceSnapshot['threads'] }))
       const idle = this.sources.idleThreads()
       const idleThreads = threads.filter((thread) => idle.has(thread.taskId))
       const stopped = this.stopped && Date.now() - this.stopped.at < STOPPED_SHOWN_MS ? this.stopped : undefined
@@ -402,6 +419,17 @@ export class ResourceService {
     return cpuCause(threads, ramuCpu, others)
   }
 
+  private async stopRested(): Promise<void> {
+    if (!this.sources.stopAgents) return
+    const { threads } = await this.snapshot().catch(() => ({ threads: [] as ResourceSnapshot['threads'] }))
+    const quiet = idleAgents(
+      threads.filter((thread) => (this.sources.idleFor?.(thread.taskId) ?? 0) >= AUTO_STOP_IDLE_MS),
+    )
+    if (!quiet.taskIds.length) return
+    await this.stopQuiet(threads, quiet.taskIds, Date.now())
+    this.cached = null
+  }
+
   /**
    * A start is waiting for memory: agents resting a few minutes give theirs back now, so the person's work starts
    * instead of waiting on agents nobody is using. At most once a minute.
@@ -414,10 +442,19 @@ export class ResourceService {
       threads.filter((thread) => (this.sources.idleFor?.(thread.taskId) ?? 0) >= MAKE_ROOM_IDLE_MS),
     )
     if (!quiet.taskIds.length) return
-    const stopped = await this.sources.stopAgents(quiet.taskIds).catch(() => [] as string[])
-    if (!stopped.length) return
-    this.stopped = { threads: stopped.length, bytes: quiet.bytes, at: now }
-    this.cached = null
+    if (await this.stopQuiet(threads, quiet.taskIds, now)) this.cached = null
+  }
+
+  /** Stops these threads' idle agents and records what really stopped; false when nothing did. */
+  private async stopQuiet(threads: readonly ThreadResources[], taskIds: string[], now: number): Promise<boolean> {
+    const stopped = await this.sources.stopAgents!(taskIds).catch((error: unknown) => {
+      console.error('Stopping idle agents:', error)
+      return [] as string[]
+    })
+    if (!stopped.length) return false
+    const { bytes } = idleAgents(threads.filter((thread) => stopped.includes(thread.taskId)))
+    this.stopped = { threads: stopped.length, bytes, at: now }
+    return true
   }
 
   private async read(): Promise<ResourceSnapshot> {

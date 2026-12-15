@@ -8,7 +8,7 @@ import { combineQueued, reportsOrigin, reportsText, splitReports, userEvent, wit
 import { parseAnswerMessage } from '@ramu/shared/chat/questions'
 import { WRITING_STATES } from './constants'
 import { currentBranch } from '../workspace/git'
-import type { GoalManager } from './goalManager'
+import type { GoalManager, GoalManagerHost } from './goalManager'
 import type { ProviderWaits } from './providerWait'
 import type { SessionRecorder } from './sessionRecorder'
 import type { SessionRegistry } from './sessionRegistry'
@@ -50,8 +50,9 @@ export interface MessageDispatcherHost
     Pick<ProviderWaits, 'providerWait' | 'scheduleProvider'>,
     Pick<SessionRecorder, 'activeTools' | 'record' | 'requestStop'>,
     Pick<SessionRegistry, 'live' | 'runners' | 'transitioning'>,
+    Pick<GoalManagerHost, 'admitStart'>,
     Pick<SessionStarter, 'send'>,
-    Pick<SessionStore, 'get' | 'queuePaused' | 'queued' | 'threadDone'> {
+    Pick<SessionStore, 'get' | 'isRecoveryPending' | 'queuePaused' | 'queued' | 'threadDone'> {
   shutdown(): AgentService['shutdown']
   /** The session rests after a turn the person stopped. */
   stoppedByPerson(id: string): boolean
@@ -514,6 +515,15 @@ export class MessageDispatcher {
         this.wakeWorkspaceQueue()
         return 'queued'
       }
+      if (!fromUser && from?.kind === 'thread-message') {
+        // It joins the queue first, so the line finds it there while it waits.
+        this.updateQueue(id, [...this.host.queued(id), entry('queue')], false)
+        if (!this.hasRoom(id)) return 'queued'
+        this.updateQueue(
+          id,
+          this.host.queued(id).filter((message) => message.id !== messageId),
+        )
+      }
       this.updateQueue(id, this.host.queued(id), false)
       this.startingSends.add(id)
       try {
@@ -678,6 +688,7 @@ export class MessageDispatcher {
       return
     }
     this.workspaceQueue.delete(id)
+    if (first.from?.kind === 'thread-message' && !this.hasRoom(id)) return
     // Like Codex and Claude Code, each queued message gets its own turn; the rest wait for that turn to finish.
     this.updateQueue(
       id,
@@ -708,6 +719,52 @@ export class MessageDispatcher {
       this.startingSends.delete(id)
       this.wakeAfterStart(id)
     }
+  }
+
+  /**
+   * Whether another agent's message may wake this resting thread now. It hands the thread new work, like starting one,
+   * so it waits for room; a message of the person's queued with it takes it along at once.
+   */
+  private hasRoom(id: string): boolean {
+    if (this.host.queued(id).some((message) => !message.from)) return true
+    return this.host.admitStart(
+      this.host.get(id).taskId,
+      this.roomWake(id),
+      () => {
+        try {
+          return (
+            !WRITING_STATES.includes(this.host.get(id).state) &&
+            !this.host.queuePaused(id) &&
+            this.host.queued(id).some((message) => message.from?.kind === 'thread-message')
+          )
+        } catch {
+          // Its chat was deleted.
+          return false
+        }
+      },
+      'delegated',
+    )
+  }
+
+  private readonly roomWakes = new Map<string, () => void>()
+
+  /** One wake a session, so asking again while in line adds no callers. */
+  private roomWake(id: string): () => void {
+    const known = this.roomWakes.get(id)
+    if (known) return known
+    const wake = () => void this.dispatchQueued(id, true)
+    this.roomWakes.set(id, wake)
+    return wake
+  }
+
+  /** The line lives in memory: after a restart, messages that were waiting for room take their places again. */
+  wakeWaitingMessages(ids: readonly string[]): void {
+    for (const id of ids)
+      if (
+        this.host.queued(id).some((message) => message.from?.kind === 'thread-message') &&
+        !this.host.isRecoveryPending(id)
+      )
+        void this.dispatchQueued(id, true)
   }
 
   /** Runs the wake that arrived while a message was starting; a steer sent meanwhile joins the turn that started. */

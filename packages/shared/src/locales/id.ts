@@ -9936,8 +9936,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   '90 seconds': '90 detik',
   '2 minutes': '2 menit',
   '5 minutes': '5 menit',
-  'Installs, full test suites and builds that agents start take turns past this, so the host stays responsive; the rest wait for room and run by themselves in order, and Start now runs them at once. A single test file, a typecheck or a dev server never waits. Commands you run yourself never wait. Automatic is a quarter of this host’s processor cores.':
-    'Lewat dari ini, instalasi, seluruh rangkaian tes, dan build yang dimulai agen bergiliran agar host tetap responsif; sisanya menunggu tempat lalu berjalan sendiri sesuai urutan, dan Mulai sekarang menjalankannya seketika. Satu file tes, typecheck, atau server dev tidak pernah menunggu. Perintah yang kamu jalankan sendiri tidak pernah menunggu. Otomatis adalah seperempat jumlah inti prosesor host ini.',
+  'Installs, full test suites, builds and whole-project typechecks that agents start take turns past this, so the host stays responsive; the rest wait for room and run by themselves in order, and Start now runs them at once. A single test file, one package’s typecheck or a dev server never waits. Commands you run yourself never wait. Automatic is a quarter of this host’s processor cores.':
+    'Lewat dari ini, instalasi, seluruh rangkaian tes, build, dan typecheck seluruh proyek yang dimulai agen bergiliran agar host tetap responsif; sisanya menunggu tempat lalu berjalan sendiri sesuai urutan, dan Mulai sekarang menjalankannya seketika. Satu file tes, typecheck satu paket, atau server dev tidak pernah menunggu. Perintah yang kamu jalankan sendiri tidak pernah menunggu. Otomatis adalah seperempat jumlah inti prosesor host ini.',
   'Adding {0}…': 'Menambahkan {0}…',
   'Not attached': 'Tidak terlampir',
   'Retry adding {0}': 'Coba tambahkan {0} lagi',
@@ -10937,8 +10937,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Archived threads older than {0} days are deleted, with their worktrees once everything in them is pushed. Deleted threads cannot be restored.':
     'Thread diarsipkan yang lebih lama dari {0} hari dihapus, beserta worktree-nya setelah semua isinya di-push. Thread yang dihapus tidak bisa dipulihkan.',
   'Automatic ({0} on this computer)': 'Otomatis ({0} di komputer ini)',
-  'Builds, installs and full test runs take turns so the computer stays responsive. Your own commands never wait.':
-    'Build, instalasi, dan tes lengkap bergantian agar komputer tetap responsif. Perintahmu sendiri tidak pernah menunggu.',
+  'Builds, installs, full test runs and whole-project typechecks take turns so the computer stays responsive. Your own commands never wait.':
+    'Build, instalasi, tes lengkap, dan typecheck seluruh proyek bergantian agar komputer tetap responsif. Perintahmu sendiri tidak pernah menunggu.',
   'Choose an account’s identity where you connect it: Accounts, Git, MCP, Connectors or Browser profiles. Until then it works for every identity.':
     'Pilih identitas akun di tempat kamu menghubungkannya: Akun, Git, MCP, Konektor, atau Profil browser. Sampai saat itu, akun berlaku untuk semua identitas.',
   'Copy default model list': 'Salin daftar model bawaan',
@@ -10962,10 +10962,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Kept when Ramu converted this computer’s threads and settings from an earlier beta. Delete it once everything looks right.':
     'Disimpan saat Ramu mengonversi thread dan pengaturan komputer ini dari beta sebelumnya. Hapus setelah semuanya terlihat benar.',
   'Leave it empty for no limit.': 'Kosongkan untuk tanpa batas.',
-  'Let agents search earlier threads across providers. Turning this off keeps your history and same-thread recall.':
-    'Izinkan agent mencari thread sebelumnya lintas provider. Jika dimatikan, riwayat dan ingatan dalam thread yang sama tetap ada.',
-  'Let the agent set a goal for longer tasks. When off, start one with /goal.':
-    'Biarkan agent membuat goal untuk tugas panjang. Jika mati, mulai dengan /goal.',
+  'Let agents search earlier threads across providers. Turning this off keeps your history and same-thread recall.': 'Izinkan agent mencari thread sebelumnya lintas provider. Jika dimatikan, riwayat dan ingatan dalam thread yang sama tetap ada.',
+  'Let the agent set a goal for longer tasks. When off, start one with /goal.': 'Biarkan agent membuat goal untuk tugas panjang. Jika mati, mulai dengan /goal.',
+  'Limits how many agents run in the background. Threads you start, and threads picking up their own reports or finished commands, start right away, so more can run for a while. Automatic fits this computer’s memory and moves with how busy it is.':
+    'Membatasi berapa agent yang berjalan di latar belakang. Thread yang kamu mulai, dan thread yang melanjutkan laporan atau perintahnya sendiri yang sudah selesai, langsung berjalan, jadi yang berjalan bisa lebih banyak untuk sementara. Otomatis menyesuaikan memori komputer ini dan naik turun mengikuti kesibukannya.',
   'Limits how many agents run in the background. Threads you start always start. Automatic fits this computer’s memory.':
     'Membatasi berapa agent yang berjalan di latar belakang. Thread yang kamu mulai selalu dimulai. Otomatis menyesuaikan memori komputer ini.',
   'Model picker style on phones and tablets': 'Gaya pemilih model di ponsel dan tablet',
@@ -11166,10 +11166,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   Continuing: 'Berlanjut',
   'Running {0} commands': 'Menjalankan {0} perintah',
   'Don’t pair': 'Jangan pasangkan',
+  '{2} agents running · limit {1} · {3} did not wait for room':
+    '{2} agen berjalan · batas {1} · {3} tidak menunggu tempat',
   '{2} agents running · limit {1} · {3} you started yourself': '{2} agen berjalan · batas {1} · {3} Anda mulai sendiri',
   '{0} in use · limit {1}': '{0} terpakai · batas {1}',
-  'Threads you start yourself or push with Start now start right away. Threads agents start wait for room.':
-    'Thread yang Anda mulai sendiri atau dorong dengan Mulai sekarang langsung berjalan. Thread yang dimulai agen menunggu tempat.',
+  'Threads you start or message, and threads picking up their own reports or finished commands, start right away. New work from agents waits for room.':
+    'Thread yang kamu mulai atau kirimi pesan, dan thread yang melanjutkan laporan atau perintahnya sendiri yang sudah selesai, langsung berjalan. Pekerjaan baru dari agent menunggu tempat.',
   'Waiting for room to run {3} · {2} in line · {0} of {1} app or browser launches running':
     'Menunggu tempat untuk menjalankan {3} · urutan ke-{2} · {0} dari {1} peluncuran aplikasi atau browser berjalan',
   'It runs by itself when the app or browser another thread launched closes, or choose Start now.':
@@ -11183,8 +11185,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Apps and browsers: {0} of {1} open · {2} waiting': 'Aplikasi dan browser: {0} dari {1} terbuka · {2} menunggu',
   '{0} commands aren’t held: builds and tests they start run at once.':
     'Perintah {0} tidak ditahan: build dan tes yang dimulainya langsung berjalan.',
-  'More is running than the limit allows, so threads agents start wait until there is room.':
-    'Yang berjalan melebihi batas, jadi thread yang dimulai agen menunggu sampai ada tempat.',
+  'Nothing running is stopped when the limit drops, and builds and dev servers count as half an agent. New work from agents waits for room.':
+    'Yang sedang berjalan tidak dihentikan saat batas turun, dan build serta server dev dihitung setengah agent. Pekerjaan baru dari agent menunggu tempat.',
   'Paused · host busy': 'Dijeda · host sibuk',
   'Paused {0} heavy commands · low on memory': '{0} perintah berat dijeda · memori hampir habis',
   'Paused a heavy command · low on memory': 'Satu perintah berat dijeda · memori hampir habis',

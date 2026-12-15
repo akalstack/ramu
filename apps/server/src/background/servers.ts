@@ -23,7 +23,7 @@ import {
   type ThreadLeftover,
   type ThreadServer,
 } from '@ramu/shared/servers'
-import { readProcesses } from './resources'
+import { readMemoryProcesses, readProcesses } from './resources'
 import { stopProcess } from '../ramuDaemons'
 
 const run = promisify(execFile)
@@ -314,6 +314,8 @@ export async function readPageTitle(server: Pick<ThreadServer, 'port' | 'host'>)
 export interface ServerSources {
   listening: typeof readListening
   processes: typeof readProcesses
+  /** The same table with the memory each process really holds, where showing memory is the point. */
+  memoryProcesses?: typeof readProcesses
   detached: typeof readDetached
   answersHttp: typeof answersHttp
   /** Absent in tests that do not name servers: a row is then named from its owner and process. */
@@ -347,6 +349,7 @@ export class ServerService {
     private readonly sources: ServerSources = {
       listening: readListening,
       processes: readProcesses,
+      memoryProcesses: readMemoryProcesses,
       detached: readDetached,
       answersHttp,
       commands: readCommands,
@@ -387,7 +390,8 @@ export class ServerService {
       (entry) => entry.pid !== process.pid && !agents.has(entry.pid) && !listening.has(entry.pid),
     )
     // Each leftover with everything it started: an emulator or a browser is many processes.
-    const rows = found.length ? await this.sources.processes().catch(() => []) : []
+    const table = this.sources.memoryProcesses ?? this.sources.processes
+    const rows = found.length ? await table().catch(() => []) : []
     const owners = processOwners(
       rows,
       found.map((entry) => ({

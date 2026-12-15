@@ -41,6 +41,7 @@ import type { AgentStep } from '@ramu/shared/chat/agentActivity'
 import { commandTrees, PressurePauser } from './background/pressurePause'
 import { eventWrites } from './agent/eventWrites'
 import { AdmissionQueue, threadsAtWork } from './background/admission'
+import { stopRestingAgents, type IdleStop } from './agent/idleAgents'
 import { CommandQueue, IDLE_HOLD_GRACE_MS } from './background/commandQueue'
 import {
   appLaunchLimit,
@@ -941,6 +942,13 @@ function sweepDaemonsLater(taskId: string, state: AgentSessionState) {
   }
   look()
 }
+function releaseDoneAgent(taskId: string) {
+  try {
+    if (workspace.getTask(taskId).doneAt) agents.releaseIdle(taskId)
+  } catch {
+    // Deleted meanwhile, which stopped everything already.
+  }
+}
 let admissionReady = false
 // Heavy commands agents start wait here for room; the person changes how many run at once in Settings → System.
 const chosenHeavyLimit = () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).heavyCommandsAtOnce
@@ -1002,6 +1010,9 @@ const agents = new AgentService(
       try {
         const session = agents.get(sessionId)
         if (!session.parentId) sweepDaemonsLater(session.taskId, event.state)
+        // A thread that marked itself done in the turn that just ended closes its agent once the turn's tail is over.
+        if (!session.parentId && event.state === 'idle' && workspace.getTask(session.taskId).doneAt)
+          setTimeout(() => releaseDoneAgent(session.taskId), 5000).unref()
       } catch {}
     if (event.kind === 'state')
       queueMicrotask(() => {
@@ -1343,22 +1354,21 @@ const closeAppsSoon = (taskId: string) => {
 }
 // Only agents resting between turns with nothing waiting on them: stopping pauses a goal and holds the queue, so a
 // thread whose goal carries on or that has messages queued keeps its agent. The check may be a minute old.
-const stopIdleAgents = async (taskIds: string[]): Promise<string[]> => {
-  const stopped = new Set<string>()
-  for (const session of agents.all())
-    if (
-      taskIds.includes(session.taskId) &&
-      session.state === 'idle' &&
-      !goalContinues(agents.getGoal(session.id)) &&
-      !agents.queued(session.id).length &&
-      !agents.queuePaused(session.id) &&
-      !admission.waiting(session.taskId)
-    ) {
-      await agents.stopAndWait(session.id)
-      stopped.add(session.taskId)
-    }
+const stopIdleAgents = async (taskIds: string[]): Promise<IdleStop> => {
+  const result = await stopRestingAgents(
+    {
+      sessions: () => agents.all(),
+      keeps: (session) =>
+        goalContinues(agents.getGoal(session.id)) ||
+        agents.queued(session.id).length > 0 ||
+        agents.queuePaused(session.id) ||
+        admission.waiting(session.taskId),
+      stop: (id) => agents.stopAndWait(id),
+    },
+    taskIds,
+  )
   for (const taskId of taskIds) await servers.stopDaemons(taskId).catch(() => null)
-  return [...stopped]
+  return result
 }
 /** The threads whose heavy commands stand still under pressure, for Resources. */
 const pausedThreads = () =>
@@ -1381,7 +1391,7 @@ const resources: ResourceService = new ResourceService({
       ...counts,
       used: roomInUse(counts),
       limit: agentLimit(),
-      automatic: chosenAgentLimit() === undefined,
+      automatic: chosenAgentLimit() === null,
       ...roomReasons(),
       startedByPerson: admission.startedByPerson(workingThreads()),
       apps: commandQueue.apps(),
@@ -1440,7 +1450,7 @@ const resources: ResourceService = new ResourceService({
       return 0
     }
   },
-  stopAgents: stopIdleAgents,
+  stopAgents: async (taskIds) => (await stopIdleAgents(taskIds)).stopped,
   // A long-idle thread's dev server or bundler keeps a saturated processor busy for everyone; its agent may start it
   // again. A person's own terminals are never touched.
   stopServers: async (taskIds) => {
@@ -1598,7 +1608,9 @@ const roomReasons = (): Partial<HostRoom> => {
 /** App state saying the person dismissed the suggestion to use Automatic, so it is not offered again. */
 const AUTOMATIC_TIP_DISMISSED = 'automatic-limit-tip-dismissed'
 resources.dismissAutomaticTip = () => workspace.setAppState(AUTOMATIC_TIP_DISMISSED, true)
-const chosenAgentLimit = () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).agentsAtOnce
+/** The person's own number, or null on Automatic, also where the setting was never written. */
+const chosenAgentLimit = () =>
+  workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).agentsAtOnce ?? null
 const agentLimit = () =>
   room.limiter?.agents().limit ??
   chosenAgentLimit() ??
@@ -4615,6 +4627,7 @@ const socketOptions = {
 }
 const responsiveness = watchResponsiveness(runningCalls, (message) => console.error(message))
 resources.responsiveness = () => responsiveness.summary()
+resources.memoryLevel = () => readMemoryPressure()
 resources.servicePaused = () => responsiveness.sustained()
 const localSockets = serveSockets(runtime, localSocketHost, socketOptions)
 /** Any way a device can reach this host right now, beyond this computer. */

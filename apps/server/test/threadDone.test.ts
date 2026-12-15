@@ -49,6 +49,7 @@ it('gives back what a thread holds when it is marked done, and leaves other thre
       { id: 'finished-helper', parentId: 'main', state: 'idle' },
     ]),
     holdThread: vi.fn(),
+    releaseIdle: vi.fn(),
     reopenThread: vi.fn(),
     stopAndWait: vi.fn(async () => {}),
     expireRequests: vi.fn(),
@@ -108,6 +109,8 @@ it('gives back what a thread holds when it is marked done, and leaves other thre
   expect(computer.revoke).toHaveBeenCalledWith(task.id)
   expect(testDevices.releaseThread).toHaveBeenCalledWith(task.id)
   expect(watchers.release).toHaveBeenCalledWith(task.id)
+  await until(() => agents.releaseIdle.mock.calls.length > 0)
+  expect(agents.releaseIdle).toHaveBeenCalledWith(task.id)
   expect(hostBrowser.closeThread).toHaveBeenCalledWith(task.id)
   expect(servers.release).toHaveBeenCalledWith(task.id)
   await until(() => browser.view.mock.calls.length === 3)

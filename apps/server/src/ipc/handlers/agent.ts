@@ -32,6 +32,7 @@ import {
 import { lockCheckouts, lockSession } from '../helpers'
 import { agentSettings, attachmentIds, fileContext, id, modelViewerLabels, text } from '../schemas'
 import type { RegisterHandlers } from '../types'
+import { WRITING_STATES } from '../../agent/constants'
 
 /** Chat sessions: sending prompts, interrupting, answering questions and permissions, and attachments. */
 /** An archived thread takes no new messages; it is unarchived first, which is what both apps offer instead. */
@@ -577,10 +578,13 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id]),
       run: async (s: string) => {
         ctx.pullRequestWatches?.stopForSession(s)
-        const taskId = agents.get(s).taskId
+        const { taskId, state } = agents.get(s)
+        // Closing a resting agent only frees its memory (Stop idle agents, the resources list): the threads it started
+        // go on. Stopping one with work going stops what it set going too.
+        const working = WRITING_STATES.includes(state) || agents.isRecoveryPending(s) || agents.hasRunningTasks(s)
         const result = await agents.stopAndWait(s)
         // Only its helpers stop with it, as with agent.interrupt: threads it started work on and report to it later.
-        await ctx.threads?.stopHelpers(taskId).catch(() => {})
+        if (working) await ctx.threads?.stopHelpers(taskId).catch(() => {})
         return result
       },
     },

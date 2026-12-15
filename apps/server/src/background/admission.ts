@@ -68,9 +68,11 @@ export type AdmissionClass = 'delegated' | 'unattended'
 /** A start that waits for room, and the callers to tell when its turn comes. */
 interface Entry {
   taskId: string
-  wakes: ((how: Admitted) => void)[]
-  /** False once the start is no longer wanted (its goal paused, its thread gone); the entry then leaves the line. */
-  valid: () => boolean
+  /**
+   * The callers to wake, each with whether it still wants the start: a thread may wait for several things at once (its
+   * goal and a message), and leaves the line only once none of them does (goal paused, message taken back, thread gone).
+   */
+  callers: Map<(how: Admitted) => void, () => boolean>
   kind: AdmissionClass
   /** When it joined the line. */
   since: number
@@ -80,6 +82,8 @@ interface Entry {
    */
   order: number
 }
+
+const wanted = (entry: Entry) => [...entry.callers.values()].some((valid) => valid())
 
 /** Why a start waits, and its place in line, for the card and notice that say so. */
 export interface AdmissionWait {
@@ -137,8 +141,13 @@ export const LOADED_SPACING_MS = 60_000
  * person just asked: while the host is under pressure or already runs as much as it may, they wait here instead of
  * starting, and each starts by itself once there is room. Delegated starts go first; within each class, first come,
  * first served, so the threads of one request start in the order they were asked for. While the load is above the
- * cores, every start leaves the line one at a time, `LOADED_SPACING_MS` apart. Turns a person starts themselves never
- * come through here, which is how more can run than the limit. **Start now** lets one through at once.
+ * cores, every start leaves the line one at a time, `LOADED_SPACING_MS` apart. Work handed to a resting thread by
+ * another agent's message, and turns resumed after a restart or a usage limit, wait here too.
+ *
+ * Turns a person starts themselves never come through here, nor does a thread picking up its own results (a started
+ * thread's report, a finished command, what Ramu noticed for it): that closes work already under way, and one that
+ * needs the person must not sit in a line. Nothing running is stopped when the limit drops. Both are how more can run
+ * than the limit. **Start now** lets one through at once.
  */
 export class AdmissionQueue {
   private line: Entry[] = []
@@ -240,8 +249,11 @@ export class AdmissionQueue {
     }
     const waiting = this.line.find((entry) => entry.taskId === taskId)
     if (waiting) {
-      waiting.wakes.push(wake)
-      waiting.valid = valid
+      waiting.callers.set(wake, valid)
+      if (kind === 'delegated' && waiting.kind !== kind) {
+        waiting.kind = kind
+        this.sort()
+      }
       return false
     }
     this.prune()
@@ -252,7 +264,7 @@ export class AdmissionQueue {
       this.admit(taskId, kind, true, now)
       return true
     }
-    this.line.push({ taskId, wakes: [wake], valid, kind, since: now, order: order ?? lineOrder(now) })
+    this.line.push({ taskId, callers: new Map([[wake, valid]]), kind, since: now, order: order ?? lineOrder(now) })
     this.sort()
     if (this.sources.pressure()?.memory) this.sources.makeRoom?.()
     this.changed()
@@ -293,7 +305,7 @@ export class AdmissionQueue {
     this.pushedAt = [...this.pushedAt.slice(-9), this.now()]
     this.viaLine.delete(taskId)
     this.changed()
-    for (const wake of entry!.wakes) wake('start-now')
+    for (const wake of entry!.callers.keys()) wake('start-now')
     return true
   }
 
@@ -329,12 +341,12 @@ export class AdmissionQueue {
 
   /** Whether this thread's start waits for room; one no longer wanted is not, even before the line is next pruned. */
   waiting(taskId: string): boolean {
-    return this.line.some((entry) => entry.taskId === taskId && entry.valid())
+    return this.line.some((entry) => entry.taskId === taskId && wanted(entry))
   }
 
   /** Why this thread's start waits and where it is in line, or null when it does not wait. */
   waitOf(taskId: string): AdmissionWait | null {
-    const index = this.line.findIndex((entry) => entry.taskId === taskId && entry.valid())
+    const index = this.line.findIndex((entry) => entry.taskId === taskId && wanted(entry))
     if (index < 0) return null
     const entry = this.line[index]!
     const pressure = this.sources.pressure()
@@ -350,7 +362,7 @@ export class AdmissionQueue {
           : pressure?.disk && entry.kind === 'unattended'
             ? 'disk'
             : 'processor'
-    const ahead = this.line.slice(0, index).filter((other) => other.valid()).length
+    const ahead = this.line.slice(0, index).filter(wanted).length
     // Heavy commands and dev servers weigh half an agent each; the card counts whole agents.
     return { position: ahead + 1, why, running: Math.floor(running), limit, since: entry.since }
   }
@@ -361,7 +373,7 @@ export class AdmissionQueue {
    */
   spare(): number {
     if (this.sources.pressure()) return 0
-    const waiting = this.line.filter((entry) => entry.valid()).length
+    const waiting = this.line.filter(wanted).length
     return Math.max(0, Math.floor(this.sources.limit() - this.running()) - waiting)
   }
 
@@ -376,8 +388,9 @@ export class AdmissionQueue {
   }
 
   /**
-   * How many of the agents at work the line did not let through: turns the person started themselves, and starts they
-   * pushed through with Start now. They are why more can run than the limit allows.
+   * How many of the agents at work the line did not let through: turns the person started themselves or pushed through
+   * with Start now, and threads picking up their own reports or finished commands. With a limit lowered while they ran,
+   * they are why more can run than it allows.
    */
   startedByPerson(working: readonly string[]): number {
     return working.filter((taskId) => !this.viaLine.has(taskId)).length
@@ -389,7 +402,7 @@ export class AdmissionQueue {
   }
 
   private prune() {
-    const kept = this.line.filter((entry) => entry.valid())
+    const kept = this.line.filter(wanted)
     if (kept.length === this.line.length) return
     this.line = kept
     this.changed()
@@ -432,7 +445,7 @@ export class AdmissionQueue {
     if (!admitted.length) return
     this.changed()
     // Woken callers ask again, which may pump again: only once the line is settled.
-    for (const entry of admitted) for (const wake of entry.wakes) wake('room')
+    for (const entry of admitted) for (const wake of entry.callers.keys()) wake('room')
   }
 
   private schedule() {

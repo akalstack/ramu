@@ -1036,7 +1036,7 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           kind: 'choice',
           path: 'heavyCommandsAtOnce',
           title: 'Heavy commands at once',
-          help: 'Installs, full test suites and builds that agents start take turns past this, so the host stays responsive; the rest wait for room and run by themselves in order, and Start now runs them at once. A single test file, a typecheck or a dev server never waits. Commands you run yourself never wait. Automatic is a quarter of this host’s processor cores.',
+          help: 'Installs, full test suites, builds and whole-project typechecks that agents start take turns past this, so the host stays responsive; the rest wait for room and run by themselves in order, and Start now runs them at once. A single test file, one package’s typecheck or a dev server never waits. Commands you run yourself never wait. Automatic is a quarter of this host’s processor cores.',
           words:
             'heavy commands builds tests install queue waiting for room parallel cpu processor busy slow start now',
           options: [
