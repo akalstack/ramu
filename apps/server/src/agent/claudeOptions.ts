@@ -35,6 +35,55 @@ export function helperSystemPrompt(instructions: string): string[] {
   return [HELPER_PROMPT, SYSTEM_PROMPT_DYNAMIC_BOUNDARY, ...(tail ? [tail] : [])]
 }
 
+/**
+ * Claude options for a one-off answer with no chat behind it (a title, a branch name, a commit message, a suggested next
+ * message, memory upkeep). Each used to load the person's hooks, plugins, MCP servers and claude.ai connectors, and left a
+ * transcript in the login's `projects` folder: thousands of files nobody resumes. Claude Code's safe mode leaves those
+ * customizations out while its sign-in, keychain and `CLAUDE_CONFIG_DIR` still apply, unlike `--bare`, which reads only
+ * an API key. The settings and strict MCP list keep the same promise on a Claude Code that predates safe mode.
+ */
+export function claudeOneOffOptions({
+  cwd,
+  accountId,
+  abort,
+  model,
+  effort,
+}: {
+  cwd: string
+  accountId: string
+  abort: AbortController
+  model?: string
+  effort?: string | null
+}): Options {
+  return {
+    cwd,
+    tools: [],
+    maxTurns: 1,
+    abortController: abort,
+    permissionMode: 'default',
+    persistSession: false,
+    mcpServers: {},
+    strictMcpConfig: true,
+    settings: {
+      // Claude Code's own advisor from the user's settings is never consulted for this.
+      advisorModel: '',
+      disableAllHooks: true,
+      disableClaudeAiConnectors: true,
+      autoMemoryEnabled: false,
+    },
+    canUseTool: async () => ({ behavior: 'deny', message: 'A one-off answer cannot use tools' }),
+    env: {
+      // The chosen login, so moving to another login at a limit really runs there.
+      ...providerEnvironment('claude-code', undefined, accountId, cwd),
+      CLAUDE_CODE_SAFE_MODE: '1',
+      ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
+      CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1',
+    },
+    ...(model ? { model } : {}),
+    ...(effort ? { effort: effort as Options['effort'] } : {}),
+  }
+}
+
 /** What building a chat's Claude options needs from the service. */
 export interface ClaudeLaunch {
   session: AgentSessionInfo

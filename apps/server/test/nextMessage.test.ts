@@ -4,6 +4,7 @@ import { registerNextMessageHandlers } from '../src/ipc/handlers/nextMessage'
 import type { HandlerContext } from '../src/ipc/types'
 
 let events: AgentEvent[], state: AgentSessionInfo['state'], preferences: Record<string, unknown>
+let thread: Record<string, unknown>
 let analyze: ReturnType<typeof vi.fn>
 let ask: () => Promise<string[]>
 
@@ -16,6 +17,7 @@ beforeEach(() => {
   events = [...turn]
   state = 'idle'
   preferences = { suggestNextMessage: true }
+  thread = { provider: 'codex', model: 'm' }
   analyze = vi.fn(async () => ({
     message: '{"suggestions":["Run the tests","Commit this"]}',
     provider: 'codex',
@@ -26,11 +28,27 @@ beforeEach(() => {
       getAppState: (key: string, fallback: unknown) => (key === 'app-preferences' ? preferences : fallback),
     },
     agents: {
-      get: () => ({ id: 's', state, cwd: '/nowhere', settings: { provider: 'codex', model: 'm' } }),
+      get: () => ({ id: 's', state, cwd: '/nowhere', settings: thread }),
       eventsOfKinds: (_id: string, kinds: string[]) => events.filter((event) => kinds.includes(event.kind)),
       getGoal: () => ({ objective: 'Ship the dark theme', status: 'active' }),
       analyze,
-      catalog: async () => [{ provider: 'claude-code', models: [{ id: 'small', efforts: ['low', 'medium', 'high'] }] }],
+      catalog: async () => [
+        {
+          provider: 'claude-code',
+          models: [
+            { provider: 'claude-code', id: 'small', name: 'Small', efforts: ['low', 'medium', 'high'] },
+            { provider: 'claude-code', id: 'opus', name: 'Opus', efforts: ['low', 'high'] },
+            {
+              provider: 'claude-code',
+              id: 'claude-haiku-5-5',
+              name: 'Haiku 5.5',
+              efforts: ['low', 'medium'],
+              releasedAt: '2026-11-01',
+            },
+          ],
+        },
+        { provider: 'codex', models: [{ provider: 'codex', id: 'm', name: 'M', efforts: ['low', 'high'] }] },
+      ],
       asideContext: () => `${'x'.repeat(20_000)}USER: Add a dark theme\n\nASSISTANT: Added it.`,
     },
   } as unknown as HandlerContext)
@@ -75,6 +93,29 @@ it('runs on the maintenance model at its lightest effort', async () => {
   }
   await ask()
   expect(analyze.mock.calls[0]![1]).toMatchObject({ provider: 'claude-code', model: 'small', effort: 'low' })
+})
+
+it('runs on a light model of the thread’s provider and login when no maintenance model is chosen', async () => {
+  thread = { provider: 'claude-code', model: 'opus', effort: 'high', accountId: 'work' }
+  await ask()
+  expect(analyze.mock.calls[0]![1]).toMatchObject({
+    provider: 'claude-code',
+    model: 'claude-haiku-5-5',
+    effort: 'low',
+    accountId: 'work',
+  })
+})
+
+it('keeps the thread’s model when the person chose Same as thread, or its provider has no light model', async () => {
+  thread = { provider: 'claude-code', model: 'opus', effort: 'high' }
+  preferences = { suggestNextMessage: true, intelligence: { maintenanceModel: { use: 'thread' } } }
+  await ask()
+  expect(analyze.mock.calls[0]![1]).toMatchObject({ provider: 'claude-code', model: 'opus', effort: 'low' })
+  thread = { provider: 'codex', model: 'm', effort: 'high' }
+  preferences = { suggestNextMessage: true }
+  events = [...events, ...turn]
+  await ask()
+  expect(analyze.mock.calls[1]![1]).toMatchObject({ provider: 'codex', model: 'm', effort: 'low' })
 })
 
 it('shows nothing when the request fails or the person has already sent something', async () => {

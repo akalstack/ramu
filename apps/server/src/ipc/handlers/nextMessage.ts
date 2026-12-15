@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { nearestEffort } from '@ramu/shared/providers/routing'
-import { resolveWorkModel, withWorkModel } from '@ramu/shared/providers/workModel'
+import { lightWorkModel, resolveWorkModel, threadWorkModel, withWorkModel } from '@ramu/shared/providers/workModel'
 import type { AppPreferences, ModelPreferences } from '@ramu/shared/types'
 import {
   NEXT_MESSAGE_KINDS,
@@ -44,18 +44,24 @@ export const registerNextMessageHandlers: RegisterHandlers = ({ workspace, agent
     try {
       // The end of the visible conversation on the maintenance model at its lightest effort: a few thousand tokens per
       // turn. A fork of the thread's own session re-read the whole conversation each turn, since its tools and
-      // instructions differ from the thread's and so miss the thread's prompt cache.
+      // instructions differ from the thread's and so miss the thread's prompt cache. With no maintenance model chosen,
+      // a light model of the thread's provider: on the thread's own model most suggestions ran on Opus. Choosing Same as
+      // thread still keeps the thread's model.
       const preferences = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
+      const catalogs = await agents.catalog()
+      const offered = (provider: string) =>
+        catalogs.filter((catalog) => catalog.provider === provider).flatMap((catalog) => catalog.models)
+      const choice = preferences.intelligence?.maintenanceModel ?? null
       const settings = withWorkModel(
         session.settings,
-        resolveWorkModel(preferences.intelligence?.maintenanceModel ?? null, {
-          thread: session.settings,
-          models: workspace.getAppState<ModelPreferences | null>('model-preferences', null),
-        }),
+        choice === null
+          ? (lightWorkModel(session.settings, offered(session.settings.provider)) ?? threadWorkModel(session.settings))
+          : resolveWorkModel(choice, {
+              thread: session.settings,
+              models: workspace.getAppState<ModelPreferences | null>('model-preferences', null),
+            }),
       )
-      const model = (await agents.catalog())
-        .find((catalog) => catalog.provider === settings.provider)
-        ?.models.find((entry) => entry.id === settings.model)
+      const model = offered(settings.provider).find((entry) => entry.id === settings.model)
       const reply = await agents.analyze(
         nextMessagePrompt(known, (await agents.asideContext(sessionId)).slice(-SUGGESTION_CONTEXT)),
         model ? { ...settings, effort: nearestEffort('low', model) } : settings,

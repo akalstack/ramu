@@ -1,13 +1,14 @@
 import { expect, it } from 'vitest'
 import {
   defaultWorkModel,
+  lightWorkModel,
   resolveWorkModel,
   upkeepChoice,
   withOwnLogin,
   withStepLogin,
   withWorkModel,
 } from '../src/providers/workModel'
-import { DEFAULT_AGENT_SETTINGS, type ModelPreferences } from '../src/types'
+import { DEFAULT_AGENT_SETTINGS, type AgentModel, type ModelPreferences } from '../src/types'
 
 const models: ModelPreferences = {
   sets: [
@@ -92,4 +93,54 @@ it('runs work outside any thread on Upkeep model, else on a model Background mod
 it('starts new threads on a model chosen directly, before the default step', () => {
   const chosen = { provider: 'codex' as const, model: 'gpt', effort: 'low' as const, accountId: 'work' }
   expect(defaultWorkModel({ ...models, defaultModel: chosen })).toEqual(chosen)
+})
+
+const offered = (
+  provider: AgentModel['provider'],
+  ...entries: [string, string, Partial<AgentModel>?][]
+): AgentModel[] =>
+  entries.map(([id, name, extra]) => ({
+    provider,
+    id,
+    name,
+    efforts: [],
+    defaultEffort: null,
+    isDefault: false,
+    ...extra,
+  }))
+
+it('picks the newest current light model of the thread’s provider and keeps its login', () => {
+  const claude = offered(
+    'claude-code',
+    ['opus', 'Opus'],
+    ['claude-haiku-4-5', 'Haiku 4.5', { releasedAt: '2025-10-01' }],
+    ['claude-haiku-5-5', 'Haiku 5.5', { releasedAt: '2026-11-01', efforts: ['low'], defaultEffort: 'low' }],
+    ['claude-haiku-3', 'Haiku 3', { releasedAt: '2027-01-01', isLegacy: true }],
+  )
+  expect(lightWorkModel(thread, claude)).toEqual({
+    provider: 'claude-code',
+    model: 'claude-haiku-5-5',
+    effort: 'low',
+    accountId: 'work',
+  })
+})
+
+it('finds no light model on a thread already on one, a provider without one, or a top model named mini', () => {
+  const claude = offered('claude-code', ['opus', 'Opus'], ['haiku', 'Haiku'])
+  expect(lightWorkModel({ ...thread, model: 'haiku' }, claude)).toBeNull()
+  expect(lightWorkModel(thread, offered('claude-code', ['opus', 'Opus'], ['sonnet', 'Sonnet']))).toBeNull()
+  expect(lightWorkModel(thread, offered('claude-code', ['opus-mini', 'Opus Mini']))).toBeNull()
+  // Another provider's models never count, even with a matching name.
+  expect(lightWorkModel(thread, offered('codex', ['gpt-5-mini', 'GPT-5 mini']))).toBeNull()
+})
+
+it('keeps an OpenCode thread on its own upstream provider', () => {
+  const opencode = offered(
+    'opencode',
+    ['openrouter/google/gemini-flash', 'Gemini Flash'],
+    ['anthropic/claude-haiku-5-5', 'Claude Haiku 5.5'],
+  )
+  expect(
+    lightWorkModel({ provider: 'opencode', model: 'anthropic/claude-opus-5-5', accountId: undefined }, opencode),
+  ).toEqual({ provider: 'opencode', model: 'anthropic/claude-haiku-5-5', effort: null })
 })
