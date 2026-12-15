@@ -10186,7 +10186,10 @@ for (const os of ['ios', 'android']) {
         react: {
           ...hooks.react,
           createContext: () => ({ Provider: 'Store' }),
-          useEffect() {},
+          // Only the subscription to waiting changes runs, as a render would pick up a change.
+          useEffect(run, deps) {
+            if (run.toString().includes('pending.subscribe')) hooks.react.useEffect(run, deps)
+          },
           useRef(value) {
             const ref = hooks.react.useRef(value)
             refs.push(ref)
@@ -10235,8 +10238,10 @@ for (const os of ['ios', 'android']) {
     await store.send('a:one', 'Steer it', 'steer', [], [], configure)
     assert.equal(calls.length, 0, 'shown before the host is asked for anything')
     assert.equal(current.current.outbox[0].text, 'Steer it')
-    assert.equal(current.current.chats[0].model, 'new')
+    assert.equal(render().chats[0].model, 'new')
     await later()
+    // A read that started before the host answered cannot bring the old model back.
+    assert.equal(render().chats[0].model, 'new')
     assert.deepEqual(
       calls.map(([method]) => method),
       ['agent.get', 'agent.configure'],
