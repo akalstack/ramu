@@ -281,7 +281,8 @@ import { PullRequestWritesCard } from './PullRequestWritesCard'
 import { SettingsChangeCard } from './SettingsChangeCard'
 import { ToolSuggestionCard } from './ToolSuggestionCard'
 import { AttachmentTextSheet } from './AttachmentTextSheet'
-import AttachmentVideo from './AttachmentVideo'
+import { mediaKind } from '@ramu/shared/mediaFile'
+import AttachmentMedia from './AttachmentMedia'
 import { RecordingCard } from './Recording'
 import { playableMedia } from '@ramu/shared/playableMedia'
 import { MemoryTurnLine } from './MemoryTurnLine'
@@ -655,7 +656,8 @@ function AttachmentTile({ file, computerId }: { file: Attachment; computerId: st
         style={{ width: ATTACHMENT_SIZE, height: ATTACHMENT_SIZE, borderRadius: radius.s, backgroundColor: c.fill }}
       />
     )
-  if (playableMedia(file.mimeType)) return <AttachmentVideo file={file} computerId={computerId} />
+  if (playableMedia(file.mimeType) || mediaKind(file.name, file.mimeType) === 'pdf')
+    return <AttachmentMedia file={file} computerId={computerId} />
   if (isModelFile(file)) return <ModelTile file={file} computerId={computerId} />
   // Any other file opens its text, as the desktop's preview does.
   return (
