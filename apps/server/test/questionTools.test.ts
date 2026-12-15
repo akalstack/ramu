@@ -7,18 +7,22 @@ import { openDb, type Db } from '../src/db'
 import { registerQuestionTools } from '../src/agent/questionTools'
 import { readInputSummaries } from '../src/agent/inputSummaries'
 import { questionKey } from '@ramu/shared/chat/questions'
+import { inputSummary } from '@ramu/shared/chat/inputSummary'
 import { DEFAULT_AGENT_SETTINGS, DEFAULT_APP_PREFERENCES, type AgentEvent } from '@ramu/shared/types'
 
 let db: Db, agents: AgentService, server: McpServer, client: Client, sessionId: string
 let emitEvent: (event: AgentEvent) => void
+/** What the host pushes to its clients. */
+let pushed: (event: AgentEvent, seq: number | undefined) => void = () => {}
 beforeEach(async () => {
   db = openDb(':memory:')
   db.exec(
     "INSERT INTO projects (id,name,created_at) VALUES ('p','P',0); INSERT INTO tasks (id,project_id,title,mode,status,created_at) VALUES ('t','p','T','current','idle',0)",
   )
+  pushed = () => {}
   agents = new AgentService(
     db,
-    () => {},
+    (_session, event, seq) => pushed(event, seq),
     () => {
       throw new Error('Unused Claude adapter')
     },
@@ -131,6 +135,42 @@ it('rejects a request from another thread and waits for the complete related gro
   ])
   expect(reply).not.toHaveProperty('drafts')
   expect(agents.queued(sessionId)).toHaveLength(0)
+})
+
+/** A view's copy of the transcript as of now, which after `follow` changes only by what the host pushes to it. */
+function staleView() {
+  const rows = new Map(agents.tail(sessionId).events.map((row) => [row.seq, row.event]))
+  return {
+    follow: () => (pushed = (event, seq) => void (seq !== undefined && rows.set(seq, event))),
+    waiting: () => {
+      const events = [...rows].sort(([a], [b]) => a - b).map(([, event]) => event)
+      return inputSummary(events, sessionId)?.count ?? 0
+    },
+  }
+}
+
+it('takes a closed question off a view that missed it closing, however the view acts on it', async () => {
+  const { request } = await agents.askQuestion(sessionId, {
+    questions: [{ question: 'Merge?', header: 'Merge', multiSelect: false, options: [] }],
+  })
+  const views = [staleView(), staleView()]
+  agents.replyQuestion(sessionId, request.requestId, { '0': 'Yes' })
+  for (const [index, view] of views.entries()) {
+    expect(view.waiting()).toBe(1)
+    view.follow()
+    if (index === 0) agents.closeQuestion(sessionId, request.requestId, 'dismissed')
+    else expect(() => agents.replyQuestion(sessionId, request.requestId, { '0': 'Yes' })).toThrow('already closed')
+    expect(view.waiting()).toBe(0)
+  }
+})
+
+it('dismisses a card whose question the thread no longer holds', async () => {
+  const view = staleView()
+  view.follow()
+  expect(() => agents.closeQuestion(sessionId, 'trimmed-away', 'dismissed')).not.toThrow()
+  expect(agents.tail(sessionId).events.map((row) => row.event)).toContainEqual(
+    expect.objectContaining({ kind: 'request-resolved', requestId: 'trimmed-away', outcome: 'dismissed' }),
+  )
 })
 
 it('cancels a blocking question whose tool call is aborted rather than accepting an undeliverable late reply', async () => {

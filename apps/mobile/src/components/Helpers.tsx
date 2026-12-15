@@ -183,7 +183,7 @@ function HelperRow({
         ) : null}
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingLeft: 16 + space.s }}>
-        <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={{ flexShrink: 1, minWidth: 0 }}>
           {working && !waiting && still ? (
             <T size={font.caption} tone="text2" numberOfLines={1}>
               <T size={font.caption} tone="accent">
