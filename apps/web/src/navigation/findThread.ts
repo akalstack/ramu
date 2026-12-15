@@ -23,17 +23,20 @@ const deletedHere = new Set<string>()
 export const deletingHere = (taskId: string) => void deletedHere.add(taskId)
 
 /**
- * The threads open in tabs that a fresh read of the host no longer lists: deleted elsewhere (another device, an agent,
- * cleanup). Archived threads are still listed, so they stay open. Contexts that are not threads, threads this window
- * never held and threads it deleted itself are left out.
+ * The threads open in tabs that a fresh read of the host no longer lists: deleted elsewhere (another device, an agent).
+ * Archived threads are still listed, so they stay open; one that disappears while archived was removed by Ramu's own
+ * cleanup, which deletes only long-archived threads, so it is left out too. Contexts that are not threads, threads this
+ * window never held and threads it deleted itself are left out.
  */
 export function deletedOpenThreads(
   openTaskIds: readonly string[],
-  held: readonly Pick<Task, 'id' | 'title'>[],
+  held: readonly (Pick<Task, 'id' | 'title'> & Partial<Pick<Task, 'status'>>)[],
   listed: ReadonlySet<string>,
 ): Pick<Task, 'id' | 'title'>[] {
   const open = new Set(openTaskIds)
-  return held.filter((task) => open.has(task.id) && !listed.has(task.id) && !deletedHere.has(task.id))
+  return held.filter(
+    (task) => open.has(task.id) && !listed.has(task.id) && !deletedHere.has(task.id) && task.status !== 'archived',
+  )
 }
 
 /** Says, for a thread open in a tab, that it was deleted, rather than closing its tab without a word. */

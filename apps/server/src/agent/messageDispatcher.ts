@@ -680,6 +680,13 @@ export class MessageDispatcher {
       this.workspaceQueue.add(id)
       return
     }
+    // Something Ramu noticed on its own never reopens a thread marked done (it was queued before the mark): it waits in
+    // the paused queue for the person.
+    if (this.host.threadDone(id) && first.from && messageSource(false, first.from, false) === 'watch') {
+      this.workspaceQueue.delete(id)
+      this.pauseQueue(id)
+      return
+    }
     this.workspaceQueue.delete(id)
     if (first.from?.kind === 'thread-message' && !this.hasRoom(id)) return
     // Like Codex and Claude Code, each queued message gets its own turn; the rest wait for that turn to finish.

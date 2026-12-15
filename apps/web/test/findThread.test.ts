@@ -51,3 +51,8 @@ it('closes the tab of a thread this window deleted without saying so', () => {
   deletingHere('mine')
   expect(deletedOpenThreads(['mine'], [task('mine')], new Set())).toEqual([])
 })
+
+it('closes the tab of an archived thread that cleanup removed without a notice', () => {
+  const archived = { ...task('old'), status: 'archived' } as Task
+  expect(deletedOpenThreads(['old'], [archived], new Set())).toEqual([])
+})
