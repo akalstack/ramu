@@ -416,6 +416,13 @@ export interface TransferManifest {
   bytes: number
 }
 
+/** Up to `MEDIA_CHUNK_BYTES` of a file from `offset`, base64; an empty `data` means the end. */
+export interface MediaChunk {
+  data: string
+  /** The whole file's size, so a reader knows when it has everything and can show progress. */
+  size: number
+}
+
 /** Up to one chunk of a file, base64-encoded and gzipped when that made it meaningfully smaller. */
 export interface TransferChunk {
   data: string

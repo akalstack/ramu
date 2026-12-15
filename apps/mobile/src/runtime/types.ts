@@ -37,6 +37,8 @@ export interface Computer {
   /** What pairing bound: this phone's id on the host and, when the host gave one, its durable id. */
   deviceId?: string
   hostId?: string
+  /** The host's sealing key: once held, everything to this host travels sealed to it, whatever the address. */
+  sealKey?: string
   /** Other addresses the host named in a proven identity answer; tried only when the saved one stops answering. */
   routes?: string[]
   /**

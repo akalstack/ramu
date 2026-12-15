@@ -2571,7 +2571,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Refreshes when this provider next runs.': 'Diperbarui saat provider ini berjalan lagi.',
   Limit: 'Batas',
   '{0} new': '{0} baru',
-  'This file cannot be shown here.': 'Berkas ini tidak bisa ditampilkan di sini.',
   'Opens the file': 'Membuka berkas',
   'Opens the thread': 'Membuka thread',
   'Drop to add to the message': 'Lepas untuk menambahkan ke pesan',
@@ -8288,6 +8287,18 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The question is still loading.': 'Pertanyaannya masih dimuat.',
   'Couldn’t load the question.': 'Pertanyaannya tidak bisa dimuat.',
   'Could not play this video': 'Video ini tidak dapat diputar',
+  'Copying to this phone… {0}%': 'Menyalin ke ponsel ini… {0}%',
+  'Open in another app': 'Buka di aplikasi lain',
+  'Open this PDF in a PDF viewer on your phone.': 'Buka PDF ini di aplikasi pembaca PDF di ponsel Anda.',
+  'Opening…': 'Membuka…',
+  'Playback position': 'Posisi pemutaran',
+  'Share or save': 'Bagikan atau simpan',
+  'Sharing is not available on this phone.': 'Berbagi tidak tersedia di ponsel ini.',
+  'This host is not available.': 'Host ini tidak tersedia.',
+  'This phone cannot show this kind of file. Share or save it to open it in another app.':
+    'Ponsel ini tidak dapat menampilkan jenis file ini. Bagikan atau simpan untuk membukanya di aplikasi lain.',
+  'This phone cannot show {0} files. Share or save the file to open it in another app.':
+    'Ponsel ini tidak dapat menampilkan file {0}. Bagikan atau simpan file untuk membukanya di aplikasi lain.',
   'This agent does not support direct messages.': 'Agent ini tidak mendukung pesan langsung.',
   'Open main thread': 'Buka thread utama',
   'Earlier agents ({0})': 'Agent sebelumnya ({0})',
@@ -9656,13 +9667,14 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Thread-nya bisa membaca, tetapi tidak bisa mengubah file atau menjalankan perintah yang menulis.',
   'Message for you': 'Pesan untuk kamu',
   'Send to': 'Kirim ke',
-  'Me': 'Saya',
+  Me: 'Saya',
   'Enter the chat’s id, or choose a chat from Send to.': 'Isi id chatnya, atau pilih chat di Kirim ke.',
-  'Group': 'Grup',
-  'Direct': 'Pribadi',
+  Group: 'Grup',
+  Direct: 'Pribadi',
   'Enter a chat id…': 'Masukkan id chat…',
   'Chat id': 'Id chat',
-  'The chat’s numeric id; a group’s starts with a minus sign. The bot must be in the chat or have been messaged.': 'Id angka chatnya; id grup diawali tanda minus. Bot harus ada di chat itu atau pernah dikirimi pesan.',
+  'The chat’s numeric id; a group’s starts with a minus sign. The bot must be in the chat or have been messaged.':
+    'Id angka chatnya; id grup diawali tanda minus. Bot harus ada di chat itu atau pernah dikirimi pesan.',
   'The channel id of the direct message.': 'Id channel dari pesan pribadinya.',
   'The phone number with its country code.': 'Nomor telepon dengan kode negaranya.',
   'Minutes before it starts': 'Menit sebelum dimulai',
@@ -10919,8 +10931,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Kept when Ramu converted this computer’s threads and settings from an earlier beta. Delete it once everything looks right.':
     'Disimpan saat Ramu mengonversi thread dan pengaturan komputer ini dari beta sebelumnya. Hapus setelah semuanya terlihat benar.',
   'Leave it empty for no limit.': 'Kosongkan untuk tanpa batas.',
-  'Let agents search earlier threads across providers. Turning this off keeps your history and same-thread recall.': 'Izinkan agent mencari thread sebelumnya lintas provider. Jika dimatikan, riwayat dan ingatan dalam thread yang sama tetap ada.',
-  'Let the agent set a goal for longer tasks. When off, start one with /goal.': 'Biarkan agent membuat goal untuk tugas panjang. Jika mati, mulai dengan /goal.',
+  'Let agents search earlier threads across providers. Turning this off keeps your history and same-thread recall.':
+    'Izinkan agent mencari thread sebelumnya lintas provider. Jika dimatikan, riwayat dan ingatan dalam thread yang sama tetap ada.',
+  'Let the agent set a goal for longer tasks. When off, start one with /goal.':
+    'Biarkan agent membuat goal untuk tugas panjang. Jika mati, mulai dengan /goal.',
   'Limits how many agents run in the background. Threads you start, and threads picking up their own reports or finished commands, start right away, so more can run for a while. Automatic fits this computer’s memory and moves with how busy it is.':
     'Membatasi berapa agent yang berjalan di latar belakang. Thread yang kamu mulai, dan thread yang melanjutkan laporan atau perintahnya sendiri yang sudah selesai, langsung berjalan, jadi yang berjalan bisa lebih banyak untuk sementara. Otomatis menyesuaikan memori komputer ini dan naik turun mengikuti kesibukannya.',
   'Limits how many agents run in the background. Threads you start always start. Automatic fits this computer’s memory.':
@@ -11770,46 +11784,70 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Mark file as viewed': 'Tandai file sudah dilihat',
   'Fix checks until green': 'Perbaiki pemeriksaan sampai lolos',
   'Pull request watch': 'Pantauan pull request',
-  'When checks fail on a pull request a thread watches, the thread fixes them and pushes to its branch until they pass. It stops after 2 fixes of the same check or 5 in all, and says so.': 'Saat pemeriksaan gagal pada pull request yang dipantau sebuah thread, thread itu memperbaikinya dan push ke branch-nya sampai lolos. Berhenti setelah 2 perbaikan untuk pemeriksaan yang sama atau 5 seluruhnya, dan memberi tahu Anda.',
-  'New review comments on a watched pull request go to its thread. It changes and commits code, and drafts replies for you to send; it is told not to post or push them.': 'Komentar review baru pada pull request yang dipantau dikirim ke thread-nya. Thread mengubah dan meng-commit kode, lalu menyiapkan draf balasan untuk Anda kirim; thread diminta tidak memposting atau push sendiri.',
-  'This thread watches the pull request, even with the window closed. The switches choose what it acts on; replies to reviewers wait for you to send.': 'Thread ini memantau pull request, bahkan saat jendela ditutup. Sakelar menentukan apa yang ditindaklanjuti; balasan untuk reviewer menunggu Anda kirim.',
-  'Off. Failing checks show here and wake no thread.': 'Mati. Pemeriksaan yang gagal tampil di sini dan tidak membangunkan thread.',
-  'Gave up: the same check kept failing. Choose Fix failing checks to try again.': 'Berhenti: pemeriksaan yang sama terus gagal. Pilih Perbaiki pemeriksaan yang gagal untuk mencoba lagi.',
-  'Gave up after {0} fixes. Choose Fix failing checks to try again.': 'Berhenti setelah {0} perbaikan. Pilih Perbaiki pemeriksaan yang gagal untuk mencoba lagi.',
+  'When checks fail on a pull request a thread watches, the thread fixes them and pushes to its branch until they pass. It stops after 2 fixes of the same check or 5 in all, and says so.':
+    'Saat pemeriksaan gagal pada pull request yang dipantau sebuah thread, thread itu memperbaikinya dan push ke branch-nya sampai lolos. Berhenti setelah 2 perbaikan untuk pemeriksaan yang sama atau 5 seluruhnya, dan memberi tahu Anda.',
+  'New review comments on a watched pull request go to its thread. It changes and commits code, and drafts replies for you to send; it is told not to post or push them.':
+    'Komentar review baru pada pull request yang dipantau dikirim ke thread-nya. Thread mengubah dan meng-commit kode, lalu menyiapkan draf balasan untuk Anda kirim; thread diminta tidak memposting atau push sendiri.',
+  'This thread watches the pull request, even with the window closed. The switches choose what it acts on; replies to reviewers wait for you to send.':
+    'Thread ini memantau pull request, bahkan saat jendela ditutup. Sakelar menentukan apa yang ditindaklanjuti; balasan untuk reviewer menunggu Anda kirim.',
+  'Off. Failing checks show here and wake no thread.':
+    'Mati. Pemeriksaan yang gagal tampil di sini dan tidak membangunkan thread.',
+  'Gave up: the same check kept failing. Choose Fix failing checks to try again.':
+    'Berhenti: pemeriksaan yang sama terus gagal. Pilih Perbaiki pemeriksaan yang gagal untuk mencoba lagi.',
+  'Gave up after {0} fixes. Choose Fix failing checks to try again.':
+    'Berhenti setelah {0} perbaikan. Pilih Perbaiki pemeriksaan yang gagal untuk mencoba lagi.',
   'Fixing checks (fix {0} of {1})': 'Memperbaiki pemeriksaan (perbaikan {0} dari {1})',
   'Waiting for green checks after fix {0} of {1}': 'Menunggu pemeriksaan lolos setelah perbaikan {0} dari {1}',
   'Watching checks': 'Memantau pemeriksaan',
   'Off. New comments wake no thread.': 'Mati. Komentar baru tidak membangunkan thread.',
-  'Paused for today: too many rounds. Choose Address review comments to continue.': 'Dijeda untuk hari ini: terlalu banyak putaran. Pilih Tindak lanjuti komentar review untuk melanjutkan.',
+  'Paused for today: too many rounds. Choose Address review comments to continue.':
+    'Dijeda untuk hari ini: terlalu banyak putaran. Pilih Tindak lanjuti komentar review untuk melanjutkan.',
   'Watching for comments': 'Memantau komentar',
   'Stopped fixing checks on {0}': 'Berhenti memperbaiki pemeriksaan di {0}',
   'Stopped answering review comments on {0}': 'Berhenti menindaklanjuti komentar review di {0}',
-  'Its agents can now start threads here. Not you? Open Ramu and remove it.': 'Agent-nya sekarang bisa memulai thread di sini. Bukan kamu? Buka Ramu dan hapus.',
-  'It paired with full access. Not you? Open Ramu and remove it.': 'Perangkat ini dipasangkan dengan akses penuh. Bukan kamu? Buka Ramu dan hapus.',
-  'It paired with view-only access. Not you? Open Ramu and remove it.': 'Perangkat ini dipasangkan dengan akses lihat saja. Bukan kamu? Buka Ramu dan hapus.',
+  'Its agents can now start threads here. Not you? Open Ramu and remove it.':
+    'Agent-nya sekarang bisa memulai thread di sini. Bukan kamu? Buka Ramu dan hapus.',
+  'It paired with full access. Not you? Open Ramu and remove it.':
+    'Perangkat ini dipasangkan dengan akses penuh. Bukan kamu? Buka Ramu dan hapus.',
+  'It paired with view-only access. Not you? Open Ramu and remove it.':
+    'Perangkat ini dipasangkan dengan akses lihat saja. Bukan kamu? Buka Ramu dan hapus.',
   '{0} wants its agents to work here': '{0} ingin agent-nya bekerja di sini',
-  'Asked through your Ramu account. Allow it only if you just started this and it shows:': 'Diminta lewat akun Ramu kamu. Izinkan hanya jika kamu baru saja memulainya dan di sana tampil:',
+  'Asked through your Ramu account. Allow it only if you just started this and it shows:':
+    'Diminta lewat akun Ramu kamu. Izinkan hanya jika kamu baru saja memulainya dan di sana tampil:',
   'Allow it only if it shows:': 'Izinkan hanya jika di sana tampil:',
   'A link filled this in': 'Diisi oleh sebuah tautan',
-  'Pair only if you expected it: this phone will connect to {0}.': 'Pasangkan hanya jika kamu memang menunggunya: ponsel ini akan terhubung ke {0}.',
-  'Allow this phone on {name}, or on a device already paired with it, when it shows {code}.': 'Izinkan ponsel ini di {name}, atau di perangkat yang sudah dipasangkan dengannya, saat menampilkan {code}.',
+  'Pair only if you expected it: this phone will connect to {0}.':
+    'Pasangkan hanya jika kamu memang menunggunya: ponsel ini akan terhubung ke {0}.',
+  'Allow this phone on {name}, or on a device already paired with it, when it shows {code}.':
+    'Izinkan ponsel ini di {name}, atau di perangkat yang sudah dipasangkan dengannya, saat menampilkan {code}.',
   '{name} is not the host your Ramu account listed.': '{name} bukan host yang terdaftar di akun Ramu kamu.',
-  'Allow this computer on {name}, or on a device already paired with it, when it shows {code}.': 'Izinkan komputer ini di {name}, atau di perangkat yang sudah dipasangkan dengannya, saat menampilkan {code}.',
-  'Its agents can now start threads here. Not you? Remove it.': 'Agent-nya sekarang bisa memulai thread di sini. Bukan kamu? Hapus.',
+  'Allow this computer on {name}, or on a device already paired with it, when it shows {code}.':
+    'Izinkan komputer ini di {name}, atau di perangkat yang sudah dipasangkan dengannya, saat menampilkan {code}.',
+  'Its agents can now start threads here. Not you? Remove it.':
+    'Agent-nya sekarang bisa memulai thread di sini. Bukan kamu? Hapus.',
   'It paired with full access. Not you? Remove it.': 'Perangkat ini dipasangkan dengan akses penuh. Bukan kamu? Hapus.',
-  'It paired with view-only access. Not you? Remove it.': 'Perangkat ini dipasangkan dengan akses lihat saja. Bukan kamu? Hapus.',
-  'Asked through your Ramu account. Allow it only if you just started this and it shows this number.': 'Diminta lewat akun Ramu kamu. Izinkan hanya jika kamu baru saja memulainya dan di sana tampil angka ini.',
-  'Its agents could start threads here, up to the access you set for it. It can’t read your files or threads.': 'Agent-nya bisa memulai thread di sini, sampai batas akses yang kamu atur untuknya. Ia tidak bisa membaca file atau thread kamu.',
-  'This computer’s Ramu Link address is held under another key. Release it, then turn Ramu Link on again for a new address. If you did not expect this, check who is signed in to your Ramu account.': 'Alamat Ramu Link komputer ini dipegang dengan kunci lain. Lepaskan, lalu nyalakan lagi Ramu Link untuk alamat baru. Jika ini di luar dugaan, periksa siapa saja yang masuk ke akun Ramu kamu.',
+  'It paired with view-only access. Not you? Remove it.':
+    'Perangkat ini dipasangkan dengan akses lihat saja. Bukan kamu? Hapus.',
+  'Asked through your Ramu account. Allow it only if you just started this and it shows this number.':
+    'Diminta lewat akun Ramu kamu. Izinkan hanya jika kamu baru saja memulainya dan di sana tampil angka ini.',
+  'Its agents could start threads here, up to the access you set for it. It can’t read your files or threads.':
+    'Agent-nya bisa memulai thread di sini, sampai batas akses yang kamu atur untuknya. Ia tidak bisa membaca file atau thread kamu.',
+  'This computer’s Ramu Link address is held under another key. Release it, then turn Ramu Link on again for a new address. If you did not expect this, check who is signed in to your Ramu account.':
+    'Alamat Ramu Link komputer ini dipegang dengan kunci lain. Lepaskan, lalu nyalakan lagi Ramu Link untuk alamat baru. Jika ini di luar dugaan, periksa siapa saja yang masuk ke akun Ramu kamu.',
   'Release the address': 'Lepaskan alamatnya',
   'Let devices on my Ramu account ask to connect': 'Izinkan perangkat di akun Ramu saya meminta terhubung',
-  'Sign in to your Ramu account and your phone and other computers signed in to it find this host without its address.': 'Masuk ke akun Ramu kamu, lalu ponsel dan komputer lain yang masuk ke akun itu menemukan host ini tanpa alamatnya.',
-  'Devices signed in to {0} find this host and ask. Each waits until you allow it here or on a paired device, after both show the same number.': 'Perangkat yang masuk ke {0} menemukan host ini lalu meminta. Masing-masing menunggu sampai kamu mengizinkannya di sini atau di perangkat yang sudah dipasangkan, setelah keduanya menampilkan angka yang sama.',
+  'Sign in to your Ramu account and your phone and other computers signed in to it find this host without its address.':
+    'Masuk ke akun Ramu kamu, lalu ponsel dan komputer lain yang masuk ke akun itu menemukan host ini tanpa alamatnya.',
+  'Devices signed in to {0} find this host and ask. Each waits until you allow it here or on a paired device, after both show the same number.':
+    'Perangkat yang masuk ke {0} menemukan host ini lalu meminta. Masing-masing menunggu sampai kamu mengizinkannya di sini atau di perangkat yang sudah dipasangkan, setelah keduanya menampilkan angka yang sama.',
   'Your account’s devices can’t reach this host': 'Perangkat di akun kamu tidak bisa menjangkau host ini',
-  'A link filled this in. Pair only if you expected it: this computer will connect to {0}.': 'Diisi oleh sebuah tautan. Pasangkan hanya jika kamu memang menunggunya: komputer ini akan terhubung ke {0}.',
-  'Allow it on {name}, or on a device paired with it, when it shows {code}': 'Izinkan di {name}, atau di perangkat yang dipasangkan dengannya, saat menampilkan {code}',
+  'A link filled this in. Pair only if you expected it: this computer will connect to {0}.':
+    'Diisi oleh sebuah tautan. Pasangkan hanya jika kamu memang menunggunya: komputer ini akan terhubung ke {0}.',
+  'Allow it on {name}, or on a device paired with it, when it shows {code}':
+    'Izinkan di {name}, atau di perangkat yang dipasangkan dengannya, saat menampilkan {code}',
   'Let hosts on my Ramu account ask to link': 'Izinkan host di akun Ramu saya meminta tertaut',
-  'Your other hosts signed in to {0} ask the first time their agents need this one, and wait until you allow them. Their threads get at most Allow edits unless you raise it on their card, and every start is still approved on the host that sends it.': 'Host lain milikmu yang masuk ke {0} meminta saat agent-nya pertama kali membutuhkan host ini, dan menunggu sampai kamu mengizinkannya. Thread mereka mendapat paling tinggi Edit diizinkan kecuali kamu menaikkannya di kartunya, dan setiap mulai tetap disetujui di host yang mengirimnya.',
+  'Your other hosts signed in to {0} ask the first time their agents need this one, and wait until you allow them. Their threads get at most Allow edits unless you raise it on their card, and every start is still approved on the host that sends it.':
+    'Host lain milikmu yang masuk ke {0} meminta saat agent-nya pertama kali membutuhkan host ini, dan menunggu sampai kamu mengizinkannya. Thread mereka mendapat paling tinggi Edit diizinkan kecuali kamu menaikkannya di kartunya, dan setiap mulai tetap disetujui di host yang mengirimnya.',
   'Your phone and other computers find your hosts, and each pairs once you allow it':
     'Ponsel dan komputer lain menemukan host kamu, dan masing-masing dipasangkan setelah kamu izinkan',
   'Don’t allow': 'Jangan izinkan',
@@ -11817,7 +11855,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Chat or thread': 'Chat atau utas',
   'Choose a chat or thread': 'Pilih chat atau utas',
   'Search chats and threads…': 'Cari chat dan utas…',
-  'Each run sends the message there, with its agent and settings.': 'Setiap jalan mengirim pesannya ke sana, dengan agen dan pengaturannya.',
+  'Each run sends the message there, with its agent and settings.':
+    'Setiap jalan mengirim pesannya ke sana, dengan agen dan pengaturannya.',
   'Open originating chat': 'Buka chat asal',
   'Where it runs': 'Jalan di mana',
   'Existing chat or thread': 'Chat atau utas yang ada',
@@ -11828,14 +11867,18 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Choose the chat or thread it runs in.': 'Pilih chat atau utas tempat rutin ini jalan.',
   'Open chat {0}': 'Buka chat {0}',
   'This thread is done. The next run reopens it.': 'Utas ini sudah selesai. Jalan berikutnya membukanya lagi.',
-  'The chat or thread it ran in was deleted. Edit the routine to choose where it runs.': 'Chat atau utas tempatnya jalan sudah dihapus. Edit rutin untuk memilih tempat jalannya.',
+  'The chat or thread it ran in was deleted. Edit the routine to choose where it runs.':
+    'Chat atau utas tempatnya jalan sudah dihapus. Edit rutin untuk memilih tempat jalannya.',
   'Chat or thread deleted': 'Chat atau utas dihapus',
   'No thread: it posts to {0}.': 'Tanpa utas: pesannya dikirim ke {0}.',
   'No thread: the message comes to you.': 'Tanpa utas: pesannya sampai ke Anda.',
-  'Its own thread, with no project: the agent works in an empty folder, not in your code.': 'Utas sendiri, tanpa proyek: agen bekerja di folder kosong, bukan di kode Anda.',
+  'Its own thread, with no project: the agent works in an empty folder, not in your code.':
+    'Utas sendiri, tanpa proyek: agen bekerja di folder kosong, bukan di kode Anda.',
   'Its own thread in {0}': 'Utas sendiri di {0}',
-  'This chat is archived, so the routine stops at its next run. Unarchive it or choose another place.': 'Chat ini diarsipkan, jadi rutin berhenti pada jalan berikutnya. Keluarkan dari arsip atau pilih tempat lain.',
-  'This thread is archived, so the routine stops at its next run. Unarchive it or choose another place.': 'Utas ini diarsipkan, jadi rutin berhenti pada jalan berikutnya. Keluarkan dari arsip atau pilih tempat lain.',
+  'This chat is archived, so the routine stops at its next run. Unarchive it or choose another place.':
+    'Chat ini diarsipkan, jadi rutin berhenti pada jalan berikutnya. Keluarkan dari arsip atau pilih tempat lain.',
+  'This thread is archived, so the routine stops at its next run. Unarchive it or choose another place.':
+    'Utas ini diarsipkan, jadi rutin berhenti pada jalan berikutnya. Keluarkan dari arsip atau pilih tempat lain.',
   'Chat archived': 'Chat diarsipkan',
   'Thread archived': 'Utas diarsipkan',
   'Send a message': 'Kirim pesan',
@@ -11850,10 +11893,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Sends to': 'Dikirim ke',
   'You, as a notification and in Needs you': 'Kamu, sebagai notifikasi dan di Perlu tindakanmu',
   'Also send me a message (optional)': 'Kirim juga pesan untukku (opsional)',
-  'Sent as written at each time, beside what the agent does.': 'Dikirim persis seperti tertulis di tiap waktu, di samping kerja agen.',
+  'Sent as written at each time, beside what the agent does.':
+    'Dikirim persis seperti tertulis di tiap waktu, di samping kerja agen.',
   'Drink some water.': 'Minum air putih.',
   'Optional: named from the message if empty': 'Opsional: jika kosong, dinamai dari pesannya',
   'Write the message to send.': 'Tulis pesan yang akan dikirim.',
   'Say what the agent should do.': 'Tulis apa yang harus dikerjakan agen.',
-  'Sent to you, as a notification and in Needs you. Link a chat app to post into a group.': 'Dikirim kepadamu, sebagai notifikasi dan di Perlu tindakanmu. Hubungkan aplikasi chat untuk mengirim ke grup.',
+  'Sent to you, as a notification and in Needs you. Link a chat app to post into a group.':
+    'Dikirim kepadamu, sebagai notifikasi dan di Perlu tindakanmu. Hubungkan aplikasi chat untuk mengirim ke grup.',
 }
