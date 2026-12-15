@@ -68,6 +68,8 @@ With no thread open, **Work** shows an overview for the hosts in its filter: pul
 
 Filter by state, tracker and project. Each row shows the key, status, **Yours** when assigned to you, the project and linked threads and pull requests. A tracker that fails says why while the others still show. **Refresh** (pull down on the phone) reads them again.
 
+**Search** (`/` on desktop) filters the loaded issues as you type and, once you pause, asks each service's own search, so it also finds older issues the list has not loaded, within the state shown. A number finds that issue. GitHub and GitLab search the same places the list reads; Jira and Linear search the issues the list covers, with no age limit on closed ones. A host that is offline, or runs an older Ramu, is searched only in the issues already loaded, and the page says so.
+
 Choosing an issue shows its details. **Start a thread** opens a thread in the issue's project with the issue as context. The thread stays linked: its pull request closes a GitHub or GitLab issue, or names any other issue in its description. A Jira or Linear issue also gets a link to the pull request, after the connector's **Ask** or **Allow**.
 
 ## Needs you

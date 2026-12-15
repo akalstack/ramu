@@ -1348,15 +1348,15 @@ body {
   --fade-r: 56px;
 }
 
-/* Dropdown lists grow to fit their longest option (up to a limit) instead of cutting it off at the trigger's width; anything longer gets an ellipsis. */
+/* Dropdown lists match their trigger width (with a sensible minimum for compact triggers), never overflow the window, and truncate long labels with an ellipsis. */
 [data-slot='select-content'] {
-  @apply w-[max-content];
-  @apply min-w-[160px];
-  @apply max-w-[min(320px,_calc(100vw_-_16px))];
+  @apply w-(--anchor-width);
+  @apply min-w-[min(160px,_calc(100vw_-_16px))];
+  @apply max-w-[calc(100vw_-_16px)];
 }
 [data-slot='select-item'] > :first-child {
   @apply min-w-0;
-  @apply shrink;
+  @apply flex-1;
   @apply overflow-hidden;
   @apply text-ellipsis;
   @apply whitespace-nowrap;

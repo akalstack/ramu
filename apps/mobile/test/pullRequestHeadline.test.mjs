@@ -5,6 +5,9 @@ import { createRequire } from 'node:module'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import * as pullRequests from '../../../packages/shared/src/pullRequests.ts'
+import { sharedModule } from './tsModule.mjs'
+
+const pullRequestState = sharedModule('pullRequestState')
 
 const require = createRequire(import.meta.url)
 
@@ -23,6 +26,7 @@ function loadHeadline(chats) {
       ({
         'react-native': { View: 'View', Pressable: 'Pressable' },
         '@ramu/shared/pullRequests': pullRequests,
+        '@ramu/shared/pullRequestState': pullRequestState,
         '@ramu/shared/i18n': { ordinal: (n) => `#${n}` },
         '@ramu/shared/chat/threadLifecycle': { DELIVERY_STEP_LABELS: { ci: 'Delivering · waiting for CI' } },
         '../runtime/store': { useStoreValue: (select) => select({ chats }) },
@@ -35,7 +39,8 @@ function loadHeadline(chats) {
         },
         '../i18n': { ago: () => '2h', useSay: () => say },
         './ui': { T: 'T', iconRowDivider: () => ({}) },
-        './PullRequestParts': { ChecksLine: 'ChecksLine', StageText: 'StageText' },
+        './PullRequestParts': { StateBadges: 'StateBadges' },
+        './PullRequestOwners': { PullRequestOwners: 'PullRequestOwners' },
         './StatusGlyph': { StatusGlyph: 'StatusGlyph' },
         'react/jsx-runtime': require('react/jsx-runtime'),
       })[id] ?? {},
@@ -87,12 +92,14 @@ const pr = {
 const render = (chats, props = {}) =>
   loadHeadline(chats)({ pr, service: 'github', stage: 'ready', computerId: 'mac', threadTaskId: 't1', ...props })
 
-test('the headline leads with stage and checks, then the title, then quiet details', () => {
+test('the headline leads with every side of its state, then the title, then quiet details', () => {
   const tree = render([])
   const [status, title, details] = tree.props.children.filter(Boolean)
-  const statusNodes = deep(status)
-  assert.ok(statusNodes.some((n) => n.type === 'StageText' && n.props.stage === 'ready'))
-  assert.ok(statusNodes.some((n) => n.type === 'ChecksLine' && n.props.checks === 'success'))
+  const badges = deep(status).find((n) => n.type === 'StateBadges').props.state.badges
+  assert.deepEqual(
+    badges.map((badge) => badge.label),
+    ['Open', 'Checks passed', 'Ready to merge'],
+  )
   // The title keeps text selection and carries its number quietly.
   assert.equal(title.props.selectable, true)
   assert.equal(text(title), 'Polish pull requests #42')
@@ -102,7 +109,10 @@ test('the headline leads with stage and checks, then the title, then quiet detai
   assert.deepEqual(branches, ['feat/pr', 'main'])
   assert.ok(detailNodes.some((n) => n.props?.accessibilityLabel === 'into'))
   assert.ok(detailNodes.some((n) => n.props?.accessibilityLabel === '120 lines added, 45 removed'))
-  assert.ok(detailNodes.some((n) => n.type === 'T' && n.props.children === 'ana'))
+  // Who it belongs to, through the host its pictures come from.
+  assert.ok(
+    detailNodes.some((n) => n.type === 'PullRequestOwners' && n.props.computerId === 'mac' && n.props.pr === pr),
+  )
   assert.ok(detailNodes.some((n) => n.type === 'T' && n.props.children === 'Updated 2h'))
   assert.ok(detailNodes.some((n) => n.type === 'T' && n.props.children === 'ui'))
 })
@@ -115,7 +125,12 @@ test('a branch in the details copies itself on tap and says so to a screen reade
   assert.equal(pressable.props.accessibilityLabel, 'Copy branch feat/pr')
 })
 
-test('a stage about the checks drops the separate checks word', () => {
-  const status = render([], { stage: 'checks-failing', pr: { ...pr, checks: 'failure' } }).props.children[0]
-  assert.equal(deep(status).find((n) => n.type === 'ChecksLine').props.checks, null)
+test('a pull request in several states at once shows each once, its checks among them', () => {
+  const failing = { ...pr, checks: 'failure', mergeable: 'conflicts', reviewDecision: 'changes-requested' }
+  const status = render([], { stage: 'conflicts', pr: failing }).props.children[0]
+  const badges = deep(status).find((n) => n.type === 'StateBadges').props.state.badges
+  assert.deepEqual(
+    badges.map((badge) => badge.key),
+    ['open', 'changes-requested', 'checks-failed', 'conflicts'],
+  )
 })

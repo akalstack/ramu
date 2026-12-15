@@ -16,6 +16,7 @@ import { Disclosure } from './Motion'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { StatusGlyph } from './StatusGlyph'
 import { IconButton, Row, Sheet, T } from './ui'
+import { TouchRow } from './TouchRow'
 import { afterDismissals } from '../runtime/presentation'
 
 /** Whether the Chats section is folded, remembered on this phone. */
@@ -276,12 +277,13 @@ export function ChatAppHead({
   const store = useStore()
   const name = hostName ? `${group.name} · ${shortHostName(hostName)}` : group.name
   return (
-    <Pressable
+    <TouchRow
+      height={36}
       accessibilityRole="button"
       accessibilityLabel={`${name} · ${count}`}
       accessibilityState={{ expanded: !folded }}
       onPress={() => store.setDraft(chatAppFoldedKey(group), folded ? '0' : '1')}
-      style={({ pressed }) => ({
+      style={(pressed) => ({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
@@ -306,7 +308,7 @@ export function ChatAppHead({
           label={attention === 'needs-you' ? say('A chat needs you') : say('A chat is working')}
         />
       ) : null}
-    </Pressable>
+    </TouchRow>
   )
 }
 

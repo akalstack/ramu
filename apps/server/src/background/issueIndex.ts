@@ -7,6 +7,7 @@ import {
   ISSUES_PER_TRACKER,
   ISSUE_PAGE_DEFAULT,
   ISSUE_PAGE_MAX,
+  ISSUE_SEARCH_LIMIT,
   filterIssues,
   issueBrief,
   issueStateOf,
@@ -14,6 +15,7 @@ import {
   mentionsIssue,
   type IssueFilter,
   type IssueList,
+  type IssueState,
   type IssueTracker,
   type TrackedIssue,
 } from '@ramu/shared/issues'
@@ -27,10 +29,16 @@ import {
 import type { BuiltInTracker } from '@ramu/shared/builtInConnectors'
 import type { Workspace } from '../workspace/workspace'
 import type { ConnectorIssueRow } from '../connectors/service'
+import type { TrackerRead } from '../connectors/trackers'
 import type { ForgeTrackerRead } from '../workspace/forge/trackerIssues'
 import { ForgeError, forgeRemoteOf, issueDetails, serviceOf } from '../workspace/forge'
-import { githubInvolvedIssues, githubRepositoryIssues } from '../workspace/forge/trackerIssues'
-import { gitlabProjectOf, listTrackerIssues } from '../workspace/forge/gitlab'
+import {
+  githubInvolvedIssues,
+  githubIssueByNumber,
+  githubRepositoryIssues,
+  githubSearchIssues,
+} from '../workspace/forge/trackerIssues'
+import { gitlabProjectOf, listTrackerIssues, searchTrackerIssues } from '../workspace/forge/gitlab'
 import { subjectKey } from './threads'
 import { startCursor, type ListCursor } from '@ramu/shared/listPages'
 
@@ -40,6 +48,11 @@ const FRESH = 60_000
 const READS = 4
 /** Issues kept from one read of every tracker, so the answer stays bounded however many trackers there are. */
 const MAX_ISSUES = 1_000
+/** Repositories one GitHub search names, which keeps its query within what GitHub takes. */
+const SEARCH_REPOSITORIES = 8
+/** Searches kept, and issues only a search found that can still start a thread. */
+const KEPT_SEARCHES = 30
+const KEPT_FOUND = 500
 
 type ForgeTracker = 'github' | 'gitlab'
 const FORGE_NAMES: Record<ForgeTracker, string> = { github: 'GitHub', gitlab: 'GitLab' }
@@ -56,13 +69,28 @@ export interface IssueSources {
     root: string,
     service: ForgeTracker,
     cursor?: ListCursor,
-  ): Promise<(ForgeTrackerRead & { name: string | null }) | null>
+  ): Promise<(ForgeTrackerRead & { name: string | null; origin?: string }) | null>
   /** Open GitHub issues anywhere that involve the account a checkout signs in with, from `cursor` when given. */
   involved(root: string, cursor?: ListCursor): Promise<ForgeTrackerRead | null>
   /** Ramu's built-in Jira and Linear connectors that are signed in. */
   connectors(): { id: string; label: string; tracker: BuiltInTracker }[]
   /** A connector's issues; `closed` adds its recently finished ones. */
-  connectorIssues(id: string, limit: number, closed: boolean): Promise<ConnectorIssueRow[]>
+  connectorIssues(
+    id: string,
+    limit: number,
+    closed: boolean,
+    search?: TrackerRead['search'],
+  ): Promise<ConnectorIssueRow[]>
+  /** GitHub's search in these `owner/repo` repositories, or with null anywhere the checkout's account is involved. */
+  githubSearch(
+    root: string,
+    repositories: readonly string[] | null,
+    query: string,
+    state: IssueState | 'all',
+  ): Promise<ForgeTrackerRead | null>
+  githubIssue(root: string, number: number): Promise<ForgeTrackerRead | null>
+  /** GitLab's search of the checkout's project, with `mine` also of what is assigned to the account. */
+  gitlabSearch(root: string, query: string, state: IssueState | 'all', mine: boolean): Promise<ForgeTrackerRead | null>
 }
 
 /** What the index needs of the pull request index: the pull requests it already knows and each thread's own. */
@@ -73,6 +101,18 @@ export interface IssuePullRequests {
 
 /** An issue as read, before threads and pull requests are linked to it. */
 type ReadIssue = Omit<TrackedIssue, 'threads' | 'pullRequests'>
+
+/** A project repository an index read issues from, which a search asks again. */
+interface SearchedRepository {
+  service: ForgeTracker
+  root: string
+  /** `owner/repo` on GitHub, the project path on GitLab. */
+  name: string | null
+  /** The server and account it is read with: repositories sharing both are searched together. */
+  account: string
+  projectId: string
+  repoId: string
+}
 
 /** A forge list read past its first page, and where it continues. */
 type Continuation =
@@ -94,6 +134,13 @@ interface Snapshot {
   capped: string[]
   /** Each project repository's `owner/repo` (lowercase), so issues read elsewhere find their project. */
   homes: Map<string, { projectId: string; repoId: string }>
+  repositories: SearchedRepository[]
+}
+
+interface SearchRead {
+  issues: ReadIssue[]
+  errors: IssueList['errors']
+  capped: string[]
 }
 
 /** Pages one list asks to read on at most, so a request for many issues cannot hold the host for long. */
@@ -121,7 +168,12 @@ export function trackerIssueOf(workspace: Pick<Workspace, 'getAppState'>, taskId
 export function hostIssueSources(
   connectors: {
     issueSources(): { id: string; label: string; tracker: BuiltInTracker }[]
-    trackerIssues(name: BuiltInTracker, limit: number, closed: boolean): Promise<ConnectorIssueRow[]>
+    trackerIssues(
+      name: BuiltInTracker,
+      limit: number,
+      closed: boolean,
+      search?: TrackerRead['search'],
+    ): Promise<ConnectorIssueRow[]>
   } | null,
 ): IssueSources {
   return {
@@ -137,7 +189,7 @@ export function hostIssueSources(
         }
         const remote = await forgeRemoteOf(root)
         const read = await githubRepositoryIssues(root, cursor)
-        return read && { ...read, name: remote ? `${remote.owner}/${remote.repo}` : null }
+        return read && { ...read, name: remote ? `${remote.owner}/${remote.repo}` : null, origin: remote?.origin }
       } catch (error) {
         // No remote or no sign-in means this repository has no tracker here, not that reading failed.
         if (error instanceof ForgeError && error.availability) return null
@@ -146,11 +198,14 @@ export function hostIssueSources(
     },
     involved: githubInvolvedIssues,
     connectors: () => connectors?.issueSources() ?? [],
-    connectorIssues: (id, limit, closed) => {
+    githubSearch: githubSearchIssues,
+    githubIssue: githubIssueByNumber,
+    gitlabSearch: searchTrackerIssues,
+    connectorIssues: (id, limit, closed, search) => {
       if (!connectors) return Promise.reject(new Error('Connectors are unavailable.'))
       const tracker = connectors.issueSources().find((source) => source.id === id)?.tracker
       return tracker
-        ? connectors.trackerIssues(tracker, limit, closed)
+        ? connectors.trackerIssues(tracker, limit, closed, search)
         : Promise.reject(new Error(`${id} is not signed in on this host.`))
     },
   }
@@ -210,6 +265,43 @@ function forgeIssues(
   })
 }
 
+type Project = ReturnType<Workspace['listProjects']>[number]
+
+/** A built-in tracker's row as an issue, in the project its own project or team is named after. */
+function connectorIssue(row: ConnectorIssueRow, tracker: string, projects: readonly Project[]): ReadIssue {
+  const projectNamed = (name: string) => {
+    const wanted = name.trim().toLowerCase()
+    if (!wanted) return null
+    return (
+      projects.find(
+        (project) =>
+          project.name.toLowerCase() === wanted || project.aliases?.some((alias) => alias.toLowerCase() === wanted),
+      )?.id ?? null
+    )
+  }
+  return {
+    id: row.url,
+    tracker,
+    key: row.key,
+    title: row.title,
+    url: row.url,
+    state: row.state ?? issueStateOf(row.status, row.closed ?? CLOSED_ISSUE_WORDS),
+    status: row.status,
+    assignedToMe: row.assignedToMe,
+    projectId: [row.project, ...(row.projectAliases ?? [])].reduce<string | null>(
+      (found, name) => found ?? projectNamed(name),
+      null,
+    ),
+    repoId: null,
+    number: null,
+    updatedAt: row.updatedAt,
+    excerpt: excerpt(row.body),
+  }
+}
+
+const chunks = <T>(items: readonly T[], size: number): T[][] =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, at) => items.slice(at * size, (at + 1) * size))
+
 /**
  * Work → Issues: issues from every tracker connected to this host in one list, read without a model and kept for a
  * minute. Each issue carries the threads and pull requests linked to it, worked out on every list from the host's
@@ -240,22 +332,141 @@ export class IssueIndex {
       if (deeper === snapshot) break
       snapshot = deeper
     }
-    const projects = new Map(this.workspace.listProjects().map((project) => [project.id, project.name]))
     const { issues, total } = filterIssues(snapshot.issues.map(unlinked), filter)
     const linked = this.linker()
     return {
       available: snapshot.trackers.length > 0,
       trackers: snapshot.trackers,
-      projects: [...new Set(snapshot.issues.flatMap((issue) => (issue.projectId ? [issue.projectId] : [])))]
-        .filter((id) => projects.has(id))
-        .map((id) => ({ id, name: projects.get(id)! }))
-        .sort((a, b) => a.name.localeCompare(b.name)),
+      projects: this.projectsOf(snapshot.issues),
       issues: issues.map(linked),
       total,
       errors: snapshot.errors,
       more: total > wanted || snapshot.continuations.length > 0,
       ...(snapshot.capped.length ? { capped: snapshot.capped } : {}),
     }
+  }
+
+  /** The projects these issues are in, by name. */
+  private projectsOf(issues: readonly ReadIssue[]): IssueList['projects'] {
+    const names = new Map(this.workspace.listProjects().map((project) => [project.id, project.name]))
+    return [...new Set(issues.flatMap((issue) => (issue.projectId ? [issue.projectId] : [])))]
+      .filter((id) => names.has(id))
+      .map((id) => ({ id, name: names.get(id)! }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  private readonly searches = new Map<string, { at: number; result: Promise<SearchRead> }>()
+  /** Issues searches found, so one the list never read can still start a thread. */
+  private readonly found = new Map<string, ReadIssue>()
+
+  /**
+   * Issues matching `query`, asked of every tracker's own search, so ones past what the list read are found. One
+   * answer is kept a minute and shared by lists asking at once; a failed one is asked again.
+   */
+  async search(query: string, state: IssueState | 'all', force = false): Promise<IssueList> {
+    // Any read of the trackers says what to search; an old one is not read again for this.
+    const snapshot = this.snapshot ?? (await this.current(false, false))
+    const key = `${state}\n${query.toLowerCase()}`
+    let entry = this.searches.get(key)
+    if (force || !entry || Date.now() - entry.at >= FRESH) {
+      const result = this.searchTrackers(snapshot, query, state)
+      entry = { at: Date.now(), result }
+      this.searches.delete(key)
+      this.searches.set(key, entry)
+      if (this.searches.size > KEPT_SEARCHES) this.searches.delete(this.searches.keys().next().value!)
+      const forget = () => {
+        if (this.searches.get(key)?.result === result) this.searches.delete(key)
+      }
+      result.then((read) => read.errors.length && forget(), forget)
+    }
+    const read = await entry.result
+    const { issues, total } = filterIssues(read.issues.map(unlinked), { state, limit: ISSUE_SEARCH_LIMIT })
+    const capped = new Set(read.capped)
+    if (total > issues.length) for (const tracker of snapshot.trackers) capped.add(tracker.name)
+    return {
+      available: snapshot.trackers.length > 0,
+      trackers: snapshot.trackers,
+      projects: this.projectsOf(read.issues),
+      issues: issues.map(this.linker()),
+      total,
+      errors: read.errors,
+      more: false,
+      ...(capped.size ? { capped: [...capped] } : {}),
+    }
+  }
+
+  private async searchTrackers(snapshot: Snapshot, query: string, state: IssueState | 'all'): Promise<SearchRead> {
+    const issues = new Map<string, ReadIssue>()
+    const errors: IssueList['errors'] = []
+    const capped = new Set<string>()
+    const number = /^#?(\d{1,9})$/.exec(query)?.[1]
+    const reads: (() => Promise<void>)[] = []
+    /** One request of a forge's search; its failure leaves the others' matches. */
+    const forge = (
+      service: ForgeTracker,
+      own: SearchedRepository | null,
+      ask: () => Promise<ForgeTrackerRead | null>,
+    ) =>
+      reads.push(async () => {
+        try {
+          const read = await ask()
+          if (!read) return
+          if (read.capped) capped.add(FORGE_NAMES[service])
+          for (const issue of forgeIssues(read, service, snapshot.homes, own)) mergeIssue(issues, issue)
+        } catch (error) {
+          errors.push({ tracker: service, message: message(error) })
+        }
+      })
+    const accounts = new Map<string, SearchedRepository[]>()
+    for (const repo of snapshot.repositories) accounts.set(repo.account, [...(accounts.get(repo.account) ?? []), repo])
+    for (const repositories of accounts.values()) {
+      const [first] = repositories
+      if (first!.service === 'gitlab') {
+        repositories.forEach((repo, at) =>
+          forge('gitlab', repo, () => this.sources.gitlabSearch(repo.root, query, state, at === 0)),
+        )
+        continue
+      }
+      const named = repositories.filter((repo) => repo.name)
+      for (const group of chunks(named, SEARCH_REPOSITORIES))
+        forge('github', null, () =>
+          this.sources.githubSearch(
+            group[0]!.root,
+            group.map((repo) => repo.name!),
+            query,
+            state,
+          ),
+        )
+      forge('github', null, () => this.sources.githubSearch(first!.root, null, query, state))
+      if (number)
+        for (const repo of named) forge('github', repo, () => this.sources.githubIssue(repo.root, Number(number)))
+    }
+    const projects = this.workspace.listProjects().filter((project) => project.id !== NO_PROJECT)
+    for (const source of this.sources.connectors())
+      reads.push(async () => {
+        try {
+          const rows = await this.sources.connectorIssues(source.id, ISSUE_SEARCH_LIMIT, state !== 'open', {
+            query,
+            state,
+          })
+          if (rows.length >= ISSUE_SEARCH_LIMIT) capped.add(source.label)
+          for (const row of rows) mergeIssue(issues, connectorIssue(row, source.tracker, projects))
+        } catch (error) {
+          errors.push({ tracker: source.tracker, message: message(error) })
+        }
+      })
+    await eachLimited(reads, READS, (read) => read())
+    for (const issue of issues.values()) {
+      this.found.delete(issue.id)
+      this.found.set(issue.id, issue)
+    }
+    for (const id of this.found.keys()) {
+      if (this.found.size <= KEPT_FOUND) break
+      this.found.delete(id)
+    }
+    // Repositories failing the same way, such as a refused sign-in, are reported once.
+    const distinct = new Map(errors.map((error) => [`${error.tracker}\n${error.message}`, error]))
+    return { issues: [...issues.values()], errors: [...distinct.values()], capped: [...capped] }
   }
 
   private deepening: { from: Snapshot; next: Promise<Snapshot> } | null = null
@@ -322,6 +533,7 @@ export class IssueIndex {
   async find(id: string): Promise<ReadIssue> {
     const found =
       (await this.current(false, this.snapshot?.closed ?? false)).issues.find((issue) => issue.id === id) ??
+      this.found.get(id) ??
       (await this.current(true, true)).issues.find((issue) => issue.id === id)
     if (!found) throw new Error('That issue is no longer listed. Refresh the issues and try again.')
     return found
@@ -370,7 +582,7 @@ export class IssueIndex {
   referenceOf(taskId: string): { key: string; url: string } | null {
     const subject = this.workspace.getAppState<string | null>(subjectKey(taskId), null)
     if (!subject) return null
-    const issue = this.snapshot?.issues.find((entry) => entry.url === subject)
+    const issue = this.snapshot?.issues.find((entry) => entry.url === subject) ?? this.found.get(subject)
     return issue ? { key: issue.key, url: issue.url } : null
   }
 
@@ -407,6 +619,7 @@ export class IssueIndex {
     const projects = this.workspace.listProjects().filter((project) => project.id !== NO_PROJECT)
     // Each repository's own issues map to its project; issues read elsewhere find their project by repository name.
     const homes = new Map<string, { projectId: string; repoId: string }>()
+    const searched: SearchedRepository[] = []
     const accounts = new Map<string, string>()
     const reads: { service: ForgeTracker; read: ForgeTrackerRead; own: Continuation | null }[] = []
     const repositories = projects.flatMap((project) =>
@@ -429,6 +642,14 @@ export class IssueIndex {
         if (!read) return
         trackers.set(service, { id: service, kind: service, name: FORGE_NAMES[service] })
         if (read.name) homes.set(read.name.toLowerCase(), { projectId: project.id, repoId: repo.id })
+        searched.push({
+          service,
+          root: repo.root,
+          name: read.name,
+          account: `${service} ${read.origin ?? ''} ${read.viewer ?? ''}`,
+          projectId: project.id,
+          repoId: repo.id,
+        })
         if (service === 'github' && read.viewer && !accounts.has(read.viewer)) accounts.set(read.viewer, repo.root)
         const own: Continuation = {
           kind: 'repository',
@@ -459,16 +680,6 @@ export class IssueIndex {
     for (const { service, read, own } of reads)
       for (const issue of forgeIssues(read, service, homes, own?.kind === 'repository' ? own : null))
         mergeIssue(issues, issue)
-    const projectNamed = (name: string) => {
-      const wanted = name.trim().toLowerCase()
-      if (!wanted) return null
-      return (
-        projects.find(
-          (project) =>
-            project.name.toLowerCase() === wanted || project.aliases?.some((alias) => alias.toLowerCase() === wanted),
-        )?.id ?? null
-      )
-    }
     for (const { source, rows } of connectorReads) {
       const tracker = source.tracker
       trackers.set(tracker, { id: tracker, kind: tracker, name: source.label })
@@ -476,25 +687,7 @@ export class IssueIndex {
         const read = await rows
         // Built-in trackers give their newest issues in one read; a full read may have left older ones out.
         if (read.length >= ISSUES_PER_TRACKER) capped.add(source.label)
-        for (const row of read)
-          mergeIssue(issues, {
-            id: row.url,
-            tracker,
-            key: row.key,
-            title: row.title,
-            url: row.url,
-            state: row.state ?? issueStateOf(row.status, row.closed ?? CLOSED_ISSUE_WORDS),
-            status: row.status,
-            assignedToMe: row.assignedToMe,
-            projectId: [row.project, ...(row.projectAliases ?? [])].reduce<string | null>(
-              (found, name) => found ?? projectNamed(name),
-              null,
-            ),
-            repoId: null,
-            number: null,
-            updatedAt: row.updatedAt,
-            excerpt: excerpt(row.body),
-          })
+        for (const row of read) mergeIssue(issues, connectorIssue(row, tracker, projects))
       } catch (error) {
         errors.push({ tracker, message: message(error) })
       }
@@ -509,6 +702,7 @@ export class IssueIndex {
       depth: 0,
       capped: [...capped],
       homes,
+      repositories: searched,
     }
     while (snapshot.depth < depth && snapshot.continuations.length) snapshot = await this.readOn(snapshot)
     return snapshot

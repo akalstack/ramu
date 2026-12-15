@@ -40,6 +40,8 @@ export interface TrackerRead {
   /** Finished issues too, changed in the last month, beside the open ones. */
   closed: boolean
   limit: number
+  /** Ask the service's own search instead of listing: every matching issue in that state, however old. */
+  search?: { query: string; state: IssueState | 'all' }
 }
 
 interface Tracker extends ConnectorDefinition {
@@ -142,6 +144,24 @@ const linearMine = {
   or: [{ assignee: { isMe: { eq: true } } }, { team: { members: { some: { isMe: { eq: true } } } } }],
 }
 
+/** The person's issues that have every word in their title or description, or the identifier searched for. */
+function linearSearch({ query, state }: NonNullable<TrackerRead['search']>) {
+  const words = query.split(/\s+/).filter(Boolean)
+  const text = {
+    and: words.map((word) => ({
+      or: [{ title: { containsIgnoreCase: word } }, { description: { containsIgnoreCase: word } }],
+    })),
+  }
+  const [, team, number] = /^([a-z][a-z0-9]*)-(\d{1,9})$/i.exec(query) ?? []
+  return {
+    and: [
+      linearMine,
+      team ? { or: [text, { team: { key: { eqIgnoreCase: team } }, number: { eq: Number(number) } }] } : text,
+      ...(state === 'all' ? [] : [{ state: { type: state === 'open' ? { nin: LINEAR_DONE } : { in: LINEAR_DONE } } }]),
+    ],
+  }
+}
+
 async function linearQuery(key: TrackerKey, fetcher: typeof fetch, query: string, variables: Record<string, unknown>) {
   // A personal API key goes in the header as it is; Linear takes `Bearer` only for OAuth tokens.
   const answer = record(
@@ -214,6 +234,13 @@ const linear: Tracker = {
     return string(viewer.email) || string(viewer.name) || 'Linear'
   },
   async issues(key, fetcher, read) {
+    if (read.search) {
+      const data = await linearQuery(key, fetcher, LINEAR_ISSUES, {
+        first: Math.min(250, Math.max(1, read.limit)),
+        filter: linearSearch(read.search),
+      })
+      return parseLinearIssues(data)
+    }
     // Open and recently closed issues are separate searches; asked together, the list waits on one round trip.
     const [open, closed] = await Promise.all([
       linearQuery(key, fetcher, LINEAR_ISSUES, {
@@ -352,6 +379,34 @@ async function jiraSearch(key: TrackerKey, fetcher: typeof fetch, jql: string, l
   return found.slice(0, limit)
 }
 
+/**
+ * The person's issues that have every word, or the key searched for. Jira's text search reads punctuation as its own
+ * syntax, so only letters and digits go; null when that leaves nothing to search.
+ */
+function jiraSearchClause(query: string): string | null {
+  const words = query.match(/[\p{L}\p{N}_]+/gu)?.slice(0, 8)
+  return words ? words.map((word) => `text ~ "${word}*"`).join(' AND ') : null
+}
+
+async function jiraSearchIssues(
+  key: TrackerKey,
+  fetcher: typeof fetch,
+  { query, state }: NonNullable<TrackerRead['search']>,
+  limit: number,
+  me: string,
+) {
+  const only = state === 'all' ? '' : ` AND statusCategory ${state === 'open' ? '!=' : '='} Done`
+  const search = (clause: string) =>
+    jiraSearch(key, fetcher, `${JIRA_MINE} AND ${clause}${only} ORDER BY updated DESC`, limit, me)
+  const text = jiraSearchClause(query)
+  const [keyed, found] = await Promise.all([
+    // Jira refuses a key that does not exist, which only means nothing has it.
+    /^[a-z][a-z0-9_]*-\d+$/i.test(query) ? search(`key = "${query.toUpperCase()}"`).catch(() => []) : [],
+    text ? search(text) : [],
+  ])
+  return [...keyed, ...found.filter((issue) => !keyed.some((entry) => entry.key === issue.key))]
+}
+
 const jira: Tracker = {
   label: 'Jira',
   description: 'Your Jira issues in Issues, pull requests linked on them, and Atlassian’s tools for threads.',
@@ -380,6 +435,7 @@ const jira: Tracker = {
   },
   async issues(key, fetcher, read) {
     const me = await jiraAccountId(key, fetcher)
+    if (read.search) return jiraSearchIssues(key, fetcher, read.search, read.limit, me)
     const [open, closed] = await Promise.all([
       jiraSearch(key, fetcher, `${JIRA_MINE} AND statusCategory != Done ORDER BY updated DESC`, read.limit, me),
       read.closed

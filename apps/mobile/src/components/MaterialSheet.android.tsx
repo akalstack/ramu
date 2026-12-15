@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { View, useWindowDimensions } from 'react-native'
 import { Host, ModalBottomSheet, RNHostView, type ModalBottomSheetRef } from '@expo/ui/jetpack-compose'
-import { useTheme } from '../theme'
+import { sheetLayout, useTheme } from '../theme'
 import { useHostedWidth } from './hostedWidth'
 
 /**
@@ -65,7 +65,7 @@ export function MaterialSheet({
         skipPartiallyExpanded
       >
         <RNHostView matchContents={{ vertical: true }} onLayout={hosted.onLayout}>
-          <View style={{ width: hosted.width, maxHeight: height * 0.72 }}>{children}</View>
+          <View style={{ width: hosted.width, maxHeight: height * sheetLayout.maxHeightRatio }}>{children}</View>
         </RNHostView>
       </ModalBottomSheet>
     </Host>

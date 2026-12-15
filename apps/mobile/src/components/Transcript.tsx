@@ -89,10 +89,12 @@ import { useFocusEffect, useRouter } from 'expo-router'
 import {
   Check,
   Copy,
+  Ellipsis,
   BellRing,
   GitCommitHorizontal,
   GitFork,
   MessageCircle,
+  MessageCircleDashed,
   MessageSquareShare,
   GitPullRequest,
   ChevronRight,
@@ -122,6 +124,7 @@ import {
   CornerDownRight,
   MessageCircleQuestion,
   Pencil,
+  Quote,
   Minimize2,
   RotateCcw,
   OctagonX,
@@ -130,6 +133,7 @@ import {
   MousePointerClick,
   MessageSquareReply,
   MessageSquarePlus,
+  SquarePen,
   FileText,
   Plug,
   Monitor,
@@ -220,6 +224,7 @@ import {
   tap,
   type Icon,
 } from './ui'
+import { TouchRow } from './TouchRow'
 import type { ElicitationField } from '@ramu/shared/types'
 import { ActivityText, Arrive, Collapse, Disclosure } from './Motion'
 import { StatusGlyph } from './StatusGlyph'
@@ -244,6 +249,13 @@ import { ProviderIcon } from './Logos'
 import { ThemeProposal } from './ThemeProposal'
 import { Option } from './ChoiceOption'
 import { InlineUiCard } from './InlineUiCard'
+import { SheetGroup, SheetOption } from './SheetOptions'
+import {
+  hasMoreMessageActions,
+  messageActionEntries,
+  type MessageActionContext,
+  type MessageActionKind,
+} from '../runtime/messageActions'
 
 /** The icon for each mark a row of work can wear (see `workRowIcon`): the same icons the desktop draws. */
 const workIcons: Record<Exclude<WorkRowMark, 'ramu'>, Icon> = {
@@ -280,7 +292,8 @@ import { PullRequestWritesCard } from './PullRequestWritesCard'
 import { SettingsChangeCard } from './SettingsChangeCard'
 import { ToolSuggestionCard } from './ToolSuggestionCard'
 import { AttachmentTextSheet } from './AttachmentTextSheet'
-import AttachmentVideo from './AttachmentVideo'
+import { mediaKind } from '@ramu/shared/mediaFile'
+import AttachmentMedia from './AttachmentMedia'
 import { RecordingCard } from './Recording'
 import { playableMedia } from '@ramu/shared/playableMedia'
 import { MemoryTurnLine } from './MemoryTurnLine'
@@ -435,9 +448,20 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
   )
 }
 
-/** What a long-pressed message can do, as the desktop's selection menu: quote it into the message box, or ask an aside about it. */
+interface MessageSheetTarget {
+  text: string
+  from: 'user' | 'assistant'
+  seq?: number
+  files?: Attachment[]
+  via?: string
+}
+
+/** What a message's More sheet or long-press menu can do, matching the desktop's message actions. */
 interface MessageMenuActions {
   readOnly?: boolean
+  offline?: boolean
+  hasSession?: boolean
+  inChat?: boolean
   quote(text: string): void
   quoteNew(text: string): void
   edit(seq: number, text: string, files: Attachment[]): void
@@ -447,12 +471,89 @@ interface MessageMenuActions {
   fork?(seq: number): void
   /** Start a thread from this, in a chat: the reply becomes a thread's brief in a project the person picks. */
   startThread?(text: string): void
+  /** Opens the bottom sheet of actions for a message. */
+  openActions?(target: MessageSheetTarget): void
   /** Scrolls the chat to a row, such as a document's newest version. */
   goTo(itemId: string): void
   /** Leads a quote back to where it was said, before the row that quotes it. */
   showQuote(quote: string, before?: string): void
+  /** Opens the thread's goal tray from a goal row. */
+  openGoal?(): void
 }
 const MessageMenu = createContext<MessageMenuActions | null>(null)
+
+function menuActionContext(menu: MessageMenuActions | null): MessageActionContext | null {
+  if (!menu) return null
+  return {
+    readOnly: menu.readOnly,
+    offline: menu.offline,
+    hasSession: menu.hasSession,
+    inChat: menu.inChat,
+    canFork: !!menu.fork,
+    canStartThread: !!menu.startThread,
+  }
+}
+
+const MESSAGE_ACTION_ICONS: Record<MessageActionKind, Icon> = {
+  copy: Copy,
+  quote: Quote,
+  aside: MessageCircleDashed,
+  'quote-new': SquarePen,
+  'start-thread': MessageSquarePlus,
+  fork: GitBranch,
+  edit: Pencil,
+  undo: Undo2,
+}
+
+function MessageActionSheet({
+  target,
+  menu,
+  onClose,
+}: {
+  target: MessageSheetTarget | null
+  menu: MessageMenuActions
+  onClose: () => void
+}) {
+  const say = useSay()
+  const latestMenu = useRef(menu)
+  latestMenu.current = menu
+  const entries = target ? messageActionEntries(target, menuActionContext(menu)) : []
+  const run = (kind: MessageActionKind) => {
+    if (!target) return
+    const execute = () => {
+      const current = latestMenu.current
+      if (kind === 'copy') void copyText(target.text)
+      else if (kind === 'quote') !current.readOnly && current.quote(target.text)
+      else if (kind === 'aside') !current.readOnly && current.aside(target.text, target.from)
+      else if (kind === 'quote-new') current.quoteNew(target.text)
+      else if (kind === 'start-thread') !current.readOnly && current.startThread?.(target.text)
+      else if (kind === 'fork') target.seq !== undefined && !current.readOnly && current.fork?.(target.seq)
+      else if (kind === 'edit')
+        target.seq !== undefined && !current.readOnly && current.edit(target.seq, target.text, target.files ?? [])
+      else if (kind === 'undo') target.seq !== undefined && !current.readOnly && current.undo(target.seq)
+    }
+    const entry = entries.find((item) => item.kind === kind)
+    onClose()
+    if (entry?.afterDismiss) afterDismissals(execute)
+    else execute()
+  }
+  return (
+    <Sheet open={!!target} onClose={onClose} title={say('Message actions')}>
+      <SheetScrollView>
+        <SheetGroup>
+          {entries.map((entry) => (
+            <SheetOption
+              key={entry.kind}
+              icon={MESSAGE_ACTION_ICONS[entry.kind]}
+              title={say(entry.label)}
+              onPress={() => run(entry.kind)}
+            />
+          ))}
+        </SheetGroup>
+      </SheetScrollView>
+    </Sheet>
+  )
+}
 
 /**
  * Gives every message what it can do. The chat passes its actions anew on each render; the messages get the same ones
@@ -461,11 +562,16 @@ const MessageMenu = createContext<MessageMenuActions | null>(null)
 export function MessageMenuProvider({ actions, children }: { actions: MessageMenuActions; children: ReactNode }) {
   const latest = useRef(actions)
   latest.current = actions
-  const { readOnly } = actions
+  const { readOnly, offline, hasSession, inChat } = actions
   const startsThreads = !!actions.startThread
+  const opensGoal = !!actions.openGoal
+  const [sheetTarget, setSheetTarget] = useState<MessageSheetTarget | null>(null)
   const menu = useMemo<MessageMenuActions>(
     () => ({
       readOnly,
+      offline,
+      hasSession,
+      inChat,
       quote: (text) => latest.current.quote(text),
       quoteNew: (text) => latest.current.quoteNew(text),
       edit: (seq, text, files) => latest.current.edit(seq, text, files),
@@ -473,12 +579,21 @@ export function MessageMenuProvider({ actions, children }: { actions: MessageMen
       aside: (text, from) => latest.current.aside(text, from),
       fork: (seq) => latest.current.fork?.(seq),
       startThread: startsThreads ? (text) => latest.current.startThread?.(text) : undefined,
+      openActions: (target) => {
+        if (target.text.trim()) setSheetTarget(target)
+      },
       goTo: (itemId) => latest.current.goTo(itemId),
       showQuote: (quote, before) => latest.current.showQuote(quote, before),
+      openGoal: opensGoal ? () => latest.current.openGoal?.() : undefined,
     }),
-    [readOnly, startsThreads],
+    [readOnly, offline, hasSession, inChat, startsThreads, opensGoal],
   )
-  return <MessageMenu.Provider value={menu}>{children}</MessageMenu.Provider>
+  return (
+    <MessageMenu.Provider value={menu}>
+      {children}
+      <MessageActionSheet target={sheetTarget} menu={menu} onClose={() => setSheetTarget(null)} />
+    </MessageMenu.Provider>
+  )
 }
 
 /**
@@ -491,12 +606,14 @@ export function MessageActions({
   from,
   seq,
   files,
+  via,
   children,
 }: {
   text: string
   from: 'user' | 'assistant'
   seq?: number
   files?: Attachment[]
+  via?: string
   children: ReactNode
 }) {
   const menu = useContext(MessageMenu)
@@ -517,45 +634,11 @@ export function MessageActions({
   )
   const open = () => {
     if (!text.trim()) return
-    const actions: [string, () => void][] = [
-      [say('Copy'), () => void copyText(text)],
-      ...(menu
-        ? ([
-            [say('Quote in reply'), () => menu.quote(text)],
-            [say('Quote in new thread'), () => menu.quoteNew(text)],
-            ...(!menu.readOnly && from === 'user' && seq !== undefined
-              ? ([
-                  [
-                    say('Change message'),
-                    () => !latestMenu.current?.readOnly && latestMenu.current?.edit(seq, text, files ?? []),
-                  ],
-                  [
-                    say('Undo file changes from here'),
-                    () => !latestMenu.current?.readOnly && latestMenu.current?.undo(seq),
-                  ],
-                ] as [string, () => void][])
-              : []),
-            ...(!menu.readOnly
-              ? ([
-                  [
-                    say('Ask aside about this'),
-                    () => !latestMenu.current?.readOnly && latestMenu.current?.aside(text, from),
-                  ],
-                ] as [string, () => void][])
-              : []),
-            ...(!menu.readOnly && from === 'assistant' && seq !== undefined
-              ? ([
-                  menu.startThread
-                    ? [
-                        say('Start a thread from this'),
-                        () => !latestMenu.current?.readOnly && latestMenu.current?.startThread?.(text),
-                      ]
-                    : [say('Fork from here'), () => !latestMenu.current?.readOnly && latestMenu.current?.fork?.(seq)],
-                ] as [string, () => void][])
-              : []),
-          ] as [string, () => void][])
-        : []),
-    ]
+    if (latestMenu.current?.openActions) {
+      latestMenu.current.openActions({ text, from, seq, files, via })
+      return
+    }
+    const actions: [string, () => void][] = [[say('Copy'), () => void copyText(text)]]
     if (Platform.OS === 'ios')
       ActionSheetIOS.showActionSheetWithOptions(
         { options: [...actions.map((a) => a[0]), say('Cancel')], cancelButtonIndex: actions.length },
@@ -654,7 +737,8 @@ function AttachmentTile({ file, computerId }: { file: Attachment; computerId: st
         style={{ width: ATTACHMENT_SIZE, height: ATTACHMENT_SIZE, borderRadius: radius.s, backgroundColor: c.fill }}
       />
     )
-  if (playableMedia(file.mimeType)) return <AttachmentVideo file={file} computerId={computerId} />
+  if (playableMedia(file.mimeType) || mediaKind(file.name, file.mimeType) === 'pdf')
+    return <AttachmentMedia file={file} computerId={computerId} />
   if (isModelFile(file)) return <ModelTile file={file} computerId={computerId} />
   // Any other file opens its text, as the desktop's preview does.
   return (
@@ -806,7 +890,7 @@ export function TranscriptItemView({ item, chat, meta }: { item: TranscriptItem;
   )
 }
 
-/** The row under a message: its time and Copy, and on the person's own message Edit; one height in every state. */
+/** The row under a message: its time, Copy and More (⋯) (or Edit for outbox); one height in every state. */
 export const MessageFooter = memo(function MessageFooter({
   at,
   text,
@@ -814,6 +898,7 @@ export const MessageFooter = memo(function MessageFooter({
   end = false,
   status,
   onEdit,
+  onMore,
 }: {
   at?: number
   text: string
@@ -826,6 +911,7 @@ export const MessageFooter = memo(function MessageFooter({
    */
   status?: ReactNode
   onEdit?: () => void
+  onMore?: () => void
 }) {
   const say = useSay()
   const language = useAppLanguage()
@@ -885,32 +971,54 @@ export const MessageFooter = memo(function MessageFooter({
               }}
             />
           ) : null}
+          {onMore ? (
+            <IconButton icon={Ellipsis} tone="text2" label={say('More actions')} size={28} onPress={onMore} />
+          ) : null}
         </>
       )}
     </View>
   )
 })
 
-/** Under a turn's last answer: its time and Copy. */
-function ReplyFooter({ at, text }: { at?: number; text: string }) {
-  const say = useSay()
-  return <MessageFooter at={at} text={text} copyLabel={say('Copy reply')} />
-}
-
-/** The person's own message: its time, Copy and, where the thread can be changed, Change message, as on the desktop. */
-function UserFooter({ at, text, seq, files }: { at?: number; text: string; seq?: number; files?: Attachment[] }) {
+/** Under a turn's last answer: its time, Copy and More (⋯). */
+function ReplyFooter({ at, text, seq }: { at?: number; text: string; seq?: number }) {
   const say = useSay()
   const menu = useContext(MessageMenu)
-  const latest = useRef(menu)
-  latest.current = menu
-  const editable = !!menu && !menu.readOnly && seq !== undefined
+  const showMore = !!menu && hasMoreMessageActions({ text, from: 'assistant', seq }, menuActionContext(menu))
+  return (
+    <MessageFooter
+      at={at}
+      text={text}
+      copyLabel={say('Copy reply')}
+      onMore={showMore ? () => menu.openActions?.({ text, from: 'assistant', seq }) : undefined}
+    />
+  )
+}
+
+/** The person's own message: its time, Copy and More (⋯) with Change message and the rest. */
+function UserFooter({
+  at,
+  text,
+  seq,
+  files,
+  via,
+}: {
+  at?: number
+  text: string
+  seq?: number
+  files?: Attachment[]
+  via?: string
+}) {
+  const say = useSay()
+  const menu = useContext(MessageMenu)
+  const showMore = !!menu && hasMoreMessageActions({ text, from: 'user', seq, via }, menuActionContext(menu))
   return (
     <MessageFooter
       end
       at={at}
       text={text}
       copyLabel={say('Copy message')}
-      onEdit={editable ? () => !latest.current?.readOnly && latest.current?.edit(seq!, text, files ?? []) : undefined}
+      onMore={showMore ? () => menu.openActions?.({ text, from: 'user', seq, files, via }) : undefined}
     />
   )
 }
@@ -1053,11 +1161,23 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
         const via = sender.kind === 'person' ? sender.via : undefined
         if (via && sender.kind === 'person')
           return (
-            <MessageActions text={sender.text ?? item.text} from="user" seq={item.seq} files={item.attachments}>
+            <MessageActions
+              text={sender.text ?? item.text}
+              from="user"
+              seq={item.seq}
+              files={item.attachments}
+              via={via}
+            >
               <ViaNote via={via} />
               <UserBubble text={sender.text ?? item.text} attachments={item.attachments} chat={chat} />
               {meta?.userFooter ?? (
-                <UserFooter at={item.at} text={sender.text ?? item.text} seq={item.seq} files={item.attachments} />
+                <UserFooter
+                  at={item.at}
+                  text={sender.text ?? item.text}
+                  seq={item.seq}
+                  files={item.attachments}
+                  via={via}
+                />
               )}
             </MessageActions>
           )
@@ -1077,7 +1197,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       return (
         <MessageActions text={item.text} from="assistant" seq={meta?.streaming ? undefined : item.seq}>
           <Markdown text={item.text} streaming={meta?.streaming} fresh={meta?.fresh} />
-          {meta?.footer && !meta.streaming ? <ReplyFooter at={item.at} text={item.text} /> : null}
+          {meta?.footer && !meta.streaming ? <ReplyFooter at={item.at} text={item.text} seq={item.seq} /> : null}
         </MessageActions>
       )
     case 'thinking':
@@ -1772,7 +1892,8 @@ function ThreadReportCard({
             </CardLine>
           ) : null}
           {pullRequest ? (
-            <Pressable
+            <TouchRow
+              height={32}
               onPress={() => void openLink(pullRequest.url)}
               accessibilityRole="link"
               style={{ minHeight: 32, justifyContent: 'center', paddingLeft: 16 + space.s }}
@@ -1780,7 +1901,7 @@ function ThreadReportCard({
               <T size={font.caption} tone="accent">
                 {pullRequest.text}
               </T>
-            </Pressable>
+            </TouchRow>
           ) : null}
           {words.reason ? (
             <View accessibilityRole="alert">
@@ -2639,7 +2760,8 @@ function PlanCard({ item }: { item: Extract<TranscriptItem, { kind: 'plan' }> })
   const [open, setOpen] = useState(true)
   return (
     <View style={{ gap: space.s }}>
-      <Pressable
+      <TouchRow
+        height={32}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         onPress={() => {
@@ -2652,7 +2774,7 @@ function PlanCard({ item }: { item: Extract<TranscriptItem, { kind: 'plan' }> })
           {translate(language, 'Plan')} · {planDone(item.entries)}/{item.entries.length}
         </T>
         <Disclosure open={open} color={c.text2} />
-      </Pressable>
+      </TouchRow>
       <Collapse open={open}>
         <View style={{ gap: space.s }}>
           {item.entries.map((entry, index) => (
@@ -2758,6 +2880,9 @@ function ToolRow({
   const title = `${words.verb} ${words.subject}`.trim()
   const facts = item.ramu?.facts ?? []
   const background = useContext(BackgroundTool)
+  const openGoal = useContext(MessageMenu)?.openGoal
+  const goalTool =
+    item.source.ramu === 'set_goal' || item.source.ramu === 'update_goal' || item.source.ramu === 'get_goal'
   const movable = !!background && running && !item.ramu && item.verb === 'Bash'
   // The row as the desktop draws it too: its mark, its line, how it stands and the quiet tag beside it.
   const model = toolWorkRow({
@@ -2857,6 +2982,7 @@ function ToolRow({
             </T>
           </Pressable>
         ) : null}
+        {goalTool && openGoal ? <GoalLink onPress={openGoal} /> : null}
       </View>
       {open ? null : failed ? (
         <ToolRefusal output={item.detail} />
@@ -4206,7 +4332,8 @@ function CommandNote({
         : say('Command finished')
   return (
     <View style={{ gap: space.s }}>
-      <Pressable
+      <TouchRow
+        height={32}
         accessibilityRole="button"
         accessibilityLabel={`${title}: ${commandLine(command.text)}`}
         accessibilityState={{ expanded: open }}
@@ -4229,7 +4356,7 @@ function CommandNote({
           </T>
         ) : null}
         <Disclosure open={open} color={c.text2} />
-      </Pressable>
+      </TouchRow>
       <Collapse open={open}>
         <View
           style={{ marginLeft: 14 + space.s, padding: space.s + 2, backgroundColor: c.code, borderRadius: radius.s }}
@@ -4262,9 +4389,40 @@ function CommandNote({
   )
 }
 
+/** The quiet tag on a goal row that opens the thread's goal tray. */
+function GoalLink({ onPress }: { onPress: () => void }) {
+  const { c } = useTheme()
+  const say = useSay()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={say('Open goal')}
+      hitSlop={8}
+      onPress={() => {
+        tap()
+        onPress()
+      }}
+      style={({ pressed }) => ({
+        flexShrink: 0,
+        opacity: pressed ? 0.6 : 1,
+        paddingHorizontal: 6,
+        paddingVertical: 1,
+        borderRadius: radius.s,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: c.line,
+      })}
+    >
+      <T size={font.caption} tone="text2" numberOfLines={1}>
+        {say('Goal')}
+      </T>
+    </Pressable>
+  )
+}
+
 function GoalNote({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> }) {
   const { c } = useTheme()
   const say = useSay()
+  const openGoal = useContext(MessageMenu)?.openGoal
   const [open, setOpen] = useState(false)
   const type = item.goalNote!
   const warn = type === 'blocked' || type === 'stalled' || type === 'turn-limit'
@@ -4281,25 +4439,29 @@ function GoalNote({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> })
   const title = item.titleCopy ? say(item.titleCopy.text, item.titleCopy.values) : say(GOAL_NOTE_LABELS[type])
   return (
     <View style={{ gap: space.s }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={item.objective ? `${title}: ${item.objective}` : title}
-        accessibilityState={{ expanded: open }}
-        onPress={() => {
-          tap()
-          setOpen((value) => !value)
-        }}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
-      >
-        <Icon size={14} color={color} strokeWidth={1.8} />
-        <T size={font.control} tone="text2">
-          {title}
-        </T>
-        <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
-          {item.objective ?? ''}
-        </T>
-        <Disclosure open={open} color={c.text2} />
-      </Pressable>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+        <TouchRow
+          height={32}
+          accessibilityRole="button"
+          accessibilityLabel={item.objective ? `${title}: ${item.objective}` : title}
+          accessibilityState={{ expanded: open }}
+          onPress={() => {
+            tap()
+            setOpen((value) => !value)
+          }}
+          style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
+        >
+          <Icon size={14} color={color} strokeWidth={1.8} />
+          <T size={font.control} tone="text2">
+            {title}
+          </T>
+          <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
+            {item.objective ?? ''}
+          </T>
+          <Disclosure open={open} color={c.text2} />
+        </TouchRow>
+        {openGoal ? <GoalLink onPress={openGoal} /> : null}
+      </View>
       <Collapse open={open}>
         <View style={{ gap: space.s, paddingLeft: 14 + space.s }}>
           {item.objective ? <ClampedText text={item.objective} /> : null}
@@ -4314,27 +4476,32 @@ function GoalNote({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> })
 function GoalDone({ item }: { item: Extract<TranscriptItem, { kind: 'goal' }> }) {
   const { c } = useTheme()
   const say = useSay()
+  const openGoal = useContext(MessageMenu)?.openGoal
   const [open, setOpen] = useState(false)
   return (
     <View style={{ gap: space.s }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        onPress={() => {
-          tap()
-          setOpen((value) => !value)
-        }}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
-      >
-        <CircleCheck size={14} color={c.ok} strokeWidth={1.8} />
-        <T size={font.control} tone="text2">
-          {say('Goal completed')}
-        </T>
-        <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
-          {item.objective}
-        </T>
-        <Disclosure open={open} color={c.text2} />
-      </Pressable>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+        <TouchRow
+          height={32}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          onPress={() => {
+            tap()
+            setOpen((value) => !value)
+          }}
+          style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
+        >
+          <CircleCheck size={14} color={c.ok} strokeWidth={1.8} />
+          <T size={font.control} tone="text2">
+            {say('Goal completed')}
+          </T>
+          <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
+            {item.objective}
+          </T>
+          <Disclosure open={open} color={c.text2} />
+        </TouchRow>
+        {openGoal ? <GoalLink onPress={openGoal} /> : null}
+      </View>
       <Collapse open={open}>
         <View style={{ gap: space.s, paddingLeft: 14 + space.s }}>
           <ClampedText text={item.objective} />

@@ -6,7 +6,7 @@ import { goalChanges, type GoalChange } from '@ramu/shared/chat/goalHistory'
 import { helperGroups } from '@ramu/shared/chat/helperPresentation'
 import { providerWaitState, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
 import type { QuestionState } from '@ramu/shared/chat/questions'
-import { ramuToolHasOwnUi } from '@ramu/shared/chat/ramuTools'
+import { ramuToolMayHaveCard } from '@ramu/shared/chat/ramuTools'
 import { SEGMENT_BREAK, type MatchedApproval, type RequestResolution } from '@ramu/shared/chat/resolvedApprovals'
 import { TURN_OUTPUT_KINDS, automaticMessage } from '@ramu/shared/chat/turnResult'
 import {
@@ -240,13 +240,13 @@ function extend(
     if (sideOutput(event)) continue
     if (!EXTENDING.has(event.kind)) return null
     if (event.kind === 'tool-use') {
-      // A call with a card of its own, or one an approval names, changes rows other than its own.
-      if (ramuToolHasOwnUi(event) || facts.agentCalls.has(event.toolUseId) || facts.askedCalls.has(event.toolUseId))
+      // A call that may pair with a card or goal event, or one an approval names, changes rows other than its own.
+      if (ramuToolMayHaveCard(event) || facts.agentCalls.has(event.toolUseId) || facts.askedCalls.has(event.toolUseId))
         return null
       calls = true
     }
-    // A card's call that failed is shown as a call instead.
-    if (event.kind === 'tool-result' && event.isError && facts.cardCalls.has(event.toolUseId)) return null
+    // A result settling or failing a card/goal call can change whether its tool row or paired event shows.
+    if (event.kind === 'tool-result' && facts.cardCalls.has(event.toolUseId)) return null
   }
   // An approval in the open stretch of work could be matched to a call joining it.
   if (calls && openApproval(previous.events, from)) return null
@@ -350,7 +350,7 @@ function factsOf(events: readonly AgentEvent[]): ModelFacts {
         cardCalls.add(event.toolUseId)
       }
     } else if (event.kind === 'permission-request' && event.toolUseId) askedCalls.add(event.toolUseId)
-    else if (event.kind === 'tool-use' && !event.agentId && ramuToolHasOwnUi(event)) cardCalls.add(event.toolUseId)
+    else if (event.kind === 'tool-use' && !event.agentId && ramuToolMayHaveCard(event)) cardCalls.add(event.toolUseId)
   }
   return { cardCalls, agentCalls, askedCalls, taskCalls, pendingResult: pendingResult(events) }
 }

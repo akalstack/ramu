@@ -1165,7 +1165,7 @@ export default function PullRequestScreen() {
           ) : null}
           {pr && stage ? (
             <>
-              <PullRequestHeadline pr={pr} service={service} stage={stage} />
+              <PullRequestHeadline computerId={computerId} pr={pr} service={service} stage={stage} />
               {/* Where it lives: the hosting service's mark and name, then, with several hosts, the host its thread and
                   checkout are on, marked as thread and pull request rows mark a host. With its repository on several
                   hosts, the chip moves it to another one. */}
@@ -1948,7 +1948,30 @@ function MergeSheet({
   }
 
   return (
-    <Sheet open onClose={() => !busy && onClose(false)} title={say('Merge pull request')}>
+    <Sheet
+      open
+      onClose={() => !busy && onClose(false)}
+      title={say('Merge pull request')}
+      footer={
+        <>
+          {error ? <ActionError size={font.control}>{error}</ActionError> : null}
+          <Button
+            icon={GitMerge}
+            title={
+              queue
+                ? say('Add to merge queue')
+                : busy
+                  ? say('Merging…')
+                  : whenChecksPass
+                    ? say('Merge when checks pass')
+                    : say('Merge')
+            }
+            disabled={busy || (!chosen && !queue) || (!!blockers.length && !later)}
+            onPress={() => void merge()}
+          />
+        </>
+      }
+    >
       {!options && !error ? <LoadingLine style={{ marginVertical: space.l }} /> : null}
       {blockers.length ? (
         <View
@@ -2031,23 +2054,6 @@ function MergeSheet({
           ) : null}
         </SheetGroup>
       ) : null}
-      <View style={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.s }}>
-        {error ? <ActionError size={font.control}>{error}</ActionError> : null}
-        <Button
-          icon={GitMerge}
-          title={
-            queue
-              ? say('Add to merge queue')
-              : busy
-                ? say('Merging…')
-                : whenChecksPass
-                  ? say('Merge when checks pass')
-                  : say('Merge')
-          }
-          disabled={busy || (!chosen && !queue) || (!!blockers.length && !later)}
-          onPress={() => void merge()}
-        />
-      </View>
     </Sheet>
   )
 }

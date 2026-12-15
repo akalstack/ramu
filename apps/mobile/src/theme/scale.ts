@@ -28,6 +28,11 @@ export const radius = {
   xl: RADIUS.composer,
   full: RADIUS.full,
 } as const
+/**
+ * The one layout of a bottom sheet: how far the primary action sits below the group above it, how far from the sheet's
+ * bottom edge, and how much of the screen a sheet may cover so the page behind stays readable.
+ */
+export const sheetLayout = { footerGap: SPACE[4], footerBottom: SPACE[4], maxHeightRatio: 0.8 } as const
 export const space = { xs: SPACE[1], s: SPACE[2], m: SPACE[3], l: SPACE[4], xl: SPACE[6] } as const
 /**
  * The phone's one type ladder, 11 · 12 · 13 · 15 · 17 · 20 · 28 · 34: the desktop's 11 · 12 · 13 · 14 · 16 · 20 · 28

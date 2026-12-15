@@ -1,12 +1,16 @@
 import { ListDetail } from '@/components/list-detail'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import {
   issueProgress,
   issuesByOwner,
   ISSUE_PAGE_MAX,
   issueListLimit,
+  issueSearchTerm,
+  issueSearchUnsupported,
+  ISSUE_SEARCH_DEBOUNCE,
   mergedIssueRows,
+  searchedIssueRows,
   type IssueList,
   type IssueRow,
   type IssueState,
@@ -25,6 +29,7 @@ import { useLoadState } from '../lib/useLoadState'
 import { Row } from '@/components/list-row'
 import { PageTabs } from '@/components/page-tabs'
 import { PageHeader } from '@/components/page-header'
+import { SearchField } from '@/components/search-field'
 import { ChipMenu } from '@/components/chip-menu'
 import { SplitButton } from '@/components/split-button'
 import { StatusGlyph } from '@/components/status-glyph'
@@ -39,7 +44,8 @@ import { useWorkspace } from '../workspace/workspace'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { showPullRequest, useOpenPullRequestRows } from '../git/PullRequestsPage'
-import { PullRequestIcon, StageWord } from '../git/PullRequestIcon'
+import { pullRequestStageBadge, pullRequestStateOf, type PullRequestState } from '@ramu/shared/pullRequestState'
+import { PullRequestIcon, StateWord } from '../git/PullRequestIcon'
 import { keptPullRequestRead } from '../git/keptPullRequests'
 import { useHostThreads, type HostThreads } from './hostThreads'
 import { newThreadFromIssue } from '../NewThread'
@@ -50,6 +56,8 @@ import { identityChoices, threadIdentity } from '@ramu/shared/identities'
 import { useHostsIdentities } from '../workspace/identities'
 
 const ALL = ''
+const typing = (target: EventTarget | null) =>
+  target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
 /** Issues each host sends; the list is one page, filtered here. */
 const LIMIT = 200
 
@@ -87,6 +95,66 @@ function useHostsIssues(computers: Computer[], state: IssueState | 'all', pages:
 }
 
 /**
+ * The connected hosts' own search for what is typed, asked once typing pauses. A host that cannot answer (too old,
+ * out of reach or failing) is searched only in the issues already loaded, and `notes` says so.
+ */
+function useIssueSearch(computers: Computer[], search: string, state: IssueState | 'all') {
+  const wanted = issueSearchTerm(search)
+  const [term, setTerm] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(wanted), ISSUE_SEARCH_DEBOUNCE)
+    return () => clearTimeout(timer)
+  }, [wanted])
+  // What was found for other text is not shown under this one.
+  const current = wanted && term === wanted ? term : ''
+  const hosts = computers.filter((host) => host.status === 'connected')
+  const forced = useRef(new Set<string>())
+  const results = useQueries({
+    queries: hosts.map((host) => ({
+      queryKey: ipcQueryKeyOn(host.id, 'issues.search', current, state),
+      queryFn: () => queryInvokerFor(host.id)('issues.search', current, state, forced.current.delete(host.id)),
+      enabled: !!current,
+      staleTime: 60_000,
+      refetchOnWindowFocus: false,
+      retry: false,
+    })),
+  })
+  const answered = hosts.flatMap((host, index) => {
+    const list = results[index]!.data
+    return current && list ? [{ host: host.id, list }] : []
+  })
+  const notes = !search.trim()
+    ? []
+    : computers.flatMap((host) => {
+        const at = hosts.indexOf(host)
+        const error = at < 0 ? null : results[at]!.error
+        if (at >= 0 && !(current && error)) return []
+        const values = { '0': host.name }
+        const why =
+          at < 0
+            ? t('{0} is offline.', values)
+            : issueSearchUnsupported(error)
+              ? t('Update Ramu on {0} to search all its issues.', values)
+              : `${t('Could not search {0}.', values)} ${errorText(error)}`
+        return [{ key: host.id, text: `${why} ${t('Showing matches in the issues already loaded.')}` }]
+      })
+  return {
+    answered,
+    notes,
+    searching: !!wanted && (term !== wanted || results.some((query) => query.isFetching)),
+    refresh: () =>
+      Promise.all(
+        current
+          ? hosts.map((host, index) => {
+              forced.current.add(host.id)
+              return results[index]!.refetch()
+            })
+          : [],
+      ),
+  }
+}
+
+/**
  * Issues: every connected tracker's issues on every host, one row each grouped by tracker, listed beside the one
  * chosen, which shows what it is about, the threads and pull requests on it with their state, and Start a thread.
  */
@@ -99,6 +167,7 @@ export function IssuesPage() {
   const [identity, setIdentity] = useState(ALL)
   const [refreshing, setRefreshing] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
   // Load more reads further for every host at once; another state starts again from its first page.
   const [pages, setPages] = useState(1)
   const lists = useHostsIssues(computers, state, pages)
@@ -108,13 +177,18 @@ export function IssuesPage() {
   const sources = useHostThreads(computers)
   const hostName = (id: string) => computers.find((computer) => computer.id === id)?.name ?? ''
   const answered = lists.flatMap(({ host, query }) => (query.data ? [{ host: host.id, list: query.data }] : []))
-  const rows = mergedIssueRows(answered)
+  const remote = useIssueSearch(computers, search, state)
+  const loaded = mergedIssueRows(answered)
+  const searching = !!search.trim()
+  const rows = searching ? searchedIssueRows(loaded, mergedIssueRows(remote.answered), search) : loaded
+  const everyList = [...answered, ...remote.answered]
   const trackers = [
-    ...new Map(answered.flatMap(({ list }) => list.trackers.map((entry) => [entry.id, entry]))).values(),
+    ...new Map(everyList.flatMap(({ list }) => list.trackers.map((entry) => [entry.id, entry]))).values(),
   ]
   const trackerName = (id: string) => trackers.find((entry) => entry.id === id)?.name ?? id
-  const projects = [...new Set(rows.flatMap((row) => (row.projectName ? [row.projectName] : [])))].sort((a, b) =>
-    a.localeCompare(b),
+  // From every row, searched out or not, so the chosen project's chip stays while nothing matches.
+  const projects = [...new Set([...loaded, ...rows].flatMap((row) => (row.projectName ? [row.projectName] : [])))].sort(
+    (a, b) => a.localeCompare(b),
   )
   const identityHosts = computers.map((computer) => computer.id)
   const identitySnapshots = useHostsIdentities(identityHosts)
@@ -131,17 +205,26 @@ export function IssuesPage() {
       (project === ALL || row.projectName === project) &&
       inIdentity(row),
   )
-  const errors = answered.flatMap(({ host, list }) =>
-    list.errors.map((error) => ({
-      key: `${host}:${error.tracker}:${error.message}`,
-      text: `${trackerName(error.tracker)}: ${error.message}`,
-    })),
-  )
+  const errors = [
+    ...new Map(
+      everyList
+        .flatMap(({ host, list }) =>
+          list.errors.map((error) => ({
+            key: `${host}:${error.tracker}:${error.message}`,
+            text: `${trackerName(error.tracker)}: ${error.message}`,
+          })),
+        )
+        .map((error) => [error.key, error]),
+    ).values(),
+  ]
   const loading = lists.some(({ query }) => query.isLoading)
   const refresh = async () => {
     setRefreshing(true)
     try {
-      await Promise.all(lists.filter(({ host }) => host.status === 'connected').map((entry) => entry.refresh()))
+      await Promise.all([
+        ...lists.filter(({ host }) => host.status === 'connected').map((entry) => entry.refresh()),
+        remote.refresh(),
+      ])
     } finally {
       setRefreshing(false)
     }
@@ -150,7 +233,21 @@ export function IssuesPage() {
   const open = rows.find((row) => row.issue.url === selected)
   const noTracker = !loading && !trackers.some((entry) => entry.kind === 'jira' || entry.kind === 'linear')
   const groups = issuesByOwner(shown)
-  const load = useLoadState({ hasData: shown.length > 0, loading })
+  const load = useLoadState({ hasData: shown.length > 0, loading: loading || remote.searching })
+  const root = useRef<HTMLDivElement>(null)
+  const searchRef = useRef<HTMLDivElement>(null)
+  // `/` searches from anywhere on the page when focus is not typing, as on Pull requests.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const node = root.current
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
+      if (!node?.isConnected || !node.getClientRects().length || typing(event.target)) return
+      event.preventDefault()
+      searchRef.current?.querySelector('input')?.focus()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const row = (entry: IssueRow) => {
     const progress = issueProgress(entry.issue)
@@ -202,7 +299,7 @@ export function IssuesPage() {
   }
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <PageHeader
         title={
           <>
@@ -247,8 +344,18 @@ export function IssuesPage() {
         onClose={() => setSelected(null)}
         list={
           <>
-            {(trackers.length > 0 || projects.length > 0) && (
+            {(trackers.length > 0 || projects.length > 0 || searching) && (
               <div className="flex h-11 flex-none items-center gap-1.5 border-b border-(--line) pr-3 pl-5">
+                <div ref={searchRef} className="min-w-0 flex-1">
+                  <SearchField
+                    value={search}
+                    onChange={setSearch}
+                    label={t('Search issues')}
+                    placeholder={t('Search title, description or number')}
+                    size="sm"
+                    shortcut="/"
+                  />
+                </div>
                 {trackers.length > 0 && (
                   <ChipMenu
                     label={t('Tracker')}
@@ -300,7 +407,17 @@ export function IssuesPage() {
                   <span className="min-w-0 flex-1">{error.text}</span>
                 </p>
               ))}
-              {load.state === 'first-load' && <LoadingLine />}
+              {remote.notes.map((note) => (
+                <p key={note.key} role="status" className="m-0 px-2 pt-2 text-caption text-muted-foreground">
+                  {note.text}
+                </p>
+              ))}
+              {remote.searching && (
+                <p role="status" className="m-0 px-2 pt-2 text-caption text-(--text-3)">
+                  {t('Searching…')}
+                </p>
+              )}
+              {load.state === 'first-load' && !remote.searching && <LoadingLine />}
               {groups.map((group) => (
                 <section key={group.group} aria-label={ISSUE_GROUP_LABEL[group.group]()} className="flex flex-col">
                   <h2 className="m-0 flex h-8 items-center gap-1.5 px-2 pt-2 text-caption font-medium text-muted-foreground">
@@ -315,7 +432,13 @@ export function IssuesPage() {
                   {group.rows.map(row)}
                 </section>
               ))}
-              {load.state !== 'first-load' && (
+              {searching &&
+                cappedSearchNotes(remote.answered.flatMap(({ list }) => list.capped ?? [])).map((note) => (
+                  <p key={note} className="m-0 px-2 pt-2 text-caption text-(--text-3)">
+                    {note}
+                  </p>
+                ))}
+              {!searching && load.state !== 'first-load' && (
                 <LoadMoreRow
                   label={t('Load more issues')}
                   more={moreIssues}
@@ -327,7 +450,13 @@ export function IssuesPage() {
               )}
               {load.state === 'empty' && (
                 <p className="m-0 px-2 py-3 text-caption text-muted-foreground">
-                  {state === 'open' ? t('No open issues') : state === 'closed' ? t('No closed issues') : t('No issues')}
+                  {searching
+                    ? t('No issues match “{0}”', { '0': search.trim() })
+                    : state === 'open'
+                      ? t('No open issues')
+                      : state === 'closed'
+                        ? t('No closed issues')
+                        : t('No issues')}
                 </p>
               )}
               {noTracker && <ConnectTrackers />}
@@ -353,6 +482,9 @@ export function IssuesPage() {
 /** Trackers whose lists show only their first issues, named once each. */
 const cappedIssueNotes = (names: readonly string[]) =>
   [...new Set(names)].map((name) => t('Showing only the first issues from {0}', { '0': name }))
+
+const cappedSearchNotes = (names: readonly string[]) =>
+  [...new Set(names)].map((name) => t('Showing only the first matches from {0}', { '0': name }))
 
 function YoursTag() {
   return (
@@ -573,9 +705,9 @@ function IssueView({
                 title={`#${pr.number} ${pr.title}`}
                 aside={
                   listed ? (
-                    <StageWord stage={listed.stage} yours={listed.pr.group === 'mine'} />
+                    <StateWord state={urgentBadge(pullRequestStateOf(listed.pr, {}, listed.stage))} />
                   ) : pr.state !== 'open' ? (
-                    <StageWord stage={pr.state} />
+                    <StateWord state={pullRequestStageBadge(pr.state)} />
                   ) : undefined
                 }
                 onClick={() => showPullRequest(ws, pr.url, pr.state !== 'open')}
@@ -590,3 +722,6 @@ function IssueView({
     </article>
   )
 }
+
+/** A linked pull request in one word: the badge its list row shows beside its lifecycle, or the lifecycle alone. */
+const urgentBadge = (state: PullRequestState) => state.urgent ?? state.lifecycle

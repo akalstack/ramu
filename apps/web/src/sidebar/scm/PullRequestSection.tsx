@@ -48,7 +48,7 @@ function checksSummary(checks: ForgeCheck[]): string {
 
 function ChecksIcon({ checks }: { checks: ForgeCheck[] }) {
   if (checks.some((check) => check.state === 'failure'))
-    return <StatusGlyph status="failed" size={12} label={t('Checks failing')} />
+    return <StatusGlyph status="failed" size={12} label={t('Checks failed')} />
   if (checks.some((check) => check.state === 'pending'))
     return <StatusGlyph status="running" size={12} label={t('Checks running')} />
   return <StatusGlyph status="done" size={12} label={t('Checks passed')} />
@@ -372,8 +372,12 @@ export function PullRequestSection({
                 placeholder={t('Watch in thread')}
                 value={watchQuery.data.sessionId ?? ''}
                 options={[
-                  { value: '', label: t('Watch off') },
-                  ...watchQuery.data.threads.map((thread) => ({ value: thread.id, label: thread.title })),
+                  { value: '', label: t('Watch off'), title: t('Do not watch this pull request automatically') },
+                  ...watchQuery.data.threads.map((thread) => ({
+                    value: thread.id,
+                    label: thread.title,
+                    group: t('Watch PR #{0} in thread', { 0: String(pr.number) }),
+                  })),
                 ]}
                 onChange={(value) => void setWatch(value)}
                 disabled={watching || (!watchQuery.data.threads.length && !watchQuery.data.sessionId)}

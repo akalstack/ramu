@@ -22,10 +22,13 @@ const owner = { viewOnly: false }
 describe('the one chat and thread menu', () => {
   it('gives a chat what a conversation needs, with Clear chat… and Delete… set apart', () => {
     expect(labels(threadMenuFacts(chat, owner))).toEqual([
-      ['Rename…', 'Pin', 'Schedule a message…', 'Copy link'],
+      ['Rename…', 'Pin', 'Schedule a message…', 'Change model for this chat and its threads…', 'Copy link'],
       ['Clear chat…', 'Archive'],
       ['Delete…'],
     ])
+    expect(labels(threadMenuFacts(chat, { viewOnly: false, changeModel: false })).flat()).not.toContain(
+      'Change model for this chat and its threads…',
+    )
     const destructive = threadMenu(threadMenuFacts(chat, owner))
       .flat()
       .filter((item) => item.danger)
@@ -70,7 +73,7 @@ describe('the one chat and thread menu', () => {
 
   it('keeps a chat app’s linked conversation: cleared, never archived or deleted', () => {
     expect(labels(threadMenuFacts(telegram, owner))).toEqual([
-      ['Rename…', 'Pin', 'Schedule a message…', 'Copy link'],
+      ['Rename…', 'Pin', 'Schedule a message…', 'Change model for this chat and its threads…', 'Copy link'],
       ['Clear chat…'],
     ])
     // Once its app is unlinked it is an ordinary conversation that can go.
@@ -106,13 +109,16 @@ describe('the one chat and thread menu', () => {
         ),
     )
 
-  it('never says thread on a chat’s menu, in English or Indonesian', () => {
+  it('never says thread or workspace on a chat’s own actions, except bulk actions over its threads', () => {
     const unlinked = { ...telegram, channel: { id: 'tg', name: 'Telegram' } }
     for (const conversation of [chat, telegram, unlinked])
       for (const facts of chatStates(conversation))
         for (const item of threadMenu(facts).flat()) {
-          expect(item.label).not.toMatch(/thread|workspace/i)
-          expect(indonesian[item.label] ?? '').not.toMatch(/thread|workspace/i)
+          expect(item.label).not.toMatch(/workspace/i)
+          expect(indonesian[item.label] ?? '').not.toMatch(/workspace/i)
+          if (item.action === 'change-model' || item.action === 'stop-started') continue
+          expect(item.label).not.toMatch(/thread/i)
+          expect(indonesian[item.label] ?? '').not.toMatch(/thread/i)
         }
   })
 

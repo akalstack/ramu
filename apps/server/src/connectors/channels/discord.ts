@@ -1,4 +1,4 @@
-import { messageParts } from './telegram'
+import { chatMessage, chatMessages } from './format'
 import {
   isSilent,
   type ChannelImage,
@@ -321,7 +321,7 @@ export class DiscordTransport implements ChannelTransport {
     form.set(
       'payload_json',
       JSON.stringify({
-        ...(options.caption ? { content: options.caption.slice(0, MESSAGE_LIMIT) } : {}),
+        ...(options.caption ? { content: chatMessage(options.caption, 'discord', MESSAGE_LIMIT).text } : {}),
         ...(isSilent(options.notify, true) ? { flags: SUPPRESS_NOTIFICATIONS } : {}),
         allowed_mentions: { parse: [] },
       }),
@@ -331,12 +331,12 @@ export class DiscordTransport implements ChannelTransport {
   }
 
   async send(conversationId: string, text: string, options: OutgoingOptions = {}): Promise<string | void> {
-    const parts = messageParts(text, MESSAGE_LIMIT)
+    const parts = chatMessages(text, 'discord', MESSAGE_LIMIT)
     let sent: string | undefined
     for (const [index, part] of parts.entries()) {
       const last = index === parts.length - 1
       const message = await this.call<{ id?: string } | undefined>('POST', `/channels/${conversationId}/messages`, {
-        content: part,
+        content: part.text,
         allowed_mentions: { parse: [] },
         ...(isSilent(options.notify, last) ? { flags: SUPPRESS_NOTIFICATIONS } : {}),
         ...(index === 0 && options.replyTo
@@ -365,7 +365,7 @@ export class DiscordTransport implements ChannelTransport {
 
   async edit(conversationId: string, messageId: string, text: string): Promise<void> {
     await this.call('PATCH', `/channels/${conversationId}/messages/${messageId}`, {
-      content: messageParts(text, MESSAGE_LIMIT)[0] ?? text,
+      content: chatMessage(text, 'discord', MESSAGE_LIMIT).text,
       allowed_mentions: { parse: [] },
     })
   }

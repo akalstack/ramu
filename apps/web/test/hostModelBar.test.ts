@@ -1,7 +1,7 @@
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { DEFAULT_AGENT_SETTINGS } from '@ramu/shared/types'
-import { HostModelBar } from '../src/views/agent/components/HostModelBar'
+import { HostCatalogModelBar, HostModelBar } from '../src/views/agent/components/HostModelBar'
 
 const state = vi.hoisted(() => ({
   values: [] as unknown[],
@@ -49,6 +49,9 @@ vi.mock('../src/settings/AppSettings', () => ({
 function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
   if (Array.isArray(node)) return node.flatMap(elements)
   if (!isValidElement<Record<string, unknown>>(node)) return []
+  if (node.type === HostCatalogModelBar) {
+    return [node, ...elements(HostCatalogModelBar(node.props as Parameters<typeof HostCatalogModelBar>[0]))]
+  }
   return [node, ...elements(node.props.children as ReactNode)]
 }
 const named = (tree: ReactElement[], name: string) =>

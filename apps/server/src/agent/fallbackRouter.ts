@@ -110,30 +110,112 @@ export class FallbackRouter {
   /**
    * Apply user changes to model, effort or access. Changing settings restarts the provider's process, which would end
    * its own sub-agents and background commands, so while they run the change waits for them unless `now` is asked for.
+   * With `when === 'next'`, a running turn also finishes before the switch takes effect.
    */
-  async configure(id: string, settings: AgentSettings, when?: 'now'): Promise<AgentSessionInfo> {
-    const current = this.host.get(id).settings
+  async configure(id: string, settings: AgentSettings, when?: 'now' | 'next'): Promise<AgentSessionInfo> {
+    const outcome = await this.runConfigure(id, settings, when, false)
+    return outcome.session
+  }
+
+  /**
+   * Same per-thread switch logic as `configure`, for bulk changes: always defers running turns (`next`), throws on
+   * validation/handoff refusals without polluting the thread's transcript, and returns what changed for Undo.
+   */
+  async configureForBulk(
+    id: string,
+    settings: AgentSettings,
+  ): Promise<{
+    session: AgentSessionInfo
+    deferred: boolean
+    changed: boolean
+    previous: AgentSettings
+    applied: AgentSettings
+  }> {
+    return this.runConfigure(id, settings, 'next', true)
+  }
+
+  private async runConfigure(
+    id: string,
+    settings: AgentSettings,
+    when: 'now' | 'next' | undefined,
+    throwOnRefusal: boolean,
+  ): Promise<{
+    session: AgentSessionInfo
+    deferred: boolean
+    changed: boolean
+    previous: AgentSettings
+    applied: AgentSettings
+  }> {
+    const s = this.host.get(id)
+    const current = s.settings
+    const waiting = this.waitingSettings(id)
+    const effectiveCurrent = waiting ?? current
     // The per-thread auto-resume choice changes only through setAutoResume, so a settings save never drops or sets it.
     const { autoResume: _ignored, ...incoming } = settings
     settings = current.autoResume === undefined ? incoming : { ...incoming, autoResume: current.autoResume }
+    const accountId =
+      settings.accountId ??
+      (settings.provider === s.provider ? s.settings.accountId : providerAccountId(settings.provider))
+    if (accountId && accountId !== 'default') settings = { ...settings, accountId }
+    else if (settings.accountId === 'default') {
+      const { accountId: _defaultAccount, ...withoutDefault } = settings
+      settings = withoutDefault
+    }
     if (sameSettings(current, settings)) {
       this.dropWaiting(id)
-      return this.host.get(id)
+      return {
+        session: this.host.get(id),
+        deferred: false,
+        changed: !!waiting,
+        previous: effectiveCurrent,
+        applied: settings,
+      }
     }
     // Changing what answers a turn restarts it, which would withdraw the question or approval it waits on. Access
-    // applies at once, since a person loosens it to get past exactly that.
+    // applies at once, since a person loosens it to get past exactly that. With `next`, an active running turn also
+    // finishes before the switch takes effect.
+    const running = WRITING_STATES.includes(s.state)
     const turn =
-      this.host.get(id).state === 'needs-input' &&
-      current.access === settings.access &&
-      current.autoFallback === settings.autoFallback
+      (when === 'next' && running) ||
+      (s.state === 'needs-input' &&
+        current.access === settings.access &&
+        current.autoFallback === settings.autoFallback)
     if (when !== 'now' && (turn || this.host.hasNativeWork(id))) {
+      if (throwOnRefusal) {
+        await this.host.validateSettings(settings)
+        const sameIdentity =
+          settings.provider === s.provider && (settings.accountId ?? 'default') === (s.settings.accountId ?? 'default')
+        const plan = this.host.planTransition(
+          id,
+          settings,
+          !sameIdentity && settings.provider === s.provider ? 'account' : 'switch',
+        )
+        if (!plan.fits)
+          throw new Error(
+            `The conversation is too large to carry to ${providerName(settings.provider)} in one handoff. Keep this model, start a new thread from a summary, or pick a model with a larger context window.`,
+          )
+      }
+      if (waiting && sameSettings(waiting, settings))
+        return {
+          session: this.host.get(id),
+          deferred: true,
+          changed: false,
+          previous: effectiveCurrent,
+          applied: settings,
+        }
       this.host.record(id, {
         kind: 'settings-waiting',
         settings,
         previous: current,
         ...(turn ? { turn: true as const } : {}),
       })
-      return this.host.get(id)
+      return {
+        session: this.host.get(id),
+        deferred: true,
+        changed: true,
+        previous: effectiveCurrent,
+        applied: settings,
+      }
     }
     // A thread held at a usage limit is waiting on the choice it had: a new model or login is tried at once.
     const unblocks = !!this.host.providerWait(id) && !sameRoute(current, settings)
@@ -141,10 +223,16 @@ export class FallbackRouter {
     try {
       updated = await this.applySettings(id, settings, unblocks ? RETRY_ON_CHOICE : undefined)
     } catch (error) {
-      if (!refusedChange(error)) throw error
+      if (throwOnRefusal || !refusedChange(error)) throw error
       // A refused change is part of the thread's story, shown where it happened rather than beside the composer.
       this.host.record(id, { kind: 'error', message: settingsFailure(error) })
-      return this.host.get(id)
+      return {
+        session: this.host.get(id),
+        deferred: false,
+        changed: false,
+        previous: effectiveCurrent,
+        applied: current,
+      }
     }
     this.dropWaiting(id)
     this.holds.delete(id)
@@ -152,7 +240,13 @@ export class FallbackRouter {
       void this.host
         .retryLimitNow(id)
         .catch((error: unknown) => this.host.record(id, { kind: 'error', message: settingsFailure(error) }))
-    return updated
+    return {
+      session: updated,
+      deferred: false,
+      changed: true,
+      previous: effectiveCurrent,
+      applied: updated.settings,
+    }
   }
 
   /** A settings change waiting for the provider's own sub-agents and background commands to finish. */
@@ -164,11 +258,12 @@ export class FallbackRouter {
     if (this.waitingSettings(id)) this.host.record(id, { kind: 'settings-waiting', settings: null })
   }
 
-  /** Applies a change that waited for the provider's own work, once that work has ended. */
+  /** Applies a change that waited for the turn or provider's own work, once that work has ended. */
   async applyWaiting(id: string): Promise<void> {
     const settings = this.waitingSettings(id)
     if (!settings || this.host.hasNativeWork(id) || this.host.transitioning.has(id)) return
-    if (this.host.get(id).state === 'needs-input') return
+    const state = this.host.get(id).state
+    if (state === 'needs-input' || WRITING_STATES.includes(state)) return
     try {
       await this.configure(id, settings)
     } catch (error) {

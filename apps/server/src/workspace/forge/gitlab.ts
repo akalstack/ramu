@@ -69,6 +69,7 @@ import {
   startCursor,
   type ListCursor,
 } from '@ramu/shared/listPages'
+import type { IssueState } from '@ramu/shared/issues'
 import { ReviewActivityCache } from './reviewActivityCache'
 import { checksRollup, withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { findExecutable } from '../../providers/providerBinaries'
@@ -951,6 +952,43 @@ export async function listTrackerIssues(cwd: string, cursor?: ListCursor): Promi
   }
 }
 
+/**
+ * GitLab's own search of the project's issues, and with `mine` of those assigned to the signed-in account on the same
+ * server too. A number also finds the project's issue with it.
+ */
+export async function searchTrackerIssues(
+  cwd: string,
+  query: string,
+  state: IssueState | 'all',
+  mine: boolean,
+): Promise<ForgeTrackerRead> {
+  const a = await access(cwd)
+  const base = {
+    ...(state === 'all' ? {} : { state: state === 'open' ? 'opened' : 'closed' }),
+    order_by: 'updated_at',
+    per_page: String(LIST_PAGE),
+  }
+  const text = new URLSearchParams({ ...base, search: query, in: 'title,description' })
+  const number = /^#?(\d{1,9})$/.exec(query)?.[1]
+  const [user, numbered, project, assigned] = await Promise.all([
+    viewerOf(a),
+    number
+      ? projectApi<RawTrackerIssue[]>(a, `/issues?${new URLSearchParams({ ...base, 'iids[]': number })}`)
+      : ([] as RawTrackerIssue[]),
+    projectApi<RawTrackerIssue[]>(a, `/issues?${text}`),
+    mine
+      ? gitlabApi<RawTrackerIssue[]>({ ...a, origin: a.project.origin }, `/issues?scope=assigned_to_me&${text}`).catch(
+          () => [] as RawTrackerIssue[],
+        )
+      : ([] as RawTrackerIssue[]),
+  ])
+  return {
+    viewer: user?.username ?? null,
+    issues: [...numbered, ...project, ...assigned].map((raw) => trackerIssue(raw, a.project.path)),
+    capped: project.length >= LIST_PAGE || assigned.length >= LIST_PAGE,
+  }
+}
+
 export async function issueDetails(cwd: string, number: number) {
   const a = await access(cwd)
   const issue = (await projectApi(a, `/issues/${number}`)) as RawIssue
@@ -1140,6 +1178,10 @@ interface RawUser {
 interface RawListMergeRequest extends RawMergeRequest {
   author?: RawUser | null
   reviewers?: RawUser[]
+  assignees?: RawUser[]
+  /** `auto_merge` is the current name; servers before GitLab 17 send only `merge_when_pipeline_succeeds`. */
+  auto_merge?: boolean
+  merge_when_pipeline_succeeds?: boolean
   updated_at?: string
   source_project_id?: number
   target_project_id?: number
@@ -1176,6 +1218,16 @@ export function parseListMergeRequest(raw: RawListMergeRequest, viewer: string |
   return {
     ...parseMergeRequest(raw, false, []),
     author,
+    ...(raw.author?.avatar_url ? { authorAvatarUrl: raw.author.avatar_url } : {}),
+    ...(raw.assignees?.length
+      ? {
+          assignees: raw.assignees.map((user) => ({
+            login: user.username,
+            ...(user.avatar_url ? { avatarUrl: user.avatar_url } : {}),
+          })),
+        }
+      : {}),
+    ...(raw.auto_merge || raw.merge_when_pipeline_succeeds ? { merging: 'auto' as const } : {}),
     fork: isFork(raw),
     checks: null,
     mergeable: gitlabMergeability(raw),

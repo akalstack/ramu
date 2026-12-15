@@ -29,8 +29,18 @@ import {
   SKILL_SHARING_KEY,
   type SkillSharing,
 } from '../../agent/projectSetup'
+import {
+  bulkModelChoiceFromSettings,
+  classifyBulkConfigureError,
+  mergeBulkModelChoice,
+  sameBulkModelChoice,
+  validateBulkAccountOnConfig,
+  type BulkModelChangeResult,
+  type BulkModelItemRequest,
+  type BulkModelItemResult,
+} from '@ramu/shared/chat/bulkModelChange'
 import { lockCheckouts, lockSession } from '../helpers'
-import { agentSettings, attachmentIds, fileContext, id, modelViewerLabels, text } from '../schemas'
+import { agentSettings, attachmentIds, bulkModelChoice, fileContext, id, modelViewerLabels, text } from '../schemas'
 import type { RegisterHandlers } from '../types'
 import { WRITING_STATES } from '../../agent/constants'
 
@@ -377,9 +387,114 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
     'agent.scope': { args: z.tuple([id]), run: (taskId: string) => workspace.agentScope(taskId) },
     'agent.catalog': { args: z.tuple([z.boolean().optional()]), run: (refresh?: boolean) => agents.catalog(refresh) },
     'agent.configure': {
-      args: z.tuple([id, agentSettings, z.literal('now').optional()]),
-      run: (s: string, settings: AgentSettings, when?: 'now') =>
+      args: z.tuple([id, agentSettings, z.enum(['now', 'next']).optional()]),
+      run: (s: string, settings: AgentSettings, when?: 'now' | 'next') =>
         lockSession(ctx, s, () => agents.configure(s, settings, when)),
+    },
+    'agent.configureBulk': {
+      args: z.tuple([
+        z
+          .array(z.object({ taskId: id, choice: bulkModelChoice }).strict())
+          .min(1)
+          .max(200),
+      ]),
+      run: async (items: BulkModelItemRequest[]): Promise<BulkModelChangeResult> => {
+        if (host.callerIsViewer?.()) throw new Error('This device is view-only on this host.')
+        const config = ctx.loadPreferences?.().providerBinaries
+        const results: BulkModelItemResult[] = []
+        for (const item of items) {
+          const { taskId, choice } = item
+          let task: { status: string }
+          try {
+            task = workspace.getTask(taskId)
+          } catch {
+            results.push({ taskId, status: 'skipped', reason: 'not-found', message: 'Thread not found.' })
+            continue
+          }
+          if (task.status === 'archived') {
+            results.push({ taskId, status: 'skipped', reason: 'archived', message: 'This thread is archived.' })
+            continue
+          }
+          const accountCheck = validateBulkAccountOnConfig(config, choice.provider, choice.accountId)
+          if (!accountCheck.ok) {
+            results.push({
+              taskId,
+              status: 'skipped',
+              reason: accountCheck.reason,
+              message: accountCheck.message,
+            })
+            continue
+          }
+          const resolvedChoice = {
+            ...choice,
+            ...(accountCheck.accountId ? { accountId: accountCheck.accountId } : {}),
+          }
+          const main = agents
+            .list(taskId)
+            .filter((session) => !session.parentId)
+            .at(-1)
+          if (main) {
+            try {
+              const outcome = await lockSession(ctx, main.id, () => {
+                const session = agents.get(main.id)
+                const nextSettings = mergeBulkModelChoice(session.settings, resolvedChoice)
+                return agents.configureForBulk(main.id, nextSettings)
+              })
+              if (!outcome.changed) {
+                results.push({
+                  taskId,
+                  status: 'skipped',
+                  reason: 'unchanged',
+                  message: 'Already using this model and login.',
+                })
+              } else {
+                results.push({
+                  taskId,
+                  status: 'applied',
+                  ...(outcome.deferred ? { deferred: true } : {}),
+                  previous: bulkModelChoiceFromSettings(outcome.previous),
+                  applied: bulkModelChoiceFromSettings(outcome.applied),
+                })
+              }
+            } catch (error) {
+              const classified = classifyBulkConfigureError(error, choice.provider)
+              results.push({ taskId, status: 'skipped', reason: classified.reason, message: classified.message })
+            }
+            continue
+          }
+          const parked = ctx.threads?.parked(taskId)
+          if (parked) {
+            try {
+              const nextSettings = mergeBulkModelChoice(parked.settings, resolvedChoice)
+              const previous = bulkModelChoiceFromSettings(parked.settings)
+              const applied = bulkModelChoiceFromSettings(nextSettings)
+              if (sameBulkModelChoice(previous, applied)) {
+                results.push({
+                  taskId,
+                  status: 'skipped',
+                  reason: 'unchanged',
+                  message: 'Already using this model and login.',
+                })
+              } else {
+                await agents.validateSettings(nextSettings)
+                ctx.threads!.editParked(taskId, { settings: nextSettings }, true)
+                results.push({ taskId, status: 'applied', previous, applied })
+              }
+            } catch (error) {
+              const classified = classifyBulkConfigureError(error, choice.provider)
+              results.push({ taskId, status: 'skipped', reason: classified.reason, message: classified.message })
+            }
+            continue
+          }
+          results.push({
+            taskId,
+            status: 'skipped',
+            reason: 'no-session',
+            message: 'This thread has not started yet.',
+          })
+        }
+        return { results }
+      },
     },
     'agent.retryLimitNow': {
       args: z.tuple([id]),
@@ -451,6 +566,11 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
       run: (attachmentId: string) => ({
         path: `${ATTACHMENT_STREAM_PATH}${attachmentStore.downloadToken(attachmentId)}`,
       }),
+    },
+    // The same bytes in parts over the call connection itself, for a phone whose connection is sealed (a URL is not).
+    'attachments.chunk': {
+      args: z.tuple([id, z.number().int().min(0)]),
+      run: (attachmentId: string, offset: number) => attachmentStore.chunk(attachmentId, offset),
     },
     'attachments.status': {
       args: z.tuple([z.array(id).max(10)]),
