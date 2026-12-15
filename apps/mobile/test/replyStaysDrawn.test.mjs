@@ -53,6 +53,7 @@ const { Markdown } = real(new URL('../src/components/Markdown.tsx', import.meta.
   '../runtime/prose': { phoneProse: () => ({ blockGap: 8 }) },
   '../runtime/imageRatio': {},
   './ImagePreview': {},
+  './LinkMenu': {},
   './SmoothImage': {},
   './NativeMarkdown': { NativeMarkdown: 'NativeMarkdown', TextMarkContext: { value: null }, nativeMarkdown: true },
 })
