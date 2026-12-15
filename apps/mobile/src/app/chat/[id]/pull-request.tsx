@@ -4,6 +4,9 @@ import { draftsReady } from '@ramu/shared/pullRequestRoles'
 import { ownComment, threadWrite, withPullRequestWrite, withThreadWrite } from '@ramu/shared/pullRequestThreadWrites'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { copyText, openLink as openOutside, shareContent } from '../../../runtime/feedback'
+import { openLinkMenu, PULL_REQUEST_LINKS_DRAFT } from '../../../runtime/linkMenu'
+import { pullRequestLinksFrom } from '@ramu/shared/browserLinks'
+import { openPullRequestLink } from '../../../runtime/openPullRequest'
 import { ThreadReply } from '../../../components/ThreadReply'
 import { CommentAvatar } from '../../../components/CommentAvatar'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -77,7 +80,7 @@ import {
 } from '@ramu/shared/pullRequests'
 import { OUTSIDE_REVIEW_NOTE, READINESS_ACTION, readinessStep } from '@ramu/shared/pullRequestReadiness'
 import { font, radius, space, useTheme } from '../../../theme'
-import { useChat, useStore } from '../../../runtime/store'
+import { useChat, useStore, useLatestStore } from '../../../runtime/store'
 import { useViewedFiles } from '../../../runtime/viewedFiles'
 import { viewedKey } from '@ramu/shared/review/viewed'
 import { canWriteHost } from '../../../runtime/viewerAccess'
@@ -198,6 +201,7 @@ export default function PullRequestScreen() {
   const say = useSay()
   const insets = useSafeAreaInsets()
   const router = useRouter()
+  const latestStore = useLatestStore()
   const { c } = useTheme()
   // Opened from a thread (`id`), or from the Pull requests page with the host and project it was listed under.
   const params = useLocalSearchParams<{
@@ -893,6 +897,9 @@ export default function PullRequestScreen() {
       if (target) setFocusFile({ path: target.path, key: Date.now() })
       return
     }
+    // Another pull request: the service's page when this phone's setting says so.
+    if (link.kind === 'pull' && pullRequestLinksFrom(latestStore().drafts[PULL_REQUEST_LINKS_DRAFT]) === 'service')
+      return browser()
     if (link.kind === 'pull') {
       for (const closed of [false, true])
         for (const listed of pullRequestCopy.read(computerId, 'forge.allPullRequests', closed, false) ?? []) {
@@ -941,8 +948,13 @@ export default function PullRequestScreen() {
   const linkRef = useRef(openLink)
   linkRef.current = openLink
   const references = useMemo<ReferenceActions>(
-    () => ({ openUrl: (url) => linkRef.current(url), openFile: (href) => linkRef.current(href) }),
-    [],
+    () => ({
+      openUrl: (url) => linkRef.current(url),
+      openFile: (href) => linkRef.current(href),
+      linkMenu: (url) =>
+        openLinkMenu(url, { openPullRequest: (link) => openPullRequestLink(latestStore(), router, computerId, link) }),
+    }),
+    [computerId, latestStore, router],
   )
 
   // The bar's one prominent action: finishing the review (on Files changed, when line comments wait, or when no other

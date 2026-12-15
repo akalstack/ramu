@@ -55,6 +55,7 @@ import { CleanUpNow } from '../../components/WorkHosts'
 import { PermissionNeeded } from '../../components/DevicePermissions'
 import { SavedApprovals } from '../../components/SavedApprovals'
 import { UsageSharingRows } from '../../components/UsageSharing'
+import { PullRequestLinks } from '../../components/PullRequestLinks'
 import { BrowserDefaultProfile } from '../../components/BrowserDefaultProfile'
 import { ScopeControl } from '../../components/ScopeControl'
 import { PhonePermissions } from '../../components/DevicePermissions'
@@ -618,6 +619,7 @@ export default function SettingsSectionPage() {
             <MemoryList key={`MemoryList:${selected}`} hostId={selected} />
           </>
         ) : null}
+        {id === 'browser' ? <PullRequestLinks /> : null}
         {id === 'browser' ? (
           <BrowserDefaultProfile key={`BrowserDefaultProfile:${shown}`} host={host} locked={locked} />
         ) : null}

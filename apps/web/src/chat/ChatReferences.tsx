@@ -1,6 +1,7 @@
-import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { defaultUrlTransform, type Components } from 'react-markdown'
 import { chatMarkdownComponents } from './ChatMarkdown'
+import { agentUrlTransform } from './agentUrlTransform'
 import { MarkdownText } from './MarkdownText'
 import { ReferenceChipView } from './ReferenceChipView'
 import { draftChip, fileChip, fileChipLabel, skillChip } from '@ramu/shared/chat/referenceChip'
@@ -20,11 +21,8 @@ import { useOpenFileLink, useOpenFileMatch } from '../workspace/useOpenFileLink'
 import { useFileLinkCheck } from '../workspace/useFileLinkCheck'
 import { useContextMenu } from '../Menu'
 import { useWorkspace } from '../workspace/workspace'
-import { notifyError } from './Notifications'
 import { openThread } from '../navigation/openThread'
-import { deletedThreadText, findThread } from '../navigation/findThread'
-import { errorText } from '../lib/errors'
-import { useHost } from '../workspace/HostProvider'
+import { useOpenThreadLink } from '../navigation/useOpenThreadLink'
 
 function SkillReference({ name }: { name: string }) {
   useLanguage()
@@ -36,7 +34,7 @@ function SkillReference({ name }: { name: string }) {
 function ThreadChip({ taskId, label }: { taskId: string; label: ReactNode }) {
   useLanguage()
   const ws = useWorkspace()
-  const { invoke } = useHost()
+  const openLink = useOpenThreadLink()
   // A thread this window does not hold reads as a thread, never as its id.
   const title = typeof label === 'string' ? label : (ws.task(taskId)?.title ?? t('Thread'))
   return (
@@ -46,10 +44,7 @@ function ThreadChip({ taskId, label }: { taskId: string; label: ReactNode }) {
       href={threadLink(taskId)}
       onOpen={(event) => {
         event.preventDefault()
-        void findThread(ws, invoke, taskId).then(
-          (found) => (found ? openThread(ws, taskId) : notifyError(deletedThreadText(), t('Open thread'))),
-          (error: unknown) => notifyError(errorText(error), 'Open thread'),
-        )
+        openLink(taskId, () => openThread(ws, taskId))
       }}
     />
   )
@@ -144,7 +139,7 @@ export function ChatLink({
 }) {
   useLanguage()
   const ws = useWorkspace()
-  const { invoke } = useHost()
+  const openLink = useOpenThreadLink()
   const thread = href && parseThreadReference(href)
   if (thread)
     return (
@@ -152,19 +147,15 @@ export function ChatLink({
         href={href}
         onClick={(event) => {
           event.preventDefault()
-          void findThread(ws, invoke, thread.taskId).then(
-            (found) => {
-              if (!found) return notifyError(deletedThreadText(), t('Open thread'))
-              ws.openTask(thread.taskId)
-              ws.openView(thread.taskId, {
-                kind: 'agent',
-                sessionId: thread.sessionId,
-                sourceSeq: thread.seq,
-                sourceRequestId: crypto.randomUUID(),
-              })
-            },
-            (error: unknown) => notifyError(errorText(error), 'Open thread'),
-          )
+          openLink(thread.taskId, () => {
+            ws.openTask(thread.taskId)
+            ws.openView(thread.taskId, {
+              kind: 'agent',
+              sessionId: thread.sessionId,
+              sourceSeq: thread.seq,
+              sourceRequestId: crypto.randomUUID(),
+            })
+          })
         }}
       >
         {children}
@@ -265,4 +256,13 @@ export function ReferenceText({ text, taskId, className }: { text: string; taskI
       {source}
     </MarkdownText>
   )
+}
+
+/**
+ * The links of text an agent or another thread wrote outside the reply itself (report cards, thoughts, requests), which
+ * a conversation provides to its `MarkdownText`: threads, files and pages open as the reply's do.
+ */
+export const linkedMarkdown: Pick<ComponentProps<typeof MarkdownText>, 'components' | 'urlTransform'> = {
+  components: { ...chatMarkdownComponents, a: ({ href, children }) => <ChatLink href={href}>{children}</ChatLink> },
+  urlTransform: agentUrlTransform,
 }
