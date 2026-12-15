@@ -14,6 +14,6 @@ Ramu runs Claude Code, Codex and your other coding agents on your own computers,
 - [Hosts](/docs/hosts): run agents on another computer or a server.
 - [Plugins](/plugins): add a service's connector, skills and MCP servers in one install, or [build your own](/plugins/build).
 
-Everything else (chats, routines, memory, artifacts, connectors, deploying) is in the [full guides](https://github.com/akalstack/ramu/blob/main/docs/README.md#guide).
+Everything else (chats, pull requests, routines, memory, artifacts, identities, connectors, deploying, and `ramu -p`, MCP and editors) is in the [full guides](https://github.com/akalstack/ramu/blob/main/docs/README.md#guide).
 
 Questions, ideas or something not working? Ask in [GitHub Discussions](https://github.com/akalstack/ramu/discussions), or use **Help → Report a problem…** in the app.

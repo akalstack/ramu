@@ -6,7 +6,7 @@
 
 <h3 align="center">Tell Ramu. Your agents ship it.</h3>
 
-<p align="center">Run Claude Code, Codex and your other coding agents on your own computers, in threads that pick the project, show what really changed and tell you when something needs you, even from your phone, Telegram or WhatsApp. Free and open source, on accounts you own.</p>
+<p align="center">Say what you want and threads run in parallel across your projects, on Claude Code, Codex and your other coding agents, on your own computers. Free and open source, on accounts you own.</p>
 
 <p align="center">
   <a href="https://github.com/akalstack/ramu/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-8b5cf6" alt="License: MIT" /></a>
@@ -24,10 +24,14 @@
 
 ---
 
-Start a thread and say what you want. Ramu runs it in the right project with **Claude Code, Codex, OpenCode, Cursor or Antigravity**, on the plans you already pay for. Each thread keeps its own worktree, diff, terminal, undo and review, and any thread can start and manage other threads for you. When one plan runs out, the thread moves to the next with its context.
+Ramu runs **Claude Code, Codex, OpenCode, Cursor and Antigravity** on the plans you already pay for.
 
-- **No Ramu account needed.** Signing in is optional and adds encrypted settings backups.
-- **Nothing to host.** Agents run on your own computer.
+- **One chat, many agents.** Say what you want in a chat. Ramu starts a thread for each job, in the right project and on its own branch; they run side by side and report back. [Chats →](docs/guide/channels.md)
+- **Limits don't stop you.** Rank your fallbacks. When one plan runs out, another picks up with the context, and hands the thread back when your first choice has room. [Fallback →](docs/guide/working-with-agents.md#usage-limits-and-fallback)
+- **Pull requests looked after.** A thread opens the pull request when you ask, fixes failing checks until green and drafts replies to review comments for you to send, each with its own switch. You decide when to merge. [Pull request watch →](docs/guide/git-hosting.md#the-pull-request-watch)
+- **From your phone or chat apps.** Answer, review and approve in the iPhone or Android app. From Telegram, Discord, Slack or WhatsApp, ask for work, answer questions and hear what needs you. [Mobile →](apps/mobile/README.md) · [Channels →](docs/guide/channels.md)
+
+**No Ramu account needed** (signing in is optional and adds encrypted settings backups), and agents run on your own computer.
 
 ## Install
 
@@ -58,17 +62,28 @@ You need one coding agent installed: Claude Code, Codex, OpenCode, Cursor or Ant
 
 ## What you get
 
-- **Threads and Needs you:** one sidebar for **Threads**, **Needs you**, **Pull requests**, **Issues**, **Routines** and **Docs**, with ⌘K search across every host. **Needs you** is one queue for approvals, questions and failures. [Threads →](docs/guide/needs-you.md)
-- **Usage limits don't stop you:** rank your providers; when one runs out, the thread moves to the next and comes back later. [Fallback →](docs/guide/working-with-agents.md#usage-limits-and-fallback)
-- **See what really changed:** recorded diffs, inline review, selective undo, and an optional second-model review before a pull request opens. [Review →](docs/guide/working-with-agents.md#review-before-pull-requests)
-- **Work that finishes itself:** goals keep a thread going across turns until the checks pass. [Goals →](docs/guide/goals.md)
+**Work and review**
+
+- **Threads and Needs you:** each thread keeps its own agent, worktree, diff and terminal. **Needs you** is one queue for approvals, questions and failures across your computers. [Needs you →](docs/guide/needs-you.md)
+- **Review file by file:** tick **Viewed** and move on, shared between desktop and phone; comment on lines; optionally have a second model check each branch before its pull request opens. [Review →](docs/guide/background-work.md#reviews-and-undo)
+- **Undo:** reverse a turn's changes, or only the files you pick, after previewing them. Chores outside a project go to Ramu's trash. [Undo →](docs/guide/background-work.md#reviews-and-undo)
+- **Goals:** longer work keeps going across turns, and is done only when the agent reports its checks and none failed. [Goals →](docs/guide/goals.md)
 - **Background work:** threads, terminals and scheduled routines keep running with the window closed. [Background work →](docs/guide/background-work.md)
+
+**Your setup**
+
+- **Identities:** work and personal Git authors and accounts follow each project, and are checked before Ramu pushes or merges. [Identities →](docs/guide/identities.md)
+- **Plan usage:** every login's limits and reset times across your computers (OpenCode and Cursor once a limit is reached). [Usage →](docs/guide/providers.md#usage)
+- **Plugins and skills:** skills with their scripts, signed plugins with vendors' own skills, MCP servers, and Jira, Linear, Google and Microsoft built in. [Plugins →](docs/guide/plugins.md) · [Connectors →](docs/guide/connectors.md)
+- **Approvals you set:** from asking before edits to Full access. New threads start in Full access, which runs unsandboxed without asking before commands; pick Auto or Ask before edits for work you don't trust. Secrets agents ask for go through a masked card, not the chat. [Security model →](docs/security-model.md)
+
+**Beyond the window**
+
 - **A full workspace:** editor, split terminals, Git, and GitHub, GitLab, Bitbucket or Azure DevOps pull requests. [Git hosting →](docs/guide/git-hosting.md)
 - **Agents that can see:** built-in browser, computer use, and iOS Simulator and Android emulator testing, all watchable and stoppable. [Browser and computer →](docs/guide/browser-and-computer.md)
-- **Safe by default:** access modes from asking first to full access, which still asks before a force-push or deleting outside the project. Secrets go through a masked card, never the chat. [Security model →](docs/security-model.md)
-- **Connectors and channels:** Jira, Linear, Google, Microsoft and MCP servers; reach Ramu from Telegram, Discord, Slack or WhatsApp. [Connectors →](docs/guide/connectors.md) · [Channels →](docs/guide/channels.md)
-- **Artifacts and deploys:** agents make pages and docs you keep, and deploy to your own hosting account, asking before production. [Artifacts →](docs/guide/artifacts.md) · [Deploying →](docs/guide/deploy.md)
-- **Anywhere:** phone app, several hosts from one desktop over LAN, Tailscale, SSH or your own tunnel, and a `ramu` CLI. [Remote hosts →](docs/guide/remote-hosts.md)
+- **Artifacts and deploys:** agents make apps and reports you keep, and deploy to your own hosting account. Outside Full access, production asks first. [Artifacts →](docs/guide/artifacts.md) · [Deploying →](docs/guide/deploy.md)
+- **Scripts, agents and editors:** `ramu -p` for one prompt from a shell, `ramu mcp serve` for other agents, `ramu acp` for editors such as Zed. [Guide →](docs/guide/agents-and-editors.md)
+- **Any computer:** several hosts from one desktop over LAN, Tailscale, SSH or your own tunnel, or headless on a server. [Remote hosts →](docs/guide/remote-hosts.md)
 
 Some features depend on the provider. Crash reports are off by default and never leave your computer ([diagnostics](docs/guide/diagnostics.md)). Every feature has a page in the [guide](docs/README.md#guide).
 

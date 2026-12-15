@@ -36,7 +36,7 @@
   <url type="contribute">https://github.com/akalstack/ramu/blob/main/CONTRIBUTING.md</url>
   <screenshots>
     <screenshot type="default">
-      <caption>A finished Claude Code thread with the changed project open in the Explorer</caption>
+      <caption>One chat with the three threads it started in three projects</caption>
       <image>https://raw.githubusercontent.com/akalstack/ramu/main/packaging/flatpak/screenshots/main.png</image>
     </screenshot>
   </screenshots>

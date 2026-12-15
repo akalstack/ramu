@@ -18,15 +18,16 @@ The desktop app updates itself. **Settings → About** shows the version and any
 
 ## 2. Connect an agent
 
-A new profile opens a short setup:
+A new install opens **Getting started**, three steps that each can be skipped:
 
-1. **Sign in** finds the agent tools you have installed and picks the default agent for new threads.
-2. **A second look** turns on a read-only review by another provider's model before a pull request opens.
-3. **Access** picks how much agents may do without asking.
-4. **While you're away** keeps work running when the window is closed, turns on notifications and pairs your phone.
+1. **Connect a provider** finds the agent tools you have installed and picks the default agent for new threads.
+2. **Add projects** lists the Git repositories you worked in lately; you can also open a folder or clone one.
+3. **Start your first thread** asks the agent to explain the project. It only reads the code.
+
+New threads start in **Full access**, which runs commands without asking. Change that in **Settings → Permissions**.
 
 ## 3. Start a thread
 
-Open a project folder, or clone one, then **New thread** (⌘N) and say what you want. **Choose for me** picks the project from your message, and **New project** asks what to build, sets it up and keeps going until the build and tests pass. Continue with [Threads](/docs/threads).
+**New thread** (⌘N), then say what you want. **Choose for me** picks the project from your message, and **New project** asks what to build, sets it up and keeps going until the build and tests pass. Continue with [Threads](/docs/threads).
 
 Full guides: [Install and update](https://github.com/akalstack/ramu/blob/main/docs/guide/install.md), [Providers](https://github.com/akalstack/ramu/blob/main/docs/guide/providers.md).
