@@ -738,3 +738,32 @@ it('a name typed at pairing that differs from the host’s stays; one copied fro
   expect(servers.get(typed.id)!.name).toBe('Desk')
   expect(servers.get(copied.id)!.name).toBe('Studio Max')
 })
+
+it('keeps a host key from a link, and pairs sealed to it', async () => {
+  const { servers, deps, registry } = setup()
+  const key = 'c'.repeat(64)
+  const paired = await registry.pair('https://ramu-abc.example.com', 'ABCDE-FGHJK', 'Studio', [], key)
+  expect(deps.pair).toHaveBeenCalledWith('https://ramu-abc.example.com', 'ABCDE-FGHJK', 'My Mac', key)
+  expect(servers.endpoint(paired.id)?.sealKey).toBe(key)
+  expect(paired.encrypted).toBe(true)
+})
+
+it('believes a key told in an answer only on the person’s own network', async () => {
+  const { servers, deps, registry } = setup()
+  const key = 'c'.repeat(64)
+  vi.mocked(deps.pair).mockResolvedValue({ token: 't'.repeat(64), deviceId: 'd1', hostId: 'h1', sealKey: key })
+  const far = await registry.pair('https://ramu-abc.example.com', 'ABCDE-FGHJK', 'Far')
+  expect(servers.endpoint(far.id)?.sealKey).toBeUndefined()
+  const near = await registry.pair('http://10.0.0.2:7788', 'ABCDE-FGHJK', 'Near')
+  expect(servers.endpoint(near.id)?.sealKey).toBe(key)
+})
+
+it('takes a first key for a host paired before, renews its token, and never swaps a held key', async () => {
+  const { servers, registry } = setup()
+  const paired = await registry.pair('10.0.0.2:7788', 'ABCDE-FGHJK', 'Studio')
+  await servers.rotate(paired.id, 'r'.repeat(64))
+  expect(servers.learnSealKey(paired.id, 'c'.repeat(64))).toBe(true)
+  expect(servers.renewedAt(paired.id)).toBeNull()
+  expect(servers.learnSealKey(paired.id, 'd'.repeat(64))).toBe(false)
+  expect(servers.endpoint(paired.id)?.sealKey).toBe('c'.repeat(64))
+})

@@ -239,7 +239,8 @@ export function TerminalScreen({
         if (alive) setError(e.message)
       })
     const off = store.subscribe(computerId, (channel, value) => {
-      if (channel === 'term:changed' && value.taskId === ctx) load(false).catch(() => {})
+      if (channel === 'background:connection' || (channel === 'term:changed' && value.taskId === ctx))
+        load(false).catch(() => {})
     })
     return () => {
       alive = false
@@ -301,6 +302,8 @@ export function TerminalScreen({
     let retry: ReturnType<typeof setTimeout> | undefined
     const openedAt = Date.now()
     const off = store.subscribe(chat.computerId, (channel, value) => {
+      // What the shell printed while the phone was away is read from where this view stopped.
+      if (channel === 'background:connection' && !hydrating) hydrate(cursor.current)
       if (channel !== 'term:data' && channel !== 'term:behind' && channel !== 'term:exit') return
       if (value.id !== terminal.id) return
       if (channel === 'term:data') {

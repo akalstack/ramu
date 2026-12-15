@@ -1,5 +1,7 @@
 import { Alert, View } from 'react-native'
 import { useRouter } from 'expo-router'
+import { routineAgent } from '@ramu/shared/chat/threadProviders'
+import { ProviderIcon } from './Logos'
 import { Pause, Play, Trash2, X, Zap } from '../icons'
 import type { Routine, RoutineRun } from '@ramu/shared/types'
 import { font, space, useTheme } from '../theme'
@@ -86,6 +88,7 @@ export function RoutineRow({
     : destination?.title
       ? say(destination.kind === 'chat' ? 'In chat {0}' : 'In thread {0}', { 0: destination.title })
       : null
+  const agent = routineAgent(routine)
   return (
     <>
       <SwipeRow
@@ -129,6 +132,11 @@ export function RoutineRow({
               >
                 {routine.name}
               </T>
+              {agent ? (
+                <View accessible accessibilityLabel={agent.label} style={{ alignSelf: 'center' }}>
+                  <ProviderIcon provider={agent.provider} size={12} />
+                </View>
+              ) : null}
               {lastRun ? (
                 <T
                   size={font.caption}

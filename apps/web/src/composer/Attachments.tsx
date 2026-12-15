@@ -13,18 +13,7 @@ import {
   AttachmentTitle,
   AttachmentTrigger,
 } from '@/components/ui/attachment'
-import {
-  Box,
-  ChevronLeft,
-  ChevronRight,
-  CircleAlert,
-  Copy,
-  Download,
-  FolderOpen,
-  Image as ImageIcon,
-  RotateCcw,
-  X,
-} from '@/icons'
+import { Box, CircleAlert, Copy, Download, FolderOpen, Image as ImageIcon, RotateCcw, X } from '@/icons'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { FileIcon } from '../editor/FileIcon'
@@ -37,7 +26,7 @@ import { LOCAL_HOST } from '../hosts'
 import { useContextMenu } from '../Menu'
 import { copyImage } from '../chat/copyImage'
 import { ImageCanvas } from '../chat/ImageCanvas'
-import { ViewerAction, ViewerDialog } from '../chat/ViewerDialog'
+import { ViewerAction, ViewerDialog, ViewerStep } from '../chat/ViewerDialog'
 import { HostProvider, useHost } from '../workspace/HostProvider'
 import { attachmentImage, forgetAttachmentImage, loadAttachmentImage } from './attachmentImages'
 import { showInWindow } from '../chat/windowViewer'
@@ -257,22 +246,13 @@ function AttachmentPreview({
         )}
         {files.length > 1 &&
           ([-1, 1] as const).map((direction) => (
-            // A round button the send button's size, solid and lifted by its shadow so it reads over light and dark pictures.
-            <Button
+            <ViewerStep
               key={direction}
-              data-image-chrome
-              variant="ghost"
-              className={cn(
-                'absolute top-1/2 size-[30px] min-h-[30px] -translate-y-1/2 rounded-(--radius-full) border-0 bg-raised p-0 text-foreground shadow-(--shadow-float) transition-[opacity,background-color] hover:bg-[color-mix(in_srgb,var(--raised),var(--text)_8%)] hover:text-foreground active:translate-y-[-50%] disabled:pointer-events-none disabled:opacity-0 [&_svg]:size-4',
-                direction < 0 ? 'left-3' : 'right-3',
-              )}
-              aria-label={t(direction < 0 ? 'Previous attachment' : 'Next attachment')}
-              title={t(direction < 0 ? 'Previous attachment' : 'Next attachment')}
+              direction={direction}
+              label={t(direction < 0 ? 'Previous attachment' : 'Next attachment')}
               disabled={!files[index + direction]}
               onClick={() => step(direction)}
-            >
-              {direction < 0 ? <ChevronLeft /> : <ChevronRight />}
-            </Button>
+            />
           ))}
       </div>
     </ViewerDialog>

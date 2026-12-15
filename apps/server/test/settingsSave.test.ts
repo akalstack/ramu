@@ -85,6 +85,19 @@ it('reuses discovered models across ordinary saves and refreshes them for UI and
     saved = await patch(saved, '$models.mobileBarMode', 'inherit')
     expect(saved.models?.mobileBarMode).toBeUndefined()
     expect(saved.models?.sets).toEqual(external.sets)
+    // v1.1.0-rc.4 apps send the model sets twice, and phones held them beside the picker style.
+    const sets = saved.settings.find((field) => field.path === '$models')!
+    const style = saved.settings.find((field) => field.path === '$models.defaultBarMode')!
+    const whole = { ...sets, before: sets.value, value: { ...saved.models!, sets: external.sets.slice(0, 1) } }
+    saved = (await dispatcher.invoke('settings.app.patch', [
+      [whole, whole, { ...style, before: style.value, value: 'effort' }],
+    ])) as SettingsSnapshot
+    expect(saved.models?.sets).toEqual(external.sets.slice(0, 1))
+    expect(saved.models?.defaultBarMode).toBe('effort')
+    await expect(dispatcher.invoke('settings.app.patch', [[style, { ...style, value: 'effort' }]])).rejects.toThrow(
+      /named twice/,
+    )
+    saved = await patch(saved, '$models', { ...saved.models!, sets: external.sets, defaultBarMode: 'model' })
     expect(discovery).toHaveBeenCalledTimes(1)
     for (const value of [false, true, false]) {
       saved = await patch(saved, 'autoPull', value)

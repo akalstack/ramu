@@ -16,7 +16,7 @@ To connect from anywhere instead, sign in to the same [Ramu account](account.md#
 
 - **This computer:** only this computer uses the host. Paired devices can't connect.
 - **This network:** phones and computers on your network or VPN connect once paired. Ramu doesn't encrypt that connection, so it asks first, and you should use it on a network or VPN you trust.
-- **Anywhere:** the same, plus [Ramu Link](#ramu-link), so paired devices connect from any network. Connections through Ramu Link use HTTPS, so they are encrypted; devices that still connect directly on your network are not, and Settings says so. Ramu Link needs the [Ramu account](account.md) on this host. When it is signed out, full, paused or missing `cloudflared`, the line under the choice says why, with **Sign in**, the install command or the other ways to reach the host.
+- **Anywhere:** the same, plus [Ramu Link](#ramu-link), so paired devices connect from any network. Connections through Ramu Link use HTTPS, and the desktop and phone apps also [encrypt them to the host itself](#encrypted-end-to-end); devices that still connect directly on your network are not, and Settings says so. Ramu Link needs the [Ramu account](account.md) on this host. When it is signed out, full, paused or missing `cloudflared`, the line under the choice says why, with **Sign in**, the install command or the other ways to reach the host.
 
 When a device has more than one working address for a host, **Automatic** prefers its local network, then VPN, then Ramu Link. It checks again when the phone's network changes or the desktop's network interfaces change, and falls back to another verified address when the current one stops answering. Automatic uses the host's plain-HTTP LAN address too, also for a host paired over Ramu Link or another HTTPS address, but never plain HTTP over the internet. To keep a host on an encrypted route while on a shared LAN, pick Ramu Link or the VPN in the network menu. Picking an address in the network menu uses it without asking; a phone paired over HTTPS refuses a plain-HTTP address outside the local network and VPN, and says so. Manual network choices stay selected unless that route becomes unavailable. The host's identity is verified before changing addresses.
 
@@ -168,6 +168,12 @@ A bare port (`--listen 7788`) listens on this computer only. Any other address n
 | Anywhere | [Your own tunnel](#your-own-tunnel), or HTTPS in front, or a certificate for Ramu |
 
 A private network (Tailscale, NetBird, ZeroTier or WireGuard) is the simplest choice: free for personal use, encrypted end to end, and no domain needed. Tailscale offers Funnel. NetBird is open source down to its coordination server, so you can run all of it yourself.
+
+### Encrypted end to end
+
+The desktop and phone apps encrypt what they send to the host's own key, so Ramu Link, Cloudflare or another tunnel only passes it along. A device gets the key when it pairs by scanning the code, opening the link or asking to pair. A device paired earlier gets it the next time it connects on your network or VPN; one that only ever connects from outside should be paired again with a new link. The host's connection details say **Encrypted end to end** once it is.
+
+Once your apps are updated, turn on **Require end-to-end encryption from outside** under **Reachable from** to refuse anything else that connects through a tunnel. A browser can't be encrypted this way, so it then works only on your network. [What it doesn't cover](../security-model.md#sealed-connections).
 
 ### Ramu Link
 

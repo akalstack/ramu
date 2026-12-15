@@ -68,6 +68,7 @@ export function useThreadToolActivity(chat: Chat | undefined, visible: boolean) 
           'hostBrowser:present',
           'term:changed',
           'context:changed',
+          'background:connection',
         ].includes(channel)
       )
         void load()

@@ -39,7 +39,7 @@ it('still sends the message when an open tab names a file an agent has since del
     { repoId: 'repo', path: 'assets/logo.svg', source: 'tab' },
   ])
   expect(result).toContain('Saved content')
-  expect(result).toContain('"path":"Project/assets/logo.svg","source":"tab, no longer exists","referenceOnly":true')
+  expect(result).toContain(`"path":${JSON.stringify(join(cwd, 'assets/logo.svg'))},"source":"tab, no longer exists"`)
 })
 it('reads nothing past the thread’s folders, naming such files for the agent to read itself', async () => {
   writeFileSync(join(root, 'private.md'), 'Outside scope')
@@ -56,10 +56,10 @@ it('reads nothing past the thread’s folders, naming such files for the agent t
   expect(result).not.toContain('Supplied')
   expect(result).toContain(`"path":${JSON.stringify(join(cwd, 'escape.md'))}`)
   expect(result).toContain(`"path":${JSON.stringify(join('/elsewhere/api', 'docs/plan.md'))}`)
-  // A repository Ramu doesn't know at all still fails, rather than guessing a path.
-  await expect(
-    withContext(ws, 'task', 'Read it', [{ repoId: 'unknown', path: 'notes.md', source: 'mention' }]),
-  ).rejects.toThrow('outside scope')
+  // A saved draft can name a removed repository; it is named as given, with no path guessed.
+  const removed = await withContext(ws, 'task', 'Read it', [{ repoId: 'unknown', path: 'notes.md', source: 'mention' }])
+  expect(removed).toContain('"path":"notes.md","source":"file from a removed repository"')
+  expect(removed).not.toContain('Saved content')
 })
 it('names a tab opened outside the project by its absolute path without reading it', async () => {
   const result = await withContext(ws, 'task', 'Continue the plan', [
@@ -177,4 +177,37 @@ it('describes a changed picture in a diff tab instead of sending its bytes as em
   ])
   expect(result).toContain('Image changed; contents not included. Before: does not exist. After: 12 bytes.')
   expect(result).not.toContain('Before:\\n')
+})
+it('sends a message with a binary file open or added, naming it by path instead of failing', async () => {
+  // Audio, a PDF with no NUL byte near its start, and a binary file with no telling extension.
+  writeFileSync(join(cwd, 'voice.wav'), Buffer.from([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0]))
+  writeFileSync(join(cwd, 'paper.pdf'), '%PDF-1.7\nplain header')
+  writeFileSync(join(cwd, 'blob'), Buffer.from([0xff, 0xfe, 0x41]))
+  const result = await withContext(ws, 'task', 'it has a hiss at the end, remove it', [
+    // What an older app sends for the active tab, and what a saved message sends again on Retry.
+    { repoId: 'repo', path: 'voice.wav', source: 'tab', referenceOnly: false },
+    { repoId: 'repo', path: 'paper.pdf', source: 'mention' },
+    { repoId: 'repo', path: 'blob', source: 'mention' },
+  ])
+  expect(result).toContain('it has a hiss at the end, remove it')
+  for (const path of ['voice.wav', 'paper.pdf', 'blob'])
+    expect(result).toContain(`"path":${JSON.stringify(join(cwd, path))}`)
+  expect(result).not.toContain('"content"')
+})
+it('names files past the context budget by path instead of refusing the message', async () => {
+  const result = await withContext(
+    ws,
+    'task',
+    'Compare them',
+    ['a', 'b', 'c', 'd']
+      .map((name) => ({ repoId: 'repo', path: `${name}.md`, source: 'mention' as const, content: 'x'.repeat(70000) }))
+      .concat({
+        repoId: 'repo',
+        path: 'notes.md',
+        source: 'mention' as const,
+        content: 'Left out',
+      }),
+  )
+  expect(result).toContain(`"path":${JSON.stringify(join(cwd, 'notes.md'))}`)
+  expect(result).not.toContain('Left out')
 })

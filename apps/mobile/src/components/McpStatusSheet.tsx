@@ -60,7 +60,8 @@ export function McpStatusSheet({
   useEffect(() => {
     if (!open) return
     return latest.current.subscribe(computerId, (...[channel, payload]) => {
-      if (channel === 'agent:mcp' && payload.sessionId === sessionId) void load()
+      if (channel === 'background:connection' || (channel === 'agent:mcp' && payload.sessionId === sessionId))
+        void load()
     })
   }, [open, computerId, sessionId, load])
   // A sign-in under way. Its page opens in this phone's browser, which cannot return to the host by itself when the

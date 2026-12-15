@@ -14,11 +14,13 @@ import {
   queueSettingWrites,
   queuedConflicts,
   queuedEdits,
+  patchSettingEdits,
   rememberLastKnown,
   settingScope,
   settingSpread,
   takeSettingWrites,
   writeStatus,
+  writeOutcome,
   type ScopeHost,
 } from '../src/settingScopes'
 import type { SharedSetting } from '../src/settingsCompatibility'
@@ -87,6 +89,17 @@ describe('write planner', () => {
     const result = plan([{ path: 'agentsAtOnce', value: 6 }], { agentsAtOnce: ['server'] })
     expect(result.writes.map((write) => write.host)).toEqual(['laptop'])
     expect(result.queued.map((write) => write.host)).toEqual(['mini'])
+  })
+  it('names a setting once on each host when a change lists it twice', () => {
+    const result = plan([
+      { path: 'agentsAtOnce', value: 6 },
+      { path: 'agentsAtOnce', value: 6 },
+    ])
+    expect(result.writes.map((write) => write.edits.map((edit) => edit.path))).toEqual([
+      ['agentsAtOnce'],
+      ['agentsAtOnce'],
+    ])
+    expect(result.queued.map((write) => write.path)).toEqual(['agentsAtOnce'])
   })
   it('sends shared settings to the one host chosen for the page, and leaves host and device settings where they live', () => {
     const only = (changes: { path: string; value: unknown }[], chosen: string) =>
@@ -221,6 +234,14 @@ describe('offline queue', () => {
     expect(parseLastKnownEntry(JSON.stringify({ at: 1, value: 2 }))).toEqual({ at: 1, value: 2 })
     expect(parseLastKnownEntry('{"value":2}')).toBeUndefined()
   })
+  it('frees changes v1.1.0-rc.4 held twice, which their host refused on every connection', () => {
+    // As that version stored them: one save put the same setting in the queue twice.
+    const held = { host: 'mini', path: 'agentsAtOnce', value: 8, at: 1, before: 4 }
+    const stored = parseSettingQueue(JSON.stringify([held, held]))
+    expect(stored).toEqual([held])
+    expect(queuedEdits(stored, fields({ agentsAtOnce: 4 }))).toHaveLength(1)
+    expect(queueSettingWrites([], [held, held])).toEqual([held])
+  })
   it('reads a stored queue and drops anything unreadable', () => {
     expect(parseSettingQueue('nope')).toEqual([])
     expect(parseSettingQueue(JSON.stringify([{ host: 'a', path: 'b', value: 1, at: 2 }, { host: 1 }]))).toEqual([
@@ -254,4 +275,89 @@ it('offers short value lists for overrides', () => {
     3,
   ])
   expect(overrideChoices({ type: 'string' })).toEqual([])
+})
+
+describe('changes a host refuses', () => {
+  const edit = (path: string, value: unknown) => ({ path, schema: {}, before: 0, value })
+  const bad = async (edits: { path: string }[]) => {
+    if (edits.some((entry) => entry.path === 'bad')) throw new Error('Unsupported setting: bad')
+  }
+
+  it('saves every other change when one is refused', async () => {
+    const saved: string[] = []
+    const { refused } = await patchSettingEdits(
+      [edit('agentsAtOnce', 8), edit('bad', 1), edit('autoPull', true)],
+      async (edits) => {
+        await bad(edits)
+        saved.push(...edits.map((entry) => entry.path))
+      },
+      async () => {},
+    )
+    expect(saved).toEqual(['agentsAtOnce', 'autoPull'])
+    expect(refused).toEqual([{ path: 'bad', reason: 'Unsupported setting: bad' }])
+  })
+
+  it('keeps every change while the host is unreachable or this device may not change it', async () => {
+    await expect(
+      patchSettingEdits([edit('bad', 1)], bad, async () => {
+        throw new Error('offline')
+      }),
+    ).rejects.toThrow('offline')
+    for (const message of [
+      'This device needs the settings permission on this host (Change settings). Request it, then allow it on the host.',
+      "Error invoking remote method 'x': Error: This device is a viewer. This action requires full access.",
+    ])
+      await expect(
+        patchSettingEdits(
+          [edit('autoPull', true)],
+          async () => {
+            throw new Error(message)
+          },
+          async () => {},
+        ),
+      ).rejects.toThrow(message)
+  })
+
+  it('sends the model sets and the picker style as one change, which released hosts accept', () => {
+    const settings = [
+      { path: '$models', schema: {}, value: { sets: [], defaultBarMode: 'model' }, agentMayChange: true },
+      { path: '$models.defaultBarMode', schema: {}, value: 'model', agentMayChange: true },
+      { path: '$models.mobileBarMode', schema: {}, value: 'effort', agentMayChange: true },
+    ]
+    const held = (path: string, value: unknown) => ({ host: 'mini', path, value, at: 1 })
+    expect(
+      queuedEdits(
+        [
+          held('$models.defaultBarMode', 'effort'),
+          held('$models', { sets: ['a'], defaultBarMode: 'model', mobileBarMode: 'effort' }),
+          held('$models.mobileBarMode', 'inherit'),
+        ],
+        settings,
+      ),
+    ).toEqual([expect.objectContaining({ path: '$models', value: { sets: ['a'], defaultBarMode: 'effort' } })])
+  })
+})
+
+it('counts a view-only host that already holds the value as saved, and offers no retry for one that differs', () => {
+  const locked = (id: string, value: number) => ({
+    id,
+    name: id,
+    online: true,
+    locked: true,
+    settings: fields({ agentsAtOnce: value }),
+  })
+  const own = { id: 'mine', name: 'mine', online: true, settings: fields({ agentsAtOnce: 4 }) }
+  const run = (other: number) => {
+    const hosts = [own, locked('theirs', other)]
+    const plan = planSettingWrites({
+      changes: [{ path: 'agentsAtOnce', value: 8 }],
+      hosts,
+      editing: 'mine',
+      device: 'mine',
+      at: 1,
+    })
+    return writeStatus(writeOutcome(plan, hosts, []), t)
+  }
+  expect(run(8)).toMatchObject({ tone: 'ok', retry: false })
+  expect(run(2)).toEqual({ text: 'Saved on 1 of 2 · theirs didn’t save', tone: 'bad', retry: false })
 })

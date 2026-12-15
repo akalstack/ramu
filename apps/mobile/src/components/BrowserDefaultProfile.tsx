@@ -7,6 +7,7 @@ import type { Option } from '../runtime/settingsModel'
 import { useSay } from '../i18n'
 import { ChoiceRow } from './SettingRows'
 import { Card } from './ui'
+import { useHostChanges } from '../runtime/useHostChanges'
 
 const PATH = 'agentBrowser.defaultProfileId'
 /** The profiles every host has, offered when its own list cannot be read. */
@@ -42,6 +43,9 @@ export function BrowserDefaultProfile({ host, locked }: { host: ReturnType<typeo
   const [profiles, setProfiles] = useState<BrowserProfileInfo[] | null>(null)
   const runtime = useRef(store)
   runtime.current = store
+  const [changes, setChanges] = useState(0)
+  // Profiles added on the host announce nothing; they are read again once it is reached after being away.
+  useHostChanges(hostId, [], () => setChanges((value) => value + 1))
   useEffect(() => {
     setProfiles(null)
     if (!online) return
@@ -57,7 +61,7 @@ export function BrowserDefaultProfile({ host, locked }: { host: ReturnType<typeo
     return () => {
       active = false
     }
-  }, [hostId, online])
+  }, [hostId, online, changes])
   if (host.state.status !== 'ready' || !host.state.settings.some((setting) => setting.path === PATH)) return null
   const value = host.read(PATH)
   return (

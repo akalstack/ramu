@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { UsageReading } from '@ramu/shared/types'
 import { useStore } from './store'
+import { saysChanged } from './hostSubscription'
 
 /** Every login's usage readings on one host, read while `enabled` and the host is online, and again when usage changes. */
 export function useAccountUsage(hostId: string, enabled = true): UsageReading[] {
@@ -17,7 +18,7 @@ export function useAccountUsage(hostId: string, enabled = true): UsageReading[] 
         .catch(() => {})
     read()
     const off = store.subscribe(hostId, (...[channel]) => {
-      if (channel === 'usage:changed' || channel === 'logins:changed') read()
+      if (saysChanged(channel, 'usage:changed', 'logins:changed')) read()
     })
     return () => {
       live = false

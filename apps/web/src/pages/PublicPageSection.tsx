@@ -6,6 +6,7 @@ import { GHOST_TEXT_BUTTON_CLASS } from '../components/button-classes'
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
+import { onHostChanges } from '../workspace/hostChanges'
 
 /**
  * Open to anyone: the page on a hostname of its own through this host's tunnel tool, for people without Ramu. Only a
@@ -23,9 +24,13 @@ export function PublicPageSection({ page }: { page: ArtifactInfo }) {
         .then(setStatus)
         .catch(() => {})
     load()
-    return on('artifacts:changed', (payload) => {
-      if (payload.artifactId === page.id && !payload.run) load()
-    })
+    const offs = [
+      on('artifacts:changed', (payload) => {
+        if (payload.artifactId === page.id && !payload.run) load()
+      }),
+      onHostChanges(on, [], load),
+    ]
+    return () => offs.forEach((off) => off())
   }, [invoke, on, page.id])
   const servable = declaredCapabilities(page.capabilities).length === 0
   const act = (work: Promise<unknown>) =>

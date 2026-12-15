@@ -135,6 +135,8 @@ export interface NetworkStatus {
   /** `command-line` means --listen or RAMU_LISTEN set it, so Settings can show but not change it. */
   source: 'settings' | 'command-line'
   tls: boolean
+  /** Refuses unsealed connections from outside this network. Absent on an older host. */
+  sealedOnly?: boolean
   error: string | null
   /** Who holds the port when `error` is EADDRINUSE, when it could be found. */
   errorHolder?: PortHolder | null
@@ -244,6 +246,8 @@ export interface NetworkSettingsInput {
   discoverable?: boolean
   /** A tunnel's https:// address, or null for none. Leave out to keep the saved one. */
   publicUrl?: string | null
+  /** Refuse unsealed connections from outside this network. Leave out to keep the saved choice. */
+  sealedOnly?: boolean
 }
 /**
  * A paired computer inviting this host to connect back to it: the person there chose it, and the person here accepts by
@@ -266,6 +270,8 @@ export interface PairingOffer {
   code: string
   expiresAt: number
   urls: { url: string; interface: string }[]
+  /** The host's sealing key, for the link and QR code. */
+  sealKey?: string
 }
 /**
  * `connecting`: reaching it now. `offline`: not answering; it keeps retrying. `rejected`: it no longer accepts this
@@ -290,6 +296,8 @@ export interface Computer {
   ssh?: string
   /** The host's own id, which its listing on a Ramu account names; unknown for one paired before hosts said it. */
   hostId?: string
+  /** The connection is sealed to the host's key, so nothing in between reads it. */
+  encrypted?: boolean
   status: ComputerStatus
   enabled?: boolean
   retryMode?: 'events' | 'periodic'

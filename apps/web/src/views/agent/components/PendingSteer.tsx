@@ -1,16 +1,15 @@
 import { ListEnd, Send, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import type { QueuedMessage } from '@ramu/shared/types'
-import { queuedText } from '@ramu/shared/chat/queueActions'
+import { queuedAsSent, queuedShows } from '@ramu/shared/chat/queueActions'
 import { t as translate } from '../../../i18n'
-import { visibleText } from '../lib/messages'
 import { ICON_BUTTON_CLASS } from '../styles'
 import { MessageActions } from './MessageActions'
-import { SentMessage } from './PendingSubmission'
+import { UserEntry } from './UserEntry'
 
 /**
  * A steer the agent has not taken yet, the last thing in the conversation: it receives it after its current step. Drawn
- * as the sent message it becomes, with what it is waiting for beside it where the time will be.
+ * as the message it becomes, whoever sent it, with what it is waiting for under it where the time will be.
  */
 export function PendingSteer({
   message,
@@ -28,13 +27,14 @@ export function PendingSteer({
   onQueue?: () => void
   onCancel?: () => void
 }) {
-  const text = message.from ? queuedText(message, translate) : visibleText(message.text)
+  if (!queuedShows(message)) return null
   return (
-    <SentMessage
-      text={text}
-      attachments={message.attachments ?? []}
+    <UserEntry
+      event={queuedAsSent(message)}
+      latest
       start={rise}
-      aside={
+      busy
+      actions={
         <MessageActions latest className="gap-1 text-caption">
           <span className="min-w-0 truncate text-muted-foreground">
             {message.sending

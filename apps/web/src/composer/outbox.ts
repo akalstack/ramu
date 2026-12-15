@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { nextToSendAcross } from '@ramu/shared/outbox'
 import type { Attachment, FileContext } from '@ramu/shared/types'
+import { withoutTabContext } from '@ramu/shared/chat/composerContext'
 import { storeForHost } from '../hostStorage'
 import { ownHostId } from '../hosts'
 
@@ -71,9 +72,12 @@ export function createOutbox({
           (item) =>
             item && typeof item.id === 'string' && typeof item.sessionId === 'string' && typeof item.text === 'string',
         )
-        .map(({ held: _held, ...item }) =>
-          item.state === 'sending' ? { ...item, state: 'failed' as const, error: CUT_OFF_SEND, failedAt: now() } : item,
-        )
+        .map(({ held: _held, ...saved }) => {
+          const item = { ...saved, context: withoutTabContext(saved.context) }
+          return item.state === 'sending'
+            ? { ...item, state: 'failed' as const, error: CUT_OFF_SEND, failedAt: now() }
+            : item
+        })
     } catch {
       return []
     }

@@ -4,12 +4,13 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showToast } from '../runtime/toast'
 import { catalogEntryFor } from '@ramu/shared/settingsCatalog'
+import { refusalNotice } from '@ramu/shared/settingScopes'
 import { looseInvoke } from '../runtime/settingsModel'
 import { SETTING_QUEUE_KEY, flushQueuedWrites, hasQueuedWrites, withoutWrites } from '../runtime/settingScopeWrites'
 
 /**
  * Settings changes this phone held for a host that was offline, applied once that host is connected again against what
- * it reports then. A host that still refuses them keeps them for the next connection.
+ * it reports then. A change the host refuses is dropped and said.
  */
 export function SettingQueue() {
   const store = useStore()
@@ -38,7 +39,8 @@ export function SettingQueue() {
           const name = current.computers.find((computer) => computer.id === id)?.name ?? id
           // A held change that replaced a value someone set on the host meanwhile says so, in place of the plain line.
           const title = done.conflicts.length === 1 ? catalogEntryFor(done.conflicts[0]!.path)?.title : undefined
-          if (title)
+          if (done.refused.length) showToast(refusalNotice(name, done.refused, say))
+          else if (title)
             showToast(
               say('{1} was changed on {0} while it was offline; your change replaced it.', { 0: name, 1: say(title) }),
             )

@@ -104,6 +104,12 @@ const LOOPBACK = /^(::ffff:)?127\.|^::1$/
  * Whether a connection keeps what crosses it private: TLS, this computer itself (a tunnel delivers here from loopback,
  * and a public address is always HTTPS), or Tailscale. A plain-HTTP listener on a trusted network is not.
  */
+const SEALED_ONLY_MESSAGE =
+  'This host takes only sealed connections from outside its network. Update the app, then connect again.'
+/** The requests that hand over a pairing code or a token. */
+const carriesToken = (path: string | undefined) =>
+  path === PAIR_PATH || path === RENEW_PATH || path === SOCKET_PATH || path === '/session'
+
 export function encryptedConnection(socket: { encrypted?: boolean; remoteAddress?: string } | undefined): boolean {
   if (!socket) return false
   if (socket.encrypted) return true
@@ -148,6 +154,10 @@ export class RemoteAccess {
       routes?: () => string[]
       /** Pairing by request from a nearby device. Absent: those endpoints do not exist and devices type a code. */
       pairing?: PairingRequests
+      /** This host's sealing key, once read: told to a device as it pairs and as it checks who answers. */
+      sealKey?: () => string | null
+      /** Refuse what arrives from outside this network unsealed, where whoever carries it can read it. */
+      sealedOnly?: () => boolean
       /** A device paired with a typed code, so the host can stop advertising itself for pairing. */
       paired?: () => void
       /**
@@ -162,6 +172,11 @@ export class RemoteAccess {
   /** Whether a connection that proved itself when it opened still belongs to a paired device. */
   authorized(header: string | undefined): boolean {
     return this.options.devices.authenticate(header, this.options.now?.() ?? Date.now(), 'proven') !== null
+  }
+
+  private sealed() {
+    const sealKey = this.options.sealKey?.()
+    return sealKey ? { sealKey } : {}
   }
 
   /** undefined means this response has already been sent. */
@@ -213,6 +228,11 @@ export class RemoteAccess {
       res.writeHead(429, { 'Retry-After': String(Math.ceil((limit.until - now) / 1000)) }).end()
       return
     }
+    const sealed = (req.socket as { sealed?: boolean }).sealed === true
+    if (from.tunneled && !sealed && this.options.sealedOnly?.() && carriesToken(path)) {
+      res.writeHead(403, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: SEALED_ONLY_MESSAGE }))
+      return
+    }
     const rejected = (message?: string) => {
       const count = Math.min(20, (limit?.count ?? 0) + 1)
       if (this.failures.size >= 4096 && !this.failures.has(bucket))
@@ -244,6 +264,7 @@ export class RemoteAccess {
             ? { alternates: others.map((other) => hostProof(other, this.options.hostId!, challenge)) }
             : {}),
           routes: this.options.routes?.() ?? [],
+          ...this.sealed(),
         }),
       )
       return
@@ -329,6 +350,7 @@ export class RemoteAccess {
           ...(this.options.hostId ? { hostId: this.options.hostId } : {}),
           role: paired.device.role,
           expiresAt: paired.device.expiresAt,
+          ...this.sealed(),
         }),
       )
       return

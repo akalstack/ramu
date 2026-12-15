@@ -17,11 +17,17 @@ export function applySettingEdits<T extends Record<string, unknown>>(
 ): T {
   const fields = new Map(portableSettings(schema, current).map((field) => [field.path, field]))
   const next = structuredClone(current)
-  const seen = new Set<string>()
+  const seen = new Map<string, SettingEdit>()
   for (const edit of edits) {
     const field = fields.get(edit.path)
-    if (!field || seen.has(edit.path)) throw new Error(`Unsupported setting: ${edit.path}`)
-    seen.add(edit.path)
+    if (!field) throw new Error(`Unsupported setting: ${edit.path}`)
+    const earlier = seen.get(edit.path)
+    if (earlier) {
+      // v1.1.0-rc.4 apps name a changed control twice. The same edit again changes nothing; two different ones are unclear.
+      if (sameValue(earlier, edit)) continue
+      throw new Error(`Setting named twice: ${edit.path}. Reload before saving.`)
+    }
+    seen.set(edit.path, edit)
     if (schemaKey(field.schema) !== schemaKey(edit.schema))
       throw new Error(`Setting options changed: ${edit.path}. Reload before saving.`)
     // A retry after a lost acknowledgement is safe when the requested value is already saved.
