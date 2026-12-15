@@ -570,7 +570,7 @@ function load(file, os, given = {}, globals = {}) {
 }
 function nodes(tree) {
   if (!tree || typeof tree !== 'object') return []
-  return [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)]
+  return [tree, ...[tree.props?.children, tree.props?.footer].flat(Infinity).flatMap(nodes)]
 }
 function find(tree, type) {
   return nodes(tree).find((node) => node.type === type)
@@ -13266,7 +13266,7 @@ test('native dialog search sits under the title, above the results, and does not
   assert.equal(field.props.placeholder, 'Search models')
   // A bottom-bar field folded into a lone magnifier button floating over the list.
   assert.ok(!nodes(root).some((node) => node.type === 'SwiftToolbarItem' && node.props.placement === 'bottomBar'))
-  const content = find(root, 'RNHost').props.children.props.children
+  const content = find(root, 'RNHost').props.children.props.children.filter(Boolean)
   assert.equal(content.at(-1), 'Results')
   assert.equal(find(root, 'NativeSearch'), undefined)
 })
