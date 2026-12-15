@@ -5,7 +5,6 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
-  rmdirSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
@@ -124,8 +123,8 @@ describe("a chat's folder", () => {
     expect(pending(renamed.id)).toBe(false)
 
     const swapped = await newChat()
-    // Another folder under the same name is not the one Ramu made.
-    rmdirSync(swapped.folder)
+    // Another folder under the same name is not the one Ramu made; keep the old folder alive so ext4 cannot reuse its inode.
+    renameSync(swapped.folder, join(ramu, 'Swapped aside'))
     mkdirSync(swapped.folder)
     ws.setGeneratedTitle(swapped.id, 'Recipes')
     await names.tick()
